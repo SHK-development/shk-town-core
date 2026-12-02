@@ -2,3 +2,10 @@ name: SHKTown
 version: '0.1.0-SNAPSHOT'
 main: kr.shkworld.shktown.SHKTown
 api-version: '26.3'
+libraries:
+  - com.zaxxer:HikariCP:7.1.0
+  - com.mysql:mysql-connector-j:26.10.0
+commands:
+  shktown-tutorial-complete:
+    description: 튜토리얼 완료 보상으로 기본 생활 라이센스를 지급합니다.
+    usage: /shktown-tutorial-complete <player-uuid>

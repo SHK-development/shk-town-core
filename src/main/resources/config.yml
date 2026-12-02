@@ -1,3 +1,9 @@
+database:
+  # 비워 두면 튜토리얼 보상 지급 기능을 시작하지 않는다.
+  jdbc-url: ''
+  username: ''
+  password: ''
+
 license:
   life:
     tutorial-grant:

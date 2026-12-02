@@ -5,7 +5,6 @@ import kr.shkworld.shktown.license.PlayerLicenseRepository;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
@@ -27,7 +26,7 @@ class TutorialLicenseGrantServiceTest {
         db.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL");
 
         try (var connection = db.getConnection()) {
-            createSchema(connection);
+            LifeLicenseSchema.initialize(db);
 
             var settings = TutorialLicenseGrantSettings.from(Map.of(
                     "types", List.of("woodcutting", "mining", "fishing"),
@@ -47,6 +46,7 @@ class TutorialLicenseGrantServiceTest {
             ));
 
             service.grantInitialLicense(playerId);
+            LifeLicenseSchema.initialize(db);
 
             assertTrue(licenses.meetsLicenseRequirement(
                     connection, playerId, LicenseType.WOODCUTTING
@@ -171,7 +171,7 @@ class TutorialLicenseGrantServiceTest {
         var service = new TutorialLicenseGrantService(db, new LifeLicenseRepository(), settings);
 
         try (var connection = db.getConnection(); var executor = Executors.newFixedThreadPool(2)) {
-            createSchema(connection);
+            LifeLicenseSchema.initialize(db);
             var start = new CyclicBarrier(2);
             var first = executor.submit(() -> {
                 start.await(5, TimeUnit.SECONDS);
@@ -192,15 +192,6 @@ class TutorialLicenseGrantServiceTest {
             var ownership = new PlayerLicenseRepository();
             for (var type : settings.types()) {
                 assertTrue(ownership.owns(connection, playerId, type));
-            }
-        }
-    }
-
-    private void createSchema(Connection connection) throws Exception {
-        for (var path : List.of("/db/player_licenses.sql", "/db/life_license_progress.sql")) {
-            try (var schema = Objects.requireNonNull(getClass().getResourceAsStream(path), path);
-                 var statement = connection.createStatement()) {
-                statement.execute(new String(schema.readAllBytes(), StandardCharsets.UTF_8));
             }
         }
     }
