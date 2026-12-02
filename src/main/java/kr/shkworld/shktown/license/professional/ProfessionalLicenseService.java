@@ -5,6 +5,7 @@ import kr.shkworld.shktown.license.LicenseType;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,16 +41,16 @@ public final class ProfessionalLicenseService {
         Objects.requireNonNull(playerId);
 
         String sql = """
-            SELECT
-                (SELECT COUNT(*)
-                 FROM active_professional_licenses
-                 WHERE player_uuid = ?) AS used_slots,
-                COALESCE(
+            SELECT a.license_id, slots.extra_slots
+            FROM (
+                SELECT COALESCE(
                     (SELECT extra_slots
                      FROM professional_license_slots
                      WHERE player_uuid = ?),
                     0
                 ) AS extra_slots
+            ) slots
+            LEFT JOIN active_professional_licenses a ON a.player_uuid = ?
             """;
 
         try (var connection = dataSource.getConnection();
@@ -59,9 +60,8 @@ public final class ProfessionalLicenseService {
 
             try (var rows = statement.executeQuery()) {
                 rows.next();
-                int used = rows.getInt("used_slots");
                 int capacity = settings.capacity(rows.getInt("extra_slots"));
-                return new SlotUsage(used, capacity);
+                return new SlotUsage(sumSlotCosts(rows), capacity);
             }
         }
     }
@@ -110,6 +110,32 @@ public final class ProfessionalLicenseService {
 
     public Result relinquish(UUID playerId, LicenseType type) throws SQLException {
         return change(playerId, type.getId(), type.getCategory(), false);
+    }
+
+    public boolean hasEverAcquired(UUID playerId, LicenseType type) throws SQLException {
+        Objects.requireNonNull(playerId);
+        if (type.getCategory() != LicenseCategory.PROFESSIONAL) {
+            throw new IllegalArgumentException("전문 라이선스만 취득 이력을 조회할 수 있습니다.");
+        }
+
+        try (var connection = dataSource.getConnection()) {
+            return hasEverAcquired(connection, playerId, type);
+        }
+    }
+
+    private boolean hasEverAcquired(Connection connection, UUID playerId, LicenseType type) throws SQLException {
+        // 최초 취득 시 3급 성장 기록이 생기며, 해제 후에도 남는다.
+        String sql = """
+                SELECT 1 FROM professional_license_progress
+                WHERE player_uuid = ? AND license_id = ?
+                """;
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, playerId.toString());
+            statement.setString(2, type.getId());
+            try (var rows = statement.executeQuery()) {
+                return rows.next();
+            }
+        }
     }
 
     // 공개 진입점은 LicenseType에서 ID와 분류를 함께 가져온다.
@@ -192,7 +218,7 @@ public final class ProfessionalLicenseService {
         if (!activate && !active) {
             return Result.ALREADY_INACTIVE;
         }
-        if (activate && countActive(connection, playerId) >= capacity) {
+        if (activate && usedSlots(connection, playerId) + LicenseType.professionalSlotsFor(licenseId) > capacity) {
             return Result.SLOTS_FULL;
         }
 
@@ -233,17 +259,27 @@ public final class ProfessionalLicenseService {
         return Result.RELINQUISHED;
     }
 
-    private int countActive(Connection connection, UUID playerId) throws SQLException {
+    private int usedSlots(Connection connection, UUID playerId) throws SQLException {
         String sql = """
-                SELECT COUNT(*) FROM active_professional_licenses WHERE player_uuid = ?
+                SELECT license_id FROM active_professional_licenses WHERE player_uuid = ?
                 """;
         try (var statement = connection.prepareStatement(sql)) {
             statement.setString(1, playerId.toString());
             try (var rows = statement.executeQuery()) {
-                rows.next();
-                return rows.getInt(1);
+                return rows.next() ? sumSlotCosts(rows) : 0;
             }
         }
+    }
+
+    private int sumSlotCosts(ResultSet rows) throws SQLException {
+        int used = 0;
+        do {
+            String id = rows.getString("license_id");
+            if (id != null) {
+                used += LicenseType.professionalSlotsFor(id);
+            }
+        } while (rows.next());
+        return used;
     }
 
     public void acquire(UUID playerId, LicenseType type) throws SQLException {
@@ -264,6 +300,10 @@ public final class ProfessionalLicenseService {
             connection.setAutoCommit(false);
             try {
                 lockSlots(connection, playerId);
+                if (LicenseType.RECYCLING.getId().equals(licenseId)
+                        && !hasEverAcquired(connection, playerId, LicenseType.CRAFTING)) {
+                    throw new IllegalStateException("재활용을 취득하려면 제작 3급 해금 이력이 필요합니다.");
+                }
 
                 String grant = """
                     INSERT INTO player_licenses (player_uuid, license_id)
