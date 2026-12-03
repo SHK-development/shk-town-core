@@ -7,6 +7,7 @@ import kr.shkworld.shktown.license.life.LifeLicenseSchema;
 import kr.shkworld.shktown.license.life.TutorialLicenseGrantService;
 import kr.shkworld.shktown.license.life.TutorialLicenseGrantSettings;
 import kr.shkworld.shktown.license.professional.ProfessionalSlotSettings;
+import kr.shkworld.shktown.gathering.GatheringController;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
@@ -23,6 +24,7 @@ public class SHKTown extends JavaPlugin {
     private static final String PROFESSIONAL_SLOTS_PATH = "license.professional.slots";
     private HikariDataSource licenseDatabase;
     private TutorialLicenseGrantService tutorialGrants;
+    private GatheringController gathering;
 
     @Override
     public void onEnable() {
@@ -66,12 +68,28 @@ public class SHKTown extends JavaPlugin {
 
         licenseDatabase = new HikariDataSource(config);
         LifeLicenseSchema.initialize(licenseDatabase);
-        tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, new LifeLicenseRepository(), settings);
+        var licenses = new LifeLicenseRepository();
+        tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, licenses, settings);
+        var plugins = getServer().getPluginManager();
+        if (plugins.isPluginEnabled("MythicMobs") && plugins.isPluginEnabled("CraftEngine")
+                && plugins.isPluginEnabled("Vault")) {
+            try {
+                gathering = new GatheringController(this, licenseDatabase, licenses);
+            } catch (IOException | SQLException | RuntimeException e) {
+                getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
+            }
+        } else {
+            getLogger().info("MythicMobs, CraftEngine, Vault가 모두 있어야 생활 직업을 시작합니다.");
+        }
     }
 
     @Override
     public void onDisable() {
         tutorialGrants = null;
+        if (gathering != null) {
+            gathering.close();
+            gathering = null;
+        }
         if (licenseDatabase != null) {
             licenseDatabase.close();
             licenseDatabase = null;
@@ -80,6 +98,10 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!command.getName().equals("shktown-tutorial-complete")) {
+            sender.sendMessage("생활 직업 기능이 활성화되어 있지 않습니다.");
+            return true;
+        }
         if (!(sender instanceof ConsoleCommandSender)) {
             sender.sendMessage("튜토리얼 완료 명령은 서버 콘솔에서만 실행할 수 있습니다.");
             return true;

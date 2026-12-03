@@ -1,0 +1,125 @@
+package kr.shkworld.shktown.gathering;
+
+import org.bukkit.Location;
+import org.bukkit.Server;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Entity;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+final class GatheringRespawns {
+    private final Server server;
+    private final Logger logger;
+    private final Path file;
+    private final Map<UUID, Site> pending = new HashMap<>();
+    private boolean dirty;
+
+    GatheringRespawns(JavaPlugin plugin) throws IOException {
+        server = plugin.getServer();
+        logger = plugin.getLogger();
+        file = plugin.getDataFolder().toPath().resolve("gathering-respawns.yml");
+        if (Files.notExists(file)) {
+            return;
+        }
+        var yaml = new YamlConfiguration();
+        try {
+            yaml.load(file.toFile());
+            for (String key : yaml.getKeys(false)) {
+                var row = yaml.getConfigurationSection(key);
+                if (row == null || !row.isDouble("x") || !row.isDouble("y") || !row.isDouble("z")) {
+                    throw new IOException("잘못된 채취 노드 재생성 위치: " + key);
+                }
+                pending.put(UUID.fromString(key), new Site(
+                        UUID.fromString(row.getString("world", "")), row.getDouble("x"),
+                        row.getDouble("y"), row.getDouble("z"), row.getLong("due"),
+                        GatheringRules.required(row, "mob"), GatheringRules.required(row, "tag")
+                ));
+            }
+        } catch (InvalidConfigurationException | IllegalArgumentException failure) {
+            throw new IOException("채취 노드 재생성 기록을 읽을 수 없습니다.", failure);
+        }
+    }
+
+    void deplete(Entity node, GatheringRules rules) {
+        var location = node.getLocation();
+        pending.put(node.getUniqueId(), new Site(location.getWorld().getUID(), location.getX(), location.getY(),
+                location.getZ(), System.currentTimeMillis() + rules.respawnMillis(), rules.mob(), rules.tag()));
+        dirty = true;
+        savePending();
+        node.remove();
+    }
+
+    void tick() {
+        long now = System.currentTimeMillis();
+        var iterator = pending.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            var site = entry.getValue();
+            var location = site.location(server);
+            if (location == null || !location.isChunkLoaded()) {
+                continue;
+            }
+            // 저장 직후 중단된 서버에 원래 엔티티가 남아 있으면 제거한다.
+            var oldNode = server.getEntity(entry.getKey());
+            if (oldNode != null && oldNode.getScoreboardTags().contains(site.tag())) {
+                oldNode.remove();
+            }
+            if (now < site.due()) {
+                continue;
+            }
+            var nodes = location.getWorld().getNearbyEntities(location, 0.4, 0.4, 0.4,
+                    entity -> entity.getScoreboardTags().contains(site.tag()));
+            if (nodes.isEmpty()) {
+                String position = "%s,%s,%s,%s".formatted(location.getWorld().getName(),
+                        location.getX(), location.getY(), location.getZ());
+                server.dispatchCommand(server.getConsoleSender(), "mm mobs spawn " + site.mob() + " 1 " + position);
+            } else {
+                iterator.remove();
+                dirty = true;
+            }
+        }
+        savePending();
+    }
+
+    void savePending() {
+        if (!dirty) {
+            return;
+        }
+        var yaml = new YamlConfiguration();
+        pending.forEach((id, site) -> {
+            var row = yaml.createSection(id.toString());
+            row.set("world", site.world().toString());
+            row.set("x", site.x());
+            row.set("y", site.y());
+            row.set("z", site.z());
+            row.set("due", site.due());
+            row.set("mob", site.mob());
+            row.set("tag", site.tag());
+        });
+        try {
+            var temp = file.resolveSibling("gathering-respawns.tmp");
+            yaml.save(temp.toFile());
+            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            dirty = false;
+        } catch (IOException failure) {
+            logger.log(Level.WARNING, "채취 노드 재생성 기록을 저장하지 못했습니다.", failure);
+        }
+    }
+
+    private record Site(UUID world, double x, double y, double z, long due, String mob, String tag) {
+        Location location(Server server) {
+            var loadedWorld = server.getWorld(world);
+            return loadedWorld == null ? null : new Location(loadedWorld, x, y, z);
+        }
+    }
+}

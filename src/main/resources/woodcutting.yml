@@ -1,0 +1,50 @@
+node:
+  mob: node_wood_oak
+  tag: shk_oak_node
+  capacity-min: 10
+  capacity-max: 15
+  respawn-seconds: 1200
+  reach: 4.5
+  half-width: 0.43
+  half-length: 1.55
+  height: 0.80
+harvest:
+  ticks: 400
+  rank-speed-ticks: 10
+  xp-per-item: 2
+  hit-interval-ticks: 4
+  hit-sound: minecraft:block.wood.hit
+  finish-sound: minecraft:block.wood.break
+  progress-model-prefix: 'littleroom_resourcenodepack:node_progress_'
+tools:
+  'shktown:logging_axe_basic': {speed-ticks: 0, extra-percent: 0}
+  'shktown:logging_axe_e': {speed-ticks: 0, extra-percent: 1}
+  'shktown:logging_axe_d': {speed-ticks: 10, extra-percent: 2}
+drops:
+  ids: ['shktown:log_e', 'shktown:log_d', 'shktown:log_c']
+  weights:
+    '9': [100, 0, 0]
+    '8': [100, 0, 0]
+    '7': [90, 10, 0]
+    '6': [80, 15, 5]
+    '5': [70, 20, 10]
+  extras:
+    'shktown:logging_apple': 10
+    'shktown:logging_sapling': 20
+    'shktown:logging_mushroom': 1
+basic-axe: {item: 'shktown:logging_axe_basic', price: 50}
+promotions:
+  '9': {xp: 2500, price: 50000, materials: {'shktown:log_e': 20}}
+  '8': {xp: 5000, price: 100000, materials: {'shktown:log_e': 50}}
+  '7': {xp: 10000, price: 250000, materials: {'shktown:log_e': 50, 'shktown:log_d': 16}}
+  '6': {xp: 25000, price: 500000, materials: {'shktown:log_e': 100, 'shktown:log_d': 32, 'shktown:log_c': 5}}
+exchanges:
+  '사과': {item: 'shktown:logging_apple', amount: 5, box: 'shktown:logging_box'}
+  '묘목': {item: 'shktown:logging_sapling', amount: 10, money: 10000}
+  '버섯': {item: 'shktown:logging_mushroom', amount: 10, box: 'shktown:logging_rare_box'}
+delivery:
+  timezone: Asia/Seoul
+  ends:
+    e: {item: 'shktown:log_e', amount: 30, money: 30000, box: 'shktown:logging_box'}
+    d: {item: 'shktown:log_d', amount: 10, money: 30000, box: 'shktown:logging_box'}
+    c: {item: 'shktown:log_c', amount: 5, money: 30000, box: 'shktown:logging_rare_box'}

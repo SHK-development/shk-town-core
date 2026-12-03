@@ -83,4 +83,22 @@ public final class LifeLicenseRepository {
             }
         }
     }
+
+    public boolean addExperience(Connection connection, UUID playerId, LicenseType type, int experience)
+            throws SQLException {
+        if (type.getCategory() != LicenseCategory.LIFE || experience <= 0) {
+            throw new IllegalArgumentException("생활 라이센스에는 양수 경험치만 지급할 수 있습니다.");
+        }
+        String sql = """
+                UPDATE life_license_progress
+                SET experience = experience + ?
+                WHERE player_uuid = ? AND license_id = ?
+                """;
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, experience);
+            statement.setString(2, playerId.toString());
+            statement.setString(3, type.getId());
+            return statement.executeUpdate() == 1;
+        }
+    }
 }

@@ -21,6 +21,31 @@ class TutorialLicenseGrantServiceTest {
     private record Progress(int grade, int experience) {}
 
     @Test
+    void miningExperienceRequiresTheLicenseAndPreservesGradeAndOtherProgress() throws Exception {
+        var db = new JdbcDataSource();
+        db.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL");
+        var playerId = UUID.randomUUID();
+        var repository = new LifeLicenseRepository();
+        try (var connection = db.getConnection()) {
+            LifeLicenseSchema.initialize(db);
+            assertFalse(repository.addExperience(connection, playerId, LicenseType.MINING, 2));
+
+            connection.setAutoCommit(false);
+            repository.grantIfMissing(connection, playerId, LicenseType.MINING, 8, 10);
+            repository.grantIfMissing(connection, playerId, LicenseType.WOODCUTTING, 9, 4);
+            connection.commit();
+            connection.setAutoCommit(true);
+
+            assertTrue(repository.addExperience(connection, playerId, LicenseType.MINING, 2));
+            assertTrue(repository.addExperience(connection, playerId, LicenseType.MINING, 2));
+            assertEquals(new LifeLicenseRepository.Progress(8, 14),
+                    repository.findProgress(connection, playerId, LicenseType.MINING).orElseThrow());
+            assertEquals(new LifeLicenseRepository.Progress(9, 4),
+                    repository.findProgress(connection, playerId, LicenseType.WOODCUTTING).orElseThrow());
+        }
+    }
+
+    @Test
     void grantMissingLicensesAndPreservesExistingProgress() throws Exception {
         var db = new JdbcDataSource();
         db.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL");
