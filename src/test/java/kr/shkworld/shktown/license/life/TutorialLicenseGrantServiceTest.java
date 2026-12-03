@@ -5,10 +5,12 @@ import kr.shkworld.shktown.license.PlayerLicenseRepository;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -24,13 +26,7 @@ class TutorialLicenseGrantServiceTest {
         db.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL");
 
         try (var connection = db.getConnection()) {
-            for (var path : List.of("/db/player_licenses.sql", "/db/life_license_progress.sql")) {
-                try (var schema = Objects.requireNonNull(getClass().getResourceAsStream(path), path);
-                     var statement = connection.createStatement()) {
-                    statement.execute(new String(schema.readAllBytes(), StandardCharsets.UTF_8));
-                }
-            }
-
+            LifeLicenseSchema.initialize(db);
 
             var settings = TutorialLicenseGrantSettings.from(Map.of(
                     "types", List.of("woodcutting", "mining", "fishing"),
@@ -50,6 +46,7 @@ class TutorialLicenseGrantServiceTest {
             ));
 
             service.grantInitialLicense(playerId);
+            LifeLicenseSchema.initialize(db);
 
             assertTrue(licenses.meetsLicenseRequirement(
                     connection, playerId, LicenseType.WOODCUTTING
@@ -160,6 +157,42 @@ class TutorialLicenseGrantServiceTest {
             assertFalse(licenses.owns(connection, graduatingPlayer, LicenseType.WOODCUTTING));
             assertFalse(licenses.owns(connection, graduatingPlayer, LicenseType.FISHING));
             assertFalse(licenses.owns(connection, graduatingPlayer, LicenseType.MINING));
+        }
+    }
+
+    @Test
+    void concurrentGraduationGrantsEachInitialLicenseOnce() throws Exception {
+        var db = new JdbcDataSource();
+        db.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL");
+        var playerId = UUID.randomUUID();
+        var settings = new TutorialLicenseGrantSettings(
+                List.of(LicenseType.WOODCUTTING, LicenseType.MINING, LicenseType.FISHING), 9, 0
+        );
+        var service = new TutorialLicenseGrantService(db, new LifeLicenseRepository(), settings);
+
+        try (var connection = db.getConnection(); var executor = Executors.newFixedThreadPool(2)) {
+            LifeLicenseSchema.initialize(db);
+            var start = new CyclicBarrier(2);
+            var first = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                service.grantInitialLicense(playerId);
+                return null;
+            });
+            var second = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                service.grantInitialLicense(playerId);
+                return null;
+            });
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+
+            var beginner = new Progress(9, 0);
+            assertEquals(Map.of("woodcutting", beginner, "mining", beginner, "fishing", beginner),
+                    readLicenses(connection, playerId));
+            var ownership = new PlayerLicenseRepository();
+            for (var type : settings.types()) {
+                assertTrue(ownership.owns(connection, playerId, type));
+            }
         }
     }
 

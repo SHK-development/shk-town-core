@@ -1,7 +1,5 @@
 package kr.shkworld.shktown.license;
 
-import com.google.errorprone.annotations.Var;
-
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.UUID;

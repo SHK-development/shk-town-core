@@ -1,13 +1,28 @@
 package kr.shkworld.shktown;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import kr.shkworld.shktown.license.life.LifeLicenseRepository;
+import kr.shkworld.shktown.license.life.LifeLicenseSchema;
+import kr.shkworld.shktown.license.life.TutorialLicenseGrantService;
 import kr.shkworld.shktown.license.life.TutorialLicenseGrantSettings;
 import kr.shkworld.shktown.license.professional.ProfessionalSlotSettings;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.UUID;
+import java.util.logging.Level;
 
 public class SHKTown extends JavaPlugin {
     private static final String TUTORIAL_GRANT_PATH = "license.life.tutorial-grant";
     private static final String PROFESSIONAL_SLOTS_PATH = "license.professional.slots";
+    private HikariDataSource licenseDatabase;
+    private TutorialLicenseGrantService tutorialGrants;
 
     @Override
     public void onEnable() {
@@ -19,17 +34,86 @@ public class SHKTown extends JavaPlugin {
                     TutorialLicenseGrantSettings.from(tutorialSection.getValues(false));
 
             var slotSection = requireSection(PROFESSIONAL_SLOTS_PATH);
-            var slotSettings = new ProfessionalSlotSettings(
+            new ProfessionalSlotSettings(
                     requireInt(slotSection, "base"),
                     requireInt(slotSection, "maximum")
             );
 
-            // 운영 DataSource를 연결할 때 여기서 두 설정을 각 서비스에 전달한다.
+            connectTutorialGrants(tutorialSettings);
         } catch (IllegalArgumentException e) {
             getLogger().severe("config.yml 설정 오류: " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
+        } catch (SQLException | IOException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "생활 라이센스 DB를 초기화하지 못했습니다.", e);
+            getServer().getPluginManager().disablePlugin(this);
+        }
+    }
+
+    private void connectTutorialGrants(TutorialLicenseGrantSettings settings) throws SQLException, IOException {
+        String jdbcUrl = getConfig().getString("database.jdbc-url", "").trim();
+        if (jdbcUrl.isEmpty()) {
+            getLogger().warning("database.jdbc-url 설정이 비어 있습니다. 튜토리얼 라이센스 지급을 시작하지 않습니다.");
             return;
         }
+
+        var config = new HikariConfig();
+        config.setJdbcUrl(jdbcUrl);
+        config.setUsername(getConfig().getString("database.username", ""));
+        config.setPassword(getConfig().getString("database.password", ""));
+        config.setConnectionTimeout(5_000);
+        config.addDataSourceProperty("connectTimeout", 5_000);
+        config.addDataSourceProperty("socketTimeout", 10_000);
+
+        licenseDatabase = new HikariDataSource(config);
+        LifeLicenseSchema.initialize(licenseDatabase);
+        tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, new LifeLicenseRepository(), settings);
+    }
+
+    @Override
+    public void onDisable() {
+        tutorialGrants = null;
+        if (licenseDatabase != null) {
+            licenseDatabase.close();
+            licenseDatabase = null;
+        }
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof ConsoleCommandSender)) {
+            sender.sendMessage("튜토리얼 완료 명령은 서버 콘솔에서만 실행할 수 있습니다.");
+            return true;
+        }
+        if (args.length != 1) {
+            return false;
+        }
+
+        UUID playerId;
+        try {
+            playerId = UUID.fromString(args[0]);
+            if (!playerId.toString().equalsIgnoreCase(args[0])) {
+                return false;
+            }
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+
+        var grants = tutorialGrants;
+        if (grants == null) {
+            sender.sendMessage("생활 라이센스 DB가 연결되어 있지 않습니다.");
+            return true;
+        }
+
+        var logger = getLogger();
+        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+            try {
+                grants.grantInitialLicense(playerId);
+                logger.info("튜토리얼 생활 라이센스 지급 확인: " + playerId);
+            } catch (SQLException | RuntimeException e) {
+                logger.log(Level.SEVERE, "튜토리얼 생활 라이센스 지급 실패: " + playerId, e);
+            }
+        });
+        return true;
     }
 
     private ConfigurationSection requireSection(String path) {

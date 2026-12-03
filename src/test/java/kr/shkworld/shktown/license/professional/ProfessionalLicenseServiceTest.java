@@ -2,6 +2,7 @@ package kr.shkworld.shktown.license.professional;
 
 import kr.shkworld.shktown.license.LicenseCategory;
 import kr.shkworld.shktown.license.LicenseType;
+import kr.shkworld.shktown.license.PlayerLicenseRepository;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +44,42 @@ class ProfessionalLicenseServiceTest {
         } catch (Exception e) {
             connection.close();
             throw e;
+        }
+    }
+
+    @Test
+    void craftingHistorySurvivesRelinquishmentAndRecyclingUsesTwoSlots() throws Exception {
+        try (var connection = openDatabase()) {
+            var service = new ProfessionalLicenseService(db, new ProfessionalSlotSettings(3, 9));
+            var ownership = new PlayerLicenseRepository();
+            assertFalse(service.hasEverAcquired(player, LicenseType.CRAFTING));
+            assertThrows(IllegalStateException.class, () -> service.acquire(player, LicenseType.RECYCLING));
+            assertFalse(ownership.owns(connection, player, LicenseType.RECYCLING));
+
+            service.acquire(player, LicenseType.CRAFTING);
+            assertTrue(service.hasEverAcquired(player, LicenseType.CRAFTING));
+            assertTrue(ownership.owns(connection, player, LicenseType.CRAFTING));
+            assertFalse(ownership.meetsLicenseRequirement(connection, player, LicenseType.CRAFTING));
+            assertEquals(ACTIVATED, service.activate(player, LicenseType.CRAFTING));
+            assertTrue(ownership.meetsLicenseRequirement(connection, player, LicenseType.CRAFTING));
+
+            service.acquireProfessional(player, "test_a");
+            assertEquals(ACTIVATED, service.change(player, "test_a", LicenseCategory.PROFESSIONAL, true));
+            service.acquire(player, LicenseType.RECYCLING);
+            assertEquals(SLOTS_FULL, service.activate(player, LicenseType.RECYCLING));
+            assertTrue(ownership.owns(connection, player, LicenseType.RECYCLING));
+            assertEquals(new ProfessionalLicenseService.SlotUsage(2, 3), service.getSlotUsage(player));
+
+            assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.CRAFTING));
+            assertTrue(service.hasEverAcquired(player, LicenseType.CRAFTING));
+            assertFalse(ownership.owns(connection, player, LicenseType.CRAFTING));
+            assertFalse(ownership.meetsLicenseRequirement(connection, player, LicenseType.CRAFTING));
+            assertEquals(ACTIVATED, service.activate(player, LicenseType.RECYCLING));
+            assertEquals(new ProfessionalLicenseService.SlotUsage(3, 3), service.getSlotUsage(player));
+            assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.RECYCLING));
+            service.acquire(player, LicenseType.RECYCLING);
+            assertTrue(ownership.owns(connection, player, LicenseType.RECYCLING));
+            assertEquals(new ProfessionalLicenseService.SlotUsage(1, 3), service.getSlotUsage(player));
         }
     }
 
