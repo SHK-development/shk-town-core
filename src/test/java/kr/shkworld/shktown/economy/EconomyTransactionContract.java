@@ -105,6 +105,39 @@ abstract class EconomyTransactionContract {
                 "종료된 거래는 dedupe_key가 NULL이라 새 요청을 막지 않는다");
     }
 
+    /**
+     * 개발자 설계 (2026-12-08): 보류된 거래도 미완료이므로 같은 승급의 재요청을 막는다 (7.7.4).
+     * 돈만 빠졌든 돈과 재료가 모두 빠졌든, 저장소 수준에서는 둘 다 "INTENT + hold_reason"이다.
+     */
+    @Test
+    void heldTransactionStillBlocksTheSameRequest() throws Exception {
+        // Arrange: 출금 결과를 기록한 뒤 보류된 거래 (예: 출금은 됐는데 승급 확정이 안 됨)
+        var player = UUID.randomUUID();
+        var held = promotion(player, 5);
+        start(held);
+        assertTrue(transition(held.txId(), 1, new Change.Append(),
+                Event.system("DEBIT_RESULT", Outcome.OK, ReceiptState.DEBITED, null)));
+        assertTrue(transition(held.txId(), 2, new Change.Hold("PROMOTION_NOT_APPLIED"),
+                Event.system("HELD", Outcome.UNKNOWN, ReceiptState.DEBITED, "승급 UPDATE 0행")));
+        int eventsBefore = countEvents();
+
+        // Act: 유저가 같은 승급을 다시 요청한다 (새 거래 ID)
+        var retry = promotion(player, 5);
+        var result = JdbcTransaction.run(db, c -> repository.begin(c, retry, playerEvent(retry), NOW));
+
+        // Assert: 거부되고, 기존 거래 ID를 안내할 수 있고, 아무것도 기록되지 않았고, 보류 거래도 그대로다
+        assertEquals(new BeginResult.Duplicate(java.util.Optional.of(held.txId())), result);
+        assertEquals(1, countTransactions());
+        assertEquals(eventsBefore, countEvents());
+        try (var c = db.getConnection()) {
+            var row = repository.find(c, held.txId()).orElseThrow();
+            assertEquals(TransactionState.INTENT, row.state());
+            assertEquals("PROMOTION_NOT_APPLIED", row.holdReason());
+            assertEquals(3, row.lastSeq());
+            assertTrue(repository.find(c, retry.txId()).isEmpty());
+        }
+    }
+
     @Test
     void reusingTransactionIdIsABug() throws Exception {
         var first = promotion(UUID.randomUUID(), 5);
