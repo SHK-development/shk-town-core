@@ -31,10 +31,27 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("com.h2database:h2:2.5.250")
     testImplementation("io.papermc.paper:paper-api:26.3.build.+")
+    testImplementation("org.testcontainers:testcontainers-mysql:2.0.5")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter:2.0.5")
+    testImplementation("com.mysql:mysql-connector-j:26.10.0")
 }
 
+// 기본 test는 Docker 없이 실행된다. 실제 MySQL 8.4 통합 테스트(@Tag("mysql"))는 mysqlTest로만 실행한다.
 tasks.test {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        excludeTags("mysql")
+    }
+}
+
+tasks.register<Test>("mysqlTest") {
+    description = "Testcontainers MySQL 8.4 통합 테스트 (Docker 필요)"
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform {
+        includeTags("mysql")
+    }
+    shouldRunAfter(tasks.test)
 }
 
 java {
