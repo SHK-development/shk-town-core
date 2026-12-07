@@ -86,8 +86,15 @@ public class SHKTown extends JavaPlugin {
                 }
                 PromotionService promotions = null;
                 if (plugins.isPluginEnabled("MeowEco")) {
-                    promotions = new PromotionService(new EconomyTransactionRepository(),
-                            MeowEcoReceiptPayments.fromServer(), licenses, Clock.systemUTC(), UUID::randomUUID);
+                    var payments = MeowEcoReceiptPayments.fromServer();
+                    if (payments.hasCurrency(currency)) {
+                        promotions = new PromotionService(new EconomyTransactionRepository(), payments, licenses,
+                                Clock.systemUTC(), UUID::randomUUID);
+                    } else {
+                        // 없는 통화로 출금하면 모든 승급이 보류로 쌓인다. 승급만 막고 다른 기능은 유지한다.
+                        getLogger().severe("economy.currency '" + currency
+                                + "'가 MeowEco에 등록된 통화 ID와 정확히 일치하지 않습니다. 라이선스 승급을 막습니다.");
+                    }
                 } else {
                     getLogger().warning("MeowEco가 활성화되어 있지 않아 라이선스 승급을 막습니다.");
                 }

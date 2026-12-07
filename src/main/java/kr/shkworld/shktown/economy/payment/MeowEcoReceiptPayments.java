@@ -34,6 +34,27 @@ public final class MeowEcoReceiptPayments implements ReceiptPayments {
         return api().isPresent();
     }
 
+    /**
+     * 시작 시 설정 검사용: MeowEco에 이 통화 ID가 등록되어 있는지 본다. 없는 통화로 출금하면 영수증 조회가
+     * UNAVAILABLE이 되어 모든 요청이 보류로 쌓인다 (economy.md 8.6). MeowEco는 ID를 소문자로 찾으므로
+     * 대소문자까지 등록된 ID와 정확히 같아야 통과한다.
+     */
+    public boolean hasCurrency(String currency) {
+        if (currency == null || currency.isBlank()) {
+            return false;
+        }
+        var provider = api();
+        if (provider.isEmpty()) {
+            return false;
+        }
+        try {
+            var registered = provider.get().getCurrency(currency);
+            return registered != null && currency.equals(registered.getId());
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
     @Override
     public DebitResult debit(UUID player, String currency, BigDecimal amount, ReceiptReference reference) {
         requireInput(player, currency, reference);

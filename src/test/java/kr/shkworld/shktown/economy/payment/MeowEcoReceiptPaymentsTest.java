@@ -135,6 +135,27 @@ class MeowEcoReceiptPaymentsTest {
         assertTrue(adapter(true, "DEBITED").available(), "available은 API를 얻을 수 있는지만 본다 (DB 쓰기 정상 보장 아님)");
     }
 
+    /** 시작 시 통화 검사. 가짜는 MeowEco 26.11.0의 getCurrency처럼 소문자로 찾고 없으면 null을 준다 (바이트코드 확인). */
+    @Test
+    void currencyMustBeRegisteredWithTheExactId() {
+        var money = new com.xiaoyiluck.meoweco.objects.Currency("money", "머니", "원", "", 0, 2, 0);
+        Supplier<MeowEcoAPI> supplier = () -> (MeowEcoAPI) Proxy.newProxyInstance(MeowEcoAPI.class.getClassLoader(),
+                new Class<?>[]{MeowEcoAPI.class}, (self, method, args) -> {
+                    if (!method.getName().equals("getCurrency")) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    return "money".equals(((String) args[0]).toLowerCase(java.util.Locale.ROOT)) ? money : null;
+                });
+        var adapter = new MeowEcoReceiptPayments(supplier);
+
+        assertTrue(adapter.hasCurrency("money"));
+        assertFalse(adapter.hasCurrency("Money"), "MeowEco는 찾아 주지만 설정은 등록 ID와 정확히 같아야 한다");
+        assertFalse(adapter.hasCurrency("won"), "미등록 통화");
+        assertFalse(adapter.hasCurrency(" "));
+        assertFalse(new MeowEcoReceiptPayments(() -> null).hasCurrency("money"), "MeowEco 미가동");
+        assertFalse(new MeowEcoReceiptPayments(() -> { throw new IllegalStateException(); }).hasCurrency("money"));
+    }
+
     // ---- 호출 전 검증: 잘못된 입력은 MeowEco를 부르지 않는다 ----
 
     @Test
