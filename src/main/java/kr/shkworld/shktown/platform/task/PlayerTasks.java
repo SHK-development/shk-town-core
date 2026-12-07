@@ -37,7 +37,11 @@ public final class PlayerTasks {
     }
 
     public <T> void run(Player player, Query<T> query, Consumer<T> success, Runnable failure) {
-        UUID id = player.getUniqueId();
+        run(player.getUniqueId(), query, success, failure);
+    }
+
+    /** 플레이어가 접속해 있지 않아도 끝까지 기록해야 하는 작업용 (예: 출금 후 결과 기록). */
+    public <T> void run(UUID id, Query<T> query, Consumer<T> success, Runnable failure) {
         busy.add(id);
         var scheduler = plugin.getServer().getScheduler();
         scheduler.runTaskAsynchronously(plugin, () -> {

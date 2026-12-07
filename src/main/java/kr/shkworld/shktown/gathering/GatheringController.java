@@ -3,6 +3,7 @@ package kr.shkworld.shktown.gathering;
 import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
 import kr.shkworld.shktown.license.LicenseType;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
+import kr.shkworld.shktown.license.promotion.PromotionService;
 import kr.shkworld.shktown.platform.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import org.bukkit.FluidCollisionMode;
@@ -54,8 +55,9 @@ public final class GatheringController implements Listener {
     private final Set<UUID> requireRelease = new HashSet<>();
     private int tick;
 
-    public GatheringController(JavaPlugin plugin, DataSource source, LifeLicenseRepository licenses)
-            throws IOException, SQLException {
+    /** @param promotions 영수증 결제를 쓸 수 없으면 null (승급만 비활성) */
+    public GatheringController(JavaPlugin plugin, DataSource source, LifeLicenseRepository licenses,
+                               PromotionService promotions, String currency) throws IOException, SQLException {
         this.plugin = plugin;
         this.licenses = licenses;
         this.storage = new GatheringStorage(plugin, licenses);
@@ -67,7 +69,7 @@ public final class GatheringController implements Listener {
         var woodcutting = load("woodcutting.yml");
         registerTools(GatheringRules.load(LicenseType.MINING, mining));
         registerTools(GatheringRules.load(LicenseType.WOODCUTTING, woodcutting));
-        var woodCommands = new WoodcuttingCommands(plugin, storage, licenses, tasks, woodcutting);
+        var woodCommands = new WoodcuttingCommands(plugin, storage, promotions, currency, tasks, woodcutting);
         storage.initialize(source);
         woodCommands.enable();
 

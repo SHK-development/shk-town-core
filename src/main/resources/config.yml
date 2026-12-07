@@ -4,6 +4,10 @@ database:
   username: ''
   password: ''
 
+economy:
+  # 영수증 출금(라이선스 승급 등)에 쓰는 MeowEco 통화 ID. MeowEco config.yml의 currencies 키와 같아야 한다.
+  currency: money
+
 license:
   life:
     tutorial-grant:

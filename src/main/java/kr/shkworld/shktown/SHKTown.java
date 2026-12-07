@@ -2,11 +2,15 @@ package kr.shkworld.shktown;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import kr.shkworld.shktown.economy.journal.EconomySchema;
+import kr.shkworld.shktown.economy.journal.EconomyTransactionRepository;
+import kr.shkworld.shktown.economy.payment.MeowEcoReceiptPayments;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
 import kr.shkworld.shktown.license.life.LifeLicenseSchema;
 import kr.shkworld.shktown.license.life.TutorialLicenseGrantService;
 import kr.shkworld.shktown.license.life.TutorialLicenseGrantSettings;
 import kr.shkworld.shktown.license.professional.ProfessionalSlotSettings;
+import kr.shkworld.shktown.license.promotion.PromotionService;
 import kr.shkworld.shktown.gathering.GatheringController;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -16,6 +20,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -68,13 +73,25 @@ public class SHKTown extends JavaPlugin {
 
         licenseDatabase = new HikariDataSource(config);
         LifeLicenseSchema.initialize(licenseDatabase);
+        EconomySchema.initialize(licenseDatabase);
         var licenses = new LifeLicenseRepository();
         tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, licenses, settings);
         var plugins = getServer().getPluginManager();
         if (plugins.isPluginEnabled("MythicMobs") && plugins.isPluginEnabled("CraftEngine")
                 && plugins.isPluginEnabled("Vault")) {
             try {
-                gathering = new GatheringController(this, licenseDatabase, licenses);
+                var currency = getConfig().getString("economy.currency", "").trim();
+                if (currency.isEmpty()) {
+                    throw new IllegalStateException("economy.currency 설정이 필요합니다.");
+                }
+                PromotionService promotions = null;
+                if (plugins.isPluginEnabled("MeowEco")) {
+                    promotions = new PromotionService(new EconomyTransactionRepository(),
+                            MeowEcoReceiptPayments.fromServer(), licenses, Clock.systemUTC(), UUID::randomUUID);
+                } else {
+                    getLogger().warning("MeowEco가 활성화되어 있지 않아 라이선스 승급을 막습니다.");
+                }
+                gathering = new GatheringController(this, licenseDatabase, licenses, promotions, currency);
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
             }

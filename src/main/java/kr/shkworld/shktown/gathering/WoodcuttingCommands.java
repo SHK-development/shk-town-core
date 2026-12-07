@@ -1,7 +1,8 @@
 package kr.shkworld.shktown.gathering;
 
 import kr.shkworld.shktown.license.LicenseType;
-import kr.shkworld.shktown.license.life.LifeLicenseRepository;
+import kr.shkworld.shktown.license.promotion.PromotionInventory;
+import kr.shkworld.shktown.license.promotion.PromotionService;
 import kr.shkworld.shktown.platform.task.PlayerTasks;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.command.CommandSender;
@@ -10,26 +11,32 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 final class WoodcuttingCommands {
     private final JavaPlugin plugin;
     private final GatheringStorage storage;
-    private final LifeLicenseRepository licenses;
+    /** MeowEco가 없으면 null: 승급만 막고 다른 벌목 기능은 그대로 쓴다. */
+    private final PromotionService promotions;
+    private final String currency;
     private final PlayerTasks tasks;
     private final ConfigurationSection config;
     private final ZoneId dayZone;
 
-    WoodcuttingCommands(JavaPlugin plugin, GatheringStorage storage, LifeLicenseRepository licenses, PlayerTasks tasks,
+    WoodcuttingCommands(JavaPlugin plugin, GatheringStorage storage, PromotionService promotions, String currency,
+                        PlayerTasks tasks,
                         ConfigurationSection config) {
         this.plugin = plugin;
         this.storage = storage;
-        this.licenses = licenses;
+        this.promotions = promotions;
+        this.currency = currency;
         this.tasks = tasks;
         this.config = config;
         this.dayZone = ZoneId.of(GatheringRules.required(config, "delivery.timezone"));
@@ -180,6 +187,10 @@ final class WoodcuttingCommands {
         if (args.length != 0) {
             return false;
         }
+        if (promotions == null || !promotions.paymentsAvailable()) {
+            paymentsUnavailable(player);
+            return true;
+        }
         var id = player.getUniqueId();
         var old = storage.readLegacy(id);
         tasks.run(player, connection -> storage.progress(connection, id, LicenseType.WOODCUTTING, old), result -> {
@@ -206,39 +217,90 @@ final class WoodcuttingCommands {
                     player.sendMessage("승급에 필요한 XP 또는 원목이 부족합니다.");
                     return;
                 }
-                var refundItems = costs.entrySet().stream()
-                        .map(entry -> GatheringItems.create(entry.getKey(), entry.getValue())).toList();
-                var account = economy();
-                if (!account.withdrawPlayer(player, price).transactionSuccess()) {
-                    player.sendMessage("승급 비용을 출금하지 못했습니다.");
+                if (!promotions.paymentsAvailable()) {
+                    paymentsUnavailable(player);
                     return;
                 }
-                GatheringItems.take(player, new HashMap<>(costs));
-                var location = player.getLocation();
-                Runnable refund = () -> {
-                    if (!account.depositPlayer(player, price).transactionSuccess()) {
-                        plugin.getLogger().severe("벌목 승급 비용 환불 실패: " + id + " / " + price);
-                    }
-                    var current = plugin.getServer().getPlayer(id);
-                    if (current == null) {
-                        refundItems.forEach(item -> location.getWorld().dropItemNaturally(location, item));
-                    } else {
-                        refundItems.forEach(item -> GatheringItems.give(current, item));
-                        unavailable(current);
-                    }
-                };
-                tasks.run(player, connection -> licenses.promote(connection, id, LicenseType.WOODCUTTING, grade, xp), promoted -> {
-                    if (promoted) {
-                        player.sendMessage("벌목 " + (grade - 1) + "급으로 승급했습니다.");
-                    } else {
-                        refund.run();
-                    }
-                }, refund);
+                var request = new PromotionService.Request(id, LicenseType.WOODCUTTING, grade, xp,
+                        BigDecimal.valueOf(price), currency, costs);
+                // ① 의도 기록과 출금은 비동기 (메인 스레드에서 Provider DB I/O를 하지 않는다).
+                tasks.run(player, connection -> promotions.start(connection, request), start -> settle(id, start),
+                        () -> unavailable(player));
             } catch (IllegalStateException error) {
                 player.sendMessage(error.getMessage());
             }
         }, () -> unavailable(player));
         return true;
+    }
+
+    /** ② [메인] 출금 직후 같은 틱에서 재료 확인·차감·저장, 이어서 ③ 결과 기록을 비동기로 보낸다. */
+    private void settle(UUID playerId, PromotionService.Start start) {
+        if (start instanceof PromotionService.Start.Duplicate duplicate) {
+            var player = plugin.getServer().getPlayer(playerId);
+            if (player != null) {
+                player.sendMessage("처리 중이거나 관리자 확인을 기다리는 승급 거래가 있습니다"
+                        + duplicate.existing().map(tx -> " (거래 ID " + tx + ")").orElse("") + ".");
+            }
+            return;
+        }
+        var started = (PromotionService.Start.Started) start;
+        var settlement = promotions.settle(started, inventory(playerId));
+        tasks.run(playerId, connection -> promotions.record(connection, started, settlement), result -> {
+            var player = plugin.getServer().getPlayer(playerId);
+            if (result == PromotionService.Result.HELD) {
+                plugin.getLogger().warning("벌목 승급 보류: tx=" + started.txId() + ", player=" + playerId
+                        + ", " + settlement + ", debit=" + started.debit());
+            }
+            if (player == null) {
+                return;
+            }
+            switch (result) {
+                case PROMOTED -> player.sendMessage("벌목 " + (started.request().grade() - 1) + "급으로 승급했습니다.");
+                case CANCELLED -> player.sendMessage("잔액이 부족하거나 결제할 수 없어 승급을 취소했습니다. 돈과 재료는 그대로입니다.");
+                case HELD -> player.sendMessage("승급 결제 확인이 필요해 보류되었습니다. 관리자에게 거래 ID를 알려주세요: "
+                        + started.txId());
+            }
+        }, () -> {
+            // DEC-007: 결과를 기록하지 못하면 거래는 INTENT로 남고 관리자 확인 대상이 된다. 자동 환불하지 않는다.
+            plugin.getLogger().severe("벌목 승급 결과 기록 실패, 거래가 INTENT로 남음: tx=" + started.txId()
+                    + ", player=" + playerId + ", " + settlement + ", debit=" + started.debit());
+            var player = plugin.getServer().getPlayer(playerId);
+            if (player != null) {
+                player.sendMessage("승급 처리 결과를 저장하지 못했습니다. 관리자에게 거래 ID를 알려주세요: " + started.txId());
+            }
+        });
+    }
+
+    private PromotionInventory inventory(UUID playerId) {
+        return new PromotionInventory() {
+            @Override
+            public boolean online() {
+                return plugin.getServer().getPlayer(playerId) != null;
+            }
+
+            @Override
+            public boolean has(Map<String, Integer> materials) {
+                return GatheringItems.has(player(), materials);
+            }
+
+            @Override
+            public void take(Map<String, Integer> materials) {
+                GatheringItems.take(player(), new HashMap<>(materials));
+            }
+
+            @Override
+            public void save() {
+                player().saveData();
+            }
+
+            private Player player() {
+                return Objects.requireNonNull(plugin.getServer().getPlayer(playerId), "player offline");
+            }
+        };
+    }
+
+    private static void paymentsUnavailable(CommandSender sender) {
+        sender.sendMessage("결제 시스템이 준비되지 않아 지금은 승급할 수 없습니다. 잠시 후 다시 시도해주세요.");
     }
 
     private Economy economy() {
