@@ -3,6 +3,7 @@ package kr.shkworld.shktown.gathering;
 import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
 import kr.shkworld.shktown.license.LicenseType;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
+import kr.shkworld.shktown.platform.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
@@ -44,7 +45,7 @@ public final class GatheringController implements Listener {
     private final JavaPlugin plugin;
     private final LifeLicenseRepository licenses;
     private final GatheringStorage storage;
-    private final GatheringTasks tasks;
+    private final PlayerTasks tasks;
     private final GatheringRespawns respawns;
     private final NamespacedKey remaining;
     private final Map<String, GatheringRules> rulesByTool = new HashMap<>();
@@ -58,7 +59,7 @@ public final class GatheringController implements Listener {
         this.plugin = plugin;
         this.licenses = licenses;
         this.storage = new GatheringStorage(plugin, licenses);
-        this.tasks = new GatheringTasks(plugin, source);
+        this.tasks = new PlayerTasks(plugin, source);
         this.respawns = new GatheringRespawns(plugin);
         this.remaining = new NamespacedKey(plugin, "gathering_remaining");
 
@@ -66,7 +67,7 @@ public final class GatheringController implements Listener {
         var woodcutting = load("woodcutting.yml");
         registerTools(GatheringRules.load(LicenseType.MINING, mining));
         registerTools(GatheringRules.load(LicenseType.WOODCUTTING, woodcutting));
-        var woodCommands = new WoodcuttingCommands(plugin, storage, tasks, woodcutting);
+        var woodCommands = new WoodcuttingCommands(plugin, storage, licenses, tasks, woodcutting);
         storage.initialize(source);
         woodCommands.enable();
 

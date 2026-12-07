@@ -1,4 +1,4 @@
-package kr.shkworld.shktown.gathering;
+package kr.shkworld.shktown.platform.task;
 
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -12,9 +12,14 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 
-final class GatheringTasks {
+/**
+ * 플레이어 요청의 DB 작업을 비동기 스레드에서 실행하고 결과를 메인 스레드 콜백으로 돌려준다.
+ * 작업 중인 플레이어는 {@link #busy}로 표시된다 (busy 집합은 메인 스레드에서만 접근).
+ * 플러그인이 꺼지는 중이면 콜백을 실행하지 않는다.
+ */
+public final class PlayerTasks {
     @FunctionalInterface
-    interface Query<T> {
+    public interface Query<T> {
         T execute(Connection connection) throws SQLException;
     }
 
@@ -22,16 +27,16 @@ final class GatheringTasks {
     private final DataSource dataSource;
     private final Set<UUID> busy = new HashSet<>();
 
-    GatheringTasks(JavaPlugin plugin, DataSource dataSource) {
+    public PlayerTasks(JavaPlugin plugin, DataSource dataSource) {
         this.plugin = plugin;
         this.dataSource = dataSource;
     }
 
-    boolean busy(UUID id) {
+    public boolean busy(UUID id) {
         return busy.contains(id);
     }
 
-    <T> void run(Player player, Query<T> query, Consumer<T> success, Runnable failure) {
+    public <T> void run(Player player, Query<T> query, Consumer<T> success, Runnable failure) {
         UUID id = player.getUniqueId();
         busy.add(id);
         var scheduler = plugin.getServer().getScheduler();
@@ -40,7 +45,7 @@ final class GatheringTasks {
             try (var connection = dataSource.getConnection()) {
                 value = query.execute(connection);
             } catch (SQLException | RuntimeException error) {
-                plugin.getLogger().log(Level.WARNING, "생활 직업 DB 작업 실패: " + id, error);
+                plugin.getLogger().log(Level.WARNING, "플레이어 DB 작업 실패: " + id, error);
                 if (plugin.isEnabled()) {
                     scheduler.runTask(plugin, () -> {
                         busy.remove(id);

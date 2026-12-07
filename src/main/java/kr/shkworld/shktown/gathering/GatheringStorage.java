@@ -2,14 +2,15 @@ package kr.shkworld.shktown.gathering;
 
 import kr.shkworld.shktown.license.LicenseType;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
+import kr.shkworld.shktown.platform.db.SqlSchema;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import javax.sql.DataSource;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -31,16 +32,7 @@ final class GatheringStorage {
     }
 
     void initialize(DataSource source) throws IOException, SQLException {
-        try (var connection = source.getConnection(); var statement = connection.createStatement()) {
-            for (String path : new String[]{"/db/woodcutting_deliveries.sql", "/db/woodcutting_imports.sql"}) {
-                try (var resource = GatheringStorage.class.getResourceAsStream(path)) {
-                    if (resource == null) {
-                        throw new IOException("생활 직업 테이블 정의가 없습니다: " + path);
-                    }
-                    statement.execute(new String(resource.readAllBytes(), StandardCharsets.UTF_8));
-                }
-            }
-        }
+        SqlSchema.run(source, List.of("/db/woodcutting_deliveries.sql", "/db/woodcutting_imports.sql"));
     }
 
     Optional<LifeLicenseRepository.Progress> progress(Connection connection, UUID id, LicenseType type, Legacy old)
@@ -97,13 +89,6 @@ final class GatheringStorage {
     void releaseDay(Connection connection, UUID id, String tier, long day) throws SQLException {
         update(connection, "DELETE FROM woodcutting_deliveries WHERE player_uuid = ? AND tier = ? AND day_number = ?",
                 id.toString(), tier, day);
-    }
-
-    boolean promote(Connection connection, UUID id, int grade, int requiredXp) throws SQLException {
-        return update(connection, """
-                UPDATE life_license_progress SET grade = grade - 1, experience = 0
-                WHERE player_uuid = ? AND license_id = 'woodcutting' AND grade = ? AND experience >= ?
-                """, id.toString(), grade, requiredXp) == 1;
     }
 
     private static int update(Connection connection, String sql, Object... args) throws SQLException {

@@ -101,4 +101,26 @@ public final class LifeLicenseRepository {
             return statement.executeUpdate() == 1;
         }
     }
+
+    /**
+     * 승급 조건부 UPDATE: 현재 등급이 grade이고 경험치가 requiredExperience 이상일 때만 한 등급 올리고(숫자 1 감소)
+     * 경험치를 0으로 만든다. 조건이 어긋나면 0행이며 false다. 정상 승급과 관리자 승급 확정이 같은 메서드를 쓴다 (economy.md 7.7.5).
+     */
+    public boolean promote(Connection connection, UUID playerId, LicenseType type, int grade, int requiredExperience)
+            throws SQLException {
+        if (type.getCategory() != LicenseCategory.LIFE) {
+            throw new IllegalArgumentException("생활 자격만 승급할 수 있습니다: " + type.getId());
+        }
+        String sql = """
+                UPDATE life_license_progress SET grade = grade - 1, experience = 0
+                WHERE player_uuid = ? AND license_id = ? AND grade = ? AND experience >= ?
+                """;
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, playerId.toString());
+            statement.setString(2, type.getId());
+            statement.setInt(3, grade);
+            statement.setInt(4, requiredExperience);
+            return statement.executeUpdate() == 1;
+        }
+    }
 }

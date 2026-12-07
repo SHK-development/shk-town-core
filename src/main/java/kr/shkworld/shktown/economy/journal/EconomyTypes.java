@@ -1,4 +1,4 @@
-package kr.shkworld.shktown.economy;
+package kr.shkworld.shktown.economy.journal;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;

@@ -1,9 +1,9 @@
-package kr.shkworld.shktown.economy;
+package kr.shkworld.shktown.economy.payment;
 
 import com.xiaoyiluck.meoweco.api.MeowEcoAPI;
-import kr.shkworld.shktown.economy.EconomyTypes.ReceiptState;
-import kr.shkworld.shktown.economy.ReceiptPayments.DebitOutcome;
-import kr.shkworld.shktown.economy.ReceiptPayments.ReceiptReference;
+import kr.shkworld.shktown.economy.journal.EconomyTypes.ReceiptState;
+import kr.shkworld.shktown.economy.payment.ReceiptPayments.DebitOutcome;
+import kr.shkworld.shktown.economy.payment.ReceiptPayments.ReceiptReference;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;

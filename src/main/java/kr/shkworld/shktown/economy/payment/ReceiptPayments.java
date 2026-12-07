@@ -1,6 +1,6 @@
-package kr.shkworld.shktown.economy;
+package kr.shkworld.shktown.economy.payment;
 
-import kr.shkworld.shktown.economy.EconomyTypes.ReceiptState;
+import kr.shkworld.shktown.economy.journal.EconomyTypes.ReceiptState;
 
 import java.math.BigDecimal;
 import java.util.Locale;

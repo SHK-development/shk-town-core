@@ -1,14 +1,15 @@
-package kr.shkworld.shktown.economy;
+package kr.shkworld.shktown.economy.journal;
 
-import kr.shkworld.shktown.economy.EconomyTransactionRepository.BeginResult;
-import kr.shkworld.shktown.economy.EconomyTypes.ActorType;
-import kr.shkworld.shktown.economy.EconomyTypes.Change;
-import kr.shkworld.shktown.economy.EconomyTypes.Event;
-import kr.shkworld.shktown.economy.EconomyTypes.IssueKind;
-import kr.shkworld.shktown.economy.EconomyTypes.NewTransaction;
-import kr.shkworld.shktown.economy.EconomyTypes.Outcome;
-import kr.shkworld.shktown.economy.EconomyTypes.ReceiptState;
-import kr.shkworld.shktown.economy.EconomyTypes.TransactionState;
+import kr.shkworld.shktown.economy.journal.EconomyTransactionRepository.BeginResult;
+import kr.shkworld.shktown.economy.journal.EconomyTypes.ActorType;
+import kr.shkworld.shktown.economy.journal.EconomyTypes.Change;
+import kr.shkworld.shktown.economy.journal.EconomyTypes.Event;
+import kr.shkworld.shktown.economy.journal.EconomyTypes.IssueKind;
+import kr.shkworld.shktown.economy.journal.EconomyTypes.NewTransaction;
+import kr.shkworld.shktown.economy.journal.EconomyTypes.Outcome;
+import kr.shkworld.shktown.economy.journal.EconomyTypes.ReceiptState;
+import kr.shkworld.shktown.economy.journal.EconomyTypes.TransactionState;
+import kr.shkworld.shktown.platform.db.JdbcTransaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

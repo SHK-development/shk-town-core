@@ -1,4 +1,4 @@
-package kr.shkworld.shktown.economy;
+package kr.shkworld.shktown.platform.db;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -7,7 +7,7 @@ import java.sql.SQLException;
 /**
  * DB 트랜잭션 경계의 유일한 소유자.
  *
- * <p>저장소({@link EconomyTransactionRepository})는 commit/rollback을 하지 않는다. 작업 중 예외가 하나라도
+ * <p>저장소(예: EconomyTransactionRepository)는 commit/rollback을 하지 않는다. 작업 중 예외가 하나라도
  * 나면 여기서 전체를 롤백하고 예외를 다시 던진다. 그래서 "상태 UPDATE는 됐는데 이벤트 INSERT는 실패" 같은
  * 반쪽 결과가 커밋되지 않는다 (economy.md 7.5 규칙 1).
  *

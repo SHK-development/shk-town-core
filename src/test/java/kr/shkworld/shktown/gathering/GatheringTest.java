@@ -52,7 +52,7 @@ class GatheringTest {
             assertTrue(storage.reserveDay(connection, id, "e", 20_001));
             storage.releaseDay(connection, id, "e", 20_001);
             assertTrue(storage.reserveDay(connection, id, "e", 20_001));
-            assertTrue(storage.promote(connection, id, 7, 120));
+            assertTrue(licenses.promote(connection, id, LicenseType.WOODCUTTING, 7, 120));
             assertEquals(new LifeLicenseRepository.Progress(6, 0), storage.progress(connection, id,
                     LicenseType.WOODCUTTING, new GatheringStorage.Legacy(7, 120, Map.of())).orElseThrow());
         }

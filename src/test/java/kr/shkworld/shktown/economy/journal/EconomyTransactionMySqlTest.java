@@ -1,7 +1,8 @@
-package kr.shkworld.shktown.economy;
+package kr.shkworld.shktown.economy.journal;
 
 import com.mysql.cj.jdbc.MysqlDataSource;
-import kr.shkworld.shktown.economy.EconomyTransactionRepository.BeginResult;
+import kr.shkworld.shktown.economy.journal.EconomyTransactionRepository.BeginResult;
+import kr.shkworld.shktown.platform.db.JdbcTransaction;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;

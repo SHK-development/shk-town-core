@@ -1,6 +1,8 @@
 package kr.shkworld.shktown.gathering;
 
 import kr.shkworld.shktown.license.LicenseType;
+import kr.shkworld.shktown.license.life.LifeLicenseRepository;
+import kr.shkworld.shktown.platform.task.PlayerTasks;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
@@ -18,13 +20,16 @@ import java.util.Objects;
 final class WoodcuttingCommands {
     private final JavaPlugin plugin;
     private final GatheringStorage storage;
-    private final GatheringTasks tasks;
+    private final LifeLicenseRepository licenses;
+    private final PlayerTasks tasks;
     private final ConfigurationSection config;
     private final ZoneId dayZone;
 
-    WoodcuttingCommands(JavaPlugin plugin, GatheringStorage storage, GatheringTasks tasks, ConfigurationSection config) {
+    WoodcuttingCommands(JavaPlugin plugin, GatheringStorage storage, LifeLicenseRepository licenses, PlayerTasks tasks,
+                        ConfigurationSection config) {
         this.plugin = plugin;
         this.storage = storage;
+        this.licenses = licenses;
         this.tasks = tasks;
         this.config = config;
         this.dayZone = ZoneId.of(GatheringRules.required(config, "delivery.timezone"));
@@ -222,7 +227,7 @@ final class WoodcuttingCommands {
                         unavailable(current);
                     }
                 };
-                tasks.run(player, connection -> storage.promote(connection, id, grade, xp), promoted -> {
+                tasks.run(player, connection -> licenses.promote(connection, id, LicenseType.WOODCUTTING, grade, xp), promoted -> {
                     if (promoted) {
                         player.sendMessage("벌목 " + (grade - 1) + "급으로 승급했습니다.");
                     } else {
