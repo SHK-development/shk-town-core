@@ -1,13 +1,10 @@
 package kr.shkworld.shktown.economy.journal;
 
-import com.mysql.cj.jdbc.MysqlDataSource;
 import kr.shkworld.shktown.economy.journal.EconomyTransactionRepository.BeginResult;
 import kr.shkworld.shktown.platform.db.JdbcTransaction;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import kr.shkworld.shktown.platform.db.MySqlTestDatabase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.mysql.MySQLContainer;
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
@@ -22,40 +19,14 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @Tag("mysql")
 class EconomyTransactionMySqlTest extends EconomyTransactionContract {
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4.13")
-            .withUsername("root")
-            .withPassword("test-only");
-
-    @BeforeAll
-    static void startContainer() {
-        MYSQL.start();
-    }
-
-    @AfterAll
-    static void stopContainer() {
-        MYSQL.stop();
-    }
-
     @Override
     DataSource newDatabase() throws SQLException {
-        String name = "economy_" + UUID.randomUUID().toString().replace("-", "");
-        try (var c = dataSource("").getConnection(); var s = c.createStatement()) {
-            s.execute("CREATE DATABASE " + name + " CHARACTER SET utf8mb4");
-        }
-        return dataSource(name);
+        return MySqlTestDatabase.newDatabase();
     }
 
     @Override
     boolean losersMayThrow() {
         return false;
-    }
-
-    private static DataSource dataSource(String database) {
-        var db = new MysqlDataSource();
-        db.setURL("jdbc:mysql://" + MYSQL.getHost() + ":" + MYSQL.getMappedPort(3306) + "/" + database);
-        db.setUser(MYSQL.getUsername());
-        db.setPassword(MYSQL.getPassword());
-        return db;
     }
 
     @Test

@@ -23,22 +23,27 @@ public final class JdbcTransaction {
 
     public static <T> T run(DataSource dataSource, Work<T> work) throws SQLException {
         try (var connection = dataSource.getConnection()) {
-            boolean autoCommit = connection.getAutoCommit();
-            connection.setAutoCommit(false);
+            return run(connection, work);
+        }
+    }
+
+    /** 이미 연 연결로 트랜잭션 하나를 실행한다. 연결을 닫지 않으며 원래 autoCommit 값으로 되돌린다. */
+    public static <T> T run(Connection connection, Work<T> work) throws SQLException {
+        boolean autoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            T result = work.run(connection);
+            connection.commit();
+            return result;
+        } catch (SQLException | RuntimeException | Error e) {
             try {
-                T result = work.run(connection);
-                connection.commit();
-                return result;
-            } catch (SQLException | RuntimeException | Error e) {
-                try {
-                    connection.rollback();
-                } catch (SQLException rollbackFailure) {
-                    e.addSuppressed(rollbackFailure);
-                }
-                throw e;
-            } finally {
-                connection.setAutoCommit(autoCommit);
+                connection.rollback();
+            } catch (SQLException rollbackFailure) {
+                e.addSuppressed(rollbackFailure);
             }
+            throw e;
+        } finally {
+            connection.setAutoCommit(autoCommit);
         }
     }
 }
