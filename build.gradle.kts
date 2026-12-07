@@ -24,6 +24,8 @@ dependencies {
     compileOnly("net.momirealms:craft-engine-bukkit:26.11")
     compileOnly("net.momirealms:craft-engine-core:26.11")
     compileOnly("maven.modrinth:vaultunlocked:2.20.3") { isTransitive = false }
+    // 서버 jar(meoweco-paper-26.11.0.jar)와 sha1 동일 확인. 영수증 동작은 이 버전 기준으로 검증됨.
+    compileOnly("maven.modrinth:meoweco:26.11.0") { isTransitive = false }
 
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -31,6 +33,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("com.h2database:h2:2.5.250")
     testImplementation("io.papermc.paper:paper-api:26.3.build.+")
+    testImplementation("maven.modrinth:meoweco:26.11.0") { isTransitive = false }
     testImplementation("org.testcontainers:testcontainers-mysql:2.0.5")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter:2.0.5")
     testImplementation("com.mysql:mysql-connector-j:26.10.0")
