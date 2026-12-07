@@ -11,7 +11,7 @@ node:
 harvest:
   ticks: 400
   rank-speed-ticks: 10
-  xp-per-item: 2
+  xp-per-action: 2
   hit-interval-ticks: 4
   hit-sound: minecraft:block.wood.hit
   finish-sound: minecraft:block.wood.break

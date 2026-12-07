@@ -44,7 +44,7 @@ record GatheringRules(LicenseType license, String mob, String tag, int min, int 
         int rankSpeed = config.getInt("harvest.rank-speed-ticks");
         int interval = config.getInt("harvest.hit-interval-ticks");
         int respawn = config.getInt("node.respawn-seconds");
-        int xp = config.getInt("harvest.xp-per-item");
+        int xp = experiencePerAction(config);
         double reach = config.getDouble("node.reach");
         double length = config.getDouble("node.half-length");
         double width = config.getDouble("node.half-width");
@@ -61,6 +61,17 @@ record GatheringRules(LicenseType license, String mob, String tag, int min, int 
                 Map.copyOf(weights), Map.copyOf(extras));
     }
 
+    /**
+     * 성공적으로 완료된 채취 1회당 경험치. 이전 키 {@code harvest.xp-per-item}은 서버 데이터 폴더에 이미 저장된
+     * 설정 파일을 위해 읽기만 지원한다 (새 키가 없을 때만 사용, 파일은 수정하지 않는다).
+     */
+    static int experiencePerAction(ConfigurationSection config) {
+        if (config.contains("harvest.xp-per-action")) {
+            return config.getInt("harvest.xp-per-action");
+        }
+        return config.getInt("harvest.xp-per-item");
+    }
+
     static String required(ConfigurationSection config, String path) {
         String value = config.getString(path, "");
         if (value.isBlank()) {
@@ -74,6 +85,16 @@ record GatheringRules(LicenseType license, String mob, String tag, int min, int 
             throw new IllegalArgumentException("확률은 0에서 100 사이여야 합니다.");
         }
         return value;
+    }
+
+    /** 도구의 추가 획득 판정. roll은 0~99이며 extraPercent 미만이면 자원을 1개 더 준다. */
+    int quantity(int roll, Tool tool) {
+        return roll < tool.extraPercent() ? 2 : 1;
+    }
+
+    /** 채집 완료 1회의 경험치. 추가 획득으로 늘지 않는다 (POLICIES-POL-032). */
+    int experience() {
+        return xp;
     }
 
     int duration(int grade, Tool tool) {

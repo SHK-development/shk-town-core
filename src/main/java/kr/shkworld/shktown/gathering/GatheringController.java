@@ -192,7 +192,7 @@ public final class GatheringController implements Listener {
     private void complete(Player player, Entity node, GatheringRules rules, Harvest harvest) {
         var playerId = player.getUniqueId();
         var random = ThreadLocalRandom.current();
-        int quantity = random.nextInt(100) < rules.tools().get(harvest.tool()).extraPercent() ? 2 : 1;
+        int quantity = rules.quantity(random.nextInt(100), rules.tools().get(harvest.tool()));
         var rewards = new ArrayList<ItemStack>();
         try {
             rewards.add(GatheringItems.create(rules.drop(harvest.grade(), random.nextInt(100)), quantity));
@@ -211,7 +211,7 @@ public final class GatheringController implements Listener {
         harvest.removeDisplay();
         var location = node.getLocation();
         rewardingNodes.add(node.getUniqueId());
-        int xp = rules.xp() * quantity;
+        int xp = rules.experience();
         tasks.run(player, connection -> licenses.addExperience(connection, playerId, rules.license(), xp), saved -> {
             rewardingNodes.remove(node.getUniqueId());
             if (!saved) {

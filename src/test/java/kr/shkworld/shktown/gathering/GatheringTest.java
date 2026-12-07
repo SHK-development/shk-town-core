@@ -58,6 +58,36 @@ class GatheringTest {
         }
     }
 
+    @Test
+    void experienceIsFixedPerHarvestAndDoesNotGrowWithExtraYield() throws Exception {
+        for (var job : new GatheringRules[]{rules("mining", LicenseType.MINING), rules("woodcutting", LicenseType.WOODCUTTING)}) {
+            var tool = new GatheringRules.Tool(0, 2);
+            assertEquals(2, job.quantity(1, tool), "extraPercent 미만 roll은 자원 2개");
+            assertEquals(1, job.quantity(2, tool), "extraPercent 이상 roll은 자원 1개");
+            assertEquals(1, job.quantity(0, new GatheringRules.Tool(0, 0)), "extraPercent 0은 추가 획득 없음");
+            assertEquals(job.xp(), job.experience());
+            assertEquals(2, job.experience(), "채집 1회 2 XP (POLICIES-POL-032)");
+        }
+    }
+
+    @Test
+    void experienceKeyIsRenamedButLegacyKeyStillWorks() {
+        var current = new YamlConfiguration();
+        current.set("harvest.xp-per-action", 3);
+        assertEquals(3, GatheringRules.experiencePerAction(current));
+
+        var legacy = new YamlConfiguration();
+        legacy.set("harvest.xp-per-item", 4);
+        assertEquals(4, GatheringRules.experiencePerAction(legacy), "이전 키로 저장된 서버 설정 값이 유실되지 않는다");
+
+        var both = new YamlConfiguration();
+        both.set("harvest.xp-per-action", 5);
+        both.set("harvest.xp-per-item", 9);
+        assertEquals(5, GatheringRules.experiencePerAction(both), "새 키가 우선한다");
+
+        assertEquals(0, GatheringRules.experiencePerAction(new YamlConfiguration()), "둘 다 없으면 0이고 load가 거부한다");
+    }
+
     private GatheringRules rules(String name, LicenseType type) throws Exception {
         try (var resource = Objects.requireNonNull(getClass().getResourceAsStream("/" + name + ".yml"));
              var reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
