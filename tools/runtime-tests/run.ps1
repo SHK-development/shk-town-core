@@ -108,7 +108,7 @@ if ($fresh) {
     Copy-Item (Join-Path $ServerRepo 'purpur-26.3-2655.jar') (Join-Path $Server 'purpur.jar')
     robocopy (Join-Path $ServerRepo 'libraries') (Join-Path $Server 'libraries') /E /NFL /NDL /NJH /NJS /NP | Out-Null
     robocopy (Join-Path $ServerRepo 'versions\26.3') (Join-Path $Server 'versions\26.3') /E /NFL /NDL /NJH /NJS /NP | Out-Null
-    foreach ($jar in @('VaultUnlocked-2.20.3.jar', 'meoweco-paper-26.11.0.jar', 'craft-engine-paper-plugin-26.9.2.jar',
+    foreach ($jar in @('VaultUnlocked-2.20.3.jar', 'meoweco-paper-26.11.0.jar', 'craft-engine-paper-plugin-26.11.jar',
             'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.2.1.jar')) {
         Copy-Item (Join-Path $ServerRepo "plugins\$jar") (Join-Path $Server "plugins\$jar")
     }
