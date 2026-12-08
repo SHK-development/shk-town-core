@@ -21,7 +21,11 @@ public record Actor(ActorType type, UUID id, Set<Capability> granted) {
         /** resolve cancel: 거래 상태만 닫는다 */
         RESOLVE,
         /** resolve promote: 라이선스를 실제로 바꾼다 (더 높은 별도 권한) */
-        RESOLVE_PROMOTE
+        RESOLVE_PROMOTE,
+        /** 상점 차단기 상태 조회 (market.md 8) */
+        MARKET_INSPECT,
+        /** 상점 차단기 해제·수동 차단 */
+        MARKET_RESET
     }
 
     public Actor {
