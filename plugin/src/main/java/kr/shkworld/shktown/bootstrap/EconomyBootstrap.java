@@ -1,0 +1,193 @@
+package kr.shkworld.shktown.bootstrap;
+
+import kr.shkworld.shktown.command.admin.TransactionCommands;
+import kr.shkworld.shktown.core.economy.InFlightTransactions;
+import kr.shkworld.shktown.integration.meoweco.MeowEcoReceiptPayments;
+import kr.shkworld.shktown.persistence.economy.EconomyTransactionRepository;
+import kr.shkworld.shktown.persistence.economy.ShutdownLedger;
+import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
+import kr.shkworld.shktown.service.economy.ShutdownRecords;
+import kr.shkworld.shktown.service.economy.TransactionRecoveryService;
+import kr.shkworld.shktown.service.license.PromotionRecovery;
+import kr.shkworld.shktown.service.license.PromotionService;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import javax.sql.DataSource;
+import java.io.IOException;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/** 경제 거래: 영수증 결제(MeowEco), 진행 중 거래 목록, 점검·복구, 종료 기록 (S9 H1·D1·D2). */
+public final class EconomyBootstrap {
+    private static final long SWEEP_PERIOD_TICKS = 20L * 60 * 10;
+    private final JavaPlugin plugin;
+    private final ShutdownLedger ledger;
+    /** 승급과 점검이 공유하는 진행 중 거래 목록. DB·MeowEco 준비 전이면 null. */
+    private InFlightTransactions inFlight;
+    private EconomyTransactionRepository journal;
+    private MeowEcoReceiptPayments payments;
+    private boolean verified;
+
+    public EconomyBootstrap(JavaPlugin plugin) {
+        this.plugin = plugin;
+        this.ledger = new ShutdownLedger(plugin.getDataFolder().toPath().resolve("shutdown-records"));
+    }
+
+    /** DB 준비 뒤: 결제 어댑터 확인, 점검·복구 명령 연결, 시작 점검 예약. */
+    public void connect(DataSource database, LifeLicenseRepository licenses, String currency) {
+        payments = receiptPayments(currency);
+        verified = payments != null && receiptsVerified();
+        // 승급(진행 중 등록)과 점검·관리자 해소(진행 중 확인)는 반드시 같은 목록을 공유한다.
+        journal = new EconomyTransactionRepository();
+        inFlight = new InFlightTransactions();
+        var records = new ShutdownRecords(database, journal, ledger, Clock.systemUTC());
+        TransactionRecoveryService recovery = null;
+        if (payments != null) {
+            recovery = new TransactionRecoveryService(database, journal, payments, inFlight, Clock.systemUTC(),
+                    verified);
+            new TransactionCommands(plugin, recovery, new PromotionRecovery(database, recovery, licenses)).enable();
+        }
+        // S9 D2: 미검증 버전이면 자동 점검을 등록하지 않는다 (종료 기록 반영은 MeowEco를 부르지 않으므로 그대로).
+        scheduleStartupChecks(records, verified ? recovery : null);
+    }
+
+    /** 영수증 결제를 검증된 버전으로 쓸 수 있으면 승급 서비스, 아니면 null (승급만 비활성). {@link #connect} 뒤에 부른다. */
+    public PromotionService promotions(LifeLicenseRepository licenses) {
+        return !verified ? null : new PromotionService(journal, payments, licenses, inFlight,
+                Clock.systemUTC(), UUID::randomUUID);
+    }
+
+    /** 안전 종료 대기 조건: 끝나지 않은 거래 목록. */
+    public List<String> unfinished() {
+        return inFlight == null ? List.of()
+                : inFlight.snapshot().entrySet().stream()
+                        .map(e -> e.getKey() + " " + e.getValue().stage() + "/" + e.getValue().materials())
+                        .sorted().toList();
+    }
+
+    /**
+     * S9 M3·D2: MeowEco가 영수증 동작을 검증한 버전인가. 아니면 제한 모드: 신규 승급·자동 점검·거래 상태 변경(취소·승급
+     * 확정)을 막고 조회(pending·inspect)만 허용한다. 판정표가 버전에 따라 달라지면 실제 출금된 거래를 취소할 수 있기 때문이다.
+     */
+    private boolean receiptsVerified() {
+        var meowEco = plugin.getServer().getPluginManager().getPlugin("MeowEco");
+        var version = meowEco == null ? null : meowEco.getPluginMeta().getVersion();
+        if (MeowEcoReceiptPayments.supports(version)) {
+            return true;
+        }
+        plugin.getLogger().severe("MeowEco 버전 " + version + "은(는) 영수증 동작을 검증한 " + MeowEcoReceiptPayments.SUPPORTED_VERSION
+                + "이 아닙니다. 제한 모드: 라이선스 승급·자동 점검·거래 취소·승급 확정을 막고 /shktx pending·inspect만 허용합니다.");
+        return false;
+    }
+
+    /**
+     * 영수증 결제를 쓸 수 있으면 어댑터, 아니면 null (승급·경제 관리 명령만 비활성, 다른 기능은 유지).
+     * 없는 통화로 출금하면 모든 승급이 보류로 쌓이므로 등록 통화 ID와 정확히 같아야 한다.
+     */
+    private MeowEcoReceiptPayments receiptPayments(String currency) {
+        if (!plugin.getServer().getPluginManager().isPluginEnabled("MeowEco")) {
+            plugin.getLogger().warning("MeowEco가 활성화되어 있지 않아 라이선스 승급과 경제 거래 관리 명령을 막습니다.");
+            return null;
+        }
+        var payments = MeowEcoReceiptPayments.fromServer();
+        if (currency.isEmpty() || !payments.hasCurrency(currency)) {
+            plugin.getLogger().severe("economy.currency '" + currency
+                    + "'가 MeowEco에 등록된 통화 ID와 정확히 일치하지 않습니다. 라이선스 승급과 경제 거래 관리 명령을 막습니다.");
+            return null;
+        }
+        return payments;
+    }
+
+    /**
+     * 시작 직후 종료 기록 반영(S9 H1)을 먼저 하고, 이어서 일관성 점검(보고만)과 자동 점검(T5), 이후 10분마다 자동 점검.
+     * 마지막 갱신 후 10분이 지나야 대상이 되고 점검 주기도 10분이므로, 자동 처리까지는 보통 10~20분 걸린다. 진행 중
+     * 거래는 건드리지 않는다. 영수증 결제를 쓸 수 없으면(recovery null) 종료 기록 반영만 한다.
+     */
+    private void scheduleStartupChecks(ShutdownRecords records, TransactionRecoveryService recovery) {
+        var logger = plugin.getLogger();
+        var scheduler = plugin.getServer().getScheduler();
+        if (recovery == null) {
+            scheduler.runTaskLaterAsynchronously(plugin, () -> importShutdownRecords(records), 100L);
+            return;
+        }
+        scheduleSweeps(records, recovery, logger);
+    }
+
+    private void importShutdownRecords(ShutdownRecords records) {
+        try {
+            var report = records.importAll();
+            if (!report.failures().isEmpty()) {
+                plugin.getLogger().severe("종료 기록 반영 실패 (파일은 남겨 두고 다음 시작 때 다시 시도, 그 사이 해당 거래는 기존 점검·수동 복구 대상): "
+                        + report);
+            } else if (!report.empty()) {
+                plugin.getLogger().warning("종료 기록 반영: " + report + " (보류 건은 /shktx pending)");
+            }
+        } catch (IOException | RuntimeException e) {
+            plugin.getLogger().log(Level.SEVERE, "종료 기록을 읽지 못했습니다 (파일은 남김): " + ledger.directory(), e);
+        }
+    }
+
+    private void scheduleSweeps(ShutdownRecords records, TransactionRecoveryService recovery, Logger logger) {
+        var running = new AtomicBoolean();
+        Runnable sweep = () -> {
+            if (!running.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                var report = recovery.sweep();
+                if (report.skipped()) {
+                    logger.warning("경제 거래 자동 점검 건너뜀: MeowEco를 쓸 수 없음");
+                } else if (report.held() > 0) {
+                    logger.warning("경제 거래 자동 점검: " + report + " (보류 건은 /shktx pending)");
+                } else if (report.examined() > 0) {
+                    logger.info("경제 거래 자동 점검: " + report);
+                }
+            } catch (SQLException | RuntimeException e) {
+                logger.log(Level.SEVERE, "경제 거래 자동 점검 실패", e);
+            } finally {
+                running.set(false);
+            }
+        };
+        var scheduler = plugin.getServer().getScheduler();
+        scheduler.runTaskLaterAsynchronously(plugin, () -> {
+            importShutdownRecords(records);
+            try {
+                for (var issue : recovery.consistency()) {
+                    logger.warning("경제 거래 일관성 점검: " + issue);
+                }
+            } catch (SQLException | RuntimeException e) {
+                logger.log(Level.SEVERE, "경제 거래 일관성 점검 실패", e);
+            }
+            sweep.run();
+        }, 100L);
+        scheduler.runTaskTimerAsynchronously(plugin, sweep, SWEEP_PERIOD_TICKS, SWEEP_PERIOD_TICKS);
+    }
+
+    /**
+     * [메인, 비활성화 중] 끝나지 않은 거래의 ID·단계를 기다리지 않고 로컬 파일에 남긴다 (S9 H1·D1). DB와 콜백을 기다리지
+     * 않는다. 이 시점 이후 결과 콜백(재료 차감 포함)은 실행되지 않으므로, 기록한 재료 상태는 다시 바뀌지 않는다.
+     * 기록에 실패하면 그 거래들은 기존 점검·수동 복구(ECONOMY-DEC-013) 대상으로 남는다.
+     */
+    public void recordUnfinishedTransactions() {
+        if (inFlight == null) {
+            return;
+        }
+        var unfinished = inFlight.snapshot();
+        if (unfinished.isEmpty()) {
+            return;
+        }
+        try {
+            var file = ledger.write(Clock.systemUTC().instant(), unfinished);
+            plugin.getLogger().severe("끝나지 않은 경제 거래 " + unfinished.size() + "건을 종료 기록에 남겼습니다 (" + file.getFileName()
+                    + "). 다음 시작 때 보류로 반영되며 관리자가 /shktx로 확인합니다: " + unfinished);
+        } catch (IOException | RuntimeException e) {
+            plugin.getLogger().log(Level.SEVERE, "끝나지 않은 경제 거래를 종료 기록에 남기지 못했습니다. 이 거래들은 재료 차감 여부를"
+                    + " 구분할 수 없어 수동 복구 대상입니다 (ECONOMY-DEC-013): " + unfinished, e);
+        }
+    }
+}

@@ -1,25 +1,12 @@
 package kr.shkworld.shktown.listener.living;
 
-import kr.shkworld.shktown.command.living.LivingJobCommands;
-import kr.shkworld.shktown.config.living.LivingJobOffers;
+import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
+import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
-import kr.shkworld.shktown.config.living.ResourceNodeRulesLoader;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.persistence.living.LivingDeliveryStorage;
 import kr.shkworld.shktown.service.living.ResourceNodeRespawns;
-
-import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
-import kr.shkworld.shktown.integration.customcrops.FarmingGuard;
-import kr.shkworld.shktown.service.living.FarmingModule;
-import kr.shkworld.shktown.core.living.farming.FarmingRules;
-import kr.shkworld.shktown.config.living.FarmingRulesLoader;
-import kr.shkworld.shktown.persistence.living.FarmingStorage;
-import kr.shkworld.shktown.integration.customfishing.FishingGuard;
-import kr.shkworld.shktown.service.living.FishingModule;
-import kr.shkworld.shktown.config.living.FishingRulesLoader;
-import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
-import kr.shkworld.shktown.service.license.PromotionService;
-import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import org.bukkit.FluidCollisionMode;
@@ -27,7 +14,6 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
@@ -45,21 +31,16 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
-import javax.sql.DataSource;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.logging.Level;
 
+/** 자원 노드(벌목·채광) 수확: 도구를 든 채 노드를 바라보면 진행하고, 완료되면 보상·경험치를 준다. 초기화는 LivingBootstrap. */
 public final class ResourceNodeListener implements Listener {
     private final JavaPlugin plugin;
     private final LifeLicenseRepository licenses;
@@ -75,190 +56,34 @@ public final class ResourceNodeListener implements Listener {
     private final ServiceGate gate;
     private int tick;
 
-    private FishingModule fishing;
-
-    /**
-     * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
-     * @param nodeJobs     MythicMobs가 있으면 true. 없으면 노드 직업(벌목·채광)만 끈다
-     * @param fishingGuard CustomFishing이 없으면 null (낚시를 켜지 않음)
-     * @param farmingGuard CustomCrops가 없으면 null (농사를 켜지 않음)
-     */
-    public ResourceNodeListener(JavaPlugin plugin, DataSource source, LifeLicenseRepository licenses,
-                               PromotionService promotions, String currency, ServiceGate gate, boolean nodeJobs,
-                               FishingGuard fishingGuard, FarmingGuard farmingGuard)
-            throws IOException, SQLException {
+    public ResourceNodeListener(JavaPlugin plugin, LifeLicenseRepository licenses, LivingDeliveryStorage storage,
+                                PlayerTasks tasks, ResourceNodeRespawns respawns, ServiceGate gate) {
         this.plugin = plugin;
-        this.gate = gate;
         this.licenses = licenses;
-        this.storage = new LivingDeliveryStorage(plugin, licenses);
-        this.tasks = new PlayerTasks(plugin, source);
-        this.respawns = new ResourceNodeRespawns(plugin);
+        this.storage = storage;
+        this.tasks = tasks;
+        this.respawns = respawns;
+        this.gate = gate;
         this.remaining = new NamespacedKey(plugin, "gathering_remaining");
-
-        // 공통(DB 테이블·기존 납품 기록) 실패는 생활 직업 전체를 끈다. 직업별 설정·명령 오류는 그 직업만 끈다 (S9 M2).
-        storage.initialize(source);
-        boolean deliveries = prepareDeliveries(source);
-        if (nodeJobs) {
-            for (var profile : List.of(LivingJobCommands.Profile.WOODCUTTING, LivingJobCommands.Profile.MINING)) {
-                var file = profile.license().getId() + ".yml";
-                try {
-                    enableJob(profile, load(file), promotions, currency, deliveries, gate);
-                } catch (IOException | RuntimeException error) {
-                    plugin.getLogger().log(Level.SEVERE, profile.name() + " 직업을 켜지 못했습니다 (" + file
-                            + " 확인). 다른 생활 직업은 그대로 동작합니다.", error);
-                }
-            }
-        } else {
-            plugin.getLogger().severe("MythicMobs가 없어 노드 직업(벌목·채광)을 켜지 않습니다. 다른 생활 직업은 그대로 동작합니다.");
-        }
-        if (fishingGuard != null) {
-            enableFishing(promotions, currency, deliveries, fishingGuard);
-        } else {
-            plugin.getLogger().info("CustomFishing이 없어 낚시를 켜지 않습니다.");
-        }
-        if (farmingGuard != null) {
-            enableFarming(source, promotions, currency, deliveries, farmingGuard);
-        } else {
-            plugin.getLogger().info("CustomCrops가 없어 농사를 켜지 않습니다.");
-        }
-
-        var server = plugin.getServer();
-        server.getPluginManager().registerEvents(this, plugin);
-        server.getScheduler().runTaskTimer(plugin, this::tickPlayers, 1, 1);
-        if (nodeJobs) {
-            server.getScheduler().runTaskTimer(plugin, respawns::tick, 20, 20);
-        }
     }
 
-    /** 낚시는 노드가 없다: 명령·승급·납품은 {@link LivingJobCommands}를 그대로 쓰고, 낚시 흐름은 {@link FishingModule}이 맡는다. */
-    private void enableFishing(PromotionService promotions, String currency, boolean deliveries, FishingGuard guard) {
-        var profile = LivingJobCommands.Profile.FISHING;
-        var file = profile.license().getId() + ".yml";
-        YamlConfiguration yaml;
-        LivingJobOffers offers;
-        try {
-            // 설정 오류는 시작 시점에 바로 알린다.
-            yaml = load(file);
-            offers = LivingJobOffers.load(yaml);
-            FishingRulesLoader.load(yaml);
-        } catch (IOException | RuntimeException error) {
-            fishingFailed(file, error);
-            return;
-        }
-        // 아이템 검증·명령 연결·가드 활성화는 CraftEngine 아이템 로드 뒤 (CustomItems.afterItemsLoaded).
-        CustomItems.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
-            try {
-                var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate);
-                new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate).enable();
-                module.start(guard);
-                fishing = module;
-                plugin.getLogger().info("낚시를 켰습니다.");
-            } catch (RuntimeException error) {
-                fishingFailed(file, error);
-            }
-        });
+    public boolean hasTool(String tool) {
+        return rulesByTool.containsKey(tool);
     }
 
-    /**
-     * 농사 (farming.md 3.1): 승급은 {@link LivingJobCommands}(교환·납품 없음), 농지·심기·수확은 {@link FarmingModule}.
-     * 설정·테이블은 시작 시점에, 아이템 확인과 활성화는 CraftEngine 아이템 로드 뒤 (낚시와 같은 두 단계).
-     */
-    private void enableFarming(DataSource source, PromotionService promotions, String currency, boolean deliveries,
-                               FarmingGuard guard) {
-        var profile = LivingJobCommands.Profile.FARMING;
-        var file = profile.license().getId() + ".yml";
-        FarmingRules rules;
-        LivingJobOffers offers;
-        var farmStorage = new FarmingStorage(licenses);
-        try {
-            var yaml = load(file);
-            offers = LivingJobOffers.load(yaml);
-            rules = FarmingRulesLoader.load(yaml);
-            farmStorage.initialize(source);
-        } catch (IOException | SQLException | RuntimeException error) {
-            farmingFailed(file, error);
-            return;
-        }
-        CustomItems.afterItemsLoaded(plugin, rules.crops().values().iterator().next().seed(), () -> {
-            try {
-                var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate);
-                module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers,
-                        deliveries, gate).enable());
-            } catch (RuntimeException error) {
-                farmingFailed(file, error);
-            }
-        });
-    }
-
-    private void farmingFailed(String file, Exception error) {
-        plugin.getLogger().log(Level.SEVERE, "농사를 켜지 못했습니다 (" + file
-                + " 확인). 농사 심기·수확은 차단되며 다른 생활 직업은 그대로 동작합니다.", error);
-    }
-
-    private void fishingFailed(String file, Exception error) {
-        plugin.getLogger().log(Level.SEVERE, "낚시를 켜지 못했습니다 (" + file
-                + " 확인). 낚시 보상은 차단되며 다른 생활 직업은 그대로 동작합니다.", error);
-    }
-
-    /** 기존 벌목 납품 기록 복사가 실패하면 하루 1회 보장을 확인할 수 없으므로 납품 기능을 켜지 않는다. */
-    private boolean prepareDeliveries(DataSource source) {
-        try {
-            int copied = storage.copyWoodcuttingDeliveries(source);
-            if (copied > 0) {
-                plugin.getLogger().info("기존 벌목 납품 기록 " + copied + "건을 life_deliveries로 복사했습니다.");
-            }
-            return true;
-        } catch (SQLException | RuntimeException error) {
-            plugin.getLogger().log(Level.SEVERE, "기존 벌목 납품 기록을 복사하지 못해 일일 납품을 비활성화합니다.", error);
-            return false;
-        }
-    }
-
-    private YamlConfiguration load(String name) throws IOException {
-        var path = plugin.getDataFolder().toPath().resolve(name);
-        if (Files.notExists(path)) {
-            plugin.saveResource(name, false);
-        }
-        var yaml = new YamlConfiguration();
-        try {
-            yaml.load(path.toFile());
-        } catch (org.bukkit.configuration.InvalidConfigurationException error) {
-            throw new IOException("직업 설정을 읽을 수 없습니다: " + name, error);
-        }
-        return yaml;
-    }
-
-    /** 설정 검증과 명령 연결이 모두 성공한 뒤에만 도구를 등록한다 (일부만 켜진 직업을 만들지 않음). */
-    private void enableJob(LivingJobCommands.Profile profile, YamlConfiguration yaml, PromotionService promotions,
-                           String currency, boolean deliveries, ServiceGate gate) {
-        var rules = ResourceNodeRulesLoader.load(profile.license(), yaml);
-        var offers = LivingJobOffers.load(yaml);
-        for (String tool : rules.tools().keySet()) {
-            if (rulesByTool.containsKey(tool)) {
-                throw new IllegalArgumentException("여러 직업에 등록된 도구: " + tool);
-            }
-        }
-        new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate).enable();
+    public void addTools(ResourceNodeRules rules) {
         for (String tool : rules.tools().keySet()) {
             rulesByTool.put(tool, rules);
         }
     }
 
-    /** 결과 콜백이 아직 끝나지 않은 DB 작업 수 (안전 종료 대기 조건). */
-    public int pendingTasks() {
-        return tasks.pending();
-    }
-
+    /** 진행 중인 수확 표시를 지운다. 재생성 대기 저장은 LivingBootstrap이 이어서 한다. */
     public void close() {
-        if (fishing != null) {
-            fishing.close();
-        }
         harvests.values().forEach(Harvest::removeDisplay);
         harvests.clear();
-        respawns.savePending();
     }
 
-    private void tickPlayers() {
+    public void tickPlayers() {
         tick++;
         for (var player : plugin.getServer().getOnlinePlayers()) {
             var id = player.getUniqueId();
