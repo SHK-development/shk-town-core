@@ -27,23 +27,37 @@ public final class JdbcTransaction {
         }
     }
 
-    /** 이미 연 연결로 트랜잭션 하나를 실행한다. 연결을 닫지 않으며 원래 autoCommit 값으로 되돌린다. */
+    /**
+     * 이미 연 연결로 트랜잭션 하나를 실행한다. 연결을 닫지 않으며 원래 autoCommit 값으로 되돌린다.
+     *
+     * <p>커밋이 끝난 뒤 autoCommit 복원이 실패해도 결과를 돌려준다 (이미 커밋된 결과를 "기록 실패"로 보고하지 않도록).
+     * 복원에 실패한 연결은 풀이 검증·폐기한다. 작업이 실패한 경우에는 원래 예외를 던지고 복원 실패는 덧붙인다.
+     */
     public static <T> T run(Connection connection, Work<T> work) throws SQLException {
         boolean autoCommit = connection.getAutoCommit();
         connection.setAutoCommit(false);
+        T result;
         try {
-            T result = work.run(connection);
+            result = work.run(connection);
             connection.commit();
-            return result;
         } catch (SQLException | RuntimeException | Error e) {
             try {
                 connection.rollback();
             } catch (SQLException rollbackFailure) {
                 e.addSuppressed(rollbackFailure);
             }
+            try {
+                connection.setAutoCommit(autoCommit);
+            } catch (SQLException restoreFailure) {
+                e.addSuppressed(restoreFailure);
+            }
             throw e;
-        } finally {
-            connection.setAutoCommit(autoCommit);
         }
+        try {
+            connection.setAutoCommit(autoCommit);
+        } catch (SQLException ignored) {
+            // 커밋은 끝났다. 연결 상태 이상은 풀이 처리한다.
+        }
+        return result;
     }
 }
