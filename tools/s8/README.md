@@ -61,6 +61,8 @@ powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup             #
 | `g2-version` | UltimateShop 버전 불일치 복사본: 일반 퇴장, bypass 접속, 거래 취소, 해제 거부 | 정상 종료 |
 | `g2-novault` | MeowEco를 빼고 기동 (Vault 경제 서비스 없음): 일반 퇴장, bypass 접속, bypass 거래 취소 | 정상 종료 |
 | `g2-runtime` | 운영 중 보호 리스너 해제(MARKET-DEC-007 조건): 접속자 퇴장, 재접속 거부 | 정상 종료 |
+| `econ-race` | S9 H2: 비동기 영수증 출금(서로 다른 reference, 4스레드, 라운드당 3초, 출금 사이 5ms)과 메인 스레드 Classic Vault 입출금(틱마다 20회씩)을 같은 계정에 동시에 실행, 5라운드. 잔액·영수증 상태·성공 수 대조(불일치 FAIL, 겹친 틱 20 미만이면 UNVERIFIED). 측정 `H2-burst-same/other`: 쉬지 않는 연속 출금 중 메인 스레드 틱 수(같은 계정/다른 계정) | 정상 종료 |
+| `after-econ-race` | 재시작 후 저장된 잔액이 재시작 전 마지막 잔액과 같은지 | 정상 종료 |
 | `diag` | 가짜 플레이어 패킷 수신 점검 (도구 확인용, 기본 목록에 없음) | 정상 종료 |
 
 결과 상태: `PASS`(통과) / `FAIL`(실패) / `UNVERIFIED`(미검증) / `DEVELOPER`(개발자 배정) / `OUT_OF_SCOPE`(범위 밖).

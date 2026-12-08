@@ -67,6 +67,8 @@ final class Phases {
             case "after-promo-crash-a" -> afterPromoCrash(c, false);
             case "promo-crash-b" -> promoCrash(c, true);
             case "after-promo-crash-b" -> afterPromoCrash(c, true);
+            case "econ-race" -> EconRace.run(c);
+            case "after-econ-race" -> EconRace.after(c);
             default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
         };
     }

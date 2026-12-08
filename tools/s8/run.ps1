@@ -13,7 +13,7 @@ S8Probe 단계를 순서대로 실행한다. 운영 서버·운영 DB·servers/ 
 #>
 param(
     [ValidateSet('mysql', 'sqlite')][string]$Eco = 'mysql',
-    [string[]]$Phases = @('main', 'after-halt', 'crash', 'after-crash', 'promo-crash-a', 'after-promo-crash-a', 'promo-crash-b', 'after-promo-crash-b', 'trip-pending', 'after-trip', 'variant', 'nodb', 'g2-version', 'g2-novault', 'g2-runtime'),
+    [string[]]$Phases = @('main', 'after-halt', 'crash', 'after-crash', 'promo-crash-a', 'after-promo-crash-a', 'promo-crash-b', 'after-promo-crash-b', 'trip-pending', 'after-trip', 'variant', 'nodb', 'g2-version', 'g2-novault', 'g2-runtime', 'econ-race', 'after-econ-race'),
     [string]$Work = (Join-Path $env:TEMP 's8-sandbox'),
     [string]$TestServer = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\test_server')).Path,
     [string]$ServerRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\shk-town-server')).Path,
