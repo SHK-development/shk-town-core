@@ -38,3 +38,5 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+### 로컬 의존성 jar (build.gradle.kts 주석 참고) ###
+libs/*.jar

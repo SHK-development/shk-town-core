@@ -26,6 +26,9 @@ dependencies {
     compileOnly("maven.modrinth:vaultunlocked:2.20.3") { isTransitive = false }
     // 서버 jar(meoweco-paper-26.11.0.jar)와 sha1 동일 확인. 영수증 동작은 이 버전 기준으로 검증됨.
     compileOnly("maven.modrinth:meoweco:26.11.0") { isTransitive = false }
+    // 공개 저장소가 없어 로컬 jar를 쓴다 (git 제외). shk-town-shop-stock/libs와 같은 파일
+    // (sha1 7c11b9779cdf93ce4860c4870efc7009678f4b99). 상점 보호는 이 버전에서만 켜진다 (market.md 4.4).
+    compileOnly(files("libs/UltimateShop-5.2.1.jar"))
 
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
