@@ -1,6 +1,6 @@
 package kr.shkworld.shktown.listener.living;
 
-import kr.shkworld.shktown.config.living.FishingRules;
+import kr.shkworld.shktown.core.living.fishing.FishingRules;
 import kr.shkworld.shktown.core.living.fishing.Stacks;
 import kr.shkworld.shktown.service.living.FloatMode;
 

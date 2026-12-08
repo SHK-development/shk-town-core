@@ -1,6 +1,6 @@
 package kr.shkworld.shktown.listener.living;
 
-import kr.shkworld.shktown.config.living.FarmingRules;
+import kr.shkworld.shktown.core.living.farming.FarmingRules;
 import kr.shkworld.shktown.persistence.living.FarmingStorage;
 import kr.shkworld.shktown.service.living.PlotDeeds;
 

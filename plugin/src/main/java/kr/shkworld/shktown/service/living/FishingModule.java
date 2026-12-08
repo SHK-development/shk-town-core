@@ -1,6 +1,6 @@
 package kr.shkworld.shktown.service.living;
 
-import kr.shkworld.shktown.config.living.FishingRules;
+import kr.shkworld.shktown.config.living.FishingRulesLoader;
 import kr.shkworld.shktown.integration.customfishing.FishingGuard;
 import kr.shkworld.shktown.listener.living.FishingListener;
 
@@ -24,7 +24,7 @@ public final class FishingModule {
 
     public static FishingModule prepare(JavaPlugin plugin, ConfigurationSection config, LifeLicenseRepository licenses,
                                         PlayerTasks tasks, ServiceGate gate) {
-        var rules = FishingRules.load(config);
+        var rules = FishingRulesLoader.load(config);
         // 낚싯대·물고기·낚시찌가 없으면 낚시가 성립하지 않으므로 시작하지 않는다. 추가·희귀 아이템은 지급 때 건너뛴다.
         rules.rods().forEach(id -> CustomItems.create(id, 1));
         rules.fish().forEach(id -> CustomItems.create(id, 1));

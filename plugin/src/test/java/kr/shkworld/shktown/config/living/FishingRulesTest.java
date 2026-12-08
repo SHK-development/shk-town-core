@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.config.living;
 
+import kr.shkworld.shktown.core.living.fishing.FishingRules;
+
 import kr.shkworld.shktown.core.living.fishing.Stacks;
 
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -39,7 +41,7 @@ class FishingRulesTest {
     private static FishingRules rules(String yaml) throws Exception {
         var config = new YamlConfiguration();
         config.loadFromString(yaml);
-        return FishingRules.load(config);
+        return FishingRulesLoader.load(config);
     }
 
     @Test
@@ -115,7 +117,7 @@ class FishingRulesTest {
                 FishingRulesTest.class.getResourceAsStream("/fishing.yml")), java.nio.charset.StandardCharsets.UTF_8)) {
             config.load(reader);
         }
-        var rules = FishingRules.load(config);
+        var rules = FishingRulesLoader.load(config);
         assertEquals(-40, rules.waitAdder(5));
         assertEquals(2, rules.experience());
         assertEquals(5, rules.extras().size());

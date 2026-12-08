@@ -2,7 +2,8 @@ package kr.shkworld.shktown.listener.living;
 
 import kr.shkworld.shktown.command.living.LivingJobCommands;
 import kr.shkworld.shktown.config.living.LivingJobOffers;
-import kr.shkworld.shktown.config.living.ResourceNodeRules;
+import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
+import kr.shkworld.shktown.config.living.ResourceNodeRulesLoader;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.persistence.living.LivingDeliveryStorage;
 import kr.shkworld.shktown.service.living.ResourceNodeRespawns;
@@ -10,12 +11,12 @@ import kr.shkworld.shktown.service.living.ResourceNodeRespawns;
 import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
 import kr.shkworld.shktown.integration.customcrops.FarmingGuard;
 import kr.shkworld.shktown.service.living.FarmingModule;
-import kr.shkworld.shktown.config.living.FarmingRules;
+import kr.shkworld.shktown.core.living.farming.FarmingRules;
+import kr.shkworld.shktown.config.living.FarmingRulesLoader;
 import kr.shkworld.shktown.persistence.living.FarmingStorage;
 import kr.shkworld.shktown.integration.customfishing.FishingGuard;
 import kr.shkworld.shktown.service.living.FishingModule;
-import kr.shkworld.shktown.config.living.FishingRules;
-import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.config.living.FishingRulesLoader;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.service.license.PromotionService;
 import kr.shkworld.shktown.core.common.ServiceGate;
@@ -139,7 +140,7 @@ public final class ResourceNodeListener implements Listener {
             // 설정 오류는 시작 시점에 바로 알린다.
             yaml = load(file);
             offers = LivingJobOffers.load(yaml);
-            FishingRules.load(yaml);
+            FishingRulesLoader.load(yaml);
         } catch (IOException | RuntimeException error) {
             fishingFailed(file, error);
             return;
@@ -172,7 +173,7 @@ public final class ResourceNodeListener implements Listener {
         try {
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
-            rules = FarmingRules.load(yaml);
+            rules = FarmingRulesLoader.load(yaml);
             farmStorage.initialize(source);
         } catch (IOException | SQLException | RuntimeException error) {
             farmingFailed(file, error);
@@ -230,7 +231,7 @@ public final class ResourceNodeListener implements Listener {
     /** 설정 검증과 명령 연결이 모두 성공한 뒤에만 도구를 등록한다 (일부만 켜진 직업을 만들지 않음). */
     private void enableJob(LivingJobCommands.Profile profile, YamlConfiguration yaml, PromotionService promotions,
                            String currency, boolean deliveries, ServiceGate gate) {
-        var rules = ResourceNodeRules.load(profile.license(), yaml);
+        var rules = ResourceNodeRulesLoader.load(profile.license(), yaml);
         var offers = LivingJobOffers.load(yaml);
         for (String tool : rules.tools().keySet()) {
             if (rulesByTool.containsKey(tool)) {

@@ -1,6 +1,6 @@
 package kr.shkworld.shktown.service.living;
 
-import kr.shkworld.shktown.config.living.FarmingRules;
+import kr.shkworld.shktown.core.living.farming.FarmingRules;
 import kr.shkworld.shktown.integration.customcrops.FarmingGuard;
 import kr.shkworld.shktown.listener.living.FarmingListener;
 import kr.shkworld.shktown.persistence.living.FarmingStorage;

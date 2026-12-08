@@ -1,22 +1,18 @@
 package kr.shkworld.shktown.config.living;
 
+import static kr.shkworld.shktown.core.living.resource.ResourceNodeRules.*;
+
+import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
 import kr.shkworld.shktown.core.license.LicenseType;
 import org.bukkit.configuration.ConfigurationSection;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-public record ResourceNodeRules(LicenseType license, String mob, String tag, int min, int max, long respawnMillis,
-                      double reach, double halfLength, double halfWidth, double height, int ticks, int rankSpeed,
-                      int xp, int hitInterval, String hitSound, String finishSound, String progressPrefix,
-                      Map<String, Tool> tools, List<String> drops, Map<Integer, List<Integer>> weights,
-                      Map<String, Integer> extras) {
-    /** 추가 아이템 확률의 분모: 값은 만분율(0.01% 단위)이다. */
-    public static final int EXTRA_SCALE = 10_000;
-
-    public record Tool(int speed, int extraPercent) {}
+/** {@link ResourceNodeRules}를 설정 파일에서 읽고 검증한다. 규칙 판정은 core의 ResourceNodeRules가 맡는다. */
+public final class ResourceNodeRulesLoader {
+    private ResourceNodeRulesLoader() {}
 
     public static ResourceNodeRules load(LicenseType type, ConfigurationSection config) {
         var tools = new HashMap<String, Tool>();
@@ -64,10 +60,6 @@ public record ResourceNodeRules(LicenseType license, String mob, String tag, int
                 Map.copyOf(weights), Map.copyOf(extras));
     }
 
-    /**
-     * 성공적으로 완료된 채취 1회당 경험치. 이전 키 {@code harvest.xp-per-item}은 서버 데이터 폴더에 이미 저장된
-     * 설정 파일을 위해 읽기만 지원한다 (새 키가 없을 때만 사용, 파일은 수정하지 않는다).
-     */
     public static int experiencePerAction(ConfigurationSection config) {
         if (config.contains("harvest.xp-per-action")) {
             return config.getInt("harvest.xp-per-action");
@@ -81,55 +73,5 @@ public record ResourceNodeRules(LicenseType license, String mob, String tag, int
             throw new IllegalArgumentException("필수 설정이 비어 있습니다: " + path);
         }
         return value;
-    }
-
-    public static int percent(int value) {
-        if (value < 0 || value > 100) {
-            throw new IllegalArgumentException("확률은 0에서 100 사이여야 합니다.");
-        }
-        return value;
-    }
-
-    /**
-     * 추가 아이템 확률(퍼센트, 소수 둘째 자리까지)을 만분율로 바꾼다. 설정의 정수 10은 그대로 10%이고(이전 설정 호환),
-     * 0.4는 0.4%다. 0.005처럼 만분율로 나타낼 수 없는 값은 조용히 반올림하지 않고 거부한다.
-     */
-    public static int basisPoints(String id, double percent) {
-        double scaled = percent * 100;
-        long rounded = Math.round(scaled);
-        if (!(percent >= 0 && percent <= 100) || Math.abs(scaled - rounded) > 1e-6) {
-            throw new IllegalArgumentException("추가 아이템 확률은 0~100%, 소수 둘째 자리까지입니다: " + id + " = " + percent);
-        }
-        return (int) rounded;
-    }
-
-    /** 추가 아이템 판정. roll은 0 이상 {@link #EXTRA_SCALE} 미만이며 만분율 확률 미만이면 준다. */
-    public static boolean extraDrops(int basisPoints, int roll) {
-        return roll < basisPoints;
-    }
-
-    /** 도구의 추가 획득 판정. roll은 0~99이며 extraPercent 미만이면 자원을 1개 더 준다. */
-    public int quantity(int roll, Tool tool) {
-        return roll < tool.extraPercent() ? 2 : 1;
-    }
-
-    /** 자원 노드 수확 1회의 경험치. 추가 획득으로 늘지 않는다 (POLICIES-POL-032). */
-    public int experience() {
-        return xp;
-    }
-
-    public int duration(int grade, Tool tool) {
-        return ticks - (9 - Math.max(5, grade)) * rankSpeed - tool.speed();
-    }
-
-    public String drop(int grade, int roll) {
-        var values = weights.get(Math.max(5, grade));
-        for (int index = 0; index < values.size(); index++) {
-            roll -= values.get(index);
-            if (roll < 0) {
-                return drops.get(index);
-            }
-        }
-        throw new IllegalArgumentException("광물 판정 값이 범위를 벗어났습니다.");
     }
 }

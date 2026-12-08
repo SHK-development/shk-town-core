@@ -1,10 +1,6 @@
-package kr.shkworld.shktown.config.living;
-
-import org.bukkit.configuration.ConfigurationSection;
+package kr.shkworld.shktown.core.living.fishing;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,56 +29,8 @@ public record FishingRules(Set<String> rods, int baseWait, Map<Integer, Integer>
     /** 지급할 아이템 하나. amount는 낚시찌 배수까지 적용된 최종 수량이다. */
     public record Reward(String item, int amount) {}
 
-    public static FishingRules load(ConfigurationSection config) {
-        var rods = Set.copyOf(config.getStringList("rods"));
-        if (rods.isEmpty() || rods.stream().anyMatch(String::isBlank)) {
-            throw new IllegalArgumentException("낚시 설정 rods가 비어 있습니다.");
-        }
-        int baseWait = config.getInt("wait.base-ticks");
-        var waitTicks = new HashMap<Integer, Integer>();
-        for (int grade = MIN_GRADE; grade <= MAX_GRADE; grade++) {
-            int ticks = config.getInt("wait.ticks." + grade);
-            if (ticks < 1 || ticks > baseWait) {
-                throw new IllegalArgumentException("낚시 " + grade + "급 대기 틱은 1 이상 base-ticks(" + baseWait
-                        + ") 이하여야 합니다: " + ticks);
-            }
-            waitTicks.put(grade, ticks);
-        }
-        int experience = config.getInt("catch.xp-per-catch");
-        if (experience < 1) {
-            throw new IllegalArgumentException("낚시 catch.xp-per-catch는 1 이상이어야 합니다.");
-        }
-        var fish = config.getStringList("catch.ids");
-        if (fish.isEmpty() || fish.stream().anyMatch(String::isBlank) || Set.copyOf(fish).size() != fish.size()) {
-            throw new IllegalArgumentException("낚시 catch.ids가 비어 있거나 중복됩니다.");
-        }
-        var weights = new HashMap<Integer, List<Integer>>();
-        for (int grade = MIN_GRADE; grade <= MAX_GRADE; grade++) {
-            var values = config.getIntegerList("catch.weights." + grade);
-            if (values.size() != fish.size() || values.stream().anyMatch(v -> v < 0 || v > 100)
-                    || values.stream().mapToInt(Integer::intValue).sum() != 100) {
-                throw new IllegalArgumentException("낚시 " + grade + "급 어종 확률은 어종 수만큼, 합 100이어야 합니다.");
-            }
-            weights.put(grade, List.copyOf(values));
-        }
-        var extras = new LinkedHashMap<String, Integer>();
-        var extraSection = config.getConfigurationSection("catch.extras");
-        if (extraSection != null) {
-            for (String id : extraSection.getKeys(false)) {
-                extras.put(id, basisPoints(id, extraSection.getDouble(id)));
-            }
-        }
-        String floatItem = config.getString("float.item", "");
-        int floatFactor = config.getInt("float.multiplier");
-        if (floatItem.isBlank() || floatFactor < 1) {
-            throw new IllegalArgumentException("낚시 float.item과 float.multiplier(1 이상)가 필요합니다.");
-        }
-        return new FishingRules(rods, baseWait, Map.copyOf(waitTicks), experience, List.copyOf(fish),
-                Map.copyOf(weights), java.util.Collections.unmodifiableMap(extras), floatItem, floatFactor);
-    }
-
     /** 확률(%, 소수 둘째 자리까지)을 만분율로. 만분율로 나타낼 수 없는 값은 반올림하지 않고 거부한다. */
-    static int basisPoints(String id, double percent) {
+    public static int basisPoints(String id, double percent) {
         double scaled = percent * 100;
         long rounded = Math.round(scaled);
         if (!(percent >= 0 && percent <= 100) || Math.abs(scaled - rounded) > 1e-6) {
@@ -92,7 +40,7 @@ public record FishingRules(Set<String> rods, int baseWait, Map<Integer, Integer>
     }
 
     /** 5급보다 높은 등급(4급 이상)은 5급 규칙을 쓴다. 9급보다 낮은 값은 없다 (라이선스 모델 1~9). */
-    static int clamp(int grade) {
+    public static int clamp(int grade) {
         return Math.min(MAX_GRADE, Math.max(MIN_GRADE, grade));
     }
 

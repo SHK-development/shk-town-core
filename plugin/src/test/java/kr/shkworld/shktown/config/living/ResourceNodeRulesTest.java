@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.config.living;
 
+import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
+
 import kr.shkworld.shktown.persistence.living.LivingDeliveryStorage;
 
 import kr.shkworld.shktown.core.license.LicenseType;
@@ -99,24 +101,24 @@ class ResourceNodeRulesTest {
     void experienceKeyIsRenamedButLegacyKeyStillWorks() {
         var current = new YamlConfiguration();
         current.set("harvest.xp-per-action", 3);
-        assertEquals(3, ResourceNodeRules.experiencePerAction(current));
+        assertEquals(3, ResourceNodeRulesLoader.experiencePerAction(current));
 
         var legacy = new YamlConfiguration();
         legacy.set("harvest.xp-per-item", 4);
-        assertEquals(4, ResourceNodeRules.experiencePerAction(legacy), "이전 키로 저장된 서버 설정 값이 유실되지 않는다");
+        assertEquals(4, ResourceNodeRulesLoader.experiencePerAction(legacy), "이전 키로 저장된 서버 설정 값이 유실되지 않는다");
 
         var both = new YamlConfiguration();
         both.set("harvest.xp-per-action", 5);
         both.set("harvest.xp-per-item", 9);
-        assertEquals(5, ResourceNodeRules.experiencePerAction(both), "새 키가 우선한다");
+        assertEquals(5, ResourceNodeRulesLoader.experiencePerAction(both), "새 키가 우선한다");
 
-        assertEquals(0, ResourceNodeRules.experiencePerAction(new YamlConfiguration()), "둘 다 없으면 0이고 load가 거부한다");
+        assertEquals(0, ResourceNodeRulesLoader.experiencePerAction(new YamlConfiguration()), "둘 다 없으면 0이고 load가 거부한다");
     }
 
     private ResourceNodeRules rules(String name, LicenseType type) throws Exception {
         try (var resource = Objects.requireNonNull(getClass().getResourceAsStream("/" + name + ".yml"));
              var reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
-            return ResourceNodeRules.load(type, YamlConfiguration.loadConfiguration(reader));
+            return ResourceNodeRulesLoader.load(type, YamlConfiguration.loadConfiguration(reader));
         }
     }
 }

@@ -42,7 +42,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
         if (section == null) {
             return Optional.empty();
         }
-        return Optional.of(new Tool(ResourceNodeRules.required(section, "item"), positive(section, "price")));
+        return Optional.of(new Tool(ResourceNodeRulesLoader.required(section, "item"), positive(section, "price")));
     }
 
     private static Map<Integer, Promotion> promotions(ConfigurationSection config) {
@@ -80,7 +80,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
         if (section == null) {
             return Optional.empty();
         }
-        var zone = ZoneId.of(ResourceNodeRules.required(section, "timezone"));
+        var zone = ZoneId.of(ResourceNodeRulesLoader.required(section, "timezone"));
         var quests = trades(required(section, "ends"), true);
         if (quests.isEmpty()) {
             throw new IllegalArgumentException("납품 퀘스트가 비어 있습니다: " + path(section, "ends"));
@@ -101,7 +101,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
                 throw new IllegalArgumentException("보상은 0 이상의 돈 또는 상자가 필요합니다: " + rule.getCurrentPath());
             }
             String name = lowerCaseKeys ? key.toLowerCase(Locale.ROOT) : key;
-            if (result.put(name, new Trade(ResourceNodeRules.required(rule, "item"), positive(rule, "amount"), money, box)) != null) {
+            if (result.put(name, new Trade(ResourceNodeRulesLoader.required(rule, "item"), positive(rule, "amount"), money, box)) != null) {
                 throw new IllegalArgumentException("대소문자만 다른 중복 키: " + rule.getCurrentPath());
             }
         }

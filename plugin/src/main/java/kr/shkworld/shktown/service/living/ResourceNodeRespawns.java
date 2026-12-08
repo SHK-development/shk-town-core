@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.living;
 
-import kr.shkworld.shktown.config.living.ResourceNodeRules;
+import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
+import kr.shkworld.shktown.config.living.ResourceNodeRulesLoader;
 
 import org.bukkit.Location;
 import org.bukkit.Server;
@@ -44,7 +45,7 @@ public final class ResourceNodeRespawns {
                 pending.put(UUID.fromString(key), new Site(
                         UUID.fromString(row.getString("world", "")), row.getDouble("x"),
                         row.getDouble("y"), row.getDouble("z"), row.getLong("due"),
-                        ResourceNodeRules.required(row, "mob"), ResourceNodeRules.required(row, "tag")
+                        ResourceNodeRulesLoader.required(row, "mob"), ResourceNodeRulesLoader.required(row, "tag")
                 ));
             }
         } catch (InvalidConfigurationException | IllegalArgumentException failure) {

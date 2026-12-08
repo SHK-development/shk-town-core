@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.config.living;
 
+import kr.shkworld.shktown.core.living.farming.FarmingRules;
+
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +43,7 @@ class FarmingRulesTest {
                 yaml.set(key, extra.get(key));
             }
         }
-        return FarmingRules.load(yaml);
+        return FarmingRulesLoader.load(yaml);
     }
 
     /** 고정 순서로 값을 돌려주는 난수 (낫 판정, 2배 판정 순). */
@@ -62,7 +64,7 @@ class FarmingRulesTest {
 
     @Test
     void defaultsMatchThePlan() throws Exception {
-        var rules = FarmingRules.load(defaults());
+        var rules = FarmingRulesLoader.load(defaults());
         assertEquals(9, rules.crops().size());
         var soybean = rules.crop("soybean").orElseThrow();
         assertEquals(new FarmingRules.Crop("soybean", "shktown:soybean_seeds", "shktown:soybean", 9, 1800, 5), soybean,
@@ -82,7 +84,7 @@ class FarmingRulesTest {
     /** 상위 등급(숫자가 작음)은 하위 작물을 계속 재배한다. 해금 등급 경계. */
     @Test
     void plantingFollowsUnlockGrade() throws Exception {
-        var rules = FarmingRules.load(defaults());
+        var rules = FarmingRulesLoader.load(defaults());
         var tomato = rules.crop("shk_tomato").orElseThrow();
         assertFalse(FarmingRules.canPlant(9, tomato));
         assertTrue(FarmingRules.canPlant(8, tomato));
@@ -94,7 +96,7 @@ class FarmingRulesTest {
     /** 현실 시간 기준 성장: 29:59는 미완, 30:00부터 수확. 오프라인으로 몇 시간 지나도 다 자란 상태. */
     @Test
     void growthUsesRealTime() throws Exception {
-        var soybean = FarmingRules.load(defaults()).crop("soybean").orElseThrow();
+        var soybean = FarmingRulesLoader.load(defaults()).crop("soybean").orElseThrow();
         long planted = 1_000_000;
         assertFalse(FarmingRules.ripe(planted, planted + 1_799_999, soybean));
         assertEquals(1, FarmingRules.remainingSeconds(planted, planted + 1_799_999, soybean));
@@ -107,7 +109,7 @@ class FarmingRulesTest {
     /** 외형 단계: 마지막 단계는 다 자란 뒤에만, 시계가 거꾸로 가도 음수가 아니다. */
     @Test
     void visualPointNeverShowsRipeEarly() throws Exception {
-        var soybean = FarmingRules.load(defaults()).crop("soybean").orElseThrow();
+        var soybean = FarmingRulesLoader.load(defaults()).crop("soybean").orElseThrow();
         long planted = 0;
         assertEquals(0, FarmingRules.visualPoint(planted, -5_000, soybean, 3));
         assertEquals(0, FarmingRules.visualPoint(planted, 599_999, soybean, 3));
@@ -128,7 +130,7 @@ class FarmingRulesTest {
     /** 판정은 만분율 경계: 낫 D(2%) roll 199는 발동, 200은 아님. 5급 2배(6%) roll 599 발동. 기본 낫·9급은 절대 없음. */
     @Test
     void harvestRollsUseConfiguredChances() throws Exception {
-        var rules = FarmingRules.load(defaults());
+        var rules = FarmingRulesLoader.load(defaults());
         assertEquals(4, rules.amount(5, "shktown:farming_sickle_d", fixed(199, 599)));
         assertEquals(1, rules.amount(5, "shktown:farming_sickle_d", fixed(200, 600)));
         assertEquals(2, rules.amount(5, "shktown:farming_sickle_basic", fixed(0, 599)), "기본 낫 0%: 2배만");
