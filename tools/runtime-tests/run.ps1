@@ -434,7 +434,7 @@ foreach ($phase in $Phases) {
                 Write-Text $farmingYml "crops: [s8 broken`n"
             } elseif ($phase -eq 'farming') {
                 # 샌드박스 전용 농사 설정: 구역·밭 16개(world, y=-61), 콩 1분, D급 낫 추가·5급 2배 100%(DEC-007 확인), 동기화 2초.
-                $farm = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\src\main\resources\farming.yml'), [System.Text.Encoding]::UTF8)
+                $farm = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\farming.yml'), [System.Text.Encoding]::UTF8)
                 $farm = $farm -replace "(?m)^(\s+soybean:.*minutes: )30", '${1}1'
                 $farm = $farm -replace "(?m)^(\s+'shktown:farming_sickle_d': \{extra-percent: )2\}", '${1}100}'
                 $farm = $farm -replace "'5': 6\}", "'5': 100}"
