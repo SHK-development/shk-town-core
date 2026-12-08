@@ -43,7 +43,7 @@ promotions:
 exchanges:
   '유황': {item: 'shktown:mining_sulfur', amount: 20, money: 8000}
   '자수정': {item: 'shktown:mining_amethyst', amount: 10, box: 'shktown:mining_rare_box'}
-# MINING-REQ-005. 퀘스트별 상자 대응은 [미확정]: 기획 확인 전까지 벌목과 같은 대응(마지막 퀘스트만 희귀 상자)
+# MINING-REQ-005, 원본 채광 기획서 3-사·3-자: 석탄·구리광석 → 채광상자, 철광석 → 희귀한 채광상자. 상자 구성품·개봉 확률은 미정
 delivery:
   timezone: Asia/Seoul
   ends:
