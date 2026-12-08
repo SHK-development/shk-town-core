@@ -221,20 +221,23 @@ public class SHKTown extends JavaPlugin {
         var plugins = getServer().getPluginManager();
         var currency = getConfig().getString("economy.currency", "").trim();
         var payments = receiptPayments(currency);
+        boolean verified = payments != null && receiptsVerified();
         // 승급(진행 중 등록)과 점검·관리자 해소(진행 중 확인)는 반드시 같은 목록을 공유한다.
         var journal = new EconomyTransactionRepository();
         inFlight = new InFlightTransactions();
         var records = new ShutdownRecords(licenseDatabase, journal, ledger, Clock.systemUTC());
         TransactionRecoveryService recovery = null;
         if (payments != null) {
-            recovery = new TransactionRecoveryService(licenseDatabase, journal, payments, inFlight, Clock.systemUTC());
+            recovery = new TransactionRecoveryService(licenseDatabase, journal, payments, inFlight, Clock.systemUTC(),
+                    verified);
             new TransactionCommands(this, recovery, new PromotionRecovery(licenseDatabase, recovery, licenses)).enable();
         }
-        scheduleStartupChecks(records, recovery);
+        // S9 D2: 미검증 버전이면 자동 점검을 등록하지 않는다 (종료 기록 반영은 MeowEco를 부르지 않으므로 그대로).
+        scheduleStartupChecks(records, verified ? recovery : null);
         if (plugins.isPluginEnabled("MythicMobs") && plugins.isPluginEnabled("CraftEngine")
                 && plugins.isPluginEnabled("Vault")) {
             try {
-                var promotions = payments == null ? null : new PromotionService(journal, payments, licenses, inFlight,
+                var promotions = !verified ? null : new PromotionService(journal, payments, licenses, inFlight,
                         Clock.systemUTC(), UUID::randomUUID);
                 gathering = new GatheringController(this, licenseDatabase, licenses, promotions, currency, gate);
             } catch (IOException | SQLException | RuntimeException e) {
@@ -249,6 +252,21 @@ public class SHKTown extends JavaPlugin {
      * 영수증 결제를 쓸 수 있으면 어댑터, 아니면 null (승급·경제 관리 명령만 비활성, 다른 기능은 유지).
      * 없는 통화로 출금하면 모든 승급이 보류로 쌓이므로 등록 통화 ID와 정확히 같아야 한다.
      */
+    /**
+     * S9 M3·D2: MeowEco가 영수증 동작을 검증한 버전인가. 아니면 제한 모드: 신규 승급·자동 점검·거래 상태 변경(취소·승급
+     * 확정)을 막고 조회(pending·inspect)만 허용한다. 판정표가 버전에 따라 달라지면 실제 출금된 거래를 취소할 수 있기 때문이다.
+     */
+    private boolean receiptsVerified() {
+        var meowEco = getServer().getPluginManager().getPlugin("MeowEco");
+        var version = meowEco == null ? null : meowEco.getPluginMeta().getVersion();
+        if (MeowEcoReceiptPayments.supports(version)) {
+            return true;
+        }
+        getLogger().severe("MeowEco 버전 " + version + "은(는) 영수증 동작을 검증한 " + MeowEcoReceiptPayments.SUPPORTED_VERSION
+                + "이 아닙니다. 제한 모드: 라이선스 승급·자동 점검·거래 취소·승급 확정을 막고 /shktx pending·inspect만 허용합니다.");
+        return false;
+    }
+
     private MeowEcoReceiptPayments receiptPayments(String currency) {
         if (!getServer().getPluginManager().isPluginEnabled("MeowEco")) {
             getLogger().warning("MeowEco가 활성화되어 있지 않아 라이선스 승급과 경제 거래 관리 명령을 막습니다.");

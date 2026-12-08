@@ -15,6 +15,14 @@ import java.util.function.Supplier;
  * <p>이 클래스는 MeowEco 타입을 참조하므로 MeowEco 플러그인이 활성화된 경우에만 생성해야 한다.
  */
 public final class MeowEcoReceiptPayments implements ReceiptPayments {
+    /** 영수증 동작(판정표, 영수증 상태 문자열)을 런타임으로 확인한 버전. 다른 버전이면 제한 모드 (S9 M3·D2). */
+    public static final String SUPPORTED_VERSION = "26.11.0";
+
+    /** 플러그인 버전이 검증한 버전과 정확히 같은가. */
+    public static boolean supports(String version) {
+        return SUPPORTED_VERSION.equals(version);
+    }
+
     /** 승급 결제 등 Core 결제는 플레이어 간 거래가 아니다. MeowEco 고유 개념이라 인터페이스에 노출하지 않는다. */
     private static final boolean PLAYER_TRADE = false;
 

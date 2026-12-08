@@ -47,6 +47,7 @@ public final class TransactionRecoveryService {
 
     public static final String STALE_WITH_RESULTS = "STALE_WITH_RESULTS";
     public static final String STALE_RECEIPT_PREFIX = "STALE_RECEIPT_";
+    public static final String UNVERIFIED = "검증되지 않은 MeowEco 버전이라 거래 상태를 바꾸지 않습니다 (조회만 가능).";
 
     /** 해소 요청의 결과. 거부는 상태·이벤트를 바꾸지 않았다는 뜻이다. */
     public sealed interface Resolution {
@@ -96,14 +97,31 @@ public final class TransactionRecoveryService {
     private final ReceiptPayments payments;
     private final InFlightTransactions inFlight;
     private final Clock clock;
+    /** false면 제한 모드 (S9 D2): 조회만 하고 상태 변경(취소·승급 확정·자동 점검)을 하지 않는다. */
+    private final boolean receiptsVerified;
 
     public TransactionRecoveryService(DataSource dataSource, EconomyTransactionRepository journal,
                                       ReceiptPayments payments, InFlightTransactions inFlight, Clock clock) {
+        this(dataSource, journal, payments, inFlight, clock, true);
+    }
+
+    /**
+     * @param receiptsVerified 영수증 동작을 검증한 Provider 버전인가. 아니면 영수증 판정에 기대는 상태 변경을 모두 막는다
+     *                         (조회 {@link #pending}·{@link #inspect}는 허용).
+     */
+    public TransactionRecoveryService(DataSource dataSource, EconomyTransactionRepository journal,
+                                      ReceiptPayments payments, InFlightTransactions inFlight, Clock clock,
+                                      boolean receiptsVerified) {
+        this.receiptsVerified = receiptsVerified;
         this.dataSource = dataSource;
         this.journal = journal;
         this.payments = payments;
         this.inFlight = inFlight;
         this.clock = clock;
+    }
+
+    public boolean receiptsVerified() {
+        return receiptsVerified;
     }
 
     public List<TransactionRow> pending(Actor actor, int limit) throws SQLException {
@@ -149,6 +167,9 @@ public final class TransactionRecoveryService {
         }
         if (reason.length() > MAX_REASON) {
             return new Check.Refused("사유는 " + MAX_REASON + "자 이하여야 합니다.");
+        }
+        if (!receiptsVerified) {
+            return new Check.Refused(UNVERIFIED);
         }
         if (inFlight.contains(txId)) {
             return new Check.Refused("이 서버에서 아직 처리 중인 거래입니다. 끝난 뒤 다시 확인하세요.");
@@ -222,7 +243,7 @@ public final class TransactionRecoveryService {
      * 않는다 (일시적 미가동으로 대량 보류를 만들지 않음).
      */
     public SweepReport sweep() throws SQLException {
-        if (!payments.available()) {
+        if (!receiptsVerified || !payments.available()) {
             return new SweepReport(true, 0, 0, 0, 0, 0);
         }
         List<TransactionRow> candidates;

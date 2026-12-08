@@ -158,9 +158,18 @@ public final class TransactionCommands implements CommandExecutor, Listener {
             return List.of("처리 대기 경제 거래가 없습니다.");
         }
         var lines = new ArrayList<String>();
+        restricted(lines);
         lines.add("처리 대기 경제 거래 " + rows.size() + "건 (최대 " + PENDING_LIMIT + ", 오래된 순)");
         rows.forEach(row -> lines.add(summary(row)));
         return lines;
+    }
+
+    /** S9 D2: 검증되지 않은 MeowEco 버전이면 조회 결과 앞에 경고를 붙인다 (영수증 상태 해석을 신뢰하지 않음). */
+    private void restricted(List<String> lines) {
+        if (!recovery.receiptsVerified()) {
+            lines.add("[제한 모드] MeowEco 버전이 " + kr.shkworld.shktown.economy.payment.MeowEcoReceiptPayments.SUPPORTED_VERSION
+                    + "이 아닙니다. 영수증 상태를 신뢰하지 말고, 취소·승급 확정은 검증된 버전으로 되돌린 뒤 하세요.");
+        }
     }
 
     private List<String> inspect(Actor actor, UUID tx) throws SQLException {
@@ -171,6 +180,7 @@ public final class TransactionCommands implements CommandExecutor, Listener {
         var inspection = found.get();
         var row = inspection.row();
         var lines = new ArrayList<String>();
+        restricted(lines);
         lines.add(summary(row));
         lines.add("  생성 " + row.createdAt() + " / 갱신 " + row.updatedAt() + " (UTC)"
                 + (inspection.inFlight() ? " / 이 서버에서 처리 중" : ""));

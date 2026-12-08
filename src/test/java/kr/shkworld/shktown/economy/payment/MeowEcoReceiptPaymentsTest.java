@@ -24,6 +24,15 @@ class MeowEcoReceiptPaymentsTest {
     static final ReceiptReference REF = ReceiptReference.of(UUID.randomUUID());
     static final BigDecimal PRICE = new BigDecimal("1500");
 
+    /** S9 M3: 영수증 동작을 확인한 버전만 정상 모드. 접미사·다른 버전·없음은 모두 제한 모드. */
+    @Test
+    void onlyTheVerifiedVersionIsSupported() {
+        assertTrue(MeowEcoReceiptPayments.supports("26.11.0"));
+        for (var other : new String[]{"26.11.1", "26.10.0", "26.11.0-SNAPSHOT", " 26.11.0", "", null}) {
+            assertFalse(MeowEcoReceiptPayments.supports(other), String.valueOf(other));
+        }
+    }
+
     /** 한 번의 supplier 호출이 돌려주는 가짜 MeowEco 인스턴스. 호출 기록을 남긴다. */
     static final class FakeMeowEco {
         final int instance;

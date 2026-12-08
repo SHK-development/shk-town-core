@@ -52,6 +52,49 @@ abstract class RecoveryContract extends PromotionFixture {
         promotions = new PromotionRecovery(db, recovery, licenses);
     }
 
+    // ---- S9 D2: 검증되지 않은 MeowEco 버전의 제한 모드 ----
+
+    /**
+     * 조회(pending·inspect)는 되지만 영수증 판정에 기대는 상태 변경은 모두 거부한다: 자동 점검(MISSING이어도 취소하지
+     * 않음), 관리자 취소(compensated 명시 포함), 승급 확정. 아무것도 쓰지 않는다.
+     */
+    @Test
+    void unverifiedProviderAllowsOnlyInspection() throws Exception {
+        var restricted = new TransactionRecoveryService(db, journal, payments, inFlight, clock, false);
+        var restrictedPromotions = new PromotionRecovery(db, restricted, licenses);
+        payments.next = notDebited();
+        var stale = staleIntent();
+        payments.next = debited();
+        var held = started(start(request(newPlayer(7, 120))));
+        var inventory = new FakeInventory();
+        inventory.has = false;
+        finish(held, inventory);
+        clock.advance(ELEVEN_MINUTES);
+
+        var report = restricted.sweep();
+        var cancel = restricted.cancel(admin, stale, true, "보정 완료");
+        var cancelHeld = restricted.cancel(admin, held.txId(), true, "보정 완료");
+        var promote = restrictedPromotions.promote(admin, held.txId(), true, "재료 확인");
+
+        assertTrue(report.skipped(), report.toString());
+        for (var resolution : List.of(cancel, cancelHeld, promote)) {
+            assertEquals(new Resolution.Refused(TransactionRecoveryService.UNVERIFIED), resolution);
+        }
+        assertEquals(List.of("INTENT"), eventTypes(stale), "점검·취소가 아무것도 쓰지 않음");
+        assertHeld(held.txId(), PromotionService.MATERIALS_MISSING, List.of("INTENT", "DEBIT_RESULT", "HELD"));
+        assertEquals(new LifeLicenseRepository.Progress(7, 120), progress(held.request().playerId()));
+        assertEquals(2, restricted.pending(admin, 10).size(), "조회는 허용");
+        assertTrue(restricted.inspect(admin, held.txId()).isPresent());
+        assertFalse(restricted.receiptsVerified());
+    }
+
+    /** 오래된 INTENT 거래 (① 출금 안 됨 결과를 기록하지 못한 채 남은 상태). */
+    private UUID staleIntent() throws Exception {
+        var started = started(start(request(player)));
+        inFlight.release(started.txId());
+        return started.txId();
+    }
+
     // ---- 진행 중 거래 보호 (공통 보호 장치, 경합 회귀) ----
 
     /** 핵심 경합: 출금 호출이 끝나지 않은 동안 10분이 지나도, 영수증이 아직 MISSING이어도 점검·관리자가 닫지 않는다. */
