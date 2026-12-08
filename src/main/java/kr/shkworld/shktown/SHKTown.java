@@ -103,17 +103,20 @@ public class SHKTown extends JavaPlugin {
         } else {
             var vault = getServer().getServicesManager().getRegistration(Economy.class) != null;
             var problem = MarketProtection.startupProblem(shop.getPluginMeta().getVersion(), vault);
-            if (problem.isPresent()) {
-                marketProtection = MarketProtection.failed(problem.get());
-            } else {
-                marketProtection = MarketProtection.active();
+            marketProtection = problem.map(MarketProtection::failed).orElseGet(MarketProtection::active);
+            if (marketProtection.needsGuard()) {
+                // FAILED여도 등록한다: 이때 리스너는 bypass 계정을 포함해 모든 거래를 취소한다 (MARKET-DEC-007).
                 try {
                     var guard = new UltimateShopGuard(this, shopBreaker, marketProtection);
                     guard.enable();
-                    listening = guard::registered;
-                    logger.info("UltimateShop " + MarketProtection.SUPPORTED_VERSION + " 상점 보호를 켰습니다 (DB 상태 확인 전까지 거래 차단).");
+                    if (marketProtection.guarding()) {
+                        listening = guard::registered;
+                        logger.info("UltimateShop " + MarketProtection.SUPPORTED_VERSION + " 상점 보호를 켰습니다 (DB 상태 확인 전까지 거래 차단).");
+                    } else {
+                        logger.warning("상점 보호 기능 비정상: 모든 상점 거래를 취소하는 리스너만 등록했습니다.");
+                    }
                 } catch (RuntimeException | LinkageError e) {
-                    logger.log(Level.SEVERE, "상점 보호 리스너를 등록하지 못했습니다.", e);
+                    logger.log(Level.SEVERE, "상점 보호 리스너를 등록하지 못했습니다 (보호 비정상이면 bypass 계정의 거래를 막을 수 없음).", e);
                     marketProtection.fail("보호 리스너 등록 실패: " + e);
                 }
             }

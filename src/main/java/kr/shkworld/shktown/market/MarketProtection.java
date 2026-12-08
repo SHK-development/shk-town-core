@@ -65,6 +65,14 @@ public final class MarketProtection {
         return status == Status.ACTIVE;
     }
 
+    /**
+     * 거래 리스너를 등록해야 하는가. UltimateShop이 있으면 보호가 FAILED여도 등록한다: FAILED에서는 리스너가 모든 거래를
+     * 취소한다 ({@link #guarding()} false). 등록하지 않으면 bypass 계정의 거래가 검사 없이 진행된다 (S8 G8에서 발견).
+     */
+    public boolean needsGuard() {
+        return status != Status.NOT_REQUIRED;
+    }
+
     /** 이 플레이어가 서버에 머물 수 있는가 (접속 시·운영 중 모두). */
     public boolean admits(boolean bypass) {
         return status != Status.FAILED || bypass;
