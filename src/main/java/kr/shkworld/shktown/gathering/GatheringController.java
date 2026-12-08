@@ -128,7 +128,7 @@ public final class GatheringController implements Listener {
             return;
         }
         // 아이템 검증·명령 연결·가드 활성화는 CraftEngine 아이템 로드 뒤 (FishingModule.afterItemsLoaded).
-        FishingModule.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
+        GatheringItems.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
             try {
                 var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate);
                 new JobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate).enable();
