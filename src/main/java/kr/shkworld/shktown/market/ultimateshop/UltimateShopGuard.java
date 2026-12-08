@@ -129,6 +129,10 @@ public final class UltimateShopGuard implements Listener {
                     economy.getBalance(player));
             if (verdict instanceof TradeMonitor.Anomaly anomaly) {
                 trip(anomaly.detail() + " 수량=" + event.getAmount());
+            } else if (verdict instanceof TradeMonitor.Unchecked unchecked && TradeMonitor.NO_PAIR.equals(unchecked.reason())) {
+                // S9 L1: 판정하지 못한 거래를 운영에서 볼 수 있게 남긴다 (차단기는 열지 않음, MARKET-RISK-012).
+                plugin.getLogger().warning("상점 거래 완료를 판정하지 못함 ("+ unchecked.reason() + "): player="
+                        + player.getUniqueId() + ", item=" + key(event.getItem()) + ", 수량=" + event.getAmount());
             }
         } catch (RuntimeException | LinkageError e) {
             plugin.getLogger().log(Level.SEVERE, "상점 거래 완료 판정 오류", e);

@@ -28,6 +28,9 @@ public final class TradeMonitor {
 
     public record Unchecked(String reason) implements Verdict {}
 
+    /** 완료 이벤트에 짝이 되는 사전 기록이 없음 (MARKET-RISK-012). 정상 거래에서는 생기지 않는다. */
+    public static final String NO_PAIR = "짝이 되는 사전 기록 없음";
+
     public record Anomaly(String detail) implements Verdict {}
 
     private final Map<UUID, Pending> pending = new HashMap<>();
@@ -39,7 +42,7 @@ public final class TradeMonitor {
     public Verdict after(UUID player, String key, boolean buy, double balance) {
         var started = pending.remove(player);
         if (started == null || !started.key().equals(key) || started.buy() != buy) {
-            return new Unchecked("짝이 되는 사전 기록 없음");
+            return new Unchecked(NO_PAIR);
         }
         return judge(player, started, balance);
     }
