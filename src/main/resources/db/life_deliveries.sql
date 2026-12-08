@@ -4,4 +4,4 @@ CREATE TABLE IF NOT EXISTS life_deliveries (
     tier        VARCHAR(16) NOT NULL,
     day_number  BIGINT      NOT NULL,
     PRIMARY KEY (player_uuid, license_id, tier)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

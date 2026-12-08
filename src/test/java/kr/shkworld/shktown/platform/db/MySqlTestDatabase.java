@@ -17,10 +17,18 @@ public final class MySqlTestDatabase {
     private MySqlTestDatabase() {}
 
     /** 무작위 이름의 빈 데이터베이스 하나를 만든다. */
-    public static synchronized DataSource newDatabase() throws SQLException {
+    public static DataSource newDatabase() throws SQLException {
+        return newDatabase("utf8mb4");
+    }
+
+    /** 기본 문자셋을 지정해 만든다 (운영 DB가 utf8mb4가 아닐 때의 테이블 정의 검증용). */
+    public static synchronized DataSource newDatabase(String charset) throws SQLException {
+        if (!charset.matches("[a-z0-9]+")) {
+            throw new IllegalArgumentException(charset);
+        }
         String name = "t_" + UUID.randomUUID().toString().replace("-", "");
         try (var c = dataSource("").getConnection(); var s = c.createStatement()) {
-            s.execute("CREATE DATABASE " + name + " CHARACTER SET utf8mb4");
+            s.execute("CREATE DATABASE " + name + " CHARACTER SET " + charset);
         }
         return dataSource(name);
     }

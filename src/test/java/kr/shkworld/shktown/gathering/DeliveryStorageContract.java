@@ -76,6 +76,17 @@ abstract class DeliveryStorageContract {
         assertFalse(reserve(player, WOODCUTTING, "c", DAY), "다른 직업의 기록은 그대로");
     }
 
+    /** S9 M1: 한글 퀘스트 키(채광 석탄·구리·철)는 서로 다른 행이다. DB 기본 문자셋이 utf8mb4가 아니어도 같아야 한다. */
+    @Test
+    void koreanQuestKeysAreDistinct() throws Exception {
+        assertTrue(reserve(player, MINING, "석탄", DAY));
+        assertTrue(reserve(player, MINING, "구리", DAY), "석탄 납품이 구리를 막지 않음");
+        assertTrue(reserve(player, MINING, "철", DAY));
+        assertFalse(reserve(player, MINING, "구리", DAY));
+        assertEquals(3, count("SELECT COUNT(*) FROM life_deliveries WHERE license_id = 'mining'"));
+        assertEquals(1, count("SELECT COUNT(*) FROM life_deliveries WHERE tier = '구리'"), "저장된 키가 그대로 조회됨");
+    }
+
     @Test
     void concurrentReservationsSucceedOnce() throws Exception {
         int threads = 8;
