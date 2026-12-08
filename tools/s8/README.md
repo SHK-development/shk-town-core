@@ -18,7 +18,7 @@ Core(`SHKTown.jar`)를 실제 Purpur 서버에 올려 S1~S7 인수 기준을 자
 - DB는 전용 컨테이너 `shk-s8-core-db`(127.0.0.1:33061), `shk-s8-eco-db`(127.0.0.1:33062, MeowEco MySQL 실행 시)만 쓴다.
   프로브는 시작할 때 샌드박스 경로·컨테이너 이름(`shk-s8-` 접두사)·DB 주소(127.0.0.1 또는 sqlite)를 확인하고,
   하나라도 다르면 아무 시나리오도 실행하지 않는다. `docker stop/start`도 이 이름에만 허용한다.
-- `servers/test_server`에서는 Purpur jar·`libraries`·`versions`·플러그인 jar를 **복사만** 한다.
+- 서버 저장소 `servers/shk-town-server`에서는 Purpur jar·`libraries`·`versions`·플러그인 jar를 **복사만** 하고, 설정은 `-ItemsBranch`(기본 `main`)의 커밋 내용을 읽는다 (작업 트리를 바꾸지 않는다). `servers/test_server`는 2026-12-09 `ARCHIVE/test_server/`로 옮겼다.
 - `servers/shk-town-server`에서는 `git archive`로 **커밋된** CraftEngine 리소스와 MythicMobs 설정만 가져온다.
   예외: 벌목 아이템 정의 `logging.yml`은 서버 저장소 `.gitignore`로 제외되어 커밋 이력이 없어 작업 트리 파일을 읽기 전용으로 복사한다.
 - 비밀번호는 실행마다 샌드박스의 `secret.txt`에 생성하고 저장소에 남기지 않는다. 수집한 로그에서는 `***`로 바꾼다.

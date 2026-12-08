@@ -15,9 +15,8 @@ param(
     [ValidateSet('mysql', 'sqlite')][string]$Eco = 'mysql',
     [string[]]$Phases = @('main', 'after-halt', 'crash', 'after-crash', 'promo-crash-a', 'after-promo-crash-a', 'promo-crash-b', 'after-promo-crash-b', 'trip-pending', 'after-trip', 'variant', 'nodb', 'g2-version', 'g2-novault', 'g2-runtime', 'econ-race', 'after-econ-race', 'shutdown-drain', 'after-shutdown-drain', 'shutdown-timeout-b', 'after-shutdown-timeout-b', 'shutdown-timeout-a', 'after-shutdown-timeout-a', 'badjob'),
     [string]$Work = (Join-Path $env:TEMP 's8-sandbox'),
-    [string]$TestServer = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\test_server')).Path,
     [string]$ServerRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\shk-town-server')).Path,
-    [string]$ItemsBranch = 'feat/mining-basic-items',
+    [string]$ItemsBranch = 'main',
     [int]$PhaseTimeoutMinutes = 30,
     [switch]$SkipBuild,
     [switch]$SetupOnly,
@@ -103,12 +102,12 @@ $fresh = -not (Test-Path (Join-Path $Server 'purpur.jar'))
 if ($fresh) {
     Write-Host '[S8] 샌드박스 서버 구성'
     New-Item -ItemType Directory -Force (Join-Path $Server 'plugins') | Out-Null
-    Copy-Item (Join-Path $TestServer 'purpur-26.3-2655.jar') (Join-Path $Server 'purpur.jar')
-    robocopy (Join-Path $TestServer 'libraries') (Join-Path $Server 'libraries') /E /NFL /NDL /NJH /NJS /NP | Out-Null
-    robocopy (Join-Path $TestServer 'versions\26.3') (Join-Path $Server 'versions\26.3') /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    Copy-Item (Join-Path $ServerRepo 'purpur-26.3-2655.jar') (Join-Path $Server 'purpur.jar')
+    robocopy (Join-Path $ServerRepo 'libraries') (Join-Path $Server 'libraries') /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    robocopy (Join-Path $ServerRepo 'versions\26.3') (Join-Path $Server 'versions\26.3') /E /NFL /NDL /NJH /NJS /NP | Out-Null
     foreach ($jar in @('VaultUnlocked-2.20.3.jar', 'meoweco-paper-26.11.0.jar', 'craft-engine-paper-plugin-26.9.2.jar',
             'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.2.1.jar')) {
-        Copy-Item (Join-Path $TestServer "plugins\$jar") (Join-Path $Server "plugins\$jar")
+        Copy-Item (Join-Path $ServerRepo "plugins\$jar") (Join-Path $Server "plugins\$jar")
     }
     # 커밋된 CraftEngine 리소스(채광 7종 포함)와 MythicMobs 노드 설정만 가져온다.
     $archive = Join-Path $Work 'repo.tar'
@@ -159,7 +158,7 @@ items:
 # 낚시 단계 준비 (S10): CustomFishing jar는 plugins-extra에 두고 낚시 단계에서만 plugins로 복사한다 (다른 단계는 CF 없이 실행).
 # 낚시 아이템 정의는 샌드박스가 이미 있어도 매번 서버 저장소 $ItemsBranch의 커밋 내용으로 갱신한다.
 New-Item -ItemType Directory -Force (Join-Path $Server 'plugins-extra') | Out-Null
-Copy-Item (Join-Path $TestServer 'plugins\CustomFishing-2.3.28.jar') (Join-Path $Server 'plugins-extra\CustomFishing-2.3.28.jar') -Force
+Copy-Item (Join-Path $ServerRepo 'plugins\CustomFishing-2.3.28.jar') (Join-Path $Server 'plugins-extra\CustomFishing-2.3.28.jar') -Force
 function Write-FromRepo([string]$RepoPath, [string]$Target) {
     $text = git -C $ServerRepo show "${ItemsBranch}:$RepoPath" | Out-String
     if ($LASTEXITCODE -ne 0) { throw "서버 저장소 $ItemsBranch 에 없음: $RepoPath" }
