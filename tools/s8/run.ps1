@@ -156,6 +156,21 @@ items:
 "@
 }
 
+# 낚시 단계 준비 (S10): CustomFishing jar는 plugins-extra에 두고 낚시 단계에서만 plugins로 복사한다 (다른 단계는 CF 없이 실행).
+# 낚시 아이템 정의는 샌드박스가 이미 있어도 매번 서버 저장소 $ItemsBranch의 커밋 내용으로 갱신한다.
+New-Item -ItemType Directory -Force (Join-Path $Server 'plugins-extra') | Out-Null
+Copy-Item (Join-Path $TestServer 'plugins\CustomFishing-2.3.28.jar') (Join-Path $Server 'plugins-extra\CustomFishing-2.3.28.jar') -Force
+function Write-FromRepo([string]$RepoPath, [string]$Target) {
+    $text = git -C $ServerRepo show "${ItemsBranch}:$RepoPath" | Out-String
+    if ($LASTEXITCODE -ne 0) { throw "서버 저장소 $ItemsBranch 에 없음: $RepoPath" }
+    New-Item -ItemType Directory -Force (Split-Path $Target) | Out-Null
+    Write-Text $Target $text
+}
+$fishingItems = 'plugins/CraftEngine/resources/shktown/configuration/items/fishing.yml'
+if (git -C $ServerRepo ls-tree --name-only $ItemsBranch $fishingItems) {
+    Write-FromRepo $fishingItems (Join-Path $Server ($fishingItems -replace '/', '\'))
+}
+
 Start-MySql $CoreContainer $CorePort 'shk_core'
 if ($Eco -eq 'mysql') { Start-MySql $EcoContainer $EcoPort 'meoweco' }
 
@@ -329,6 +344,35 @@ foreach ($phase in $Phases) {
             Write-Text $miningFile "promotions: [s8 broken
 "
             try { Invoke-Phase $phase } finally { Copy-Item (Join-Path $Work 'mining.yml.badjob') $miningFile -Force }
+        }
+        { $_ -in 'fishing', 'fishing-bad' } {
+            # S10: CustomFishing과 서버 저장소의 CF 설정·낚시 상점을 이 단계에서만 넣는다.
+            $cfJar = Join-Path $Server 'plugins\CustomFishing-2.3.28.jar'
+            $shop = Join-Path $Server 'plugins\UltimateShop\shops\shk_fishing.yml'
+            $fishingYml = Join-Path $coreData 'fishing.yml'
+            Copy-Item (Join-Path $Server 'plugins-extra\CustomFishing-2.3.28.jar') $cfJar -Force
+            foreach ($f in @('config.yml', 'loot-conditions.yml', 'game-conditions.yml', 'contents/item/shk.yml')) {
+                Write-FromRepo "plugins/CustomFishing/$f" (Join-Path $Server ("plugins\CustomFishing\$f" -replace '/', '\'))
+            }
+            Write-FromRepo 'plugins/UltimateShop/shops/shk_fishing.yml' $shop
+            # 상품 매칭(products)은 실제 파일 그대로 두고, 서버 거래 횟수 자리표시자를 쓰는 가격식·구매 한도만 고정값으로
+            # 바꾼다 (샌드박스 전용. 원래 가격식으로는 샌드박스에서 거래 결과가 ERROR였다).
+            $shopText = [System.IO.File]::ReadAllText($shop, [System.Text.Encoding]::UTF8)
+            $shopText = $shopText -replace "(?m)^(\s+amount: )'floor[^\r\n]*'", '${1}100'
+            $shopText = $shopText -replace "(?m)^\s+buy-limits:\r?\n\s+global:[^\r\n]*\r?\n", ''
+            # secret-shop-items: GUI 밖 직접 거래에서는 상품이 숨김으로 판정되어 ERROR가 된다 (UltimateShop getProductNotHidden).
+            $shopText = $shopText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
+            Write-Text $shop $shopText
+            if ($phase -eq 'fishing-bad') { Write-Text $fishingYml "catch: [s8 broken`n" }
+            try { Invoke-Phase $phase } finally {
+                # Core가 다음 기동 때 기본 fishing.yml을 다시 만든다.
+                if ($phase -eq 'fishing-bad') { Remove-Item $fishingYml -Force -ErrorAction SilentlyContinue }
+                Remove-Item $shop -Force -ErrorAction SilentlyContinue
+                for ($i = 0; $i -lt 30 -and (Test-Path $cfJar); $i++) {
+                    Remove-Item $cfJar -Force -ErrorAction SilentlyContinue
+                    if (Test-Path $cfJar) { Start-Sleep -Seconds 2 }
+                }
+            }
         }
         'nodb' {
             Write-CoreConfig ''

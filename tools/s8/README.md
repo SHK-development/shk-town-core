@@ -70,6 +70,8 @@ powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup             #
 | `shutdown-timeout-a` | (MeowEco MySQL 전용) 마감 5초. MeowEco DB `pause`로 ① 출금이 끝나지 않은 채 `/shkstop` → 마감 초과, 종료 기록. SQLite에서는 `OUT_OF_SCOPE` | Core 안전 종료 (`drain`) |
 | `after-shutdown-timeout-a` | 보류 `SHUTDOWN_BEFORE_MATERIALS`, 재료 그대로, 파일 삭제 (출금 여부는 영수증으로 관리자가 판단) | 정상 종료 |
 | `badjob` | S9 M2: 문법이 깨진 `mining.yml`로 기동 → 벌목 명령은 동작, 채광만 꺼짐 (실행기가 원본 복원) | 정상 종료 |
+| `fishing` | S10 낚시 (기본 목록에 없음, `-Phases fishing,fishing-bad -ItemsBranch feat/fishing`). CustomFishing jar(`plugins-extra`)·서버 저장소의 CF 설정·낚시 상점을 이 단계에서만 넣는다. 가짜 플레이어는 실제로 던질 수 없어 CF 2.3.28의 실제 이벤트(`RodCastEvent` → `FishingEffectApplyEvent` FISHING → `FishingResultEvent`)를 같은 순서로 발생시킨다. 기동(CraftEngine 로드 뒤 활성화), 섭취 차단, 낚싯대 구매, 시작 허용·거부, 대기 보정, 보상·XP·중복 결과·실패, 낚시찌 모드, 승급, 납품, 상점 매칭, 드레인 중 거부. 상점은 가격식·구매 한도·`secret-shop-items`만 샌드박스용으로 바꾼다 | Core 안전 종료 (`drain`) |
+| `fishing-bad` | 깨진 `fishing.yml`(실행기가 쓰고 지움): 낚시만 꺼지고 CF 시작·성공 결과는 가드가 차단, 벌목은 동작 | 정상 종료 |
 | `diag` | 가짜 플레이어 패킷 수신 점검 (도구 확인용, 기본 목록에 없음) | 정상 종료 |
 
 결과 상태: `PASS`(통과) / `FAIL`(실패) / `UNVERIFIED`(미검증) / `DEVELOPER`(개발자 배정) / `OUT_OF_SCOPE`(범위 밖).
