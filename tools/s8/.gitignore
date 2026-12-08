@@ -1,0 +1,5 @@
+probe/build/
+probe/.gradle/
+# 실행 산출물(샌드박스·결과 원본)은 저장소 밖에 둔다. 실수로 생긴 경우 대비.
+work/
+*.jar

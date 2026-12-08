@@ -1,0 +1,170 @@
+package kr.shkworld.shktown.s8;
+
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.BundlePacket;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.InteractionHand;
+import org.bukkit.Bukkit;
+import org.bukkit.World;
+import org.bukkit.craftbukkit.CraftServer;
+import org.bukkit.craftbukkit.CraftWorld;
+import org.bukkit.entity.Player;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * 네트워크 연결 없는 가짜 플레이어. 서버 내부 API(Mojang 매핑)로 접속시키고, 서버가 보낸 패킷은 메모리 채널에서 꺼내
+ * 채팅·액션바·퇴장 문구만 기록한다. 실제 클라이언트가 아니므로 GUI·패킷 입력·시점 조작은 재현하지 못한다.
+ * 모든 메서드는 메인 스레드에서 호출한다 ({@link #drain()} 포함).
+ */
+final class Bot {
+    final String name;
+    final UUID id;
+    private final EmbeddedChannel channel = new EmbeddedChannel();
+    private final ServerPlayer handle;
+    final List<String> messages = new CopyOnWriteArrayList<>();
+    volatile String kickReason;
+
+    private Bot(String name, UUID id, ServerPlayer handle) {
+        this.name = name;
+        this.id = id;
+        this.handle = handle;
+    }
+
+    /** 오프라인 모드 UUID 규칙과 같은 UUID로 접속시킨다 (이름이 같으면 재접속해도 같은 플레이어). */
+    static Bot join(String name, World world, org.bukkit.plugin.Plugin plugin, String... permissions) {
+        var id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var server = ((CraftServer) Bukkit.getServer()).getServer();
+        var level = ((CraftWorld) world).getHandle();
+        var profile = new GameProfile(id, name);
+        var player = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
+        // 실제 접속은 설정 단계(PrepareSpawnTask)에서 저장된 플레이어 데이터(인벤토리·위치)를 읽는다. 같은 일을 직접 한다.
+        server.getPlayerList().loadPlayerData(new net.minecraft.server.players.NameAndId(profile)).ifPresent(tag ->
+                player.load(net.minecraft.world.level.storage.TagValueInput.create(
+                        net.minecraft.util.ProblemReporter.DISCARDING, server.registryAccess(), tag)));
+        var bot = new Bot(name, id, player);
+        for (var permission : permissions) {
+            player.getBukkitEntity().addAttachment(plugin, permission, true);
+        }
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        Connection.configureInMemoryPipeline(bot.channel.pipeline(), PacketFlow.SERVERBOUND);
+        connection.configurePacketHandler(bot.channel.pipeline());
+        // 인코더보다 앞(파이프라인 끝)에서 패킷 객체를 그대로 기록한다. 채널에 나가는 것은 직렬화된 바이트다.
+        bot.channel.pipeline().addLast("s8_capture", new io.netty.channel.ChannelOutboundHandlerAdapter() {
+            @Override
+            public void write(io.netty.channel.ChannelHandlerContext ctx, Object msg, io.netty.channel.ChannelPromise promise) {
+                bot.collect(msg);
+                ctx.write(msg, promise);
+            }
+        });
+        // channelActive가 채널을 연결하고 preparing을 해제해야 보낸 패킷이 대기열에 쌓이지 않고 채널로 나간다.
+        try {
+            connection.channelActive(bot.channel.pipeline().context("packet_handler"));
+        } catch (Exception e) {
+            throw new IllegalStateException("가짜 연결 활성화 실패", e);
+        }
+        // 실제 접속은 설정 단계가 끝날 때 송신 프로토콜을 게임 상태로 바꾼 뒤 placeNewPlayer를 호출한다 (ServerConfigurationPacketListenerImpl).
+        connection.setupOutboundProtocol(net.minecraft.network.protocol.game.GameProtocols.CLIENTBOUND_TEMPLATE
+                .bind(net.minecraft.network.RegistryFriendlyByteBuf.decorator(server.registryAccess())));
+        server.getPlayerList().placeNewPlayer(connection, player, CommonListenerCookie.createInitial(profile, false));
+        bot.drain();
+        return bot;
+    }
+
+    Player player() {
+        return handle.getBukkitEntity();
+    }
+
+    boolean online() {
+        var player = Bukkit.getPlayer(id);
+        return player != null && player.isOnline();
+    }
+
+    /** 오른손 아이템 사용 시작 (채집 도구를 "들고 누르는" 상태). 실제 클라이언트처럼 계속 갱신되지는 않는다. */
+    void startUsingMainHand() {
+        handle.startUsingItem(InteractionHand.MAIN_HAND);
+    }
+
+    void stopUsing() {
+        handle.stopUsingItem();
+    }
+
+    void quit() {
+        if (online()) {
+            handle.connection.disconnect(net.minecraft.network.chat.Component.literal("S8 종료"));
+        }
+        drain();
+    }
+
+    /** 서버가 보낸 패킷에서 문구를 꺼낸다. 패킷을 계속 쌓아 두지 않도록 매 틱 호출한다. */
+    void drain() {
+        try {
+            channel.runPendingTasks();
+            channel.flushOutbound();
+        } catch (Exception closed) {
+            // 퇴장 등으로 채널이 닫혔다. 이미 쌓인 패킷은 아래에서 계속 읽는다.
+        }
+        Object message;
+        while ((message = channel.readOutbound()) != null) {
+            // 이미 s8_capture에서 기록했다. 직렬화된 바이트는 버린다.
+            io.netty.util.ReferenceCountUtil.release(message);
+        }
+    }
+
+    private int read;
+    private final java.util.Set<String> types = new java.util.TreeSet<>();
+
+    /** 패킷 경로 진단: 읽은 패킷 수·종류, 채널·연결 상태, 연결 대기열 크기. */
+    String diag() {
+        String pending;
+        try {
+            var field = Connection.class.getDeclaredField("pendingActions");
+            field.setAccessible(true);
+            pending = String.valueOf(((java.util.Collection<?>) field.get(handle.connection.connection)).size());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            pending = "?" + e;
+        }
+        return "read=" + read + " open=" + channel.isOpen() + " connected=" + handle.connection.connection.isConnected()
+                + " sameChannel=" + (handle.connection.connection.channel == channel) + " pending=" + pending
+                + " types=" + types;
+    }
+
+    private void collect(Object packet) {
+        if (packet instanceof io.netty.buffer.ByteBuf) {
+            return;
+        }
+        read++;
+        if (types.size() < 40) {
+            types.add(packet.getClass().getSimpleName());
+        }
+        switch (packet) {
+            case ClientboundSystemChatPacket chat -> messages.add((chat.overlay() ? "[bar] " : "") + chat.content().getString());
+            case ClientboundSetActionBarTextPacket bar -> messages.add("[bar] " + bar.text().getString());
+            case ClientboundDisconnectPacket disconnect -> kickReason = disconnect.reason().getString();
+            case BundlePacket<?> bundle -> bundle.subPackets().forEach(this::collect);
+            default -> {
+            }
+        }
+    }
+
+    List<String> take() {
+        var copy = new ArrayList<>(messages);
+        messages.clear();
+        return copy;
+    }
+
+    boolean saw(String fragment) {
+        return messages.stream().anyMatch(line -> line.contains(fragment));
+    }
+}

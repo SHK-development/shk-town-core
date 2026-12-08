@@ -1,0 +1,10 @@
+name: S8Probe
+version: '1.0'
+main: kr.shkworld.shktown.s8.S8Probe
+api-version: '26.3'
+description: SHK TOWN S8 통합 검증 프로브 (샌드박스 전용, 운영 서버에 설치 금지)
+depend: [SHKTown, MeowEco, CraftEngine, Vault]
+softdepend: [UltimateShop, MythicMobs]
+libraries:
+  - com.mysql:mysql-connector-j:9.2.0
+  - org.xerial:sqlite-jdbc:3.49.1.0

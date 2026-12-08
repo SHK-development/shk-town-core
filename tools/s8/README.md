@@ -1,0 +1,71 @@
+# S8 통합 검증 도구
+
+Core(`SHKTown.jar`)를 실제 Purpur 서버에 올려 S1~S7 인수 기준을 자동으로 확인하는 도구다. 결과 해석과 AC 대조표는
+`docs/S8_VERIFICATION.md`에 있다. **운영 JAR에 포함되지 않는다** (별도 Gradle 빌드).
+
+## 구성
+
+| 경로 | 역할 |
+|---|---|
+| `run.ps1` | 실행기. 샌드박스 구성, 전용 MySQL 컨테이너, 빌드, 단계별 서버 실행, 결과·로그 수집 |
+| `probe/` | `S8Probe` 플러그인 (독립 Gradle 빌드). 가짜 플레이어, 시나리오, 장애 주입, 결과 JSON |
+| `probe/.../Phases.java` | 시나리오 목록. 시나리오 ID와 대응 AC·위험이 코드에 함께 있다 |
+
+## 격리 원칙
+
+- 샌드박스는 `%TEMP%\s8-sandbox`(경로에 `s8-sandbox` 필수, `servers/` 아래 금지)에 만든다.
+- 서버는 `server-ip=127.0.0.1`, `online-mode=false`, 포트 25599. localhost에서만 접속할 수 있다.
+- DB는 전용 컨테이너 `shk-s8-core-db`(127.0.0.1:33061), `shk-s8-eco-db`(127.0.0.1:33062, MeowEco MySQL 실행 시)만 쓴다.
+  프로브는 시작할 때 샌드박스 경로·컨테이너 이름(`shk-s8-` 접두사)·DB 주소(127.0.0.1 또는 sqlite)를 확인하고,
+  하나라도 다르면 아무 시나리오도 실행하지 않는다. `docker stop/start`도 이 이름에만 허용한다.
+- `servers/test_server`에서는 Purpur jar·`libraries`·`versions`·플러그인 jar를 **복사만** 한다.
+- `servers/shk-town-server`에서는 `git archive`로 **커밋된** CraftEngine 리소스와 MythicMobs 설정만 가져온다.
+  예외: 벌목 아이템 정의 `logging.yml`은 서버 저장소 `.gitignore`로 제외되어 커밋 이력이 없어 작업 트리 파일을 읽기 전용으로 복사한다.
+- 비밀번호는 실행마다 샌드박스의 `secret.txt`에 생성하고 저장소에 남기지 않는다. 수집한 로그에서는 `***`로 바꾼다.
+- 외부 통계 전송(bStats, MeowEco metrics·업데이트 확인)은 끈다.
+
+## 실행
+
+`plugins/shk-town`에서 Windows PowerShell로 실행한다. Docker Desktop, Java 25가 필요하다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Eco mysql          # 기본: MeowEco MySQL, 전체 단계
+powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Eco sqlite -Cleanup # (먼저 정리) 
+powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Eco sqlite          # 운영과 같은 MeowEco SQLite
+powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Phases main,after-halt -SkipBuild
+powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup             # 컨테이너·샌드박스 삭제
+```
+
+`-Eco`를 바꿀 때는 먼저 `-Cleanup`으로 샌드박스를 지운다 (플레이어 데이터와 MeowEco 저장소가 섞이지 않게).
+결과는 `%TEMP%\s8-sandbox\results\<eco>\<단계>.json`과 `<단계>.log`.
+
+## 단계
+
+서버를 단계마다 새로 시작한다. 순서가 의미를 가진다 (앞 단계가 다음 단계의 재시작 전 상태를 만든다).
+
+| 단계 | 내용 | 끝내는 방식 |
+|---|---|---|
+| `main` | A 기동·스키마·납품 복사·아이템 등록, B 라이선스 지급, D 승급(채광·벌목), E 납품·교환·도구 구매, E2c 같은 플레이어 벌목·채광 동시 거래, G 상점 차단기, F Core DB·MeowEco DB·둘 다 장애, C 채집(시도), H 측정, 오래된 INTENT 주입, 수동 차단, 납품 직후 강제 종료 | `Runtime.halt` |
+| `after-halt` | 납품 직후 강제 종료의 인벤토리·잔액 정합, 라이선스·차단 상태 유지, 납품 복사 멱등, T5 자동 점검(취소·보류), MeowEco 비활성 시 승급 거부 | 정상 종료 |
+| `crash` | 다른 플레이어로 납품 직후 강제 종료 (인벤토리 전체 기록) | `Runtime.halt` |
+| `after-crash` | 재시작 후 인벤토리·잔액 대조 | 정상 종료 |
+| `trip-pending` | Core DB 정지 중 상점 이상 → 로컬 표식으로 차단 | `Runtime.halt` (Core DB 정지 상태) |
+| `after-trip` | 재시작 후 표식으로 차단 복구, DB 기록, 해제 | 정상 종료 |
+| `variant` | 이전 형식 `woodcutting.yml`(`basic-axe`, 교환·납품 없음), 미등록 상자 아이템 | 정상 종료 |
+| `nodb` | `database.jdbc-url` 비움: Core 유지, 상점 fail-closed | 정상 종료 |
+| `g2-version` | UltimateShop 버전 불일치 복사본: 일반 퇴장, bypass 접속, 거래 취소, 해제 거부 | 정상 종료 |
+| `g2-runtime` | 운영 중 보호 리스너 해제(MARKET-DEC-007 조건): 접속자 퇴장, 재접속 거부 | 정상 종료 |
+| `diag` | 가짜 플레이어 패킷 수신 점검 (도구 확인용, 기본 목록에 없음) | 정상 종료 |
+
+결과 상태: `PASS`(통과) / `FAIL`(실패) / `UNVERIFIED`(미검증) / `DEVELOPER`(개발자 배정) / `OUT_OF_SCOPE`(범위 밖).
+`H*` 항목은 측정값이며 판정 기준이 없다.
+
+## 한계
+
+- 가짜 플레이어는 네트워크 없이 서버 내부 API(Mojang 매핑, Purpur 26.3)로 만든다. GUI·클라이언트 패킷·시점 조작은
+  재현하지 못한다. 서버 버전이 바뀌면 `Bot.java`를 다시 확인한다.
+- 실제 접속처럼 저장된 플레이어 데이터(인벤토리 등)를 `loadPlayerData`로 읽는다. 이 처리가 없으면 재시작 후 인벤토리가
+  비어 보여 강제 종료 검증이 거짓 실패한다 (S8 중 발견·수정).
+- 상점 거래는 UltimateShop 공개 메서드(`BuyProductMethod.startBuy`, `SellProductMethod.startSell`) 직접 호출이다.
+- 실제 자정 경과 대신 DB 날짜를 바꿔 일자 경계를 모사한다.
+- 운영 설정·월드·다른 플러그인(LuckPerms 등)은 없다. 권한은 Bukkit 권한 부착(attachment)으로 준다.

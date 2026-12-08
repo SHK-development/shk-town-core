@@ -1,0 +1,324 @@
+﻿<#
+SHK TOWN S8 통합 검증 실행기 (Windows PowerShell 5.1).
+
+격리 샌드박스(경로에 s8-sandbox 포함, localhost 전용, 오프라인 모드)와 전용 MySQL 8.4 컨테이너(shk-s8-*)를 만들고,
+S8Probe 단계를 순서대로 실행한다. 운영 서버·운영 DB·servers/ 아래 파일에는 쓰지 않는다 (jar·라이브러리는 복사만,
+서버 저장소는 git archive로 커밋된 내용만 읽는다. 예외: .gitignore로 제외된 벌목 아이템 정의 logging.yml 읽기 전용 복사).
+
+사용 예 (plugins/shk-town 에서):
+  powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Eco mysql
+  powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Eco sqlite -Phases main,after-halt
+  powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup
+결과: <Work>\results\<Eco>\<단계>.json, <단계>.log (비밀번호 제거).
+#>
+param(
+    [ValidateSet('mysql', 'sqlite')][string]$Eco = 'mysql',
+    [string[]]$Phases = @('main', 'after-halt', 'crash', 'after-crash', 'trip-pending', 'after-trip', 'variant', 'nodb', 'g2-version', 'g2-runtime'),
+    [string]$Work = (Join-Path $env:TEMP 's8-sandbox'),
+    [string]$TestServer = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\test_server')).Path,
+    [string]$ServerRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\shk-town-server')).Path,
+    [string]$ItemsBranch = 'feat/mining-basic-items',
+    [int]$PhaseTimeoutMinutes = 30,
+    [switch]$SkipBuild,
+    [switch]$SetupOnly,
+    [switch]$Cleanup
+)
+# 네이티브 명령(docker, git)의 stderr 경고가 PowerShell 5.1에서 종료 오류가 되지 않도록 Continue로 두고, 종료 코드를 직접 확인한다.
+$ErrorActionPreference = 'Continue'
+# -File 실행에서는 "a,b"가 문자열 하나로 들어오므로 쉼표로 나눈다.
+$Phases = @($Phases | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$Core = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$CoreContainer = 'shk-s8-core-db'
+$EcoContainer = 'shk-s8-eco-db'
+$CorePort = 33061
+$EcoPort = 33062
+$Utf8 = New-Object System.Text.UTF8Encoding $false
+
+function Write-Text([string]$Path, [string]$Text) {
+    New-Item -ItemType Directory -Force (Split-Path $Path) | Out-Null
+    [System.IO.File]::WriteAllText($Path, $Text, $Utf8)
+}
+
+function Assert-Isolated {
+    if ($Work -notmatch 's8-sandbox') { throw "샌드박스 경로에 s8-sandbox가 없습니다: $Work" }
+    $servers = (Resolve-Path (Join-Path $Core '..\..\servers')).Path
+    if ($Work.StartsWith($servers, [System.StringComparison]::OrdinalIgnoreCase)) { throw "servers/ 아래에는 만들 수 없습니다: $Work" }
+}
+
+function Remove-S8Containers {
+    foreach ($name in @($CoreContainer, $EcoContainer)) {
+        if (-not $name.StartsWith('shk-s8-')) { throw "격리 컨테이너 이름이 아님: $name" }
+        $exists = docker ps -a --filter "name=^$name$" --format '{{.Names}}'
+        if ($exists) { docker rm -f $name | Out-Null }
+    }
+}
+
+if ($Cleanup) {
+    Assert-Isolated
+    Remove-S8Containers
+    if (Test-Path $Work) { Remove-Item -Recurse -Force $Work }
+    Write-Host "정리 완료: 컨테이너 $CoreContainer, $EcoContainer / $Work"
+    return
+}
+
+Assert-Isolated
+$Server = Join-Path $Work 'server'
+$Results = Join-Path $Work "results\$Eco"
+New-Item -ItemType Directory -Force $Work, $Results | Out-Null
+
+# ---------- 비밀번호 (샌드박스 전용, 저장소에 남기지 않음) ----------
+$secretFile = Join-Path $Work 'secret.txt'
+if (-not (Test-Path $secretFile)) {
+    $chars = [char[]]'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    Write-Text $secretFile (-join (1..24 | ForEach-Object { $chars | Get-Random }))
+}
+$Password = (Get-Content $secretFile -Raw).Trim()
+
+# ---------- MySQL 컨테이너 ----------
+function Start-MySql([string]$Name, [int]$Port, [string]$Database) {
+    $exists = docker ps -a --filter "name=^$Name$" --format '{{.Names}}'
+    if (-not $exists) {
+        docker run -d --name $Name -p "127.0.0.1:${Port}:3306" -e "MYSQL_ROOT_PASSWORD=$Password" `
+            -e "MYSQL_DATABASE=$Database" -e 'MYSQL_USER=s8' -e "MYSQL_PASSWORD=$Password" mysql:8.4.13 | Out-Null
+    } else {
+        docker start $Name | Out-Null
+    }
+    for ($i = 0; $i -lt 90; $i++) {
+        docker exec $Name mysql -us8 "-p$Password" -e 'SELECT 1' $Database 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { return }
+        Start-Sleep -Seconds 2
+    }
+    throw "$Name 준비 실패"
+}
+
+function Invoke-CoreSql([string]$Sql) {
+    $Sql | docker exec -i $CoreContainer mysql -us8 "-p$Password" shk_core 2>$null
+    if ($LASTEXITCODE -ne 0) { throw "SQL 실패: $Sql" }
+}
+
+# ---------- 서버 구성 ----------
+$fresh = -not (Test-Path (Join-Path $Server 'purpur.jar'))
+if ($fresh) {
+    Write-Host '[S8] 샌드박스 서버 구성'
+    New-Item -ItemType Directory -Force (Join-Path $Server 'plugins') | Out-Null
+    Copy-Item (Join-Path $TestServer 'purpur-26.3-2655.jar') (Join-Path $Server 'purpur.jar')
+    robocopy (Join-Path $TestServer 'libraries') (Join-Path $Server 'libraries') /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    robocopy (Join-Path $TestServer 'versions\26.3') (Join-Path $Server 'versions\26.3') /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    foreach ($jar in @('VaultUnlocked-2.20.3.jar', 'meoweco-paper-26.11.0.jar', 'craft-engine-paper-plugin-26.9.2.jar',
+            'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.2.1.jar')) {
+        Copy-Item (Join-Path $TestServer "plugins\$jar") (Join-Path $Server "plugins\$jar")
+    }
+    # 커밋된 CraftEngine 리소스(채광 7종 포함)와 MythicMobs 노드 설정만 가져온다.
+    $archive = Join-Path $Work 'repo.tar'
+    git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/CraftEngine/resources/shktown plugins/MythicMobs
+    tar -xf $archive -C $Server
+    Remove-Item $archive
+    # 벌목 아이템 정의는 서버 저장소 .gitignore로 제외되어 있어(커밋 이력 없음) 작업 트리 파일을 읽기 전용으로 복사한다.
+    Copy-Item (Join-Path $ServerRepo 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml') `
+        (Join-Path $Server 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml')
+    Write-Text (Join-Path $Server 'eula.txt') "eula=true`n"
+    Write-Text (Join-Path $Server 'server.properties') @"
+online-mode=false
+server-ip=127.0.0.1
+server-port=25599
+enable-rcon=false
+enable-query=false
+level-type=minecraft\:flat
+generate-structures=false
+spawn-protection=0
+view-distance=4
+simulation-distance=4
+max-players=50
+motd=SHK S8 sandbox
+"@
+    Write-Text (Join-Path $Server 'plugins\UltimateShop\shops\probe.yml') @"
+settings:
+  shop-name: 'S8 probe'
+items:
+  stone:
+    display-name: 'stone'
+    price-mode: ALL
+    product-mode: CLASSIC_ALL
+    products:
+      1:
+        material: STONE
+        amount: 1
+    buy-prices:
+      1:
+        economy-plugin: Vault
+        amount: 10
+    sell-prices:
+      1:
+        economy-plugin: Vault
+        amount: 5
+"@
+}
+
+Start-MySql $CoreContainer $CorePort 'shk_core'
+if ($Eco -eq 'mysql') { Start-MySql $EcoContainer $EcoPort 'meoweco' }
+
+if ($fresh) {
+    # 기존 벌목 납품 기록(복사 대상)을 미리 넣는다: 3명 x e/d/c 일부.
+    Invoke-CoreSql @"
+CREATE TABLE IF NOT EXISTS woodcutting_deliveries (player_uuid CHAR(36) NOT NULL, tier VARCHAR(8) NOT NULL, day_number BIGINT NOT NULL, PRIMARY KEY (player_uuid, tier)) ENGINE=InnoDB;
+INSERT IGNORE INTO woodcutting_deliveries VALUES ('00000000-0000-4000-8000-000000000001','e',20000),('00000000-0000-4000-8000-000000000001','d',20000),('00000000-0000-4000-8000-000000000002','c',20001);
+"@
+}
+
+# ---------- 설정 ----------
+$coreUrl = "jdbc:mysql://127.0.0.1:$CorePort/shk_core"
+function Write-CoreConfig([string]$JdbcUrl) {
+    Write-Text (Join-Path $Server 'plugins\SHKTown\config.yml') @"
+database:
+  jdbc-url: '$JdbcUrl'
+  username: 's8'
+  password: '$Password'
+economy:
+  currency: money
+license:
+  life:
+    tutorial-grant:
+      types: [woodcutting, mining, fishing]
+      initial-grade: 9
+      initial-experience: 0
+  professional:
+    slots:
+      base: 3
+      maximum: 9
+"@
+}
+Write-CoreConfig $coreUrl
+
+$ecoConfig = git -C $ServerRepo show 'main:plugins/MeowEco/config.example.yml' | Out-String
+$ecoConfig = $ecoConfig -replace 'bstats-plugin-id: \d+', 'bstats-plugin-id: 0'
+$ecoConfig = $ecoConfig -replace '(update-checker:\s*\r?\n\s*enabled:) true', '$1 false'
+$ecoConfig = $ecoConfig -replace '(metrics:\s*\r?\n\s*enabled:) true', '$1 false'
+# 샌드박스에서 외부로 통계를 보내지 않는다 (bStats 공용 설정).
+Write-Text (Join-Path $Server 'plugins\bStats\config.yml') "enabled: false`nserverUuid: 00000000-0000-0000-0000-000000000000`nlogFailedRequests: false`n"
+if ($Eco -eq 'mysql') {
+    $ecoConfig = $ecoConfig -replace '(?m)^(storage:\r?\n\s*type:) sqlite', '$1 mysql'
+    $ecoConfig = $ecoConfig -replace '(?m)^(\s*host:) localhost', '$1 127.0.0.1'
+    $ecoConfig = $ecoConfig -replace '(?m)^(\s*port:) 3306', "`$1 $EcoPort"
+    $ecoConfig = $ecoConfig -replace '(?m)^(\s*username:) root', '$1 s8'
+    $ecoConfig = $ecoConfig -replace '(?m)^(\s*password:) ""', "`$1 `"$Password`""
+    # MySQL 8.4 기본 인증(caching_sha2_password)은 SSL 없이 접속할 때 공개 키 조회 허용이 필요하다.
+    # MeowEco 26.11.0은 JDBC URL에 characterEncoding=utf8mb4를 고정해 넣는데, 함께 들어 있는 Connector/J가 이를 Java 인코딩으로
+    # 인식하지 못해 풀 초기화가 실패한다 (S8 발견). 드라이버 속성(URL보다 우선)으로 UTF-8을 지정해 우회한다.
+    $ecoConfig = $ecoConfig -replace '(?m)^(\s*)properties: \{\}', "`$1properties:`n`$1  allowPublicKeyRetrieval: 'true'`n`$1  characterEncoding: 'UTF-8'"
+}
+Write-Text (Join-Path $Server 'plugins\MeowEco\config.yml') $ecoConfig
+
+$ecoUrl = if ($Eco -eq 'mysql') { "jdbc:mysql://127.0.0.1:$EcoPort/meoweco" } else { 'jdbc:sqlite:plugins/MeowEco/database.db' }
+Write-Text (Join-Path $Server 'plugins\S8Probe\probe.properties') @"
+core.url=$coreUrl
+core.user=s8
+core.password=$Password
+core.container=$CoreContainer
+eco.kind=$Eco
+eco.url=$ecoUrl
+eco.user=s8
+eco.password=$Password
+eco.container=$(if ($Eco -eq 'mysql') { $EcoContainer } else { '' })
+"@
+
+# ---------- 빌드 ----------
+if (-not $SkipBuild) {
+    Push-Location $Core
+    try {
+        & .\gradlew.bat assemble --console=plain -q
+        if ($LASTEXITCODE -ne 0) { throw 'Core assemble 실패' }
+        & .\gradlew.bat -p tools\s8\probe jar --console=plain -q "-Ps8.serverDir=$Server"
+        if ($LASTEXITCODE -ne 0) { throw '프로브 빌드 실패' }
+    } finally { Pop-Location }
+}
+Copy-Item (Get-ChildItem (Join-Path $Core 'build\libs') -Filter 'shk-town-*.jar' | Select-Object -First 1).FullName `
+    (Join-Path $Server 'plugins\SHKTown.jar') -Force
+Copy-Item (Join-Path $Core 'tools\s8\probe\build\libs\S8Probe.jar') (Join-Path $Server 'plugins\S8Probe.jar') -Force
+
+if ($SetupOnly) {
+    Write-Host "[S8] 구성만 완료: $Server"
+    return
+}
+
+# ---------- 단계 실행 ----------
+function Invoke-Phase([string]$Phase) {
+    $data = Join-Path $Server 'plugins\S8Probe'
+    Write-Text (Join-Path $data 'phase.txt') $Phase
+    Remove-Item (Join-Path $data 'done.txt') -ErrorAction SilentlyContinue
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = 'java'
+    $info.Arguments = '-Xms1G -Xmx3G -Dfile.encoding=UTF-8 -jar purpur.jar --nogui'
+    $info.WorkingDirectory = $Server
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $process = [System.Diagnostics.Process]::Start($info)
+    $process.BeginOutputReadLine()
+    $process.BeginErrorReadLine()
+    Write-Host "[S8] $Eco/$Phase 시작 (pid $($process.Id))"
+    if (-not $process.WaitForExit($PhaseTimeoutMinutes * 60 * 1000)) {
+        Write-Host "[S8] $Phase 시간 초과: 강제 종료"
+        $process.Kill()
+        $process.WaitForExit()
+    }
+    $log = Join-Path $Server 'logs\latest.log'
+    if (Test-Path $log) {
+        $text = [System.IO.File]::ReadAllText($log, [System.Text.Encoding]::UTF8).Replace($Password, '***')
+        Write-Text (Join-Path $Results "$Phase.log") $text
+    }
+    $json = Join-Path $data "results\$Phase.json"
+    if (Test-Path $json) {
+        Copy-Item $json (Join-Path $Results "$Phase.json") -Force
+        $rows = Get-Content $json -Raw -Encoding UTF8 | ConvertFrom-Json
+        $summary = $rows | Group-Object status | ForEach-Object { "$($_.Name)=$($_.Count)" }
+        Write-Host "[S8] $Phase 결과: $($summary -join ', ') (exit $($process.ExitCode))"
+    } else {
+        Write-Host "[S8] $Phase 결과 파일 없음 (exit $($process.ExitCode))"
+    }
+}
+
+$coreData = Join-Path $Server 'plugins\SHKTown'
+$shopJar = Join-Path $Server 'plugins\UltimateShop-5.2.1.jar'
+foreach ($phase in $Phases) {
+    Start-MySql $CoreContainer $CorePort 'shk_core'
+    if ($Eco -eq 'mysql') { Start-MySql $EcoContainer $EcoPort 'meoweco' }
+    switch ($phase) {
+        'variant' {
+            Copy-Item (Join-Path $coreData 'mining.yml') (Join-Path $Work 'mining.yml.bak') -Force
+            Copy-Item (Join-Path $coreData 'woodcutting.yml') (Join-Path $Work 'woodcutting.yml.bak') -Force
+            $mining = [System.IO.File]::ReadAllText((Join-Path $coreData 'mining.yml'), [System.Text.Encoding]::UTF8)
+            $mining = $mining -replace "(?m)^(\s*'석탄':.*box: )'shktown:mining_box'", "`$1'shktown:s8_missing_box'"
+            Write-Text (Join-Path $coreData 'mining.yml') $mining
+            $wood = [System.IO.File]::ReadAllText((Join-Path $coreData 'woodcutting.yml'), [System.Text.Encoding]::UTF8)
+            $wood = $wood -replace '(?m)^basic-tool:', 'basic-axe:'
+            $wood = $wood.Substring(0, $wood.IndexOf('exchanges:'))
+            Write-Text (Join-Path $coreData 'woodcutting.yml') $wood
+            Invoke-Phase $phase
+            Copy-Item (Join-Path $Work 'mining.yml.bak') (Join-Path $coreData 'mining.yml') -Force
+            Copy-Item (Join-Path $Work 'woodcutting.yml.bak') (Join-Path $coreData 'woodcutting.yml') -Force
+        }
+        'nodb' {
+            Write-CoreConfig ''
+            Invoke-Phase $phase
+            Write-CoreConfig $coreUrl
+        }
+        'g2-version' {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            Copy-Item $shopJar (Join-Path $Work 'UltimateShop.jar.bak') -Force
+            $zip = [System.IO.Compression.ZipFile]::Open($shopJar, 'Update')
+            try {
+                $entry = $zip.GetEntry('plugin.yml')
+                $reader = New-Object System.IO.StreamReader($entry.Open(), [System.Text.Encoding]::UTF8)
+                $yml = $reader.ReadToEnd(); $reader.Close()
+                $entry.Delete()
+                $writer = New-Object System.IO.StreamWriter($zip.CreateEntry('plugin.yml').Open(), $Utf8)
+                $writer.Write(($yml -replace "version: '5.2.1'", "version: '5.2.1-s8'")); $writer.Close()
+            } finally { $zip.Dispose() }
+            Invoke-Phase $phase
+            Copy-Item (Join-Path $Work 'UltimateShop.jar.bak') $shopJar -Force
+        }
+        default { Invoke-Phase $phase }
+    }
+}
+Write-Host "[S8] 완료. 결과: $Results"
