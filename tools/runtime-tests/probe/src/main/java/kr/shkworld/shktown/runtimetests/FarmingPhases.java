@@ -1,4 +1,4 @@
-package kr.shkworld.shktown.s8;
+package kr.shkworld.shktown.runtimetests;
 
 import cn.superiormc.ultimateshop.managers.ConfigManager;
 import cn.superiormc.ultimateshop.methods.Product.SellProductMethod;
@@ -27,7 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.concurrent.ThreadLocalRandom;
 
-import static kr.shkworld.shktown.s8.Phases.T;
+import static kr.shkworld.shktown.runtimetests.Phases.T;
 
 /**
  * S11 농사 (docs/specs/living/farming.md). 가짜 플레이어는 실제로 씨앗을 심을 수 없으므로 CustomCrops 3.6.58의 실제 심기 이벤트

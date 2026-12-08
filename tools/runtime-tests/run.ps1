@@ -1,20 +1,21 @@
 ﻿<#
-SHK TOWN S8 통합 검증 실행기 (Windows PowerShell 5.1).
+SHK TOWN 런타임 통합 검증 실행기 (Windows PowerShell 5.1). 실행 방법과 검증 정책은 docs/RUNTIME_TESTS.md.
 
-격리 샌드박스(경로에 s8-sandbox 포함, localhost 전용, 오프라인 모드)와 전용 MySQL 8.4 컨테이너(shk-s8-*)를 만들고,
-S8Probe 단계를 순서대로 실행한다. 운영 서버·운영 DB·servers/ 아래 파일에는 쓰지 않는다 (jar·라이브러리는 복사만,
+격리 샌드박스(경로에 runtime-tests-sandbox 포함, localhost 전용, 오프라인 모드)와 전용 MySQL 8.4 컨테이너(shk-rt-*)를 만들고,
+RuntimeProbe 단계를 순서대로 실행한다. 운영 서버·운영 DB·servers/ 아래 파일에는 쓰지 않는다 (jar·라이브러리는 복사만,
 서버 저장소는 git archive로 커밋된 내용만 읽는다. 예외: .gitignore로 제외된 벌목 아이템 정의 logging.yml 읽기 전용 복사).
 
 사용 예 (plugins/shk-town 에서):
-  powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Eco mysql
-  powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Eco sqlite -Phases main,after-halt
-  powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup
-결과: <Work>\results\<Eco>\<단계>.json, <단계>.log (비밀번호 제거).
+  powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1                 # 운영과 같은 MeowEco SQLite
+  powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Phases main,after-halt -SkipBuild
+  powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql      # 경제 저장소 변경 시에만
+  powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Cleanup
+결과: 콘솔에 단계별 요약. 실패(FAIL)·결과 없음 단계만 <Work>\results\<Eco>\<단계>.json·.log로 남긴다 (비밀번호 제거).
 #>
 param(
-    [ValidateSet('mysql', 'sqlite')][string]$Eco = 'mysql',
+    [ValidateSet('mysql', 'sqlite')][string]$Eco = 'sqlite',
     [string[]]$Phases = @('main', 'after-halt', 'crash', 'after-crash', 'promo-crash-a', 'after-promo-crash-a', 'promo-crash-b', 'after-promo-crash-b', 'trip-pending', 'after-trip', 'variant', 'nodb', 'g2-version', 'g2-novault', 'g2-runtime', 'econ-race', 'after-econ-race', 'shutdown-drain', 'after-shutdown-drain', 'shutdown-timeout-b', 'after-shutdown-timeout-b', 'shutdown-timeout-a', 'after-shutdown-timeout-a', 'badjob'),
-    [string]$Work = (Join-Path $env:TEMP 's8-sandbox'),
+    [string]$Work = (Join-Path $env:TEMP 'runtime-tests-sandbox'),
     [string]$ServerRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\shk-town-server')).Path,
     [string]$ItemsBranch = 'main',
     [int]$PhaseTimeoutMinutes = 30,
@@ -27,8 +28,10 @@ $ErrorActionPreference = 'Continue'
 # -File 실행에서는 "a,b"가 문자열 하나로 들어오므로 쉼표로 나눈다.
 $Phases = @($Phases | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $Core = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$CoreContainer = 'shk-s8-core-db'
-$EcoContainer = 'shk-s8-eco-db'
+$CoreContainer = 'shk-rt-core-db'
+$EcoContainer = 'shk-rt-eco-db'
+# 이름을 바꾸기 전(S8) 실행기가 만든 컨테이너. -Cleanup이 함께 지운다.
+$LegacyContainers = @('shk-s8-core-db', 'shk-s8-eco-db')
 $CorePort = 33061
 $EcoPort = 33062
 $Utf8 = New-Object System.Text.UTF8Encoding $false
@@ -39,14 +42,14 @@ function Write-Text([string]$Path, [string]$Text) {
 }
 
 function Assert-Isolated {
-    if ($Work -notmatch 's8-sandbox') { throw "샌드박스 경로에 s8-sandbox가 없습니다: $Work" }
+    if ($Work -notmatch 'runtime-tests-sandbox') { throw "샌드박스 경로에 runtime-tests-sandbox가 없습니다: $Work" }
     $servers = (Resolve-Path (Join-Path $Core '..\..\servers')).Path
     if ($Work.StartsWith($servers, [System.StringComparison]::OrdinalIgnoreCase)) { throw "servers/ 아래에는 만들 수 없습니다: $Work" }
 }
 
-function Remove-S8Containers {
-    foreach ($name in @($CoreContainer, $EcoContainer)) {
-        if (-not $name.StartsWith('shk-s8-')) { throw "격리 컨테이너 이름이 아님: $name" }
+function Remove-RuntimeContainers {
+    foreach ($name in @($CoreContainer, $EcoContainer) + $LegacyContainers) {
+        if (-not ($name.StartsWith('shk-rt-') -or $name.StartsWith('shk-s8-'))) { throw "격리 컨테이너 이름이 아님: $name" }
         $exists = docker ps -a --filter "name=^$name$" --format '{{.Names}}'
         if ($exists) { docker rm -f $name | Out-Null }
     }
@@ -54,9 +57,9 @@ function Remove-S8Containers {
 
 if ($Cleanup) {
     Assert-Isolated
-    Remove-S8Containers
+    Remove-RuntimeContainers
     if (Test-Path $Work) { Remove-Item -Recurse -Force $Work }
-    Write-Host "정리 완료: 컨테이너 $CoreContainer, $EcoContainer / $Work"
+    Write-Host "정리 완료: 컨테이너 $CoreContainer, $EcoContainer, $($LegacyContainers -join ', ') / $Work"
     return
 }
 
@@ -100,7 +103,7 @@ function Invoke-CoreSql([string]$Sql) {
 # ---------- 서버 구성 ----------
 $fresh = -not (Test-Path (Join-Path $Server 'purpur.jar'))
 if ($fresh) {
-    Write-Host '[S8] 샌드박스 서버 구성'
+    Write-Host '[RT] 샌드박스 서버 구성'
     New-Item -ItemType Directory -Force (Join-Path $Server 'plugins') | Out-Null
     Copy-Item (Join-Path $ServerRepo 'purpur-26.3-2655.jar') (Join-Path $Server 'purpur.jar')
     robocopy (Join-Path $ServerRepo 'libraries') (Join-Path $Server 'libraries') /E /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -130,11 +133,11 @@ spawn-protection=0
 view-distance=4
 simulation-distance=4
 max-players=50
-motd=SHK S8 sandbox
+motd=SHK runtime-tests sandbox
 "@
     Write-Text (Join-Path $Server 'plugins\UltimateShop\shops\probe.yml') @"
 settings:
-  shop-name: 'S8 probe'
+  shop-name: 'Runtime probe'
 items:
   stone:
     display-name: 'stone'
@@ -232,7 +235,7 @@ if ($Eco -eq 'mysql') {
 Write-Text (Join-Path $Server 'plugins\MeowEco\config.yml') $ecoConfig
 
 $ecoUrl = if ($Eco -eq 'mysql') { "jdbc:mysql://127.0.0.1:$EcoPort/meoweco" } else { 'jdbc:sqlite:plugins/MeowEco/database.db' }
-Write-Text (Join-Path $Server 'plugins\S8Probe\probe.properties') @"
+Write-Text (Join-Path $Server 'plugins\RuntimeProbe\probe.properties') @"
 core.url=$coreUrl
 core.user=s8
 core.password=$Password
@@ -248,24 +251,43 @@ eco.container=$(if ($Eco -eq 'mysql') { $EcoContainer } else { '' })
 if (-not $SkipBuild) {
     Push-Location $Core
     try {
-        & .\gradlew.bat assemble --console=plain -q
+        # --no-daemon: 데몬이 실행기의 표준 출력 핸들을 물려받아 남으면, 출력을 파이프로 받는 호출자가 실행기 종료 후에도
+        # EOF를 받지 못해 끝없이 기다린다 (2026-12-09 nodb 확인 중 발견). 빌드는 조금 느려진다.
+        & .\gradlew.bat assemble --no-daemon --console=plain -q
         if ($LASTEXITCODE -ne 0) { throw 'Core assemble 실패' }
-        & .\gradlew.bat -p tools\s8\probe jar --console=plain -q "-Ps8.serverDir=$Server"
+        & .\gradlew.bat -p tools\runtime-tests\probe jar --no-daemon --console=plain -q "-Prt.serverDir=$Server"
+
         if ($LASTEXITCODE -ne 0) { throw '프로브 빌드 실패' }
     } finally { Pop-Location }
 }
-Copy-Item (Get-ChildItem (Join-Path $Core 'build\libs') -Filter 'shk-town-*.jar' | Select-Object -First 1).FullName `
-    (Join-Path $Server 'plugins\SHKTown.jar') -Force
-Copy-Item (Join-Path $Core 'tools\s8\probe\build\libs\S8Probe.jar') (Join-Path $Server 'plugins\S8Probe.jar') -Force
+# 플러그인 JAR는 plugin 모듈의 정확한 이름 하나만 쓴다 (core 모듈 JAR·이전 산출물을 잘못 고르지 않게).
+$version = (Select-String -Path (Join-Path $Core 'build.gradle.kts') -Pattern 'version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+$pluginJar = Join-Path $Core "plugin\build\libs\shk-town-$version.jar"
+$candidates = @(Get-ChildItem (Join-Path $Core 'plugin\build\libs') -Filter 'shk-town-*.jar' -ErrorAction SilentlyContinue)
+if (-not (Test-Path $pluginJar)) { throw "플러그인 JAR가 없습니다: $pluginJar" }
+if ($candidates.Count -ne 1) { throw "plugin\build\libs에 shk-town JAR가 여러 개입니다: $($candidates.Name -join ', ') (정리 후 다시 빌드)" }
+if ($SkipBuild) {
+    # 빌드를 건너뛰면 오래된 JAR로 검증하지 않도록 소스·리소스보다 새 JAR인지 확인한다.
+    $newest = Get-ChildItem (Join-Path $Core 'core\src\main'), (Join-Path $Core 'plugin\src\main') -Recurse -File |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($newest.LastWriteTime -gt (Get-Item $pluginJar).LastWriteTime) {
+        throw "JAR가 소스보다 오래되었습니다 ($($newest.Name)). -SkipBuild 없이 실행하세요."
+    }
+}
+$jarHash = (Get-FileHash $pluginJar -Algorithm SHA1).Hash.ToLower()
+Write-Host "[RT] SHKTown JAR: $(Split-Path $pluginJar -Leaf) sha1=$jarHash ($((Get-Item $pluginJar).LastWriteTime))"
+Copy-Item $pluginJar (Join-Path $Server 'plugins\SHKTown.jar') -Force
+Copy-Item (Join-Path $Core 'tools\runtime-tests\probe\build\libs\RuntimeProbe.jar') (Join-Path $Server 'plugins\RuntimeProbe.jar') -Force
 
 if ($SetupOnly) {
-    Write-Host "[S8] 구성만 완료: $Server"
+    Write-Host "[RT] 구성만 완료: $Server"
     return
 }
 
 # ---------- 단계 실행 ----------
+$FailedPhases = @()
 function Invoke-Phase([string]$Phase) {
-    $data = Join-Path $Server 'plugins\S8Probe'
+    $data = Join-Path $Server 'plugins\RuntimeProbe'
     Write-Text (Join-Path $data 'phase.txt') $Phase
     Remove-Item (Join-Path $data 'done.txt') -ErrorAction SilentlyContinue
     $info = New-Object System.Diagnostics.ProcessStartInfo
@@ -279,25 +301,33 @@ function Invoke-Phase([string]$Phase) {
     $process = [System.Diagnostics.Process]::Start($info)
     $process.BeginOutputReadLine()
     $process.BeginErrorReadLine()
-    Write-Host "[S8] $Eco/$Phase 시작 (pid $($process.Id))"
+    Write-Host "[RT] $Eco/$Phase 시작 (pid $($process.Id))"
     if (-not $process.WaitForExit($PhaseTimeoutMinutes * 60 * 1000)) {
-        Write-Host "[S8] $Phase 시간 초과: 강제 종료"
+        Write-Host "[RT] $Phase 시간 초과: 강제 종료"
         $process.Kill()
         $process.WaitForExit()
     }
-    $log = Join-Path $Server 'logs\latest.log'
-    if (Test-Path $log) {
-        $text = [System.IO.File]::ReadAllText($log, [System.Text.Encoding]::UTF8).Replace($Password, '***')
-        Write-Text (Join-Path $Results "$Phase.log") $text
-    }
+    # 콘솔 요약이 기본이다. 실패(FAIL)가 있거나 결과 파일이 없는 단계만 결과·로그를 남긴다.
     $json = Join-Path $data "results\$Phase.json"
+    $failed = $true
     if (Test-Path $json) {
-        Copy-Item $json (Join-Path $Results "$Phase.json") -Force
+        # PowerShell 5.1의 ConvertFrom-Json은 배열을 객체 하나로 내보내므로 @()로 감싸지 않는다 (파이프라인에서 펼쳐짐).
         $rows = Get-Content $json -Raw -Encoding UTF8 | ConvertFrom-Json
+        $failed = @($rows | Where-Object { $_.status -eq 'FAIL' }).Count -gt 0
         $summary = $rows | Group-Object status | ForEach-Object { "$($_.Name)=$($_.Count)" }
-        Write-Host "[S8] $Phase 결과: $($summary -join ', ') (exit $($process.ExitCode))"
+        Write-Host "[RT] $Phase 결과: $($summary -join ', ') (exit $($process.ExitCode))"
+        foreach ($row in @($rows | Where-Object { $_.status -eq 'FAIL' })) { Write-Host "[RT]   FAIL $($row.id) $($row.detail)" }
     } else {
-        Write-Host "[S8] $Phase 결과 파일 없음 (exit $($process.ExitCode))"
+        Write-Host "[RT] $Phase 결과 파일 없음 (exit $($process.ExitCode))"
+    }
+    if ($failed) {
+        $script:FailedPhases += $Phase
+        if (Test-Path $json) { Copy-Item $json (Join-Path $Results "$Phase.json") -Force }
+        $log = Join-Path $Server 'logs\latest.log'
+        if (Test-Path $log) {
+            $text = [System.IO.File]::ReadAllText($log, [System.Text.Encoding]::UTF8).Replace($Password, '***')
+            Write-Text (Join-Path $Results "$Phase.log") $text
+        }
     }
 }
 
@@ -307,7 +337,7 @@ foreach ($phase in $Phases) {
     Start-MySql $CoreContainer $CorePort 'shk_core'
     if ($Eco -eq 'mysql') { Start-MySql $EcoContainer $EcoPort 'meoweco' }
     # 앞 단계가 남긴 재시작 전 SQL (예: 강제 종료된 거래의 updated_at을 앞당겨 10분 경과 모사). 한 번만 실행한다.
-    $prestart = Join-Path $Server 'plugins\S8Probe\prestart.sql'
+    $prestart = Join-Path $Server 'plugins\RuntimeProbe\prestart.sql'
     if (Test-Path $prestart) {
         Invoke-CoreSql ([System.IO.File]::ReadAllText($prestart, [System.Text.Encoding]::UTF8))
         Move-Item $prestart "$prestart.done" -Force
@@ -467,4 +497,8 @@ foreach ($phase in $Phases) {
         default { Invoke-Phase $phase }
     }
 }
-Write-Host "[S8] 완료. 결과: $Results"
+if ($FailedPhases.Count -gt 0) {
+    Write-Host "[RT] 완료: 실패 단계 $($FailedPhases -join ', '). 결과·로그: $Results"
+    exit 1
+}
+Write-Host "[RT] 완료: 모든 단계에 FAIL 없음 (UNVERIFIED·DEVELOPER 항목은 위 요약 참고)"

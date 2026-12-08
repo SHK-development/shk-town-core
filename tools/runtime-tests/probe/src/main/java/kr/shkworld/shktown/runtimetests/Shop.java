@@ -1,4 +1,4 @@
-package kr.shkworld.shktown.s8;
+package kr.shkworld.shktown.runtimetests;
 
 import cn.superiormc.ultimateshop.managers.ConfigManager;
 import cn.superiormc.ultimateshop.methods.Product.BuyProductMethod;

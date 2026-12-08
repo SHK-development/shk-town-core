@@ -1,4 +1,4 @@
-package kr.shkworld.shktown.s8;
+package kr.shkworld.shktown.runtimetests;
 
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -11,11 +11,11 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 /**
- * S8 통합 검증 프로브. 서버 시작 후 {@code plugins/S8Probe/phase.txt}의 단계를 별도 스레드에서 실행하고,
- * 결과를 {@code plugins/S8Probe/results/<단계>.json}에 쓴 뒤 단계가 정한 방식(정상 종료 또는 강제 종료)으로 끝낸다.
+ * S8 통합 검증 프로브. 서버 시작 후 {@code plugins/RuntimeProbe/phase.txt}의 단계를 별도 스레드에서 실행하고,
+ * 결과를 {@code plugins/RuntimeProbe/results/<단계>.json}에 쓴 뒤 단계가 정한 방식(정상 종료 또는 강제 종료)으로 끝낸다.
  * 샌드박스 전용이며 운영 서버에 설치하지 않는다 (격리 확인에 실패하면 아무것도 하지 않는다).
  */
-public final class S8Probe extends JavaPlugin {
+public final class RuntimeProbe extends JavaPlugin {
     @Override
     public void onEnable() {
         var phaseFile = getDataFolder().toPath().resolve("phase.txt");
@@ -50,7 +50,7 @@ public final class S8Probe extends JavaPlugin {
                 ctx = new Ctx(this, cfg, phase);
                 ending = Phases.run(ctx);
             } catch (Throwable error) {
-                getLogger().severe("[S8] 단계 실행 중단: " + error);
+                getLogger().severe("[RT] 단계 실행 중단: " + error);
                 error.printStackTrace();
                 if (ctx != null) {
                     ctx.record("phase-abort", phase, Ctx.Status.FAIL, error.toString());
@@ -60,18 +60,18 @@ public final class S8Probe extends JavaPlugin {
                     try {
                         ctx.write(getDataFolder().toPath().resolve("results").resolve(phase + ".json"));
                     } catch (IOException e) {
-                        getLogger().severe("[S8] 결과 기록 실패: " + e);
+                        getLogger().severe("[RT] 결과 기록 실패: " + e);
                     }
                 }
                 finish(ending);
             }
-        }, "S8Probe-" + phase);
+        }, "RuntimeProbe-" + phase);
         thread.setDaemon(true);
         thread.start();
     }
 
     private void finish(String ending) {
-        getLogger().info("[S8] 단계 종료: " + ending);
+        getLogger().info("[RT] 단계 종료: " + ending);
         try {
             Files.writeString(getDataFolder().toPath().resolve("done.txt"), ending, StandardCharsets.UTF_8);
         } catch (IOException ignored) {

@@ -1,22 +1,23 @@
-# S8 통합 검증 도구
+# 런타임 통합 검증 도구 (runtime-tests)
 
-Core(`SHKTown.jar`)를 실제 Purpur 서버에 올려 S1~S7 인수 기준을 자동으로 확인하는 도구다. 결과 해석과 AC 대조표는
-`docs/S8_VERIFICATION.md`에 있다. **운영 JAR에 포함되지 않는다** (별도 Gradle 빌드).
+플러그인 JAR(`SHKTown.jar`)를 실제 Purpur 서버에 올려 인수 기준을 자동으로 확인하는 도구다 (S8에서 만들었고 2026-12-09에
+`tools/s8`에서 이름을 바꿨다). 언제 무엇을 실행하는지와 검증 정책은 `docs/RUNTIME_TESTS.md`에 있다.
+**운영 JAR에 포함되지 않는다** (별도 Gradle 빌드).
 
 ## 구성
 
 | 경로 | 역할 |
 |---|---|
 | `run.ps1` | 실행기. 샌드박스 구성, 전용 MySQL 컨테이너, 빌드, 단계별 서버 실행, 결과·로그 수집 |
-| `probe/` | `S8Probe` 플러그인 (독립 Gradle 빌드). 가짜 플레이어, 시나리오, 장애 주입, 결과 JSON |
+| `probe/` | `RuntimeProbe` 플러그인 (독립 Gradle 빌드). 가짜 플레이어, 시나리오, 장애 주입, 결과 JSON |
 | `probe/.../Phases.java` | 시나리오 목록. 시나리오 ID와 대응 AC·위험이 코드에 함께 있다 |
 
 ## 격리 원칙
 
-- 샌드박스는 `%TEMP%\s8-sandbox`(경로에 `s8-sandbox` 필수, `servers/` 아래 금지)에 만든다.
+- 샌드박스는 `%TEMP%\runtime-tests-sandbox`(경로에 `runtime-tests-sandbox` 필수, `servers/` 아래 금지)에 만든다.
 - 서버는 `server-ip=127.0.0.1`, `online-mode=false`, 포트 25599. localhost에서만 접속할 수 있다.
-- DB는 전용 컨테이너 `shk-s8-core-db`(127.0.0.1:33061), `shk-s8-eco-db`(127.0.0.1:33062, MeowEco MySQL 실행 시)만 쓴다.
-  프로브는 시작할 때 샌드박스 경로·컨테이너 이름(`shk-s8-` 접두사)·DB 주소(127.0.0.1 또는 sqlite)를 확인하고,
+- DB는 전용 컨테이너 `shk-rt-core-db`(127.0.0.1:33061), `shk-rt-eco-db`(127.0.0.1:33062, MeowEco MySQL 실행 시)만 쓴다.
+  프로브는 시작할 때 샌드박스 경로·컨테이너 이름(`shk-rt-` 접두사)·DB 주소(127.0.0.1 또는 sqlite)를 확인하고,
   하나라도 다르면 아무 시나리오도 실행하지 않는다. `docker stop/start`도 이 이름에만 허용한다.
 - 서버 저장소 `servers/shk-town-server`에서는 Purpur jar·`libraries`·`versions`·플러그인 jar를 **복사만** 하고, 설정은 `-ItemsBranch`(기본 `main`)의 커밋 내용을 읽는다 (작업 트리를 바꾸지 않는다). `servers/test_server`는 2026-12-09 프로젝트 밖 보관 폴더 `SHK-TOWN-ARCHIVE/test_server/`로 옮겼다.
 - `servers/shk-town-server`에서는 `git archive`로 **커밋된** CraftEngine 리소스와 MythicMobs 설정만 가져온다.
@@ -29,15 +30,19 @@ Core(`SHKTown.jar`)를 실제 Purpur 서버에 올려 S1~S7 인수 기준을 자
 `plugins/shk-town`에서 Windows PowerShell로 실행한다. Docker Desktop, Java 25가 필요하다.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Eco mysql          # 기본: MeowEco MySQL, 전체 단계
-powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Eco sqlite -Cleanup # (먼저 정리) 
-powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Eco sqlite          # 운영과 같은 MeowEco SQLite
-powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Phases main,after-halt -SkipBuild
-powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup             # 컨테이너·샌드박스 삭제
+powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1                       # 기본: 운영과 같은 MeowEco SQLite, 전체 단계
+powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Phases main,after-halt -SkipBuild
+powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Cleanup              # 컨테이너·샌드박스 삭제
+powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql            # MeowEco MySQL (경제 저장소 변경 시에만)
 ```
 
 `-Eco`를 바꿀 때는 먼저 `-Cleanup`으로 샌드박스를 지운다 (플레이어 데이터와 MeowEco 저장소가 섞이지 않게).
-결과는 `%TEMP%\s8-sandbox\results\<eco>\<단계>.json`과 `<단계>.log`.
+`-Cleanup`은 이름을 바꾸기 전의 컨테이너(`shk-s8-*`)도 지운다. 옛 샌드박스 `%TEMP%\s8-sandbox`는 필요하면 직접 지운다.
+
+- **JAR**: `plugin\build\libs\shk-town-<version>.jar` 하나만 쓴다. 후보가 여러 개면 실패한다. `-SkipBuild`이면 JAR가
+  `core`·`plugin` 소스보다 오래됐을 때 실패한다. 쓴 JAR의 sha1과 시각을 출력한다.
+- **결과**: 콘솔에 단계별 요약(`PASS=n, FAIL=n, ...`)과 FAIL 항목을 출력한다. FAIL이 있거나 결과 파일이 없는 단계만
+  `%TEMP%\runtime-tests-sandbox\results\<eco>\<단계>.json`·`.log`로 남긴다 (비밀번호 제거). 실패 단계가 있으면 종료 코드 1.
 
 ## 단계
 
@@ -84,7 +89,7 @@ powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup             #
 
 - 가짜 플레이어는 네트워크 없이 서버 내부 API(Mojang 매핑, Purpur 26.3)로 만든다. GUI·클라이언트 패킷·시점 조작은
   재현하지 못한다. 서버 버전이 바뀌면 `Bot.java`를 다시 확인한다.
-- 강제 종료 후 오래된 거래(10분)를 모사하려고, 단계가 남긴 `plugins/S8Probe/prestart.sql`을 실행기가 다음 기동 전에
+- 강제 종료 후 오래된 거래(10분)를 모사하려고, 단계가 남긴 `plugins/RuntimeProbe/prestart.sql`을 실행기가 다음 기동 전에
   Core DB에 실행한다 (`updated_at`만 30분 앞당김). pause된 컨테이너는 다음 단계 전에 unpause한다.
 - 실제 접속처럼 저장된 플레이어 데이터(인벤토리 등)를 `loadPlayerData`로 읽는다. 이 처리가 없으면 재시작 후 인벤토리가
   비어 보여 강제 종료 검증이 거짓 실패한다 (S8 중 발견·수정).

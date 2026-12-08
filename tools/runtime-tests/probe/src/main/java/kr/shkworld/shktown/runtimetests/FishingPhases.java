@@ -1,4 +1,4 @@
-package kr.shkworld.shktown.s8;
+package kr.shkworld.shktown.runtimetests;
 
 import cn.superiormc.ultimateshop.managers.ConfigManager;
 import cn.superiormc.ultimateshop.methods.Product.SellProductMethod;
@@ -26,7 +26,7 @@ import org.bukkit.persistence.PersistentDataType;
 
 import java.util.List;
 
-import static kr.shkworld.shktown.s8.Phases.T;
+import static kr.shkworld.shktown.runtimetests.Phases.T;
 
 /**
  * S10 낚시 (docs/specs/living/fishing.md). 가짜 플레이어는 실제로 낚싯대를 던질 수 없으므로, CustomFishing 2.3.28의

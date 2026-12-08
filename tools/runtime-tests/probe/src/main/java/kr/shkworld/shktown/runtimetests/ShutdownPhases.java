@@ -1,7 +1,7 @@
-package kr.shkworld.shktown.s8;
+package kr.shkworld.shktown.runtimetests;
 
 import com.xiaoyiluck.meoweco.api.MeowEcoAPI;
-import kr.shkworld.shktown.s8.Ctx.Status;
+import kr.shkworld.shktown.runtimetests.Ctx.Status;
 import org.bukkit.Bukkit;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 
@@ -19,10 +19,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
-import static kr.shkworld.shktown.s8.Phases.ADMIN_NAME;
-import static kr.shkworld.shktown.s8.Phases.ADMIN_PERMS;
-import static kr.shkworld.shktown.s8.Phases.MINING;
-import static kr.shkworld.shktown.s8.Phases.T;
+import static kr.shkworld.shktown.runtimetests.Phases.ADMIN_NAME;
+import static kr.shkworld.shktown.runtimetests.Phases.ADMIN_PERMS;
+import static kr.shkworld.shktown.runtimetests.Phases.MINING;
+import static kr.shkworld.shktown.runtimetests.Phases.T;
 
 /**
  * S9 H1 안전 종료 (operations.md). 단계가 {@code /shkstop}을 부르고 "drain"으로 끝나면 프로브는 서버를 끄지 않고

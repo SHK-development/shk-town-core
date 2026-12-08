@@ -1,7 +1,7 @@
-package kr.shkworld.shktown.s8;
+package kr.shkworld.shktown.runtimetests;
 
 import com.xiaoyiluck.meoweco.api.MeowEcoAPI;
-import kr.shkworld.shktown.s8.Ctx.Status;
+import kr.shkworld.shktown.runtimetests.Ctx.Status;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -17,7 +17,7 @@ import java.util.Properties;
 import java.util.UUID;
 
 /**
- * S8 시나리오. 단계(phase)마다 서버를 새로 시작한다. 각 시나리오 ID와 대응 AC·위험은 tools/s8/README.md와
+ * S8 시나리오. 단계(phase)마다 서버를 새로 시작한다. 각 시나리오 ID와 대응 AC·위험은 tools/runtime-tests/README.md와
  * docs/S8_VERIFICATION.md에 정리한다. 실행 순서: main → after-halt → trip-pending → after-trip → variant → nodb →
  * g2-version → g2-runtime (실행기 run.ps1).
  */

@@ -1,4 +1,4 @@
-package kr.shkworld.shktown.s8;
+package kr.shkworld.shktown.runtimetests;
 
 import java.util.Map;
 

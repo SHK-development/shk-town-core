@@ -1,4 +1,4 @@
-package kr.shkworld.shktown.s8;
+package kr.shkworld.shktown.runtimetests;
 
 import net.milkbowl.vault.economy.Economy;
 import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
@@ -30,13 +30,13 @@ import java.util.function.BooleanSupplier;
 final class Ctx {
     enum Status { PASS, FAIL, UNVERIFIED, DEVELOPER, OUT_OF_SCOPE }
 
-    final S8Probe plugin;
+    final RuntimeProbe plugin;
     final Properties cfg;
     final String phase;
     private final List<Map<String, Object>> results = new ArrayList<>();
     private final List<Bot> bots = new java.util.concurrent.CopyOnWriteArrayList<>();
 
-    Ctx(S8Probe plugin, Properties cfg, String phase) {
+    Ctx(RuntimeProbe plugin, Properties cfg, String phase) {
         this.plugin = plugin;
         this.cfg = cfg;
         this.phase = phase;
@@ -63,12 +63,12 @@ final class Ctx {
     /** 샌드박스 경로·컨테이너 이름·DB 호스트가 격리 환경인지 확인한다. 아니면 어떤 시나리오도 실행하지 않는다. */
     private void checkIsolation() {
         var root = Path.of("").toAbsolutePath().toString().replace('\\', '/');
-        if (!root.contains("s8-sandbox")) {
+        if (!root.contains("runtime-tests-sandbox")) {
             throw new IllegalStateException("샌드박스 경로가 아님: " + root);
         }
         for (var key : List.of("core.container", "eco.container")) {
             var name = cfg.getProperty(key, "");
-            if (!name.isEmpty() && !name.startsWith("shk-s8-")) {
+            if (!name.isEmpty() && !name.startsWith("shk-rt-")) {
                 throw new IllegalStateException("격리 컨테이너 이름이 아님: " + key + "=" + name);
             }
         }
@@ -309,7 +309,7 @@ final class Ctx {
      */
     void docker(String action, String containerKey) {
         var name = cfg.getProperty(containerKey, "");
-        if (!name.startsWith("shk-s8-") || !List.of("stop", "start", "pause", "unpause").contains(action)) {
+        if (!name.startsWith("shk-rt-") || !List.of("stop", "start", "pause", "unpause").contains(action)) {
             throw new IllegalStateException("허용되지 않은 docker 작업: " + action + " " + name);
         }
         try {
@@ -355,7 +355,7 @@ final class Ctx {
         synchronized (results) {
             results.add(row);
         }
-        plugin.getLogger().info("[S8] " + status + " " + id + " (" + refs + ") " + detail);
+        plugin.getLogger().info("[RT] " + status + " " + id + " (" + refs + ") " + detail);
     }
 
     boolean check(String id, String refs, boolean ok, String detail) {

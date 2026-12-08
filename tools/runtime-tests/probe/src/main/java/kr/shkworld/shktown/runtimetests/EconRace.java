@@ -1,7 +1,7 @@
-package kr.shkworld.shktown.s8;
+package kr.shkworld.shktown.runtimetests;
 
 import com.xiaoyiluck.meoweco.api.MeowEcoAPI;
-import kr.shkworld.shktown.s8.Ctx.Status;
+import kr.shkworld.shktown.runtimetests.Ctx.Status;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
 
