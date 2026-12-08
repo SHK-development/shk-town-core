@@ -2,6 +2,7 @@ package kr.shkworld.shktown;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import kr.shkworld.shktown.admin.LicenseCommands;
 import kr.shkworld.shktown.admin.MarketCommands;
 import kr.shkworld.shktown.admin.ServerCommands;
 import kr.shkworld.shktown.admin.TransactionCommands;
@@ -12,6 +13,7 @@ import kr.shkworld.shktown.economy.payment.MeowEcoReceiptPayments;
 import kr.shkworld.shktown.economy.recovery.ShutdownLedger;
 import kr.shkworld.shktown.economy.recovery.ShutdownRecords;
 import kr.shkworld.shktown.economy.recovery.TransactionRecoveryService;
+import kr.shkworld.shktown.license.life.LifeLicenseGrant;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
 import kr.shkworld.shktown.license.life.LifeLicenseSchema;
 import kr.shkworld.shktown.license.life.TutorialLicenseGrantService;
@@ -225,6 +227,8 @@ public class SHKTown extends JavaPlugin {
         EconomySchema.initialize(licenseDatabase);
         var licenses = new LifeLicenseRepository();
         tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, licenses, settings);
+        // 농사·도축처럼 튜토리얼로 주지 않는 생활 라이센스의 운영진 테스트 지급 (POLICIES-POL-022, farming.md DEC-008).
+        new LicenseCommands(this, licenseDatabase, new LifeLicenseGrant(licenses)).enable();
         var plugins = getServer().getPluginManager();
         var currency = getConfig().getString("economy.currency", "").trim();
         var payments = receiptPayments(currency);
