@@ -1,0 +1,150 @@
+package kr.shkworld.shktown.config.living;
+
+import kr.shkworld.shktown.core.living.slaughter.PenPool;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterSession;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.random.RandomGenerator;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** 도축 규칙 (slaughter.md 3장): 기본 설정이 기획표와 같고, 보상·가상 체력·우리 배정이 경계에서 맞으며, 잘못된 설정은 거부한다. */
+class SlaughterRulesTest {
+    private static final String PENS = """
+            pens:
+              - {id: c1, animal: chicken, world: w, spawn: [0, 64, 0], entry: [2, 64, 0, 90], exit: [10, 64, 0]}
+              - {id: c2, animal: chicken, world: w, spawn: [20, 64, 0], entry: [22, 64, 0], exit: [10, 64, 0]}
+            """;
+
+    private static YamlConfiguration defaults() throws Exception {
+        var yaml = new YamlConfiguration();
+        try (var reader = new InputStreamReader(Objects.requireNonNull(
+                SlaughterRulesTest.class.getResourceAsStream("/skinning.yml")), StandardCharsets.UTF_8)) {
+            yaml.load(reader);
+        }
+        return yaml;
+    }
+
+    private static SlaughterRules rules(String override) throws Exception {
+        var yaml = defaults();
+        var extra = new YamlConfiguration();
+        extra.loadFromString(override);
+        for (String key : extra.getKeys(true)) {
+            if (!extra.isConfigurationSection(key)) {
+                yaml.set(key, extra.get(key));
+            }
+        }
+        return SlaughterRulesLoader.load(yaml);
+    }
+
+    /** nextInt가 항상 같은 값을 돌려주는 난수. */
+    private static RandomGenerator always(int value) {
+        return new RandomGenerator() {
+            @Override
+            public long nextLong() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public int nextInt(int bound) {
+                return value;
+            }
+        };
+    }
+
+    @Test
+    void defaultsMatchTheDesign() throws Exception {
+        var rules = rules("");
+        var cow = rules.animal("cow").orElseThrow();
+        assertEquals(3, cow.tickets());
+        assertEquals(6, cow.attack());
+        assertEquals(5, cow.xp());
+        assertEquals(1, rules.animal("chicken").orElseThrow().tickets());
+        assertEquals(1500, rules.extraMeat().get(5), "5급 추가 고기 15%");
+        assertEquals(300, rules.extraMeat().get(9), "9급 추가 고기 3%");
+        assertEquals(new SlaughterRules.Tickets(100_000, 3, 200_000), rules.tickets());
+        assertEquals(3, rules.dailyEntries());
+        assertEquals(10, rules.animalsPerPen());
+        assertEquals(300, rules.seconds());
+        assertEquals(15_000, rules.experienceCap());
+        assertTrue(rules.pens().isEmpty(), "우리는 맵이 정해지면 채운다");
+        assertEquals(Optional.of(rules.animal("pig").orElseThrow()), rules.animalByTag(java.util.Set.of("x", "shk_slaughter_pig")));
+    }
+
+    @Test
+    void rewardsAtProbabilityBoundaries() throws Exception {
+        var rules = rules("");
+        var chicken = rules.animal("chicken").orElseThrow();
+        // 299 < 300(9급 3%): 추가 고기, 깃털 10%(1000)·달걀 50%(5000)도 모두 당첨
+        assertEquals(Map.of("shktown:slaughter_raw_chicken", 2, "shktown:slaughter_feather", 1, "shktown:slaughter_egg", 1),
+                rules.rewards(chicken, 9, always(299)));
+        // 300은 9급 추가 고기 확률(3%) 밖, 부산물은 둘 다 안
+        assertEquals(Map.of("shktown:slaughter_raw_chicken", 1, "shktown:slaughter_feather", 1, "shktown:slaughter_egg", 1),
+                rules.rewards(chicken, 9, always(300)));
+        assertEquals(2, rules.rewards(chicken, 5, always(1499)).get("shktown:slaughter_raw_chicken"), "5급 15%");
+        assertEquals(1, rules.rewards(chicken, 5, always(1500)).get("shktown:slaughter_raw_chicken"));
+        assertEquals(Map.of("shktown:slaughter_raw_chicken", 1), rules.rewards(chicken, 9, always(9999)), "모두 빗나감");
+    }
+
+    @Test
+    void virtualHealthKillsAtTheFatalLine() throws Exception {
+        var rules = rules("");
+        var session = new SlaughterSession(UUID.randomUUID(), rules.animal("cow").orElseThrow(), null, 27, 0);
+        assertFalse(session.hit(rules, 6), "27 → 21: 아직 살아 있음");
+        assertTrue(session.hit(rules, 1), "21 → 20: 20 이하면 즉사");
+        assertEquals(0, rules.afterHit(3, 6), "음수로 내려가지 않음");
+        assertTrue(session.end(SlaughterSession.End.DIED));
+        assertFalse(session.end(SlaughterSession.End.TIMEOUT), "종료는 한 번만");
+        assertFalse(session.hit(rules, 50), "끝난 세션은 피해를 받지 않음");
+    }
+
+    @Test
+    void penPoolGivesEachPlayerOneFreePen() throws Exception {
+        var rules = rules(PENS);
+        var pool = new PenPool(rules.pens());
+        var a = UUID.randomUUID();
+        var b = UUID.randomUUID();
+        var first = pool.reserve("chicken", a).orElseThrow();
+        assertTrue(pool.reserve("chicken", a).isEmpty(), "한 사람은 우리 하나");
+        var second = pool.reserve("chicken", b).orElseThrow();
+        assertFalse(first.id().equals(second.id()));
+        assertTrue(pool.reserve("chicken", UUID.randomUUID()).isEmpty(), "빈 우리 없음");
+        pool.release(first, b);
+        assertEquals(0, pool.free("chicken"), "남의 우리는 반납하지 못한다");
+        pool.release(first, a);
+        assertEquals(1, pool.free("chicken"));
+        assertEquals(90f, rules.pens().getFirst().entry().yaw());
+    }
+
+    @Test
+    void invalidConfigurationIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> rules("health: {max: 100, fatal: 100}"));
+        assertThrows(IllegalArgumentException.class, () -> rules("animals.pig.tag: shk_slaughter_chicken"));
+        assertThrows(IllegalArgumentException.class, () -> rules("animals.cow.tickets: 0"));
+        assertThrows(IllegalArgumentException.class, () -> rules("animals.cow.by-products: {'shktown:x': 100.001}"));
+        assertThrows(IllegalArgumentException.class, () -> rules("""
+                pens:
+                  - {id: x, animal: horse, world: w, spawn: [0, 0, 0], entry: [0, 0, 0], exit: [0, 0, 0]}
+                """));
+        assertThrows(IllegalArgumentException.class, () -> rules("""
+                pens:
+                  - {id: x, animal: cow, world: w, spawn: [0, 0], entry: [0, 0, 0], exit: [0, 0, 0]}
+                """));
+        assertThrows(IllegalArgumentException.class, () -> rules("""
+                pens:
+                  - {id: x, animal: cow, world: w, spawn: [0, 0, 0], entry: [0, 0, 0], exit: [0, 0, 0]}
+                  - {id: x, animal: cow, world: w, spawn: [0, 0, 0], entry: [0, 0, 0], exit: [0, 0, 0]}
+                """));
+    }
+}

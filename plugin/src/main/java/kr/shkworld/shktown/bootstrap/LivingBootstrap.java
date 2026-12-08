@@ -5,6 +5,11 @@ import kr.shkworld.shktown.config.living.FarmingRulesLoader;
 import kr.shkworld.shktown.config.living.FishingRulesLoader;
 import kr.shkworld.shktown.config.living.LivingJobOffers;
 import kr.shkworld.shktown.config.living.ResourceNodeRulesLoader;
+import kr.shkworld.shktown.config.living.SlaughterRulesLoader;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
+import kr.shkworld.shktown.listener.living.SlaughterListener;
+import kr.shkworld.shktown.persistence.living.SlaughterStorage;
+import kr.shkworld.shktown.service.living.SlaughterModule;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.farming.FarmingRules;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
@@ -46,6 +51,7 @@ public final class LivingBootstrap {
     private final Messages messages;
 
     private FishingModule fishing;
+    private SlaughterModule slaughter;
 
     /**
      * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
@@ -80,6 +86,11 @@ public final class LivingBootstrap {
             }
         } else {
             plugin.getLogger().severe("MythicMobs가 없어 노드 직업(벌목·채광)을 켜지 않습니다. 다른 생활 직업은 그대로 동작합니다.");
+        }
+        if (nodeJobs) {
+            enableSlaughter(source, promotions, currency);
+        } else {
+            plugin.getLogger().severe("MythicMobs가 없어 도축을 켜지 않습니다.");
         }
         if (fishingGuard != null) {
             enableFishing(promotions, currency, deliveries, fishingGuard);
@@ -161,6 +172,57 @@ public final class LivingBootstrap {
         });
     }
 
+    /**
+     * 도축 (slaughter.md 3장): 라이센스 구매·칼·승급은 {@link LivingJobCommands}, 입장권·도축장 세션은 {@link SlaughterModule}.
+     * 설정·테이블은 시작 시점에, 아이템 확인과 활성화는 CraftEngine 아이템 로드 뒤 (농사와 같은 두 단계). 동물은 MythicMobs 몹이다.
+     */
+    private void enableSlaughter(DataSource source, PromotionService promotions, String currency) {
+        var profile = LivingJobCommands.Profile.SLAUGHTER;
+        var file = profile.license().getId() + ".yml";
+        SlaughterRules rules;
+        LivingJobOffers offers;
+        var slaughterStorage = new SlaughterStorage();
+        try {
+            var yaml = load(file);
+            offers = LivingJobOffers.load(yaml);
+            rules = SlaughterRulesLoader.load(yaml);
+            slaughterStorage.initialize(source);
+        } catch (IOException | SQLException | RuntimeException error) {
+            slaughterFailed(file, error);
+            return;
+        }
+        CustomItems.afterItemsLoaded(plugin, rules.animals().values().iterator().next().meat(), () -> {
+            try {
+                var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages);
+                module.verifyItems();
+                for (var name : java.util.List.of("도축장", "도축장관리")) {
+                    java.util.Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name);
+                }
+                new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, false, gate, messages)
+                        .enable();
+                plugin.getCommand("도축장").setExecutor((sender, command, label, args) -> {
+                    module.command(sender, args);
+                    return true;
+                });
+                plugin.getCommand("도축장관리").setExecutor((sender, command, label, args) -> {
+                    module.admin(sender, args);
+                    return true;
+                });
+                plugin.getServer().getPluginManager().registerEvents(new SlaughterListener(module), plugin);
+                module.start();
+                slaughter = module;
+                plugin.getLogger().info("도축을 켰습니다. 우리 " + rules.pens().size() + "개.");
+            } catch (RuntimeException error) {
+                slaughterFailed(file, error);
+            }
+        });
+    }
+
+    private void slaughterFailed(String file, Exception error) {
+        plugin.getLogger().log(Level.SEVERE, "도축을 켜지 못했습니다 (" + file
+                + " 확인). 다른 생활 직업은 그대로 동작합니다.", error);
+    }
+
     private void farmingFailed(String file, Exception error) {
         plugin.getLogger().log(Level.SEVERE, "농사를 켜지 못했습니다 (" + file
                 + " 확인). 농사 심기·수확은 차단되며 다른 생활 직업은 그대로 동작합니다.", error);
@@ -220,6 +282,9 @@ public final class LivingBootstrap {
     }
 
     public void close() {
+        if (slaughter != null) {
+            slaughter.close();
+        }
         if (fishing != null) {
             fishing.close();
         }

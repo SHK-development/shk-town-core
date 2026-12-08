@@ -1,0 +1,145 @@
+package kr.shkworld.shktown.config.living;
+
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules.Animal;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules.ByProduct;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules.Health;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules.Pen;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules.Point;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules.Tickets;
+import org.bukkit.configuration.ConfigurationSection;
+
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static kr.shkworld.shktown.core.living.slaughter.SlaughterRules.MAX_GRADE;
+import static kr.shkworld.shktown.core.living.slaughter.SlaughterRules.MIN_GRADE;
+import static kr.shkworld.shktown.core.living.slaughter.SlaughterRules.basisPoints;
+
+/** {@link SlaughterRules}를 {@code skinning.yml}에서 읽고 검증한다. 형식이 잘못되면 예외 (도축만 꺼짐). */
+public final class SlaughterRulesLoader {
+    private SlaughterRulesLoader() {}
+
+    public static SlaughterRules load(ConfigurationSection config) {
+        var animals = new LinkedHashMap<String, Animal>();
+        var tags = new HashSet<String>();
+        var section = require(config, "animals");
+        for (String key : section.getKeys(false)) {
+            var a = require(section, key);
+            var byProducts = new ArrayList<ByProduct>();
+            var byProductSection = a.getConfigurationSection("by-products");
+            if (byProductSection != null) {
+                for (String item : byProductSection.getKeys(false)) {
+                    byProducts.add(new ByProduct(item, basisPoints(a.getCurrentPath() + ".by-products." + item,
+                            byProductSection.getDouble(item))));
+                }
+            }
+            var animal = new Animal(key, text(a, "name"), text(a, "mob"), text(a, "tag"), positive(a, "tickets"),
+                    nonNegative(a, "attack"), positive(a, "xp"), text(a, "meat"), byProducts);
+            if (!tags.add(animal.tag())) {
+                throw new IllegalArgumentException("여러 동물에 같은 태그: " + animal.tag());
+            }
+            animals.put(key, animal);
+        }
+        if (animals.isEmpty()) {
+            throw new IllegalArgumentException("도축 설정 animals가 비어 있습니다.");
+        }
+        var extra = new HashMap<Integer, Integer>();
+        var extraSection = require(config, "extra-meat-chance");
+        for (int grade = MIN_GRADE; grade <= MAX_GRADE; grade++) {
+            if (!extraSection.contains(String.valueOf(grade))) {
+                throw new IllegalArgumentException("도축 extra-meat-chance에 " + grade + "급이 없습니다.");
+            }
+            extra.put(grade, basisPoints("extra-meat-chance." + grade, extraSection.getDouble(String.valueOf(grade))));
+        }
+        var ticketSection = require(config, "tickets");
+        var tickets = new Tickets(positive(ticketSection, "basic-price"), positive(ticketSection, "basic-daily"),
+                positive(ticketSection, "extra-price"));
+        var session = require(config, "session");
+        var healthSection = require(config, "health");
+        var health = new Health(positive(healthSection, "max"), nonNegative(healthSection, "fatal"));
+        if (health.fatal() >= health.max()) {
+            throw new IllegalArgumentException("도축 health.fatal은 max보다 작아야 합니다.");
+        }
+        var zone = ZoneId.of(text(config, "timezone"));
+        var pens = pens(config, animals);
+        return new SlaughterRules(animals, extra, tickets, positive(session, "daily-entries"),
+                positive(session, "animals"), positive(session, "seconds"), health, positive(config, "experience-cap"),
+                zone, pens);
+    }
+
+    /** 우리 목록은 비어 있을 수 있다 (맵 제작 전: 입장 명령만 "준비 중"). id는 겹치면 안 된다. */
+    private static List<Pen> pens(ConfigurationSection config, Map<String, Animal> animals) {
+        var result = new ArrayList<Pen>();
+        var ids = new HashSet<String>();
+        for (var raw : config.getMapList("pens")) {
+            var map = new LinkedHashMap<String, Object>();
+            raw.forEach((k, v) -> map.put(String.valueOf(k), v));
+            String id = String.valueOf(map.getOrDefault("id", ""));
+            String animal = String.valueOf(map.getOrDefault("animal", ""));
+            String world = String.valueOf(map.getOrDefault("world", ""));
+            if (id.isBlank() || world.isBlank() || !animals.containsKey(animal)) {
+                throw new IllegalArgumentException("도축 우리 설정이 잘못되었습니다 (id·world 필요, animal은 animals의 키): " + map);
+            }
+            if (!ids.add(id)) {
+                throw new IllegalArgumentException("중복된 도축 우리 id: " + id);
+            }
+            result.add(new Pen(id, animal, world, point(id, map, "spawn"), point(id, map, "entry"), point(id, map, "exit")));
+        }
+        return result;
+    }
+
+    private static Point point(String pen, Map<String, Object> map, String key) {
+        if (!(map.get(key) instanceof List<?> list) || list.size() < 3 || list.size() > 4) {
+            throw new IllegalArgumentException("도축 우리 " + pen + "의 " + key + "는 [x, y, z] 또는 [x, y, z, yaw]입니다.");
+        }
+        var values = new double[4];
+        for (int i = 0; i < list.size(); i++) {
+            if (!(list.get(i) instanceof Number number)) {
+                throw new IllegalArgumentException("도축 우리 " + pen + "의 " + key + "에 숫자가 아닌 값이 있습니다.");
+            }
+            values[i] = number.doubleValue();
+        }
+        return new Point(values[0], values[1], values[2], (float) values[3]);
+    }
+
+    private static ConfigurationSection require(ConfigurationSection section, String key) {
+        var child = section.getConfigurationSection(key);
+        if (child == null) {
+            throw new IllegalArgumentException("필수 설정이 비어 있습니다: " + path(section, key));
+        }
+        return child;
+    }
+
+    private static String text(ConfigurationSection section, String key) {
+        String value = section.getString(key, "");
+        if (value.isBlank()) {
+            throw new IllegalArgumentException("필수 설정이 비어 있습니다: " + path(section, key));
+        }
+        return value;
+    }
+
+    private static int positive(ConfigurationSection section, String key) {
+        int value = section.getInt(key);
+        if (value <= 0) {
+            throw new IllegalArgumentException("양수 설정이 필요합니다: " + path(section, key));
+        }
+        return value;
+    }
+
+    private static int nonNegative(ConfigurationSection section, String key) {
+        if (!section.isInt(key) || section.getInt(key) < 0) {
+            throw new IllegalArgumentException("0 이상의 정수 설정이 필요합니다: " + path(section, key));
+        }
+        return section.getInt(key);
+    }
+
+    private static String path(ConfigurationSection section, String key) {
+        return section.getCurrentPath().isEmpty() ? key : section.getCurrentPath() + "." + key;
+    }
+}

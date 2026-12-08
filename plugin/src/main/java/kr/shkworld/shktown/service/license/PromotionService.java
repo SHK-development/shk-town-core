@@ -45,6 +45,8 @@ import java.util.function.Supplier;
  */
 public final class PromotionService {
     public static final String TX_TYPE = "LICENSE_PROMOTION";
+    /** NPC 라이센스 구매 (도축 기획 §3.가, ECONOMY-DEC-002 확장). 승급과 같은 세 단계로 처리한다. */
+    public static final String PURCHASE_TX_TYPE = "LICENSE_PURCHASE";
 
     /** 보류 사유 (hold_reason). */
     public static final String RECEIPT_UNKNOWN = "RECEIPT_UNKNOWN";
@@ -53,24 +55,48 @@ public final class PromotionService {
     public static final String MATERIALS_TAKE_FAILED = "MATERIALS_TAKE_FAILED";
     public static final String SAVE_FAILED = "SAVE_FAILED";
     public static final String PROMOTION_NOT_APPLIED = "PROMOTION_NOT_APPLIED";
+    /** 구매 기록 시점에 이미 라이센스가 있다 (다른 경로로 받음). 돈·재료는 이미 받았으므로 관리자 확인. */
+    public static final String PURCHASE_NOT_APPLIED = "PURCHASE_NOT_APPLIED";
 
     private static final Gson GSON = new Gson();
 
+    /** PROMOTE: grade급 → grade−1급. PURCHASE: 라이센스가 없을 때 grade급(9급)으로 발급, requiredExperience는 0. */
+    public enum Kind {
+        PROMOTE(TX_TYPE), PURCHASE(PURCHASE_TX_TYPE);
+
+        private final String txType;
+
+        Kind(String txType) {
+            this.txType = txType;
+        }
+
+        public String txType() {
+            return txType;
+        }
+    }
+
+    /** materials는 비어 있을 수 있다 (돈만 받는 도축 승급). */
     public record Request(UUID playerId, LicenseType license, int grade, int requiredExperience,
-                          BigDecimal price, String currency, Map<String, Integer> materials) {
+                          BigDecimal price, String currency, Map<String, Integer> materials, Kind kind) {
+        public Request(UUID playerId, LicenseType license, int grade, int requiredExperience, BigDecimal price,
+                       String currency, Map<String, Integer> materials) {
+            this(playerId, license, grade, requiredExperience, price, currency, materials, Kind.PROMOTE);
+        }
+
         public Request {
+            Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(playerId, "playerId");
             Objects.requireNonNull(license, "license");
             Objects.requireNonNull(price, "price");
             Objects.requireNonNull(currency, "currency");
             materials = Map.copyOf(materials);
-            if (grade < 1 || requiredExperience < 0 || price.signum() <= 0 || materials.isEmpty()) {
+            if (grade < 1 || requiredExperience < 0 || price.signum() <= 0) {
                 throw new IllegalArgumentException("승급 요청 값이 올바르지 않습니다.");
             }
         }
 
         String scopeKey() {
-            return license.getId() + ":" + grade;
+            return kind == Kind.PURCHASE ? license.getId() + ":purchase" : license.getId() + ":" + grade;
         }
     }
 
@@ -97,7 +123,7 @@ public final class PromotionService {
         record MaterialsTaken() implements Settlement {}
     }
 
-    public enum Result { PROMOTED, CANCELLED, HELD }
+    public enum Result { PROMOTED, PURCHASED, CANCELLED, HELD }
 
     private final EconomyTransactionRepository journal;
     private final ReceiptPayments payments;
@@ -133,7 +159,7 @@ public final class PromotionService {
         var txId = ids.get();
         inFlight.register(txId);
         try {
-            var transaction = new NewTransaction(txId, TX_TYPE, request.playerId(), request.scopeKey(),
+            var transaction = new NewTransaction(txId, request.kind().txType(), request.playerId(), request.scopeKey(),
                     request.currency(), request.price(), params(request));
             var intent = new Event("INTENT", ActorType.PLAYER, request.playerId(), Outcome.OK, null, null, null, null);
             var begun = JdbcTransaction.run(connection, c -> journal.begin(c, transaction, intent, clock.instant()));
@@ -244,6 +270,18 @@ public final class PromotionService {
                     require(journal.transition(c, tx, 1, new Change.Append(), debitEvent, now), tx);
                     require(journal.transition(c, tx, 2, new Change.Append(),
                             system("MATERIALS_TAKEN", Outcome.OK, null), now), tx);
+                    if (request.kind() == Kind.PURCHASE) {
+                        // 같은 트랜잭션에서 미보유를 확인하고 발급한다. 이미 있으면 돈·재료를 받은 채로 보류 (관리자 보정).
+                        if (licenses.findProgress(c, request.playerId(), request.license()).isEmpty()) {
+                            licenses.grantIfMissing(c, request.playerId(), request.license(), request.grade(), 0);
+                            require(journal.transition(c, tx, 3, new Change.Close(TransactionState.CONFIRMED),
+                                    system("LICENSE_GRANTED", Outcome.OK, null), now), tx);
+                            return Result.PURCHASED;
+                        }
+                        require(journal.transition(c, tx, 3, new Change.Hold(PURCHASE_NOT_APPLIED),
+                                system("HELD", Outcome.UNKNOWN, "이미 라이센스 보유"), now), tx);
+                        return Result.HELD;
+                    }
                     boolean promoted = licenses.promote(c, request.playerId(), request.license(), request.grade(),
                             request.requiredExperience());
                     if (promoted) {
@@ -291,6 +329,10 @@ public final class PromotionService {
 
     static String params(Request request) {
         var params = new LinkedHashMap<String, Object>();
+        if (request.kind() == Kind.PURCHASE) {
+            // 승급 params 형식은 그대로 둔다 (기존 거래·관리자 확정 호환). 구매만 종류를 남긴다.
+            params.put("kind", request.kind().name());
+        }
         params.put("license", request.license().getId());
         params.put("grade", request.grade());
         params.put("requiredExperience", request.requiredExperience());

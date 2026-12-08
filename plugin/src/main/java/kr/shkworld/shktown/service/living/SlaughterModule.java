@@ -1,0 +1,604 @@
+package kr.shkworld.shktown.service.living;
+
+import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.core.living.slaughter.PenPool;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterSession;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterSession.End;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
+import kr.shkworld.shktown.persistence.living.SlaughterStorage;
+import kr.shkworld.shktown.persistence.living.SlaughterStorage.Entry;
+import kr.shkworld.shktown.task.PlayerTasks;
+import net.milkbowl.vault.economy.Economy;
+import org.bukkit.Location;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.logging.Level;
+
+/**
+ * 도축장 (slaughter.md 5장): 입장권 구매, 입장(우리 배정 → 비동기 입장권·횟수 차감 → 텔레포트·동물 생성), 세션 타이머,
+ * 처치 보상, 최소 가상 체력, 종료 처리. 세션 상태는 메인 스레드 메모리에만 둔다 (크래시 시 환불 없음, 기획 §3.라.e).
+ * 이벤트 연결은 {@link kr.shkworld.shktown.listener.living.SlaughterListener}.
+ */
+public final class SlaughterModule {
+    /** 우리 동물 생성 위치에서 이만큼 벗어나면 이탈(LEFT)로 본다. */
+    static final double LEAVE_DISTANCE = 48;
+    /** 생성 직후 새 동물을 찾는 반경과, 생성 전 남은 동물을 치우는 반경. */
+    static final double SPAWN_RADIUS = 1.5;
+    static final double CLEANUP_RADIUS = 24;
+    /** 운영진 도전권 지급 한 번의 최대 수량 (오타 방지). */
+    static final int MAX_GRANT = 100;
+    /** 추가 입장권 한 번의 최대 구매 수량 (오타 방지). */
+    static final int MAX_EXTRA = 64;
+
+    private final JavaPlugin plugin;
+    private final SlaughterRules rules;
+    private final SlaughterStorage storage;
+    private final LifeLicenseRepository licenses;
+    private final PlayerTasks tasks;
+    private final ServiceGate gate;
+    private final Messages messages;
+    private final PenPool pens;
+    private final Set<String> tags = new HashSet<>();
+
+    /** 진행 중 세션. 플레이어 → 세션, 동물 → 세션. */
+    private final Map<UUID, Active> byPlayer = new HashMap<>();
+    private final Map<UUID, Active> byAnimal = new HashMap<>();
+    /** 도축장에서 죽은 플레이어의 부활 위치 (퇴장 위치). */
+    private final Map<UUID, Location> respawns = new HashMap<>();
+
+    private static final class Active {
+        final SlaughterSession session;
+        final int grade;
+        int expected;
+
+        Active(SlaughterSession session, int grade) {
+            this.session = session;
+            this.grade = grade;
+        }
+    }
+
+    public SlaughterModule(JavaPlugin plugin, SlaughterRules rules, SlaughterStorage storage, LifeLicenseRepository licenses,
+                           PlayerTasks tasks, ServiceGate gate, Messages messages) {
+        this.plugin = plugin;
+        this.rules = rules;
+        this.storage = storage;
+        this.licenses = licenses;
+        this.tasks = tasks;
+        this.gate = gate;
+        this.messages = messages;
+        this.pens = new PenPool(rules.pens());
+        rules.animals().values().forEach(animal -> tags.add(animal.tag()));
+    }
+
+    /** 보상 아이템이 모두 있는지 확인한다. 없으면 예외 (도축장만 꺼짐). */
+    public void verifyItems() {
+        for (var animal : rules.animals().values()) {
+            CustomItems.create(animal.meat(), 1);
+            animal.byProducts().forEach(product -> CustomItems.create(product.item(), 1));
+        }
+        for (var pen : rules.pens()) {
+            if (plugin.getServer().getWorld(pen.world()) == null) {
+                throw new IllegalStateException("도축 우리의 월드가 없습니다: " + pen.id() + " → " + pen.world());
+            }
+        }
+        if (rules.pens().isEmpty()) {
+            plugin.getLogger().warning("도축 우리(skinning.yml pens)가 없어 도축장에 입장할 수 없습니다.");
+        }
+    }
+
+    public void start() {
+        for (var world : plugin.getServer().getWorlds()) {
+            removeOrphans(world.getEntities());
+        }
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 20, 20);
+    }
+
+    // ---------- /도축장 ----------
+
+    public void command(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(messages.get("common.player-only"));
+            return;
+        }
+        if (!gate.accepting()) {
+            sender.sendMessage(ServiceGate.REFUSAL);
+            return;
+        }
+        if (args.length == 1 && args[0].equals("나가기")) {
+            var active = byPlayer.get(player.getUniqueId());
+            if (active == null) {
+                player.sendMessage(messages.get("living.slaughter.not-in-session"));
+            } else {
+                end(active, End.LEFT);
+            }
+            return;
+        }
+        if (tasks.busy(player.getUniqueId())) {
+            sender.sendMessage(messages.get("common.busy"));
+            return;
+        }
+        if (args.length == 0 || (args.length == 1 && args[0].equals("정보"))) {
+            info(player);
+        } else if (args[0].equals("입장권구매") && (args.length == 2 || args.length == 3)) {
+            buyTickets(player, args[1], args.length == 3 ? args[2] : "1");
+        } else if (args[0].equals("입장") && args.length == 2) {
+            enter(player, args[1]);
+        } else {
+            player.sendMessage(messages.get("living.slaughter.usage"));
+        }
+    }
+
+    private void info(Player player) {
+        var id = player.getUniqueId();
+        long day = today();
+        tasks.run(player, connection -> storage.wallet(connection, id, day), wallet -> {
+            player.sendMessage(messages.get("living.slaughter.info", "tickets", wallet.tickets(), "passes", wallet.passes(),
+                    "entries", wallet.entriesToday(), "entry-limit", rules.dailyEntries(),
+                    "bought", wallet.basicBoughtToday(), "buy-limit", rules.tickets().basicDaily()));
+            for (var animal : rules.animals().values()) {
+                player.sendMessage(messages.get("living.slaughter.info-pen", "pen", animal.name(),
+                        "tickets", animal.tickets(), "free", pens.free(animal.key())));
+            }
+        }, () -> unavailable(player));
+    }
+
+    private void buyTickets(Player player, String kind, String amountText) {
+        boolean basic;
+        if (kind.equals("기본")) {
+            basic = true;
+        } else if (kind.equals("추가")) {
+            basic = false;
+        } else {
+            player.sendMessage(messages.get("living.slaughter.usage"));
+            return;
+        }
+        int amount;
+        try {
+            amount = Integer.parseInt(amountText);
+        } catch (NumberFormatException error) {
+            amount = 0;
+        }
+        int max = basic ? rules.tickets().basicDaily() : MAX_EXTRA;
+        if (amount < 1 || amount > max) {
+            player.sendMessage(messages.get("living.slaughter.ticket-amount", "max", max));
+            return;
+        }
+        long price = (long) amount * (basic ? rules.tickets().basicPrice() : rules.tickets().extraPrice());
+        Economy economy;
+        try {
+            economy = economy();
+        } catch (IllegalStateException error) {
+            player.sendMessage(error.getMessage());
+            return;
+        }
+        if (!economy.has(player, price)) {
+            player.sendMessage(messages.get("living.slaughter.ticket-no-money", "price", price));
+            return;
+        }
+        var id = player.getUniqueId();
+        long day = today();
+        int count = amount;
+        // ① 입장권·일일 구매량을 먼저 기록하고 ② 같은 틱에 출금, 출금 실패 시 ③ 기록을 되돌린다 (일일 납품과 같은 순서).
+        tasks.run(player, connection -> storage.grantTickets(connection, id, count, basic, day,
+                rules.tickets().basicDaily()), granted -> {
+            if (!granted) {
+                player.sendMessage(messages.get("living.slaughter.ticket-daily-limit", "limit", rules.tickets().basicDaily()));
+                return;
+            }
+            boolean paid = false;
+            try {
+                paid = player.isOnline() && economy.withdrawPlayer(player, price).transactionSuccess();
+            } catch (RuntimeException error) {
+                plugin.getLogger().log(Level.WARNING, "도축 입장권 출금 실패: player=" + id, error);
+            }
+            if (paid) {
+                player.saveData();
+                player.sendMessage(messages.get("living.slaughter.ticket-bought", "amount", count, "price", price));
+                return;
+            }
+            player.sendMessage(messages.get("living.slaughter.ticket-no-money", "price", price));
+            tasks.run(id, connection -> storage.revokeTickets(connection, id, count, basic, day), revoked -> {
+                if (!revoked) {
+                    plugin.getLogger().severe("도축 입장권 구매 되돌리기 실패 (출금 없이 지급됨): player=" + id
+                            + ", amount=" + count + ", basic=" + basic);
+                }
+            }, () -> plugin.getLogger().severe("도축 입장권 구매 되돌리기 실패 (DB 오류, 출금 없이 지급됨): player=" + id
+                    + ", amount=" + count + ", basic=" + basic));
+        }, () -> unavailable(player));
+    }
+
+    private void enter(Player player, String name) {
+        var animal = rules.animals().values().stream()
+                .filter(candidate -> candidate.key().equalsIgnoreCase(name) || candidate.name().equals(name)
+                        || candidate.name().startsWith(name))
+                .findFirst();
+        if (animal.isEmpty()) {
+            player.sendMessage(messages.get("living.slaughter.usage"));
+            return;
+        }
+        var id = player.getUniqueId();
+        if (byPlayer.containsKey(id)) {
+            player.sendMessage(messages.get("living.slaughter.already-in-session"));
+            return;
+        }
+        // 우리를 먼저 예약한다 (메인 스레드). 빈 우리가 없으면 입장권을 쓰지 않는다.
+        var pen = pens.reserve(animal.get().key(), id);
+        if (pen.isEmpty()) {
+            player.sendMessage(messages.get("living.slaughter.full", "pen", animal.get().name()));
+            return;
+        }
+        long day = today();
+        int cost = animal.get().tickets();
+        record Admission(Optional<Integer> grade, Entry entry) {}
+        tasks.run(player, connection -> {
+            var progress = licenses.findProgress(connection, id, LicenseType.SKINNING);
+            if (progress.isEmpty()) {
+                return new Admission(Optional.empty(), Entry.NO_TICKETS);
+            }
+            return new Admission(Optional.of(progress.get().grade()),
+                    storage.enter(connection, id, day, cost, rules.dailyEntries()));
+        }, admission -> {
+            if (admission.grade().isEmpty()) {
+                pens.release(pen.get(), id);
+                player.sendMessage(messages.get("living.job.license-required", "job", "도축"));
+                return;
+            }
+            switch (admission.entry()) {
+                case NO_TICKETS -> {
+                    pens.release(pen.get(), id);
+                    player.sendMessage(messages.get("living.slaughter.no-tickets", "tickets", cost));
+                    return;
+                }
+                case NO_ENTRIES -> {
+                    pens.release(pen.get(), id);
+                    player.sendMessage(messages.get("living.slaughter.no-entries", "limit", rules.dailyEntries()));
+                    return;
+                }
+                default -> {
+                }
+            }
+            if (!begin(player, animal.get(), pen.get(), admission.grade().get())) {
+                pens.release(pen.get(), id);
+                var used = admission.entry();
+                tasks.run(id, connection -> {
+                    storage.cancelEntry(connection, id, day, cost, used);
+                    return null;
+                }, ignored -> {
+                    if (player.isOnline()) {
+                        player.sendMessage(messages.get("living.slaughter.entry-cancelled"));
+                    }
+                }, () -> plugin.getLogger().severe("도축 입장 취소 기록 실패 (입장권이 차감된 채 남음): player=" + id
+                        + ", tickets=" + cost + ", entry=" + used));
+            }
+        }, () -> {
+            pens.release(pen.get(), id);
+            unavailable(player);
+        });
+    }
+
+    /** [메인] 텔레포트·동물 생성. 세션을 시작하지 못하면 false (호출자가 입장을 되돌린다). */
+    private boolean begin(Player player, SlaughterRules.Animal animal, SlaughterRules.Pen pen, int grade) {
+        if (!player.isOnline() || !gate.accepting()) {
+            return false;
+        }
+        var world = plugin.getServer().getWorld(pen.world());
+        if (world == null) {
+            plugin.getLogger().severe("도축 우리 월드가 없습니다: " + pen.id());
+            return false;
+        }
+        var spawn = location(world, pen.spawn());
+        // 이전 세션·크래시로 남은 동물을 치운다 (활성 세션 소유는 건드리지 않음).
+        removeOrphans(world.getNearbyEntities(spawn, CLEANUP_RADIUS, CLEANUP_RADIUS, CLEANUP_RADIUS));
+        try {
+            if (!player.teleport(location(world, pen.entry()))) {
+                return false;
+            }
+        } catch (RuntimeException error) {
+            plugin.getLogger().log(Level.SEVERE, "도축 우리 입장 텔레포트 실패: " + pen.id(), error);
+            return false;
+        }
+        var session = new SlaughterSession(player.getUniqueId(), animal, pen, rules.health().max(),
+                System.currentTimeMillis() + rules.seconds() * 1000L);
+        var active = new Active(session, grade);
+        byPlayer.put(player.getUniqueId(), active);
+        var server = plugin.getServer();
+        String position = "%s,%s,%s,%s".formatted(world.getName(), spawn.getX(), spawn.getY(), spawn.getZ());
+        for (int index = 0; index < rules.animalsPerPen(); index++) {
+            server.dispatchCommand(server.getConsoleSender(), "mm mobs spawn " + animal.mob() + " 1 " + position);
+            claim(active, spawn);
+        }
+        // 생성이 다음 틱으로 미뤄지는 경우를 위해 한 번 더 찾는다. 그래도 한 마리도 없으면 세션을 끝낸다.
+        server.getScheduler().runTaskLater(plugin, () -> {
+            if (session.ended()) {
+                return;
+            }
+            claim(active, spawn);
+            active.expected = session.animals().size() + session.killed();
+            if (active.expected == 0) {
+                plugin.getLogger().severe("도축 동물을 생성하지 못했습니다 (MythicMobs 몹 " + animal.mob() + " 확인): " + pen.id());
+                end(active, End.SHUTDOWN);
+                return;
+            }
+            if (active.expected < rules.animalsPerPen()) {
+                plugin.getLogger().warning("도축 동물 일부만 생성됨: " + active.expected + "/" + rules.animalsPerPen()
+                        + ", pen=" + pen.id());
+            }
+        }, 2);
+        active.expected = session.animals().size();
+        player.sendMessage(messages.get("living.slaughter.entered", "pen", animal.name(), "count", rules.animalsPerPen(),
+                "seconds", rules.seconds()));
+        return true;
+    }
+
+    /** 생성 위치 근처에서 아직 어느 세션에도 속하지 않은 이 동물의 몹을 이 세션에 등록한다. */
+    private void claim(Active active, Location spawn) {
+        var session = active.session;
+        for (var entity : spawn.getWorld().getNearbyEntities(spawn, SPAWN_RADIUS, SPAWN_RADIUS, SPAWN_RADIUS,
+                candidate -> candidate.getScoreboardTags().contains(session.animal().tag()))) {
+            if (!byAnimal.containsKey(entity.getUniqueId())) {
+                session.spawned(entity.getUniqueId());
+                byAnimal.put(entity.getUniqueId(), active);
+            }
+        }
+    }
+
+    // ---------- 이벤트 (SlaughterListener가 부른다) ----------
+
+    /** 세션 동물이면 그 세션의 주인. 다른 플레이어의 공격 차단에 쓴다. */
+    public Optional<UUID> ownerOf(Entity entity) {
+        var active = byAnimal.get(entity.getUniqueId());
+        return active == null ? Optional.empty() : Optional.of(active.session.player());
+    }
+
+    /** 세션 동물이 아니어도 도축 태그가 있으면 true (세션 밖 도축 몹: 보상 없음). */
+    public boolean isSlaughterAnimal(Entity entity) {
+        return entity.getScoreboardTags().stream().anyMatch(tags::contains);
+    }
+
+    /** 동물 처치: 드롭은 호출자가 비운다. 주인이 잡았을 때만 보상과 경험치를 준다. */
+    public void killed(Entity entity, Player killer) {
+        var active = byAnimal.remove(entity.getUniqueId());
+        if (active == null) {
+            return;
+        }
+        var session = active.session;
+        if (!session.kill(entity.getUniqueId())) {
+            return;
+        }
+        var owner = plugin.getServer().getPlayer(session.player());
+        if (owner != null && killer != null && killer.getUniqueId().equals(session.player())) {
+            reward(owner, active);
+        }
+        if (active.expected > 0 && session.cleared(active.expected)) {
+            end(active, End.CLEARED);
+        }
+    }
+
+    private void reward(Player owner, Active active) {
+        var animal = active.session.animal();
+        var id = owner.getUniqueId();
+        // 경험치는 DB(비동기), 아이템은 즉시 (인벤토리가 가득 차면 발밑에 떨어진다, 개발자 2026-12-09).
+        tasks.run(id, connection -> licenses.addExperience(connection, id, LicenseType.SKINNING, animal.xp(),
+                SlaughterRules.MIN_GRADE, rules.experienceCap()), applied -> {
+            if (!applied) {
+                plugin.getLogger().warning("도축 경험치 미반영 (라이센스 기록 없음): player=" + id + ", xp=" + animal.xp());
+            }
+        }, () -> plugin.getLogger().severe("도축 경험치 기록 실패: player=" + id + ", xp=" + animal.xp()));
+        for (var reward : rules.rewards(animal, active.grade, ThreadLocalRandom.current()).entrySet()) {
+            try {
+                CustomItems.give(owner, CustomItems.create(reward.getKey(), reward.getValue()));
+            } catch (IllegalStateException error) {
+                plugin.getLogger().log(Level.SEVERE, "도축 보상 아이템 지급 실패: " + reward.getKey(), error);
+            }
+        }
+        owner.sendActionBar(messages.get("living.slaughter.kill", "xp", animal.xp(),
+                "killed", active.session.killed(), "count", active.expected));
+    }
+
+    /** 세션 동물이 세션 플레이어를 공격했다. 바닐라 피해는 호출자가 0으로 한다. 즉사 조건이면 플레이어를 죽인다. */
+    public boolean attacked(Player player, Entity damager) {
+        var active = byAnimal.get(damager.getUniqueId());
+        if (active == null || !active.session.player().equals(player.getUniqueId())) {
+            return false;
+        }
+        if (active.session.hit(rules, active.session.animal().attack())) {
+            player.setHealth(0);
+        } else {
+            showHealth(player, active);
+        }
+        return true;
+    }
+
+    public boolean inSession(Player player) {
+        return byPlayer.containsKey(player.getUniqueId());
+    }
+
+    public void died(Player player) {
+        var active = byPlayer.get(player.getUniqueId());
+        if (active != null) {
+            end(active, End.DIED);
+        }
+    }
+
+    public Optional<Location> respawnFor(Player player) {
+        return Optional.ofNullable(respawns.remove(player.getUniqueId()));
+    }
+
+    public void quit(Player player) {
+        var active = byPlayer.get(player.getUniqueId());
+        if (active != null) {
+            end(active, End.QUIT);
+        }
+    }
+
+    /** 청크와 함께 불러온 도축 몹 중 진행 중 세션의 것이 아닌 것을 지운다 (크래시·종료로 남은 동물). */
+    public void removeOrphans(Iterable<? extends Entity> entities) {
+        for (var entity : entities) {
+            if (!(entity instanceof Player) && isSlaughterAnimal(entity) && !byAnimal.containsKey(entity.getUniqueId())) {
+                entity.remove();
+            }
+        }
+    }
+
+    // ---------- 타이머·종료 ----------
+
+    private void tick() {
+        long now = System.currentTimeMillis();
+        for (var active : new ArrayList<>(byPlayer.values())) {
+            var player = plugin.getServer().getPlayer(active.session.player());
+            if (player == null) {
+                end(active, End.QUIT);
+                continue;
+            }
+            if (active.session.expired(now)) {
+                end(active, End.TIMEOUT);
+                continue;
+            }
+            var spawn = active.session.pen().spawn();
+            var here = player.getLocation();
+            if (!here.getWorld().getName().equals(active.session.pen().world())
+                    || here.distanceSquared(new Location(here.getWorld(), spawn.x(), spawn.y(), spawn.z()))
+                    > LEAVE_DISTANCE * LEAVE_DISTANCE) {
+                end(active, End.LEFT);
+                continue;
+            }
+            showHealth(player, active);
+        }
+    }
+
+    private void showHealth(Player player, Active active) {
+        player.sendActionBar(messages.get("living.slaughter.status", "health", active.session.health(),
+                "max", rules.health().max(), "seconds", active.session.remainingSeconds(System.currentTimeMillis()),
+                "killed", active.session.killed(), "count", active.expected));
+    }
+
+    /** 남은 동물 제거, 우리 반납, 퇴장 위치로 이동. 사망이면 부활 위치로 예약한다. 환불은 없다 (기획 §3.라.e). */
+    private void end(Active active, End reason) {
+        var session = active.session;
+        if (!session.end(reason)) {
+            return;
+        }
+        byPlayer.remove(session.player());
+        for (var animal : session.animals()) {
+            byAnimal.remove(animal);
+            var entity = plugin.getServer().getEntity(animal);
+            if (entity != null) {
+                entity.remove();
+            }
+        }
+        pens.release(session.pen(), session.player());
+        var world = plugin.getServer().getWorld(session.pen().world());
+        var player = plugin.getServer().getPlayer(session.player());
+        if (world != null) {
+            var exit = location(world, session.pen().exit());
+            if (reason == End.DIED) {
+                respawns.put(session.player(), exit);
+            } else if (player != null) {
+                player.teleport(exit);
+            }
+        }
+        if (player != null && reason != End.QUIT) {
+            String key = switch (reason) {
+                case CLEARED -> "living.slaughter.end.cleared";
+                case TIMEOUT -> "living.slaughter.end.timeout";
+                case LEFT -> "living.slaughter.end.left";
+                case DIED -> "living.slaughter.end.died";
+                case SHUTDOWN, QUIT -> "living.slaughter.end.shutdown";
+            };
+            player.sendMessage(messages.get(key, "killed", session.killed(), "count", active.expected));
+        }
+    }
+
+    /** 서버 종료: 모든 세션을 끝내고 플레이어를 퇴장 위치로 보낸다. */
+    public void close() {
+        for (var active : new ArrayList<>(byPlayer.values())) {
+            end(active, End.SHUTDOWN);
+        }
+    }
+
+    // ---------- 관리 ----------
+
+    /** /도축장관리 도전권지급 <플레이어> <수량> (크레딧 상점 연동 전 운영 경로, 개발자 2026-12-09). */
+    public void admin(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("shktown.slaughter.admin")) {
+            sender.sendMessage(messages.get("common.no-permission"));
+            return;
+        }
+        if (!gate.accepting()) {
+            sender.sendMessage(ServiceGate.REFUSAL);
+            return;
+        }
+        if (args.length != 3 || !args[0].equals("도전권지급")) {
+            sender.sendMessage(messages.get("living.slaughter.admin-usage"));
+            return;
+        }
+        var target = plugin.getServer().getOfflinePlayerIfCached(args[1]);
+        if (target == null) {
+            sender.sendMessage(messages.get("living.slaughter.admin-unknown-player", "player", args[1]));
+            return;
+        }
+        int amount;
+        try {
+            amount = Integer.parseInt(args[2]);
+        } catch (NumberFormatException error) {
+            amount = 0;
+        }
+        if (amount < 1 || amount > MAX_GRANT) {
+            sender.sendMessage(messages.get("living.slaughter.ticket-amount", "max", MAX_GRANT));
+            return;
+        }
+        var id = target.getUniqueId();
+        int count = amount;
+        tasks.run(id, connection -> storage.addPasses(connection, id, count), balance -> {
+            plugin.getLogger().info("도축 추가 도전권 지급: by=" + sender.getName() + ", player=" + id + ", amount=" + count
+                    + ", balance=" + balance);
+            sender.sendMessage(messages.get("living.slaughter.admin-granted", "player", args[1], "amount", count,
+                    "balance", balance));
+            var online = target.getPlayer();
+            if (online != null) {
+                online.sendMessage(messages.get("living.slaughter.passes-received", "amount", count));
+            }
+        }, () -> sender.sendMessage(messages.get("living.slaughter.unavailable")));
+    }
+
+    private long today() {
+        return LocalDate.now(rules.zone()).toEpochDay();
+    }
+
+    private static Location location(org.bukkit.World world, SlaughterRules.Point point) {
+        return new Location(world, point.x(), point.y(), point.z(), point.yaw(), 0);
+    }
+
+    private Economy economy() {
+        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+        if (registration == null) {
+            throw new IllegalStateException("Vault 경제 시스템에 연결되어 있지 않습니다.");
+        }
+        return registration.getProvider();
+    }
+
+    private void unavailable(CommandSender sender) {
+        sender.sendMessage(messages.get("living.slaughter.unavailable"));
+    }
+
+    /** 테스트·진단용: 진행 중 세션 수. */
+    public int sessions() {
+        return byPlayer.size();
+    }
+}

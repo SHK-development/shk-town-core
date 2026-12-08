@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.config.living;
 
 import kr.shkworld.shktown.command.living.LivingJobCommands;
+import kr.shkworld.shktown.core.license.LicenseType;
 
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -132,6 +133,10 @@ class LivingJobOffersTest {
                 "promotions: {'5': {xp: 1, price: 1, materials: {'a:b': 1}}}",
                 "promotions: {'x': {xp: 1, price: 1, materials: {'a:b': 1}}}",
                 "promotions: {'9': {xp: 1, price: 1, materials: {}}}",
+                "license-purchase: {price: 1, requires: {mining: 10}}",
+                "license-purchase: {price: 1, requires: {gathering_x: 8}}",
+                "license-purchase: {price: 0, requires: {mining: 8}}",
+                "license-purchase: {price: 1}",
                 "promotions: {'9': {xp: 0, price: 1, materials: {'a:b': 1}}}",
                 "exchanges: {x: {item: 'a:b', amount: 1}}",
                 "exchanges: {x: {item: 'a:b', amount: 1, money: -1, box: 'a:c'}}",
@@ -147,7 +152,7 @@ class LivingJobOffersTest {
     void everyProfileCommandIsDeclaredInPluginYml() throws Exception {
         var commands = resource("plugin.yml").getConfigurationSection("commands");
         for (var profile : List.of(LivingJobCommands.Profile.WOODCUTTING, LivingJobCommands.Profile.MINING,
-                LivingJobCommands.Profile.FISHING)) {
+                LivingJobCommands.Profile.FISHING, LivingJobCommands.Profile.FARMING, LivingJobCommands.Profile.SLAUGHTER)) {
             for (var command : profile.commands()) {
                 assertTrue(Objects.requireNonNull(commands).contains(command), command);
             }
@@ -188,5 +193,21 @@ class LivingJobOffersTest {
                 Map.of("shktown:farming_corn", 30, "shktown:farming_pumpkin", 30)), farming.promotions().get(6));
         assertTrue(farming.exchanges().isEmpty());
         assertTrue(farming.delivery().isEmpty());
+    }
+
+    /** 도축 (slaughter.md, 기획 §3.가·나): 칼 200,000원, 라이센스 구매 조건, 재료 없이 돈만 받는 승급, 교환·납품 없음. */
+    @Test
+    void slaughterDefaultsMatchTheSpecification() throws Exception {
+        var slaughter = LivingJobOffers.load(resource("skinning.yml"));
+        assertEquals(new LivingJobOffers.Tool("shktown:slaughter_knife", 200_000), slaughter.tool().orElseThrow());
+        assertEquals(new LivingJobOffers.Purchase(1_200_000,
+                Map.of(LicenseType.WOODCUTTING, 8, LicenseType.MINING, 8, LicenseType.FISHING, 8),
+                Map.of("shktown:log_e", 60, "shktown:mining_coal", 60)), slaughter.purchase().orElseThrow());
+        assertEquals(new LivingJobOffers.Promotion(1000, 600_000, Map.of()), slaughter.promotions().get(9));
+        assertEquals(new LivingJobOffers.Promotion(10_000, 1_500_000, Map.of()), slaughter.promotions().get(6));
+        assertEquals(4, slaughter.promotions().size(), "6급 승급 = 5급 도달, 그 위는 없음");
+        assertTrue(slaughter.exchanges().isEmpty());
+        assertTrue(slaughter.delivery().isEmpty());
+        assertTrue(LivingJobOffers.load(resource("farming.yml")).purchase().isEmpty(), "구매 섹션이 없으면 꺼짐");
     }
 }

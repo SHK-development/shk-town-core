@@ -288,4 +288,44 @@ abstract class PromotionServiceContract extends PromotionFixture {
         assertEquals(1, results.stream().filter(Start.Started.class::isInstance).count(), results.toString());
         assertEquals(1, payments.debits.size(), "출금은 한 번만");
     }
+
+    /** S12 T1: 도축 라이센스 구매는 승급과 같은 영수증·작업 기록을 쓰고 9급(XP 0)으로 발급한다. */
+    @Test
+    void purchaseGrantsGradeNineUnderItsOwnTransactionType() throws Exception {
+        payments.next = debited();
+        var started = started(start(purchase(player)));
+        assertEquals("skinning:purchase", row(started.txId()).scopeKey());
+        assertEquals(Result.PURCHASED, finish(started, new FakeInventory()));
+        try (var c = db.getConnection()) {
+            assertEquals(new LifeLicenseRepository.Progress(9, 0),
+                    licenses.findProgress(c, player, LicenseType.SKINNING).orElseThrow());
+        }
+        assertEquals(PromotionService.PURCHASE_TX_TYPE, row(started.txId()).txType());
+        assertEquals(TransactionState.CONFIRMED, row(started.txId()).state());
+        assertEquals(new LifeLicenseRepository.Progress(7, 120), progress(player), "다른 라이센스는 그대로");
+    }
+
+    /** 결제 사이 다른 경로로 이미 발급됐으면 덮어쓰지 않고 보류한다 (운영자 보상). */
+    @Test
+    void purchaseIsHeldWhenTheLicenseAppearedMeanwhile() throws Exception {
+        payments.next = debited();
+        var started = started(start(purchase(player)));
+        var settlement = service.settle(started, new FakeInventory());
+        JdbcTransaction.run(db, c -> {
+            licenses.grantIfMissing(c, player, LicenseType.SKINNING, 6, 500);
+            return null;
+        });
+        assertEquals(Result.HELD, record(started, settlement));
+        assertHeld(started.txId(), PromotionService.PURCHASE_NOT_APPLIED,
+                List.of("INTENT", "DEBIT_RESULT", "MATERIALS_TAKEN", "HELD"));
+        try (var c = db.getConnection()) {
+            assertEquals(new LifeLicenseRepository.Progress(6, 500),
+                    licenses.findProgress(c, player, LicenseType.SKINNING).orElseThrow());
+        }
+    }
+
+    Request purchase(UUID id) {
+        return new Request(id, LicenseType.SKINNING, 9, 0, new BigDecimal("1200000"), "money", LOGS,
+                PromotionService.Kind.PURCHASE);
+    }
 }

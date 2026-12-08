@@ -1,0 +1,72 @@
+# 도축 (docs/specs/living/slaughter.md). 원본: docs/design/라이센스/[라이센스] 도축업.docx (2026-12-02 개정)
+# 라이센스 ID는 기존 skinning을 쓴다 (SLAUGHTER-DEC-001). 명령: /도축, /도축승급, /도축장
+# 동물은 MythicMobs 몹(서버 plugins/MythicMobs/mobs/slaughter/)이 체력·반격을 맡고, 보상·경험치·가상 체력은 Core가 정한다.
+
+# 기획 §3.라.d, §3.마.d. tickets: 입장권 소모, attack: 가상 체력 피해, by-products: 아이템 → 확률(%, 등급 무관 고정)
+animals:
+  chicken:
+    name: 닭장
+    mob: shk_slaughter_chicken
+    tag: shk_slaughter_chicken
+    tickets: 1
+    attack: 1
+    xp: 2
+    meat: 'shktown:slaughter_raw_chicken'
+    by-products: {'shktown:slaughter_feather': 10, 'shktown:slaughter_egg': 50}
+  pig:
+    name: 돼지 농장
+    mob: shk_slaughter_pig
+    tag: shk_slaughter_pig
+    tickets: 2
+    attack: 3
+    xp: 3
+    meat: 'shktown:slaughter_raw_pork'
+    by-products: {'shktown:slaughter_mud': 30}
+  cow:
+    name: 소 농장
+    mob: shk_slaughter_cow
+    tag: shk_slaughter_cow
+    tickets: 3
+    attack: 6
+    xp: 5
+    meat: 'shktown:slaughter_raw_beef'
+    by-products: {'shktown:slaughter_leather': 30, 'shktown:slaughter_milk': 30}
+
+# 등급별 추가 고기 1개 확률(%) (기획 §3.마.d)
+extra-meat-chance: {'9': 3, '8': 6, '7': 9, '6': 12, '5': 15}
+
+# 입장권 (POLICIES-POL-035): 기본 구매는 하루 basic-daily장, 추가 구매는 무제한. 같은 입장권이며 만료 없음
+tickets: {basic-price: 100000, basic-daily: 3, extra-price: 200000}
+
+# 입장 (POL-036): 종류와 무관하게 하루 daily-entries회. 동물 animals마리, 제한시간 seconds초
+session: {daily-entries: 3, animals: 10, seconds: 300}
+
+# 도축장 안에서만 쓰는 최소 가상 체력 (SLAUGHTER-DEC-004). fatal 이하가 되면 기절 없이 즉시 사망
+health: {max: 100, fatal: 20}
+
+# 5급 경험치는 이 값에서 멈춘다 (개발자 2026-12-09)
+experience-cap: 15000
+
+# 일일 구매·입장 제한 초기화 기준 (00:00)
+timezone: Asia/Seoul
+
+# 도축용 칼 (기획 §3.바). 공격력·내구도는 CraftEngine 아이템 정의에서 관리한다 (S12.5 밸런싱)
+basic-tool: {item: 'shktown:slaughter_knife', price: 200000}
+
+# 라이센스 구매 (기획 §3.가): 선행 라이센스 등급(숫자 이하), 재료, 가격. 처음 9급
+license-purchase:
+  price: 1200000
+  requires: {woodcutting: 8, mining: 8, fishing: 8}
+  materials: {'shktown:log_e': 60, 'shktown:mining_coal': 60}
+
+# 승급 (기획 §3.나.d): 재료 없이 경험치와 돈만
+promotions:
+  '9': {xp: 1000, price: 600000}
+  '8': {xp: 3000, price: 900000}
+  '7': {xp: 6000, price: 1200000}
+  '6': {xp: 10000, price: 1500000}
+
+# 사전 제작 개인 우리 (SLAUGHTER-DEC-002). 맵이 정해지면 채운다. 우리 수 = 그 동물의 동시 수용 인원
+# spawn: 동물 생성 위치, entry: 입장 위치, exit: 퇴장 위치. [x, y, z] 또는 [x, y, z, yaw]
+# 예: - {id: chicken-1, animal: chicken, world: world, spawn: [100, 64, 200], entry: [98, 64, 200, -90], exit: [80, 64, 200]}
+pens: []

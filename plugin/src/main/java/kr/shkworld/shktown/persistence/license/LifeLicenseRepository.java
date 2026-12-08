@@ -103,6 +103,33 @@ public final class LifeLicenseRepository {
     }
 
     /**
+     * 최고 등급 상한이 있는 경험치 적립 (도축 5급 15,000에서 정지). 등급이 capGrade(숫자) 이하이면 cap까지만 쌓고, 그
+     * 위 등급은 {@link #addExperience}와 같다. 이미 cap을 넘은 값(설정 변경 등)은 줄이지 않는다. 판정과 적립을 한
+     * UPDATE로 해 동시 적립에서도 상한을 넘지 않는다. 라이센스 기록이 있으면 상한에 걸려 값이 그대로여도 true다.
+     */
+    public boolean addExperience(Connection connection, UUID playerId, LicenseType type, int experience, int capGrade,
+                                 int cap) throws SQLException {
+        if (type.getCategory() != LicenseCategory.LIFE || experience <= 0 || cap < 0) {
+            throw new IllegalArgumentException("생활 라이센스에는 양수 경험치만 지급할 수 있습니다.");
+        }
+        String sql = """
+                UPDATE life_license_progress
+                SET experience = CASE WHEN grade <= ? THEN LEAST(experience + ?, GREATEST(experience, ?))
+                                      ELSE experience + ? END
+                WHERE player_uuid = ? AND license_id = ?
+                """;
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, capGrade);
+            statement.setInt(2, experience);
+            statement.setInt(3, cap);
+            statement.setInt(4, experience);
+            statement.setString(5, playerId.toString());
+            statement.setString(6, type.getId());
+            return statement.executeUpdate() == 1;
+        }
+    }
+
+    /**
      * 승급 조건부 UPDATE: 현재 등급이 grade이고 경험치가 requiredExperience 이상일 때만 한 등급 올리고(숫자 1 감소)
      * 경험치를 0으로 만든다. 조건이 어긋나면 0행이며 false다. 정상 승급과 관리자 승급 확정이 같은 메서드를 쓴다 (economy.md 7.7.5).
      */

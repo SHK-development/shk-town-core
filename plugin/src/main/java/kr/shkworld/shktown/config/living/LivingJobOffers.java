@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.living;
 
+import kr.shkworld.shktown.core.license.LicenseType;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.time.ZoneId;
@@ -13,10 +14,16 @@ import java.util.Optional;
  * 섹션이 없으면 그 기능은 꺼진다 (모든 생활 콘텐츠에 같은 기능을 강제하지 않음). 형식이 잘못되면 시작 시 예외를 던진다.
  */
 public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promotions, Map<String, Trade> exchanges,
-                 Optional<Delivery> delivery) {
+                 Optional<Delivery> delivery, Optional<Purchase> purchase) {
     public record Tool(String item, int price) {}
 
     public record Promotion(int xp, int price, Map<String, Integer> materials) {}
+
+    /**
+     * NPC 라이센스 구매 (POLICIES-POL-022, 도축 기획 §3.가). requires: 선행 라이센스 → 이 등급(숫자) 이하여야 한다.
+     * 영수증 결제·작업 기록을 쓰는 승급과 같은 흐름이다 (ECONOMY-DEC-002 확장, 개발자 T1).
+     */
+    public record Purchase(int price, Map<LicenseType, Integer> requires, Map<String, Integer> materials) {}
 
     /** 재료를 받고 돈 또는 상자(또는 둘 다)를 준다. box는 없으면 null. */
     public record Trade(String item, int amount, int money, String box) {
@@ -30,7 +37,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
 
     public static LivingJobOffers load(ConfigurationSection config) {
         return new LivingJobOffers(tool(config), promotions(config), trades(config.getConfigurationSection("exchanges"), false),
-                delivery(config));
+                delivery(config), purchase(config));
     }
 
     /** {@code basic-axe}는 이미 배포된 벌목 설정 파일을 위한 이전 키다 (새 키가 없을 때만 읽음, 파일은 수정하지 않음). */
@@ -62,17 +69,43 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
                 throw new IllegalArgumentException("승급할 수 있는 등급은 9~6급입니다: " + path(section, key));
             }
             var rule = required(section, key);
-            var materialSection = required(rule, "materials");
-            var materials = new LinkedHashMap<String, Integer>();
-            for (String item : materialSection.getKeys(false)) {
-                materials.put(item, positive(materialSection, item));
-            }
-            if (materials.isEmpty()) {
-                throw new IllegalArgumentException("승급 재료가 비어 있습니다: " + path(rule, "materials"));
-            }
-            result.put(grade, new Promotion(positive(rule, "xp"), positive(rule, "price"), Map.copyOf(materials)));
+            // 재료 없이 돈만 받는 승급(도축)은 materials 키를 생략한다. 키가 있는데 비어 있으면 설정 실수로 보고 거부한다.
+            var materials = rule.contains("materials") ? materials(rule) : Map.<String, Integer>of();
+            result.put(grade, new Promotion(positive(rule, "xp"), positive(rule, "price"), materials));
         }
         return Map.copyOf(result);
+    }
+
+    private static Map<String, Integer> materials(ConfigurationSection rule) {
+        var materialSection = required(rule, "materials");
+        var materials = new LinkedHashMap<String, Integer>();
+        for (String item : materialSection.getKeys(false)) {
+            materials.put(item, positive(materialSection, item));
+        }
+        if (materials.isEmpty()) {
+            throw new IllegalArgumentException("재료가 비어 있습니다: " + path(rule, "materials"));
+        }
+        return Map.copyOf(materials);
+    }
+
+    private static Optional<Purchase> purchase(ConfigurationSection config) {
+        var section = config.getConfigurationSection("license-purchase");
+        if (section == null) {
+            return Optional.empty();
+        }
+        var requires = new java.util.EnumMap<LicenseType, Integer>(LicenseType.class);
+        var requireSection = required(section, "requires");
+        for (String id : requireSection.getKeys(false)) {
+            var type = java.util.Arrays.stream(LicenseType.values()).filter(t -> t.getId().equals(id)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("알 수 없는 선행 라이센스: " + path(requireSection, id)));
+            int grade = positive(requireSection, id);
+            if (type.getCategory() != kr.shkworld.shktown.core.license.LicenseCategory.LIFE || grade > 9) {
+                throw new IllegalArgumentException("선행 조건은 생활 라이센스 1~9급입니다: " + path(requireSection, id));
+            }
+            requires.put(type, grade);
+        }
+        return Optional.of(new Purchase(positive(section, "price"), Map.copyOf(requires),
+                section.contains("materials") ? materials(section) : Map.of()));
     }
 
     private static Optional<Delivery> delivery(ConfigurationSection config) {

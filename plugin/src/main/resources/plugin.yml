@@ -48,6 +48,20 @@ commands:
     usage: |-
       /농지관리 정보 <농지ID>
       /농지관리 회수 <농지ID> <사유...>
+  도축:
+    usage: /도축 [칼구매|라이센스구매]
+  도축승급:
+    usage: /도축승급
+  도축장:
+    description: 도축장 입장권 구매·입장·나가기
+    usage: |-
+      /도축장 정보
+      /도축장 입장권구매 <기본|추가> [수량]
+      /도축장 입장 <닭|돼지|소>
+      /도축장 나가기
+  도축장관리:
+    description: 추가 도전권 지급 (운영진)
+    usage: /도축장관리 도전권지급 <플레이어> <수량>
   shklicense:
     description: 생활 라이센스 지급 (운영진 테스트 경로, 정상 취득 우회)
     usage: /shklicense give <플레이어> <woodcutting|mining|fishing|farming|gathering|skinning>
@@ -80,6 +94,9 @@ permissions:
   shktown.farming.bypass:
     description: 농사 구역 보호 우회 (블록 편집)
     default: false
+  shktown.slaughter.admin:
+    description: 도축장 추가 도전권 지급 (/도축장관리)
+    default: op
   shktown.market.inspect:
     description: 상점 차단기 상태 조회, 차단·보호 이상 알림
     default: false

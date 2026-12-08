@@ -47,6 +47,10 @@ public final class LivingJobCommands {
         public static final Profile FISHING = new Profile(LicenseType.FISHING, "낚시", "물고기", "낚싯대", "낚싯대구매", true, TUTORIAL);
         public static final Profile FARMING = new Profile(LicenseType.FARMING, "농사", "농작물", "낫", "낫구매", false,
                 "living.job.how-to-get.license");
+        /** 도축 (slaughter.md): 라이센스는 NPC에서 구매 (/도축 라이센스구매). ID는 기존 skinning (SLAUGHTER-DEC-001). */
+        public static final Profile SLAUGHTER = new Profile(LicenseType.SKINNING, "도축", "고기", "칼", "칼구매", false,
+                "living.job.how-to-get.purchase");
+        static final String LICENSE_PURCHASE = "라이센스구매";
 
         public List<String> commands() {
             return trades ? List.of(name, name + "승급", name + "교환", name + "납품") : List.of(name, name + "승급");
@@ -140,6 +144,10 @@ public final class LivingJobCommands {
     }
 
     private boolean overview(Player player, String[] args) {
+        if (args.length == 1 && args[0].equals(Profile.LICENSE_PURCHASE) && offers.purchase().isPresent()) {
+            purchaseLicense(player);
+            return true;
+        }
         if (args.length > 1 || (args.length == 1 && !args[0].equals(profile.toolPurchase()))) {
             return false;
         }
@@ -270,6 +278,62 @@ public final class LivingJobCommands {
         return true;
     }
 
+    /**
+     * NPC 라이센스 구매 (도축 기획 §3.가): 미보유·선행 라이센스 등급을 비동기로 확인하고, 재료를 메인 스레드에서 확인한 뒤
+     * 승급과 같은 영수증 결제·작업 기록 흐름(tx_type LICENSE_PURCHASE)으로 9급을 발급한다. 최종 미보유 판정은 기록 단계의
+     * 같은 DB 트랜잭션에서 다시 한다 (그 사이 다른 경로로 받았으면 보류).
+     */
+    private void purchaseLicense(Player player) {
+        var rule = offers.purchase().orElseThrow();
+        if (promotions == null || !promotions.paymentsAvailable()) {
+            paymentsUnavailable(player);
+            return;
+        }
+        var id = player.getUniqueId();
+        // 이전 벌목 기록 읽기는 파일 I/O이므로 기존 명령과 같이 메인 스레드에서 미리 한다.
+        var legacy = new java.util.EnumMap<LicenseType, LivingDeliveryStorage.Legacy>(LicenseType.class);
+        rule.requires().keySet().forEach(type -> legacy.put(type, storage.legacyFor(type, id)));
+        record Check(boolean owned, boolean prerequisites) {}
+        tasks.run(player, connection -> {
+            boolean owned = licenses().findProgress(connection, id, profile.license()).isPresent();
+            boolean prerequisites = true;
+            for (var required : rule.requires().entrySet()) {
+                var progress = storage.progress(connection, id, required.getKey(), legacy.get(required.getKey()));
+                prerequisites &= progress.isPresent() && progress.get().grade() <= required.getValue();
+            }
+            return new Check(owned, prerequisites);
+        }, check -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (check.owned()) {
+                player.sendMessage(messages.get("living.job.license-owned", "job", profile.name()));
+                return;
+            }
+            var materials = new HashMap<>(rule.materials());
+            if (!check.prerequisites() || !CustomItems.has(player, materials)) {
+                player.sendMessage(messages.get("living.job.license-purchase-requirements", "job", profile.name()));
+                return;
+            }
+            if (!promotions.paymentsAvailable()) {
+                paymentsUnavailable(player);
+                return;
+            }
+            if (!gate.accepting()) {
+                player.sendMessage(ServiceGate.REFUSAL);
+                return;
+            }
+            var request = new PromotionService.Request(id, profile.license(), 9, 0,
+                    BigDecimal.valueOf(rule.price()), currency, materials, PromotionService.Kind.PURCHASE);
+            tasks.run(player, connection -> promotions.start(connection, request), start -> settle(id, start),
+                    () -> unavailable(player));
+        }, () -> unavailable(player));
+    }
+
+    private kr.shkworld.shktown.persistence.license.LifeLicenseRepository licenses() {
+        return storage.licenses();
+    }
+
     private boolean promote(Player player, String[] args) {
         if (args.length != 0) {
             return false;
@@ -341,13 +405,15 @@ public final class LivingJobCommands {
         tasks.run(playerId, connection -> promotions.record(connection, started, settlement), result -> {
             var player = plugin.getServer().getPlayer(playerId);
             if (result == PromotionService.Result.HELD) {
-                plugin.getLogger().warning(profile.name() + " 승급 보류: tx=" + started.txId() + ", player=" + playerId
+                plugin.getLogger().warning(profile.name() + " " + started.request().kind() + " 보류: tx=" + started.txId() + ", player=" + playerId
                         + ", " + settlement + ", debit=" + started.debit());
             }
             if (player == null) {
                 return;
             }
             switch (result) {
+                case PURCHASED -> player.sendMessage(messages.get("living.job.license-purchased", "job", profile.name(),
+                        "grade", started.request().grade()));
                 case PROMOTED -> player.sendMessage(messages.get("living.job.promoted", "job", profile.name(),
                         "grade", started.request().grade() - 1));
                 case CANCELLED -> player.sendMessage(messages.get("living.job.promotion-cancelled"));

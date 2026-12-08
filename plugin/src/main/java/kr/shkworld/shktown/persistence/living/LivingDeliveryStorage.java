@@ -80,6 +80,10 @@ public final class LivingDeliveryStorage {
     }
 
     /** Skript 이전 데이터는 벌목에만 있다 (RESOURCE-NODE-OPEN-003). 다른 직업은 항상 비어 있다. */
+    public LifeLicenseRepository licenses() {
+        return licenses;
+    }
+
     public Legacy legacyFor(LicenseType type, UUID id) {
         return type == LicenseType.WOODCUTTING ? readLegacy(id) : Legacy.EMPTY;
     }
