@@ -230,7 +230,7 @@ final class FarmingPhases {
     // ---------- farming ----------
 
     static String farming(Ctx c) throws Exception {
-        // 농사는 CraftEngine 아이템 로드 뒤에 켜진다 (GatheringItems.afterItemsLoaded).
+        // 농사는 CraftEngine 아이템 로드 뒤에 켜진다 (CustomItems.afterItemsLoaded).
         c.await(() -> c.serverLog().contains("농사를 켰습니다") || c.serverLog().contains("농사를 켜지 못했습니다"), 90_000);
         prepareLand(c);
         c.scenario("FARM-A1-startup", REFS + " 3.1", () -> {

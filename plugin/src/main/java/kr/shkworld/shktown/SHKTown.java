@@ -2,36 +2,36 @@ package kr.shkworld.shktown;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import kr.shkworld.shktown.admin.LicenseCommands;
-import kr.shkworld.shktown.admin.MarketCommands;
-import kr.shkworld.shktown.admin.ServerCommands;
-import kr.shkworld.shktown.admin.TransactionCommands;
-import kr.shkworld.shktown.economy.journal.EconomySchema;
-import kr.shkworld.shktown.economy.journal.EconomyTransactionRepository;
-import kr.shkworld.shktown.economy.journal.InFlightTransactions;
-import kr.shkworld.shktown.economy.payment.MeowEcoReceiptPayments;
-import kr.shkworld.shktown.economy.recovery.ShutdownLedger;
-import kr.shkworld.shktown.economy.recovery.ShutdownRecords;
-import kr.shkworld.shktown.economy.recovery.TransactionRecoveryService;
-import kr.shkworld.shktown.license.life.LifeLicenseGrant;
-import kr.shkworld.shktown.license.life.LifeLicenseRepository;
-import kr.shkworld.shktown.license.life.LifeLicenseSchema;
-import kr.shkworld.shktown.license.life.TutorialLicenseGrantService;
-import kr.shkworld.shktown.license.life.TutorialLicenseGrantSettings;
-import kr.shkworld.shktown.license.professional.ProfessionalSlotSettings;
-import kr.shkworld.shktown.license.promotion.PromotionRecovery;
-import kr.shkworld.shktown.license.promotion.PromotionService;
-import kr.shkworld.shktown.farming.FarmingGuard;
-import kr.shkworld.shktown.fishing.FishingGuard;
-import kr.shkworld.shktown.gathering.GatheringController;
-import kr.shkworld.shktown.market.MarketProtection;
-import kr.shkworld.shktown.market.MarketSchema;
-import kr.shkworld.shktown.market.ShopBreaker;
-import kr.shkworld.shktown.market.TripMarker;
-import kr.shkworld.shktown.market.ultimateshop.ProtectionGate;
-import kr.shkworld.shktown.market.ultimateshop.UltimateShopGuard;
-import kr.shkworld.shktown.platform.lifecycle.SafeShutdown;
-import kr.shkworld.shktown.platform.lifecycle.ServiceGate;
+import kr.shkworld.shktown.command.admin.LicenseCommands;
+import kr.shkworld.shktown.command.admin.MarketCommands;
+import kr.shkworld.shktown.command.admin.ServerCommands;
+import kr.shkworld.shktown.command.admin.TransactionCommands;
+import kr.shkworld.shktown.persistence.economy.EconomySchema;
+import kr.shkworld.shktown.persistence.economy.EconomyTransactionRepository;
+import kr.shkworld.shktown.core.economy.InFlightTransactions;
+import kr.shkworld.shktown.integration.meoweco.MeowEcoReceiptPayments;
+import kr.shkworld.shktown.persistence.economy.ShutdownLedger;
+import kr.shkworld.shktown.service.economy.ShutdownRecords;
+import kr.shkworld.shktown.service.economy.TransactionRecoveryService;
+import kr.shkworld.shktown.service.license.LifeLicenseGrant;
+import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
+import kr.shkworld.shktown.persistence.license.LifeLicenseSchema;
+import kr.shkworld.shktown.service.license.TutorialLicenseGrantService;
+import kr.shkworld.shktown.core.license.TutorialLicenseGrantSettings;
+import kr.shkworld.shktown.core.license.ProfessionalSlotSettings;
+import kr.shkworld.shktown.service.license.PromotionRecovery;
+import kr.shkworld.shktown.service.license.PromotionService;
+import kr.shkworld.shktown.integration.customcrops.FarmingGuard;
+import kr.shkworld.shktown.integration.customfishing.FishingGuard;
+import kr.shkworld.shktown.listener.living.ResourceNodeListener;
+import kr.shkworld.shktown.core.market.MarketProtection;
+import kr.shkworld.shktown.persistence.market.MarketSchema;
+import kr.shkworld.shktown.service.market.ShopBreaker;
+import kr.shkworld.shktown.persistence.market.TripMarker;
+import kr.shkworld.shktown.integration.ultimateshop.ProtectionGate;
+import kr.shkworld.shktown.integration.ultimateshop.UltimateShopGuard;
+import kr.shkworld.shktown.service.SafeShutdown;
+import kr.shkworld.shktown.core.common.ServiceGate;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -54,7 +54,7 @@ public class SHKTown extends JavaPlugin {
     private static final String PROFESSIONAL_SLOTS_PATH = "license.professional.slots";
     private HikariDataSource licenseDatabase;
     private TutorialLicenseGrantService tutorialGrants;
-    private GatheringController gathering;
+    private ResourceNodeListener livingJobs;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
     private FarmingGuard farmingGuard;
@@ -133,7 +133,7 @@ public class SHKTown extends JavaPlugin {
                 new SafeShutdown.Workload() {
                     @Override
                     public int pendingTasks() {
-                        return gathering == null ? 0 : gathering.pendingTasks();
+                        return livingJobs == null ? 0 : livingJobs.pendingTasks();
                     }
 
                     @Override
@@ -256,7 +256,7 @@ public class SHKTown extends JavaPlugin {
             try {
                 var promotions = !verified ? null : new PromotionService(journal, payments, licenses, inFlight,
                         Clock.systemUTC(), UUID::randomUUID);
-                gathering = new GatheringController(this, licenseDatabase, licenses, promotions, currency, gate,
+                livingJobs = new ResourceNodeListener(this, licenseDatabase, licenses, promotions, currency, gate,
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard);
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
@@ -368,9 +368,9 @@ public class SHKTown extends JavaPlugin {
     public void onDisable() {
         recordUnfinishedTransactions();
         tutorialGrants = null;
-        if (gathering != null) {
-            gathering.close();
-            gathering = null;
+        if (livingJobs != null) {
+            livingJobs.close();
+            livingJobs = null;
         }
         if (licenseDatabase != null) {
             licenseDatabase.close();

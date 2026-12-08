@@ -1,0 +1,299 @@
+package kr.shkworld.shktown.listener.living;
+
+import kr.shkworld.shktown.config.living.FishingRules;
+import kr.shkworld.shktown.core.living.fishing.Stacks;
+import kr.shkworld.shktown.service.living.FloatMode;
+
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
+import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.task.PlayerTasks;
+import net.kyori.adventure.text.Component;
+import net.momirealms.customfishing.api.event.FishingEffectApplyEvent;
+import net.momirealms.customfishing.api.event.FishingResultEvent;
+import net.momirealms.customfishing.api.event.RodCastEvent;
+import org.bukkit.GameMode;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.logging.Level;
+
+/**
+ * 낚시 흐름 (fishing.md 3.2, DEC-001). CustomFishing은 던지기·대기·미니게임을, Core는 시작 허용·낚시찌·보상·경험치를 맡는다.
+ *
+ * <ul>
+ *   <li>{@link RodCastEvent}: 드레인·처리 중·낚싯대·라이선스 확인. 통과하면 세션(등급, 낚시찌 사용 모드)을 만든다.</li>
+ *   <li>{@link FishingEffectApplyEvent} FISHING 단계 (찌가 물에 들어가 대기가 시작될 때): 등급별 대기 보정, 낚시찌 1개 소모.
+ *       CustomFishing은 이 이벤트 직후 같은 효과 객체로 대기시간을 정한다 (2.3.28 바이트코드 확인).</li>
+ *   <li>{@link FishingResultEvent}: SUCCESS는 항상 취소해 CustomFishing 지급을 막고, 세션을 꺼내(1회) 경험치 저장 후 지급한다.</li>
+ * </ul>
+ * 모든 상태는 메인 스레드에서만 다룬다.
+ */
+public final class FishingListener implements Listener {
+    private final JavaPlugin plugin;
+    private final FishingRules rules;
+    private final LifeLicenseRepository licenses;
+    private final PlayerTasks tasks;
+    private final ServiceGate gate;
+    private final FloatMode floatMode;
+    private final Map<UUID, Session> sessions = new HashMap<>();
+    /** 낚시 등급 캐시 (대기시간용). 확률 판정은 보상 시점의 DB 등급을 쓴다. 라이선스 없음은 캐시하지 않는다. */
+    private final Map<UUID, Integer> grades = new HashMap<>();
+    private final Set<UUID> loading = new HashSet<>();
+    private final Set<String> missingItems = new HashSet<>();
+
+    /** 한 번의 던지기. hook은 FISHING 단계에서 처음 본 찌 엔티티로 고정한다. */
+    private static final class Session {
+        final int grade;
+        final boolean wantsFloat;
+        UUID hook;
+        boolean floatChecked;
+        boolean floatUsed;
+
+        Session(int grade, boolean wantsFloat) {
+            this.grade = grade;
+            this.wantsFloat = wantsFloat;
+        }
+    }
+
+    public FishingListener(JavaPlugin plugin, FishingRules rules, LifeLicenseRepository licenses, PlayerTasks tasks,
+                    ServiceGate gate) {
+        this.plugin = plugin;
+        this.rules = rules;
+        this.licenses = licenses;
+        this.tasks = tasks;
+        this.gate = gate;
+        this.floatMode = new FloatMode(plugin);
+    }
+
+    public void register() {
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        plugin.getServer().getOnlinePlayers().forEach(player -> loadGrade(player, false));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        loadGrade(event.getPlayer(), false);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        // CustomFishing은 퇴장 시 훅을 지우고 결과 이벤트를 보내지 않는다. 이미 쓴 낚시찌는 돌려주지 않는다 (POL-030, RISK-001).
+        var id = event.getPlayer().getUniqueId();
+        sessions.remove(id);
+        grades.remove(id);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCast(RodCastEvent event) {
+        var player = event.getPlayer();
+        var id = player.getUniqueId();
+        if (!gate.accepting()) {
+            refuse(event, ServiceGate.REFUSAL);
+            return;
+        }
+        if (tasks.busy(id)) {
+            refuse(event, "이전 요청이 처리 중입니다.");
+            return;
+        }
+        var hand = event.getBukkitPlayerFishEvent().getHand();
+        var rod = hand == null ? player.getInventory().getItemInMainHand() : player.getInventory().getItem(hand);
+        if (!rules.rods().contains(CustomItems.id(rod))) {
+            refuse(event, "낚시 라이센스 전용 낚싯대로만 낚시할 수 있습니다. (/낚시 낚싯대구매)");
+            return;
+        }
+        var grade = grades.get(id);
+        if (grade == null) {
+            loadGrade(player, true);
+            refuse(event, "낚시 라이센스를 확인하는 중입니다. 잠시 후 다시 던져주세요.");
+            return;
+        }
+        sessions.put(id, new Session(grade, floatMode.enabled(rod)));
+    }
+
+    @EventHandler
+    public void onEffect(FishingEffectApplyEvent event) {
+        if (event.getStage() != FishingEffectApplyEvent.Stage.FISHING) {
+            return;
+        }
+        var hook = event.getHook();
+        if (!(hook.getContext().holder() instanceof Player player)) {
+            return;
+        }
+        var session = sessions.get(player.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        var hookId = hook.getHookEntity().getUniqueId();
+        if (session.hook == null) {
+            session.hook = hookId;
+        } else if (!session.hook.equals(hookId)) {
+            return;
+        }
+        var effect = event.getEffect();
+        effect.waitTimeAdder(effect.waitTimeAdder() + rules.waitAdder(session.grade));
+        if (session.wantsFloat && !session.floatChecked) {
+            session.floatChecked = true;
+            // CustomFishing 2.3.28은 이 이벤트를 메인 스레드 반복 작업(sync().runRepeating)에서 보낸다 (jar 확인).
+            useFloat(player, session);
+        }
+    }
+
+    /** 낚시 시작 시 낚시찌 1개 소모 (POL-030). 부족하면 일반 낚시로 진행한다. */
+    private void useFloat(Player player, Session session) {
+        var cost = new HashMap<String, Integer>();
+        cost.put(rules.floatItem(), 1);
+        if (!CustomItems.has(player, cost)) {
+            player.sendActionBar(Component.text("낚시찌가 없어 일반 낚시로 진행합니다."));
+            return;
+        }
+        CustomItems.take(player, cost);
+        player.saveData();
+        session.floatUsed = true;
+        player.sendActionBar(Component.text("낚시찌 1개를 사용했습니다. 이번 보상 ×" + rules.floatFactor()));
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onResult(FishingResultEvent event) {
+        boolean success = event.getResult() == FishingResultEvent.Result.SUCCESS;
+        if (success) {
+            // CustomFishing의 전리품 지급·액션을 항상 막는다. 보상은 Core만 준다 (DEC-001).
+            event.setCancelled(true);
+        }
+        var player = event.getPlayer();
+        var id = player.getUniqueId();
+        var session = sessions.get(id);
+        var hookId = event.getFishHook() == null ? null : event.getFishHook().getUniqueId();
+        if (session == null || (session.hook != null && hookId != null && !session.hook.equals(hookId))) {
+            if (success) {
+                plugin.getLogger().warning("낚시 세션 없이 성공 결과가 왔습니다 (보상 없음): " + player.getName());
+            }
+            return;
+        }
+        // 세션은 결과마다 한 번만 꺼낸다: 같은 훅의 결과가 다시 와도 보상하지 않는다 (중복 지급 방지).
+        sessions.remove(id);
+        if (!success) {
+            player.sendActionBar(Component.text(session.floatUsed ? "놓쳤습니다. 사용한 낚시찌는 돌아오지 않습니다." : "놓쳤습니다."));
+            return;
+        }
+        reward(player, session.floatUsed);
+    }
+
+    /** 경험치 저장(비동기)이 성공한 뒤에만 지급한다. 판정은 저장과 같은 시점의 DB 등급을 쓴다. */
+    private void reward(Player player, boolean withFloat) {
+        var id = player.getUniqueId();
+        int xp = rules.experience();
+        tasks.run(player, connection -> licenses.addExperience(connection, id, LicenseType.FISHING, xp)
+                ? licenses.findProgress(connection, id, LicenseType.FISHING)
+                : Optional.<LifeLicenseRepository.Progress>empty(), progress -> {
+            var target = plugin.getServer().getPlayer(id);
+            if (progress.isEmpty()) {
+                plugin.getLogger().warning("낚시 경험치 저장 실패(라이선스 없음): " + id);
+                if (target != null) {
+                    target.sendActionBar(Component.text("낚시 라이센스가 없어 보상을 받지 못했습니다."));
+                }
+                return;
+            }
+            int grade = progress.get().grade();
+            if (target == null) {
+                // D6 (개발자 수용 2026-12-09): 경험치만 남고 아이템은 지급하지 않는다.
+                plugin.getLogger().warning("낚시 보상 직전 접속 종료, 경험치만 저장하고 아이템은 지급하지 않음: " + id);
+                return;
+            }
+            grades.put(id, grade);
+            var rewards = rules.roll(grade, withFloat, ThreadLocalRandom.current());
+            int given = 0;
+            for (var item : rewards) {
+                if (give(target, item)) {
+                    given++;
+                }
+            }
+            target.sendActionBar(Component.text("낚시 성공 · 보상 " + given + "종 · " + xp + " XP"
+                    + (withFloat ? " · 낚시찌 ×" + rules.floatFactor() : "")));
+        }, () -> {
+            var target = plugin.getServer().getPlayer(id);
+            if (target != null) {
+                target.sendActionBar(Component.text("낚시 보상을 저장하지 못했습니다."));
+            }
+        });
+    }
+
+    private boolean give(Player player, FishingRules.Reward reward) {
+        try {
+            int maxStack = CustomItems.create(reward.item(), 1).getMaxStackSize();
+            for (int part : Stacks.split(reward.amount(), maxStack)) {
+                CustomItems.give(player, CustomItems.create(reward.item(), part));
+            }
+            return true;
+        } catch (IllegalStateException error) {
+            if (missingItems.add(reward.item())) {
+                plugin.getLogger().log(Level.SEVERE, "등록되지 않은 낚시 보상 아이템을 건너뜁니다 (이후 같은 경고 생략): "
+                        + reward.item());
+            }
+            return false;
+        }
+    }
+
+    /** 인벤토리에서 빈 커서로 낚싯대를 우클릭하면 낚시찌 사용 모드를 전환한다. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player) || event.getClick() != ClickType.RIGHT
+                || (player.getGameMode() != GameMode.SURVIVAL && player.getGameMode() != GameMode.ADVENTURE)
+                || event.getClickedInventory() != player.getInventory()
+                || (event.getCursor() != null && !event.getCursor().isEmpty())) {
+            return;
+        }
+        var rod = event.getCurrentItem();
+        if (!rules.rods().contains(CustomItems.id(rod))) {
+            return;
+        }
+        event.setCancelled(true);
+        boolean on = floatMode.toggle(rod);
+        event.setCurrentItem(rod);
+        player.sendActionBar(Component.text(on ? "낚시찌 사용: 켜짐 (낚시 시작 시 1개 소모, 보상 ×" + rules.floatFactor() + ")"
+                : "낚시찌 사용: 꺼짐"));
+    }
+
+    private void loadGrade(Player player, boolean notify) {
+        var id = player.getUniqueId();
+        if (!loading.add(id)) {
+            return;
+        }
+        tasks.run(player, connection -> licenses.findProgress(connection, id, LicenseType.FISHING), progress -> {
+            loading.remove(id);
+            if (progress.isPresent()) {
+                grades.put(id, progress.get().grade());
+            } else {
+                grades.remove(id);
+                if (notify && player.isOnline()) {
+                    player.sendMessage("튜토리얼을 완료해 낚시 라이센스를 받아주세요.");
+                }
+            }
+        }, () -> loading.remove(id));
+    }
+
+    private static void refuse(RodCastEvent event, String message) {
+        event.setCancelled(true);
+        event.getBukkitPlayerFishEvent().setCancelled(true);
+        event.getPlayer().sendActionBar(Component.text(message));
+    }
+
+    public void close() {
+        sessions.clear();
+    }
+}
