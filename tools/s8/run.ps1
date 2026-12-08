@@ -13,7 +13,7 @@ S8Probe 단계를 순서대로 실행한다. 운영 서버·운영 DB·servers/ 
 #>
 param(
     [ValidateSet('mysql', 'sqlite')][string]$Eco = 'mysql',
-    [string[]]$Phases = @('main', 'after-halt', 'crash', 'after-crash', 'trip-pending', 'after-trip', 'variant', 'nodb', 'g2-version', 'g2-runtime'),
+    [string[]]$Phases = @('main', 'after-halt', 'crash', 'after-crash', 'promo-crash-a', 'after-promo-crash-a', 'promo-crash-b', 'after-promo-crash-b', 'trip-pending', 'after-trip', 'variant', 'nodb', 'g2-version', 'g2-novault', 'g2-runtime'),
     [string]$Work = (Join-Path $env:TEMP 's8-sandbox'),
     [string]$TestServer = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\test_server')).Path,
     [string]$ServerRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\shk-town-server')).Path,
@@ -81,6 +81,8 @@ function Start-MySql([string]$Name, [int]$Port, [string]$Database) {
         docker run -d --name $Name -p "127.0.0.1:${Port}:3306" -e "MYSQL_ROOT_PASSWORD=$Password" `
             -e "MYSQL_DATABASE=$Database" -e 'MYSQL_USER=s8' -e "MYSQL_PASSWORD=$Password" mysql:8.4.13 | Out-Null
     } else {
+        # 이전 단계가 pause한 채 강제 종료됐을 수 있다 (promo-crash-b). start는 pause를 풀지 않는다.
+        if ((docker inspect -f '{{.State.Paused}}' $Name) -eq 'true') { docker unpause $Name | Out-Null }
         docker start $Name | Out-Null
     }
     for ($i = 0; $i -lt 90; $i++) {
@@ -283,18 +285,32 @@ $shopJar = Join-Path $Server 'plugins\UltimateShop-5.2.1.jar'
 foreach ($phase in $Phases) {
     Start-MySql $CoreContainer $CorePort 'shk_core'
     if ($Eco -eq 'mysql') { Start-MySql $EcoContainer $EcoPort 'meoweco' }
+    # 앞 단계가 남긴 재시작 전 SQL (예: 강제 종료된 거래의 updated_at을 앞당겨 10분 경과 모사). 한 번만 실행한다.
+    $prestart = Join-Path $Server 'plugins\S8Probe\prestart.sql'
+    if (Test-Path $prestart) {
+        Invoke-CoreSql ([System.IO.File]::ReadAllText($prestart, [System.Text.Encoding]::UTF8))
+        Move-Item $prestart "$prestart.done" -Force
+    }
     switch ($phase) {
+        'after-variant' { }
         'variant' {
             Copy-Item (Join-Path $coreData 'mining.yml') (Join-Path $Work 'mining.yml.bak') -Force
             Copy-Item (Join-Path $coreData 'woodcutting.yml') (Join-Path $Work 'woodcutting.yml.bak') -Force
             $mining = [System.IO.File]::ReadAllText((Join-Path $coreData 'mining.yml'), [System.Text.Encoding]::UTF8)
             $mining = $mining -replace "(?m)^(\s*'석탄':.*box: )'shktown:mining_box'", "`$1'shktown:s8_missing_box'"
+            # 노드 검증용: 채집 40틱, 재생성 20초, 미등록 추가 아이템 100%, 채광 교환 절 없음 (MINING-AC-006, RN-AC-002·004·011)
+            $mining = $mining -replace '(?m)^(\s+ticks: )400', '${1}40'
+            $mining = $mining -replace '(?m)^(\s+respawn-seconds: )1200', '${1}20'
+            $mining = $mining -replace '(?m)^(\s+extras:)\r?$', "`$1`n    'shktown:s8_missing_extra': 100"
+            $mining = $mining -replace '(?ms)^exchanges:.*?(?=^#|^delivery:)', ''
             Write-Text (Join-Path $coreData 'mining.yml') $mining
             $wood = [System.IO.File]::ReadAllText((Join-Path $coreData 'woodcutting.yml'), [System.Text.Encoding]::UTF8)
             $wood = $wood -replace '(?m)^basic-tool:', 'basic-axe:'
             $wood = $wood.Substring(0, $wood.IndexOf('exchanges:'))
             Write-Text (Join-Path $coreData 'woodcutting.yml') $wood
             Invoke-Phase $phase
+            # 같은 설정으로 재시작해 재생성 대기·남은 횟수 유지를 확인한다.
+            Invoke-Phase 'after-variant'
             Copy-Item (Join-Path $Work 'mining.yml.bak') (Join-Path $coreData 'mining.yml') -Force
             Copy-Item (Join-Path $Work 'woodcutting.yml.bak') (Join-Path $coreData 'woodcutting.yml') -Force
         }
@@ -317,6 +333,23 @@ foreach ($phase in $Phases) {
             } finally { $zip.Dispose() }
             Invoke-Phase $phase
             Copy-Item (Join-Path $Work 'UltimateShop.jar.bak') $shopJar -Force
+        }
+        'g2-novault' {
+            # MeowEco를 빼고 기동: Vault 경제 서비스 없음 (MARKET-DEC-007 시작 실패 조건)
+            $ecoJar = Join-Path (Join-Path $Server 'plugins') 'meoweco-paper-26.11.0.jar'
+            $off = Join-Path $Work 'meoweco.jar.off'
+            # 앞 단계의 java 프로세스가 jar를 잠시 잡고 있을 수 있어 옮겨질 때까지 재시도하고, 끝내 못 옮기면 단계를 실행하지 않는다.
+            for ($i = 0; $i -lt 30 -and (Test-Path $ecoJar); $i++) {
+                Move-Item $ecoJar $off -Force -ErrorAction SilentlyContinue
+                if (Test-Path $ecoJar) { Start-Sleep -Seconds 2 }
+            }
+            if (Test-Path $ecoJar) { throw "MeowEco jar를 옮기지 못해 g2-novault를 실행할 수 없습니다" }
+            try { Invoke-Phase $phase } finally {
+                for ($i = 0; $i -lt 30 -and (Test-Path $off); $i++) {
+                    Move-Item $off $ecoJar -Force -ErrorAction SilentlyContinue
+                    if (Test-Path $off) { Start-Sleep -Seconds 2 }
+                }
+            }
         }
         default { Invoke-Phase $phase }
     }

@@ -300,10 +300,13 @@ final class Ctx {
         }
     }
 
-    /** {@code docker stop|start} (격리 컨테이너 이름만 허용). 결과 종료 코드가 0이 아니면 예외. */
+    /**
+     * {@code docker stop|start|pause|unpause} (격리 컨테이너 이름만 허용). 결과 종료 코드가 0이 아니면 예외.
+     * pause는 연결을 끊지 않고 응답만 멈춘다 (진행 중인 쿼리가 대기). 실행기는 다음 단계 전에 unpause한다.
+     */
     void docker(String action, String containerKey) {
         var name = cfg.getProperty(containerKey, "");
-        if (!name.startsWith("shk-s8-") || !(action.equals("stop") || action.equals("start"))) {
+        if (!name.startsWith("shk-s8-") || !List.of("stop", "start", "pause", "unpause").contains(action)) {
             throw new IllegalStateException("허용되지 않은 docker 작업: " + action + " " + name);
         }
         try {

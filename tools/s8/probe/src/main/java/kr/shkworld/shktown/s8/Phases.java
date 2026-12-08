@@ -46,7 +46,7 @@ final class Phases {
     static final long T = 20_000;
     static final String ADMIN_NAME = "s8_admin";
     static final String[] ADMIN_PERMS = {"shktown.market.inspect", "shktown.market.reset", "shktown.economy.inspect",
-            "shktown.economy.resolve"};
+            "shktown.economy.resolve", "shktown.economy.resolve.promote"};
 
     static String run(Ctx c) throws Exception {
         return switch (c.phase) {
@@ -55,12 +55,18 @@ final class Phases {
             case "trip-pending" -> tripPending(c);
             case "after-trip" -> afterTrip(c);
             case "variant" -> variant(c);
+            case "after-variant" -> afterVariant(c);
             case "nodb" -> noDb(c);
             case "g2-version" -> g2Version(c);
             case "g2-runtime" -> g2Runtime(c);
+            case "g2-novault" -> g2NoVault(c);
             case "diag" -> diag(c);
             case "crash" -> crash(c);
             case "after-crash" -> afterCrash(c);
+            case "promo-crash-a" -> promoCrash(c, false);
+            case "after-promo-crash-a" -> afterPromoCrash(c, false);
+            case "promo-crash-b" -> promoCrash(c, true);
+            case "after-promo-crash-b" -> afterPromoCrash(c, true);
             default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
         };
     }
@@ -913,7 +919,200 @@ final class Phases {
                             && deliveryRows(c, p, "mining", "석탄") == 0 && c.count(p, MINING.m1) == 30 && c.balance(p) == 0,
                     "응답=" + lines);
         });
+        variantNodes(c);
         return "stop";
+    }
+
+    // ---------- variant 채광 노드 (실행기가 mining.yml을 바꾼다: 채집 40틱, 재생성 20초, 미등록 추가 아이템 100%, 교환 절 없음) ----------
+
+    static final org.bukkit.NamespacedKey REMAINING = new org.bukkit.NamespacedKey("shktown", "gathering_remaining");
+    static final String VARIANT_BOT = "s8_variant";
+
+    static void variantNodes(Ctx c) throws Exception {
+        var p = c.join(VARIANT_BOT);
+        c.console("shktown-tutorial-complete " + p.id);
+        c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
+        var world = c.main(() -> Bukkit.getWorlds().getFirst());
+        var site1 = nodeSite(c, world, 40.5, 40.5);
+        // 같은 샌드박스로 다시 실행할 때 이전 실행이 남긴 노드를 지운다 (재생성 기록은 Core가 노드 존재를 보고 정리).
+        for (double xz : new double[]{40.5, 60.5, 80.5}) {
+            var old = nodeSite(c, world, xz, xz);
+            c.run(() -> nodesAt(old).forEach(org.bukkit.entity.Entity::remove));
+        }
+        Ctx.sleep(1000);
+
+        c.scenario("A10-missing-extra-and-section", "MINING-AC-006", () -> {
+            var node = spawnNode(c, site1);
+            long xpBefore = xp(c, p, "mining");
+            boolean first = harvestOnce(c, p, site1);
+            boolean second = harvestOnce(c, p, site1);
+            long xpGain = xp(c, p, "mining") - xpBefore;
+            int drops = c.count(p, MINING.m1);
+            var log = c.serverLog();
+            int warnings = log.split("등록되지 않은 추가 아이템을 건너뜁니다 \\(이후 같은 경고 생략\\): shktown:s8_missing_extra", -1).length - 1;
+            var exchange = c.command(p, "채광교환 유황", "준비되지 않았습니다", T);
+            c.check("A10-missing-extra-and-section", "MINING-AC-006", node != null && first && second && drops >= 2
+                            && xpGain == 4 && warnings == 1 && Ctx.has(exchange, "준비되지 않았습니다")
+                            && log.contains("채광 설정에 없어 꺼진 기능: 교환"),
+                    "채집=" + first + "/" + second + " 주 보상=" + drops + " XP+" + xpGain + " 경고 횟수=" + warnings
+                            + " 교환=" + exchange);
+        });
+
+        c.scenario("A11-node-deplete-respawn", "RESOURCE-NODE-AC-002", () -> {
+            var node = c.main(() -> nodesAt(site1).stream().findFirst().orElse(null));
+            if (node == null) {
+                node = spawnNode(c, site1);
+            }
+            var target = node;
+            c.run(() -> target.getPersistentDataContainer().set(REMAINING, org.bukkit.persistence.PersistentDataType.INTEGER, 1));
+            boolean harvested = harvestOnce(c, p, site1);
+            boolean removed = c.await(() -> nodesAt(site1).isEmpty(), 5_000);
+            boolean scheduled = c.root().resolve("plugins/SHKTown/gathering-respawns.yml").toFile().length() > 0;
+            boolean respawned = c.await(() -> !nodesAt(site1).isEmpty(), 45_000);
+            Ctx.sleep(3000);
+            int count = c.main(() -> nodesAt(site1).size());
+            var fresh = c.main(() -> nodesAt(site1).stream().findFirst().orElse(null));
+            // null = 아직 채집하지 않은 새 노드 (첫 채집 때 횟수 재추첨). -1 = 노드 없음.
+            Integer remaining = fresh == null ? Integer.valueOf(-1) : c.main(() -> fresh.getPersistentDataContainer()
+                    .get(REMAINING, org.bukkit.persistence.PersistentDataType.INTEGER));
+            c.check("A11-node-deplete-respawn", "RESOURCE-NODE-AC-002", harvested && removed && scheduled && respawned
+                            && count == 1 && remaining == null,
+                    "채집=" + harvested + " 제거=" + removed + " 재생성 기록=" + scheduled + " 재생성=" + respawned
+                            + " 노드 수=" + count + " 새 노드 남은 횟수=" + remaining + "(null이면 첫 채집 때 재추첨)");
+        });
+
+        c.scenario("H3-concurrent-harvest", "RESOURCE-NODE-AC-007", () -> {
+            int n = 8;
+            var bots = new ArrayList<Bot>();
+            var sites = new ArrayList<Location>();
+            for (int i = 0; i < n; i++) {
+                var bot = c.join("s8_load_h" + i);
+                c.console("shktown-tutorial-complete " + bot.id);
+                bots.add(bot);
+                var s = nodeSite(c, world, 100.5 + i * 6, 100.5);
+                c.run(() -> nodesAt(s).forEach(org.bukkit.entity.Entity::remove));
+                sites.add(s);
+            }
+            for (var bot : bots) {
+                c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", bot.id.toString()) == 3, T);
+            }
+            int spawned = 0;
+            for (var s : sites) {
+                spawned += spawnNode(c, s) != null ? 1 : 0;
+            }
+            double msptBefore = c.main(() -> Bukkit.getServer().getAverageTickTime());
+            c.run(() -> {
+                for (int i = 0; i < n; i++) {
+                    var s = sites.get(i);
+                    var player = bots.get(i).player();
+                    var eye = new Location(s.getWorld(), s.getX() - 2, s.getY(), s.getZ());
+                    eye.setDirection(s.clone().add(0, 0.4, 0).toVector().subtract(eye.clone().add(0, 1.62, 0).toVector()));
+                    player.teleport(eye);
+                    player.getInventory().setItemInMainHand(Ctx.item(MINING.tool, 1));
+                }
+            });
+            c.ticks(5);
+            long start = System.nanoTime();
+            c.run(() -> bots.forEach(Bot::startUsingMainHand));
+            boolean all = c.await(() -> bots.stream().allMatch(b -> Ctx.count(b.player(), MINING.m1) > 0), 30_000);
+            long elapsed = (System.nanoTime() - start) / 1_000_000;
+            int done = c.main(() -> (int) bots.stream().filter(b -> Ctx.count(b.player(), MINING.m1) > 0).count());
+            double msptAfter = c.main(() -> Bukkit.getServer().getAverageTickTime());
+            double maxTick = c.main(() -> java.util.Arrays.stream(Bukkit.getServer().getTickTimes()).max().orElse(0) / 1e6);
+            c.run(() -> bots.forEach(Bot::stopUsing));
+            c.record("H3-concurrent-harvest", "RESOURCE-NODE-AC-007", all ? Status.PASS : Status.FAIL,
+                    String.format("측정: %d명 동시 채집(채집 40틱) 성공 %d/%d (노드 %d), 완료까지 %dms, MSPT %.2f→%.2f, 최근 100틱 최대 %.2fms",
+                            n, done, n, spawned, elapsed, msptBefore, msptAfter, maxTick));
+        });
+
+        c.scenario("A12-prepare-restart", "RESOURCE-NODE-AC-004·011", () -> {
+            var site2 = nodeSite(c, world, 60.5, 60.5);
+            var site3 = nodeSite(c, world, 80.5, 80.5);
+            var node2 = spawnNode(c, site2);
+            var node3 = spawnNode(c, site3);
+            c.run(() -> node2.getPersistentDataContainer().set(REMAINING, org.bukkit.persistence.PersistentDataType.INTEGER, 1));
+            boolean depleted = harvestOnce(c, p, site2) && c.await(() -> nodesAt(site2).isEmpty(), 5_000);
+            boolean harvested = harvestOnce(c, p, site3);
+            Integer left = c.main(() -> node3.getPersistentDataContainer().get(REMAINING,
+                    org.bukkit.persistence.PersistentDataType.INTEGER));
+            var expect = new Properties();
+            expect.setProperty("site2", site2.getX() + "," + site2.getY() + "," + site2.getZ());
+            expect.setProperty("site3", site3.getX() + "," + site3.getY() + "," + site3.getZ());
+            expect.setProperty("node3", node3.getUniqueId().toString());
+            expect.setProperty("left3", String.valueOf(left));
+            Files.writeString(c.plugin.getDataFolder().toPath().resolve("expect-variant.properties"), store(expect),
+                    StandardCharsets.UTF_8);
+            c.check("A12-prepare-restart", "RESOURCE-NODE-AC-004·011", depleted && harvested && left != null,
+                    "재생성 대기 노드(20초)=" + depleted + " 채집 중 노드 남은 횟수=" + left + " → 곧바로 정상 종료");
+        });
+    }
+
+    static String afterVariant(Ctx c) throws Exception {
+        var expect = new Properties();
+        try (var reader = Files.newBufferedReader(c.plugin.getDataFolder().toPath().resolve("expect-variant.properties"),
+                StandardCharsets.UTF_8)) {
+            expect.load(reader);
+        }
+        var world = c.main(() -> Bukkit.getWorlds().getFirst());
+        var site2 = site(world, expect.getProperty("site2"));
+        var site3 = site(world, expect.getProperty("site3"));
+        c.join(VARIANT_BOT); // 청크를 불러오는 플레이어
+        c.ticks(40);
+        var node3 = c.main(() -> nodesAt(site3).stream().findFirst().orElse(null));
+        Integer left = node3 == null ? null : c.main(() -> node3.getPersistentDataContainer().get(REMAINING,
+                org.bukkit.persistence.PersistentDataType.INTEGER));
+        c.check("A12-remaining-after-restart", "RESOURCE-NODE-AC-004", node3 != null
+                        && node3.getUniqueId().toString().equals(expect.getProperty("node3"))
+                        && String.valueOf(left).equals(expect.getProperty("left3")),
+                "재시작 후 노드=" + (node3 == null ? "없음" : node3.getUniqueId()) + " 남은 횟수=" + left + " (재시작 전 "
+                        + expect.getProperty("left3") + ")");
+        boolean respawned = c.await(() -> !nodesAt(site2).isEmpty(), 60_000);
+        Ctx.sleep(5000);
+        int count = c.main(() -> nodesAt(site2).size());
+        c.check("A12-respawn-after-restart", "RESOURCE-NODE-AC-011", respawned && count == 1,
+                "재시작 후 재생성=" + respawned + " 노드 수=" + count);
+        return "stop";
+    }
+
+    static Location nodeSite(Ctx c, org.bukkit.World world, double x, double z) {
+        int y = c.main(() -> world.getHighestBlockYAt((int) Math.floor(x), (int) Math.floor(z)) + 1);
+        return new Location(world, x, y, z);
+    }
+
+    static Location site(org.bukkit.World world, String text) {
+        var parts = text.split(",");
+        return new Location(world, Double.parseDouble(parts[0]), Double.parseDouble(parts[1]), Double.parseDouble(parts[2]));
+    }
+
+    /** 메인 스레드에서 호출. */
+    static List<org.bukkit.entity.Entity> nodesAt(Location site) {
+        return new ArrayList<>(site.getWorld().getNearbyEntities(site, 0.6, 1.0, 0.6,
+                e -> e.getScoreboardTags().contains(MINING_MOB)));
+    }
+
+    static org.bukkit.entity.Entity spawnNode(Ctx c, Location site) {
+        c.console("mm mobs spawn " + MINING_MOB + " 1 " + site.getWorld().getName() + "," + site.getX() + ","
+                + site.getY() + "," + site.getZ());
+        c.await(() -> !nodesAt(site).isEmpty(), 10_000);
+        return c.main(() -> nodesAt(site).stream().findFirst().orElse(null));
+    }
+
+    /** 노드 2칸 옆에서 바라보고 곡괭이 사용을 유지해 1회 채집한다. 주 보상이 늘면 true. */
+    static boolean harvestOnce(Ctx c, Bot p, Location site) {
+        int before = c.count(p, MINING.m1);
+        c.run(() -> {
+            var eye = new Location(site.getWorld(), site.getX() - 2, site.getY(), site.getZ());
+            var target = site.clone().add(0, 0.4, 0);
+            eye.setDirection(target.toVector().subtract(eye.clone().add(0, 1.62, 0).toVector()));
+            p.player().teleport(eye);
+            p.player().getInventory().setItemInMainHand(Ctx.item(MINING.tool, 1));
+        });
+        c.ticks(5);
+        c.run(p::startUsingMainHand);
+        boolean got = c.await(() -> Ctx.count(p.player(), MINING.m1) > before, 20_000);
+        c.run(p::stopUsing);
+        c.ticks(10);
+        return got;
     }
 
     // =====================================================================================
@@ -968,6 +1167,29 @@ final class Phases {
         return "stop";
     }
 
+    /** 실행기가 MeowEco를 빼고 기동한다 → Vault 경제 서비스 없음 (MARKET-DEC-007 시작 실패 조건). */
+    static String g2NoVault(Ctx c) throws Exception {
+        c.scenario("G11-no-vault-economy", "MARKET-AC-013, MARKET-DEC-007", () -> {
+            var log = c.serverLog();
+            boolean noEconomy = c.main(() -> Bukkit.getServicesManager()
+                    .getRegistration(net.milkbowl.vault.economy.Economy.class) == null);
+            var normal = c.join("s8_shop");
+            c.await(() -> normal.kickReason != null, 5000);
+            var bypass = c.join("s8_bypass", "shktown.market.bypass", "shktown.market.inspect");
+            Ctx.sleep(1500);
+            boolean bypassOnline = bypass.online();
+            int before = bypassOnline ? c.main(() -> Shop.stones(bypass.player())) : -1;
+            String buy = bypassOnline ? c.main(() -> Shop.buy(bypass.player())) : "접속 안 됨";
+            int after = bypassOnline ? c.main(() -> Shop.stones(bypass.player())) : -1;
+            c.check("G11-no-vault-economy", "MARKET-AC-013, MARKET-DEC-007", noEconomy
+                            && log.contains("상점 보호 기능을 켜지 못했습니다: Vault 경제 서비스가 없어") && normal.kickReason != null
+                            && normal.kickReason.contains("서버 점검 중") && bypassOnline && buy.equals("API_CANCEL") && before == after,
+                    "경제 서비스 없음=" + noEconomy + " 일반 퇴장=" + normal.kickReason + " bypass 접속=" + bypassOnline
+                            + " bypass 구매=" + buy + " 돌 " + before + "→" + after);
+        });
+        return "stop";
+    }
+
     static String g2Runtime(Ctx c) throws Exception {
         c.scenario("G9-runtime-failure", "MARKET-AC-013", () -> {
             var normal = c.join("s8_shop");
@@ -994,6 +1216,7 @@ final class Phases {
     // =====================================================================================
 
     static final String CRASH_BOT = "s8_crash2";
+    static final String CRASH_SHOP_BOT = "s8_crash_shop";
 
     static String crash(Ctx c) throws Exception {
         var k = c.join(CRASH_BOT);
@@ -1007,6 +1230,17 @@ final class Phases {
         var lines = c.command(k, "채광납품 석탄", "납품을 완료했습니다", T);
         c.record("E10-crash-before", "ECONOMY-AC-009, RESOURCE-NODE-RISK-003, S7 D4", Ctx.has(lines, "납품을 완료했습니다") ? Status.PASS : Status.FAIL,
                 "응답=" + lines + " 강제 종료 직전 인벤토리=" + c.main(() -> dump(k)) + " 잔액=" + c.balance(k));
+
+        // MARKET-AC-003: 상점 판매 직후 하드 종료. 판매 전 인벤토리는 저장된 상태(돌 10)로 만든다.
+        var s = c.join(CRASH_SHOP_BOT);
+        c.clearInventory(s);
+        c.setBalance(s, 0);
+        c.run(() -> Shop.giveStones(s.player(), 10));
+        c.run(() -> s.player().saveData());
+        c.ticks(10);
+        String sale = c.main(() -> Shop.sell(s.player()));
+        c.record("G10-sale-before-halt", "MARKET-AC-003, MARKET-DEC-008", "DONE".equals(sale) ? Status.PASS : Status.FAIL,
+                "판매=" + sale + " 돌=" + c.main(() -> Shop.stones(s.player())) + " 잔액=" + c.balance(s) + " → 곧바로 강제 종료");
         return "halt";
     }
 
@@ -1017,7 +1251,172 @@ final class Phases {
         double balance = c.balance(k);
         c.check("E10-crash-after", "ECONOMY-AC-009, RESOURCE-NODE-RISK-003, S7 D4", coal == 0 && box == 1 && balance == 31_000,
                 "재시작 후 석탄=" + coal + " 상자=" + box + " 잔액=" + balance + " 인벤토리=" + c.main(() -> dump(k)));
+        var s = c.join(CRASH_SHOP_BOT);
+        int stones = c.main(() -> Shop.stones(s.player()));
+        double money = c.balance(s);
+        // 대금 5원이 들어갔으면 돌은 9개여야 한다 (10개면 복제, 대금 0이면 유실).
+        c.check("G10-sale-after-halt", "MARKET-AC-003, MARKET-DEC-008", stones == 9 && money == 5,
+                "재시작 후 돌=" + stones + " 잔액=" + money);
         return "stop";
+    }
+
+    // =====================================================================================
+    // promo-crash-a/b: 승급 도중 실제 강제 종료와 재시작 후 거래 복구 (행 주입이 아닌 실제 흐름)
+    //   A: ① INTENT 기록·출금 직후, ② 재료 차감 전 (메인 스레드를 붙잡아 settle이 실행되지 못하게 한 채 종료)
+    //   B: ② 재료 차감·저장 직후, ③ 결과 기록 전 (Core DB를 pause해 기록이 끝나지 못하게 한 채 종료)
+    // 재시작 전에 실행기가 Core DB를 unpause하고 prestart.sql로 updated_at을 30분 앞당긴다 (10분 경과 모사).
+    // =====================================================================================
+
+    static final String PROMO_REFS = "ECONOMY-AC-009, MINING-AC-003, S5 (T5 자동 점검·T7 관리자 해소)";
+
+    static String promoBot(boolean afterSettle) {
+        return afterSettle ? "s8_promo_b_" : "s8_promo_a_";
+    }
+
+    static String promoId(boolean afterSettle) {
+        return afterSettle ? "D8-promo-crash-before-record" : "D7-promo-crash-before-settle";
+    }
+
+    static String promoCrash(Ctx c, boolean afterSettle) throws Exception {
+        // 실행마다 새 플레이어: 이전 실행이 남긴 미완료 거래가 있으면 새 승급이 중복으로 거부된다.
+        var botName = promoBot(afterSettle) + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x1000, 0x10000));
+        var p = c.join(botName);
+        c.console("shktown-tutorial-complete " + p.id);
+        c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
+        setGrade(c, p, "mining", 9, 2500);
+        c.clearInventory(p);
+        c.give(p, MINING.m1, 20);
+        c.setBalance(p, 60_000);
+        // 재료는 오래전에 얻어 저장된 상태로 만든다 (강제 종료는 저장되지 않은 인벤토리 변경을 잃는다).
+        c.run(() -> p.player().saveData());
+        c.ticks(20);
+
+        // 명령은 먼저 현재 등급을 비동기로 읽고 메인 콜백에서 ①을 시작한다. 그래서 명령 직후가 아니라 INTENT가 보이는
+        // 틱에 메인 스레드를 붙잡는다. 검사는 틱 시작 이벤트(ServerTickStartEvent)에서 한다: 이 이벤트는 스케줄러 작업
+        // (settle 포함)보다 먼저 실행되고, settle은 INTENT 커밋·출금 뒤에야 예약되므로 settle 전에 INTENT를 본다.
+        // (예약 작업 순서에 기대면 settle이 먼저 실행될 수 있다 — 첫 시도에서 확인.) ①은 비동기라 메인 정지 중에도 끝난다.
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var caught = new java.util.concurrent.atomic.AtomicReference<String>();
+        var gate = new org.bukkit.event.Listener() {
+            @org.bukkit.event.EventHandler
+            public void onTickStart(com.destroystokyo.paper.event.server.ServerTickStartEvent event) {
+                if (caught.get() != null) {
+                    return;
+                }
+                var found = intentTx(c, p);
+                if (found == null) {
+                    return;
+                }
+                caught.set(found);
+                try {
+                    release.await(60, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        };
+        c.run(() -> Bukkit.getPluginManager().registerEvents(gate, c.plugin));
+        c.run(() -> p.player().performCommand("채광승급"));
+        long end = System.currentTimeMillis() + T;
+        while (caught.get() == null && System.currentTimeMillis() < end) {
+            Ctx.sleep(20);
+        }
+        String tx = caught.get();
+        if (tx == null) {
+            release.countDown();
+            c.record(promoId(afterSettle), PROMO_REFS, Status.FAIL, "INTENT 기록을 관측하지 못함");
+            return "stop";
+        }
+        Ctx.sleep(1500); // 출금(영수증)이 끝날 시간. 실제 영수증 상태는 재시작 후 inspect로 확인한다.
+
+        String detail;
+        if (!afterSettle) {
+            detail = "INTENT·출금 후, 메인 스레드 정지 중(재료 차감 전) 강제 종료. tx=" + tx;
+        } else {
+            c.docker("pause", "core.container");
+            release.countDown();
+            boolean taken = c.await(() -> Ctx.count(p.player(), MINING.m1) == 0, T);
+            Ctx.sleep(2000);
+            boolean message = c.main(() -> p.saw("승급했습니다") || p.saw("보류") || p.saw("취소했습니다"));
+            detail = "재료 차감·저장 후(차감=" + taken + "), Core DB pause로 결과 기록 대기 중 강제 종료. 결과 안내 수신="
+                    + message + " tx=" + tx;
+            if (!taken || message) {
+                c.record(promoId(afterSettle), PROMO_REFS, Status.FAIL, detail);
+                return "halt";
+            }
+        }
+        var expect = new Properties();
+        expect.setProperty("tx", tx);
+        expect.setProperty("bot", botName);
+        var folder = c.plugin.getDataFolder().toPath();
+        Files.writeString(folder.resolve("expect-promo-" + (afterSettle ? "b" : "a") + ".properties"), store(expect),
+                StandardCharsets.UTF_8);
+        Files.writeString(folder.resolve("prestart.sql"), "UPDATE economy_transactions SET updated_at = updated_at"
+                + " - INTERVAL 30 MINUTE WHERE tx_id = '" + tx + "';\n", StandardCharsets.UTF_8);
+        c.record(promoId(afterSettle), PROMO_REFS, Status.PASS, detail);
+        return "halt";
+    }
+
+    static String afterPromoCrash(Ctx c, boolean afterSettle) throws Exception {
+        var expect = new Properties();
+        try (var reader = Files.newBufferedReader(c.plugin.getDataFolder().toPath()
+                .resolve("expect-promo-" + (afterSettle ? "b" : "a") + ".properties"), StandardCharsets.UTF_8)) {
+            expect.load(reader);
+        }
+        var tx = expect.getProperty("tx");
+        var id = promoId(afterSettle);
+        var p = c.join(expect.getProperty("bot"));
+        var admin = c.join(ADMIN_NAME, ADMIN_PERMS);
+        // 시작 5초 뒤 자동 점검(T5)이 오래된 INTENT를 영수증으로 판단한다.
+        c.await(() -> holdReason(c, tx) != null || !"INTENT".equals(txState(c, tx)), 60_000);
+        var hold = holdReason(c, tx);
+        int grade = grade(c, p, "mining");
+        int coal = c.count(p, MINING.m1);
+        double balance = c.balance(p);
+        var inspect = c.command(admin, "shktx inspect " + tx, "현재 영수증", T);
+        var state = "상태=" + txState(c, tx) + " 보류=" + hold + " 등급=" + grade + " 석탄=" + coal + " 잔액=" + balance
+                + " inspect=" + inspect;
+        int expectedCoal = afterSettle ? 0 : 20;
+        c.check(id + "-after-restart", PROMO_REFS, "STALE_RECEIPT_DEBITED".equals(hold) && grade == 9
+                && coal == expectedCoal && balance == 10_000 && Ctx.has(inspect, "DEBITED"), state);
+
+        if (!afterSettle) {
+            // 재료가 그대로이므로 승급 확정은 거부, 환불 없는 취소도 거부. 운영 절차: 관리자가 출금액을 돌려준 뒤 compensated로 닫는다.
+            var promote = c.command(admin, "shktx promote " + tx + " S8 재료 미차감 상태", "거부", T);
+            var cancel = c.command(admin, "shktx cancel " + tx + " S8 환불 전 취소 시도", "거부", T);
+            c.setBalance(p, 60_000);
+            var closed = c.command(admin, "shktx cancel " + tx + " compensated S8 수동 환불 후 취소", "완료", T);
+            var retry = c.commandAny(p, "채광승급", T, "승급했습니다", "취소했습니다", "보류", "처리하지 못했습니다", "처리 중이거나");
+            c.check(id + "-recovery", PROMO_REFS, Ctx.has(promote, "materials_settled") && Ctx.has(cancel, "거부")
+                            && Ctx.has(closed, "CANCELLED") && "CANCELLED".equals(txState(c, tx))
+                            && Ctx.has(retry, "8급으로 승급했습니다") && grade(c, p, "mining") == 8
+                            && c.balance(p) == 10_000 && c.count(p, MINING.m1) == 0,
+                    "확정=" + promote + " 취소=" + cancel + " 보상 후 취소=" + closed + " 재요청=" + retry
+                            + " 등급=" + grade(c, p, "mining") + " 잔액=" + c.balance(p));
+        } else {
+            var promote = c.command(admin, "shktx promote " + tx + " materials_settled S8 재료 차감 저장 확인", "완료", T);
+            c.check(id + "-recovery", PROMO_REFS, Ctx.has(promote, "CONFIRMED") && "CONFIRMED".equals(txState(c, tx))
+                            && grade(c, p, "mining") == 8 && c.balance(p) == 10_000 && c.count(p, MINING.m1) == 0,
+                    "확정=" + promote + " 등급=" + grade(c, p, "mining") + " 잔액=" + c.balance(p) + " (추가 출금 없음)");
+        }
+        return "stop";
+    }
+
+    static String intentTx(Ctx c, Bot p) {
+        try (var db = c.core()) {
+            return Ctx.text(db, "SELECT tx_id FROM economy_transactions WHERE player_uuid = ? AND scope_key = 'mining:9'"
+                    + " AND state = 'INTENT'", p.id.toString());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static String holdReason(Ctx c, String tx) {
+        try (var db = c.core()) {
+            return Ctx.text(db, "SELECT hold_reason FROM economy_transactions WHERE tx_id = ?", tx);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     static String dump(Bot bot) {

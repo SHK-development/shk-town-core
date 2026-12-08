@@ -47,13 +47,19 @@ powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup             #
 |---|---|---|
 | `main` | A 기동·스키마·납품 복사·아이템 등록, B 라이선스 지급, D 승급(채광·벌목), E 납품·교환·도구 구매, E2c 같은 플레이어 벌목·채광 동시 거래, G 상점 차단기, F Core DB·MeowEco DB·둘 다 장애, C 채집(시도), H 측정, 오래된 INTENT 주입, 수동 차단, 납품 직후 강제 종료 | `Runtime.halt` |
 | `after-halt` | 납품 직후 강제 종료의 인벤토리·잔액 정합, 라이선스·차단 상태 유지, 납품 복사 멱등, T5 자동 점검(취소·보류), MeowEco 비활성 시 승급 거부 | 정상 종료 |
-| `crash` | 다른 플레이어로 납품 직후 강제 종료 (인벤토리 전체 기록) | `Runtime.halt` |
-| `after-crash` | 재시작 후 인벤토리·잔액 대조 | 정상 종료 |
+| `crash` | 다른 플레이어로 납품 직후 강제 종료 (인벤토리 전체 기록), 상점 판매 직후 강제 종료 | `Runtime.halt` |
+| `after-crash` | 재시작 후 인벤토리·잔액 대조 (납품, 상점 판매) | 정상 종료 |
+| `promo-crash-a` | 승급 ① INTENT·출금 후, ② 재료 차감 전 실제 강제 종료 (틱 시작 이벤트에서 메인 스레드를 붙잡음) | `Runtime.halt` |
+| `after-promo-crash-a` | 자동 점검 보류(`STALE_RECEIPT_DEBITED`), 재료 유지, 확정·무보정 취소 거부, 보정 후 `cancel compensated`, 재요청 승급 | 정상 종료 |
+| `promo-crash-b` | 승급 ② 재료 차감·저장 후, ③ 결과 기록 전 실제 강제 종료 (Core DB `pause`) | `Runtime.halt` |
+| `after-promo-crash-b` | 자동 점검 보류, 재료 0, `promote materials_settled`로 확정, 추가 출금 없음 | 정상 종료 |
 | `trip-pending` | Core DB 정지 중 상점 이상 → 로컬 표식으로 차단 | `Runtime.halt` (Core DB 정지 상태) |
 | `after-trip` | 재시작 후 표식으로 차단 복구, DB 기록, 해제 | 정상 종료 |
-| `variant` | 이전 형식 `woodcutting.yml`(`basic-axe`, 교환·납품 없음), 미등록 상자 아이템 | 정상 종료 |
+| `variant` | 이전 형식 `woodcutting.yml`(`basic-axe`, 교환·납품 없음), 미등록 상자 아이템. 채광 변형(채집 40틱, 재생성 20초, 미등록 추가 아이템 100%, 교환 절 없음)으로 노드 채집·소진·재생성, 재생성 대기 노드 준비 | 정상 종료 |
+| `after-variant` | (`variant`가 이어서 실행) 같은 설정으로 재시작: 재생성 대기 노드가 정확히 1개 재생성, 채집 중 노드의 남은 횟수 유지 | 정상 종료 |
 | `nodb` | `database.jdbc-url` 비움: Core 유지, 상점 fail-closed | 정상 종료 |
 | `g2-version` | UltimateShop 버전 불일치 복사본: 일반 퇴장, bypass 접속, 거래 취소, 해제 거부 | 정상 종료 |
+| `g2-novault` | MeowEco를 빼고 기동 (Vault 경제 서비스 없음): 일반 퇴장, bypass 접속, bypass 거래 취소 | 정상 종료 |
 | `g2-runtime` | 운영 중 보호 리스너 해제(MARKET-DEC-007 조건): 접속자 퇴장, 재접속 거부 | 정상 종료 |
 | `diag` | 가짜 플레이어 패킷 수신 점검 (도구 확인용, 기본 목록에 없음) | 정상 종료 |
 
@@ -64,6 +70,8 @@ powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup             #
 
 - 가짜 플레이어는 네트워크 없이 서버 내부 API(Mojang 매핑, Purpur 26.3)로 만든다. GUI·클라이언트 패킷·시점 조작은
   재현하지 못한다. 서버 버전이 바뀌면 `Bot.java`를 다시 확인한다.
+- 강제 종료 후 오래된 거래(10분)를 모사하려고, 단계가 남긴 `plugins/S8Probe/prestart.sql`을 실행기가 다음 기동 전에
+  Core DB에 실행한다 (`updated_at`만 30분 앞당김). pause된 컨테이너는 다음 단계 전에 unpause한다.
 - 실제 접속처럼 저장된 플레이어 데이터(인벤토리 등)를 `loadPlayerData`로 읽는다. 이 처리가 없으면 재시작 후 인벤토리가
   비어 보여 강제 종료 검증이 거짓 실패한다 (S8 중 발견·수정).
 - 상점 거래는 UltimateShop 공개 메서드(`BuyProductMethod.startBuy`, `SellProductMethod.startSell`) 직접 호출이다.
