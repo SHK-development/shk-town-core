@@ -72,6 +72,7 @@ final class Phases {
             case "shutdown-drain", "after-shutdown-drain", "shutdown-timeout-b", "after-shutdown-timeout-b",
                  "shutdown-timeout-a", "after-shutdown-timeout-a", "badjob" -> ShutdownPhases.run(c);
             case "fishing", "fishing-bad" -> FishingPhases.run(c);
+            case "farming", "after-farming", "farming-bad" -> FarmingPhases.run(c);
             default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
         };
     }

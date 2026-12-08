@@ -15,7 +15,7 @@ dependencies {
     compileOnly(fileTree("$serverDir/libraries") { include("**/*.jar") })
     compileOnly(fileTree("$serverDir/versions") { include("26.3/*.jar") })
     compileOnly(fileTree("$serverDir/plugins") { include("*.jar"); exclude("S8Probe*.jar") })
-    // 낚시 단계 전용 플러그인 (실행기가 해당 단계에서만 plugins로 복사한다)
+    // 낚시·농사 단계 전용 플러그인 (실행기가 해당 단계에서만 plugins로 복사한다)
     compileOnly(fileTree("$serverDir/plugins-extra") { include("*.jar") })
 }
 

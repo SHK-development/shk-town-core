@@ -72,6 +72,9 @@ powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup             #
 | `badjob` | S9 M2: 문법이 깨진 `mining.yml`로 기동 → 벌목 명령은 동작, 채광만 꺼짐 (실행기가 원본 복원) | 정상 종료 |
 | `fishing` | S10 낚시 (기본 목록에 없음, `-Phases fishing,fishing-bad -ItemsBranch main`. 서버 main에 CF 설정·낚시 상점이 있다). CustomFishing jar(`plugins-extra`)·서버 저장소의 CF 설정·낚시 상점을 이 단계에서만 넣는다. 가짜 플레이어는 실제로 던질 수 없어 CF 2.3.28의 실제 이벤트(`RodCastEvent` → `FishingEffectApplyEvent` FISHING → `FishingResultEvent`)를 같은 순서로 발생시킨다. 기동(CraftEngine 로드 뒤 활성화), 섭취 차단, 낚싯대 구매, 시작 허용·거부, 대기 보정, 보상·XP·중복 결과·실패, 낚시찌 모드, 승급, 납품, 상점 매칭, 드레인 중 거부. 상점은 가격식·구매 한도·`secret-shop-items`만 샌드박스용으로 바꾼다 | Core 안전 종료 (`drain`) |
 | `fishing-bad` | 깨진 `fishing.yml`(실행기가 쓰고 지움): 낚시만 꺼지고 CF 시작·성공 결과는 가드가 차단, 벌목은 동작 | 정상 종료 |
+| `farming` | S11 농사 (기본 목록에 없음, `-Phases farming,after-farming,farming-bad -ItemsBranch feat/farming`. 병합 뒤에는 `main`). CustomCrops jar(`plugins-extra`)·서버 저장소의 CC 작물·`.keep`·농산물 상점·메뉴를 이 단계에서만 넣고, 미추적 CraftEngine customcrops 팩은 서버 작업 트리에서 읽기 전용으로 복사한다. 샌드박스 전용 `farming.yml`(콩 1분, D급 낫·5급 2배 100%, 평지 밭 P0~P15, 외형 동기화 2초)을 실행기가 쓴다. 가짜 플레이어는 실제로 심고 캘 수 없어 CC 3.6.58 API(`CropPlantEvent`, `simulatePlayerBreakCrop`)와 서류 우클릭 `PlayerInteractEvent`를 발생시킨다. 기동, 섭취 차단, 라이센스 지급, 낫·서류 구매·중복 거부, 양도 불가, 서류 사용·경합, 심기 허용·거부, 덜 자람·타인·낫 없음 수확 거부, 수확 보상·외형·중복, 수량(낫 +1 → 2배), 보호, 승급, 상점 매칭, 회수, 드레인. 재시작 준비로 P5의 심은 시각을 `prestart.sql`로 과거로 옮긴다 | Core 안전 종료 (`drain`) |
+| `after-farming` | 재시작 뒤 소유·재배 기록 유지, 오프라인 성장(과거 시각 작물 즉시 수확), 외형 동기화 | 정상 종료 |
+| `farming-bad` | 깨진 `farming.yml`(실행기가 쓰고 지움): 농사만 꺼지고 CC 심기는 가드가 차단, 벌목은 동작 | 정상 종료 |
 | `diag` | 가짜 플레이어 패킷 수신 점검 (도구 확인용, 기본 목록에 없음) | 정상 종료 |
 
 결과 상태: `PASS`(통과) / `FAIL`(실패) / `UNVERIFIED`(미검증) / `DEVELOPER`(개발자 배정) / `OUT_OF_SCOPE`(범위 밖).

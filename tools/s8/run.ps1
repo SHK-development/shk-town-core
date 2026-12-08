@@ -159,15 +159,20 @@ items:
 # 낚시 아이템 정의는 샌드박스가 이미 있어도 매번 서버 저장소 $ItemsBranch의 커밋 내용으로 갱신한다.
 New-Item -ItemType Directory -Force (Join-Path $Server 'plugins-extra') | Out-Null
 Copy-Item (Join-Path $ServerRepo 'plugins\CustomFishing-2.3.28.jar') (Join-Path $Server 'plugins-extra\CustomFishing-2.3.28.jar') -Force
+# 농사 단계 준비 (S11): CustomCrops jar도 같은 방식이다.
+Copy-Item (Join-Path $ServerRepo 'plugins\CustomCrops-3.6.58.jar') (Join-Path $Server 'plugins-extra\CustomCrops-3.6.58.jar') -Force
 function Write-FromRepo([string]$RepoPath, [string]$Target) {
     $text = git -C $ServerRepo show "${ItemsBranch}:$RepoPath" | Out-String
     if ($LASTEXITCODE -ne 0) { throw "서버 저장소 $ItemsBranch 에 없음: $RepoPath" }
     New-Item -ItemType Directory -Force (Split-Path $Target) | Out-Null
     Write-Text $Target $text
 }
-$fishingItems = 'plugins/CraftEngine/resources/shktown/configuration/items/fishing.yml'
-if (git -C $ServerRepo ls-tree --name-only $ItemsBranch $fishingItems) {
-    Write-FromRepo $fishingItems (Join-Path $Server ($fishingItems -replace '/', '\'))
+foreach ($items in @('plugins/CraftEngine/resources/shktown/configuration/items/fishing.yml',
+        'plugins/CraftEngine/resources/shktown/configuration/items/farming.yml',
+        'plugins/CraftEngine/resources/shktown/configuration/crops/farming.yml')) {
+    if (git -C $ServerRepo ls-tree --name-only $ItemsBranch $items) {
+        Write-FromRepo $items (Join-Path $Server ($items -replace '/', '\'))
+    }
 }
 
 Start-MySql $CoreContainer $CorePort 'shk_core'
@@ -370,6 +375,55 @@ foreach ($phase in $Phases) {
                 for ($i = 0; $i -lt 30 -and (Test-Path $cfJar); $i++) {
                     Remove-Item $cfJar -Force -ErrorAction SilentlyContinue
                     if (Test-Path $cfJar) { Start-Sleep -Seconds 2 }
+                }
+            }
+        }
+        { $_ -in 'farming', 'after-farming', 'farming-bad' } {
+            # S11: CustomCrops와 서버 저장소의 CC 작물·농산물 상점을 이 단계에서만 넣는다.
+            $ccJar = Join-Path $Server 'plugins\CustomCrops-3.6.58.jar'
+            $shop = Join-Path $Server 'plugins\UltimateShop\shops\shk_farming.yml'
+            $farmingYml = Join-Path $coreData 'farming.yml'
+            Copy-Item (Join-Path $Server 'plugins-extra\CustomCrops-3.6.58.jar') $ccJar -Force
+            foreach ($f in @('contents/crops/soybean.yml', 'contents/crops/shk.yml', 'contents/fertilizers/.keep',
+                    'contents/sprinklers/.keep', 'contents/watering-cans/.keep')) {
+                Write-FromRepo "plugins/CustomCrops/$f" (Join-Path $Server ("plugins\CustomCrops\$f" -replace '/', '\'))
+            }
+            # CraftEngine customcrops 팩(작물 블록 템플릿 customcrops:block_entity, 화분 모델)은 서버 저장소에서 추적하지 않아
+            # (.gitignore) 작업 트리를 읽기 전용으로 복사한다 (logging.yml과 같은 예외, DEPLOY_CHECKLIST).
+            robocopy (Join-Path $ServerRepo 'plugins\CraftEngine\resources\customcrops') `
+                (Join-Path $Server 'plugins\CraftEngine\resources\customcrops') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+            Write-FromRepo 'plugins/UltimateShop/shops/shk_farming.yml' $shop
+            $shopMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-farming-menu.yml'
+            Write-FromRepo 'plugins/UltimateShop/menus/shop_menu_templates/shk-farming-menu.yml' $shopMenu
+            $shopText = [System.IO.File]::ReadAllText($shop, [System.Text.Encoding]::UTF8)
+            $shopText = $shopText -replace "(?m)^(\s+amount: )'floor[^\r\n]*'", '${1}100'
+            $shopText = $shopText -replace "(?m)^\s+buy-limits:\r?\n\s+global:[^\r\n]*\r?\n", ''
+            $shopText = $shopText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
+            Write-Text $shop $shopText
+            if ($phase -eq 'farming-bad') {
+                Write-Text $farmingYml "crops: [s8 broken`n"
+            } elseif ($phase -eq 'farming') {
+                # 샌드박스 전용 농사 설정: 구역·밭 16개(world, y=-61), 콩 1분, D급 낫 추가·5급 2배 100%(DEC-007 확인), 동기화 2초.
+                $farm = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\src\main\resources\farming.yml'), [System.Text.Encoding]::UTF8)
+                $farm = $farm -replace "(?m)^(\s+soybean:.*minutes: )30", '${1}1'
+                $farm = $farm -replace "(?m)^(\s+'shktown:farming_sickle_d': \{extra-percent: )2\}", '${1}100}'
+                $farm = $farm -replace "'5': 6\}", "'5': 100}"
+                $farm = $farm -replace "(?m)^  world: ''", "  world: 'world'"
+                $farm = $farm -replace "(?m)^  min: \[0, 0, 0\]", '  min: [990, -64, 990]'
+                $farm = $farm -replace "(?m)^  max: \[0, 0, 0\]", '  max: [1100, -50, 1030]'
+                $plots = (0..15 | ForEach-Object { "  - {id: P$_, x: $(1000 + 10 * ($_ % 8)), y: -61, z: $(1000 + 10 * [math]::Floor($_ / 8))}" }) -join "`n"
+                $farm = $farm -replace '(?m)^plots: \[\]', "plots:`n$plots"
+                $farm = $farm -replace '(?m)^visual-sync-seconds: 10', 'visual-sync-seconds: 2'
+                Write-Text $farmingYml $farm
+            }
+            try { Invoke-Phase $phase } finally {
+                # 다른 단계는 기본 farming.yml(구역 없음)로 돌아간다. after-farming은 farming과 같은 설정을 쓴다.
+                if ($phase -ne 'farming') { Remove-Item $farmingYml -Force -ErrorAction SilentlyContinue }
+                Remove-Item $shop -Force -ErrorAction SilentlyContinue
+                Remove-Item $shopMenu -Force -ErrorAction SilentlyContinue
+                for ($i = 0; $i -lt 30 -and (Test-Path $ccJar); $i++) {
+                    Remove-Item $ccJar -Force -ErrorAction SilentlyContinue
+                    if (Test-Path $ccJar) { Start-Sleep -Seconds 2 }
                 }
             }
         }

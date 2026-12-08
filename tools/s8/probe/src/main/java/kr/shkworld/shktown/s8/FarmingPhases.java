@@ -1,0 +1,590 @@
+package kr.shkworld.shktown.s8;
+
+import cn.superiormc.ultimateshop.managers.ConfigManager;
+import cn.superiormc.ultimateshop.methods.Product.SellProductMethod;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import net.momirealms.customcrops.api.BukkitCustomCropsPlugin;
+import net.momirealms.customcrops.api.core.BuiltInBlockMechanics;
+import net.momirealms.customcrops.api.core.Registries;
+import net.momirealms.customcrops.api.core.block.BreakReason;
+import net.momirealms.customcrops.api.core.block.CropBlock;
+import net.momirealms.customcrops.api.core.world.Pos3;
+import net.momirealms.customcrops.api.event.CropPlantEvent;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.BlockFace;
+import org.bukkit.entity.Player;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.concurrent.ThreadLocalRandom;
+
+import static kr.shkworld.shktown.s8.Phases.T;
+
+/**
+ * S11 농사 (docs/specs/living/farming.md). 가짜 플레이어는 실제로 씨앗을 심을 수 없으므로 CustomCrops 3.6.58의 실제 심기 이벤트
+ * {@link CropPlantEvent}를 발생시키고, 통과하면 CC API {@code placeCrop}으로 작물을 놓는다 (CC 심기 흐름의 모사). 수확은 CC
+ * API {@code simulatePlayerBreakCrop}(실제 {@code CropBreakEvent} 경로)을 쓴다. 실행기가 샌드박스 farming.yml을 고친다:
+ * 구역·밭 16개(world, y=-61), 콩 1분, D급 낫 추가 100%·5급 2배 100%(DEC-007 수량 확인용), 외형 동기화 2초.
+ *
+ * <ul>
+ *   <li>{@code farming}: 기동, 아이템, 라이센스 지급, 낫·서류 구매, 서류 사용·경합, 심기 허용·거부, 수확 거부·보상·중복,
+ *       DEC-007 수량, 외형 동기화, 보호, 승급, 상점, 회수, 재시작 준비, 드레인 중 거부(마지막).</li>
+ *   <li>{@code after-farming}: 재시작 후 재배 기록·소유 유지, 서버 정지 중 경과 반영(오프라인 성장), 외형 따라잡기.</li>
+ *   <li>{@code farming-bad}: 깨진 farming.yml(실행기가 씀). 농사만 꺼지고 CC 심기는 가드가 차단, 벌목은 동작.</li>
+ * </ul>
+ */
+final class FarmingPhases {
+    private FarmingPhases() {}
+
+    static final String REFS = "S11 farming.md";
+    static final String SICKLE = "shktown:farming_sickle_basic";
+    static final String SICKLE_D = "shktown:farming_sickle_d";
+    static final String DEED_1 = "shktown:farming_plot_deed_1";
+    static final String DEED_2 = "shktown:farming_plot_deed_2";
+    static final String SOY = "shktown:soybean";
+    static final String SOY_SEED = "shktown:soybean_seeds";
+    static final String TOMATO_SEED = "shktown:farming_tomato_seeds";
+    static final int Y = -61;
+    static final String RESTART_FILE = "farming-restart.txt";
+
+    static String run(Ctx c) throws Exception {
+        return switch (c.phase) {
+            case "farming" -> farming(c);
+            case "after-farming" -> after(c);
+            case "farming-bad" -> bad(c);
+            default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
+        };
+    }
+
+    // ---------- 좌표 (실행기 farming.yml과 같다: P0..P15) ----------
+
+    static int plotX(int i) {
+        return 1000 + 10 * (i % 8);
+    }
+
+    static int plotZ(int i) {
+        return 1000 + 10 * (i / 8);
+    }
+
+    static World world() {
+        return Bukkit.getWorlds().getFirst();
+    }
+
+    /** 밭 i의 작물 칸 (dx, dz). */
+    static Location crop(int i, int dx, int dz) {
+        return new Location(world(), plotX(i) + dx, Y + 1, plotZ(i) + dz);
+    }
+
+    static void prepareLand(Ctx c) {
+        c.run(() -> {
+            var w = world();
+            for (int cx = 990 >> 4; cx <= 1090 >> 4; cx++) {
+                for (int cz = 990 >> 4; cz <= 1030 >> 4; cz++) {
+                    w.setChunkForceLoaded(cx, cz, true);
+                }
+            }
+            for (int i = 0; i < 16; i++) {
+                for (int dx = 0; dx < 5; dx++) {
+                    for (int dz = 0; dz < 5; dz++) {
+                        var below = w.getBlockAt(plotX(i) + dx, Y, plotZ(i) + dz);
+                        if (below.getType() != Material.FARMLAND) {
+                            below.setType(Material.FARMLAND);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // ---------- 행동 모사 ----------
+
+    static void hold(Ctx c, Bot bot, ItemStack item) {
+        c.run(() -> {
+            bot.player().setGameMode(GameMode.SURVIVAL);
+            bot.player().getInventory().setHeldItemSlot(0);
+            bot.player().getInventory().setItem(0, item);
+        });
+    }
+
+    /** CC 심기 모사: 손에 든 씨앗으로 이벤트 → 통과하면 placeCrop·씨앗 1개 소모. 반환: 심었는가. */
+    static boolean plant(Ctx c, Bot bot, Location at, String cropId) {
+        return c.main(() -> {
+            Player player = bot.player();
+            var config = Registries.CROP.get(cropId);
+            if (config == null) {
+                throw new IllegalStateException("CC 작물 없음: " + cropId);
+            }
+            var hand = player.getInventory().getItemInMainHand();
+            var event = new CropPlantEvent(player, hand, EquipmentSlot.HAND, at, config,
+                    BuiltInBlockMechanics.CROP.createBlockState(), 0);
+            Bukkit.getPluginManager().callEvent(event);
+            if (event.isCancelled()) {
+                return false;
+            }
+            BukkitCustomCropsPlugin.getInstance().getAPI().placeCrop(at, cropId, 0);
+            hand.setAmount(hand.getAmount() - 1);
+            return true;
+        });
+    }
+
+    /** 등급 캐시가 아직 없으면 첫 심기는 "확인 중"으로 거부된다. 그 시도를 소비한다. */
+    static void primeGrade(Ctx c, Bot bot, Location at, String cropId) {
+        if (plant(c, bot, at, cropId)) {
+            throw new IllegalStateException("등급 확인 전 심기가 통과함");
+        }
+        c.ticks(20);
+    }
+
+    static void harvest(Ctx c, Bot bot, Location at) {
+        c.run(() -> BukkitCustomCropsPlugin.getInstance().getAPI()
+                .simulatePlayerBreakCrop(bot.player(), EquipmentSlot.HAND, at, BreakReason.BREAK));
+        c.ticks(10);
+    }
+
+    /** CC 작물 점수 (없으면 -1). */
+    static int point(Ctx c, Location at) {
+        return c.main(() -> {
+            var ccWorld = BukkitCustomCropsPlugin.getInstance().getWorldManager().getWorld(at.getWorld());
+            var state = ccWorld.flatMap(w -> w.getBlockState(Pos3.from(at)));
+            if (state.isEmpty() || !(state.get().type() instanceof CropBlock block)) {
+                return -1;
+            }
+            return block.point(state.get());
+        });
+    }
+
+    /** 서류를 들고 그 칸의 경작지를 우클릭. 반환: 이벤트 취소 여부. */
+    static boolean useDeed(Ctx c, Bot bot, Location at) {
+        return c.main(() -> useDeedNow(bot, at));
+    }
+
+    private static boolean useDeedNow(Bot bot, Location at) {
+        var block = at.getWorld().getBlockAt(at.getBlockX(), Y, at.getBlockZ());
+        var event = new PlayerInteractEvent(bot.player(), Action.RIGHT_CLICK_BLOCK, bot.player().getInventory().getItemInMainHand(),
+                block, BlockFace.UP, EquipmentSlot.HAND);
+        Bukkit.getPluginManager().callEvent(event);
+        return event.useInteractedBlock() == org.bukkit.event.Event.Result.DENY || event.isCancelled();
+    }
+
+    static long xp(Ctx c, Bot bot) {
+        return c.coreScalar("SELECT experience FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
+                bot.id.toString());
+    }
+
+    static long owned(Ctx c, String plot) {
+        return c.coreScalar("SELECT COUNT(*) FROM farm_plot_owners WHERE plot_id = ?", plot);
+    }
+
+    static long records(Ctx c, String plot) {
+        return c.coreScalar("SELECT COUNT(*) FROM farm_crops WHERE plot_id = ?", plot);
+    }
+
+    /** 농사 라이센스(운영진 지급)를 받은 새 플레이어. Core DB는 실행 사이에 유지되므로 매번 새 이름을 쓴다. */
+    static Bot farmer(Ctx c, String prefix, int grade, int xp) throws Exception {
+        var name = prefix + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000));
+        var p = c.join(name);
+        c.console("shklicense give " + name + " farming");
+        c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
+                p.id.toString()) == 1, T);
+        Phases.setGrade(c, p, "farming", grade, xp);
+        c.clearInventory(p);
+        return p;
+    }
+
+    /** 서류를 사서 밭 i에 등록한다. 반환: 등록 성공. */
+    static boolean claim(Ctx c, Bot p, int slot, int plot) {
+        c.setBalance(p, slot == 1 ? 10_000 : 500_000);
+        c.command(p, "농지 서류구매 " + slot, "샀습니다", T);
+        hold(c, p, c.main(() -> firstDeed(p.player())));
+        useDeed(c, p, crop(plot, 0, 0));
+        return c.await(() -> owned(c, "P" + plot) == 1 && c.count(p, slot == 1 ? DEED_1 : DEED_2) == 0, T);
+    }
+
+    /** 인벤토리의 첫 농지 구매 서류 (구매자 PDC 포함) 사본. 원본은 지운다 (손에 들게 할 때 중복 방지). */
+    private static ItemStack firstDeed(Player player) {
+        var contents = player.getInventory().getStorageContents();
+        for (int i = 0; i < contents.length; i++) {
+            var stack = contents[i];
+            if (stack == null || stack.isEmpty()) {
+                continue;
+            }
+            var key = net.momirealms.craftengine.bukkit.api.CraftEngineItems.getCustomItemId(stack);
+            if (key != null && (key.toString().equals(DEED_1) || key.toString().equals(DEED_2))) {
+                var copy = stack.clone();
+                player.getInventory().setItem(i, null);
+                return copy;
+            }
+        }
+        return null;
+    }
+
+    // ---------- farming ----------
+
+    static String farming(Ctx c) throws Exception {
+        // 농사는 CraftEngine 아이템 로드 뒤에 켜진다 (GatheringItems.afterItemsLoaded).
+        c.await(() -> c.serverLog().contains("농사를 켰습니다") || c.serverLog().contains("농사를 켜지 못했습니다"), 90_000);
+        prepareLand(c);
+        c.scenario("FARM-A1-startup", REFS + " 3.1", () -> {
+            var log = c.serverLog();
+            boolean cc = c.main(() -> Bukkit.getPluginManager().isPluginEnabled("CustomCrops"));
+            c.check("FARM-A1-startup", REFS + " 3.1", cc && log.contains("농사를 켰습니다. 농지 16개")
+                            && !log.contains("농사를 켜지 못했습니다") && !log.contains("미등록 CraftEngine 아이템"),
+                    "CustomCrops=" + cc + ", 농사 켬 로그(밭 16개)");
+        });
+
+        c.scenario("FARM-A2-items", "FARMING-DEC-010", () -> {
+            var info = c.main(() -> {
+                var soy = Ctx.item(SOY, 1);
+                var tomato = Ctx.item("shktown:farming_tomato", 1);
+                var potato = Ctx.item("shktown:farming_potato", 1);
+                var seed = Ctx.item(TOMATO_SEED, 1);
+                boolean edible = soy.hasData(DataComponentTypes.CONSUMABLE) || tomato.hasData(DataComponentTypes.CONSUMABLE)
+                        || potato.hasData(DataComponentTypes.CONSUMABLE) || potato.hasData(DataComponentTypes.FOOD);
+                return edible + "/" + tomato.getType() + "/" + seed.getType() + "/" + soy.getType();
+            });
+            c.check("FARM-A2-not-edible", "FARMING-DEC-010", info.equals("false/PAPER/PAPER/WHEAT"),
+                    "섭취 컴포넌트/토마토·씨앗·콩 재질 = " + info);
+        });
+
+        c.scenario("FARM-B1-license-grant", "FARMING-DEC-008, POL-022", () -> {
+            var p = c.join("s8fm_lic" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
+            c.console("shklicense give " + p.name + " farming");
+            c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
+                    p.id.toString()) == 1, T);
+            Phases.setGrade(c, p, "farming", 9, 123);
+            c.console("shklicense give " + p.name + " farming");
+            c.ticks(40);
+            c.check("FARM-B1-license-grant", "FARMING-DEC-008", Phases.grade(c, p, "farming") == 9 && xp(c, p) == 123,
+                    "재지급 후 등급=" + Phases.grade(c, p, "farming") + " XP=" + xp(c, p) + " (진행도 유지)");
+            c.setBalance(p, 100);
+            var overview = c.command(p, "농사", "급 · ", T);
+            var buy = c.command(p, "농사 낫구매", "구매했습니다", T);
+            c.check("FARM-B2-sickle", "FARMING-DEC-006", Ctx.has(overview, "9급 · ") && c.count(p, SICKLE) == 1
+                    && c.balance(p) == 50, "/농사=" + overview + " 구매=" + buy + " 잔액=" + c.balance(p));
+        });
+
+        c.scenario("FARM-C1-deed-purchase", "FARMING-DEC-004", () -> {
+            var none = c.join("s8fm_nolic" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
+            c.setBalance(none, 10_000);
+            var refused = c.commandAny(none, "농지 서류구매 1", T, "라이센스가 필요", "샀습니다");
+            var p = farmer(c, "s8fm_deed", 9, 0);
+            c.setBalance(p, 20_000);
+            var first = c.command(p, "농지 서류구매 1", "샀습니다", T);
+            var dup = c.commandAny(p, "농지 서류구매 1", T, "이미 1번째 농지 구매 서류", "샀습니다");
+            var second = c.commandAny(p, "농지 서류구매 2", T, "5급 이상", "샀습니다");
+            c.check("FARM-C1-deed-purchase", "FARMING-DEC-004", Ctx.has(refused, "라이센스가 필요") && c.balance(none) == 10_000
+                            && c.count(p, DEED_1) == 1 && c.balance(p) == 10_000 && Ctx.has(dup, "이미 1번째")
+                            && Ctx.has(second, "5급 이상") && c.count(p, DEED_2) == 0,
+                    "무라이센스=" + refused + " 중복=" + dup + " 둘째=" + second + " 잔액=" + c.balance(p));
+
+            // 다른 플레이어에게 넘어간 서류는 쓸 수 없다 (양도 불가).
+            var other = farmer(c, "s8fm_take", 9, 0);
+            hold(c, other, c.main(() -> firstDeed(p.player())));
+            boolean otherCancelled = useDeed(c, other, crop(0, 0, 0));
+            c.ticks(20);
+            c.check("FARM-C2-not-transferable", "FARMING-DEC-004", otherCancelled && owned(c, "P0") == 0,
+                    "타인 서류 사용 취소=" + otherCancelled + " P0 소유=" + owned(c, "P0"));
+        });
+
+        // 정상 흐름 플레이어: 밭 P0, 기본 낫
+        var owner = farmer(c, "s8fm_own", 9, 0);
+        c.scenario("FARM-C3-deed-use", "FARMING-REQ-002", () -> {
+            c.setBalance(owner, 10_000);
+            c.command(owner, "농지 서류구매 1", "샀습니다", T);
+            hold(c, owner, c.main(() -> firstDeed(owner.player())));
+            boolean outside = useDeed(c, owner, new Location(world(), 1095, Y + 1, 1095));
+            c.ticks(20);
+            int keptOutside = c.count(owner, DEED_1);
+            useDeed(c, owner, crop(0, 2, 2));
+            c.await(() -> owned(c, "P0") == 1, T);
+            c.ticks(20);
+            var info = c.command(owner, "농지", "2번째 농지", T);
+            var again = c.commandAny(owner, "농지 서류구매 1", T, "이미 1번째 농지를 가지고", "샀습니다");
+            c.check("FARM-C3-deed-use", "FARMING-REQ-002, DEC-004", outside && keptOutside == 1 && owned(c, "P0") == 1
+                            && c.count(owner, DEED_1) == 0 && Ctx.has(info, "1번째 농지: P0") && Ctx.has(again, "이미 1번째"),
+                    "밖 사용 취소=" + outside + " 유지=" + keptOutside + " 소유=" + owned(c, "P0") + " /농지=" + info
+                            + " 재구매=" + again);
+        });
+
+        c.scenario("FARM-C4-deed-race", "FARMING-REQ-002 (동시 등록)", () -> {
+            var a = farmer(c, "s8fm_ra", 9, 0);
+            var b = farmer(c, "s8fm_rb", 9, 0);
+            for (var p : new Bot[]{a, b}) {
+                c.setBalance(p, 10_000);
+                c.command(p, "농지 서류구매 1", "샀습니다", T);
+                hold(c, p, c.main(() -> firstDeed(p.player())));
+            }
+            // 같은 틱에 같은 밭(P2)에 사용: 캐시 확인은 둘 다 통과하고 DB(PK)가 하나만 받는다.
+            c.run(() -> {
+                useDeedNow(a, crop(2, 0, 0));
+                useDeedNow(b, crop(2, 1, 1));
+            });
+            c.await(() -> owned(c, "P2") == 1 && c.count(a, DEED_1) + c.count(b, DEED_1) == 1, T);
+            c.ticks(40);
+            c.check("FARM-C4-deed-race", "FARMING-REQ-002", owned(c, "P2") == 1 && c.count(a, DEED_1) + c.count(b, DEED_1) == 1,
+                    "P2 소유 행=" + owned(c, "P2") + " 남은 서류=" + (c.count(a, DEED_1) + c.count(b, DEED_1)) + " (진 쪽은 서류 유지)");
+        });
+
+        c.scenario("FARM-D1-plant", "FARMING-REQ-003·004", () -> {
+            c.give(owner, SOY_SEED, 10);
+            c.give(owner, TOMATO_SEED, 2);
+            hold(c, owner, Ctx.item(SOY_SEED, 5));
+            primeGrade(c, owner, crop(0, 0, 0), "soybean");
+            boolean ok = plant(c, owner, crop(0, 0, 0), "soybean");
+            c.await(() -> records(c, "P0") == 1, T);
+            c.ticks(5);
+            boolean outside = plant(c, owner, new Location(world(), 1095, Y + 1, 1095), "soybean");
+            boolean farmlandLayer = plant(c, owner, new Location(world(), plotX(0) + 1, Y, plotZ(0) + 1), "soybean");
+            hold(c, owner, Ctx.item(TOMATO_SEED, 1));
+            boolean tomato = plant(c, owner, crop(0, 1, 0), "shk_tomato");
+            var stranger = farmer(c, "s8fm_str", 9, 0);
+            hold(c, stranger, Ctx.item(SOY_SEED, 1));
+            c.run(() -> stranger.player().getInventory().addItem(Ctx.item(SOY_SEED, 1)));
+            plant(c, stranger, crop(0, 2, 0), "soybean"); // 등급 확인 시도 (밭 소유 확인이 먼저라 바로 거부될 수도 있다)
+            c.ticks(20);
+            boolean strangerPlant = plant(c, stranger, crop(0, 2, 0), "soybean");
+            c.check("FARM-D1-plant", "FARMING-REQ-003", ok && records(c, "P0") == 1 && point(c, crop(0, 0, 0)) == 0,
+                    "내 밭 콩 심기=" + ok + " 기록=" + records(c, "P0") + " 점수=" + point(c, crop(0, 0, 0)));
+            c.check("FARM-D2-plant-refused", "FARMING-REQ-003·004, DEC-002", !outside && !farmlandLayer && !tomato && !strangerPlant
+                            && records(c, "P0") == 1,
+                    "구역 밖=" + outside + " 경작지 층=" + farmlandLayer + " 9급 토마토=" + tomato + " 타인 밭=" + strangerPlant);
+        });
+
+        c.scenario("FARM-E1-harvest-refused", "FARMING-REQ-005", () -> {
+            hold(c, owner, Ctx.item(SICKLE, 1));
+            harvest(c, owner, crop(0, 0, 0));
+            boolean unripeKept = point(c, crop(0, 0, 0)) >= 0 && records(c, "P0") == 1 && xp(c, owner) == 0;
+            var stranger = c.bots().stream().filter(b -> b.name.startsWith("s8fm_str")).findFirst().orElseThrow();
+            hold(c, stranger, Ctx.item(SICKLE, 1));
+            harvest(c, stranger, crop(0, 0, 0));
+            boolean strangerKept = point(c, crop(0, 0, 0)) >= 0 && records(c, "P0") == 1;
+            c.check("FARM-E1-unripe", "FARMING-REQ-005", unripeKept, "덜 자란 작물 수확 거부: 작물·기록 유지, XP=" + xp(c, owner));
+            c.check("FARM-E2-not-owner", "FARMING-REQ-005, DEC-002", strangerKept, "타인 수확 거부");
+        });
+
+        c.scenario("FARM-E3-harvest", "FARMING-REQ-005·006, DEC-001", () -> {
+            // 샌드박스 콩은 1분. 외형은 Core 동기화(2초)로 마지막 단계까지 따라간다.
+            boolean ripeVisual = c.await(() -> point(c, crop(0, 0, 0)) == 3, 90_000);
+            hold(c, owner, new ItemStack(Material.IRON_HOE));
+            harvest(c, owner, crop(0, 0, 0));
+            boolean noSickle = point(c, crop(0, 0, 0)) == 3 && records(c, "P0") == 1;
+            hold(c, owner, Ctx.item(SICKLE, 1));
+            harvest(c, owner, crop(0, 0, 0));
+            c.await(() -> xp(c, owner) == 5, T);
+            c.ticks(10);
+            int soy = c.count(owner, SOY);
+            c.check("FARM-E3-visual", "FARMING-DEC-001", ripeVisual, "다 자란 뒤 외형 점수 3");
+            c.check("FARM-E4-no-sickle", "FARMING-DEC-006", noSickle, "낫이 아니면 수확 거부");
+            c.check("FARM-E5-harvest", "FARMING-REQ-005·006", xp(c, owner) == 5 && soy == 1 && records(c, "P0") == 0
+                            && point(c, crop(0, 0, 0)) == -1,
+                    "XP=" + xp(c, owner) + " 콩=" + soy + " 기록=" + records(c, "P0") + " 작물=" + point(c, crop(0, 0, 0)));
+            harvest(c, owner, crop(0, 0, 0));
+            c.ticks(20);
+            c.check("FARM-E6-duplicate", "3.5 (중복 수확 방지)", xp(c, owner) == 5 && c.count(owner, SOY) == soy,
+                    "재수확 후 XP=" + xp(c, owner) + " 콩=" + c.count(owner, SOY));
+        });
+
+        c.scenario("FARM-E7-amount", "FARMING-DEC-007 (낫 +1 → 2배)", () -> {
+            // 샌드박스: D급 낫 추가 100%, 5급 2배 100% → 4개, 경험치는 1회분(5)
+            var p = farmer(c, "s8fm_five", 5, 0);
+            boolean claimed = claim(c, p, 1, 3);
+            c.give(p, SOY_SEED, 2);
+            hold(c, p, Ctx.item(SOY_SEED, 2));
+            primeGrade(c, p, crop(3, 0, 0), "soybean");
+            plant(c, p, crop(3, 0, 0), "soybean");
+            c.await(() -> point(c, crop(3, 0, 0)) == 3, 90_000);
+            hold(c, p, Ctx.item(SICKLE_D, 1));
+            harvest(c, p, crop(3, 0, 0));
+            c.await(() -> xp(c, p) == 5, T);
+            c.ticks(10);
+            c.check("FARM-E7-amount", "FARMING-DEC-007", claimed && c.count(p, SOY) == 4 && xp(c, p) == 5,
+                    "밭=" + claimed + " 콩=" + c.count(p, SOY) + " XP=" + xp(c, p));
+            // 5급은 둘째 농지 서류를 살 수 있고 쓸 수 있다.
+            boolean second = claim(c, p, 2, 4);
+            c.check("FARM-C5-second-plot", "FARMING-REQ-002 (둘째 5급)", second
+                            && c.coreScalar("SELECT COUNT(*) FROM farm_plot_owners WHERE player_uuid = ?", p.id.toString()) == 2,
+                    "둘째 농지=" + second);
+        });
+
+        c.scenario("FARM-F1-protection", "FARMING-REQ-007, DEC-002", () -> {
+            var stranger = c.bots().stream().filter(b -> b.name.startsWith("s8fm_str")).findFirst().orElseThrow();
+            hold(c, owner, Ctx.item(SOY_SEED, 1));
+            plant(c, owner, crop(0, 4, 4), "soybean");
+            c.await(() -> records(c, "P0") == 1, T);
+            var result = c.main(() -> {
+                var farmland = world().getBlockAt(plotX(0) + 1, Y, plotZ(0) + 1);
+                var strangerBreak = new BlockBreakEvent(farmland, stranger.player());
+                Bukkit.getPluginManager().callEvent(strangerBreak);
+                var under = world().getBlockAt(plotX(0) + 4, Y, plotZ(0) + 4);
+                var ownerUnder = new BlockBreakEvent(under, owner.player());
+                Bukkit.getPluginManager().callEvent(ownerUnder);
+                var ownerEmpty = new BlockBreakEvent(world().getBlockAt(plotX(0) + 3, Y, plotZ(0) + 1), owner.player());
+                Bukkit.getPluginManager().callEvent(ownerEmpty);
+                var trample = new PlayerInteractEvent(stranger.player(), Action.PHYSICAL, null, farmland, BlockFace.SELF);
+                Bukkit.getPluginManager().callEvent(trample);
+                var outside = new BlockBreakEvent(world().getBlockAt(900, Y, 900), stranger.player());
+                Bukkit.getPluginManager().callEvent(outside);
+                return strangerBreak.isCancelled() + "/" + ownerUnder.isCancelled() + "/" + ownerEmpty.isCancelled() + "/"
+                        + trample.isCancelled() + "/" + outside.isCancelled();
+            });
+            c.check("FARM-F1-protection", "FARMING-REQ-007", result.equals("true/true/false/true/false"),
+                    "타인 파괴/작물 밑 경작지/주인 빈 칸/밟기/구역 밖 = " + result);
+        });
+
+        c.scenario("FARM-G1-promotion", "FARMING-REQ-008", () -> {
+            var p = farmer(c, "s8fm_promo", 9, 2500);
+            c.give(p, SOY, 30);
+            c.setBalance(p, 150_000);
+            c.run(() -> p.player().saveData());
+            var lines = c.commandAny(p, "농사승급", 60_000, "승급했습니다", "보류", "처리하지 못했습니다", "부족");
+            c.check("FARM-G1-promotion", "FARMING-REQ-008", Phases.grade(c, p, "farming") == 8 && c.count(p, SOY) == 0
+                    && c.balance(p) == 50_000, "등급=" + Phases.grade(c, p, "farming") + " 콩=" + c.count(p, SOY) + " 잔액="
+                    + c.balance(p) + " " + lines);
+        });
+
+        c.scenario("FARM-H1-shop", "FARMING-REQ-009, DEC-009", () -> {
+            if (!"ALLOWED".equals(Phases.breakerState(c))) {
+                var admin = c.join(Phases.ADMIN_NAME, Phases.ADMIN_PERMS);
+                c.await(() -> "BLOCKED".equals(Phases.breakerState(c)) || "ALLOWED".equals(Phases.breakerState(c)), 90_000);
+                long version = c.coreScalar("SELECT version FROM market_breaker");
+                c.command(admin, "shkmarket reset " + version + " S8 농산물 상점 확인", "v", T);
+                c.await(() -> "ALLOWED".equals(Phases.breakerState(c)), T);
+            }
+            var p = c.join("s8fm_shop");
+            c.clearInventory(p);
+            c.setBalance(p, 0);
+            c.run(() -> p.player().getInventory().addItem(new ItemStack(Material.WHEAT, 5)));
+            var vanilla = c.main(() -> sell(p.player(), "A"));
+            double afterVanilla = c.balance(p);
+            c.clearInventory(p);
+            c.give(p, SOY, 1);
+            var shk = c.main(() -> sell(p.player(), "A"));
+            c.check("FARM-H1-shop-match", "FARMING-DEC-009", afterVanilla == 0 && shk.equals("DONE") && c.balance(p) > 0
+                            && c.count(p, SOY) == 0,
+                    "바닐라 밀 판매=" + vanilla + "(잔액 " + afterVanilla + ") SHK 콩 판매=" + shk + " 잔액=" + c.balance(p));
+        });
+
+        c.scenario("FARM-I1-revoke", "FARMING-DEC-013", () -> {
+            var p = farmer(c, "s8fm_rev", 9, 0);
+            boolean claimed = claim(c, p, 1, 1);
+            c.give(p, SOY_SEED, 3);
+            hold(c, p, Ctx.item(SOY_SEED, 3));
+            primeGrade(c, p, crop(1, 0, 0), "soybean");
+            plant(c, p, crop(1, 0, 0), "soybean");
+            c.await(() -> records(c, "P1") == 1, T);
+            c.ticks(5);
+            plant(c, p, crop(1, 1, 1), "soybean");
+            c.await(() -> records(c, "P1") == 2, T);
+            // 기록 없는 작물 (심기 기록이 없어진 경우): 회수가 실제 작물까지 지워야 한다.
+            c.run(() -> BukkitCustomCropsPlugin.getInstance().getAPI().placeCrop(crop(1, 4, 0), "soybean", 0));
+            c.ticks(10);
+            var admin = c.join("s8fm_admin" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)),
+                    "shktown.farming.admin");
+            var info = c.command(admin, "농지관리 정보 P1", "재배 기록", T);
+            var lines = c.command(admin, "농지관리 회수 P1 S8 회수 검증", "회수했습니다", T);
+            c.ticks(20);
+            boolean cropsGone = point(c, crop(1, 0, 0)) == -1 && point(c, crop(1, 1, 1)) == -1 && point(c, crop(1, 4, 0)) == -1;
+            hold(c, p, Ctx.item(SOY_SEED, 1));
+            boolean replant = plant(c, p, crop(1, 2, 2), "soybean");
+            c.setBalance(p, 10_000);
+            var rebuy = c.commandAny(p, "농지 서류구매 1", T, "샀습니다", "이미");
+            c.check("FARM-I1-revoke", "FARMING-DEC-013", claimed && owned(c, "P1") == 0 && records(c, "P1") == 0 && cropsGone
+                            && !replant && Ctx.has(rebuy, "샀습니다"),
+                    "정보=" + info + " 회수=" + lines + " 소유=" + owned(c, "P1") + " 기록=" + records(c, "P1") + " 작물 제거="
+                            + cropsGone + " 회수 후 심기=" + replant + " 재구매=" + rebuy);
+        });
+
+        // 재시작 준비: 8급 플레이어가 P5에 토마토(30분)를 심고, 재시작 전 SQL이 심은 시각을 2시간 앞당긴다.
+        c.scenario("FARM-J0-restart-prep", "FARMING-REQ-003 (오프라인 성장)", () -> {
+            var p = farmer(c, "s8fa_rs", 8, 0);
+            boolean claimed = claim(c, p, 1, 5);
+            hold(c, p, Ctx.item(TOMATO_SEED, 2));
+            primeGrade(c, p, crop(5, 0, 0), "shk_tomato");
+            boolean ok = plant(c, p, crop(5, 0, 0), "shk_tomato");
+            c.await(() -> records(c, "P5") == 1, T);
+            Files.writeString(c.plugin.getDataFolder().toPath().resolve(RESTART_FILE), p.name, StandardCharsets.UTF_8);
+            Files.writeString(c.plugin.getDataFolder().toPath().resolve("prestart.sql"),
+                    "UPDATE farm_crops SET planted_at = planted_at - 7200000 WHERE plot_id = 'P5';\n", StandardCharsets.UTF_8);
+            c.check("FARM-J0-restart-prep", "FARMING-REQ-003", claimed && ok && records(c, "P5") == 1
+                    && point(c, crop(5, 0, 0)) == 0, "밭=" + claimed + " 토마토=" + ok + " 점수=" + point(c, crop(5, 0, 0)));
+        });
+
+        // 마지막: 드레인 중 심기 거부 (안전 종료로 서버가 꺼진다)
+        hold(c, owner, Ctx.item(SOY_SEED, 1));
+        boolean drained = c.main(() -> {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "shkstop S8 농사 드레인 검증");
+            var config = Registries.CROP.get("soybean");
+            var event = new CropPlantEvent(owner.player(), owner.player().getInventory().getItemInMainHand(), EquipmentSlot.HAND,
+                    crop(0, 3, 3), config, BuiltInBlockMechanics.CROP.createBlockState(), 0);
+            Bukkit.getPluginManager().callEvent(event);
+            return event.isCancelled();
+        });
+        c.check("FARM-K1-drain", "3.1, OPERATIONS", drained, "드레인 중 심기 취소=" + drained);
+        c.write(c.plugin.getDataFolder().toPath().resolve("results").resolve(c.phase + ".json"));
+        return "drain";
+    }
+
+    private static String sell(Player player, String product) {
+        var shop = ConfigManager.configManager.getShop("shk_farming");
+        if (shop == null) {
+            throw new IllegalStateException("샌드박스 상점 shk_farming이 없음");
+        }
+        return SellProductMethod.startSell(shop.getProduct(product), player, true, false, 1).getStatus().name();
+    }
+
+    // ---------- after-farming ----------
+
+    static String after(Ctx c) throws Exception {
+        c.await(() -> c.serverLog().contains("농사를 켰습니다") || c.serverLog().contains("농사를 켜지 못했습니다"), 90_000);
+        prepareLand(c);
+        var name = Files.readString(c.plugin.getDataFolder().toPath().resolve(RESTART_FILE), StandardCharsets.UTF_8).trim();
+        var p = c.join(name);
+        c.scenario("FARM-J1-restart", "FARMING-REQ-003, DEC-001", () -> {
+            boolean kept = owned(c, "P5") == 1 && records(c, "P5") == 1;
+            boolean visual = c.await(() -> point(c, crop(5, 0, 0)) == 3, 30_000);
+            hold(c, p, Ctx.item(SICKLE, 1));
+            harvest(c, p, crop(5, 0, 0));
+            c.await(() -> xp(c, p) == 7, T);
+            c.ticks(10);
+            c.check("FARM-J1-kept", "FARMING-REQ-002·003", kept, "재시작 후 소유·재배 기록 유지");
+            c.check("FARM-J2-offline-growth", "FARMING-REQ-003 (정지 중 경과)", visual, "외형이 다 자란 단계로 따라감");
+            c.check("FARM-J3-harvest-after-restart", "FARMING-REQ-005", xp(c, p) == 7
+                            && c.count(p, "shktown:farming_tomato") >= 1 && records(c, "P5") == 0,
+                    "XP=" + xp(c, p) + " 토마토=" + c.count(p, "shktown:farming_tomato") + " 기록=" + records(c, "P5"));
+        });
+        return "stop";
+    }
+
+    // ---------- farming-bad ----------
+
+    static String bad(Ctx c) throws Exception {
+        c.await(() -> c.serverLog().contains("농사를 켰습니다") || c.serverLog().contains("농사를 켜지 못했습니다"), 60_000);
+        var p = c.join("s8_farm_bad");
+        c.console("shktown-tutorial-complete " + p.id);
+        c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) >= 3, T);
+        hold(c, p, Ctx.registered(SOY_SEED) ? Ctx.item(SOY_SEED, 1) : new ItemStack(Material.WHEAT_SEEDS));
+        boolean cancelled = c.main(() -> {
+            var event = new CropPlantEvent(p.player(), p.player().getInventory().getItemInMainHand(), EquipmentSlot.HAND,
+                    crop(6, 0, 0), Registries.CROP.get("soybean"), BuiltInBlockMechanics.CROP.createBlockState(), 0);
+            Bukkit.getPluginManager().callEvent(event);
+            return event.isCancelled();
+        });
+        var wood = c.commandAny(p, "벌목", T, "급 ·", "라이센스", "활성화되어 있지 않습니다", "처리하지 못했습니다");
+        var farming = c.commandAny(p, "농사", 5_000, "급 ·", "활성화되어 있지 않습니다", "처리하지 못했습니다");
+        var log = c.serverLog();
+        c.check("FARM-BAD-guard", "FARMING-REQ-012", cancelled, "모듈 실패 시 CC 심기 차단: 취소=" + cancelled);
+        c.check("FARM-BAD-isolation", "FARMING-REQ-012, S9 M2", Ctx.has(wood, "급 ·") && !Ctx.has(farming, "급 ·")
+                        && log.contains("농사를 켜지 못했습니다"),
+                "벌목=" + wood + " 농사=" + farming);
+        return "stop";
+    }
+}

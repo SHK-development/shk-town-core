@@ -84,6 +84,9 @@ final class Ctx {
 
     <T> T main(Callable<T> task) {
         try {
+            if (Bukkit.isPrimaryThread()) {
+                return task.call(); // await 조건 안에서 다시 호출될 때 (자기 자신을 기다리는 교착 방지)
+            }
             return Bukkit.getScheduler().callSyncMethod(plugin, task).get(60, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new IllegalStateException("메인 스레드 작업 실패: " + e, e);

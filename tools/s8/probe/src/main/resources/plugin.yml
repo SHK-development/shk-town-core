@@ -5,7 +5,7 @@ api-version: '26.3'
 description: SHK TOWN S8 통합 검증 프로브 (샌드박스 전용, 운영 서버에 설치 금지)
 depend: [SHKTown, CraftEngine, Vault]
 # MeowEco는 g2-novault 단계에서 빠진다. 다른 단계는 MeowEco가 있어야 한다.
-softdepend: [MeowEco, UltimateShop, MythicMobs, CustomFishing]
+softdepend: [MeowEco, UltimateShop, MythicMobs, CustomFishing, CustomCrops]
 libraries:
   - com.mysql:mysql-connector-j:9.2.0
   - org.xerial:sqlite-jdbc:3.49.1.0
