@@ -697,7 +697,7 @@ final class Phases {
             }
             double msptAfter = c.main(() -> Bukkit.getServer().getAverageTickTime());
             c.record("H1-shop-save-cost", "MARKET-AC-008, MARKET-RISK-011, PROJECT_STATUS #14", Status.PASS,
-                    String.format("측정: 판매 %d건(건마다 saveData) 평균 %.3fms, 잔액=%.0f(기대 %d), MSPT %.2f→%.2f",
+                    String.format("측정: 판매 %d건, 1건 전체(MeowEco 입금·Core 기록·saveData) 메인 스레드 평균 %.3fms, 잔액=%.0f(기대 %d), MSPT %.2f→%.2f",
                             done, total / 1e6 / done, c.balance(p), done * 5, msptBefore, msptAfter));
         });
         c.scenario("H2-command-latency", "ECONOMY-RISK-009", () -> {
