@@ -239,7 +239,8 @@ final class WoodcuttingCommands {
             var player = plugin.getServer().getPlayer(playerId);
             if (player != null) {
                 player.sendMessage("처리 중이거나 관리자 확인을 기다리는 승급 거래가 있습니다"
-                        + duplicate.existing().map(tx -> " (거래 ID " + tx + ")").orElse("") + ".");
+                        + duplicate.existing().map(tx -> " (거래 ID " + tx + ")").orElse("")
+                        + ". 결제가 일어나지 않은 거래는 서버가 10~20분 안에 자동으로 정리하고, 그 외에는 관리자가 확인합니다.");
             }
             return;
         }

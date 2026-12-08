@@ -2,15 +2,18 @@ package kr.shkworld.shktown;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import kr.shkworld.shktown.admin.TransactionCommands;
 import kr.shkworld.shktown.economy.journal.EconomySchema;
 import kr.shkworld.shktown.economy.journal.EconomyTransactionRepository;
 import kr.shkworld.shktown.economy.journal.InFlightTransactions;
 import kr.shkworld.shktown.economy.payment.MeowEcoReceiptPayments;
+import kr.shkworld.shktown.economy.recovery.TransactionRecoveryService;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
 import kr.shkworld.shktown.license.life.LifeLicenseSchema;
 import kr.shkworld.shktown.license.life.TutorialLicenseGrantService;
 import kr.shkworld.shktown.license.life.TutorialLicenseGrantSettings;
 import kr.shkworld.shktown.license.professional.ProfessionalSlotSettings;
+import kr.shkworld.shktown.license.promotion.PromotionRecovery;
 import kr.shkworld.shktown.license.promotion.PromotionService;
 import kr.shkworld.shktown.gathering.GatheringController;
 import org.bukkit.command.Command;
@@ -23,6 +26,7 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
 public class SHKTown extends JavaPlugin {
@@ -31,6 +35,7 @@ public class SHKTown extends JavaPlugin {
     private HikariDataSource licenseDatabase;
     private TutorialLicenseGrantService tutorialGrants;
     private GatheringController gathering;
+    private static final long SWEEP_PERIOD_TICKS = 20L * 60 * 10;
 
     @Override
     public void onEnable() {
@@ -78,27 +83,21 @@ public class SHKTown extends JavaPlugin {
         var licenses = new LifeLicenseRepository();
         tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, licenses, settings);
         var plugins = getServer().getPluginManager();
+        var currency = getConfig().getString("economy.currency", "").trim();
+        var payments = receiptPayments(currency);
+        // 승급(진행 중 등록)과 점검·관리자 해소(진행 중 확인)는 반드시 같은 목록을 공유한다.
+        var journal = new EconomyTransactionRepository();
+        var inFlight = new InFlightTransactions();
+        if (payments != null) {
+            var recovery = new TransactionRecoveryService(licenseDatabase, journal, payments, inFlight, Clock.systemUTC());
+            new TransactionCommands(this, recovery, new PromotionRecovery(licenseDatabase, recovery, licenses)).enable();
+            scheduleSweeps(recovery);
+        }
         if (plugins.isPluginEnabled("MythicMobs") && plugins.isPluginEnabled("CraftEngine")
                 && plugins.isPluginEnabled("Vault")) {
             try {
-                var currency = getConfig().getString("economy.currency", "").trim();
-                if (currency.isEmpty()) {
-                    throw new IllegalStateException("economy.currency 설정이 필요합니다.");
-                }
-                PromotionService promotions = null;
-                if (plugins.isPluginEnabled("MeowEco")) {
-                    var payments = MeowEcoReceiptPayments.fromServer();
-                    if (payments.hasCurrency(currency)) {
-                        promotions = new PromotionService(new EconomyTransactionRepository(), payments, licenses,
-                                new InFlightTransactions(), Clock.systemUTC(), UUID::randomUUID);
-                    } else {
-                        // 없는 통화로 출금하면 모든 승급이 보류로 쌓인다. 승급만 막고 다른 기능은 유지한다.
-                        getLogger().severe("economy.currency '" + currency
-                                + "'가 MeowEco에 등록된 통화 ID와 정확히 일치하지 않습니다. 라이선스 승급을 막습니다.");
-                    }
-                } else {
-                    getLogger().warning("MeowEco가 활성화되어 있지 않아 라이선스 승급을 막습니다.");
-                }
+                var promotions = payments == null ? null : new PromotionService(journal, payments, licenses, inFlight,
+                        Clock.systemUTC(), UUID::randomUUID);
                 gathering = new GatheringController(this, licenseDatabase, licenses, promotions, currency);
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
@@ -106,6 +105,64 @@ public class SHKTown extends JavaPlugin {
         } else {
             getLogger().info("MythicMobs, CraftEngine, Vault가 모두 있어야 생활 직업을 시작합니다.");
         }
+    }
+
+    /**
+     * 영수증 결제를 쓸 수 있으면 어댑터, 아니면 null (승급·경제 관리 명령만 비활성, 다른 기능은 유지).
+     * 없는 통화로 출금하면 모든 승급이 보류로 쌓이므로 등록 통화 ID와 정확히 같아야 한다.
+     */
+    private MeowEcoReceiptPayments receiptPayments(String currency) {
+        if (!getServer().getPluginManager().isPluginEnabled("MeowEco")) {
+            getLogger().warning("MeowEco가 활성화되어 있지 않아 라이선스 승급과 경제 거래 관리 명령을 막습니다.");
+            return null;
+        }
+        var payments = MeowEcoReceiptPayments.fromServer();
+        if (currency.isEmpty() || !payments.hasCurrency(currency)) {
+            getLogger().severe("economy.currency '" + currency
+                    + "'가 MeowEco에 등록된 통화 ID와 정확히 일치하지 않습니다. 라이선스 승급과 경제 거래 관리 명령을 막습니다.");
+            return null;
+        }
+        return payments;
+    }
+
+    /**
+     * 시작 직후 일관성 점검(보고만)과 자동 점검(T5), 이후 10분마다 자동 점검. 마지막 갱신 후 10분이 지나야 대상이
+     * 되고 점검 주기도 10분이므로, 자동 처리까지는 보통 10~20분 걸린다. 진행 중 거래는 건드리지 않는다.
+     */
+    private void scheduleSweeps(TransactionRecoveryService recovery) {
+        var running = new AtomicBoolean();
+        var logger = getLogger();
+        Runnable sweep = () -> {
+            if (!running.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                var report = recovery.sweep();
+                if (report.skipped()) {
+                    logger.warning("경제 거래 자동 점검 건너뜀: MeowEco를 쓸 수 없음");
+                } else if (report.held() > 0) {
+                    logger.warning("경제 거래 자동 점검: " + report + " (보류 건은 /shktx pending)");
+                } else if (report.examined() > 0) {
+                    logger.info("경제 거래 자동 점검: " + report);
+                }
+            } catch (SQLException | RuntimeException e) {
+                logger.log(Level.SEVERE, "경제 거래 자동 점검 실패", e);
+            } finally {
+                running.set(false);
+            }
+        };
+        var scheduler = getServer().getScheduler();
+        scheduler.runTaskLaterAsynchronously(this, () -> {
+            try {
+                for (var issue : recovery.consistency()) {
+                    logger.warning("경제 거래 일관성 점검: " + issue);
+                }
+            } catch (SQLException | RuntimeException e) {
+                logger.log(Level.SEVERE, "경제 거래 일관성 점검 실패", e);
+            }
+            sweep.run();
+        }, 100L);
+        scheduler.runTaskTimerAsynchronously(this, sweep, SWEEP_PERIOD_TICKS, SWEEP_PERIOD_TICKS);
     }
 
     @Override
@@ -123,6 +180,11 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equals("shktx")) {
+            // 연결에 성공하면 TransactionCommands가 실행자를 바꾸므로 여기 오는 것은 비활성 상태뿐이다.
+            sender.sendMessage("경제 거래 관리 기능이 활성화되어 있지 않습니다 (DB 설정·MeowEco·economy.currency 확인).");
+            return true;
+        }
         if (!command.getName().equals("shktown-tutorial-complete")) {
             sender.sendMessage("생활 직업 기능이 활성화되어 있지 않습니다.");
             return true;

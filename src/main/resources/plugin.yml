@@ -18,3 +18,20 @@ commands:
     usage: /벌목교환 <사과|묘목|버섯>
   벌목납품:
     usage: /벌목납품 <E|D|C>
+  shktx:
+    description: 미완료 경제 거래 조회·해소 (관리자)
+    usage: |-
+      /shktx pending
+      /shktx inspect <거래ID>
+      /shktx cancel <거래ID> [compensated] <사유...>
+      /shktx promote <거래ID> materials_settled <사유...>
+permissions:
+  shktown.economy.inspect:
+    description: 미완료 경제 거래 목록·상세 조회와 접속 시 대기 건수 알림
+    default: false
+  shktown.economy.resolve:
+    description: 미완료 경제 거래 취소 (상태만 닫음, 자산 변경 없음)
+    default: false
+  shktown.economy.resolve.promote:
+    description: 보류된 승급 거래의 실제 승급 확정 (라이선스 변경)
+    default: false
