@@ -9,6 +9,7 @@ import kr.shkworld.shktown.economy.journal.EconomyTypes.Event;
 import kr.shkworld.shktown.economy.journal.EconomyTypes.NewTransaction;
 import kr.shkworld.shktown.economy.journal.EconomyTypes.Outcome;
 import kr.shkworld.shktown.economy.journal.EconomyTypes.TransactionState;
+import kr.shkworld.shktown.economy.journal.InFlightTransactions;
 import kr.shkworld.shktown.economy.payment.ReceiptPayments;
 import kr.shkworld.shktown.economy.payment.ReceiptPayments.DebitOutcome;
 import kr.shkworld.shktown.economy.payment.ReceiptPayments.DebitResult;
@@ -97,14 +98,17 @@ public final class PromotionService {
     private final EconomyTransactionRepository journal;
     private final ReceiptPayments payments;
     private final LifeLicenseRepository licenses;
+    private final InFlightTransactions inFlight;
     private final Clock clock;
     private final Supplier<UUID> ids;
 
     public PromotionService(EconomyTransactionRepository journal, ReceiptPayments payments,
-                            LifeLicenseRepository licenses, Clock clock, Supplier<UUID> ids) {
+                            LifeLicenseRepository licenses, InFlightTransactions inFlight, Clock clock,
+                            Supplier<UUID> ids) {
         this.journal = journal;
         this.payments = payments;
         this.licenses = licenses;
+        this.inFlight = inFlight;
         this.clock = clock;
         this.ids = ids;
     }
@@ -114,18 +118,33 @@ public final class PromotionService {
         return payments.available();
     }
 
-    /** ① [비동기] T1 커밋 후 출금. T1이 실패하면 예외이며 출금하지 않는다 (fail-closed). */
+    /**
+     * ① [비동기] T1 커밋 후 출금. T1이 실패하면 예외이며 출금하지 않는다 (fail-closed).
+     *
+     * <p>거래 ID는 T1 <b>전에</b> 진행 중으로 등록하고, {@code Started}를 돌려준 경우 {@link #record}가 끝날 때
+     * 해제된다. 그 사이 자동 점검·관리자 해소는 이 거래를 건드리지 않는다. 출금 호출이 끝나지 않은 채로 이
+     * 메서드를 벗어나는 경로는 없다 (출금은 동기 호출).
+     */
     public Start start(Connection connection, Request request) throws SQLException {
         var txId = ids.get();
-        var transaction = new NewTransaction(txId, TX_TYPE, request.playerId(), request.scopeKey(),
-                request.currency(), request.price(), params(request));
-        var intent = new Event("INTENT", ActorType.PLAYER, request.playerId(), Outcome.OK, null, null, null, null);
-        var begun = JdbcTransaction.run(connection, c -> journal.begin(c, transaction, intent, clock.instant()));
-        if (begun instanceof BeginResult.Duplicate duplicate) {
-            return new Start.Duplicate(duplicate.existing());
+        inFlight.register(txId);
+        try {
+            var transaction = new NewTransaction(txId, TX_TYPE, request.playerId(), request.scopeKey(),
+                    request.currency(), request.price(), params(request));
+            var intent = new Event("INTENT", ActorType.PLAYER, request.playerId(), Outcome.OK, null, null, null, null);
+            var begun = JdbcTransaction.run(connection, c -> journal.begin(c, transaction, intent, clock.instant()));
+            if (begun instanceof BeginResult.Duplicate duplicate) {
+                inFlight.release(txId);
+                return new Start.Duplicate(duplicate.existing());
+            }
+            var debit = payments.debit(request.playerId(), request.currency(), request.price(),
+                    ReceiptReference.of(txId));
+            return new Start.Started(txId, request, debit);
+        } catch (SQLException | RuntimeException | Error e) {
+            // 여기까지 왔다면 출금 호출은 일어나지 않았거나 이미 반환됐다. 이후는 점검·관리자가 영수증으로 판단한다.
+            inFlight.release(txId);
+            throw e;
         }
-        var debit = payments.debit(request.playerId(), request.currency(), request.price(), ReceiptReference.of(txId));
-        return new Start.Started(txId, request, debit);
     }
 
     /**
@@ -168,8 +187,18 @@ public final class PromotionService {
     /**
      * ③ [비동기] 결과를 한 DB 트랜잭션으로 기록한다. 어느 전이든 0행이면(다른 처리가 먼저 바꿈) 예외로 전체를
      * 롤백하며 거래는 INTENT로 남는다 (DEC-007: 호출자가 SEVERE 로그). 승급 UPDATE도 같은 트랜잭션이다.
+     * 성공·실패와 관계없이 끝나면 진행 중 등록을 해제한다 (이후 점검·관리자 판단 대상).
      */
     public Result record(Connection connection, Start.Started started, Settlement settlement) throws SQLException {
+        try {
+            return recordOnce(connection, started, settlement);
+        } finally {
+            inFlight.release(started.txId());
+        }
+    }
+
+    private Result recordOnce(Connection connection, Start.Started started, Settlement settlement)
+            throws SQLException {
         var tx = started.txId();
         var request = started.request();
         return JdbcTransaction.run(connection, c -> {
@@ -242,6 +271,22 @@ public final class PromotionService {
         params.put("currency", request.currency());
         params.put("materials", new TreeMap<>(request.materials()));
         return GSON.toJson(params);
+    }
+
+    /** 거래에 고정된 승급 대상 (params). 관리자 승급 확정(T7)이 정상 경로와 같은 조건으로 승급하기 위해 쓴다. */
+    public record Target(LicenseType license, int grade, int requiredExperience) {}
+
+    static Target target(String paramsJson) {
+        try {
+            var json = com.google.gson.JsonParser.parseString(paramsJson).getAsJsonObject();
+            var id = json.get("license").getAsString();
+            var license = java.util.Arrays.stream(LicenseType.values())
+                    .filter(type -> type.getId().equals(id)).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("알 수 없는 라이선스: " + id));
+            return new Target(license, json.get("grade").getAsInt(), json.get("requiredExperience").getAsInt());
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("승급 거래의 params를 해석할 수 없습니다: " + e.getMessage(), e);
+        }
     }
 
     private static String truncate(String value) {

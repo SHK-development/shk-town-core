@@ -41,25 +41,28 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 승급 서비스 시나리오. H2와 MySQL 8.4에서 같은 테스트를 실행한다. 가짜 결제·가짜 인벤토리를 쓴다. */
-abstract class PromotionServiceContract {
-    static final Map<String, Integer> LOGS = Map.of("shktown:log_e", 64);
+abstract class PromotionServiceContract extends PromotionFixture {
 
-    final EconomyTransactionRepository journal = new EconomyTransactionRepository();
-    final LifeLicenseRepository licenses = new LifeLicenseRepository();
-    final FakePayments payments = new FakePayments();
-    final PromotionService service = new PromotionService(journal, payments, licenses,
-            Clock.fixed(Instant.parse("2026-12-08T05:00:00Z"), ZoneOffset.UTC), UUID::randomUUID);
-    DataSource db;
-    UUID player;
+    /** 공통 보호 장치: 출금 전에 등록되고 ③이 끝나야(성공·실패) 해제된다. 중복 요청은 등록을 남기지 않는다. */
+    @Test
+    void inFlightRegistrationCoversDebitUntilRecordEnds() throws Exception {
+        payments.next = debited();
+        var started = started(start(request(player)));
+        assertTrue(inFlight.contains(started.txId()), "출금 후 ③ 전에는 진행 중");
 
-    abstract DataSource newDatabase() throws Exception;
+        var duplicate = start(request(player));
+        assertInstanceOf(Start.Duplicate.class, duplicate);
 
-    @BeforeEach
-    void setUp() throws Exception {
-        db = newDatabase();
-        LifeLicenseSchema.initialize(db);
-        EconomySchema.initialize(db);
-        player = newPlayer(7, 120);
+        finish(started, new FakeInventory());
+        assertFalse(inFlight.contains(started.txId()));
+
+        var other = newPlayer(7, 120);
+        var failing = started(start(request(other)));
+        var settlement = service.settle(failing, new FakeInventory());
+        sql("INSERT INTO economy_transaction_events (tx_id, seq, event_type, actor_type, outcome, created_at)"
+                + " VALUES ('" + failing.txId() + "', 4, 'PLANTED', 'SYSTEM', 'INFO', '2026-12-08 00:00:00')");
+        assertThrows(SQLException.class, () -> record(failing, settlement));
+        assertFalse(inFlight.contains(failing.txId()), "③ 실패 후에도 해제 (이후 점검·관리자 판단)");
     }
 
     @Test
@@ -218,133 +221,5 @@ abstract class PromotionServiceContract {
         }
         assertEquals(1, results.stream().filter(Start.Started.class::isInstance).count(), results.toString());
         assertEquals(1, payments.debits.size(), "출금은 한 번만");
-    }
-
-    // ---- helpers ----
-
-    Request request(UUID id) {
-        return new Request(id, LicenseType.WOODCUTTING, 7, 100, new BigDecimal("1500"), "money", LOGS);
-    }
-
-    static DebitResult debited() {
-        return new DebitResult(DebitOutcome.DEBITED, ReceiptState.DEBITED, "debit=true, receipt=DEBITED");
-    }
-
-    Start start(Request request) throws SQLException {
-        try (var c = db.getConnection()) {
-            return service.start(c, request);
-        }
-    }
-
-    static Start.Started started(Start start) {
-        return assertInstanceOf(Start.Started.class, start);
-    }
-
-    Result finish(Start.Started started, PromotionInventory inventory) throws SQLException {
-        return record(started, service.settle(started, inventory));
-    }
-
-    Result record(Start.Started started, PromotionService.Settlement settlement) throws SQLException {
-        try (var c = db.getConnection()) {
-            return service.record(c, started, settlement);
-        }
-    }
-
-    UUID newPlayer(int grade, int experience) throws SQLException {
-        var id = UUID.randomUUID();
-        JdbcTransaction.run(db, c -> {
-            licenses.grantIfMissing(c, id, LicenseType.WOODCUTTING, grade, experience);
-            return null;
-        });
-        return id;
-    }
-
-    LifeLicenseRepository.Progress progress(UUID id) throws SQLException {
-        try (var c = db.getConnection()) {
-            return licenses.findProgress(c, id, LicenseType.WOODCUTTING).orElseThrow();
-        }
-    }
-
-    TransactionRow row(UUID tx) throws SQLException {
-        try (var c = db.getConnection()) {
-            return journal.find(c, tx).orElseThrow();
-        }
-    }
-
-    List<EventRow> events(UUID tx) throws SQLException {
-        try (var c = db.getConnection()) {
-            return journal.events(c, tx);
-        }
-    }
-
-    List<String> eventTypes(UUID tx) throws SQLException {
-        return events(tx).stream().map(EventRow::eventType).toList();
-    }
-
-    void assertHeld(UUID tx, String reason, List<String> eventTypes) throws SQLException {
-        var row = row(tx);
-        assertEquals(TransactionState.INTENT, row.state());
-        assertEquals(reason, row.holdReason());
-        assertEquals(eventTypes, eventTypes(tx));
-    }
-
-    void sql(String statement) throws SQLException {
-        JdbcTransaction.run(db, c -> {
-            try (var s = c.createStatement()) {
-                return s.executeUpdate(statement);
-            }
-        });
-    }
-
-    static final class FakePayments implements ReceiptPayments {
-        volatile DebitResult next;
-        final List<ReceiptReference> debits = new CopyOnWriteArrayList<>();
-
-        @Override
-        public boolean available() {
-            return true;
-        }
-
-        @Override
-        public DebitResult debit(UUID player, String currency, BigDecimal amount, ReceiptReference reference) {
-            debits.add(reference);
-            return next;
-        }
-
-        @Override
-        public ReceiptLookup lookup(UUID player, String currency, ReceiptReference reference) {
-            throw new UnsupportedOperationException("승급 흐름은 lookup을 직접 쓰지 않는다");
-        }
-    }
-
-    static final class FakeInventory implements PromotionInventory {
-        boolean online = true;
-        boolean has = true;
-        RuntimeException saveFailure;
-        int takes;
-        int saves;
-
-        @Override
-        public boolean online() {
-            return online;
-        }
-
-        @Override
-        public boolean has(Map<String, Integer> materials) {
-            return has;
-        }
-
-        @Override
-        public void take(Map<String, Integer> materials) {
-            takes++;
-        }
-
-        @Override
-        public void save() {
-            saves++;
-            if (saveFailure != null) {
-                throw saveFailure;
-            }
-        }
     }
 }

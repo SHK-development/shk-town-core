@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import kr.shkworld.shktown.economy.journal.EconomySchema;
 import kr.shkworld.shktown.economy.journal.EconomyTransactionRepository;
+import kr.shkworld.shktown.economy.journal.InFlightTransactions;
 import kr.shkworld.shktown.economy.payment.MeowEcoReceiptPayments;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
 import kr.shkworld.shktown.license.life.LifeLicenseSchema;
@@ -89,7 +90,7 @@ public class SHKTown extends JavaPlugin {
                     var payments = MeowEcoReceiptPayments.fromServer();
                     if (payments.hasCurrency(currency)) {
                         promotions = new PromotionService(new EconomyTransactionRepository(), payments, licenses,
-                                Clock.systemUTC(), UUID::randomUUID);
+                                new InFlightTransactions(), Clock.systemUTC(), UUID::randomUUID);
                     } else {
                         // 없는 통화로 출금하면 모든 승급이 보류로 쌓인다. 승급만 막고 다른 기능은 유지한다.
                         getLogger().severe("economy.currency '" + currency

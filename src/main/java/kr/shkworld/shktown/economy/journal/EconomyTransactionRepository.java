@@ -241,6 +241,39 @@ public final class EconomyTransactionRepository {
         }
     }
 
+    /** 자동 점검(T5) 후보: 보류 아님, staleBefore 이전부터 갱신 없음, 영수증 흐름(통화 있음)인 INTENT. */
+    public List<TransactionRow> findStale(Connection connection, Instant staleBefore, int limit) throws SQLException {
+        String sql = SELECT_TRANSACTION + """
+                 WHERE state = 'INTENT' AND hold_reason IS NULL AND currency IS NOT NULL AND updated_at < ?
+                ORDER BY updated_at
+                LIMIT ?
+                """;
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, utc(staleBefore));
+            statement.setInt(2, limit);
+            try (var rows = statement.executeQuery()) {
+                var result = new ArrayList<TransactionRow>();
+                while (rows.next()) {
+                    result.add(transaction(rows));
+                }
+                return result;
+            }
+        }
+    }
+
+    /** {@link #findPending}와 같은 조건의 건수 (운영진 접속 알림용). */
+    public int countPending(Connection connection, Instant staleBefore) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM economy_transactions"
+                + " WHERE state = 'INTENT' AND (hold_reason IS NOT NULL OR updated_at < ?)";
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setObject(1, utc(staleBefore));
+            try (var rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
+    }
+
     /**
      * 점검 질의 (7.5 규칙 7). 결과를 보고만 하고 고치지 않는다.
      * 알파 규모를 전제로 전체 테이블을 훑는다.
