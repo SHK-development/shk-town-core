@@ -54,6 +54,7 @@ public final class GatheringController implements Listener {
     private final Map<UUID, Harvest> harvests = new HashMap<>();
     private final Set<UUID> rewardingNodes = new HashSet<>();
     private final Set<UUID> requireRelease = new HashSet<>();
+    private final Set<String> missingExtras = new HashSet<>();
     private int tick;
 
     /** @param promotions 영수증 결제를 쓸 수 없으면 null (승급만 비활성) */
@@ -74,6 +75,8 @@ public final class GatheringController implements Listener {
         boolean deliveries = prepareDeliveries(source);
         new JobCommands(plugin, JobCommands.Profile.WOODCUTTING, storage, promotions, currency, tasks,
                 JobOffers.load(woodcutting), deliveries).enable();
+        new JobCommands(plugin, JobCommands.Profile.MINING, storage, promotions, currency, tasks,
+                JobOffers.load(mining), deliveries).enable();
 
         var server = plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
@@ -215,16 +218,24 @@ public final class GatheringController implements Listener {
         var rewards = new ArrayList<ItemStack>();
         try {
             rewards.add(GatheringItems.create(rules.drop(harvest.grade(), random.nextInt(100)), quantity));
-            for (var extra : rules.extras().entrySet()) {
-                if (random.nextInt(100) < extra.getValue()) {
-                    rewards.add(GatheringItems.create(extra.getKey(), 1));
-                }
-            }
         } catch (IllegalStateException error) {
             harvests.remove(playerId);
             harvest.removeDisplay();
             deny(player, error.getMessage());
             return;
+        }
+        for (var extra : rules.extras().entrySet()) {
+            if (GatheringRules.extraDrops(extra.getValue(), random.nextInt(GatheringRules.EXTRA_SCALE))) {
+                try {
+                    rewards.add(GatheringItems.create(extra.getKey(), 1));
+                } catch (IllegalStateException error) {
+                    // 추가 아이템이 등록되지 않았으면 그 아이템만 건너뛴다 (주 보상과 경험치는 그대로).
+                    if (missingExtras.add(extra.getKey())) {
+                        plugin.getLogger().warning("등록되지 않은 추가 아이템을 건너뜁니다 (이후 같은 경고 생략): "
+                                + extra.getKey());
+                    }
+                }
+            }
         }
         harvests.remove(playerId);
         harvest.removeDisplay();

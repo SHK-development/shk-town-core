@@ -25,3 +25,28 @@ drops:
     '7': [90, 10, 0]
     '6': [80, 15, 5]
     '5': [70, 20, 10]
+  # 추가 아이템 확률(%), 소수 둘째 자리까지 (MINING-REQ-002)
+  extras:
+    'shktown:mining_sulfur': 25
+    'shktown:mining_amethyst': 1
+    'shktown:mining_garnet': 0.4
+    'shktown:mining_topaz': 0.3
+    'shktown:mining_opal': 0.3
+basic-tool: {item: 'shktown:mining_pickaxe_basic', price: 50}
+# 승급 재료(MINING-REQ-003). 필요 XP·금액은 벌목과 같다 (RESOURCE-NODE-DEC-001)
+promotions:
+  '9': {xp: 2500, price: 50000, materials: {'shktown:mining_coal': 20}}
+  '8': {xp: 5000, price: 100000, materials: {'shktown:mining_coal': 50}}
+  '7': {xp: 10000, price: 250000, materials: {'shktown:mining_coal': 50, 'shktown:mining_copper_ore': 16}}
+  '6': {xp: 25000, price: 500000, materials: {'shktown:mining_coal': 100, 'shktown:mining_copper_ore': 32, 'shktown:mining_iron_ore': 5}}
+# MINING-REQ-006
+exchanges:
+  '유황': {item: 'shktown:mining_sulfur', amount: 20, money: 8000}
+  '자수정': {item: 'shktown:mining_amethyst', amount: 10, box: 'shktown:mining_rare_box'}
+# MINING-REQ-005. 퀘스트별 상자 대응은 [미확정]: 기획 확인 전까지 벌목과 같은 대응(마지막 퀘스트만 희귀 상자)
+delivery:
+  timezone: Asia/Seoul
+  ends:
+    '석탄': {item: 'shktown:mining_coal', amount: 30, money: 30000, box: 'shktown:mining_box'}
+    '구리': {item: 'shktown:mining_copper_ore', amount: 10, money: 30000, box: 'shktown:mining_box'}
+    '철': {item: 'shktown:mining_iron_ore', amount: 5, money: 30000, box: 'shktown:mining_rare_box'}

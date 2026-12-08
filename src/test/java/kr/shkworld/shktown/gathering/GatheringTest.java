@@ -70,6 +70,29 @@ class GatheringTest {
         }
     }
 
+    /** MINING-REQ-002: 0.4%·0.3% 같은 소수 확률을 표현한다. 기존 정수 퍼센트 설정은 같은 의미로 읽는다. */
+    @Test
+    void extraItemChanceIsReadInBasisPointsSoFractionalPercentsWork() throws Exception {
+        var mining = rules("mining", LicenseType.MINING).extras();
+        assertEquals(2500, mining.get("shktown:mining_sulfur"), "25%");
+        assertEquals(100, mining.get("shktown:mining_amethyst"), "1%");
+        assertEquals(40, mining.get("shktown:mining_garnet"), "0.4%: 정수로 읽으면 0이 되어 조용히 안 나온다");
+        assertEquals(30, mining.get("shktown:mining_topaz"));
+        assertEquals(30, mining.get("shktown:mining_opal"));
+        assertEquals(1000, rules("woodcutting", LicenseType.WOODCUTTING).extras().get("shktown:logging_apple"),
+                "기존 정수 10은 그대로 10%");
+
+        assertTrue(GatheringRules.extraDrops(40, 39));
+        assertFalse(GatheringRules.extraDrops(40, 40));
+        assertFalse(GatheringRules.extraDrops(0, 0));
+        assertTrue(GatheringRules.extraDrops(GatheringRules.EXTRA_SCALE, GatheringRules.EXTRA_SCALE - 1), "100%");
+
+        assertEquals(1, GatheringRules.basisPoints("x", 0.01));
+        for (double invalid : new double[]{0.005, -1, 100.01, Double.NaN}) {
+            assertThrows(IllegalArgumentException.class, () -> GatheringRules.basisPoints("x", invalid), "" + invalid);
+        }
+    }
+
     @Test
     void experienceKeyIsRenamedButLegacyKeyStillWorks() {
         var current = new YamlConfiguration();

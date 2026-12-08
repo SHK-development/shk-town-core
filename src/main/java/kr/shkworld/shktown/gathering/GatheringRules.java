@@ -13,6 +13,9 @@ record GatheringRules(LicenseType license, String mob, String tag, int min, int 
                       int xp, int hitInterval, String hitSound, String finishSound, String progressPrefix,
                       Map<String, Tool> tools, List<String> drops, Map<Integer, List<Integer>> weights,
                       Map<String, Integer> extras) {
+    /** 추가 아이템 확률의 분모: 값은 만분율(0.01% 단위)이다. */
+    static final int EXTRA_SCALE = 10_000;
+
     record Tool(int speed, int extraPercent) {}
 
     static GatheringRules load(LicenseType type, ConfigurationSection config) {
@@ -35,7 +38,7 @@ record GatheringRules(LicenseType license, String mob, String tag, int min, int 
         var extraSection = config.getConfigurationSection("drops.extras");
         if (extraSection != null) {
             for (String id : extraSection.getKeys(false)) {
-                extras.put(id, percent(extraSection.getInt(id)));
+                extras.put(id, basisPoints(id, extraSection.getDouble(id)));
             }
         }
         int min = config.getInt("node.capacity-min");
@@ -85,6 +88,24 @@ record GatheringRules(LicenseType license, String mob, String tag, int min, int 
             throw new IllegalArgumentException("확률은 0에서 100 사이여야 합니다.");
         }
         return value;
+    }
+
+    /**
+     * 추가 아이템 확률(퍼센트, 소수 둘째 자리까지)을 만분율로 바꾼다. 설정의 정수 10은 그대로 10%이고(이전 설정 호환),
+     * 0.4는 0.4%다. 0.005처럼 만분율로 나타낼 수 없는 값은 조용히 반올림하지 않고 거부한다.
+     */
+    static int basisPoints(String id, double percent) {
+        double scaled = percent * 100;
+        long rounded = Math.round(scaled);
+        if (!(percent >= 0 && percent <= 100) || Math.abs(scaled - rounded) > 1e-6) {
+            throw new IllegalArgumentException("추가 아이템 확률은 0~100%, 소수 둘째 자리까지입니다: " + id + " = " + percent);
+        }
+        return (int) rounded;
+    }
+
+    /** 추가 아이템 판정. roll은 0 이상 {@link #EXTRA_SCALE} 미만이며 만분율 확률 미만이면 준다. */
+    static boolean extraDrops(int basisPoints, int roll) {
+        return roll < basisPoints;
     }
 
     /** 도구의 추가 획득 판정. roll은 0~99이며 extraPercent 미만이면 자원을 1개 더 준다. */

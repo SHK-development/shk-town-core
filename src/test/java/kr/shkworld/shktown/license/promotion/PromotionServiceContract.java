@@ -65,6 +65,31 @@ abstract class PromotionServiceContract extends PromotionFixture {
         assertFalse(inFlight.contains(failing.txId()), "③ 실패 후에도 해제 (이후 점검·관리자 판단)");
     }
 
+    /** S7: 채광 승급도 같은 흐름이며 채광 라이선스만 바꾼다. 진행 중인 벌목 승급이 채광 승급을 막지 않는다 (scope가 다름). */
+    @Test
+    void miningPromotionUsesItsOwnLicenseAndScope() throws Exception {
+        JdbcTransaction.run(db, c -> {
+            licenses.grantIfMissing(c, player, LicenseType.MINING, 9, 2500);
+            return null;
+        });
+        payments.next = debited();
+        var woodInProgress = started(start(request(player)));
+
+        var mining = started(start(new Request(player, LicenseType.MINING, 9, 2500, new BigDecimal("50000"), "money",
+                Map.of("shktown:mining_coal", 20))));
+        assertEquals("mining:9", row(mining.txId()).scopeKey());
+        assertEquals("woodcutting:7", row(woodInProgress.txId()).scopeKey());
+        assertEquals(Result.PROMOTED, finish(mining, new FakeInventory()));
+
+        try (var c = db.getConnection()) {
+            assertEquals(new LifeLicenseRepository.Progress(8, 0),
+                    licenses.findProgress(c, player, LicenseType.MINING).orElseThrow());
+        }
+        assertEquals(new LifeLicenseRepository.Progress(7, 120), progress(player), "벌목 라이선스는 그대로");
+        assertEquals(Result.PROMOTED, finish(woodInProgress, new FakeInventory()));
+        assertEquals(new LifeLicenseRepository.Progress(6, 0), progress(player));
+    }
+
     @Test
     void debitedAndMaterialsTakenPromotesAtomically() throws Exception {
         payments.next = debited();

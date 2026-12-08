@@ -144,6 +144,7 @@ final class JobCommands {
                 return;
             }
             GatheringItems.give(player, tool);
+            player.saveData();
             player.sendMessage("기본 " + profile.name() + " " + profile.tool() + "를 구매했습니다.");
         } catch (IllegalStateException error) {
             player.sendMessage(error.getMessage());
@@ -180,6 +181,10 @@ final class JobCommands {
         if (!GatheringItems.has(player, rule.materials())) {
             player.sendMessage("납품할 " + profile.material() + "이 부족합니다.");
             return true;
+        }
+        if (rule.box() != null) {
+            // 보상 상자 아이템이 없으면 납품권을 예약하기 전에 거절한다 (예약 후 해제 실패로 납품권만 잃는 경우 방지).
+            GatheringItems.create(rule.box(), 1);
         }
         var id = player.getUniqueId();
         var old = storage.legacyFor(profile.license(), id);
@@ -229,6 +234,8 @@ final class JobCommands {
         if (box != null) {
             GatheringItems.give(player, box);
         }
+        // 입금 직후 인벤토리 변경을 바로 저장해, 비정상 종료 시 재료가 되돌아오는 구간을 줄인다 (S7 D4, ECONOMY-DEC-008과 같은 원칙).
+        player.saveData();
         player.sendMessage(message);
         return true;
     }

@@ -50,6 +50,46 @@ class JobOffersTest {
     }
 
     @Test
+    void miningDefaultsMatchTheSpecification() throws Exception {
+        var mining = JobOffers.load(resource("mining.yml"));
+        assertEquals(new JobOffers.Tool("shktown:mining_pickaxe_basic", 50), mining.tool().orElseThrow(), "MINING-REQ-004");
+        assertEquals(Map.of("shktown:mining_coal", 20), mining.promotions().get(9).materials(), "MINING-REQ-003");
+        assertEquals(Map.of("shktown:mining_coal", 50), mining.promotions().get(8).materials());
+        assertEquals(Map.of("shktown:mining_coal", 50, "shktown:mining_copper_ore", 16), mining.promotions().get(7).materials());
+        assertEquals(Map.of("shktown:mining_coal", 100, "shktown:mining_copper_ore", 32, "shktown:mining_iron_ore", 5),
+                mining.promotions().get(6).materials());
+        assertEquals(new JobOffers.Trade("shktown:mining_sulfur", 20, 8_000, null), mining.exchanges().get("유황"), "MINING-REQ-006");
+        assertEquals(new JobOffers.Trade("shktown:mining_amethyst", 10, 0, "shktown:mining_rare_box"), mining.exchanges().get("자수정"));
+        var quests = mining.delivery().orElseThrow().quests();
+        assertEquals(List.of("석탄", "구리", "철"), List.copyOf(quests.keySet()), "MINING-REQ-005");
+        assertEquals(30, quests.get("석탄").amount());
+        assertEquals(10, quests.get("구리").amount());
+        assertEquals(5, quests.get("철").amount());
+        quests.values().forEach(quest -> assertEquals(30_000, quest.money()));
+    }
+
+    /** RESOURCE-NODE-DEC-001: 채광과 벌목은 같은 성장 체계 (등급별 필요 XP·금액이 같다). */
+    @Test
+    void miningAndWoodcuttingPromotionsCostTheSameXpAndMoney() throws Exception {
+        var mining = JobOffers.load(resource("mining.yml")).promotions();
+        var wood = JobOffers.load(resource("woodcutting.yml")).promotions();
+        assertEquals(wood.keySet(), mining.keySet());
+        for (int grade = 6; grade <= 9; grade++) {
+            assertEquals(wood.get(grade).xp(), mining.get(grade).xp(), grade + "급 XP");
+            assertEquals(wood.get(grade).price(), mining.get(grade).price(), grade + "급 금액");
+        }
+        assertEquals(List.of(2500, 5000, 10_000, 25_000),
+                List.of(mining.get(9).xp(), mining.get(8).xp(), mining.get(7).xp(), mining.get(6).xp()));
+    }
+
+    @Test
+    void profilesUseTheirOwnLicense() {
+        assertEquals(kr.shkworld.shktown.license.LicenseType.MINING, JobCommands.Profile.MINING.license());
+        assertEquals(kr.shkworld.shktown.license.LicenseType.WOODCUTTING, JobCommands.Profile.WOODCUTTING.license());
+        assertEquals(List.of("채광", "채광승급", "채광교환", "채광납품"), JobCommands.Profile.MINING.commands());
+    }
+
+    @Test
     void previouslyDeployedBasicAxeKeyIsStillRead() throws Exception {
         var old = offers("basic-axe: {item: 'shktown:logging_axe_basic', price: 50}");
         assertEquals(new JobOffers.Tool("shktown:logging_axe_basic", 50), old.tool().orElseThrow());
@@ -104,7 +144,7 @@ class JobOffersTest {
     @Test
     void everyProfileCommandIsDeclaredInPluginYml() throws Exception {
         var commands = resource("plugin.yml").getConfigurationSection("commands");
-        for (var profile : List.of(JobCommands.Profile.WOODCUTTING)) {
+        for (var profile : List.of(JobCommands.Profile.WOODCUTTING, JobCommands.Profile.MINING)) {
             for (var command : profile.commands()) {
                 assertTrue(Objects.requireNonNull(commands).contains(command), command);
             }

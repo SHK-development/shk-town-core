@@ -18,6 +18,14 @@ commands:
     usage: /벌목교환 <사과|묘목|버섯>
   벌목납품:
     usage: /벌목납품 <E|D|C>
+  채광:
+    usage: /채광 [곡괭이구매]
+  채광승급:
+    usage: /채광승급
+  채광교환:
+    usage: /채광교환 <유황|자수정>
+  채광납품:
+    usage: /채광납품 <석탄|구리|철>
   shktx:
     description: 미완료 경제 거래 조회·해소 (관리자)
     usage: |-
