@@ -32,6 +32,9 @@ dependencies {
     // 서버에 설치된 2.3.28은 공개 저장소에 없다(2.3.29만 있음). 서버 jar를 복사해 쓴다 (git 제외,
     // sha1 9544b1c7ee9f1899fe9912d0af4b60fc9f21e201). 낚시 이벤트 연동만 쓴다 (fishing.md).
     compileOnly(files("libs/CustomFishing-2.3.28.jar"))
+    // 서버에 설치된 CustomCrops 3.6.58 jar를 복사해 쓴다 (git 제외, sha1 cb038177997b8d7cf96e93cfa138c028e9622b48).
+    // 심기·수확 이벤트와 작물 단계 API만 쓴다 (farming.md).
+    compileOnly(files("libs/CustomCrops-3.6.58.jar"))
 
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")

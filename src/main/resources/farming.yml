@@ -1,0 +1,54 @@
+# 농사 (docs/specs/living/farming.md). 원본: docs/design/라이센스/[라이센스] 농사.docx (26-11-10 초안)
+# CustomCrops는 작물 블록·심기·외형만 맡고, 농지·성장 판정·수확 보상·경험치는 Core가 정한다 (FARMING-DEC-001).
+# 작물 키는 CustomCrops 작물 ID다. 서버 CustomCrops contents/crops/shk.yml과 같아야 한다.
+
+# FARMING-REQ-004, 기획 §3.다.d. grade: 이 등급(숫자) 이하에서 심을 수 있다. minutes: 현실 시간 성장
+crops:
+  soybean:      {seed: 'shktown:soybean_seeds',              item: 'shktown:soybean',              grade: 9, minutes: 30, xp: 5}
+  shk_tomato:   {seed: 'shktown:farming_tomato_seeds',       item: 'shktown:farming_tomato',       grade: 8, minutes: 30, xp: 7}
+  shk_carrot:   {seed: 'shktown:farming_carrot_seeds',       item: 'shktown:farming_carrot',       grade: 8, minutes: 30, xp: 7}
+  shk_wheat:    {seed: 'shktown:farming_wheat_seeds',        item: 'shktown:farming_wheat',        grade: 7, minutes: 60, xp: 15}
+  shk_rice:     {seed: 'shktown:farming_rice_seeds',         item: 'shktown:farming_rice',         grade: 7, minutes: 60, xp: 15}
+  shk_corn:     {seed: 'shktown:farming_corn_seeds',         item: 'shktown:farming_corn',         grade: 6, minutes: 30, xp: 12}
+  shk_pumpkin:  {seed: 'shktown:farming_pumpkin_seeds',      item: 'shktown:farming_pumpkin',      grade: 6, minutes: 60, xp: 20}
+  shk_sweet_potato: {seed: 'shktown:farming_sweet_potato_seeds', item: 'shktown:farming_sweet_potato', grade: 5, minutes: 90, xp: 30}
+  shk_potato:   {seed: 'shktown:farming_potato_seeds',       item: 'shktown:farming_potato',       grade: 5, minutes: 90, xp: 30}
+
+# 등급별 2배 수확 확률(%), 소수 둘째 자리까지 (FARMING-REQ-006, 기획 §3.가.d)
+double-chance: {'9': 0, '8': 1, '7': 3, '6': 5, '5': 6}
+
+# 수확에 쓰는 낫 → 추가 획득 확률(%) (FARMING-DEC-006, 벌목 도끼 기준). C급 이상은 미정 (FARMING-OPEN)
+# 수량: 기본 1 → 낫 추가 +1 → 2배 ×2 (DEC-007). 경험치는 늘지 않는다.
+tools:
+  'shktown:farming_sickle_basic': {extra-percent: 0}
+  'shktown:farming_sickle_e': {extra-percent: 1}
+  'shktown:farming_sickle_d': {extra-percent: 2}
+basic-tool: {item: 'shktown:farming_sickle_basic', price: 50}
+
+# 농지 구매 서류 (FARMING-REQ-002, DEC-004). grade: 이 등급(숫자) 이하여야 구매·사용 가능
+# 둘째 농지 가격·조건은 기획 "예정" (FARMING-OPEN)
+deeds:
+  '1': {item: 'shktown:farming_plot_deed_1', price: 10000, grade: 9}
+  '2': {item: 'shktown:farming_plot_deed_2', price: 500000, grade: 5}
+
+# 농사 구역 (FARMING-DEC-002). 이 안에서만 심을 수 있고 블록이 보호된다. world가 비어 있으면 농사 구역 없음.
+# 맵이 정해지면 채운다 (FARMING-OPEN).
+zone:
+  world: ''
+  min: [0, 0, 0]
+  max: [0, 0, 0]
+
+# 밭 (FARMING-DEC-003). x, y, z는 경작지 층의 북서쪽(최소 x·z) 모서리, 5×5. 작물은 y+1에 심는다.
+# 예: - {id: A1, x: 100, y: 64, z: 200}
+plots: []
+
+# 외형 단계를 Core 성장 판정에 맞추는 주기(초) (DEC-001)
+visual-sync-seconds: 10
+
+# 승급 (FARMING-REQ-008, 기획 §3.라). 5급 이후 경험치 처리는 미정 (FARMING-OPEN)
+promotions:
+  '9': {xp: 2500, price: 100000, materials: {'shktown:soybean': 30}}
+  '8': {xp: 5000, price: 200000, materials: {'shktown:farming_tomato': 30, 'shktown:farming_carrot': 30}}
+  '7': {xp: 10000, price: 300000, materials: {'shktown:farming_wheat': 30, 'shktown:farming_rice': 30}}
+  '6': {xp: 25000, price: 500000, materials: {'shktown:farming_corn': 30, 'shktown:farming_pumpkin': 30}}
+# 교환·납품은 기획에 없다 (exchanges·delivery 섹션 없음)

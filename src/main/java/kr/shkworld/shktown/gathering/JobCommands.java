@@ -30,14 +30,20 @@ final class JobCommands {
      * @param material     재료를 부르는 말 (안내 문구)
      * @param tool         기본 도구 이름 (안내 문구)
      * @param toolPurchase 기본 도구 구매 하위 명령
+     * @param trades       교환·일일 납품 명령이 있는가 (농사는 기획에 없다: 농사 기획서 §1.다)
+     * @param howToGet     라이센스가 없을 때 안내 (튜토리얼 지급 3종과 NPC 취득 종목이 다르다, POLICIES-POL-022)
      */
-    record Profile(LicenseType license, String name, String material, String tool, String toolPurchase) {
-        static final Profile WOODCUTTING = new Profile(LicenseType.WOODCUTTING, "벌목", "원목", "도끼", "도끼구매");
-        static final Profile MINING = new Profile(LicenseType.MINING, "채광", "광석", "곡괭이", "곡괭이구매");
-        static final Profile FISHING = new Profile(LicenseType.FISHING, "낚시", "물고기", "낚싯대", "낚싯대구매");
+    record Profile(LicenseType license, String name, String material, String tool, String toolPurchase,
+                   boolean trades, String howToGet) {
+        static final String TUTORIAL = "튜토리얼을 완료해 %s 라이센스를 받아주세요.";
+        static final Profile WOODCUTTING = new Profile(LicenseType.WOODCUTTING, "벌목", "원목", "도끼", "도끼구매", true, TUTORIAL);
+        static final Profile MINING = new Profile(LicenseType.MINING, "채광", "광석", "곡괭이", "곡괭이구매", true, TUTORIAL);
+        static final Profile FISHING = new Profile(LicenseType.FISHING, "낚시", "물고기", "낚싯대", "낚싯대구매", true, TUTORIAL);
+        static final Profile FARMING = new Profile(LicenseType.FARMING, "농사", "농작물", "낫", "낫구매", false,
+                "%s 라이센스가 필요합니다.");
 
         List<String> commands() {
-            return List.of(name, name + "승급", name + "교환", name + "납품");
+            return trades ? List.of(name, name + "승급", name + "교환", name + "납품") : List.of(name, name + "승급");
         }
     }
 
@@ -74,17 +80,19 @@ final class JobCommands {
         }
         bind(names.get(0), this::overview);
         bind(names.get(1), this::promote);
-        bind(names.get(2), this::exchange);
-        bind(names.get(3), this::delivery);
+        if (profile.trades()) {
+            bind(names.get(2), this::exchange);
+            bind(names.get(3), this::delivery);
+        }
         var off = new java.util.ArrayList<String>();
         offers.tool().ifPresentOrElse(tool -> {}, () -> off.add("기본 도구 구매"));
         if (offers.promotions().isEmpty()) {
             off.add("승급");
         }
-        if (offers.exchanges().isEmpty()) {
+        if (profile.trades() && offers.exchanges().isEmpty()) {
             off.add("교환");
         }
-        if (offers.delivery().isEmpty()) {
+        if (profile.trades() && offers.delivery().isEmpty()) {
             off.add("일일 납품");
         }
         if (!off.isEmpty()) {
@@ -132,7 +140,7 @@ final class JobCommands {
                 return;
             }
             if (result.isEmpty()) {
-                player.sendMessage("튜토리얼을 완료해 " + profile.name() + " 라이센스를 받아주세요.");
+                player.sendMessage(profile.howToGet().formatted(profile.name()));
             } else if (args.length == 1) {
                 buyTool(player);
             } else {

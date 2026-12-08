@@ -171,4 +171,20 @@ class JobOffersTest {
         assertEquals(new JobOffers.Trade("shktown:fishing_carp", 10, 15_000, "shktown:fishing_box"), quests.get("잉어"));
         assertEquals(new JobOffers.Trade("shktown:fishing_salmon", 5, 15_000, "shktown:fishing_rare_box"), quests.get("연어"));
     }
+
+    /** 농사 (farming.md, 기획 §3.라): 낫 50원, 승급 재료·금액은 기획표, 교환·납품 없음. */
+    @Test
+    void farmingDefaultsMatchTheSpecification() throws Exception {
+        var farming = JobOffers.load(resource("farming.yml"));
+        assertEquals(new JobOffers.Tool("shktown:farming_sickle_basic", 50), farming.tool().orElseThrow(), "DEC-006");
+        assertEquals(new JobOffers.Promotion(2500, 100_000, Map.of("shktown:soybean", 30)), farming.promotions().get(9));
+        assertEquals(new JobOffers.Promotion(5000, 200_000,
+                Map.of("shktown:farming_tomato", 30, "shktown:farming_carrot", 30)), farming.promotions().get(8));
+        assertEquals(new JobOffers.Promotion(10_000, 300_000,
+                Map.of("shktown:farming_wheat", 30, "shktown:farming_rice", 30)), farming.promotions().get(7));
+        assertEquals(new JobOffers.Promotion(25_000, 500_000,
+                Map.of("shktown:farming_corn", 30, "shktown:farming_pumpkin", 30)), farming.promotions().get(6));
+        assertTrue(farming.exchanges().isEmpty());
+        assertTrue(farming.delivery().isEmpty());
+    }
 }

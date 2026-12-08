@@ -21,6 +21,7 @@ import kr.shkworld.shktown.license.life.TutorialLicenseGrantSettings;
 import kr.shkworld.shktown.license.professional.ProfessionalSlotSettings;
 import kr.shkworld.shktown.license.promotion.PromotionRecovery;
 import kr.shkworld.shktown.license.promotion.PromotionService;
+import kr.shkworld.shktown.farming.FarmingGuard;
 import kr.shkworld.shktown.fishing.FishingGuard;
 import kr.shkworld.shktown.gathering.GatheringController;
 import kr.shkworld.shktown.market.MarketProtection;
@@ -56,6 +57,7 @@ public class SHKTown extends JavaPlugin {
     private GatheringController gathering;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
+    private FarmingGuard farmingGuard;
     private static final long SWEEP_PERIOD_TICKS = 20L * 60 * 10;
     private static final long MARKET_SYNC_PERIOD_TICKS = 20L * 60;
     private MarketProtection marketProtection;
@@ -78,6 +80,10 @@ public class SHKTown extends JavaPlugin {
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
             fishingGuard = FishingGuard.register(this);
+        }
+        // 농사 차단기도 같다: 초기화가 실패하면 CustomCrops 심기·수확이 막힌 채로 남는다 (farming.md).
+        if (getServer().getPluginManager().isPluginEnabled("CustomCrops")) {
+            farmingGuard = FarmingGuard.register(this);
         }
 
         try {
@@ -245,13 +251,13 @@ public class SHKTown extends JavaPlugin {
         }
         // S9 D2: 미검증 버전이면 자동 점검을 등록하지 않는다 (종료 기록 반영은 MeowEco를 부르지 않으므로 그대로).
         scheduleStartupChecks(records, verified ? recovery : null);
-        // MythicMobs는 노드 직업(벌목·채광)만 필요하다. 낚시는 CustomFishing이 있을 때만 켠다 (fishing.md).
+        // MythicMobs는 노드 직업(벌목·채광)만 필요하다. 낚시는 CustomFishing, 농사는 CustomCrops가 있을 때만 켠다.
         if (plugins.isPluginEnabled("CraftEngine") && plugins.isPluginEnabled("Vault")) {
             try {
                 var promotions = !verified ? null : new PromotionService(journal, payments, licenses, inFlight,
                         Clock.systemUTC(), UUID::randomUUID);
                 gathering = new GatheringController(this, licenseDatabase, licenses, promotions, currency, gate,
-                        plugins.isPluginEnabled("MythicMobs"), fishingGuard);
+                        plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard);
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
             }

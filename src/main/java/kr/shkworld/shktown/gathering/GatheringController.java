@@ -1,6 +1,10 @@
 package kr.shkworld.shktown.gathering;
 
 import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
+import kr.shkworld.shktown.farming.FarmingGuard;
+import kr.shkworld.shktown.farming.FarmingModule;
+import kr.shkworld.shktown.farming.FarmingRules;
+import kr.shkworld.shktown.farming.FarmingStorage;
 import kr.shkworld.shktown.fishing.FishingGuard;
 import kr.shkworld.shktown.fishing.FishingModule;
 import kr.shkworld.shktown.fishing.FishingRules;
@@ -69,10 +73,11 @@ public final class GatheringController implements Listener {
      * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
      * @param nodeJobs     MythicMobs가 있으면 true. 없으면 노드 직업(벌목·채광)만 끈다
      * @param fishingGuard CustomFishing이 없으면 null (낚시를 켜지 않음)
+     * @param farmingGuard CustomCrops가 없으면 null (농사를 켜지 않음)
      */
     public GatheringController(JavaPlugin plugin, DataSource source, LifeLicenseRepository licenses,
                                PromotionService promotions, String currency, ServiceGate gate, boolean nodeJobs,
-                               FishingGuard fishingGuard)
+                               FishingGuard fishingGuard, FarmingGuard farmingGuard)
             throws IOException, SQLException {
         this.plugin = plugin;
         this.gate = gate;
@@ -103,6 +108,11 @@ public final class GatheringController implements Listener {
         } else {
             plugin.getLogger().info("CustomFishing이 없어 낚시를 켜지 않습니다.");
         }
+        if (farmingGuard != null) {
+            enableFarming(source, promotions, currency, deliveries, farmingGuard);
+        } else {
+            plugin.getLogger().info("CustomCrops가 없어 농사를 켜지 않습니다.");
+        }
 
         var server = plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
@@ -127,7 +137,7 @@ public final class GatheringController implements Listener {
             fishingFailed(file, error);
             return;
         }
-        // 아이템 검증·명령 연결·가드 활성화는 CraftEngine 아이템 로드 뒤 (FishingModule.afterItemsLoaded).
+        // 아이템 검증·명령 연결·가드 활성화는 CraftEngine 아이템 로드 뒤 (GatheringItems.afterItemsLoaded).
         GatheringItems.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
             try {
                 var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate);
@@ -139,6 +149,42 @@ public final class GatheringController implements Listener {
                 fishingFailed(file, error);
             }
         });
+    }
+
+    /**
+     * 농사 (farming.md 3.1): 승급은 {@link JobCommands}(교환·납품 없음), 농지·심기·수확은 {@link FarmingModule}.
+     * 설정·테이블은 시작 시점에, 아이템 확인과 활성화는 CraftEngine 아이템 로드 뒤 (낚시와 같은 두 단계).
+     */
+    private void enableFarming(DataSource source, PromotionService promotions, String currency, boolean deliveries,
+                               FarmingGuard guard) {
+        var profile = JobCommands.Profile.FARMING;
+        var file = profile.license().getId() + ".yml";
+        FarmingRules rules;
+        JobOffers offers;
+        var farmStorage = new FarmingStorage(licenses);
+        try {
+            var yaml = load(file);
+            offers = JobOffers.load(yaml);
+            rules = FarmingRules.load(yaml);
+            farmStorage.initialize(source);
+        } catch (IOException | SQLException | RuntimeException error) {
+            farmingFailed(file, error);
+            return;
+        }
+        GatheringItems.afterItemsLoaded(plugin, rules.crops().values().iterator().next().seed(), () -> {
+            try {
+                var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate);
+                module.start(guard, () -> new JobCommands(plugin, profile, storage, promotions, currency, tasks, offers,
+                        deliveries, gate).enable());
+            } catch (RuntimeException error) {
+                farmingFailed(file, error);
+            }
+        });
+    }
+
+    private void farmingFailed(String file, Exception error) {
+        plugin.getLogger().log(Level.SEVERE, "농사를 켜지 못했습니다 (" + file
+                + " 확인). 농사 심기·수확은 차단되며 다른 생활 직업은 그대로 동작합니다.", error);
     }
 
     private void fishingFailed(String file, Exception error) {

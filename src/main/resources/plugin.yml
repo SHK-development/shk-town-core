@@ -2,7 +2,7 @@ name: SHKTown
 version: '0.1.0-SNAPSHOT'
 main: kr.shkworld.shktown.SHKTown
 api-version: '26.3'
-softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing]
+softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops]
 libraries:
   - com.zaxxer:HikariCP:7.1.0
   - com.mysql:mysql-connector-j:26.10.0
@@ -34,6 +34,20 @@ commands:
     usage: /낚시교환
   낚시납품:
     usage: /낚시납품 <농어|잉어|연어>
+  농사:
+    usage: /농사 [낫구매]
+  농사승급:
+    usage: /농사승급
+  농지:
+    description: 내 농지 확인, 농지 구매 서류 구매
+    usage: |-
+      /농지
+      /농지 서류구매 <1|2>
+  농지관리:
+    description: 농지 조회·회수 (운영진)
+    usage: |-
+      /농지관리 정보 <농지ID>
+      /농지관리 회수 <농지ID> <사유...>
   shklicense:
     description: 생활 라이센스 지급 (운영진 테스트 경로, 정상 취득 우회)
     usage: /shklicense give <플레이어> <woodcutting|mining|fishing|farming|gathering|skinning>
@@ -60,6 +74,12 @@ permissions:
   shktown.license.give:
     description: 생활 라이센스 운영진 지급 (/shklicense)
     default: op
+  shktown.farming.admin:
+    description: 농지 조회·회수 (/농지관리)
+    default: op
+  shktown.farming.bypass:
+    description: 농사 구역 보호 우회 (블록 편집)
+    default: false
   shktown.market.inspect:
     description: 상점 차단기 상태 조회, 차단·보호 이상 알림
     default: false
