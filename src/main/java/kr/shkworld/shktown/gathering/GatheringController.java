@@ -3,6 +3,7 @@ package kr.shkworld.shktown.gathering;
 import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
 import kr.shkworld.shktown.fishing.FishingGuard;
 import kr.shkworld.shktown.fishing.FishingModule;
+import kr.shkworld.shktown.fishing.FishingRules;
 import kr.shkworld.shktown.license.LicenseType;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
 import kr.shkworld.shktown.license.promotion.PromotionService;
@@ -115,17 +116,34 @@ public final class GatheringController implements Listener {
     private void enableFishing(PromotionService promotions, String currency, boolean deliveries, FishingGuard guard) {
         var profile = JobCommands.Profile.FISHING;
         var file = profile.license().getId() + ".yml";
+        YamlConfiguration yaml;
+        JobOffers offers;
         try {
-            var yaml = load(file);
-            var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate);
-            new JobCommands(plugin, profile, storage, promotions, currency, tasks, JobOffers.load(yaml), deliveries, gate)
-                    .enable();
-            module.start(guard);
-            fishing = module;
+            // 설정 오류는 시작 시점에 바로 알린다.
+            yaml = load(file);
+            offers = JobOffers.load(yaml);
+            FishingRules.load(yaml);
         } catch (IOException | RuntimeException error) {
-            plugin.getLogger().log(Level.SEVERE, "낚시를 켜지 못했습니다 (" + file
-                    + " 확인). 낚시 보상은 차단되며 다른 생활 직업은 그대로 동작합니다.", error);
+            fishingFailed(file, error);
+            return;
         }
+        // 아이템 검증·명령 연결·가드 활성화는 CraftEngine 아이템 로드 뒤 (FishingModule.afterItemsLoaded).
+        FishingModule.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
+            try {
+                var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate);
+                new JobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate).enable();
+                module.start(guard);
+                fishing = module;
+                plugin.getLogger().info("낚시를 켰습니다.");
+            } catch (RuntimeException error) {
+                fishingFailed(file, error);
+            }
+        });
+    }
+
+    private void fishingFailed(String file, Exception error) {
+        plugin.getLogger().log(Level.SEVERE, "낚시를 켜지 못했습니다 (" + file
+                + " 확인). 낚시 보상은 차단되며 다른 생활 직업은 그대로 동작합니다.", error);
     }
 
     /** 기존 벌목 납품 기록 복사가 실패하면 하루 1회 보장을 확인할 수 없으므로 납품 기능을 켜지 않는다. */
