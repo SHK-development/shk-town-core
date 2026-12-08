@@ -1,0 +1,225 @@
+package kr.shkworld.shktown.market.ultimateshop;
+
+import cn.superiormc.ultimateshop.api.ItemFinishTransactionEvent;
+import cn.superiormc.ultimateshop.api.ItemPreTransactionEvent;
+import cn.superiormc.ultimateshop.objects.buttons.ObjectItem;
+import cn.superiormc.ultimateshop.objects.items.AbstractSingleThing;
+import cn.superiormc.ultimateshop.objects.items.ThingType;
+import kr.shkworld.shktown.market.MarketPermissions;
+import kr.shkworld.shktown.market.MarketProtection;
+import kr.shkworld.shktown.market.ShopBreaker;
+import kr.shkworld.shktown.market.TradeMonitor;
+import net.milkbowl.vault.economy.Economy;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.math.BigDecimal;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.logging.Level;
+
+/**
+ * UltimateShop 5.2.1 거래 보호 (market.md MARKET-DEC-001 B-2, 4.4 정적 분석). 모든 실제 거래는 자산 이동 전에
+ * {@link ItemPreTransactionEvent}를 메인 스레드에서 거친다.
+ * <ul>
+ *   <li>① 사전(HIGHEST): 보호 비정상, Vault 경제 서비스 없음, 차단 중이면 취소. bypass 권한도 예외 없음.</li>
+ *   <li>사전(MONITOR): 취소가 되돌려졌으면 다시 취소하고 SEVERE. 아니면 잔액을 기록한다.</li>
+ *   <li>③ 완료(MONITOR): 대금 방향이 기대와 다르면 차단기를 연다. <b>자산은 바꾸지 않는다.</b></li>
+ *   <li>② 완료(MONITOR): 거래마다 즉시 {@code saveData} (ECONOMY-DEC-008). 성능 최적화는 측정 후 (AC-008).</li>
+ * </ul>
+ * 판정 중 예외는 차단 쪽으로 처리하고 리스너 밖으로 던지지 않는다 (DEC-002 (4)).
+ */
+public final class UltimateShopGuard implements Listener {
+    private static final long NOTICE_INTERVAL_MILLIS = 3_000;
+
+    private final JavaPlugin plugin;
+    private final ShopBreaker breaker;
+    private final MarketProtection protection;
+    private final TradeMonitor monitor = new TradeMonitor();
+    private final Map<UUID, Long> lastNotice = new HashMap<>();
+
+    public UltimateShopGuard(JavaPlugin plugin, ShopBreaker breaker, MarketProtection protection) {
+        this.plugin = plugin;
+        this.breaker = breaker;
+        this.protection = protection;
+    }
+
+    public void enable() {
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        if (!registered()) {
+            throw new IllegalStateException("UltimateShop 거래 이벤트에 리스너가 등록되지 않았습니다.");
+        }
+    }
+
+    /** 두 거래 이벤트 모두에 이 리스너가 걸려 있는가 (운영 중 상태 점검용). */
+    public boolean registered() {
+        return contains(ItemPreTransactionEvent.getHandlerList()) && contains(ItemFinishTransactionEvent.getHandlerList());
+    }
+
+    private boolean contains(HandlerList handlers) {
+        for (var registered : handlers.getRegisteredListeners()) {
+            if (registered.getListener() == this) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void gate(ItemPreTransactionEvent event) {
+        if (event.isCancelled()) {
+            return;
+        }
+        try {
+            var refusal = refusal();
+            if (refusal != null) {
+                event.setCancelled(true);
+                notice(event.getPlayer(), refusal);
+            }
+        } catch (RuntimeException | LinkageError e) {
+            event.setCancelled(true);
+            plugin.getLogger().log(Level.SEVERE, "상점 거래 사전 확인 오류: 거래를 취소했습니다.", e);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void recordBefore(ItemPreTransactionEvent event) {
+        if (event.isCancelled()) {
+            return;
+        }
+        var player = event.getPlayer();
+        try {
+            var refusal = refusal();
+            if (refusal != null) {
+                // HIGHEST에서 취소한 것을 다른 플러그인이 되돌렸다. 관례(MONITOR는 결과를 바꾸지 않음)보다 안전을 우선한다.
+                event.setCancelled(true);
+                plugin.getLogger().severe("상점 거래 취소가 다른 플러그인에 의해 해제되어 다시 취소했습니다: " + player.getUniqueId());
+                notice(player, refusal);
+                return;
+            }
+            monitor.before(player.getUniqueId(), key(event.getItem()), event.isBuyOrSell(), vaultMoney(event),
+                    economy().getBalance(player));
+        } catch (RuntimeException | LinkageError e) {
+            event.setCancelled(true);
+            plugin.getLogger().log(Level.SEVERE, "상점 거래 사전 판정 오류", e);
+            trip("상점 거래 사전 판정 오류 (" + e + "): player=" + player.getUniqueId());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void checkAfter(ItemFinishTransactionEvent event) {
+        var player = event.getPlayer();
+        try {
+            var economy = economy();
+            if (economy == null) {
+                trip("상점 거래 완료 판정 중 Vault 경제 서비스 없음: player=" + player.getUniqueId());
+                return;
+            }
+            var verdict = monitor.after(player.getUniqueId(), key(event.getItem()), event.isBuyOrSell(),
+                    economy.getBalance(player));
+            if (verdict instanceof TradeMonitor.Anomaly anomaly) {
+                trip(anomaly.detail() + " 수량=" + event.getAmount());
+            }
+        } catch (RuntimeException | LinkageError e) {
+            plugin.getLogger().log(Level.SEVERE, "상점 거래 완료 판정 오류", e);
+            trip("상점 거래 완료 판정 오류 (" + e + "): player=" + player.getUniqueId());
+        } finally {
+            save(player);
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        monitor.forget(event.getPlayer().getUniqueId());
+        lastNotice.remove(event.getPlayer().getUniqueId());
+    }
+
+    private String refusal() {
+        if (!protection.guarding()) {
+            return "상점 보호 기능이 정상이 아니어서 상점 거래를 할 수 없습니다.";
+        }
+        if (economy() == null) {
+            return "경제 서비스를 사용할 수 없어 상점 거래를 할 수 없습니다.";
+        }
+        if (!breaker.allowsTrades()) {
+            return "상점 거래가 일시 중단되었습니다. 운영진이 확인 중입니다.";
+        }
+        return null;
+    }
+
+    private void trip(String detail) {
+        var trip = breaker.tripDetected(detail);
+        if (trip.isEmpty()) {
+            return;
+        }
+        var logger = plugin.getLogger();
+        logger.severe("상점 거래 이상 감지, 상점 거래를 차단합니다 (자동 환불·회수 없음): " + detail);
+        for (var online : plugin.getServer().getOnlinePlayers()) {
+            if (online.hasPermission(MarketPermissions.INSPECT)) {
+                online.sendMessage("[SHK] 상점 거래 이상 감지로 상점을 차단했습니다. /shkmarket status");
+            }
+        }
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                breaker.sync();
+            } catch (SQLException | RuntimeException e) {
+                logger.log(Level.SEVERE, "상점 차단의 DB 기록 실패 (로컬 표식 유지, 1분마다 재시도)", e);
+            }
+        });
+    }
+
+    private void save(Player player) {
+        try {
+            player.saveData();
+        } catch (RuntimeException e) {
+            plugin.getLogger().log(Level.SEVERE, "상점 거래 직후 플레이어 저장 실패: " + player.getUniqueId(), e);
+        }
+    }
+
+    private void notice(Player player, String message) {
+        long now = System.currentTimeMillis();
+        var last = lastNotice.get(player.getUniqueId());
+        if (last == null || now - last >= NOTICE_INTERVAL_MILLIS) {
+            lastNotice.put(player.getUniqueId(), now);
+            player.sendMessage("[SHK] " + message);
+        }
+    }
+
+    private Economy economy() {
+        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+        return registration == null ? null : registration.getProvider();
+    }
+
+    private static String key(ObjectItem item) {
+        return item.getShop() + "/" + item.getProduct();
+    }
+
+    /** 구매는 내는 가격(TakeResult), 판매는 받는 가격(GiveResult)에 양수의 Vault 화폐 항목이 있는가. */
+    private static boolean vaultMoney(ItemPreTransactionEvent event) {
+        Map<AbstractSingleThing, BigDecimal> prices;
+        if (event.isBuyOrSell()) {
+            prices = event.getTakeResult() == null ? null : event.getTakeResult().getResultMap();
+        } else {
+            prices = event.getGiveResult() == null ? null : event.getGiveResult().getResultMap();
+        }
+        if (prices == null) {
+            return false;
+        }
+        for (var entry : prices.entrySet()) {
+            var thing = entry.getKey();
+            if (thing != null && thing.type == ThingType.HOOK_ECONOMY && thing.singleSection != null
+                    && "Vault".equalsIgnoreCase(thing.singleSection.getString("economy-plugin"))
+                    && entry.getValue() != null && entry.getValue().signum() > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

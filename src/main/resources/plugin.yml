@@ -2,7 +2,7 @@ name: SHKTown
 version: '0.1.0-SNAPSHOT'
 main: kr.shkworld.shktown.SHKTown
 api-version: '26.3'
-softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco]
+softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop]
 libraries:
   - com.zaxxer:HikariCP:7.1.0
   - com.mysql:mysql-connector-j:26.10.0
@@ -25,7 +25,22 @@ commands:
       /shktx inspect <거래ID>
       /shktx cancel <거래ID> [compensated] <사유...>
       /shktx promote <거래ID> materials_settled <사유...>
+  shkmarket:
+    description: 상점 거래 차단기 조회·해제·수동 차단 (관리자)
+    usage: |-
+      /shkmarket status
+      /shkmarket reset <status의 version> <사유...>
+      /shkmarket trip <사유...>
 permissions:
+  shktown.market.inspect:
+    description: 상점 차단기 상태 조회, 차단·보호 이상 알림
+    default: false
+  shktown.market.reset:
+    description: 상점 차단기 해제·수동 차단 (보호 기능이 비정상이면 해제 불가)
+    default: false
+  shktown.market.bypass:
+    description: 상점 보호 기능 비정상 시 점검용 접속만 허용 (상점 거래 차단은 우회하지 않음)
+    default: false
   shktown.economy.inspect:
     description: 미완료 경제 거래 목록·상세 조회와 접속 시 대기 건수 알림
     default: false

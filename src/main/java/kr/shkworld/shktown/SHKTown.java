@@ -2,6 +2,7 @@ package kr.shkworld.shktown;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import kr.shkworld.shktown.admin.MarketCommands;
 import kr.shkworld.shktown.admin.TransactionCommands;
 import kr.shkworld.shktown.economy.journal.EconomySchema;
 import kr.shkworld.shktown.economy.journal.EconomyTransactionRepository;
@@ -16,6 +17,13 @@ import kr.shkworld.shktown.license.professional.ProfessionalSlotSettings;
 import kr.shkworld.shktown.license.promotion.PromotionRecovery;
 import kr.shkworld.shktown.license.promotion.PromotionService;
 import kr.shkworld.shktown.gathering.GatheringController;
+import kr.shkworld.shktown.market.MarketProtection;
+import kr.shkworld.shktown.market.MarketSchema;
+import kr.shkworld.shktown.market.ShopBreaker;
+import kr.shkworld.shktown.market.TripMarker;
+import kr.shkworld.shktown.market.ultimateshop.ProtectionGate;
+import kr.shkworld.shktown.market.ultimateshop.UltimateShopGuard;
+import net.milkbowl.vault.economy.Economy;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
@@ -27,6 +35,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 
 public class SHKTown extends JavaPlugin {
@@ -36,10 +45,15 @@ public class SHKTown extends JavaPlugin {
     private TutorialLicenseGrantService tutorialGrants;
     private GatheringController gathering;
     private static final long SWEEP_PERIOD_TICKS = 20L * 60 * 10;
+    private static final long MARKET_SYNC_PERIOD_TICKS = 20L * 60;
+    private MarketProtection marketProtection;
+    private ShopBreaker shopBreaker;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        // 상점 보호는 다른 초기화보다 먼저, 그와 독립적으로 켠다 (DB·설정 오류와 무관하게 접속 조건·거래 차단 유지).
+        enableMarketProtection();
 
         try {
             var tutorialSection = requireSection(TUTORIAL_GRANT_PATH);
@@ -55,10 +69,82 @@ public class SHKTown extends JavaPlugin {
             connectTutorialGrants(tutorialSettings);
         } catch (IllegalArgumentException e) {
             getLogger().severe("config.yml 설정 오류: " + e.getMessage());
-            getServer().getPluginManager().disablePlugin(this);
+            disableUnlessGuardingShop();
         } catch (SQLException | IOException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "생활 라이센스 DB를 초기화하지 못했습니다.", e);
+            disableUnlessGuardingShop();
+        }
+    }
+
+    /**
+     * Core가 꺼지면 상점 보호(거래 차단·접속 조건)도 함께 사라진다. UltimateShop이 있으면 Core를 유지한다. 차단기 DB를
+     * 준비하지 못했으면 상점 거래는 차단 상태(fail-closed)이고, 준비했으면 상점 보호는 정상 동작한다. 오류 이후의 다른
+     * Core 기능은 초기화되지 않은 채 비활성이다.
+     */
+    private void disableUnlessGuardingShop() {
+        if (marketProtection.status() == MarketProtection.Status.NOT_REQUIRED) {
             getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        getLogger().severe("상점 보호를 유지하려고 Core를 끄지 않습니다. 오류 이후의 Core 기능은 비활성입니다."
+                + " 상점 차단기 DB 상태: " + (shopBreaker.snapshot().loaded() ? "확인됨" : "미확인(상점 거래 차단)"));
+    }
+
+    /** UltimateShop이 있으면 보호를 켜고(실패 시 FAILED), 접속 조건·상태 점검·명령·DB 재시도를 항상 등록한다. */
+    private void enableMarketProtection() {
+        var logger = getLogger();
+        shopBreaker = new ShopBreaker(new TripMarker(getDataFolder().toPath().resolve("market-breaker.trip")),
+                Clock.systemUTC(), () -> marketProtection.healthy(), UUID::randomUUID, logger);
+        var shop = getServer().getPluginManager().getPlugin("UltimateShop");
+        BooleanSupplier listening = () -> true;
+        if (shop == null) {
+            marketProtection = MarketProtection.notRequired();
+            logger.info("UltimateShop이 없어 상점 보호를 켜지 않습니다.");
+        } else {
+            var vault = getServer().getServicesManager().getRegistration(Economy.class) != null;
+            var problem = MarketProtection.startupProblem(shop.getPluginMeta().getVersion(), vault);
+            if (problem.isPresent()) {
+                marketProtection = MarketProtection.failed(problem.get());
+            } else {
+                marketProtection = MarketProtection.active();
+                try {
+                    var guard = new UltimateShopGuard(this, shopBreaker, marketProtection);
+                    guard.enable();
+                    listening = guard::registered;
+                    logger.info("UltimateShop " + MarketProtection.SUPPORTED_VERSION + " 상점 보호를 켰습니다 (DB 상태 확인 전까지 거래 차단).");
+                } catch (RuntimeException | LinkageError e) {
+                    logger.log(Level.SEVERE, "상점 보호 리스너를 등록하지 못했습니다.", e);
+                    marketProtection.fail("보호 리스너 등록 실패: " + e);
+                }
+            }
+        }
+        new ProtectionGate(this, marketProtection, shop, listening).enable();
+        new MarketCommands(this, shopBreaker, marketProtection).enable();
+        getServer().getScheduler().runTaskTimerAsynchronously(this, () -> {
+            try {
+                shopBreaker.sync();
+            } catch (SQLException | RuntimeException e) {
+                logger.log(Level.WARNING, "상점 차단기 DB 동기화 실패 (상점 거래 차단 유지, 1분 후 재시도)", e);
+            }
+        }, MARKET_SYNC_PERIOD_TICKS, MARKET_SYNC_PERIOD_TICKS);
+    }
+
+    /** 차단기 DB 준비. 실패해도 다른 기능은 계속 초기화하고, 상점 거래는 차단 상태로 남는다. */
+    private void attachMarketDatabase() {
+        try {
+            MarketSchema.initialize(licenseDatabase);
+            shopBreaker.attach(licenseDatabase);
+            getServer().getScheduler().runTaskAsynchronously(this, () -> {
+                try {
+                    shopBreaker.sync();
+                    getLogger().info("상점 차단기 상태 확인: " + shopBreaker.snapshot().state()
+                            + " v" + shopBreaker.snapshot().version());
+                } catch (SQLException | RuntimeException e) {
+                    getLogger().log(Level.SEVERE, "상점 차단기 상태를 읽지 못했습니다 (상점 거래 차단, 1분마다 재시도)", e);
+                }
+            });
+        } catch (SQLException | IOException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "상점 차단기 테이블을 준비하지 못했습니다. 상점 거래는 차단 상태로 남습니다.", e);
         }
     }
 
@@ -66,6 +152,9 @@ public class SHKTown extends JavaPlugin {
         String jdbcUrl = getConfig().getString("database.jdbc-url", "").trim();
         if (jdbcUrl.isEmpty()) {
             getLogger().warning("database.jdbc-url 설정이 비어 있습니다. 튜토리얼 라이센스 지급을 시작하지 않습니다.");
+            if (marketProtection.status() != MarketProtection.Status.NOT_REQUIRED) {
+                getLogger().severe("DB가 설정되지 않아 상점 차단기 상태를 읽을 수 없습니다. 상점 거래는 차단 상태로 남습니다.");
+            }
             return;
         }
 
@@ -78,6 +167,7 @@ public class SHKTown extends JavaPlugin {
         config.addDataSourceProperty("socketTimeout", 10_000);
 
         licenseDatabase = new HikariDataSource(config);
+        attachMarketDatabase();
         LifeLicenseSchema.initialize(licenseDatabase);
         EconomySchema.initialize(licenseDatabase);
         var licenses = new LifeLicenseRepository();
