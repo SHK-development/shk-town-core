@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.logging.Level;
 
 public final class GatheringController implements Listener {
     private final JavaPlugin plugin;
@@ -69,14 +70,29 @@ public final class GatheringController implements Listener {
         var woodcutting = load("woodcutting.yml");
         registerTools(GatheringRules.load(LicenseType.MINING, mining));
         registerTools(GatheringRules.load(LicenseType.WOODCUTTING, woodcutting));
-        var woodCommands = new WoodcuttingCommands(plugin, storage, promotions, currency, tasks, woodcutting);
         storage.initialize(source);
+        boolean deliveries = prepareDeliveries(source);
+        var woodCommands = new WoodcuttingCommands(plugin, storage, promotions, currency, tasks, woodcutting, deliveries);
         woodCommands.enable();
 
         var server = plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
         server.getScheduler().runTaskTimer(plugin, this::tickPlayers, 1, 1);
         server.getScheduler().runTaskTimer(plugin, respawns::tick, 20, 20);
+    }
+
+    /** 기존 벌목 납품 기록 복사가 실패하면 하루 1회 보장을 확인할 수 없으므로 납품 기능을 켜지 않는다. */
+    private boolean prepareDeliveries(DataSource source) {
+        try {
+            int copied = storage.copyWoodcuttingDeliveries(source);
+            if (copied > 0) {
+                plugin.getLogger().info("기존 벌목 납품 기록 " + copied + "건을 life_deliveries로 복사했습니다.");
+            }
+            return true;
+        } catch (SQLException | RuntimeException error) {
+            plugin.getLogger().log(Level.SEVERE, "기존 벌목 납품 기록을 복사하지 못해 일일 납품을 비활성화합니다.", error);
+            return false;
+        }
     }
 
     private YamlConfiguration load(String name) throws IOException {

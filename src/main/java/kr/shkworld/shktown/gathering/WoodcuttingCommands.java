@@ -29,10 +29,12 @@ final class WoodcuttingCommands {
     private final PlayerTasks tasks;
     private final ConfigurationSection config;
     private final ZoneId dayZone;
+    /** 기존 납품 기록 복사·확인에 실패하면 false: 하루 1회 보장을 확인할 수 없어 납품만 막는다. */
+    private final boolean deliveries;
 
     WoodcuttingCommands(JavaPlugin plugin, GatheringStorage storage, PromotionService promotions, String currency,
                         PlayerTasks tasks,
-                        ConfigurationSection config) {
+                        ConfigurationSection config, boolean deliveries) {
         this.plugin = plugin;
         this.storage = storage;
         this.promotions = promotions;
@@ -40,6 +42,7 @@ final class WoodcuttingCommands {
         this.tasks = tasks;
         this.config = config;
         this.dayZone = ZoneId.of(GatheringRules.required(config, "delivery.timezone"));
+        this.deliveries = deliveries;
     }
 
     void enable() {
@@ -127,6 +130,10 @@ final class WoodcuttingCommands {
         if (rule == null) {
             return false;
         }
+        if (!deliveries) {
+            player.sendMessage("일일 납품 기능이 준비되지 않았습니다. 관리자에게 문의해주세요.");
+            return true;
+        }
         if (!GatheringItems.has(player, materials(rule))) {
             player.sendMessage("납품할 원목이 부족합니다.");
             return true;
@@ -136,7 +143,7 @@ final class WoodcuttingCommands {
         long day = LocalDate.now(dayZone).toEpochDay();
         tasks.run(player, connection -> {
             storage.progress(connection, id, LicenseType.WOODCUTTING, old);
-            return storage.reserveDay(connection, id, tier, day);
+            return storage.reserveDay(connection, id, LicenseType.WOODCUTTING, tier, day);
         }, reserved -> {
             if (!reserved) {
                 player.sendMessage("이 등급의 원목은 오늘 이미 납품했습니다.");
@@ -151,7 +158,7 @@ final class WoodcuttingCommands {
                 player.sendMessage(error.getMessage());
             }
             tasks.run(player, connection -> {
-                storage.releaseDay(connection, id, tier, day);
+                storage.releaseDay(connection, id, LicenseType.WOODCUTTING, tier, day);
                 return null;
             }, ignored -> {}, () -> unavailable(player));
         }, () -> unavailable(player));
