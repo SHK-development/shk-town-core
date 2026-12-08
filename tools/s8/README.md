@@ -63,6 +63,13 @@ powershell -ExecutionPolicy Bypass -File tools\s8\run.ps1 -Cleanup             #
 | `g2-runtime` | 운영 중 보호 리스너 해제(MARKET-DEC-007 조건): 접속자 퇴장, 재접속 거부 | 정상 종료 |
 | `econ-race` | S9 H2: 비동기 영수증 출금(서로 다른 reference, 4스레드, 라운드당 3초, 출금 사이 5ms)과 메인 스레드 Classic Vault 입출금(틱마다 20회씩)을 같은 계정에 동시에 실행, 5라운드. 잔액·영수증 상태·성공 수 대조(불일치 FAIL, 겹친 틱 20 미만이면 UNVERIFIED). 측정 `H2-burst-same/other`: 쉬지 않는 연속 출금 중 메인 스레드 틱 수(같은 계정/다른 계정) | 정상 종료 |
 | `after-econ-race` | 재시작 후 저장된 잔액이 재시작 전 마지막 잔액과 같은지 | 정상 종료 |
+| `shutdown-drain` | S9 H1: 승급 ③ 기록을 Core DB `pause`로 붙잡은 채 `/shkstop`. 드레인 중 직업 명령·상점 거래·신규 접속 거부, 3초 뒤에도 서버가 기다리는지. 결과를 먼저 쓰고 unpause | Core 안전 종료 (`drain`) |
+| `after-shutdown-drain` | 거래 `CONFIRMED`, 승급·재료·잔액 정상, 종료 기록 파일·`SHUTDOWN_RECORD` 없음 | 정상 종료 |
+| `shutdown-timeout-b` | 마감 5초. ② 재료 차감·저장 후 ③ 대기(Core DB `pause`) 중 `/shkstop` → 마감 초과, 종료 기록 | Core 안전 종료 (`drain`, Core DB `pause` 유지) |
+| `after-shutdown-timeout-b` | 보류 `SHUTDOWN_AFTER_MATERIALS`, 재료 0, `inspect`에 단계 기록, 파일 삭제, `promote materials_settled`로 확정(추가 출금 없음) | 정상 종료 |
+| `shutdown-timeout-a` | (MeowEco MySQL 전용) 마감 5초. MeowEco DB `pause`로 ① 출금이 끝나지 않은 채 `/shkstop` → 마감 초과, 종료 기록. SQLite에서는 `OUT_OF_SCOPE` | Core 안전 종료 (`drain`) |
+| `after-shutdown-timeout-a` | 보류 `SHUTDOWN_BEFORE_MATERIALS`, 재료 그대로, 파일 삭제 (출금 여부는 영수증으로 관리자가 판단) | 정상 종료 |
+| `badjob` | S9 M2: 문법이 깨진 `mining.yml`로 기동 → 벌목 명령은 동작, 채광만 꺼짐 (실행기가 원본 복원) | 정상 종료 |
 | `diag` | 가짜 플레이어 패킷 수신 점검 (도구 확인용, 기본 목록에 없음) | 정상 종료 |
 
 결과 상태: `PASS`(통과) / `FAIL`(실패) / `UNVERIFIED`(미검증) / `DEVELOPER`(개발자 배정) / `OUT_OF_SCOPE`(범위 밖).

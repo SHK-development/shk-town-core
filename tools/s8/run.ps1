@@ -13,7 +13,7 @@ S8Probe 단계를 순서대로 실행한다. 운영 서버·운영 DB·servers/ 
 #>
 param(
     [ValidateSet('mysql', 'sqlite')][string]$Eco = 'mysql',
-    [string[]]$Phases = @('main', 'after-halt', 'crash', 'after-crash', 'promo-crash-a', 'after-promo-crash-a', 'promo-crash-b', 'after-promo-crash-b', 'trip-pending', 'after-trip', 'variant', 'nodb', 'g2-version', 'g2-novault', 'g2-runtime', 'econ-race', 'after-econ-race'),
+    [string[]]$Phases = @('main', 'after-halt', 'crash', 'after-crash', 'promo-crash-a', 'after-promo-crash-a', 'promo-crash-b', 'after-promo-crash-b', 'trip-pending', 'after-trip', 'variant', 'nodb', 'g2-version', 'g2-novault', 'g2-runtime', 'econ-race', 'after-econ-race', 'shutdown-drain', 'after-shutdown-drain', 'shutdown-timeout-b', 'after-shutdown-timeout-b', 'shutdown-timeout-a', 'after-shutdown-timeout-a', 'badjob'),
     [string]$Work = (Join-Path $env:TEMP 's8-sandbox'),
     [string]$TestServer = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\test_server')).Path,
     [string]$ServerRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\shk-town-server')).Path,
@@ -169,7 +169,7 @@ INSERT IGNORE INTO woodcutting_deliveries VALUES ('00000000-0000-4000-8000-00000
 
 # ---------- 설정 ----------
 $coreUrl = "jdbc:mysql://127.0.0.1:$CorePort/shk_core"
-function Write-CoreConfig([string]$JdbcUrl) {
+function Write-CoreConfig([string]$JdbcUrl, [int]$DrainTimeout = 30) {
     Write-Text (Join-Path $Server 'plugins\SHKTown\config.yml') @"
 database:
   jdbc-url: '$JdbcUrl'
@@ -177,6 +177,8 @@ database:
   password: '$Password'
 economy:
   currency: money
+shutdown:
+  drain-timeout-seconds: $DrainTimeout
 license:
   life:
     tutorial-grant:
@@ -313,6 +315,20 @@ foreach ($phase in $Phases) {
             Invoke-Phase 'after-variant'
             Copy-Item (Join-Path $Work 'mining.yml.bak') (Join-Path $coreData 'mining.yml') -Force
             Copy-Item (Join-Path $Work 'woodcutting.yml.bak') (Join-Path $coreData 'woodcutting.yml') -Force
+        }
+        { $_ -in 'shutdown-timeout-a', 'shutdown-timeout-b' } {
+            # 마감 초과를 빨리 재현한다 (S9 H1·D1).
+            Write-CoreConfig $coreUrl 5
+            Invoke-Phase $phase
+            Write-CoreConfig $coreUrl
+        }
+        'badjob' {
+            # 채광 설정만 깨뜨려 직업 단위 격리를 확인한다 (S9 M2).
+            $miningFile = Join-Path $coreData 'mining.yml'
+            Copy-Item $miningFile (Join-Path $Work 'mining.yml.badjob') -Force
+            Write-Text $miningFile "promotions: [s8 broken
+"
+            try { Invoke-Phase $phase } finally { Copy-Item (Join-Path $Work 'mining.yml.badjob') $miningFile -Force }
         }
         'nodb' {
             Write-CoreConfig ''

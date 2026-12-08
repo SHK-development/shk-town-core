@@ -77,6 +77,10 @@ public final class S8Probe extends JavaPlugin {
         } catch (IOException ignored) {
             // 실행기는 프로세스 종료로도 끝을 안다.
         }
+        if (ending.equals("drain")) {
+            // Core 안전 종료(/shkstop)가 서버를 끈다. 프로브는 기다리기만 한다.
+            return;
+        }
         if (ending.equals("halt")) {
             // 비정상 종료 모사: 저장·onDisable 없이 즉시 끝낸다.
             Runtime.getRuntime().halt(0);
