@@ -72,8 +72,8 @@ public final class GatheringController implements Listener {
         registerTools(GatheringRules.load(LicenseType.WOODCUTTING, woodcutting));
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);
-        var woodCommands = new WoodcuttingCommands(plugin, storage, promotions, currency, tasks, woodcutting, deliveries);
-        woodCommands.enable();
+        new JobCommands(plugin, JobCommands.Profile.WOODCUTTING, storage, promotions, currency, tasks,
+                JobOffers.load(woodcutting), deliveries).enable();
 
         var server = plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
@@ -159,7 +159,7 @@ public final class GatheringController implements Listener {
         UUID nodeId = node.getUniqueId();
         GatheringStorage.Legacy legacy;
         try {
-            legacy = rules.license() == LicenseType.WOODCUTTING ? storage.readLegacy(playerId) : GatheringStorage.Legacy.EMPTY;
+            legacy = storage.legacyFor(rules.license(), playerId);
         } catch (IllegalStateException error) {
             deny(player, error.getMessage());
             return;

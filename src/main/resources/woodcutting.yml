@@ -32,7 +32,7 @@ drops:
     'shktown:logging_apple': 10
     'shktown:logging_sapling': 20
     'shktown:logging_mushroom': 1
-basic-axe: {item: 'shktown:logging_axe_basic', price: 50}
+basic-tool: {item: 'shktown:logging_axe_basic', price: 50}
 promotions:
   '9': {xp: 2500, price: 50000, materials: {'shktown:log_e': 20}}
   '8': {xp: 5000, price: 100000, materials: {'shktown:log_e': 50}}
