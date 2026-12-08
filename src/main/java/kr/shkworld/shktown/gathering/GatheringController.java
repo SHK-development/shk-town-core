@@ -37,6 +37,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -71,16 +72,18 @@ public final class GatheringController implements Listener {
         this.respawns = new GatheringRespawns(plugin);
         this.remaining = new NamespacedKey(plugin, "gathering_remaining");
 
-        var mining = load("mining.yml");
-        var woodcutting = load("woodcutting.yml");
-        registerTools(GatheringRules.load(LicenseType.MINING, mining));
-        registerTools(GatheringRules.load(LicenseType.WOODCUTTING, woodcutting));
+        // 공통(DB 테이블·기존 납품 기록) 실패는 생활 직업 전체를 끈다. 직업별 설정·명령 오류는 그 직업만 끈다 (S9 M2).
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);
-        new JobCommands(plugin, JobCommands.Profile.WOODCUTTING, storage, promotions, currency, tasks,
-                JobOffers.load(woodcutting), deliveries, gate).enable();
-        new JobCommands(plugin, JobCommands.Profile.MINING, storage, promotions, currency, tasks,
-                JobOffers.load(mining), deliveries, gate).enable();
+        for (var profile : List.of(JobCommands.Profile.WOODCUTTING, JobCommands.Profile.MINING)) {
+            var file = profile.license().getId() + ".yml";
+            try {
+                enableJob(profile, load(file), promotions, currency, deliveries, gate);
+            } catch (IOException | RuntimeException error) {
+                plugin.getLogger().log(Level.SEVERE, profile.name() + " 직업을 켜지 못했습니다 (" + file
+                        + " 확인). 다른 생활 직업은 그대로 동작합니다.", error);
+            }
+        }
 
         var server = plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
@@ -116,11 +119,19 @@ public final class GatheringController implements Listener {
         return yaml;
     }
 
-    private void registerTools(GatheringRules rules) {
+    /** 설정 검증과 명령 연결이 모두 성공한 뒤에만 도구를 등록한다 (일부만 켜진 직업을 만들지 않음). */
+    private void enableJob(JobCommands.Profile profile, YamlConfiguration yaml, PromotionService promotions,
+                           String currency, boolean deliveries, ServiceGate gate) {
+        var rules = GatheringRules.load(profile.license(), yaml);
+        var offers = JobOffers.load(yaml);
         for (String tool : rules.tools().keySet()) {
-            if (rulesByTool.putIfAbsent(tool, rules) != null) {
+            if (rulesByTool.containsKey(tool)) {
                 throw new IllegalArgumentException("여러 직업에 등록된 도구: " + tool);
             }
+        }
+        new JobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate).enable();
+        for (String tool : rules.tools().keySet()) {
+            rulesByTool.put(tool, rules);
         }
     }
 

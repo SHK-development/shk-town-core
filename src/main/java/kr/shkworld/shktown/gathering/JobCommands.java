@@ -67,6 +67,10 @@ final class JobCommands {
 
     void enable() {
         var names = profile.commands();
+        // 하나라도 없으면 아무것도 연결하지 않는다 (일부 명령만 켜진 직업 방지).
+        for (var name : names) {
+            Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name);
+        }
         bind(names.get(0), this::overview);
         bind(names.get(1), this::promote);
         bind(names.get(2), this::exchange);
