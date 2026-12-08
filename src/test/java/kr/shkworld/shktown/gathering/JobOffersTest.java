@@ -144,10 +144,31 @@ class JobOffersTest {
     @Test
     void everyProfileCommandIsDeclaredInPluginYml() throws Exception {
         var commands = resource("plugin.yml").getConfigurationSection("commands");
-        for (var profile : List.of(JobCommands.Profile.WOODCUTTING, JobCommands.Profile.MINING)) {
+        for (var profile : List.of(JobCommands.Profile.WOODCUTTING, JobCommands.Profile.MINING,
+                JobCommands.Profile.FISHING)) {
             for (var command : profile.commands()) {
                 assertTrue(Objects.requireNonNull(commands).contains(command), command);
             }
         }
+    }
+
+    /** FISHING-REQ-003·010: 승급 재료·납품, 교환 없음, 승급 XP·금액은 벌목과 같다 (D1). */
+    @Test
+    void fishingDefaultsMatchTheSpecification() throws Exception {
+        var fishing = JobOffers.load(resource("fishing.yml"));
+        assertEquals(new JobOffers.Tool("shktown:fishing_rod_basic", 50), fishing.tool().orElseThrow(), "D3");
+        assertEquals(Map.of("shktown:fishing_perch", 20), fishing.promotions().get(9).materials());
+        assertEquals(Map.of("shktown:fishing_perch", 100, "shktown:fishing_carp", 32, "shktown:fishing_salmon", 5),
+                fishing.promotions().get(6).materials());
+        var wood = JobOffers.load(resource("woodcutting.yml")).promotions();
+        for (int grade = 6; grade <= 9; grade++) {
+            assertEquals(wood.get(grade).xp(), fishing.promotions().get(grade).xp(), grade + "급 XP");
+            assertEquals(wood.get(grade).price(), fishing.promotions().get(grade).price(), grade + "급 금액");
+        }
+        assertTrue(fishing.exchanges().isEmpty());
+        var quests = fishing.delivery().orElseThrow().quests();
+        assertEquals(new JobOffers.Trade("shktown:fishing_perch", 30, 15_000, null), quests.get("농어"));
+        assertEquals(new JobOffers.Trade("shktown:fishing_carp", 10, 15_000, "shktown:fishing_box"), quests.get("잉어"));
+        assertEquals(new JobOffers.Trade("shktown:fishing_salmon", 5, 15_000, "shktown:fishing_rare_box"), quests.get("연어"));
     }
 }

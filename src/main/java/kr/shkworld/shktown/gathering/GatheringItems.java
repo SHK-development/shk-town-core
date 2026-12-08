@@ -7,10 +7,11 @@ import org.bukkit.inventory.ItemStack;
 
 import java.util.Map;
 
-final class GatheringItems {
+/** CraftEngine 아이템 생성·확인·차감·지급. 생활 직업(채광·벌목·낚시)이 함께 쓴다. */
+public final class GatheringItems {
     private GatheringItems() {}
 
-    static String id(ItemStack item) {
+    public static String id(ItemStack item) {
         if (item == null || item.isEmpty()) {
             return "";
         }
@@ -18,7 +19,7 @@ final class GatheringItems {
         return key == null ? "" : key.toString();
     }
 
-    static ItemStack create(String id, int count) {
+    public static ItemStack create(String id, int count) {
         var definition = CraftEngineItems.byId(id);
         if (definition == null) {
             throw new IllegalStateException("미등록 CraftEngine 아이템: " + id);
@@ -28,7 +29,7 @@ final class GatheringItems {
         return item;
     }
 
-    static boolean has(Player player, Map<String, Integer> materials) {
+    public static boolean has(Player player, Map<String, Integer> materials) {
         var contents = player.getInventory().getStorageContents();
         for (var entry : materials.entrySet()) {
             int count = 0;
@@ -44,7 +45,7 @@ final class GatheringItems {
         return true;
     }
 
-    static void take(Player player, Map<String, Integer> materials) {
+    public static void take(Player player, Map<String, Integer> materials) {
         var inventory = player.getInventory();
         var contents = inventory.getStorageContents();
         for (int slot = 0; slot < contents.length; slot++) {
@@ -66,7 +67,7 @@ final class GatheringItems {
         }
     }
 
-    static void give(Player player, ItemStack item) {
+    public static void give(Player player, ItemStack item) {
         player.getInventory().addItem(item).values()
                 .forEach(stack -> player.getWorld().dropItemNaturally(player.getLocation(), stack));
     }

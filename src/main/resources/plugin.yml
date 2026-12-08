@@ -2,7 +2,7 @@ name: SHKTown
 version: '0.1.0-SNAPSHOT'
 main: kr.shkworld.shktown.SHKTown
 api-version: '26.3'
-softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop]
+softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing]
 libraries:
   - com.zaxxer:HikariCP:7.1.0
   - com.mysql:mysql-connector-j:26.10.0
@@ -26,6 +26,14 @@ commands:
     usage: /채광교환 <유황|자수정>
   채광납품:
     usage: /채광납품 <석탄|구리|철>
+  낚시:
+    usage: /낚시 [낚싯대구매]
+  낚시승급:
+    usage: /낚시승급
+  낚시교환:
+    usage: /낚시교환
+  낚시납품:
+    usage: /낚시납품 <농어|잉어|연어>
   shktx:
     description: 미완료 경제 거래 조회·해소 (관리자)
     usage: |-

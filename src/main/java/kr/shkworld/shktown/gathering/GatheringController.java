@@ -1,6 +1,8 @@
 package kr.shkworld.shktown.gathering;
 
 import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
+import kr.shkworld.shktown.fishing.FishingGuard;
+import kr.shkworld.shktown.fishing.FishingModule;
 import kr.shkworld.shktown.license.LicenseType;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
 import kr.shkworld.shktown.license.promotion.PromotionService;
@@ -60,9 +62,16 @@ public final class GatheringController implements Listener {
     private final ServiceGate gate;
     private int tick;
 
-    /** @param promotions 영수증 결제를 쓸 수 없으면 null (승급만 비활성) */
+    private FishingModule fishing;
+
+    /**
+     * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
+     * @param nodeJobs     MythicMobs가 있으면 true. 없으면 노드 직업(벌목·채광)만 끈다
+     * @param fishingGuard CustomFishing이 없으면 null (낚시를 켜지 않음)
+     */
     public GatheringController(JavaPlugin plugin, DataSource source, LifeLicenseRepository licenses,
-                               PromotionService promotions, String currency, ServiceGate gate)
+                               PromotionService promotions, String currency, ServiceGate gate, boolean nodeJobs,
+                               FishingGuard fishingGuard)
             throws IOException, SQLException {
         this.plugin = plugin;
         this.gate = gate;
@@ -75,20 +84,48 @@ public final class GatheringController implements Listener {
         // 공통(DB 테이블·기존 납품 기록) 실패는 생활 직업 전체를 끈다. 직업별 설정·명령 오류는 그 직업만 끈다 (S9 M2).
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);
-        for (var profile : List.of(JobCommands.Profile.WOODCUTTING, JobCommands.Profile.MINING)) {
-            var file = profile.license().getId() + ".yml";
-            try {
-                enableJob(profile, load(file), promotions, currency, deliveries, gate);
-            } catch (IOException | RuntimeException error) {
-                plugin.getLogger().log(Level.SEVERE, profile.name() + " 직업을 켜지 못했습니다 (" + file
-                        + " 확인). 다른 생활 직업은 그대로 동작합니다.", error);
+        if (nodeJobs) {
+            for (var profile : List.of(JobCommands.Profile.WOODCUTTING, JobCommands.Profile.MINING)) {
+                var file = profile.license().getId() + ".yml";
+                try {
+                    enableJob(profile, load(file), promotions, currency, deliveries, gate);
+                } catch (IOException | RuntimeException error) {
+                    plugin.getLogger().log(Level.SEVERE, profile.name() + " 직업을 켜지 못했습니다 (" + file
+                            + " 확인). 다른 생활 직업은 그대로 동작합니다.", error);
+                }
             }
+        } else {
+            plugin.getLogger().severe("MythicMobs가 없어 노드 직업(벌목·채광)을 켜지 않습니다. 다른 생활 직업은 그대로 동작합니다.");
+        }
+        if (fishingGuard != null) {
+            enableFishing(promotions, currency, deliveries, fishingGuard);
+        } else {
+            plugin.getLogger().info("CustomFishing이 없어 낚시를 켜지 않습니다.");
         }
 
         var server = plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
         server.getScheduler().runTaskTimer(plugin, this::tickPlayers, 1, 1);
-        server.getScheduler().runTaskTimer(plugin, respawns::tick, 20, 20);
+        if (nodeJobs) {
+            server.getScheduler().runTaskTimer(plugin, respawns::tick, 20, 20);
+        }
+    }
+
+    /** 낚시는 노드가 없다: 명령·승급·납품은 {@link JobCommands}를 그대로 쓰고, 채집 흐름은 {@link FishingModule}이 맡는다. */
+    private void enableFishing(PromotionService promotions, String currency, boolean deliveries, FishingGuard guard) {
+        var profile = JobCommands.Profile.FISHING;
+        var file = profile.license().getId() + ".yml";
+        try {
+            var yaml = load(file);
+            var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate);
+            new JobCommands(plugin, profile, storage, promotions, currency, tasks, JobOffers.load(yaml), deliveries, gate)
+                    .enable();
+            module.start(guard);
+            fishing = module;
+        } catch (IOException | RuntimeException error) {
+            plugin.getLogger().log(Level.SEVERE, "낚시를 켜지 못했습니다 (" + file
+                    + " 확인). 낚시 보상은 차단되며 다른 생활 직업은 그대로 동작합니다.", error);
+        }
     }
 
     /** 기존 벌목 납품 기록 복사가 실패하면 하루 1회 보장을 확인할 수 없으므로 납품 기능을 켜지 않는다. */
@@ -141,6 +178,9 @@ public final class GatheringController implements Listener {
     }
 
     public void close() {
+        if (fishing != null) {
+            fishing.close();
+        }
         harvests.values().forEach(Harvest::removeDisplay);
         harvests.clear();
         respawns.savePending();

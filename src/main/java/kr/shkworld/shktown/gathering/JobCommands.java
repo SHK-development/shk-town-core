@@ -34,6 +34,7 @@ final class JobCommands {
     record Profile(LicenseType license, String name, String material, String tool, String toolPurchase) {
         static final Profile WOODCUTTING = new Profile(LicenseType.WOODCUTTING, "벌목", "원목", "도끼", "도끼구매");
         static final Profile MINING = new Profile(LicenseType.MINING, "채광", "광석", "곡괭이", "곡괭이구매");
+        static final Profile FISHING = new Profile(LicenseType.FISHING, "낚시", "물고기", "낚싯대", "낚싯대구매");
 
         List<String> commands() {
             return List.of(name, name + "승급", name + "교환", name + "납품");
