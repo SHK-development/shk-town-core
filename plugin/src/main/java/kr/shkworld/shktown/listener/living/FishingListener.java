@@ -8,6 +8,7 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import net.momirealms.customfishing.api.event.FishingEffectApplyEvent;
@@ -51,6 +52,7 @@ public final class FishingListener implements Listener {
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     private final FloatMode floatMode;
+    private final Messages messages;
     private final Map<UUID, Session> sessions = new HashMap<>();
     /** 낚시 등급 캐시 (대기시간용). 확률 판정은 보상 시점의 DB 등급을 쓴다. 라이선스 없음은 캐시하지 않는다. */
     private final Map<UUID, Integer> grades = new HashMap<>();
@@ -72,13 +74,14 @@ public final class FishingListener implements Listener {
     }
 
     public FishingListener(JavaPlugin plugin, FishingRules rules, LifeLicenseRepository licenses, PlayerTasks tasks,
-                    ServiceGate gate) {
+                    ServiceGate gate, Messages messages) {
         this.plugin = plugin;
         this.rules = rules;
         this.licenses = licenses;
         this.tasks = tasks;
         this.gate = gate;
         this.floatMode = new FloatMode(plugin);
+        this.messages = messages;
     }
 
     public void register() {
@@ -104,23 +107,23 @@ public final class FishingListener implements Listener {
         var player = event.getPlayer();
         var id = player.getUniqueId();
         if (!gate.accepting()) {
-            refuse(event, ServiceGate.REFUSAL);
+            refuse(event, Component.text(ServiceGate.REFUSAL));
             return;
         }
         if (tasks.busy(id)) {
-            refuse(event, "이전 요청이 처리 중입니다.");
+            refuse(event, messages.get("common.busy"));
             return;
         }
         var hand = event.getBukkitPlayerFishEvent().getHand();
         var rod = hand == null ? player.getInventory().getItemInMainHand() : player.getInventory().getItem(hand);
         if (!rules.rods().contains(CustomItems.id(rod))) {
-            refuse(event, "낚시 라이센스 전용 낚싯대로만 낚시할 수 있습니다. (/낚시 낚싯대구매)");
+            refuse(event, messages.get("living.fishing.rod-required"));
             return;
         }
         var grade = grades.get(id);
         if (grade == null) {
             loadGrade(player, true);
-            refuse(event, "낚시 라이센스를 확인하는 중입니다. 잠시 후 다시 던져주세요.");
+            refuse(event, messages.get("living.fishing.checking-license"));
             return;
         }
         sessions.put(id, new Session(grade, floatMode.enabled(rod)));
@@ -159,13 +162,13 @@ public final class FishingListener implements Listener {
         var cost = new HashMap<String, Integer>();
         cost.put(rules.floatItem(), 1);
         if (!CustomItems.has(player, cost)) {
-            player.sendActionBar(Component.text("낚시찌가 없어 일반 낚시로 진행합니다."));
+            player.sendActionBar(messages.get("living.fishing.float-missing"));
             return;
         }
         CustomItems.take(player, cost);
         player.saveData();
         session.floatUsed = true;
-        player.sendActionBar(Component.text("낚시찌 1개를 사용했습니다. 이번 보상 ×" + rules.floatFactor()));
+        player.sendActionBar(messages.get("living.fishing.float-used", "factor", rules.floatFactor()));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -188,7 +191,7 @@ public final class FishingListener implements Listener {
         // 세션은 결과마다 한 번만 꺼낸다: 같은 훅의 결과가 다시 와도 보상하지 않는다 (중복 지급 방지).
         sessions.remove(id);
         if (!success) {
-            player.sendActionBar(Component.text(session.floatUsed ? "놓쳤습니다. 사용한 낚시찌는 돌아오지 않습니다." : "놓쳤습니다."));
+            player.sendActionBar(messages.get(session.floatUsed ? "living.fishing.missed-float" : "living.fishing.missed"));
             return;
         }
         reward(player, session.floatUsed);
@@ -205,7 +208,7 @@ public final class FishingListener implements Listener {
             if (progress.isEmpty()) {
                 plugin.getLogger().warning("낚시 경험치 저장 실패(라이선스 없음): " + id);
                 if (target != null) {
-                    target.sendActionBar(Component.text("낚시 라이센스가 없어 보상을 받지 못했습니다."));
+                    target.sendActionBar(messages.get("living.fishing.no-license-reward"));
                 }
                 return;
             }
@@ -223,12 +226,13 @@ public final class FishingListener implements Listener {
                     given++;
                 }
             }
-            target.sendActionBar(Component.text("낚시 성공 · 보상 " + given + "종 · " + xp + " XP"
-                    + (withFloat ? " · 낚시찌 ×" + rules.floatFactor() : "")));
+            target.sendActionBar(withFloat
+                    ? messages.get("living.fishing.caught-float", "kinds", given, "xp", xp, "factor", rules.floatFactor())
+                    : messages.get("living.fishing.caught", "kinds", given, "xp", xp));
         }, () -> {
             var target = plugin.getServer().getPlayer(id);
             if (target != null) {
-                target.sendActionBar(Component.text("낚시 보상을 저장하지 못했습니다."));
+                target.sendActionBar(messages.get("living.fishing.save-failed"));
             }
         });
     }
@@ -265,8 +269,8 @@ public final class FishingListener implements Listener {
         event.setCancelled(true);
         boolean on = floatMode.toggle(rod);
         event.setCurrentItem(rod);
-        player.sendActionBar(Component.text(on ? "낚시찌 사용: 켜짐 (낚시 시작 시 1개 소모, 보상 ×" + rules.floatFactor() + ")"
-                : "낚시찌 사용: 꺼짐"));
+        player.sendActionBar(on ? messages.get("living.fishing.float-on", "factor", rules.floatFactor())
+                : messages.get("living.fishing.float-off"));
     }
 
     private void loadGrade(Player player, boolean notify) {
@@ -281,16 +285,16 @@ public final class FishingListener implements Listener {
             } else {
                 grades.remove(id);
                 if (notify && player.isOnline()) {
-                    player.sendMessage("튜토리얼을 완료해 낚시 라이센스를 받아주세요.");
+                    player.sendMessage(messages.get("living.job.how-to-get.tutorial", "job", "낚시"));
                 }
             }
         }, () -> loading.remove(id));
     }
 
-    private static void refuse(RodCastEvent event, String message) {
+    private static void refuse(RodCastEvent event, Component message) {
         event.setCancelled(true);
         event.getBukkitPlayerFishEvent().setCancelled(true);
-        event.getPlayer().sendActionBar(Component.text(message));
+        event.getPlayer().sendActionBar(message);
     }
 
     public void close() {

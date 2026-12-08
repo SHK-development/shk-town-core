@@ -12,6 +12,7 @@ import kr.shkworld.shktown.core.license.ProfessionalSlotSettings;
 import kr.shkworld.shktown.core.license.TutorialLicenseGrantSettings;
 import kr.shkworld.shktown.core.market.MarketProtection;
 import kr.shkworld.shktown.integration.customcrops.FarmingGuard;
+import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.integration.customfishing.FishingGuard;
 import kr.shkworld.shktown.persistence.economy.EconomySchema;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
@@ -160,7 +161,7 @@ public class SHKTown extends JavaPlugin {
             try {
                 var promotions = economy.promotions(licenses);
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, currency, gate,
-                        plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard);
+                        plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, Messages.load(this));
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
             }

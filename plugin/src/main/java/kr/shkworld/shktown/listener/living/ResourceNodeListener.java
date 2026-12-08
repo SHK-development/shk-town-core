@@ -4,6 +4,7 @@ import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.persistence.living.LivingDeliveryStorage;
 import kr.shkworld.shktown.service.living.ResourceNodeRespawns;
@@ -54,16 +55,18 @@ public final class ResourceNodeListener implements Listener {
     private final Set<UUID> requireRelease = new HashSet<>();
     private final Set<String> missingExtras = new HashSet<>();
     private final ServiceGate gate;
+    private final Messages messages;
     private int tick;
 
     public ResourceNodeListener(JavaPlugin plugin, LifeLicenseRepository licenses, LivingDeliveryStorage storage,
-                                PlayerTasks tasks, ResourceNodeRespawns respawns, ServiceGate gate) {
+                                PlayerTasks tasks, ResourceNodeRespawns respawns, ServiceGate gate, Messages messages) {
         this.plugin = plugin;
         this.licenses = licenses;
         this.storage = storage;
         this.tasks = tasks;
         this.respawns = respawns;
         this.gate = gate;
+        this.messages = messages;
         this.remaining = new NamespacedKey(plugin, "gathering_remaining");
     }
 
@@ -135,13 +138,13 @@ public final class ResourceNodeListener implements Listener {
                 return;
             }
             if (result.isEmpty()) {
-                deny(player, "이 작업에 필요한 라이센스가 없습니다.");
+                deny(player, messages.get("living.resource.license-required"));
                 return;
             }
             int grade = result.get().grade();
             ItemDisplay display = rules.progressPrefix() == null ? null : spawnDisplay(player, node.getLocation());
             harvests.put(playerId, new Harvest(nodeId, tool, grade, tick, rules.duration(grade, rules.tools().get(tool)), display));
-        }, () -> deny(player, "생활 라이센스를 확인하지 못했습니다."));
+        }, () -> deny(player, messages.get("living.resource.license-check-failed")));
     }
 
     private void progress(Player player, Entity node, ResourceNodeRules rules, Harvest harvest) {
@@ -157,7 +160,7 @@ public final class ResourceNodeListener implements Listener {
         }
         if (harvest.display() == null) {
             if (elapsed % 5 == 0) {
-                player.sendActionBar(Component.text("채취 중 · " + elapsed * 100 / harvest.duration() + "%"));
+                player.sendActionBar(messages.get("living.resource.progress", "percent", elapsed * 100 / harvest.duration()));
             }
         } else {
             int stage = 17 * elapsed / harvest.duration();
@@ -204,7 +207,7 @@ public final class ResourceNodeListener implements Listener {
         tasks.run(player, connection -> licenses.addExperience(connection, playerId, rules.license(), xp), saved -> {
             rewardingNodes.remove(node.getUniqueId());
             if (!saved) {
-                deny(player, "채취 경험치를 저장하지 못했습니다.");
+                deny(player, messages.get("living.resource.xp-save-failed"));
                 return;
             }
             int left = 0;
@@ -223,11 +226,11 @@ public final class ResourceNodeListener implements Listener {
             } else {
                 rewards.forEach(item -> CustomItems.give(recipient, item));
                 recipient.playSound(location, rules.finishSound(), 0.65f, 1.0f);
-                recipient.sendActionBar(Component.text("채취 " + quantity + "개 · " + xp + " XP · 남은 횟수 " + left));
+                recipient.sendActionBar(messages.get("living.resource.harvested", "amount", quantity, "xp", xp, "left", left));
             }
         }, () -> {
             rewardingNodes.remove(node.getUniqueId());
-            deny(player, "채취 보상을 저장하지 못했습니다.");
+            deny(player, messages.get("living.resource.reward-save-failed"));
         });
     }
 
@@ -284,9 +287,13 @@ public final class ResourceNodeListener implements Listener {
     }
 
     private void deny(Player player, String message) {
+        deny(player, Component.text(message));
+    }
+
+    private void deny(Player player, Component message) {
         if (player.isOnline()) {
             requireRelease.add(player.getUniqueId());
-            player.sendActionBar(Component.text(message));
+            player.sendActionBar(message);
         }
     }
 
@@ -294,7 +301,7 @@ public final class ResourceNodeListener implements Listener {
         var harvest = harvests.remove(player.getUniqueId());
         if (harvest != null) {
             harvest.removeDisplay();
-            player.sendActionBar(Component.text("채취 취소"));
+            player.sendActionBar(messages.get("living.resource.cancelled"));
         }
     }
 

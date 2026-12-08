@@ -9,6 +9,7 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.command.CommandSender;
@@ -37,9 +38,10 @@ public final class FarmingModule {
     private final ServiceGate gate;
     private final FarmingListener listener;
     private final LifeLicenseRepository licenses;
+    private final Messages messages;
 
     private FarmingModule(JavaPlugin plugin, FarmingRules rules, FarmingStorage storage, PlayerTasks tasks,
-                          ServiceGate gate, FarmingListener listener, LifeLicenseRepository licenses) {
+                          ServiceGate gate, FarmingListener listener, LifeLicenseRepository licenses, Messages messages) {
         this.plugin = plugin;
         this.rules = rules;
         this.storage = storage;
@@ -47,10 +49,12 @@ public final class FarmingModule {
         this.gate = gate;
         this.listener = listener;
         this.licenses = licenses;
+        this.messages = messages;
     }
 
     public static FarmingModule prepare(JavaPlugin plugin, FarmingRules rules, FarmingStorage storage,
-                                        LifeLicenseRepository licenses, PlayerTasks tasks, ServiceGate gate) {
+                                        LifeLicenseRepository licenses, PlayerTasks tasks, ServiceGate gate,
+                                        Messages messages) {
         // 씨앗·작물·낫·서류가 없으면 농사가 성립하지 않으므로 시작하지 않는다.
         for (var crop : rules.crops().values()) {
             CustomItems.create(crop.seed(), 1);
@@ -63,8 +67,8 @@ public final class FarmingModule {
         } else if (rules.plots().isEmpty()) {
             plugin.getLogger().warning("농지(farming.yml plots)가 없어 농지를 구매할 수 없습니다.");
         }
-        var listener = new FarmingListener(plugin, rules, storage, licenses, tasks, gate, Clock.systemUTC());
-        return new FarmingModule(plugin, rules, storage, tasks, gate, listener, licenses);
+        var listener = new FarmingListener(plugin, rules, storage, licenses, tasks, gate, Clock.systemUTC(), messages);
+        return new FarmingModule(plugin, rules, storage, tasks, gate, listener, licenses, messages);
     }
 
     /** 소유·기록을 비동기로 불러온 뒤 메인 스레드에서 연결한다. 불러오지 못하면 농사는 꺼진 채로 남는다 (가드 비활성). */
@@ -109,7 +113,7 @@ public final class FarmingModule {
 
     private void plots(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("플레이어만 사용할 수 있습니다.");
+            sender.sendMessage(messages.get("common.player-only"));
             return;
         }
         if (args.length == 2 && args[0].equals("서류구매")) {
@@ -117,22 +121,23 @@ public final class FarmingModule {
             return;
         }
         if (args.length != 0) {
-            player.sendMessage("사용법: /농지, /농지 서류구매 <1|2>");
+            player.sendMessage(messages.get("living.farming.plot-usage"));
             return;
         }
         var id = player.getUniqueId();
         for (int slot = 1; slot <= 2; slot++) {
             int current = slot;
             listener.ownedSlot(id, slot).flatMap(rules::plot).ifPresentOrElse(
-                    plot -> player.sendMessage(current + "번째 농지: " + plot.id() + " (" + plot.world() + " " + plot.x() + ", "
-                            + plot.y() + ", " + plot.z() + " 부터 5×5)"),
-                    () -> player.sendMessage(current + "번째 농지: 없음"));
+                    plot -> player.sendMessage(messages.get("living.farming.plot-slot", "slot", current, "plot", plot.id(),
+                            "world", plot.world(), "x", plot.x(), "y", plot.y(), "z", plot.z())),
+                    () -> player.sendMessage(messages.get("living.farming.plot-slot-empty", "slot", current)));
         }
         var here = player.getLocation();
         rules.plotAtColumn(here.getWorld().getName(), here.getBlockX(), here.getBlockZ()).ifPresent(plot -> {
             var owner = listener.owners.get(plot.id());
-            player.sendMessage("지금 선 곳: 농지 " + plot.id() + " · " + (owner == null ? "주인 없음 (구매 가능)"
-                    : owner.player().equals(id) ? "내 농지" : "다른 플레이어 소유"));
+            player.sendMessage(messages.get(owner == null ? "living.farming.plot-here-free"
+                    : owner.player().equals(id) ? "living.farming.plot-here-mine" : "living.farming.plot-here-other",
+                    "plot", plot.id()));
         });
     }
 
@@ -140,12 +145,12 @@ public final class FarmingModule {
     private void buyDeed(Player player, String raw) {
         int slot = "1".equals(raw) ? 1 : "2".equals(raw) ? 2 : 0;
         if (slot == 0) {
-            player.sendMessage("사용법: /농지 서류구매 <1|2>");
+            player.sendMessage(messages.get("living.farming.deed-usage"));
             return;
         }
         var id = player.getUniqueId();
         if (tasks.busy(id)) {
-            player.sendMessage("이전 요청이 처리 중입니다.");
+            player.sendMessage(messages.get("common.busy"));
             return;
         }
         if (refuseDeed(player, slot)) {
@@ -158,11 +163,11 @@ public final class FarmingModule {
                         return;
                     }
                     if (progress.isEmpty()) {
-                        player.sendMessage("농사 라이센스가 필요합니다.");
+                        player.sendMessage(messages.get("living.farming.license-required"));
                         return;
                     }
                     if (progress.get().grade() > rule.grade()) {
-                        player.sendMessage("농사 " + rule.grade() + "급 이상이어야 " + slot + "번째 농지 구매 서류를 살 수 있습니다.");
+                        player.sendMessage(messages.get("living.farming.deed-grade", "grade", rule.grade(), "slot", slot));
                         return;
                     }
                     // 조회 사이에 상태가 바뀌었을 수 있어 출금 직전에 다시 확인한다.
@@ -172,27 +177,27 @@ public final class FarmingModule {
                     try {
                         var deed = listener.deeds().create(slot, player);
                         if (!economy().withdrawPlayer(player, rule.price()).transactionSuccess()) {
-                            player.sendMessage("농지 구매 서류를 사지 못했습니다. 잔액을 확인해주세요.");
+                            player.sendMessage(messages.get("living.farming.deed-purchase-failed"));
                             return;
                         }
                         CustomItems.give(player, deed);
                         player.saveData();
-                        player.sendMessage(slot + "번째 농지 구매 서류를 샀습니다 (" + rule.price()
-                                + "원). 농사 구역의 빈 농지를 우클릭해 사용하세요.");
+                        player.sendMessage(messages.get("living.farming.deed-purchased", "slot", slot,
+                                "price", rule.price()));
                     } catch (IllegalStateException error) {
                         player.sendMessage(error.getMessage());
                     }
-                }, () -> player.sendMessage("농지 구매 서류 요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요."));
+                }, () -> player.sendMessage(messages.get("living.farming.deed-unavailable")));
     }
 
     private boolean refuseDeed(Player player, int slot) {
         var id = player.getUniqueId();
         if (listener.ownedSlot(id, slot).isPresent()) {
-            player.sendMessage("이미 " + slot + "번째 농지를 가지고 있어 서류가 필요하지 않습니다.");
+            player.sendMessage(messages.get("living.farming.deed-not-needed", "slot", slot));
             return true;
         }
         if (listener.deeds().holds(player, slot)) {
-            player.sendMessage("이미 " + slot + "번째 농지 구매 서류를 가지고 있습니다. 먼저 사용해주세요.");
+            player.sendMessage(messages.get("living.farming.deed-held", "slot", slot));
             return true;
         }
         return false;
@@ -202,37 +207,41 @@ public final class FarmingModule {
 
     private void admin(CommandSender sender, String[] args) {
         if (!sender.hasPermission("shktown.farming.admin")) {
-            sender.sendMessage("권한이 없습니다.");
+            sender.sendMessage(messages.get("common.no-permission"));
             return;
         }
         if (args.length < 2 || !(args[0].equals("정보") || args[0].equals("회수"))
                 || (args[0].equals("회수") && args.length < 3)) {
-            sender.sendMessage("사용법: /농지관리 정보 <농지ID>, /농지관리 회수 <농지ID> <사유...>");
+            sender.sendMessage(messages.get("living.farming.admin-usage"));
             return;
         }
         var plot = rules.plot(args[1]);
         if (plot.isEmpty()) {
-            sender.sendMessage("없는 농지 ID입니다: " + args[1]);
+            sender.sendMessage(messages.get("living.farming.admin-unknown-plot", "plot", args[1]));
             return;
         }
         if (args[0].equals("정보")) {
             var owner = listener.owners.get(plot.get().id());
             long count = listener.crops.values().stream().filter(r -> r.plot().equals(plot.get().id())).count();
-            sender.sendMessage("농지 " + plot.get().id() + " · " + plot.get().world() + " " + plot.get().x() + ", "
-                    + plot.get().y() + ", " + plot.get().z() + " · 소유자 "
-                    + (owner == null ? "없음" : owner.player() + " (" + owner.slot() + "번째)") + " · 재배 기록 " + count + "개");
+            var p = plot.get();
+            sender.sendMessage(owner == null
+                    ? messages.get("living.farming.admin-info-unowned", "plot", p.id(), "world", p.world(),
+                            "x", p.x(), "y", p.y(), "z", p.z(), "count", count)
+                    : messages.get("living.farming.admin-info", "plot", p.id(), "world", p.world(),
+                            "x", p.x(), "y", p.y(), "z", p.z(), "owner", owner.player(), "slot", owner.slot(),
+                            "count", count));
             return;
         }
         String reason = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
         UUID actor = sender instanceof Player player ? player.getUniqueId() : SYSTEM;
         if (tasks.busy(actor)) {
-            sender.sendMessage("이전 요청이 처리 중입니다.");
+            sender.sendMessage(messages.get("common.busy"));
             return;
         }
         String plotId = plot.get().id();
         tasks.run(actor, connection -> storage.revoke(connection, plotId), owner -> {
             if (owner.isEmpty()) {
-                sender.sendMessage("주인이 없는 농지입니다: " + plotId);
+                sender.sendMessage(messages.get("living.farming.admin-unowned", "plot", plotId));
                 return;
             }
             // DB(소유권·재배 기록)를 지운 뒤 같은 콜백에서 캐시와 실제 작물을 정리한다 (세 가지가 어긋나지 않게).
@@ -240,8 +249,8 @@ public final class FarmingModule {
             listener.clearPlot(plot.get());
             plugin.getLogger().warning("농지 회수: plot=" + plotId + ", owner=" + owner.get().player() + ", slot="
                     + owner.get().slot() + ", by=" + sender.getName() + ", reason=" + reason);
-            sender.sendMessage("농지 " + plotId + "을(를) 회수했습니다. 그 농지의 작물과 재배 기록도 지웠습니다.");
-        }, () -> sender.sendMessage("농지 회수를 처리하지 못했습니다. 아무것도 바뀌지 않았습니다."));
+            sender.sendMessage(messages.get("living.farming.admin-revoked", "plot", plotId));
+        }, () -> sender.sendMessage(messages.get("living.farming.admin-revoke-failed")));
     }
 
     private Economy economy() {

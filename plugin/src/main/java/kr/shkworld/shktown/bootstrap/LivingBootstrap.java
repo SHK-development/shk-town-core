@@ -11,6 +11,7 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.integration.customcrops.FarmingGuard;
 import kr.shkworld.shktown.integration.customfishing.FishingGuard;
 import kr.shkworld.shktown.listener.living.ResourceNodeListener;
+import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.persistence.living.FarmingStorage;
 import kr.shkworld.shktown.persistence.living.LivingDeliveryStorage;
@@ -42,6 +43,7 @@ public final class LivingBootstrap {
     private final ResourceNodeRespawns respawns;
     private final ResourceNodeListener resourceNodes;
     private final ServiceGate gate;
+    private final Messages messages;
 
     private FishingModule fishing;
 
@@ -53,15 +55,16 @@ public final class LivingBootstrap {
      */
     public LivingBootstrap(JavaPlugin plugin, DataSource source, LifeLicenseRepository licenses,
                            PromotionService promotions, String currency, ServiceGate gate, boolean nodeJobs,
-                           FishingGuard fishingGuard, FarmingGuard farmingGuard)
+                           FishingGuard fishingGuard, FarmingGuard farmingGuard, Messages messages)
             throws IOException, SQLException {
         this.plugin = plugin;
         this.gate = gate;
+        this.messages = messages;
         this.licenses = licenses;
         this.storage = new LivingDeliveryStorage(plugin, licenses);
         this.tasks = new PlayerTasks(plugin, source);
         this.respawns = new ResourceNodeRespawns(plugin);
-        this.resourceNodes = new ResourceNodeListener(plugin, licenses, storage, tasks, respawns, gate);
+        this.resourceNodes = new ResourceNodeListener(plugin, licenses, storage, tasks, respawns, gate, messages);
 
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);
@@ -115,8 +118,9 @@ public final class LivingBootstrap {
         // 아이템 검증·명령 연결·가드 활성화는 CraftEngine 아이템 로드 뒤 (CustomItems.afterItemsLoaded).
         CustomItems.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
             try {
-                var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate);
-                new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate).enable();
+                var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate, messages);
+                new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate,
+                        messages).enable();
                 module.start(guard);
                 fishing = module;
                 plugin.getLogger().info("낚시를 켰습니다.");
@@ -148,9 +152,9 @@ public final class LivingBootstrap {
         }
         CustomItems.afterItemsLoaded(plugin, rules.crops().values().iterator().next().seed(), () -> {
             try {
-                var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate);
+                var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate, messages);
                 module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers,
-                        deliveries, gate).enable());
+                        deliveries, gate, messages).enable());
             } catch (RuntimeException error) {
                 farmingFailed(file, error);
             }
@@ -205,7 +209,8 @@ public final class LivingBootstrap {
                 throw new IllegalArgumentException("여러 직업에 등록된 도구: " + tool);
             }
         }
-        new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate).enable();
+        new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate, messages)
+                .enable();
         resourceNodes.addTools(rules);
     }
 

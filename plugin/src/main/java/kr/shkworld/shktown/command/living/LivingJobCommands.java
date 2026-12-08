@@ -8,7 +8,9 @@ import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.PromotionInventory;
 import kr.shkworld.shktown.service.license.PromotionService;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.task.PlayerTasks;
+import net.kyori.adventure.text.Component;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -35,16 +37,16 @@ public final class LivingJobCommands {
      * @param tool         기본 도구 이름 (안내 문구)
      * @param toolPurchase 기본 도구 구매 하위 명령
      * @param trades       교환·일일 납품 명령이 있는가 (농사는 기획에 없다: 농사 기획서 §1.다)
-     * @param howToGet     라이센스가 없을 때 안내 (튜토리얼 지급 3종과 NPC 취득 종목이 다르다, POLICIES-POL-022)
+     * @param howToGet     라이센스가 없을 때 안내 문구 키 (튜토리얼 지급 3종과 NPC 취득 종목이 다르다, POLICIES-POL-022)
      */
     public record Profile(LicenseType license, String name, String material, String tool, String toolPurchase,
                    boolean trades, String howToGet) {
-        static final String TUTORIAL = "튜토리얼을 완료해 %s 라이센스를 받아주세요.";
+        static final String TUTORIAL = "living.job.how-to-get.tutorial";
         public static final Profile WOODCUTTING = new Profile(LicenseType.WOODCUTTING, "벌목", "원목", "도끼", "도끼구매", true, TUTORIAL);
         public static final Profile MINING = new Profile(LicenseType.MINING, "채광", "광석", "곡괭이", "곡괭이구매", true, TUTORIAL);
         public static final Profile FISHING = new Profile(LicenseType.FISHING, "낚시", "물고기", "낚싯대", "낚싯대구매", true, TUTORIAL);
         public static final Profile FARMING = new Profile(LicenseType.FARMING, "농사", "농작물", "낫", "낫구매", false,
-                "%s 라이센스가 필요합니다.");
+                "living.job.how-to-get.license");
 
         public List<String> commands() {
             return trades ? List.of(name, name + "승급", name + "교환", name + "납품") : List.of(name, name + "승급");
@@ -62,9 +64,11 @@ public final class LivingJobCommands {
     /** 기존 납품 기록 복사·확인에 실패하면 false: 하루 1회 보장을 확인할 수 없어 납품만 막는다. */
     private final boolean deliveries;
     private final ServiceGate gate;
+    private final Messages messages;
 
     public LivingJobCommands(JavaPlugin plugin, Profile profile, LivingDeliveryStorage storage, PromotionService promotions,
-                String currency, PlayerTasks tasks, LivingJobOffers offers, boolean deliveries, ServiceGate gate) {
+                String currency, PlayerTasks tasks, LivingJobOffers offers, boolean deliveries, ServiceGate gate,
+                Messages messages) {
         this.plugin = plugin;
         this.profile = profile;
         this.storage = storage;
@@ -74,6 +78,7 @@ public final class LivingJobCommands {
         this.offers = offers;
         this.deliveries = deliveries;
         this.gate = gate;
+        this.messages = messages;
     }
 
     public void enable() {
@@ -114,7 +119,7 @@ public final class LivingJobCommands {
         Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name)
                 .setExecutor((sender, command, label, args) -> {
                     if (!(sender instanceof Player player)) {
-                        sender.sendMessage("플레이어만 사용할 수 있습니다.");
+                        sender.sendMessage(messages.get("common.player-only"));
                         return true;
                     }
                     if (!gate.accepting()) {
@@ -122,7 +127,7 @@ public final class LivingJobCommands {
                         return true;
                     }
                     if (tasks.busy(player.getUniqueId())) {
-                        sender.sendMessage("이전 요청이 처리 중입니다.");
+                        sender.sendMessage(messages.get("common.busy"));
                         return true;
                     }
                     try {
@@ -144,12 +149,13 @@ public final class LivingJobCommands {
                 return;
             }
             if (result.isEmpty()) {
-                player.sendMessage(profile.howToGet().formatted(profile.name()));
+                player.sendMessage(messages.get(profile.howToGet(), "job", profile.name()));
             } else if (args.length == 1) {
                 buyTool(player);
             } else {
                 var progress = result.get();
-                player.sendMessage(profile.name() + " " + progress.grade() + "급 · " + progress.experience() + " XP");
+                player.sendMessage(messages.get("living.job.status", "job", profile.name(), "grade", progress.grade(),
+                        "xp", progress.experience()));
             }
         }, () -> unavailable(player));
         return true;
@@ -164,12 +170,12 @@ public final class LivingJobCommands {
         try {
             var tool = CustomItems.create(offer.get().item(), 1);
             if (!economy().withdrawPlayer(player, offer.get().price()).transactionSuccess()) {
-                player.sendMessage("기본 " + profile.tool() + " 구매에 실패했습니다. 잔액을 확인해주세요.");
+                player.sendMessage(messages.get("living.job.tool-purchase-failed", "tool", profile.tool()));
                 return;
             }
             CustomItems.give(player, tool);
             player.saveData();
-            player.sendMessage("기본 " + profile.name() + " " + profile.tool() + "를 구매했습니다.");
+            player.sendMessage(messages.get("living.job.tool-purchased", "job", profile.name(), "tool", profile.tool()));
         } catch (IllegalStateException error) {
             player.sendMessage(error.getMessage());
         }
@@ -185,7 +191,7 @@ public final class LivingJobCommands {
             usage(player, profile.name() + "교환", offers.exchanges());
             return true;
         }
-        trade(player, rule, profile.name() + " 부산물을 교환했습니다.");
+        trade(player, rule, messages.get("living.job.exchanged", "job", profile.name()));
         return true;
     }
 
@@ -203,7 +209,7 @@ public final class LivingJobCommands {
             return true;
         }
         if (!CustomItems.has(player, rule.materials())) {
-            player.sendMessage("납품할 " + profile.material() + "이 부족합니다.");
+            player.sendMessage(messages.get("living.job.delivery-materials-missing", "material", profile.material()));
             return true;
         }
         if (rule.box() != null) {
@@ -219,12 +225,12 @@ public final class LivingJobCommands {
             return storage.reserveDay(connection, id, profile.license(), tier, day);
         }, reserved -> {
             if (!reserved) {
-                player.sendMessage("이 납품은 오늘 이미 완료했습니다. 00:00에 초기화됩니다.");
+                player.sendMessage(messages.get("living.job.delivery-already-done"));
                 return;
             }
             try {
                 if (player.isOnline() && LocalDate.now(zone).toEpochDay() == day
-                        && trade(player, rule, "일일 " + profile.name() + " 납품을 완료했습니다.")) {
+                        && trade(player, rule, messages.get("living.job.delivery-done", "job", profile.name()))) {
                     return;
                 }
             } catch (IllegalStateException error) {
@@ -238,20 +244,20 @@ public final class LivingJobCommands {
         return true;
     }
 
-    private boolean trade(Player player, LivingJobOffers.Trade rule, String message) {
+    private boolean trade(Player player, LivingJobOffers.Trade rule, Component message) {
         var materials = rule.materials();
         if (!CustomItems.has(player, materials)) {
-            player.sendMessage("필요한 재료가 부족합니다.");
+            player.sendMessage(messages.get("living.job.materials-missing"));
             return false;
         }
         ItemStack box = rule.box() == null ? null : CustomItems.create(rule.box(), 1);
         if (box != null && !fits(player, box)) {
-            player.sendMessage("보상 상자를 받을 인벤토리 공간을 비워주세요.");
+            player.sendMessage(messages.get("living.job.box-no-space"));
             return false;
         }
         int money = rule.money();
         if (money > 0 && !economy().depositPlayer(player, money).transactionSuccess()) {
-            player.sendMessage("보상금을 지급하지 못했습니다.");
+            player.sendMessage(messages.get("living.job.reward-failed"));
             return false;
         }
         CustomItems.take(player, new HashMap<>(materials));
@@ -283,19 +289,19 @@ public final class LivingJobCommands {
                 return;
             }
             if (result.isEmpty()) {
-                player.sendMessage(profile.name() + " 라이센스가 필요합니다.");
+                player.sendMessage(messages.get("living.job.license-required", "job", profile.name()));
                 return;
             }
             int grade = result.get().grade();
             var rule = offers.promotions().get(grade);
             if (rule == null) {
-                player.sendMessage("현재 최고 숙련도입니다.");
+                player.sendMessage(messages.get("living.job.max-grade"));
                 return;
             }
             try {
                 var costs = new HashMap<>(rule.materials());
                 if (result.get().experience() < rule.xp() || !CustomItems.has(player, costs)) {
-                    player.sendMessage("승급에 필요한 XP 또는 " + profile.material() + "이 부족합니다.");
+                    player.sendMessage(messages.get("living.job.promotion-requirements", "material", profile.material()));
                     return;
                 }
                 if (!promotions.paymentsAvailable()) {
@@ -324,9 +330,9 @@ public final class LivingJobCommands {
         if (start instanceof PromotionService.Start.Duplicate duplicate) {
             var player = plugin.getServer().getPlayer(playerId);
             if (player != null) {
-                player.sendMessage("처리 중이거나 관리자 확인을 기다리는 승급 거래가 있습니다"
-                        + duplicate.existing().map(tx -> " (거래 ID " + tx + ")").orElse("")
-                        + ". 결제가 일어나지 않은 거래는 서버가 10~20분 안에 자동으로 정리하고, 그 외에는 관리자가 확인합니다.");
+                player.sendMessage(duplicate.existing()
+                        .map(tx -> messages.get("living.job.promotion-duplicate-with-id", "tx", tx))
+                        .orElseGet(() -> messages.get("living.job.promotion-duplicate")));
             }
             return;
         }
@@ -342,10 +348,10 @@ public final class LivingJobCommands {
                 return;
             }
             switch (result) {
-                case PROMOTED -> player.sendMessage(profile.name() + " " + (started.request().grade() - 1) + "급으로 승급했습니다.");
-                case CANCELLED -> player.sendMessage("잔액이 부족하거나 결제할 수 없어 승급을 취소했습니다. 돈과 재료는 그대로입니다.");
-                case HELD -> player.sendMessage("승급 결제 확인이 필요해 보류되었습니다. 관리자에게 거래 ID를 알려주세요: "
-                        + started.txId());
+                case PROMOTED -> player.sendMessage(messages.get("living.job.promoted", "job", profile.name(),
+                        "grade", started.request().grade() - 1));
+                case CANCELLED -> player.sendMessage(messages.get("living.job.promotion-cancelled"));
+                case HELD -> player.sendMessage(messages.get("living.job.promotion-held", "tx", started.txId()));
             }
         }, () -> {
             // DEC-007: 결과를 기록하지 못하면 거래는 INTENT로 남고 관리자 확인 대상이 된다. 자동 환불하지 않는다.
@@ -353,7 +359,7 @@ public final class LivingJobCommands {
                     + ", player=" + playerId + ", " + settlement + ", debit=" + started.debit());
             var player = plugin.getServer().getPlayer(playerId);
             if (player != null) {
-                player.sendMessage("승급 처리 결과를 저장하지 못했습니다. 관리자에게 거래 ID를 알려주세요: " + started.txId());
+                player.sendMessage(messages.get("living.job.promotion-record-failed", "tx", started.txId()));
             }
         });
     }
@@ -386,16 +392,17 @@ public final class LivingJobCommands {
         };
     }
 
-    private static void paymentsUnavailable(CommandSender sender) {
-        sender.sendMessage("결제 시스템이 준비되지 않아 지금은 승급할 수 없습니다. 잠시 후 다시 시도해주세요.");
+    private void paymentsUnavailable(CommandSender sender) {
+        sender.sendMessage(messages.get("living.job.payments-unavailable"));
     }
 
-    private static void notReady(CommandSender sender) {
-        sender.sendMessage("이 기능은 아직 준비되지 않았습니다.");
+    private void notReady(CommandSender sender) {
+        sender.sendMessage(messages.get("common.not-ready"));
     }
 
-    private static void usage(CommandSender sender, String command, Map<String, ?> choices) {
-        sender.sendMessage("사용법: /" + command + " <" + String.join("|", choices.keySet()).toUpperCase(Locale.ROOT) + ">");
+    private void usage(CommandSender sender, String command, Map<String, ?> choices) {
+        sender.sendMessage(messages.get("living.job.usage", "command", command,
+                "choices", String.join("|", choices.keySet()).toUpperCase(Locale.ROOT)));
     }
 
     private Economy economy() {
@@ -416,6 +423,6 @@ public final class LivingJobCommands {
     }
 
     private void unavailable(CommandSender sender) {
-        sender.sendMessage(profile.name() + " 요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.");
+        sender.sendMessage(messages.get("living.job.unavailable", "job", profile.name()));
     }
 }

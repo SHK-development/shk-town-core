@@ -1,0 +1,116 @@
+# SHK TOWN 플레이어 문구 (MiniMessage 형식: https://docs.advntr.dev/minimessage/format.html)
+# - <job>, <grade> 같은 자리표시자는 코드가 값을 넣는다. 값은 태그로 해석되지 않는다.
+# - 문구에 '<' 글자를 그대로 쓰려면 '\<'로 쓴다.
+# - 이 파일에 없는 키, 형식이 잘못된 키는 플러그인 기본 문구를 쓴다. 서버 재시작 시 다시 읽는다.
+# - 관리자·콘솔 로그, 점검 중 안내(ServiceGate), 안전 종료 안내는 아직 코드에 있다.
+
+common:
+  player-only: '플레이어만 사용할 수 있습니다.'
+  busy: '이전 요청이 처리 중입니다.'
+  not-ready: '이 기능은 아직 준비되지 않았습니다.'
+  no-permission: '권한이 없습니다.'
+
+living:
+  # 생활 직업 공통 명령 (/벌목, /채광, /낚시, /농사)
+  job:
+    how-to-get:
+      tutorial: '튜토리얼을 완료해 <job> 라이센스를 받아주세요.'
+      license: '<job> 라이센스가 필요합니다.'
+    status: '<job> <grade>급 · <xp> XP'
+    tool-purchase-failed: '기본 <tool> 구매에 실패했습니다. 잔액을 확인해주세요.'
+    tool-purchased: '기본 <job> <tool>를 구매했습니다.'
+    exchanged: '<job> 부산물을 교환했습니다.'
+    delivery-materials-missing: '납품할 <material>이 부족합니다.'
+    delivery-already-done: '이 납품은 오늘 이미 완료했습니다. 00:00에 초기화됩니다.'
+    delivery-done: '일일 <job> 납품을 완료했습니다.'
+    materials-missing: '필요한 재료가 부족합니다.'
+    box-no-space: '보상 상자를 받을 인벤토리 공간을 비워주세요.'
+    reward-failed: '보상금을 지급하지 못했습니다.'
+    license-required: '<job> 라이센스가 필요합니다.'
+    max-grade: '현재 최고 숙련도입니다.'
+    promotion-requirements: '승급에 필요한 XP 또는 <material>이 부족합니다.'
+    promotion-duplicate: '처리 중이거나 관리자 확인을 기다리는 승급 거래가 있습니다. 결제가 일어나지 않은 거래는 서버가 10~20분 안에 자동으로 정리하고, 그 외에는 관리자가 확인합니다.'
+    promotion-duplicate-with-id: '처리 중이거나 관리자 확인을 기다리는 승급 거래가 있습니다 (거래 ID <tx>). 결제가 일어나지 않은 거래는 서버가 10~20분 안에 자동으로 정리하고, 그 외에는 관리자가 확인합니다.'
+    promoted: '<job> <grade>급으로 승급했습니다.'
+    promotion-cancelled: '잔액이 부족하거나 결제할 수 없어 승급을 취소했습니다. 돈과 재료는 그대로입니다.'
+    promotion-held: '승급 결제 확인이 필요해 보류되었습니다. 관리자에게 거래 ID를 알려주세요: <tx>'
+    promotion-record-failed: '승급 처리 결과를 저장하지 못했습니다. 관리자에게 거래 ID를 알려주세요: <tx>'
+    payments-unavailable: '결제 시스템이 준비되지 않아 지금은 승급할 수 없습니다. 잠시 후 다시 시도해주세요.'
+    usage: '사용법: /<command> \<<choices>>'
+    unavailable: '<job> 요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.'
+
+  # 벌목·채광 자원 노드 (액션바)
+  resource:
+    progress: '채취 중 · <percent>%'
+    cancelled: '채취 취소'
+    license-required: '이 작업에 필요한 라이센스가 없습니다.'
+    license-check-failed: '생활 라이센스를 확인하지 못했습니다.'
+    xp-save-failed: '채취 경험치를 저장하지 못했습니다.'
+    reward-save-failed: '채취 보상을 저장하지 못했습니다.'
+    harvested: '채취 <amount>개 · <xp> XP · 남은 횟수 <left>'
+
+  # 낚시 (액션바)
+  fishing:
+    rod-required: '낚시 라이센스 전용 낚싯대로만 낚시할 수 있습니다. (/낚시 낚싯대구매)'
+    checking-license: '낚시 라이센스를 확인하는 중입니다. 잠시 후 다시 던져주세요.'
+    float-missing: '낚시찌가 없어 일반 낚시로 진행합니다.'
+    float-used: '낚시찌 1개를 사용했습니다. 이번 보상 ×<factor>'
+    missed: '놓쳤습니다.'
+    missed-float: '놓쳤습니다. 사용한 낚시찌는 돌아오지 않습니다.'
+    no-license-reward: '낚시 라이센스가 없어 보상을 받지 못했습니다.'
+    caught: '낚시 성공 · 보상 <kinds>종 · <xp> XP'
+    caught-float: '낚시 성공 · 보상 <kinds>종 · <xp> XP · 낚시찌 ×<factor>'
+    save-failed: '낚시 보상을 저장하지 못했습니다.'
+    float-on: '낚시찌 사용: 켜짐 (낚시 시작 시 1개 소모, 보상 ×<factor>)'
+    float-off: '낚시찌 사용: 꺼짐'
+
+  # 농사 (/농지, /농지관리, 심기·수확·농지 보호)
+  farming:
+    license-required: '농사 라이센스가 필요합니다.'
+    plot-usage: '사용법: /농지, /농지 서류구매 \<1|2>'
+    plot-slot: '<slot>번째 농지: <plot> (<world> <x>, <y>, <z> 부터 5×5)'
+    plot-slot-empty: '<slot>번째 농지: 없음'
+    plot-here-free: '지금 선 곳: 농지 <plot> · 주인 없음 (구매 가능)'
+    plot-here-mine: '지금 선 곳: 농지 <plot> · 내 농지'
+    plot-here-other: '지금 선 곳: 농지 <plot> · 다른 플레이어 소유'
+    plot-claimed: '농지 <plot>을(를) 구매했습니다. 이 농지에서 작물을 재배할 수 있습니다.'
+    claim-failed: '농지 구매를 처리하지 못했습니다. 서류는 그대로입니다. 잠시 후 다시 시도해주세요.'
+    deed-usage: '사용법: /농지 서류구매 \<1|2>'
+    deed-grade: '농사 <grade>급 이상이어야 <slot>번째 농지 구매 서류를 살 수 있습니다.'
+    deed-purchase-failed: '농지 구매 서류를 사지 못했습니다. 잔액을 확인해주세요.'
+    deed-purchased: '<slot>번째 농지 구매 서류를 샀습니다 (<price>원). 농사 구역의 빈 농지를 우클릭해 사용하세요.'
+    deed-unavailable: '농지 구매 서류 요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.'
+    deed-not-needed: '이미 <slot>번째 농지를 가지고 있어 서류가 필요하지 않습니다.'
+    deed-held: '이미 <slot>번째 농지 구매 서류를 가지고 있습니다. 먼저 사용해주세요.'
+    deed-not-yours: '본인이 구매한 농지 구매 서류만 쓸 수 있습니다.'
+    deed-outside-plot: '농사 구역의 농지 안에서 사용해주세요.'
+    deed-plot-taken: '이미 주인이 있는 농지입니다.'
+    deed-slot-used: '이미 <slot>번째 농지를 가지고 있습니다.'
+    deed-use-grade: '농사 <grade>급 이상이어야 이 서류를 쓸 수 있습니다.'
+    # 서류 아이템 설명. 색을 지정하지 않으면 회색으로 표시한다.
+    deed-lore: '소유자: <owner> (양도 불가)'
+    plant-not-shk: 'SHK 농작물만 심을 수 있습니다.'
+    plant-outside-plot: '농사 구역의 내 농지에서만 심을 수 있습니다.'
+    plant-not-owner: '본인 소유 농지에서만 심을 수 있습니다.'
+    plant-checking-license: '농사 라이센스를 확인하는 중입니다. 잠시 후 다시 심어주세요.'
+    plant-low-grade: '농사 <grade>급부터 재배할 수 있는 작물입니다.'
+    plant-record-failed: '심기를 기록하지 못해 되돌렸습니다. 씨앗을 돌려드렸습니다.'
+    harvest-not-owner: '본인 소유 농지의 작물만 수확할 수 있습니다.'
+    harvest-unrecorded-cleared: '기록이 없는 작물을 정리했습니다 (보상 없음).'
+    harvest-other-player: '다른 플레이어의 작물은 수확하거나 부술 수 없습니다.'
+    harvest-needs-sickle: '농작물은 낫으로 수확합니다. (/농사 낫구매)'
+    harvest-unknown-crop: '설정에서 빠진 작물이라 수확할 수 없습니다. 운영진에게 알려주세요.'
+    harvest-growing: '아직 자라는 중입니다. 남은 시간 <time>'
+    harvest-already: '이미 수확했거나 기록이 없는 작물입니다.'
+    harvested: '수확 <amount>개 · <xp> XP'
+    harvest-save-failed: '수확을 저장하지 못했습니다.'
+    harvest-first: '작물을 먼저 수확해주세요.'
+    zone-protected: '농사 구역은 보호되어 있습니다.'
+    till-not-owner: '본인 소유 농지에서만 땅을 갈 수 있습니다.'
+    admin-usage: '사용법: /농지관리 정보 \<농지ID>, /농지관리 회수 \<농지ID> \<사유...>'
+    admin-unknown-plot: '없는 농지 ID입니다: <plot>'
+    admin-info: '농지 <plot> · <world> <x>, <y>, <z> · 소유자 <owner> (<slot>번째) · 재배 기록 <count>개'
+    admin-info-unowned: '농지 <plot> · <world> <x>, <y>, <z> · 소유자 없음 · 재배 기록 <count>개'
+    admin-unowned: '주인이 없는 농지입니다: <plot>'
+    admin-revoked: '농지 <plot>을(를) 회수했습니다. 그 농지의 작물과 재배 기록도 지웠습니다.'
+    admin-revoke-failed: '농지 회수를 처리하지 못했습니다. 아무것도 바뀌지 않았습니다.'

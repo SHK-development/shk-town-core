@@ -11,6 +11,7 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
@@ -72,6 +73,7 @@ public final class FarmingListener implements Listener {
     private final ServiceGate gate;
     private final PlotDeeds deeds;
     private final Clock clock;
+    private final Messages messages;
     /** 밭 ID → 소유자. */
     public final Map<String, Owner> owners = new HashMap<>();
     /** 작물 위치 → 재배 기록. */
@@ -80,15 +82,16 @@ public final class FarmingListener implements Listener {
     private final Set<UUID> loading = new HashSet<>();
 
     public FarmingListener(JavaPlugin plugin, FarmingRules rules, FarmingStorage storage, LifeLicenseRepository licenses,
-                    PlayerTasks tasks, ServiceGate gate, Clock clock) {
+                    PlayerTasks tasks, ServiceGate gate, Clock clock, Messages messages) {
         this.plugin = plugin;
         this.rules = rules;
         this.storage = storage;
         this.licenses = licenses;
         this.tasks = tasks;
         this.gate = gate;
-        this.deeds = new PlotDeeds(plugin, rules);
+        this.deeds = new PlotDeeds(plugin, rules, messages);
         this.clock = clock;
+        this.messages = messages;
     }
 
     public PlotDeeds deeds() {
@@ -136,37 +139,37 @@ public final class FarmingListener implements Listener {
         var pos = pos(event.location());
         var crop = rules.crop(event.cropConfig().id());
         if (crop.isEmpty()) {
-            refuse(event, player, "SHK 농작물만 심을 수 있습니다.");
+            refuse(event, player, messages.get("living.farming.plant-not-shk"));
             return;
         }
         var plot = rules.plotAt(pos.world(), pos.x(), pos.y(), pos.z());
         if (plot.isEmpty() || pos.y() != plot.get().y() + 1) {
-            refuse(event, player, "농사 구역의 내 농지에서만 심을 수 있습니다.");
+            refuse(event, player, messages.get("living.farming.plant-outside-plot"));
             return;
         }
         var owner = owners.get(plot.get().id());
         if (owner == null || !owner.player().equals(id)) {
-            refuse(event, player, "본인 소유 농지에서만 심을 수 있습니다.");
+            refuse(event, player, messages.get("living.farming.plant-not-owner"));
             return;
         }
         if (!gate.accepting()) {
-            refuse(event, player, ServiceGate.REFUSAL);
+            refuse(event, player, Component.text(ServiceGate.REFUSAL));
             return;
         }
         if (tasks.busy(id)) {
-            refuse(event, player, "이전 요청이 처리 중입니다.");
+            refuse(event, player, messages.get("common.busy"));
             return;
         }
         Integer grade = grades.get(id);
         if (grade == null) {
             loadGrade(player);
-            refuse(event, player, "농사 라이센스를 확인하는 중입니다. 잠시 후 다시 심어주세요.");
+            refuse(event, player, messages.get("living.farming.plant-checking-license"));
             return;
         }
         if (!FarmingRules.canPlant(grade, crop.get())) {
             // 승급 직후일 수 있으므로 등급을 다시 읽는다.
             loadGrade(player);
-            refuse(event, player, "농사 " + crop.get().grade() + "급부터 재배할 수 있는 작물입니다.");
+            refuse(event, player, messages.get("living.farming.plant-low-grade", "grade", crop.get().grade()));
         }
     }
 
@@ -190,14 +193,14 @@ public final class FarmingListener implements Listener {
             var online = plugin.getServer().getPlayer(record.player());
             if (online != null) {
                 CustomItems.give(online, CustomItems.create(seed, 1));
-                online.sendActionBar(Component.text("심기를 기록하지 못해 되돌렸습니다. 씨앗을 돌려드렸습니다."));
+                online.sendActionBar(messages.get("living.farming.plant-record-failed"));
             }
         });
     }
 
-    private static void refuse(CropPlantEvent event, Player player, String message) {
+    private static void refuse(CropPlantEvent event, Player player, Component message) {
         event.setCancelled(true);
-        player.sendActionBar(Component.text(message));
+        player.sendActionBar(message);
     }
 
     // ---------- 수확 (FARMING-REQ-005·006) ----------
@@ -221,37 +224,37 @@ public final class FarmingListener implements Listener {
             var plot = rules.plotAt(pos.world(), pos.x(), pos.y(), pos.z());
             var owner = plot.map(p -> owners.get(p.id())).orElse(null);
             if ((owner == null || !owner.player().equals(id)) && !player.hasPermission(BYPASS)) {
-                deny(event, player, "본인 소유 농지의 작물만 수확할 수 있습니다.");
+                deny(event, player, messages.get("living.farming.harvest-not-owner"));
             } else {
-                player.sendActionBar(Component.text("기록이 없는 작물을 정리했습니다 (보상 없음)."));
+                player.sendActionBar(messages.get("living.farming.harvest-unrecorded-cleared"));
             }
             return;
         }
         if (!record.player().equals(id)) {
-            deny(event, player, "다른 플레이어의 작물은 수확하거나 부술 수 없습니다.");
+            deny(event, player, messages.get("living.farming.harvest-other-player"));
             return;
         }
         if (!gate.accepting()) {
-            deny(event, player, ServiceGate.REFUSAL);
+            deny(event, player, Component.text(ServiceGate.REFUSAL));
             return;
         }
         if (tasks.busy(id)) {
-            deny(event, player, "이전 요청이 처리 중입니다.");
+            deny(event, player, messages.get("common.busy"));
             return;
         }
         if (!rules.isSickle(CustomItems.id(player.getInventory().getItemInMainHand()))) {
-            deny(event, player, "농작물은 낫으로 수확합니다. (/농사 낫구매)");
+            deny(event, player, messages.get("living.farming.harvest-needs-sickle"));
             return;
         }
         var crop = rules.crop(record.crop());
         if (crop.isEmpty()) {
-            deny(event, player, "설정에서 빠진 작물이라 수확할 수 없습니다. 운영진에게 알려주세요.");
+            deny(event, player, messages.get("living.farming.harvest-unknown-crop"));
             return;
         }
         long now = clock.millis();
         if (!FarmingRules.ripe(record.plantedAt(), now, crop.get())) {
             long left = FarmingRules.remainingSeconds(record.plantedAt(), now, crop.get());
-            deny(event, player, "아직 자라는 중입니다. 남은 시간 " + format(left));
+            deny(event, player, messages.get("living.farming.harvest-growing", "time", format(left)));
         }
     }
 
@@ -272,7 +275,7 @@ public final class FarmingListener implements Listener {
             var online = plugin.getServer().getPlayer(record.player());
             if (progress.isEmpty()) {
                 if (online != null) {
-                    online.sendActionBar(Component.text("이미 수확했거나 기록이 없는 작물입니다."));
+                    online.sendActionBar(messages.get("living.farming.harvest-already"));
                 }
                 return;
             }
@@ -287,18 +290,18 @@ public final class FarmingListener implements Listener {
             int amount = rules.amount(grade, sickle, ThreadLocalRandom.current());
             CustomItems.give(online, CustomItems.create(crop.item(), amount));
             online.playSound(location, org.bukkit.Sound.BLOCK_CROP_BREAK, 0.7f, 1.0f);
-            online.sendActionBar(Component.text("수확 " + amount + "개 · " + crop.xp() + " XP"));
+            online.sendActionBar(messages.get("living.farming.harvested", "amount", amount, "xp", crop.xp()));
         }, () -> {
             var online = plugin.getServer().getPlayer(record.player());
             if (online != null) {
-                online.sendActionBar(Component.text("수확을 저장하지 못했습니다."));
+                online.sendActionBar(messages.get("living.farming.harvest-save-failed"));
             }
         });
     }
 
-    private static void deny(CropBreakEvent event, Player player, String message) {
+    private static void deny(CropBreakEvent event, Player player, Component message) {
         event.setCancelled(true);
-        player.sendActionBar(Component.text(message));
+        player.sendActionBar(message);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -323,7 +326,7 @@ public final class FarmingListener implements Listener {
         event.setCancelled(true);
         var id = player.getUniqueId();
         if (!id.equals(deed.get().owner())) {
-            player.sendMessage("본인이 구매한 농지 구매 서류만 쓸 수 있습니다.");
+            player.sendMessage(messages.get("living.farming.deed-not-yours"));
             return;
         }
         if (!gate.accepting()) {
@@ -331,22 +334,22 @@ public final class FarmingListener implements Listener {
             return;
         }
         if (tasks.busy(id)) {
-            player.sendMessage("이전 요청이 처리 중입니다.");
+            player.sendMessage(messages.get("common.busy"));
             return;
         }
         var block = event.getClickedBlock();
         var plot = rules.plotAtColumn(block.getWorld().getName(), block.getX(), block.getZ());
         if (plot.isEmpty()) {
-            player.sendMessage("농사 구역의 농지 안에서 사용해주세요.");
+            player.sendMessage(messages.get("living.farming.deed-outside-plot"));
             return;
         }
         if (owners.containsKey(plot.get().id())) {
-            player.sendMessage("이미 주인이 있는 농지입니다.");
+            player.sendMessage(messages.get("living.farming.deed-plot-taken"));
             return;
         }
         int slot = deed.get().slot();
         if (ownedSlot(id, slot).isPresent()) {
-            player.sendMessage("이미 " + slot + "번째 농지를 가지고 있습니다.");
+            player.sendMessage(messages.get("living.farming.deed-slot-used", "slot", slot));
             return;
         }
         var rule = rules.deeds().get(slot);
@@ -367,17 +370,17 @@ public final class FarmingListener implements Listener {
                                 plugin.getLogger().warning("농지 등록 후 서류를 찾지 못함: player=" + id + ", plot=" + plotId);
                             }
                             online.saveData();
-                            online.sendMessage("농지 " + plotId + "을(를) 구매했습니다. 이 농지에서 작물을 재배할 수 있습니다.");
+                            online.sendMessage(messages.get("living.farming.plot-claimed", "plot", plotId));
                         }
-                        case NO_LICENSE -> online.sendMessage("농사 라이센스가 필요합니다.");
-                        case LOW_GRADE -> online.sendMessage("농사 " + rule.grade() + "급 이상이어야 이 서류를 쓸 수 있습니다.");
-                        case PLOT_TAKEN -> online.sendMessage("이미 주인이 있는 농지입니다.");
-                        case SLOT_USED -> online.sendMessage("이미 " + slot + "번째 농지를 가지고 있습니다.");
+                        case NO_LICENSE -> online.sendMessage(messages.get("living.farming.license-required"));
+                        case LOW_GRADE -> online.sendMessage(messages.get("living.farming.deed-use-grade", "grade", rule.grade()));
+                        case PLOT_TAKEN -> online.sendMessage(messages.get("living.farming.deed-plot-taken"));
+                        case SLOT_USED -> online.sendMessage(messages.get("living.farming.deed-slot-used", "slot", slot));
                     }
                 }, () -> {
                     var online = plugin.getServer().getPlayer(id);
                     if (online != null) {
-                        online.sendMessage("농지 구매를 처리하지 못했습니다. 서류는 그대로입니다. 잠시 후 다시 시도해주세요.");
+                        online.sendMessage(messages.get("living.farming.claim-failed"));
                     }
                 });
     }
@@ -412,14 +415,14 @@ public final class FarmingListener implements Listener {
         var player = event.getPlayer();
         if (!mayEdit(player, block)) {
             event.setCancelled(true);
-            player.sendActionBar(Component.text("농사 구역은 보호되어 있습니다."));
+            player.sendActionBar(messages.get("living.farming.zone-protected"));
             return;
         }
         // 작물이 있는 경작지를 부수면 작물이 떨어져 재배 기록과 어긋난다.
         var above = pos(block.getLocation().add(0, 1, 0));
         if (crops.containsKey(above) && !player.hasPermission(BYPASS)) {
             event.setCancelled(true);
-            player.sendActionBar(Component.text("작물을 먼저 수확해주세요."));
+            player.sendActionBar(messages.get("living.farming.harvest-first"));
         }
     }
 
@@ -427,7 +430,7 @@ public final class FarmingListener implements Listener {
     public void onBlockPlace(BlockPlaceEvent event) {
         if (inZone(event.getBlock()) && !mayEdit(event.getPlayer(), event.getBlock())) {
             event.setCancelled(true);
-            event.getPlayer().sendActionBar(Component.text("농사 구역은 보호되어 있습니다."));
+            event.getPlayer().sendActionBar(messages.get("living.farming.zone-protected"));
         }
     }
 
@@ -445,7 +448,7 @@ public final class FarmingListener implements Listener {
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK && item != null && Tag.ITEMS_HOES.isTagged(item.getType())
                 && !mayEdit(event.getPlayer(), block)) {
             event.setCancelled(true);
-            event.getPlayer().sendActionBar(Component.text("본인 소유 농지에서만 땅을 갈 수 있습니다."));
+            event.getPlayer().sendActionBar(messages.get("living.farming.till-not-owner"));
         }
     }
 

@@ -3,6 +3,7 @@ package kr.shkworld.shktown.service.living;
 import kr.shkworld.shktown.core.living.farming.FarmingRules;
 
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.message.Messages;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -25,10 +26,12 @@ public final class PlotDeeds {
 
     private final NamespacedKey key;
     private final FarmingRules rules;
+    private final Messages messages;
 
-    public PlotDeeds(JavaPlugin plugin, FarmingRules rules) {
+    public PlotDeeds(JavaPlugin plugin, FarmingRules rules, Messages messages) {
         this.key = new NamespacedKey(plugin, "farming_deed_owner");
         this.rules = rules;
+        this.messages = messages;
     }
 
     public ItemStack create(int slot, Player owner) {
@@ -36,7 +39,7 @@ public final class PlotDeeds {
         item.editMeta(meta -> {
             meta.getPersistentDataContainer().set(key, PersistentDataType.STRING, owner.getUniqueId().toString());
             var lore = meta.lore() == null ? new ArrayList<Component>() : new ArrayList<>(meta.lore());
-            lore.add(Component.text("소유자: " + owner.getName() + " (양도 불가)").color(NamedTextColor.GRAY)
+            lore.add(messages.get("living.farming.deed-lore", "owner", owner.getName()).colorIfAbsent(NamedTextColor.GRAY)
                     .decoration(TextDecoration.ITALIC, false));
             meta.lore(lore);
         });

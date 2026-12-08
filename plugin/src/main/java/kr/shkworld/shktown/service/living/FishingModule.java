@@ -7,6 +7,7 @@ import kr.shkworld.shktown.listener.living.FishingListener;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -23,7 +24,7 @@ public final class FishingModule {
     }
 
     public static FishingModule prepare(JavaPlugin plugin, ConfigurationSection config, LifeLicenseRepository licenses,
-                                        PlayerTasks tasks, ServiceGate gate) {
+                                        PlayerTasks tasks, ServiceGate gate, Messages messages) {
         var rules = FishingRulesLoader.load(config);
         // 낚싯대·물고기·낚시찌가 없으면 낚시가 성립하지 않으므로 시작하지 않는다. 추가·희귀 아이템은 지급 때 건너뛴다.
         rules.rods().forEach(id -> CustomItems.create(id, 1));
@@ -36,7 +37,7 @@ public final class FishingModule {
                 plugin.getLogger().warning("낚시 추가 아이템이 등록되어 있지 않아 지급 때 건너뜁니다: " + extra);
             }
         }
-        return new FishingModule(new FishingListener(plugin, rules, licenses, tasks, gate));
+        return new FishingModule(new FishingListener(plugin, rules, licenses, tasks, gate, messages));
     }
 
     public void start(FishingGuard guard) {
