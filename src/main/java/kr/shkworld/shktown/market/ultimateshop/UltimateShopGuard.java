@@ -9,6 +9,7 @@ import kr.shkworld.shktown.market.MarketPermissions;
 import kr.shkworld.shktown.market.MarketProtection;
 import kr.shkworld.shktown.market.ShopBreaker;
 import kr.shkworld.shktown.market.TradeMonitor;
+import kr.shkworld.shktown.platform.lifecycle.ServiceGate;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -29,7 +30,7 @@ import java.util.logging.Level;
  * UltimateShop 5.2.1 거래 보호 (market.md MARKET-DEC-001 B-2, 4.4 정적 분석). 모든 실제 거래는 자산 이동 전에
  * {@link ItemPreTransactionEvent}를 메인 스레드에서 거친다.
  * <ul>
- *   <li>① 사전(HIGHEST): 보호 비정상, Vault 경제 서비스 없음, 차단 중이면 취소. bypass 권한도 예외 없음.</li>
+ *   <li>① 사전(HIGHEST): 보호 비정상, Vault 경제 서비스 없음, 차단 중, 안전 종료 준비 중이면 취소. bypass 권한도 예외 없음.</li>
  *   <li>사전(MONITOR): 취소가 되돌려졌으면 다시 취소하고 SEVERE. 아니면 잔액을 기록한다.</li>
  *   <li>③ 완료(MONITOR): 대금 방향이 기대와 다르면 차단기를 연다. <b>자산은 바꾸지 않는다.</b></li>
  *   <li>② 완료(MONITOR): 거래마다 즉시 {@code saveData} (ECONOMY-DEC-008). 성능 최적화는 측정 후 (AC-008).</li>
@@ -44,9 +45,11 @@ public final class UltimateShopGuard implements Listener {
     private final MarketProtection protection;
     private final TradeMonitor monitor = new TradeMonitor();
     private final Map<UUID, Long> lastNotice = new HashMap<>();
+    private final ServiceGate gate;
 
-    public UltimateShopGuard(JavaPlugin plugin, ShopBreaker breaker, MarketProtection protection) {
+    public UltimateShopGuard(JavaPlugin plugin, ShopBreaker breaker, MarketProtection protection, ServiceGate gate) {
         this.plugin = plugin;
+        this.gate = gate;
         this.breaker = breaker;
         this.protection = protection;
     }
@@ -150,6 +153,9 @@ public final class UltimateShopGuard implements Listener {
         }
         if (!breaker.allowsTrades()) {
             return "상점 거래가 일시 중단되었습니다. 운영진이 확인 중입니다.";
+        }
+        if (!gate.accepting()) {
+            return ServiceGate.REFUSAL;
         }
         return null;
     }

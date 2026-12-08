@@ -3,6 +3,7 @@ package kr.shkworld.shktown;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import kr.shkworld.shktown.admin.MarketCommands;
+import kr.shkworld.shktown.admin.ServerCommands;
 import kr.shkworld.shktown.admin.TransactionCommands;
 import kr.shkworld.shktown.economy.journal.EconomySchema;
 import kr.shkworld.shktown.economy.journal.EconomyTransactionRepository;
@@ -23,6 +24,8 @@ import kr.shkworld.shktown.market.ShopBreaker;
 import kr.shkworld.shktown.market.TripMarker;
 import kr.shkworld.shktown.market.ultimateshop.ProtectionGate;
 import kr.shkworld.shktown.market.ultimateshop.UltimateShopGuard;
+import kr.shkworld.shktown.platform.lifecycle.SafeShutdown;
+import kr.shkworld.shktown.platform.lifecycle.ServiceGate;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -33,6 +36,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
@@ -48,10 +53,17 @@ public class SHKTown extends JavaPlugin {
     private static final long MARKET_SYNC_PERIOD_TICKS = 20L * 60;
     private MarketProtection marketProtection;
     private ShopBreaker shopBreaker;
+    private static final int DEFAULT_DRAIN_TIMEOUT_SECONDS = 30;
+    private static final int MAX_DRAIN_TIMEOUT_SECONDS = 600;
+    private final ServiceGate gate = new ServiceGate();
+    /** 승급과 점검이 공유하는 진행 중 거래 목록. DB·MeowEco 준비 전이면 null. */
+    private InFlightTransactions inFlight;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
+        enableSafeShutdown();
         // 상점 보호는 다른 초기화보다 먼저, 그와 독립적으로 켠다 (DB·설정 오류와 무관하게 접속 조건·거래 차단 유지).
         enableMarketProtection();
 
@@ -90,6 +102,31 @@ public class SHKTown extends JavaPlugin {
                 + " 상점 차단기 DB 상태: " + (shopBreaker.snapshot().loaded() ? "확인됨" : "미확인(상점 거래 차단)"));
     }
 
+    /** /shkstop과 신규 접속 차단. 대기 조건은 플레이어 DB 작업과 진행 중 거래 (operations.md). */
+    private void enableSafeShutdown() {
+        int seconds = getConfig().getInt("shutdown.drain-timeout-seconds", DEFAULT_DRAIN_TIMEOUT_SECONDS);
+        if (seconds < 1 || seconds > MAX_DRAIN_TIMEOUT_SECONDS) {
+            getLogger().warning("shutdown.drain-timeout-seconds는 1~" + MAX_DRAIN_TIMEOUT_SECONDS + " 사이여야 합니다 ("
+                    + seconds + "). 기본값 " + DEFAULT_DRAIN_TIMEOUT_SECONDS + "초를 씁니다.");
+            seconds = DEFAULT_DRAIN_TIMEOUT_SECONDS;
+        }
+        var shutdown = new SafeShutdown(this, gate, Clock.systemUTC(), Duration.ofSeconds(seconds),
+                new SafeShutdown.Workload() {
+                    @Override
+                    public int pendingTasks() {
+                        return gathering == null ? 0 : gathering.pendingTasks();
+                    }
+
+                    @Override
+                    public List<String> unfinished() {
+                        return inFlight == null ? List.of()
+                                : inFlight.ids().stream().map(UUID::toString).sorted().toList();
+                    }
+                });
+        shutdown.enable();
+        new ServerCommands(this, shutdown).enable();
+    }
+
     /** UltimateShop이 있으면 보호를 켜고(실패 시 FAILED), 접속 조건·상태 점검·명령·DB 재시도를 항상 등록한다. */
     private void enableMarketProtection() {
         var logger = getLogger();
@@ -107,7 +144,7 @@ public class SHKTown extends JavaPlugin {
             if (marketProtection.needsGuard()) {
                 // FAILED여도 등록한다: 이때 리스너는 bypass 계정을 포함해 모든 거래를 취소한다 (MARKET-DEC-007).
                 try {
-                    var guard = new UltimateShopGuard(this, shopBreaker, marketProtection);
+                    var guard = new UltimateShopGuard(this, shopBreaker, marketProtection, gate);
                     guard.enable();
                     if (marketProtection.guarding()) {
                         listening = guard::registered;
@@ -180,7 +217,7 @@ public class SHKTown extends JavaPlugin {
         var payments = receiptPayments(currency);
         // 승급(진행 중 등록)과 점검·관리자 해소(진행 중 확인)는 반드시 같은 목록을 공유한다.
         var journal = new EconomyTransactionRepository();
-        var inFlight = new InFlightTransactions();
+        inFlight = new InFlightTransactions();
         if (payments != null) {
             var recovery = new TransactionRecoveryService(licenseDatabase, journal, payments, inFlight, Clock.systemUTC());
             new TransactionCommands(this, recovery, new PromotionRecovery(licenseDatabase, recovery, licenses)).enable();
@@ -191,7 +228,7 @@ public class SHKTown extends JavaPlugin {
             try {
                 var promotions = payments == null ? null : new PromotionService(journal, payments, licenses, inFlight,
                         Clock.systemUTC(), UUID::randomUUID);
-                gathering = new GatheringController(this, licenseDatabase, licenses, promotions, currency);
+                gathering = new GatheringController(this, licenseDatabase, licenses, promotions, currency, gate);
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
             }

@@ -4,6 +4,7 @@ import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
 import kr.shkworld.shktown.license.LicenseType;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
 import kr.shkworld.shktown.license.promotion.PromotionService;
+import kr.shkworld.shktown.platform.lifecycle.ServiceGate;
 import kr.shkworld.shktown.platform.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import org.bukkit.FluidCollisionMode;
@@ -55,12 +56,15 @@ public final class GatheringController implements Listener {
     private final Set<UUID> rewardingNodes = new HashSet<>();
     private final Set<UUID> requireRelease = new HashSet<>();
     private final Set<String> missingExtras = new HashSet<>();
+    private final ServiceGate gate;
     private int tick;
 
     /** @param promotions 영수증 결제를 쓸 수 없으면 null (승급만 비활성) */
     public GatheringController(JavaPlugin plugin, DataSource source, LifeLicenseRepository licenses,
-                               PromotionService promotions, String currency) throws IOException, SQLException {
+                               PromotionService promotions, String currency, ServiceGate gate)
+            throws IOException, SQLException {
         this.plugin = plugin;
+        this.gate = gate;
         this.licenses = licenses;
         this.storage = new GatheringStorage(plugin, licenses);
         this.tasks = new PlayerTasks(plugin, source);
@@ -74,9 +78,9 @@ public final class GatheringController implements Listener {
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);
         new JobCommands(plugin, JobCommands.Profile.WOODCUTTING, storage, promotions, currency, tasks,
-                JobOffers.load(woodcutting), deliveries).enable();
+                JobOffers.load(woodcutting), deliveries, gate).enable();
         new JobCommands(plugin, JobCommands.Profile.MINING, storage, promotions, currency, tasks,
-                JobOffers.load(mining), deliveries).enable();
+                JobOffers.load(mining), deliveries, gate).enable();
 
         var server = plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
@@ -120,6 +124,11 @@ public final class GatheringController implements Listener {
         }
     }
 
+    /** 결과 콜백이 아직 끝나지 않은 DB 작업 수 (안전 종료 대기 조건). */
+    public int pendingTasks() {
+        return tasks.pending();
+    }
+
     public void close() {
         harvests.values().forEach(Harvest::removeDisplay);
         harvests.clear();
@@ -146,8 +155,10 @@ public final class GatheringController implements Listener {
             }
             Entity node = target(player, rules);
             if (harvest == null) {
-                if (node != null) {
+                if (node != null && gate.accepting()) {
                     start(player, node, rules, tool);
+                } else if (node != null) {
+                    player.sendActionBar(Component.text(ServiceGate.REFUSAL));
                 }
             } else if (node == null || !harvest.node().equals(node.getUniqueId()) || !harvest.tool().equals(tool)) {
                 cancel(player);

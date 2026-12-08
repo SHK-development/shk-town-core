@@ -39,6 +39,12 @@ commands:
       /shkmarket status
       /shkmarket reset <status의 version> <사유...>
       /shkmarket trip <사유...>
+  shkstop:
+    description: 안전 종료 (신규 요청 차단, 진행 중 작업 대기 후 종료). 서버 콘솔 전용
+    usage: |-
+      /shkstop <사유...>
+      /shkstop cancel
+      /shkstop status
 permissions:
   shktown.market.inspect:
     description: 상점 차단기 상태 조회, 차단·보호 이상 알림

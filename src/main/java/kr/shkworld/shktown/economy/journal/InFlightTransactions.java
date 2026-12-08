@@ -30,4 +30,9 @@ public final class InFlightTransactions {
     public boolean contains(UUID txId) {
         return active.contains(txId);
     }
+
+    /** 현재 등록된 거래 ID (복사본). 안전 종료 대기 조건과 기록에 쓴다. */
+    public Set<UUID> ids() {
+        return Set.copyOf(active);
+    }
 }

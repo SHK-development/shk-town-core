@@ -3,6 +3,7 @@ package kr.shkworld.shktown.gathering;
 import kr.shkworld.shktown.license.LicenseType;
 import kr.shkworld.shktown.license.promotion.PromotionInventory;
 import kr.shkworld.shktown.license.promotion.PromotionService;
+import kr.shkworld.shktown.platform.lifecycle.ServiceGate;
 import kr.shkworld.shktown.platform.task.PlayerTasks;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.command.CommandSender;
@@ -49,9 +50,10 @@ final class JobCommands {
     private final JobOffers offers;
     /** 기존 납품 기록 복사·확인에 실패하면 false: 하루 1회 보장을 확인할 수 없어 납품만 막는다. */
     private final boolean deliveries;
+    private final ServiceGate gate;
 
     JobCommands(JavaPlugin plugin, Profile profile, GatheringStorage storage, PromotionService promotions,
-                String currency, PlayerTasks tasks, JobOffers offers, boolean deliveries) {
+                String currency, PlayerTasks tasks, JobOffers offers, boolean deliveries, ServiceGate gate) {
         this.plugin = plugin;
         this.profile = profile;
         this.storage = storage;
@@ -60,6 +62,7 @@ final class JobCommands {
         this.tasks = tasks;
         this.offers = offers;
         this.deliveries = deliveries;
+        this.gate = gate;
     }
 
     void enable() {
@@ -95,6 +98,10 @@ final class JobCommands {
                 .setExecutor((sender, command, label, args) -> {
                     if (!(sender instanceof Player player)) {
                         sender.sendMessage("플레이어만 사용할 수 있습니다.");
+                        return true;
+                    }
+                    if (!gate.accepting()) {
+                        sender.sendMessage(ServiceGate.REFUSAL);
                         return true;
                     }
                     if (tasks.busy(player.getUniqueId())) {
@@ -276,6 +283,11 @@ final class JobCommands {
                 }
                 if (!promotions.paymentsAvailable()) {
                     paymentsUnavailable(player);
+                    return;
+                }
+                // 진행 조회 사이에 종료 준비가 시작됐으면 출금을 시작하지 않는다.
+                if (!gate.accepting()) {
+                    player.sendMessage(ServiceGate.REFUSAL);
                     return;
                 }
                 var request = new PromotionService.Request(id, profile.license(), grade, rule.xp(),
