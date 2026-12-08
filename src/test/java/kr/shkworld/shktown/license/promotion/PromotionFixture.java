@@ -208,6 +208,8 @@ abstract class PromotionFixture {
         boolean online = true;
         boolean has = true;
         RuntimeException saveFailure;
+        /** 차감 도중 예상하지 못한 오류 (② 중단 재현). */
+        Error takeError;
         int takes;
         int saves;
 
@@ -224,6 +226,9 @@ abstract class PromotionFixture {
         @Override
         public void take(Map<String, Integer> materials) {
             takes++;
+            if (takeError != null) {
+                throw takeError;
+            }
         }
 
         @Override

@@ -9,6 +9,8 @@ import kr.shkworld.shktown.economy.journal.EconomySchema;
 import kr.shkworld.shktown.economy.journal.EconomyTransactionRepository;
 import kr.shkworld.shktown.economy.journal.InFlightTransactions;
 import kr.shkworld.shktown.economy.payment.MeowEcoReceiptPayments;
+import kr.shkworld.shktown.economy.recovery.ShutdownLedger;
+import kr.shkworld.shktown.economy.recovery.ShutdownRecords;
 import kr.shkworld.shktown.economy.recovery.TransactionRecoveryService;
 import kr.shkworld.shktown.license.life.LifeLicenseRepository;
 import kr.shkworld.shktown.license.life.LifeLicenseSchema;
@@ -58,10 +60,12 @@ public class SHKTown extends JavaPlugin {
     private final ServiceGate gate = new ServiceGate();
     /** 승급과 점검이 공유하는 진행 중 거래 목록. DB·MeowEco 준비 전이면 null. */
     private InFlightTransactions inFlight;
+    private ShutdownLedger ledger;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        ledger = new ShutdownLedger(getDataFolder().toPath().resolve("shutdown-records"));
         // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
         enableSafeShutdown();
         // 상점 보호는 다른 초기화보다 먼저, 그와 독립적으로 켠다 (DB·설정 오류와 무관하게 접속 조건·거래 차단 유지).
@@ -120,7 +124,9 @@ public class SHKTown extends JavaPlugin {
                     @Override
                     public List<String> unfinished() {
                         return inFlight == null ? List.of()
-                                : inFlight.ids().stream().map(UUID::toString).sorted().toList();
+                                : inFlight.snapshot().entrySet().stream()
+                                        .map(e -> e.getKey() + " " + e.getValue().stage() + "/" + e.getValue().materials())
+                                        .sorted().toList();
                     }
                 });
         shutdown.enable();
@@ -218,11 +224,13 @@ public class SHKTown extends JavaPlugin {
         // 승급(진행 중 등록)과 점검·관리자 해소(진행 중 확인)는 반드시 같은 목록을 공유한다.
         var journal = new EconomyTransactionRepository();
         inFlight = new InFlightTransactions();
+        var records = new ShutdownRecords(licenseDatabase, journal, ledger, Clock.systemUTC());
+        TransactionRecoveryService recovery = null;
         if (payments != null) {
-            var recovery = new TransactionRecoveryService(licenseDatabase, journal, payments, inFlight, Clock.systemUTC());
+            recovery = new TransactionRecoveryService(licenseDatabase, journal, payments, inFlight, Clock.systemUTC());
             new TransactionCommands(this, recovery, new PromotionRecovery(licenseDatabase, recovery, licenses)).enable();
-            scheduleSweeps(recovery);
         }
+        scheduleStartupChecks(records, recovery);
         if (plugins.isPluginEnabled("MythicMobs") && plugins.isPluginEnabled("CraftEngine")
                 && plugins.isPluginEnabled("Vault")) {
             try {
@@ -256,12 +264,36 @@ public class SHKTown extends JavaPlugin {
     }
 
     /**
-     * 시작 직후 일관성 점검(보고만)과 자동 점검(T5), 이후 10분마다 자동 점검. 마지막 갱신 후 10분이 지나야 대상이
-     * 되고 점검 주기도 10분이므로, 자동 처리까지는 보통 10~20분 걸린다. 진행 중 거래는 건드리지 않는다.
+     * 시작 직후 종료 기록 반영(S9 H1)을 먼저 하고, 이어서 일관성 점검(보고만)과 자동 점검(T5), 이후 10분마다 자동 점검.
+     * 마지막 갱신 후 10분이 지나야 대상이 되고 점검 주기도 10분이므로, 자동 처리까지는 보통 10~20분 걸린다. 진행 중
+     * 거래는 건드리지 않는다. 영수증 결제를 쓸 수 없으면(recovery null) 종료 기록 반영만 한다.
      */
-    private void scheduleSweeps(TransactionRecoveryService recovery) {
-        var running = new AtomicBoolean();
+    private void scheduleStartupChecks(ShutdownRecords records, TransactionRecoveryService recovery) {
         var logger = getLogger();
+        var scheduler = getServer().getScheduler();
+        if (recovery == null) {
+            scheduler.runTaskLaterAsynchronously(this, () -> importShutdownRecords(records), 100L);
+            return;
+        }
+        scheduleSweeps(records, recovery, logger);
+    }
+
+    private void importShutdownRecords(ShutdownRecords records) {
+        try {
+            var report = records.importAll();
+            if (!report.failures().isEmpty()) {
+                getLogger().severe("종료 기록 반영 실패 (파일은 남겨 두고 다음 시작 때 다시 시도, 그 사이 해당 거래는 기존 점검·수동 복구 대상): "
+                        + report);
+            } else if (!report.empty()) {
+                getLogger().warning("종료 기록 반영: " + report + " (보류 건은 /shktx pending)");
+            }
+        } catch (IOException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "종료 기록을 읽지 못했습니다 (파일은 남김): " + ledger.directory(), e);
+        }
+    }
+
+    private void scheduleSweeps(ShutdownRecords records, TransactionRecoveryService recovery, java.util.logging.Logger logger) {
+        var running = new AtomicBoolean();
         Runnable sweep = () -> {
             if (!running.compareAndSet(false, true)) {
                 return;
@@ -283,6 +315,7 @@ public class SHKTown extends JavaPlugin {
         };
         var scheduler = getServer().getScheduler();
         scheduler.runTaskLaterAsynchronously(this, () -> {
+            importShutdownRecords(records);
             try {
                 for (var issue : recovery.consistency()) {
                     logger.warning("경제 거래 일관성 점검: " + issue);
@@ -297,6 +330,7 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        recordUnfinishedTransactions();
         tutorialGrants = null;
         if (gathering != null) {
             gathering.close();
@@ -305,6 +339,29 @@ public class SHKTown extends JavaPlugin {
         if (licenseDatabase != null) {
             licenseDatabase.close();
             licenseDatabase = null;
+        }
+    }
+
+    /**
+     * [메인, 비활성화 중] 끝나지 않은 거래의 ID·단계를 기다리지 않고 로컬 파일에 남긴다 (S9 H1·D1). DB와 콜백을 기다리지
+     * 않는다. 이 시점 이후 결과 콜백(재료 차감 포함)은 실행되지 않으므로, 기록한 재료 상태는 다시 바뀌지 않는다.
+     * 기록에 실패하면 그 거래들은 기존 점검·수동 복구(ECONOMY-DEC-013) 대상으로 남는다.
+     */
+    private void recordUnfinishedTransactions() {
+        if (inFlight == null) {
+            return;
+        }
+        var unfinished = inFlight.snapshot();
+        if (unfinished.isEmpty()) {
+            return;
+        }
+        try {
+            var file = ledger.write(Clock.systemUTC().instant(), unfinished);
+            getLogger().severe("끝나지 않은 경제 거래 " + unfinished.size() + "건을 종료 기록에 남겼습니다 (" + file.getFileName()
+                    + "). 다음 시작 때 보류로 반영되며 관리자가 /shktx로 확인합니다: " + unfinished);
+        } catch (IOException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "끝나지 않은 경제 거래를 종료 기록에 남기지 못했습니다. 이 거래들은 재료 차감 여부를"
+                    + " 구분할 수 없어 수동 복구 대상입니다 (ECONOMY-DEC-013): " + unfinished, e);
         }
     }
 

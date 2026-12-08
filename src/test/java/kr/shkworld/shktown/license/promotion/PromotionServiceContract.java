@@ -7,6 +7,9 @@ import kr.shkworld.shktown.economy.journal.EconomyTypes.Outcome;
 import kr.shkworld.shktown.economy.journal.EconomyTypes.ReceiptState;
 import kr.shkworld.shktown.economy.journal.EconomyTypes.TransactionRow;
 import kr.shkworld.shktown.economy.journal.EconomyTypes.TransactionState;
+import kr.shkworld.shktown.economy.journal.InFlightTransactions;
+import kr.shkworld.shktown.economy.journal.InFlightTransactions.Materials;
+import kr.shkworld.shktown.economy.journal.InFlightTransactions.Stage;
 import kr.shkworld.shktown.economy.payment.ReceiptPayments;
 import kr.shkworld.shktown.economy.payment.ReceiptPayments.DebitOutcome;
 import kr.shkworld.shktown.economy.payment.ReceiptPayments.DebitResult;
@@ -63,6 +66,44 @@ abstract class PromotionServiceContract extends PromotionFixture {
                 + " VALUES ('" + failing.txId() + "', 4, 'PLANTED', 'SYSTEM', 'INFO', '2026-12-08 00:00:00')");
         assertThrows(SQLException.class, () -> record(failing, settlement));
         assertFalse(inFlight.contains(failing.txId()), "③ 실패 후에도 해제 (이후 점검·관리자 판단)");
+    }
+
+    /**
+     * S9 H1: 종료 기록의 근거가 되는 단계·재료 상태. 재료는 ②에서 차감을 시작할 때부터 불확실(UNCERTAIN)로 보고,
+     * 차감·저장을 마치면 TAKEN, 차감을 시도하지 않은 정산은 UNTOUCHED다. ②가 도중에 예외로 끝나도 UNCERTAIN이 남는다.
+     */
+    @Test
+    void progressTracksStageAndMaterialsForShutdownRecord() throws Exception {
+        payments.next = debited();
+        var started = started(start(request(player)));
+        assertEquals(new InFlightTransactions.Progress(Stage.DEBIT_RETURNED, Materials.UNTOUCHED, "DEBITED"),
+                inFlight.snapshot().get(started.txId()));
+
+        var settlement = service.settle(started, new FakeInventory());
+        var settled = inFlight.snapshot().get(started.txId());
+        assertEquals(Stage.SETTLED, settled.stage());
+        assertEquals(Materials.TAKEN, settled.materials());
+        record(started, settlement);
+        assertFalse(inFlight.contains(started.txId()));
+
+        var missing = started(start(request(newPlayer(7, 120))));
+        var inventory = new FakeInventory();
+        inventory.has = false;
+        service.settle(missing, inventory);
+        assertEquals(Materials.UNTOUCHED, inFlight.snapshot().get(missing.txId()).materials(), "재료 부족: 차감 시도 없음");
+
+        var unsaved = started(start(request(newPlayer(7, 120))));
+        inventory = new FakeInventory();
+        inventory.saveFailure = new IllegalStateException("저장 실패");
+        service.settle(unsaved, inventory);
+        assertEquals(Materials.UNCERTAIN, inFlight.snapshot().get(unsaved.txId()).materials(), "저장 실패: 불확실");
+
+        var crashed = started(start(request(newPlayer(7, 120))));
+        var exploding = new FakeInventory();
+        exploding.takeError = new AssertionError("차감 도중 오류");
+        assertThrows(AssertionError.class, () -> service.settle(crashed, exploding));
+        assertEquals(new InFlightTransactions.Progress(Stage.SETTLING, Materials.UNCERTAIN, "DEBITED"),
+                inFlight.snapshot().get(crashed.txId()), "② 도중 중단: 차감 여부 불확실");
     }
 
     /** S7: 채광 승급도 같은 흐름이며 채광 라이선스만 바꾼다. 진행 중인 벌목 승급이 채광 승급을 막지 않는다 (scope가 다름). */

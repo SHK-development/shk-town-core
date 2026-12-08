@@ -10,6 +10,8 @@ import kr.shkworld.shktown.economy.journal.EconomyTypes.NewTransaction;
 import kr.shkworld.shktown.economy.journal.EconomyTypes.Outcome;
 import kr.shkworld.shktown.economy.journal.EconomyTypes.TransactionState;
 import kr.shkworld.shktown.economy.journal.InFlightTransactions;
+import kr.shkworld.shktown.economy.journal.InFlightTransactions.Materials;
+import kr.shkworld.shktown.economy.journal.InFlightTransactions.Stage;
 import kr.shkworld.shktown.economy.payment.ReceiptPayments;
 import kr.shkworld.shktown.economy.payment.ReceiptPayments.DebitOutcome;
 import kr.shkworld.shktown.economy.payment.ReceiptPayments.DebitResult;
@@ -137,8 +139,10 @@ public final class PromotionService {
                 inFlight.release(txId);
                 return new Start.Duplicate(duplicate.existing());
             }
+            inFlight.advance(txId, Stage.DEBITING, Materials.UNTOUCHED, null);
             var debit = payments.debit(request.playerId(), request.currency(), request.price(),
                     ReceiptReference.of(txId));
+            inFlight.advance(txId, Stage.DEBIT_RETURNED, Materials.UNTOUCHED, debit.outcome().name());
             return new Start.Started(txId, request, debit);
         } catch (SQLException | RuntimeException | Error e) {
             // 여기까지 왔다면 출금 호출은 일어나지 않았거나 이미 반환됐다. 이후는 점검·관리자가 영수증으로 판단한다.
@@ -153,6 +157,13 @@ public final class PromotionService {
      * 재료보다 먼저이므로 재료는 아직 그대로이고, ③의 조건부 전이와 dedupe_key가 동시 처리·중복 요청을 막는다.
      */
     public Settlement settle(Start.Started started, PromotionInventory inventory) {
+        var settlement = settleOnce(started, inventory);
+        inFlight.advance(started.txId(), Stage.SETTLED, materialsOf(settlement),
+                started.debit().outcome() + " " + settlement);
+        return settlement;
+    }
+
+    private Settlement settleOnce(Start.Started started, PromotionInventory inventory) {
         var outcome = started.debit().outcome();
         if (outcome == DebitOutcome.NOT_DEBITED || outcome == DebitOutcome.NOT_ATTEMPTED) {
             return new Settlement.Cancel();
@@ -171,6 +182,8 @@ public final class PromotionService {
         } catch (RuntimeException e) {
             return new Settlement.HoldBeforeMaterials(MATERIALS_MISSING);
         }
+        // 차감을 시작하면 끝날 때까지 재료 상태는 불확실하다 (도중 예외·종료 대비).
+        inFlight.advance(started.txId(), Stage.SETTLING, Materials.UNCERTAIN, started.debit().outcome().name());
         try {
             inventory.take(materials);
         } catch (RuntimeException e) {
@@ -191,6 +204,8 @@ public final class PromotionService {
      */
     public Result record(Connection connection, Start.Started started, Settlement settlement) throws SQLException {
         try {
+            inFlight.advance(started.txId(), Stage.RECORDING_RESULT, materialsOf(settlement),
+                    started.debit().outcome() + " " + settlement);
             return recordOnce(connection, started, settlement);
         } finally {
             inFlight.release(started.txId());
@@ -240,6 +255,16 @@ public final class PromotionService {
                 }
             }
         });
+    }
+
+    /** 정산 종류에서 재료 상태: 차감을 시도하지 않은 정산만 UNTOUCHED, 시도 후 실패는 UNCERTAIN. */
+    static Materials materialsOf(Settlement settlement) {
+        return switch (settlement) {
+            case Settlement.Cancel ignored -> Materials.UNTOUCHED;
+            case Settlement.HoldBeforeMaterials ignored -> Materials.UNTOUCHED;
+            case Settlement.HoldAfterMaterials ignored -> Materials.UNCERTAIN;
+            case Settlement.MaterialsTaken ignored -> Materials.TAKEN;
+        };
     }
 
     private static Event debitEvent(DebitResult debit) {
