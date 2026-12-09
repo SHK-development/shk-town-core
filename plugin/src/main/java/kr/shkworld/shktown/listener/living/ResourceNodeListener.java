@@ -330,6 +330,11 @@ public final class ResourceNodeListener implements Listener {
                     || !node.isValid() || !within(player, rules, site)) {
                 return; // 같은 클릭 묶음으로 시작 요청이 겹쳤거나 그사이 조건이 바뀌었다: 먼저 시작한 작업만 유지한다
             }
+            // S13: 인벤토리에 빈 칸이 하나도 없으면 시작하지 않는다 (완료 시 정확한 보상 기준 검증은 유지).
+            if (!hasEmptySlot(player)) {
+                deny(player, messages.get(key("no-space", rules)));
+                return;
+            }
             var session = new Session(rules, tool, site);
             session.lastInput = tick;
             sessions.put(playerId, session);
@@ -337,6 +342,15 @@ public final class ResourceNodeListener implements Listener {
             effect(player, site, rules, "start");
             begin(player, session, node, grade);
         }, () -> { });
+    }
+
+    private static boolean hasEmptySlot(Player player) {
+        for (var stack : player.getInventory().getStorageContents()) {
+            if (stack == null || stack.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 새 작업 주기를 시작한다 (최초 시작과 재생성 뒤 재개 공통). */

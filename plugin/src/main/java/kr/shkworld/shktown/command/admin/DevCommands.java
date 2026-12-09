@@ -54,7 +54,7 @@ public final class DevCommands implements CommandExecutor {
 
     private boolean usage(Player player) {
         player.sendMessage("""
-                /shkdev give <아이템ID> [수량]  CraftEngine 아이템 지급 (예: shktown:slaughter_ticket)
+                /shkdev give <아이템ID> [수량] [untradable]  CraftEngine 아이템 지급, 끝에 untradable을 붙이면 거래 불가 표식 (예: shktown:slaughter_ticket 1 untradable)
                 /shkdev fill  인벤토리의 빈 칸을 흙으로 가득 채움 (공간 부족 테스트)
                 /shkdev empty  인벤토리(핫바 포함)를 비움
                 /shkdev money <set|add|take> <금액>  잔액 조정
@@ -70,7 +70,11 @@ public final class DevCommands implements CommandExecutor {
         }
         int amount = args.length > 2 ? parse(args[2], 1) : 1;
         try {
-            int dropped = CustomItems.give(player, CustomItems.create(args[1], amount));
+            var item = CustomItems.create(args[1], amount);
+            if (args.length > 3 && args[3].equalsIgnoreCase("untradable")) {
+                item = kr.shkworld.shktown.service.item.Untradable.mark(item); // 거래 불가 차단 테스트용
+            }
+            int dropped = CustomItems.give(player, item);
             player.sendMessage(args[1] + " ×" + amount + " 지급" + (dropped > 0 ? " (초과 " + dropped + "개는 바닥에 드롭)" : ""));
         } catch (IllegalStateException error) {
             player.sendMessage(error.getMessage());
