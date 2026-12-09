@@ -14,17 +14,21 @@ import kr.shkworld.shktown.core.economy.Actor.Capability;
 import kr.shkworld.shktown.service.economy.TransactionRecoveryService;
 import kr.shkworld.shktown.service.economy.TransactionRecoveryService.Resolution;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
+import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.service.license.PromotionService.Request;
 import kr.shkworld.shktown.service.license.PromotionService.Result;
 import kr.shkworld.shktown.service.license.PromotionService.Start;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -395,7 +399,63 @@ abstract class RecoveryContract extends PromotionFixture {
         assertEquals(seq, row(tx).lastSeq(), "이벤트도 추가되지 않음");
     }
 
+    // ---- 라이센스 구매 보류 확정 (S12, ECONOMY-DEC-015) ----
+
+    /** 결제·재료 확인 뒤 보류된 구매는 같은 트랜잭션에서 처음 등급을 발급하고 CONFIRMED로 닫는다 (cancel+give 우회 불필요). */
+    @Test
+    void purchaseConfirmGrantsTheFirstGradeAndClosesTheTransaction() throws Exception {
+        var tx = heldPurchase(player, debited());
+        assertInstanceOf(Resolution.Refused.class, promotions.promote(admin, tx, false, "x"), "materials_settled 필수");
+
+        var done = assertInstanceOf(Resolution.Done.class, promotions.promote(admin, tx, true, "차감 확인"));
+
+        assertEquals(TransactionState.CONFIRMED, done.after().state());
+        assertEquals("ADMIN_PURCHASE", events(tx).getLast().eventType());
+        assertEquals(Optional.of(new LifeLicenseRepository.Progress(9, 0)), skinning(player));
+        assertEquals(new LifeLicenseRepository.Progress(7, 120), progress(player), "다른 라이센스는 그대로");
+        assertInstanceOf(Resolution.Refused.class, promotions.promote(admin, tx, true, "다시"), "닫힌 거래는 다시 확정 못 함");
+    }
+
+    /** 이미 보유(다른 경로 발급)하면 확정하지 않는다: 라이센스·거래 상태·이벤트 모두 그대로 (환불 후 취소 경로). */
+    @Test
+    void purchaseConfirmIsRefusedWhenAlreadyOwnedOrNotDebited() throws Exception {
+        var notDebited = heldPurchase(newPlayer(7, 120),
+                new DebitResult(DebitOutcome.UNKNOWN, ReceiptState.UNAVAILABLE, "debit=false, receipt=UNAVAILABLE"));
+        assertInstanceOf(Resolution.Refused.class, promotions.promote(admin, notDebited, true, "x"), "영수증 MISSING");
+
+        var other = newPlayer(7, 120);
+        var tx = heldPurchase(other, debited());
+        JdbcTransaction.run(db, c -> {
+            licenses.grantIfMissing(c, other, LicenseType.SKINNING, 6, 500);
+            return null;
+        });
+        var before = row(tx);
+
+        assertInstanceOf(Resolution.Refused.class, promotions.promote(admin, tx, true, "x"));
+
+        assertEquals(Optional.of(new LifeLicenseRepository.Progress(6, 500)), skinning(other), "덮어쓰지 않음");
+        assertEquals(before.state(), row(tx).state());
+        assertEquals(before.lastSeq(), row(tx).lastSeq(), "이벤트도 추가되지 않음");
+    }
+
     // ---- helpers ----
+
+    /** 도축 라이센스 구매 거래를 보류 상태로 만든다. DEBITED면 재료 차감 후 저장 실패, 아니면 출금 결과 불명. */
+    UUID heldPurchase(UUID id, DebitResult debit) throws SQLException {
+        payments.next = debit;
+        var inventory = new FakeInventory();
+        inventory.saveFailure = new IllegalStateException("disk");
+        var started = started(start(new Request(id, LicenseType.SKINNING, 9, 0, new BigDecimal("1200000"), "money", LOGS,
+                PromotionService.Kind.PURCHASE)));
+        assertEquals(Result.HELD, finish(started, inventory));
+        return started.txId();
+    }
+
+    Optional<LifeLicenseRepository.Progress> skinning(UUID id) throws SQLException {
+        try (var c = db.getConnection()) {
+            return licenses.findProgress(c, id, LicenseType.SKINNING);
+        }
+    }
 
     /** 이전 프로세스가 ① 직후 죽은 상태: 이 프로세스의 진행 중 목록에 없다. */
     UUID crashedAfterIntent(UUID id) throws SQLException {
