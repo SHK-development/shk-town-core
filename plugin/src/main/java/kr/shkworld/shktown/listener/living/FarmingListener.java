@@ -542,7 +542,8 @@ public final class FarmingListener implements Listener {
     private final Set<UUID> hinted = new HashSet<>();
     private HintDisplay hintImages;
 
-    private record Hint(Component text, String model, Location at) {}
+    /** model이 있으면 이미지(+ caption), 없으면 text를 액션바에 보여 준다. */
+    private record Hint(Component text, String model, Location at, Component caption) {}
 
     private void hintTick() {
         if (hintImages == null) {
@@ -552,12 +553,17 @@ public final class FarmingListener implements Listener {
             var id = player.getUniqueId();
             var hint = hintFor(player);
             if (hint != null) {
-                hinted.add(id);
-                player.sendActionBar(hint.text());
                 if (hint.model() != null) {
                     hintImages.show(player, hint.at(), hint.model());
+                    if (hint.caption() != null) {
+                        hintImages.caption(player, hint.at(), hint.caption());
+                    } else {
+                        hintImages.clearCaption(id);
+                    }
                 } else {
+                    hinted.add(id);
                     hintImages.clear(player);
+                    player.sendActionBar(hint.text());
                 }
             } else {
                 hintImages.clear(player);
@@ -588,9 +594,9 @@ public final class FarmingListener implements Listener {
         var cropPos = new Pos(plot.get().world(), block.getX(), plot.get().y() + 1, block.getZ());
         var above = new Location(block.getWorld(), block.getX() + 0.5, plot.get().y() + 2.2, block.getZ() + 0.5);
         var record = crops.get(cropPos);
-        // 힌트는 들고 있는 아이템과 무관하다 (필요한 행동 안내). 심기·수확 조건은 실제 행동 때 검사한다.
+        // 힌트는 들고 있는 아이템과 무관하다. 빈 농지에는 힌트가 없다 (씨앗 우클릭 심기). 수확 조건은 실제 행동 때 검사한다.
         if (record == null) {
-            return new Hint(messages.get("living.farming.hint-plant"), visuals.hintModel(), above);
+            return null;
         }
         var crop = rules.crop(record.crop());
         if (crop.isEmpty() || !record.player().equals(player.getUniqueId())) {
@@ -598,12 +604,13 @@ public final class FarmingListener implements Listener {
         }
         long left = FarmingRules.remainingSeconds(record.plantedAt(), clock.millis(), crop.get());
         if (left <= 0) {
-            return new Hint(messages.get("living.farming.hint-harvest"), visuals.hintModel(), above);
+            return new Hint(messages.get("living.farming.hint-harvest"), visuals.hintModel(), above, null);
         }
         long total = crop.get().seconds();
         int stage = (int) Math.min(PROGRESS_STAGES - 2, PROGRESS_STAGES * (total - left) / total);
-        return new Hint(messages.get("living.farming.hint-growing", "minutes", (left + 59) / 60),
-                visuals.progressPrefix() == null ? null : visuals.progressPrefix() + stage, above);
+        // 진행 이미지 바로 아래에 남은 성장 시간 (60분 미만 mm:ss, 1시간 이상 h:mm:ss). 액션바에는 표시하지 않는다.
+        var time = messages.get("living.farming.hint-growing", "time", ClockText.format(left));
+        return new Hint(time, visuals.progressPrefix() == null ? null : visuals.progressPrefix() + stage, above, time);
     }
 
     /** 항상 물이 담긴 모습의 화분 블록 (FARMING-DEC-005 방치형: 실제 수분과 외형 분리, CustomCrops pots/default.yml의 dry·wet도 같은 모델). */

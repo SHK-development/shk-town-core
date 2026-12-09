@@ -601,7 +601,7 @@ public final class SlaughterModule {
                 active.hinting = true;
                 showHealth(player, active, true);
                 if (visuals.hintModel() != null) {
-                    hints.show(player, target.getLocation().add(0, target.getHeight() + 0.4, 0), visuals.hintModel());
+                    hints.show(player, target.getLocation().add(0, target.getHeight() + visuals.hintOffset(), 0), visuals.hintModel());
                 }
             } else if (active.hinting) {
                 hints.clear(player);

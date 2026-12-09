@@ -73,6 +73,8 @@ promotions:
 pens: []
 # 시선 힌트 이미지. 칼 전용 이미지가 나오면 items/node_tip_knife.json·models/node_tip_knife.json만 교체한다
 hint-model: 'littleroom_resourcenodepack:node_tip_knife'
+# 힌트 이미지를 몹 머리 위로 띄우는 높이(블록). 몹 이름표(약 +0.5) 위로 올라가도록 크게 둔다. 동물 키에 따라 조정
+hint-offset: 1.2
 # 파티클 (도전자에게만 보인다). 위치는 동물 몸 중앙 기준 height
 particles:
   hit: {type: block, data: REDSTONE_BLOCK, count: 6, spread: 0.25, height: 0.1}

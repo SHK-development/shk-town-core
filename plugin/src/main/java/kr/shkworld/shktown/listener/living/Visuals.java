@@ -27,6 +27,7 @@ import java.util.logging.Logger;
  */
 public final class Visuals {
     private static final int MAX_COUNT = 30;
+    private static final double DEFAULT_HINT_OFFSET = 0.4;
     private static final double MAX_SPREAD = 2.0;
 
     private record Spec(Particle particle, Object data, int count, double spread, double height, double speed) {}
@@ -34,15 +35,17 @@ public final class Visuals {
     private final String hintModel;
     private final String progressPrefix;
     private final Map<String, Spec> particles;
+    private final double hintOffset;
 
-    private Visuals(String hintModel, String progressPrefix, Map<String, Spec> particles) {
+    private Visuals(String hintModel, String progressPrefix, double hintOffset, Map<String, Spec> particles) {
+        this.hintOffset = hintOffset;
         this.hintModel = hintModel;
         this.progressPrefix = progressPrefix;
         this.particles = particles;
     }
 
     public static Visuals none() {
-        return new Visuals(null, null, Map.of());
+        return new Visuals(null, null, DEFAULT_HINT_OFFSET, Map.of());
     }
 
     /** @param root 직업 YAML 전체 (자원 노드는 harvest.* 에 이미지 키가 있어 파티클만 읽는다) */
@@ -58,11 +61,16 @@ public final class Visuals {
             }
         }
         return new Visuals(blankToNull(root.getString("hint-model")), blankToNull(root.getString("progress-model-prefix")),
-                Map.copyOf(specs));
+                Math.clamp(root.getDouble("hint-offset", DEFAULT_HINT_OFFSET), 0.0, 4.0), Map.copyOf(specs));
     }
 
     public String hintModel() {
         return hintModel;
+    }
+
+    /** 힌트 이미지를 대상 위쪽 끝에서 얼마나 띄울지(블록). 이름표가 있는 몹은 이름표 위로 올라가도록 크게 둔다. */
+    public double hintOffset() {
+        return hintOffset;
     }
 
     public String progressPrefix() {
