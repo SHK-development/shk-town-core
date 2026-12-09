@@ -47,6 +47,8 @@ public final class SlaughterModule {
     static final int MAX_GRANT = 100;
     /** 추가 입장권 한 번의 최대 구매 수량 (오타 방지). */
     static final int MAX_EXTRA = 64;
+    /** 입장권 CraftEngine 아이템 ID (docs/specs/living/slaughter.md). 입장·구매는 이 아이템으로 한다. */
+    static final String TICKET_ITEM = "shktown:slaughter_ticket";
 
     private final JavaPlugin plugin;
     private final SlaughterRules rules;
@@ -154,7 +156,7 @@ public final class SlaughterModule {
         var id = player.getUniqueId();
         long day = today();
         tasks.run(player, connection -> storage.wallet(connection, id, day), wallet -> {
-            player.sendMessage(messages.get("living.slaughter.info", "tickets", wallet.tickets(), "passes", wallet.passes(),
+            player.sendMessage(messages.get("living.slaughter.info", "tickets", ticketCount(player), "passes", wallet.passes(),
                     "entries", wallet.entriesToday(), "entry-limit", rules.dailyEntries(),
                     "bought", wallet.basicBoughtToday(), "buy-limit", rules.tickets().basicDaily()));
             for (var animal : rules.animals().values()) {
@@ -162,6 +164,16 @@ public final class SlaughterModule {
                         "tickets", animal.tickets(), "free", pens.free(animal.key())));
             }
         }, () -> unavailable(player));
+    }
+
+    private static int ticketCount(Player player) {
+        int count = 0;
+        for (var stack : player.getInventory().getStorageContents()) {
+            if (TICKET_ITEM.equals(CustomItems.id(stack))) {
+                count += stack.getAmount();
+            }
+        }
+        return count;
     }
 
     private void buyTickets(Player player, String kind, String amountText) {
@@ -200,8 +212,8 @@ public final class SlaughterModule {
         var id = player.getUniqueId();
         long day = today();
         int count = amount;
-        // ① 입장권·일일 구매량을 먼저 기록하고 ② 같은 틱에 출금, 출금 실패 시 ③ 기록을 되돌린다 (일일 납품과 같은 순서).
-        tasks.run(player, connection -> storage.grantTickets(connection, id, count, basic, day,
+        // ① 일일 구매량을 먼저 기록하고 ② 같은 틱에 출금 후 입장권 아이템을 지급, 출금 실패 시 ③ 기록을 되돌린다.
+        tasks.run(player, connection -> storage.recordPurchase(connection, id, count, basic, day,
                 rules.tickets().basicDaily()), granted -> {
             if (!granted) {
                 player.sendMessage(messages.get("living.slaughter.ticket-daily-limit", "limit", rules.tickets().basicDaily()));
@@ -214,17 +226,17 @@ public final class SlaughterModule {
                 plugin.getLogger().log(Level.WARNING, "도축 입장권 출금 실패: player=" + id, error);
             }
             if (paid) {
+                CustomItems.give(player, CustomItems.create(TICKET_ITEM, count));
                 player.saveData();
                 player.sendMessage(messages.get("living.slaughter.ticket-bought", "amount", count, "price", price));
                 return;
             }
             player.sendMessage(messages.get("living.slaughter.ticket-no-money", "price", price));
-            tasks.run(id, connection -> storage.revokeTickets(connection, id, count, basic, day), revoked -> {
-                if (!revoked) {
-                    plugin.getLogger().severe("도축 입장권 구매 되돌리기 실패 (출금 없이 지급됨): player=" + id
-                            + ", amount=" + count + ", basic=" + basic);
-                }
-            }, () -> plugin.getLogger().severe("도축 입장권 구매 되돌리기 실패 (DB 오류, 출금 없이 지급됨): player=" + id
+            tasks.run(id, connection -> {
+                storage.releasePurchase(connection, id, count, basic, day);
+                return null;
+            }, ignored -> {
+            }, () -> plugin.getLogger().severe("도축 입장권 구매 기록 되돌리기 실패 (오늘 구매 한도가 더 소모됨): player=" + id
                     + ", amount=" + count + ", basic=" + basic));
         }, () -> unavailable(player));
     }
@@ -251,6 +263,11 @@ public final class SlaughterModule {
         }
         long day = today();
         int cost = animal.get().tickets();
+        if (!CustomItems.has(player, new java.util.HashMap<>(java.util.Map.of(TICKET_ITEM, cost)))) {
+            pens.release(pen.get(), id);
+            player.sendMessage(messages.get("living.slaughter.no-tickets", "tickets", cost));
+            return;
+        }
         record Admission(Optional<Integer> grade, Entry entry) {}
         tasks.run(player, connection -> {
             var progress = licenses.findProgress(connection, id, LicenseType.SKINNING);
@@ -258,7 +275,7 @@ public final class SlaughterModule {
                 return new Admission(Optional.empty(), Entry.NO_TICKETS);
             }
             return new Admission(Optional.of(progress.get().grade()),
-                    storage.enter(connection, id, day, cost, rules.dailyEntries()));
+                    storage.enterSlot(connection, id, day, rules.dailyEntries()));
         }, admission -> {
             if (admission.grade().isEmpty()) {
                 pens.release(pen.get(), id);
@@ -268,7 +285,6 @@ public final class SlaughterModule {
             switch (admission.entry()) {
                 case NO_TICKETS -> {
                     pens.release(pen.get(), id);
-                    player.sendMessage(messages.get("living.slaughter.no-tickets", "tickets", cost));
                     return;
                 }
                 case NO_ENTRIES -> {
@@ -279,11 +295,20 @@ public final class SlaughterModule {
                 default -> {
                 }
             }
-            if (!begin(player, animal.get(), pen.get(), admission.grade().get())) {
+            // 입장 횟수를 쓴 뒤 같은 틱에 입장권 아이템을 차감한다. 그 사이 사라졌으면 입장을 되돌린다.
+            var needed = new java.util.HashMap<>(java.util.Map.of(TICKET_ITEM, cost));
+            boolean hasTickets = player.isOnline() && CustomItems.has(player, needed);
+            if (hasTickets) {
+                CustomItems.take(player, needed);
+            }
+            if (!hasTickets || !begin(player, animal.get(), pen.get(), admission.grade().get())) {
                 pens.release(pen.get(), id);
                 var used = admission.entry();
+                if (hasTickets) {
+                    CustomItems.give(player, CustomItems.create(TICKET_ITEM, cost));
+                }
                 tasks.run(id, connection -> {
-                    storage.cancelEntry(connection, id, day, cost, used);
+                    storage.cancelEntry(connection, id, day, 0, used);
                     return null;
                 }, ignored -> {
                     if (player.isOnline()) {

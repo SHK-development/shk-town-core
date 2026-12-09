@@ -101,6 +101,37 @@ public final class SlaughterStorage {
         });
     }
 
+    /** 입장권이 아이템이라 DB에는 일일 구매량만 기록한다. 한도 안이면 true. 출금 실패 시 {@link #releasePurchase}로 되돌린다. */
+    public boolean recordPurchase(Connection connection, UUID id, int amount, boolean basic, long day, int basicLimit)
+            throws SQLException {
+        positive(amount);
+        return !basic || JdbcTransaction.run(connection, c -> reserveDaily(c, id, TICKET_BUY, day, amount, basicLimit));
+    }
+
+    public void releasePurchase(Connection connection, UUID id, int amount, boolean basic, long day) throws SQLException {
+        positive(amount);
+        if (basic) {
+            JdbcTransaction.run(connection, c -> {
+                releaseDaily(c, id, TICKET_BUY, day, amount);
+                return null;
+            });
+        }
+    }
+
+    /** 입장 횟수(오늘 한도 또는 추가 도전권 1장)만 쓴다. 입장권 아이템은 호출자가 따로 차감한다. */
+    public Entry enterSlot(Connection connection, UUID id, long day, int dailyLimit) throws SQLException {
+        return JdbcTransaction.run(connection, c -> {
+            if (reserveDaily(c, id, ENTRY, day, 1, dailyLimit)) {
+                return Entry.DAILY;
+            }
+            if (update(c, "UPDATE slaughter_wallets SET passes = passes - 1 WHERE player_uuid = ? AND passes >= 1",
+                    id.toString()) == 1) {
+                return Entry.PASS;
+            }
+            return Entry.NO_ENTRIES;
+        });
+    }
+
     /** 입장 직후(텔레포트·생성 전) 실패를 되돌린다. 세션이 시작된 뒤에는 부르지 않는다 (환불 없음, 기획 §3.라.e). */
     public void cancelEntry(Connection connection, UUID id, long day, int tickets, Entry used) throws SQLException {
         if (used != Entry.DAILY && used != Entry.PASS) {
