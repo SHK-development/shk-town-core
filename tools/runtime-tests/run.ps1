@@ -345,6 +345,13 @@ foreach ($phase in $Phases) {
     switch ($phase) {
         'after-variant' { }
         'variant' {
+            # 선행 조건: Core 기본 설정은 플러그인이 처음 기동할 때 만들어진다. variant만 단독 실행하면 파일이 없어
+            # 빈 설정으로 단계가 진행되므로 (2026-12-10 기준선 비교에서 발견) 실행하지 않고 실패로 기록한다.
+            if (-not ((Test-Path (Join-Path $coreData 'mining.yml')) -and (Test-Path (Join-Path $coreData 'woodcutting.yml')))) {
+                Write-Host '[RT] variant 건너뜀: mining.yml/woodcutting.yml이 없습니다. main 같은 단계를 앞에 포함해 먼저 기동하세요.'
+                $FailedPhases += $phase
+                continue
+            }
             Copy-Item (Join-Path $coreData 'mining.yml') (Join-Path $Work 'mining.yml.bak') -Force
             Copy-Item (Join-Path $coreData 'woodcutting.yml') (Join-Path $Work 'woodcutting.yml.bak') -Force
             $mining = [System.IO.File]::ReadAllText((Join-Path $coreData 'mining.yml'), [System.Text.Encoding]::UTF8)
