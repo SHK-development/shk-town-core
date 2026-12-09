@@ -104,6 +104,7 @@ public final class LivingBootstrap {
         }
 
         var server = plugin.getServer();
+        enableMelee();
         server.getPluginManager().registerEvents(resourceNodes, plugin);
         server.getScheduler().runTaskTimer(plugin, resourceNodes::tickPlayers, 1, 1);
         if (nodeJobs) {
@@ -216,6 +217,17 @@ public final class LivingBootstrap {
                 slaughterFailed(file, error);
             }
         });
+    }
+
+    /** 근접 공격 공통 규칙. 설정이 잘못되면 바닐라 전투 그대로 두고 경고한다. */
+    private void enableMelee() {
+        try {
+            var rules = kr.shkworld.shktown.config.combat.MeleeRulesLoader.load(plugin.getConfig());
+            plugin.getServer().getPluginManager().registerEvents(
+                    new kr.shkworld.shktown.listener.combat.MeleeListener(rules), plugin);
+        } catch (RuntimeException error) {
+            plugin.getLogger().log(Level.SEVERE, "근접 공격 규칙을 켜지 못했습니다 (config.yml melee 확인). 바닐라 전투 그대로입니다.", error);
+        }
     }
 
     private void slaughterFailed(String file, Exception error) {

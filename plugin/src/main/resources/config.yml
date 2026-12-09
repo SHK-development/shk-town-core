@@ -30,3 +30,19 @@ license:
     slots:
       base: 3
       maximum: 9
+
+melee:
+  # 모든 근접 공격(맨손·도구·무기) 사이의 최소 간격(틱, 10 = 0.5초). 아이템을 바꿔도 우회할 수 없다. 채광·벌목 작업 시간과 별개다.
+  interval-ticks: 10
+  # 구분별 고정 피해(HP). 바닐라 크리티컬·휩쓸기·쿨다운 배율은 적용하지 않는다 (데미지·회복량 정리표).
+  damage:
+    fist: 1
+    tool: 5
+    knife: 10
+    dagger: 20
+  # CraftEngine 아이템 ID 접두사 → 구분. 여기 없는 아이템은 피해를 바꾸지 않는다. 단검 아이템은 아직 없다.
+  items:
+    fist: []
+    tool: ['shktown:logging_axe', 'shktown:mining_pickaxe', 'shktown:farming_sickle', 'shktown:fishing_rod']
+    knife: ['shktown:slaughter_knife']
+    dagger: ['shktown:dagger']
