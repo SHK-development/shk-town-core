@@ -103,6 +103,9 @@ public final class FarmingListener implements Listener {
         loadedCrops.forEach(record -> crops.put(record.pos(), record));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getOnlinePlayers().forEach(player -> loadGrade(player));
+        // 이미 주인이 있는 농지에도 화분을 보장한다 (CustomCrops·CraftEngine 블록 준비 뒤).
+        plugin.getServer().getScheduler().runTask(plugin, () -> loadedOwners.keySet().forEach(plotId ->
+                rules.plots().stream().filter(p -> p.id().equals(plotId)).findFirst().ifPresent(this::placePots)));
         long period = 20L * rules.syncSeconds();
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::syncVisuals, period, period);
     }
@@ -366,6 +369,7 @@ public final class FarmingListener implements Listener {
                 result -> {
                     if (result == FarmingStorage.Claim.CLAIMED) {
                         owners.put(plotId, new Owner(id, slot));
+                        rules.plots().stream().filter(p -> p.id().equals(plotId)).findFirst().ifPresent(this::placePots);
                     }
                     var online = plugin.getServer().getPlayer(id);
                     if (online == null) {
@@ -517,6 +521,41 @@ public final class FarmingListener implements Listener {
     }
 
     // ---------- 외형 단계 동기화 (DEC-001) ----------
+
+    /** 항상 물이 담긴 모습의 화분 블록 (FARMING-DEC-005 방치형: 실제 수분과 외형 분리, CustomCrops pots/default.yml의 dry·wet도 같은 모델). */
+    private static final String POT_BLOCK = "customcrops:wet_pot";
+
+    /**
+     * 농지 25칸에 전용 화분을 미리 깐다. 이미 CraftEngine 블록이 있는 칸은 건드리지 않는다 (재호출해도 안전).
+     * CustomCrops 화분 상태가 없으면 만들어 둔다 (물주기 없이 바로 심을 수 있도록).
+     */
+    public void placePots(FarmingRules.Plot plot) {
+        var world = plugin.getServer().getWorld(plot.world());
+        if (world == null) {
+            return;
+        }
+        var ccWorld = BukkitCustomCropsPlugin.getInstance().getWorldManager().getWorld(world);
+        var potBlock = (net.momirealms.customcrops.api.core.block.PotBlock)
+                net.momirealms.customcrops.api.core.BuiltInBlockMechanics.POT.mechanic();
+        var key = net.momirealms.craftengine.core.util.Key.of(POT_BLOCK);
+        for (int dx = 0; dx < FarmingRules.PLOT_SIZE; dx++) {
+            for (int dz = 0; dz < FarmingRules.PLOT_SIZE; dz++) {
+                int x = plot.x() + dx;
+                int z = plot.z() + dz;
+                world.getChunkAt(x >> 4, z >> 4).load();
+                var block = world.getBlockAt(x, plot.y(), z);
+                if (!CraftEngineBlocks.isCustomBlock(block)) {
+                    CraftEngineBlocks.place(block.getLocation(), key, false);
+                }
+                var pos3 = new Pos3(x, plot.y(), z);
+                ccWorld.ifPresent(w -> {
+                    if (w.getBlockState(pos3).isEmpty()) {
+                        w.addBlockState(pos3, potBlock.createBlockState("default"));
+                    }
+                });
+            }
+        }
+    }
 
     /** 불러온 청크의 작물만, 외형 단계가 Core 기준보다 늦으면 따라가게 한다 (앞서는 일은 없다: CustomCrops 자체 성장 꺼짐). */
     public void syncVisuals() {
