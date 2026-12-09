@@ -246,7 +246,13 @@ public final class LivingJobCommands {
                 LivingDeliveryStorage.Legacy old, java.time.ZoneId zone, long day) {
         if (rule.box() != null) {
             // 보상 상자 아이템이 없으면 납품권을 예약하기 전에 거절한다 (예약 후 해제 실패로 납품권만 잃는 경우 방지).
-            CustomItems.create(rule.box(), 1);
+            // 비동기 콜백 안이라 예외가 던져지면 스케줄러 오류로만 남고 플레이어는 응답을 못 받으므로 여기서 잡아 안내한다.
+            try {
+                CustomItems.create(rule.box(), 1);
+            } catch (IllegalStateException error) {
+                player.sendMessage(error.getMessage());
+                return;
+            }
         }
         tasks.run(player, connection -> {
             storage.progress(connection, id, profile.license(), old);
