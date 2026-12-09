@@ -5,7 +5,8 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * `%shktown_xp_title%`, `%shktown_xp_gain%`, `%shktown_xp_bar%`, `%shktown_xp_detail%`. BetterHud 팝업 글자가 읽는다.
+ * `%shktown_xp_title%`, `%shktown_xp_gain%`, `%shktown_xp_detail%`(글자)와 `%shktown_xp_current%`, `%shktown_xp_need%`(게이지 숫자).
+ * BetterHud 팝업이 읽는다.
  * PlaceholderAPI가 있을 때만 이 클래스를 불러온다 (없으면 클래스 로딩 오류가 나지 않게 {@link JobXpHud}가 직접 참조하지 않는다).
  */
 public final class JobXpPlaceholders extends PlaceholderExpansion {
