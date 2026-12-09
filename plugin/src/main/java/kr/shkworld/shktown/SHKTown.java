@@ -160,6 +160,7 @@ public class SHKTown extends JavaPlugin {
         market.attachDatabase(licenseDatabase);
         LifeLicenseSchema.initialize(licenseDatabase);
         EconomySchema.initialize(licenseDatabase);
+        new kr.shkworld.shktown.persistence.treasury.TreasuryStorage().initialize(licenseDatabase);
         var licenses = new LifeLicenseRepository();
         tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, licenses, settings);
         // 농사·도축처럼 튜토리얼로 주지 않는 생활 라이센스의 운영진 테스트 지급 (POLICIES-POL-022, farming.md DEC-008).
