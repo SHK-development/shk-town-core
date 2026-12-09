@@ -40,7 +40,7 @@ public final class ResourceNodeRespawns {
             for (String key : yaml.getKeys(false)) {
                 var row = yaml.getConfigurationSection(key);
                 if (row == null || !row.isDouble("x") || !row.isDouble("y") || !row.isDouble("z")) {
-                    throw new IOException("잘못된 채취 노드 재생성 위치: " + key);
+                    throw new IOException("잘못된 자원 노드 재생성 위치: " + key);
                 }
                 pending.put(UUID.fromString(key), new Site(
                         UUID.fromString(row.getString("world", "")), row.getDouble("x"),
@@ -49,7 +49,7 @@ public final class ResourceNodeRespawns {
                 ));
             }
         } catch (InvalidConfigurationException | IllegalArgumentException failure) {
-            throw new IOException("채취 노드 재생성 기록을 읽을 수 없습니다.", failure);
+            throw new IOException("자원 노드 재생성 기록을 읽을 수 없습니다.", failure);
         }
     }
 
@@ -60,6 +60,18 @@ public final class ResourceNodeRespawns {
         dirty = true;
         savePending();
         node.remove();
+    }
+
+    /** 이 자리에서 재생성을 기다리는 노드의 재생성 시각(밀리초). 기다리는 노드가 없으면 null. 엔티티가 바뀌어도 같은 자리면 같은 노드다. */
+    public Long dueAt(Location at, String tag) {
+        for (var site : pending.values()) {
+            var location = site.location(server);
+            if (location != null && site.tag().equals(tag) && location.getWorld().equals(at.getWorld())
+                    && location.distanceSquared(at) < 0.16) {
+                return site.due();
+            }
+        }
+        return null;
     }
 
     public void tick() {
@@ -115,7 +127,7 @@ public final class ResourceNodeRespawns {
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             dirty = false;
         } catch (IOException failure) {
-            logger.log(Level.WARNING, "채취 노드 재생성 기록을 저장하지 못했습니다.", failure);
+            logger.log(Level.WARNING, "자원 노드 재생성 기록을 저장하지 못했습니다.", failure);
         }
     }
 

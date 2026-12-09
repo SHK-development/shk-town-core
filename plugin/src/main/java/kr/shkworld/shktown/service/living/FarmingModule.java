@@ -54,7 +54,9 @@ public final class FarmingModule {
 
     public static FarmingModule prepare(JavaPlugin plugin, FarmingRules rules, FarmingStorage storage,
                                         LifeLicenseRepository licenses, PlayerTasks tasks, ServiceGate gate,
-                                        Messages messages) {
+                                        Messages messages,
+                                        kr.shkworld.shktown.listener.living.Visuals visuals,
+                                        kr.shkworld.shktown.persistence.PlayerSettingsStorage settings) {
         // 씨앗·작물·낫·서류가 없으면 농사가 성립하지 않으므로 시작하지 않는다.
         for (var crop : rules.crops().values()) {
             CustomItems.create(crop.seed(), 1);
@@ -67,7 +69,7 @@ public final class FarmingModule {
         } else if (rules.plots().isEmpty()) {
             plugin.getLogger().warning("농지(farming.yml plots)가 없어 농지를 구매할 수 없습니다.");
         }
-        var listener = new FarmingListener(plugin, rules, storage, licenses, tasks, gate, Clock.systemUTC(), messages);
+        var listener = new FarmingListener(plugin, rules, storage, licenses, tasks, gate, Clock.systemUTC(), messages, visuals, settings);
         return new FarmingModule(plugin, rules, storage, tasks, gate, listener, licenses, messages);
     }
 
@@ -79,6 +81,7 @@ public final class FarmingModule {
                 enableCommands.run();
                 bind("농지", this::plots);
                 bind("농지관리", this::admin);
+                bind("농사보호", this::protection);
                 listener.register(loaded.owners(), loaded.crops());
                 guard.activate();
                 plugin.getLogger().info("농사를 켰습니다. 농지 " + rules.plots().size() + "개, 소유 " + loaded.owners().size()
@@ -107,6 +110,23 @@ public final class FarmingModule {
             }
             return true;
         });
+    }
+
+    // ---------- /농사보호 [켜기|끄기] ----------
+
+    private void protection(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(messages.get("common.player-only"));
+            return;
+        }
+        if (args.length == 1 && args[0].equals("켜기")) {
+            listener.setProtection(player, true);
+        } else if (args.length == 1 && args[0].equals("끄기")) {
+            listener.setProtection(player, false);
+        } else {
+            player.sendMessage(messages.get(listener.protectsUnripe(player.getUniqueId())
+                    ? "living.farming.protect-status-on" : "living.farming.protect-status-off"));
+        }
     }
 
     // ---------- /농지 [서류구매 <1|2>] ----------

@@ -101,6 +101,37 @@ public final class SlaughterStorage {
         });
     }
 
+    /** 입장권이 아이템이라 DB에는 일일 구매량만 기록한다. 한도 안이면 true. 출금 실패 시 {@link #releasePurchase}로 되돌린다. */
+    public boolean recordPurchase(Connection connection, UUID id, int amount, boolean basic, long day, int basicLimit)
+            throws SQLException {
+        positive(amount);
+        return !basic || JdbcTransaction.run(connection, c -> reserveDaily(c, id, TICKET_BUY, day, amount, basicLimit));
+    }
+
+    public void releasePurchase(Connection connection, UUID id, int amount, boolean basic, long day) throws SQLException {
+        positive(amount);
+        if (basic) {
+            JdbcTransaction.run(connection, c -> {
+                releaseDaily(c, id, TICKET_BUY, day, amount);
+                return null;
+            });
+        }
+    }
+
+    /** 입장 횟수(오늘 한도 또는 추가 도전권 1장)만 쓴다. 입장권 아이템은 호출자가 따로 차감한다. */
+    public Entry enterSlot(Connection connection, UUID id, long day, int dailyLimit) throws SQLException {
+        return JdbcTransaction.run(connection, c -> {
+            if (reserveDaily(c, id, ENTRY, day, 1, dailyLimit)) {
+                return Entry.DAILY;
+            }
+            if (update(c, "UPDATE slaughter_wallets SET passes = passes - 1 WHERE player_uuid = ? AND passes >= 1",
+                    id.toString()) == 1) {
+                return Entry.PASS;
+            }
+            return Entry.NO_ENTRIES;
+        });
+    }
+
     /** 입장 직후(텔레포트·생성 전) 실패를 되돌린다. 세션이 시작된 뒤에는 부르지 않는다 (환불 없음, 기획 §3.라.e). */
     public void cancelEntry(Connection connection, UUID id, long day, int tickets, Entry used) throws SQLException {
         if (used != Entry.DAILY && used != Entry.PASS) {
@@ -115,6 +146,30 @@ public final class SlaughterStorage {
                 update(c, "UPDATE slaughter_wallets SET passes = passes + 1 WHERE player_uuid = ?", id.toString());
             }
             return null;
+        });
+    }
+
+    /**
+     * 운영진: 오늘 도축장 입장 사용 횟수만 0으로 되돌린다. 초기화 전 사용 횟수를 돌려준다 (기록 없음 = 0).
+     * 추가 도전권·입장권 잔액과 입장권 구매 횟수는 건드리지 않는다. 이전 날 기록은 어차피 다음 입장 때 새 날로 바뀐다.
+     */
+    public int resetEntries(Connection connection, UUID id, long day) throws SQLException {
+        return JdbcTransaction.run(connection, c -> {
+            int before = 0;
+            try (var statement = c.prepareStatement(
+                    "SELECT used FROM slaughter_daily WHERE player_uuid = ? AND kind = ? AND day_number = ? FOR UPDATE")) {
+                statement.setString(1, id.toString());
+                statement.setString(2, ENTRY);
+                statement.setLong(3, day);
+                try (var rows = statement.executeQuery()) {
+                    if (rows.next()) {
+                        before = rows.getInt(1);
+                    }
+                }
+            }
+            update(c, "UPDATE slaughter_daily SET used = 0 WHERE player_uuid = ? AND kind = ? AND day_number = ?",
+                    id.toString(), ENTRY, day);
+            return before;
         });
     }
 

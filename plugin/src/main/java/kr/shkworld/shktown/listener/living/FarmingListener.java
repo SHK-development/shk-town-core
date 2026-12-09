@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.listener.living;
 
 import kr.shkworld.shktown.core.living.farming.FarmingRules;
+import kr.shkworld.shktown.persistence.PlayerSettingsStorage;
 import kr.shkworld.shktown.persistence.living.FarmingStorage;
 import kr.shkworld.shktown.service.living.PlotDeeds;
 
@@ -74,15 +75,24 @@ public final class FarmingListener implements Listener {
     private final PlotDeeds deeds;
     private final Clock clock;
     private final Messages messages;
+    private final Visuals visuals;
+    private final PlayerSettingsStorage settings;
+    /** 성장 완료 연출을 이미 보여 준 작물 (재시작하면 비워진다). */
+    private final Set<Pos> readied = new HashSet<>();
     /** 밭 ID → 소유자. */
     public final Map<String, Owner> owners = new HashMap<>();
     /** 작물 위치 → 재배 기록. */
     public final Map<Pos, CropRecord> crops = new HashMap<>();
     private final Map<UUID, Integer> grades = new HashMap<>();
+    /** 미성숙 작물 보호 개인 설정 캐시. 값이 없으면(불러오는 중 포함) 기본값 켜짐으로 본다. */
+    private final Map<UUID, Boolean> protectUnripe = new HashMap<>();
+    /** 성장 중에 부수기로 허용된 작물 위치 (보상 없이 기록만 지운다). 메인 스레드 전용. */
+    private final Set<Pos> unripeBreaks = new HashSet<>();
     private final Set<UUID> loading = new HashSet<>();
 
     public FarmingListener(JavaPlugin plugin, FarmingRules rules, FarmingStorage storage, LifeLicenseRepository licenses,
-                    PlayerTasks tasks, ServiceGate gate, Clock clock, Messages messages) {
+                    PlayerTasks tasks, ServiceGate gate, Clock clock, Messages messages, Visuals visuals,
+                    PlayerSettingsStorage settings) {
         this.plugin = plugin;
         this.rules = rules;
         this.storage = storage;
@@ -92,6 +102,8 @@ public final class FarmingListener implements Listener {
         this.deeds = new PlotDeeds(plugin, rules, messages);
         this.clock = clock;
         this.messages = messages;
+        this.visuals = visuals;
+        this.settings = settings;
     }
 
     public PlotDeeds deeds() {
@@ -102,7 +114,14 @@ public final class FarmingListener implements Listener {
         owners.putAll(loadedOwners);
         loadedCrops.forEach(record -> crops.put(record.pos(), record));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        plugin.getServer().getOnlinePlayers().forEach(player -> loadGrade(player));
+        plugin.getServer().getOnlinePlayers().forEach(player -> {
+            loadGrade(player);
+            loadProtection(player);
+        });
+        // 이미 주인이 있는 농지에도 화분을 보장한다 (CustomCrops·CraftEngine 블록 준비 뒤).
+        plugin.getServer().getScheduler().runTask(plugin, () -> loadedOwners.keySet().forEach(plotId ->
+                rules.plots().stream().filter(p -> p.id().equals(plotId)).findFirst().ifPresent(this::placePots)));
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::hintTick, 10L, 5L);
         long period = 20L * rules.syncSeconds();
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::syncVisuals, period, period);
     }
@@ -112,11 +131,25 @@ public final class FarmingListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         loadGrade(event.getPlayer());
+        loadProtection(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onGradeChanged(LicenseGradeChangedEvent event) {
+        var player = event.license() == LicenseType.FARMING ? plugin.getServer().getPlayer(event.player()) : null;
+        if (player != null) {
+            loadGrade(player);
+        }
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         grades.remove(event.getPlayer().getUniqueId());
+        protectUnripe.remove(event.getPlayer().getUniqueId());
+        hinted.remove(event.getPlayer().getUniqueId());
+        if (hintImages != null) {
+            hintImages.clear(event.getPlayer());
+        }
     }
 
     public void loadGrade(Player player) {
@@ -128,6 +161,41 @@ public final class FarmingListener implements Listener {
             loading.remove(id);
             progress.ifPresentOrElse(p -> grades.put(id, p.grade()), () -> grades.remove(id));
         }, () -> loading.remove(id));
+    }
+
+    // ---------- 미성숙 작물 보호 개인 설정 (기본 켜짐) ----------
+
+    public static final String PROTECT_KEY = "farming.protect-unripe";
+
+    public boolean protectsUnripe(UUID player) {
+        return protectUnripe.getOrDefault(player, true);
+    }
+
+    private void loadProtection(Player player) {
+        var id = player.getUniqueId();
+        tasks.run(id, connection -> settings.find(connection, id, PROTECT_KEY), value ->
+                value.ifPresent(v -> protectUnripe.put(id, !v.equals("false"))), () -> { });
+    }
+
+    /** 저장에 성공한 뒤에만 바꾼다 (실패하면 이전 값이 유지되고 알린다). */
+    public void setProtection(Player player, boolean on) {
+        var id = player.getUniqueId();
+        long now = clock.millis();
+        tasks.run(id, connection -> {
+            settings.save(connection, id, PROTECT_KEY, String.valueOf(on), now);
+            return on;
+        }, saved -> {
+            protectUnripe.put(id, saved);
+            var online = plugin.getServer().getPlayer(id);
+            if (online != null) {
+                online.sendMessage(messages.get(saved ? "living.farming.protect-on" : "living.farming.protect-off"));
+            }
+        }, () -> {
+            var online = plugin.getServer().getPlayer(id);
+            if (online != null) {
+                online.sendMessage(messages.get("living.farming.protect-save-failed"));
+            }
+        });
     }
 
     // ---------- 심기 (FARMING-REQ-003·004) ----------
@@ -180,6 +248,7 @@ public final class FarmingListener implements Listener {
         var plot = rules.plotAt(pos.world(), pos.x(), pos.y(), pos.z()).orElseThrow();
         var record = new CropRecord(pos, plot.id(), player.getUniqueId(), event.cropConfig().id(), clock.millis());
         crops.put(pos, record);
+        visuals.play(player, location(pos).add(0.5, 0, 0.5), "plant");
         var seed = rules.crop(record.crop()).orElseThrow().seed();
         tasks.run(player, connection -> {
             storage.plant(connection, record);
@@ -242,10 +311,7 @@ public final class FarmingListener implements Listener {
             deny(event, player, messages.get("common.busy"));
             return;
         }
-        if (!rules.isSickle(CustomItems.id(player.getInventory().getItemInMainHand()))) {
-            deny(event, player, messages.get("living.farming.harvest-needs-sickle"));
-            return;
-        }
+        unripeBreaks.remove(pos);
         var crop = rules.crop(record.crop());
         if (crop.isEmpty()) {
             deny(event, player, messages.get("living.farming.harvest-unknown-crop"));
@@ -253,8 +319,17 @@ public final class FarmingListener implements Listener {
         }
         long now = clock.millis();
         if (!FarmingRules.ripe(record.plantedAt(), now, crop.get())) {
-            long left = FarmingRules.remainingSeconds(record.plantedAt(), now, crop.get());
-            deny(event, player, messages.get("living.farming.harvest-growing", "time", format(left)));
+            // 자라는 중인 본인 작물: 보호가 켜져 있으면 Shift+좌클릭으로만, 꺼져 있으면 그냥 보상 없이 부술 수 있다. 낫은 필요 없다.
+            if (protectsUnripe(id) && !player.isSneaking()) {
+                long left = FarmingRules.remainingSeconds(record.plantedAt(), now, crop.get());
+                deny(event, player, messages.get("living.farming.harvest-protected", "time", format(left)));
+            } else {
+                unripeBreaks.add(pos);
+            }
+            return;
+        }
+        if (!rules.isSickle(CustomItems.id(player.getInventory().getItemInMainHand()))) {
+            deny(event, player, messages.get("living.farming.harvest-needs-sickle"));
         }
     }
 
@@ -268,9 +343,28 @@ public final class FarmingListener implements Listener {
         }
         // 캐시에서 먼저 빼 같은 작물의 두 번째 수확을 막는다. DB 기록 삭제(1행)가 최종 방지선이다.
         crops.remove(pos);
+        readied.remove(pos);
+        if (unripeBreaks.remove(pos)) {
+            // 자라던 작물을 부순 것: 경험치·수확물 없이 기록만 지우고 씨앗 1개를 돌려준다 (캐시에서 이미 빼서 한 번만 돌려준다).
+            // 파티클은 수확 연출이라 내지 않는다.
+            player.swingMainHand();
+            CustomItems.give(player, CustomItems.create(rules.crop(record.crop()).orElseThrow().seed(), 1));
+            player.sendActionBar(messages.get("living.farming.unripe-removed"));
+            tasks.run(player, connection -> {
+                storage.forget(connection, record);
+                return true;
+            }, done -> { }, () -> plugin.getLogger().warning("자라던 작물 기록을 지우지 못했습니다: player=" + record.player()
+                    + ", crop=" + record.crop() + ", pos=" + record.pos()));
+            return;
+        }
         var crop = rules.crop(record.crop()).orElseThrow();
         String sickle = CustomItems.id(player.getInventory().getItemInMainHand());
         var location = event.location();
+        // 작물 블록이 사라지는 이 틱에 팔 휘두름과 파티클을 낸다 (CropBreakEvent는 CustomCrops가 블록을 지우기 전에 불려 모델이 아직 있다).
+        // 부서지는 소리는 CraftEngine 블록 설정(default:sound/crop의 block.crop.break)이 이미 내므로 여기서 또 내지 않는다 (소리 중복 방지).
+        // 보상과는 무관한 연출이라 DB 저장을 기다리지 않는다.
+        player.swingMainHand();
+        visuals.play(player, location.clone().add(0.5, 0, 0.5), "harvest-" + crop.id(), "harvest");
         tasks.run(player, connection -> storage.harvest(connection, record, crop.xp()), progress -> {
             var online = plugin.getServer().getPlayer(record.player());
             if (progress.isEmpty()) {
@@ -289,8 +383,8 @@ public final class FarmingListener implements Listener {
             grades.put(online.getUniqueId(), grade);
             int amount = rules.amount(grade, sickle, ThreadLocalRandom.current());
             CustomItems.give(online, CustomItems.create(crop.item(), amount));
-            online.playSound(location, org.bukkit.Sound.BLOCK_CROP_BREAK, 0.7f, 1.0f);
-            online.sendActionBar(messages.get("living.farming.harvested", "amount", amount, "xp", crop.xp()));
+            plugin.getServer().getPluginManager().callEvent(
+                    new LifeExperienceGainedEvent(online.getUniqueId(), LicenseType.FARMING, crop.xp()));
         }, () -> {
             var online = plugin.getServer().getPlayer(record.player());
             if (online != null) {
@@ -358,6 +452,7 @@ public final class FarmingListener implements Listener {
                 result -> {
                     if (result == FarmingStorage.Claim.CLAIMED) {
                         owners.put(plotId, new Owner(id, slot));
+                        rules.plots().stream().filter(p -> p.id().equals(plotId)).findFirst().ifPresent(this::placePots);
                     }
                     var online = plugin.getServer().getPlayer(id);
                     if (online == null) {
@@ -510,6 +605,120 @@ public final class FarmingListener implements Listener {
 
     // ---------- 외형 단계 동기화 (DEC-001) ----------
 
+    // ---------- 시선 안내 (공통 시선 힌트: 상호작용 대상을 보면 액션바에 행동을 안내하고, 벗어나면 지운다) ----------
+
+    /** 진행 이미지 단계 수 (node_progress_0~16, 자원 노드 진행 표시와 같은 이미지). */
+    private static final int PROGRESS_STAGES = 17;
+
+    private final Set<UUID> hinted = new HashSet<>();
+    private HintDisplay hintImages;
+
+    /** model이 있으면 이미지(+ caption), 없으면 text를 액션바에 보여 준다. */
+    private record Hint(Component text, String model, Location at, Component caption) {}
+
+    private void hintTick() {
+        if (hintImages == null) {
+            hintImages = new HintDisplay(plugin);
+        }
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            var id = player.getUniqueId();
+            var hint = hintFor(player);
+            if (hint != null) {
+                if (hint.model() != null) {
+                    hintImages.show(player, hint.at(), hint.model());
+                    if (hint.caption() != null) {
+                        hintImages.caption(player, hint.at(), hint.caption(), visuals.captionStyle());
+                    } else {
+                        hintImages.clearCaption(id);
+                    }
+                } else {
+                    hinted.add(id);
+                    hintImages.clear(player);
+                    player.sendActionBar(hint.text());
+                }
+            } else {
+                hintImages.clear(player);
+                if (hinted.remove(id)) {
+                    player.sendActionBar(Component.empty());
+                }
+            }
+        }
+    }
+
+    private Hint hintFor(Player player) {
+        if (player.isDead() || !grades.containsKey(player.getUniqueId())) {
+            return null;
+        }
+        var hit = player.rayTraceBlocks(5.0);
+        if (hit == null || hit.getHitBlock() == null) {
+            return null;
+        }
+        var block = hit.getHitBlock();
+        var plot = rules.plotAtColumn(block.getWorld().getName(), block.getX(), block.getZ());
+        if (plot.isEmpty() || (block.getY() != plot.get().y() && block.getY() != plot.get().y() + 1)) {
+            return null;
+        }
+        var owner = owners.get(plot.get().id());
+        if (owner == null || !owner.player().equals(player.getUniqueId())) {
+            return null;
+        }
+        var cropPos = new Pos(plot.get().world(), block.getX(), plot.get().y() + 1, block.getZ());
+        var above = new Location(block.getWorld(), block.getX() + 0.5, plot.get().y() + 2.2, block.getZ() + 0.5);
+        var record = crops.get(cropPos);
+        // 힌트는 들고 있는 아이템과 무관하다. 빈 농지에는 힌트가 없다 (씨앗 우클릭 심기). 수확 조건은 실제 행동 때 검사한다.
+        if (record == null) {
+            return null;
+        }
+        var crop = rules.crop(record.crop());
+        if (crop.isEmpty() || !record.player().equals(player.getUniqueId())) {
+            return null;
+        }
+        long left = FarmingRules.remainingSeconds(record.plantedAt(), clock.millis(), crop.get());
+        if (left <= 0) {
+            return new Hint(messages.get("living.farming.hint-harvest"), visuals.hintModel(), above, null);
+        }
+        long total = crop.get().seconds();
+        int stage = (int) Math.min(PROGRESS_STAGES - 2, PROGRESS_STAGES * (total - left) / total);
+        // 진행 이미지 바로 아래에 성장 시간만 작게 (60분 미만 mm:ss, 1시간 이상 h:mm:ss). 액션바에는 표시하지 않는다.
+        var time = messages.get("living.farming.hint-growing", "time", ClockText.format(left));
+        return new Hint(time, visuals.progressPrefix() == null ? null : visuals.progressPrefix() + stage, above, time);
+    }
+
+    /** 항상 물이 담긴 모습의 화분 블록 (FARMING-DEC-005 방치형: 실제 수분과 외형 분리, CustomCrops pots/default.yml의 dry·wet도 같은 모델). */
+    private static final String POT_BLOCK = "customcrops:wet_pot";
+
+    /**
+     * 농지 25칸에 전용 화분을 미리 깐다. 이미 CraftEngine 블록이 있는 칸은 건드리지 않는다 (재호출해도 안전).
+     * CustomCrops 화분 상태가 없으면 만들어 둔다 (물주기 없이 바로 심을 수 있도록).
+     */
+    public void placePots(FarmingRules.Plot plot) {
+        var world = plugin.getServer().getWorld(plot.world());
+        if (world == null) {
+            return;
+        }
+        var ccWorld = BukkitCustomCropsPlugin.getInstance().getWorldManager().getWorld(world);
+        var potBlock = (net.momirealms.customcrops.api.core.block.PotBlock)
+                net.momirealms.customcrops.api.core.BuiltInBlockMechanics.POT.mechanic();
+        var key = net.momirealms.craftengine.core.util.Key.of(POT_BLOCK);
+        for (int dx = 0; dx < FarmingRules.PLOT_SIZE; dx++) {
+            for (int dz = 0; dz < FarmingRules.PLOT_SIZE; dz++) {
+                int x = plot.x() + dx;
+                int z = plot.z() + dz;
+                world.getChunkAt(x >> 4, z >> 4).load();
+                var block = world.getBlockAt(x, plot.y(), z);
+                if (!CraftEngineBlocks.isCustomBlock(block)) {
+                    CraftEngineBlocks.place(block.getLocation(), key, false);
+                }
+                var pos3 = new Pos3(x, plot.y(), z);
+                ccWorld.ifPresent(w -> {
+                    if (w.getBlockState(pos3).isEmpty()) {
+                        w.addBlockState(pos3, potBlock.createBlockState("default"));
+                    }
+                });
+            }
+        }
+    }
+
     /** 불러온 청크의 작물만, 외형 단계가 Core 기준보다 늦으면 따라가게 한다 (앞서는 일은 없다: CustomCrops 자체 성장 꺼짐). */
     public void syncVisuals() {
         var api = BukkitCustomCropsPlugin.getInstance();
@@ -530,6 +739,12 @@ public final class FarmingListener implements Listener {
                 continue;
             }
             int current = block.point(state.get());
+            if (FarmingRules.remainingSeconds(record.plantedAt(), now, crop.get()) == 0 && readied.add(record.pos())) {
+                var owner = plugin.getServer().getPlayer(record.player());
+                if (owner != null) {
+                    visuals.play(owner, location(record.pos()).add(0.5, 0, 0.5), "ready");
+                }
+            }
             int target = FarmingRules.visualPoint(record.plantedAt(), now, crop.get(), block.config(state.get()).maxPoints());
             if (target > current) {
                 api.getAPI().addPointToCrop(location(record.pos()), target - current);
@@ -555,6 +770,7 @@ public final class FarmingListener implements Listener {
 
     /** CustomCrops 데이터와 블록을 함께 지운다. 이미 없으면 아무것도 하지 않는다. */
     public void remove(Pos pos) {
+        readied.remove(pos);
         var world = plugin.getServer().getWorld(pos.world());
         if (world == null) {
             return;

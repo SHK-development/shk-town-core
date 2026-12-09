@@ -165,4 +165,23 @@ class SlaughterRulesTest {
                   - {id: x, animal: cow, world: w, spawn: [0, 0, 0], entry: [0, 0, 0], exit: [0, 0, 0]}
                 """));
     }
+
+    /** 동물 10마리가 한 점에 겹치지 않도록 생성 중심에서 반경 안에 퍼뜨린다. spread 0은 한 점. */
+    @Test
+    void penScattersSpawnPointsWithinSpread() {
+        var spawn = new SlaughterRules.Point(100, 64, 200, 0);
+        var spread = new SlaughterRules.Pen("p", "cow", "w", spawn, 3, spawn, spawn);
+        var fixed = new SlaughterRules.Pen("p", "cow", "w", spawn, 0, spawn, spawn);
+        var random = new java.util.Random(1);
+        var distinct = new java.util.HashSet<SlaughterRules.Point>();
+
+        for (int i = 0; i < 50; i++) {
+            var point = spread.scatter(random);
+            assertTrue(Math.abs(point.x() - 100) <= 3 && Math.abs(point.z() - 200) <= 3);
+            assertEquals(64, point.y());
+            distinct.add(point);
+            assertEquals(spawn, fixed.scatter(random));
+        }
+        assertTrue(distinct.size() > 40);
+    }
 }

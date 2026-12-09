@@ -59,8 +59,20 @@ public record SlaughterRules(Map<String, Animal> animals, Map<Integer, Integer> 
     /** 입장 시 max에서 시작하고, 동물 공격으로 fatal 이하가 되면 즉시 사망 (기절 없음). */
     public record Health(int max, int fatal) {}
 
-    /** 미리 지어 둔 개인 우리. spawn: 동물 생성 위치, entry: 입장 텔레포트, exit: 퇴장 텔레포트. */
-    public record Pen(String id, String animal, String world, Point spawn, Point entry, Point exit) {}
+    /**
+     * 미리 지어 둔 개인 우리. spawn: 동물 생성 중심, spread: 생성 중심에서 x·z로 퍼뜨리는 반경(블록, 0이면 한 점),
+     * entry: 입장 텔레포트, exit: 퇴장 텔레포트. 건축물에 맞게 우리마다 반경을 정한다.
+     */
+    public record Pen(String id, String animal, String world, Point spawn, double spread, Point entry, Point exit) {
+        /** 생성 중심에서 반경 안의 무작위 지점 (y는 중심 그대로, 지면 판정은 호출자가 한다). */
+        public Point scatter(java.util.random.RandomGenerator random) {
+            if (spread <= 0) {
+                return spawn;
+            }
+            return new Point(spawn.x() + (random.nextDouble() * 2 - 1) * spread, spawn.y(),
+                    spawn.z() + (random.nextDouble() * 2 - 1) * spread, spawn.yaw());
+        }
+    }
 
     public record Point(double x, double y, double z, float yaw) {}
 

@@ -73,6 +73,8 @@ public final class SlaughterRulesLoader {
                 zone, pens);
     }
 
+    private static final double DEFAULT_SPREAD = 3;
+
     /** 우리 목록은 비어 있을 수 있다 (맵 제작 전: 입장 명령만 "준비 중"). id는 겹치면 안 된다. */
     private static List<Pen> pens(ConfigurationSection config, Map<String, Animal> animals) {
         var result = new ArrayList<Pen>();
@@ -89,9 +91,21 @@ public final class SlaughterRulesLoader {
             if (!ids.add(id)) {
                 throw new IllegalArgumentException("중복된 도축 우리 id: " + id);
             }
-            result.add(new Pen(id, animal, world, point(id, map, "spawn"), point(id, map, "entry"), point(id, map, "exit")));
+            result.add(new Pen(id, animal, world, point(id, map, "spawn"), spread(id, map), point(id, map, "entry"), point(id, map, "exit")));
         }
         return result;
+    }
+
+    /** spread는 선택이다 (기본 {@value #DEFAULT_SPREAD}블록). 0이면 spawn 한 점에 생성한다. */
+    private static double spread(String pen, Map<String, Object> map) {
+        Object value = map.get("spread");
+        if (value == null) {
+            return DEFAULT_SPREAD;
+        }
+        if (!(value instanceof Number number) || number.doubleValue() < 0 || number.doubleValue() > 32) {
+            throw new IllegalArgumentException("도축 우리 " + pen + "의 spread는 0~32 사이 숫자입니다: " + value);
+        }
+        return number.doubleValue();
     }
 
     private static Point point(String pen, Map<String, Object> map, String key) {

@@ -45,18 +45,22 @@ public final class ResourceNodeRulesLoader {
         int respawn = config.getInt("node.respawn-seconds");
         int xp = experiencePerAction(config);
         double reach = config.getDouble("node.reach");
+        // 자동 작업이 풀리는 이동 거리. 시점은 제한하지 않고 노드에서 이만큼 멀어지면 취소한다. 기본은 도달 거리 + 3블록.
+        double cancelDistance = config.getDouble("node.cancel-distance", reach + 3.0);
+        // 우클릭을 누르고 있는 동안 클라이언트는 약 4틱마다 입력을 보낸다. 이 시간 동안 입력이 없으면 버튼을 뗀 것으로 본다. 첫 입력과 연속 입력을 가르는 유예 시간이기도 하다.
+        int releaseGrace = config.getInt("node.release-grace-ticks", 6);
         double length = config.getDouble("node.half-length");
         double width = config.getDouble("node.half-width");
         double height = config.getDouble("node.height");
         if (min < 1 || max < min || max == Integer.MAX_VALUE || interval < 1 || xp < 1 || respawn < 1
-                || reach <= 0 || width <= 0 || length <= 0 || height <= 0 || rankSpeed < 0 || tools.isEmpty()
+                || reach <= 0 || cancelDistance < reach || releaseGrace < 5 || releaseGrace > 40 || width <= 0 || length <= 0 || height <= 0 || rankSpeed < 0 || tools.isEmpty()
                 || tools.values().stream().anyMatch(tool -> tool.speed() < 0 || ticks - 4L * rankSpeed - tool.speed() < 1)) {
-            throw new IllegalArgumentException(type.getId() + " 채취 설정의 수치가 올바르지 않습니다.");
+            throw new IllegalArgumentException(type.getId() + " 자원 노드 설정의 수치가 올바르지 않습니다.");
         }
         return new ResourceNodeRules(type, required(config, "node.mob"), required(config, "node.tag"), min, max,
-                1_000L * respawn, reach, length, width, height, ticks, rankSpeed, xp, interval,
+                1_000L * respawn, reach, cancelDistance, releaseGrace, length, width, height, ticks, rankSpeed, xp, interval,
                 required(config, "harvest.hit-sound"), required(config, "harvest.finish-sound"),
-                config.getString("harvest.progress-model-prefix"), Map.copyOf(tools), List.copyOf(drops),
+                config.getString("harvest.progress-model-prefix"), config.getString("harvest.hint-model"), Map.copyOf(tools), List.copyOf(drops),
                 Map.copyOf(weights), Map.copyOf(extras));
     }
 

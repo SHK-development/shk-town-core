@@ -14,14 +14,27 @@ import kr.shkworld.shktown.persistence.living.SlaughterStorage;
 import kr.shkworld.shktown.persistence.living.SlaughterStorage.Entry;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.milkbowl.vault.economy.Economy;
+import kr.shkworld.shktown.listener.living.Visuals;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.title.Title;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Transformation;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -55,6 +68,8 @@ public final class SlaughterModule {
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     private final Messages messages;
+    private final Visuals visuals;
+    private final SlaughterPresentation look;
     private final PenPool pens;
     private final Set<String> tags = new HashSet<>();
 
@@ -63,13 +78,17 @@ public final class SlaughterModule {
     private final Map<UUID, Active> bySession = new HashMap<>();
     private final NamespacedKey sessionKey;
     private final NamespacedKey ownerKey;
-    /** 도축장에서 죽은 플레이어의 부활 위치 (퇴장 위치). */
-    private final Map<UUID, Location> respawns = new HashMap<>();
 
     private static final class Active {
         final SlaughterSession session;
         final int grade;
         int expected;
+        boolean hinting;
+        /** 마지막 동물을 잡고 퇴장 이동을 기다리는 중 (세션은 아직 끝나지 않았다). 중복 완료를 막는다. */
+        boolean completing;
+        /** 아직 끝나지 않은 경험치 저장 수. 0이 돼야 퇴장 이동을 한다. */
+        int pendingRewards;
+        BukkitTask countdown;
 
         Active(SlaughterSession session, int grade) {
             this.session = session;
@@ -78,8 +97,11 @@ public final class SlaughterModule {
     }
 
     public SlaughterModule(JavaPlugin plugin, SlaughterRules rules, SlaughterStorage storage, LifeLicenseRepository licenses,
-                           PlayerTasks tasks, ServiceGate gate, Messages messages) {
+                           PlayerTasks tasks, ServiceGate gate, Messages messages, Visuals visuals,
+                           SlaughterPresentation look) {
         this.plugin = plugin;
+        this.visuals = visuals;
+        this.look = look;
         this.rules = rules;
         this.storage = storage;
         this.licenses = licenses;
@@ -113,6 +135,7 @@ public final class SlaughterModule {
             removeOrphans(world.getEntities());
         }
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 20, 20);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::hintTick, 10, 5);
     }
 
     // ---------- /도축장 ----------
@@ -154,7 +177,7 @@ public final class SlaughterModule {
         var id = player.getUniqueId();
         long day = today();
         tasks.run(player, connection -> storage.wallet(connection, id, day), wallet -> {
-            player.sendMessage(messages.get("living.slaughter.info", "tickets", wallet.tickets(), "passes", wallet.passes(),
+            player.sendMessage(messages.get("living.slaughter.info", "tickets", SlaughterTickets.owned(player), "passes", wallet.passes(),
                     "entries", wallet.entriesToday(), "entry-limit", rules.dailyEntries(),
                     "bought", wallet.basicBoughtToday(), "buy-limit", rules.tickets().basicDaily()));
             for (var animal : rules.animals().values()) {
@@ -185,6 +208,10 @@ public final class SlaughterModule {
             player.sendMessage(messages.get("living.slaughter.ticket-amount", "max", max));
             return;
         }
+        if (!SlaughterTickets.hasRoom(player, amount)) {
+            player.sendMessage(messages.get("living.slaughter.ticket-no-space"));
+            return;
+        }
         long price = (long) amount * (basic ? rules.tickets().basicPrice() : rules.tickets().extraPrice());
         Economy economy;
         try {
@@ -200,31 +227,40 @@ public final class SlaughterModule {
         var id = player.getUniqueId();
         long day = today();
         int count = amount;
-        // ① 입장권·일일 구매량을 먼저 기록하고 ② 같은 틱에 출금, 출금 실패 시 ③ 기록을 되돌린다 (일일 납품과 같은 순서).
-        tasks.run(player, connection -> storage.grantTickets(connection, id, count, basic, day,
+        // ① 일일 구매량을 먼저 기록하고 ② 같은 틱에 출금 후 입장권 아이템을 지급, 출금 실패 시 ③ 기록을 되돌린다.
+        tasks.run(player, connection -> storage.recordPurchase(connection, id, count, basic, day,
                 rules.tickets().basicDaily()), granted -> {
             if (!granted) {
                 player.sendMessage(messages.get("living.slaughter.ticket-daily-limit", "limit", rules.tickets().basicDaily()));
                 return;
             }
+            // 비동기 사이에 인벤토리가 찼을 수 있으니 출금 직전에 다시 확인한다 (출금 후 지급 실패 방지).
+            boolean room = player.isOnline() && SlaughterTickets.hasRoom(player, count);
             boolean paid = false;
             try {
-                paid = player.isOnline() && economy.withdrawPlayer(player, price).transactionSuccess();
+                paid = room && economy.withdrawPlayer(player, price).transactionSuccess();
             } catch (RuntimeException error) {
                 plugin.getLogger().log(Level.WARNING, "도축 입장권 출금 실패: player=" + id, error);
             }
             if (paid) {
+                // 출금 → 지급 → 저장 순서: 이 구간에서 비정상 종료되면 돈만 빠지는 손실 쪽이며 복제는 생기지 않는다. 운영 확인용 기록을 남긴다.
+                plugin.getLogger().info("도축 입장권 구매 출금 완료: player=" + id + ", amount=" + count + ", price=" + price);
+                int overflow = SlaughterTickets.give(player, count);
+                if (overflow > 0) {
+                    plugin.getLogger().severe("도축 입장권 지급 공간 부족 (출금 완료): player=" + id + ", missing=" + overflow);
+                }
                 player.saveData();
+                plugin.getLogger().info("도축 입장권 구매 지급 완료: player=" + id + ", amount=" + count);
                 player.sendMessage(messages.get("living.slaughter.ticket-bought", "amount", count, "price", price));
                 return;
             }
-            player.sendMessage(messages.get("living.slaughter.ticket-no-money", "price", price));
-            tasks.run(id, connection -> storage.revokeTickets(connection, id, count, basic, day), revoked -> {
-                if (!revoked) {
-                    plugin.getLogger().severe("도축 입장권 구매 되돌리기 실패 (출금 없이 지급됨): player=" + id
-                            + ", amount=" + count + ", basic=" + basic);
-                }
-            }, () -> plugin.getLogger().severe("도축 입장권 구매 되돌리기 실패 (DB 오류, 출금 없이 지급됨): player=" + id
+            player.sendMessage(room ? messages.get("living.slaughter.ticket-no-money", "price", price)
+                    : messages.get("living.slaughter.ticket-no-space"));
+            tasks.run(id, connection -> {
+                storage.releasePurchase(connection, id, count, basic, day);
+                return null;
+            }, ignored -> {
+            }, () -> plugin.getLogger().severe("도축 입장권 구매 기록 되돌리기 실패 (오늘 구매 한도가 더 소모됨): player=" + id
                     + ", amount=" + count + ", basic=" + basic));
         }, () -> unavailable(player));
     }
@@ -251,6 +287,12 @@ public final class SlaughterModule {
         }
         long day = today();
         int cost = animal.get().tickets();
+        if (SlaughterTickets.owned(player) < cost) {
+            pens.release(pen.get(), id);
+            player.sendMessage(messages.get(SlaughterTickets.holdsForeign(player) ? "living.slaughter.ticket-not-owner"
+                    : "living.slaughter.no-tickets", "tickets", cost));
+            return;
+        }
         record Admission(Optional<Integer> grade, Entry entry) {}
         tasks.run(player, connection -> {
             var progress = licenses.findProgress(connection, id, LicenseType.SKINNING);
@@ -258,7 +300,7 @@ public final class SlaughterModule {
                 return new Admission(Optional.empty(), Entry.NO_TICKETS);
             }
             return new Admission(Optional.of(progress.get().grade()),
-                    storage.enter(connection, id, day, cost, rules.dailyEntries()));
+                    storage.enterSlot(connection, id, day, rules.dailyEntries()));
         }, admission -> {
             if (admission.grade().isEmpty()) {
                 pens.release(pen.get(), id);
@@ -268,7 +310,6 @@ public final class SlaughterModule {
             switch (admission.entry()) {
                 case NO_TICKETS -> {
                     pens.release(pen.get(), id);
-                    player.sendMessage(messages.get("living.slaughter.no-tickets", "tickets", cost));
                     return;
                 }
                 case NO_ENTRIES -> {
@@ -279,11 +320,24 @@ public final class SlaughterModule {
                 default -> {
                 }
             }
-            if (!begin(player, animal.get(), pen.get(), admission.grade().get())) {
+            // 입장 횟수를 쓴 뒤 같은 틱에 입장권 아이템을 차감한다. 그 사이 사라졌으면 입장을 되돌린다.
+            boolean hasTickets = player.isOnline() && SlaughterTickets.take(player, cost);
+            if (hasTickets) {
+                // 차감 직후 저장: 입장 처리 중 비정상 종료로 입장권이 되돌아오는 구간을 줄인다 (원자성은 보장하지 않는다).
+                player.saveData();
+            }
+            if (!hasTickets || !begin(player, animal.get(), pen.get(), admission.grade().get())) {
                 pens.release(pen.get(), id);
                 var used = admission.entry();
+                if (hasTickets) {
+                    int overflow = SlaughterTickets.give(player, cost);
+                    if (overflow > 0) {
+                        plugin.getLogger().severe("도축 입장권 반환 공간 부족: player=" + id + ", missing=" + overflow);
+                    }
+                    player.saveData();
+                }
                 tasks.run(id, connection -> {
-                    storage.cancelEntry(connection, id, day, cost, used);
+                    storage.cancelEntry(connection, id, day, 0, used);
                     return null;
                 }, ignored -> {
                     if (player.isOnline()) {
@@ -320,7 +374,7 @@ public final class SlaughterModule {
         for (int index = 0; index < rules.animalsPerPen(); index++) {
             Optional<Entity> created;
             try {
-                created = MythicSpawner.spawn(animal.mob(), spawn);
+                created = MythicSpawner.spawn(animal.mob(), scatter(world, pen));
             } catch (RuntimeException error) {
                 plugin.getLogger().log(Level.SEVERE, "도축 동물 생성 오류: " + animal.mob(), error);
                 created = Optional.empty();
@@ -332,6 +386,7 @@ public final class SlaughterModule {
                 return false;
             }
             mark(created.get(), session);
+            nameTag(created.get(), animal);
         }
         try {
             if (!player.teleport(location(world, pen.entry()))) {
@@ -370,9 +425,42 @@ public final class SlaughterModule {
         for (var animal : session.animals()) {
             var entity = plugin.getServer().getEntity(animal);
             if (entity != null) {
-                entity.remove();
+                removeWithName(entity);
             }
         }
+    }
+
+    /**
+     * 동물 머리 위 이름. 몹 이름표(바닐라)는 글자 크기를 못 바꿔 MythicMobs Display를 비우고, 몹에 태운 TextDisplay로 대신 보여 준다.
+     * 이름은 종류별 {@code label}만 쓴다 ("닭"). 식별은 이름이 아니라 태그·PDC 세션 ID로 하므로 표시와 무관하다.
+     * VERTICAL 빌보드라 위쪽 이동(translation)이 시선 각도와 상관없이 월드 위쪽으로 적용된다.
+     */
+    private void nameTag(Entity animal, SlaughterRules.Animal kind) {
+        var spec = look.look(kind.key());
+        float scale = (float) look.nameScale();
+        var name = animal.getWorld().spawn(animal.getLocation(), TextDisplay.class, display -> {
+            display.setPersistent(false);
+            display.setBillboard(Display.Billboard.VERTICAL);
+            display.text(Component.text(spec.label(), NamedTextColor.WHITE));
+            display.setDefaultBackground(false);
+            display.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+            display.setShadowed(true);
+            display.setTransformation(new Transformation(new Vector3f(0, (float) spec.nameOffset(), 0), new AxisAngle4f(),
+                    new Vector3f(scale, scale, scale), new AxisAngle4f()));
+        });
+        if (!animal.addPassenger(name)) {
+            name.remove();
+        }
+    }
+
+    /** 몹에 태운 이름 표시를 먼저 지운다 (몹만 지우면 이름이 허공에 남는다). */
+    private static void removeWithName(Entity animal) {
+        for (var passenger : animal.getPassengers()) {
+            if (passenger instanceof TextDisplay) {
+                passenger.remove();
+            }
+        }
+        animal.remove();
     }
 
     /** 엔티티 PDC의 세션 ID·소유자가 진행 중 세션과 모두 맞을 때만 그 세션. 위치·태그만으로는 판정하지 않는다. */
@@ -417,11 +505,22 @@ public final class SlaughterModule {
     }
 
     /** 동물 처치: 드롭은 호출자가 비운다. 주인이 잡았을 때만 보상과 경험치를 준다. */
+    /** 세션 주인이 자기 동물을 때렸다: 타격 연출 (피해 처리는 바닐라). */
+    public void struck(Player attacker, Entity animal) {
+        if (ownerOf(animal).filter(owner -> owner.equals(attacker.getUniqueId())).isPresent()) {
+            visuals.play(attacker, animal.getLocation().add(0, animal.getHeight() / 2, 0), "hit");
+        }
+    }
+
     public void killed(Entity entity, Player killer) {
         var found = activeOf(entity);
         if (found.isEmpty()) {
             return;
         }
+        if (killer != null && killer.getUniqueId().equals(found.get().session.player())) {
+            visuals.play(killer, entity.getLocation().add(0, entity.getHeight() / 2, 0), "kill");
+        }
+        entity.getPassengers().stream().filter(TextDisplay.class::isInstance).forEach(Entity::remove);
         var active = found.get();
         var session = active.session;
         if (!session.kill(entity.getUniqueId())) {
@@ -432,20 +531,81 @@ public final class SlaughterModule {
             reward(owner, active);
         }
         if (active.expected > 0 && session.cleared(active.expected)) {
-            end(active, End.CLEARED);
+            complete(active);
         }
     }
+
+    /**
+     * 마지막 동물을 잡았다: 곧바로 내보내지 않고 "도축 완료!" 제목과 카운트다운을 보여 준 뒤 퇴장 위치로 이동한다.
+     * 마지막 처치 보상(경험치 저장)이 끝나기 전에는 이동하지 않는다 (최대 {@value #REWARD_WAIT_SECONDS}초 더 기다리고 기록).
+     * 대기 중에도 세션은 살아 있어 중복 입장·중복 완료는 생기지 않는다. 시간 초과·이탈 판정은 이미 다 잡았으므로 건너뛴다.
+     */
+    private void complete(Active active) {
+        if (active.completing) {
+            return;
+        }
+        active.completing = true;
+        var id = active.session.player();
+        int delay = look.completeDelaySeconds();
+        var player = plugin.getServer().getPlayer(id);
+        if (player != null) {
+            if (!look.completeSound().isEmpty()) {
+                player.playSound(player.getLocation(), look.completeSound(), org.bukkit.SoundCategory.MASTER, 1f, 1f);
+            }
+            player.showTitle(Title.title(messages.get("living.slaughter.complete.title"), Component.empty(),
+                    Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(delay), Duration.ofMillis(500))));
+            player.sendActionBar(messages.get("living.slaughter.complete.countdown", "seconds", delay));
+        }
+        active.countdown = new BukkitRunnable() {
+            private int left = delay;
+            private int extra;
+
+            @Override
+            public void run() {
+                if (byPlayer.get(id) != active) {
+                    cancel();
+                    return;
+                }
+                left--;
+                var online = plugin.getServer().getPlayer(id);
+                if (left > 0) {
+                    if (online != null) {
+                        online.sendActionBar(messages.get("living.slaughter.complete.countdown", "seconds", left));
+                    }
+                    return;
+                }
+                if (active.pendingRewards > 0 && ++extra <= REWARD_WAIT_SECONDS) {
+                    return;
+                }
+                if (active.pendingRewards > 0) {
+                    plugin.getLogger().warning("도축 보상 저장이 끝나기 전에 퇴장 이동합니다: player=" + id);
+                }
+                cancel();
+                end(active, End.CLEARED);
+            }
+        }.runTaskTimer(plugin, 20, 20);
+    }
+
+    private static final int REWARD_WAIT_SECONDS = 5;
 
     private void reward(Player owner, Active active) {
         var animal = active.session.animal();
         var id = owner.getUniqueId();
         // 경험치는 DB(비동기), 아이템은 즉시 (인벤토리가 가득 차면 발밑에 떨어진다, 개발자 2026-12-09).
+        active.pendingRewards++;
         tasks.run(id, connection -> licenses.addExperience(connection, id, LicenseType.SKINNING, animal.xp(),
                 SlaughterRules.MIN_GRADE, rules.experienceCap()), applied -> {
+            active.pendingRewards--;
             if (!applied) {
                 plugin.getLogger().warning("도축 경험치 미반영 (라이센스 기록 없음): player=" + id + ", xp=" + animal.xp());
+                return;
             }
-        }, () -> plugin.getLogger().severe("도축 경험치 기록 실패: player=" + id + ", xp=" + animal.xp()));
+            plugin.getServer().getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.LifeExperienceGainedEvent(
+                    id, LicenseType.SKINNING, animal.xp()));
+        }, () -> {
+            active.pendingRewards--;
+            plugin.getLogger().severe("도축 경험치 기록 실패: player=" + id + ", xp=" + animal.xp());
+        });
         for (var reward : rules.rewards(animal, active.grade, ThreadLocalRandom.current()).entrySet()) {
             try {
                 CustomItems.give(owner, CustomItems.create(reward.getKey(), reward.getValue()));
@@ -453,8 +613,6 @@ public final class SlaughterModule {
                 plugin.getLogger().log(Level.SEVERE, "도축 보상 아이템 지급 실패: " + reward.getKey(), error);
             }
         }
-        owner.sendActionBar(messages.get("living.slaughter.kill", "xp", animal.xp(),
-                "killed", active.session.killed(), "count", active.expected));
     }
 
     /** 세션 동물이 세션 플레이어를 공격했다. 바닐라 피해는 호출자가 0으로 한다. 즉사 조건이면 플레이어를 죽인다. */
@@ -465,7 +623,9 @@ public final class SlaughterModule {
         }
         var active = found.get();
         if (active.session.hit(rules, active.session.animal().attack())) {
-            player.setHealth(0);
+            // 실제 Minecraft 사망은 없다 (POL-048, SLAUGHTER-DEC-004). 가상 체력 즉사는 세션 종료와 퇴장 이동이다.
+            // 피해는 호출자가 0으로 만든다. setHealth(0)을 부르면 바닐라가 die()를 두 번 부른다.
+            defeated(active);
         } else {
             showHealth(player, active);
         }
@@ -476,15 +636,12 @@ public final class SlaughterModule {
         return byPlayer.containsKey(player.getUniqueId());
     }
 
-    public void died(Player player) {
-        var active = byPlayer.get(player.getUniqueId());
-        if (active != null) {
-            end(active, End.DIED);
-        }
-    }
-
-    public Optional<Location> respawnFor(Player player) {
-        return Optional.ofNullable(respawns.remove(player.getUniqueId()));
+    /**
+     * 가상 체력 즉사. 세션 종료, 남은 동물 제거, 퇴장 위치 이동. 실제 사망·부활·드롭은 없다.
+     * 공통 사망·기절 시스템(POL-048)이 생기면 이 지점을 그쪽 호출로 바꾼다.
+     */
+    private void defeated(Active active) {
+        end(active, End.DIED);
     }
 
     public void quit(Player player) {
@@ -499,7 +656,7 @@ public final class SlaughterModule {
         for (var entity : entities) {
             boolean slaughter = isSlaughterAnimal(entity) || entity.getPersistentDataContainer().has(sessionKey);
             if (!(entity instanceof Player) && slaughter && activeOf(entity).isEmpty()) {
-                entity.remove();
+                removeWithName(entity);
             }
         }
     }
@@ -513,6 +670,9 @@ public final class SlaughterModule {
             if (player == null) {
                 end(active, End.QUIT);
                 continue;
+            }
+            if (active.completing) {
+                continue; // 다 잡은 뒤 퇴장 대기: 제한시간·이탈 판정과 상태 표시는 하지 않는다 (카운트다운이 안내한다)
             }
             if (active.session.expired(now)) {
                 end(active, End.TIMEOUT);
@@ -531,16 +691,44 @@ public final class SlaughterModule {
     }
 
     private void showHealth(Player player, Active active) {
-        player.sendActionBar(messages.get("living.slaughter.status", "health", active.session.health(),
-                "max", rules.health().max(), "seconds", active.session.remainingSeconds(System.currentTimeMillis()),
-                "killed", active.session.killed(), "count", active.expected));
+        showHealth(player, active, false);
     }
 
-    /** 남은 동물 제거, 우리 반납, 퇴장 위치로 이동. 사망이면 부활 위치로 예약한다. 환불은 없다 (기획 §3.라.e). */
+    private void showHealth(Player player, Active active, boolean looking) {
+        var status = messages.get("living.slaughter.status", "health", active.session.health(),
+                "max", rules.health().max(), "seconds", active.session.remainingSeconds(System.currentTimeMillis()),
+                "killed", active.session.killed(), "count", active.expected);
+        player.sendActionBar(looking ? status.append(messages.get("living.slaughter.hint-attack")) : status);
+    }
+
+    /** 시선 안내: 내 세션의 공격 가능한 동물을 바라보면 액션바로 행동을 안내하고, 시선이 벗어나면 안내를 지운다. 동물 위 힌트 이미지는 없다. */
+    private void hintTick() {
+        for (var active : byPlayer.values()) {
+            var player = plugin.getServer().getPlayer(active.session.player());
+            if (player == null || active.completing) {
+                continue;
+            }
+            var target = player.getTargetEntity(6);
+            boolean looking = target != null && isSlaughterAnimal(target) && ownerOf(target)
+                    .filter(owner -> owner.equals(player.getUniqueId())).isPresent();
+            if (looking) {
+                active.hinting = true;
+                showHealth(player, active, true);
+            } else if (active.hinting) {
+                active.hinting = false;
+                showHealth(player, active, false);
+            }
+        }
+    }
+
+    /** 남은 동물 제거, 우리 반납, 퇴장 위치로 이동. 환불은 없다 (기획 §3.라.e). */
     private void end(Active active, End reason) {
         var session = active.session;
         if (!session.end(reason)) {
             return;
+        }
+        if (active.countdown != null) {
+            active.countdown.cancel();
         }
         byPlayer.remove(session.player());
         bySession.remove(session.id());
@@ -550,9 +738,7 @@ public final class SlaughterModule {
         var player = plugin.getServer().getPlayer(session.player());
         if (world != null) {
             var exit = location(world, session.pen().exit());
-            if (reason == End.DIED) {
-                respawns.put(session.player(), exit);
-            } else if (player != null) {
+            if (player != null) {
                 player.teleport(exit);
             }
         }
@@ -571,13 +757,17 @@ public final class SlaughterModule {
     /** 서버 종료: 모든 세션을 끝내고 플레이어를 퇴장 위치로 보낸다. */
     public void close() {
         for (var active : new ArrayList<>(byPlayer.values())) {
-            end(active, End.SHUTDOWN);
+            // 이미 다 잡아 퇴장 대기 중이면 정상 완료로 끝낸다 (종료 문구 대신)
+            end(active, active.completing ? End.CLEARED : End.SHUTDOWN);
         }
     }
 
     // ---------- 관리 ----------
 
-    /** /도축장관리 도전권지급 <플레이어> <수량> (크레딧 상점 연동 전 운영 경로, 개발자 2026-12-09). */
+    /**
+     * /도축장관리 도전권지급 <플레이어> <수량> (크레딧 상점 연동 전 운영 경로, 개발자 2026-12-09),
+     * /도축장관리 입장초기화 <플레이어> (오늘 입장 사용 횟수만 0으로. 검수·운영 보정용, 개발자 2026-12-09).
+     */
     public void admin(CommandSender sender, String[] args) {
         if (!sender.hasPermission("shktown.slaughter.admin")) {
             sender.sendMessage(messages.get("common.no-permission"));
@@ -587,13 +777,18 @@ public final class SlaughterModule {
             sender.sendMessage(ServiceGate.REFUSAL);
             return;
         }
-        if (args.length != 3 || !args[0].equals("도전권지급")) {
+        boolean reset = args.length == 2 && args[0].equals("입장초기화");
+        if (!reset && (args.length != 3 || !args[0].equals("도전권지급"))) {
             sender.sendMessage(messages.get("living.slaughter.admin-usage"));
             return;
         }
         var target = plugin.getServer().getOfflinePlayerIfCached(args[1]);
         if (target == null) {
             sender.sendMessage(messages.get("living.slaughter.admin-unknown-player", "player", args[1]));
+            return;
+        }
+        if (reset) {
+            resetEntries(sender, target);
             return;
         }
         int amount;
@@ -620,8 +815,31 @@ public final class SlaughterModule {
         }, () -> sender.sendMessage(messages.get("living.slaughter.unavailable")));
     }
 
+    private void resetEntries(CommandSender sender, org.bukkit.OfflinePlayer target) {
+        var id = target.getUniqueId();
+        String name = target.getName() != null ? target.getName() : id.toString();
+        long day = today();
+        tasks.run(id, connection -> storage.resetEntries(connection, id, day), before -> {
+            plugin.getLogger().info("도축 입장 횟수 초기화: by=" + sender.getName() + ", player=" + name + "(" + id
+                    + "), at=" + java.time.Instant.now() + ", day=" + LocalDate.ofEpochDay(day) + ", used=" + before + "->0");
+            sender.sendMessage(messages.get("living.slaughter.admin-entries-reset", "player", name, "before", before));
+        }, () -> sender.sendMessage(messages.get("living.slaughter.unavailable")));
+    }
+
     private long today() {
         return LocalDate.now(rules.zone()).toEpochDay();
+    }
+
+    /** 우리 안의 무작위 생성 지점. 발·머리 칸이 비어 있는 곳만 쓰고, 못 찾으면 생성 중심을 쓴다 (한 점에 겹쳐도 입장은 된다). */
+    private static Location scatter(org.bukkit.World world, SlaughterRules.Pen pen) {
+        var random = ThreadLocalRandom.current();
+        for (int attempt = 0; attempt < 8; attempt++) {
+            var candidate = location(world, pen.scatter(random));
+            if (candidate.getBlock().isPassable() && candidate.clone().add(0, 1, 0).getBlock().isPassable()) {
+                return candidate;
+            }
+        }
+        return location(world, pen.spawn());
     }
 
     private static Location location(org.bukkit.World world, SlaughterRules.Point point) {

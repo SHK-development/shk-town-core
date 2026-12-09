@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 public record ResourceNodeRules(LicenseType license, String mob, String tag, int min, int max, long respawnMillis,
-                      double reach, double halfLength, double halfWidth, double height, int ticks, int rankSpeed,
-                      int xp, int hitInterval, String hitSound, String finishSound, String progressPrefix,
+                      double reach, double cancelDistance, int releaseGraceTicks, double halfLength, double halfWidth, double height, int ticks, int rankSpeed,
+                      int xp, int hitInterval, String hitSound, String finishSound, String progressPrefix, String hintModel,
                       Map<String, Tool> tools, List<String> drops, Map<Integer, List<Integer>> weights,
                       Map<String, Integer> extras) {
     /** 추가 아이템 확률의 분모: 값은 만분율(0.01% 단위)이다. */
@@ -16,7 +16,7 @@ public record ResourceNodeRules(LicenseType license, String mob, String tag, int
     public record Tool(int speed, int extraPercent) {}
 
     /**
-     * 성공적으로 완료된 채취 1회당 경험치. 이전 키 {@code harvest.xp-per-item}은 서버 데이터 폴더에 이미 저장된
+     * 성공적으로 완료된 작업(채광·벌목) 1회당 경험치. 이전 키 {@code harvest.xp-per-item}은 서버 데이터 폴더에 이미 저장된
      * 설정 파일을 위해 읽기만 지원한다 (새 키가 없을 때만 사용, 파일은 수정하지 않는다).
      */
 

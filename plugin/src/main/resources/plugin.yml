@@ -2,7 +2,7 @@ name: SHKTown
 version: '0.1.0-SNAPSHOT'
 main: kr.shkworld.shktown.SHKTown
 api-version: '26.3'
-softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops]
+softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops, PlaceholderAPI, BetterHud]
 libraries:
   - com.zaxxer:HikariCP:7.1.0
   - com.mysql:mysql-connector-j:26.10.0
@@ -43,6 +43,9 @@ commands:
     usage: |-
       /농지
       /농지 서류구매 <1|2>
+  농사보호:
+    description: 미성숙 작물 보호 개인 설정
+    usage: /농사보호 [켜기|끄기]
   농지관리:
     description: 농지 조회·회수 (운영진)
     usage: |-
@@ -60,8 +63,8 @@ commands:
       /도축장 입장 <닭|돼지|소>
       /도축장 나가기
   도축장관리:
-    description: 추가 도전권 지급 (운영진)
-    usage: /도축장관리 도전권지급 <플레이어> <수량>
+    description: 추가 도전권 지급·오늘 입장 횟수 초기화 (운영진)
+    usage: /도축장관리 <도전권지급 <플레이어> <수량>|입장초기화 <플레이어>>
   shklicense:
     description: 생활 라이센스 지급 (운영진 테스트 경로, 정상 취득 우회)
     usage: /shklicense give <플레이어> <woodcutting|mining|fishing|farming|gathering|skinning>

@@ -39,6 +39,9 @@ dependencies {
     compileOnly(rootProject.files("libs/CustomCrops-3.6.58.jar"))
     // 서버 MythicMobsPremium 5.14.0과 같은 버전의 공개 API. 도축 동물 생성만 쓴다 (slaughter.md, 생성한 몹을 정확히 식별).
     compileOnly("io.lumine:Mythic-Dist:5.14.0") { isTransitive = false }
+    // 서버에 설치된 PlaceholderAPI 2.12.3 jar를 복사해 쓴다 (git 제외, sha1 c8ff2d014f159757b0c978a2f49ba7e56c5df467).
+    // 직업 경험치 HUD의 `%shktown_xp_*%` 확장만 쓴다 (JobXpPlaceholders).
+    compileOnly(rootProject.files("libs/PlaceholderAPI-2.12.3.jar"))
 
     testImplementation("com.h2database:h2:2.5.250")
     testImplementation("io.papermc.paper:paper-api:26.3.build.+")

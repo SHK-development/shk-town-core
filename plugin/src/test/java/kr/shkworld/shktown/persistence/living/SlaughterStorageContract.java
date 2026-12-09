@@ -65,6 +65,32 @@ abstract class SlaughterStorageContract {
     }
 
     @Test
+    void resetEntriesClearsOnlyTodaysEntryCountAndKeepsTicketsAndPasses() throws SQLException {
+        assertTrue(grant(2, true, DAY));
+        assertTrue(grant(10, false, DAY));
+        try (var c = db.getConnection()) {
+            storage.addPasses(c, player, 2);
+        }
+        assertEquals(Entry.DAILY, enter(1, DAY));
+        assertEquals(Entry.DAILY, enter(1, DAY));
+        Wallet before = wallet(DAY);
+        assertEquals(2, before.entriesToday());
+
+        try (var c = db.getConnection()) {
+            assertEquals(2, storage.resetEntries(c, player, DAY), "초기화 전 사용 횟수를 돌려준다");
+            assertEquals(0, storage.resetEntries(c, player, DAY), "이미 0이면 0");
+            assertEquals(0, storage.resetEntries(c, UUID.randomUUID(), DAY), "기록이 없는 플레이어도 오류 없이 0");
+        }
+        Wallet after = wallet(DAY);
+        assertEquals(new Wallet(before.tickets(), before.passes(), 0, before.basicBoughtToday()), after,
+                "입장 횟수만 0, 입장권·추가 도전권·구매 횟수는 그대로");
+        for (int i = 0; i < ENTRY_LIMIT; i++) {
+            assertEquals(Entry.DAILY, enter(1, DAY), "초기화 뒤 일일 한도(3회)가 다시 열린다");
+        }
+        assertEquals(Entry.PASS, enter(1, DAY), "한도 정책은 그대로: 4번째는 추가 도전권");
+    }
+
+    @Test
     void basicTicketsStopAtDailyLimitAndResetNextDay() throws SQLException {
         assertTrue(grant(2, true, DAY));
         assertFalse(grant(2, true, DAY), "2 + 2 > 3: 거절하고 아무것도 바꾸지 않는다");
