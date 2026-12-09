@@ -106,6 +106,7 @@ public final class FarmingListener implements Listener {
         // 이미 주인이 있는 농지에도 화분을 보장한다 (CustomCrops·CraftEngine 블록 준비 뒤).
         plugin.getServer().getScheduler().runTask(plugin, () -> loadedOwners.keySet().forEach(plotId ->
                 rules.plots().stream().filter(p -> p.id().equals(plotId)).findFirst().ifPresent(this::placePots)));
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::hintTick, 10L, 5L);
         long period = 20L * rules.syncSeconds();
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::syncVisuals, period, period);
     }
@@ -521,6 +522,64 @@ public final class FarmingListener implements Listener {
     }
 
     // ---------- 외형 단계 동기화 (DEC-001) ----------
+
+    // ---------- 시선 안내 (공통 시선 힌트: 상호작용 대상을 보면 액션바에 행동을 안내하고, 벗어나면 지운다) ----------
+
+    private final Set<UUID> hinted = new HashSet<>();
+
+    private void hintTick() {
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            var id = player.getUniqueId();
+            var hint = hintFor(player);
+            if (hint != null) {
+                hinted.add(id);
+                player.sendActionBar(hint);
+            } else if (hinted.remove(id)) {
+                player.sendActionBar(Component.empty());
+            }
+        }
+    }
+
+    private Component hintFor(Player player) {
+        if (player.isDead() || !grades.containsKey(player.getUniqueId())) {
+            return null;
+        }
+        var hit = player.rayTraceBlocks(5.0);
+        if (hit == null || hit.getHitBlock() == null) {
+            return null;
+        }
+        var block = hit.getHitBlock();
+        var plot = rules.plotAtColumn(block.getWorld().getName(), block.getX(), block.getZ());
+        if (plot.isEmpty() || (block.getY() != plot.get().y() && block.getY() != plot.get().y() + 1)) {
+            return null;
+        }
+        var owner = owners.get(plot.get().id());
+        if (owner == null || !owner.player().equals(player.getUniqueId())) {
+            return null;
+        }
+        var cropPos = new Pos(plot.get().world(), block.getX(), plot.get().y() + 1, block.getZ());
+        var record = crops.get(cropPos);
+        var held = CustomItems.id(player.getInventory().getItemInMainHand());
+        if (record != null) {
+            var crop = rules.crop(record.crop());
+            if (crop.isEmpty() || !record.player().equals(player.getUniqueId())) {
+                return null;
+            }
+            long left = FarmingRules.remainingSeconds(record.plantedAt(), clock.millis(), crop.get());
+            if (left > 0) {
+                return messages.get("living.farming.hint-growing", "minutes", (left + 59) / 60);
+            }
+            return messages.get(rules.isSickle(held) ? "living.farming.hint-harvest" : "living.farming.hint-harvest-needs-sickle");
+        }
+        var seed = rules.crops().values().stream().filter(c -> c.seed().equals(held)).findFirst();
+        if (seed.isEmpty()) {
+            return null;
+        }
+        int grade = grades.get(player.getUniqueId());
+        return FarmingRules.canPlant(grade, seed.get())
+                ? messages.get("living.farming.hint-plant")
+                : messages.get("living.farming.plant-low-grade", "grade", seed.get().grade());
+    }
 
     /** 항상 물이 담긴 모습의 화분 블록 (FARMING-DEC-005 방치형: 실제 수분과 외형 분리, CustomCrops pots/default.yml의 dry·wet도 같은 모델). */
     private static final String POT_BLOCK = "customcrops:wet_pot";

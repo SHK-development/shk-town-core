@@ -68,6 +68,7 @@ public final class SlaughterModule {
         final SlaughterSession session;
         final int grade;
         int expected;
+        boolean hinting;
 
         Active(SlaughterSession session, int grade) {
             this.session = session;
@@ -111,6 +112,7 @@ public final class SlaughterModule {
             removeOrphans(world.getEntities());
         }
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 20, 20);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::hintTick, 10, 5);
     }
 
     // ---------- /도축장 ----------
@@ -528,9 +530,34 @@ public final class SlaughterModule {
     }
 
     private void showHealth(Player player, Active active) {
-        player.sendActionBar(messages.get("living.slaughter.status", "health", active.session.health(),
+        showHealth(player, active, false);
+    }
+
+    private void showHealth(Player player, Active active, boolean looking) {
+        var status = messages.get("living.slaughter.status", "health", active.session.health(),
                 "max", rules.health().max(), "seconds", active.session.remainingSeconds(System.currentTimeMillis()),
-                "killed", active.session.killed(), "count", active.expected));
+                "killed", active.session.killed(), "count", active.expected);
+        player.sendActionBar(looking ? status.append(messages.get("living.slaughter.hint-attack")) : status);
+    }
+
+    /** 공통 시선 힌트: 내 세션의 공격 가능한 동물을 바라보면 행동을 안내하고, 시선이 벗어나면 안내를 지운다. */
+    private void hintTick() {
+        for (var active : byPlayer.values()) {
+            var player = plugin.getServer().getPlayer(active.session.player());
+            if (player == null) {
+                continue;
+            }
+            var target = player.getTargetEntity(6);
+            boolean looking = target != null && isSlaughterAnimal(target) && ownerOf(target)
+                    .filter(owner -> owner.equals(player.getUniqueId())).isPresent();
+            if (looking) {
+                active.hinting = true;
+                showHealth(player, active, true);
+            } else if (active.hinting) {
+                active.hinting = false;
+                showHealth(player, active, false);
+            }
+        }
     }
 
     /** 남은 동물 제거, 우리 반납, 퇴장 위치로 이동. 환불은 없다 (기획 §3.라.e). */

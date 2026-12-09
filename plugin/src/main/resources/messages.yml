@@ -106,6 +106,10 @@ living:
     harvest-not-owner: '본인 소유 농지의 작물만 수확할 수 있습니다.'
     harvest-unrecorded-cleared: '기록이 없는 작물을 정리했습니다 (보상 없음).'
     harvest-other-player: '다른 플레이어의 작물은 수확하거나 부술 수 없습니다.'
+    hint-plant: '우클릭 · 심기'
+    hint-harvest: '좌클릭 · 수확'
+    hint-harvest-needs-sickle: '낫으로 수확할 수 있습니다'
+    hint-growing: '성장 중 · 약 <minutes>분 남음'
     harvest-needs-sickle: '농작물은 낫으로 수확합니다. (/농사 낫구매)'
     harvest-unknown-crop: '설정에서 빠진 작물이라 수확할 수 없습니다. 운영진에게 알려주세요.'
     harvest-growing: '아직 자라는 중입니다. 남은 시간 <time>'
@@ -140,6 +144,7 @@ living:
     entry-cancelled: '입장하지 못해 사용한 입장권과 입장 횟수를 되돌렸습니다.'
     entered: '<pen>에 입장했습니다. 동물 <count>마리 · 제한시간 <seconds>초'
     kill: '도축 · <xp> XP · <killed>/<count>'
+    hint-attack: ' <yellow>· 좌클릭 · 공격'
     status: '체력 <health>/<max> · 남은 시간 <seconds>초 · <killed>/<count>'
     end:
       cleared: '모든 동물을 도축했습니다. (<killed>/<count>)'
