@@ -6,6 +6,8 @@
 animals:
   chicken:
     name: 닭장
+    label: 닭                 # 머리 위에 표시하는 이름
+    hint-offset: 0.3           # 이 동물의 힌트 이미지 중심 높이 (몹 키 위, 블록). 이름은 이 위(+0.33)에 놓인다. name-offset으로 따로 지정 가능
     mob: shk_slaughter_chicken
     tag: shk_slaughter_chicken
     tickets: 1
@@ -15,6 +17,8 @@ animals:
     by-products: {'shktown:slaughter_feather': 10, 'shktown:slaughter_egg': 50}
   pig:
     name: 돼지 농장
+    label: 돼지                 # 머리 위에 표시하는 이름
+    hint-offset: 0.34           # 이 동물의 힌트 이미지 중심 높이 (몹 키 위, 블록). 이름은 이 위(+0.33)에 놓인다. name-offset으로 따로 지정 가능
     mob: shk_slaughter_pig
     tag: shk_slaughter_pig
     tickets: 2
@@ -24,6 +28,8 @@ animals:
     by-products: {'shktown:slaughter_mud': 30}
   cow:
     name: 소 농장
+    label: 소                 # 머리 위에 표시하는 이름
+    hint-offset: 0.38           # 이 동물의 힌트 이미지 중심 높이 (몹 키 위, 블록). 이름은 이 위(+0.33)에 놓인다. name-offset으로 따로 지정 가능
     mob: shk_slaughter_cow
     tag: shk_slaughter_cow
     tickets: 3
@@ -39,7 +45,7 @@ extra-meat-chance: {'9': 3, '8': 6, '7': 9, '6': 12, '5': 15}
 tickets: {basic-price: 100000, basic-daily: 3, extra-price: 200000}
 
 # 입장 (POL-036): 종류와 무관하게 하루 daily-entries회. 동물 animals마리, 제한시간 seconds초
-session: {daily-entries: 3, animals: 10, seconds: 300}
+session: {daily-entries: 3, animals: 10, seconds: 300, complete-delay-seconds: 3}
 
 # 도축장 안에서만 쓰는 최소 가상 체력 (SLAUGHTER-DEC-004). fatal 이하가 되면 기절 없이 즉시 사망
 health: {max: 100, fatal: 20}
@@ -73,8 +79,10 @@ promotions:
 pens: []
 # 시선 힌트 이미지. 칼 전용 이미지가 나오면 items/node_tip_knife.json·models/node_tip_knife.json만 교체한다
 hint-model: 'littleroom_resourcenodepack:node_tip_knife'
-# 힌트 이미지 중심을 몹 키 위로 띄우는 높이(블록). 이미지(높이 0.375)는 몹 이름표(키+0.3~0.5)보다 아래에 와야 하므로 0.1 이하로 둔다. 겹치면 줄이고, 이름과 떨어지면 키운다
-hint-offset: 0.1
+# 힌트 이미지 중심을 몹 키 위로 띄우는 기본 높이(블록, 동물별 hint-offset이 우선). 이미지 높이는 0.375라 0.19 이상이어야 몸과 겹치지 않는다
+hint-offset: 0.34
+# 도축 동물 이름(TextDisplay) 글자 크기. 1.0이 바닐라 이름표 크기다. 위에서 아래로 이름 → 힌트 이미지 → 몸 순서다
+name-scale: 0.6
 # 파티클 (도전자에게만 보인다). 위치는 동물 몸 중앙 기준 height
 particles:
   hit: {type: block, data: REDSTONE_BLOCK, count: 6, spread: 0.25, height: 0.1}

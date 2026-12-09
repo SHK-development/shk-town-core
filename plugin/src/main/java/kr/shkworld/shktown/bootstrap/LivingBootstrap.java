@@ -196,6 +196,7 @@ public final class LivingBootstrap {
         var file = profile.license().getId() + ".yml";
         SlaughterRules rules;
         kr.shkworld.shktown.listener.living.Visuals visuals;
+        kr.shkworld.shktown.service.living.SlaughterPresentation presentation;
         LivingJobOffers offers;
         var slaughterStorage = new SlaughterStorage();
         try {
@@ -204,6 +205,7 @@ public final class LivingBootstrap {
             xpHud.register(profile, offers);
             rules = SlaughterRulesLoader.load(yaml);
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
+            presentation = kr.shkworld.shktown.service.living.SlaughterPresentation.load(yaml);
             slaughterStorage.initialize(source);
         } catch (IOException | SQLException | RuntimeException error) {
             slaughterFailed(file, error);
@@ -211,7 +213,8 @@ public final class LivingBootstrap {
         }
         CustomItems.afterItemsLoaded(plugin, rules.animals().values().iterator().next().meat(), () -> {
             try {
-                var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages, visuals);
+                var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages, visuals,
+                        presentation);
                 module.verifyItems();
                 for (var name : java.util.List.of("도축장", "도축장관리")) {
                     java.util.Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name);
