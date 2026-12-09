@@ -42,6 +42,8 @@ dependencies {
     // 서버에 설치된 PlaceholderAPI 2.12.3 jar를 복사해 쓴다 (git 제외, sha1 c8ff2d014f159757b0c978a2f49ba7e56c5df467).
     // 직업 경험치 HUD의 `%shktown_xp_*%` 확장만 쓴다 (JobXpPlaceholders).
     compileOnly(rootProject.files("libs/PlaceholderAPI-2.12.3.jar"))
+    // 공개 저장소 미확인이라 로컬 jar를 쓴다 (git 제외, Modrinth 공식 파일)
+    compileOnly(rootProject.files("libs/AxTrade-1.28.2.jar"))
 
     testImplementation("com.h2database:h2:2.5.250")
     testImplementation("io.papermc.paper:paper-api:26.3.build.+")

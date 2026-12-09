@@ -2,7 +2,7 @@ name: SHKTown
 version: '0.1.0-SNAPSHOT'
 main: kr.shkworld.shktown.SHKTown
 api-version: '26.3'
-softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops, PlaceholderAPI, BetterHud]
+softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops, PlaceholderAPI, BetterHud, AxTrade]
 libraries:
   - com.zaxxer:HikariCP:7.1.0
   - com.mysql:mysql-connector-j:26.10.0

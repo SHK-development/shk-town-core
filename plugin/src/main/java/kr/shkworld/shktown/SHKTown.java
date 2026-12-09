@@ -66,6 +66,9 @@ public class SHKTown extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.item.ItemSafetyListener(
                 kr.shkworld.shktown.message.Messages.load(this), getConfig().getBoolean("item-safety.block-player-drop", true),
                 getConfig().getBoolean("item-safety.block-container-transfer", true)), this);
+        if (getServer().getPluginManager().isPluginEnabled("AxTrade")) {
+            kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, kr.shkworld.shktown.message.Messages.load(this));
+        }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
             fishingGuard = FishingGuard.register(this);
