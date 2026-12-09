@@ -19,10 +19,12 @@ import java.util.Arrays;
 public final class DevCommands implements CommandExecutor {
     private final JavaPlugin plugin;
     private final boolean enabled;
+    private final java.util.function.Supplier<javax.sql.DataSource> database;
 
-    public DevCommands(JavaPlugin plugin, boolean enabled) {
+    public DevCommands(JavaPlugin plugin, boolean enabled, java.util.function.Supplier<javax.sql.DataSource> database) {
         this.plugin = plugin;
         this.enabled = enabled;
+        this.database = database;
     }
 
     @Override
@@ -43,6 +45,8 @@ public final class DevCommands implements CommandExecutor {
             case "fill" -> fill(player);
             case "empty" -> empty(player);
             case "money" -> money(player, args);
+            case "grade" -> grade(player, args);
+            case "reset-daily" -> resetDaily(player);
             default -> usage(player);
         }
         return true;
@@ -53,7 +57,9 @@ public final class DevCommands implements CommandExecutor {
                 /shkdev give <아이템ID> [수량]  CraftEngine 아이템 지급 (예: shktown:slaughter_ticket)
                 /shkdev fill  인벤토리의 빈 칸을 흙으로 가득 채움 (공간 부족 테스트)
                 /shkdev empty  인벤토리(핫바 포함)를 비움
-                /shkdev money <set|add|take> <금액>  잔액 조정""");
+                /shkdev money <set|add|take> <금액>  잔액 조정
+                /shkdev grade <직업> <등급 1~9> [경험치]  생활 라이센스 등급·경험치 설정 (이미 취득한 직업만)
+                /shkdev reset-daily  내 일일 납품·도축 입장/구매 제한 초기화""");
         return true;
     }
 
@@ -119,6 +125,75 @@ public final class DevCommands implements CommandExecutor {
             }
         }
         player.sendMessage("잔액: " + (long) economy.getBalance(player));
+    }
+
+    private static final java.util.List<String> JOBS =
+            java.util.List.of("woodcutting", "mining", "fishing", "farming", "gathering", "skinning");
+
+    /** DB 작업은 메인 스레드를 막지 않도록 비동기로 실행하고 결과만 메인 스레드에서 알린다. */
+    private void async(Player player, java.util.function.Supplier<String> work) {
+        var source = database.get();
+        if (source == null) {
+            player.sendMessage("Core DB에 연결되어 있지 않습니다.");
+            return;
+        }
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            String message;
+            try {
+                message = work.get();
+            } catch (RuntimeException error) {
+                message = "실패: " + error.getMessage();
+            }
+            String shown = message;
+            plugin.getServer().getScheduler().runTask(plugin, () -> player.sendMessage(shown));
+        });
+    }
+
+    private void grade(Player player, String[] args) {
+        int grade = args.length > 2 ? parse(args[2], -1) : -1;
+        if (args.length < 3 || !JOBS.contains(args[1]) || grade < 1 || grade > 9) {
+            player.sendMessage("/shkdev grade <" + String.join("|", JOBS) + "> <등급 1~9> [경험치]");
+            return;
+        }
+        int xp = args.length > 3 ? parse(args[3], -1) : 0;
+        if (xp < 0) {
+            player.sendMessage("경험치는 0 이상의 정수여야 합니다.");
+            return;
+        }
+        var source = database.get();
+        async(player, () -> {
+            try (var connection = source.getConnection();
+                 var statement = connection.prepareStatement(
+                         "UPDATE life_license_progress SET grade = ?, experience = ? WHERE player_uuid = ? AND license_id = ?")) {
+                statement.setInt(1, grade);
+                statement.setInt(2, xp);
+                statement.setString(3, player.getUniqueId().toString());
+                statement.setString(4, args[1]);
+                return statement.executeUpdate() == 1 ? args[1] + " 등급 " + grade + ", 경험치 " + xp + "로 설정"
+                        : args[1] + " 라이센스가 없습니다. 먼저 /shklicense give로 지급하세요.";
+            } catch (java.sql.SQLException error) {
+                throw new IllegalStateException(error.getMessage(), error);
+            }
+        });
+    }
+
+    private void resetDaily(Player player) {
+        var source = database.get();
+        async(player, () -> {
+            int rows = 0;
+            try (var connection = source.getConnection()) {
+                for (var sql : java.util.List.of("DELETE FROM life_deliveries WHERE player_uuid = ?",
+                        "DELETE FROM slaughter_daily WHERE player_uuid = ?")) {
+                    try (var statement = connection.prepareStatement(sql)) {
+                        statement.setString(1, player.getUniqueId().toString());
+                        rows += statement.executeUpdate();
+                    }
+                }
+                return "일일 제한 기록 " + rows + "건 초기화 (납품·도축 입장/구매)";
+            } catch (java.sql.SQLException error) {
+                throw new IllegalStateException(error.getMessage(), error);
+            }
+        });
     }
 
     private static int parse(String text, int fallback) {

@@ -92,4 +92,50 @@ class StackFitTest {
         assertTrue(fits);
         assertEquals(0, slots.get(0).amount());
     }
+
+    @Test
+    void differentKindPartialStackDoesNotAbsorbRequest() {
+        // Arrange: 종류 1이 부분 스택으로 남은 칸 하나뿐인 인벤토리 (나머지는 가득)
+        var slots = new ArrayList<>(full(35, 1, 64));
+        slots.add(new Slot(1, 10, 64));
+
+        // Act: 종류 2는 다른 종류 스택에 합쳐질 수 없다
+        int overflow = StackFit.overflow(slots, List.of(new Request(2, 5, 64)));
+
+        // Assert: 잡는 버그 = kind 비교 없이 "여유 있는 칸"에 넣는 오판
+        assertEquals(5, overflow);
+    }
+
+    @Test
+    void smallerMaxStackSizeIsRespectedForPartialStacks() {
+        // Arrange: 최대 16개 아이템이 14개 든 칸 하나 + 나머지 가득
+        var slots = new ArrayList<>(full(35, 1, 64));
+        slots.add(new Slot(2, 14, 16));
+
+        // Act & Assert: 2개는 들어가고 3개째부터 넘친다
+        assertEquals(0, StackFit.overflow(slots, List.of(new Request(2, 2, 16))));
+        assertEquals(1, StackFit.overflow(slots, List.of(new Request(2, 3, 16))));
+    }
+
+    @Test
+    void overflowIsExactAmountThatDoesNotFit() {
+        // Arrange: 빈 칸 2개 (용량 128) — 초과분 드롭 개수의 정확성이 핵심
+        var slots = new ArrayList<>(full(34, 1, 64));
+        slots.add(EMPTY);
+        slots.add(EMPTY);
+
+        // Act & Assert
+        assertEquals(0, StackFit.overflow(slots, List.of(new Request(2, 128, 64))));
+        assertEquals(72, StackFit.overflow(slots, List.of(new Request(2, 200, 64))));
+    }
+
+    @Test
+    void zeroOrEmptyRequestAlwaysFitsEvenInFullInventory() {
+        // Arrange
+        var slots = full(36, 1, 64);
+
+        // Act & Assert: 수량 0 요청이나 요청 없음은 항상 통과 (불필요한 차단 방지)
+        assertTrue(StackFit.fits(slots, List.of(new Request(2, 0, 64))));
+        assertTrue(StackFit.fits(slots, List.of()));
+    }
 }

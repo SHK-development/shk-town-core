@@ -59,7 +59,10 @@ public final class CommandTabs {
                         "give", List.of(List.of("shktown:slaughter_ticket"), List.of("1", "16", "64")),
                         "fill", List.of(),
                         "empty", List.of(),
-                        "money", List.of(List.of("set", "add", "take"), List.of("1000", "100000"))))),
+                        "money", List.of(List.of("set", "add", "take"), List.of("1000", "100000")),
+                        "grade", List.of(List.of("woodcutting", "mining", "fishing", "farming", "gathering", "skinning"),
+                                List.of("9", "8", "7", "6", "5", "4", "3", "2", "1"), List.of("0", "1000")),
+                        "reset-daily", List.of()))),
                 Map.entry("shktown-tutorial-complete", at(List.of(PLAYER))));
         tabs.forEach((name, completer) -> {
             var command = plugin.getCommand(name);

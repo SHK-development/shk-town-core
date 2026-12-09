@@ -79,6 +79,10 @@ public final class ItemSafetyListener implements Listener {
         return inventory != null && !PERSONAL.contains(inventory.getType()) && !Untradable.allowsStorage(inventory);
     }
 
+    private static boolean isBundle(ItemStack item) {
+        return item != null && item.getType().name().endsWith("BUNDLE");
+    }
+
     private void deny(Player player) {
         player.sendActionBar(messages.get("item.untradable-blocked"));
     }
@@ -86,6 +90,13 @@ public final class ItemSafetyListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onClick(InventoryClickEvent event) {
         if (!blockTransfer || !(event.getWhoClicked() instanceof Player player) || player.hasPermission(BYPASS)) {
+            return;
+        }
+        // 가방(Bundle)에 넣어 상자·거래로 우회 전달하는 것을 막는다 (인벤토리 종류와 무관).
+        if ((Untradable.is(event.getCursor()) && isBundle(event.getCurrentItem()))
+                || (Untradable.is(event.getCurrentItem()) && isBundle(event.getCursor()))) {
+            event.setCancelled(true);
+            deny(player);
             return;
         }
         var top = event.getView().getTopInventory();
