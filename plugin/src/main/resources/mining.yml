@@ -8,8 +8,8 @@ node:
   half-width: 0.5
   half-length: 0.5
   height: 0.88
-  # 우클릭을 누르고 있는 동안 작업하고, 이 틱 동안 입력이 끊기면 버튼을 뗀 것으로 본다 (클라이언트 반복 입력은 약 4틱 간격, 5~40)
-  release-grace-ticks: 10
+  # 우클릭을 누르고 있는 동안 작업하고, 이 틱 동안 입력이 끊기면 버튼을 뗀 것으로 본다 (클라이언트 반복 입력은 약 4틱 간격, 5~40). 첫 입력은 대기만 하고 이 시간 안에 한 번 더 입력이 오면 작업을 시작한다
+  release-grace-ticks: 6
 harvest:
   ticks: 400
   rank-speed-ticks: 0

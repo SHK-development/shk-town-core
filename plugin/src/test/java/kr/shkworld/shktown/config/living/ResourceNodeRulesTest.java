@@ -121,8 +121,8 @@ class ResourceNodeRulesTest {
         var mining = rules("mining", LicenseType.MINING);
         var wood = rules("woodcutting", LicenseType.WOODCUTTING);
         assertEquals(mining.hitInterval(), wood.hitInterval());
-        assertEquals(10, mining.releaseGraceTicks());
-        assertEquals(10, wood.releaseGraceTicks());
+        assertEquals(6, mining.releaseGraceTicks());
+        assertEquals(6, wood.releaseGraceTicks());
         assertTrue(mining.releaseGraceTicks() > 4, "우클릭 유지 반복 간격보다 짧으면 누르고 있어도 끊긴다");
     }
 

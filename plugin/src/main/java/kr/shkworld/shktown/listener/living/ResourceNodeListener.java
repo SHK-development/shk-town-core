@@ -53,6 +53,8 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * <p>입력 유지 감지: 우클릭을 누르고 있으면 클라이언트가 약 4틱마다 상호작용 패킷을 반복해서 보낸다 (엔티티 우클릭,
  * 공중·블록 도구 사용 모두). 서버는 이 신호가 {@code node.release-grace-ticks} 동안 끊기면 버튼을 뗀 것으로 본다.
+ * 첫 입력은 짧은 단발 클릭과 구별되지 않으므로 작업을 바로 시작하지 않고 "대기(armed)"만 기록한다. 같은 노드에 대한
+ * 입력이 유예 시간 안에 한 번 더 오면(=누르고 있다) 그때 작업과 연출을 시작한다. 그래서 단발 클릭은 연출이 전혀 없다.
  * 반복 입력은 종료 신호가 아니라 "계속 누르는 중" 신호다. 좌클릭은 유지해도 클라이언트가 공격 패킷을 한 번만 보내고
  * 해제 신호도 없어서 쓸 수 없다. 노드가 사라진 대기 중에도 도구 우클릭(공중·블록)이 같은 신호가 되므로 자동 재개된다.
  */
@@ -71,6 +73,8 @@ public final class ResourceNodeListener implements Listener {
     private final Set<UUID> rewardingNodes = new HashSet<>();
     /** 같은 틱에 우클릭 이벤트가 겹쳐 와도(엔티티 상호작용 + 공중 사용) 한 번만 처리한다. */
     private final Map<UUID, Integer> lastUse = new HashMap<>();
+    /** 첫 우클릭만 받은 상태(아직 작업 아님). 유예 시간 안에 같은 노드 입력이 또 오면 작업을 시작한다. */
+    private final Map<UUID, Armed> armed = new HashMap<>();
     private final Set<String> missingExtras = new HashSet<>();
     private final ServiceGate gate;
     private final Messages messages;
@@ -142,6 +146,13 @@ public final class ResourceNodeListener implements Listener {
     }
 
     private record Looked(ResourceNodeRules rules, Entity node, Location site) {}
+
+    private record Armed(int tick, ResourceNodeRules rules, Location site) {
+        boolean matches(int now, Looked looked) {
+            return now - tick <= rules.releaseGraceTicks() && rules == looked.rules()
+                    && site.getWorld().equals(looked.site().getWorld()) && site.distanceSquared(looked.site()) < 0.16;
+        }
+    }
 
     public void tickPlayers() {
         tick++;
@@ -276,6 +287,13 @@ public final class ResourceNodeListener implements Listener {
             player.sendActionBar(messages.get(key("tool-required", looked.rules())));
             return;
         }
+        // 첫 입력은 단발 클릭일 수 있다: 대기만 기록하고, 연속 입력이 확인되면 그때 시작한다 (연출 없음)
+        var first = armed.get(id);
+        if (first == null || !first.matches(tick, looked)) {
+            armed.put(id, new Armed(tick, looked.rules(), looked.site()));
+            return;
+        }
+        armed.remove(id);
         start(player, looked.node(), rules, tool);
     }
 
@@ -346,7 +364,9 @@ public final class ResourceNodeListener implements Listener {
             return;
         }
         if (tick - session.lastInput > session.rules.releaseGraceTicks()) {
-            cancel(player, false); // 버튼에서 손을 뗐다: 연출·진행을 바로 멈춘다
+            // 버튼에서 손을 뗐다: 연출·진행을 바로 멈춘다. 입력이 잠깐 끊긴 것일 수 있어, 곧바로 다시 오면 즉시 재시작한다.
+            armed.put(player.getUniqueId(), new Armed(tick, session.rules, session.site));
+            cancel(player, false);
             return;
         }
         switch (session.state) {
@@ -662,5 +682,6 @@ public final class ResourceNodeListener implements Listener {
         cancel(event.getPlayer(), false);
         hints.clear(event.getPlayer());
         lastUse.remove(event.getPlayer().getUniqueId());
+        armed.remove(event.getPlayer().getUniqueId());
     }
 }
