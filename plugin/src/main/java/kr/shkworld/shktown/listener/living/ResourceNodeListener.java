@@ -1,6 +1,5 @@
 package kr.shkworld.shktown.listener.living;
 
-import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
@@ -22,8 +21,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
-import org.bukkit.event.player.PlayerAnimationEvent;
-import org.bukkit.event.player.PlayerAnimationType;
+import org.bukkit.event.Cancellable;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
@@ -39,13 +41,18 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.IntConsumer;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * 자원 노드(벌목·채광) 수확: 도구를 들고 노드를 바라본 채 <b>좌클릭</b>하면 시작하고, 시선을 유지하는 동안 진행하며,
- * 완료되면 보상·경험치를 준다. 노드를 바라보면 시작 안내를 보여 준다. 초기화는 LivingBootstrap.
+ * 자원 노드(벌목·채광) 자동 작업: 도구를 들고 노드를 바라본 채 <b>우클릭</b> 한 번이면 시작하고, 노드가 고갈되면
+ * 재생성 대기로 넘어갔다가 같은 자리에 노드가 다시 생기면 입력 없이 이어서 작업한다. 같은 노드를 다시 우클릭하거나
+ * 멀어지거나 도구를 바꾸면 취소한다 (시점 변경은 취소 사유가 아니다). 초기화는 LivingBootstrap.
+ *
+ * <p>좌클릭 유지는 감지할 수 없다: 노드는 블록이 아닌 엔티티라 클라이언트가 팔 휘두름 패킷을 누를 때 한 번만 보내고
+ * 해제 신호도 없다. 그래서 우클릭 한 번으로 시작하는 자동 작업으로 정했다.
  */
 public final class ResourceNodeListener implements Listener {
     private final JavaPlugin plugin;
@@ -58,11 +65,10 @@ public final class ResourceNodeListener implements Listener {
     /** 도구와 무관하게 노드를 찾기 위한 직업별 규칙 (힌트는 맨손이어도 보인다). */
     private final Map<String, ResourceNodeRules> rulesByTag = new HashMap<>();
     private final Map<String, Visuals> visualsByTag = new HashMap<>();
-    private final Map<UUID, Harvest> harvests = new HashMap<>();
+    private final Map<UUID, Session> sessions = new HashMap<>();
     private final Set<UUID> rewardingNodes = new HashSet<>();
-    /** 이번 틱에 좌클릭(팔 휘두름)한 플레이어. 엔티티를 공격한 클릭은 작업 시작으로 보지 않는다. */
-    private final Set<UUID> clicked = new HashSet<>();
-    private final Map<UUID, Integer> attacked = new HashMap<>();
+    /** 같은 틱에 우클릭 이벤트가 겹쳐 와도(엔티티 상호작용 + 공중 사용) 한 번만 처리한다. */
+    private final Map<UUID, Integer> lastUse = new HashMap<>();
     private final Set<String> missingExtras = new HashSet<>();
     private final ServiceGate gate;
     private final Messages messages;
@@ -93,172 +99,375 @@ public final class ResourceNodeListener implements Listener {
         visualsByTag.put(rules.tag(), visuals);
     }
 
-    /** 노드를 바라볼 때 보이는 힌트 이미지 (리소스팩 node_tip_*). 모델 설정이 없으면 액션바 문구로 대신한다. */
+    /** 노드를 바라볼 때 보이는 힌트 이미지 (리소스팩 node_tip_*)와 그 아래 남은 횟수. 모델 설정이 없으면 액션바 문구로 대신한다. */
     private final HintDisplay hints;
 
-    /** 진행 중인 수확 표시를 지운다. 재생성 대기 저장은 LivingBootstrap이 이어서 한다. */
+    /** 진행 중인 작업 표시를 지운다. 재생성 대기 저장은 LivingBootstrap이 이어서 한다. */
     public void close() {
-        harvests.values().forEach(Harvest::removeDisplay);
-        harvests.clear();
+        sessions.values().forEach(Session::removeDisplay);
+        sessions.clear();
         hints.clearAll();
     }
+
+    private enum State { WORKING, BUSY, WAITING }
+
+    /** 한 플레이어의 자동 작업. 노드는 엔티티가 아니라 자리(site)로 가리켜서, 재생성으로 엔티티가 바뀌어도 이어진다. */
+    private static final class Session {
+        final ResourceNodeRules rules;
+        final String tool;
+        final Location site;
+        State state = State.BUSY;
+        int grade;
+        int start;
+        int duration;
+        ItemDisplay display;
+        Entity node;
+
+        Session(ResourceNodeRules rules, String tool, Location site) {
+            this.rules = rules;
+            this.tool = tool;
+            this.site = site;
+        }
+
+        void removeDisplay() {
+            if (display != null) {
+                display.remove();
+                display = null;
+            }
+        }
+    }
+
+    private record Looked(ResourceNodeRules rules, Entity node, Location site) {}
 
     public void tickPlayers() {
         tick++;
         for (var player : plugin.getServer().getOnlinePlayers()) {
             var id = player.getUniqueId();
-            boolean click = clicked.remove(id) && !Integer.valueOf(tick - 1).equals(attacked.get(id))
-                    && !Integer.valueOf(tick).equals(attacked.get(id));
-            var harvest = harvests.get(id);
-            if (harvest == null && !click && tick % 5 != 0) {
-                continue;
-            }
-            String tool = activeTool(player);
-            var rules = rulesByTool.get(tool);
-            if (rules == null && harvest != null) {
-                cancel(player);
-                continue;
-            }
-            if (tasks.busy(id)) {
-                continue;
-            }
-            if (harvest == null) {
-                // 힌트는 도구와 무관하게 안내한다. 도구·라이센스는 작업을 시작하는 클릭에서 검사한다.
-                var looked = look(player, rules);
-                if (looked == null) {
-                    hints.clear(player);
-                    continue;
-                }
-                if (!gate.accepting()) {
-                    player.sendActionBar(Component.text(ServiceGate.REFUSAL));
-                } else if (click && looked.rules() == rules) {
-                    start(player, looked.node(), rules, tool);
-                } else if (click) {
-                    player.sendActionBar(messages.get(toolMessage(looked.rules())));
-                } else if (looked.rules().hintModel() != null) {
-                    hints.show(player, looked.node().getLocation().add(0, 1, 0), looked.rules().hintModel());
-                } else {
-                    player.sendActionBar(messages.get(hintMessage(looked.rules())));
-                }
-                continue;
-            }
-            Entity node = target(player, rules);
-            if (node == null || !harvest.node().equals(node.getUniqueId()) || !harvest.tool().equals(tool)) {
-                cancel(player);
-            } else {
-                progress(player, node, rules, harvest);
+            var session = sessions.get(id);
+            if (session != null) {
+                tickSession(player, session);
+            } else if (tick % 5 == 0 && !tasks.busy(id)) {
+                showHint(player);
             }
         }
     }
 
-    private record Looked(ResourceNodeRules rules, Entity node) {}
+    private void showHint(Player player) {
+        // 힌트는 도구와 무관하게 안내한다. 도구·라이센스는 작업을 시작하는 우클릭에서 검사한다.
+        var looked = look(player, rulesByTool.get(activeTool(player)));
+        if (looked == null) {
+            hints.clear(player);
+        } else if (looked.rules().hintModel() != null) {
+            var at = imageAt(looked.site());
+            hints.show(player, at, looked.rules().hintModel());
+            hints.caption(player, at, remainingText(looked.rules(), capacity(looked.node(), looked.rules())));
+        } else {
+            player.sendActionBar(messages.get(key("hint", looked.rules())));
+        }
+    }
+
+    private static Location imageAt(Location site) {
+        return site.clone().add(0, 1, 0);
+    }
+
+    private Component remainingText(ResourceNodeRules rules, int left) {
+        return messages.get(key("remaining", rules), "left", left);
+    }
 
     /** 바라보는 노드. 들고 있는 도구의 직업을 먼저 보고, 없으면 다른 직업의 노드도 본다 (안내용). */
     private Looked look(Player player, ResourceNodeRules preferred) {
         if (preferred != null) {
             var node = target(player, preferred);
             if (node != null) {
-                return new Looked(preferred, node);
+                return new Looked(preferred, node, node.getLocation());
             }
         }
         for (var rules : rulesByTag.values()) {
             if (rules != preferred) {
                 var node = target(player, rules);
                 if (node != null) {
-                    return new Looked(rules, node);
+                    return new Looked(rules, node, node.getLocation());
                 }
             }
         }
         return null;
     }
 
-    private static String hintMessage(ResourceNodeRules rules) {
-        return rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING
-                ? "living.resource.hint-mining" : "living.resource.hint-woodcutting";
+    private static String key(String base, ResourceNodeRules rules) {
+        return String.join(".", "living", "resource", base) + (rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING
+                ? "-mining" : "-woodcutting");
     }
 
-    private static String toolMessage(ResourceNodeRules rules) {
-        return rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING
-                ? "living.resource.tool-required-mining" : "living.resource.tool-required-woodcutting";
-    }
-
-    private void effect(Player player, Entity node, ResourceNodeRules rules, String name) {
+    private void effect(Player player, Location site, ResourceNodeRules rules, String name) {
         var visuals = visualsByTag.get(rules.tag());
         if (visuals != null) {
-            visuals.play(player, node.getLocation(), name);
+            visuals.play(player, site, name);
         }
     }
 
-    private void start(Player player, Entity node, ResourceNodeRules rules, String tool) {
+    // ---- 입력: 우클릭 한 번 ----
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onUse(PlayerInteractEvent event) {
+        if (event.getHand() == EquipmentSlot.HAND
+                && (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)) {
+            use(event.getPlayer(), event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onUseEntity(PlayerInteractEntityEvent event) {
+        if (event.getHand() == EquipmentSlot.HAND) {
+            use(event.getPlayer(), event);
+        }
+    }
+
+    /** 노드를 바라보고 우클릭하면 다른 상호작용(블록·엔티티·아이템 사용)은 막고 작업 시작/취소로만 처리한다. */
+    private void use(Player player, Cancellable event) {
+        var looked = lookForClick(player);
+        if (looked == null) {
+            return;
+        }
+        event.setCancelled(true);
+        if (Integer.valueOf(tick).equals(lastUse.put(player.getUniqueId(), tick))) {
+            return;
+        }
+        click(player, looked);
+    }
+
+    /** 재생성 대기 중에는 노드 엔티티가 없으므로, 대기 중인 자리를 바라보는지도 같은 판정 상자로 확인한다. */
+    private Looked lookForClick(Player player) {
+        var session = sessions.get(player.getUniqueId());
+        if (session != null && session.state == State.WAITING && player.getWorld().equals(session.site.getWorld())
+                && hit(player.getEyeLocation(), session.rules, session.site, limit(player.getEyeLocation(), session.rules)) != null) {
+            return new Looked(session.rules, null, session.site);
+        }
+        return look(player, rulesByTool.get(activeTool(player)));
+    }
+
+    private void click(Player player, Looked looked) {
+        var id = player.getUniqueId();
+        var session = sessions.get(id);
+        if (session != null) {
+            boolean same = session.rules == looked.rules() && session.site.getWorld().equals(looked.site().getWorld())
+                    && session.site.distanceSquared(looked.site()) < 0.16;
+            cancel(player, same);
+            if (same) {
+                return;
+            }
+        }
+        if (tasks.busy(id)) {
+            return;
+        }
+        if (!gate.accepting()) {
+            player.sendActionBar(Component.text(ServiceGate.REFUSAL));
+            return;
+        }
+        String tool = activeTool(player);
+        var rules = rulesByTool.get(tool);
+        if (rules != looked.rules() || looked.node() == null) {
+            player.sendActionBar(messages.get(key("tool-required", looked.rules())));
+            return;
+        }
+        start(player, looked.node(), rules, tool);
+    }
+
+    // ---- 시작·재개 ----
+
+    private void withGrade(Player player, ResourceNodeRules rules, IntConsumer granted, Runnable denied) {
         UUID playerId = player.getUniqueId();
-        UUID nodeId = node.getUniqueId();
         LivingDeliveryStorage.Legacy legacy;
         try {
             legacy = storage.legacyFor(rules.license(), playerId);
         } catch (IllegalStateException error) {
             deny(player, error.getMessage());
+            denied.run();
             return;
         }
         tasks.run(player, connection -> storage.progress(connection, playerId, rules.license(), legacy), result -> {
-            if (!player.isOnline() || !tool.equals(activeTool(player))) {
-                return;
-            }
-            var current = target(player, rules);
-            if (current == null || !nodeId.equals(current.getUniqueId())) {
-                return;
-            }
             if (result.isEmpty()) {
                 deny(player, messages.get("living.resource.license-required"));
-                return;
+                denied.run();
+            } else {
+                granted.accept(result.get().grade());
             }
-            if (harvests.containsKey(playerId)) {
-                return; // 같은 클릭 묶음으로 시작 요청이 겹쳤다: 먼저 시작한 작업만 유지한다 (표시 중복 방지)
-            }
-            int grade = result.get().grade();
-            hints.clear(player);
-            effect(player, node, rules, "start");
-            ItemDisplay display = rules.progressPrefix() == null ? null : spawnDisplay(player, node.getLocation());
-            harvests.put(playerId, new Harvest(nodeId, tool, grade, tick, rules.duration(grade, rules.tools().get(tool)), display));
-        }, () -> deny(player, messages.get("living.resource.license-check-failed")));
+        }, () -> {
+            deny(player, messages.get("living.resource.license-check-failed"));
+            denied.run();
+        });
     }
 
-    private void progress(Player player, Entity node, ResourceNodeRules rules, Harvest harvest) {
-        int elapsed = tick - harvest.start();
-        if (elapsed >= harvest.duration()) {
+    private void start(Player player, Entity node, ResourceNodeRules rules, String tool) {
+        UUID playerId = player.getUniqueId();
+        var site = node.getLocation();
+        withGrade(player, rules, grade -> {
+            if (!player.isOnline() || !tool.equals(activeTool(player)) || sessions.containsKey(playerId)
+                    || !node.isValid() || !within(player, rules, site)) {
+                return; // 같은 클릭 묶음으로 시작 요청이 겹쳤거나 그사이 조건이 바뀌었다: 먼저 시작한 작업만 유지한다
+            }
+            var session = new Session(rules, tool, site);
+            sessions.put(playerId, session);
+            hints.clear(player);
+            effect(player, site, rules, "start");
+            begin(player, session, node, grade);
+        }, () -> { });
+    }
+
+    /** 새 작업 주기를 시작한다 (최초 시작과 재생성 뒤 재개 공통). */
+    private void begin(Player player, Session session, Entity node, int grade) {
+        session.node = node;
+        session.grade = grade;
+        session.duration = session.rules.duration(grade, session.rules.tools().get(session.tool));
+        session.start = tick;
+        session.state = State.WORKING;
+        if (session.display == null && session.rules.progressPrefix() != null) {
+            session.display = spawnDisplay(player, session.site);
+        }
+    }
+
+    // ---- 진행 ----
+
+    private boolean within(Player player, ResourceNodeRules rules, Location site) {
+        return player.getWorld().equals(site.getWorld())
+                && player.getLocation().distanceSquared(site) <= rules.cancelDistance() * rules.cancelDistance();
+    }
+
+    private void tickSession(Player player, Session session) {
+        if (!tool(player, session) || !within(player, session.rules, session.site)) {
+            cancel(player, true);
+            return;
+        }
+        switch (session.state) {
+            case WORKING -> working(player, session);
+            case WAITING -> waiting(player, session);
+            case BUSY -> { }
+        }
+    }
+
+    private boolean tool(Player player, Session session) {
+        return session.tool.equals(activeTool(player));
+    }
+
+    /** 이 자리의 살아 있는 노드. 재생성으로 엔티티가 바뀌었어도 같은 자리의 새 노드를 찾는다. */
+    private Entity findNode(Session session) {
+        if (session.node != null && session.node.isValid()) {
+            return session.node;
+        }
+        for (var entity : session.site.getWorld().getNearbyEntities(session.site, 0.4, 0.4, 0.4,
+                candidate -> candidate.getScoreboardTags().contains(session.rules.tag()))) {
+            if (entity.isValid()) {
+                session.node = entity;
+                return entity;
+            }
+        }
+        session.node = null;
+        return null;
+    }
+
+    private void working(Player player, Session session) {
+        var node = findNode(session);
+        if (node == null) {
+            if (respawns.dueAt(session.site, session.rules.tag()) == null) {
+                cancel(player, true);
+            } else {
+                toWaiting(session);
+            }
+            return;
+        }
+        progress(player, node, session.rules, session);
+    }
+
+    private void progress(Player player, Entity node, ResourceNodeRules rules, Session session) {
+        int elapsed = tick - session.start;
+        if (elapsed >= session.duration) {
             if (!rewardingNodes.contains(node.getUniqueId())) {
-                complete(player, node, rules, harvest);
+                complete(player, node, rules, session);
             }
             return;
         }
         if ((elapsed - 1) % rules.hitInterval() == 0) {
+            // 휘두름·소리·파티클을 같은 틱에 맞춘다.
+            player.swingMainHand();
             player.playSound(node.getLocation(), rules.hitSound(), 0.6f, 1.0f);
-            effect(player, node, rules, "hit");
+            effect(player, session.site, rules, "hit");
         }
-        if (harvest.display() == null) {
+        if (session.display == null) {
             if (elapsed % 5 == 0) {
-                player.sendActionBar(messages.get("living.resource.progress", "percent", elapsed * 100 / harvest.duration()));
+                player.sendActionBar(messages.get(key("progress", rules), "percent", elapsed * 100 / session.duration));
             }
         } else {
-            int stage = 17 * elapsed / harvest.duration();
-            if (elapsed == 1 || stage != 17 * (elapsed - 1) / harvest.duration()) {
+            int stage = 17 * elapsed / session.duration;
+            if (elapsed == 1 || stage != 17 * (elapsed - 1) / session.duration) {
                 var icon = new ItemStack(Material.INK_SAC);
                 icon.editMeta(meta -> meta.setItemModel(Objects.requireNonNull(
                         NamespacedKey.fromString(rules.progressPrefix() + stage))));
-                harvest.display().setItemStack(icon);
+                session.display.setItemStack(icon);
+            }
+            if (elapsed % 5 == 1) {
+                hints.caption(player, imageAt(session.site), remainingText(rules, capacity(node, rules)));
             }
         }
     }
 
-    private void complete(Player player, Entity node, ResourceNodeRules rules, Harvest harvest) {
+    private void toWaiting(Session session) {
+        session.removeDisplay();
+        session.node = null;
+        session.state = State.WAITING;
+    }
+
+    private void waiting(Player player, Session session) {
+        var node = findNode(session);
+        if (node != null) {
+            resume(player, session, node);
+            return;
+        }
+        Long due = respawns.dueAt(session.site, session.rules.tag());
+        if (due == null) {
+            cancel(player, true);
+        } else if (tick % 5 == 0) {
+            long seconds = (due - System.currentTimeMillis() + 999) / 1000;
+            hints.caption(player, imageAt(session.site),
+                    messages.get(key("waiting", session.rules), "time", ClockText.format(seconds)));
+        }
+    }
+
+    /** 재생성된 노드로 작업을 이어간다. 도구·라이센스·서비스 상태를 다시 검사한다 (중복 재개 방지로 BUSY 동안 대기). */
+    private void resume(Player player, Session session, Entity node) {
+        if (!gate.accepting()) {
+            player.sendActionBar(Component.text(ServiceGate.REFUSAL));
+            cancel(player, false);
+            return;
+        }
+        if (tasks.busy(player.getUniqueId())) {
+            return;
+        }
+        session.state = State.BUSY;
+        withGrade(player, session.rules, grade -> {
+            if (sessions.get(player.getUniqueId()) != session || !player.isOnline() || !tool(player, session)
+                    || !node.isValid() || !within(player, session.rules, session.site)) {
+                if (sessions.get(player.getUniqueId()) == session) {
+                    cancel(player, true);
+                }
+                return;
+            }
+            effect(player, session.site, session.rules, "start");
+            begin(player, session, node, grade);
+        }, () -> {
+            if (sessions.get(player.getUniqueId()) == session) {
+                cancel(player, false);
+            }
+        });
+    }
+
+    private void complete(Player player, Entity node, ResourceNodeRules rules, Session session) {
         var playerId = player.getUniqueId();
         var random = ThreadLocalRandom.current();
-        int quantity = rules.quantity(random.nextInt(100), rules.tools().get(harvest.tool()));
+        int quantity = rules.quantity(random.nextInt(100), rules.tools().get(session.tool));
         var rewards = new ArrayList<ItemStack>();
         try {
-            rewards.add(CustomItems.create(rules.drop(harvest.grade(), random.nextInt(100)), quantity));
+            rewards.add(CustomItems.create(rules.drop(session.grade, random.nextInt(100)), quantity));
         } catch (IllegalStateException error) {
-            harvests.remove(playerId);
-            harvest.removeDisplay();
+            cancel(player, false);
             deny(player, error.getMessage());
             return;
         }
@@ -275,23 +484,23 @@ public final class ResourceNodeListener implements Listener {
                 }
             }
         }
-        harvests.remove(playerId);
-        harvest.removeDisplay();
+        session.state = State.BUSY;
         var location = node.getLocation();
         rewardingNodes.add(node.getUniqueId());
         int xp = rules.experience();
         tasks.run(player, connection -> licenses.addExperience(connection, playerId, rules.license(), xp), saved -> {
             rewardingNodes.remove(node.getUniqueId());
             if (!saved) {
-                deny(player, messages.get("living.resource.xp-save-failed"));
+                if (sessions.get(playerId) == session) {
+                    cancel(player, false);
+                }
+                deny(player, messages.get(key("xp-save-failed", rules)));
                 return;
             }
             int left = 0;
             if (node.isValid()) {
-                var data = node.getPersistentDataContainer();
-                Integer previous = data.get(remaining, PersistentDataType.INTEGER);
-                left = (previous == null ? random.nextInt(rules.min(), rules.max() + 1) : previous) - 1;
-                data.set(remaining, PersistentDataType.INTEGER, left);
+                left = capacity(node, rules) - 1;
+                node.getPersistentDataContainer().set(remaining, PersistentDataType.INTEGER, left);
                 if (left == 0) {
                     respawns.deplete(node, rules);
                 }
@@ -302,39 +511,71 @@ public final class ResourceNodeListener implements Listener {
             } else {
                 rewards.forEach(item -> CustomItems.give(recipient, item));
                 recipient.playSound(location, rules.finishSound(), 0.65f, 1.0f);
-                var visuals = visualsByTag.get(rules.tag());
-                if (visuals != null) {
-                    visuals.play(recipient, location, "finish");
+                effect(recipient, location, rules, "finish");
+            }
+            if (sessions.get(playerId) != session) {
+                return; // 보상 저장 중 작업이 취소되었다: 보상은 이미 지급했고 다음 주기는 시작하지 않는다
+            }
+            if (left <= 0) {
+                toWaiting(session);
+                if (recipient != null) {
+                    hints.caption(recipient, imageAt(session.site), remainingText(rules, 0));
                 }
-                recipient.sendActionBar(messages.get("living.resource.harvested", "amount", quantity, "xp", xp, "left", left));
+            } else {
+                session.start = tick;
+                session.state = State.WORKING;
             }
         }, () -> {
             rewardingNodes.remove(node.getUniqueId());
-            deny(player, messages.get("living.resource.reward-save-failed"));
+            if (sessions.get(playerId) == session) {
+                cancel(player, false);
+            }
+            deny(player, messages.get(key("reward-save-failed", rules)));
         });
     }
 
-    private Entity target(Player player, ResourceNodeRules rules) {
-        var eye = player.getEyeLocation();
-        var direction = eye.getDirection();
-        var block = eye.getWorld().rayTraceBlocks(eye, direction, rules.reach(), FluidCollisionMode.NEVER, true);
-        double maxDistance = block == null ? rules.reach() : block.getHitPosition().distance(eye.toVector());
-        if (maxDistance <= 0) {
+    /** 노드의 남은 작업 횟수. 처음 보는 노드는 이때 범위에서 한 번 정해 노드 자신에게 저장한다 (표시와 차감이 같은 값을 쓴다). */
+    private int capacity(Entity node, ResourceNodeRules rules) {
+        var data = node.getPersistentDataContainer();
+        Integer value = data.get(remaining, PersistentDataType.INTEGER);
+        if (value == null) {
+            value = ThreadLocalRandom.current().nextInt(rules.min(), rules.max() + 1);
+            data.set(remaining, PersistentDataType.INTEGER, value);
+        }
+        return value;
+    }
+
+    // ---- 판정 ----
+
+    /** 판정 상자 방향으로 레이가 갈 수 있는 거리 (블록에 가리면 그 앞까지). */
+    private static double limit(Location eye, ResourceNodeRules rules) {
+        var block = eye.getWorld().rayTraceBlocks(eye, eye.getDirection(), rules.reach(), FluidCollisionMode.NEVER, true);
+        return block == null ? rules.reach() : block.getHitPosition().distance(eye.toVector());
+    }
+
+    /** 노드 자리·방향에 맞춘 판정 상자와 시선의 교차 거리. 맞지 않으면 null. 힌트와 우클릭이 같은 판정을 쓴다. */
+    private static Double hit(Location eye, ResourceNodeRules rules, Location at, double limit) {
+        if (limit <= 0) {
             return null;
         }
         var box = new BoundingBox(-rules.halfLength(), -0.05, -rules.halfWidth(),
                 rules.halfLength(), rules.height(), rules.halfWidth());
+        double yaw = Math.toRadians(at.getYaw());
+        var offset = rotate(eye.toVector().subtract(at.toVector()), yaw);
+        var result = box.rayTrace(offset, rotate(eye.getDirection(), yaw), limit);
+        return result == null ? null : result.getHitPosition().distance(offset);
+    }
+
+    private Entity target(Player player, ResourceNodeRules rules) {
+        var eye = player.getEyeLocation();
+        double distance = limit(eye, rules);
         Entity best = null;
-        double distance = maxDistance;
         double scan = rules.reach() + Math.max(rules.halfLength(), rules.halfWidth());
         for (var node : eye.getWorld().getNearbyEntities(eye, scan, scan, scan,
                 entity -> entity.getScoreboardTags().contains(rules.tag()))) {
-            var location = node.getLocation();
-            double yaw = Math.toRadians(location.getYaw());
-            var offset = rotate(eye.toVector().subtract(location.toVector()), yaw);
-            var hit = box.rayTrace(offset, rotate(direction, yaw), distance);
-            if (hit != null) {
-                distance = hit.getHitPosition().distance(offset);
+            var found = hit(eye, rules, node.getLocation(), distance);
+            if (found != null) {
+                distance = found;
                 best = node;
             }
         }
@@ -349,7 +590,7 @@ public final class ResourceNodeListener implements Listener {
     }
 
     private ItemDisplay spawnDisplay(Player player, Location base) {
-        var display = base.getWorld().spawn(base.add(0, 1, 0), ItemDisplay.class, entity -> {
+        var display = base.getWorld().spawn(base.clone().add(0, 1, 0), ItemDisplay.class, entity -> {
             entity.setBillboard(Display.Billboard.CENTER);
             entity.setPersistent(false);
             entity.setVisibleByDefault(false);
@@ -375,33 +616,18 @@ public final class ResourceNodeListener implements Listener {
         }
     }
 
-    private void cancel(Player player) {
-        var harvest = harvests.remove(player.getUniqueId());
-        if (harvest != null) {
-            harvest.removeDisplay();
-            player.sendActionBar(messages.get("living.resource.cancelled"));
+    private void cancel(Player player, boolean announce) {
+        var session = sessions.remove(player.getUniqueId());
+        if (session != null) {
+            session.removeDisplay();
+            hints.clear(player);
+            if (announce) {
+                player.sendActionBar(messages.get(key("cancelled", session.rules)));
+            }
         }
     }
 
-    /** 좌클릭 = 팔 휘두름. 공격이 아닌 허공·노드 클릭만 작업 시작 요청으로 모은다 (tickPlayers가 소비). */
-    @EventHandler
-    public void onSwing(PlayerAnimationEvent event) {
-        if (event.getAnimationType() == PlayerAnimationType.ARM_SWING) {
-            clicked.add(event.getPlayer().getUniqueId());
-        }
-    }
-
-    /** 다른 엔티티를 공격한 클릭은 작업을 시작하지 않는다 (일반 공격과 작업의 중복 처리 방지). 노드 공격은 일반 공격이 아니다. */
-    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
-    public void onAttack(PrePlayerAttackEntityEvent event) {
-        var target = event.getAttacked();
-        boolean node = rulesByTool.values().stream().anyMatch(rules -> target.getScoreboardTags().contains(rules.tag()));
-        if (!node) {
-            attacked.put(event.getPlayer().getUniqueId(), tick);
-        }
-    }
-
-    /** 노드는 피해를 받지 않는다. 좌클릭이 공격으로 처리되지 않게 막는다. */
+    /** 노드는 피해를 받지 않는다. 좌클릭이 공격으로 처리되지 않게 막는다 (좌클릭은 작업 입력이 아니다). */
     @EventHandler(ignoreCancelled = true)
     public void onNodeDamage(EntityDamageByEntityEvent event) {
         var tags = event.getEntity().getScoreboardTags();
@@ -411,10 +637,10 @@ public final class ResourceNodeListener implements Listener {
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void onHeld(PlayerItemHeldEvent event) { cancel(event.getPlayer()); }
+    public void onHeld(PlayerItemHeldEvent event) { cancel(event.getPlayer(), true); }
 
     @EventHandler(ignoreCancelled = true)
-    public void onSwap(PlayerSwapHandItemsEvent event) { cancel(event.getPlayer()); }
+    public void onSwap(PlayerSwapHandItemsEvent event) { cancel(event.getPlayer(), true); }
 
     /** 예전 우클릭 사용형 도구(소모성 컴포넌트가 남은 아이템)가 소모되지 않게 막는다. */
     @EventHandler
@@ -426,17 +652,8 @@ public final class ResourceNodeListener implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        cancel(event.getPlayer());
+        cancel(event.getPlayer(), false);
         hints.clear(event.getPlayer());
-        clicked.remove(event.getPlayer().getUniqueId());
-        attacked.remove(event.getPlayer().getUniqueId());
-    }
-
-    private record Harvest(UUID node, String tool, int grade, int start, int duration, ItemDisplay display) {
-        void removeDisplay() {
-            if (display != null) {
-                display.remove();
-            }
-        }
+        lastUse.remove(event.getPlayer().getUniqueId());
     }
 }

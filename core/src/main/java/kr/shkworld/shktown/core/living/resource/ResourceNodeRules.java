@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 public record ResourceNodeRules(LicenseType license, String mob, String tag, int min, int max, long respawnMillis,
-                      double reach, double halfLength, double halfWidth, double height, int ticks, int rankSpeed,
+                      double reach, double cancelDistance, double halfLength, double halfWidth, double height, int ticks, int rankSpeed,
                       int xp, int hitInterval, String hitSound, String finishSound, String progressPrefix, String hintModel,
                       Map<String, Tool> tools, List<String> drops, Map<Integer, List<Integer>> weights,
                       Map<String, Integer> extras) {

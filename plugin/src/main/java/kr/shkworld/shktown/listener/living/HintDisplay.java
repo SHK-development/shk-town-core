@@ -5,6 +5,8 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.TextDisplay;
+import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -24,6 +26,11 @@ public final class HintDisplay {
 
     private final JavaPlugin plugin;
     private final Map<UUID, Shown> shown = new HashMap<>();
+    private record Caption(TextDisplay display, Component text) {}
+
+    /** 이미지 아래에 붙는 한 줄 문구 (남은 횟수·남은 시간). 이미지 중심보다 이만큼 아래에 둔다. */
+    public static final double CAPTION_DROP = 0.42;
+    private final Map<UUID, Caption> captions = new HashMap<>();
 
     public HintDisplay(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -53,7 +60,42 @@ public final class HintDisplay {
         clear(player.getUniqueId());
     }
 
+    /**
+     * 플레이어에게만 보이는 한 줄 문구를 {@code imageAt}(이미지 위치) 바로 아래에 둔다. 문구가 같으면 다시 만들지 않는다.
+     */
+    public void caption(Player player, Location imageAt, Component text) {
+        var at = imageAt.clone().add(0, -CAPTION_DROP, 0);
+        var current = captions.get(player.getUniqueId());
+        if (current != null && current.display().isValid() && current.display().getWorld().equals(at.getWorld())) {
+            if (current.display().getLocation().distanceSquared(at) > 1.0E-4) {
+                current.display().teleport(at);
+            }
+            if (!current.text().equals(text)) {
+                current.display().text(text);
+                captions.put(player.getUniqueId(), new Caption(current.display(), text));
+            }
+            return;
+        }
+        clearCaption(player.getUniqueId());
+        var display = at.getWorld().spawn(at, TextDisplay.class, entity -> {
+            entity.setBillboard(Display.Billboard.CENTER);
+            entity.setPersistent(false);
+            entity.setVisibleByDefault(false);
+            entity.text(text);
+        });
+        player.showEntity(plugin, display);
+        captions.put(player.getUniqueId(), new Caption(display, text));
+    }
+
+    public void clearCaption(UUID id) {
+        var current = captions.remove(id);
+        if (current != null) {
+            current.display().remove();
+        }
+    }
+
     public void clear(UUID id) {
+        clearCaption(id);
         var current = shown.remove(id);
         if (current != null) {
             current.display().remove();
@@ -63,6 +105,8 @@ public final class HintDisplay {
     public void clearAll() {
         shown.values().forEach(current -> current.display().remove());
         shown.clear();
+        captions.values().forEach(current -> current.display().remove());
+        captions.clear();
     }
 
     static ItemStack icon(String model) {

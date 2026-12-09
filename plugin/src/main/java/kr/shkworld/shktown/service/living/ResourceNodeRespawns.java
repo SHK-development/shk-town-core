@@ -62,6 +62,18 @@ public final class ResourceNodeRespawns {
         node.remove();
     }
 
+    /** 이 자리에서 재생성을 기다리는 노드의 재생성 시각(밀리초). 기다리는 노드가 없으면 null. 엔티티가 바뀌어도 같은 자리면 같은 노드다. */
+    public Long dueAt(Location at, String tag) {
+        for (var site : pending.values()) {
+            var location = site.location(server);
+            if (location != null && site.tag().equals(tag) && location.getWorld().equals(at.getWorld())
+                    && location.distanceSquared(at) < 0.16) {
+                return site.due();
+            }
+        }
+        return null;
+    }
+
     public void tick() {
         long now = System.currentTimeMillis();
         var iterator = pending.entrySet().iterator();

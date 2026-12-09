@@ -5,9 +5,9 @@ node:
   capacity-max: 15
   respawn-seconds: 1200
   reach: 4.5
-  half-width: 0.65
-  half-length: 0.65
-  height: 0.85
+  half-width: 0.5
+  half-length: 0.5
+  height: 0.88
 harvest:
   ticks: 400
   rank-speed-ticks: 0
