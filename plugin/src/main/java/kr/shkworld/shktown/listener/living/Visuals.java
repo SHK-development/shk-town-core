@@ -27,7 +27,7 @@ import java.util.logging.Logger;
  */
 public final class Visuals {
     private static final int MAX_COUNT = 30;
-    private static final double DEFAULT_HINT_OFFSET = 0.4;
+    private static final double DEFAULT_HINT_OFFSET = 0.1;
     private static final double MAX_SPREAD = 2.0;
 
     private record Spec(Particle particle, Object data, int count, double spread, double height, double speed) {}
