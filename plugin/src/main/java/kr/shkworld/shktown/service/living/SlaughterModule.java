@@ -2,6 +2,7 @@ package kr.shkworld.shktown.service.living;
 
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.core.living.slaughter.DeathProtection;
 import kr.shkworld.shktown.core.living.slaughter.PenPool;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession;
@@ -65,6 +66,7 @@ public final class SlaughterModule {
     private final NamespacedKey ownerKey;
     /** 도축장에서 죽은 플레이어의 부활 위치 (퇴장 위치). */
     private final Map<UUID, Location> respawns = new HashMap<>();
+    private final DeathProtection deaths = new DeathProtection();
 
     private static final class Active {
         final SlaughterSession session;
@@ -479,15 +481,23 @@ public final class SlaughterModule {
     public void died(Player player) {
         var active = byPlayer.get(player.getUniqueId());
         if (active != null) {
+            deaths.mark(player.getUniqueId());
             end(active, End.DIED);
         }
     }
 
+    /** 방금 도축장에서 죽어 같은 틱의 추가 사망 이벤트도 보호해야 하는가. */
+    public boolean protectsDeath(Player player) {
+        return deaths.protects(player.getUniqueId());
+    }
+
     public Optional<Location> respawnFor(Player player) {
+        deaths.clear(player.getUniqueId());
         return Optional.ofNullable(respawns.remove(player.getUniqueId()));
     }
 
     public void quit(Player player) {
+        deaths.clear(player.getUniqueId());
         var active = byPlayer.get(player.getUniqueId());
         if (active != null) {
             end(active, End.QUIT);

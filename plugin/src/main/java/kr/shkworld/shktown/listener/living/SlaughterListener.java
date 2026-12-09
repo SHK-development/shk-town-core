@@ -63,14 +63,18 @@ public final class SlaughterListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerDeath(PlayerDeathEvent event) {
         var player = event.getEntity();
-        if (!module.inSession(player)) {
+        boolean inSession = module.inSession(player);
+        // 같은 틱에 사망 이벤트가 또 오면 세션은 이미 끝났다. 방금 사망한 플레이어도 보호한다.
+        if (!inSession && !module.protectsDeath(player)) {
             return;
         }
         event.setKeepInventory(true);
         event.getDrops().clear();
         event.setKeepLevel(true);
         event.setDroppedExp(0);
-        module.died(player);
+        if (inSession) {
+            module.died(player);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH)
