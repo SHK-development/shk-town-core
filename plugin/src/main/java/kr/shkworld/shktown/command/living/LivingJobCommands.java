@@ -221,18 +221,29 @@ public final class LivingJobCommands {
             usage(player, profile.name() + "납품", quests);
             return true;
         }
-        if (!CustomItems.has(player, rule.materials())) {
-            player.sendMessage(messages.get("living.job.delivery-materials-missing", "material", profile.material()));
-            return true;
-        }
-        if (rule.box() != null) {
-            // 보상 상자 아이템이 없으면 납품권을 예약하기 전에 거절한다 (예약 후 해제 실패로 납품권만 잃는 경우 방지).
-            CustomItems.create(rule.box(), 1);
-        }
         var id = player.getUniqueId();
         var old = storage.legacyFor(profile.license(), id);
         var zone = delivery.get().zone();
         long day = LocalDate.now(zone).toEpochDay();
+        // 오늘 이미 완료했으면 재료 확인보다 먼저 "완료"를 안내한다.
+        tasks.run(player, connection -> storage.doneToday(connection, id, profile.license(), tier, day), done -> {
+            if (done) {
+                player.sendMessage(messages.get("living.job.delivery-already-done"));
+            } else if (!CustomItems.has(player, rule.materials())) {
+                player.sendMessage(messages.get("living.job.delivery-materials-missing", "material", profile.material()));
+            } else {
+                reserveAndTrade(player, rule, tier, id, old, zone, day);
+            }
+        }, () -> unavailable(player));
+        return true;
+    }
+
+    private void reserveAndTrade(Player player, LivingJobOffers.Trade rule, String tier, UUID id,
+                LivingDeliveryStorage.Legacy old, java.time.ZoneId zone, long day) {
+        if (rule.box() != null) {
+            // 보상 상자 아이템이 없으면 납품권을 예약하기 전에 거절한다 (예약 후 해제 실패로 납품권만 잃는 경우 방지).
+            CustomItems.create(rule.box(), 1);
+        }
         tasks.run(player, connection -> {
             storage.progress(connection, id, profile.license(), old);
             return storage.reserveDay(connection, id, profile.license(), tier, day);
@@ -254,7 +265,6 @@ public final class LivingJobCommands {
                 return null;
             }, ignored -> {}, () -> unavailable(player));
         }, () -> unavailable(player));
-        return true;
     }
 
     private boolean trade(Player player, LivingJobOffers.Trade rule, Component message) {

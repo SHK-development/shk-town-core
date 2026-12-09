@@ -140,6 +140,21 @@ public final class LivingDeliveryStorage {
                 """, day, id.toString(), type.getId(), tier, day) == 1;
     }
 
+    /** 오늘 이미 완료했는지만 읽는다 (예약하지 않음). 재료 부족보다 먼저 "완료"를 안내하는 데 쓴다. */
+    public boolean doneToday(Connection connection, UUID id, LicenseType type, String tier, long day) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                SELECT 1 FROM life_deliveries WHERE player_uuid = ? AND license_id = ? AND tier = ? AND day_number >= ?
+                """)) {
+            statement.setString(1, id.toString());
+            statement.setString(2, type.getId());
+            statement.setString(3, tier);
+            statement.setLong(4, day);
+            try (var rows = statement.executeQuery()) {
+                return rows.next();
+            }
+        }
+    }
+
     public void releaseDay(Connection connection, UUID id, LicenseType type, String tier, long day) throws SQLException {
         update(connection, """
                 DELETE FROM life_deliveries WHERE player_uuid = ? AND license_id = ? AND tier = ? AND day_number = ?
