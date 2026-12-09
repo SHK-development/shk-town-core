@@ -25,7 +25,7 @@ public final class CommandTabs {
                 Map.entry("벌목", at(List.of("도끼구매"))),
                 Map.entry("채광", at(List.of("곡괭이구매"))),
                 Map.entry("낚시", at(List.of("낚싯대구매"))),
-                Map.entry("농사", at(List.of("낫구매"))),
+                Map.entry("농사", at(List.of("낫구매", "라이센스구매"))),
                 Map.entry("도축", at(List.of("칼구매", "라이센스구매"))),
                 Map.entry("벌목교환", at(List.of("사과", "묘목", "버섯"))),
                 Map.entry("채광교환", at(List.of("유황", "자수정"))),

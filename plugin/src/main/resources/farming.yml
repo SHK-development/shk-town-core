@@ -25,6 +25,13 @@ tools:
   'shktown:farming_sickle_d': {extra-percent: 2}
 basic-tool: {item: 'shktown:farming_sickle_basic', price: 50}
 
+# 라이센스 구매 (NPC 취득, FARMING-DEC-008). 가격·선행 조건은 기획 미확정이라 비워 둔다 (이 섹션이 없으면 `/농사 라이센스구매`는 막혀 있고 `/shklicense give`로만 지급).
+# 확정되면 아래 형식으로 켠다 (requires: 선행 라이센스 등급(숫자 이하), materials: 재료, 둘 다 생략 가능):
+# license-purchase:
+#   price: 0
+#   requires: {}
+#   materials: {}
+
 # 농지 구매 서류 (FARMING-REQ-002, DEC-004). grade: 이 등급(숫자) 이하여야 구매·사용 가능
 # 둘째 농지 가격·조건은 기획 "예정" (FARMING-OPEN)
 deeds:
