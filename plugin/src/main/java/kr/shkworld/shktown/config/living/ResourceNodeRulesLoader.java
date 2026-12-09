@@ -53,7 +53,7 @@ public final class ResourceNodeRulesLoader {
         if (min < 1 || max < min || max == Integer.MAX_VALUE || interval < 1 || xp < 1 || respawn < 1
                 || reach <= 0 || cancelDistance < reach || width <= 0 || length <= 0 || height <= 0 || rankSpeed < 0 || tools.isEmpty()
                 || tools.values().stream().anyMatch(tool -> tool.speed() < 0 || ticks - 4L * rankSpeed - tool.speed() < 1)) {
-            throw new IllegalArgumentException(type.getId() + " 채취 설정의 수치가 올바르지 않습니다.");
+            throw new IllegalArgumentException(type.getId() + " 자원 노드 설정의 수치가 올바르지 않습니다.");
         }
         return new ResourceNodeRules(type, required(config, "node.mob"), required(config, "node.tag"), min, max,
                 1_000L * respawn, reach, cancelDistance, length, width, height, ticks, rankSpeed, xp, interval,

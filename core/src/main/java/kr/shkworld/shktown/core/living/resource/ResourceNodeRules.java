@@ -16,7 +16,7 @@ public record ResourceNodeRules(LicenseType license, String mob, String tag, int
     public record Tool(int speed, int extraPercent) {}
 
     /**
-     * 성공적으로 완료된 채취 1회당 경험치. 이전 키 {@code harvest.xp-per-item}은 서버 데이터 폴더에 이미 저장된
+     * 성공적으로 완료된 작업(채광·벌목) 1회당 경험치. 이전 키 {@code harvest.xp-per-item}은 서버 데이터 폴더에 이미 저장된
      * 설정 파일을 위해 읽기만 지원한다 (새 키가 없을 때만 사용, 파일은 수정하지 않는다).
      */
 

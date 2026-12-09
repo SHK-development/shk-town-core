@@ -40,7 +40,7 @@ public final class ResourceNodeRespawns {
             for (String key : yaml.getKeys(false)) {
                 var row = yaml.getConfigurationSection(key);
                 if (row == null || !row.isDouble("x") || !row.isDouble("y") || !row.isDouble("z")) {
-                    throw new IOException("잘못된 채취 노드 재생성 위치: " + key);
+                    throw new IOException("잘못된 자원 노드 재생성 위치: " + key);
                 }
                 pending.put(UUID.fromString(key), new Site(
                         UUID.fromString(row.getString("world", "")), row.getDouble("x"),
@@ -49,7 +49,7 @@ public final class ResourceNodeRespawns {
                 ));
             }
         } catch (InvalidConfigurationException | IllegalArgumentException failure) {
-            throw new IOException("채취 노드 재생성 기록을 읽을 수 없습니다.", failure);
+            throw new IOException("자원 노드 재생성 기록을 읽을 수 없습니다.", failure);
         }
     }
 
@@ -127,7 +127,7 @@ public final class ResourceNodeRespawns {
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             dirty = false;
         } catch (IOException failure) {
-            logger.log(Level.WARNING, "채취 노드 재생성 기록을 저장하지 못했습니다.", failure);
+            logger.log(Level.WARNING, "자원 노드 재생성 기록을 저장하지 못했습니다.", failure);
         }
     }
 
