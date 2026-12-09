@@ -67,7 +67,8 @@ public final class GiftCommands {
     }
 
     private void list(Player player) {
-        tasks.run(player, c -> storage.claimable(c, player.getUniqueId(), System.currentTimeMillis()), gifts -> {
+        long firstSeen = player.getFirstPlayed();
+        tasks.run(player, c -> storage.claimable(c, player.getUniqueId(), System.currentTimeMillis(), firstSeen), gifts -> {
             if (gifts.isEmpty()) {
                 player.sendMessage(messages.get("gift.empty"));
                 return;
@@ -83,7 +84,8 @@ public final class GiftCommands {
     /** @param onlyId null이면 받을 수 있는 선물 전부 (공간이 되는 만큼) */
     private void claim(Player player, Long onlyId) {
         var uid = player.getUniqueId();
-        tasks.run(player, c -> storage.claimable(c, uid, System.currentTimeMillis()), gifts -> {
+        long firstSeen = player.getFirstPlayed();
+        tasks.run(player, c -> storage.claimable(c, uid, System.currentTimeMillis(), firstSeen), gifts -> {
             var candidates = onlyId == null ? gifts : gifts.stream().filter(g -> g.id() == onlyId).toList();
             if (candidates.isEmpty()) {
                 player.sendMessage(messages.get(onlyId == null ? "gift.empty" : "gift.not-found"));
@@ -116,7 +118,7 @@ public final class GiftCommands {
                 var claimed = new ArrayList<Gift>();
                 var now = System.currentTimeMillis();
                 for (var gift : selected) {
-                    if (storage.claim(c, gift.id(), uid, now)) {
+                    if (storage.claim(c, gift.id(), uid, now, firstSeen)) {
                         claimed.add(gift);
                     }
                 }

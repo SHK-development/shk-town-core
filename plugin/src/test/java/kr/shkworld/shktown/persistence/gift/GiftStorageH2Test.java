@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /** 선물함의 핵심 약속: 같은 선물은 한 사람이 한 번만 받고, 대상·만료를 지킨다. */
 class GiftStorageH2Test {
     private static final long NOW = 1_000_000L;
+    /** 선물 등록(NOW)보다 먼저 접속한 기존 플레이어의 첫 접속 시각. */
+    private static final long OLD_PLAYER = 500_000L;
     private final GiftStorage storage = new GiftStorage();
     private DataSource db;
     private final UUID alice = UUID.randomUUID();
@@ -36,7 +38,7 @@ class GiftStorageH2Test {
 
     private boolean claim(long id, UUID player, long now) throws Exception {
         try (var c = db.getConnection()) {
-            return storage.claim(c, id, player, now);
+            return storage.claim(c, id, player, now, OLD_PLAYER);
         }
     }
 
@@ -87,8 +89,8 @@ class GiftStorageH2Test {
         long id = create(null, NOW + 100);
 
         try (var c = db.getConnection()) {
-            assertEquals(1, storage.claimable(c, alice, NOW).size());
-            assertEquals(0, storage.claimable(c, alice, NOW + 100).size());
+            assertEquals(1, storage.claimable(c, alice, NOW, OLD_PLAYER).size());
+            assertEquals(0, storage.claimable(c, alice, NOW + 100, OLD_PLAYER).size());
         }
         assertFalse(claim(id, alice, NOW + 100));
     }
@@ -101,10 +103,10 @@ class GiftStorageH2Test {
         claim(id, alice, NOW);
 
         try (var c = db.getConnection()) {
-            var left = storage.claimable(c, alice, NOW);
+            var left = storage.claimable(c, alice, NOW, OLD_PLAYER);
             assertEquals(1, left.size());
             assertEquals(other, left.get(0).id());
-            assertEquals(1, storage.claimable(c, bob, NOW).size(), "bob은 전체 지급 선물이 남아 있다");
+            assertEquals(1, storage.claimable(c, bob, NOW, OLD_PLAYER).size(), "bob은 전체 지급 선물이 남아 있다");
             assertEquals(1, storage.claimCount(c, id));
         }
     }
@@ -119,6 +121,27 @@ class GiftStorageH2Test {
         }
 
         assertTrue(claim(id, alice, NOW));
+    }
+
+    @Test
+    void playerWhoJoinedAfterGiftCreationCannotSeeOrClaimAllGift() throws Exception {
+        long id = create(null, null);
+        long newcomer = NOW + 1;
+
+        try (var c = db.getConnection()) {
+            assertEquals(0, storage.claimable(c, bob, NOW + 10, newcomer).size());
+            assertFalse(storage.claim(c, id, bob, NOW + 10, newcomer), "등록 이후 첫 접속한 계정은 받을 수 없다");
+            assertEquals(1, storage.claimable(c, alice, NOW + 10, OLD_PLAYER).size());
+        }
+    }
+
+    @Test
+    void targetedGiftIgnoresFirstJoinTime() throws Exception {
+        long id = create(bob, null);
+
+        try (var c = db.getConnection()) {
+            assertTrue(storage.claim(c, id, bob, NOW + 10, NOW + 1), "지정 지급은 첫 접속 시각과 무관");
+        }
     }
 
     @Test

@@ -13,7 +13,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 선물함 (관리자 이벤트성 지급 전용). 지급 대상은 전체(ALL, 만료 전 접속자 누구나) 또는 특정 플레이어(TARGET, 오프라인 포함)다.
+ * 선물함 (관리자 이벤트성 지급 전용). 지급 대상은 전체(ALL) 또는 특정 플레이어(TARGET, 오프라인 포함)다.
+ * 전체 선물은 등록 시각 이전에 처음 접속한 플레이어만 받는다 (새 계정으로 이벤트 선물을 받는 어뷰징 방지).
  * 수령 기록의 기본키 (gift_id, player_uuid)가 중복 수령을 막는다: 같은 선물을 두 번 요청하면 한 번만 성공한다.
  * 수령 기록은 아이템 지급보다 먼저 남기므로 지급 전에 종료되면 아이템이 빠지는 쪽(중복 지급은 없음)이다.
  */
@@ -53,18 +54,19 @@ public final class GiftStorage {
     }
 
     /** 아직 받지 않았고 만료되지 않은, 이 플레이어가 받을 수 있는 선물 (오래된 순). */
-    public List<Gift> claimable(Connection connection, UUID player, long now) throws SQLException {
+    public List<Gift> claimable(Connection connection, UUID player, long now, long firstSeen) throws SQLException {
         try (var statement = connection.prepareStatement("""
                 SELECT g.gift_id, g.kind, g.target_uuid, g.item_id, g.amount, g.memo, g.created_by, g.created_at, g.expires_at
                 FROM gift_boxes g
-                WHERE (g.kind = 'ALL' OR g.target_uuid = ?)
+                WHERE ((g.kind = 'ALL' AND g.created_at >= ?) OR g.target_uuid = ?)
                   AND (g.expires_at IS NULL OR g.expires_at > ?)
                   AND NOT EXISTS (SELECT 1 FROM gift_claims c WHERE c.gift_id = g.gift_id AND c.player_uuid = ?)
                 ORDER BY g.gift_id
                 """)) {
-            statement.setString(1, player.toString());
-            statement.setLong(2, now);
-            statement.setString(3, player.toString());
+            statement.setLong(1, firstSeen);
+            statement.setString(2, player.toString());
+            statement.setLong(3, now);
+            statement.setString(4, player.toString());
             return read(statement);
         }
     }
@@ -83,17 +85,20 @@ public final class GiftStorage {
      * 수령을 기록한다. 선물이 있고, 이 플레이어 대상이며, 만료 전일 때만 한 번 성공한다.
      * 이미 받았거나 받을 수 없으면 false (아이템을 주면 안 된다).
      */
-    public boolean claim(Connection connection, long giftId, UUID player, long now) throws SQLException {
+    public boolean claim(Connection connection, long giftId, UUID player, long now, long firstSeen)
+            throws SQLException {
         try (var statement = connection.prepareStatement("""
                 INSERT INTO gift_claims (gift_id, player_uuid, claimed_at)
                 SELECT gift_id, ?, ? FROM gift_boxes
-                WHERE gift_id = ? AND (kind = 'ALL' OR target_uuid = ?) AND (expires_at IS NULL OR expires_at > ?)
+                WHERE gift_id = ? AND ((kind = 'ALL' AND created_at >= ?) OR target_uuid = ?)
+                  AND (expires_at IS NULL OR expires_at > ?)
                 """)) {
             statement.setString(1, player.toString());
             statement.setLong(2, now);
             statement.setLong(3, giftId);
-            statement.setString(4, player.toString());
-            statement.setLong(5, now);
+            statement.setLong(4, firstSeen);
+            statement.setString(5, player.toString());
+            statement.setLong(6, now);
             return statement.executeUpdate() == 1;
         } catch (SQLException e) {
             if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
