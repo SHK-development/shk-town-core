@@ -148,6 +148,11 @@ public final class LivingJobCommands {
             purchaseLicense(player);
             return true;
         }
+        // 도축 칼은 라이센스 없이 돈만 있으면 산다 (도축업 기획 §3.바: 라이센스는 입장권·입장에만 필요).
+        if (args.length == 1 && args[0].equals(profile.toolPurchase()) && profile.license() == LicenseType.SKINNING) {
+            buyTool(player);
+            return true;
+        }
         if (args.length > 1 || (args.length == 1 && !args[0].equals(profile.toolPurchase()))) {
             return false;
         }
