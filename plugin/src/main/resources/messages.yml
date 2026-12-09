@@ -45,6 +45,8 @@ living:
 
   # 벌목·채광 자원 노드 (액션바)
   resource:
+    hint-mining: '좌클릭 · 채광 시작'
+    hint-woodcutting: '좌클릭 · 벌목 시작'
     progress: '채취 중 · <percent>%'
     cancelled: '채취 취소'
     license-required: '이 작업에 필요한 라이센스가 없습니다.'

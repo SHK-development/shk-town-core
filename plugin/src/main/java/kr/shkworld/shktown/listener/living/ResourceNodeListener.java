@@ -1,6 +1,6 @@
 package kr.shkworld.shktown.listener.living;
 
-import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
@@ -21,7 +21,9 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
+import org.bukkit.event.player.PlayerAnimationType;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
@@ -41,7 +43,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
-/** 자원 노드(벌목·채광) 수확: 도구를 든 채 노드를 바라보면 진행하고, 완료되면 보상·경험치를 준다. 초기화는 LivingBootstrap. */
+/**
+ * 자원 노드(벌목·채광) 수확: 도구를 들고 노드를 바라본 채 <b>좌클릭</b>하면 시작하고, 시선을 유지하는 동안 진행하며,
+ * 완료되면 보상·경험치를 준다. 노드를 바라보면 시작 안내를 보여 준다. 초기화는 LivingBootstrap.
+ */
 public final class ResourceNodeListener implements Listener {
     private final JavaPlugin plugin;
     private final LifeLicenseRepository licenses;
@@ -52,7 +57,9 @@ public final class ResourceNodeListener implements Listener {
     private final Map<String, ResourceNodeRules> rulesByTool = new HashMap<>();
     private final Map<UUID, Harvest> harvests = new HashMap<>();
     private final Set<UUID> rewardingNodes = new HashSet<>();
-    private final Set<UUID> requireRelease = new HashSet<>();
+    /** 이번 틱에 좌클릭(팔 휘두름)한 플레이어. 엔티티를 공격한 클릭은 작업 시작으로 보지 않는다. */
+    private final Set<UUID> clicked = new HashSet<>();
+    private final Map<UUID, Integer> attacked = new HashMap<>();
     private final Set<String> missingExtras = new HashSet<>();
     private final ServiceGate gate;
     private final Messages messages;
@@ -90,26 +97,33 @@ public final class ResourceNodeListener implements Listener {
         tick++;
         for (var player : plugin.getServer().getOnlinePlayers()) {
             var id = player.getUniqueId();
+            boolean click = clicked.remove(id) && !Integer.valueOf(tick - 1).equals(attacked.get(id))
+                    && !Integer.valueOf(tick).equals(attacked.get(id));
             var harvest = harvests.get(id);
-            if (harvest == null && tick % 5 != 0) {
+            if (harvest == null && !click && tick % 5 != 0) {
                 continue;
             }
             String tool = activeTool(player);
             var rules = rulesByTool.get(tool);
             if (rules == null) {
                 cancel(player);
-                requireRelease.remove(id);
                 continue;
             }
-            if (tasks.busy(id) || requireRelease.contains(id)) {
+            if (tasks.busy(id)) {
                 continue;
             }
             Entity node = target(player, rules);
             if (harvest == null) {
-                if (node != null && gate.accepting()) {
-                    start(player, node, rules, tool);
-                } else if (node != null) {
+                if (node == null) {
+                    continue;
+                }
+                if (!gate.accepting()) {
                     player.sendActionBar(Component.text(ServiceGate.REFUSAL));
+                } else if (click) {
+                    start(player, node, rules, tool);
+                } else {
+                    player.sendActionBar(messages.get(rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING
+                            ? "living.resource.hint-mining" : "living.resource.hint-woodcutting"));
                 }
             } else if (node == null || !harvest.node().equals(node.getUniqueId()) || !harvest.tool().equals(tool)) {
                 cancel(player);
@@ -279,8 +293,7 @@ public final class ResourceNodeListener implements Listener {
     }
 
     private static String activeTool(Player player) {
-        if (player.isDead() || player.getGameMode() == GameMode.SPECTATOR || !player.isHandRaised()
-                || player.getActiveItemHand() != EquipmentSlot.HAND) {
+        if (player.isDead() || player.getGameMode() == GameMode.SPECTATOR) {
             return "";
         }
         return CustomItems.id(player.getInventory().getItemInMainHand());
@@ -292,7 +305,6 @@ public final class ResourceNodeListener implements Listener {
 
     private void deny(Player player, Component message) {
         if (player.isOnline()) {
-            requireRelease.add(player.getUniqueId());
             player.sendActionBar(message);
         }
     }
@@ -305,10 +317,31 @@ public final class ResourceNodeListener implements Listener {
         }
     }
 
+    /** 좌클릭 = 팔 휘두름. 공격이 아닌 허공·노드 클릭만 작업 시작 요청으로 모은다 (tickPlayers가 소비). */
     @EventHandler
-    public void onRelease(PlayerStopUsingItemEvent event) {
-        requireRelease.remove(event.getPlayer().getUniqueId());
-        cancel(event.getPlayer());
+    public void onSwing(PlayerAnimationEvent event) {
+        if (event.getAnimationType() == PlayerAnimationType.ARM_SWING) {
+            clicked.add(event.getPlayer().getUniqueId());
+        }
+    }
+
+    /** 다른 엔티티를 공격한 클릭은 작업을 시작하지 않는다 (일반 공격과 작업의 중복 처리 방지). 노드 공격은 일반 공격이 아니다. */
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+    public void onAttack(PrePlayerAttackEntityEvent event) {
+        var target = event.getAttacked();
+        boolean node = rulesByTool.values().stream().anyMatch(rules -> target.getScoreboardTags().contains(rules.tag()));
+        if (!node) {
+            attacked.put(event.getPlayer().getUniqueId(), tick);
+        }
+    }
+
+    /** 노드는 피해를 받지 않는다. 좌클릭이 공격으로 처리되지 않게 막는다. */
+    @EventHandler(ignoreCancelled = true)
+    public void onNodeDamage(EntityDamageByEntityEvent event) {
+        var tags = event.getEntity().getScoreboardTags();
+        if (!tags.isEmpty() && rulesByTool.values().stream().anyMatch(rules -> tags.contains(rules.tag()))) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -317,8 +350,9 @@ public final class ResourceNodeListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onSwap(PlayerSwapHandItemsEvent event) { cancel(event.getPlayer()); }
 
+    /** 예전 우클릭 사용형 도구(소모성 컴포넌트가 남은 아이템)가 소모되지 않게 막는다. */
     @EventHandler
-    public void onConsume(PlayerItemConsumeEvent event) {
+    public void onConsume(org.bukkit.event.player.PlayerItemConsumeEvent event) {
         if (rulesByTool.containsKey(CustomItems.id(event.getItem()))) {
             event.setCancelled(true);
         }
@@ -327,7 +361,8 @@ public final class ResourceNodeListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         cancel(event.getPlayer());
-        requireRelease.remove(event.getPlayer().getUniqueId());
+        clicked.remove(event.getPlayer().getUniqueId());
+        attacked.remove(event.getPlayer().getUniqueId());
     }
 
     private record Harvest(UUID node, String tool, int grade, int start, int duration, ItemDisplay display) {
