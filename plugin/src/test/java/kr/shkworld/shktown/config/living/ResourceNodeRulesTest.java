@@ -115,10 +115,34 @@ class ResourceNodeRulesTest {
         assertEquals(0, ResourceNodeRulesLoader.experiencePerAction(new YamlConfiguration()), "둘 다 없으면 0이고 load가 거부한다");
     }
 
+    /** S12.5: 두 직업의 타격 주기가 같고(채광·벌목 연출 통일), 입력이 끊긴 것으로 보는 유예는 클라이언트 반복 간격(약 4틱)보다 길다. */
+    @Test
+    void miningAndWoodcuttingShareHitCadenceAndHoldReleaseGrace() throws Exception {
+        var mining = rules("mining", LicenseType.MINING);
+        var wood = rules("woodcutting", LicenseType.WOODCUTTING);
+        assertEquals(mining.hitInterval(), wood.hitInterval());
+        assertEquals(10, mining.releaseGraceTicks());
+        assertEquals(10, wood.releaseGraceTicks());
+        assertTrue(mining.releaseGraceTicks() > 4, "우클릭 유지 반복 간격보다 짧으면 누르고 있어도 끊긴다");
+    }
+
+    @Test
+    void releaseGraceMustStayInSafeRange() throws Exception {
+        for (int invalid : new int[]{4, 41, 0, -1}) {
+            var yaml = resourceYaml("mining");
+            yaml.set("node.release-grace-ticks", invalid);
+            assertThrows(RuntimeException.class, () -> ResourceNodeRulesLoader.load(LicenseType.MINING, yaml), "" + invalid);
+        }
+    }
+
     private ResourceNodeRules rules(String name, LicenseType type) throws Exception {
+        return ResourceNodeRulesLoader.load(type, resourceYaml(name));
+    }
+
+    private YamlConfiguration resourceYaml(String name) throws Exception {
         try (var resource = Objects.requireNonNull(getClass().getResourceAsStream("/" + name + ".yml"));
              var reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
-            return ResourceNodeRulesLoader.load(type, YamlConfiguration.loadConfiguration(reader));
+            return YamlConfiguration.loadConfiguration(reader);
         }
     }
 }

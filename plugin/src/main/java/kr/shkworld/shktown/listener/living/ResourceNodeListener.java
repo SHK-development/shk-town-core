@@ -47,12 +47,14 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * 자원 노드(벌목·채광) 자동 작업: 도구를 들고 노드를 바라본 채 <b>우클릭</b> 한 번이면 시작하고, 노드가 고갈되면
- * 재생성 대기로 넘어갔다가 같은 자리에 노드가 다시 생기면 입력 없이 이어서 작업한다. 같은 노드를 다시 우클릭하거나
- * 멀어지거나 도구를 바꾸면 취소한다 (시점 변경은 취소 사유가 아니다). 초기화는 LivingBootstrap.
+ * 자원 노드(벌목·채광) 작업: 도구를 들고 노드를 바라본 채 <b>우클릭을 누르고 있는 동안</b> 반복 작업하고, 버튼에서
+ * 손을 떼면 멈춘다. 노드가 고갈되면 재생성 대기로 넘어갔다가, 버튼을 계속 누르고 있으면 같은 자리에 노드가 다시 생길 때
+ * 입력 없이 이어서 작업한다. 멀어지거나 도구를 바꾸면 취소한다 (시점 변경은 취소 사유가 아니다). 초기화는 LivingBootstrap.
  *
- * <p>좌클릭 유지는 감지할 수 없다: 노드는 블록이 아닌 엔티티라 클라이언트가 팔 휘두름 패킷을 누를 때 한 번만 보내고
- * 해제 신호도 없다. 그래서 우클릭 한 번으로 시작하는 자동 작업으로 정했다.
+ * <p>입력 유지 감지: 우클릭을 누르고 있으면 클라이언트가 약 4틱마다 상호작용 패킷을 반복해서 보낸다 (엔티티 우클릭,
+ * 공중·블록 도구 사용 모두). 서버는 이 신호가 {@code node.release-grace-ticks} 동안 끊기면 버튼을 뗀 것으로 본다.
+ * 반복 입력은 종료 신호가 아니라 "계속 누르는 중" 신호다. 좌클릭은 유지해도 클라이언트가 공격 패킷을 한 번만 보내고
+ * 해제 신호도 없어서 쓸 수 없다. 노드가 사라진 대기 중에도 도구 우클릭(공중·블록)이 같은 신호가 되므로 자동 재개된다.
  */
 public final class ResourceNodeListener implements Listener {
     private final JavaPlugin plugin;
@@ -120,6 +122,8 @@ public final class ResourceNodeListener implements Listener {
         int grade;
         int start;
         int duration;
+        /** 마지막으로 우클릭 입력(또는 시작)을 받은 틱. 이 값이 오래되면 버튼을 뗀 것이다. */
+        int lastInput;
         ItemDisplay display;
         Entity node;
 
@@ -201,7 +205,7 @@ public final class ResourceNodeListener implements Listener {
         }
     }
 
-    // ---- 입력: 우클릭 한 번 ----
+    // ---- 입력: 우클릭 유지 ----
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onUse(PlayerInteractEvent event) {
@@ -218,8 +222,15 @@ public final class ResourceNodeListener implements Listener {
         }
     }
 
-    /** 노드를 바라보고 우클릭하면 다른 상호작용(블록·엔티티·아이템 사용)은 막고 작업 시작/취소로만 처리한다. */
+    /**
+     * 우클릭 입력 한 번. 작업 중이면 "계속 누르는 중" 신호로 기록한다. 노드를 바라보고 있으면 다른 상호작용(블록·엔티티·
+     * 아이템 사용)은 막고, 작업이 없으면 시작한다. 같은 노드의 반복 입력은 작업을 끝내지 않는다.
+     */
     private void use(Player player, Cancellable event) {
+        var session = sessions.get(player.getUniqueId());
+        if (session != null) {
+            session.lastInput = tick;
+        }
         var looked = lookForClick(player);
         if (looked == null) {
             return;
@@ -247,10 +258,10 @@ public final class ResourceNodeListener implements Listener {
         if (session != null) {
             boolean same = session.rules == looked.rules() && session.site.getWorld().equals(looked.site().getWorld())
                     && session.site.distanceSquared(looked.site()) < 0.16;
-            cancel(player, same);
             if (same) {
-                return;
+                return; // 같은 노드의 반복 입력: 계속 누르는 중이다 (이미 lastInput을 갱신했다)
             }
+            cancel(player, false); // 다른 노드로 시선을 옮기며 누르면 그 노드로 새로 시작한다
         }
         if (tasks.busy(id)) {
             return;
@@ -302,6 +313,7 @@ public final class ResourceNodeListener implements Listener {
                 return; // 같은 클릭 묶음으로 시작 요청이 겹쳤거나 그사이 조건이 바뀌었다: 먼저 시작한 작업만 유지한다
             }
             var session = new Session(rules, tool, site);
+            session.lastInput = tick;
             sessions.put(playerId, session);
             hints.clear(player);
             effect(player, site, rules, "start");
@@ -331,6 +343,10 @@ public final class ResourceNodeListener implements Listener {
     private void tickSession(Player player, Session session) {
         if (!tool(player, session) || !within(player, session.rules, session.site)) {
             cancel(player, true);
+            return;
+        }
+        if (tick - session.lastInput > session.rules.releaseGraceTicks()) {
+            cancel(player, false); // 버튼에서 손을 뗐다: 연출·진행을 바로 멈춘다
             return;
         }
         switch (session.state) {
