@@ -149,6 +149,30 @@ public final class SlaughterStorage {
         });
     }
 
+    /**
+     * 운영진: 오늘 도축장 입장 사용 횟수만 0으로 되돌린다. 초기화 전 사용 횟수를 돌려준다 (기록 없음 = 0).
+     * 추가 도전권·입장권 잔액과 입장권 구매 횟수는 건드리지 않는다. 이전 날 기록은 어차피 다음 입장 때 새 날로 바뀐다.
+     */
+    public int resetEntries(Connection connection, UUID id, long day) throws SQLException {
+        return JdbcTransaction.run(connection, c -> {
+            int before = 0;
+            try (var statement = c.prepareStatement(
+                    "SELECT used FROM slaughter_daily WHERE player_uuid = ? AND kind = ? AND day_number = ? FOR UPDATE")) {
+                statement.setString(1, id.toString());
+                statement.setString(2, ENTRY);
+                statement.setLong(3, day);
+                try (var rows = statement.executeQuery()) {
+                    if (rows.next()) {
+                        before = rows.getInt(1);
+                    }
+                }
+            }
+            update(c, "UPDATE slaughter_daily SET used = 0 WHERE player_uuid = ? AND kind = ? AND day_number = ?",
+                    id.toString(), ENTRY, day);
+            return before;
+        });
+    }
+
     /** 운영진 추가 도전권 지급 (크레딧 상점 연동 전 임시 경로). 지급 후 잔액. */
     public int addPasses(Connection connection, UUID id, int amount) throws SQLException {
         positive(amount);

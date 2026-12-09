@@ -773,7 +773,10 @@ public final class SlaughterModule {
 
     // ---------- 관리 ----------
 
-    /** /도축장관리 도전권지급 <플레이어> <수량> (크레딧 상점 연동 전 운영 경로, 개발자 2026-12-09). */
+    /**
+     * /도축장관리 도전권지급 <플레이어> <수량> (크레딧 상점 연동 전 운영 경로, 개발자 2026-12-09),
+     * /도축장관리 입장초기화 <플레이어> (오늘 입장 사용 횟수만 0으로. 검수·운영 보정용, 개발자 2026-12-09).
+     */
     public void admin(CommandSender sender, String[] args) {
         if (!sender.hasPermission("shktown.slaughter.admin")) {
             sender.sendMessage(messages.get("common.no-permission"));
@@ -783,13 +786,18 @@ public final class SlaughterModule {
             sender.sendMessage(ServiceGate.REFUSAL);
             return;
         }
-        if (args.length != 3 || !args[0].equals("도전권지급")) {
+        boolean reset = args.length == 2 && args[0].equals("입장초기화");
+        if (!reset && (args.length != 3 || !args[0].equals("도전권지급"))) {
             sender.sendMessage(messages.get("living.slaughter.admin-usage"));
             return;
         }
         var target = plugin.getServer().getOfflinePlayerIfCached(args[1]);
         if (target == null) {
             sender.sendMessage(messages.get("living.slaughter.admin-unknown-player", "player", args[1]));
+            return;
+        }
+        if (reset) {
+            resetEntries(sender, target);
             return;
         }
         int amount;
@@ -813,6 +821,17 @@ public final class SlaughterModule {
             if (online != null) {
                 online.sendMessage(messages.get("living.slaughter.passes-received", "amount", count));
             }
+        }, () -> sender.sendMessage(messages.get("living.slaughter.unavailable")));
+    }
+
+    private void resetEntries(CommandSender sender, org.bukkit.OfflinePlayer target) {
+        var id = target.getUniqueId();
+        String name = target.getName() != null ? target.getName() : id.toString();
+        long day = today();
+        tasks.run(id, connection -> storage.resetEntries(connection, id, day), before -> {
+            plugin.getLogger().info("도축 입장 횟수 초기화: by=" + sender.getName() + ", player=" + name + "(" + id
+                    + "), at=" + java.time.Instant.now() + ", day=" + LocalDate.ofEpochDay(day) + ", used=" + before + "->0");
+            sender.sendMessage(messages.get("living.slaughter.admin-entries-reset", "player", name, "before", before));
         }, () -> sender.sendMessage(messages.get("living.slaughter.unavailable")));
     }
 
