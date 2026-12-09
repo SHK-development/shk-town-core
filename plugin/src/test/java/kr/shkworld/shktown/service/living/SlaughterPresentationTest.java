@@ -17,16 +17,15 @@ class SlaughterPresentationTest {
         }
     }
 
-    /** 표시 이름은 종류만("도축장 " 접두사 없음), 이름이 힌트 이미지보다 위에 온다. */
+    /** 표시 이름은 종류만("도축장 " 접두사 없음), 이름은 예전 힌트 이미지 중심 높이(hint-offset)에 놓인다. */
     @Test
-    void defaultsLabelEachAnimalWithoutPrefixAndPlaceNameAboveHint() throws Exception {
+    void defaultsLabelEachAnimalWithoutPrefixAndPlaceNameAtHintHeight() throws Exception {
         var presentation = SlaughterPresentation.load(defaults());
         var expected = java.util.Map.of("chicken", "닭", "pig", "돼지", "cow", "소");
         expected.forEach((key, label) -> {
             var look = presentation.look(key);
             assertEquals(label, look.label(), key);
-            assertTrue(look.nameOffset() > look.hintOffset() + SlaughterPresentation.HINT_HALF_HEIGHT,
-                    key + ": 이름이 이미지 윗면보다 위에 있어야 겹치지 않는다");
+            assertEquals(look.hintOffset(), look.nameOffset(), key + ": 이름이 예전 힌트 이미지 위치에 놓여야 한다");
         });
         assertEquals(3, presentation.completeDelaySeconds());
     }
@@ -41,6 +40,6 @@ class SlaughterPresentationTest {
 
         var look = SlaughterPresentation.load(new YamlConfiguration()).look("sheep");
         assertEquals("sheep", look.label());
-        assertTrue(look.nameOffset() > look.hintOffset());
+        assertEquals(look.hintOffset(), look.nameOffset());
     }
 }

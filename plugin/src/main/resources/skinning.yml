@@ -7,7 +7,7 @@ animals:
   chicken:
     name: 닭장
     label: 닭                 # 머리 위에 표시하는 이름
-    hint-offset: 0.3           # 이 동물의 힌트 이미지 중심 높이 (몹 키 위, 블록). 이름은 이 위(+0.33)에 놓인다. name-offset으로 따로 지정 가능
+    hint-offset: 0.3           # 이 동물의 이름 중심 높이 (몹 키 위, 블록). name-offset으로 따로 지정 가능
     mob: shk_slaughter_chicken
     tag: shk_slaughter_chicken
     tickets: 1
@@ -18,7 +18,7 @@ animals:
   pig:
     name: 돼지 농장
     label: 돼지                 # 머리 위에 표시하는 이름
-    hint-offset: 0.34           # 이 동물의 힌트 이미지 중심 높이 (몹 키 위, 블록). 이름은 이 위(+0.33)에 놓인다. name-offset으로 따로 지정 가능
+    hint-offset: 0.34           # 이 동물의 이름 중심 높이 (몹 키 위, 블록). name-offset으로 따로 지정 가능
     mob: shk_slaughter_pig
     tag: shk_slaughter_pig
     tickets: 2
@@ -29,7 +29,7 @@ animals:
   cow:
     name: 소 농장
     label: 소                 # 머리 위에 표시하는 이름
-    hint-offset: 0.38           # 이 동물의 힌트 이미지 중심 높이 (몹 키 위, 블록). 이름은 이 위(+0.33)에 놓인다. name-offset으로 따로 지정 가능
+    hint-offset: 0.38           # 이 동물의 이름 중심 높이 (몹 키 위, 블록). name-offset으로 따로 지정 가능
     mob: shk_slaughter_cow
     tag: shk_slaughter_cow
     tickets: 3
@@ -77,9 +77,8 @@ promotions:
 # entry: 입장 위치, exit: 퇴장 위치. [x, y, z] 또는 [x, y, z, yaw]
 # 예: - {id: chicken-1, animal: chicken, world: world, spawn: [100, 64, 200], spread: 4, entry: [98, 64, 200, -90], exit: [80, 64, 200]}
 pens: []
-# 시선 힌트 이미지. 칼 전용 이미지가 나오면 items/node_tip_knife.json·models/node_tip_knife.json만 교체한다
-hint-model: 'littleroom_resourcenodepack:node_tip_knife'
-# 힌트 이미지 중심을 몹 키 위로 띄우는 기본 높이(블록, 동물별 hint-offset이 우선). 이미지 높이는 0.375라 0.19 이상이어야 몸과 겹치지 않는다
+# 도축 동물에는 힌트 이미지를 띄우지 않는다 (칼은 필수 무기가 아니다). 이름만 보여 준다.
+# 이름 중심을 몹 키 위로 띄우는 기본 높이(블록, 동물별 hint-offset이 우선)
 hint-offset: 0.34
 # 도축 동물 이름(TextDisplay) 글자 크기. 1.0이 바닐라 이름표 크기다. 위에서 아래로 이름 → 힌트 이미지 → 몸 순서다
 name-scale: 0.6

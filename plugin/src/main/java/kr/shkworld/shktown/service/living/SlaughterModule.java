@@ -14,7 +14,6 @@ import kr.shkworld.shktown.persistence.living.SlaughterStorage;
 import kr.shkworld.shktown.persistence.living.SlaughterStorage.Entry;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.milkbowl.vault.economy.Economy;
-import kr.shkworld.shktown.listener.living.HintDisplay;
 import kr.shkworld.shktown.listener.living.Visuals;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -70,7 +69,6 @@ public final class SlaughterModule {
     private final ServiceGate gate;
     private final Messages messages;
     private final Visuals visuals;
-    private final HintDisplay hints;
     private final SlaughterPresentation look;
     private final PenPool pens;
     private final Set<String> tags = new HashSet<>();
@@ -104,7 +102,6 @@ public final class SlaughterModule {
         this.plugin = plugin;
         this.visuals = visuals;
         this.look = look;
-        this.hints = new HintDisplay(plugin);
         this.rules = rules;
         this.storage = storage;
         this.licenses = licenses;
@@ -549,7 +546,6 @@ public final class SlaughterModule {
         }
         active.completing = true;
         var id = active.session.player();
-        hints.clear(id);
         int delay = look.completeDelaySeconds();
         var player = plugin.getServer().getPlayer(id);
         if (player != null) {
@@ -702,7 +698,7 @@ public final class SlaughterModule {
         player.sendActionBar(looking ? status.append(messages.get("living.slaughter.hint-attack")) : status);
     }
 
-    /** 공통 시선 힌트: 내 세션의 공격 가능한 동물을 바라보면 행동을 안내하고, 시선이 벗어나면 안내를 지운다. */
+    /** 시선 안내: 내 세션의 공격 가능한 동물을 바라보면 액션바로 행동을 안내하고, 시선이 벗어나면 안내를 지운다. 동물 위 힌트 이미지는 없다. */
     private void hintTick() {
         for (var active : byPlayer.values()) {
             var player = plugin.getServer().getPlayer(active.session.player());
@@ -715,13 +711,7 @@ public final class SlaughterModule {
             if (looking) {
                 active.hinting = true;
                 showHealth(player, active, true);
-                if (visuals.hintModel() != null) {
-                    // 몹 키(bounding box) 위 + 동물별 오프셋: 몸과 겹치지 않고 이름 아래에 놓인다
-                    double offset = look.look(active.session.animal().key()).hintOffset();
-                    hints.show(player, target.getLocation().add(0, target.getHeight() + offset, 0), visuals.hintModel());
-                }
             } else if (active.hinting) {
-                hints.clear(player);
                 active.hinting = false;
                 showHealth(player, active, false);
             }
@@ -734,7 +724,6 @@ public final class SlaughterModule {
         if (!session.end(reason)) {
             return;
         }
-        hints.clear(session.player());
         if (active.countdown != null) {
             active.countdown.cancel();
         }
@@ -768,7 +757,6 @@ public final class SlaughterModule {
             // 이미 다 잡아 퇴장 대기 중이면 정상 완료로 끝낸다 (종료 문구 대신)
             end(active, active.completing ? End.CLEARED : End.SHUTDOWN);
         }
-        hints.clearAll();
     }
 
     // ---------- 관리 ----------
