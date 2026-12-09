@@ -72,6 +72,8 @@ public final class SlaughterModule {
         final SlaughterSession session;
         final int grade;
         int expected;
+        /** 즉사 판정이 나 다음 틱 사망을 예약했다. 그 사이 추가 공격은 무시한다. */
+        boolean dying;
 
         Active(SlaughterSession session, int grade) {
             this.session = session;
@@ -466,8 +468,18 @@ public final class SlaughterModule {
             return false;
         }
         var active = found.get();
+        if (active.dying) {
+            return true;
+        }
         if (active.session.hit(rules, active.session.animal().attack())) {
-            player.setHealth(0);
+            // 피해 이벤트 안에서 setHealth(0)을 부르면 바닐라가 같은 공격의 후속 처리로 die()를 한 번 더 부른다 (사망 이벤트 중복).
+            // 피해는 호출자가 0으로 만들고, 사망은 다음 틱에 한 번만 일으킨다.
+            active.dying = true;
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (byPlayer.get(player.getUniqueId()) == active && player.isOnline()) {
+                    player.setHealth(0);
+                }
+            });
         } else {
             showHealth(player, active);
         }
