@@ -315,15 +315,19 @@ public final class LivingJobCommands {
             return false;
         }
         int money = rule.money();
+        // 복제 방지(S13): 재료를 먼저 차감·저장한 뒤 입금한다. 이 사이에 서버가 죽으면 재료만 사라지고(유실) 두 번 받지는 않는다.
+        // 입금이 실패로 확인되면 재료를 되돌려준다. (예외로 결과를 모르면 되돌리지 않는다.)
+        CustomItems.take(player, new HashMap<>(materials));
+        player.saveData();
         if (money > 0 && !economy().depositPlayer(player, money).transactionSuccess()) {
+            materials.forEach((id, amount) -> CustomItems.give(player, CustomItems.create(id, amount)));
+            player.saveData();
             player.sendMessage(messages.get("living.job.reward-failed"));
             return false;
         }
-        CustomItems.take(player, new HashMap<>(materials));
         if (box != null) {
             CustomItems.give(player, box);
         }
-        // 입금 직후 인벤토리 변경을 바로 저장해, 비정상 종료 시 재료가 되돌아오는 구간을 줄인다 (S7 D4, ECONOMY-DEC-008과 같은 원칙).
         player.saveData();
         player.sendMessage(message);
         return true;
