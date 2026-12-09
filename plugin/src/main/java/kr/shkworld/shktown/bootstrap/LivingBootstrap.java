@@ -49,6 +49,8 @@ public final class LivingBootstrap {
     private final ResourceNodeListener resourceNodes;
     private final ServiceGate gate;
     private final Messages messages;
+    private final kr.shkworld.shktown.service.living.JobXpHud xpHud;
+    private kr.shkworld.shktown.service.living.JobXpPlaceholders xpPlaceholders;
 
     private FishingModule fishing;
     private SlaughterModule slaughter;
@@ -70,6 +72,7 @@ public final class LivingBootstrap {
         this.storage = new LivingDeliveryStorage(plugin, licenses);
         this.tasks = new PlayerTasks(plugin, source);
         this.respawns = new ResourceNodeRespawns(plugin);
+        this.xpHud = new kr.shkworld.shktown.service.living.JobXpHud(plugin, licenses, tasks, messages);
         this.resourceNodes = new ResourceNodeListener(plugin, licenses, storage, tasks, respawns, gate, messages);
 
         storage.initialize(source);
@@ -105,6 +108,13 @@ public final class LivingBootstrap {
 
         var server = plugin.getServer();
         enableMelee();
+        server.getPluginManager().registerEvents(xpHud, plugin);
+        if (server.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud);
+            xpPlaceholders.register();
+        } else {
+            plugin.getLogger().info("PlaceholderAPI가 없어 직업 경험치 HUD를 표시하지 않습니다.");
+        }
         server.getPluginManager().registerEvents(resourceNodes, plugin);
         server.getScheduler().runTaskTimer(plugin, resourceNodes::tickPlayers, 1, 1);
         if (nodeJobs) {
@@ -123,6 +133,7 @@ public final class LivingBootstrap {
             yaml = load(file);
             offers = LivingJobOffers.load(yaml);
             FishingRulesLoader.load(yaml);
+            xpHud.register(profile, offers);
         } catch (IOException | RuntimeException error) {
             fishingFailed(file, error);
             return;
@@ -157,6 +168,7 @@ public final class LivingBootstrap {
         try {
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
+            xpHud.register(profile, offers);
             rules = FarmingRulesLoader.load(yaml);
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             farmStorage.initialize(source);
@@ -189,6 +201,7 @@ public final class LivingBootstrap {
         try {
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
+            xpHud.register(profile, offers);
             rules = SlaughterRulesLoader.load(yaml);
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             slaughterStorage.initialize(source);
@@ -282,6 +295,7 @@ public final class LivingBootstrap {
                            String currency, boolean deliveries, ServiceGate gate) {
         var rules = ResourceNodeRulesLoader.load(profile.license(), yaml);
         var offers = LivingJobOffers.load(yaml);
+        xpHud.register(profile, offers);
         for (String tool : rules.tools().keySet()) {
             if (resourceNodes.hasTool(tool)) {
                 throw new IllegalArgumentException("여러 직업에 등록된 도구: " + tool);
@@ -303,6 +317,9 @@ public final class LivingBootstrap {
         }
         if (fishing != null) {
             fishing.close();
+        }
+        if (xpPlaceholders != null) {
+            xpPlaceholders.unregister();
         }
         resourceNodes.close();
         respawns.savePending();

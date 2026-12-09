@@ -426,7 +426,8 @@ public final class LivingJobCommands {
             if (result == PromotionService.Result.PURCHASED || result == PromotionService.Result.PROMOTED) {
                 // 등급을 캐시하는 직업(낚시·농사)이 바로 새 등급을 쓰게 한다.
                 plugin.getServer().getPluginManager().callEvent(
-                        new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(playerId, profile.license()));
+                        new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(playerId, profile.license(),
+                                result == PromotionService.Result.PROMOTED));
             }
             if (player == null) {
                 return;

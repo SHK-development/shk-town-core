@@ -160,7 +160,7 @@ public final class ResourceNodeListener implements Listener {
         } else if (looked.rules().hintModel() != null) {
             var at = imageAt(looked.site());
             hints.show(player, at, looked.rules().hintModel());
-            hints.caption(player, at, remainingText(looked.rules(), capacity(looked.node(), looked.rules())));
+            hints.clearCaption(player.getUniqueId()); // 남은 횟수는 표시하지 않는다 (기획자 요청 2026-12-09)
         } else {
             player.sendActionBar(messages.get(key("hint", looked.rules())));
         }
@@ -168,10 +168,6 @@ public final class ResourceNodeListener implements Listener {
 
     private static Location imageAt(Location site) {
         return site.clone().add(0, 1, 0);
-    }
-
-    private Component remainingText(ResourceNodeRules rules, int left) {
-        return messages.get(key("remaining", rules), "left", left);
     }
 
     /** 바라보는 노드. 들고 있는 도구의 직업을 먼저 보고, 없으면 다른 직업의 노드도 본다 (안내용). */
@@ -403,9 +399,6 @@ public final class ResourceNodeListener implements Listener {
                         NamespacedKey.fromString(rules.progressPrefix() + stage))));
                 session.display.setItemStack(icon);
             }
-            if (elapsed % 5 == 1) {
-                hints.caption(player, imageAt(session.site), remainingText(rules, capacity(node, rules)));
-            }
         }
     }
 
@@ -497,6 +490,7 @@ public final class ResourceNodeListener implements Listener {
                 deny(player, messages.get(key("xp-save-failed", rules)));
                 return;
             }
+            plugin.getServer().getPluginManager().callEvent(new LifeExperienceGainedEvent(playerId, rules.license(), xp));
             int left = 0;
             if (node.isValid()) {
                 left = capacity(node, rules) - 1;
@@ -518,9 +512,6 @@ public final class ResourceNodeListener implements Listener {
             }
             if (left <= 0) {
                 toWaiting(session);
-                if (recipient != null) {
-                    hints.caption(recipient, imageAt(session.site), remainingText(rules, 0));
-                }
             } else {
                 session.start = tick;
                 session.state = State.WORKING;

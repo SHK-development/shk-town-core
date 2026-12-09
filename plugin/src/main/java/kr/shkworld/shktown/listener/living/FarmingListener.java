@@ -313,7 +313,8 @@ public final class FarmingListener implements Listener {
             CustomItems.give(online, CustomItems.create(crop.item(), amount));
             online.playSound(location, org.bukkit.Sound.BLOCK_CROP_BREAK, 0.7f, 1.0f);
             visuals.play(online, location.clone().add(0.5, 0, 0.5), "harvest");
-            online.sendActionBar(messages.get("living.farming.harvested", "amount", amount, "xp", crop.xp()));
+            plugin.getServer().getPluginManager().callEvent(
+                    new LifeExperienceGainedEvent(online.getUniqueId(), LicenseType.FARMING, crop.xp()));
         }, () -> {
             var online = plugin.getServer().getPlayer(record.player());
             if (online != null) {

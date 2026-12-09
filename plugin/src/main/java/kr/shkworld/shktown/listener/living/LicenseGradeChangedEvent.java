@@ -10,10 +10,17 @@ public final class LicenseGradeChangedEvent extends Event {
     private static final HandlerList HANDLERS = new HandlerList();
     private final UUID player;
     private final LicenseType license;
+    private final boolean promoted;
 
-    public LicenseGradeChangedEvent(UUID player, LicenseType license) {
+    /** @param promoted 승급이면 true (라이센스 구매는 false). 승급 표시 같은 연출이 구분하는 데 쓴다 */
+    public LicenseGradeChangedEvent(UUID player, LicenseType license, boolean promoted) {
         this.player = player;
         this.license = license;
+        this.promoted = promoted;
+    }
+
+    public boolean promoted() {
+        return promoted;
     }
 
     public UUID player() {

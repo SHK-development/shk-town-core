@@ -491,7 +491,10 @@ public final class SlaughterModule {
                 SlaughterRules.MIN_GRADE, rules.experienceCap()), applied -> {
             if (!applied) {
                 plugin.getLogger().warning("도축 경험치 미반영 (라이센스 기록 없음): player=" + id + ", xp=" + animal.xp());
+                return;
             }
+            plugin.getServer().getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.LifeExperienceGainedEvent(
+                    id, LicenseType.SKINNING, animal.xp()));
         }, () -> plugin.getLogger().severe("도축 경험치 기록 실패: player=" + id + ", xp=" + animal.xp()));
         for (var reward : rules.rewards(animal, active.grade, ThreadLocalRandom.current()).entrySet()) {
             try {
@@ -500,8 +503,6 @@ public final class SlaughterModule {
                 plugin.getLogger().log(Level.SEVERE, "도축 보상 아이템 지급 실패: " + reward.getKey(), error);
             }
         }
-        owner.sendActionBar(messages.get("living.slaughter.kill", "xp", animal.xp(),
-                "killed", active.session.killed(), "count", active.expected));
     }
 
     /** 세션 동물이 세션 플레이어를 공격했다. 바닐라 피해는 호출자가 0으로 한다. 즉사 조건이면 플레이어를 죽인다. */

@@ -43,6 +43,14 @@ living:
     usage: '사용법: /<command> \<<choices>>'
     unavailable: '<job> 요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.'
 
+  # 직업 경험치 HUD (BetterHud 팝업 글자)
+  xp:
+    title: '<job> <grade>급'
+    gain: '+<xp> XP'
+    promoted: '승급!'
+    detail: '<xp> / <need> XP (<percent>%)'
+    max: '최고 등급'
+
   # 벌목·채광 자원 노드 (액션바)
   resource:
     # 채광·벌목은 우클릭 한 번으로 시작하는 자동 작업이다. 직업별 키는 -mining / -woodcutting 접미사.
@@ -52,8 +60,6 @@ living:
     tool-required-woodcutting: '도끼를 들고 우클릭하세요'
     progress-mining: '채광 중 · <percent>%'
     progress-woodcutting: '벌목 중 · <percent>%'
-    remaining-mining: '남은 채광 <left>회'
-    remaining-woodcutting: '남은 벌목 <left>회'
     waiting-mining: '재생성 대기 <time>'
     waiting-woodcutting: '재생성 대기 <time>'
     cancelled-mining: '채광 중단'
@@ -76,8 +82,6 @@ living:
     no-license-reward: '낚시 라이센스가 없어 보상을 받지 못했습니다.'
     caught-title: '<aqua>낚시 성공!'
     caught-subtitle: '<gray>보상 <kinds>종 · +<xp> XP'
-    caught: '낚시 성공 · 보상 <kinds>종 · <xp> XP'
-    caught-float: '낚시 성공 · 보상 <kinds>종 · <xp> XP · 낚시찌 ×<factor>'
     save-failed: '낚시 보상을 저장하지 못했습니다.'
     float-on: '낚시찌 사용: 켜짐 (낚시 시작 시 1개 소모, 보상 ×<factor>)'
     float-off: '낚시찌 사용: 꺼짐'
@@ -123,7 +127,6 @@ living:
     harvest-unknown-crop: '설정에서 빠진 작물이라 수확할 수 없습니다. 운영진에게 알려주세요.'
     harvest-growing: '아직 자라는 중입니다. 남은 시간 <time>'
     harvest-already: '이미 수확했거나 기록이 없는 작물입니다.'
-    harvested: '수확 <amount>개 · <xp> XP'
     harvest-save-failed: '수확을 저장하지 못했습니다.'
     harvest-first: '작물을 먼저 수확해주세요.'
     zone-protected: '농사 구역은 보호되어 있습니다.'
@@ -154,7 +157,6 @@ living:
     no-entries: '오늘 입장 <limit>회를 모두 사용했습니다. 추가 도전권이 있어야 더 입장할 수 있습니다.'
     entry-cancelled: '입장하지 못해 사용한 입장권과 입장 횟수를 되돌렸습니다.'
     entered: '<pen>에 입장했습니다. 동물 <count>마리 · 제한시간 <seconds>초'
-    kill: '도축 · <xp> XP · <killed>/<count>'
     hint-attack: ' <yellow>· 좌클릭 · 공격'
     status: '체력 <health>/<max> · 남은 시간 <seconds>초 · <killed>/<count>'
     end:

@@ -247,9 +247,7 @@ public final class FishingListener implements Listener {
             if (!catchSound.isBlank()) {
                 target.playSound(target.getLocation(), catchSound, 0.8f, 1.2f);
             }
-            target.sendActionBar(withFloat
-                    ? messages.get("living.fishing.caught-float", "kinds", given, "xp", xp, "factor", rules.floatFactor())
-                    : messages.get("living.fishing.caught", "kinds", given, "xp", xp));
+            plugin.getServer().getPluginManager().callEvent(new LifeExperienceGainedEvent(id, LicenseType.FISHING, xp));
         }, () -> {
             var target = plugin.getServer().getPlayer(id);
             if (target != null) {
