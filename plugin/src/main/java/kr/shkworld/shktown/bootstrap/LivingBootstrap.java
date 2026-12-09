@@ -45,6 +45,8 @@ public final class LivingBootstrap {
     private final LifeLicenseRepository licenses;
     private final LivingDeliveryStorage storage;
     private final PlayerTasks tasks;
+    /** 영수증 결제를 쓸 수 없으면 null (아이템 구매는 기존 출금 경로). */
+    private final kr.shkworld.shktown.service.economy.ItemPurchases purchases;
     private final ResourceNodeRespawns respawns;
     private final ResourceNodeListener resourceNodes;
     private final ServiceGate gate;
@@ -62,7 +64,8 @@ public final class LivingBootstrap {
      * @param farmingGuard CustomCrops가 없으면 null (농사를 켜지 않음)
      */
     public LivingBootstrap(JavaPlugin plugin, DataSource source, LifeLicenseRepository licenses,
-                           PromotionService promotions, String currency, ServiceGate gate, boolean nodeJobs,
+                           PromotionService promotions, kr.shkworld.shktown.service.economy.ItemPurchaseService purchaseService,
+                           String currency, ServiceGate gate, boolean nodeJobs,
                            FishingGuard fishingGuard, FarmingGuard farmingGuard, Messages messages)
             throws IOException, SQLException {
         this.plugin = plugin;
@@ -71,6 +74,8 @@ public final class LivingBootstrap {
         this.licenses = licenses;
         this.storage = new LivingDeliveryStorage(plugin, licenses);
         this.tasks = new PlayerTasks(plugin, source);
+        this.purchases = purchaseService == null ? null
+                : new kr.shkworld.shktown.service.economy.ItemPurchases(plugin, tasks, purchaseService);
         this.respawns = new ResourceNodeRespawns(plugin);
         this.xpHud = new kr.shkworld.shktown.service.living.JobXpHud(plugin, licenses, tasks, messages);
         this.resourceNodes = new ResourceNodeListener(plugin, licenses, storage, tasks, respawns, gate, messages);
@@ -142,7 +147,7 @@ public final class LivingBootstrap {
         CustomItems.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
             try {
                 var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate, messages);
-                new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate,
+                new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate,
                         messages).enable();
                 module.start(guard);
                 fishing = module;
@@ -182,7 +187,8 @@ public final class LivingBootstrap {
             try {
                 var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate, messages, visuals,
                         playerSettings);
-                module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers,
+                module.purchases(purchases, currency);
+                module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,
                         deliveries, gate, messages).enable());
             } catch (RuntimeException error) {
                 farmingFailed(file, error);
@@ -218,11 +224,12 @@ public final class LivingBootstrap {
             try {
                 var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages, visuals,
                         presentation);
+                module.purchases(purchases, currency);
                 module.verifyItems();
                 for (var name : java.util.List.of("도축장", "도축장관리")) {
                     java.util.Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name);
                 }
-                new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, false, gate, messages)
+                new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, false, gate, messages)
                         .enable();
                 plugin.getCommand("도축장").setExecutor((sender, command, label, args) -> {
                     module.command(sender, args);
@@ -307,7 +314,7 @@ public final class LivingBootstrap {
                 throw new IllegalArgumentException("여러 직업에 등록된 도구: " + tool);
             }
         }
-        new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate, messages)
+        new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate, messages)
                 .enable();
         resourceNodes.addTools(rules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()));
     }

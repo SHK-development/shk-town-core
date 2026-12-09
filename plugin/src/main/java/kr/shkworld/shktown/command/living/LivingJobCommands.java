@@ -62,6 +62,7 @@ public final class LivingJobCommands {
     private final LivingDeliveryStorage storage;
     /** MeowEco가 없으면 null: 승급만 막고 다른 기능은 그대로 쓴다. */
     private final PromotionService promotions;
+    private final kr.shkworld.shktown.service.economy.ItemPurchases purchases;
     private final String currency;
     private final PlayerTasks tasks;
     private final LivingJobOffers offers;
@@ -71,12 +72,13 @@ public final class LivingJobCommands {
     private final Messages messages;
 
     public LivingJobCommands(JavaPlugin plugin, Profile profile, LivingDeliveryStorage storage, PromotionService promotions,
-                String currency, PlayerTasks tasks, LivingJobOffers offers, boolean deliveries, ServiceGate gate,
+                kr.shkworld.shktown.service.economy.ItemPurchases purchases, String currency, PlayerTasks tasks, LivingJobOffers offers, boolean deliveries, ServiceGate gate,
                 Messages messages) {
         this.plugin = plugin;
         this.profile = profile;
         this.storage = storage;
         this.promotions = promotions;
+        this.purchases = purchases;
         this.currency = currency;
         this.tasks = tasks;
         this.offers = offers;
@@ -184,6 +186,30 @@ public final class LivingJobCommands {
             var tool = CustomItems.create(offer.get().item(), 1);
             if (!CustomItems.canReceive(player, tool)) {
                 player.sendMessage(messages.get("living.job.tool-no-space"));
+                return;
+            }
+            if (purchases != null && purchases.available()) {
+                // S13: 영수증 결제 + 작업 기록. 출금이 지급보다 먼저이고 중복 요청은 막힌다.
+                var request = new kr.shkworld.shktown.service.economy.ItemPurchaseService.Request(player.getUniqueId(),
+                        "tool:" + offer.get().item(), offer.get().item(), 1,
+                        BigDecimal.valueOf(offer.get().price()), currency);
+                purchases.buy(player, request, () -> {
+                    CustomItems.give(player, tool);
+                    player.saveData();
+                }, outcome -> {
+                    if (!player.isOnline()) {
+                        return;
+                    }
+                    switch (outcome) {
+                        case CONFIRMED -> player.sendMessage(messages.get("living.job.tool-purchased", "job",
+                                profile.name(), "tool", profile.tool()));
+                        case CANCELLED, UNAVAILABLE -> player.sendMessage(messages.get("living.job.tool-purchase-failed",
+                                "tool", profile.tool()));
+                        case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
+                        case HELD -> player.sendMessage(messages.get("common.purchase-held"));
+                        case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
+                    }
+                });
                 return;
             }
             if (!economy().withdrawPlayer(player, offer.get().price()).transactionSuccess()) {

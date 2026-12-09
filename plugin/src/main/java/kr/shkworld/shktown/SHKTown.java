@@ -167,7 +167,7 @@ public class SHKTown extends JavaPlugin {
         if (plugins.isPluginEnabled("CraftEngine") && plugins.isPluginEnabled("Vault")) {
             try {
                 var promotions = economy.promotions(licenses);
-                livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, currency, gate,
+                livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, Messages.load(this));
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);

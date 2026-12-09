@@ -39,6 +39,14 @@ public final class FarmingModule {
     private final FarmingListener listener;
     private final LifeLicenseRepository licenses;
     private final Messages messages;
+    /** 영수증 결제를 쓸 수 없으면 null (기존 출금 경로). */
+    private kr.shkworld.shktown.service.economy.ItemPurchases purchases;
+    private String currency = "";
+
+    public void purchases(kr.shkworld.shktown.service.economy.ItemPurchases purchases, String currency) {
+        this.purchases = purchases;
+        this.currency = currency;
+    }
 
     private FarmingModule(JavaPlugin plugin, FarmingRules rules, FarmingStorage storage, PlayerTasks tasks,
                           ServiceGate gate, FarmingListener listener, LifeLicenseRepository licenses, Messages messages) {
@@ -198,6 +206,29 @@ public final class FarmingModule {
                         var deed = listener.deeds().create(slot, player);
                         if (!CustomItems.canReceive(player, deed)) {
                             player.sendMessage(messages.get("living.farming.deed-no-space"));
+                            return;
+                        }
+                        if (purchases != null && purchases.available()) {
+                            // S13: 영수증 결제 + 작업 기록. 서류는 소유자·슬롯별로 중복 요청을 막는다.
+                            var request = new kr.shkworld.shktown.service.economy.ItemPurchaseService.Request(id,
+                                    "deed:" + slot, rule.item(), 1, java.math.BigDecimal.valueOf(rule.price()), currency);
+                            purchases.buy(player, request, () -> {
+                                CustomItems.give(player, deed);
+                                player.saveData();
+                            }, outcome -> {
+                                if (!player.isOnline()) {
+                                    return;
+                                }
+                                switch (outcome) {
+                                    case CONFIRMED -> player.sendMessage(messages.get("living.farming.deed-purchased",
+                                            "slot", slot, "price", rule.price()));
+                                    case CANCELLED, UNAVAILABLE -> player.sendMessage(
+                                            messages.get("living.farming.deed-purchase-failed"));
+                                    case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
+                                    case HELD -> player.sendMessage(messages.get("common.purchase-held"));
+                                    case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
+                                }
+                            });
                             return;
                         }
                         if (!economy().withdrawPlayer(player, rule.price()).transactionSuccess()) {

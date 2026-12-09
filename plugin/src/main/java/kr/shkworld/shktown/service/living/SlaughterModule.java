@@ -69,6 +69,14 @@ public final class SlaughterModule {
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     private final Messages messages;
+    /** 영수증 결제를 쓸 수 없으면 null (기존 출금 경로). */
+    private kr.shkworld.shktown.service.economy.ItemPurchases purchases;
+    private String currency = "";
+
+    public void purchases(kr.shkworld.shktown.service.economy.ItemPurchases purchases, String currency) {
+        this.purchases = purchases;
+        this.currency = currency;
+    }
     private final Visuals visuals;
     private final SlaughterPresentation look;
     private final PenPool pens;
@@ -237,6 +245,46 @@ public final class SlaughterModule {
                 player.sendMessage(messages.get("living.slaughter.ticket-daily-limit", "limit", rules.tickets().basicDaily()));
                 return;
             }
+            Runnable release = () -> tasks.run(id, connection -> {
+                storage.releasePurchase(connection, id, count, basic, day);
+                return null;
+            }, ignored -> {
+            }, () -> plugin.getLogger().severe("도축 입장권 구매 기록 되돌리기 실패 (오늘 구매 한도가 더 소모됨): player=" + id
+                    + ", amount=" + count + ", basic=" + basic));
+            if (purchases != null && purchases.available()) {
+                // S13: 영수증 결제 + 작업 기록. 보류·기록 실패는 돈이 빠졌을 수 있으므로 일일 구매 기록을 되돌리지 않는다.
+                if (!player.isOnline() || !SlaughterTickets.hasRoom(player, count)) {
+                    player.sendMessage(messages.get("living.slaughter.ticket-no-space"));
+                    release.run();
+                    return;
+                }
+                var request = new kr.shkworld.shktown.service.economy.ItemPurchaseService.Request(id,
+                        "ticket:" + (basic ? "basic" : "extra"), "shktown:slaughter_ticket", count,
+                        java.math.BigDecimal.valueOf(price), currency);
+                purchases.buy(player, request, () -> {
+                    int overflow = SlaughterTickets.give(player, count);
+                    if (overflow > 0) {
+                        plugin.getLogger().warning("도축 입장권 지급 중 공간 부족 (초과분 드롭): player=" + id + ", dropped=" + overflow);
+                    }
+                    player.saveData();
+                }, outcome -> {
+                    switch (outcome) {
+                        case CONFIRMED -> player.sendMessage(messages.get("living.slaughter.ticket-bought",
+                                "amount", count, "price", price));
+                        case CANCELLED, UNAVAILABLE -> {
+                            player.sendMessage(messages.get("living.slaughter.ticket-no-money", "price", price));
+                            release.run();
+                        }
+                        case DUPLICATE -> {
+                            player.sendMessage(messages.get("common.busy"));
+                            release.run();
+                        }
+                        case HELD -> player.sendMessage(messages.get("common.purchase-held"));
+                        case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
+                    }
+                });
+                return;
+            }
             // 비동기 사이에 인벤토리가 찼을 수 있으니 출금 직전에 다시 확인한다 (출금 후 지급 실패 방지).
             boolean room = player.isOnline() && SlaughterTickets.hasRoom(player, count);
             boolean paid = false;
@@ -259,12 +307,7 @@ public final class SlaughterModule {
             }
             player.sendMessage(room ? messages.get("living.slaughter.ticket-no-money", "price", price)
                     : messages.get("living.slaughter.ticket-no-space"));
-            tasks.run(id, connection -> {
-                storage.releasePurchase(connection, id, count, basic, day);
-                return null;
-            }, ignored -> {
-            }, () -> plugin.getLogger().severe("도축 입장권 구매 기록 되돌리기 실패 (오늘 구매 한도가 더 소모됨): player=" + id
-                    + ", amount=" + count + ", basic=" + basic));
+            release.run();
         }, () -> unavailable(player));
     }
 
