@@ -50,6 +50,14 @@ public final class CommandTabs {
                         "inspect", List.of(List.of("<거래ID>")),
                         "cancel", List.of(List.of("<거래ID>"), List.of("compensated", "<사유>")),
                         "promote", List.of(List.of("<거래ID>"), List.of("materials_settled"), List.of("<사유>"))))),
+                Map.entry("shktreasury", sub(Map.of(
+                        "status", List.of(),
+                        "log", List.of(List.of("treasury", "<계정>"), List.of("10", "50")),
+                        "open", List.of(List.of("<계정ID>"), List.of("<이름>")),
+                        "deposit", List.of(List.of("treasury", "<계정>"), List.of("<금액>"), List.of("<사유>")),
+                        "withdraw", List.of(List.of("treasury", "<계정>"), List.of("<금액>"), List.of("<사유>")),
+                        "transfer", List.of(List.of("treasury", "<계정>"), List.of("<계정>"), List.of("<금액>"),
+                                List.of("<사유>"))))),
                 Map.entry("shkmarket", sub(Map.of(
                         "status", List.of(),
                         "reset", List.of(List.of("<status의 version>"), List.of("<사유>")),

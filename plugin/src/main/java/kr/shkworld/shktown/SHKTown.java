@@ -185,6 +185,7 @@ public class SHKTown extends JavaPlugin {
         EconomySchema.initialize(licenseDatabase);
         var treasuryStorage = new kr.shkworld.shktown.persistence.treasury.TreasuryStorage();
         treasuryStorage.initialize(licenseDatabase);
+        new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage).enable();
         economy.useRevenue(new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasuryStorage,
                 treasuryRevenueShare()));
         var licenses = new LifeLicenseRepository();

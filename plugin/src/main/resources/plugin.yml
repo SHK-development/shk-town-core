@@ -85,6 +85,14 @@ commands:
       /shktx inspect <거래ID>
       /shktx cancel <거래ID> [compensated] <사유...>
       /shktx promote <거래ID> materials_settled <사유...>  (승급·라이센스 구매 확정)
+  shktreasury:
+    description: 국고·기관 예산 계정 조회·개설·이체·보정 (운영진)
+    usage: |-
+      /shktreasury status
+      /shktreasury log <계정> [개수]
+      /shktreasury open <계정ID> <이름...>
+      /shktreasury deposit|withdraw <계정> <금액> <사유...>  (장부 보정, MeowEco 잔액은 변하지 않음)
+      /shktreasury transfer <보내는계정> <받는계정> <금액> <사유...>
   shkmarket:
     description: 상점 거래 차단기 조회·해제·수동 차단 (관리자)
     usage: |-
@@ -106,6 +114,9 @@ permissions:
     default: false
   shktown.gift.admin:
     description: 선물함 지급·조회 (/shkgift)
+    default: op
+  shktown.treasury.admin:
+    description: 국고·기관 예산 계정 조회·이체·보정 (/shktreasury)
     default: op
   shktown.license.give:
     description: 생활 라이센스 운영진 지급 (/shklicense)
