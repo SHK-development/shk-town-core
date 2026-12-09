@@ -58,6 +58,11 @@ public final class CommandTabs {
                         "withdraw", List.of(List.of("treasury", "<계정>"), List.of("<금액>"), List.of("<사유>")),
                         "transfer", List.of(List.of("treasury", "<계정>"), List.of("<계정>"), List.of("<금액>"),
                                 List.of("<사유>"))))),
+                Map.entry("shkmap", sub(Map.of(
+                        "pos1", List.of(), "pos2", List.of(), "zone", List.of(), "spawn", List.of(),
+                        "entry", List.of(), "exit", List.of(), "clear", List.of(),
+                        "plot", List.of(List.of("<ID>")),
+                        "pen", List.of(List.of("<ID>"), List.of("chicken", "pig", "cow"), List.of("3", "4"))))),
                 Map.entry("shkmarket", sub(Map.of(
                         "status", List.of(),
                         "reset", List.of(List.of("<status의 version>"), List.of("<사유>")),
