@@ -195,4 +195,65 @@ abstract class ItemPurchaseServiceContract {
             return new ReceiptLookup(ReceiptState.UNAVAILABLE, null);
         }
     }
+
+    // --- S14: 국고 귀속 (같은 트랜잭션) ---
+
+    private final kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury =
+            new kr.shkworld.shktown.persistence.treasury.TreasuryStorage();
+
+    private ItemPurchaseService serviceWithTreasury(String percent) throws Exception {
+        treasury.initialize(db);
+        var share = new kr.shkworld.shktown.core.treasury.RevenueShare(
+                java.util.Map.of(ItemPurchaseService.TX_TYPE, new BigDecimal(percent)));
+        return new ItemPurchaseService(journal, payments, new InFlightTransactions(), clock, UUID::randomUUID,
+                new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasury, share));
+    }
+
+    private long treasuryBalance() throws SQLException {
+        try (var c = db.getConnection()) {
+            return treasury.find(c, "treasury").orElseThrow().balance();
+        }
+    }
+
+    private Result finishWith(ItemPurchaseService svc, ItemPurchaseService.Delivery delivery) throws SQLException {
+        Start.Started started;
+        try (var c = db.getConnection()) {
+            started = assertInstanceOf(Start.Started.class, svc.start(c, request()));
+        }
+        var settlement = svc.settle(started, delivery);
+        try (var c = db.getConnection()) {
+            return svc.record(c, started, settlement);
+        }
+    }
+
+    @Test
+    void confirmedPurchaseCreditsConfiguredShareToTreasury() throws Exception {
+        payments.next = DebitOutcome.DEBITED;
+        var svc = serviceWithTreasury("10");
+
+        assertEquals(Result.CONFIRMED, finishWith(svc, new CountingDelivery()));
+
+        assertEquals(300, treasuryBalance(), "3000원의 10%");
+    }
+
+    @Test
+    void zeroShareLeavesTreasuryUntouched() throws Exception {
+        payments.next = DebitOutcome.DEBITED;
+        var svc = serviceWithTreasury("0");
+
+        assertEquals(Result.CONFIRMED, finishWith(svc, new CountingDelivery()));
+
+        assertEquals(0, treasuryBalance());
+    }
+
+    @Test
+    void cancelledAndHeldPurchasesCreditNothing() throws Exception {
+        var svc = serviceWithTreasury("10");
+        payments.next = DebitOutcome.NOT_DEBITED;
+        assertEquals(Result.CANCELLED, finishWith(svc, new CountingDelivery()));
+        payments.next = DebitOutcome.UNKNOWN;
+        assertEquals(Result.HELD, finishWith(svc, new CountingDelivery()));
+
+        assertEquals(0, treasuryBalance(), "실제로 확정되지 않은 거래의 돈은 국고에 들어가지 않는다");
+    }
 }

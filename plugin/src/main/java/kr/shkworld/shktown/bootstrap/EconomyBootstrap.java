@@ -32,6 +32,12 @@ public final class EconomyBootstrap {
     private EconomyTransactionRepository journal;
     private MeowEcoReceiptPayments payments;
     private boolean verified;
+    /** 거래 확정 시 국고 귀속 훅 (S14). {@link #promotions}·{@link #itemPurchases}를 부르기 전에 정한다. */
+    private kr.shkworld.shktown.service.treasury.RevenueSink revenue = kr.shkworld.shktown.service.treasury.RevenueSink.NONE;
+
+    public void useRevenue(kr.shkworld.shktown.service.treasury.RevenueSink revenue) {
+        this.revenue = revenue;
+    }
 
     public EconomyBootstrap(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -59,13 +65,13 @@ public final class EconomyBootstrap {
     /** 영수증 결제를 검증된 버전으로 쓸 수 있으면 승급 서비스, 아니면 null (승급만 비활성). {@link #connect} 뒤에 부른다. */
     public PromotionService promotions(LifeLicenseRepository licenses) {
         return !verified ? null : new PromotionService(journal, payments, licenses, inFlight,
-                Clock.systemUTC(), UUID::randomUUID);
+                Clock.systemUTC(), UUID::randomUUID, revenue);
     }
 
     /** 아이템 구매용 영수증 결제 서비스. 검증된 MeowEco가 없으면 null (구매는 기존 경로로 처리). */
     public kr.shkworld.shktown.service.economy.ItemPurchaseService itemPurchases() {
         return !verified ? null : new kr.shkworld.shktown.service.economy.ItemPurchaseService(journal, payments,
-                inFlight, Clock.systemUTC(), UUID::randomUUID);
+                inFlight, Clock.systemUTC(), UUID::randomUUID, revenue);
     }
 
     /** 안전 종료 대기 조건: 끝나지 않은 거래 목록. */

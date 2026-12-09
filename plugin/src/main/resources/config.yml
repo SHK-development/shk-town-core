@@ -8,6 +8,15 @@ economy:
   # 영수증 출금(라이선스 승급 등)에 쓰는 MeowEco 통화 ID. MeowEco config.yml의 currencies 키와 같아야 한다.
   currency: money
 
+treasury:
+  # 거래 확정 시 국고로 귀속되는 몫(%, 0~100). 세율·이용료는 미확정 정책이므로 기본 0 (귀속 없음).
+  # 수입원: ITEM_PURCHASE(아이템 구매), LICENSE_PURCHASE(라이센스 구매), LICENSE_PROMOTION(라이센스 승급)
+  # 몫은 플레이어에게서 실제로 출금된 금액 중 원 단위 내림으로 계산한다. 거래 확정과 같은 트랜잭션으로 입금된다.
+  revenue-percent:
+    ITEM_PURCHASE: 0
+    LICENSE_PURCHASE: 0
+    LICENSE_PROMOTION: 0
+
 shutdown:
   # /shkstop: 신규 요청을 막은 뒤 진행 중인 DB 작업·경제 거래를 기다리는 최대 시간(초, 1~600).
   # 넘기면 남은 거래를 기록하고 종료를 계속한다.
