@@ -345,8 +345,10 @@ public final class FarmingListener implements Listener {
         crops.remove(pos);
         readied.remove(pos);
         if (unripeBreaks.remove(pos)) {
-            // 자라던 작물을 부순 것: 보상·경험치 없이 기록만 지운다. 파티클은 수확 연출이라 내지 않는다.
+            // 자라던 작물을 부순 것: 경험치·수확물 없이 기록만 지우고 씨앗 1개를 돌려준다 (캐시에서 이미 빼서 한 번만 돌려준다).
+            // 파티클은 수확 연출이라 내지 않는다.
             player.swingMainHand();
+            CustomItems.give(player, CustomItems.create(rules.crop(record.crop()).orElseThrow().seed(), 1));
             player.sendActionBar(messages.get("living.farming.unripe-removed"));
             tasks.run(player, connection -> {
                 storage.forget(connection, record);

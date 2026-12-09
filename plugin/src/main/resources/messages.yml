@@ -127,7 +127,7 @@ living:
     harvest-unknown-crop: '설정에서 빠진 작물이라 수확할 수 없습니다. 운영진에게 알려주세요.'
     harvest-growing: '아직 자라는 중입니다. 남은 시간 <time>'
     harvest-protected: '자라는 중인 작물은 보호 중입니다. Shift+좌클릭으로 제거하거나 /농사보호 끄기로 해제하세요. (남은 시간 <time>)'
-    unripe-removed: '자라던 작물을 제거했습니다 (보상 없음).'
+    unripe-removed: '자라던 작물을 제거하고 씨앗을 돌려받았습니다.'
     protect-on: '미성숙 작물 보호를 켰습니다.'
     protect-off: '미성숙 작물 보호를 껐습니다. 자라는 작물을 좌클릭으로 바로 제거할 수 있습니다.'
     protect-status-on: '미성숙 작물 보호: 켜짐 (/농사보호 끄기). Shift+좌클릭으로 의도적으로 제거할 수 있습니다.'
