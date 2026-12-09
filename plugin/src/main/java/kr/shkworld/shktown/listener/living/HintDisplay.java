@@ -3,6 +3,7 @@ package kr.shkworld.shktown.listener.living;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Color;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.TextDisplay;
@@ -10,6 +11,9 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Transformation;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -31,6 +35,14 @@ public final class HintDisplay {
     /** 이미지 아래에 붙는 한 줄 문구 (남은 횟수·남은 시간). 이미지 중심보다 이만큼 아래에 둔다. */
     public static final double CAPTION_DROP = 0.42;
     private final Map<UUID, Caption> captions = new HashMap<>();
+
+    /**
+     * 문구 모양. scale은 글자 크기 배율, drop은 이미지 중심에서 문구까지 내리는 거리(블록)다.
+     * plain이면 반투명 검은 배경을 없애고 그림자만 둬 이미지와 한 덩어리처럼 보이게 한다.
+     */
+    public record Style(double scale, double drop, boolean plain) {
+        public static final Style DEFAULT = new Style(1.0, CAPTION_DROP, false);
+    }
 
     public HintDisplay(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -64,7 +76,11 @@ public final class HintDisplay {
      * 플레이어에게만 보이는 한 줄 문구를 {@code imageAt}(이미지 위치) 바로 아래에 둔다. 문구가 같으면 다시 만들지 않는다.
      */
     public void caption(Player player, Location imageAt, Component text) {
-        var at = imageAt.clone().add(0, -CAPTION_DROP, 0);
+        caption(player, imageAt, text, Style.DEFAULT);
+    }
+
+    public void caption(Player player, Location imageAt, Component text, Style style) {
+        var at = imageAt.clone().add(0, -style.drop(), 0);
         var current = captions.get(player.getUniqueId());
         if (current != null && current.display().isValid() && current.display().getWorld().equals(at.getWorld())) {
             if (current.display().getLocation().distanceSquared(at) > 1.0E-4) {
@@ -82,6 +98,16 @@ public final class HintDisplay {
             entity.setPersistent(false);
             entity.setVisibleByDefault(false);
             entity.text(text);
+            if (style.scale() != 1.0) {
+                float scale = (float) style.scale();
+                entity.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(), new Vector3f(scale, scale, scale),
+                        new AxisAngle4f()));
+            }
+            if (style.plain()) {
+                entity.setDefaultBackground(false);
+                entity.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+                entity.setShadowed(true);
+            }
         });
         player.showEntity(plugin, display);
         captions.put(player.getUniqueId(), new Caption(display, text));

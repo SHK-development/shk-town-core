@@ -293,6 +293,9 @@ public final class FarmingListener implements Listener {
         var crop = rules.crop(record.crop()).orElseThrow();
         String sickle = CustomItems.id(player.getInventory().getItemInMainHand());
         var location = event.location();
+        // 작물 블록이 사라지는 이 틱에 소리와 파티클을 낸다 (DB 저장을 기다리면 사라진 뒤 늦게 터진다). 보상과는 무관한 연출이다.
+        player.playSound(location.clone().add(0.5, 0.5, 0.5), org.bukkit.Sound.BLOCK_CROP_BREAK, 0.7f, 1.0f);
+        visuals.play(player, location.clone().add(0.5, 0, 0.5), "harvest-" + crop.id(), "harvest");
         tasks.run(player, connection -> storage.harvest(connection, record, crop.xp()), progress -> {
             var online = plugin.getServer().getPlayer(record.player());
             if (progress.isEmpty()) {
@@ -311,8 +314,6 @@ public final class FarmingListener implements Listener {
             grades.put(online.getUniqueId(), grade);
             int amount = rules.amount(grade, sickle, ThreadLocalRandom.current());
             CustomItems.give(online, CustomItems.create(crop.item(), amount));
-            online.playSound(location, org.bukkit.Sound.BLOCK_CROP_BREAK, 0.7f, 1.0f);
-            visuals.play(online, location.clone().add(0.5, 0, 0.5), "harvest");
             plugin.getServer().getPluginManager().callEvent(
                     new LifeExperienceGainedEvent(online.getUniqueId(), LicenseType.FARMING, crop.xp()));
         }, () -> {
@@ -557,7 +558,7 @@ public final class FarmingListener implements Listener {
                 if (hint.model() != null) {
                     hintImages.show(player, hint.at(), hint.model());
                     if (hint.caption() != null) {
-                        hintImages.caption(player, hint.at(), hint.caption());
+                        hintImages.caption(player, hint.at(), hint.caption(), visuals.captionStyle());
                     } else {
                         hintImages.clearCaption(id);
                     }
@@ -609,7 +610,7 @@ public final class FarmingListener implements Listener {
         }
         long total = crop.get().seconds();
         int stage = (int) Math.min(PROGRESS_STAGES - 2, PROGRESS_STAGES * (total - left) / total);
-        // 진행 이미지 바로 아래에 남은 성장 시간 (60분 미만 mm:ss, 1시간 이상 h:mm:ss). 액션바에는 표시하지 않는다.
+        // 진행 이미지 바로 아래에 성장 시간만 작게 (60분 미만 mm:ss, 1시간 이상 h:mm:ss). 액션바에는 표시하지 않는다.
         var time = messages.get("living.farming.hint-growing", "time", ClockText.format(left));
         return new Hint(time, visuals.progressPrefix() == null ? null : visuals.progressPrefix() + stage, above, time);
     }

@@ -60,3 +60,16 @@ particles:
   plant: {type: block, data: DIRT, count: 8, spread: 0.25, height: 0.2}
   ready: {type: happy_villager, count: 6, spread: 0.3, height: 0.5}
   harvest: {type: block, data: HAY_BLOCK, count: 10, spread: 0.3, height: 0.4}
+  # 작물별 수확 파티클 (harvest-<작물 ID>). 바닐라 작물을 부술 때처럼 그 작물의 색 조각이 튄다. 없는 작물은 위 harvest를 쓴다.
+  harvest-soybean:          {type: item,  data: LIME_DYE, count: 10, spread: 0.3, height: 0.4}
+  harvest-shk_tomato:       {type: item,  data: APPLE,    count: 10, spread: 0.3, height: 0.4}
+  harvest-shk_carrot:       {type: block, data: CARROTS,  count: 10, spread: 0.3, height: 0.4}
+  harvest-shk_wheat:        {type: block, data: WHEAT,    count: 10, spread: 0.3, height: 0.4}
+  harvest-shk_rice:         {type: item,  data: SUGAR,    count: 10, spread: 0.3, height: 0.4}
+  harvest-shk_corn:         {type: block, data: HAY_BLOCK, count: 10, spread: 0.3, height: 0.4}
+  harvest-shk_pumpkin:      {type: block, data: PUMPKIN,  count: 10, spread: 0.3, height: 0.4}
+  harvest-shk_sweet_potato: {type: block, data: BEETROOTS, count: 10, spread: 0.3, height: 0.4}
+  harvest-shk_potato:       {type: block, data: POTATOES, count: 10, spread: 0.3, height: 0.4}
+# 성장 시간 문구 (진행 이미지 아래). scale: 글자 크기 배율(1.0 = 기본), drop: 이미지 중심에서 문구까지 내리는 거리(블록).
+# 이 섹션이 있으면 배경 없이 그림자만 둔다. 게임에서 이미지와 간격이 어색하면 drop만 조절한다 (재시작 필요)
+caption: {scale: 0.5, drop: 0.27}

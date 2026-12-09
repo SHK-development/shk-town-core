@@ -36,16 +36,19 @@ public final class Visuals {
     private final String progressPrefix;
     private final Map<String, Spec> particles;
     private final double hintOffset;
+    private final HintDisplay.Style captionStyle;
 
-    private Visuals(String hintModel, String progressPrefix, double hintOffset, Map<String, Spec> particles) {
+    private Visuals(String hintModel, String progressPrefix, double hintOffset, Map<String, Spec> particles,
+                    HintDisplay.Style captionStyle) {
         this.hintOffset = hintOffset;
+        this.captionStyle = captionStyle;
         this.hintModel = hintModel;
         this.progressPrefix = progressPrefix;
         this.particles = particles;
     }
 
     public static Visuals none() {
-        return new Visuals(null, null, DEFAULT_HINT_OFFSET, Map.of());
+        return new Visuals(null, null, DEFAULT_HINT_OFFSET, Map.of(), HintDisplay.Style.DEFAULT);
     }
 
     /** @param root 직업 YAML 전체 (자원 노드는 harvest.* 에 이미지 키가 있어 파티클만 읽는다) */
@@ -60,8 +63,12 @@ public final class Visuals {
                 }
             }
         }
+        var caption = root.getConfigurationSection("caption");
+        var style = caption == null ? HintDisplay.Style.DEFAULT
+                : new HintDisplay.Style(Math.clamp(caption.getDouble("scale", 1.0), 0.2, 2.0),
+                        Math.clamp(caption.getDouble("drop", HintDisplay.CAPTION_DROP), 0.05, 1.0), true);
         return new Visuals(blankToNull(root.getString("hint-model")), blankToNull(root.getString("progress-model-prefix")),
-                Math.clamp(root.getDouble("hint-offset", DEFAULT_HINT_OFFSET), 0.0, 4.0), Map.copyOf(specs));
+                Math.clamp(root.getDouble("hint-offset", DEFAULT_HINT_OFFSET), 0.0, 4.0), Map.copyOf(specs), style);
     }
 
     public String hintModel() {
@@ -73,8 +80,18 @@ public final class Visuals {
         return hintOffset;
     }
 
+    /** 이미지 아래 문구 모양. YAML {@code caption: {scale, drop}} 이 있으면 작고 배경 없는 모양, 없으면 기본이다. */
+    public HintDisplay.Style captionStyle() {
+        return captionStyle;
+    }
+
     public String progressPrefix() {
         return progressPrefix;
+    }
+
+    /** {@code name} 연출이 없으면 {@code fallback}을 쓴다 (작물별 수확 파티클처럼 항목마다 다른 연출). 메인 스레드 전용. */
+    public void play(Player viewer, Location base, String name, String fallback) {
+        play(viewer, base, particles.containsKey(name) ? name : fallback);
     }
 
     /** 이름이 없거나 설정이 틀린 연출은 조용히 건너뛴다. 메인 스레드 전용. */
