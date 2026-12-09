@@ -92,20 +92,11 @@ final class SlaughterTickets {
 
     /** count장을 한 번에 받을 빈 공간이 있는가 (출금 전에 확인한다). */
     static boolean hasRoom(Player player, int count) {
-        var sample = create(player, 1);
-        int room = 0;
-        for (var stack : player.getInventory().getStorageContents()) {
-            if (stack == null || stack.isEmpty()) {
-                room += sample.getMaxStackSize();
-            } else if (stack.isSimilar(sample)) {
-                room += sample.getMaxStackSize() - stack.getAmount();
-            }
-        }
-        return room >= count;
+        return CustomItems.canReceive(player, create(player, count));
     }
 
-    /** 공간이 있을 때만 호출한다. 넘치는 양이 있으면 그 수를 돌려준다 (정상이면 0). */
+    /** 공간 검증을 통과한 뒤 호출한다. 그래도 넘치는 양은 발밑에 드롭하고 그 수를 돌려준다 (정상이면 0). */
     static int give(Player player, int count) {
-        return player.getInventory().addItem(create(player, count)).values().stream().mapToInt(ItemStack::getAmount).sum();
+        return CustomItems.give(player, create(player, count));
     }
 }

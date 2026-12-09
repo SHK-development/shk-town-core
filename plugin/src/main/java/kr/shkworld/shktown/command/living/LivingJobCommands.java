@@ -182,6 +182,10 @@ public final class LivingJobCommands {
         }
         try {
             var tool = CustomItems.create(offer.get().item(), 1);
+            if (!CustomItems.canReceive(player, tool)) {
+                player.sendMessage(messages.get("living.job.tool-no-space"));
+                return;
+            }
             if (!economy().withdrawPlayer(player, offer.get().price()).transactionSuccess()) {
                 player.sendMessage(messages.get("living.job.tool-purchase-failed", "tool", profile.tool()));
                 return;
@@ -274,7 +278,7 @@ public final class LivingJobCommands {
             return false;
         }
         ItemStack box = rule.box() == null ? null : CustomItems.create(rule.box(), 1);
-        if (box != null && !fits(player, box)) {
+        if (box != null && !CustomItems.canReceive(player, box)) {
             player.sendMessage(messages.get("living.job.box-no-space"));
             return false;
         }
@@ -498,15 +502,6 @@ public final class LivingJobCommands {
             throw new IllegalStateException("Vault 경제 시스템에 연결되어 있지 않습니다.");
         }
         return registration.getProvider();
-    }
-
-    private static boolean fits(Player player, ItemStack item) {
-        for (var stack : player.getInventory().getStorageContents()) {
-            if (stack == null || stack.isEmpty() || (stack.isSimilar(item) && stack.getAmount() < item.getMaxStackSize())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private void unavailable(CommandSender sender) {

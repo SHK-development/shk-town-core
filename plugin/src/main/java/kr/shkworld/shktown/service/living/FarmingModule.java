@@ -196,6 +196,10 @@ public final class FarmingModule {
                     }
                     try {
                         var deed = listener.deeds().create(slot, player);
+                        if (!CustomItems.canReceive(player, deed)) {
+                            player.sendMessage(messages.get("living.farming.deed-no-space"));
+                            return;
+                        }
                         if (!economy().withdrawPlayer(player, rule.price()).transactionSuccess()) {
                             player.sendMessage(messages.get("living.farming.deed-purchase-failed"));
                             return;

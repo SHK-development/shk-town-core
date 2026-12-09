@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.integration.craftengine;
 
+import kr.shkworld.shktown.core.common.StackFit;
 import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent;
 import net.momirealms.craftengine.core.item.ItemBuildContext;
@@ -72,9 +73,50 @@ public final class CustomItems {
         }
     }
 
-    public static void give(Player player, ItemStack item) {
-        player.getInventory().addItem(item).values()
-                .forEach(stack -> player.getWorld().dropItemNaturally(player.getLocation(), stack));
+    /**
+     * 기본 인벤토리(핫바 포함 36칸, 갑옷·보조 손 제외)가 items를 전부 받을 수 있는가 (S13 확정 정책: 공간 부족이면 행동·비용 소모를 막는다).
+     * 같은 칸 공유를 반영해 한꺼번에 시뮬레이션한다. 아무것도 바꾸지 않는다.
+     */
+    public static boolean canReceive(Player player, ItemStack... items) {
+        var representatives = new java.util.ArrayList<ItemStack>();
+        java.util.function.Function<ItemStack, Integer> kindOf = stack -> {
+            for (int i = 0; i < representatives.size(); i++) {
+                if (representatives.get(i).isSimilar(stack)) {
+                    return i;
+                }
+            }
+            representatives.add(stack);
+            return representatives.size() - 1;
+        };
+        var slots = new java.util.ArrayList<StackFit.Slot>();
+        for (var stack : player.getInventory().getStorageContents()) {
+            if (stack == null || stack.isEmpty()) {
+                slots.add(new StackFit.Slot(StackFit.EMPTY, 0, 64));
+            } else {
+                slots.add(new StackFit.Slot(kindOf.apply(stack), stack.getAmount(), stack.getMaxStackSize()));
+            }
+        }
+        var requests = new java.util.ArrayList<StackFit.Request>();
+        for (var item : items) {
+            if (item != null && !item.isEmpty()) {
+                requests.add(new StackFit.Request(kindOf.apply(item), item.getAmount(), item.getMaxStackSize()));
+            }
+        }
+        return StackFit.fits(slots, requests);
+    }
+
+    /**
+     * 지급한다. 공간 검증({@link #canReceive})을 통과한 뒤에도 부족해졌다면 초과분만 발밑에 드롭한다 (시스템 드롭은 허용).
+     *
+     * @return 드롭된 수량 (정상이면 0)
+     */
+    public static int give(Player player, ItemStack item) {
+        int overflow = 0;
+        for (var left : player.getInventory().addItem(item).values()) {
+            overflow += left.getAmount();
+            player.getWorld().dropItemNaturally(player.getLocation(), left);
+        }
+        return overflow;
     }
 
     /**

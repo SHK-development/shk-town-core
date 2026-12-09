@@ -44,6 +44,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.inventory.ItemStack;
 import java.util.logging.Level;
 
 /**
@@ -89,6 +90,8 @@ public final class SlaughterModule {
         /** 아직 끝나지 않은 경험치 저장 수. 0이 돼야 퇴장 이동을 한다. */
         int pendingRewards;
         BukkitTask countdown;
+        /** 마지막 공격 전에 미리 굴려 공간을 검증한 처치 보상 (동물 UUID → 보상). 확정 시 같은 값을 지급한다. */
+        final java.util.Map<UUID, java.util.Map<String, Integer>> rolled = new java.util.HashMap<>();
 
         Active(SlaughterSession session, int grade) {
             this.session = session;
@@ -247,7 +250,7 @@ public final class SlaughterModule {
                 plugin.getLogger().info("도축 입장권 구매 출금 완료: player=" + id + ", amount=" + count + ", price=" + price);
                 int overflow = SlaughterTickets.give(player, count);
                 if (overflow > 0) {
-                    plugin.getLogger().severe("도축 입장권 지급 공간 부족 (출금 완료): player=" + id + ", missing=" + overflow);
+                    plugin.getLogger().warning("도축 입장권 지급 중 공간 부족 (초과분 드롭): player=" + id + ", dropped=" + overflow);
                 }
                 player.saveData();
                 plugin.getLogger().info("도축 입장권 구매 지급 완료: player=" + id + ", amount=" + count);
@@ -332,7 +335,7 @@ public final class SlaughterModule {
                 if (hasTickets) {
                     int overflow = SlaughterTickets.give(player, cost);
                     if (overflow > 0) {
-                        plugin.getLogger().severe("도축 입장권 반환 공간 부족: player=" + id + ", missing=" + overflow);
+                        plugin.getLogger().warning("도축 입장권 반환 중 공간 부족 (초과분 드롭): player=" + id + ", dropped=" + overflow);
                     }
                     player.saveData();
                 }
@@ -512,6 +515,32 @@ public final class SlaughterModule {
         }
     }
 
+    /**
+     * 세션 주인의 공격이 동물을 처치하게 될 때, 보상을 받을 인벤토리 공간이 없으면 그 공격을 취소해야 하는가 (S13 확정 정책:
+     * 마지막 공격 취소, 제한시간 유지). 보상은 여기서 미리 굴려 두고 처치 확정 때 같은 값을 지급한다.
+     */
+    public boolean blockLethalHit(Player attacker, org.bukkit.entity.LivingEntity animal, double damage) {
+        var found = activeOf(animal);
+        if (found.isEmpty() || !found.get().session.player().equals(attacker.getUniqueId())
+                || animal.getHealth() - damage > 0) {
+            return false;
+        }
+        var active = found.get();
+        var rewards = active.rolled.computeIfAbsent(animal.getUniqueId(),
+                key -> rules.rewards(active.session.animal(), active.grade, ThreadLocalRandom.current()));
+        try {
+            var items = rewards.entrySet().stream().map(reward -> CustomItems.create(reward.getKey(), reward.getValue()))
+                    .toArray(ItemStack[]::new);
+            if (CustomItems.canReceive(attacker, items)) {
+                return false;
+            }
+        } catch (IllegalStateException error) {
+            return false; // 미등록 보상 아이템은 reward()가 기록한다. 공격을 막지는 않는다.
+        }
+        attacker.sendActionBar(messages.get("living.slaughter.reward-no-space"));
+        return true;
+    }
+
     public void killed(Entity entity, Player killer) {
         var found = activeOf(entity);
         if (found.isEmpty()) {
@@ -528,7 +557,7 @@ public final class SlaughterModule {
         }
         var owner = plugin.getServer().getPlayer(session.player());
         if (owner != null && killer != null && killer.getUniqueId().equals(session.player())) {
-            reward(owner, active);
+            reward(owner, active, entity.getUniqueId());
         }
         if (active.expected > 0 && session.cleared(active.expected)) {
             complete(active);
@@ -588,10 +617,10 @@ public final class SlaughterModule {
 
     private static final int REWARD_WAIT_SECONDS = 5;
 
-    private void reward(Player owner, Active active) {
+    private void reward(Player owner, Active active, UUID deadAnimal) {
         var animal = active.session.animal();
         var id = owner.getUniqueId();
-        // 경험치는 DB(비동기), 아이템은 즉시 (인벤토리가 가득 차면 발밑에 떨어진다, 개발자 2026-12-09).
+        // 경험치는 DB(비동기), 아이템은 즉시. 공간은 마지막 공격 전에 검증했고(blockLethalHit), 그래도 부족하면 초과분만 발밑에 떨어진다.
         active.pendingRewards++;
         tasks.run(id, connection -> licenses.addExperience(connection, id, LicenseType.SKINNING, animal.xp(),
                 SlaughterRules.MIN_GRADE, rules.experienceCap()), applied -> {
@@ -606,9 +635,14 @@ public final class SlaughterModule {
             active.pendingRewards--;
             plugin.getLogger().severe("도축 경험치 기록 실패: player=" + id + ", xp=" + animal.xp());
         });
-        for (var reward : rules.rewards(animal, active.grade, ThreadLocalRandom.current()).entrySet()) {
+        var rolled = active.rolled.remove(deadAnimal);
+        var rewards = rolled != null ? rolled : rules.rewards(animal, active.grade, ThreadLocalRandom.current());
+        for (var reward : rewards.entrySet()) {
             try {
-                CustomItems.give(owner, CustomItems.create(reward.getKey(), reward.getValue()));
+                int dropped = CustomItems.give(owner, CustomItems.create(reward.getKey(), reward.getValue()));
+                if (dropped > 0) {
+                    plugin.getLogger().warning("도축 보상 지급 중 공간 부족 (초과분 드롭): player=" + id + ", item=" + reward.getKey() + ", dropped=" + dropped);
+                }
             } catch (IllegalStateException error) {
                 plugin.getLogger().log(Level.SEVERE, "도축 보상 아이템 지급 실패: " + reward.getKey(), error);
             }

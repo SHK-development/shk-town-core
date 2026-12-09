@@ -513,6 +513,12 @@ public final class ResourceNodeListener implements Listener {
                 }
             }
         }
+        // S13 확정 정책: 보상을 받을 공간이 없으면 작업을 중단한다. 경험치·노드 횟수는 소모하지 않는다.
+        if (!CustomItems.canReceive(player, rewards.toArray(ItemStack[]::new))) {
+            cancel(player, false);
+            deny(player, messages.get(key("no-space", rules)));
+            return;
+        }
         session.state = State.BUSY;
         var location = node.getLocation();
         rewardingNodes.add(node.getUniqueId());
