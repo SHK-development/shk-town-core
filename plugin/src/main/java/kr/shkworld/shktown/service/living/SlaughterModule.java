@@ -7,6 +7,7 @@ import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession.End;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.integration.mythicmobs.MythicSpawner;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.persistence.living.SlaughterStorage;
@@ -14,9 +15,11 @@ import kr.shkworld.shktown.persistence.living.SlaughterStorage.Entry;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.time.LocalDate;
@@ -38,8 +41,7 @@ import java.util.logging.Level;
 public final class SlaughterModule {
     /** 우리 동물 생성 위치에서 이만큼 벗어나면 이탈(LEFT)로 본다. */
     static final double LEAVE_DISTANCE = 48;
-    /** 생성 직후 새 동물을 찾는 반경과, 생성 전 남은 동물을 치우는 반경. */
-    static final double SPAWN_RADIUS = 1.5;
+    /** 생성 전 남은 동물을 치우는 반경. */
     static final double CLEANUP_RADIUS = 24;
     /** 운영진 도전권 지급 한 번의 최대 수량 (오타 방지). */
     static final int MAX_GRANT = 100;
@@ -56,9 +58,11 @@ public final class SlaughterModule {
     private final PenPool pens;
     private final Set<String> tags = new HashSet<>();
 
-    /** 진행 중 세션. 플레이어 → 세션, 동물 → 세션. */
+    /** 진행 중 세션. 플레이어 → 세션, 세션 ID → 세션. 동물은 엔티티 PDC의 세션 ID·소유자로 찾는다 (위치 판정 없음). */
     private final Map<UUID, Active> byPlayer = new HashMap<>();
-    private final Map<UUID, Active> byAnimal = new HashMap<>();
+    private final Map<UUID, Active> bySession = new HashMap<>();
+    private final NamespacedKey sessionKey;
+    private final NamespacedKey ownerKey;
     /** 도축장에서 죽은 플레이어의 부활 위치 (퇴장 위치). */
     private final Map<UUID, Location> respawns = new HashMap<>();
 
@@ -83,6 +87,8 @@ public final class SlaughterModule {
         this.gate = gate;
         this.messages = messages;
         this.pens = new PenPool(rules.pens());
+        this.sessionKey = new NamespacedKey(plugin, "slaughter_session");
+        this.ownerKey = new NamespacedKey(plugin, "slaughter_owner");
         rules.animals().values().forEach(animal -> tags.add(animal.tag()));
     }
 
@@ -305,56 +311,96 @@ public final class SlaughterModule {
         var spawn = location(world, pen.spawn());
         // 이전 세션·크래시로 남은 동물을 치운다 (활성 세션 소유는 건드리지 않음).
         removeOrphans(world.getNearbyEntities(spawn, CLEANUP_RADIUS, CLEANUP_RADIUS, CLEANUP_RADIUS));
+        var session = new SlaughterSession(player.getUniqueId(), animal, pen, rules.health().max(),
+                System.currentTimeMillis() + rules.seconds() * 1000L);
+        var active = new Active(session, grade);
+        // 텔레포트 중 청크 로드(EntitiesLoadEvent)가 새 동물을 고아로 지우지 않도록 생성 전에 세션 ID를 등록한다.
+        bySession.put(session.id(), active);
+        // MythicMobs API가 돌려준 엔티티만 이 세션의 동물이다. 정해진 수를 모두 만들지 못하면 입장을 되돌린다.
+        for (int index = 0; index < rules.animalsPerPen(); index++) {
+            Optional<Entity> created;
+            try {
+                created = MythicSpawner.spawn(animal.mob(), spawn);
+            } catch (RuntimeException error) {
+                plugin.getLogger().log(Level.SEVERE, "도축 동물 생성 오류: " + animal.mob(), error);
+                created = Optional.empty();
+            }
+            if (created.isEmpty()) {
+                plugin.getLogger().severe("도축 동물을 생성하지 못해 입장을 되돌립니다 (MythicMobs 몹 " + animal.mob()
+                        + " 확인): " + index + "/" + rules.animalsPerPen() + ", pen=" + pen.id());
+                discard(active);
+                return false;
+            }
+            mark(created.get(), session);
+        }
         try {
             if (!player.teleport(location(world, pen.entry()))) {
+                discard(active);
                 return false;
             }
         } catch (RuntimeException error) {
             plugin.getLogger().log(Level.SEVERE, "도축 우리 입장 텔레포트 실패: " + pen.id(), error);
+            discard(active);
             return false;
         }
-        var session = new SlaughterSession(player.getUniqueId(), animal, pen, rules.health().max(),
-                System.currentTimeMillis() + rules.seconds() * 1000L);
-        var active = new Active(session, grade);
+        active.expected = rules.animalsPerPen();
         byPlayer.put(player.getUniqueId(), active);
-        var server = plugin.getServer();
-        String position = "%s,%s,%s,%s".formatted(world.getName(), spawn.getX(), spawn.getY(), spawn.getZ());
-        for (int index = 0; index < rules.animalsPerPen(); index++) {
-            server.dispatchCommand(server.getConsoleSender(), "mm mobs spawn " + animal.mob() + " 1 " + position);
-            claim(active, spawn);
-        }
-        // 생성이 다음 틱으로 미뤄지는 경우를 위해 한 번 더 찾는다. 그래도 한 마리도 없으면 세션을 끝낸다.
-        server.getScheduler().runTaskLater(plugin, () -> {
-            if (session.ended()) {
-                return;
-            }
-            claim(active, spawn);
-            active.expected = session.animals().size() + session.killed();
-            if (active.expected == 0) {
-                plugin.getLogger().severe("도축 동물을 생성하지 못했습니다 (MythicMobs 몹 " + animal.mob() + " 확인): " + pen.id());
-                end(active, End.SHUTDOWN);
-                return;
-            }
-            if (active.expected < rules.animalsPerPen()) {
-                plugin.getLogger().warning("도축 동물 일부만 생성됨: " + active.expected + "/" + rules.animalsPerPen()
-                        + ", pen=" + pen.id());
-            }
-        }, 2);
-        active.expected = session.animals().size();
         player.sendMessage(messages.get("living.slaughter.entered", "pen", animal.name(), "count", rules.animalsPerPen(),
                 "seconds", rules.seconds()));
         return true;
     }
 
-    /** 생성 위치 근처에서 아직 어느 세션에도 속하지 않은 이 동물의 몹을 이 세션에 등록한다. */
-    private void claim(Active active, Location spawn) {
-        var session = active.session;
-        for (var entity : spawn.getWorld().getNearbyEntities(spawn, SPAWN_RADIUS, SPAWN_RADIUS, SPAWN_RADIUS,
-                candidate -> candidate.getScoreboardTags().contains(session.animal().tag()))) {
-            if (!byAnimal.containsKey(entity.getUniqueId())) {
-                session.spawned(entity.getUniqueId());
-                byAnimal.put(entity.getUniqueId(), active);
+    /** 생성한 동물에 종 태그와 세션 ID·소유자를 기록하고 세션에 등록한다 (청크 재로드 후에도 식별 가능). */
+    private void mark(Entity entity, SlaughterSession session) {
+        entity.addScoreboardTag(session.animal().tag());
+        var data = entity.getPersistentDataContainer();
+        data.set(sessionKey, PersistentDataType.STRING, session.id().toString());
+        data.set(ownerKey, PersistentDataType.STRING, session.player().toString());
+        session.spawned(entity.getUniqueId());
+    }
+
+    /** [메인] 시작하지 못한 세션: 만든 동물을 지우고 등록을 푼다. 입장 되돌리기·우리 반납은 호출자가 한다. */
+    private void discard(Active active) {
+        active.session.end(End.SHUTDOWN);
+        bySession.remove(active.session.id());
+        removeAnimals(active.session);
+    }
+
+    private void removeAnimals(SlaughterSession session) {
+        for (var animal : session.animals()) {
+            var entity = plugin.getServer().getEntity(animal);
+            if (entity != null) {
+                entity.remove();
             }
+        }
+    }
+
+    /** 엔티티 PDC의 세션 ID·소유자가 진행 중 세션과 모두 맞을 때만 그 세션. 위치·태그만으로는 판정하지 않는다. */
+    private Optional<Active> activeOf(Entity entity) {
+        if (entity == null || entity instanceof Player) {
+            return Optional.empty();
+        }
+        var data = entity.getPersistentDataContainer();
+        var sessionId = uuid(data.get(sessionKey, PersistentDataType.STRING));
+        var owner = uuid(data.get(ownerKey, PersistentDataType.STRING));
+        if (sessionId == null || owner == null) {
+            return Optional.empty();
+        }
+        var active = bySession.get(sessionId);
+        if (active == null || !active.session.owns(sessionId, owner, entity.getUniqueId())) {
+            return Optional.empty();
+        }
+        return Optional.of(active);
+    }
+
+    private static UUID uuid(String text) {
+        if (text == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(text);
+        } catch (IllegalArgumentException error) {
+            return null;
         }
     }
 
@@ -362,8 +408,7 @@ public final class SlaughterModule {
 
     /** 세션 동물이면 그 세션의 주인. 다른 플레이어의 공격 차단에 쓴다. */
     public Optional<UUID> ownerOf(Entity entity) {
-        var active = byAnimal.get(entity.getUniqueId());
-        return active == null ? Optional.empty() : Optional.of(active.session.player());
+        return activeOf(entity).map(active -> active.session.player());
     }
 
     /** 세션 동물이 아니어도 도축 태그가 있으면 true (세션 밖 도축 몹: 보상 없음). */
@@ -373,10 +418,11 @@ public final class SlaughterModule {
 
     /** 동물 처치: 드롭은 호출자가 비운다. 주인이 잡았을 때만 보상과 경험치를 준다. */
     public void killed(Entity entity, Player killer) {
-        var active = byAnimal.remove(entity.getUniqueId());
-        if (active == null) {
+        var found = activeOf(entity);
+        if (found.isEmpty()) {
             return;
         }
+        var active = found.get();
         var session = active.session;
         if (!session.kill(entity.getUniqueId())) {
             return;
@@ -413,10 +459,11 @@ public final class SlaughterModule {
 
     /** 세션 동물이 세션 플레이어를 공격했다. 바닐라 피해는 호출자가 0으로 한다. 즉사 조건이면 플레이어를 죽인다. */
     public boolean attacked(Player player, Entity damager) {
-        var active = byAnimal.get(damager.getUniqueId());
-        if (active == null || !active.session.player().equals(player.getUniqueId())) {
+        var found = activeOf(damager);
+        if (found.isEmpty() || !found.get().session.player().equals(player.getUniqueId())) {
             return false;
         }
+        var active = found.get();
         if (active.session.hit(rules, active.session.animal().attack())) {
             player.setHealth(0);
         } else {
@@ -450,7 +497,8 @@ public final class SlaughterModule {
     /** 청크와 함께 불러온 도축 몹 중 진행 중 세션의 것이 아닌 것을 지운다 (크래시·종료로 남은 동물). */
     public void removeOrphans(Iterable<? extends Entity> entities) {
         for (var entity : entities) {
-            if (!(entity instanceof Player) && isSlaughterAnimal(entity) && !byAnimal.containsKey(entity.getUniqueId())) {
+            boolean slaughter = isSlaughterAnimal(entity) || entity.getPersistentDataContainer().has(sessionKey);
+            if (!(entity instanceof Player) && slaughter && activeOf(entity).isEmpty()) {
                 entity.remove();
             }
         }
@@ -495,13 +543,8 @@ public final class SlaughterModule {
             return;
         }
         byPlayer.remove(session.player());
-        for (var animal : session.animals()) {
-            byAnimal.remove(animal);
-            var entity = plugin.getServer().getEntity(animal);
-            if (entity != null) {
-                entity.remove();
-            }
-        }
+        bySession.remove(session.id());
+        removeAnimals(session);
         pens.release(session.pen(), session.player());
         var world = plugin.getServer().getWorld(session.pen().world());
         var player = plugin.getServer().getPlayer(session.player());

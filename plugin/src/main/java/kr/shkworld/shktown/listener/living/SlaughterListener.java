@@ -39,12 +39,19 @@ public final class SlaughterListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(EntityDamageByEntityEvent event) {
         var attacker = source(event.getDamager());
-        // 동물 → 세션 플레이어: 바닐라 피해 대신 가상 체력 (SLAUGHTER-DEC-004).
-        if (event.getEntity() instanceof Player player && module.attacked(player, attacker)) {
-            event.setDamage(0);
-            return;
+        if (event.getEntity() instanceof Player player) {
+            // 동물 → 세션 플레이어: 바닐라 피해 대신 가상 체력 (SLAUGHTER-DEC-004).
+            if (module.attacked(player, attacker)) {
+                event.setDamage(0);
+                return;
+            }
+            // 세션 동물은 소유자가 아닌 플레이어를 공격하지 못한다 (세션 격리, 양방향).
+            if (module.ownerOf(attacker).filter(owner -> !owner.equals(player.getUniqueId())).isPresent()) {
+                event.setCancelled(true);
+                return;
+            }
         }
-        // 다른 플레이어가 남의 세션 동물을 공격하지 못한다.
+        // 소유자가 아닌 플레이어(와 다른 엔티티)는 세션 동물을 공격하지 못한다.
         module.ownerOf(event.getEntity()).ifPresent(owner -> {
             if (!(attacker instanceof Player player) || !player.getUniqueId().equals(owner)) {
                 event.setCancelled(true);

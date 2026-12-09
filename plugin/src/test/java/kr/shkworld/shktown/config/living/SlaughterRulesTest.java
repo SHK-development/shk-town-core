@@ -110,6 +110,24 @@ class SlaughterRulesTest {
     }
 
     @Test
+    void animalBelongsOnlyWhenSessionIdOwnerAndEntityAllMatch() throws Exception {
+        var cow = rules("").animal("cow").orElseThrow();
+        var owner = UUID.randomUUID();
+        var mine = new SlaughterSession(owner, cow, null, 27, 0);
+        var other = new SlaughterSession(owner, cow, null, 27, 0);
+        var animal = UUID.randomUUID();
+        mine.spawned(animal);
+
+        assertFalse(mine.id().equals(other.id()), "같은 플레이어라도 세션마다 ID가 다르다");
+        assertTrue(mine.owns(mine.id(), owner, animal));
+        assertFalse(mine.owns(other.id(), owner, animal), "이전·다른 세션 ID가 기록된 동물");
+        assertFalse(mine.owns(mine.id(), UUID.randomUUID(), animal), "소유자 기록이 다름");
+        assertFalse(mine.owns(mine.id(), owner, UUID.randomUUID()), "이 세션이 생성하지 않은 엔티티");
+        assertTrue(mine.kill(animal));
+        assertFalse(mine.owns(mine.id(), owner, animal), "처치 후에는 더 이상 세션 동물이 아니다");
+    }
+
+    @Test
     void penPoolGivesEachPlayerOneFreePen() throws Exception {
         var rules = rules(PENS);
         var pool = new PenPool(rules.pens());

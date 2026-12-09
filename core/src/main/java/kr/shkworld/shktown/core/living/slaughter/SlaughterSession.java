@@ -14,6 +14,7 @@ import java.util.UUID;
 public final class SlaughterSession {
     public enum End { CLEARED, TIMEOUT, LEFT, QUIT, DIED, SHUTDOWN }
 
+    private final UUID id = UUID.randomUUID();
     private final UUID player;
     private final Animal animal;
     private final Pen pen;
@@ -29,6 +30,11 @@ public final class SlaughterSession {
         this.pen = pen;
         this.health = health;
         this.deadlineMillis = deadlineMillis;
+    }
+
+    /** 세션마다 새로 만든 ID. 동물 엔티티에 기록해 위치가 아니라 ID로 이 세션의 동물인지 가린다. */
+    public UUID id() {
+        return id;
     }
 
     public UUID player() {
@@ -67,6 +73,11 @@ public final class SlaughterSession {
 
     public boolean owns(UUID entity) {
         return animals.contains(entity);
+    }
+
+    /** 동물에 기록된 세션 ID·소유자가 모두 이 세션과 같고, 아직 이 세션의 살아 있는 동물인가. */
+    public boolean owns(UUID sessionId, UUID owner, UUID entity) {
+        return id.equals(sessionId) && player.equals(owner) && animals.contains(entity);
     }
 
     /** 이 세션의 동물이면 처치로 세고 true. 같은 동물을 두 번 세지 않는다 (보상 중복 방지). */

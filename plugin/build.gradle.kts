@@ -12,6 +12,10 @@ repositories {
         forRepository { maven("https://api.modrinth.com/maven") }
         filter { includeGroup("maven.modrinth") }
     }
+    exclusiveContent {
+        forRepository { maven("https://mvn.lumine.io/repository/maven-public/") }
+        filter { includeGroup("io.lumine") }
+    }
 }
 
 dependencies {
@@ -33,6 +37,8 @@ dependencies {
     // 서버에 설치된 CustomCrops 3.6.58 jar를 복사해 쓴다 (git 제외, sha1 cb038177997b8d7cf96e93cfa138c028e9622b48).
     // 심기·수확 이벤트와 작물 단계 API만 쓴다 (farming.md).
     compileOnly(rootProject.files("libs/CustomCrops-3.6.58.jar"))
+    // 서버 MythicMobsPremium 5.14.0과 같은 버전의 공개 API. 도축 동물 생성만 쓴다 (slaughter.md, 생성한 몹을 정확히 식별).
+    compileOnly("io.lumine:Mythic-Dist:5.14.0") { isTransitive = false }
 
     testImplementation("com.h2database:h2:2.5.250")
     testImplementation("io.papermc.paper:paper-api:26.3.build.+")
