@@ -10,6 +10,10 @@ common:
   not-ready: '이 기능은 아직 준비되지 않았습니다.'
   no-permission: '권한이 없습니다.'
 
+item:
+  drop-blocked: '아이템을 직접 버릴 수 없습니다.'
+  untradable-blocked: '거래 불가 아이템은 상자·호퍼 등에 넣거나 다른 사람에게 전달할 수 없습니다.'
+
 living:
   # 생활 직업 공통 명령 (/벌목, /채광, /낚시, /농사)
   job:

@@ -1,0 +1,163 @@
+package kr.shkworld.shktown.listener.item;
+
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.item.Untradable;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.inventory.InventoryPickupItemEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.inventory.InventoryType.SlotType;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.entity.ItemFrame;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+
+import java.util.EnumSet;
+import java.util.Set;
+
+/**
+ * 아이템 안전 규칙 (S13 확정 정책).
+ * ① 플레이어의 자발적 투척(Q·Ctrl+Q·창 밖 클릭)은 전면 금지한다. 시스템 드롭(Core 초과분, 몹 드롭 등)은 이벤트를 거치지 않아 허용된다.
+ * ② 거래 불가 아이템은 일반 상자·통·호퍼 등 플레이어 간 전달이 가능한 곳에 넣을 수 없다. 본인 전용 보관 공간은
+ *    {@link Untradable#registerSafeStorage}로 등록하면 허용한다. 우회 권한 shktown.item.bypass는 운영진 점검용이다.
+ */
+public final class ItemSafetyListener implements Listener {
+    /** 본인 전용이거나 임시 조작 창이라 다른 플레이어에게 전달되지 않는 인벤토리 종류. */
+    private static final Set<InventoryType> PERSONAL = EnumSet.of(InventoryType.CRAFTING, InventoryType.PLAYER,
+            InventoryType.ENDER_CHEST, InventoryType.WORKBENCH, InventoryType.ANVIL, InventoryType.SMITHING,
+            InventoryType.STONECUTTER, InventoryType.GRINDSTONE, InventoryType.ENCHANTING, InventoryType.LOOM,
+            InventoryType.CARTOGRAPHY, InventoryType.CREATIVE);
+    private static final String BYPASS = "shktown.item.bypass";
+
+    private final Messages messages;
+    private final boolean blockDrop;
+    private final boolean blockTransfer;
+
+    public ItemSafetyListener(Messages messages, boolean blockDrop, boolean blockTransfer) {
+        this.messages = messages;
+        this.blockDrop = blockDrop;
+        this.blockTransfer = blockTransfer;
+    }
+
+    // ---------- ① 자발적 투척 금지 ----------
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDrop(PlayerDropItemEvent event) {
+        var player = event.getPlayer();
+        if (blockDrop && !player.hasPermission(BYPASS)) {
+            event.setCancelled(true);
+            player.sendActionBar(messages.get("item.drop-blocked"));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onClickDrop(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (blockDrop && !player.hasPermission(BYPASS) && (event.getClick() == ClickType.DROP
+                || event.getClick() == ClickType.CONTROL_DROP || event.getSlotType() == SlotType.OUTSIDE
+                || event.getAction() == InventoryAction.DROP_ALL_CURSOR || event.getAction() == InventoryAction.DROP_ONE_CURSOR
+                || event.getAction() == InventoryAction.DROP_ALL_SLOT || event.getAction() == InventoryAction.DROP_ONE_SLOT)) {
+            event.setCancelled(true);
+            player.sendActionBar(messages.get("item.drop-blocked"));
+        }
+    }
+
+    // ---------- ② 거래 불가 아이템 전달 차단 ----------
+
+    private static boolean foreign(Inventory inventory) {
+        return inventory != null && !PERSONAL.contains(inventory.getType()) && !Untradable.allowsStorage(inventory);
+    }
+
+    private void deny(Player player) {
+        player.sendActionBar(messages.get("item.untradable-blocked"));
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onClick(InventoryClickEvent event) {
+        if (!blockTransfer || !(event.getWhoClicked() instanceof Player player) || player.hasPermission(BYPASS)) {
+            return;
+        }
+        var top = event.getView().getTopInventory();
+        if (!foreign(top)) {
+            return;
+        }
+        boolean clickedTop = event.getRawSlot() >= 0 && event.getRawSlot() < top.getSize();
+        boolean moves = false;
+        if (clickedTop) {
+            // 커서를 올려놓기, 핫바 숫자키·보조 손 교체로 윗 칸에 넣기
+            moves = Untradable.is(event.getCursor());
+            if (event.getClick() == ClickType.NUMBER_KEY && event.getHotbarButton() >= 0) {
+                moves |= Untradable.is(player.getInventory().getItem(event.getHotbarButton()));
+            }
+            if (event.getClick() == ClickType.SWAP_OFFHAND) {
+                moves |= Untradable.is(player.getInventory().getItemInOffHand());
+            }
+        } else if (event.isShiftClick()) {
+            moves = Untradable.is(event.getCurrentItem()); // 아래 칸에서 Shift+클릭으로 윗 칸에 보냄
+        }
+        if (moves) {
+            event.setCancelled(true);
+            deny(player);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDrag(InventoryDragEvent event) {
+        if (!blockTransfer || !(event.getWhoClicked() instanceof Player player) || player.hasPermission(BYPASS)) {
+            return;
+        }
+        var top = event.getView().getTopInventory();
+        if (foreign(top) && Untradable.is(event.getOldCursor())
+                && event.getRawSlots().stream().anyMatch(slot -> slot < top.getSize())) {
+            event.setCancelled(true);
+            deny(player);
+        }
+    }
+
+    /** 호퍼·드로퍼·상자 수레 등 자동 이동. 거래 불가 아이템은 허용된 보관 공간 밖으로는 옮겨지지 않는다. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onMove(InventoryMoveItemEvent event) {
+        if (blockTransfer && Untradable.is(event.getItem()) && foreign(event.getDestination())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onHopperPickup(InventoryPickupItemEvent event) {
+        if (blockTransfer && Untradable.is(event.getItem().getItemStack()) && foreign(event.getInventory())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onItemFrame(PlayerInteractEntityEvent event) {
+        var player = event.getPlayer();
+        if (blockTransfer && event.getRightClicked() instanceof ItemFrame && !player.hasPermission(BYPASS)) {
+            ItemStack hand = event.getHand() == org.bukkit.inventory.EquipmentSlot.OFF_HAND
+                    ? player.getInventory().getItemInOffHand() : player.getInventory().getItemInMainHand();
+            if (Untradable.is(hand)) {
+                event.setCancelled(true);
+                deny(player);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onArmorStand(PlayerArmorStandManipulateEvent event) {
+        if (blockTransfer && !event.getPlayer().hasPermission(BYPASS) && Untradable.is(event.getPlayerItem())) {
+            event.setCancelled(true);
+            deny(event.getPlayer());
+        }
+    }
+}

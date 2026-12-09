@@ -88,6 +88,9 @@ commands:
       /shkstop cancel
       /shkstop status
 permissions:
+  shktown.item.bypass:
+    description: 아이템 투척 금지·거래 불가 전달 차단 우회 (운영진 점검용)
+    default: false
   shktown.license.give:
     description: 생활 라이센스 운영진 지급 (/shklicense)
     default: op

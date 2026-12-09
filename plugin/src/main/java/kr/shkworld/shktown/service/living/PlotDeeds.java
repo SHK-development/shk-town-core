@@ -43,7 +43,7 @@ public final class PlotDeeds {
                     .decoration(TextDecoration.ITALIC, false));
             meta.lore(lore);
         });
-        return item;
+        return kr.shkworld.shktown.service.item.Untradable.mark(item);
     }
 
     /** 서류가 아니면 비어 있다. 소유자 표시가 없는 서류(운영진이 직접 만든 아이템 등)는 소유자 없음으로 본다. */

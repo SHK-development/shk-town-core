@@ -59,6 +59,10 @@ public class SHKTown extends JavaPlugin {
         // 상점 보호는 다른 초기화보다 먼저, 그와 독립적으로 켠다 (DB·설정 오류와 무관하게 접속 조건·거래 차단 유지).
         market = new MarketBootstrap(this);
         market.enable(gate);
+        // 아이템 안전 규칙(투척 금지·거래 불가 전달 차단)도 DB·설정 오류와 무관하게 켠다.
+        getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.item.ItemSafetyListener(
+                kr.shkworld.shktown.message.Messages.load(this), getConfig().getBoolean("item-safety.block-player-drop", true),
+                getConfig().getBoolean("item-safety.block-container-transfer", true)), this);
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
             fishingGuard = FishingGuard.register(this);

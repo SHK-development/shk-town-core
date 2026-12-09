@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /**
  * 도축 입장권 아이템: 구매자 UUID를 PDC에, 닉네임을 Lore에 기록한다. 소유자가 아닌 입장권은 세지도, 차감하지도,
- * 삭제하지도 않는다 (거래·공유 불가, 상자 보관은 허용). 거래 UI의 귀속 제한은 S13 (AxTrade).
+ * 삭제하지도 않는다 (거래·공유 불가). 거래 불가 공통 속성(Untradable)을 함께 붙여 거래·상자 전달도 막는다 (S13).
  */
 final class SlaughterTickets {
     static final String ITEM = "shktown:slaughter_ticket";
@@ -32,7 +32,7 @@ final class SlaughterTickets {
                     .decoration(TextDecoration.ITALIC, false));
             meta.lore(lore);
         });
-        return item;
+        return kr.shkworld.shktown.service.item.Untradable.mark(item);
     }
 
     static boolean isTicket(ItemStack stack) {
