@@ -135,6 +135,8 @@ living:
     ticket-amount: '수량은 1~<max> 사이로 입력해주세요.'
     ticket-no-money: '잔액이 부족합니다. (<price>원)'
     ticket-daily-limit: '기본 입장권은 하루 <limit>장까지 살 수 있습니다. 00:00에 초기화됩니다. 추가 입장권을 이용해주세요.'
+    ticket-no-space: '인벤토리에 입장권을 받을 공간이 없습니다. 공간을 비우고 다시 시도해주세요.'
+    ticket-not-owner: '다른 사람의 입장권은 사용할 수 없습니다. 본인이 구매한 입장권이 필요합니다. (<tickets>장 필요)'
     ticket-bought: '입장권 <amount>장을 <price>원에 구매했습니다.'
     already-in-session: '이미 도축장에 입장해 있습니다.'
     not-in-session: '도축장에 입장해 있지 않습니다.'

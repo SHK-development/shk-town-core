@@ -47,8 +47,6 @@ public final class SlaughterModule {
     static final int MAX_GRANT = 100;
     /** 추가 입장권 한 번의 최대 구매 수량 (오타 방지). */
     static final int MAX_EXTRA = 64;
-    /** 입장권 CraftEngine 아이템 ID (docs/specs/living/slaughter.md). 입장·구매는 이 아이템으로 한다. */
-    static final String TICKET_ITEM = "shktown:slaughter_ticket";
 
     private final JavaPlugin plugin;
     private final SlaughterRules rules;
@@ -156,7 +154,7 @@ public final class SlaughterModule {
         var id = player.getUniqueId();
         long day = today();
         tasks.run(player, connection -> storage.wallet(connection, id, day), wallet -> {
-            player.sendMessage(messages.get("living.slaughter.info", "tickets", ticketCount(player), "passes", wallet.passes(),
+            player.sendMessage(messages.get("living.slaughter.info", "tickets", SlaughterTickets.owned(player), "passes", wallet.passes(),
                     "entries", wallet.entriesToday(), "entry-limit", rules.dailyEntries(),
                     "bought", wallet.basicBoughtToday(), "buy-limit", rules.tickets().basicDaily()));
             for (var animal : rules.animals().values()) {
@@ -164,16 +162,6 @@ public final class SlaughterModule {
                         "tickets", animal.tickets(), "free", pens.free(animal.key())));
             }
         }, () -> unavailable(player));
-    }
-
-    private static int ticketCount(Player player) {
-        int count = 0;
-        for (var stack : player.getInventory().getStorageContents()) {
-            if (TICKET_ITEM.equals(CustomItems.id(stack))) {
-                count += stack.getAmount();
-            }
-        }
-        return count;
     }
 
     private void buyTickets(Player player, String kind, String amountText) {
@@ -195,6 +183,10 @@ public final class SlaughterModule {
         int max = basic ? rules.tickets().basicDaily() : MAX_EXTRA;
         if (amount < 1 || amount > max) {
             player.sendMessage(messages.get("living.slaughter.ticket-amount", "max", max));
+            return;
+        }
+        if (!SlaughterTickets.hasRoom(player, amount)) {
+            player.sendMessage(messages.get("living.slaughter.ticket-no-space"));
             return;
         }
         long price = (long) amount * (basic ? rules.tickets().basicPrice() : rules.tickets().extraPrice());
@@ -219,19 +211,28 @@ public final class SlaughterModule {
                 player.sendMessage(messages.get("living.slaughter.ticket-daily-limit", "limit", rules.tickets().basicDaily()));
                 return;
             }
+            // 비동기 사이에 인벤토리가 찼을 수 있으니 출금 직전에 다시 확인한다 (출금 후 지급 실패 방지).
+            boolean room = player.isOnline() && SlaughterTickets.hasRoom(player, count);
             boolean paid = false;
             try {
-                paid = player.isOnline() && economy.withdrawPlayer(player, price).transactionSuccess();
+                paid = room && economy.withdrawPlayer(player, price).transactionSuccess();
             } catch (RuntimeException error) {
                 plugin.getLogger().log(Level.WARNING, "도축 입장권 출금 실패: player=" + id, error);
             }
             if (paid) {
-                CustomItems.give(player, CustomItems.create(TICKET_ITEM, count));
+                // 출금 → 지급 → 저장 순서: 이 구간에서 비정상 종료되면 돈만 빠지는 손실 쪽이며 복제는 생기지 않는다. 운영 확인용 기록을 남긴다.
+                plugin.getLogger().info("도축 입장권 구매 출금 완료: player=" + id + ", amount=" + count + ", price=" + price);
+                int overflow = SlaughterTickets.give(player, count);
+                if (overflow > 0) {
+                    plugin.getLogger().severe("도축 입장권 지급 공간 부족 (출금 완료): player=" + id + ", missing=" + overflow);
+                }
                 player.saveData();
+                plugin.getLogger().info("도축 입장권 구매 지급 완료: player=" + id + ", amount=" + count);
                 player.sendMessage(messages.get("living.slaughter.ticket-bought", "amount", count, "price", price));
                 return;
             }
-            player.sendMessage(messages.get("living.slaughter.ticket-no-money", "price", price));
+            player.sendMessage(room ? messages.get("living.slaughter.ticket-no-money", "price", price)
+                    : messages.get("living.slaughter.ticket-no-space"));
             tasks.run(id, connection -> {
                 storage.releasePurchase(connection, id, count, basic, day);
                 return null;
@@ -263,9 +264,10 @@ public final class SlaughterModule {
         }
         long day = today();
         int cost = animal.get().tickets();
-        if (!CustomItems.has(player, new java.util.HashMap<>(java.util.Map.of(TICKET_ITEM, cost)))) {
+        if (SlaughterTickets.owned(player) < cost) {
             pens.release(pen.get(), id);
-            player.sendMessage(messages.get("living.slaughter.no-tickets", "tickets", cost));
+            player.sendMessage(messages.get(SlaughterTickets.holdsForeign(player) ? "living.slaughter.ticket-not-owner"
+                    : "living.slaughter.no-tickets", "tickets", cost));
             return;
         }
         record Admission(Optional<Integer> grade, Entry entry) {}
@@ -296,16 +298,20 @@ public final class SlaughterModule {
                 }
             }
             // 입장 횟수를 쓴 뒤 같은 틱에 입장권 아이템을 차감한다. 그 사이 사라졌으면 입장을 되돌린다.
-            var needed = new java.util.HashMap<>(java.util.Map.of(TICKET_ITEM, cost));
-            boolean hasTickets = player.isOnline() && CustomItems.has(player, needed);
+            boolean hasTickets = player.isOnline() && SlaughterTickets.take(player, cost);
             if (hasTickets) {
-                CustomItems.take(player, needed);
+                // 차감 직후 저장: 입장 처리 중 비정상 종료로 입장권이 되돌아오는 구간을 줄인다 (원자성은 보장하지 않는다).
+                player.saveData();
             }
             if (!hasTickets || !begin(player, animal.get(), pen.get(), admission.grade().get())) {
                 pens.release(pen.get(), id);
                 var used = admission.entry();
                 if (hasTickets) {
-                    CustomItems.give(player, CustomItems.create(TICKET_ITEM, cost));
+                    int overflow = SlaughterTickets.give(player, cost);
+                    if (overflow > 0) {
+                        plugin.getLogger().severe("도축 입장권 반환 공간 부족: player=" + id + ", missing=" + overflow);
+                    }
+                    player.saveData();
                 }
                 tasks.run(id, connection -> {
                     storage.cancelEntry(connection, id, day, 0, used);
