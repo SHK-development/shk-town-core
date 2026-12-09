@@ -318,7 +318,7 @@ public final class SlaughterModule {
         for (int index = 0; index < rules.animalsPerPen(); index++) {
             Optional<Entity> created;
             try {
-                created = MythicSpawner.spawn(animal.mob(), spawn);
+                created = MythicSpawner.spawn(animal.mob(), scatter(world, pen));
             } catch (RuntimeException error) {
                 plugin.getLogger().log(Level.SEVERE, "도축 동물 생성 오류: " + animal.mob(), error);
                 created = Optional.empty();
@@ -617,6 +617,18 @@ public final class SlaughterModule {
 
     private long today() {
         return LocalDate.now(rules.zone()).toEpochDay();
+    }
+
+    /** 우리 안의 무작위 생성 지점. 발·머리 칸이 비어 있는 곳만 쓰고, 못 찾으면 생성 중심을 쓴다 (한 점에 겹쳐도 입장은 된다). */
+    private static Location scatter(org.bukkit.World world, SlaughterRules.Pen pen) {
+        var random = ThreadLocalRandom.current();
+        for (int attempt = 0; attempt < 8; attempt++) {
+            var candidate = location(world, pen.scatter(random));
+            if (candidate.getBlock().isPassable() && candidate.clone().add(0, 1, 0).getBlock().isPassable()) {
+                return candidate;
+            }
+        }
+        return location(world, pen.spawn());
     }
 
     private static Location location(org.bukkit.World world, SlaughterRules.Point point) {

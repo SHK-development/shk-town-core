@@ -67,6 +67,7 @@ promotions:
   '6': {xp: 10000, price: 1500000}
 
 # 사전 제작 개인 우리 (SLAUGHTER-DEC-002). 맵이 정해지면 채운다. 우리 수 = 그 동물의 동시 수용 인원
-# spawn: 동물 생성 위치, entry: 입장 위치, exit: 퇴장 위치. [x, y, z] 또는 [x, y, z, yaw]
-# 예: - {id: chicken-1, animal: chicken, world: world, spawn: [100, 64, 200], entry: [98, 64, 200, -90], exit: [80, 64, 200]}
+# spawn: 동물 생성 중심, spread: 생성 중심에서 x·z로 퍼뜨리는 반경(블록, 생략하면 3, 0이면 한 점. 건축물에 맞게 조정),
+# entry: 입장 위치, exit: 퇴장 위치. [x, y, z] 또는 [x, y, z, yaw]
+# 예: - {id: chicken-1, animal: chicken, world: world, spawn: [100, 64, 200], spread: 4, entry: [98, 64, 200, -90], exit: [80, 64, 200]}
 pens: []
