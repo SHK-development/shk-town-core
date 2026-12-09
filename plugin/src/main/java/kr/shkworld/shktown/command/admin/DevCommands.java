@@ -1,0 +1,131 @@
+package kr.shkworld.shktown.command.admin;
+
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import net.milkbowl.vault.economy.Economy;
+import org.bukkit.Material;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.Arrays;
+
+/**
+ * 개발 서버 전용 테스트 명령 (S13 확정 정책). config.yml의 dev-commands.enabled가 true일 때만 동작하고(기본 꺼짐, 운영 서버는 켜지 않는다)
+ * shktown.dev 권한이 필요하다. 이후 콘텐츠를 개발할 때 필요한 테스트 명령을 이 클래스에 하위 명령으로 추가한다.
+ */
+public final class DevCommands implements CommandExecutor {
+    private final JavaPlugin plugin;
+    private final boolean enabled;
+
+    public DevCommands(JavaPlugin plugin, boolean enabled) {
+        this.plugin = plugin;
+        this.enabled = enabled;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!enabled) {
+            sender.sendMessage("개발용 테스트 명령이 꺼져 있습니다. (config.yml dev-commands.enabled)");
+            return true;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("플레이어만 사용할 수 있습니다.");
+            return true;
+        }
+        if (args.length == 0) {
+            return usage(player);
+        }
+        switch (args[0]) {
+            case "give" -> give(player, args);
+            case "fill" -> fill(player);
+            case "empty" -> empty(player);
+            case "money" -> money(player, args);
+            default -> usage(player);
+        }
+        return true;
+    }
+
+    private boolean usage(Player player) {
+        player.sendMessage("""
+                /shkdev give <아이템ID> [수량]  CraftEngine 아이템 지급 (예: shktown:slaughter_ticket)
+                /shkdev fill  인벤토리의 빈 칸을 흙으로 가득 채움 (공간 부족 테스트)
+                /shkdev empty  인벤토리(핫바 포함)를 비움
+                /shkdev money <set|add|take> <금액>  잔액 조정""");
+        return true;
+    }
+
+    private void give(Player player, String[] args) {
+        if (args.length < 2) {
+            usage(player);
+            return;
+        }
+        int amount = args.length > 2 ? parse(args[2], 1) : 1;
+        try {
+            int dropped = CustomItems.give(player, CustomItems.create(args[1], amount));
+            player.sendMessage(args[1] + " ×" + amount + " 지급" + (dropped > 0 ? " (초과 " + dropped + "개는 바닥에 드롭)" : ""));
+        } catch (IllegalStateException error) {
+            player.sendMessage(error.getMessage());
+        }
+    }
+
+    private void fill(Player player) {
+        var inventory = player.getInventory();
+        var contents = inventory.getStorageContents();
+        for (int slot = 0; slot < contents.length; slot++) {
+            if (contents[slot] == null || contents[slot].isEmpty()) {
+                inventory.setItem(slot, new ItemStack(Material.DIRT, 64));
+            }
+        }
+        player.sendMessage("빈 칸을 흙으로 채웠습니다.");
+    }
+
+    private void empty(Player player) {
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getStorageContents().length; slot++) {
+            inventory.clear(slot);
+        }
+        player.sendMessage("인벤토리를 비웠습니다.");
+    }
+
+    private void money(Player player, String[] args) {
+        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+        if (registration == null || args.length < 3) {
+            player.sendMessage(registration == null ? "Vault 경제 시스템에 연결되어 있지 않습니다." : "/shkdev money <set|add|take> <금액>");
+            return;
+        }
+        var economy = registration.getProvider();
+        long amount = parse(args[2], -1);
+        if (amount < 0) {
+            player.sendMessage("금액은 0 이상의 정수여야 합니다.");
+            return;
+        }
+        double balance = economy.getBalance(player);
+        switch (args[1]) {
+            case "add" -> economy.depositPlayer(player, amount);
+            case "take" -> economy.withdrawPlayer(player, Math.min(amount, balance));
+            case "set" -> {
+                if (amount >= balance) {
+                    economy.depositPlayer(player, amount - balance);
+                } else {
+                    economy.withdrawPlayer(player, balance - amount);
+                }
+            }
+            default -> {
+                player.sendMessage("/shkdev money <set|add|take> <금액>");
+                return;
+            }
+        }
+        player.sendMessage("잔액: " + (long) economy.getBalance(player));
+    }
+
+    private static int parse(String text, int fallback) {
+        try {
+            return Integer.parseInt(text);
+        } catch (NumberFormatException error) {
+            return fallback;
+        }
+    }
+}

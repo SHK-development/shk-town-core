@@ -7,6 +7,10 @@ libraries:
   - com.zaxxer:HikariCP:7.1.0
   - com.mysql:mysql-connector-j:26.10.0
 commands:
+  shkdev:
+    description: 개발 서버 전용 테스트 명령 (config dev-commands.enabled)
+    usage: /shkdev <give|fill|empty|money>
+    permission: shktown.dev
   shktown-tutorial-complete:
     description: 튜토리얼 완료 보상으로 기본 생활 라이센스를 지급합니다.
     usage: /shktown-tutorial-complete <player-uuid>
@@ -88,6 +92,9 @@ commands:
       /shkstop cancel
       /shkstop status
 permissions:
+  shktown.dev:
+    description: 개발 서버 전용 테스트 명령 (/shkdev)
+    default: op
   shktown.item.bypass:
     description: 아이템 투척 금지·거래 불가 전달 차단 우회 (운영진 점검용)
     default: false
