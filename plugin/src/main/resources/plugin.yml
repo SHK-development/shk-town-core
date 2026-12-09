@@ -47,6 +47,9 @@ commands:
     usage: |-
       /농지
       /농지 서류구매 <1|2>
+  설정:
+    description: 개인 설정 메뉴 (켜짐/꺼짐 설정을 한곳에서 바꿉니다)
+    usage: /설정
   농사보호:
     description: 미성숙 작물 보호 개인 설정
     usage: /농사보호 [켜기|끄기]

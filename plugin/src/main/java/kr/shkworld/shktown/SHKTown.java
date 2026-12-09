@@ -186,6 +186,9 @@ public class SHKTown extends JavaPlugin {
         var treasuryStorage = new kr.shkworld.shktown.persistence.treasury.TreasuryStorage();
         treasuryStorage.initialize(licenseDatabase);
         new kr.shkworld.shktown.command.admin.MapSetupCommands(this).enable();
+        var messages = Messages.load(this);
+        var settingsMenu = new kr.shkworld.shktown.command.settings.SettingsMenu(this, messages);
+        settingsMenu.enable();
         new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage).enable();
         economy.useRevenue(new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasuryStorage,
                 treasuryRevenueShare()));
@@ -212,7 +215,7 @@ public class SHKTown extends JavaPlugin {
             try {
                 var promotions = economy.promotions(licenses);
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
-                        plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, Messages.load(this));
+                        plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu);
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
             }

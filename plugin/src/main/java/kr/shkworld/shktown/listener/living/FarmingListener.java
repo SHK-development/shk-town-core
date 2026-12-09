@@ -179,6 +179,11 @@ public final class FarmingListener implements Listener {
 
     /** 저장에 성공한 뒤에만 바꾼다 (실패하면 이전 값이 유지되고 알린다). */
     public void setProtection(Player player, boolean on) {
+        setProtection(player, on, () -> { });
+    }
+
+    /** {@code applied}는 저장·반영에 성공했을 때만 메인 스레드에서 부른다 (설정 메뉴 갱신용). */
+    public void setProtection(Player player, boolean on, Runnable applied) {
         var id = player.getUniqueId();
         long now = clock.millis();
         tasks.run(id, connection -> {
@@ -190,6 +195,7 @@ public final class FarmingListener implements Listener {
             if (online != null) {
                 online.sendMessage(messages.get(saved ? "living.farming.protect-on" : "living.farming.protect-off"));
             }
+            applied.run();
         }, () -> {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {

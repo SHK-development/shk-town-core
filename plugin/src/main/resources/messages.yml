@@ -12,6 +12,13 @@ common:
   not-ready: '이 기능은 아직 준비되지 않았습니다.'
   no-permission: '권한이 없습니다.'
 
+settings:
+  title: '개인 설정'
+  empty: '지금 바꿀 수 있는 설정이 없습니다.'
+  state-on: '<green>현재: 켜짐'
+  state-off: '<gray>현재: 꺼짐'
+  click-hint: '<yellow>클릭하여 바꾸기'
+
 gift:
   usage: '/선물함 (목록), /선물함 받기 <번호>, /선물함 모두받기'
   empty: '받을 수 있는 선물이 없습니다.'
@@ -158,6 +165,8 @@ living:
     protect-status-on: '미성숙 작물 보호: 켜짐 (/농사보호 끄기). Shift+좌클릭으로 의도적으로 제거할 수 있습니다.'
     protect-status-off: '미성숙 작물 보호: 꺼짐 (/농사보호 켜기)'
     protect-save-failed: '설정을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'
+    setting-title: '미성숙 작물 보호'
+    setting-desc: '자라는 작물을 실수로 좌클릭해 없애지 않도록 보호합니다. (Shift+좌클릭은 항상 제거)'
     harvest-already: '이미 수확했거나 기록이 없는 작물입니다.'
     harvest-save-failed: '수확을 저장하지 못했습니다.'
     harvest-first: '작물을 먼저 수확해주세요.'

@@ -51,6 +51,7 @@ public final class LivingBootstrap {
     private final ResourceNodeListener resourceNodes;
     private final ServiceGate gate;
     private final Messages messages;
+    private final kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu;
     private final kr.shkworld.shktown.service.living.JobXpHud xpHud;
     private kr.shkworld.shktown.service.living.JobXpPlaceholders xpPlaceholders;
 
@@ -66,11 +67,13 @@ public final class LivingBootstrap {
     public LivingBootstrap(JavaPlugin plugin, DataSource source, LifeLicenseRepository licenses,
                            PromotionService promotions, kr.shkworld.shktown.service.economy.ItemPurchaseService purchaseService,
                            String currency, ServiceGate gate, boolean nodeJobs,
-                           FishingGuard fishingGuard, FarmingGuard farmingGuard, Messages messages)
+                           FishingGuard fishingGuard, FarmingGuard farmingGuard, Messages messages,
+                           kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu)
             throws IOException, SQLException {
         this.plugin = plugin;
         this.gate = gate;
         this.messages = messages;
+        this.settingsMenu = settingsMenu;
         this.licenses = licenses;
         this.storage = new LivingDeliveryStorage(plugin, licenses);
         this.tasks = new PlayerTasks(plugin, source);
@@ -188,6 +191,7 @@ public final class LivingBootstrap {
                 var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate, messages, visuals,
                         playerSettings);
                 module.purchases(purchases, currency);
+                module.settings(settingsMenu);
                 module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,
                         deliveries, gate, messages).enable());
             } catch (RuntimeException error) {
