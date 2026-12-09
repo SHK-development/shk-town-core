@@ -293,8 +293,10 @@ public final class FarmingListener implements Listener {
         var crop = rules.crop(record.crop()).orElseThrow();
         String sickle = CustomItems.id(player.getInventory().getItemInMainHand());
         var location = event.location();
-        // 작물 블록이 사라지는 이 틱에 소리와 파티클을 낸다 (DB 저장을 기다리면 사라진 뒤 늦게 터진다). 보상과는 무관한 연출이다.
-        player.playSound(location.clone().add(0.5, 0.5, 0.5), org.bukkit.Sound.BLOCK_CROP_BREAK, 0.7f, 1.0f);
+        // 작물 블록이 사라지는 이 틱에 팔 휘두름과 파티클을 낸다 (CropBreakEvent는 CustomCrops가 블록을 지우기 전에 불려 모델이 아직 있다).
+        // 부서지는 소리는 CraftEngine 블록 설정(default:sound/crop의 block.crop.break)이 이미 내므로 여기서 또 내지 않는다 (소리 중복 방지).
+        // 보상과는 무관한 연출이라 DB 저장을 기다리지 않는다.
+        player.swingMainHand();
         visuals.play(player, location.clone().add(0.5, 0, 0.5), "harvest-" + crop.id(), "harvest");
         tasks.run(player, connection -> storage.harvest(connection, record, crop.xp()), progress -> {
             var online = plugin.getServer().getPlayer(record.player());
