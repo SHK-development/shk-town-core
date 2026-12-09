@@ -2,7 +2,6 @@ package kr.shkworld.shktown.service.living;
 
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
-import kr.shkworld.shktown.core.living.slaughter.DeathProtection;
 import kr.shkworld.shktown.core.living.slaughter.PenPool;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession;
@@ -64,16 +63,11 @@ public final class SlaughterModule {
     private final Map<UUID, Active> bySession = new HashMap<>();
     private final NamespacedKey sessionKey;
     private final NamespacedKey ownerKey;
-    /** 도축장에서 죽은 플레이어의 부활 위치 (퇴장 위치). */
-    private final Map<UUID, Location> respawns = new HashMap<>();
-    private final DeathProtection deaths = new DeathProtection();
 
     private static final class Active {
         final SlaughterSession session;
         final int grade;
         int expected;
-        /** 즉사 판정이 나 다음 틱 사망을 예약했다. 그 사이 추가 공격은 무시한다. */
-        boolean dying;
 
         Active(SlaughterSession session, int grade) {
             this.session = session;
@@ -468,18 +462,10 @@ public final class SlaughterModule {
             return false;
         }
         var active = found.get();
-        if (active.dying) {
-            return true;
-        }
         if (active.session.hit(rules, active.session.animal().attack())) {
-            // 피해 이벤트 안에서 setHealth(0)을 부르면 바닐라가 같은 공격의 후속 처리로 die()를 한 번 더 부른다 (사망 이벤트 중복).
-            // 피해는 호출자가 0으로 만들고, 사망은 다음 틱에 한 번만 일으킨다.
-            active.dying = true;
-            plugin.getServer().getScheduler().runTask(plugin, () -> {
-                if (byPlayer.get(player.getUniqueId()) == active && player.isOnline()) {
-                    player.setHealth(0);
-                }
-            });
+            // 실제 Minecraft 사망은 없다 (POL-048, SLAUGHTER-DEC-004). 가상 체력 즉사는 세션 종료와 퇴장 이동이다.
+            // 피해는 호출자가 0으로 만든다. setHealth(0)을 부르면 바닐라가 die()를 두 번 부른다.
+            defeated(active);
         } else {
             showHealth(player, active);
         }
@@ -490,26 +476,15 @@ public final class SlaughterModule {
         return byPlayer.containsKey(player.getUniqueId());
     }
 
-    public void died(Player player) {
-        var active = byPlayer.get(player.getUniqueId());
-        if (active != null) {
-            deaths.mark(player.getUniqueId());
-            end(active, End.DIED);
-        }
-    }
-
-    /** 방금 도축장에서 죽어 같은 틱의 추가 사망 이벤트도 보호해야 하는가. */
-    public boolean protectsDeath(Player player) {
-        return deaths.protects(player.getUniqueId());
-    }
-
-    public Optional<Location> respawnFor(Player player) {
-        deaths.clear(player.getUniqueId());
-        return Optional.ofNullable(respawns.remove(player.getUniqueId()));
+    /**
+     * 가상 체력 즉사. 세션 종료, 남은 동물 제거, 퇴장 위치 이동. 실제 사망·부활·드롭은 없다.
+     * 공통 사망·기절 시스템(POL-048)이 생기면 이 지점을 그쪽 호출로 바꾼다.
+     */
+    private void defeated(Active active) {
+        end(active, End.DIED);
     }
 
     public void quit(Player player) {
-        deaths.clear(player.getUniqueId());
         var active = byPlayer.get(player.getUniqueId());
         if (active != null) {
             end(active, End.QUIT);
@@ -558,7 +533,7 @@ public final class SlaughterModule {
                 "killed", active.session.killed(), "count", active.expected));
     }
 
-    /** 남은 동물 제거, 우리 반납, 퇴장 위치로 이동. 사망이면 부활 위치로 예약한다. 환불은 없다 (기획 §3.라.e). */
+    /** 남은 동물 제거, 우리 반납, 퇴장 위치로 이동. 환불은 없다 (기획 §3.라.e). */
     private void end(Active active, End reason) {
         var session = active.session;
         if (!session.end(reason)) {
@@ -572,9 +547,7 @@ public final class SlaughterModule {
         var player = plugin.getServer().getPlayer(session.player());
         if (world != null) {
             var exit = location(world, session.pen().exit());
-            if (reason == End.DIED) {
-                respawns.put(session.player(), exit);
-            } else if (player != null) {
+            if (player != null) {
                 player.teleport(exit);
             }
         }

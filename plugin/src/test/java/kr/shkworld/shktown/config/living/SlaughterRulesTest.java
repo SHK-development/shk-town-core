@@ -1,6 +1,5 @@
 package kr.shkworld.shktown.config.living;
 
-import kr.shkworld.shktown.core.living.slaughter.DeathProtection;
 import kr.shkworld.shktown.core.living.slaughter.PenPool;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession;
@@ -165,21 +164,5 @@ class SlaughterRulesTest {
                   - {id: x, animal: cow, world: w, spawn: [0, 0, 0], entry: [0, 0, 0], exit: [0, 0, 0]}
                   - {id: x, animal: cow, world: w, spawn: [0, 0, 0], entry: [0, 0, 0], exit: [0, 0, 0]}
                 """));
-    }
-
-    /** 같은 틱의 두 번째 사망 이벤트는 세션이 이미 끝난 뒤라 세션만으로는 보호할 수 없다. 표시된 동안만 보호하고 부활·퇴장 때 푼다. */
-    @Test
-    void deathProtectionCoversFollowUpDeathUntilCleared() {
-        var guard = new DeathProtection();
-        var player = UUID.randomUUID();
-        var other = UUID.randomUUID();
-
-        assertFalse(guard.protects(player));
-        guard.mark(player);
-
-        assertTrue(guard.protects(player));
-        assertFalse(guard.protects(other));
-        guard.clear(player);
-        assertFalse(guard.protects(player));
     }
 }

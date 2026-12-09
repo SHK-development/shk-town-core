@@ -9,9 +9,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 
 /**
@@ -40,7 +38,7 @@ public final class SlaughterListener implements Listener {
     public void onDamage(EntityDamageByEntityEvent event) {
         var attacker = source(event.getDamager());
         if (event.getEntity() instanceof Player player) {
-            // 동물 → 세션 플레이어: 바닐라 피해 대신 가상 체력 (SLAUGHTER-DEC-004).
+            // 동물 → 세션 플레이어: 바닐라 피해 대신 가상 체력 (SLAUGHTER-DEC-004). 즉사도 실제 사망 없이 세션 종료로 처리한다.
             if (module.attacked(player, attacker)) {
                 event.setDamage(0);
                 return;
@@ -57,29 +55,6 @@ public final class SlaughterListener implements Listener {
                 event.setCancelled(true);
             }
         });
-    }
-
-    /** 도축장 사망은 아이템·레벨을 유지한다 (공통 사망 시스템 전 임시 정책, 개발자 2026-12-09). */
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onPlayerDeath(PlayerDeathEvent event) {
-        var player = event.getEntity();
-        boolean inSession = module.inSession(player);
-        // 같은 틱에 사망 이벤트가 또 오면 세션은 이미 끝났다. 방금 사망한 플레이어도 보호한다.
-        if (!inSession && !module.protectsDeath(player)) {
-            return;
-        }
-        event.setKeepInventory(true);
-        event.getDrops().clear();
-        event.setKeepLevel(true);
-        event.setDroppedExp(0);
-        if (inSession) {
-            module.died(player);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGH)
-    public void onRespawn(PlayerRespawnEvent event) {
-        module.respawnFor(event.getPlayer()).ifPresent(event::setRespawnLocation);
     }
 
     @EventHandler
