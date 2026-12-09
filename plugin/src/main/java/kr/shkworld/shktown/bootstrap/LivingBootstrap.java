@@ -151,12 +151,14 @@ public final class LivingBootstrap {
         var profile = LivingJobCommands.Profile.FARMING;
         var file = profile.license().getId() + ".yml";
         FarmingRules rules;
+        kr.shkworld.shktown.listener.living.Visuals visuals;
         LivingJobOffers offers;
         var farmStorage = new FarmingStorage(licenses);
         try {
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
             rules = FarmingRulesLoader.load(yaml);
+            visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             farmStorage.initialize(source);
         } catch (IOException | SQLException | RuntimeException error) {
             farmingFailed(file, error);
@@ -164,7 +166,7 @@ public final class LivingBootstrap {
         }
         CustomItems.afterItemsLoaded(plugin, rules.crops().values().iterator().next().seed(), () -> {
             try {
-                var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate, messages);
+                var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate, messages, visuals);
                 module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers,
                         deliveries, gate, messages).enable());
             } catch (RuntimeException error) {
@@ -181,12 +183,14 @@ public final class LivingBootstrap {
         var profile = LivingJobCommands.Profile.SLAUGHTER;
         var file = profile.license().getId() + ".yml";
         SlaughterRules rules;
+        kr.shkworld.shktown.listener.living.Visuals visuals;
         LivingJobOffers offers;
         var slaughterStorage = new SlaughterStorage();
         try {
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
             rules = SlaughterRulesLoader.load(yaml);
+            visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             slaughterStorage.initialize(source);
         } catch (IOException | SQLException | RuntimeException error) {
             slaughterFailed(file, error);
@@ -194,7 +198,7 @@ public final class LivingBootstrap {
         }
         CustomItems.afterItemsLoaded(plugin, rules.animals().values().iterator().next().meat(), () -> {
             try {
-                var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages);
+                var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages, visuals);
                 module.verifyItems();
                 for (var name : java.util.List.of("도축장", "도축장관리")) {
                     java.util.Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name);
@@ -285,7 +289,7 @@ public final class LivingBootstrap {
         }
         new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers, deliveries, gate, messages)
                 .enable();
-        resourceNodes.addTools(rules);
+        resourceNodes.addTools(rules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()));
     }
 
     /** 결과 콜백이 아직 끝나지 않은 DB 작업 수 (안전 종료 대기 조건). */

@@ -18,6 +18,11 @@ harvest:
   # 노드를 바라볼 때 보이는 힌트 이미지 (좌클릭 안내). 비우면 액션바 문구
   hint-model: 'littleroom_resourcenodepack:node_tip_axe'
   progress-model-prefix: 'littleroom_resourcenodepack:node_progress_'
+particles:
+  # 연출은 작업 중인 플레이어에게만 보인다. type=파티클 종류, data=block/item 파티클의 재질, count(최대 30)=개수, spread=퍼짐(블록), height=노드 바닥 기준 높이(이미지는 +1이라 그보다 낮게), speed=속도
+  start: {type: block, data: OAK_LOG, count: 4, spread: 0.3, height: 0.4}
+  hit: {type: block, data: OAK_LOG, count: 5, spread: 0.3, height: 0.4}    # hit-interval-ticks 마다
+  finish: {type: block, data: OAK_PLANKS, count: 14, spread: 0.4, height: 0.4}
 tools:
   'shktown:logging_axe_basic': {speed-ticks: 0, extra-percent: 0}
   'shktown:logging_axe_e': {speed-ticks: 0, extra-percent: 1}

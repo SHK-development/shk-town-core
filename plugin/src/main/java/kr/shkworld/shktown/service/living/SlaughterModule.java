@@ -14,6 +14,8 @@ import kr.shkworld.shktown.persistence.living.SlaughterStorage;
 import kr.shkworld.shktown.persistence.living.SlaughterStorage.Entry;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.milkbowl.vault.economy.Economy;
+import kr.shkworld.shktown.listener.living.HintDisplay;
+import kr.shkworld.shktown.listener.living.Visuals;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.CommandSender;
@@ -55,6 +57,8 @@ public final class SlaughterModule {
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     private final Messages messages;
+    private final Visuals visuals;
+    private final HintDisplay hints;
     private final PenPool pens;
     private final Set<String> tags = new HashSet<>();
 
@@ -77,8 +81,10 @@ public final class SlaughterModule {
     }
 
     public SlaughterModule(JavaPlugin plugin, SlaughterRules rules, SlaughterStorage storage, LifeLicenseRepository licenses,
-                           PlayerTasks tasks, ServiceGate gate, Messages messages) {
+                           PlayerTasks tasks, ServiceGate gate, Messages messages, Visuals visuals) {
         this.plugin = plugin;
+        this.visuals = visuals;
+        this.hints = new HintDisplay(plugin);
         this.rules = rules;
         this.storage = storage;
         this.licenses = licenses;
@@ -448,10 +454,20 @@ public final class SlaughterModule {
     }
 
     /** 동물 처치: 드롭은 호출자가 비운다. 주인이 잡았을 때만 보상과 경험치를 준다. */
+    /** 세션 주인이 자기 동물을 때렸다: 타격 연출 (피해 처리는 바닐라). */
+    public void struck(Player attacker, Entity animal) {
+        if (ownerOf(animal).filter(owner -> owner.equals(attacker.getUniqueId())).isPresent()) {
+            visuals.play(attacker, animal.getLocation().add(0, animal.getHeight() / 2, 0), "hit");
+        }
+    }
+
     public void killed(Entity entity, Player killer) {
         var found = activeOf(entity);
         if (found.isEmpty()) {
             return;
+        }
+        if (killer != null && killer.getUniqueId().equals(found.get().session.player())) {
+            visuals.play(killer, entity.getLocation().add(0, entity.getHeight() / 2, 0), "kill");
         }
         var active = found.get();
         var session = active.session;
@@ -584,7 +600,11 @@ public final class SlaughterModule {
             if (looking) {
                 active.hinting = true;
                 showHealth(player, active, true);
+                if (visuals.hintModel() != null) {
+                    hints.show(player, target.getLocation().add(0, target.getHeight() + 0.4, 0), visuals.hintModel());
+                }
             } else if (active.hinting) {
+                hints.clear(player);
                 active.hinting = false;
                 showHealth(player, active, false);
             }
@@ -597,6 +617,7 @@ public final class SlaughterModule {
         if (!session.end(reason)) {
             return;
         }
+        hints.clear(session.player());
         byPlayer.remove(session.player());
         bySession.remove(session.id());
         removeAnimals(session);
@@ -626,6 +647,7 @@ public final class SlaughterModule {
         for (var active : new ArrayList<>(byPlayer.values())) {
             end(active, End.SHUTDOWN);
         }
+        hints.clearAll();
     }
 
     // ---------- 관리 ----------

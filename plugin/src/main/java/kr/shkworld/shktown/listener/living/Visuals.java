@@ -1,0 +1,116 @@
+package kr.shkworld.shktown.listener.living;
+
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
+import org.bukkit.Particle;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.logging.Logger;
+
+/**
+ * 생활 직업 시각 연출 설정: 힌트·진행 이미지 모델과 파티클. 모두 직업 YAML에서 읽으며 값이 없거나 틀리면 그 연출만 끈다
+ * (작업 자체는 막지 않는다). 파티클은 작업 중인 플레이어에게만 보낸다 (전송량 제한).
+ *
+ * <pre>
+ * hint-model: 'littleroom_resourcenodepack:node_tip_hoe'
+ * progress-model-prefix: 'littleroom_resourcenodepack:node_progress_'
+ * particles:
+ *   hit: {type: block, data: STONE, count: 6, spread: 0.3, height: 0.4, speed: 0}
+ * </pre>
+ */
+public final class Visuals {
+    private static final int MAX_COUNT = 30;
+    private static final double MAX_SPREAD = 2.0;
+
+    private record Spec(Particle particle, Object data, int count, double spread, double height, double speed) {}
+
+    private final String hintModel;
+    private final String progressPrefix;
+    private final Map<String, Spec> particles;
+
+    private Visuals(String hintModel, String progressPrefix, Map<String, Spec> particles) {
+        this.hintModel = hintModel;
+        this.progressPrefix = progressPrefix;
+        this.particles = particles;
+    }
+
+    public static Visuals none() {
+        return new Visuals(null, null, Map.of());
+    }
+
+    /** @param root 직업 YAML 전체 (자원 노드는 harvest.* 에 이미지 키가 있어 파티클만 읽는다) */
+    public static Visuals load(ConfigurationSection root, Logger logger) {
+        var specs = new HashMap<String, Spec>();
+        var section = root.getConfigurationSection("particles");
+        if (section != null) {
+            for (String name : section.getKeys(false)) {
+                var spec = parse(name, section.getConfigurationSection(name), logger);
+                if (spec != null) {
+                    specs.put(name, spec);
+                }
+            }
+        }
+        return new Visuals(blankToNull(root.getString("hint-model")), blankToNull(root.getString("progress-model-prefix")),
+                Map.copyOf(specs));
+    }
+
+    public String hintModel() {
+        return hintModel;
+    }
+
+    public String progressPrefix() {
+        return progressPrefix;
+    }
+
+    /** 이름이 없거나 설정이 틀린 연출은 조용히 건너뛴다. 메인 스레드 전용. */
+    public void play(Player viewer, Location base, String name) {
+        var spec = particles.get(name);
+        if (spec == null || !viewer.isOnline()) {
+            return;
+        }
+        var at = base.clone().add(0, spec.height(), 0);
+        viewer.spawnParticle(spec.particle(), at, spec.count(), spec.spread(), spec.spread() / 2, spec.spread(),
+                spec.speed(), spec.data());
+    }
+
+    private static Spec parse(String name, ConfigurationSection section, Logger logger) {
+        if (section == null) {
+            logger.warning("파티클 설정 형식이 올바르지 않아 건너뜁니다: " + name);
+            return null;
+        }
+        var key = NamespacedKey.fromString(section.getString("type", "").toLowerCase());
+        var particle = key == null ? null : Registry.PARTICLE_TYPE.get(key);
+        if (particle == null) {
+            logger.warning("알 수 없는 파티클 종류라 건너뜁니다: " + name + " = " + section.getString("type"));
+            return null;
+        }
+        Object data = null;
+        var type = particle.getDataType();
+        if (type == BlockData.class || type == ItemStack.class) {
+            var material = Material.matchMaterial(section.getString("data", ""));
+            if (material == null || (type == BlockData.class && !material.isBlock())) {
+                logger.warning("파티클 data(재질)가 없거나 올바르지 않아 건너뜁니다: " + name);
+                return null;
+            }
+            data = type == BlockData.class ? material.createBlockData() : new ItemStack(material);
+        } else if (type != Void.class) {
+            logger.warning("data가 필요한 파티클은 지원하지 않아 건너뜁니다: " + name);
+            return null;
+        }
+        int count = Math.clamp(section.getInt("count", 5), 0, MAX_COUNT);
+        double spread = Math.clamp(section.getDouble("spread", 0.25), 0.0, MAX_SPREAD);
+        return new Spec(particle, data, count, spread, Math.clamp(section.getDouble("height", 0.4), -1.0, 3.0),
+                Math.clamp(section.getDouble("speed", 0.0), 0.0, 1.0));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+}

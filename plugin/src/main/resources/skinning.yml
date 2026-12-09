@@ -71,3 +71,9 @@ promotions:
 # entry: 입장 위치, exit: 퇴장 위치. [x, y, z] 또는 [x, y, z, yaw]
 # 예: - {id: chicken-1, animal: chicken, world: world, spawn: [100, 64, 200], spread: 4, entry: [98, 64, 200, -90], exit: [80, 64, 200]}
 pens: []
+# 시선 힌트 이미지. 칼 전용 이미지가 나오면 items/node_tip_knife.json·models/node_tip_knife.json만 교체한다
+hint-model: 'littleroom_resourcenodepack:node_tip_knife'
+# 파티클 (도전자에게만 보인다). 위치는 동물 몸 중앙 기준 height
+particles:
+  hit: {type: block, data: REDSTONE_BLOCK, count: 6, spread: 0.25, height: 0.1}
+  kill: {type: block, data: REDSTONE_BLOCK, count: 18, spread: 0.35, height: 0.1}

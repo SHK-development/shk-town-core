@@ -55,6 +55,9 @@ public final class ResourceNodeListener implements Listener {
     private final ResourceNodeRespawns respawns;
     private final NamespacedKey remaining;
     private final Map<String, ResourceNodeRules> rulesByTool = new HashMap<>();
+    /** 도구와 무관하게 노드를 찾기 위한 직업별 규칙 (힌트는 맨손이어도 보인다). */
+    private final Map<String, ResourceNodeRules> rulesByTag = new HashMap<>();
+    private final Map<String, Visuals> visualsByTag = new HashMap<>();
     private final Map<UUID, Harvest> harvests = new HashMap<>();
     private final Set<UUID> rewardingNodes = new HashSet<>();
     /** 이번 틱에 좌클릭(팔 휘두름)한 플레이어. 엔티티를 공격한 클릭은 작업 시작으로 보지 않는다. */
@@ -82,10 +85,12 @@ public final class ResourceNodeListener implements Listener {
         return rulesByTool.containsKey(tool);
     }
 
-    public void addTools(ResourceNodeRules rules) {
+    public void addTools(ResourceNodeRules rules, Visuals visuals) {
         for (String tool : rules.tools().keySet()) {
             rulesByTool.put(tool, rules);
         }
+        rulesByTag.put(rules.tag(), rules);
+        visualsByTag.put(rules.tag(), visuals);
     }
 
     /** 노드를 바라볼 때 보이는 힌트 이미지 (리소스팩 node_tip_*). 모델 설정이 없으면 액션바 문구로 대신한다. */
@@ -110,35 +115,77 @@ public final class ResourceNodeListener implements Listener {
             }
             String tool = activeTool(player);
             var rules = rulesByTool.get(tool);
-            if (rules == null) {
-                hints.clear(player);
+            if (rules == null && harvest != null) {
                 cancel(player);
                 continue;
             }
             if (tasks.busy(id)) {
                 continue;
             }
-            Entity node = target(player, rules);
             if (harvest == null) {
-                if (node == null) {
+                // 힌트는 도구와 무관하게 안내한다. 도구·라이센스는 작업을 시작하는 클릭에서 검사한다.
+                var looked = look(player, rules);
+                if (looked == null) {
                     hints.clear(player);
                     continue;
                 }
                 if (!gate.accepting()) {
                     player.sendActionBar(Component.text(ServiceGate.REFUSAL));
+                } else if (click && looked.rules() == rules) {
+                    start(player, looked.node(), rules, tool);
                 } else if (click) {
-                    start(player, node, rules, tool);
-                } else if (rules.hintModel() != null) {
-                    hints.show(player, node.getLocation().add(0, 1, 0), rules.hintModel());
+                    player.sendActionBar(messages.get(toolMessage(looked.rules())));
+                } else if (looked.rules().hintModel() != null) {
+                    hints.show(player, looked.node().getLocation().add(0, 1, 0), looked.rules().hintModel());
                 } else {
-                    player.sendActionBar(messages.get(rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING
-                            ? "living.resource.hint-mining" : "living.resource.hint-woodcutting"));
+                    player.sendActionBar(messages.get(hintMessage(looked.rules())));
                 }
-            } else if (node == null || !harvest.node().equals(node.getUniqueId()) || !harvest.tool().equals(tool)) {
+                continue;
+            }
+            Entity node = target(player, rules);
+            if (node == null || !harvest.node().equals(node.getUniqueId()) || !harvest.tool().equals(tool)) {
                 cancel(player);
             } else {
                 progress(player, node, rules, harvest);
             }
+        }
+    }
+
+    private record Looked(ResourceNodeRules rules, Entity node) {}
+
+    /** 바라보는 노드. 들고 있는 도구의 직업을 먼저 보고, 없으면 다른 직업의 노드도 본다 (안내용). */
+    private Looked look(Player player, ResourceNodeRules preferred) {
+        if (preferred != null) {
+            var node = target(player, preferred);
+            if (node != null) {
+                return new Looked(preferred, node);
+            }
+        }
+        for (var rules : rulesByTag.values()) {
+            if (rules != preferred) {
+                var node = target(player, rules);
+                if (node != null) {
+                    return new Looked(rules, node);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String hintMessage(ResourceNodeRules rules) {
+        return rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING
+                ? "living.resource.hint-mining" : "living.resource.hint-woodcutting";
+    }
+
+    private static String toolMessage(ResourceNodeRules rules) {
+        return rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING
+                ? "living.resource.tool-required-mining" : "living.resource.tool-required-woodcutting";
+    }
+
+    private void effect(Player player, Entity node, ResourceNodeRules rules, String name) {
+        var visuals = visualsByTag.get(rules.tag());
+        if (visuals != null) {
+            visuals.play(player, node.getLocation(), name);
         }
     }
 
@@ -164,8 +211,12 @@ public final class ResourceNodeListener implements Listener {
                 deny(player, messages.get("living.resource.license-required"));
                 return;
             }
+            if (harvests.containsKey(playerId)) {
+                return; // 같은 클릭 묶음으로 시작 요청이 겹쳤다: 먼저 시작한 작업만 유지한다 (표시 중복 방지)
+            }
             int grade = result.get().grade();
             hints.clear(player);
+            effect(player, node, rules, "start");
             ItemDisplay display = rules.progressPrefix() == null ? null : spawnDisplay(player, node.getLocation());
             harvests.put(playerId, new Harvest(nodeId, tool, grade, tick, rules.duration(grade, rules.tools().get(tool)), display));
         }, () -> deny(player, messages.get("living.resource.license-check-failed")));
@@ -181,6 +232,7 @@ public final class ResourceNodeListener implements Listener {
         }
         if ((elapsed - 1) % rules.hitInterval() == 0) {
             player.playSound(node.getLocation(), rules.hitSound(), 0.6f, 1.0f);
+            effect(player, node, rules, "hit");
         }
         if (harvest.display() == null) {
             if (elapsed % 5 == 0) {
@@ -250,6 +302,10 @@ public final class ResourceNodeListener implements Listener {
             } else {
                 rewards.forEach(item -> CustomItems.give(recipient, item));
                 recipient.playSound(location, rules.finishSound(), 0.65f, 1.0f);
+                var visuals = visualsByTag.get(rules.tag());
+                if (visuals != null) {
+                    visuals.play(recipient, location, "finish");
+                }
                 recipient.sendActionBar(messages.get("living.resource.harvested", "amount", quantity, "xp", xp, "left", left));
             }
         }, () -> {

@@ -54,7 +54,8 @@ public final class FarmingModule {
 
     public static FarmingModule prepare(JavaPlugin plugin, FarmingRules rules, FarmingStorage storage,
                                         LifeLicenseRepository licenses, PlayerTasks tasks, ServiceGate gate,
-                                        Messages messages) {
+                                        Messages messages,
+                                        kr.shkworld.shktown.listener.living.Visuals visuals) {
         // 씨앗·작물·낫·서류가 없으면 농사가 성립하지 않으므로 시작하지 않는다.
         for (var crop : rules.crops().values()) {
             CustomItems.create(crop.seed(), 1);
@@ -67,7 +68,7 @@ public final class FarmingModule {
         } else if (rules.plots().isEmpty()) {
             plugin.getLogger().warning("농지(farming.yml plots)가 없어 농지를 구매할 수 없습니다.");
         }
-        var listener = new FarmingListener(plugin, rules, storage, licenses, tasks, gate, Clock.systemUTC(), messages);
+        var listener = new FarmingListener(plugin, rules, storage, licenses, tasks, gate, Clock.systemUTC(), messages, visuals);
         return new FarmingModule(plugin, rules, storage, tasks, gate, listener, licenses, messages);
     }
 

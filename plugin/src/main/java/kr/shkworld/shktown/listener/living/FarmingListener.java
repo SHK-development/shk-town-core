@@ -74,6 +74,9 @@ public final class FarmingListener implements Listener {
     private final PlotDeeds deeds;
     private final Clock clock;
     private final Messages messages;
+    private final Visuals visuals;
+    /** 성장 완료 연출을 이미 보여 준 작물 (재시작하면 비워진다). */
+    private final Set<Pos> readied = new HashSet<>();
     /** 밭 ID → 소유자. */
     public final Map<String, Owner> owners = new HashMap<>();
     /** 작물 위치 → 재배 기록. */
@@ -82,7 +85,7 @@ public final class FarmingListener implements Listener {
     private final Set<UUID> loading = new HashSet<>();
 
     public FarmingListener(JavaPlugin plugin, FarmingRules rules, FarmingStorage storage, LifeLicenseRepository licenses,
-                    PlayerTasks tasks, ServiceGate gate, Clock clock, Messages messages) {
+                    PlayerTasks tasks, ServiceGate gate, Clock clock, Messages messages, Visuals visuals) {
         this.plugin = plugin;
         this.rules = rules;
         this.storage = storage;
@@ -92,6 +95,7 @@ public final class FarmingListener implements Listener {
         this.deeds = new PlotDeeds(plugin, rules, messages);
         this.clock = clock;
         this.messages = messages;
+        this.visuals = visuals;
     }
 
     public PlotDeeds deeds() {
@@ -196,6 +200,7 @@ public final class FarmingListener implements Listener {
         var plot = rules.plotAt(pos.world(), pos.x(), pos.y(), pos.z()).orElseThrow();
         var record = new CropRecord(pos, plot.id(), player.getUniqueId(), event.cropConfig().id(), clock.millis());
         crops.put(pos, record);
+        visuals.play(player, location(pos).add(0.5, 0, 0.5), "plant");
         var seed = rules.crop(record.crop()).orElseThrow().seed();
         tasks.run(player, connection -> {
             storage.plant(connection, record);
@@ -284,6 +289,7 @@ public final class FarmingListener implements Listener {
         }
         // 캐시에서 먼저 빼 같은 작물의 두 번째 수확을 막는다. DB 기록 삭제(1행)가 최종 방지선이다.
         crops.remove(pos);
+        readied.remove(pos);
         var crop = rules.crop(record.crop()).orElseThrow();
         String sickle = CustomItems.id(player.getInventory().getItemInMainHand());
         var location = event.location();
@@ -306,6 +312,7 @@ public final class FarmingListener implements Listener {
             int amount = rules.amount(grade, sickle, ThreadLocalRandom.current());
             CustomItems.give(online, CustomItems.create(crop.item(), amount));
             online.playSound(location, org.bukkit.Sound.BLOCK_CROP_BREAK, 0.7f, 1.0f);
+            visuals.play(online, location.clone().add(0.5, 0, 0.5), "harvest");
             online.sendActionBar(messages.get("living.farming.harvested", "amount", amount, "xp", crop.xp()));
         }, () -> {
             var online = plugin.getServer().getPlayer(record.player());
@@ -529,8 +536,6 @@ public final class FarmingListener implements Listener {
 
     // ---------- 시선 안내 (공통 시선 힌트: 상호작용 대상을 보면 액션바에 행동을 안내하고, 벗어나면 지운다) ----------
 
-    private static final String TIP_MODEL = "littleroom_resourcenodepack:node_tip_hoe";
-    private static final String PROGRESS_MODEL = "littleroom_resourcenodepack:node_progress_";
     /** 진행 이미지 단계 수 (node_progress_0~16, 자원 노드 진행 표시와 같은 이미지). */
     private static final int PROGRESS_STAGES = 17;
 
@@ -583,30 +588,22 @@ public final class FarmingListener implements Listener {
         var cropPos = new Pos(plot.get().world(), block.getX(), plot.get().y() + 1, block.getZ());
         var above = new Location(block.getWorld(), block.getX() + 0.5, plot.get().y() + 2.2, block.getZ() + 0.5);
         var record = crops.get(cropPos);
-        var held = CustomItems.id(player.getInventory().getItemInMainHand());
-        if (record != null) {
-            var crop = rules.crop(record.crop());
-            if (crop.isEmpty() || !record.player().equals(player.getUniqueId())) {
-                return null;
-            }
-            long left = FarmingRules.remainingSeconds(record.plantedAt(), clock.millis(), crop.get());
-            if (left > 0) {
-                long total = crop.get().seconds();
-                int stage = (int) Math.min(PROGRESS_STAGES - 2, PROGRESS_STAGES * (total - left) / total);
-                return new Hint(messages.get("living.farming.hint-growing", "minutes", (left + 59) / 60),
-                        PROGRESS_MODEL + stage, above);
-            }
-            return new Hint(messages.get(rules.isSickle(held) ? "living.farming.hint-harvest"
-                    : "living.farming.hint-harvest-needs-sickle"), rules.isSickle(held) ? TIP_MODEL : PROGRESS_MODEL + (PROGRESS_STAGES - 1), above);
+        // 힌트는 들고 있는 아이템과 무관하다 (필요한 행동 안내). 심기·수확 조건은 실제 행동 때 검사한다.
+        if (record == null) {
+            return new Hint(messages.get("living.farming.hint-plant"), visuals.hintModel(), above);
         }
-        var seed = rules.crops().values().stream().filter(c -> c.seed().equals(held)).findFirst();
-        if (seed.isEmpty()) {
+        var crop = rules.crop(record.crop());
+        if (crop.isEmpty() || !record.player().equals(player.getUniqueId())) {
             return null;
         }
-        int grade = grades.get(player.getUniqueId());
-        return FarmingRules.canPlant(grade, seed.get())
-                ? new Hint(messages.get("living.farming.hint-plant"), TIP_MODEL, above)
-                : new Hint(messages.get("living.farming.plant-low-grade", "grade", seed.get().grade()), null, above);
+        long left = FarmingRules.remainingSeconds(record.plantedAt(), clock.millis(), crop.get());
+        if (left <= 0) {
+            return new Hint(messages.get("living.farming.hint-harvest"), visuals.hintModel(), above);
+        }
+        long total = crop.get().seconds();
+        int stage = (int) Math.min(PROGRESS_STAGES - 2, PROGRESS_STAGES * (total - left) / total);
+        return new Hint(messages.get("living.farming.hint-growing", "minutes", (left + 59) / 60),
+                visuals.progressPrefix() == null ? null : visuals.progressPrefix() + stage, above);
     }
 
     /** 항상 물이 담긴 모습의 화분 블록 (FARMING-DEC-005 방치형: 실제 수분과 외형 분리, CustomCrops pots/default.yml의 dry·wet도 같은 모델). */
@@ -664,6 +661,12 @@ public final class FarmingListener implements Listener {
                 continue;
             }
             int current = block.point(state.get());
+            if (FarmingRules.remainingSeconds(record.plantedAt(), now, crop.get()) == 0 && readied.add(record.pos())) {
+                var owner = plugin.getServer().getPlayer(record.player());
+                if (owner != null) {
+                    visuals.play(owner, location(record.pos()).add(0.5, 0, 0.5), "ready");
+                }
+            }
             int target = FarmingRules.visualPoint(record.plantedAt(), now, crop.get(), block.config(state.get()).maxPoints());
             if (target > current) {
                 api.getAPI().addPointToCrop(location(record.pos()), target - current);
@@ -689,6 +692,7 @@ public final class FarmingListener implements Listener {
 
     /** CustomCrops 데이터와 블록을 함께 지운다. 이미 없으면 아무것도 하지 않는다. */
     public void remove(Pos pos) {
+        readied.remove(pos);
         var world = plugin.getServer().getWorld(pos.world());
         if (world == null) {
             return;

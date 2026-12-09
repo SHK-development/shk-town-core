@@ -19,17 +19,17 @@ import java.util.UUID;
  * 모델(리소스팩 {@code littleroom_resourcenodepack:node_tip_*}·{@code node_progress_*})이 바뀔 때만 다시 만든다.
  * 메인 스레드 전용. 엔티티는 저장하지 않으므로 서버 종료 때 남지 않는다.
  */
-final class HintDisplay {
+public final class HintDisplay {
     private record Shown(ItemDisplay display, String model) {}
 
     private final JavaPlugin plugin;
     private final Map<UUID, Shown> shown = new HashMap<>();
 
-    HintDisplay(JavaPlugin plugin) {
+    public HintDisplay(JavaPlugin plugin) {
         this.plugin = plugin;
     }
 
-    void show(Player player, Location at, String model) {
+    public void show(Player player, Location at, String model) {
         var current = shown.get(player.getUniqueId());
         if (current != null && current.display().isValid() && current.model().equals(model)
                 && current.display().getWorld().equals(at.getWorld())) {
@@ -49,18 +49,18 @@ final class HintDisplay {
         shown.put(player.getUniqueId(), new Shown(display, model));
     }
 
-    void clear(Player player) {
+    public void clear(Player player) {
         clear(player.getUniqueId());
     }
 
-    void clear(UUID id) {
+    public void clear(UUID id) {
         var current = shown.remove(id);
         if (current != null) {
             current.display().remove();
         }
     }
 
-    void clearAll() {
+    public void clearAll() {
         shown.values().forEach(current -> current.display().remove());
         shown.clear();
     }

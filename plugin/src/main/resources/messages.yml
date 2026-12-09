@@ -47,6 +47,8 @@ living:
   resource:
     hint-mining: '좌클릭 · 채광 시작'
     hint-woodcutting: '좌클릭 · 벌목 시작'
+    tool-required-mining: '곡괭이를 들고 좌클릭하세요'
+    tool-required-woodcutting: '도끼를 들고 좌클릭하세요'
     progress: '채취 중 · <percent>%'
     cancelled: '채취 취소'
     license-required: '이 작업에 필요한 라이센스가 없습니다.'
