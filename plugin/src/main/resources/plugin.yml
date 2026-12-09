@@ -43,6 +43,9 @@ commands:
     usage: |-
       /농지
       /농지 서류구매 <1|2>
+  농사보호:
+    description: 미성숙 작물 보호 개인 설정
+    usage: /농사보호 [켜기|끄기]
   농지관리:
     description: 농지 조회·회수 (운영진)
     usage: |-

@@ -165,6 +165,7 @@ public final class LivingBootstrap {
         kr.shkworld.shktown.listener.living.Visuals visuals;
         LivingJobOffers offers;
         var farmStorage = new FarmingStorage(licenses);
+        var playerSettings = new kr.shkworld.shktown.persistence.PlayerSettingsStorage();
         try {
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
@@ -172,13 +173,15 @@ public final class LivingBootstrap {
             rules = FarmingRulesLoader.load(yaml);
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             farmStorage.initialize(source);
+            playerSettings.initialize(source);
         } catch (IOException | SQLException | RuntimeException error) {
             farmingFailed(file, error);
             return;
         }
         CustomItems.afterItemsLoaded(plugin, rules.crops().values().iterator().next().seed(), () -> {
             try {
-                var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate, messages, visuals);
+                var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate, messages, visuals,
+                        playerSettings);
                 module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, currency, tasks, offers,
                         deliveries, gate, messages).enable());
             } catch (RuntimeException error) {
