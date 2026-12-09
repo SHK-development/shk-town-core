@@ -64,6 +64,8 @@ living:
     missed: '놓쳤습니다.'
     missed-float: '놓쳤습니다. 사용한 낚시찌는 돌아오지 않습니다.'
     no-license-reward: '낚시 라이센스가 없어 보상을 받지 못했습니다.'
+    caught-title: '<aqua>낚시 성공!'
+    caught-subtitle: '<gray>보상 <kinds>종 · +<xp> XP'
     caught: '낚시 성공 · 보상 <kinds>종 · <xp> XP'
     caught-float: '낚시 성공 · 보상 <kinds>종 · <xp> XP · 낚시찌 ×<factor>'
     save-failed: '낚시 보상을 저장하지 못했습니다.'

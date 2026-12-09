@@ -37,7 +37,8 @@ public final class FishingModule {
                 plugin.getLogger().warning("낚시 추가 아이템이 등록되어 있지 않아 지급 때 건너뜁니다: " + extra);
             }
         }
-        return new FishingModule(new FishingListener(plugin, rules, licenses, tasks, gate, messages));
+        return new FishingModule(new FishingListener(plugin, rules, licenses, tasks, gate, messages,
+                config.getString("catch.sound", "")));
     }
 
     public void start(FishingGuard guard) {

@@ -115,6 +115,14 @@ public final class FarmingListener implements Listener {
     }
 
     @EventHandler
+    public void onGradeChanged(LicenseGradeChangedEvent event) {
+        var player = event.license() == LicenseType.FARMING ? plugin.getServer().getPlayer(event.player()) : null;
+        if (player != null) {
+            loadGrade(player);
+        }
+    }
+
+    @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         grades.remove(event.getPlayer().getUniqueId());
     }

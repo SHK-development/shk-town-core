@@ -423,6 +423,11 @@ public final class LivingJobCommands {
                 plugin.getLogger().warning(profile.name() + " " + started.request().kind() + " 보류: tx=" + started.txId() + ", player=" + playerId
                         + ", " + settlement + ", debit=" + started.debit());
             }
+            if (result == PromotionService.Result.PURCHASED || result == PromotionService.Result.PROMOTED) {
+                // 등급을 캐시하는 직업(낚시·농사)이 바로 새 등급을 쓰게 한다.
+                plugin.getServer().getPluginManager().callEvent(
+                        new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(playerId, profile.license()));
+            }
             if (player == null) {
                 return;
             }

@@ -53,6 +53,8 @@ public final class FishingListener implements Listener {
     private final ServiceGate gate;
     private final FloatMode floatMode;
     private final Messages messages;
+    /** 성공 연출 효과음 (A안, fishing.yml catch.sound). 비어 있으면 소리 없이 제목만 보여 준다. */
+    private final String catchSound;
     private final Map<UUID, Session> sessions = new HashMap<>();
     /** 낚시 등급 캐시 (대기시간용). 확률 판정은 보상 시점의 DB 등급을 쓴다. 라이선스 없음은 캐시하지 않는다. */
     private final Map<UUID, Integer> grades = new HashMap<>();
@@ -74,7 +76,8 @@ public final class FishingListener implements Listener {
     }
 
     public FishingListener(JavaPlugin plugin, FishingRules rules, LifeLicenseRepository licenses, PlayerTasks tasks,
-                    ServiceGate gate, Messages messages) {
+                    ServiceGate gate, Messages messages, String catchSound) {
+        this.catchSound = catchSound;
         this.plugin = plugin;
         this.rules = rules;
         this.licenses = licenses;
@@ -92,6 +95,15 @@ public final class FishingListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         loadGrade(event.getPlayer(), false);
+    }
+
+    @EventHandler
+    public void onGradeChanged(LicenseGradeChangedEvent event) {
+        var player = event.license() == LicenseType.FISHING ? plugin.getServer().getPlayer(event.player()) : null;
+        if (player != null) {
+            grades.remove(event.player());
+            loadGrade(player, false);
+        }
     }
 
     @EventHandler
@@ -225,6 +237,15 @@ public final class FishingListener implements Listener {
                 if (give(target, item)) {
                     given++;
                 }
+            }
+            // 성공 연출 (A안): CustomFishing 성공 액션은 결과 취소로 실행되지 않으므로 Core가 지급 직후 직접 보여 준다.
+            target.showTitle(net.kyori.adventure.title.Title.title(
+                    messages.get("living.fishing.caught-title"),
+                    messages.get("living.fishing.caught-subtitle", "kinds", given, "xp", xp),
+                    net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(100),
+                            java.time.Duration.ofMillis(1200), java.time.Duration.ofMillis(300))));
+            if (!catchSound.isBlank()) {
+                target.playSound(target.getLocation(), catchSound, 0.8f, 1.2f);
             }
             target.sendActionBar(withFloat
                     ? messages.get("living.fishing.caught-float", "kinds", given, "xp", xp, "factor", rules.floatFactor())

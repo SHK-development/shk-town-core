@@ -14,6 +14,8 @@ wait:
 catch:
   # 성공 1회당 경험치, 낚시찌로 늘지 않음 (D1)
   xp-per-catch: 2
+  # 성공 연출 효과음 (제목·부제목은 messages.yml living.fishing.caught-title/subtitle). 비우면 소리 없음
+  sound: 'entity.experience_orb.pickup'
   ids: ['shktown:fishing_perch', 'shktown:fishing_carp', 'shktown:fishing_salmon']
   # 농어/잉어/연어 확률(%). 6~5급은 기획 임시값 (FISHING-OPEN-001)
   weights:
