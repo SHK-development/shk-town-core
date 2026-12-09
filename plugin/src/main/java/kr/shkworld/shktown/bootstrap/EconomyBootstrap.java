@@ -62,6 +62,12 @@ public final class EconomyBootstrap {
                 Clock.systemUTC(), UUID::randomUUID);
     }
 
+    /** 아이템 구매용 영수증 결제 서비스. 검증된 MeowEco가 없으면 null (구매는 기존 경로로 처리). */
+    public kr.shkworld.shktown.service.economy.ItemPurchaseService itemPurchases() {
+        return !verified ? null : new kr.shkworld.shktown.service.economy.ItemPurchaseService(journal, payments,
+                inFlight, Clock.systemUTC(), UUID::randomUUID);
+    }
+
     /** 안전 종료 대기 조건: 끝나지 않은 거래 목록. */
     public List<String> unfinished() {
         return inFlight == null ? List.of()

@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /**
  * 도축 입장권 아이템: 구매자 UUID를 PDC에, 닉네임을 Lore에 기록한다. 소유자가 아닌 입장권은 세지도, 차감하지도,
- * 삭제하지도 않는다 (거래·공유 불가, 상자 보관은 허용). 거래 UI의 귀속 제한은 S13 (AxTrade).
+ * 삭제하지도 않는다 (거래·공유 불가). 거래 불가 공통 속성(Untradable)을 함께 붙여 거래·상자 전달도 막는다 (S13).
  */
 final class SlaughterTickets {
     static final String ITEM = "shktown:slaughter_ticket";
@@ -32,7 +32,7 @@ final class SlaughterTickets {
                     .decoration(TextDecoration.ITALIC, false));
             meta.lore(lore);
         });
-        return item;
+        return kr.shkworld.shktown.service.item.Untradable.mark(item);
     }
 
     static boolean isTicket(ItemStack stack) {
@@ -92,20 +92,11 @@ final class SlaughterTickets {
 
     /** count장을 한 번에 받을 빈 공간이 있는가 (출금 전에 확인한다). */
     static boolean hasRoom(Player player, int count) {
-        var sample = create(player, 1);
-        int room = 0;
-        for (var stack : player.getInventory().getStorageContents()) {
-            if (stack == null || stack.isEmpty()) {
-                room += sample.getMaxStackSize();
-            } else if (stack.isSimilar(sample)) {
-                room += sample.getMaxStackSize() - stack.getAmount();
-            }
-        }
-        return room >= count;
+        return CustomItems.canReceive(player, create(player, count));
     }
 
-    /** 공간이 있을 때만 호출한다. 넘치는 양이 있으면 그 수를 돌려준다 (정상이면 0). */
+    /** 공간 검증을 통과한 뒤 호출한다. 그래도 넘치는 양은 발밑에 드롭하고 그 수를 돌려준다 (정상이면 0). */
     static int give(Player player, int count) {
-        return player.getInventory().addItem(create(player, count)).values().stream().mapToInt(ItemStack::getAmount).sum();
+        return CustomItems.give(player, create(player, count));
     }
 }

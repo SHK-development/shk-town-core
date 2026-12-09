@@ -46,3 +46,13 @@ melee:
     tool: ['shktown:logging_axe', 'shktown:mining_pickaxe', 'shktown:farming_sickle', 'shktown:fishing_rod']
     knife: ['shktown:slaughter_knife']
     dagger: ['shktown:dagger']
+
+item-safety:
+  # 플레이어의 자발적 아이템 투척(Q·Ctrl+Q·창 밖 클릭)을 막는다. 시스템 드롭(초과분 등)은 영향 없다.
+  block-player-drop: true
+  # 거래 불가 아이템을 일반 상자·통·호퍼 등에 넣는 것을 막는다.
+  block-container-transfer: true
+
+dev-commands:
+  # 개발 서버 전용 테스트 명령(/shkdev). 운영 서버에서는 반드시 false로 둔다.
+  enabled: false

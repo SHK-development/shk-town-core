@@ -132,6 +132,11 @@ public final class FishingListener implements Listener {
             refuse(event, messages.get("living.fishing.rod-required"));
             return;
         }
+        // S13 확정 정책: 시작 전에 공간이 없으면 낚시찌를 쓰기 전에(캐스팅 단계에서) 막는다. 기준은 빈 칸 1개 이상 (보상 종류는 미리 알 수 없다).
+        if (java.util.Arrays.stream(player.getInventory().getStorageContents()).noneMatch(stack -> stack == null || stack.isEmpty())) {
+            refuse(event, messages.get("living.fishing.no-space"));
+            return;
+        }
         var grade = grades.get(id);
         if (grade == null) {
             loadGrade(player, true);

@@ -323,6 +323,9 @@ public final class FarmingListener implements Listener {
             if (protectsUnripe(id) && !player.isSneaking()) {
                 long left = FarmingRules.remainingSeconds(record.plantedAt(), now, crop.get());
                 deny(event, player, messages.get("living.farming.harvest-protected", "time", format(left)));
+            } else if (!CustomItems.canReceive(player, CustomItems.create(crop.get().seed(), 1))) {
+                // S13: 돌려줄 씨앗을 받을 공간이 없으면 제거하지 않는다 (작물 유지).
+                deny(event, player, messages.get("living.farming.no-space"));
             } else {
                 unripeBreaks.add(pos);
             }
@@ -330,8 +333,16 @@ public final class FarmingListener implements Listener {
         }
         if (!rules.isSickle(CustomItems.id(player.getInventory().getItemInMainHand()))) {
             deny(event, player, messages.get("living.farming.harvest-needs-sickle"));
+            return;
+        }
+        // S13 확정 정책: 수확물을 받을 공간이 없으면 수확을 취소한다 (작물·기록·경험치 유지). 수확량은 최대 4개(낫 추가 ×배수)로 검증한다.
+        if (!CustomItems.canReceive(player, CustomItems.create(crop.get().item(), MAX_HARVEST))) {
+            deny(event, player, messages.get("living.farming.no-space"));
         }
     }
+
+    /** 한 번 수확의 최대 수량: (1 + 낫 추가 1) × 배수 2 (FarmingRules.amount). */
+    private static final int MAX_HARVEST = 4;
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBroken(CropBreakEvent event) {
@@ -382,7 +393,10 @@ public final class FarmingListener implements Listener {
             }
             grades.put(online.getUniqueId(), grade);
             int amount = rules.amount(grade, sickle, ThreadLocalRandom.current());
-            CustomItems.give(online, CustomItems.create(crop.item(), amount));
+            int dropped = CustomItems.give(online, CustomItems.create(crop.item(), amount));
+            if (dropped > 0) {
+                plugin.getLogger().warning("농사 수확물 지급 중 공간 부족 (초과분 드롭): player=" + record.player() + ", dropped=" + dropped);
+            }
             plugin.getServer().getPluginManager().callEvent(
                     new LifeExperienceGainedEvent(online.getUniqueId(), LicenseType.FARMING, crop.xp()));
         }, () -> {

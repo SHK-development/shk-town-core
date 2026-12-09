@@ -53,6 +53,9 @@ public final class SlaughterListener implements Listener {
         module.ownerOf(event.getEntity()).ifPresent(owner -> {
             if (!(attacker instanceof Player player) || !player.getUniqueId().equals(owner)) {
                 event.setCancelled(true);
+            } else if (event.getEntity() instanceof org.bukkit.entity.LivingEntity living
+                    && module.blockLethalHit(player, living, event.getFinalDamage())) {
+                event.setCancelled(true);
             } else {
                 module.struck(player, event.getEntity());
             }

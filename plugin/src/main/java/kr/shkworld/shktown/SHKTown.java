@@ -43,6 +43,7 @@ public class SHKTown extends JavaPlugin {
     private HikariDataSource licenseDatabase;
     private TutorialLicenseGrantService tutorialGrants;
     private LivingBootstrap livingJobs;
+    private kr.shkworld.shktown.task.PlayerTasks giftTasks;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
     private FarmingGuard farmingGuard;
@@ -59,6 +60,16 @@ public class SHKTown extends JavaPlugin {
         // 상점 보호는 다른 초기화보다 먼저, 그와 독립적으로 켠다 (DB·설정 오류와 무관하게 접속 조건·거래 차단 유지).
         market = new MarketBootstrap(this);
         market.enable(gate);
+        getCommand("shkdev").setExecutor(new kr.shkworld.shktown.command.admin.DevCommands(this,
+                getConfig().getBoolean("dev-commands.enabled", false), () -> licenseDatabase));
+        kr.shkworld.shktown.command.CommandTabs.register(this);
+        // 아이템 안전 규칙(투척 금지·거래 불가 전달 차단)도 DB·설정 오류와 무관하게 켠다.
+        getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.item.ItemSafetyListener(
+                kr.shkworld.shktown.message.Messages.load(this), getConfig().getBoolean("item-safety.block-player-drop", true),
+                getConfig().getBoolean("item-safety.block-container-transfer", true)), this);
+        if (getServer().getPluginManager().isPluginEnabled("AxTrade")) {
+            kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, kr.shkworld.shktown.message.Messages.load(this));
+        }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
             fishingGuard = FishingGuard.register(this);
@@ -115,7 +126,7 @@ public class SHKTown extends JavaPlugin {
                 new SafeShutdown.Workload() {
                     @Override
                     public int pendingTasks() {
-                        return livingJobs == null ? 0 : livingJobs.pendingTasks();
+                        return (livingJobs == null ? 0 : livingJobs.pendingTasks()) + (giftTasks == null ? 0 : giftTasks.pending());
                     }
 
                     @Override
@@ -156,11 +167,22 @@ public class SHKTown extends JavaPlugin {
         var plugins = getServer().getPluginManager();
         var currency = getConfig().getString("economy.currency", "").trim();
         economy.connect(licenseDatabase, licenses, currency);
+        if (plugins.isPluginEnabled("CraftEngine")) {
+            try {
+                var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
+                gifts.initialize(licenseDatabase);
+                giftTasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
+                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, Messages.load(this))
+                        .source(licenseDatabase).enable();
+            } catch (IOException | SQLException | RuntimeException e) {
+                getLogger().log(Level.SEVERE, "선물함을 초기화하지 못했습니다.", e);
+            }
+        }
         // MythicMobs는 노드 직업(벌목·채광)만 필요하다. 낚시는 CustomFishing, 농사는 CustomCrops가 있을 때만 켠다.
         if (plugins.isPluginEnabled("CraftEngine") && plugins.isPluginEnabled("Vault")) {
             try {
                 var promotions = economy.promotions(licenses);
-                livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, currency, gate,
+                livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, Messages.load(this));
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);

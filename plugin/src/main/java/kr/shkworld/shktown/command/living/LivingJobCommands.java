@@ -62,6 +62,7 @@ public final class LivingJobCommands {
     private final LivingDeliveryStorage storage;
     /** MeowEco가 없으면 null: 승급만 막고 다른 기능은 그대로 쓴다. */
     private final PromotionService promotions;
+    private final kr.shkworld.shktown.service.economy.ItemPurchases purchases;
     private final String currency;
     private final PlayerTasks tasks;
     private final LivingJobOffers offers;
@@ -71,12 +72,13 @@ public final class LivingJobCommands {
     private final Messages messages;
 
     public LivingJobCommands(JavaPlugin plugin, Profile profile, LivingDeliveryStorage storage, PromotionService promotions,
-                String currency, PlayerTasks tasks, LivingJobOffers offers, boolean deliveries, ServiceGate gate,
+                kr.shkworld.shktown.service.economy.ItemPurchases purchases, String currency, PlayerTasks tasks, LivingJobOffers offers, boolean deliveries, ServiceGate gate,
                 Messages messages) {
         this.plugin = plugin;
         this.profile = profile;
         this.storage = storage;
         this.promotions = promotions;
+        this.purchases = purchases;
         this.currency = currency;
         this.tasks = tasks;
         this.offers = offers;
@@ -182,6 +184,34 @@ public final class LivingJobCommands {
         }
         try {
             var tool = CustomItems.create(offer.get().item(), 1);
+            if (!CustomItems.canReceive(player, tool)) {
+                player.sendMessage(messages.get("living.job.tool-no-space"));
+                return;
+            }
+            if (purchases != null && purchases.available()) {
+                // S13: 영수증 결제 + 작업 기록. 출금이 지급보다 먼저이고 중복 요청은 막힌다.
+                var request = new kr.shkworld.shktown.service.economy.ItemPurchaseService.Request(player.getUniqueId(),
+                        "tool:" + offer.get().item(), offer.get().item(), 1,
+                        BigDecimal.valueOf(offer.get().price()), currency);
+                purchases.buy(player, request, () -> {
+                    CustomItems.give(player, tool);
+                    player.saveData();
+                }, outcome -> {
+                    if (!player.isOnline()) {
+                        return;
+                    }
+                    switch (outcome) {
+                        case CONFIRMED -> player.sendMessage(messages.get("living.job.tool-purchased", "job",
+                                profile.name(), "tool", profile.tool()));
+                        case CANCELLED, UNAVAILABLE -> player.sendMessage(messages.get("living.job.tool-purchase-failed",
+                                "tool", profile.tool()));
+                        case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
+                        case HELD -> player.sendMessage(messages.get("common.purchase-held"));
+                        case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
+                    }
+                });
+                return;
+            }
             if (!economy().withdrawPlayer(player, offer.get().price()).transactionSuccess()) {
                 player.sendMessage(messages.get("living.job.tool-purchase-failed", "tool", profile.tool()));
                 return;
@@ -242,7 +272,13 @@ public final class LivingJobCommands {
                 LivingDeliveryStorage.Legacy old, java.time.ZoneId zone, long day) {
         if (rule.box() != null) {
             // 보상 상자 아이템이 없으면 납품권을 예약하기 전에 거절한다 (예약 후 해제 실패로 납품권만 잃는 경우 방지).
-            CustomItems.create(rule.box(), 1);
+            // 비동기 콜백 안이라 예외가 던져지면 스케줄러 오류로만 남고 플레이어는 응답을 못 받으므로 여기서 잡아 안내한다.
+            try {
+                CustomItems.create(rule.box(), 1);
+            } catch (IllegalStateException error) {
+                player.sendMessage(error.getMessage());
+                return;
+            }
         }
         tasks.run(player, connection -> {
             storage.progress(connection, id, profile.license(), old);
@@ -274,20 +310,24 @@ public final class LivingJobCommands {
             return false;
         }
         ItemStack box = rule.box() == null ? null : CustomItems.create(rule.box(), 1);
-        if (box != null && !fits(player, box)) {
+        if (box != null && !CustomItems.canReceive(player, box)) {
             player.sendMessage(messages.get("living.job.box-no-space"));
             return false;
         }
         int money = rule.money();
+        // 복제 방지(S13): 재료를 먼저 차감·저장한 뒤 입금한다. 이 사이에 서버가 죽으면 재료만 사라지고(유실) 두 번 받지는 않는다.
+        // 입금이 실패로 확인되면 재료를 되돌려준다. (예외로 결과를 모르면 되돌리지 않는다.)
+        CustomItems.take(player, new HashMap<>(materials));
+        player.saveData();
         if (money > 0 && !economy().depositPlayer(player, money).transactionSuccess()) {
+            materials.forEach((id, amount) -> CustomItems.give(player, CustomItems.create(id, amount)));
+            player.saveData();
             player.sendMessage(messages.get("living.job.reward-failed"));
             return false;
         }
-        CustomItems.take(player, new HashMap<>(materials));
         if (box != null) {
             CustomItems.give(player, box);
         }
-        // 입금 직후 인벤토리 변경을 바로 저장해, 비정상 종료 시 재료가 되돌아오는 구간을 줄인다 (S7 D4, ECONOMY-DEC-008과 같은 원칙).
         player.saveData();
         player.sendMessage(message);
         return true;
@@ -498,15 +538,6 @@ public final class LivingJobCommands {
             throw new IllegalStateException("Vault 경제 시스템에 연결되어 있지 않습니다.");
         }
         return registration.getProvider();
-    }
-
-    private static boolean fits(Player player, ItemStack item) {
-        for (var stack : player.getInventory().getStorageContents()) {
-            if (stack == null || stack.isEmpty() || (stack.isSimilar(item) && stack.getAmount() < item.getMaxStackSize())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private void unavailable(CommandSender sender) {
