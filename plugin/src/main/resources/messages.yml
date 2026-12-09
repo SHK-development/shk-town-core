@@ -161,7 +161,7 @@ living:
     status: '체력 <health>/<max> · 남은 시간 <seconds>초 · <killed>/<count>'
     complete:
       title: '<green>도축 완료!'
-      countdown: '<seconds>초 후 입장 전 위치로 이동합니다.'
+      countdown: '<seconds>초 후 도축장에서 퇴장합니다.'
     end:
       cleared: '모든 동물을 도축했습니다. (<killed>/<count>)'
       timeout: '제한시간이 끝났습니다. (<killed>/<count>)'

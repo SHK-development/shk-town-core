@@ -15,20 +15,25 @@ import java.util.Map;
  * name-scale: 0.6                  # 이름 글자 크기 (1.0 = 바닐라 이름표와 같은 크기)
  * hint-offset: 0.34                # 이름 중심 기본 높이 (몹 키 위, 블록)
  * session: {complete-delay-seconds: 3}
+ * complete-sound: 'minecraft:entity.player.levelup'   # 마지막 동물 처치 직후 한 번. 빈 문자열이면 끈다
  * animals:
  *   cow: {label: 소, hint-offset: 0.4, name-offset: 0.75}
  * </pre>
  */
 public final class SlaughterPresentation {
     private static final int MAX_DELAY_SECONDS = 30;
+    /** skinning.yml에 complete-sound가 없을 때(예전 서버 파일)의 기본 사운드 */
+    static final String DEFAULT_COMPLETE_SOUND = "minecraft:entity.player.levelup";
 
     record Look(String label, double hintOffset, double nameOffset) {}
 
     private final Map<String, Look> looks;
     private final double nameScale;
     private final int completeDelaySeconds;
+    private final String completeSound;
 
-    private SlaughterPresentation(Map<String, Look> looks, double nameScale, int completeDelaySeconds) {
+    private SlaughterPresentation(Map<String, Look> looks, double nameScale, int completeDelaySeconds, String completeSound) {
+        this.completeSound = completeSound;
         this.looks = looks;
         this.nameScale = nameScale;
         this.completeDelaySeconds = completeDelaySeconds;
@@ -51,7 +56,8 @@ public final class SlaughterPresentation {
             }
         }
         int delay = Math.clamp(root.getInt("session.complete-delay-seconds", 3), 1, MAX_DELAY_SECONDS);
-        return new SlaughterPresentation(Map.copyOf(looks), Math.clamp(root.getDouble("name-scale", 0.6), 0.2, 2.0), delay);
+        var sound = root.getString("complete-sound", DEFAULT_COMPLETE_SOUND).trim();
+        return new SlaughterPresentation(Map.copyOf(looks), Math.clamp(root.getDouble("name-scale", 0.6), 0.2, 2.0), delay, sound);
     }
 
     Look look(String animalKey) {
@@ -61,6 +67,11 @@ public final class SlaughterPresentation {
 
     double nameScale() {
         return nameScale;
+    }
+
+    /** 완료 사운드 키. 빈 문자열이면 소리를 내지 않는다. */
+    String completeSound() {
+        return completeSound;
     }
 
     int completeDelaySeconds() {

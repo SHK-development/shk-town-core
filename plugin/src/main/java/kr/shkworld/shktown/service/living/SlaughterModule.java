@@ -549,6 +549,9 @@ public final class SlaughterModule {
         int delay = look.completeDelaySeconds();
         var player = plugin.getServer().getPlayer(id);
         if (player != null) {
+            if (!look.completeSound().isEmpty()) {
+                player.playSound(player.getLocation(), look.completeSound(), org.bukkit.SoundCategory.MASTER, 1f, 1f);
+            }
             player.showTitle(Title.title(messages.get("living.slaughter.complete.title"), Component.empty(),
                     Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(delay), Duration.ofMillis(500))));
             player.sendActionBar(messages.get("living.slaughter.complete.countdown", "seconds", delay));

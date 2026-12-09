@@ -42,4 +42,14 @@ class SlaughterPresentationTest {
         assertEquals("sheep", look.label());
         assertEquals(look.hintOffset(), look.nameOffset());
     }
+
+    /** 완료 사운드: 기본 파일에 있고, 키가 없는 예전 서버 파일은 코드 기본값, 빈 값은 끈다. */
+    @Test
+    void completeSoundFollowsConfigWithSafeFallbacks() throws Exception {
+        assertEquals("minecraft:entity.player.levelup", SlaughterPresentation.load(defaults()).completeSound());
+        assertEquals(SlaughterPresentation.DEFAULT_COMPLETE_SOUND, SlaughterPresentation.load(new YamlConfiguration()).completeSound());
+        var yaml = new YamlConfiguration();
+        yaml.set("complete-sound", "");
+        assertEquals("", SlaughterPresentation.load(yaml).completeSound());
+    }
 }
