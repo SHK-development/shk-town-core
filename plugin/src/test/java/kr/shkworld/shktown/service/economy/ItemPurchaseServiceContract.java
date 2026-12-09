@@ -14,7 +14,6 @@ import kr.shkworld.shktown.service.economy.ItemPurchaseService.Request;
 import kr.shkworld.shktown.service.economy.ItemPurchaseService.Result;
 import kr.shkworld.shktown.service.economy.ItemPurchaseService.Start;
 import kr.shkworld.shktown.testsupport.MutableClock;
-import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +31,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * 아이템 구매 Journal의 핵심 약속: 출금이 확인된 경우에만 지급하고(지급은 최대 1회), 출금 여부를 알 수 없으면 지급 없이
  * 보류하며, 같은 구매의 진행 중 요청은 두 번 출금하지 않는다.
  */
-class ItemPurchaseServiceH2Test {
+abstract class ItemPurchaseServiceContract {
+    abstract DataSource newDatabase() throws Exception;
+
     private final EconomyTransactionRepository journal = new EconomyTransactionRepository();
     private final FakePayments payments = new FakePayments();
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-10T05:00:00Z"));
@@ -43,9 +44,7 @@ class ItemPurchaseServiceH2Test {
 
     @BeforeEach
     void setUp() throws Exception {
-        var h2 = new JdbcDataSource();
-        h2.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
-        db = h2;
+        db = newDatabase();
         EconomySchema.initialize(db);
     }
 

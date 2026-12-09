@@ -1,6 +1,5 @@
 package kr.shkworld.shktown.persistence.gift;
 
-import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -13,7 +12,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** 선물함의 핵심 약속: 같은 선물은 한 사람이 한 번만 받고, 대상·만료를 지킨다. */
-class GiftStorageH2Test {
+abstract class GiftStorageContract {
+    abstract DataSource newDatabase() throws Exception;
+
     private static final long NOW = 1_000_000L;
     /** 선물 등록(NOW)보다 먼저 접속한 기존 플레이어의 첫 접속 시각. */
     private static final long OLD_PLAYER = 500_000L;
@@ -24,9 +25,7 @@ class GiftStorageH2Test {
 
     @BeforeEach
     void setUp() throws Exception {
-        var h2 = new JdbcDataSource();
-        h2.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
-        db = h2;
+        db = newDatabase();
         storage.initialize(db);
     }
 
