@@ -12,6 +12,19 @@ common:
   not-ready: '이 기능은 아직 준비되지 않았습니다.'
   no-permission: '권한이 없습니다.'
 
+gift:
+  usage: '/선물함 (목록), /선물함 받기 <번호>, /선물함 모두받기'
+  empty: '받을 수 있는 선물이 없습니다.'
+  not-found: '받을 수 없는 선물입니다. 번호를 확인해 주세요.'
+  list-header: '받을 수 있는 선물 <count>개 (/선물함 받기 <번호>, /선물함 모두받기)'
+  list-entry: '#<id> <item> x<amount> <memo>'
+  no-space: '인벤토리에 공간이 부족합니다. 비운 뒤 다시 시도해 주세요. 선물은 그대로 남아 있습니다.'
+  already-claimed: '이미 받은 선물입니다.'
+  claimed: '선물 <count>개를 받았습니다.'
+  left-over: '공간이 부족해 <count>개는 받지 못했습니다. 비운 뒤 다시 받아 주세요.'
+  arrived: '새 선물이 도착했습니다. /선물함 으로 확인하세요.'
+  unavailable: '선물함을 지금 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+
 item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'
   untradable-blocked: '거래 불가 아이템은 상자·호퍼 등에 넣거나 다른 사람에게 전달할 수 없습니다.'
