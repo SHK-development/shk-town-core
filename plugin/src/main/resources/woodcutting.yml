@@ -15,6 +15,8 @@ harvest:
   hit-interval-ticks: 4
   hit-sound: minecraft:block.wood.hit
   finish-sound: minecraft:block.wood.break
+  # 노드를 바라볼 때 보이는 힌트 이미지 (좌클릭 안내). 비우면 액션바 문구
+  hint-model: 'littleroom_resourcenodepack:node_tip_axe'
   progress-model-prefix: 'littleroom_resourcenodepack:node_progress_'
 tools:
   'shktown:logging_axe_basic': {speed-ticks: 0, extra-percent: 0}

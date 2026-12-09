@@ -56,7 +56,7 @@ public final class ResourceNodeRulesLoader {
         return new ResourceNodeRules(type, required(config, "node.mob"), required(config, "node.tag"), min, max,
                 1_000L * respawn, reach, length, width, height, ticks, rankSpeed, xp, interval,
                 required(config, "harvest.hit-sound"), required(config, "harvest.finish-sound"),
-                config.getString("harvest.progress-model-prefix"), Map.copyOf(tools), List.copyOf(drops),
+                config.getString("harvest.progress-model-prefix"), config.getString("harvest.hint-model"), Map.copyOf(tools), List.copyOf(drops),
                 Map.copyOf(weights), Map.copyOf(extras));
     }
 

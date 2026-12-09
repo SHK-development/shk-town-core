@@ -75,6 +75,7 @@ public final class ResourceNodeListener implements Listener {
         this.gate = gate;
         this.messages = messages;
         this.remaining = new NamespacedKey(plugin, "gathering_remaining");
+        this.hints = new HintDisplay(plugin);
     }
 
     public boolean hasTool(String tool) {
@@ -87,10 +88,14 @@ public final class ResourceNodeListener implements Listener {
         }
     }
 
+    /** 노드를 바라볼 때 보이는 힌트 이미지 (리소스팩 node_tip_*). 모델 설정이 없으면 액션바 문구로 대신한다. */
+    private final HintDisplay hints;
+
     /** 진행 중인 수확 표시를 지운다. 재생성 대기 저장은 LivingBootstrap이 이어서 한다. */
     public void close() {
         harvests.values().forEach(Harvest::removeDisplay);
         harvests.clear();
+        hints.clearAll();
     }
 
     public void tickPlayers() {
@@ -106,6 +111,7 @@ public final class ResourceNodeListener implements Listener {
             String tool = activeTool(player);
             var rules = rulesByTool.get(tool);
             if (rules == null) {
+                hints.clear(player);
                 cancel(player);
                 continue;
             }
@@ -115,12 +121,15 @@ public final class ResourceNodeListener implements Listener {
             Entity node = target(player, rules);
             if (harvest == null) {
                 if (node == null) {
+                    hints.clear(player);
                     continue;
                 }
                 if (!gate.accepting()) {
                     player.sendActionBar(Component.text(ServiceGate.REFUSAL));
                 } else if (click) {
                     start(player, node, rules, tool);
+                } else if (rules.hintModel() != null) {
+                    hints.show(player, node.getLocation().add(0, 1, 0), rules.hintModel());
                 } else {
                     player.sendActionBar(messages.get(rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING
                             ? "living.resource.hint-mining" : "living.resource.hint-woodcutting"));
@@ -156,6 +165,7 @@ public final class ResourceNodeListener implements Listener {
                 return;
             }
             int grade = result.get().grade();
+            hints.clear(player);
             ItemDisplay display = rules.progressPrefix() == null ? null : spawnDisplay(player, node.getLocation());
             harvests.put(playerId, new Harvest(nodeId, tool, grade, tick, rules.duration(grade, rules.tools().get(tool)), display));
         }, () -> deny(player, messages.get("living.resource.license-check-failed")));
@@ -361,6 +371,7 @@ public final class ResourceNodeListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         cancel(event.getPlayer());
+        hints.clear(event.getPlayer());
         clicked.remove(event.getPlayer().getUniqueId());
         attacked.remove(event.getPlayer().getUniqueId());
     }

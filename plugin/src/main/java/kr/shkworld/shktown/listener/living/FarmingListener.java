@@ -129,6 +129,10 @@ public final class FarmingListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         grades.remove(event.getPlayer().getUniqueId());
+        hinted.remove(event.getPlayer().getUniqueId());
+        if (hintImages != null) {
+            hintImages.clear(event.getPlayer());
+        }
     }
 
     public void loadGrade(Player player) {
@@ -525,22 +529,41 @@ public final class FarmingListener implements Listener {
 
     // ---------- 시선 안내 (공통 시선 힌트: 상호작용 대상을 보면 액션바에 행동을 안내하고, 벗어나면 지운다) ----------
 
+    private static final String TIP_MODEL = "littleroom_resourcenodepack:node_tip_hoe";
+    private static final String PROGRESS_MODEL = "littleroom_resourcenodepack:node_progress_";
+    /** 진행 이미지 단계 수 (node_progress_0~16, 자원 노드 진행 표시와 같은 이미지). */
+    private static final int PROGRESS_STAGES = 17;
+
     private final Set<UUID> hinted = new HashSet<>();
+    private HintDisplay hintImages;
+
+    private record Hint(Component text, String model, Location at) {}
 
     private void hintTick() {
+        if (hintImages == null) {
+            hintImages = new HintDisplay(plugin);
+        }
         for (var player : plugin.getServer().getOnlinePlayers()) {
             var id = player.getUniqueId();
             var hint = hintFor(player);
             if (hint != null) {
                 hinted.add(id);
-                player.sendActionBar(hint);
-            } else if (hinted.remove(id)) {
-                player.sendActionBar(Component.empty());
+                player.sendActionBar(hint.text());
+                if (hint.model() != null) {
+                    hintImages.show(player, hint.at(), hint.model());
+                } else {
+                    hintImages.clear(player);
+                }
+            } else {
+                hintImages.clear(player);
+                if (hinted.remove(id)) {
+                    player.sendActionBar(Component.empty());
+                }
             }
         }
     }
 
-    private Component hintFor(Player player) {
+    private Hint hintFor(Player player) {
         if (player.isDead() || !grades.containsKey(player.getUniqueId())) {
             return null;
         }
@@ -558,6 +581,7 @@ public final class FarmingListener implements Listener {
             return null;
         }
         var cropPos = new Pos(plot.get().world(), block.getX(), plot.get().y() + 1, block.getZ());
+        var above = new Location(block.getWorld(), block.getX() + 0.5, plot.get().y() + 2.2, block.getZ() + 0.5);
         var record = crops.get(cropPos);
         var held = CustomItems.id(player.getInventory().getItemInMainHand());
         if (record != null) {
@@ -567,9 +591,13 @@ public final class FarmingListener implements Listener {
             }
             long left = FarmingRules.remainingSeconds(record.plantedAt(), clock.millis(), crop.get());
             if (left > 0) {
-                return messages.get("living.farming.hint-growing", "minutes", (left + 59) / 60);
+                long total = crop.get().seconds();
+                int stage = (int) Math.min(PROGRESS_STAGES - 2, PROGRESS_STAGES * (total - left) / total);
+                return new Hint(messages.get("living.farming.hint-growing", "minutes", (left + 59) / 60),
+                        PROGRESS_MODEL + stage, above);
             }
-            return messages.get(rules.isSickle(held) ? "living.farming.hint-harvest" : "living.farming.hint-harvest-needs-sickle");
+            return new Hint(messages.get(rules.isSickle(held) ? "living.farming.hint-harvest"
+                    : "living.farming.hint-harvest-needs-sickle"), rules.isSickle(held) ? TIP_MODEL : PROGRESS_MODEL + (PROGRESS_STAGES - 1), above);
         }
         var seed = rules.crops().values().stream().filter(c -> c.seed().equals(held)).findFirst();
         if (seed.isEmpty()) {
@@ -577,8 +605,8 @@ public final class FarmingListener implements Listener {
         }
         int grade = grades.get(player.getUniqueId());
         return FarmingRules.canPlant(grade, seed.get())
-                ? messages.get("living.farming.hint-plant")
-                : messages.get("living.farming.plant-low-grade", "grade", seed.get().grade());
+                ? new Hint(messages.get("living.farming.hint-plant"), TIP_MODEL, above)
+                : new Hint(messages.get("living.farming.plant-low-grade", "grade", seed.get().grade()), null, above);
     }
 
     /** 항상 물이 담긴 모습의 화분 블록 (FARMING-DEC-005 방치형: 실제 수분과 외형 분리, CustomCrops pots/default.yml의 dry·wet도 같은 모델). */

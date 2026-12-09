@@ -15,6 +15,9 @@ harvest:
   hit-interval-ticks: 5
   hit-sound: minecraft:block.stone.hit
   finish-sound: minecraft:block.stone.break
+  progress-model-prefix: 'littleroom_resourcenodepack:node_progress_'
+  # 노드를 바라볼 때 보이는 힌트 이미지 (좌클릭 안내). 비우면 액션바 문구
+  hint-model: 'littleroom_resourcenodepack:node_tip_pickaxe'
 tools:
   'shktown:mining_pickaxe_basic': {speed-ticks: 0, extra-percent: 0}
 drops:

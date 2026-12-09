@@ -7,7 +7,7 @@ import java.util.Map;
 
 public record ResourceNodeRules(LicenseType license, String mob, String tag, int min, int max, long respawnMillis,
                       double reach, double halfLength, double halfWidth, double height, int ticks, int rankSpeed,
-                      int xp, int hitInterval, String hitSound, String finishSound, String progressPrefix,
+                      int xp, int hitInterval, String hitSound, String finishSound, String progressPrefix, String hintModel,
                       Map<String, Tool> tools, List<String> drops, Map<Integer, List<Integer>> weights,
                       Map<String, Integer> extras) {
     /** 추가 아이템 확률의 분모: 값은 만분율(0.01% 단위)이다. */
