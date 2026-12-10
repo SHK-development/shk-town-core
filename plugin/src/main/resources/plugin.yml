@@ -161,7 +161,18 @@ commands:
     description: 작업대 열기·닫기·위치 조각 출력 (NPC·운영진)
     usage: /shkworkbench <open <플레이어> <작업대> [menu|none]|close <플레이어>|here <작업대>|list>
     permission: shktown.workbench.admin
+  shkshopqty:
+    description: 상점 화면이 선택한 수량을 알려 주는 콘솔 명령
+    usage: /shkshopqty <플레이어> <수량>
+    permission: shkshop.admin
+  shkshoptrade:
+    description: 상점 화면이 거래를 실행하고 결과를 받는 콘솔 명령
+    usage: /shkshoptrade <플레이어> <buy|sell|sellall> <상점> <상품> [수량]
+    permission: shkshop.admin
 permissions:
+  shkshop.admin:
+    description: 상점 화면용 명령 (shkshopqty, shkshoptrade)
+    default: op
   shktown.dev:
     description: 개발 서버 전용 테스트 명령 (/shkdev)
     default: op

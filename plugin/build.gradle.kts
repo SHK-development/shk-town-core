@@ -46,6 +46,7 @@ dependencies {
     compileOnly(rootProject.files("libs/AxTrade-1.28.2.jar"))
 
     testImplementation("com.h2database:h2:2.5.250")
+    testImplementation(rootProject.files("libs/UltimateShop-5.4.0.jar"))
     testImplementation("io.papermc.paper:paper-api:26.3.build.+")
     testImplementation("maven.modrinth:meoweco:26.11.0") { isTransitive = false }
     testImplementation("org.testcontainers:testcontainers-mysql:2.0.5")
