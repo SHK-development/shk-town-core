@@ -11,10 +11,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MarketProtectionTest {
     @Test
     void startupRequiresSupportedVersionAndVault() {
-        assertTrue(MarketProtection.startupProblem("5.2.1", true).isEmpty());
+        assertTrue(MarketProtection.startupProblem("5.4.0", true).isEmpty());
         assertTrue(MarketProtection.startupProblem("5.2.2", true).orElseThrow().contains("5.2.2"));
         assertTrue(MarketProtection.startupProblem(null, true).isPresent());
-        assertTrue(MarketProtection.startupProblem("5.2.1", false).orElseThrow().contains("Vault"));
+        assertTrue(MarketProtection.startupProblem("5.4.0", false).orElseThrow().contains("Vault"));
     }
 
     @Test

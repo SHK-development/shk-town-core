@@ -18,12 +18,21 @@ final class Shop {
 
     private Shop() {}
 
+    /** 서버 재고 1개짜리 상품({@code shk-refill}) 구매. */
+    static String buyLimited(Player player) {
+        return BuyProductMethod.startBuy(product("limited"), player, true).getStatus().name();
+    }
+
     private static ObjectItem stone() {
+        return product("stone");
+    }
+
+    private static ObjectItem product(String id) {
         var shop = ConfigManager.configManager.getShop("probe");
         if (shop == null) {
             throw new IllegalStateException("샌드박스 상점 probe가 없음");
         }
-        return shop.getProduct("stone");
+        return shop.getProduct(id);
     }
 
     static String buy(Player player) {

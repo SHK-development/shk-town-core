@@ -27,7 +27,7 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 /**
- * UltimateShop 5.2.1 거래 보호 (market.md MARKET-DEC-001 B-2, 4.4 정적 분석). 모든 실제 거래는 자산 이동 전에
+ * UltimateShop 5.4.0 거래 보호 (market.md MARKET-DEC-001 B-2, 4.4 정적 분석). 모든 실제 거래는 자산 이동 전에
  * {@link ItemPreTransactionEvent}를 메인 스레드에서 거친다.
  * <ul>
  *   <li>① 사전(HIGHEST): 보호 비정상, Vault 경제 서비스 없음, 차단 중, 안전 종료 준비 중이면 취소. bypass 권한도 예외 없음.</li>

@@ -109,7 +109,7 @@ if ($fresh) {
     robocopy (Join-Path $ServerRepo 'libraries') (Join-Path $Server 'libraries') /E /NFL /NDL /NJH /NJS /NP | Out-Null
     robocopy (Join-Path $ServerRepo 'versions\26.3') (Join-Path $Server 'versions\26.3') /E /NFL /NDL /NJH /NJS /NP | Out-Null
     foreach ($jar in @('VaultUnlocked-2.20.3.jar', 'meoweco-paper-26.11.0.jar', 'craft-engine-paper-plugin-26.11.jar',
-            'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.2.1.jar')) {
+            'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.4.0.jar')) {
         Copy-Item (Join-Path $ServerRepo "plugins\$jar") (Join-Path $Server "plugins\$jar")
     }
     # 커밋된 CraftEngine 리소스(채광 7종 포함)와 MythicMobs 노드 설정만 가져온다.
@@ -155,6 +155,21 @@ items:
       1:
         economy-plugin: Vault
         amount: 5
+  limited:
+    display-name: 'limited'
+    price-mode: ALL
+    product-mode: CLASSIC_ALL
+    shk-refill: true
+    products:
+      1:
+        material: DIRT
+        amount: 1
+    buy-prices:
+      1:
+        economy-plugin: Vault
+        amount: 10
+    buy-limits:
+      global: 1
 "@
 }
 
@@ -336,7 +351,7 @@ function Invoke-Phase([string]$Phase) {
 }
 
 $coreData = Join-Path $Server 'plugins\SHKTown'
-$shopJar = Join-Path $Server 'plugins\UltimateShop-5.2.1.jar'
+$shopJar = Join-Path $Server 'plugins\UltimateShop-5.4.0.jar'
 foreach ($phase in $Phases) {
     Start-MySql $CoreContainer $CorePort 'shk_core'
     if ($Eco -eq 'mysql') { Start-MySql $EcoContainer $EcoPort 'meoweco' }
@@ -483,7 +498,7 @@ foreach ($phase in $Phases) {
                 $yml = $reader.ReadToEnd(); $reader.Close()
                 $entry.Delete()
                 $writer = New-Object System.IO.StreamWriter($zip.CreateEntry('plugin.yml').Open(), $Utf8)
-                $writer.Write(($yml -replace "version: '5.2.1'", "version: '5.2.1-s8'")); $writer.Close()
+                $writer.Write(($yml -replace "version: '5.4.0'", "version: '5.4.0-s8'")); $writer.Close()
             } finally { $zip.Dispose() }
             Invoke-Phase $phase
             Copy-Item (Join-Path $Work 'UltimateShop.jar.bak') $shopJar -Force
