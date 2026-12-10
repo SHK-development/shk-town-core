@@ -25,12 +25,13 @@ tools:
   'shktown:farming_sickle_d': {extra-percent: 2}
 basic-tool: {item: 'shktown:farming_sickle_basic', price: 50}
 
-# 라이센스 구매 (NPC 취득, FARMING-DEC-008). 가격·선행 조건은 기획 미확정이라 비워 둔다 (이 섹션이 없으면 `/농사 라이센스구매`는 막혀 있고 `/shklicense give`로만 지급).
-# 확정되면 아래 형식으로 켠다 (requires: 선행 라이센스 등급(숫자 이하), 필수이며 없으면 {}. materials: 재료, 없으면 키를 생략):
-# license-purchase:
-#   price: 0
-#   requires: {}
-#   materials: {재료ID: 수량}   # 재료가 없으면 이 줄을 지운다 (빈 값은 오류)
+# 라이센스 구매 (NPC 취득, FARMING-DEC-008). 기획 협의 2026-12-11 (POLICIES-POL-052): 100,000원 + E급 나무원목 30 + 석탄 30.
+# requires: 선행 라이센스 등급(숫자 이하), 없으면 {}. materials: 재료 (빈 값은 오류이므로 재료가 없으면 키를 지운다).
+# 결제·재료 차감·취득 기록은 승급과 같은 영수증 거래라 실패하면 돈·재료가 그대로다.
+license-purchase:
+  price: 100000
+  requires: {}
+  materials: {'shktown:log_e': 30, 'shktown:mining_coal': 30}
 
 # 농지 구매 서류 (FARMING-REQ-002, DEC-004). grade: 이 등급(숫자) 이하여야 구매·사용 가능
 # 둘째 농지 가격·조건은 기획 "예정" (FARMING-OPEN)
