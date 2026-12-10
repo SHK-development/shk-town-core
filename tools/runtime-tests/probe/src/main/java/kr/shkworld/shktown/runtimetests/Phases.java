@@ -75,6 +75,7 @@ final class Phases {
             case "fishing", "fishing-bad" -> FishingPhases.run(c);
             case "farming", "after-farming", "farming-bad" -> FarmingPhases.run(c);
             case "workbench", "workbench-crash", "after-workbench-crash" -> WorkbenchPhases.run(c);
+            case "stack" -> StackPhases.run(c);
             default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
         };
     }
