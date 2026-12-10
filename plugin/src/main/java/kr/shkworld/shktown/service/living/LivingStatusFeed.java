@@ -27,11 +27,15 @@ public final class LivingStatusFeed implements Listener {
     private final LivingStatus status;
     private final StatusCache cache;
     private final PromotionChecklist checklist;
+    private final MainThreadText promotions;
 
     private LivingStatusFeed(JavaPlugin plugin, LivingStatus status, StatusCache cache, Messages messages) {
         this.plugin = plugin;
         this.status = status;
         this.cache = cache;
+        var server = plugin.getServer();
+        this.promotions = new MainThreadText(server::isPrimaryThread,
+                task -> server.getScheduler().runTask(plugin, task), System::currentTimeMillis);
         // 메뉴 lore는 § 색 코드 문자열을 받는다.
         this.checklist = new PromotionChecklist((key, pairs) ->
                 LegacyComponentSerializer.legacySection().serialize(messages.get(key, pairs)));
@@ -68,17 +72,17 @@ public final class LivingStatusFeed implements Listener {
 
     String text(UUID player, String key) {
         return key.endsWith(PROMO)
-                ? promotion(player, key.substring(0, key.length() - PROMO.length()))
+                ? promotions.text(player, key, () -> promotion(player, key.substring(0, key.length() - PROMO.length())))
                 : cache.text(player, key);
     }
 
-    /** 경험치·등급은 캐시에서, 잔액·재료는 지금 인벤토리에서 읽는다 (메인 스레드에서만). */
+    /** 경험치·등급은 캐시에서, 잔액·재료는 지금 인벤토리에서 읽는다 (메인 스레드에서 실행). */
     private String promotion(UUID id, String license) {
         var rules = status.promotions(license);
         if (rules == null || rules.isEmpty()) {
             return StatusCache.UNKNOWN;
         }
-        var player = plugin.getServer().isPrimaryThread() ? plugin.getServer().getPlayer(id) : null;
+        var player = plugin.getServer().getPlayer(id);
         var grade = cache.text(id, license + "_grade_raw");
         if (player == null || grade.equals(StatusCache.LOADING)) {
             return StatusCache.LOADING;
@@ -118,5 +122,6 @@ public final class LivingStatusFeed implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         cache.quit(event.getPlayer().getUniqueId());
+        promotions.forget(event.getPlayer().getUniqueId());
     }
 }
