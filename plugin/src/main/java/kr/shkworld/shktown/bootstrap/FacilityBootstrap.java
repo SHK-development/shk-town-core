@@ -11,6 +11,8 @@ import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
 import kr.shkworld.shktown.core.storage.StoragePrices;
 import kr.shkworld.shktown.listener.storage.StoragePurchaseMenu;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.integration.placeholder.FacilityPlaceholders;
+import kr.shkworld.shktown.service.facility.FacilityStatus;
 import kr.shkworld.shktown.integration.ultimateshop.ShopRefill;
 import kr.shkworld.shktown.listener.storage.StorageSessions;
 import kr.shkworld.shktown.listener.store.StoreBuyback;
@@ -28,6 +30,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.logging.Level;
 
 /** 편의시설(S15): 크레딧 지갑, 개인 창고, 편의점 매입·재고 충전, 잠수 알바. */
@@ -44,8 +47,17 @@ public final class FacilityBootstrap {
         credits.initialize(database);
         new CreditCommands(plugin, database, credits, messages).enable();
         enableStore(plugin, messages, gate);
-        enablePartTime(plugin, database, treasury, alerts, messages, gate);
+        var jobs = enablePartTime(plugin, database, treasury, alerts, messages, gate);
+        var boxes = new StorageBoxStorage();
+        var prices = enableStorage(plugin, database, messages, purchases, currency, gate, boxes, credits);
+        enablePlaceholders(plugin, database, credits, boxes, prices, jobs);
+    }
 
+    /** @return 가격 설정이 잘못되어 창고를 시작하지 않으면 null */
+    private StoragePrices enableStorage(JavaPlugin plugin, DataSource database, Messages messages,
+                                        ItemPurchaseService purchases, String currency, ServiceGate gate,
+                                        StorageBoxStorage boxes, CreditStorage credits)
+            throws IOException, SQLException {
         StoragePrices prices;
         try {
             prices = new StoragePrices(
@@ -53,9 +65,8 @@ public final class FacilityBootstrap {
                     plugin.getConfig().getLongList("storage.expansion-credits"));
         } catch (IllegalArgumentException e) {
             plugin.getLogger().log(Level.SEVERE, "config.yml storage 가격이 올바르지 않아 개인 창고를 시작하지 않습니다.", e);
-            return;
+            return null;
         }
-        var boxes = new StorageBoxStorage();
         boxes.initialize(database);
         storage = new StorageSessions(plugin, database, boxes, tasks, gate, messages);
         storage.enable();
@@ -65,6 +76,25 @@ public final class FacilityBootstrap {
                 messages);
         menu.enable();
         new StorageCommands(plugin, database, boxes, storage, menu).enable();
+        return prices;
+    }
+
+    private static void enablePlaceholders(JavaPlugin plugin, DataSource database, CreditStorage credits,
+                                           StorageBoxStorage boxes, StoragePrices prices, PartTimeShifts jobs) {
+        var server = plugin.getServer();
+        if (!server.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            return;
+        }
+        var status = new FacilityStatus(player -> {
+            try (var c = database.getConnection()) {
+                // 창고를 시작하지 않았으면 테이블이 없을 수 있다.
+                return new FacilityStatus.Wallet(credits.balance(c, player),
+                        prices == null ? Map.of() : boxes.rows(c, player));
+            }
+        }, prices, jobs, server::isPrimaryThread,
+                task -> server.getScheduler().runTaskAsynchronously(plugin, task), System::currentTimeMillis,
+                error -> plugin.getLogger().log(Level.WARNING, "편의시설 메뉴 값을 읽지 못했습니다.", error));
+        new FacilityPlaceholders(plugin, status).enable();
     }
 
     private static void enableStore(JavaPlugin plugin, Messages messages, ServiceGate gate) {
@@ -80,10 +110,10 @@ public final class FacilityBootstrap {
         }
     }
 
-    private void enablePartTime(JavaPlugin plugin, DataSource database, TreasuryStorage treasury, DeficitAlerts alerts,
+    private PartTimeShifts enablePartTime(JavaPlugin plugin, DataSource database, TreasuryStorage treasury, DeficitAlerts alerts,
                                 Messages messages, ServiceGate gate) {
         if (!plugin.getServer().getPluginManager().isPluginEnabled("Vault")) {
-            return;
+            return null;
         }
         var config = plugin.getConfig();
         PartTimePay pay;
@@ -92,7 +122,7 @@ public final class FacilityBootstrap {
                     config.getInt("parttime.max-minutes", 180));
         } catch (IllegalArgumentException e) {
             plugin.getLogger().log(Level.SEVERE, "config.yml parttime 값이 올바르지 않아 잠수 알바를 시작하지 않습니다.", e);
-            return;
+            return null;
         }
         var seats = new LinkedHashMap<String, PartTimeShifts.Seat>();
         // 이미 만들어진 서버 config.yml에는 새 키가 없다: 그때는 JAR 기본 자리를 쓴다.
@@ -104,7 +134,9 @@ public final class FacilityBootstrap {
                         section.getLocation(id + ".location")));
             }
         }
-        new PartTimeShifts(plugin, database, treasury, alerts, tasks, pay, seats, gate, messages).enable();
+        var shifts = new PartTimeShifts(plugin, database, treasury, alerts, tasks, pay, seats, gate, messages);
+        shifts.enable();
+        return shifts;
     }
 
     /** 안전 종료 대기 조건. */
