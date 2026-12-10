@@ -6,16 +6,19 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * `%shktown_xp_title%`, `%shktown_xp_gain%`, `%shktown_xp_detail%`(글자)와 `%shktown_xp_current%`, `%shktown_xp_need%`(게이지 숫자).
- * BetterHud 팝업이 읽는다.
+ * BetterHud 팝업이 읽는다. `%shktown_status_*%`는 NPC 메뉴가 읽는 상태 값이다 ({@link LivingStatus}).
  * PlaceholderAPI가 있을 때만 이 클래스를 불러온다 (없으면 클래스 로딩 오류가 나지 않게 {@link JobXpHud}가 직접 참조하지 않는다).
  */
 public final class JobXpPlaceholders extends PlaceholderExpansion {
     private final JavaPlugin plugin;
     private final JobXpHud hud;
 
-    public JobXpPlaceholders(JavaPlugin plugin, JobXpHud hud) {
+    private final LivingStatusFeed status;
+
+    public JobXpPlaceholders(JavaPlugin plugin, JobXpHud hud, LivingStatusFeed status) {
         this.plugin = plugin;
         this.hud = hud;
+        this.status = status;
     }
 
     @Override
@@ -40,6 +43,11 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
 
     @Override
     public String onRequest(OfflinePlayer player, String params) {
-        return player == null ? "" : hud.text(player.getUniqueId(), params);
+        if (player == null) {
+            return "";
+        }
+        return params.startsWith(LivingStatusFeed.PREFIX)
+                ? status.text(player.getUniqueId(), params.substring(LivingStatusFeed.PREFIX.length()))
+                : hud.text(player.getUniqueId(), params);
     }
 }
