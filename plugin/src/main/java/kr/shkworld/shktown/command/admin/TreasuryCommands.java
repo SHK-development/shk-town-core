@@ -33,11 +33,14 @@ public final class TreasuryCommands implements CommandExecutor {
     private final JavaPlugin plugin;
     private final DataSource database;
     private final TreasuryStorage storage;
+    private final kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage purchases;
 
-    public TreasuryCommands(JavaPlugin plugin, DataSource database, TreasuryStorage storage) {
+    public TreasuryCommands(JavaPlugin plugin, DataSource database, TreasuryStorage storage,
+                            kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage purchases) {
         this.plugin = plugin;
         this.database = database;
         this.storage = storage;
+        this.purchases = purchases;
     }
 
     public void enable() {
@@ -62,6 +65,9 @@ public final class TreasuryCommands implements CommandExecutor {
             switch (args[0].toLowerCase()) {
                 case "status" -> {
                     return args.length == 1 && run(sender, () -> status());
+                }
+                case "shop" -> {
+                    return args.length == 1 && run(sender, () -> shop());
                 }
                 case "log" -> {
                     var account = args.length >= 2 ? args[1] : null;
@@ -132,6 +138,17 @@ public final class TreasuryCommands implements CommandExecutor {
             lines.add("국고·기관 계정:");
             for (var account : storage.list(c)) {
                 lines.add(" " + account.id() + " (" + account.name() + "): " + account.balance());
+            }
+            return lines;
+        }
+    }
+
+    private List<String> shop() throws SQLException {
+        try (var c = database.getConnection()) {
+            var lines = new ArrayList<String>();
+            lines.add("재고 상점 미정산 구매액 (주 시작일 월요일, 끝난 주는 1시간 안에 국고 반영):");
+            for (var week : purchases.unsettled(c)) {
+                lines.add(" " + week.start() + ": " + week.bought());
             }
             return lines;
         }

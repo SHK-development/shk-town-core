@@ -92,6 +92,7 @@ commands:
     description: 국고·기관 예산 계정 조회·개설·이체·보정 (운영진)
     usage: |-
       /shktreasury status
+      /shktreasury shop   (재고 상점 미정산 구매액)
       /shktreasury log <계정> [개수]
       /shktreasury open <계정ID> <이름...>
       /shktreasury deposit|withdraw <계정> <금액> <사유...>  (장부 보정, MeowEco 잔액은 변하지 않음)

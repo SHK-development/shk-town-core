@@ -24,7 +24,7 @@ public final class TradeMonitor {
 
     public sealed interface Verdict permits Ok, Unchecked, Anomaly {}
 
-    public record Ok() implements Verdict {}
+    public record Ok(double moved) implements Verdict {}
 
     public record Unchecked(String reason) implements Verdict {}
 
@@ -57,7 +57,7 @@ public final class TradeMonitor {
         }
         boolean moved = started.buy() ? after < started.before() - EPSILON : after > started.before() + EPSILON;
         if (moved) {
-            return new Ok();
+            return new Ok(Math.abs(after - started.before()));
         }
         return new Anomaly(String.format(Locale.ROOT,
                 "%s 완료인데 잔액이 %s: player=%s 상품=%s 잔액 %.4f -> %.4f",

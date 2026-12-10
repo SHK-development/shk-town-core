@@ -25,6 +25,7 @@ public final class MarketBootstrap {
     private final JavaPlugin plugin;
     private MarketProtection marketProtection;
     private ShopBreaker shopBreaker;
+    private UltimateShopGuard shopGuard;
 
     public MarketBootstrap(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -36,6 +37,13 @@ public final class MarketBootstrap {
 
     public ShopBreaker breaker() {
         return shopBreaker;
+    }
+
+    /** 상점 보호 리스너가 없으면(UltimateShop 없음) 아무것도 하지 않는다. */
+    public void onStockPurchase(java.util.function.LongConsumer sink) {
+        if (shopGuard != null) {
+            shopGuard.onStockPurchase(sink);
+        }
     }
 
     /** UltimateShop이 있으면 보호를 켜고(실패 시 FAILED), 접속 조건·상태 점검·명령·DB 재시도를 항상 등록한다. */
@@ -57,6 +65,7 @@ public final class MarketBootstrap {
                 try {
                     var guard = new UltimateShopGuard(plugin, shopBreaker, marketProtection, gate);
                     guard.enable();
+                    shopGuard = guard;
                     if (marketProtection.guarding()) {
                         listening = guard::registered;
                         logger.info("UltimateShop " + MarketProtection.SUPPORTED_VERSION + " 상점 보호를 켰습니다 (DB 상태 확인 전까지 거래 차단).");

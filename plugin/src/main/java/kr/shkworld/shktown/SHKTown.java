@@ -138,6 +138,20 @@ public class SHKTown extends JavaPlugin {
         new ServerCommands(this, shutdown).enable();
     }
 
+    /** config.yml treasury.shop-purchase-percent (확정 정책 10). 0이면 누적하지 않고, 잘못된 값이면 경고하고 끈다. */
+    private kr.shkworld.shktown.core.treasury.RevenueShare shopPurchaseShare() {
+        var value = getConfig().getString("treasury.shop-purchase-percent", "10");
+        try {
+            var percent = new java.math.BigDecimal(value);
+            return percent.signum() == 0 ? kr.shkworld.shktown.core.treasury.RevenueShare.none()
+                    : new kr.shkworld.shktown.core.treasury.RevenueShare(java.util.Map.of(
+                            kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage.SOURCE, percent));
+        } catch (IllegalArgumentException e) {
+            getLogger().severe("treasury.shop-purchase-percent가 올바르지 않아 상점 구매액을 누적하지 않습니다: " + value);
+            return kr.shkworld.shktown.core.treasury.RevenueShare.none();
+        }
+    }
+
     /** config.yml treasury.revenue-percent. 잘못된 값이 있으면 귀속 없음(0%)으로 시작하고 경고한다 (거래 자체는 막지 않는다). */
     private kr.shkworld.shktown.core.treasury.RevenueShare treasuryRevenueShare() {
         var section = getConfig().getConfigurationSection("treasury.revenue-percent");
@@ -189,7 +203,17 @@ public class SHKTown extends JavaPlugin {
         var messages = Messages.load(this);
         var settingsMenu = new kr.shkworld.shktown.command.settings.SettingsMenu(this, messages);
         settingsMenu.enable();
-        new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage).enable();
+        var shopPurchases = new kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage();
+        shopPurchases.initialize(licenseDatabase);
+        var shopShare = shopPurchaseShare();
+        if (!shopShare.percents().isEmpty()) {
+            var recorder = new kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder(this, licenseDatabase,
+                    shopPurchases, treasuryStorage, shopShare);
+            market.onStockPurchase(recorder);
+            recorder.scheduleSettlement();
+        }
+        new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage, shopPurchases)
+                .enable();
         economy.useRevenue(new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasuryStorage,
                 treasuryRevenueShare()));
         var licenses = new LifeLicenseRepository();

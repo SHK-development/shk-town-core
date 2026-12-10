@@ -16,6 +16,9 @@ treasury:
     ITEM_PURCHASE: 0
     LICENSE_PURCHASE: 0
     LICENSE_PROMOTION: 0
+  # 재고 상점(UltimateShop shk-stock 상품)에서 유저가 살 때 낸 금액 중 국고에 넣는 %. 확정 정책: 10.
+  # 월요일 00:00(KST) 기준 주 단위로 누적해 끝난 주를 정산한다. 판매는 대상이 아니다. 0이면 끈다.
+  shop-purchase-percent: 10
 
 shutdown:
   # /shkstop: 신규 요청을 막은 뒤 진행 중인 DB 작업·경제 거래를 기다리는 최대 시간(초, 1~600).
