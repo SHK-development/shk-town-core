@@ -21,14 +21,32 @@ import java.util.Optional;
  * 이 클래스는 commit/rollback을 하지 않으므로 거래 Journal 확정과 같은 트랜잭션에 묶을 수 있다.
  *
  * <p>동시성: 변경은 계정 행을 {@code SELECT ... FOR UPDATE}로 잠근 뒤 잔액·참조를 확인한다. 같은 계정의 변경은 직렬화되어
- * 잔액이 음수가 되거나 같은 참조가 두 번 반영되지 않는다. 계정 두 개를 잠글 때는 ID 순서로 잠가 교착을 피한다.
+ * 갱신이 유실되거나 같은 참조가 두 번 반영되지 않는다.
+ * 국고와 기관 계정은 적자(음수)를 제한 없이 허용한다. 계정 두 개를 잠글 때는 ID 순서로 잠가 교착을 피한다.
  * 같은 {@code refKey}는 계정마다 한 번만 반영된다 (멱등: 재시도·중복 호출이 안전).
  */
 public final class TreasuryStorage {
     public void initialize(DataSource source) throws IOException, SQLException {
         SqlSchema.run(source, List.of("/db/treasury_accounts.sql", "/db/treasury_entries.sql"));
         try (var connection = source.getConnection()) {
+            allowDeficit(connection);
             ensureAccount(connection, TreasuryTypes.STATE, "국고", System.currentTimeMillis());
+        }
+    }
+
+    /** S14 스키마의 {@code balance >= 0} 제약을 없앤다 (적자 허용). 제약이 없으면 아무것도 하지 않는다. */
+    private static void allowDeficit(Connection c) throws SQLException {
+        try (var statement = c.createStatement()) {
+            boolean constrained;
+            try (var rows = statement.executeQuery("""
+                    SELECT 1 FROM information_schema.table_constraints
+                    WHERE UPPER(constraint_schema) = UPPER(SCHEMA())
+                      AND UPPER(constraint_name) = 'CHK_TREASURY_BALANCE'""")) {
+                constrained = rows.next();
+            }
+            if (constrained) {
+                statement.execute("ALTER TABLE treasury_accounts DROP CONSTRAINT chk_treasury_balance");
+            }
         }
     }
 
@@ -74,7 +92,7 @@ public final class TreasuryStorage {
         return apply(c, account, amount, kind, refKey, actor, note, now);
     }
 
-    /** 지출. 잔액이 모자라면 아무것도 바꾸지 않고 INSUFFICIENT. */
+    /** 지출. 잔액이 모자라도 지출하고 적자로 남긴다. */
     public Result withdraw(Connection c, String account, long amount, Kind kind, String refKey, String actor, String note,
                            long now) throws SQLException {
         requireAmount(amount);
@@ -82,7 +100,7 @@ public final class TreasuryStorage {
     }
 
     /**
-     * 계정 간 이체. 보내는 쪽이 모자라면 아무것도 바꾸지 않는다. 한쪽만 반영되는 일이 없도록 호출자는 하나의
+     * 계정 간 이체. 보내는 쪽은 적자가 될 수 있다. 한쪽만 반영되는 일이 없도록 호출자는 하나의
      * 트랜잭션 안에서 부른다. {@code refKey}는 양쪽 항목에 "-out"/"-in"을 붙여 기록한다.
      */
     public Result transfer(Connection c, String from, String to, long amount, String refKey, String actor, String note,
@@ -140,9 +158,6 @@ public final class TreasuryStorage {
             next = Math.addExact(current, delta);
         } catch (ArithmeticException overflow) {
             throw new IllegalArgumentException("잔액 범위를 넘습니다.");
-        }
-        if (next < 0) {
-            return new Result(Outcome.INSUFFICIENT, current);
         }
         try (var statement = c.prepareStatement("UPDATE treasury_accounts SET balance = ? WHERE account_id = ?")) {
             statement.setLong(1, next);

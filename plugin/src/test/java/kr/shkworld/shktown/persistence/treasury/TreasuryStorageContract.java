@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 국고 장부의 핵심 약속: 잔액은 음수가 되지 않고, 같은 참조는 한 번만 반영되며, 이체는 반쪽만 반영되지 않고,
+ * 국고 장부의 핵심 약속: 적자는 허용하되 갱신이 유실되지 않고, 같은 참조는 한 번만 반영되며, 이체는 반쪽만 반영되지 않고,
  * 동시 요청에서도 장부 합계가 어긋나지 않는다.
  */
 abstract class TreasuryStorageContract {
@@ -80,13 +80,26 @@ abstract class TreasuryStorageContract {
     }
 
     @Test
-    void withdrawBeyondBalanceIsRejectedAndChangesNothing() throws Exception {
+    void withdrawBeyondBalanceLeavesDeficit() throws Exception {
         deposit("treasury", 100, "a");
 
         var out = run(c -> storage.withdraw(c, "treasury", 101, Kind.WITHDRAW, "b", "test", null, NOW));
 
-        assertEquals(Outcome.INSUFFICIENT, out.outcome());
-        assertEquals(100, balance("treasury"), "잔액 부족 요청은 아무것도 바꾸지 않는다");
+        assertEquals(Outcome.APPLIED, out.outcome());
+        assertEquals(-1, balance("treasury"));
+    }
+
+    @Test
+    void initializeDropsOldNonNegativeConstraint() throws Exception {
+        try (var c = db.getConnection(); var statement = c.createStatement()) {
+            statement.execute("ALTER TABLE treasury_accounts ADD CONSTRAINT chk_treasury_balance CHECK (balance >= 0)");
+        }
+
+        storage.initialize(db);
+        storage.initialize(db);
+
+        assertEquals(Outcome.APPLIED,
+                run(c -> storage.withdraw(c, "treasury", 1, Kind.WITHDRAW, "w", "test", null, NOW)).outcome());
     }
 
     @Test
@@ -115,17 +128,6 @@ abstract class TreasuryStorageContract {
         assertEquals(Outcome.APPLIED, moved.outcome());
         assertEquals(600, balance("treasury"));
         assertEquals(400, balance("police"));
-    }
-
-    @Test
-    void transferWithInsufficientFundsChangesNeitherSide() throws Exception {
-        deposit("treasury", 100, "seed");
-
-        var moved = run(c -> storage.transfer(c, "treasury", "police", 101, "t1", "test", null, NOW));
-
-        assertEquals(Outcome.INSUFFICIENT, moved.outcome());
-        assertEquals(100, balance("treasury"));
-        assertEquals(0, balance("police"));
     }
 
     @Test
@@ -196,7 +198,7 @@ abstract class TreasuryStorageContract {
     }
 
     @Test
-    void concurrentWithdrawalsNeverOverdraw() throws Exception {
+    void concurrentWithdrawalsAreAllRecorded() throws Exception {
         deposit("treasury", 500, "seed");
         var pool = Executors.newFixedThreadPool(8);
         var start = new CountDownLatch(1);
@@ -219,8 +221,8 @@ abstract class TreasuryStorageContract {
         }
         pool.shutdown();
 
-        assertEquals(5, applied.get(), "잔액 500원에서 100원 지출은 5번만 성공");
-        assertEquals(0, balance("treasury"));
+        assertEquals(8, applied.get());
+        assertEquals(-300, balance("treasury"), "동시 지출이 유실 없이 적자로 남는다");
     }
 
     @Test

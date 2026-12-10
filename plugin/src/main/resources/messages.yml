@@ -58,6 +58,9 @@ store:
   pay-failed: '대금을 지급하지 못해 아이템을 돌려드렸습니다.'
   sold: '<count>개를 팔고 <price>원을 받았습니다.'
 
+treasury:
+  deficit: '<red>[국고] <account> 공금이 적자 기준에 도달했습니다. 잔액 <balance>원'
+
 item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'
   untradable-blocked: '거래 불가 아이템은 상자·호퍼 등에 넣거나 다른 사람에게 전달할 수 없습니다.'

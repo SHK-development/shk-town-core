@@ -28,6 +28,11 @@ public final class TreasuryTypes {
         return id != null && ID.matcher(id).matches();
     }
 
+    /** 이번 변경으로 잔액이 기준 이하로 내려갔는지. 이미 기준 이하였다면 false (알림 반복 방지). */
+    public static boolean crossedBelow(long before, long after, long threshold) {
+        return before > threshold && after <= threshold;
+    }
+
     /** 장부 항목 종류. */
     public enum Kind {
         /** 수입: 세금·이용료·수수료·기부 */
@@ -46,8 +51,6 @@ public final class TreasuryTypes {
         APPLIED,
         /** 같은 참조(ref_key)가 이미 반영돼 아무것도 하지 않았다 (멱등). */
         DUPLICATE,
-        /** 잔액 부족. */
-        INSUFFICIENT,
         NO_ACCOUNT
     }
 

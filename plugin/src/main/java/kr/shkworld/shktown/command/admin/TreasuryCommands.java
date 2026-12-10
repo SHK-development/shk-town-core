@@ -2,6 +2,7 @@ package kr.shkworld.shktown.command.admin;
 
 import kr.shkworld.shktown.core.treasury.TreasuryTypes;
 import kr.shkworld.shktown.core.treasury.TreasuryTypes.Kind;
+import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
 import org.bukkit.command.Command;
@@ -34,13 +35,16 @@ public final class TreasuryCommands implements CommandExecutor {
     private final DataSource database;
     private final TreasuryStorage storage;
     private final kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage purchases;
+    private final DeficitAlerts alerts;
 
     public TreasuryCommands(JavaPlugin plugin, DataSource database, TreasuryStorage storage,
-                            kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage purchases) {
+                            kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage purchases,
+                            DeficitAlerts alerts) {
         this.plugin = plugin;
         this.database = database;
         this.storage = storage;
         this.purchases = purchases;
+        this.alerts = alerts;
     }
 
     public void enable() {
@@ -182,6 +186,7 @@ public final class TreasuryCommands implements CommandExecutor {
                 ? storage.deposit(c, account, delta, Kind.ADJUST, null, actor, reason, System.currentTimeMillis())
                 : storage.withdraw(c, account, -delta, Kind.ADJUST, null, actor, reason, System.currentTimeMillis()));
         plugin.getLogger().info("[국고] " + actor + " " + account + " " + delta + " (" + result.outcome() + ") " + reason);
+        alert(account, result, delta);
         return List.of(describe(result));
     }
 
@@ -191,13 +196,21 @@ public final class TreasuryCommands implements CommandExecutor {
                 storage.transfer(c, from, to, amount, null, actor, reason, System.currentTimeMillis()));
         plugin.getLogger().info("[국고] " + actor + " " + from + "→" + to + " " + amount + " (" + result.outcome()
                 + ") " + reason);
+        alert(from, result, -amount);
         return List.of(describe(result));
+    }
+
+    /** 비동기 작업에서 부른다: 알림은 메인 스레드로 넘긴다. */
+    private void alert(String account, TreasuryTypes.Result result, long delta) {
+        if (result.applied()) {
+            plugin.getServer().getScheduler().runTask(plugin,
+                    () -> alerts.changed(account, result.balanceAfter(), delta));
+        }
     }
 
     private static String describe(TreasuryTypes.Result result) {
         return switch (result.outcome()) {
             case APPLIED -> "반영했습니다. 잔액 " + result.balanceAfter();
-            case INSUFFICIENT -> "잔액이 부족합니다 (잔액 " + result.balanceAfter() + ").";
             case NO_ACCOUNT -> "없는 계정입니다.";
             case DUPLICATE -> "이미 반영된 요청입니다.";
         };

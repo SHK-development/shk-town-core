@@ -37,4 +37,12 @@ class RevenueShareTest {
         assertThrows(IllegalArgumentException.class, () -> share("A", "-1"));
         assertThrows(IllegalArgumentException.class, () -> share("A", "100.1"));
     }
+
+    @Test
+    void deficitAlertFiresOnlyWhenCrossingThreshold() {
+        org.junit.jupiter.api.Assertions.assertTrue(TreasuryTypes.crossedBelow(-9, -10, -10));
+        org.junit.jupiter.api.Assertions.assertFalse(TreasuryTypes.crossedBelow(-10, -12, -10));
+        org.junit.jupiter.api.Assertions.assertFalse(TreasuryTypes.crossedBelow(-12, -8, -10));
+        org.junit.jupiter.api.Assertions.assertTrue(TreasuryTypes.crossedBelow(-8, -11, -10));
+    }
 }

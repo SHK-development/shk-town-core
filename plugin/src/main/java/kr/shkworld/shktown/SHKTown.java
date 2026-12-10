@@ -214,8 +214,12 @@ public class SHKTown extends JavaPlugin {
             market.onStockPurchase(recorder);
             recorder.scheduleSettlement();
         }
-        new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage, shopPurchases)
-                .enable();
+        var deficitAlerts = new kr.shkworld.shktown.listener.treasury.DeficitAlerts(this, treasuryStorage,
+                new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages,
+                getConfig().getLong("treasury.alert-threshold", -10_000_000));
+        getServer().getPluginManager().registerEvents(deficitAlerts, this);
+        new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage, shopPurchases,
+                deficitAlerts).enable();
         economy.useRevenue(new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasuryStorage,
                 treasuryRevenueShare()));
         var licenses = new LifeLicenseRepository();

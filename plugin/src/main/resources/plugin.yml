@@ -148,6 +148,9 @@ permissions:
   shktown.treasury.admin:
     description: 국고·기관 예산 계정 조회·이체·보정 (/shktreasury)
     default: op
+  shktown.treasury.alert:
+    description: 국고·기관 공금 적자 알림을 받는다 (대통령·관리자)
+    default: op
   shktown.credit.admin:
     description: 크레딧 지급·회수·조회 (/shkcredit)
     default: op
