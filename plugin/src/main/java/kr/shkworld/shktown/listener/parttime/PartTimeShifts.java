@@ -8,6 +8,7 @@ import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
+import kr.shkworld.shktown.service.facility.FacilityStatus;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.milkbowl.vault.economy.Economy;
@@ -37,12 +38,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import javax.sql.DataSource;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
 /**
@@ -55,7 +56,7 @@ import java.util.function.LongSupplier;
  *
  * <p>{@code /shkjob}은 콘솔·운영진 전용(근무 시작은 시설 NPC가 실행), {@code /알바}는 본인 확인·퇴근.
  */
-public final class PartTimeShifts implements Listener, CommandExecutor {
+public final class PartTimeShifts implements Listener, CommandExecutor, FacilityStatus.Jobs {
     public static final String ADMIN = "shktown.parttime.admin";
     private static final String QUIT_COMMAND = "/알바 그만두기";
 
@@ -66,7 +67,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor {
         private final UUID id = UUID.randomUUID();
         private final String seat;
         private final long startedAt;
-        private int paid;
+        private volatile int paid;
 
         private Shift(String seat, long startedAt) {
             this.seat = seat;
@@ -84,7 +85,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor {
     private final ServiceGate gate;
     private final Messages messages;
     private final LongSupplier millis;
-    private final Map<UUID, Shift> shifts = new HashMap<>();
+    // 메뉴 placeholder가 다른 스레드에서 읽는다. 바꾸는 것은 메인 스레드뿐이다.
+    private final Map<UUID, Shift> shifts = new ConcurrentHashMap<>();
 
     public PartTimeShifts(JavaPlugin plugin, DataSource database, TreasuryStorage treasury, DeficitAlerts alerts,
                           PlayerTasks tasks, PartTimePay pay, Map<String, Seat> seats, ServiceGate gate,
@@ -164,7 +166,29 @@ public final class PartTimeShifts implements Listener, CommandExecutor {
         return true;
     }
 
-    private boolean occupied(String seat) {
+    @Override
+    public boolean working(UUID player) {
+        return shifts.containsKey(player);
+    }
+
+    @Override
+    public long earned(UUID player) {
+        var shift = shifts.get(player);
+        return shift == null ? 0 : shift.paid * pay.perPeriod();
+    }
+
+    @Override
+    public long perPeriod() {
+        return pay.perPeriod();
+    }
+
+    @Override
+    public boolean hasSeat(String seat) {
+        return seats.containsKey(seat);
+    }
+
+    @Override
+    public boolean occupied(String seat) {
         return shifts.values().stream().anyMatch(shift -> shift.seat.equals(seat));
     }
 
