@@ -45,7 +45,8 @@ function Write-Text([string]$Path, [string]$Text) {
 
 function Assert-Isolated {
     if ($Work -notmatch 'runtime-tests-sandbox') { throw "샌드박스 경로에 runtime-tests-sandbox가 없습니다: $Work" }
-    $servers = (Resolve-Path (Join-Path $Core '..\..\servers')).Path
+    # 서버 저장소의 상위(servers/) 기준. 정션 경로에서 실행해도 실제 위치를 쓴다.
+    $servers = Split-Path (Resolve-Path $ServerRepo).Path -Parent
     if ($Work.StartsWith($servers, [System.StringComparison]::OrdinalIgnoreCase)) { throw "servers/ 아래에는 만들 수 없습니다: $Work" }
 }
 
