@@ -1,0 +1,352 @@
+package kr.shkworld.shktown.listener.parttime;
+
+import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.parttime.PartTimePay;
+import kr.shkworld.shktown.core.treasury.TreasuryTypes;
+import kr.shkworld.shktown.core.treasury.TreasuryTypes.Kind;
+import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.JdbcTransaction;
+import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
+import kr.shkworld.shktown.task.PlayerTasks;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.milkbowl.vault.economy.Economy;
+import org.bukkit.Location;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.Cancellable;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import javax.sql.DataSource;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.LongSupplier;
+
+/**
+ * 잠수 알바 (아르바이트 기획서): 빈자리에서 근무를 시작하면 캐릭터를 고정하고(인벤토리 정리는 허용) 10분마다 국고에서
+ * 급여를 지급한다. 퇴근·접속 종료·사망·순간이동·서버 종료에 근무가 끝나며, 10분을 못 채운 시간은 지급하지 않는다.
+ * 자리 점유는 메모리에만 있다 (재시작하면 모든 근무가 끝난다).
+ *
+ * <p>급여: 국고 장부 차감(참조 = 근무 ID와 회차)을 먼저 확정하고 지갑에 지급한다. 지급에 실패하면 장부를 되돌린다.
+ * 둘 사이에 서버가 죽으면 지급하지 않은 쪽으로 남는다 (중복 지급 없음, 장부와 로그로 확인).
+ *
+ * <p>{@code /shkjob}은 콘솔·운영진 전용(근무 시작은 시설 NPC가 실행), {@code /알바}는 본인 확인·퇴근.
+ */
+public final class PartTimeShifts implements Listener, CommandExecutor {
+    public static final String ADMIN = "shktown.parttime.admin";
+    private static final String QUIT_COMMAND = "/알바 그만두기";
+
+    /** @param location 근무를 시작할 때 이동할 위치. null이면 서 있는 자리에서 근무한다. */
+    public record Seat(String name, Location location) {}
+
+    private static final class Shift {
+        private final UUID id = UUID.randomUUID();
+        private final String seat;
+        private final long startedAt;
+        private int paid;
+
+        private Shift(String seat, long startedAt) {
+            this.seat = seat;
+            this.startedAt = startedAt;
+        }
+    }
+
+    private final JavaPlugin plugin;
+    private final DataSource database;
+    private final TreasuryStorage treasury;
+    private final DeficitAlerts alerts;
+    private final PlayerTasks tasks;
+    private final PartTimePay pay;
+    private final Map<String, Seat> seats;
+    private final ServiceGate gate;
+    private final Messages messages;
+    private final LongSupplier millis;
+    private final Map<UUID, Shift> shifts = new HashMap<>();
+
+    public PartTimeShifts(JavaPlugin plugin, DataSource database, TreasuryStorage treasury, DeficitAlerts alerts,
+                          PlayerTasks tasks, PartTimePay pay, Map<String, Seat> seats, ServiceGate gate,
+                          Messages messages) {
+        this.plugin = plugin;
+        this.database = database;
+        this.treasury = treasury;
+        this.alerts = alerts;
+        this.tasks = tasks;
+        this.pay = pay;
+        this.seats = new LinkedHashMap<>(seats);
+        this.gate = gate;
+        this.messages = messages;
+        // 벽시계가 바뀌어도 근무 시간이 흔들리지 않게 단조 시계를 쓴다.
+        this.millis = () -> System.nanoTime() / 1_000_000;
+    }
+
+    public void enable() {
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        Objects.requireNonNull(plugin.getCommand("shkjob"), "plugin.yml에 없는 명령: shkjob").setExecutor(this);
+        Objects.requireNonNull(plugin.getCommand("알바"), "plugin.yml에 없는 명령: 알바").setExecutor(this);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 20, 20);
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        return command.getName().equals("알바") ? worker(sender, args) : admin(sender, args);
+    }
+
+    private boolean worker(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("플레이어만 사용할 수 있습니다.");
+            return true;
+        }
+        var shift = shifts.get(player.getUniqueId());
+        if (shift == null) {
+            player.sendMessage(messages.get("parttime.not-working"));
+        } else if (args.length == 1 && args[0].equals("그만두기")) {
+            end(player, "parttime.quit");
+        } else if (args.length == 0) {
+            player.sendActionBar(status(shift));
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    private boolean admin(CommandSender sender, String[] args) {
+        if (!sender.hasPermission(ADMIN)) {
+            sender.sendMessage("권한이 없습니다.");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("seats")) {
+            seats.forEach((id, seat) -> sender.sendMessage(" " + id + " (" + seat.name() + "): "
+                    + (occupied(id) ? "근무 중" : "빈자리")));
+            return true;
+        }
+        if (args.length < 2) {
+            return false;
+        }
+        var player = plugin.getServer().getPlayerExact(args[1]);
+        if (player == null) {
+            sender.sendMessage("접속 중인 플레이어가 아닙니다: " + args[1]);
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("start")) {
+            if (!seats.containsKey(args[2])) {
+                sender.sendMessage("없는 근무 자리입니다: " + args[2]);
+            } else {
+                start(player, args[2]);
+            }
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("stop")) {
+            if (shifts.containsKey(player.getUniqueId())) {
+                end(player, "parttime.quit");
+            }
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    private boolean occupied(String seat) {
+        return shifts.values().stream().anyMatch(shift -> shift.seat.equals(seat));
+    }
+
+    private void start(Player player, String seatId) {
+        if (!gate.accepting()) {
+            player.sendMessage(ServiceGate.REFUSAL);
+            return;
+        }
+        if (shifts.containsKey(player.getUniqueId())) {
+            player.sendMessage(messages.get("parttime.already"));
+            return;
+        }
+        if (occupied(seatId)) {
+            player.sendMessage(messages.get("parttime.occupied"));
+            return;
+        }
+        var seat = seats.get(seatId);
+        // 공중에 고정하면 비행으로 추방될 수 있다.
+        if (player.isDead() || player.isInsideVehicle()
+                || seat.location() == null && !player.getLocation().subtract(0, 0.1, 0).getBlock().isCollidable()) {
+            player.sendMessage(messages.get("parttime.not-here"));
+            return;
+        }
+        if (seat.location() != null && !player.teleport(seat.location())) {
+            player.sendMessage(messages.get("parttime.not-here"));
+            return;
+        }
+        shifts.put(player.getUniqueId(), new Shift(seatId, millis.getAsLong()));
+        player.sendMessage(messages.get("parttime.started", "seat", seat.name(), "pay", pay.perPeriod(),
+                "minutes", pay.maxMinutes()));
+        player.sendMessage(messages.get("parttime.quit-button").clickEvent(ClickEvent.runCommand(QUIT_COMMAND)));
+    }
+
+    private void end(Player player, String reason) {
+        var shift = shifts.remove(player.getUniqueId());
+        if (shift != null) {
+            player.sendMessage(messages.get(reason, "total", shift.paid * pay.perPeriod()));
+        }
+    }
+
+    private net.kyori.adventure.text.Component status(Shift shift) {
+        long seconds = (millis.getAsLong() - shift.startedAt) / 1000;
+        return messages.get("parttime.status", "time",
+                "%d:%02d:%02d".formatted(seconds / 3600, seconds / 60 % 60, seconds % 60),
+                "total", shift.paid * pay.perPeriod());
+    }
+
+    private void tick() {
+        for (var entry : List.copyOf(shifts.entrySet())) {
+            var player = plugin.getServer().getPlayer(entry.getKey());
+            var shift = entry.getValue();
+            if (player == null) {
+                shifts.remove(entry.getKey());
+                continue;
+            }
+            if (gate.accepting() && pay.due(Duration.ofMillis(millis.getAsLong() - shift.startedAt), shift.paid)) {
+                shift.paid++;
+                pay(player.getUniqueId(), shift.id + ":" + shift.paid, shift.seat);
+                if (shift.paid >= pay.maxPeriods()) {
+                    end(player, "parttime.finished");
+                    continue;
+                }
+            }
+            player.sendActionBar(status(shift));
+        }
+    }
+
+    private void pay(UUID id, String ref, String seat) {
+        long amount = pay.perPeriod();
+        var key = "parttime:" + ref;
+        tasks.run(id, ignored -> JdbcTransaction.run(database, c -> treasury.withdraw(c, TreasuryTypes.STATE, amount,
+                Kind.WITHDRAW, key, "parttime", seat + " " + id, System.currentTimeMillis())), result -> {
+            if (!result.applied()) {
+                plugin.getLogger().warning("[알바] 국고 차감이 반영되지 않아 지급하지 않음: " + key + " " + result.outcome());
+                return;
+            }
+            alerts.changed(TreasuryTypes.STATE, result.balanceAfter(), -amount);
+            var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+            var offline = plugin.getServer().getOfflinePlayer(id);
+            if (registration == null || !registration.getProvider().depositPlayer(offline, amount).transactionSuccess()) {
+                plugin.getLogger().warning("[알바] 급여 지급 실패, 국고 반환: player=" + id + ", " + key);
+                refund(id, key, amount);
+                return;
+            }
+            plugin.getLogger().info("[알바] 급여: player=" + id + ", amount=" + amount + ", " + key);
+            var player = offline.getPlayer();
+            if (player != null) {
+                player.sendMessage(messages.get("parttime.paid", "pay", amount));
+            }
+        }, () -> {
+            plugin.getLogger().warning("[알바] 급여를 처리하지 못했습니다: player=" + id + ", " + key);
+            var player = plugin.getServer().getPlayer(id);
+            if (player != null) {
+                player.sendMessage(messages.get("parttime.pay-failed"));
+            }
+        });
+    }
+
+    private void refund(UUID id, String key, long amount) {
+        tasks.run(id, ignored -> JdbcTransaction.run(database, c -> treasury.deposit(c, TreasuryTypes.STATE, amount,
+                        Kind.DEPOSIT, key + ":refund", "parttime", "급여 지급 실패 반환", System.currentTimeMillis())),
+                result -> {
+                    var player = plugin.getServer().getPlayer(id);
+                    if (player != null) {
+                        player.sendMessage(messages.get("parttime.pay-failed"));
+                    }
+                },
+                () -> plugin.getLogger().severe("[알바] 국고 반환 실패, 수동 보정 필요: " + key + " " + amount));
+    }
+
+    private void cancelIfWorking(Player player, Cancellable event) {
+        if (shifts.containsKey(player.getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        if (shifts.containsKey(event.getPlayer().getUniqueId()) && event.hasChangedPosition()) {
+            var to = event.getFrom().clone();
+            to.setYaw(event.getTo().getYaw());
+            to.setPitch(event.getTo().getPitch());
+            event.setTo(to);
+        }
+    }
+
+    /** 다른 기능·명령이 캐릭터를 옮기면 자리를 벗어난 것이다. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        end(event.getPlayer(), "parttime.moved");
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onInteract(PlayerInteractEvent event) {
+        cancelIfWorking(event.getPlayer(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onInteractEntity(PlayerInteractEntityEvent event) {
+        cancelIfWorking(event.getPlayer(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onInteractAtEntity(PlayerInteractAtEntityEvent event) {
+        cancelIfWorking(event.getPlayer(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onBreak(BlockBreakEvent event) {
+        cancelIfWorking(event.getPlayer(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onPlace(BlockPlaceEvent event) {
+        cancelIfWorking(event.getPlayer(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onDrop(PlayerDropItemEvent event) {
+        cancelIfWorking(event.getPlayer(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onConsume(PlayerItemConsumeEvent event) {
+        cancelIfWorking(event.getPlayer(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onAttack(EntityDamageByEntityEvent event) {
+        var damager = event.getDamager() instanceof Projectile projectile ? projectile.getShooter() : event.getDamager();
+        if (damager instanceof Player player) {
+            cancelIfWorking(player, event);
+        }
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent event) {
+        end(event.getEntity(), "parttime.moved");
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        shifts.remove(event.getPlayer().getUniqueId());
+    }
+}

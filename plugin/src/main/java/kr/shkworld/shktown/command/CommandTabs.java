@@ -66,6 +66,11 @@ public final class CommandTabs {
                         "give", List.of(List.of(PLAYER), List.of("<금액>"), List.of("<사유>")),
                         "take", List.of(List.of(PLAYER), List.of("<금액>"), List.of("<사유>"))))),
                 Map.entry("shkstore", sub(Map.of("sell", List.of(List.of(PLAYER))))),
+                Map.entry("shkjob", sub(Map.of(
+                        "seats", List.of(),
+                        "start", List.of(List.of(PLAYER)),
+                        "stop", List.of(List.of(PLAYER))))),
+                Map.entry("알바", sub(Map.of("그만두기", List.of()))),
                 Map.entry("shkstorage", sub(Map.of(
                         "open", List.of(List.of(PLAYER), SITES),
                         "expand", List.of(List.of(PLAYER), SITES),

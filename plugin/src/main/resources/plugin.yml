@@ -105,6 +105,12 @@ commands:
     usage: |-
       /shkcredit status <플레이어>
       /shkcredit give|take <플레이어> <금액> <사유...>
+  shkjob:
+    description: 잠수 알바 근무 시작·종료·자리 확인 (시설 NPC용, 콘솔·운영진)
+    usage: /shkjob seats | start <플레이어> <자리> | stop <플레이어>
+  알바:
+    description: 내 근무 확인·퇴근
+    usage: /알바 [그만두기]
   shkstore:
     description: 편의점 매입 화면 열기 (편의점 NPC용, 콘솔·운영진)
     usage: /shkstore sell <플레이어>
@@ -153,6 +159,9 @@ permissions:
     default: op
   shktown.credit.admin:
     description: 크레딧 지급·회수·조회 (/shkcredit)
+    default: op
+  shktown.parttime.admin:
+    description: 잠수 알바 관리 (/shkjob)
     default: op
   shktown.store.admin:
     description: 편의점 매입 화면 열기 (/shkstore)

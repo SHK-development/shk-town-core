@@ -230,7 +230,7 @@ public class SHKTown extends JavaPlugin {
         var currency = getConfig().getString("economy.currency", "").trim();
         economy.connect(licenseDatabase, licenses, currency);
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
-                economy.itemPurchases(), currency, gate);
+                economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts);
         if (plugins.isPluginEnabled("CraftEngine")) {
             try {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();

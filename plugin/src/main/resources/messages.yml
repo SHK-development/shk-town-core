@@ -61,6 +61,20 @@ store:
 treasury:
   deficit: '<red>[국고] <account> 공금이 적자 기준에 도달했습니다. 잔액 <balance>원'
 
+parttime:
+  started: '<green><seat> 근무를 시작합니다. 10분마다 <pay>원, 최대 <minutes>분. 인벤토리는 정리할 수 있습니다.'
+  quit-button: '<yellow><underlined>[알바 그만두기]</underlined> <gray>또는 /알바 그만두기'
+  status: '근무 <time> · 받은 급여 <total>원'
+  paid: '<green>급여 <pay>원을 받았습니다.'
+  pay-failed: '<red>급여를 지급하지 못했습니다. 운영진에게 문의해 주세요.'
+  quit: '퇴근했습니다. 받은 급여 <total>원'
+  finished: '최대 근무 시간을 채워 퇴근했습니다. 총 급여 <total>원'
+  moved: '근무 자리를 벗어나 근무가 끝났습니다. 받은 급여 <total>원'
+  already: '이미 근무 중입니다.'
+  occupied: '다른 사람이 근무 중인 자리입니다.'
+  not-here: '지금은 근무를 시작할 수 없습니다. 바닥에 선 상태로 다시 시도해 주세요.'
+  not-working: '근무 중이 아닙니다.'
+
 item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'
   untradable-blocked: '거래 불가 아이템은 상자·호퍼 등에 넣거나 다른 사람에게 전달할 수 없습니다.'

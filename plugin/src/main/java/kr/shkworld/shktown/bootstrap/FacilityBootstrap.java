@@ -4,6 +4,10 @@ import kr.shkworld.shktown.command.credit.CreditCommands;
 import kr.shkworld.shktown.command.storage.StorageCommands;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.market.MarketProtection;
+import kr.shkworld.shktown.core.parttime.PartTimePay;
+import kr.shkworld.shktown.listener.parttime.PartTimeShifts;
+import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
+import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
 import kr.shkworld.shktown.core.storage.StoragePrices;
 import kr.shkworld.shktown.listener.storage.StoragePurchaseMenu;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
@@ -23,21 +27,24 @@ import javax.sql.DataSource;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
 import java.util.logging.Level;
 
-/** 편의시설(S15): 크레딧 지갑, 개인 창고, 편의점 매입·재고 충전. */
+/** 편의시설(S15): 크레딧 지갑, 개인 창고, 편의점 매입·재고 충전, 잠수 알바. */
 public final class FacilityBootstrap {
     private final PlayerTasks tasks;
     private StorageSessions storage;
 
     /** @param purchases 검증된 MeowEco가 없으면 null (게임머니 결제만 막는다) */
     public FacilityBootstrap(JavaPlugin plugin, DataSource database, Messages messages, ItemPurchaseService purchases,
-                             String currency, ServiceGate gate) throws IOException, SQLException {
+                             String currency, ServiceGate gate, TreasuryStorage treasury, DeficitAlerts alerts)
+            throws IOException, SQLException {
         tasks = new PlayerTasks(plugin, database);
         var credits = new CreditStorage();
         credits.initialize(database);
         new CreditCommands(plugin, database, credits, messages).enable();
         enableStore(plugin, messages, gate);
+        enablePartTime(plugin, database, treasury, alerts, messages, gate);
 
         StoragePrices prices;
         try {
@@ -71,6 +78,33 @@ public final class FacilityBootstrap {
             new StoreBuyback(plugin, plugin.getConfig().getStringList("store.sell-excluded"),
                     plugins.isPluginEnabled("CraftEngine") ? CustomItems::id : item -> "", gate, messages).enable();
         }
+    }
+
+    private void enablePartTime(JavaPlugin plugin, DataSource database, TreasuryStorage treasury, DeficitAlerts alerts,
+                                Messages messages, ServiceGate gate) {
+        if (!plugin.getServer().getPluginManager().isPluginEnabled("Vault")) {
+            return;
+        }
+        var config = plugin.getConfig();
+        PartTimePay pay;
+        try {
+            pay = new PartTimePay(config.getLong("parttime.hourly-wage", 9_000),
+                    config.getInt("parttime.max-minutes", 180));
+        } catch (IllegalArgumentException e) {
+            plugin.getLogger().log(Level.SEVERE, "config.yml parttime 값이 올바르지 않아 잠수 알바를 시작하지 않습니다.", e);
+            return;
+        }
+        var seats = new LinkedHashMap<String, PartTimeShifts.Seat>();
+        // 이미 만들어진 서버 config.yml에는 새 키가 없다: 그때는 JAR 기본 자리를 쓴다.
+        var source = config.isSet("parttime.seats") || config.getDefaults() == null ? config : config.getDefaults();
+        var section = source.getConfigurationSection("parttime.seats");
+        if (section != null) {
+            for (var id : section.getKeys(false)) {
+                seats.put(id, new PartTimeShifts.Seat(section.getString(id + ".name", id),
+                        section.getLocation(id + ".location")));
+            }
+        }
+        new PartTimeShifts(plugin, database, treasury, alerts, tasks, pay, seats, gate, messages).enable();
     }
 
     /** 안전 종료 대기 조건. */

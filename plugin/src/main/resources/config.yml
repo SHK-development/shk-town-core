@@ -77,6 +77,18 @@ storage:
 store:
   sell-excluded: []
 
+# 잠수 알바 (아르바이트 기획서). 급여는 국고에서 지급하며 10분마다 시급의 1/6이다. 시급은 600원 단위.
+# 프리미엄 6시간 근무·현황 앱은 S25에서 다룬다. 택배회사 자리는 업무·수 미정이라 두지 않았다.
+parttime:
+  hourly-wage: 9000
+  max-minutes: 180
+  # 자리마다 동시에 1명. location(world, x, y, z, yaw, pitch)을 넣으면 근무 시작 때 그 위치로 옮기고,
+  # 없으면 서 있는 곳에서 근무한다:  location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
+  seats:
+    repair_storage: {name: '수리 스테이션 창고 정리'}
+    repair_counter: {name: '수리 스테이션 카운터'}
+    store: {name: '편의점 물류 정리'}
+
 dev-commands:
   # 개발 서버 전용 테스트 명령(/shkdev). 운영 서버에서는 반드시 false로 둔다.
   enabled: false
