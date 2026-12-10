@@ -112,6 +112,19 @@ class WorkbenchEngineTest {
     }
 
     @Test
+    void refusedStartKeepsReasonWithoutTouchingRunningProduction() {
+        var production = new Production();
+        production.select(COPPER, 10);
+        production.refuse(StopReason.NO_SPACE);
+        assertEquals(Production.State.STOPPED, production.state());
+        assertEquals(Optional.of(StopReason.NO_SPACE), production.reason(), "화면이 거부 이유를 표시할 수 있다");
+        production.start();
+        production.refuse(StopReason.NO_MATERIALS);
+        assertEquals(Production.State.RUNNING, production.state(), "진행 중이면 거부 기록으로 멈추지 않는다");
+        assertEquals(Optional.empty(), production.reason());
+    }
+
+    @Test
     void stationSpeedShortensCycle() {
         var fast = new Station("fast", null, "smelting", 0, Recipe.ANY_RANK, 0, 2, Set.of());
         assertEquals(50, fast.cycleTicks(COPPER));

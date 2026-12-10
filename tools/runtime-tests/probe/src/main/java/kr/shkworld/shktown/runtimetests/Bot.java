@@ -102,7 +102,12 @@ final class Bot {
 
     void quit() {
         if (online()) {
-            handle.connection.disconnect(net.minecraft.network.chat.Component.literal("S8 종료"));
+            var reason = net.minecraft.network.chat.Component.literal("S8 종료");
+            handle.connection.disconnect(reason);
+            // 가짜 연결은 서버 연결 목록에 없어 끊김 처리(퇴장 이벤트·저장·목록 제거)가 돌지 않는다. 실제 접속 종료와 같은 처리를 직접 부른다 (S16).
+            if (online()) {
+                handle.connection.onDisconnect(new net.minecraft.network.DisconnectionDetails(reason));
+            }
         }
         drain();
     }
