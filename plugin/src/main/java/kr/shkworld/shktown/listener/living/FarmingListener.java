@@ -49,6 +49,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.time.Clock;
+import java.util.logging.Level;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -472,10 +473,12 @@ public final class FarmingListener implements Listener {
                 result -> {
                     if (result == FarmingStorage.Claim.CLAIMED) {
                         owners.put(plotId, new Owner(id, slot));
-                        rules.plots().stream().filter(p -> p.id().equals(plotId)).findFirst().ifPresent(this::placePots);
                     }
                     var online = plugin.getServer().getPlayer(id);
                     if (online == null) {
+                        if (result == FarmingStorage.Claim.CLAIMED) {
+                            placeClaimedPots(plotId);
+                        }
                         return;
                     }
                     switch (result) {
@@ -486,6 +489,7 @@ public final class FarmingListener implements Listener {
                             }
                             online.saveData();
                             online.sendMessage(messages.get("living.farming.plot-claimed", "plot", plotId));
+                            placeClaimedPots(plotId);
                         }
                         case NO_LICENSE -> online.sendMessage(messages.get("living.farming.license-required"));
                         case LOW_GRADE -> online.sendMessage(messages.get("living.farming.deed-use-grade", "grade", rule.grade()));
@@ -702,6 +706,15 @@ public final class FarmingListener implements Listener {
         // 진행 이미지 바로 아래에 성장 시간만 작게 (60분 미만 mm:ss, 1시간 이상 h:mm:ss). 액션바에는 표시하지 않는다.
         var time = messages.get("living.farming.hint-growing", "time", ClockText.format(left));
         return new Hint(time, visuals.progressPrefix() == null ? null : visuals.progressPrefix() + stage, above, time);
+    }
+
+    /** 화분은 외형이다. 배치에 실패해도 등록과 서류 차감에는 영향을 주지 않는다. */
+    private void placeClaimedPots(String plotId) {
+        try {
+            rules.plots().stream().filter(p -> p.id().equals(plotId)).findFirst().ifPresent(this::placePots);
+        } catch (RuntimeException | LinkageError error) {
+            plugin.getLogger().log(Level.WARNING, "농지 화분 배치 실패: plot=" + plotId, error);
+        }
     }
 
     /** 항상 물이 담긴 모습의 화분 블록 (FARMING-DEC-005 방치형: 실제 수분과 외형 분리, CustomCrops pots/default.yml의 dry·wet도 같은 모델). */
