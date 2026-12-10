@@ -10,6 +10,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import org.bukkit.Material;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * 최대 스택 20 (POLICIES-POL-057, item-stack.md)과 기획 협의 반영(나무열매 교환 이름) 변경 범위 검증.
@@ -49,6 +53,40 @@ final class StackPhases {
             var stacks = stacks(c, p, LOG_E);
             c.check("ST-give", "보상 지급 CustomItems.give", dropped == 0 && sum(stacks) == 45 && max(stacks) <= 20,
                     "묶음=" + stacks + " 드롭=" + dropped);
+        });
+
+        c.scenario("ST-partial", REFS, () -> {
+            c.clearInventory(p);
+            c.run(() -> p.player().getInventory().setItem(0, Ctx.item(LOG_E, 15)));
+            int dropped = c.main(() -> CustomItems.give(p.player(), Ctx.item(LOG_E, 30)));
+            var stacks = stacks(c, p, LOG_E);
+            c.check("ST-partial", "부분 스택 15에 30개 지급", dropped == 0 && sum(stacks) == 45 && max(stacks) <= 20,
+                    "묶음=" + stacks + " 드롭=" + dropped);
+        });
+
+        c.scenario("ST-full", REFS, () -> {
+            c.clearInventory(p);
+            var ground = new ArrayList<Integer>();
+            var returned = new int[1];
+            c.run(() -> {
+                var player = p.player();
+                for (int slot = 1; slot < 36; slot++) {
+                    player.getInventory().setItem(slot, new ItemStack(Material.STONE, 64));
+                }
+                near(player).forEach(Item::remove);
+                returned[0] = CustomItems.give(player, Ctx.item(LOG_E, 45));
+                for (var drop : near(player)) {
+                    if (LOG_E.equals(CustomItems.id(drop.getItemStack()))) {
+                        ground.add(drop.getItemStack().getAmount());
+                    }
+                    drop.remove();
+                }
+            });
+            var stacks = stacks(c, p, LOG_E);
+            c.check("ST-full", "빈 칸 1개에 45개 지급: 20 지급·25 드롭",
+                    returned[0] == 25 && sum(stacks) == 20 && sum(ground) == 25 && max(stacks) <= 20 && max(ground) <= 20,
+                    "인벤토리=" + stacks + " 바닥=" + ground + " 반환=" + returned[0]);
+            c.clearInventory(p);
         });
 
         c.scenario("ST-gift", REFS, () -> {
@@ -108,6 +146,11 @@ final class StackPhases {
             c.clearInventory(p);
         });
         return "stop";
+    }
+
+    private static List<Item> near(Player player) {
+        return player.getNearbyEntities(6, 6, 6).stream()
+                .filter(Item.class::isInstance).map(Item.class::cast).toList();
     }
 
     static List<Integer> stacks(Ctx c, Bot bot, String id) {

@@ -118,6 +118,18 @@ class StackFitTest {
     }
 
     @Test
+    void maxTwentyPartialStackAndSingleEmptySlot() {
+        // Arrange: 15/20 한 칸 + 빈 칸 하나 + 나머지 가득 (POLICIES-POL-057)
+        var slots = new ArrayList<>(full(34, 1, 20));
+        slots.add(new Slot(2, 15, 20));
+        slots.add(EMPTY);
+
+        // Act & Assert: 5 + 20 = 25개까지 들어가고, 30개면 정확히 5개가 남는다
+        assertEquals(0, StackFit.overflow(slots, List.of(new Request(2, 25, 20))));
+        assertEquals(5, StackFit.overflow(slots, List.of(new Request(2, 30, 20))));
+    }
+
+    @Test
     void overflowIsExactAmountThatDoesNotFit() {
         // Arrange: 빈 칸 2개 (용량 128) — 초과분 드롭 개수의 정확성이 핵심
         var slots = new ArrayList<>(full(34, 1, 64));

@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.integration.craftengine;
 
 import kr.shkworld.shktown.core.common.StackFit;
+import kr.shkworld.shktown.core.living.fishing.Stacks;
 import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent;
 import net.momirealms.craftengine.core.item.ItemBuildContext;
@@ -113,15 +114,15 @@ public final class CustomItems {
     public static int give(Player player, ItemStack item) {
         // Paper addItem은 최대 스택을 넘는 묶음을 나누지 않는다 (2026-12-11 런타임 ST-give: 최대 20 아이템 45개가 한 칸).
         // 최대 스택(POLICIES-POL-057) 단위로 나눠 넣는다.
-        int max = Math.max(1, item.getMaxStackSize());
-        var parts = new java.util.ArrayList<ItemStack>();
-        for (int left = item.getAmount(); left > 0; left -= max) {
-            var part = item.clone();
-            part.setAmount(Math.min(left, max));
-            parts.add(part);
-        }
+        var parts = Stacks.split(item.getAmount(), Math.max(1, item.getMaxStackSize())).stream()
+                .map(amount -> {
+                    var part = item.clone();
+                    part.setAmount(amount);
+                    return part;
+                })
+                .toArray(ItemStack[]::new);
         int overflow = 0;
-        for (var left : player.getInventory().addItem(parts.toArray(ItemStack[]::new)).values()) {
+        for (var left : player.getInventory().addItem(parts).values()) {
             overflow += left.getAmount();
             player.getWorld().dropItemNaturally(player.getLocation(), left);
         }
