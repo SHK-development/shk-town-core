@@ -240,6 +240,7 @@ final class WorkbenchPhases {
             c.console("shkpro certificate " + p.name + " woodworking");
             c.await(() -> c.count(p, WOOD_CERT) == 1, T);
             var stranger = c.join("s16_other");
+            c.clearInventory(stranger);
             c.run(() -> {
                 var copy = findStack(p, WOOD_CERT).clone();
                 copy.setAmount(1);
@@ -250,7 +251,8 @@ final class WorkbenchPhases {
             var foreign = useCertificate(c, stranger, WOOD_CERT, "본인의 자격증만");
             c.check("WB-cert-foreign", "LICENSE-REQ-015", Ctx.has(foreign, "본인의 자격증만") && c.count(stranger, WOOD_CERT) == 1
                             && owned(c, stranger, "woodworking") == 0,
-                    "타인 자격증: " + foreign);
+                    "타인 자격증: " + foreign + " 남은 자격증=" + c.count(stranger, WOOD_CERT) + " 보유 기록="
+                            + owned(c, stranger, "woodworking"));
             var first = useCertificate(c, p, WOOD_CERT, "장착했습니다", "부족", "효력");
             c.check("WB-equip", "LICENSE-REQ-015", Ctx.has(first, "장착했습니다") && c.count(p, WOOD_CERT) == 1
                             && active(c, p, "woodworking") == 1,
