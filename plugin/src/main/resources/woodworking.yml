@@ -1,0 +1,69 @@
+# 목공 (전문 라이센스, S16). 근거: 기획서 [라이센스] 목공, 제련 (26-11-11). 경제·밸런스 수치는 모두 여기서 바꾼다.
+# "임시" 표시는 기획서에 없거나 미정이라 테스트용으로 넣은 값이다 (docs specs/living/workbench.md 미정 목록).
+# 등급 코드: grade_3(3급) → pre_grade_2(준2급) → grade_2(2급) → pre_grade_1(준1급) → grade_1(1급)
+name: 목공
+# 구매하면 받는 자격증. 우클릭하면 전문 라이센스 슬롯에 장착한다 (거래 불가).
+certificate-item: 'shktown:woodworking_license'
+
+license-purchase:
+  price: 400000
+  materials:
+    'shktown:log_e': 50
+    'shktown:log_d': 30
+
+# 현재 등급에서 다음 등급으로 가는 조건. 승급하면 경험치는 0부터 다시 쌓는다.
+promotions:
+  grade_3: {xp: 10000, price: 800000, materials: {'shktown:woodworking_lumber_e': 30}}
+  pre_grade_2: {xp: 20000, price: 1200000, materials: {'shktown:woodworking_lumber_d': 30}}
+  # 2급 → 준1급: 경험치 40,000은 기획서 값. 비용·재료는 임시.
+  grade_2: {xp: 40000, price: 1600000, materials: {'shktown:woodworking_lumber_c': 30}}
+  # 준1급 → 1급: 모두 임시.
+  pre_grade_1: {xp: 80000, price: 2000000, materials: {'shktown:woodworking_lumber_c': 50}}
+
+# 등급별 성공률 보너스(%p). 준1급·1급은 임시.
+grade-bonus:
+  grade_3: 0
+  pre_grade_2: 2
+  grade_2: 4
+  pre_grade_1: 6
+  grade_1: 8
+
+# 레시피 (공통 작업대 형식).
+#  unlock: 해금 등급 코드 (any = 라이센스만 있으면 됨), seconds: 1회 생산 시간(초, 임시 5),
+#  success-rate: 기본 성공률(%), xp.success/xp.failure: 성공·실패 경험치 (실패 경험치 임시 0),
+#  failure: 실패 시 결과 목록 [{chance: %, destroy: {아이템: 수량}}] (확률 합이 100 미만이면 나머지는 파괴 없음),
+#  fee: 1회 이용료(원, 국고 귀속, 기본 0), tool: {item: 아이템, durability: 1회 내구도 소모} (선택), enabled: 끄기
+recipes:
+  lumber_e:
+    name: E급 목재
+    unlock: grade_3
+    inputs: {'shktown:log_e': 8}
+    outputs: {'shktown:woodworking_lumber_e': 1}
+    seconds: 5
+    success-rate: 80
+    xp: {success: 2, failure: 0}
+    failure:
+      - {chance: 100, destroy: {'shktown:log_e': 1}}
+    fee: 0
+  lumber_d:
+    name: D급 목재
+    unlock: pre_grade_2
+    inputs: {'shktown:log_d': 8}
+    outputs: {'shktown:woodworking_lumber_d': 1}
+    seconds: 5
+    success-rate: 80
+    xp: {success: 3, failure: 0}
+    failure:
+      - {chance: 100, destroy: {'shktown:log_d': 1}}
+    fee: 0
+  lumber_c:
+    name: C급 목재
+    unlock: grade_2
+    inputs: {'shktown:log_c': 4}
+    outputs: {'shktown:woodworking_lumber_c': 1}
+    seconds: 5
+    success-rate: 80
+    xp: {success: 5, failure: 0}
+    failure:
+      - {chance: 100, destroy: {'shktown:log_c': 1}}
+    fee: 0

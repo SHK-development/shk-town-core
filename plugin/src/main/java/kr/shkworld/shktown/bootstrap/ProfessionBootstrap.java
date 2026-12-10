@@ -1,0 +1,153 @@
+package kr.shkworld.shktown.bootstrap;
+
+import kr.shkworld.shktown.command.admin.ProfessionalAdminCommands;
+import kr.shkworld.shktown.command.profession.ProfessionCommands;
+import kr.shkworld.shktown.command.profession.ProfessionalLicenseCommands;
+import kr.shkworld.shktown.command.workbench.WorkbenchCommands;
+import kr.shkworld.shktown.config.profession.ProfessionConfig;
+import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
+import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.core.license.ProfessionalSlotSettings;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.integration.placeholder.WorkbenchPlaceholders;
+import kr.shkworld.shktown.listener.profession.CertificateListener;
+import kr.shkworld.shktown.listener.workbench.WorkbenchListener;
+import kr.shkworld.shktown.listener.workbench.WorkbenchMenu;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.license.ProfessionalLicenseSchema;
+import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
+import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
+import kr.shkworld.shktown.service.license.ProfessionalLicenseService;
+import kr.shkworld.shktown.service.license.PromotionService;
+import kr.shkworld.shktown.service.profession.Certificates;
+import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
+import kr.shkworld.shktown.task.PlayerTasks;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import javax.sql.DataSource;
+import java.io.File;
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.logging.Level;
+
+/**
+ * 전문 직업(S16: 목공·제련)과 공통 작업대. 전문 라이센스 테이블 생성, 자격증 장착, /목공·/제련, /전문라이센스, 작업대 엔진.
+ * 직업 설정이 잘못되면 그 직업만 끈다 (다른 직업과 생활 직업은 영향 없음).
+ */
+public final class ProfessionBootstrap {
+    /** S16에서 여는 전문 직업. 설정 파일은 {@code <라이센스ID>.yml}, 명령은 이름. */
+    private static final Map<LicenseType, String> COMMANDS = Map.of(LicenseType.WOODWORKING, "목공",
+            LicenseType.SMELTING, "제련");
+
+    private final JavaPlugin plugin;
+    private final PlayerTasks tasks;
+    private WorkbenchEngine engine;
+
+    public ProfessionBootstrap(JavaPlugin plugin, DataSource database, PromotionService promotions, String currency,
+                               ServiceGate gate, Messages messages, TreasuryStorage treasury,
+                               ProfessionalSlotSettings slots) throws IOException, SQLException {
+        this.plugin = plugin;
+        ProfessionalLicenseSchema.initialize(database);
+        this.tasks = new PlayerTasks(plugin, database);
+        var progress = new ProfessionalProgressRepository();
+        var licenses = new ProfessionalLicenseService(database, slots);
+
+        var professions = new LinkedHashMap<String, ProfessionConfig>();
+        for (var license : new LicenseType[]{LicenseType.WOODWORKING, LicenseType.SMELTING}) {
+            try {
+                professions.put(license.getId(), ProfessionConfig.load(license, load(license.getId() + ".yml")));
+            } catch (IOException | InvalidConfigurationException | IllegalArgumentException e) {
+                plugin.getLogger().log(Level.SEVERE, license.getId() + ".yml 설정 오류로 " + COMMANDS.get(license)
+                        + "을(를) 끕니다: " + e.getMessage(), e instanceof IllegalArgumentException ? null : e);
+            }
+        }
+        WorkbenchConfig workbenchConfig;
+        try {
+            workbenchConfig = WorkbenchConfig.load(load("workbench.yml"));
+        } catch (InvalidConfigurationException | IllegalArgumentException e) {
+            plugin.getLogger().severe("workbench.yml 설정 오류로 작업대를 작업대 없이 시작합니다: " + e.getMessage());
+            workbenchConfig = new WorkbenchConfig(2, 8, "treasury", Map.of());
+        }
+
+        var byItem = new HashMap<String, ProfessionConfig>();
+        professions.values().forEach(p -> byItem.put(p.certificateItem(), p));
+        var certificates = new Certificates(byItem);
+        var menu = new WorkbenchMenu(messages);
+        engine = new WorkbenchEngine(plugin, workbenchConfig, professions, database, progress, treasury, gate, messages);
+        menu.bind(engine);
+        engine.enable();
+
+        var events = plugin.getServer().getPluginManager();
+        events.registerEvents(menu, plugin);
+        events.registerEvents(new WorkbenchListener(engine, menu, item -> certificates.profession(item).isPresent()), plugin);
+        events.registerEvents(new CertificateListener(plugin, certificates, licenses, tasks, gate, messages), plugin);
+        for (var profession : professions.values()) {
+            new ProfessionCommands(plugin, profession, promotions, progress, certificates, tasks, gate, messages, currency)
+                    .enable(COMMANDS.get(profession.license()));
+        }
+        new ProfessionalLicenseCommands(plugin, licenses, professions, engine, tasks, gate, messages).enable();
+        new ProfessionalAdminCommands(plugin, database, licenses, progress, professions, certificates, engine).enable();
+        new WorkbenchCommands(plugin, engine, menu, messages).enable();
+        if (events.isPluginEnabled("PlaceholderAPI")) {
+            new WorkbenchPlaceholders(plugin, engine).register();
+        }
+        warnMissingItems(professions);
+        plugin.getLogger().info("전문 직업 시작: " + String.join(", ", professions.keySet()) + ", 작업대 "
+                + workbenchConfig.stations().size() + "종");
+    }
+
+    /** CraftEngine 아이템 로드 뒤 설정에 쓴 아이템 ID가 모두 있는지 확인한다 (없으면 경고만). */
+    private void warnMissingItems(Map<String, ProfessionConfig> professions) {
+        var ids = new LinkedHashSet<String>();
+        for (var p : professions.values()) {
+            ids.add(p.certificateItem());
+            p.purchase().ifPresent(rule -> ids.addAll(rule.materials().keySet()));
+            p.promotions().values().forEach(rule -> ids.addAll(rule.materials().keySet()));
+            for (var r : p.recipes()) {
+                ids.addAll(r.inputs().keySet());
+                ids.addAll(r.outputs().keySet());
+                r.tool().ifPresent(t -> ids.add(t.item()));
+            }
+        }
+        if (ids.isEmpty()) {
+            return;
+        }
+        CustomItems.afterItemsLoaded(plugin, ids.iterator().next(), () -> {
+            for (var id : ids) {
+                try {
+                    CustomItems.create(id, 1);
+                } catch (RuntimeException e) {
+                    plugin.getLogger().warning("전문 직업 설정의 CraftEngine 아이템이 없습니다: " + id
+                            + " (이 아이템을 쓰는 구매·승급·레시피는 동작하지 않습니다)");
+                }
+            }
+        });
+    }
+
+    private YamlConfiguration load(String name) throws IOException, InvalidConfigurationException {
+        var file = new File(plugin.getDataFolder(), name);
+        if (!file.exists()) {
+            plugin.saveResource(name, false);
+        }
+        var yaml = new YamlConfiguration();
+        yaml.load(file);
+        return yaml;
+    }
+
+    public int pendingTasks() {
+        return tasks.pending() + (engine == null ? 0 : engine.pendingTasks());
+    }
+
+    public void close() {
+        if (engine != null) {
+            engine.disable();
+        }
+    }
+}

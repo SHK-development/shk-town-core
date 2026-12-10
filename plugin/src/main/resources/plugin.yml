@@ -141,6 +141,26 @@ commands:
       /shkstop <사유...>
       /shkstop cancel
       /shkstop status
+  목공:
+    description: 목공 정보·라이센스 구매·승급 (전문 라이센스)
+    usage: /목공 [정보|라이센스구매|승급]
+  제련:
+    description: 제련 정보·라이센스 구매·승급 (전문 라이센스)
+    usage: /제련 [정보|라이센스구매|승급]
+  전문라이센스:
+    description: 전문 라이센스 슬롯·장착 목록, 해제
+    usage: /전문라이센스 [해제 <이름> [확인]]
+  shkpro:
+    description: 전문 라이센스 테스트 지급·자격증 재지급·장착·해제·조회 (운영진)
+    usage: /shkpro <grant|certificate|equip|unequip|info> <플레이어> <라이센스ID>
+    permission: shktown.license.give
+  작업대:
+    description: 열린 작업대 조작 (레시피 선택·시작·중단·닫기)
+    usage: /작업대 [상태|레시피 <ID>|시작|중단|닫기]
+  shkworkbench:
+    description: 작업대 열기·닫기·위치 조각 출력 (NPC·운영진)
+    usage: /shkworkbench <open <플레이어> <작업대> [menu|none]|close <플레이어>|here <작업대>|list>
+    permission: shktown.workbench.admin
 permissions:
   shktown.dev:
     description: 개발 서버 전용 테스트 명령 (/shkdev)
@@ -202,3 +222,6 @@ permissions:
   shktown.economy.resolve.promote:
     description: 보류된 승급 거래의 실제 승급 확정 (라이선스 변경)
     default: false
+  shktown.workbench.admin:
+    description: 작업대 열기·닫기·위치 조각 출력 (/shkworkbench)
+    default: op

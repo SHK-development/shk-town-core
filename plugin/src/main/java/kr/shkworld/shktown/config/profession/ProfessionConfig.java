@@ -1,0 +1,138 @@
+package kr.shkworld.shktown.config.profession;
+
+import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.core.license.ProfessionalGrade;
+import kr.shkworld.shktown.core.workbench.Recipe;
+import org.bukkit.configuration.ConfigurationSection;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * 전문 직업 설정 (woodworking.yml, smelting.yml …). 경제·밸런스 수치는 모두 여기서 바꾼다.
+ *
+ * @param promotions 현재 등급 → 다음 등급으로 가는 조건. 없는 등급은 승급할 수 없다.
+ * @param gradeBonus 등급별 성공률 보너스(%p)
+ */
+public record ProfessionConfig(LicenseType license, String name, String certificateItem, Optional<Purchase> purchase,
+                               Map<ProfessionalGrade, Promotion> promotions, Map<ProfessionalGrade, Double> gradeBonus,
+                               List<Recipe> recipes) {
+    public record Purchase(long price, Map<String, Integer> materials) {}
+
+    public record Promotion(int xp, long price, Map<String, Integer> materials) {}
+
+    public double bonus(ProfessionalGrade grade) {
+        return gradeBonus.getOrDefault(grade, 0.0);
+    }
+
+    public Optional<Recipe> recipe(String id) {
+        return recipes.stream().filter(r -> r.id().equalsIgnoreCase(id)).findFirst();
+    }
+
+    public static ProfessionConfig load(LicenseType license, ConfigurationSection yaml) {
+        String name = yaml.getString("name", license.getId());
+        String certificate = require(yaml, "certificate-item");
+        Optional<Purchase> purchase = Optional.empty();
+        var buy = yaml.getConfigurationSection("license-purchase");
+        if (buy != null) {
+            purchase = Optional.of(new Purchase(positive(buy, "price"), amounts(buy.getConfigurationSection("materials"))));
+        }
+        var promotions = new EnumMap<ProfessionalGrade, Promotion>(ProfessionalGrade.class);
+        var promo = yaml.getConfigurationSection("promotions");
+        if (promo != null) {
+            for (var key : promo.getKeys(false)) {
+                var grade = ProfessionalGrade.ofCode(key);
+                if (grade.next().isEmpty()) {
+                    throw new IllegalArgumentException("promotions." + key + ": 1급은 더 승급할 수 없습니다.");
+                }
+                var rule = promo.getConfigurationSection(key);
+                int xp = rule.getInt("xp", -1);
+                if (xp < 0) {
+                    throw new IllegalArgumentException("promotions." + key + ".xp가 필요합니다.");
+                }
+                promotions.put(grade, new Promotion(xp, positive(rule, "price"),
+                        amounts(rule.getConfigurationSection("materials"))));
+            }
+        }
+        var bonus = new EnumMap<ProfessionalGrade, Double>(ProfessionalGrade.class);
+        var grades = yaml.getConfigurationSection("grade-bonus");
+        if (grades != null) {
+            for (var key : grades.getKeys(false)) {
+                bonus.put(ProfessionalGrade.ofCode(key), grades.getDouble(key));
+            }
+        }
+        var recipes = new ArrayList<Recipe>();
+        var section = yaml.getConfigurationSection("recipes");
+        if (section != null) {
+            for (var id : section.getKeys(false)) {
+                recipes.add(recipe(license.getId(), id, section.getConfigurationSection(id)));
+            }
+        }
+        return new ProfessionConfig(license, name, certificate, purchase, Map.copyOf(promotions), Map.copyOf(bonus),
+                List.copyOf(recipes));
+    }
+
+    /** 레시피 한 개. 작업대 설정과 다른 콘텐츠(제작·요리·재활용)도 같은 형식을 쓴다. */
+    public static Recipe recipe(String profession, String id, ConfigurationSection r) {
+        if (r == null) {
+            throw new IllegalArgumentException("recipes." + id + "가 비어 있습니다.");
+        }
+        try {
+            var failures = new ArrayList<Recipe.FailureRule>();
+            for (var raw : r.getMapList("failure")) {
+                var destroy = new LinkedHashMap<String, Integer>();
+                if (raw.get("destroy") instanceof Map<?, ?> map) {
+                    map.forEach((k, v) -> destroy.put(String.valueOf(k), Integer.parseInt(String.valueOf(v))));
+                }
+                failures.add(new Recipe.FailureRule(Double.parseDouble(String.valueOf(raw.get("chance"))), destroy));
+            }
+            Optional<Recipe.ToolUse> tool = Optional.empty();
+            var toolSection = r.getConfigurationSection("tool");
+            if (toolSection != null) {
+                tool = Optional.of(new Recipe.ToolUse(require(toolSection, "item"), toolSection.getInt("durability", 1)));
+            }
+            String unlock = r.getString("unlock", "any");
+            int rank = "any".equalsIgnoreCase(unlock) ? Recipe.ANY_RANK : ProfessionalGrade.ofCode(unlock).number();
+            return new Recipe(id, r.getString("name", id), profession, rank, amounts(r.getConfigurationSection("inputs")),
+                    amounts(r.getConfigurationSection("outputs")), r.getDouble("seconds", 5), r.getDouble("success-rate", 100),
+                    r.getInt("xp.success", 0), r.getInt("xp.failure", 0), failures, r.getLong("fee", 0), tool,
+                    r.getBoolean("enabled", true));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("recipes." + id + ": " + e.getMessage(), e);
+        }
+    }
+
+    static Map<String, Integer> amounts(ConfigurationSection section) {
+        var result = new LinkedHashMap<String, Integer>();
+        if (section != null) {
+            for (var key : section.getKeys(false)) {
+                int amount = section.getInt(key);
+                if (amount < 1) {
+                    throw new IllegalArgumentException(section.getCurrentPath() + "." + key + "는 1 이상이어야 합니다.");
+                }
+                result.put(key, amount);
+            }
+        }
+        return result;
+    }
+
+    private static long positive(ConfigurationSection section, String key) {
+        long value = section.getLong(key, -1);
+        if (value < 0) {
+            throw new IllegalArgumentException(section.getCurrentPath() + "." + key + "는 0 이상이어야 합니다.");
+        }
+        return value;
+    }
+
+    private static String require(ConfigurationSection section, String key) {
+        var value = section.getString(key, "");
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(section.getCurrentPath() + "." + key + "가 필요합니다.");
+        }
+        return value;
+    }
+}

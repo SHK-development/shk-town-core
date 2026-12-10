@@ -44,6 +44,8 @@ public class SHKTown extends JavaPlugin {
     private TutorialLicenseGrantService tutorialGrants;
     private LivingBootstrap livingJobs;
     private kr.shkworld.shktown.bootstrap.FacilityBootstrap facilities;
+    private kr.shkworld.shktown.bootstrap.ProfessionBootstrap professions;
+    private ProfessionalSlotSettings professionalSlots;
     private kr.shkworld.shktown.task.PlayerTasks giftTasks;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
@@ -86,9 +88,17 @@ public class SHKTown extends JavaPlugin {
                     TutorialLicenseGrantSettings.from(tutorialSection.getValues(false));
 
             var slotSection = requireSection(PROFESSIONAL_SLOTS_PATH);
-            new ProfessionalSlotSettings(
+            var occupancy = new java.util.HashMap<String, Integer>();
+            var occupancySection = getConfig().getConfigurationSection("license.professional.occupancy");
+            if (occupancySection != null) {
+                for (var key : occupancySection.getKeys(false)) {
+                    occupancy.put(key, occupancySection.getInt(key));
+                }
+            }
+            professionalSlots = new ProfessionalSlotSettings(
                     requireInt(slotSection, "base"),
-                    requireInt(slotSection, "maximum")
+                    requireInt(slotSection, "maximum"),
+                    occupancy
             );
 
             connectTutorialGrants(tutorialSettings);
@@ -128,7 +138,8 @@ public class SHKTown extends JavaPlugin {
                     @Override
                     public int pendingTasks() {
                         return (livingJobs == null ? 0 : livingJobs.pendingTasks()) + (giftTasks == null ? 0 : giftTasks.pending())
-                                + (facilities == null ? 0 : facilities.pendingTasks());
+                                + (facilities == null ? 0 : facilities.pendingTasks())
+                                + (professions == null ? 0 : professions.pendingTasks());
                     }
 
                     @Override
@@ -251,6 +262,13 @@ public class SHKTown extends JavaPlugin {
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
             }
+            // 전문 직업(목공·제련)과 공통 작업대 (S16). 생활 직업과 따로 초기화한다.
+            try {
+                professions = new kr.shkworld.shktown.bootstrap.ProfessionBootstrap(this, licenseDatabase,
+                        economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots);
+            } catch (IOException | SQLException | RuntimeException e) {
+                getLogger().log(Level.SEVERE, "전문 직업·작업대를 초기화하지 못했습니다.", e);
+            }
         } else {
             getLogger().info("CraftEngine, Vault가 모두 있어야 생활 직업을 시작합니다.");
         }
@@ -262,6 +280,10 @@ public class SHKTown extends JavaPlugin {
             economy.recordUnfinishedTransactions();
         }
         tutorialGrants = null;
+        if (professions != null) {
+            professions.close();
+            professions = null;
+        }
         if (facilities != null) {
             facilities.close();
             facilities = null;

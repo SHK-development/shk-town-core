@@ -1,0 +1,34 @@
+# 공통 작업대 (S16). 작업대 종류와 설치 위치. 레시피는 직업 설정 파일(woodworking.yml 등)에 있다.
+# 위치는 /shkworkbench here <작업대ID>로 바라보는 블록의 줄을 출력해 blocks에 붙인다 (서버 재시작 시 반영).
+# NPC로 열 때: 콘솔 shkworkbench open <플레이어> <작업대ID> [menu|none]  (none = 화면 없이, Glyphwork 등 외부 화면용)
+
+# 진행 갱신 주기(틱). 생산 시간은 이 단위로 센다.
+tick-interval: 2
+# 작업대(또는 명령으로 연 자리)에서 이 거리(블록)보다 멀어지면 작업대를 닫는다.
+max-distance: 8
+# 이용료를 넣을 국고·기관 계정 ID (/shktreasury). treasury = 국고.
+fee-account: treasury
+
+stations:
+  # max-users: 동시 이용 인원 (0 = 제한 없음. 목공·제련은 제한 없음)
+  # min-grade: 이용 최소 등급 (any = 제한 없음), success-bonus: 성공률 보너스(%p), speed: 속도 배율
+  # recipes: 이 작업대에서 쓸 레시피 ID (비우면 그 직업의 전부)
+  woodworking_basic:
+    name: 목재 가공대
+    profession: woodworking
+    max-users: 0
+    blocks: []
+  # 개선 가공대: 2급부터 이용 (기획서). 추가 효과는 미정이라 성공률 +2%p는 임시.
+  woodworking_improved:
+    name: 개선 가공대
+    profession: woodworking
+    max-users: 0
+    min-grade: grade_2
+    success-bonus: 2
+    speed: 1.0
+    blocks: []
+  smelting_furnace:
+    name: 공용 용광로
+    profession: smelting
+    max-users: 0
+    blocks: []

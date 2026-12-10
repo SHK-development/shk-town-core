@@ -1,0 +1,80 @@
+# 제련 (전문 라이센스, S16). 근거: 기획서 [라이센스] 목공, 제련 (26-11-11, 26-11-25 정제점토 추가).
+# 형식은 woodworking.yml 설명을 본다. "임시"는 기획서 미정 값을 테스트용으로 넣은 것이다.
+name: 제련
+certificate-item: 'shktown:smelting_license'
+
+license-purchase:
+  price: 400000
+  materials:
+    'shktown:mining_coal': 50
+    'shktown:mining_copper_ore': 30
+
+promotions:
+  grade_3: {xp: 10000, price: 800000, materials: {'shktown:smelting_copper_ingot': 30}}
+  pre_grade_2: {xp: 20000, price: 1200000, materials: {'shktown:smelting_iron_ingot': 30}}
+  # 2급 → 준1급: 경험치 40,000은 기획서 값. 비용·재료는 임시.
+  grade_2: {xp: 40000, price: 1600000, materials: {'shktown:smelting_steel_ingot': 30}}
+  # 준1급 → 1급: 모두 임시.
+  pre_grade_1: {xp: 80000, price: 2000000, materials: {'shktown:smelting_steel_ingot': 50}}
+
+# 준1급·1급은 임시.
+grade-bonus:
+  grade_3: 0
+  pre_grade_2: 1
+  grade_2: 2
+  pre_grade_1: 3
+  grade_1: 4
+
+recipes:
+  # 실패: 석탄 70% / 광석 30%는 기획서 값, 파괴 수량 1개는 임시.
+  copper_ingot:
+    name: 구리주괴
+    unlock: grade_3
+    inputs: {'shktown:mining_coal': 2, 'shktown:mining_copper_ore': 1}
+    outputs: {'shktown:smelting_copper_ingot': 1}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 2, failure: 0}
+    failure:
+      - {chance: 70, destroy: {'shktown:mining_coal': 1}}
+      - {chance: 30, destroy: {'shktown:mining_copper_ore': 1}}
+    fee: 0
+  iron_ingot:
+    name: 철주괴
+    unlock: pre_grade_2
+    inputs: {'shktown:mining_coal': 2, 'shktown:mining_iron_ore': 1}
+    outputs: {'shktown:smelting_iron_ingot': 1}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 3, failure: 0}
+    failure:
+      - {chance: 70, destroy: {'shktown:mining_coal': 1}}
+      - {chance: 30, destroy: {'shktown:mining_iron_ore': 1}}
+    fee: 0
+  # 실패 처리는 기획서 미정: 석탄 70% / 알루미늄 30%, 1개 (임시). 알루미늄 공급처 미정.
+  steel_ingot:
+    name: 강철주괴
+    unlock: grade_2
+    inputs: {'shktown:mining_coal': 4, 'shktown:smelting_copper_ingot': 1, 'shktown:smelting_iron_ingot': 1,
+             'shktown:smelting_aluminum': 1}
+    outputs: {'shktown:smelting_steel_ingot': 1}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 5, failure: 0}
+    failure:
+      - {chance: 70, destroy: {'shktown:mining_coal': 1}}
+      - {chance: 30, destroy: {'shktown:smelting_aluminum': 1}}
+    fee: 0
+  # 라이센스만 있으면 등급과 관계없이 제작 (기획서). 성공률 70%·경험치 1·실패 시 진흙 30%는 임시 (석탄 70%는 기획서).
+  refined_clay:
+    name: 정제점토
+    unlock: any
+    inputs: {'shktown:mining_coal': 4, 'shktown:slaughter_mud': 1}
+    outputs: {'shktown:smelting_refined_clay': 2}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 1, failure: 0}
+    failure:
+      - {chance: 70, destroy: {'shktown:mining_coal': 1}}
+      - {chance: 30, destroy: {'shktown:slaughter_mud': 1}}
+    fee: 0

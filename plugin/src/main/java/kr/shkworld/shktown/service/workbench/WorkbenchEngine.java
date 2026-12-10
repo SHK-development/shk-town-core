@@ -1,0 +1,514 @@
+package kr.shkworld.shktown.service.workbench;
+
+import kr.shkworld.shktown.config.profession.ProfessionConfig;
+import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
+import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.core.license.ProfessionalGrade;
+import kr.shkworld.shktown.core.treasury.TreasuryTypes;
+import kr.shkworld.shktown.core.workbench.CraftRoll;
+import kr.shkworld.shktown.core.workbench.Production;
+import kr.shkworld.shktown.core.workbench.Recipe;
+import kr.shkworld.shktown.core.workbench.StopReason;
+import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.JdbcTransaction;
+import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
+import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
+import net.milkbowl.vault.economy.Economy;
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import javax.sql.DataSource;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Level;
+
+/**
+ * 공통 작업대 생산 엔진 (S16, workbench.md). 레시피를 고르고 시작하면 화로처럼 주기마다 인벤토리에서 재료를 차감하고
+ * 결과물을 지급한다. 화면({@link WorkbenchView})·재료 공급·결과 지급을 분리하고, 상태는 {@link #status}로 내보낸다.
+ *
+ * <p>정합성: 한 주기의 확인 → 이용료 → 차감 → 지급은 메인 스레드의 한 호출 안에서 끝난다. 그 사이 다른 클릭·명령이
+ * 끼어들 수 없고, 화면은 아이템을 보관하지 않으므로 화면을 닫거나 접속을 끊어도 복제·유실 경로가 없다. 경험치(DB)와
+ * 이용료 국고 기록만 비동기다 (실패해도 아이템은 이미 확정, 로그를 남긴다).
+ */
+public final class WorkbenchEngine {
+    private final JavaPlugin plugin;
+    private final WorkbenchConfig config;
+    private final Map<String, ProfessionConfig> professions;
+    private final DataSource database;
+    private final ProfessionalProgressRepository progress;
+    private final TreasuryStorage treasury;
+    private final ServiceGate gate;
+    private final Messages messages;
+    private final Map<UUID, WorkbenchSession> sessions = new HashMap<>();
+    private final Map<UUID, WorkbenchStatus> statuses = new ConcurrentHashMap<>();
+    private final AtomicInteger pending = new AtomicInteger();
+    private BukkitTask ticker;
+
+    public WorkbenchEngine(JavaPlugin plugin, WorkbenchConfig config, Map<String, ProfessionConfig> professions,
+                           DataSource database, ProfessionalProgressRepository progress, TreasuryStorage treasury,
+                           ServiceGate gate, Messages messages) {
+        this.plugin = plugin;
+        this.config = config;
+        this.professions = Map.copyOf(professions);
+        this.database = database;
+        this.progress = progress;
+        this.treasury = treasury;
+        this.gate = gate;
+        this.messages = messages;
+    }
+
+    public void enable() {
+        ticker = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, config.tickInterval(),
+                config.tickInterval());
+    }
+
+    public WorkbenchConfig config() {
+        return config;
+    }
+
+    /** 진행 중인 비동기 기록 수 (안전 종료 대기용). */
+    public int pendingTasks() {
+        return pending.get();
+    }
+
+    /** placeholder용 읽기 전용 상태. 아무 스레드에서나 부를 수 있다. */
+    public WorkbenchStatus status(UUID playerId) {
+        return statuses.getOrDefault(playerId, WorkbenchStatus.closed());
+    }
+
+    public Optional<WorkbenchSession> session(UUID playerId) {
+        return Optional.ofNullable(sessions.get(playerId));
+    }
+
+    /**
+     * 작업대를 연다: 라이선스 장착·등급과 작업대 조건을 비동기로 확인한 뒤 메인 스레드에서 세션을 만든다.
+     *
+     * @param anchor 거리 기준 위치 (작업대 블록, 없으면 연 자리)
+     */
+    public void open(Player player, String stationId, Location anchor, WorkbenchView view) {
+        if (!gate.accepting()) {
+            player.sendMessage(ServiceGate.REFUSAL);
+            return;
+        }
+        var placed = config.station(stationId).orElse(null);
+        var profession = placed == null ? null : professions.get(placed.station().profession());
+        if (placed == null || profession == null) {
+            player.sendMessage(messages.get("workbench.unknown-station"));
+            return;
+        }
+        close(player.getUniqueId(), StopReason.CLOSED, true);
+        if (full(placed)) {
+            player.sendMessage(messages.get("workbench.station-busy", "station", placed.station().name()));
+            return;
+        }
+        var id = player.getUniqueId();
+        async(() -> {
+            try (var c = database.getConnection()) {
+                return progress.find(c, id, profession.license());
+            }
+        }, found -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (found.isEmpty() || !found.get().active()) {
+                player.sendMessage(messages.get("workbench.license-required", "license", profession.name()));
+                return;
+            }
+            var grade = found.get().grade();
+            if (!placed.station().usableBy(grade.number())) {
+                player.sendMessage(messages.get("workbench.station-locked", "station", placed.station().name(),
+                        "grade", ProfessionalGrade.ofNumber(placed.station().minRank()).label()));
+                return;
+            }
+            if (sessions.containsKey(id) || full(placed)) {
+                player.sendMessage(messages.get("workbench.station-busy", "station", placed.station().name()));
+                return;
+            }
+            var session = new WorkbenchSession(id, placed, profession, anchor.clone(), view, grade);
+            sessions.put(id, session);
+            session.recipes().stream().filter(session::unlocked).findFirst()
+                    .ifPresent(r -> session.production().select(r, placed.station().cycleTicks(r)));
+            publish(session);
+            view.open(player, session);
+            view.update(player, session, session.status());
+        }, () -> player.sendMessage(messages.get("workbench.unavailable")));
+    }
+
+    private boolean full(WorkbenchConfig.Placed placed) {
+        int max = placed.station().maxUsers();
+        return max > 0 && sessions.values().stream()
+                .filter(s -> s.placed().station().id().equals(placed.station().id())).count() >= max;
+    }
+
+    /** 레시피 선택. 진행 중이면 먼저 멈춘다. */
+    public boolean select(Player player, String recipeId) {
+        var session = sessions.get(player.getUniqueId());
+        if (session == null) {
+            player.sendMessage(messages.get("workbench.not-open"));
+            return false;
+        }
+        var recipe = session.recipes().stream().filter(r -> r.id().equalsIgnoreCase(recipeId)).findFirst();
+        if (recipe.isEmpty()) {
+            player.sendMessage(messages.get("workbench.unknown-recipe", "recipe", recipeId));
+            return false;
+        }
+        if (!session.unlocked(recipe.get())) {
+            player.sendMessage(messages.get("workbench.recipe-locked", "recipe", recipe.get().name(),
+                    "grade", ProfessionalGrade.ofNumber(recipe.get().unlockRank()).label()));
+            return false;
+        }
+        session.production().stop(StopReason.STOPPED);
+        session.production().select(recipe.get(), session.placed().station().cycleTicks(recipe.get()));
+        refresh(player, session);
+        return true;
+    }
+
+    /** 생산 시작. 바로 시작할 수 없는 조건(재료·공간·도구·잔액)이면 이유를 알리고 시작하지 않는다. */
+    public boolean start(Player player) {
+        var session = sessions.get(player.getUniqueId());
+        if (session == null) {
+            player.sendMessage(messages.get("workbench.not-open"));
+            return false;
+        }
+        var recipe = session.production().recipe();
+        if (recipe.isEmpty()) {
+            player.sendMessage(messages.get("workbench.no-recipe"));
+            return false;
+        }
+        if (!gate.accepting()) {
+            player.sendMessage(ServiceGate.REFUSAL);
+            return false;
+        }
+        var blocked = blocker(player, recipe.get());
+        if (blocked.isPresent()) {
+            player.sendMessage(messages.get("workbench.stop." + key(blocked.get())));
+            return false;
+        }
+        session.production().start();
+        refresh(player, session);
+        return true;
+    }
+
+    public void stop(Player player) {
+        var session = sessions.get(player.getUniqueId());
+        if (session != null) {
+            session.production().stop(StopReason.STOPPED);
+            refresh(player, session);
+        }
+    }
+
+    /**
+     * 세션을 닫는다 (진행 중인 주기는 버린다. 아직 아무것도 차감하지 않았다).
+     *
+     * @param notifyView 화면이 스스로 닫혀 알린 경우 false
+     */
+    public void close(UUID playerId, StopReason reason, boolean notifyView) {
+        var session = sessions.remove(playerId);
+        statuses.remove(playerId);
+        if (session == null) {
+            return;
+        }
+        session.production().stop(reason);
+        var player = plugin.getServer().getPlayer(playerId);
+        if (player != null && notifyView) {
+            session.view().close(player, reason);
+        }
+    }
+
+    /** 라이선스 해제 등으로 이 직업 작업대를 모두 닫는다. */
+    public void closeProfession(UUID playerId, String profession, StopReason reason) {
+        var session = sessions.get(playerId);
+        if (session != null && session.profession().license().getId().equals(profession)) {
+            notify(playerId, reason);
+            close(playerId, reason, true);
+        }
+    }
+
+    /** 승급 뒤 등급을 다시 읽는다 (해금·성공률 반영). */
+    public void refreshGrade(UUID playerId, LicenseType license) {
+        var session = sessions.get(playerId);
+        if (session == null || session.profession().license() != license) {
+            return;
+        }
+        async(() -> {
+            try (var c = database.getConnection()) {
+                return progress.find(c, playerId, license);
+            }
+        }, found -> {
+            if (sessions.get(playerId) != session) {
+                return;
+            }
+            if (found.isEmpty() || !found.get().active()) {
+                closeProfession(playerId, license.getId(), StopReason.NO_LICENSE);
+                return;
+            }
+            session.grade(found.get().grade());
+            var player = plugin.getServer().getPlayer(playerId);
+            if (player != null) {
+                refresh(player, session);
+            }
+        }, () -> {});
+    }
+
+    public void closeAll(StopReason reason) {
+        for (var id : new ArrayList<>(sessions.keySet())) {
+            close(id, reason, true);
+        }
+    }
+
+    public void disable() {
+        if (ticker != null) {
+            ticker.cancel();
+        }
+        closeAll(StopReason.SHUTDOWN);
+    }
+
+    private void tick() {
+        boolean accepting = gate.accepting();
+        for (var session : new ArrayList<>(sessions.values())) {
+            var player = plugin.getServer().getPlayer(session.playerId());
+            if (player == null) {
+                close(session.playerId(), StopReason.QUIT, false);
+                continue;
+            }
+            if (!near(player, session.anchor())) {
+                notify(session.playerId(), StopReason.MOVED_AWAY);
+                close(session.playerId(), StopReason.MOVED_AWAY, true);
+                continue;
+            }
+            var production = session.production();
+            if (production.state() != Production.State.RUNNING) {
+                continue;
+            }
+            if (!accepting) {
+                halt(player, session, StopReason.SHUTDOWN);
+                continue;
+            }
+            if (production.advance(config.tickInterval())) {
+                try {
+                    cycle(player, session);
+                } catch (RuntimeException e) {
+                    plugin.getLogger().log(Level.SEVERE, "작업대 생산 처리 오류: player=" + session.playerId(), e);
+                    halt(player, session, StopReason.ERROR);
+                    continue;
+                }
+            }
+            refresh(player, session);
+        }
+    }
+
+    private boolean near(Player player, Location anchor) {
+        return player.getWorld().equals(anchor.getWorld())
+                && player.getLocation().distanceSquared(anchor) <= config.maxDistance() * config.maxDistance();
+    }
+
+    /** 한 주기: 확인 → 이용료 → 판정 → 차감 → 지급. 모두 이 호출 안에서 끝난다. */
+    private void cycle(Player player, WorkbenchSession session) {
+        var recipe = session.production().recipe().orElseThrow();
+        var blocked = blocker(player, recipe);
+        if (blocked.isPresent()) {
+            halt(player, session, blocked.get());
+            return;
+        }
+        long cycleId = session.nextCycle();
+        if (recipe.fee() > 0 && !chargeFee(player, recipe, cycleId)) {
+            halt(player, session, StopReason.NO_MONEY);
+            return;
+        }
+        var outcome = CraftRoll.roll(recipe, session.successRate(recipe), ThreadLocalRandom.current());
+        boolean success = outcome instanceof CraftRoll.Outcome.Success;
+        if (success) {
+            CustomItems.take(player, new HashMap<>(recipe.inputs()));
+            for (var stack : outputs(recipe)) {
+                CustomItems.give(player, stack);
+            }
+        } else {
+            var destroy = ((CraftRoll.Outcome.Failure) outcome).destroy();
+            if (!destroy.isEmpty()) {
+                CustomItems.take(player, new HashMap<>(destroy));
+            }
+        }
+        recipe.tool().ifPresent(tool -> wearTool(player, tool));
+        session.production().completeCycle(success);
+        int xp = success ? recipe.successXp() : recipe.failureXp();
+        if (xp > 0) {
+            grantXp(session, xp);
+        }
+        // 다음 주기를 못 하면 기다리게 하지 않고 바로 멈춘다.
+        blocker(player, recipe).ifPresent(reason -> halt(player, session, reason));
+    }
+
+    /** 지금 한 주기를 할 수 없는 이유. 이용료는 잔액만 본다 (실제 출금은 주기에서). */
+    private Optional<StopReason> blocker(Player player, Recipe recipe) {
+        if (recipe.tool().isPresent() && findTool(player, recipe.tool().get().item()) == null) {
+            return Optional.of(StopReason.NO_TOOL);
+        }
+        if (!CustomItems.has(player, recipe.inputs())) {
+            return Optional.of(StopReason.NO_MATERIALS);
+        }
+        if (!CustomItems.canReceive(player, outputs(recipe).toArray(ItemStack[]::new))) {
+            return Optional.of(StopReason.NO_SPACE);
+        }
+        if (recipe.fee() > 0) {
+            var economy = economy();
+            if (economy == null || !economy.has(player, recipe.fee())) {
+                return Optional.of(StopReason.NO_MONEY);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static List<ItemStack> outputs(Recipe recipe) {
+        var stacks = new ArrayList<ItemStack>();
+        recipe.outputs().forEach((id, amount) -> {
+            var sample = CustomItems.create(id, 1);
+            int left = amount;
+            while (left > 0) {
+                int n = Math.min(left, sample.getMaxStackSize());
+                stacks.add(CustomItems.create(id, n));
+                left -= n;
+            }
+        });
+        return stacks;
+    }
+
+    private boolean chargeFee(Player player, Recipe recipe, long cycleId) {
+        var economy = economy();
+        if (economy == null) {
+            return false;
+        }
+        var response = economy.withdrawPlayer(player, recipe.fee());
+        if (response == null || !response.transactionSuccess()) {
+            return false;
+        }
+        var ref = "workbench:" + player.getUniqueId() + ":" + System.currentTimeMillis() + ":" + cycleId;
+        var account = config.feeAccount();
+        long fee = recipe.fee();
+        async(() -> JdbcTransaction.run(database, c -> treasury.deposit(c, account, fee, TreasuryTypes.Kind.DEPOSIT, ref,
+                "workbench", recipe.profession() + " " + recipe.id(), System.currentTimeMillis())), ignored -> {},
+                () -> plugin.getLogger().severe("작업대 이용료 국고 기록 실패(플레이어 출금은 완료): ref=" + ref
+                        + ", account=" + account + ", amount=" + fee));
+        return true;
+    }
+
+    private Economy economy() {
+        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+        return registration == null ? null : registration.getProvider();
+    }
+
+    private ItemStack findTool(Player player, String item) {
+        for (var stack : player.getInventory().getStorageContents()) {
+            if (item.equals(CustomItems.id(stack))) {
+                return stack;
+            }
+        }
+        return null;
+    }
+
+    private void wearTool(Player player, Recipe.ToolUse tool) {
+        if (tool.durability() == 0) {
+            return;
+        }
+        var stack = findTool(player, tool.item());
+        if (stack == null || !(stack.getItemMeta() instanceof Damageable meta)) {
+            return;
+        }
+        int max = meta.hasMaxDamage() ? meta.getMaxDamage() : stack.getType().getMaxDurability();
+        if (max <= 0) {
+            return;
+        }
+        int damage = meta.getDamage() + tool.durability();
+        if (damage >= max) {
+            stack.setAmount(stack.getAmount() - 1);
+            player.sendMessage(messages.get("workbench.tool-broken"));
+            return;
+        }
+        meta.setDamage(damage);
+        stack.setItemMeta(meta);
+    }
+
+    private void grantXp(WorkbenchSession session, int xp) {
+        var id = session.playerId();
+        var license = session.profession().license();
+        async(() -> JdbcTransaction.run(database, c -> progress.addExperience(c, id, license, xp)), added -> {
+            if (!added) {
+                // 그 사이 라이선스를 해제했다: 더 생산하지 않는다.
+                closeProfession(id, license.getId(), StopReason.NO_LICENSE);
+            }
+        }, () -> plugin.getLogger().warning("작업대 경험치 기록 실패: player=" + id + ", license=" + license.getId()
+                + ", xp=" + xp));
+    }
+
+    private void halt(Player player, WorkbenchSession session, StopReason reason) {
+        session.production().stop(reason);
+        notify(player.getUniqueId(), reason);
+        refresh(player, session);
+    }
+
+    private void notify(UUID playerId, StopReason reason) {
+        var player = plugin.getServer().getPlayer(playerId);
+        if (player != null && reason != StopReason.STOPPED && reason != StopReason.CLOSED && reason != StopReason.QUIT) {
+            player.sendMessage(messages.get("workbench.stop." + key(reason)));
+        }
+    }
+
+    private static String key(StopReason reason) {
+        return reason.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+    }
+
+    private void refresh(Player player, WorkbenchSession session) {
+        publish(session);
+        session.view().update(player, session, statuses.get(session.playerId()));
+    }
+
+    private void publish(WorkbenchSession session) {
+        statuses.put(session.playerId(), session.status());
+    }
+
+    private interface Query<T> {
+        T get() throws Exception;
+    }
+
+    /** DB 작업을 비동기로 하고 결과를 메인 스레드에서 받는다. */
+    private <T> void async(Query<T> query, java.util.function.Consumer<T> success, Runnable failure) {
+        pending.incrementAndGet();
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            T value = null;
+            Exception error = null;
+            try {
+                value = query.get();
+            } catch (Exception e) {
+                error = e;
+                plugin.getLogger().log(Level.WARNING, "작업대 DB 작업 실패", e);
+            } finally {
+                pending.decrementAndGet();
+            }
+            if (!plugin.isEnabled()) {
+                return;
+            }
+            T result = value;
+            boolean ok = error == null;
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (ok) {
+                    success.accept(result);
+                } else {
+                    failure.run();
+                }
+            });
+        });
+    }
+}

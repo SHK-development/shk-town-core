@@ -1,0 +1,79 @@
+package kr.shkworld.shktown.config.workbench;
+
+import kr.shkworld.shktown.core.license.ProfessionalGrade;
+import kr.shkworld.shktown.core.workbench.Recipe;
+import kr.shkworld.shktown.core.workbench.Station;
+import org.bukkit.configuration.ConfigurationSection;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * workbench.yml: 작업대 종류와 설치 위치, 진행 주기. 레시피는 직업 설정 파일에 있다.
+ *
+ * @param tickInterval 진행 갱신 주기(틱)
+ * @param maxDistance  작업대에서 이 거리(블록)보다 멀어지면 생산을 멈춘다. 위치가 없는 작업대(명령으로 연 경우)는 연 곳 기준
+ * @param feeAccount   이용료를 넣을 국고·기관 계정 ID
+ */
+public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAccount, Map<String, Placed> stations) {
+    /** 작업대 정의와 설치된 블록 위치들. 블록 키는 "world,x,y,z". */
+    public record Placed(Station station, List<String> blocks) {}
+
+    public Optional<Placed> station(String id) {
+        return Optional.ofNullable(stations.get(id));
+    }
+
+    public Optional<Placed> at(String blockKey) {
+        return stations.values().stream().filter(p -> p.blocks().contains(blockKey)).findFirst();
+    }
+
+    public static String blockKey(String world, int x, int y, int z) {
+        return world + "," + x + "," + y + "," + z;
+    }
+
+    public static WorkbenchConfig load(ConfigurationSection yaml) {
+        int interval = yaml.getInt("tick-interval", 2);
+        if (interval < 1 || interval > 20) {
+            throw new IllegalArgumentException("tick-interval은 1~20이어야 합니다.");
+        }
+        var stations = new LinkedHashMap<String, Placed>();
+        var section = yaml.getConfigurationSection("stations");
+        if (section != null) {
+            for (var id : section.getKeys(false)) {
+                var s = section.getConfigurationSection(id);
+                try {
+                    String minGrade = s.getString("min-grade", "any");
+                    int rank = "any".equalsIgnoreCase(minGrade) ? Recipe.ANY_RANK : ProfessionalGrade.ofCode(minGrade).number();
+                    var station = new Station(id, s.getString("name", id), s.getString("profession", ""),
+                            s.getInt("max-users", 0), rank, s.getDouble("success-bonus", 0), s.getDouble("speed", 1),
+                            new HashSet<>(s.getStringList("recipes")));
+                    if (station.profession().isBlank()) {
+                        throw new IllegalArgumentException("profession이 필요합니다.");
+                    }
+                    var blocks = new ArrayList<String>();
+                    for (var raw : s.getStringList("blocks")) {
+                        blocks.add(normalize(raw));
+                    }
+                    stations.put(id, new Placed(station, List.copyOf(blocks)));
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException("stations." + id + ": " + e.getMessage(), e);
+                }
+            }
+        }
+        return new WorkbenchConfig(interval, yaml.getDouble("max-distance", 8), yaml.getString("fee-account", "treasury"),
+                Map.copyOf(stations));
+    }
+
+    private static String normalize(String raw) {
+        var parts = raw.split(",");
+        if (parts.length != 4) {
+            throw new IllegalArgumentException("blocks 항목은 \"world,x,y,z\" 형식이어야 합니다: " + raw);
+        }
+        return blockKey(parts[0].trim(), Integer.parseInt(parts[1].trim()), Integer.parseInt(parts[2].trim()),
+                Integer.parseInt(parts[3].trim()));
+    }
+}
