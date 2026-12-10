@@ -59,6 +59,17 @@ public final class Production {
     }
 
     /** @return 이번 진행으로 한 주기가 찼으면 true (호출자가 생산을 처리하고 {@link #completeCycle}을 부른다) */
+    /**
+     * 시작하지 못한 이유를 상태로 남긴다 (진행 중이 아닐 때만). 화면이 채팅을 볼 수 없어도 멈춘 이유를 표시할 수 있다.
+     */
+    public void refuse(StopReason reason) {
+        if (state != State.RUNNING) {
+            state = State.STOPPED;
+            this.reason = Objects.requireNonNull(reason);
+            elapsed = 0;
+        }
+    }
+
     public boolean advance(long ticks) {
         if (state != State.RUNNING) {
             return false;

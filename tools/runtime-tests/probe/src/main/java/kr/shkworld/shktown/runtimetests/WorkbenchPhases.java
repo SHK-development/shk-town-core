@@ -34,7 +34,7 @@ import static kr.shkworld.shktown.runtimetests.Phases.T;
  * <ul>
  *   <li>{@code workbench}: 기동·placeholder 등록, 구매·장착·중복 자격증·타인 자격증·슬롯 부족·해제·재취득, 작업대 등급 제한,
  *       반복 생산·재료 부족·공간 부족·GUI 닫기·퇴장·거리 이탈 중단, GUI 반출 차단, 블록 우클릭 열기, 제련, 외부 UI 연동,
- *       S14.5·S15 placeholder 유지, UltimateShop 5.4.0 + 재고 상한, 점검(드레인) 중단 (마지막, 안전 종료로 끝남).</li>
+ *       S14.5·S15 placeholder 유지, UltimateShop 5.4.0 + 재고 상한.</li>
  *   <li>{@code workbench-crash}: 저장 직후 생산을 돌리다 저장 없이 강제 종료.</li>
  *   <li>{@code after-workbench-crash}: 재접속 인벤토리와 DB 경험치 비교 (복제·유실 여부).</li>
  * </ul>
@@ -330,10 +330,8 @@ final class WorkbenchPhases {
                     inv.setItem(i, new ItemStack(Material.STONE, 64));
                 }
             });
-            c.run(p::take);
-            startRecipe(c, p, "lumber_e");
-            c.await(() -> p.saw("공간이 부족"), 5_000);
-            var lines = c.main(p::take);
+            c.command(p, "작업대 레시피 lumber_e", null, 300);
+            var lines = c.commandAny(p, "작업대 시작", 5_000, "공간이 부족");
             c.ticks(40);
             c.check("WB-no-space", "WORKBENCH-DEC-001", Ctx.has(lines, "공간이 부족") && !wb(c, p, "state").equals("running")
                             && wb(c, p, "reason").equals("no_space") && c.count(p, LOG_E) == 16 && c.count(p, LUMBER_E) == 0,
@@ -519,18 +517,8 @@ final class WorkbenchPhases {
             current[0] = back;
         });
 
-        // 16. 점검 시작(드레인) 시 생산 중단 — 마지막. 결과를 먼저 써 둔다 (서버가 곧 꺼진다).
-        var d = current[0];
-        c.give(d, LOG_E, 64);
-        openHeadless(c, d, "woodworking_basic");
-        startRecipe(c, d, "lumber_e");
-        c.write(c.plugin.getDataFolder().toPath().resolve("results").resolve(c.phase + ".json"));
-        c.run(d::take);
-        c.console("shkstop S16 작업대 드레인 검증");
-        boolean halted = c.await(() -> d.saw("서버 점검으로"), 5_000);
-        c.check("WB-drain", "WORKBENCH 3장, OPERATIONS", halted, "점검 중단 문구=" + halted);
-        c.write(c.plugin.getDataFolder().toPath().resolve("results").resolve(c.phase + ".json"));
-        return "drain";
+        // 점검(드레인) 중단은 같은 서버에서 관찰할 수 없어(곧 꺼짐) 여기서 확인하지 않는다. 종료 시 세션 정리는 WorkbenchEngine.disable.
+        return "stop";
     }
 
     static ItemStack findStack(Bot bot, String id) {

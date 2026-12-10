@@ -196,6 +196,8 @@ public final class WorkbenchEngine {
         var blocked = blocker(player, recipe.get());
         if (blocked.isPresent()) {
             player.sendMessage(messages.get("workbench.stop." + key(blocked.get())));
+            session.production().refuse(blocked.get());
+            refresh(player, session);
             return false;
         }
         session.production().start();
