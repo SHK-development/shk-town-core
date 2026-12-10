@@ -178,6 +178,22 @@ final class WorkbenchPhases {
         c.command(bot, "작업대 시작", null, 300);
     }
 
+    /** 같은 샌드박스에서 다시 실행해도 같은 결과가 나오도록 이 단계 봇들의 전문 라이센스 기록을 지운다 (샌드박스 DB 전용). */
+    static void resetBots(Ctx c, String... names) {
+        try (var con = c.core()) {
+            for (var name : names) {
+                var id = java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)).toString();
+                for (var table : List.of("active_professional_licenses", "professional_license_progress", "professional_license_slots")) {
+                    Ctx.update(con, "DELETE FROM " + table + " WHERE player_uuid = ?", id);
+                }
+                Ctx.update(con, "DELETE FROM player_licenses WHERE player_uuid = ? AND license_id IN "
+                        + "('woodworking', 'smelting', 'recycling', 'crafting')", id);
+            }
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     // ---------- workbench ----------
 
     static String workbench(Ctx c) throws Exception {
@@ -195,6 +211,7 @@ final class WorkbenchPhases {
                     "설정 오류 없음=" + configOk + " placeholder 3종 등록=" + papi + " 명령=" + commands);
         });
 
+        resetBots(c, "s16_wood", "s16_other", "s16_ui");
         var p = c.join("s16_wood");
         var current = new Bot[] {p};
         c.clearInventory(p);
@@ -561,6 +578,7 @@ final class WorkbenchPhases {
 
     /** 장착·원목 64개 지급 → 저장 → 생산 3주기 이상 → 저장 없이 강제 종료. */
     static String crash(Ctx c) throws Exception {
+        resetBots(c, "s16_crash");
         var p = c.join("s16_crash");
         c.clearInventory(p);
         c.console("shkpro grant " + p.name + " woodworking");
