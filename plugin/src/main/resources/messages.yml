@@ -85,6 +85,20 @@ living:
     grade: '<grade>급'
     delivery-done: '완료'
     delivery-open: '가능'
+    # 승급 버튼의 조건 목록 (%shktown_status_<라이센스>_promo%)
+    promo:
+      step: '<gray>등급 <white><from>급</white> <dark_gray>→</dark_gray> <green><to>급'
+      xp: '경험치'
+      money: '돈'
+      won: '<amount>원'
+      met: '<green>✔ <gray><name>  <white><have> <dark_gray>/ <gray><need>'
+      unmet: '<red>✘ <gray><name>  <red><have> <dark_gray>/ <gray><need>'
+      unknown: '<yellow>? <gray><name>  <dark_gray>/ <gray><need>'
+      ready: '<yellow>▶ 클릭하면 바로 승급합니다'
+      warning: '<red>돈과 재료가 차감됩니다'
+      blocked: '<red>아직 조건이 부족합니다'
+      max: '<gold>★ 최고 등급입니다'
+      no-license: '<red>✘ 라이센스가 없습니다'
 
   # 벌목·채광 자원 노드 (액션바)
   resource:

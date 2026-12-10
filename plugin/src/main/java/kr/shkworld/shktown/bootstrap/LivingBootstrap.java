@@ -121,7 +121,7 @@ public final class LivingBootstrap {
         server.getPluginManager().registerEvents(xpHud, plugin);
         if (server.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud,
-                    kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate));
+                    kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages));
             xpPlaceholders.register();
         } else {
             plugin.getLogger().info("PlaceholderAPI가 없어 직업 경험치 HUD와 메뉴 상태를 표시하지 않습니다.");
