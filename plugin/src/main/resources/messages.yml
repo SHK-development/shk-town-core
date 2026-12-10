@@ -32,6 +32,10 @@ gift:
   arrived: '새 선물이 도착했습니다. /선물함 으로 확인하세요.'
   unavailable: '선물함을 지금 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.'
 
+credit:
+  balance: '보유 크레딧: <balance> CD'
+  unavailable: '크레딧을 지금 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+
 item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'
   untradable-blocked: '거래 불가 아이템은 상자·호퍼 등에 넣거나 다른 사람에게 전달할 수 없습니다.'

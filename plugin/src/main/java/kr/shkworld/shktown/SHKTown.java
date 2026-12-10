@@ -214,6 +214,9 @@ public class SHKTown extends JavaPlugin {
         }
         new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage, shopPurchases)
                 .enable();
+        var credits = new kr.shkworld.shktown.persistence.credit.CreditStorage();
+        credits.initialize(licenseDatabase);
+        new kr.shkworld.shktown.command.credit.CreditCommands(this, licenseDatabase, credits, messages).enable();
         economy.useRevenue(new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasuryStorage,
                 treasuryRevenueShare()));
         var licenses = new LifeLicenseRepository();

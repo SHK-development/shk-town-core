@@ -97,6 +97,14 @@ commands:
       /shktreasury open <계정ID> <이름...>
       /shktreasury deposit|withdraw <계정> <금액> <사유...>  (장부 보정, MeowEco 잔액은 변하지 않음)
       /shktreasury transfer <보내는계정> <받는계정> <금액> <사유...>
+  크레딧:
+    description: 내 크레딧(CD) 잔액 확인
+    usage: /크레딧
+  shkcredit:
+    description: 크레딧 지급·회수·조회 (운영진)
+    usage: |-
+      /shkcredit status <플레이어>
+      /shkcredit give|take <플레이어> <금액> <사유...>
   shkmap:
     description: 맵 좌표를 설정 조각(YAML)으로 출력 (운영진)
     usage: |-
@@ -130,6 +138,9 @@ permissions:
     default: op
   shktown.treasury.admin:
     description: 국고·기관 예산 계정 조회·이체·보정 (/shktreasury)
+    default: op
+  shktown.credit.admin:
+    description: 크레딧 지급·회수·조회 (/shkcredit)
     default: op
   shktown.mapsetup:
     description: 맵 좌표 설정 조각 출력 (/shkmap)
