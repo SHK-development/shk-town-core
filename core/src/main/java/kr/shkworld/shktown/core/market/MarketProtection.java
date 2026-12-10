@@ -14,7 +14,7 @@ import java.util.Optional;
  * </ul>
  */
 public final class MarketProtection {
-    public static final String SUPPORTED_VERSION = "5.2.1";
+    public static final String SUPPORTED_VERSION = "5.4.0";
 
     public enum Status { NOT_REQUIRED, ACTIVE, FAILED }
 

@@ -63,6 +63,7 @@ powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql 
 | `variant` | 이전 형식 `woodcutting.yml`(`basic-axe`, 교환·납품 없음), 미등록 상자 아이템. 채광 변형(채집 40틱, 재생성 20초, 미등록 추가 아이템 100%, 교환 절 없음)으로 노드 채집·소진·재생성, 재생성 대기 노드 준비 | 정상 종료 |
 | `after-variant` | (`variant`가 이어서 실행) 같은 설정으로 재시작: 재생성 대기 노드가 정확히 1개 재생성, 채집 중 노드의 남은 횟수 유지 | 정상 종료 |
 | `nodb` | `database.jdbc-url` 비움: Core 유지, 상점 fail-closed | 정상 종료 |
+| `shop` | 상점 관련 변경만: 정상 거래·이상 감지·차단·해제와 재고 충전 (기본 목록에 없음, `-Phases shop`. `-Work`를 새로 지정해 샌드박스를 새로 만든다) | 정상 종료 |
 | `g2-version` | UltimateShop 버전 불일치 복사본: 일반 퇴장, bypass 접속, 거래 취소, 해제 거부 | 정상 종료 |
 | `g2-novault` | MeowEco를 빼고 기동 (Vault 경제 서비스 없음): 일반 퇴장, bypass 접속, bypass 거래 취소 | 정상 종료 |
 | `g2-runtime` | 운영 중 보호 리스너 해제(MARKET-DEC-007 조건): 접속자 퇴장, 재접속 거부 | 정상 종료 |

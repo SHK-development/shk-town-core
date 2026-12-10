@@ -51,6 +51,7 @@ final class Phases {
     static String run(Ctx c) throws Exception {
         return switch (c.phase) {
             case "main" -> main(c);
+            case "shop" -> shopOnly(c);
             case "after-halt" -> afterHalt(c);
             case "trip-pending" -> tripPending(c);
             case "after-trip" -> afterTrip(c);
@@ -97,6 +98,39 @@ final class Phases {
         harvest(c);
         measure(c);
         return prepareHalt(c, admin, player);
+    }
+
+    /** 상점 관련 변경만 확인한다: G 상점 시나리오와 재고 충전. UltimateShop 버전을 바꿀 때 쓴다. */
+    static String shopOnly(Ctx c) throws Exception {
+        shop(c, c.join(ADMIN_NAME, ADMIN_PERMS));
+        refill(c);
+        return "stop";
+    }
+
+    /** 재고 충전(ShopRefill)이 지금 버전의 UltimateShop 내부 캐시를 실제로 되돌리는지. 20분 주기는 기다리지 않고 직접 부른다. */
+    static void refill(Ctx c) {
+        c.scenario("G12-stock-refill", "S15 재고 충전", () -> {
+            var p = c.join("s8_refill");
+            c.setBalance(p, 100);
+            String first = c.main(() -> Shop.buyLimited(p.player()));
+            String soldOut = c.main(() -> Shop.buyLimited(p.player()));
+            c.main(() -> {
+                try {
+                    var core = Bukkit.getPluginManager().getPlugin("SHKTown");
+                    var method = Class.forName("kr.shkworld.shktown.integration.ultimateshop.ShopRefill", true,
+                            core.getClass().getClassLoader()).getDeclaredMethod("refill");
+                    method.setAccessible(true);
+                    method.invoke(null);
+                    return true;
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            String after = c.main(() -> Shop.buyLimited(p.player()));
+            c.check("G12-stock-refill", "S15 재고 충전", first.equals("DONE") && !soldOut.equals("DONE")
+                            && after.equals("DONE") && c.balance(p) == 80,
+                    "첫 구매=" + first + " 품절 구매=" + soldOut + " 충전 후=" + after + " 잔액=" + c.balance(p));
+        });
     }
 
     // ---------- A ----------
