@@ -58,6 +58,7 @@ abstract class PromotionFixture {
     void setUpDatabase() throws Exception {
         db = newDatabase();
         LifeLicenseSchema.initialize(db);
+        kr.shkworld.shktown.persistence.license.ProfessionalLicenseSchema.initialize(db);
         EconomySchema.initialize(db);
         player = newPlayer(7, 120);
     }

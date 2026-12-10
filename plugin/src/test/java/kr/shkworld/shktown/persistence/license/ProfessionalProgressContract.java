@@ -1,0 +1,123 @@
+package kr.shkworld.shktown.persistence.license;
+
+import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.core.license.ProfessionalGrade;
+import kr.shkworld.shktown.persistence.JdbcTransaction;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import javax.sql.DataSource;
+import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** 전문 성장 기록의 약속: 장착 중에만 경험치, 승급은 조건부 한 번, 재취득은 성장 기록 유지. */
+abstract class ProfessionalProgressContract {
+    abstract DataSource newDatabase() throws Exception;
+
+    private final ProfessionalProgressRepository repository = new ProfessionalProgressRepository();
+    private final UUID player = UUID.randomUUID();
+    private DataSource db;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        db = newDatabase();
+        ProfessionalLicenseSchema.initialize(db);
+    }
+
+    private <T> T tx(JdbcTransaction.Work<T> work) throws Exception {
+        return JdbcTransaction.run(db, work);
+    }
+
+    private boolean ok(JdbcTransaction.Work<Boolean> work) throws Exception {
+        return JdbcTransaction.run(db, work);
+    }
+
+    private ProfessionalProgressRepository.Progress progress() throws Exception {
+        return tx(c -> repository.find(c, player, LicenseType.WOODWORKING).orElseThrow());
+    }
+
+    private void equip() throws Exception {
+        tx(c -> {
+            try (var s = c.prepareStatement("INSERT INTO active_professional_licenses VALUES (?, 'woodworking')")) {
+                s.setString(1, player.toString());
+                return s.executeUpdate();
+            }
+        });
+    }
+
+    @Test
+    void grantStartsAtGradeThreeAndIsIdempotent() throws Exception {
+        assertTrue(ok(c -> repository.grant(c, player, LicenseType.WOODWORKING)));
+        assertFalse(ok(c -> repository.grant(c, player, LicenseType.WOODWORKING)));
+        assertEquals(new ProfessionalProgressRepository.Progress(ProfessionalGrade.GRADE_3, 0, true, false), progress());
+    }
+
+    @Test
+    void experienceIsAddedOnlyWhileEquipped() throws Exception {
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        assertFalse(ok(c -> repository.addExperience(c, player, LicenseType.WOODWORKING, 2)), "보유만 하고 장착 안 함");
+        equip();
+        assertTrue(ok(c -> repository.addExperience(c, player, LicenseType.WOODWORKING, 2)));
+        assertTrue(ok(c -> repository.addExperience(c, player, LicenseType.WOODWORKING, 3)));
+        assertEquals(5, progress().experience());
+        assertFalse(ok(c -> repository.addExperience(c, player, LicenseType.SMELTING, 2)), "다른 라이선스는 없음");
+    }
+
+    @Test
+    void promotionNeedsGradeExperienceAndOwnership() throws Exception {
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        equip();
+        tx(c -> repository.addExperience(c, player, LicenseType.WOODWORKING, 9_999));
+        int grade3 = ProfessionalGrade.GRADE_3.number();
+        assertFalse(ok(c -> repository.promote(c, player, LicenseType.WOODWORKING, grade3, 10_000)), "경험치 부족");
+        tx(c -> repository.addExperience(c, player, LicenseType.WOODWORKING, 1));
+        assertFalse(ok(c -> repository.promote(c, player, LicenseType.WOODWORKING,
+                ProfessionalGrade.GRADE_2.number(), 0)), "등급 불일치");
+        assertTrue(ok(c -> repository.promote(c, player, LicenseType.WOODWORKING, grade3, 10_000)));
+        assertEquals(new ProfessionalProgressRepository.Progress(ProfessionalGrade.PRE_GRADE_2, 0, true, true), progress());
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.promote(null, player, LicenseType.WOODWORKING, ProfessionalGrade.GRADE_1.number(), 0));
+    }
+
+    @Test
+    void concurrentPromotionsApplyOnce() throws Exception {
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        equip();
+        tx(c -> repository.addExperience(c, player, LicenseType.WOODWORKING, 10_000));
+        var pool = Executors.newFixedThreadPool(4);
+        var ready = new CountDownLatch(1);
+        try {
+            var calls = new ArrayList<Callable<Boolean>>();
+            for (int i = 0; i < 4; i++) {
+                calls.add(() -> {
+                    ready.await(10, TimeUnit.SECONDS);
+                    return ok(c -> repository.promote(c, player, LicenseType.WOODWORKING,
+                            ProfessionalGrade.GRADE_3.number(), 10_000));
+                });
+            }
+            var futures = calls.stream().map(pool::submit).toList();
+            ready.countDown();
+            int promoted = 0;
+            for (var future : futures) {
+                if (future.get(30, TimeUnit.SECONDS)) {
+                    promoted++;
+                }
+            }
+            assertEquals(1, promoted);
+            assertEquals(ProfessionalGrade.PRE_GRADE_2, progress().grade());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void lifeLicensesAreRejected() {
+        assertThrows(IllegalArgumentException.class, () -> repository.owns(null, player, LicenseType.WOODCUTTING));
+    }
+}

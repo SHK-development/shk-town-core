@@ -60,7 +60,10 @@ public final class PromotionService {
 
     private static final Gson GSON = new Gson();
 
-    /** PROMOTE: grade급 → grade−1급. PURCHASE: 라이센스가 없을 때 grade급(9급)으로 발급, requiredExperience는 0. */
+    /**
+     * PROMOTE: grade급 → grade−1급. PURCHASE: 라이센스가 없을 때 grade급(9급)으로 발급, requiredExperience는 0.
+     * 전문 라이선스는 grade에 {@link kr.shkworld.shktown.core.license.ProfessionalGrade#number()}를 쓴다 (구매는 3급=5).
+     */
     public enum Kind {
         PROMOTE(TX_TYPE), PURCHASE(PURCHASE_TX_TYPE);
 
@@ -127,7 +130,7 @@ public final class PromotionService {
 
     private final EconomyTransactionRepository journal;
     private final ReceiptPayments payments;
-    private final LifeLicenseRepository licenses;
+    private final kr.shkworld.shktown.persistence.license.LicenseProgressStore licenses;
     private final InFlightTransactions inFlight;
     private final Clock clock;
     private final Supplier<UUID> ids;
@@ -145,7 +148,8 @@ public final class PromotionService {
         this.revenue = revenue;
         this.journal = journal;
         this.payments = payments;
-        this.licenses = licenses;
+        this.licenses = new kr.shkworld.shktown.persistence.license.LicenseProgressStore(licenses,
+                new kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository());
         this.inFlight = inFlight;
         this.clock = clock;
         this.ids = ids;
@@ -280,8 +284,8 @@ public final class PromotionService {
                             system("MATERIALS_TAKEN", Outcome.OK, null), now), tx);
                     if (request.kind() == Kind.PURCHASE) {
                         // 같은 트랜잭션에서 미보유를 확인하고 발급한다. 이미 있으면 돈·재료를 받은 채로 보류 (관리자 보정).
-                        if (licenses.findProgress(c, request.playerId(), request.license()).isEmpty()) {
-                            licenses.grantIfMissing(c, request.playerId(), request.license(), request.grade(), 0);
+                        if (!licenses.owns(c, request.playerId(), request.license())) {
+                            licenses.grant(c, request.playerId(), request.license(), request.grade());
                             require(journal.transition(c, tx, 3, new Change.Close(TransactionState.CONFIRMED),
                                     system("LICENSE_GRANTED", Outcome.OK, null), now), tx);
                             revenue.credit(c, tx, PURCHASE_TX_TYPE, request.price(), now);

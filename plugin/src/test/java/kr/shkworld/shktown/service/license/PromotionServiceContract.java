@@ -16,6 +16,8 @@ import kr.shkworld.shktown.core.economy.ReceiptPayments.DebitResult;
 import kr.shkworld.shktown.core.economy.ReceiptPayments.ReceiptLookup;
 import kr.shkworld.shktown.core.economy.ReceiptPayments.ReceiptReference;
 import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.core.license.ProfessionalGrade;
+import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.persistence.license.LifeLicenseSchema;
 import kr.shkworld.shktown.service.license.PromotionService.Request;
@@ -323,6 +325,61 @@ abstract class PromotionServiceContract extends PromotionFixture {
                     licenses.findProgress(c, player, LicenseType.SKINNING).orElseThrow());
         }
     }
+
+    /** S16: 전문 라이선스 구매는 같은 거래 흐름으로 보유·3급을 만든다. 장착은 자격증 우클릭으로 따로 한다. */
+    @Test
+    void professionalPurchaseGrantsOwnershipAtGradeThreeWithoutEquipping() throws Exception {
+        payments.next = debited();
+        var started = started(start(professionalPurchase(player)));
+        assertEquals("woodworking:purchase", row(started.txId()).scopeKey());
+        assertEquals(Result.PURCHASED, finish(started, new FakeInventory()));
+        try (var c = db.getConnection()) {
+            assertEquals(new ProfessionalProgressRepository.Progress(ProfessionalGrade.GRADE_3, 0, true, false),
+                    professional.find(c, player, LicenseType.WOODWORKING).orElseThrow());
+        }
+        assertEquals(TransactionState.CONFIRMED, row(started.txId()).state());
+    }
+
+    /** 해제 뒤 재구매하면 남아 있던 등급·경험치를 이어서 쓴다 (POLICIES-POL-018). 보유 중이면 보류한다. */
+    @Test
+    void professionalRepurchaseKeepsProgressAndOwnedPurchaseIsHeld() throws Exception {
+        sql("INSERT INTO professional_license_progress VALUES ('" + player + "', 'woodworking', 'grade_2', 777)");
+        payments.next = debited();
+        var first = started(start(professionalPurchase(player)));
+        assertEquals(Result.PURCHASED, finish(first, new FakeInventory()));
+        try (var c = db.getConnection()) {
+            assertEquals(new ProfessionalProgressRepository.Progress(ProfessionalGrade.GRADE_2, 777, true, false),
+                    professional.find(c, player, LicenseType.WOODWORKING).orElseThrow());
+        }
+        var second = started(start(professionalPurchase(player)));
+        assertEquals(Result.HELD, finish(second, new FakeInventory()));
+        assertEquals(PromotionService.PURCHASE_NOT_APPLIED, row(second.txId()).holdReason());
+    }
+
+    /** 전문 승급은 등급 번호(3급=5)로 요청하고 grade_3 → pre_grade_2, 경험치 0이 된다. 조건 미달은 보류. */
+    @Test
+    void professionalPromotionMovesToNextGradeCode() throws Exception {
+        sql("INSERT INTO player_licenses VALUES ('" + player + "', 'smelting')");
+        sql("INSERT INTO professional_license_progress VALUES ('" + player + "', 'smelting', 'grade_3', 10000)");
+        payments.next = debited();
+        var request = new Request(player, LicenseType.SMELTING, ProfessionalGrade.GRADE_3.number(), 10_000,
+                new BigDecimal("800000"), "money", LOGS);
+        assertEquals(Result.PROMOTED, finish(started(start(request)), new FakeInventory()));
+        try (var c = db.getConnection()) {
+            assertEquals(new ProfessionalProgressRepository.Progress(ProfessionalGrade.PRE_GRADE_2, 0, true, false),
+                    professional.find(c, player, LicenseType.SMELTING).orElseThrow());
+        }
+        var again = new Request(player, LicenseType.SMELTING, ProfessionalGrade.PRE_GRADE_2.number(), 20_000,
+                new BigDecimal("1200000"), "money", LOGS);
+        assertEquals(Result.HELD, finish(started(start(again)), new FakeInventory()));
+    }
+
+    Request professionalPurchase(UUID id) {
+        return new Request(id, LicenseType.WOODWORKING, ProfessionalGrade.GRADE_3.number(), 0,
+                new BigDecimal("400000"), "money", LOGS, PromotionService.Kind.PURCHASE);
+    }
+
+    final ProfessionalProgressRepository professional = new ProfessionalProgressRepository();
 
     Request purchase(UUID id) {
         return new Request(id, LicenseType.SKINNING, 9, 0, new BigDecimal("1200000"), "money", LOGS,

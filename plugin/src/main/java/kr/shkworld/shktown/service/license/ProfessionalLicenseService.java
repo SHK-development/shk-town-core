@@ -110,6 +110,23 @@ public final class ProfessionalLicenseService {
         return change(playerId, type.getId(), type.getCategory(), true);
     }
 
+    /** 장착 결과. SLOTS_FULL이면 shortage가 부족한 칸수다 (안내용). */
+    public record Equip(Result result, int shortage) {}
+
+    /** 자격증 우클릭 장착. 슬롯이 부족하면 장착하지 않고 부족한 칸수를 돌려준다 (자격증 소모 여부는 호출자가 결과로 정한다). */
+    public Equip equip(UUID playerId, LicenseType type) throws SQLException {
+        var result = activate(playerId, type);
+        if (result != Result.SLOTS_FULL) {
+            return new Equip(result, 0);
+        }
+        var usage = getSlotUsage(playerId);
+        return new Equip(result, Math.max(1, usage.used() + settings.occupancy(type.getId()) - usage.capacity()));
+    }
+
+    public int occupancy(LicenseType type) {
+        return settings.occupancy(type.getId());
+    }
+
     public Result relinquish(UUID playerId, LicenseType type) throws SQLException {
         return change(playerId, type.getId(), type.getCategory(), false);
     }
@@ -220,7 +237,7 @@ public final class ProfessionalLicenseService {
         if (!activate && !active) {
             return Result.ALREADY_INACTIVE;
         }
-        if (activate && usedSlots(connection, playerId) + LicenseType.professionalSlotsFor(licenseId) > capacity) {
+        if (activate && usedSlots(connection, playerId) + settings.occupancy(licenseId) > capacity) {
             return Result.SLOTS_FULL;
         }
 
@@ -278,7 +295,7 @@ public final class ProfessionalLicenseService {
         do {
             String id = rows.getString("license_id");
             if (id != null) {
-                used += LicenseType.professionalSlotsFor(id);
+                used += settings.occupancy(id);
             }
         } while (rows.next());
         return used;

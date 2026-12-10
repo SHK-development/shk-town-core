@@ -26,12 +26,13 @@ import java.util.UUID;
 public final class PromotionRecovery {
     private final DataSource dataSource;
     private final TransactionRecoveryService recovery;
-    private final LifeLicenseRepository licenses;
+    private final kr.shkworld.shktown.persistence.license.LicenseProgressStore licenses;
 
     public PromotionRecovery(DataSource dataSource, TransactionRecoveryService recovery, LifeLicenseRepository licenses) {
         this.dataSource = dataSource;
         this.recovery = recovery;
-        this.licenses = licenses;
+        this.licenses = new kr.shkworld.shktown.persistence.license.LicenseProgressStore(licenses,
+                new kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository());
     }
 
     public Resolution promote(Actor actor, UUID txId, boolean materialsSettled, String reason) throws SQLException {
@@ -67,11 +68,11 @@ public final class PromotionRecovery {
             JdbcTransaction.run(dataSource, c -> {
                 if (purchase) {
                     // 구매: 정상 경로 T2와 같이 미보유일 때만 발급한다. 이미 보유하면 확정하지 않는다 (환불 후 cancel compensated).
-                    if (licenses.findProgress(c, row.playerId(), target.license()).isPresent()) {
+                    if (licenses.owns(c, row.playerId(), target.license())) {
                         throw new Rollback("이미 " + target.license().getId() + " 라이센스를 보유하고 있어 발급하지 않았습니다. "
                                 + "결제·재료를 돌려준 뒤 cancel compensated로 닫으세요.");
                     }
-                    licenses.grantIfMissing(c, row.playerId(), target.license(), target.grade(), 0);
+                    licenses.grant(c, row.playerId(), target.license(), target.grade());
                 } else if (!licenses.promote(c, row.playerId(), target.license(), target.grade(), target.requiredExperience())) {
                     throw new Rollback("승급 조건(현재 " + target.grade() + "급, 경험치 " + target.requiredExperience()
                             + " 이상)을 만족하지 않습니다. 아무것도 바꾸지 않았습니다.");

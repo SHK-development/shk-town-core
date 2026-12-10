@@ -121,6 +121,24 @@ class ProfessionalLicenseServiceTest {
         }
     }
 
+    /** S16: 점유 칸수는 설정으로 바꿀 수 있고, 슬롯이 부족하면 장착하지 않은 채 부족한 칸수를 알려 준다. */
+    @Test
+    void configuredOccupancyDecidesShortage() throws Exception {
+        try (var connection = openDatabase()) {
+            var settings = new ProfessionalSlotSettings(3, 9, java.util.Map.of("woodworking", 3));
+            var service = new ProfessionalLicenseService(db, settings);
+            service.acquire(player, LicenseType.SMELTING);
+            service.acquire(player, LicenseType.WOODWORKING);
+            assertEquals(new ProfessionalLicenseService.Equip(ACTIVATED, 0), service.equip(player, LicenseType.SMELTING));
+            assertEquals(new ProfessionalLicenseService.Equip(SLOTS_FULL, 1), service.equip(player, LicenseType.WOODWORKING));
+            assertEquals(new ProfessionalLicenseService.Equip(ALREADY_ACTIVE, 0), service.equip(player, LicenseType.SMELTING));
+            assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.SMELTING));
+            assertEquals(ACTIVATED, service.equip(player, LicenseType.WOODWORKING).result());
+            assertEquals(3, service.getSlotUsage(player).used());
+            assertThrows(IllegalArgumentException.class, () -> new ProfessionalSlotSettings(3, 9, java.util.Map.of("x", 4)));
+        }
+    }
+
     @Test
     void concurrentRequestsCannotTakeTheSameLastSlot() throws Exception {
         try (var connection = openDatabase()) {

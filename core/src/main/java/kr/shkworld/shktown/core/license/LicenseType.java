@@ -8,7 +8,9 @@ public enum LicenseType {
     GATHERING("gathering", LicenseCategory.LIFE),
     SKINNING("skinning", LicenseCategory.LIFE),
     CRAFTING("crafting", 1),
-    RECYCLING("recycling", 2);
+    RECYCLING("recycling", 2),
+    WOODWORKING("woodworking", 1),
+    SMELTING("smelting", 1);
 
     private final String id;
     private final LicenseCategory category;
@@ -34,6 +36,20 @@ public enum LicenseType {
 
     public LicenseCategory getCategory() {
         return category;
+    }
+
+    /** 기본 점유 칸수 (config.yml license.professional.occupancy로 바꿀 수 있다). 생활 라이선스는 0. */
+    public int defaultProfessionalSlots() {
+        return professionalSlots;
+    }
+
+    public static java.util.Optional<LicenseType> byId(String id) {
+        for (var type : values()) {
+            if (type.id.equalsIgnoreCase(id)) {
+                return java.util.Optional.of(type);
+            }
+        }
+        return java.util.Optional.empty();
     }
 
     public static int professionalSlotsFor(String licenseId) {
