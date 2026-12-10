@@ -48,7 +48,8 @@ promotions:
   '7': {xp: 10000, price: 250000, materials: {'shktown:log_e': 50, 'shktown:log_d': 16}}
   '6': {xp: 25000, price: 500000, materials: {'shktown:log_e': 100, 'shktown:log_d': 32, 'shktown:log_c': 5}}
 exchanges:
-  '사과': {item: 'shktown:logging_apple', amount: 5, box: 'shktown:logging_box'}
+  # 나무 열매 (구 '사과', POLICIES-POL-051). 아이템 ID logging_apple은 기존 아이템 호환을 위해 유지한다.
+  '나무열매': {item: 'shktown:logging_apple', amount: 5, box: 'shktown:logging_box'}
   '묘목': {item: 'shktown:logging_sapling', amount: 10, money: 10000}
   '버섯': {item: 'shktown:logging_mushroom', amount: 10, box: 'shktown:logging_rare_box'}
 delivery:

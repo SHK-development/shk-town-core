@@ -44,7 +44,7 @@ class LivingJobOffersTest {
         assertEquals(new LivingJobOffers.Promotion(2500, 50_000, Map.of("shktown:log_e", 20)), wood.promotions().get(9));
         assertEquals(new LivingJobOffers.Promotion(25_000, 500_000,
                 Map.of("shktown:log_e", 100, "shktown:log_d", 32, "shktown:log_c", 5)), wood.promotions().get(6));
-        assertEquals(List.of("사과", "묘목", "버섯"), List.copyOf(wood.exchanges().keySet()));
+        assertEquals(List.of("나무열매", "묘목", "버섯"), List.copyOf(wood.exchanges().keySet()));
         assertEquals(new LivingJobOffers.Trade("shktown:logging_sapling", 10, 10_000, null), wood.exchanges().get("묘목"));
         var delivery = wood.delivery().orElseThrow();
         assertEquals(ZoneId.of("Asia/Seoul"), delivery.zone());
@@ -191,6 +191,8 @@ class LivingJobOffersTest {
                 Map.of("shktown:farming_wheat", 30, "shktown:farming_rice", 30)), farming.promotions().get(7));
         assertEquals(new LivingJobOffers.Promotion(25_000, 500_000,
                 Map.of("shktown:farming_corn", 30, "shktown:farming_pumpkin", 30)), farming.promotions().get(6));
+        assertEquals(new LivingJobOffers.Purchase(100_000, Map.of(),
+                Map.of("shktown:log_e", 30, "shktown:mining_coal", 30)), farming.purchase().orElseThrow(), "POLICIES-POL-052");
         assertTrue(farming.exchanges().isEmpty());
         assertTrue(farming.delivery().isEmpty());
     }
@@ -208,6 +210,6 @@ class LivingJobOffersTest {
         assertEquals(4, slaughter.promotions().size(), "6급 승급 = 5급 도달, 그 위는 없음");
         assertTrue(slaughter.exchanges().isEmpty());
         assertTrue(slaughter.delivery().isEmpty());
-        assertTrue(LivingJobOffers.load(resource("farming.yml")).purchase().isEmpty(), "구매 섹션이 없으면 꺼짐");
+        assertTrue(LivingJobOffers.load(resource("woodcutting.yml")).purchase().isEmpty(), "구매 섹션이 없으면 꺼짐 (튜토리얼 지급)");
     }
 }

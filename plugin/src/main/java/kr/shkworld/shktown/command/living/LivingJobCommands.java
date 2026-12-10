@@ -224,12 +224,27 @@ public final class LivingJobCommands {
         }
     }
 
+    /**
+     * 이름이 바뀐 교환 항목 (POLICIES-POL-051: 벌목 '사과' → '나무열매'). NPC 메뉴와 서버의 woodcutting.yml 중 한쪽만
+     * 바뀌어도 두 이름 모두 동작하게 한다.
+     */
+    private String exchangeName(String name) {
+        if (offers.exchanges().containsKey(name)) {
+            return name;
+        }
+        if (name.equals("사과") && offers.exchanges().containsKey("나무열매")) {
+            return "나무열매";
+        }
+        // 서버의 woodcutting.yml이 아직 옛 키('사과')인데 메뉴가 새 이름으로 부를 때
+        return name.equals("나무열매") && offers.exchanges().containsKey("사과") ? "사과" : name;
+    }
+
     private boolean exchange(Player player, String[] args) {
         if (offers.exchanges().isEmpty()) {
             notReady(player);
             return true;
         }
-        var rule = args.length == 1 ? offers.exchanges().get(args[0]) : null;
+        var rule = args.length == 1 ? offers.exchanges().get(exchangeName(args[0])) : null;
         if (rule == null) {
             usage(player, profile.name() + "교환", offers.exchanges());
             return true;
