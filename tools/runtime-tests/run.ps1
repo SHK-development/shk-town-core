@@ -18,7 +18,7 @@ param(
     [string]$Work = (Join-Path $env:TEMP 'runtime-tests-sandbox'),
     [string]$ServerRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\shk-town-server')).Path,
     [string]$ItemsBranch = 'main',
-    # S16 작업대 단계에서 함께 올릴 SHKShopStock jar (UltimateShop 5.4.0 재고 상한 확인). 비우면 그 확인은 FAIL로 남는다.
+    # 구 SHKShopStock jar. shop-stock-legacy 단계(Core 통합본과의 중복 활성화 방지)에 필요하다.
     [string]$ShopStockJar = '',
     [int]$PhaseTimeoutMinutes = 30,
     [switch]$SkipBuild,
@@ -202,7 +202,9 @@ Copy-Item (Join-Path $ServerRepo 'plugins\CustomFishing-2.3.28.jar') (Join-Path 
 Copy-Item (Join-Path $ServerRepo 'plugins\CustomCrops-3.6.58.jar') (Join-Path $Server 'plugins-extra\CustomCrops-3.6.58.jar') -Force
 # 작업대 단계 준비 (S16): PlaceholderAPI(외부 UI 연동·S14.5/S15 placeholder 확인)와 SHKShopStock도 같은 방식이다.
 Copy-Item (Join-Path $ServerRepo 'plugins\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') -Force
+# 지정하지 않으면 이전 실행이 남긴 구 플러그인을 지운다 (workbench 단계는 Core의 재고 상점을 확인해야 한다).
 if ($ShopStockJar) { Copy-Item $ShopStockJar (Join-Path $Server 'plugins-extra\SHKShopStock.jar') -Force }
+else { Remove-RtPath (Join-Path $Server 'plugins-extra\SHKShopStock.jar') }
 function Write-FromRepo([string]$RepoPath, [string]$Target) {
     $text = git -C $ServerRepo show "${ItemsBranch}:$RepoPath" | Out-String
     if ($LASTEXITCODE -ne 0) { throw "서버 저장소 $ItemsBranch 에 없음: $RepoPath" }
@@ -237,7 +239,7 @@ INSERT IGNORE INTO woodcutting_deliveries VALUES ('00000000-0000-4000-8000-00000
 
 # ---------- 설정 ----------
 $coreUrl = "jdbc:mysql://127.0.0.1:$CorePort/shk_core"
-function Write-CoreConfig([string]$JdbcUrl, [int]$DrainTimeout = 30) {
+function Write-CoreConfig([string]$JdbcUrl, [int]$DrainTimeout = 30, [string]$Extra = '') {
     # 근접 규칙은 구간이 없으면 Bukkit 기본값 병합이 빈 구간을 만들어 기동 오류가 난다. 기본 config.yml 구간을 그대로 쓴다.
     $defaults = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\config.yml'), [System.Text.Encoding]::UTF8)
     $melee = [regex]::Match($defaults, '(?ms)^melee:.*?(?=^[A-Za-z]|\z)').Value
@@ -261,6 +263,7 @@ license:
       base: 3
       maximum: 9
 $melee
+$Extra
 "@
 }
 Write-CoreConfig $coreUrl
@@ -548,6 +551,45 @@ foreach ($phase in $Phases) {
                     Remove-RtPath (Join-Path $coreData $f)
                 }
                 Remove-RtPath @($shop, $shopMenu)
+                foreach ($jar in $extras) {
+                    $path = Join-Path $Server "plugins\$jar"
+                    for ($i = 0; $i -lt 30 -and (Test-Path $path); $i++) {
+                        Remove-RtPath $path
+                        if (Test-Path $path) { Start-Sleep -Seconds 2 }
+                    }
+                }
+            }
+        }
+        { $_ -in 'shop-stock', 'shop-stock-legacy' } {
+            # Core에 통합한 재고 상점·시세 이력. 실제 가격식을 쓰고 재고 상한만 60으로 줄인다. 이력 주기 1분.
+            $extras = @('PlaceholderAPI-2.12.3.jar')
+            if ($phase -eq 'shop-stock-legacy') {
+                if (-not $ShopStockJar) { throw 'shop-stock-legacy 단계는 -ShopStockJar가 필요합니다' }
+                $extras += 'SHKShopStock.jar'
+            }
+            foreach ($jar in $extras) { Copy-Item (Join-Path $Server "plugins-extra\$jar") (Join-Path $Server "plugins\$jar") -Force }
+            $shop = Join-Path $Server 'plugins\UltimateShop\shops\shk_woodworking.yml'
+            $shopMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-woodworking-menu.yml'
+            $uses = Join-Path $Server 'plugins\UltimateShop\datas\global.yml'
+            Write-FromRepo 'plugins/UltimateShop/shops/shk_woodworking.yml' $shop
+            Write-FromRepo 'plugins/UltimateShop/menus/shop_menu_templates/shk-woodworking-menu.yml' $shopMenu
+            $shopText = [System.IO.File]::ReadAllText($shop, [System.Text.Encoding]::UTF8)
+            $shopText = $shopText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
+            $shopText = $shopText -replace '(?m)^(\s+max:) 5000', '$1 60'
+            Write-Text $shop $shopText
+            # 샌드박스 서버 거래 횟수와 이력을 비우고 시작한다.
+            Remove-RtPath $uses
+            Invoke-CoreSql 'DROP TABLE IF EXISTS shop_price_history, shop_price_history_off;'
+            if ($phase -eq 'shop-stock') {
+                $schema = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\db\shop_price_history.sql'))
+                $base = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - 86400000
+                $seed = (0..20 | ForEach-Object { "('shk_woodworking','A',8000,7200,10,$($base + 30000 * $_))" }) -join ','
+                Invoke-CoreSql "$schema;`nINSERT INTO shop_price_history VALUES $seed;"
+            }
+            Write-CoreConfig $coreUrl 30 "market:`n  history:`n    interval-minutes: 1"
+            try { Invoke-Phase $phase } finally {
+                Write-CoreConfig $coreUrl
+                Remove-RtPath @($shop, $shopMenu, $uses)
                 foreach ($jar in $extras) {
                     $path = Join-Path $Server "plugins\$jar"
                     for ($i = 0; $i -lt 30 -and (Test-Path $path); $i++) {
