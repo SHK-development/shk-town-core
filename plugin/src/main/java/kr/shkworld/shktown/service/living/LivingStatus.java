@@ -22,7 +22,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 /**
  * 메뉴용 상태 값 (`%shktown_status_<키>%`). 키는 라이센스 ID로 시작한다:
  * {@code <id>_owned}, {@code <id>_grade}, {@code <id>_xp}, {@code <id>_delivery_<퀘스트>},
- * {@code skinning_entries}, {@code skinning_passes}.
+ * {@code skinning_entries}, {@code skinning_passes}. {@code <id>_promo}(승급 조건 목록)는 {@link LivingStatusFeed}가 만든다.
  * DB를 읽기만 한다. 기존 Skript 벌목 기록은 여기서 옮기지 않는다 (명령을 처음 쓸 때 옮겨진다).
  */
 public final class LivingStatus {
@@ -47,6 +47,16 @@ public final class LivingStatus {
     /** 설정 검증이 끝난 직업만 등록한다. */
     public void register(LicenseType license, LivingJobOffers offers) {
         jobs.put(license, offers);
+    }
+
+    /** 켜진 직업의 승급 규칙. 꺼졌거나 모르는 라이센스 ID면 null. */
+    Map<Integer, LivingJobOffers.Promotion> promotions(String licenseId) {
+        for (var job : jobs.entrySet()) {
+            if (job.getKey().getId().equals(licenseId)) {
+                return job.getValue().promotions();
+            }
+        }
+        return null;
     }
 
     /** 도축장 일일 입장 제한 (도축이 켜질 때만). */
@@ -83,6 +93,8 @@ public final class LivingStatus {
             int xp = progress.get().experience();
             var next = offers.promotions().get(grade);
             values.put(key + "_grade", plain("living.status.grade", "grade", grade));
+            values.put(key + "_grade_raw", String.valueOf(grade));
+            values.put(key + "_xp_raw", String.valueOf(xp));
             values.put(key + "_xp", next == null ? plain("living.xp.max")
                     : plain("living.xp.detail", "xp", number(xp), "need", number(next.xp())));
         }

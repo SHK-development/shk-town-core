@@ -5,6 +5,11 @@ import java.util.UUID;
 import java.util.logging.Level;
 import javax.sql.DataSource;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.message.Messages;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.milkbowl.vault.economy.Economy;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -16,14 +21,25 @@ public final class LivingStatusFeed implements Listener {
     static final String PREFIX = "status_";
     private static final long WARN_MILLIS = 60_000;
 
-    private final StatusCache cache;
+    private static final String PROMO = "_promo";
 
-    private LivingStatusFeed(StatusCache cache) {
+    private final JavaPlugin plugin;
+    private final LivingStatus status;
+    private final StatusCache cache;
+    private final PromotionChecklist checklist;
+
+    private LivingStatusFeed(JavaPlugin plugin, LivingStatus status, StatusCache cache, Messages messages) {
+        this.plugin = plugin;
+        this.status = status;
         this.cache = cache;
+        // 메뉴 lore는 § 색 코드 문자열을 받는다.
+        this.checklist = new PromotionChecklist((key, pairs) ->
+                LegacyComponentSerializer.legacySection().serialize(messages.get(key, pairs)));
     }
 
     /** 메인 스레드에서 한 번 부른다. */
-    public static LivingStatusFeed start(JavaPlugin plugin, DataSource source, LivingStatus status, ServiceGate gate) {
+    public static LivingStatusFeed start(JavaPlugin plugin, DataSource source, LivingStatus status, ServiceGate gate,
+                                         Messages messages) {
         var server = plugin.getServer();
         var warned = new java.util.concurrent.atomic.AtomicLong();
         var cache = new StatusCache(id -> {
@@ -44,14 +60,54 @@ public final class LivingStatusFeed implements Listener {
                 plugin.getLogger().log(Level.WARNING, "메뉴 상태를 읽지 못했습니다.", error);
             }
         });
-        var feed = new LivingStatusFeed(cache);
+        var feed = new LivingStatusFeed(plugin, status, cache, messages);
         server.getPluginManager().registerEvents(feed, plugin);
         server.getOnlinePlayers().forEach(player -> cache.join(player.getUniqueId()));
         return feed;
     }
 
     String text(UUID player, String key) {
-        return cache.text(player, key);
+        return key.endsWith(PROMO)
+                ? promotion(player, key.substring(0, key.length() - PROMO.length()))
+                : cache.text(player, key);
+    }
+
+    /** 경험치·등급은 캐시에서, 잔액·재료는 지금 인벤토리에서 읽는다 (메인 스레드에서만). */
+    private String promotion(UUID id, String license) {
+        var rules = status.promotions(license);
+        if (rules == null || rules.isEmpty()) {
+            return StatusCache.UNKNOWN;
+        }
+        var player = plugin.getServer().isPrimaryThread() ? plugin.getServer().getPlayer(id) : null;
+        var grade = cache.text(id, license + "_grade_raw");
+        if (player == null || grade.equals(StatusCache.LOADING)) {
+            return StatusCache.LOADING;
+        }
+        if (grade.equals(StatusCache.UNKNOWN)) {
+            return checklist.noLicense();
+        }
+        int current = Integer.parseInt(grade);
+        int xp = Integer.parseInt(cache.text(id, license + "_xp_raw"));
+        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+        Double balance = registration == null ? null : registration.getProvider().getBalance(player);
+        var contents = player.getInventory().getStorageContents();
+        return checklist.render(current, xp, rules.get(current), balance, material -> {
+            int count = 0;
+            for (var stack : contents) {
+                if (material.equals(CustomItems.id(stack))) {
+                    count += stack.getAmount();
+                }
+            }
+            return count;
+        }, LivingStatusFeed::itemName);
+    }
+
+    private static String itemName(String id) {
+        try {
+            return PlainTextComponentSerializer.plainText().serialize(CustomItems.create(id, 1).effectiveName());
+        } catch (IllegalStateException error) {
+            return id;
+        }
     }
 
     @EventHandler
