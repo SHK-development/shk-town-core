@@ -213,7 +213,12 @@ foreach ($items in @('plugins/CraftEngine/resources/shktown/configuration/items/
         'plugins/CraftEngine/resources/shktown/configuration/items/farming.yml',
         'plugins/CraftEngine/resources/shktown/configuration/crops/farming.yml',
         'plugins/CraftEngine/resources/shktown/configuration/items/woodworking.yml',
-        'plugins/CraftEngine/resources/shktown/configuration/items/smelting.yml')) {
+        'plugins/CraftEngine/resources/shktown/configuration/items/smelting.yml',
+        # 최대 스택 20(POLICIES-POL-057)·나무 열매 검증: 커밋된 버전이 있으면 그것을 쓴다 (logging.yml은 없으면 위 작업 트리 복사본 유지).
+        'plugins/CraftEngine/resources/shktown/configuration/items/logging.yml',
+        'plugins/CraftEngine/resources/shktown/configuration/items/mining.yml',
+        'plugins/CraftEngine/resources/shktown/configuration/items/slaughter.yml',
+        'plugins/CraftEngine/resources/shktown/configuration/items/facility.yml')) {
     if (git -C $ServerRepo ls-tree --name-only $ItemsBranch $items) {
         Write-FromRepo $items (Join-Path $Server ($items -replace '/', '\'))
     }
@@ -512,10 +517,11 @@ foreach ($phase in $Phases) {
                 }
             }
         }
-        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash' } {
+        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash', 'stack' } {
             # S16: PlaceholderAPI·SHKShopStock·목재 상점을 이 단계에서만 넣는다. 생산 주기 1초, 목재 가공대 블록 world,3,-60,3.
+            # stack(최대 스택 20 검증)은 같은 설정을 쓰되 재고 플러그인 없이 다량 구매한다.
             $extras = @('PlaceholderAPI-2.12.3.jar')
-            if (Test-Path (Join-Path $Server 'plugins-extra\SHKShopStock.jar')) { $extras += 'SHKShopStock.jar' }
+            if ($phase -ne 'stack' -and (Test-Path (Join-Path $Server 'plugins-extra\SHKShopStock.jar'))) { $extras += 'SHKShopStock.jar' }
             foreach ($jar in $extras) { Copy-Item (Join-Path $Server "plugins-extra\$jar") (Join-Path $Server "plugins\$jar") -Force }
             $res = Join-Path $PSScriptRoot '..\..\plugin\src\main\resources'
             New-Item -ItemType Directory -Force $coreData | Out-Null
@@ -535,7 +541,7 @@ foreach ($phase in $Phases) {
             $shopText = $shopText -replace "(?m)^(\s+amount: )'floor[^\r\n]*'", '${1}100'
             $shopText = $shopText -replace "(?m)^\s+buy-limits:\r?\n\s+global:[^\r\n]*\r?\n", ''
             $shopText = $shopText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
-            $shopText = $shopText -replace '(?m)^(\s+max:) 5000', '$1 3'
+            if ($phase -ne 'stack') { $shopText = $shopText -replace '(?m)^(\s+max:) 5000', '$1 3' }
             Write-Text $shop $shopText
             try { Invoke-Phase $phase } finally {
                 foreach ($f in @('woodworking.yml', 'smelting.yml', 'workbench.yml')) {
