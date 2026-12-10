@@ -84,7 +84,7 @@ public final class MarketBootstrap {
         new MarketCommands(plugin, shopBreaker, marketProtection).enable();
         if (shopGuard != null && marketProtection.guarding()) {
             try {
-                var stock = new ShopStock(plugin);
+                var stock = new ShopStock(plugin, shopGuard::accepting);
                 if (stock.enable()) {
                     shopStock = stock;
                 }

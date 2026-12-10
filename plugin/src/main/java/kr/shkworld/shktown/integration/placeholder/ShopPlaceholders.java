@@ -1,6 +1,11 @@
 package kr.shkworld.shktown.integration.placeholder;
 
 import cn.superiormc.ultimateshop.api.ShopHelper;
+import cn.superiormc.ultimateshop.managers.CacheManager;
+import cn.superiormc.ultimateshop.managers.ConfigManager;
+import cn.superiormc.ultimateshop.methods.Product.SellProductMethod;
+import cn.superiormc.ultimateshop.methods.ProductTradeStatus;
+import cn.superiormc.ultimateshop.objects.ObjectShop;
 import cn.superiormc.ultimateshop.objects.buttons.ObjectItem;
 import cn.superiormc.ultimateshop.objects.items.GiveResult;
 import cn.superiormc.ultimateshop.objects.items.ItemStorage;
@@ -20,12 +25,14 @@ import java.text.DecimalFormatSymbols;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 
 /**
  * 상점 화면(Glyphwork)에서 쓰는 읽기 전용 placeholder. 거래는 하지 않는다.
  *
  * <p>형식: {@code %shkshop_<종류>_<상점>_<상품>%}. 상점 ID에는 '_'가 있어도 된다.
  * 시세 이력 종류({@code change-*}, {@code trend-*}, {@code hist-*})는 {@link PriceSeries#text}를 따른다.
+ * {@code sellallamount}·{@code sellalltotal}은 선택 수량과 무관하게 지금 '모두 판매'가 팔 수량과 그 견적이다.
  */
 public final class ShopPlaceholders extends PlaceholderExpansion {
 
@@ -38,11 +45,15 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
     private final BiFunction<String, String, PriceSeries.View> history;
 
     public ShopPlaceholders(SelectedQuantities quantities, TradeResults results,
-                            BiFunction<String, String, PriceSeries.View> history) {
+                            BiFunction<String, String, PriceSeries.View> history,
+                            BooleanSupplier tradable) {
+        this.tradable = tradable;
         this.quantities = quantities;
         this.results = results;
         this.history = history;
     }
+
+    private final BooleanSupplier tradable;
 
     @Override
     public String getIdentifier() {
@@ -108,6 +119,8 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
             case "selltotal" -> sellTotal(player, item, quantities.get(player.getUniqueId()));
             case "canbuy" -> stockAmount(item) == null || stockAmount(item) > 0 ? "yes" : "no";
             case "cansell" -> owned(player, item) > 0 ? "yes" : "no";
+            case "sellallamount" -> String.valueOf(sellAllAmount(player, shop, product));
+            case "sellalltotal" -> sellTotal(player, item, sellAllAmount(player, shop, product));
             default -> PriceSeries.text(history.apply(shop, product), kind);
         };
     }
@@ -163,6 +176,35 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
         GiveResult result = item.getSellPrice().give(player, ShopHelper.getSellUseTimes(item, player), amount);
 
         return money(result.getResultMap().values());
+    }
+
+    /**
+     * 거래 명령의 '모두 판매'는 보유량 전부를 한 번에 팔거나 한 개도 팔지 않는다. 그 판정을 UltimateShop의 판매 메서드를
+     * 검사 전용(둘째 인자 {@code true}: 상품을 가져가지 않고, 대금·거래 이벤트 없음)으로 불러 그대로 따른다.
+     * 거래 이벤트에서 막는 Core 상점 보호는 {@code tradable}로 확인한다.
+     */
+    private int sellAllAmount(Player player, String shop, String product) {
+        ObjectShop objectShop = ConfigManager.configManager.getShop(shop);
+        ObjectItem item = objectShop == null ? null : objectShop.getProductNotHidden(player, product);
+
+        if (item == null || !tradable.getAsBoolean()) {
+            return 0;
+        }
+
+        int quantity = owned(player, item);
+        var playerCache = CacheManager.cacheManager.getObjectCache(player);
+        var serverCache = CacheManager.cacheManager.serverCache;
+
+        // 불러오는 중인 캐시로 검사하면 UltimateShop이 플레이어에게 오류 문구를 보낸다.
+        if (quantity < 1 || playerCache == null || playerCache.canNotModify()
+                || serverCache == null || serverCache.canNotModify()) {
+            return 0;
+        }
+
+        ProductTradeStatus status = SellProductMethod.startSell(ItemStorage.of(player.getInventory()), item, player,
+                false, true, false, false, quantity, 1.0);
+
+        return status != null && status.getStatus() == ProductTradeStatus.Status.DONE ? quantity : 0;
     }
 
     public int owned(Player player, ObjectItem item) {

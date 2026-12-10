@@ -131,6 +131,27 @@ final class ShopStockPhases {
             }
         });
 
+        c.scenario("SS-sellall", REFS, () -> {
+            c.clearInventory(p);
+            var none = shop(c, p, "sellallamount" + A) + " " + shop(c, p, "sellalltotal" + A);
+            c.give(p, LUMBER_E, 25);
+            c.console("shkshopqty " + p.name + " 1");
+            var before = shop(c, p, "stock" + A) + " " + c.count(p, LUMBER_E) + " " + c.balance(p);
+            var amount = shop(c, p, "sellallamount" + A);
+            var total = shop(c, p, "selltotal" + A);
+            var all = shop(c, p, "sellalltotal" + A);
+            c.console("shkshopqty " + p.name + " 25");
+            var quote = shop(c, p, "selltotal" + A);
+            var unchanged = shop(c, p, "stock" + A) + " " + c.count(p, LUMBER_E) + " " + c.balance(p);
+            c.console("shkshoptrade " + p.name + " sellall shk_woodworking A");
+            var sold = shop(c, p, "result_amount") + " " + shop(c, p, "result_money");
+            c.check("SS-sellall", "모두 판매 예상 = 실제 결과, 조회는 거래 없음", none.equals("0 0원") && amount.equals("25")
+                            && all.equals(quote) && !all.equals(total) && unchanged.equals(before)
+                            && sold.equals("25 " + all),
+                    "빈 보유=[" + none + "] 수량=" + amount + " 예상=" + all + " 견적(25)=" + quote + " 전/후=[" + before
+                            + "]/[" + unchanged + "] 실제=[" + sold + "]");
+        });
+
         c.scenario("SS-log", REFS, () -> {
             var log = c.serverLog();
             c.check("SS-log", "기동 로그", log.contains("UltimateShop 재고 상한 처리를 활성화했습니다")

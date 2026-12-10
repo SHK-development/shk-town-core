@@ -15,6 +15,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import javax.sql.DataSource;
 import java.time.Duration;
+import java.util.function.BooleanSupplier;
 
 /**
  * 재고 상점(`shk-stock` 상품)의 상한 처리와 화면용 명령·placeholder. 구 SHKShopStock 플러그인을 옮긴 것이다.
@@ -26,10 +27,13 @@ public final class ShopStock implements Listener {
     private static final String LEGACY_PLUGIN = "SHKShopStock";
 
     private final JavaPlugin plugin;
+    private final BooleanSupplier tradable;
     private volatile PriceRecorder recorder;
 
-    public ShopStock(JavaPlugin plugin) {
+    /** @param tradable 상점 보호가 지금 거래를 허용하는지 (화면의 '모두 판매' 예상에 쓴다) */
+    public ShopStock(JavaPlugin plugin, BooleanSupplier tradable) {
         this.plugin = plugin;
+        this.tradable = tradable;
     }
 
     /** @return 구 플러그인과 겹쳐 아무것도 켜지 않았으면 {@code false} */
@@ -50,7 +54,7 @@ public final class ShopStock implements Listener {
 
         if (plugin.getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
             TradeResults results = new TradeResults();
-            ShopPlaceholders placeholders = new ShopPlaceholders(quantities, results, this::priceView);
+            ShopPlaceholders placeholders = new ShopPlaceholders(quantities, results, this::priceView, tradable);
             placeholders.register();
             plugin.getCommand("shkshoptrade").setExecutor(new TradeCommand(placeholders, results));
         }
