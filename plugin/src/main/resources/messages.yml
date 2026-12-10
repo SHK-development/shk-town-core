@@ -49,6 +49,15 @@ storage:
   max: '<site> 창고는 이미 최대 크기입니다.'
   unavailable: '창고를 지금 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.'
 
+store:
+  sell-title: '편의점 판매 (개당 1원)'
+  sell-guide: '<gray>팔 아이템을 내 인벤토리에서 고르세요'
+  sell-confirm: '<green><count>개 판매하고 <price>원 받기'
+  not-sellable: '편의점에서 매입하지 않는 아이템입니다.'
+  changed: '고른 칸의 내용이 바뀌었습니다. 다시 골라 주세요.'
+  pay-failed: '대금을 지급하지 못해 아이템을 돌려드렸습니다.'
+  sold: '<count>개를 팔고 <price>원을 받았습니다.'
+
 item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'
   untradable-blocked: '거래 불가 아이템은 상자·호퍼 등에 넣거나 다른 사람에게 전달할 수 없습니다.'

@@ -3,9 +3,13 @@ package kr.shkworld.shktown.bootstrap;
 import kr.shkworld.shktown.command.credit.CreditCommands;
 import kr.shkworld.shktown.command.storage.StorageCommands;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.market.MarketProtection;
 import kr.shkworld.shktown.core.storage.StoragePrices;
 import kr.shkworld.shktown.listener.storage.StoragePurchaseMenu;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.integration.ultimateshop.ShopRefill;
 import kr.shkworld.shktown.listener.storage.StorageSessions;
+import kr.shkworld.shktown.listener.store.StoreBuyback;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.credit.CreditStorage;
 import kr.shkworld.shktown.persistence.storage.StorageBoxStorage;
@@ -21,7 +25,7 @@ import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.logging.Level;
 
-/** 편의시설(S15): 크레딧 지갑, 개인 창고. */
+/** 편의시설(S15): 크레딧 지갑, 개인 창고, 편의점 매입·재고 충전. */
 public final class FacilityBootstrap {
     private final PlayerTasks tasks;
     private StorageSessions storage;
@@ -33,6 +37,7 @@ public final class FacilityBootstrap {
         var credits = new CreditStorage();
         credits.initialize(database);
         new CreditCommands(plugin, database, credits, messages).enable();
+        enableStore(plugin, messages, gate);
 
         StoragePrices prices;
         try {
@@ -53,6 +58,19 @@ public final class FacilityBootstrap {
                 messages);
         menu.enable();
         new StorageCommands(plugin, database, boxes, storage, menu).enable();
+    }
+
+    private static void enableStore(JavaPlugin plugin, Messages messages, ServiceGate gate) {
+        var plugins = plugin.getServer().getPluginManager();
+        var shop = plugins.getPlugin("UltimateShop");
+        if (shop != null && shop.isEnabled()
+                && MarketProtection.SUPPORTED_VERSION.equals(shop.getPluginMeta().getVersion())) {
+            ShopRefill.schedule(plugin);
+        }
+        if (plugins.isPluginEnabled("Vault")) {
+            new StoreBuyback(plugin, plugin.getConfig().getStringList("store.sell-excluded"),
+                    plugins.isPluginEnabled("CraftEngine") ? CustomItems::id : item -> "", gate, messages).enable();
+        }
     }
 
     /** 안전 종료 대기 조건. */

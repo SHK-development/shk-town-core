@@ -65,6 +65,7 @@ public final class CommandTabs {
                         "status", List.of(List.of(PLAYER)),
                         "give", List.of(List.of(PLAYER), List.of("<금액>"), List.of("<사유>")),
                         "take", List.of(List.of(PLAYER), List.of("<금액>"), List.of("<사유>"))))),
+                Map.entry("shkstore", sub(Map.of("sell", List.of(List.of(PLAYER))))),
                 Map.entry("shkstorage", sub(Map.of(
                         "open", List.of(List.of(PLAYER), SITES),
                         "expand", List.of(List.of(PLAYER), SITES),

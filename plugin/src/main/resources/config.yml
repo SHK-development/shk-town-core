@@ -70,6 +70,10 @@ storage:
   first-row-price: 30000
   expansion-credits: [1200, 1700, 2200, 2700, 3200]
 
+# 편의점 매입(개당 1원)에서 뺄 아이템. 바닐라는 minecraft:diamond, 커스텀은 shktown:<id>. 거래 불가 아이템은 항상 제외.
+store:
+  sell-excluded: []
+
 dev-commands:
   # 개발 서버 전용 테스트 명령(/shkdev). 운영 서버에서는 반드시 false로 둔다.
   enabled: false
