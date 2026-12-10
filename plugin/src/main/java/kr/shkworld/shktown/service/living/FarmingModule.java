@@ -43,6 +43,13 @@ public final class FarmingModule {
     private kr.shkworld.shktown.service.economy.ItemPurchases purchases;
     private String currency = "";
 
+    private kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu;
+
+    /** 통합 설정 메뉴(/설정)에 미성숙 작물 보호 토글을 등록한다. 메뉴는 start 때 연결된다. */
+    public void settings(kr.shkworld.shktown.command.settings.SettingsMenu menu) {
+        this.settingsMenu = menu;
+    }
+
     public void purchases(kr.shkworld.shktown.service.economy.ItemPurchases purchases, String currency) {
         this.purchases = purchases;
         this.currency = currency;
@@ -91,6 +98,7 @@ public final class FarmingModule {
                 bind("농지관리", this::admin);
                 bind("농사보호", this::protection);
                 listener.register(loaded.owners(), loaded.crops());
+                registerSetting();
                 guard.activate();
                 plugin.getLogger().info("농사를 켰습니다. 농지 " + rules.plots().size() + "개, 소유 " + loaded.owners().size()
                         + "개, 재배 기록 " + loaded.crops().size() + "개.");
@@ -117,6 +125,38 @@ public final class FarmingModule {
                 sender.sendMessage(error.getMessage());
             }
             return true;
+        });
+    }
+
+    private void registerSetting() {
+        if (settingsMenu == null) {
+            return;
+        }
+        settingsMenu.register(new kr.shkworld.shktown.command.settings.SettingsMenu.Toggle() {
+            @Override
+            public String id() {
+                return FarmingListener.PROTECT_KEY;
+            }
+
+            @Override
+            public net.kyori.adventure.text.Component title() {
+                return messages.get("living.farming.setting-title");
+            }
+
+            @Override
+            public net.kyori.adventure.text.Component description() {
+                return messages.get("living.farming.setting-desc");
+            }
+
+            @Override
+            public boolean enabled(Player player) {
+                return listener.protectsUnripe(player.getUniqueId());
+            }
+
+            @Override
+            public void set(Player player, boolean on, Runnable done) {
+                listener.setProtection(player, on, done);
+            }
         });
     }
 

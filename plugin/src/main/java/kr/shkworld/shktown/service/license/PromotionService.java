@@ -131,10 +131,18 @@ public final class PromotionService {
     private final InFlightTransactions inFlight;
     private final Clock clock;
     private final Supplier<UUID> ids;
+    private final kr.shkworld.shktown.service.treasury.RevenueSink revenue;
 
     public PromotionService(EconomyTransactionRepository journal, ReceiptPayments payments,
                             LifeLicenseRepository licenses, InFlightTransactions inFlight, Clock clock,
                             Supplier<UUID> ids) {
+        this(journal, payments, licenses, inFlight, clock, ids, kr.shkworld.shktown.service.treasury.RevenueSink.NONE);
+    }
+
+    public PromotionService(EconomyTransactionRepository journal, ReceiptPayments payments,
+                            LifeLicenseRepository licenses, InFlightTransactions inFlight, Clock clock,
+                            Supplier<UUID> ids, kr.shkworld.shktown.service.treasury.RevenueSink revenue) {
+        this.revenue = revenue;
         this.journal = journal;
         this.payments = payments;
         this.licenses = licenses;
@@ -276,6 +284,7 @@ public final class PromotionService {
                             licenses.grantIfMissing(c, request.playerId(), request.license(), request.grade(), 0);
                             require(journal.transition(c, tx, 3, new Change.Close(TransactionState.CONFIRMED),
                                     system("LICENSE_GRANTED", Outcome.OK, null), now), tx);
+                            revenue.credit(c, tx, PURCHASE_TX_TYPE, request.price(), now);
                             return Result.PURCHASED;
                         }
                         require(journal.transition(c, tx, 3, new Change.Hold(PURCHASE_NOT_APPLIED),
@@ -287,6 +296,7 @@ public final class PromotionService {
                     if (promoted) {
                         require(journal.transition(c, tx, 3, new Change.Close(TransactionState.CONFIRMED),
                                 system("PROMOTED", Outcome.OK, null), now), tx);
+                        revenue.credit(c, tx, TX_TYPE, request.price(), now);
                         return Result.PROMOTED;
                     }
                     require(journal.transition(c, tx, 3, new Change.Hold(PROMOTION_NOT_APPLIED),

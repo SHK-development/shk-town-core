@@ -192,6 +192,9 @@ INSERT IGNORE INTO woodcutting_deliveries VALUES ('00000000-0000-4000-8000-00000
 # ---------- 설정 ----------
 $coreUrl = "jdbc:mysql://127.0.0.1:$CorePort/shk_core"
 function Write-CoreConfig([string]$JdbcUrl, [int]$DrainTimeout = 30) {
+    # 근접 규칙은 구간이 없으면 Bukkit 기본값 병합이 빈 구간을 만들어 기동 오류가 난다. 기본 config.yml 구간을 그대로 쓴다.
+    $defaults = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\config.yml'), [System.Text.Encoding]::UTF8)
+    $melee = [regex]::Match($defaults, '(?ms)^melee:.*?(?=^[A-Za-z]|\z)').Value
     Write-Text (Join-Path $Server 'plugins\SHKTown\config.yml') @"
 database:
   jdbc-url: '$JdbcUrl'
@@ -211,6 +214,7 @@ license:
     slots:
       base: 3
       maximum: 9
+$melee
 "@
 }
 Write-CoreConfig $coreUrl

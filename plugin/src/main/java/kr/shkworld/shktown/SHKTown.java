@@ -138,6 +138,43 @@ public class SHKTown extends JavaPlugin {
         new ServerCommands(this, shutdown).enable();
     }
 
+    /** config.yml treasury.shop-purchase-percent (확정 정책 10). 0이면 누적하지 않고, 잘못된 값이면 경고하고 끈다. */
+    private kr.shkworld.shktown.core.treasury.RevenueShare shopPurchaseShare() {
+        var value = getConfig().getString("treasury.shop-purchase-percent", "10");
+        try {
+            var percent = new java.math.BigDecimal(value);
+            return percent.signum() == 0 ? kr.shkworld.shktown.core.treasury.RevenueShare.none()
+                    : new kr.shkworld.shktown.core.treasury.RevenueShare(java.util.Map.of(
+                            kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage.SOURCE, percent));
+        } catch (IllegalArgumentException e) {
+            getLogger().severe("treasury.shop-purchase-percent가 올바르지 않아 상점 구매액을 누적하지 않습니다: " + value);
+            return kr.shkworld.shktown.core.treasury.RevenueShare.none();
+        }
+    }
+
+    /** config.yml treasury.revenue-percent. 잘못된 값이 있으면 귀속 없음(0%)으로 시작하고 경고한다 (거래 자체는 막지 않는다). */
+    private kr.shkworld.shktown.core.treasury.RevenueShare treasuryRevenueShare() {
+        var section = getConfig().getConfigurationSection("treasury.revenue-percent");
+        try {
+            var percents = new java.util.HashMap<String, java.math.BigDecimal>();
+            if (section != null) {
+                for (var key : section.getKeys(false)) {
+                    percents.put(key, new java.math.BigDecimal(String.valueOf(section.get(key, 0))));
+                }
+            }
+            var share = new kr.shkworld.shktown.core.treasury.RevenueShare(percents);
+            share.percents().forEach((source, percent) -> {
+                if (percent.signum() > 0) {
+                    getLogger().info("국고 귀속 활성: " + source + " " + percent + "%");
+                }
+            });
+            return share;
+        } catch (IllegalArgumentException | ArithmeticException e) {
+            getLogger().severe("treasury.revenue-percent가 올바르지 않아 국고 귀속 없이 시작합니다: " + e.getMessage());
+            return kr.shkworld.shktown.core.treasury.RevenueShare.none();
+        }
+    }
+
     private void connectTutorialGrants(TutorialLicenseGrantSettings settings) throws SQLException, IOException {
         String jdbcUrl = getConfig().getString("database.jdbc-url", "").trim();
         if (jdbcUrl.isEmpty()) {
@@ -160,6 +197,25 @@ public class SHKTown extends JavaPlugin {
         market.attachDatabase(licenseDatabase);
         LifeLicenseSchema.initialize(licenseDatabase);
         EconomySchema.initialize(licenseDatabase);
+        var treasuryStorage = new kr.shkworld.shktown.persistence.treasury.TreasuryStorage();
+        treasuryStorage.initialize(licenseDatabase);
+        new kr.shkworld.shktown.command.admin.MapSetupCommands(this).enable();
+        var messages = Messages.load(this);
+        var settingsMenu = new kr.shkworld.shktown.command.settings.SettingsMenu(this, messages);
+        settingsMenu.enable();
+        var shopPurchases = new kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage();
+        shopPurchases.initialize(licenseDatabase);
+        var shopShare = shopPurchaseShare();
+        if (!shopShare.percents().isEmpty()) {
+            var recorder = new kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder(this, licenseDatabase,
+                    shopPurchases, treasuryStorage, shopShare);
+            market.onStockPurchase(recorder);
+            recorder.scheduleSettlement();
+        }
+        new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage, shopPurchases)
+                .enable();
+        economy.useRevenue(new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasuryStorage,
+                treasuryRevenueShare()));
         var licenses = new LifeLicenseRepository();
         tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, licenses, settings);
         // 농사·도축처럼 튜토리얼로 주지 않는 생활 라이센스의 운영진 테스트 지급 (POLICIES-POL-022, farming.md DEC-008).
@@ -183,7 +239,7 @@ public class SHKTown extends JavaPlugin {
             try {
                 var promotions = economy.promotions(licenses);
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
-                        plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, Messages.load(this));
+                        plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu);
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
             }
@@ -248,6 +304,8 @@ public class SHKTown extends JavaPlugin {
             try {
                 grants.grantInitialLicense(playerId);
                 logger.info("튜토리얼 생활 라이센스 지급 확인: " + playerId);
+                getServer().getScheduler().runTask(this,
+                        () -> getServer().getPluginManager().callEvent(new kr.shkworld.shktown.event.TutorialCompletedEvent(playerId)));
             } catch (SQLException | RuntimeException e) {
                 logger.log(Level.SEVERE, "튜토리얼 생활 라이센스 지급 실패: " + playerId, e);
             }

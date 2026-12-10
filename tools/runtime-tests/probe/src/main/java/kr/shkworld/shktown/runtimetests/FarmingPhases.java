@@ -312,7 +312,8 @@ final class FarmingPhases {
             c.check("FARM-C3-deed-use", "FARMING-REQ-002, DEC-004", outside && keptOutside == 1 && owned(c, "P0") == 1
                             && c.count(owner, DEED_1) == 0 && Ctx.has(info, "1번째 농지: P0") && Ctx.has(again, "이미 1번째"),
                     "밖 사용 취소=" + outside + " 유지=" + keptOutside + " 소유=" + owned(c, "P0") + " /농지=" + info
-                            + " 재구매=" + again);
+                            + " 재구매=" + again + " 남은 서류=" + c.count(owner, DEED_1)
+                            + " 화분 배치 실패 로그=" + c.serverLog().contains("농지 화분 배치 실패"));
         });
 
         c.scenario("FARM-C4-deed-race", "FARMING-REQ-002 (동시 등록)", () -> {

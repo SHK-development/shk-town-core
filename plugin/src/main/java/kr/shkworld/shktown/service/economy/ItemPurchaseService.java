@@ -99,8 +99,17 @@ public final class ItemPurchaseService {
     private final Clock clock;
     private final Supplier<UUID> ids;
 
+    private final kr.shkworld.shktown.service.treasury.RevenueSink revenue;
+
     public ItemPurchaseService(EconomyTransactionRepository journal, ReceiptPayments payments,
                                InFlightTransactions inFlight, Clock clock, Supplier<UUID> ids) {
+        this(journal, payments, inFlight, clock, ids, kr.shkworld.shktown.service.treasury.RevenueSink.NONE);
+    }
+
+    public ItemPurchaseService(EconomyTransactionRepository journal, ReceiptPayments payments,
+                               InFlightTransactions inFlight, Clock clock, Supplier<UUID> ids,
+                               kr.shkworld.shktown.service.treasury.RevenueSink revenue) {
+        this.revenue = revenue;
         this.journal = journal;
         this.payments = payments;
         this.inFlight = inFlight;
@@ -197,6 +206,7 @@ public final class ItemPurchaseService {
                     require(journal.transition(c, tx, 1, new Change.Append(), debitEvent, now), tx);
                     require(journal.transition(c, tx, 2, new Change.Close(TransactionState.CONFIRMED),
                             system("ITEM_GRANTED", Outcome.OK, null), now), tx);
+                    revenue.credit(c, tx, TX_TYPE, started.request().price(), now);
                     return Result.CONFIRMED;
                 }
             }

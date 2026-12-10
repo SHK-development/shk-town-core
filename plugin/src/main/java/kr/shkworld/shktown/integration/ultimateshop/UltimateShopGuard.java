@@ -46,12 +46,18 @@ public final class UltimateShopGuard implements Listener {
     private final TradeMonitor monitor = new TradeMonitor();
     private final Map<UUID, Long> lastNotice = new HashMap<>();
     private final ServiceGate gate;
+    private volatile java.util.function.LongConsumer purchases = amount -> { };
 
     public UltimateShopGuard(JavaPlugin plugin, ShopBreaker breaker, MarketProtection protection, ServiceGate gate) {
         this.plugin = plugin;
         this.gate = gate;
         this.breaker = breaker;
         this.protection = protection;
+    }
+
+    /** 잔액 감소가 확인된 재고 상점(shk-stock) 구매 금액을 받는다 (국고 주간 정산). */
+    public void onStockPurchase(java.util.function.LongConsumer sink) {
+        this.purchases = sink;
     }
 
     public void enable() {
@@ -127,6 +133,9 @@ public final class UltimateShopGuard implements Listener {
             }
             var verdict = monitor.after(player.getUniqueId(), key(event.getItem()), event.isBuyOrSell(),
                     economy.getBalance(player));
+            if (verdict instanceof TradeMonitor.Ok ok && event.isBuyOrSell()) {
+                recordPurchase(event.getItem(), ok.moved());
+            }
             if (verdict instanceof TradeMonitor.Anomaly anomaly) {
                 trip(anomaly.detail() + " 수량=" + event.getAmount());
             } else if (verdict instanceof TradeMonitor.Unchecked unchecked && TradeMonitor.NO_PAIR.equals(unchecked.reason())) {
@@ -139,6 +148,18 @@ public final class UltimateShopGuard implements Listener {
             trip("상점 거래 완료 판정 오류 (" + e + "): player=" + player.getUniqueId());
         } finally {
             save(player);
+        }
+    }
+
+    /** 기록 실패가 거래 판정(차단기)에 영향을 주지 않도록 예외를 여기서 끝낸다. */
+    private void recordPurchase(ObjectItem item, double paid) {
+        try {
+            long amount = (long) Math.floor(paid + TradeMonitor.EPSILON);
+            if (amount > 0 && item.getItemConfig().getConfigurationSection("shk-stock") != null) {
+                purchases.accept(amount);
+            }
+        } catch (RuntimeException | LinkageError e) {
+            plugin.getLogger().log(Level.SEVERE, "상점 구매액 전달 실패: " + key(item), e);
         }
     }
 

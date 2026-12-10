@@ -39,7 +39,7 @@ commands:
   낚시납품:
     usage: /낚시납품 <농어|잉어|연어>
   농사:
-    usage: /농사 [낫구매]
+    usage: /농사 [낫구매|라이센스구매]
   농사승급:
     usage: /농사승급
   농지:
@@ -47,6 +47,9 @@ commands:
     usage: |-
       /농지
       /농지 서류구매 <1|2>
+  설정:
+    description: 개인 설정 메뉴 (켜짐/꺼짐 설정을 한곳에서 바꿉니다)
+    usage: /설정
   농사보호:
     description: 미성숙 작물 보호 개인 설정
     usage: /농사보호 [켜기|끄기]
@@ -85,6 +88,24 @@ commands:
       /shktx inspect <거래ID>
       /shktx cancel <거래ID> [compensated] <사유...>
       /shktx promote <거래ID> materials_settled <사유...>  (승급·라이센스 구매 확정)
+  shktreasury:
+    description: 국고·기관 예산 계정 조회·개설·이체·보정 (운영진)
+    usage: |-
+      /shktreasury status
+      /shktreasury shop   (재고 상점 미정산 구매액)
+      /shktreasury log <계정> [개수]
+      /shktreasury open <계정ID> <이름...>
+      /shktreasury deposit|withdraw <계정> <금액> <사유...>  (장부 보정, MeowEco 잔액은 변하지 않음)
+      /shktreasury transfer <보내는계정> <받는계정> <금액> <사유...>
+  shkmap:
+    description: 맵 좌표를 설정 조각(YAML)으로 출력 (운영진)
+    usage: |-
+      /shkmap pos1|pos2   (바라보는 블록)
+      /shkmap zone
+      /shkmap plot <ID>
+      /shkmap spawn|entry|exit
+      /shkmap pen <ID> <chicken|pig|cow> [spread]
+      /shkmap clear
   shkmarket:
     description: 상점 거래 차단기 조회·해제·수동 차단 (관리자)
     usage: |-
@@ -106,6 +127,12 @@ permissions:
     default: false
   shktown.gift.admin:
     description: 선물함 지급·조회 (/shkgift)
+    default: op
+  shktown.treasury.admin:
+    description: 국고·기관 예산 계정 조회·이체·보정 (/shktreasury)
+    default: op
+  shktown.mapsetup:
+    description: 맵 좌표 설정 조각 출력 (/shkmap)
     default: op
   shktown.license.give:
     description: 생활 라이센스 운영진 지급 (/shklicense)
