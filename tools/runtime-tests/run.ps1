@@ -43,6 +43,24 @@ function Write-Text([string]$Path, [string]$Text) {
     [System.IO.File]::WriteAllText($Path, $Text, $Utf8)
 }
 
+# 파일 삭제·이동은 .NET API로 한다. Windows PowerShell 5.1의 Remove-Item·Move-Item은 8.3 짧은 경로
+# (예: 한글 사용자 이름의 %TEMP% = C:\Users\6DD9~1\...)를 찾지 못해 오류를 내며, try 안이면 단계가 조용히 건너뛰어졌다 (2026-12-11).
+# 실패(잠긴 jar 등)는 조용히 넘기고 호출한 쪽이 Test-Path로 재시도한다.
+function Remove-RtPath([string[]]$Paths, [switch]$Recurse) {
+    foreach ($p in $Paths) {
+        try {
+            if ([System.IO.Directory]::Exists($p)) { [System.IO.Directory]::Delete($p, [bool]$Recurse) }
+            elseif ([System.IO.File]::Exists($p)) { [System.IO.File]::Delete($p) }
+        } catch { }
+    }
+}
+function Move-RtFile([string]$From, [string]$To) {
+    try {
+        if ([System.IO.File]::Exists($To)) { [System.IO.File]::Delete($To) }
+        [System.IO.File]::Move($From, $To)
+    } catch { }
+}
+
 function Assert-Isolated {
     if ($Work -notmatch 'runtime-tests-sandbox') { throw "샌드박스 경로에 runtime-tests-sandbox가 없습니다: $Work" }
     # 서버 저장소의 상위(servers/) 기준. 정션 경로에서 실행해도 실제 위치를 쓴다.
@@ -61,7 +79,7 @@ function Remove-RuntimeContainers {
 if ($Cleanup) {
     Assert-Isolated
     Remove-RuntimeContainers
-    if (Test-Path $Work) { Remove-Item -Recurse -Force $Work }
+    if (Test-Path $Work) { Remove-RtPath $Work -Recurse; if (Test-Path $Work) { throw "샌드박스를 지우지 못했습니다: $Work" } }
     Write-Host "정리 완료: 컨테이너 $CoreContainer, $EcoContainer, $($LegacyContainers -join ', ') / $Work"
     return
 }
@@ -119,7 +137,7 @@ if ($fresh) {
     $archive = Join-Path $Work 'repo.tar'
     git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/CraftEngine/resources/shktown plugins/MythicMobs
     tar -xf $archive -C $Server
-    Remove-Item $archive
+    Remove-RtPath $archive
     # 벌목 아이템 정의는 서버 저장소 .gitignore로 제외되어 있어(커밋 이력 없음) 작업 트리 파일을 읽기 전용으로 복사한다.
     Copy-Item (Join-Path $ServerRepo 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml') `
         (Join-Path $Server 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml')
@@ -313,10 +331,12 @@ if ($SetupOnly) {
 
 # ---------- 단계 실행 ----------
 $FailedPhases = @()
+# 실제로 서버를 띄운 단계. 준비 중 오류로 건너뛴 단계를 통과로 보지 않는다.
+$RanPhases = @()
 function Invoke-Phase([string]$Phase) {
     $data = Join-Path $Server 'plugins\RuntimeProbe'
     Write-Text (Join-Path $data 'phase.txt') $Phase
-    Remove-Item (Join-Path $data 'done.txt') -ErrorAction SilentlyContinue
+    Remove-RtPath (Join-Path $data 'done.txt')
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = 'java'
     $info.Arguments = '-Xms1G -Xmx3G -Dfile.encoding=UTF-8 -jar purpur.jar --nogui'
@@ -329,6 +349,7 @@ function Invoke-Phase([string]$Phase) {
     $process.BeginOutputReadLine()
     $process.BeginErrorReadLine()
     Write-Host "[RT] $Eco/$Phase 시작 (pid $($process.Id))"
+    $script:RanPhases += $Phase
     if (-not $process.WaitForExit($PhaseTimeoutMinutes * 60 * 1000)) {
         Write-Host "[RT] $Phase 시간 초과: 강제 종료"
         $process.Kill()
@@ -367,7 +388,7 @@ foreach ($phase in $Phases) {
     $prestart = Join-Path $Server 'plugins\RuntimeProbe\prestart.sql'
     if (Test-Path $prestart) {
         Invoke-CoreSql ([System.IO.File]::ReadAllText($prestart, [System.Text.Encoding]::UTF8))
-        Move-Item $prestart "$prestart.done" -Force
+        Move-RtFile $prestart "$prestart.done"
     }
     switch ($phase) {
         'after-variant' { }
@@ -434,10 +455,10 @@ foreach ($phase in $Phases) {
             if ($phase -eq 'fishing-bad') { Write-Text $fishingYml "catch: [s8 broken`n" }
             try { Invoke-Phase $phase } finally {
                 # Core가 다음 기동 때 기본 fishing.yml을 다시 만든다.
-                if ($phase -eq 'fishing-bad') { Remove-Item $fishingYml -Force -ErrorAction SilentlyContinue }
-                Remove-Item $shop -Force -ErrorAction SilentlyContinue
+                if ($phase -eq 'fishing-bad') { Remove-RtPath $fishingYml }
+                Remove-RtPath $shop
                 for ($i = 0; $i -lt 30 -and (Test-Path $cfJar); $i++) {
-                    Remove-Item $cfJar -Force -ErrorAction SilentlyContinue
+                    Remove-RtPath $cfJar
                     if (Test-Path $cfJar) { Start-Sleep -Seconds 2 }
                 }
             }
@@ -482,11 +503,11 @@ foreach ($phase in $Phases) {
             }
             try { Invoke-Phase $phase } finally {
                 # 다른 단계는 기본 farming.yml(구역 없음)로 돌아간다. after-farming은 farming과 같은 설정을 쓴다.
-                if ($phase -ne 'farming') { Remove-Item $farmingYml -Force -ErrorAction SilentlyContinue }
-                Remove-Item $shop -Force -ErrorAction SilentlyContinue
-                Remove-Item $shopMenu -Force -ErrorAction SilentlyContinue
+                if ($phase -ne 'farming') { Remove-RtPath $farmingYml }
+                Remove-RtPath $shop
+                Remove-RtPath $shopMenu
                 for ($i = 0; $i -lt 30 -and (Test-Path $ccJar); $i++) {
-                    Remove-Item $ccJar -Force -ErrorAction SilentlyContinue
+                    Remove-RtPath $ccJar
                     if (Test-Path $ccJar) { Start-Sleep -Seconds 2 }
                 }
             }
@@ -518,13 +539,13 @@ foreach ($phase in $Phases) {
             Write-Text $shop $shopText
             try { Invoke-Phase $phase } finally {
                 foreach ($f in @('woodworking.yml', 'smelting.yml', 'workbench.yml')) {
-                    Remove-Item (Join-Path $coreData $f) -Force -ErrorAction SilentlyContinue
+                    Remove-RtPath (Join-Path $coreData $f)
                 }
-                Remove-Item $shop, $shopMenu -Force -ErrorAction SilentlyContinue
+                Remove-RtPath @($shop, $shopMenu)
                 foreach ($jar in $extras) {
                     $path = Join-Path $Server "plugins\$jar"
                     for ($i = 0; $i -lt 30 -and (Test-Path $path); $i++) {
-                        Remove-Item $path -Force -ErrorAction SilentlyContinue
+                        Remove-RtPath $path
                         if (Test-Path $path) { Start-Sleep -Seconds 2 }
                     }
                 }
@@ -556,18 +577,22 @@ foreach ($phase in $Phases) {
             $off = Join-Path $Work 'meoweco.jar.off'
             # 앞 단계의 java 프로세스가 jar를 잠시 잡고 있을 수 있어 옮겨질 때까지 재시도하고, 끝내 못 옮기면 단계를 실행하지 않는다.
             for ($i = 0; $i -lt 30 -and (Test-Path $ecoJar); $i++) {
-                Move-Item $ecoJar $off -Force -ErrorAction SilentlyContinue
+                Move-RtFile $ecoJar $off
                 if (Test-Path $ecoJar) { Start-Sleep -Seconds 2 }
             }
             if (Test-Path $ecoJar) { throw "MeowEco jar를 옮기지 못해 g2-novault를 실행할 수 없습니다" }
             try { Invoke-Phase $phase } finally {
                 for ($i = 0; $i -lt 30 -and (Test-Path $off); $i++) {
-                    Move-Item $off $ecoJar -Force -ErrorAction SilentlyContinue
+                    Move-RtFile $off $ecoJar
                     if (Test-Path $off) { Start-Sleep -Seconds 2 }
                 }
             }
         }
         default { Invoke-Phase $phase }
+    }
+    if ($RanPhases -notcontains $phase) {
+        Write-Host "[RT] $phase 실행되지 않음 (준비 중 오류, 위 로그 참고): 실패로 기록"
+        $FailedPhases += $phase
     }
 }
 if ($FailedPhases.Count -gt 0) {
