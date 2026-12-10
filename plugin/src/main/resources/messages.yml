@@ -78,6 +78,14 @@ living:
     detail: '<xp> / <need> XP'
     max: '최고 등급'
 
+  # NPC 메뉴 상태 값 (%shktown_status_*%)
+  status:
+    owned: '보유'
+    not-owned: '미보유'
+    grade: '<grade>급'
+    delivery-done: '완료'
+    delivery-open: '가능'
+
   # 벌목·채광 자원 노드 (액션바)
   resource:
     # 채광·벌목은 우클릭을 누르고 있는 동안 작업한다. 직업별 키는 -mining / -woodcutting 접미사.
