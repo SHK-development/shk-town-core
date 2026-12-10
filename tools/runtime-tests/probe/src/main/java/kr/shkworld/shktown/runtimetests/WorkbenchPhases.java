@@ -1,0 +1,630 @@
+package kr.shkworld.shktown.runtimetests;
+
+import cn.superiormc.ultimateshop.managers.CacheManager;
+import cn.superiormc.ultimateshop.managers.ConfigManager;
+import cn.superiormc.ultimateshop.methods.Product.SellProductMethod;
+import me.clip.placeholderapi.PlaceholderAPI;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.block.BlockFace;
+import org.bukkit.event.Event;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+
+import static kr.shkworld.shktown.runtimetests.Phases.T;
+
+/**
+ * S16 공통 작업대·목공·제련·전문 라이센스 (docs/specs/living/workbench.md). 샌드박스 설정: 생산 주기 1초(실행기가 씀),
+ * 목재 가공대 위치 {@code world,3,-60,3}, PlaceholderAPI·SHKShopStock·목재 상점(고정가, 재고 최대 3) 포함.
+ *
+ * <ul>
+ *   <li>{@code workbench}: 기동·placeholder 등록, 구매·장착·중복 자격증·타인 자격증·슬롯 부족·해제·재취득, 작업대 등급 제한,
+ *       반복 생산·재료 부족·공간 부족·GUI 닫기·퇴장·거리 이탈 중단, GUI 반출 차단, 블록 우클릭 열기, 제련, 외부 UI 연동,
+ *       S14.5·S15 placeholder 유지, UltimateShop 5.4.0 + 재고 상한, 점검(드레인) 중단 (마지막, 안전 종료로 끝남).</li>
+ *   <li>{@code workbench-crash}: 저장 직후 생산을 돌리다 저장 없이 강제 종료.</li>
+ *   <li>{@code after-workbench-crash}: 재접속 인벤토리와 DB 경험치 비교 (복제·유실 여부).</li>
+ * </ul>
+ * 가짜 플레이어는 실제 클라이언트가 아니므로 GUI 화면 표시·실제 클릭 패킷은 검증하지 않는다 (Bukkit 이벤트로 모사).
+ */
+final class WorkbenchPhases {
+    private WorkbenchPhases() {}
+
+    static final String REFS = "S16 workbench.md";
+    static final String LOG_E = "shktown:log_e";
+    static final String LOG_D = "shktown:log_d";
+    static final String LUMBER_E = "shktown:woodworking_lumber_e";
+    static final String WOOD_CERT = "shktown:woodworking_license";
+    static final String SMELT_CERT = "shktown:smelting_license";
+    static final String COAL = "shktown:mining_coal";
+    static final String COPPER_ORE = "shktown:mining_copper_ore";
+    static final String COPPER = "shktown:smelting_copper_ingot";
+    static final int BX = 3, BY = -60, BZ = 3;
+    static final String CRASH_FILE = "wb-crash.properties";
+
+    static String run(Ctx c) throws Exception {
+        return switch (c.phase) {
+            case "workbench" -> workbench(c);
+            case "workbench-crash" -> crash(c);
+            case "after-workbench-crash" -> afterCrash(c);
+            default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
+        };
+    }
+
+    // ---------- 도구 ----------
+
+    static String ph(Ctx c, Bot bot, String key) {
+        return c.main(() -> PlaceholderAPI.setPlaceholders(Bukkit.getOfflinePlayer(bot.id), "%" + key + "%"));
+    }
+
+    static String wb(Ctx c, Bot bot, String key) {
+        return ph(c, bot, "shkworkbench_" + key);
+    }
+
+    static int wbInt(Ctx c, Bot bot, String key) {
+        return Integer.parseInt(wb(c, bot, key));
+    }
+
+    /** 인벤토리의 첫 {@code id} 묶음을 핫바 0번으로 옮겨 든다 (복사하지 않는다). */
+    static boolean holdFrom(Ctx c, Bot bot, String id) {
+        return c.main(() -> {
+            var inv = bot.player().getInventory();
+            bot.player().setGameMode(GameMode.SURVIVAL);
+            inv.setHeldItemSlot(0);
+            var contents = inv.getStorageContents();
+            for (int slot = 0; slot < contents.length; slot++) {
+                var stack = contents[slot];
+                if (stack != null && !stack.isEmpty()) {
+                    var key = net.momirealms.craftengine.bukkit.api.CraftEngineItems.getCustomItemId(stack);
+                    if (key != null && key.toString().equals(id)) {
+                        var held = inv.getItem(0);
+                        inv.setItem(0, stack);
+                        inv.setItem(slot, slot == 0 ? stack : held);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+    }
+
+    /** 손에 든 아이템으로 허공 우클릭. 반환: 아이템 사용 거부 여부. */
+    static boolean rightClickAir(Ctx c, Bot bot) {
+        return c.main(() -> {
+            var p = bot.player();
+            var event = new PlayerInteractEvent(p, Action.RIGHT_CLICK_AIR, p.getInventory().getItemInMainHand(), null,
+                    BlockFace.SELF, EquipmentSlot.HAND);
+            Bukkit.getPluginManager().callEvent(event);
+            return event.useItemInHand() == Event.Result.DENY;
+        });
+    }
+
+    /** 자격증 우클릭 후 문구 중 하나를 기다린다. */
+    static List<String> useCertificate(Ctx c, Bot bot, String id, String... expects) {
+        holdFrom(c, bot, id);
+        c.run(bot::take);
+        rightClickAir(c, bot);
+        c.await(() -> {
+            for (var e : expects) {
+                if (bot.saw(e)) {
+                    return true;
+                }
+            }
+            return false;
+        }, T);
+        c.ticks(4);
+        return c.main(bot::take);
+    }
+
+    static long owned(Ctx c, Bot bot, String license) {
+        return c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ? AND license_id = ?",
+                bot.id.toString(), license);
+    }
+
+    static long active(Ctx c, Bot bot, String license) {
+        return c.coreScalar("SELECT COUNT(*) FROM active_professional_licenses WHERE player_uuid = ? AND license_id = ?",
+                bot.id.toString(), license);
+    }
+
+    static long xp(Ctx c, Bot bot, String license) {
+        return c.coreScalar("SELECT experience FROM professional_license_progress WHERE player_uuid = ? AND license_id = ?",
+                bot.id.toString(), license);
+    }
+
+    static String grade(Ctx c, Bot bot, String license) {
+        try (var con = c.core()) {
+            return Ctx.text(con, "SELECT grade_code FROM professional_license_progress WHERE player_uuid = ? AND license_id = ?",
+                    bot.id.toString(), license);
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static void sql(Ctx c, String statement, Object... args) {
+        try (var con = c.core()) {
+            Ctx.update(con, statement, args);
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static void purchaseMaterials(Ctx c, Bot bot) {
+        c.give(bot, LOG_E, 50);
+        c.give(bot, LOG_D, 30);
+        c.setBalance(bot, 400_000);
+    }
+
+    /** 작업대를 화면 없이(외부 UI 방식) 열고 열릴 때까지 기다린다. */
+    static boolean openHeadless(Ctx c, Bot bot, String station) {
+        c.console("shkworkbench open " + bot.name + " " + station + " none");
+        return c.await(() -> !wb(c, bot, "state").equals("closed"), T);
+    }
+
+    static void startRecipe(Ctx c, Bot bot, String recipe) {
+        c.command(bot, "작업대 레시피 " + recipe, null, 300);
+        c.command(bot, "작업대 시작", null, 300);
+    }
+
+    // ---------- workbench ----------
+
+    static String workbench(Ctx c) throws Exception {
+        var log0 = c.serverLog();
+        c.scenario("WB-boot", REFS, () -> {
+            boolean configOk = !log0.contains("woodworking.yml 설정 오류") && !log0.contains("smelting.yml 설정 오류")
+                    && !log0.contains("workbench.yml 설정 오류");
+            boolean papi = c.main(() -> PlaceholderAPI.isRegistered("shkworkbench") && PlaceholderAPI.isRegistered("shktown")
+                    && PlaceholderAPI.isRegistered("shkfacility"));
+            boolean commands = c.main(() -> Bukkit.getPluginCommand("목공") != null && Bukkit.getPluginCommand("제련") != null
+                    && Bukkit.getPluginCommand("작업대") != null && Bukkit.getPluginCommand("전문라이센스") != null);
+            c.check("WB-boot", REFS + ", LICENSE-REQ-026", configOk && papi && commands
+                            && c.coreScalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+                            + "AND table_name IN ('professional_license_progress','active_professional_licenses','professional_license_slots')") == 3,
+                    "설정 오류 없음=" + configOk + " placeholder 3종 등록=" + papi + " 명령=" + commands);
+        });
+
+        var p = c.join("s16_wood");
+        var current = new Bot[] {p};
+        c.clearInventory(p);
+
+        // 1. 구매 → 자격증 (장착 전)
+        c.scenario("WB-buy", "LICENSE-REQ-015, WORKBENCH-DEC-005", () -> {
+            purchaseMaterials(c, p);
+            var lines = c.commandAny(p, "목공 라이센스구매", T, "구매했습니다", "충족하지", "처리할 수 없습니다");
+            c.await(() -> c.count(p, WOOD_CERT) == 1, 5_000);
+            c.check("WB-buy", "LICENSE-REQ-015", Ctx.has(lines, "구매했습니다") && c.count(p, WOOD_CERT) == 1
+                            && c.count(p, LOG_E) == 0 && c.count(p, LOG_D) == 0 && c.balance(p) == 0
+                            && owned(c, p, "woodworking") == 1 && active(c, p, "woodworking") == 0
+                            && "grade_3".equals(grade(c, p, "woodworking")) && xp(c, p, "woodworking") == 0,
+                    lines + " 자격증=" + c.count(p, WOOD_CERT) + " 잔액=" + c.balance(p) + " 등급=" + grade(c, p, "woodworking"));
+            purchaseMaterials(c, p);
+            var again = c.commandAny(p, "목공 라이센스구매", T, "이미", "구매했습니다");
+            c.check("WB-buy-owned", "LICENSE-REQ-016", Ctx.has(again, "이미") && c.balance(p) == 400_000
+                            && c.count(p, LOG_E) == 50 && c.count(p, WOOD_CERT) == 1,
+                    "보유 중 재구매: " + again + " 잔액=" + c.balance(p));
+            c.clearInventory(p);
+            c.setBalance(p, 0);
+        });
+
+        // 2. 자격증 장착·중복·타인 자격증 (자격증 하나를 복제해 두 장으로 시험)
+        c.scenario("WB-equip", "LICENSE-REQ-015", () -> {
+            c.console("shkpro certificate " + p.name + " woodworking");
+            c.await(() -> c.count(p, WOOD_CERT) == 1, T);
+            var stranger = c.join("s16_other");
+            c.run(() -> {
+                var copy = findStack(p, WOOD_CERT).clone();
+                copy.setAmount(1);
+                stranger.player().getInventory().addItem(copy.clone());
+                p.player().getInventory().addItem(copy.clone());
+            });
+            c.await(() -> c.count(p, WOOD_CERT) == 2, 3_000);
+            var foreign = useCertificate(c, stranger, WOOD_CERT, "본인의 자격증만");
+            c.check("WB-cert-foreign", "LICENSE-REQ-015", Ctx.has(foreign, "본인의 자격증만") && c.count(stranger, WOOD_CERT) == 1
+                            && owned(c, stranger, "woodworking") == 0,
+                    "타인 자격증: " + foreign);
+            var first = useCertificate(c, p, WOOD_CERT, "장착했습니다", "부족", "효력");
+            c.check("WB-equip", "LICENSE-REQ-015", Ctx.has(first, "장착했습니다") && c.count(p, WOOD_CERT) == 1
+                            && active(c, p, "woodworking") == 1,
+                    "장착: " + first + " 남은 자격증=" + c.count(p, WOOD_CERT));
+            var second = useCertificate(c, p, WOOD_CERT, "이미 장착된", "장착했습니다");
+            c.check("WB-equip-dup", "WORKBENCH-DEC-005", Ctx.has(second, "이미 장착된") && c.count(p, WOOD_CERT) == 0
+                            && active(c, p, "woodworking") == 1,
+                    "중복 자격증: " + second + " 남은=" + c.count(p, WOOD_CERT));
+            c.run(stranger::quit);
+        });
+
+        // 3. 슬롯 부족 (재활용 2칸을 DB에 직접 장착해 3/3을 만든다) → 자격증 유지 → 비우고 다시 장착
+        c.scenario("WB-slots", "LICENSE-REQ-013, WORKBENCH-DEC-005", () -> {
+            sql(c, "INSERT INTO player_licenses (player_uuid, license_id) VALUES (?, 'recycling')", p.id.toString());
+            sql(c, "INSERT INTO active_professional_licenses (player_uuid, license_id) VALUES (?, 'recycling')", p.id.toString());
+            c.console("shkpro grant " + p.name + " smelting");
+            c.await(() -> c.count(p, SMELT_CERT) == 1, T);
+            var shortLines = useCertificate(c, p, SMELT_CERT, "칸 부족합니다", "장착했습니다");
+            c.check("WB-slots-short", "WORKBENCH-DEC-005", Ctx.has(shortLines, "슬롯이 1칸 부족합니다")
+                            && c.count(p, SMELT_CERT) == 1 && active(c, p, "smelting") == 0,
+                    "3/3에서 1칸짜리 장착: " + shortLines + " 자격증=" + c.count(p, SMELT_CERT));
+            sql(c, "DELETE FROM active_professional_licenses WHERE player_uuid = ? AND license_id = 'recycling'", p.id.toString());
+            sql(c, "DELETE FROM player_licenses WHERE player_uuid = ? AND license_id = 'recycling'", p.id.toString());
+            var ok = useCertificate(c, p, SMELT_CERT, "장착했습니다", "부족");
+            c.check("WB-slots-after", "LICENSE-REQ-013", Ctx.has(ok, "장착했습니다") && c.count(p, SMELT_CERT) == 0
+                            && active(c, p, "smelting") == 1,
+                    "슬롯 비운 뒤: " + ok);
+        });
+
+        // 4. 해제(확인 절차, 열린 작업대 닫힘) → 등급·XP 유지 → 재구매로 이어짐
+        c.scenario("WB-relinquish", "LICENSE-REQ-017, WORKBENCH-DEC-005", () -> {
+            sql(c, "UPDATE professional_license_progress SET grade_code = 'pre_grade_2', experience = 123 "
+                    + "WHERE player_uuid = ? AND license_id = 'woodworking'", p.id.toString());
+            boolean opened = openHeadless(c, p, "woodworking_basic");
+            var ask = c.commandAny(p, "전문라이센스 해제 목공", T, "30초 안에", "장착하고 있지");
+            boolean stillOwned = owned(c, p, "woodworking") == 1 && active(c, p, "woodworking") == 1;
+            var done = c.commandAny(p, "전문라이센스 해제 목공 확인", T, "해제했습니다", "처리할 수 없습니다");
+            boolean closed = c.await(() -> wb(c, p, "state").equals("closed"), 5_000);
+            c.check("WB-relinquish", "LICENSE-REQ-017", opened && Ctx.has(ask, "30초 안에") && stillOwned
+                            && Ctx.has(done, "해제했습니다") && owned(c, p, "woodworking") == 0 && active(c, p, "woodworking") == 0
+                            && "pre_grade_2".equals(grade(c, p, "woodworking")) && xp(c, p, "woodworking") == 123 && closed,
+                    "확인 요청=" + ask + " 확인 전 유지=" + stillOwned + " 해제=" + done + " 작업대 닫힘=" + closed
+                            + " 등급=" + grade(c, p, "woodworking") + " xp=" + xp(c, p, "woodworking"));
+            purchaseMaterials(c, p);
+            var re = c.commandAny(p, "목공 라이센스구매", T, "구매했습니다", "충족하지", "이미");
+            c.await(() -> c.count(p, WOOD_CERT) == 1, 5_000);
+            var eq = useCertificate(c, p, WOOD_CERT, "장착했습니다", "부족");
+            c.check("WB-reacquire", "LICENSE-REQ-017", Ctx.has(re, "구매했습니다") && Ctx.has(eq, "장착했습니다")
+                            && "pre_grade_2".equals(grade(c, p, "woodworking")) && xp(c, p, "woodworking") == 123,
+                    "재구매=" + re + " 장착=" + eq + " 등급=" + grade(c, p, "woodworking") + " xp=" + xp(c, p, "woodworking"));
+            c.clearInventory(p);
+        });
+
+        // 5. 작업대 등급 제한·레시피 등급 제한
+        c.scenario("WB-locks", REFS, () -> {
+            c.command(p, "작업대 닫기", null, 300);
+            c.console("shkworkbench open " + p.name + " woodworking_improved none");
+            c.await(() -> p.saw("부터 이용할 수"), T);
+            var stationLines = c.main(p::take);
+            boolean opened = openHeadless(c, p, "woodworking_basic");
+            var recipeLines = c.commandAny(p, "작업대 레시피 lumber_c", T, "부터 만들 수");
+            c.check("WB-locks", REFS + " §5", Ctx.has(stationLines, "부터 이용할 수") && opened
+                            && Ctx.has(recipeLines, "부터 만들 수") && wb(c, p, "rate").equals("82.0"),
+                    "개선 가공대(2급~)=" + stationLines + " C목재(2급~)=" + recipeLines + " 준2급 성공률=" + wb(c, p, "rate")
+                    );
+        });
+
+        // 6. 반복 생산 → 재료 부족으로 멈춤. 차감·지급·XP 정합성
+        c.scenario("WB-run", "WORKBENCH-DEC-001", () -> {
+            c.clearInventory(p);
+            c.give(p, LOG_E, 16);
+            long xp0 = xp(c, p, "woodworking");
+            startRecipe(c, p, "lumber_e");
+            boolean running = wb(c, p, "state").equals("running") && wb(c, p, "recipe").equals("lumber_e");
+            boolean stopped = c.await(() -> wb(c, p, "state").equals("stopped"), 30_000);
+            int produced = wbInt(c, p, "produced"), failed = wbInt(c, p, "failed");
+            int logs = c.count(p, LOG_E), lumber = c.count(p, LUMBER_E);
+            c.await(() -> xp(c, p, "woodworking") == xp0 + 2L * produced, 5_000);
+            long xp1 = xp(c, p, "woodworking");
+            c.check("WB-run", "WORKBENCH-DEC-001, 3장", running && stopped && wb(c, p, "reason").equals("no_materials")
+                            && lumber == produced && 16 - logs == 8 * produced + failed && logs < 8 && produced + failed >= 1
+                            && xp1 == xp0 + 2L * produced,
+                    "실행중=" + running + " 멈춤 이유=" + wb(c, p, "reason") + " 성공=" + produced + " 실패=" + failed
+                            + " 남은 원목=" + logs + " 목재=" + lumber + " xp " + xp0 + "→" + xp1);
+        });
+
+        // 7. 결과 칸이 없으면 시작하지 않고 재료를 건드리지 않음
+        c.scenario("WB-no-space", "WORKBENCH-DEC-001", () -> {
+            c.clearInventory(p);
+            c.run(() -> {
+                var inv = p.player().getInventory();
+                inv.setItem(0, Ctx.item(LOG_E, 16));
+                for (int i = 1; i < 36; i++) {
+                    inv.setItem(i, new ItemStack(Material.STONE, 64));
+                }
+            });
+            c.run(p::take);
+            startRecipe(c, p, "lumber_e");
+            c.await(() -> p.saw("공간이 부족"), 5_000);
+            var lines = c.main(p::take);
+            c.ticks(40);
+            c.check("WB-no-space", "WORKBENCH-DEC-001", Ctx.has(lines, "공간이 부족") && !wb(c, p, "state").equals("running")
+                            && wb(c, p, "reason").equals("no_space") && c.count(p, LOG_E) == 16 && c.count(p, LUMBER_E) == 0,
+                    lines + " 상태=" + wb(c, p, "state") + "/" + wb(c, p, "reason") + " 원목=" + c.count(p, LOG_E));
+            c.clearInventory(p);
+        });
+
+        // 8. 외부 UI 연동 (화면 없음 + 명령 + placeholder)
+        c.scenario("WB-external-ui", "workbench.md 4장", () -> {
+            c.give(p, LOG_E, 64);
+            startRecipe(c, p, "lumber_e");
+            c.await(() -> wbInt(c, p, "progress") > 0, 5_000);
+            var values = c.main(() -> {
+                var map = new java.util.LinkedHashMap<String, String>();
+                for (var key : List.of("state", "station", "station_name", "recipe", "recipe_name", "progress", "elapsed",
+                        "duration", "remaining", "produced", "failed", "rate", "reason", "last")) {
+                    map.put(key, PlaceholderAPI.setPlaceholders(Bukkit.getOfflinePlayer(p.id), "%shkworkbench_" + key + "%"));
+                }
+                return map;
+            });
+            var status = c.commandAny(p, "작업대 상태", 3_000, "목재 가공대");
+            c.command(p, "작업대 중단", null, 500);
+            boolean stopped = wb(c, p, "state").equals("stopped") && wb(c, p, "reason").equals("stopped");
+            c.check("WB-external-ui", "workbench.md 4장", values.get("state").equals("running")
+                            && values.get("station").equals("woodworking_basic") && values.get("recipe").equals("lumber_e")
+                            && values.get("duration").equals("1.0") && !values.containsValue(null)
+                            && values.values().stream().noneMatch(v -> v.contains("%")) && Ctx.has(status, "목재 가공대") && stopped,
+                    values + " 상태 명령=" + status + " 중단=" + stopped);
+            c.command(p, "작업대 닫기", null, 300);
+            c.clearInventory(p);
+        });
+
+        // 9. 임시 GUI: 클릭 선택·시작, 반출 차단, 닫으면 중단 (닫는 순간 상태와 인벤토리 정합)
+        c.scenario("WB-gui", "WORKBENCH-DEC-001, 3장", () -> {
+            c.give(p, LOG_E, 64);
+            c.console("shkworkbench open " + p.name + " woodworking_basic");
+            boolean opened = c.await(() -> p.player().getOpenInventory().getTopInventory().getSize() == 45, T);
+            boolean selected = click(c, p, 0, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1)
+                    && c.await(() -> wb(c, p, "recipe").equals("lumber_e"), 3_000);
+            boolean blocked = click(c, p, 24, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
+                    && click(c, p, 18, ClickType.NUMBER_KEY, InventoryAction.HOTBAR_SWAP, 0)
+                    && click(c, p, 72, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
+                    && click(c, p, 20, ClickType.DOUBLE_CLICK, InventoryAction.COLLECT_TO_CURSOR, -1)
+                    && drag(c, p);
+            boolean started = click(c, p, 39, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1)
+                    && c.await(() -> wb(c, p, "state").equals("running"), 3_000);
+            c.await(() -> wbInt(c, p, "produced") + wbInt(c, p, "failed") >= 2, 10_000);
+            int[] atClose = c.main(() -> {
+                var off = Bukkit.getOfflinePlayer(p.id);
+                int produced = Integer.parseInt(PlaceholderAPI.setPlaceholders(off, "%shkworkbench_produced%"));
+                int failed = Integer.parseInt(PlaceholderAPI.setPlaceholders(off, "%shkworkbench_failed%"));
+                p.player().closeInventory();
+                return new int[] {produced, failed, Ctx.count(p.player(), LOG_E), Ctx.count(p.player(), LUMBER_E)};
+            });
+            c.ticks(60);
+            int logs = c.count(p, LOG_E), lumber = c.count(p, LUMBER_E);
+            c.check("WB-gui", "WORKBENCH-DEC-001", opened && selected && blocked && started
+                            && wb(c, p, "state").equals("closed") && logs == atClose[2] && lumber == atClose[3]
+                            && lumber == atClose[0] && 64 - logs == 8 * atClose[0] + atClose[1],
+                    "열림=" + opened + " 클릭선택=" + selected + " 반출차단=" + blocked + " 클릭시작=" + started
+                            + " 닫을때 성공/실패=" + atClose[0] + "/" + atClose[1] + " 원목 " + atClose[2] + "→" + logs
+                            + " 목재 " + atClose[3] + "→" + lumber + " 상태=" + wb(c, p, "state"));
+            c.clearInventory(p);
+        });
+
+        // 10. 거리 이탈
+        c.scenario("WB-distance", "WORKBENCH-DEC-001", () -> {
+            c.give(p, LOG_E, 64);
+            openHeadless(c, p, "woodworking_basic");
+            startRecipe(c, p, "lumber_e");
+            var home = c.main(() -> p.player().getLocation());
+            c.run(p::take);
+            c.run(() -> p.player().teleport(home.clone().add(20, 0, 0)));
+            boolean closed = c.await(() -> wb(c, p, "state").equals("closed"), 5_000);
+            var lines = c.main(p::take);
+            c.run(() -> p.player().teleport(home));
+            c.check("WB-distance", "WORKBENCH-DEC-001", closed && Ctx.has(lines, "멀어져"), "닫힘=" + closed + " " + lines);
+            c.clearInventory(p);
+        });
+
+        // 11. 등록된 블록 우클릭으로 열기
+        c.scenario("WB-block", REFS, () -> {
+            var block = c.main(() -> {
+                var b = Bukkit.getWorlds().getFirst().getBlockAt(BX, BY, BZ);
+                b.setType(Material.CRAFTING_TABLE);
+                p.player().teleport(b.getLocation().add(1.5, 0, 0.5));
+                p.player().getInventory().setItem(0, null);
+                return b;
+            });
+            boolean denied = c.main(() -> {
+                var event = new PlayerInteractEvent(p.player(), Action.RIGHT_CLICK_BLOCK, null, block, BlockFace.UP,
+                        EquipmentSlot.HAND);
+                Bukkit.getPluginManager().callEvent(event);
+                return event.useInteractedBlock() == Event.Result.DENY;
+            });
+            boolean opened = c.await(() -> p.player().getOpenInventory().getTopInventory().getSize() == 45
+                    && wb(c, p, "station").equals("woodworking_basic"), T);
+            c.check("WB-block", REFS, opened && denied, "블록 열기=" + opened + " 바닐라 작업대 차단=" + denied);
+            c.run(() -> p.player().closeInventory());
+        });
+
+        // 12. 제련: 재료 2종 + 실패 시 한 종류만 파괴, 등급 제한, 등급 무관 레시피
+        c.scenario("WB-smelt", "WORKBENCH-DEC-001, §5", () -> {
+            c.clearInventory(p);
+            c.give(p, COAL, 6);
+            c.give(p, COPPER_ORE, 3);
+            openHeadless(c, p, "smelting_furnace");
+            var steel = c.commandAny(p, "작업대 레시피 steel_ingot", 3_000, "부터 만들 수");
+            startRecipe(c, p, "copper_ingot");
+            boolean stopped = c.await(() -> wb(c, p, "state").equals("stopped"), 30_000);
+            int produced = wbInt(c, p, "produced"), failed = wbInt(c, p, "failed");
+            int coal = c.count(p, COAL), ore = c.count(p, COPPER_ORE), ingot = c.count(p, COPPER);
+            c.command(p, "작업대 레시피 refined_clay", null, 500);
+            boolean clay = wb(c, p, "recipe").equals("refined_clay");
+            c.check("WB-smelt", "§5", stopped && ingot == produced && (6 - coal) + (3 - ore) == 3 * produced + failed
+                            && (6 - coal) >= 2 * produced && (3 - ore) >= produced && Ctx.has(steel, "부터 만들 수") && clay,
+                    "성공/실패=" + produced + "/" + failed + " 석탄=" + coal + " 광석=" + ore + " 주괴=" + ingot
+                            + " 강철 잠금=" + steel + " 정제점토 선택=" + clay + " 이유=" + wb(c, p, "reason"));
+            c.command(p, "작업대 닫기", null, 300);
+            c.clearInventory(p);
+        });
+
+        // 13. S14.5·S15 placeholder 유지
+        c.scenario("WB-regression-placeholders", "S14.5 npc-gui, S15", () -> {
+            var u = c.join("s16_ui");
+            c.console("shktown-tutorial-complete " + u.id);
+            boolean living = c.await(() -> {
+                var v = ph(c, u, "shktown_status_woodcutting_grade");
+                return !v.equals("...") && !v.equals("-") && !v.contains("%");
+            }, T);
+            boolean credit = c.await(() -> ph(c, u, "shkfacility_credit").matches("\\d+"), T);
+            c.check("WB-regression-placeholders", "S14.5, S15", living && credit,
+                    "벌목 등급=" + ph(c, u, "shktown_status_woodcutting_grade") + " 소유="
+                            + ph(c, u, "shktown_status_woodcutting_owned") + " 크레딧=" + ph(c, u, "shkfacility_credit"));
+        });
+
+        // 14. UltimateShop 5.4.0 + SHKShopStock: 목재 상점 판매, 재고 상한(샌드박스 3) 보정
+        c.scenario("WB-shop-stock", "UltimateShop 5.4.0, shop-stock", () -> {
+            var log = c.serverLog();
+            boolean stockOn = log.contains("UltimateShop 재고 상한 처리를 활성화했습니다") && !log.contains("지원하지 않는 UltimateShop");
+            c.clearInventory(p);
+            c.give(p, LUMBER_E, 5);
+            c.setBalance(p, 0);
+            var statuses = c.main(() -> {
+                var shop = ConfigManager.configManager.getShop("shk_woodworking");
+                if (shop == null) {
+                    return List.of("상점 없음");
+                }
+                var item = shop.getProduct("A");
+                var out = new java.util.ArrayList<String>();
+                for (int i = 0; i < 5; i++) {
+                    out.add(SellProductMethod.startSell(item, p.player(), true, false, 1).getStatus().name());
+                }
+                out.add("sell-times=" + CacheManager.cacheManager.serverCache.getUseTimesCache(item).getSellUseTimes());
+                return out;
+            });
+            c.check("WB-shop-stock", "UltimateShop 5.4.0", stockOn && statuses.stream().filter("DONE"::equals).count() == 5
+                            && statuses.contains("sell-times=3") && c.count(p, LUMBER_E) == 0 && c.balance(p) > 0,
+                    "재고 플러그인=" + stockOn + " " + statuses + " 잔액=" + c.balance(p));
+            c.clearInventory(p);
+        });
+
+        // 15. 퇴장하면 멈추고, 재접속 인벤토리는 경험치(성공 수)와 맞는다
+        c.scenario("WB-quit", "WORKBENCH-DEC-001", () -> {
+            c.give(p, LOG_E, 64);
+            long xp0 = xp(c, p, "woodworking");
+            openHeadless(c, p, "woodworking_basic");
+            startRecipe(c, p, "lumber_e");
+            c.await(() -> wbInt(c, p, "produced") + wbInt(c, p, "failed") >= 2, 10_000);
+            c.run(p::quit);
+            c.sleep(3_000);
+            long xp1 = xp(c, p, "woodworking");
+            c.sleep(2_000);
+            long xp2 = xp(c, p, "woodworking");
+            String state = wb(c, p, "state");
+            var back = c.join("s16_wood");
+            int logs = c.count(back, LOG_E), lumber = c.count(back, LUMBER_E);
+            long successes = (xp1 - xp0) / 2;
+            c.check("WB-quit", "WORKBENCH-DEC-001", state.equals("closed") && xp1 == xp2 && lumber == successes
+                            && 64 - logs >= 8 * lumber,
+                    "퇴장 후 상태=" + state + " xp " + xp0 + "→" + xp1 + "→" + xp2 + " 재접속 원목=" + logs + " 목재=" + lumber);
+            c.clearInventory(back);
+            current[0] = back;
+        });
+
+        // 16. 점검 시작(드레인) 시 생산 중단 — 마지막. 결과를 먼저 써 둔다 (서버가 곧 꺼진다).
+        var d = current[0];
+        c.give(d, LOG_E, 64);
+        openHeadless(c, d, "woodworking_basic");
+        startRecipe(c, d, "lumber_e");
+        c.write(c.plugin.getDataFolder().toPath().resolve("results").resolve(c.phase + ".json"));
+        c.run(d::take);
+        c.console("shkstop S16 작업대 드레인 검증");
+        boolean halted = c.await(() -> d.saw("서버 점검으로"), 5_000);
+        c.check("WB-drain", "WORKBENCH 3장, OPERATIONS", halted, "점검 중단 문구=" + halted);
+        c.write(c.plugin.getDataFolder().toPath().resolve("results").resolve(c.phase + ".json"));
+        return "drain";
+    }
+
+    static ItemStack findStack(Bot bot, String id) {
+        for (var stack : bot.player().getInventory().getStorageContents()) {
+            if (stack != null && !stack.isEmpty()) {
+                var key = net.momirealms.craftengine.bukkit.api.CraftEngineItems.getCustomItemId(stack);
+                if (key != null && key.toString().equals(id)) {
+                    return stack;
+                }
+            }
+        }
+        throw new IllegalStateException("인벤토리에 없음: " + id);
+    }
+
+    /** 열린 화면에서 클릭 이벤트를 발생시킨다. 반환: 취소 여부. */
+    static boolean click(Ctx c, Bot bot, int raw, ClickType type, InventoryAction action, int key) {
+        return c.main(() -> {
+            var view = bot.player().getOpenInventory();
+            view.setCursor(null);
+            var slotType = raw < view.getTopInventory().getSize() ? InventoryType.SlotType.CONTAINER
+                    : InventoryType.SlotType.QUICKBAR;
+            var event = key >= 0 ? new InventoryClickEvent(view, slotType, raw, type, action, key)
+                    : new InventoryClickEvent(view, slotType, raw, type, action);
+            Bukkit.getPluginManager().callEvent(event);
+            return event.isCancelled();
+        });
+    }
+
+    static boolean drag(Ctx c, Bot bot) {
+        return c.main(() -> {
+            var view = bot.player().getOpenInventory();
+            var event = new InventoryDragEvent(view, null, Ctx.item(LOG_E, 2), false,
+                    Map.of(20, Ctx.item(LOG_E, 1), 21, Ctx.item(LOG_E, 1)));
+            Bukkit.getPluginManager().callEvent(event);
+            return event.isCancelled();
+        });
+    }
+
+    // ---------- 강제 종료 ----------
+
+    /** 장착·원목 64개 지급 → 저장 → 생산 3주기 이상 → 저장 없이 강제 종료. */
+    static String crash(Ctx c) throws Exception {
+        var p = c.join("s16_crash");
+        c.clearInventory(p);
+        c.console("shkpro grant " + p.name + " woodworking");
+        c.await(() -> owned(c, p, "woodworking") == 1, T);
+        c.console("shkpro equip " + p.name + " woodworking");
+        c.await(() -> active(c, p, "woodworking") == 1, T);
+        c.clearInventory(p);
+        c.give(p, LOG_E, 64);
+        c.run(() -> p.player().saveData());
+        long xp0 = xp(c, p, "woodworking");
+        openHeadless(c, p, "woodworking_basic");
+        startRecipe(c, p, "lumber_e");
+        c.await(() -> wbInt(c, p, "produced") + wbInt(c, p, "failed") >= 3, 15_000);
+        int[] snap = c.main(() -> {
+            var off = Bukkit.getOfflinePlayer(p.id);
+            return new int[] {Integer.parseInt(PlaceholderAPI.setPlaceholders(off, "%shkworkbench_produced%")),
+                    Integer.parseInt(PlaceholderAPI.setPlaceholders(off, "%shkworkbench_failed%")),
+                    Ctx.count(p.player(), LOG_E), Ctx.count(p.player(), LUMBER_E)};
+        });
+        // 비동기 경험치 기록이 끝날 시간을 준다 (실제 장애와 같은 조건: 기록은 끝났고 인벤토리는 저장 전).
+        c.sleep(1_500);
+        var props = new Properties();
+        props.setProperty("xp0", Long.toString(xp0));
+        props.setProperty("produced", Integer.toString(snap[0]));
+        props.setProperty("failed", Integer.toString(snap[1]));
+        props.setProperty("logs", Integer.toString(snap[2]));
+        props.setProperty("lumber", Integer.toString(snap[3]));
+        try (var out = Files.newBufferedWriter(c.plugin.getDataFolder().toPath().resolve(CRASH_FILE), StandardCharsets.UTF_8)) {
+            props.store(out, "workbench-crash");
+        }
+        c.check("WB-CRASH-before", REFS + " 3장", snap[0] + snap[1] >= 3 && snap[3] == snap[0],
+                "종료 직전 성공/실패=" + snap[0] + "/" + snap[1] + " 원목=" + snap[2] + " 목재=" + snap[3] + " xp0=" + xp0);
+        return "halt";
+    }
+
+    static String afterCrash(Ctx c) throws Exception {
+        var props = new Properties();
+        try (var in = Files.newBufferedReader(c.plugin.getDataFolder().toPath().resolve(CRASH_FILE), StandardCharsets.UTF_8)) {
+            props.load(in);
+        }
+        long xp0 = Long.parseLong(props.getProperty("xp0"));
+        int produced = Integer.parseInt(props.getProperty("produced"));
+        var p = c.join("s16_crash");
+        int logs = c.count(p, LOG_E), lumber = c.count(p, LUMBER_E);
+        long xp = xp(c, p, "woodworking");
+        boolean noDupe = logs + 8 * lumber <= 64 && lumber >= 0;
+        boolean rolledBack = logs == 64 && lumber == 0;
+        c.check("WB-CRASH-items", REFS + " 3장", noDupe && rolledBack,
+                "재시작 후 원목=" + logs + " 목재=" + lumber + " (저장 시점 원목 64·목재 0으로 되돌아감=" + rolledBack + ", 복제 없음=" + noDupe + ")");
+        c.check("WB-CRASH-xp", REFS + " 3장 위험", xp >= xp0 + 2L * produced,
+                "DB 경험치 " + xp0 + "→" + xp + " (아이템은 되돌아가고 경험치는 남음: 차이 " + (xp - xp0) + ")");
+        c.check("WB-CRASH-session", REFS, wb(c, p, "state").equals("closed"), "재시작 후 작업대 상태=" + wb(c, p, "state"));
+        return "stop";
+    }
+}

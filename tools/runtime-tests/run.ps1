@@ -18,6 +18,8 @@ param(
     [string]$Work = (Join-Path $env:TEMP 'runtime-tests-sandbox'),
     [string]$ServerRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\shk-town-server')).Path,
     [string]$ItemsBranch = 'main',
+    # S16 작업대 단계에서 함께 올릴 SHKShopStock jar (UltimateShop 5.4.0 재고 상한 확인). 비우면 그 확인은 FAIL로 남는다.
+    [string]$ShopStockJar = '',
     [int]$PhaseTimeoutMinutes = 30,
     [switch]$SkipBuild,
     [switch]$SetupOnly,
@@ -179,6 +181,9 @@ New-Item -ItemType Directory -Force (Join-Path $Server 'plugins-extra') | Out-Nu
 Copy-Item (Join-Path $ServerRepo 'plugins\CustomFishing-2.3.28.jar') (Join-Path $Server 'plugins-extra\CustomFishing-2.3.28.jar') -Force
 # 농사 단계 준비 (S11): CustomCrops jar도 같은 방식이다.
 Copy-Item (Join-Path $ServerRepo 'plugins\CustomCrops-3.6.58.jar') (Join-Path $Server 'plugins-extra\CustomCrops-3.6.58.jar') -Force
+# 작업대 단계 준비 (S16): PlaceholderAPI(외부 UI 연동·S14.5/S15 placeholder 확인)와 SHKShopStock도 같은 방식이다.
+Copy-Item (Join-Path $ServerRepo 'plugins\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') -Force
+if ($ShopStockJar) { Copy-Item $ShopStockJar (Join-Path $Server 'plugins-extra\SHKShopStock.jar') -Force }
 function Write-FromRepo([string]$RepoPath, [string]$Target) {
     $text = git -C $ServerRepo show "${ItemsBranch}:$RepoPath" | Out-String
     if ($LASTEXITCODE -ne 0) { throw "서버 저장소 $ItemsBranch 에 없음: $RepoPath" }
@@ -187,7 +192,9 @@ function Write-FromRepo([string]$RepoPath, [string]$Target) {
 }
 foreach ($items in @('plugins/CraftEngine/resources/shktown/configuration/items/fishing.yml',
         'plugins/CraftEngine/resources/shktown/configuration/items/farming.yml',
-        'plugins/CraftEngine/resources/shktown/configuration/crops/farming.yml')) {
+        'plugins/CraftEngine/resources/shktown/configuration/crops/farming.yml',
+        'plugins/CraftEngine/resources/shktown/configuration/items/woodworking.yml',
+        'plugins/CraftEngine/resources/shktown/configuration/items/smelting.yml')) {
     if (git -C $ServerRepo ls-tree --name-only $ItemsBranch $items) {
         Write-FromRepo $items (Join-Path $Server ($items -replace '/', '\'))
     }
@@ -480,6 +487,45 @@ foreach ($phase in $Phases) {
                 for ($i = 0; $i -lt 30 -and (Test-Path $ccJar); $i++) {
                     Remove-Item $ccJar -Force -ErrorAction SilentlyContinue
                     if (Test-Path $ccJar) { Start-Sleep -Seconds 2 }
+                }
+            }
+        }
+        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash' } {
+            # S16: PlaceholderAPI·SHKShopStock·목재 상점을 이 단계에서만 넣는다. 생산 주기 1초, 목재 가공대 블록 world,3,-60,3.
+            $extras = @('PlaceholderAPI-2.12.3.jar')
+            if (Test-Path (Join-Path $Server 'plugins-extra\SHKShopStock.jar')) { $extras += 'SHKShopStock.jar' }
+            foreach ($jar in $extras) { Copy-Item (Join-Path $Server "plugins-extra\$jar") (Join-Path $Server "plugins\$jar") -Force }
+            $res = Join-Path $PSScriptRoot '..\..\plugin\src\main\resources'
+            New-Item -ItemType Directory -Force $coreData | Out-Null
+            foreach ($f in @('woodworking.yml', 'smelting.yml')) {
+                $text = [System.IO.File]::ReadAllText((Join-Path $res $f), [System.Text.Encoding]::UTF8)
+                Write-Text (Join-Path $coreData $f) ($text -replace '(?m)^(\s+seconds: )5\b', '${1}1')
+            }
+            $bench = [System.IO.File]::ReadAllText((Join-Path $res 'workbench.yml'), [System.Text.Encoding]::UTF8)
+            $bench = $bench -replace '(?s)(woodworking_basic:.*?blocks: )\[\]', '${1}["world,3,-60,3"]'
+            Write-Text (Join-Path $coreData 'workbench.yml') $bench
+            $shop = Join-Path $Server 'plugins\UltimateShop\shops\shk_woodworking.yml'
+            $shopMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-woodworking-menu.yml'
+            Write-FromRepo 'plugins/UltimateShop/shops/shk_woodworking.yml' $shop
+            Write-FromRepo 'plugins/UltimateShop/menus/shop_menu_templates/shk-woodworking-menu.yml' $shopMenu
+            # 낚시·농사와 같은 샌드박스 전용 치환: 서버 거래 횟수 가격식 → 고정가, 구매 한도 제거, 숨김 해제. 재고 상한은 3으로 줄인다.
+            $shopText = [System.IO.File]::ReadAllText($shop, [System.Text.Encoding]::UTF8)
+            $shopText = $shopText -replace "(?m)^(\s+amount: )'floor[^\r\n]*'", '${1}100'
+            $shopText = $shopText -replace "(?m)^\s+buy-limits:\r?\n\s+global:[^\r\n]*\r?\n", ''
+            $shopText = $shopText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
+            $shopText = $shopText -replace '(?m)^(\s+max:) 5000', '$1 3'
+            Write-Text $shop $shopText
+            try { Invoke-Phase $phase } finally {
+                foreach ($f in @('woodworking.yml', 'smelting.yml', 'workbench.yml')) {
+                    Remove-Item (Join-Path $coreData $f) -Force -ErrorAction SilentlyContinue
+                }
+                Remove-Item $shop, $shopMenu -Force -ErrorAction SilentlyContinue
+                foreach ($jar in $extras) {
+                    $path = Join-Path $Server "plugins\$jar"
+                    for ($i = 0; $i -lt 30 -and (Test-Path $path); $i++) {
+                        Remove-Item $path -Force -ErrorAction SilentlyContinue
+                        if (Test-Path $path) { Start-Sleep -Seconds 2 }
+                    }
                 }
             }
         }
