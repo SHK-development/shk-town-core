@@ -17,6 +17,8 @@ import java.util.function.BiFunction;
  */
 public final class CommandTabs {
     private static final String PLAYER = "@player";
+    private static final List<String> SITES = java.util.Arrays.stream(kr.shkworld.shktown.core.storage.StorageSite.values())
+            .map(kr.shkworld.shktown.core.storage.StorageSite::id).toList();
 
     private CommandTabs() {}
 
@@ -63,6 +65,11 @@ public final class CommandTabs {
                         "status", List.of(List.of(PLAYER)),
                         "give", List.of(List.of(PLAYER), List.of("<금액>"), List.of("<사유>")),
                         "take", List.of(List.of(PLAYER), List.of("<금액>"), List.of("<사유>"))))),
+                Map.entry("shkstorage", sub(Map.of(
+                        "open", List.of(List.of(PLAYER), SITES),
+                        "expand", List.of(List.of(PLAYER), SITES),
+                        "status", List.of(List.of(PLAYER)),
+                        "grant", List.of(List.of(PLAYER), SITES, List.of("1", "6"))))),
                 Map.entry("shkmap", sub(Map.of(
                         "pos1", List.of(), "pos2", List.of(), "zone", List.of(), "spawn", List.of(),
                         "entry", List.of(), "exit", List.of(), "clear", List.of(),

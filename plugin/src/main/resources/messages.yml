@@ -36,6 +36,19 @@ credit:
   balance: '보유 크레딧: <balance> CD'
   unavailable: '크레딧을 지금 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.'
 
+storage:
+  title: '<site> 창고'
+  buy-title: '<site> 창고 확장'
+  buy-button: '<yellow><site> 창고 <row>열 해금'
+  price-money: '<gray>가격: <price>원'
+  price-credit: '<gray>가격: <price> CD (보유 <balance> CD)'
+  bought: '<site> 창고를 <slots>칸으로 늘렸습니다.'
+  money-short: '잔액이 부족하거나 결제되지 않았습니다.'
+  credit-short: '크레딧이 부족합니다.'
+  changed: '창고 상태가 바뀌었습니다. 다시 확인해 주세요. 결제되지 않았습니다.'
+  max: '<site> 창고는 이미 최대 크기입니다.'
+  unavailable: '창고를 지금 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+
 item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'
   untradable-blocked: '거래 불가 아이템은 상자·호퍼 등에 넣거나 다른 사람에게 전달할 수 없습니다.'

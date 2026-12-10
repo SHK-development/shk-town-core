@@ -105,6 +105,12 @@ commands:
     usage: |-
       /shkcredit status <플레이어>
       /shkcredit give|take <플레이어> <금액> <사유...>
+  shkstorage:
+    description: 개인 창고 열기·확장 화면(창고지기 NPC용), 조회·해금 (콘솔·운영진)
+    usage: |-
+      /shkstorage open|expand <플레이어> <장소>
+      /shkstorage status <플레이어>
+      /shkstorage grant <플레이어> <장소> <열 수 1~6>
   shkmap:
     description: 맵 좌표를 설정 조각(YAML)으로 출력 (운영진)
     usage: |-
@@ -141,6 +147,9 @@ permissions:
     default: op
   shktown.credit.admin:
     description: 크레딧 지급·회수·조회 (/shkcredit)
+    default: op
+  shktown.storage.admin:
+    description: 개인 창고 열기·조회·해금 (/shkstorage)
     default: op
   shktown.mapsetup:
     description: 맵 좌표 설정 조각 출력 (/shkmap)

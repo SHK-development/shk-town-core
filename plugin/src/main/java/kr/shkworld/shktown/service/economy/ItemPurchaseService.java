@@ -174,18 +174,31 @@ public final class ItemPurchaseService {
         return new Settlement.Delivered();
     }
 
+    /** 상품이 DB에 있는 구매(창고 해금 등): 확정과 같은 트랜잭션에서 지급한다. 실패하면 확정도 롤백된다. */
+    @FunctionalInterface
+    public interface Grant {
+        void grant(Connection connection) throws SQLException;
+
+        Grant NONE = connection -> {};
+    }
+
     /** ③ [비동기] 결과를 한 DB 트랜잭션으로 기록한다. 끝나면 진행 중 등록을 해제한다. */
     public Result record(Connection connection, Start.Started started, Settlement settlement) throws SQLException {
+        return record(connection, started, settlement, Grant.NONE);
+    }
+
+    public Result record(Connection connection, Start.Started started, Settlement settlement, Grant grant)
+            throws SQLException {
         try {
             inFlight.advance(started.txId(), Stage.RECORDING_RESULT, materialsOf(settlement),
                     started.debit().outcome() + " " + settlement);
-            return recordOnce(connection, started, settlement);
+            return recordOnce(connection, started, settlement, grant);
         } finally {
             inFlight.release(started.txId());
         }
     }
 
-    private Result recordOnce(Connection connection, Start.Started started, Settlement settlement)
+    private Result recordOnce(Connection connection, Start.Started started, Settlement settlement, Grant grant)
             throws SQLException {
         var tx = started.txId();
         return JdbcTransaction.run(connection, c -> {
@@ -207,6 +220,7 @@ public final class ItemPurchaseService {
                     require(journal.transition(c, tx, 2, new Change.Close(TransactionState.CONFIRMED),
                             system("ITEM_GRANTED", Outcome.OK, null), now), tx);
                     revenue.credit(c, tx, TX_TYPE, started.request().price(), now);
+                    grant.grant(c);
                     return Result.CONFIRMED;
                 }
             }

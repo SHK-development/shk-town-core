@@ -45,6 +45,12 @@ public final class ItemPurchases {
      * @param done 메인 스레드에서 한 번 호출된다.
      */
     public void buy(Player player, ItemPurchaseService.Request request, Runnable give, Consumer<Outcome> done) {
+        buy(player, request, give, ItemPurchaseService.Grant.NONE, done);
+    }
+
+    /** @param grant 결과 기록 트랜잭션 안(비동기)에서 지급한다. 출금이 확인되고 {@code give}가 성공한 경우에만 불린다. */
+    public void buy(Player player, ItemPurchaseService.Request request, Runnable give,
+                    ItemPurchaseService.Grant grant, Consumer<Outcome> done) {
         var id = player.getUniqueId();
         var delivery = new ItemPurchaseService.Delivery() {
             @Override
@@ -64,7 +70,7 @@ public final class ItemPurchases {
             }
             var started = (ItemPurchaseService.Start.Started) start;
             var settlement = service.settle(started, delivery);
-            tasks.run(id, connection -> service.record(connection, started, settlement), result -> {
+            tasks.run(id, connection -> service.record(connection, started, settlement, grant), result -> {
                 if (result == ItemPurchaseService.Result.HELD) {
                     plugin.getLogger().warning("아이템 구매 보류: tx=" + started.txId() + ", player=" + id + ", "
                             + settlement + ", debit=" + started.debit());

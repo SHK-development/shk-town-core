@@ -1,0 +1,69 @@
+package kr.shkworld.shktown.bootstrap;
+
+import kr.shkworld.shktown.command.credit.CreditCommands;
+import kr.shkworld.shktown.command.storage.StorageCommands;
+import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.storage.StoragePrices;
+import kr.shkworld.shktown.listener.storage.StoragePurchaseMenu;
+import kr.shkworld.shktown.listener.storage.StorageSessions;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.credit.CreditStorage;
+import kr.shkworld.shktown.persistence.storage.StorageBoxStorage;
+import kr.shkworld.shktown.service.economy.ItemPurchaseService;
+import kr.shkworld.shktown.service.economy.ItemPurchases;
+import kr.shkworld.shktown.service.storage.StorageExpansion;
+import kr.shkworld.shktown.task.PlayerTasks;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import javax.sql.DataSource;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.sql.SQLException;
+import java.util.logging.Level;
+
+/** 편의시설(S15): 크레딧 지갑, 개인 창고. */
+public final class FacilityBootstrap {
+    private final PlayerTasks tasks;
+    private StorageSessions storage;
+
+    /** @param purchases 검증된 MeowEco가 없으면 null (게임머니 결제만 막는다) */
+    public FacilityBootstrap(JavaPlugin plugin, DataSource database, Messages messages, ItemPurchaseService purchases,
+                             String currency, ServiceGate gate) throws IOException, SQLException {
+        tasks = new PlayerTasks(plugin, database);
+        var credits = new CreditStorage();
+        credits.initialize(database);
+        new CreditCommands(plugin, database, credits, messages).enable();
+
+        StoragePrices prices;
+        try {
+            prices = new StoragePrices(
+                    new BigDecimal(plugin.getConfig().getString("storage.first-row-price", "30000")),
+                    plugin.getConfig().getLongList("storage.expansion-credits"));
+        } catch (IllegalArgumentException e) {
+            plugin.getLogger().log(Level.SEVERE, "config.yml storage 가격이 올바르지 않아 개인 창고를 시작하지 않습니다.", e);
+            return;
+        }
+        var boxes = new StorageBoxStorage();
+        boxes.initialize(database);
+        storage = new StorageSessions(plugin, database, boxes, tasks, gate, messages);
+        storage.enable();
+        var menu = new StoragePurchaseMenu(plugin, boxes, credits, prices,
+                new StorageExpansion(database, credits, boxes, prices),
+                purchases == null ? null : new ItemPurchases(plugin, tasks, purchases), currency, storage, tasks, gate,
+                messages);
+        menu.enable();
+        new StorageCommands(plugin, database, boxes, storage, menu).enable();
+    }
+
+    /** 안전 종료 대기 조건. */
+    public int pendingTasks() {
+        return tasks.pending() + (storage == null ? 0 : storage.unsaved());
+    }
+
+    /** DB를 닫기 전에 부른다. */
+    public void close() {
+        if (storage != null) {
+            storage.close();
+        }
+    }
+}

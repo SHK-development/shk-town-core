@@ -43,6 +43,7 @@ public class SHKTown extends JavaPlugin {
     private HikariDataSource licenseDatabase;
     private TutorialLicenseGrantService tutorialGrants;
     private LivingBootstrap livingJobs;
+    private kr.shkworld.shktown.bootstrap.FacilityBootstrap facilities;
     private kr.shkworld.shktown.task.PlayerTasks giftTasks;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
@@ -126,7 +127,8 @@ public class SHKTown extends JavaPlugin {
                 new SafeShutdown.Workload() {
                     @Override
                     public int pendingTasks() {
-                        return (livingJobs == null ? 0 : livingJobs.pendingTasks()) + (giftTasks == null ? 0 : giftTasks.pending());
+                        return (livingJobs == null ? 0 : livingJobs.pendingTasks()) + (giftTasks == null ? 0 : giftTasks.pending())
+                                + (facilities == null ? 0 : facilities.pendingTasks());
                     }
 
                     @Override
@@ -214,9 +216,6 @@ public class SHKTown extends JavaPlugin {
         }
         new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage, shopPurchases)
                 .enable();
-        var credits = new kr.shkworld.shktown.persistence.credit.CreditStorage();
-        credits.initialize(licenseDatabase);
-        new kr.shkworld.shktown.command.credit.CreditCommands(this, licenseDatabase, credits, messages).enable();
         economy.useRevenue(new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasuryStorage,
                 treasuryRevenueShare()));
         var licenses = new LifeLicenseRepository();
@@ -226,6 +225,8 @@ public class SHKTown extends JavaPlugin {
         var plugins = getServer().getPluginManager();
         var currency = getConfig().getString("economy.currency", "").trim();
         economy.connect(licenseDatabase, licenses, currency);
+        facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
+                economy.itemPurchases(), currency, gate);
         if (plugins.isPluginEnabled("CraftEngine")) {
             try {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
@@ -257,6 +258,10 @@ public class SHKTown extends JavaPlugin {
             economy.recordUnfinishedTransactions();
         }
         tutorialGrants = null;
+        if (facilities != null) {
+            facilities.close();
+            facilities = null;
+        }
         if (livingJobs != null) {
             livingJobs.close();
             livingJobs = null;

@@ -125,9 +125,10 @@ public final class CreditStorage {
     }
 
     private boolean refExists(Connection c, UUID player, String refKey) throws SQLException {
-        // FOR UPDATE: 잠금 대기 전에 만든 스냅샷이 아니라 최신 커밋을 본다 (MySQL REPEATABLE READ).
+        // 잠금 읽기를 쓰지 않는다: 없는 키의 FOR UPDATE는 InnoDB gap lock으로 다른 플레이어와 교착할 수 있다.
+        // 지갑 행 잠금 뒤의 첫 조회라 최신 커밋이 보이고, 그렇지 않아도 UNIQUE(player_uuid, ref_key)가 중복을 막는다.
         try (var statement = c.prepareStatement(
-                "SELECT 1 FROM credit_entries WHERE player_uuid = ? AND ref_key = ? FOR UPDATE")) {
+                "SELECT 1 FROM credit_entries WHERE player_uuid = ? AND ref_key = ?")) {
             statement.setString(1, player.toString());
             statement.setString(2, refKey);
             try (var rows = statement.executeQuery()) {
