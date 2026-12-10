@@ -5,6 +5,7 @@ import cn.superiormc.ultimateshop.objects.buttons.ObjectItem;
 import cn.superiormc.ultimateshop.objects.items.GiveResult;
 import cn.superiormc.ultimateshop.objects.items.ItemStorage;
 import cn.superiormc.ultimateshop.objects.items.TakeResult;
+import kr.shkworld.shktown.core.market.PriceSeries;
 import kr.shkworld.shktown.integration.ultimateshop.stock.SelectedQuantities;
 import kr.shkworld.shktown.integration.ultimateshop.stock.TradeResults;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
@@ -18,11 +19,13 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Collection;
 import java.util.Locale;
+import java.util.function.BiFunction;
 
 /**
  * 상점 화면(Glyphwork)에서 쓰는 읽기 전용 placeholder. 거래는 하지 않는다.
  *
  * <p>형식: {@code %shkshop_<종류>_<상점>_<상품>%}. 상점 ID에는 '_'가 있어도 된다.
+ * 시세 이력 종류({@code change-*}, {@code trend-*}, {@code hist-*})는 {@link PriceSeries#text}를 따른다.
  */
 public final class ShopPlaceholders extends PlaceholderExpansion {
 
@@ -32,9 +35,13 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
 
     private final TradeResults results;
 
-    public ShopPlaceholders(SelectedQuantities quantities, TradeResults results) {
+    private final BiFunction<String, String, PriceSeries.View> history;
+
+    public ShopPlaceholders(SelectedQuantities quantities, TradeResults results,
+                            BiFunction<String, String, PriceSeries.View> history) {
         this.quantities = quantities;
         this.results = results;
+        this.history = history;
     }
 
     @Override
@@ -101,7 +108,7 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
             case "selltotal" -> sellTotal(player, item, quantities.get(player.getUniqueId()));
             case "canbuy" -> stockAmount(item) == null || stockAmount(item) > 0 ? "yes" : "no";
             case "cansell" -> owned(player, item) > 0 ? "yes" : "no";
-            default -> null;
+            default -> PriceSeries.text(history.apply(shop, product), kind);
         };
     }
 

@@ -4,12 +4,17 @@ import cn.superiormc.ultimateshop.api.ItemFinishTransactionEvent;
 import cn.superiormc.ultimateshop.managers.CacheManager;
 import cn.superiormc.ultimateshop.objects.buttons.ObjectItem;
 import cn.superiormc.ultimateshop.objects.caches.ObjectUseTimesCache;
+import kr.shkworld.shktown.core.market.PriceSeries;
 import kr.shkworld.shktown.integration.placeholder.ShopPlaceholders;
+import kr.shkworld.shktown.persistence.market.PriceHistoryStorage;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
+
+import javax.sql.DataSource;
+import java.time.Duration;
 
 /**
  * 재고 상점(`shk-stock` 상품)의 상한 처리와 화면용 명령·placeholder. 구 SHKShopStock 플러그인을 옮긴 것이다.
@@ -21,6 +26,7 @@ public final class ShopStock implements Listener {
     private static final String LEGACY_PLUGIN = "SHKShopStock";
 
     private final JavaPlugin plugin;
+    private volatile PriceRecorder recorder;
 
     public ShopStock(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -44,13 +50,37 @@ public final class ShopStock implements Listener {
 
         if (plugin.getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
             TradeResults results = new TradeResults();
-            ShopPlaceholders placeholders = new ShopPlaceholders(quantities, results);
+            ShopPlaceholders placeholders = new ShopPlaceholders(quantities, results, this::priceView);
             placeholders.register();
             plugin.getCommand("shkshoptrade").setExecutor(new TradeCommand(placeholders, results));
         }
 
         plugin.getLogger().info("UltimateShop 재고 상한 처리를 활성화했습니다.");
         return true;
+    }
+
+    /** DB가 준비되면 시세 이력 기록을 시작한다. 설정이 잘못되거나 실패하면 이력만 끈다. */
+    public void startHistory(DataSource database) {
+        var config = plugin.getConfig();
+        if (!config.getBoolean("market.history.enabled", true)) {
+            return;
+        }
+        var minutes = config.getInt("market.history.interval-minutes", 10);
+        var days = config.getInt("market.history.retention-days", 90);
+        if (minutes < 1 || minutes > 1440 || days < 1 || days > 3650) {
+            plugin.getLogger().severe("market.history 설정이 잘못되어 시세 이력을 켜지 않습니다 "
+                    + "(interval-minutes 1~1440, retention-days 1~3650).");
+            return;
+        }
+        var started = new PriceRecorder(plugin, new PriceHistoryStorage(database),
+                Duration.ofMinutes(minutes), Duration.ofDays(days));
+        recorder = started;
+        started.start();
+    }
+
+    private PriceSeries.View priceView(String shop, String product) {
+        var current = recorder;
+        return current == null ? null : current.view(shop, product);
     }
 
     /** 같은 이름의 명령이 이 플러그인에 잡혀도 화면이 부르는 구 플러그인 명령이 계속 동작하게 넘긴다. */
