@@ -2,6 +2,7 @@ package kr.shkworld.shktown.service.workbench;
 
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
+import kr.shkworld.shktown.core.common.QuickAccess;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
@@ -14,6 +15,7 @@ import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
+import kr.shkworld.shktown.persistence.QuickAccessStorage;
 import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
 import net.milkbowl.vault.economy.Economy;
@@ -42,6 +44,9 @@ import java.util.logging.Level;
  * 공통 작업대 생산 엔진 (S16, workbench.md). 레시피를 고르고 시작하면 화로처럼 주기마다 인벤토리에서 재료를 차감하고
  * 결과물을 지급한다. 화면({@link WorkbenchView})·재료 공급·결과 지급을 분리하고, 상태는 {@link #status}로 내보낸다.
  *
+ * <p>라이선스·등급이 모자라면 보기 전용 세션을 연다: 레시피와 필요 조건은 보이지만 생산은 시작할 수 없다.
+ * 즐겨찾기·최근 사용은 플레이어와 작업대마다 따로 DB에 보관한다 (최근 사용은 생산을 실제로 시작할 때 기록).
+ *
  * <p>정합성: 한 주기의 확인 → 이용료 → 차감 → 지급은 메인 스레드의 한 호출 안에서 끝난다. 그 사이 다른 클릭·명령이
  * 끼어들 수 없고, 화면은 아이템을 보관하지 않으므로 화면을 닫거나 접속을 끊어도 복제·유실 경로가 없다. 경험치(DB)와
  * 이용료 국고 기록만 비동기다 (실패해도 아이템은 이미 확정, 로그를 남긴다).
@@ -53,6 +58,9 @@ public final class WorkbenchEngine {
     private final DataSource database;
     private final ProfessionalProgressRepository progress;
     private final TreasuryStorage treasury;
+    private final QuickAccessStorage quickStorage;
+    private final Map<String, QuickAccess> quickCache = new ConcurrentHashMap<>();
+    private final Object quickWrite = new Object();
     private final ServiceGate gate;
     private final Messages messages;
     private final Map<UUID, WorkbenchSession> sessions = new HashMap<>();
@@ -64,13 +72,14 @@ public final class WorkbenchEngine {
 
     public WorkbenchEngine(JavaPlugin plugin, WorkbenchConfig config, Map<String, ProfessionConfig> professions,
                            DataSource database, ProfessionalProgressRepository progress, TreasuryStorage treasury,
-                           ServiceGate gate, Messages messages) {
+                           QuickAccessStorage quickStorage, ServiceGate gate, Messages messages) {
         this.plugin = plugin;
         this.config = config;
         this.professions = Map.copyOf(professions);
         this.database = database;
         this.progress = progress;
         this.treasury = treasury;
+        this.quickStorage = quickStorage;
         this.gate = gate;
         this.messages = messages;
     }
@@ -104,7 +113,8 @@ public final class WorkbenchEngine {
     }
 
     /**
-     * 작업대를 연다: 라이선스 장착·등급과 작업대 조건을 비동기로 확인한 뒤 메인 스레드에서 세션을 만든다.
+     * 작업대를 연다: 라이선스 장착·등급과 즐겨찾기·최근 사용을 비동기로 읽은 뒤 메인 스레드에서 세션을 만든다. 자격이
+     * 모자라면 이유를 알리고 보기 전용으로 연다.
      *
      * @param anchor 거리 기준 위치 (작업대 블록, 없으면 연 자리)
      */
@@ -120,36 +130,37 @@ public final class WorkbenchEngine {
             return;
         }
         close(player.getUniqueId(), StopReason.CLOSED, true);
-        if (full(placed)) {
-            player.sendMessage(messages.get("workbench.station-busy", "station", placed.station().name()));
-            return;
-        }
         var id = player.getUniqueId();
+        var key = quickKey(id, stationId);
         async(() -> {
             try (var c = database.getConnection()) {
-                return progress.find(c, id, profession.license());
+                var found = progress.find(c, id, profession.license());
+                // 읽기에 실패하면 빈 목록을 보관하지 않고 열기를 거절한다 (저장된 즐겨찾기를 덮어쓰지 않게).
+                var quick = quickCache.get(key);
+                if (quick == null) {
+                    var loaded = quickStorage.load(c, id, scope(stationId));
+                    quick = Optional.ofNullable(quickCache.putIfAbsent(key, loaded)).orElse(loaded);
+                }
+                return new Opening(found.filter(p -> p.active()).map(p -> p.grade()).orElse(null), quick);
             }
-        }, found -> {
+        }, opening -> {
             if (!player.isOnline()) {
                 return;
             }
-            if (found.isEmpty() || !found.get().active()) {
-                player.sendMessage(messages.get("workbench.license-required", "license", profession.name()));
-                return;
-            }
-            var grade = found.get().grade();
-            if (!placed.station().usableBy(grade.number())) {
-                player.sendMessage(messages.get("workbench.station-locked", "station", placed.station().name(),
-                        "grade", ProfessionalGrade.ofNumber(placed.station().minRank()).label()));
-                return;
-            }
-            if (sessions.containsKey(id) || full(placed)) {
+            var session = new WorkbenchSession(id, placed, profession, anchor.clone(), view, opening.grade());
+            session.quick(opening.quick());
+            if (sessions.containsKey(id) || session.usable() && full(placed)) {
                 player.sendMessage(messages.get("workbench.station-busy", "station", placed.station().name()));
                 return;
             }
-            var session = new WorkbenchSession(id, placed, profession, anchor.clone(), view, grade);
+            if (!session.usable()) {
+                refuseUnusable(player, session);
+            }
             sessions.put(id, session);
-            session.recipes().stream().filter(session::unlocked).findFirst()
+            var quickFirst = session.quickRecipes(config.layout(placed.station().profession()).production().quick().size());
+            quickFirst.stream().filter(session::unlocked).findFirst()
+                    .or(() -> session.recipes().stream().filter(session::unlocked).findFirst())
+                    .or(() -> quickFirst.stream().findFirst())
                     .ifPresent(r -> session.production().select(r, placed.station().cycleTicks(r)));
             publish(session);
             view.open(player, session);
@@ -157,13 +168,38 @@ public final class WorkbenchEngine {
         }, () -> player.sendMessage(messages.get("workbench.unavailable")));
     }
 
+    private record Opening(ProfessionalGrade grade, QuickAccess quick) {}
+
+    /** 동시 이용 인원은 생산할 수 있는 세션만 센다 (보기 전용은 자리를 차지하지 않는다). */
     private boolean full(WorkbenchConfig.Placed placed) {
         int max = placed.station().maxUsers();
         return max > 0 && sessions.values().stream()
-                .filter(s -> s.placed().station().id().equals(placed.station().id())).count() >= max;
+                .filter(s -> s.usable() && s.placed().station().id().equals(placed.station().id())).count() >= max;
     }
 
-    /** 레시피 선택. 진행 중이면 먼저 멈춘다. */
+    /** 보기 전용인 이유를 알린다. */
+    private void refuseUnusable(Player player, WorkbenchSession session) {
+        if (session.grade() == null) {
+            player.sendMessage(messages.get("workbench.license-required", "license", session.profession().name()));
+        } else {
+            player.sendMessage(messages.get("workbench.station-locked", "station", session.placed().station().name(),
+                    "grade", ProfessionalGrade.ofNumber(session.placed().station().minRank()).label()));
+        }
+    }
+
+    private void refuseLocked(Player player, WorkbenchSession session, Recipe recipe) {
+        if (!session.usable()) {
+            refuseUnusable(player, session);
+        } else {
+            player.sendMessage(messages.get("workbench.recipe-locked", "recipe", recipe.name(),
+                    "grade", ProfessionalGrade.ofNumber(recipe.unlockRank()).label()));
+        }
+    }
+
+    /**
+     * 레시피 선택. 진행 중에 다른 품목을 고르면 먼저 멈춘다. 같은 품목이면 그대로다. 잠긴 품목은 상세를 볼 수 있게
+     * 선택하되 false를 돌려주고, 생산 중이면 선택을 바꾸지 않는다.
+     */
     public boolean select(Player player, String recipeId) {
         var session = sessions.get(player.getUniqueId());
         if (session == null) {
@@ -175,15 +211,112 @@ public final class WorkbenchEngine {
             player.sendMessage(messages.get("workbench.unknown-recipe", "recipe", recipeId));
             return false;
         }
-        if (!session.unlocked(recipe.get())) {
-            player.sendMessage(messages.get("workbench.recipe-locked", "recipe", recipe.get().name(),
-                    "grade", ProfessionalGrade.ofNumber(recipe.get().unlockRank()).label()));
+        boolean unlocked = session.unlocked(recipe.get());
+        if (session.production().recipe().filter(r -> r == recipe.get()).isEmpty()) {
+            if (!unlocked && session.production().state() == Production.State.RUNNING) {
+                player.sendMessage(messages.get("workbench.recipe-locked-running", "recipe", recipe.get().name()));
+                return false;
+            }
+            session.production().stop(StopReason.STOPPED);
+            session.production().select(recipe.get(), session.placed().station().cycleTicks(recipe.get()));
+        }
+        if (!unlocked) {
+            refuseLocked(player, session, recipe.get());
+        }
+        refresh(player, session);
+        return unlocked;
+    }
+
+    /** 즐겨찾기 등록·해제. 빠른 접근 칸 수를 넘겨 등록할 수 없다. */
+    public boolean toggleFavorite(Player player, String recipeId) {
+        var session = sessions.get(player.getUniqueId());
+        var recipe = favoriteTarget(player, session, recipeId);
+        if (recipe == null) {
             return false;
         }
-        session.production().stop(StopReason.STOPPED);
-        session.production().select(recipe.get(), session.placed().station().cycleTicks(recipe.get()));
-        refresh(player, session);
+        boolean removing = session.quick().favorite(recipe.id());
+        if (!removing && favoritesFull(player, session)) {
+            return false;
+        }
+        saveQuick(player, session, session.quick().toggleFavorite(recipe.id()));
+        player.sendMessage(messages.get(removing ? "workbench.favorite-removed" : "workbench.favorite-added",
+                "recipe", recipe.name()));
         return true;
+    }
+
+    /**
+     * 즐겨찾기 순서를 바꾼다. 즐겨찾기가 아니면 먼저 등록한다.
+     *
+     * @param position 0부터. 범위를 벗어나면 맨 앞·맨 뒤
+     */
+    public boolean moveFavorite(Player player, String recipeId, int position) {
+        var session = sessions.get(player.getUniqueId());
+        var recipe = favoriteTarget(player, session, recipeId);
+        if (recipe == null) {
+            return false;
+        }
+        var access = session.quick();
+        if (!access.favorite(recipe.id())) {
+            if (favoritesFull(player, session)) {
+                return false;
+            }
+            access = access.toggleFavorite(recipe.id());
+        }
+        var moved = access.moveFavorite(recipe.id(), position);
+        saveQuick(player, session, moved);
+        player.sendMessage(messages.get("workbench.favorite-moved", "recipe", recipe.name(),
+                "position", moved.favorites().indexOf(recipe.id()) + 1));
+        return true;
+    }
+
+    private Recipe favoriteTarget(Player player, WorkbenchSession session, String recipeId) {
+        if (session == null) {
+            player.sendMessage(messages.get("workbench.not-open"));
+            return null;
+        }
+        var recipe = session.recipes().stream().filter(r -> r.id().equalsIgnoreCase(recipeId)).findFirst();
+        if (recipe.isEmpty()) {
+            player.sendMessage(messages.get("workbench.unknown-recipe", "recipe", recipeId));
+        }
+        return recipe.orElse(null);
+    }
+
+    private boolean favoritesFull(Player player, WorkbenchSession session) {
+        int max = config.layout(session.placed().station().profession()).production().quick().size();
+        if (session.quick().favorites().stream().filter(id -> session.recipes().stream()
+                .anyMatch(r -> r.id().equals(id))).count() < max) {
+            return false;
+        }
+        player.sendMessage(messages.get("workbench.favorite-full", "max", max));
+        return true;
+    }
+
+    private static String scope(String stationId) {
+        return "workbench:" + stationId;
+    }
+
+    private static String quickKey(UUID playerId, String stationId) {
+        return playerId + "/" + stationId;
+    }
+
+    /** 메모리에 먼저 반영하고 비동기로 저장한다. 저장은 한 번에 하나씩, 항상 최신 값을 써서 순서가 뒤바뀌지 않는다. */
+    private void saveQuick(Player player, WorkbenchSession session, QuickAccess access) {
+        var id = session.playerId();
+        var stationId = session.placed().station().id();
+        var key = quickKey(id, stationId);
+        session.quick(access);
+        quickCache.put(key, access);
+        async(() -> {
+            synchronized (quickWrite) {
+                var latest = quickCache.get(key);
+                return JdbcTransaction.run(database, c -> {
+                    quickStorage.save(c, id, scope(stationId), latest);
+                    return null;
+                });
+            }
+        }, ignored -> {}, () -> plugin.getLogger().warning("작업대 즐겨찾기·최근 사용 저장 실패: player=" + id
+                + ", station=" + stationId));
+        refresh(player, session);
     }
 
     /** 생산 시작. 바로 시작할 수 없는 조건(재료·공간·도구·잔액)이면 이유를 알리고 시작하지 않는다. */
@@ -202,6 +335,10 @@ public final class WorkbenchEngine {
             player.sendMessage(ServiceGate.REFUSAL);
             return false;
         }
+        if (!session.unlocked(recipe.get())) {
+            refuseLocked(player, session, recipe.get());
+            return false;
+        }
         var blocked = blocker(player, recipe.get());
         if (blocked.isPresent()) {
             player.sendMessage(messages.get("workbench.stop." + key(blocked.get())));
@@ -209,8 +346,13 @@ public final class WorkbenchEngine {
             refresh(player, session);
             return false;
         }
+        boolean wasRunning = session.production().state() == Production.State.RUNNING;
         session.production().start();
-        refresh(player, session);
+        if (wasRunning) {
+            refresh(player, session);
+        } else {
+            saveQuick(player, session, session.quick().used(recipe.get().id()));
+        }
         return true;
     }
 

@@ -319,7 +319,7 @@ professional:
 
 # 공통 작업대
 workbench:
-  usage: '/작업대 [상태|레시피 \<ID>|시작|중단|닫기]'
+  usage: '/작업대 [상태|레시피 \<ID>|즐겨찾기 \<ID> [위치]|시작|중단|닫기]'
   status: '<station> · <recipe> · <state> · 생산 <produced> / 실패 <failed>'
   unknown-station: '사용할 수 없는 작업대입니다.'
   station-busy: '<station>을(를) 다른 플레이어가 사용 중입니다.'
@@ -330,9 +330,15 @@ workbench:
   no-recipe: '먼저 만들 품목을 선택하세요.'
   unknown-recipe: '이 작업대에서 만들 수 없는 품목입니다: <recipe>'
   recipe-locked: '<recipe>은(는) <grade>부터 만들 수 있습니다.'
+  recipe-locked-running: '<recipe>은(는) 잠긴 품목입니다. 조건은 아이템 설명에서 확인하세요. 가공은 계속됩니다.'
+  favorite-added: '<recipe>을(를) 즐겨찾기에 등록했습니다.'
+  favorite-removed: '<recipe>을(를) 즐겨찾기에서 해제했습니다.'
+  favorite-moved: '<recipe>의 즐겨찾기 순서를 <position>번으로 바꿨습니다.'
+  favorite-full: '즐겨찾기는 <max>개까지 등록할 수 있습니다.'
   tool-broken: '도구가 부서졌습니다.'
   menu:
     title: '<station>'
+    list-title: '전체 레시피'
   # 생산이 멈춘 이유 (자동으로 멈췄을 때 채팅 안내)
   stop:
     stopped: '가공을 중단했습니다.'

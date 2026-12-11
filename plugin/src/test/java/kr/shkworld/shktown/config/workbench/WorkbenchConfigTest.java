@@ -1,0 +1,96 @@
+package kr.shkworld.shktown.config.workbench;
+
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Objects;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class WorkbenchConfigTest {
+    private static WorkbenchConfig load(String text) throws InvalidConfigurationException {
+        var yaml = new YamlConfiguration();
+        yaml.loadFromString(text);
+        return WorkbenchConfig.load(yaml);
+    }
+
+    @Test
+    void bundledFileLoadsWithoutWarnings() throws IOException, InvalidConfigurationException {
+        var yaml = new YamlConfiguration();
+        try (var in = Objects.requireNonNull(getClass().getResourceAsStream("/workbench.yml"))) {
+            yaml.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+        }
+        var config = WorkbenchConfig.load(yaml);
+
+        assertEquals(List.of(), config.warnings());
+        assertEquals(WorkbenchLayout.DEFAULT, config.layout("woodworking"));
+    }
+
+    @Test
+    void defaultLayoutHasTenInputSlotsOnSixRows() {
+        var layout = WorkbenchLayout.DEFAULT;
+
+        assertEquals(54, layout.size());
+        assertEquals(10, layout.production().inputs().size());
+    }
+
+    @Test
+    void partialSettingsKeepOtherDefaultsAndAcceptSingleSlotOrList() throws InvalidConfigurationException {
+        var config = load("""
+                gui:
+                  layouts:
+                    woodworking:
+                      production:
+                        favorite: 46
+                        info: [52]
+                        title-glyph: 'x'
+                      icons:
+                        start: 'shktown:blank'
+                        stop: {item: paper, model: 'shktown:gui/stop'}
+                      locked-model: 'shktown:locked/{recipe}'
+                """);
+        var layout = config.layout("woodworking");
+
+        assertEquals(List.of(), config.warnings());
+        assertEquals(List.of(46), layout.production().favorite());
+        assertEquals(List.of(52), layout.production().info());
+        assertEquals("x", layout.production().titleGlyph());
+        assertEquals(WorkbenchLayout.DEFAULT.list(), layout.list());
+        assertEquals(new WorkbenchLayout.Icon("shktown:blank", ""), layout.icons().get("start"));
+        assertEquals(new WorkbenchLayout.Icon("paper", "shktown:gui/stop"), layout.icons().get("stop"));
+        assertEquals("shktown:locked/{recipe}", layout.lockedModel());
+        assertEquals(WorkbenchLayout.DEFAULT, config.layout("smelting"));
+    }
+
+    @Test
+    void brokenLayoutFallsBackToDefaultWithoutDroppingStations() throws InvalidConfigurationException {
+        var config = load("""
+                stations:
+                  bench: {profession: woodworking}
+                gui:
+                  layouts:
+                    woodworking:
+                      production:
+                        output: 18
+                    smelting:
+                      recipes: [0, 1]
+                      inputs: [18]
+                      start: 39
+                    cooking:
+                      list:
+                        recipes: []
+                """);
+
+        assertTrue(config.station("bench").isPresent());
+        assertEquals(3, config.warnings().size(), config.warnings().toString());
+        assertEquals(WorkbenchLayout.DEFAULT, config.layout("woodworking"));
+        assertEquals(WorkbenchLayout.DEFAULT, config.layout("smelting"));
+        assertEquals(WorkbenchLayout.DEFAULT, config.layout("cooking"));
+    }
+}

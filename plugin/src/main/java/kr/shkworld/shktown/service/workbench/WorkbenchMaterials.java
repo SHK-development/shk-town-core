@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  */
 public record WorkbenchMaterials(List<Entry> inputs, Entry output) {
     public static final WorkbenchMaterials EMPTY = new WorkbenchMaterials(List.of(), null);
-    private static final Pattern INPUT = Pattern.compile("input_([1-9])_(material|name|required|owned)");
+    private static final Pattern INPUT = Pattern.compile("input_([1-9]|10)_(material|name|required|owned)");
 
     /** 아이템의 바닐라 재질 이름과 표시 이름. */
     public record Look(String material, String name) {}

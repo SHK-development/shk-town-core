@@ -33,29 +33,51 @@ stations:
     max-users: 0
     blocks: []
 
-# Core 작업대 화면(45칸)의 칸 배치. 직업(profession)별로 지정하고, 없는 직업은 기본 배치를 쓴다.
-# 표시 설정일 뿐 생산 로직에는 영향이 없다. 재료는 레시피 설정 순서대로 inputs 칸에 놓인다 (최대 9).
-# 베이지 목재 작업대 배경(UI 리소스팩 필요)을 쓰려면 아래 title-glyph 줄의 주석을 푼다.
-gui:
-  layouts:
-    woodworking:
-      recipes: [0, 1, 2, 3, 4, 5, 6, 7, 8]
-      inputs: [9, 10, 11, 12, 13, 18, 19, 20, 21]
-      progress: 15
-      output: 16
-      bar: 27
-      info: 36
-      start: 39
-      stop: 40
-      close: 44
-      # title-glyph: '<shift:-8><image:shktown:gui/workbench_wood><shift:-169>'
-    smelting:
-      recipes: [0, 1, 2, 3, 4, 5, 6, 7, 8]
-      inputs: [9, 10, 11, 12, 13, 18, 19, 20, 21]
-      progress: 15
-      output: 16
-      bar: 27
-      info: 36
-      start: 39
-      stop: 40
-      close: 44
+# Core 작업대 화면의 칸 배치. 직업(profession)별로 지정하고, 지정하지 않은 항목은 코드 기본값을 쓴다.
+# 표시 설정일 뿐 생산 로직에는 영향이 없다. 기본값은 UI 시안을 옮긴 임시 배치이며 확정된 디자인이 아니다.
+# 칸 값은 번호 하나 또는 목록 (여러 칸 = 같은 동작). 빈 목록 []은 그 항목을 없앤다.
+# start와 stop이 같은 칸이면 대기 중에는 시작, 생산 중에는 중단 버튼이 된다.
+# 아래는 기본값 예시다. 바꾸려면 주석을 풀어 쓴다.
+# gui:
+#   layouts:
+#     woodworking:
+#       rows: 6
+#       production:
+#         quick: [0, 1, 2, 3, 4, 5, 6]          # 즐겨찾기 → 최근 사용
+#         open-list: [7, 8]                     # 전체 레시피 화면으로
+#         inputs: [18, 19, 20, 21, 22, 27, 28, 29, 30, 31]
+#         output: 25
+#         progress: 23
+#         bar: [36, 37, 38, 39, 40, 41, 42, 43, 44]
+#         info: []
+#         favorite: 45
+#         start: [47, 48, 49, 50, 51]
+#         stop: [47, 48, 49, 50, 51]
+#         close: 53
+#         title-glyph: ''
+#       list:
+#         back: [7, 8]
+#         recipes: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+#                   27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]
+#         prev: [45, 46]
+#         page: 49
+#         next: [52, 53]
+#         title-glyph: ''
+#       # 버튼 아이템: 바닐라 재질 이름 또는 CraftEngine ID. {item: ..., model: ...}로 item_model도 지정한다.
+#       icons:
+#         start: lime_concrete
+#         stop: red_concrete
+#         close: barrier
+#         open-list: book
+#         back: arrow
+#         prev: arrow
+#         next: arrow
+#         page: paper
+#         favorite-on: nether_star
+#         favorite-off: gray_dye
+#         progress: arrow
+#         info: book
+#         bar-filled: lime_stained_glass_pane
+#         bar-empty: gray_stained_glass_pane
+#       locked-model: ''      # 잠긴 레시피 아이콘의 item_model ({recipe} = 레시피 ID)
+#       favorite-model: ''    # 즐겨찾기한 레시피 아이콘의 item_model

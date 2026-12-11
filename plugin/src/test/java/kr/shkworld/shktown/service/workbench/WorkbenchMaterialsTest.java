@@ -41,7 +41,7 @@ class WorkbenchMaterialsTest {
             assertEquals("AIR", view.value("input_9_material"));
         }
         assertEquals("", WorkbenchMaterials.EMPTY.value("output_name"));
-        assertNull(materials().value("input_10_name"));
+        assertNull(materials().value("input_11_name"));
         assertNull(materials().value("input_1_price"));
     }
 }
