@@ -4,6 +4,7 @@ import cn.superiormc.ultimateshop.managers.CacheManager;
 import cn.superiormc.ultimateshop.managers.ConfigManager;
 import cn.superiormc.ultimateshop.methods.Product.SellProductMethod;
 import me.clip.placeholderapi.PlaceholderAPI;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
@@ -34,7 +35,8 @@ import static kr.shkworld.shktown.runtimetests.Phases.T;
  * <ul>
  *   <li>{@code workbench}: 기동·placeholder 등록, 구매·장착·중복 자격증·타인 자격증·슬롯 부족·해제·재취득, 작업대 등급 제한,
  *       반복 생산·재료 부족·공간 부족·GUI 닫기·퇴장·거리 이탈 중단, GUI 반출 차단, 블록 우클릭 열기, 제련, 외부 UI 연동,
- *       S14.5·S15 placeholder 유지, UltimateShop 5.4.0 + 재고 상한.</li>
+ *       S14.5·S15 placeholder 유지, UltimateShop 5.4.0 + 재고 상한, 자격 부족 보기 전용, 생산 중 화면 전환,
+ *       레시피 페이지, 즐겨찾기·최근 사용.</li>
  *   <li>{@code workbench-crash}: 저장 직후 생산을 돌리다 저장 없이 강제 종료.</li>
  *   <li>{@code after-workbench-crash}: 재접속 인벤토리와 DB 경험치 비교 (복제·유실 여부).</li>
  * </ul>
@@ -178,6 +180,19 @@ final class WorkbenchPhases {
         c.command(bot, "작업대 시작", null, 300);
     }
 
+    static int topSize(Bot bot) {
+        return bot.player().getOpenInventory().getTopInventory().getSize();
+    }
+
+    /** 열린 화면의 칸 표시 이름. 빈 칸이면 "". */
+    static String label(Ctx c, Bot bot, int slot) {
+        return c.main(() -> {
+            var stack = bot.player().getOpenInventory().getTopInventory().getItem(slot);
+            return stack == null || stack.isEmpty() ? ""
+                    : PlainTextComponentSerializer.plainText().serialize(stack.effectiveName());
+        });
+    }
+
     /** 같은 샌드박스에서 다시 실행해도 같은 결과가 나오도록 이 단계 봇들의 전문 라이센스 기록을 지운다 (샌드박스 DB 전용). */
     static void resetBots(Ctx c, String... names) {
         try (var con = c.core()) {
@@ -188,6 +203,7 @@ final class WorkbenchPhases {
                 }
                 Ctx.update(con, "DELETE FROM player_licenses WHERE player_uuid = ? AND license_id IN "
                         + "('woodworking', 'smelting', 'recycling', 'crafting')", id);
+                Ctx.update(con, "DELETE FROM player_quick_access WHERE player_uuid = ?", id);
             }
         } catch (java.sql.SQLException e) {
             throw new IllegalStateException(e);
@@ -304,6 +320,21 @@ final class WorkbenchPhases {
                             && "pre_grade_2".equals(grade(c, p, "woodworking")) && xp(c, p, "woodworking") == 123 && closed,
                     "확인 요청=" + ask + " 확인 전 유지=" + stillOwned + " 해제=" + done + " 작업대 닫힘=" + closed
                             + " 등급=" + grade(c, p, "woodworking") + " xp=" + xp(c, p, "woodworking"));
+            // 라이센스가 없어도 보기 전용으로 열리고 생산은 시작되지 않는다
+            c.clearInventory(p);
+            c.give(p, LOG_E, 8);
+            c.run(p::take);
+            boolean viewOpened = openHeadless(c, p, "woodworking_basic");
+            c.await(() -> p.saw("라이센스를 장착해야"), T);
+            var openLines = c.main(p::take);
+            var startLines = c.commandAny(p, "작업대 시작", 3_000, "라이센스를 장착해야");
+            c.ticks(40);
+            c.check("WB-view-only", "workbench.md GUI", viewOpened && Ctx.has(openLines, "라이센스를 장착해야")
+                            && Ctx.has(startLines, "라이센스를 장착해야") && !wb(c, p, "state").equals("running")
+                            && c.count(p, LOG_E) == 8 && c.count(p, LUMBER_E) == 0,
+                    "열림=" + viewOpened + " 안내=" + openLines + " 시작 거절=" + startLines + " 원목=" + c.count(p, LOG_E));
+            c.command(p, "작업대 닫기", null, 300);
+            c.clearInventory(p);
             purchaseMaterials(c, p);
             var re = c.commandAny(p, "목공 라이센스구매", T, "구매했습니다", "충족하지", "이미");
             c.await(() -> c.count(p, WOOD_CERT) == 1, 5_000);
@@ -314,18 +345,27 @@ final class WorkbenchPhases {
             c.clearInventory(p);
         });
 
-        // 5. 작업대 등급 제한·레시피 등급 제한
+        // 5. 작업대 등급 제한·레시피 등급 제한: 보기는 되고 생산은 시작되지 않는다
         c.scenario("WB-locks", REFS, () -> {
             c.command(p, "작업대 닫기", null, 300);
-            c.console("shkworkbench open " + p.name + " woodworking_improved none");
+            c.run(p::take);
+            boolean viewOpened = openHeadless(c, p, "woodworking_improved");
             c.await(() -> p.saw("부터 이용할 수"), T);
             var stationLines = c.main(p::take);
+            var stationStart = c.commandAny(p, "작업대 시작", 3_000, "부터 이용할 수");
+            boolean viewOnly = viewOpened && !wb(c, p, "state").equals("running");
+            c.command(p, "작업대 닫기", null, 300);
             boolean opened = openHeadless(c, p, "woodworking_basic");
+            String rate = wb(c, p, "rate");
             var recipeLines = c.commandAny(p, "작업대 레시피 lumber_c", T, "부터 만들 수");
-            c.check("WB-locks", REFS + " §5", Ctx.has(stationLines, "부터 이용할 수") && opened
-                            && Ctx.has(recipeLines, "부터 만들 수") && wb(c, p, "rate").equals("82.0"),
-                    "개선 가공대(2급~)=" + stationLines + " C목재(2급~)=" + recipeLines + " 준2급 성공률=" + wb(c, p, "rate")
-                    );
+            boolean detail = wb(c, p, "recipe").equals("lumber_c");
+            var recipeStart = c.commandAny(p, "작업대 시작", 3_000, "부터 만들 수");
+            c.check("WB-locks", REFS + " §5", Ctx.has(stationLines, "부터 이용할 수")
+                            && Ctx.has(stationStart, "부터 이용할 수") && viewOnly && opened && rate.equals("82.0")
+                            && Ctx.has(recipeLines, "부터 만들 수") && detail && Ctx.has(recipeStart, "부터 만들 수")
+                            && !wb(c, p, "state").equals("running"),
+                    "개선 가공대(2급~)=" + stationLines + " 보기전용=" + viewOnly + " C목재(2급~)=" + recipeLines
+                            + " 상세 선택=" + detail + " 준2급 성공률=" + rate);
         });
 
         // 6. 반복 생산 → 재료 부족으로 멈춤. 차감·지급·XP 정합성
@@ -402,25 +442,27 @@ final class WorkbenchPhases {
             c.clearInventory(p);
         });
 
-        // 9. 임시 GUI: 클릭 선택·시작, 반출 차단, 닫으면 중단 (닫는 순간 상태와 인벤토리 정합)
+        // 9. Core GUI: 클릭 선택·시작, 반출 차단, 닫으면 중단 (닫는 순간 상태와 인벤토리 정합)
         c.scenario("WB-gui", "WORKBENCH-DEC-001, 3장", () -> {
             c.give(p, LOG_E, 64);
             c.console("shkworkbench open " + p.name + " woodworking_basic");
-            boolean opened = c.await(() -> p.player().getOpenInventory().getTopInventory().getSize() == 45, T);
+            boolean opened = c.await(() -> p.player().getOpenInventory().getTopInventory().getSize() == 54, T);
             boolean selected = click(c, p, 0, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1)
                     && c.await(() -> wb(c, p, "recipe").equals("lumber_e"), 3_000);
-            // 목공 배치(workbench.yml gui.layouts): 재료 9번 칸, 결과 16번 칸, 기본 배치 칸(24)은 비어 있다
+            // 기본 배치: 빠른 접근 0번(생산 이력은 E급 목재뿐이라 1번은 빈 칸), 전체 레시피 7번, 재료 18번(1종), 결과 25번
             String layout = c.main(() -> {
                 var top = p.player().getOpenInventory().getTopInventory();
-                return (top.getItem(9) != null) + " " + (top.getItem(16) != null) + " " + (top.getItem(24) == null);
+                return (top.getItem(0) != null) + " " + (top.getItem(1) == null) + " " + (top.getItem(7) != null) + " "
+                        + (top.getItem(18) != null) + " " + (top.getItem(19) == null) + " " + (top.getItem(25) != null);
             });
-            c.check("WB-ui-layout", "workbench.md GUI", layout.equals("true true true"), "9·16·24=" + layout);
+            c.check("WB-ui-layout", "workbench.md GUI", layout.equals("true true true true true true"),
+                    "0·1(빈)·7·18·19(빈)·25=" + layout);
             boolean blocked = click(c, p, 24, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
                     && click(c, p, 18, ClickType.NUMBER_KEY, InventoryAction.HOTBAR_SWAP, 0)
                     && click(c, p, 72, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
                     && click(c, p, 20, ClickType.DOUBLE_CLICK, InventoryAction.COLLECT_TO_CURSOR, -1)
                     && drag(c, p);
-            boolean started = click(c, p, 39, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1)
+            boolean started = click(c, p, 47, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1)
                     && c.await(() -> wb(c, p, "state").equals("running"), 3_000);
             c.await(() -> wbInt(c, p, "produced") + wbInt(c, p, "failed") >= 2, 10_000);
             int[] atClose = c.main(() -> {
@@ -439,6 +481,85 @@ final class WorkbenchPhases {
                             + " 닫을때 성공/실패=" + atClose[0] + "/" + atClose[1] + " 원목 " + atClose[2] + "→" + logs
                             + " 목재 " + atClose[3] + "→" + lumber + " 상태=" + wb(c, p, "state"));
             c.clearInventory(p);
+        });
+
+        // 9-1. 생산 중 전체 레시피 화면 전환: 같은 인벤토리, 생산 유지, 잠긴 품목 선택 불가, 뒤로 가기·중단
+        c.scenario("WB-ui-switch", "workbench.md GUI", () -> {
+            c.give(p, LOG_E, 64);
+            c.console("shkworkbench open " + p.name + " woodworking_basic");
+            c.await(() -> topSize(p) == 54, T);
+            var inventory = c.main(() -> p.player().getOpenInventory().getTopInventory());
+            click(c, p, 47, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            boolean started = c.await(() -> wb(c, p, "state").equals("running"), 3_000);
+            click(c, p, 7, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            c.ticks(5);
+            boolean same = c.main(() -> p.player().getOpenInventory().getTopInventory().equals(inventory));
+            String title = c.main(() -> p.player().getOpenInventory().getTitle());
+            String first = label(c, p, 9), locked = label(c, p, 11), page = label(c, p, 49);
+            c.run(p::take);
+            click(c, p, 11, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            c.await(() -> p.saw("가공은 계속됩니다"), T);
+            var lockedLines = c.main(p::take);
+            int before = wbInt(c, p, "produced") + wbInt(c, p, "failed");
+            boolean continued = c.await(() -> wbInt(c, p, "produced") + wbInt(c, p, "failed") > before, 10_000);
+            click(c, p, 7, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            c.ticks(5);
+            boolean back = !label(c, p, 25).isEmpty() && wb(c, p, "state").equals("running")
+                    && wb(c, p, "recipe").equals("lumber_e")
+                    && c.main(() -> p.player().getOpenInventory().getTopInventory().equals(inventory));
+            click(c, p, 47, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            boolean stopped = c.await(() -> wb(c, p, "state").equals("stopped"), 3_000);
+            c.check("WB-ui-switch", "workbench.md GUI", started && same && title.contains("전체 레시피")
+                            && first.contains("E급") && locked.startsWith("[잠김]") && page.equals("1 / 1")
+                            && Ctx.has(lockedLines, "가공은 계속됩니다") && continued && back && stopped,
+                    "시작=" + started + " 같은 인벤토리=" + same + " 제목=" + title + " 9번=" + first + " 11번=" + locked
+                            + " 쪽=" + page + " 잠금=" + lockedLines + " 생산 유지=" + continued + " 뒤로=" + back
+                            + " 중단=" + stopped);
+            c.run(() -> p.player().closeInventory());
+            c.clearInventory(p);
+        });
+
+        // 9-2. 레시피가 칸보다 많으면 페이지를 나눈다 (샌드박스 설정: 제련 목록 2칸, 레시피 4종)
+        c.scenario("WB-ui-paging", "workbench.md GUI", () -> {
+            c.console("shkworkbench open " + p.name + " smelting_furnace");
+            c.await(() -> topSize(p) == 54, T);
+            click(c, p, 7, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            String page1 = label(c, p, 49) + " " + label(c, p, 9) + "," + label(c, p, 10) + "," + label(c, p, 11);
+            click(c, p, 45, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            String clamped = label(c, p, 49);
+            click(c, p, 52, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            String page2 = label(c, p, 49) + " " + label(c, p, 9) + "," + label(c, p, 10);
+            click(c, p, 52, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            String last = label(c, p, 49);
+            click(c, p, 10, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            boolean picked = c.await(() -> wb(c, p, "recipe").equals("refined_clay"), 3_000)
+                    && !label(c, p, 25).isEmpty();
+            c.check("WB-ui-paging", "workbench.md GUI", page1.startsWith("1 / 2 ") && page1.endsWith(",")
+                            && clamped.equals("1 / 2") && page2.startsWith("2 / 2 ") && page2.contains("정제")
+                            && last.equals("2 / 2") && picked,
+                    "1쪽=" + page1 + " 이전(첫 쪽)=" + clamped + " 2쪽=" + page2 + " 다음(끝 쪽)=" + last
+                            + " 선택 후 생산 화면=" + picked);
+            c.run(() -> p.player().closeInventory());
+        });
+
+        // 9-3. 즐겨찾기(지정 순서) → 최근 사용(실제 생산 시작) 순서, 중복 없음, 작업대별 저장
+        c.scenario("WB-quick", "workbench.md GUI", () -> {
+            openHeadless(c, p, "woodworking_basic");
+            c.command(p, "작업대 즐겨찾기 lumber_c", null, 300);
+            c.command(p, "작업대 즐겨찾기 lumber_d 1", null, 300);
+            c.command(p, "작업대 닫기", null, 300);
+            String rows = "SELECT COUNT(*) FROM player_quick_access WHERE player_uuid = ? AND scope = ? AND kind = ?";
+            boolean saved = c.await(() -> c.coreScalar(rows, p.id.toString(), "workbench:woodworking_basic", "F") == 2, T);
+            long recent = c.coreScalar(rows, p.id.toString(), "workbench:woodworking_basic", "R");
+            long other = c.coreScalar(rows, p.id.toString(), "workbench:woodworking_improved", "F");
+            c.console("shkworkbench open " + p.name + " woodworking_basic");
+            c.await(() -> topSize(p) == 54, T);
+            String slots = label(c, p, 0) + "," + label(c, p, 1) + "," + label(c, p, 2) + "," + label(c, p, 3);
+            String selected = wb(c, p, "recipe");
+            c.check("WB-quick", "workbench.md GUI", saved && recent == 1 && other == 0 && selected.equals("lumber_d")
+                            && slots.matches("[^,]*D급[^,]*,\\[잠김][^,]*C급[^,]*,[^,]*E급[^,]*,"),
+                    "저장=" + saved + " 최근=" + recent + " 다른 작업대=" + other + " 칸=" + slots + " 기본 선택=" + selected);
+            c.run(() -> p.player().closeInventory());
         });
 
         // 10. 거리 이탈
@@ -471,7 +592,7 @@ final class WorkbenchPhases {
                 Bukkit.getPluginManager().callEvent(event);
                 return event.useInteractedBlock() == Event.Result.DENY;
             });
-            boolean opened = c.await(() -> p.player().getOpenInventory().getTopInventory().getSize() == 45
+            boolean opened = c.await(() -> p.player().getOpenInventory().getTopInventory().getSize() == 54
                     && wb(c, p, "station").equals("woodworking_basic"), T);
             c.check("WB-block", REFS, opened && denied, "블록 열기=" + opened + " 바닐라 작업대 차단=" + denied);
             c.run(() -> p.player().closeInventory());
@@ -658,6 +779,13 @@ final class WorkbenchPhases {
         c.check("WB-CRASH-xp", REFS + " 3장 위험", xp >= xp0 + 2L * produced,
                 "DB 경험치 " + xp0 + "→" + xp + " (아이템은 되돌아가고 경험치는 남음: 차이 " + (xp - xp0) + ")");
         c.check("WB-CRASH-session", REFS, wb(c, p, "state").equals("closed"), "재시작 후 작업대 상태=" + wb(c, p, "state"));
+        // workbench 단계에서 s16_wood가 저장한 즐겨찾기가 재시작 후에도 읽히는지
+        var quick = c.join("s16_wood");
+        c.run(() -> quick.player().setInvulnerable(true));
+        boolean opened = openHeadless(c, quick, "woodworking_basic");
+        c.check("WB-quick-restart", "workbench.md GUI", opened && wb(c, quick, "recipe").equals("lumber_d"),
+                "열림=" + opened + " 기본 선택=" + wb(c, quick, "recipe"));
+        c.command(quick, "작업대 닫기", null, 300);
         return "stop";
     }
 }
