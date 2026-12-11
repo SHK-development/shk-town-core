@@ -20,6 +20,7 @@ import org.bukkit.Bukkit;
 final class ShopStockPhases {
     static final String REFS = "market.md 재고 상점·시세 이력";
     private static final String A = "_shk_woodworking_A";
+    private static final String B = "_shk_woodworking_B";
     private static final String TABLE = "shop_price_history";
 
     private ShopStockPhases() {}
@@ -53,6 +54,12 @@ final class ShopStockPhases {
 
     private static String shop(Ctx c, Bot bot, String key) {
         return ph(c, bot, "shkshop_" + key);
+    }
+
+    /** 화면의 버튼 상태를 정하는 값: 차단, 구매 가능(재고), 판매 가능(보유), 모두 판매 수량. */
+    private static String buttons(Ctx c, Bot bot, String item) {
+        return shop(c, bot, "blocked" + item) + " " + shop(c, bot, "canbuy" + item) + " "
+                + shop(c, bot, "cansell" + item) + " " + shop(c, bot, "sellallamount" + item);
     }
 
     private static String trade(Ctx c, Bot bot, String action, int quantity) {
@@ -150,6 +157,47 @@ final class ShopStockPhases {
                             && sold.equals("25 " + all),
                     "빈 보유=[" + none + "] 수량=" + amount + " 예상=" + all + " 견적(25)=" + quote + " 전/후=[" + before
                             + "]/[" + unchanged + "] 실제=[" + sold + "]");
+        });
+
+        c.scenario("SS-blocked", REFS, () -> {
+            c.clearInventory(p);
+            c.setBalance(p, 100_000);
+            c.give(p, LUMBER_E, 5);
+            var normal = buttons(c, p, A);
+            c.clearInventory(p);
+            var nothing = buttons(c, p, A);
+            // B는 판매된 적이 없어 재고 0이다
+            var soldOut = buttons(c, p, B);
+            c.console("shkshopqty " + p.name + " 1");
+            c.console("shkshoptrade " + p.name + " buy shk_woodworking B 1");
+            var soldOutBuy = shop(c, p, "result_state");
+            var soldOutBalance = c.balance(p);
+            c.give(p, LUMBER_E, 5);
+            c.console("shkmarket trip runtime-test SS-blocked");
+            try {
+                boolean tripped = waitFor(c, () -> shop(c, p, "blocked" + A).equals("yes"), 10_000);
+                var blocked = buttons(c, p, A);
+                var before = shop(c, p, "stock" + A) + " " + c.count(p, LUMBER_E) + " " + c.balance(p);
+                var sell = trade(c, p, "sell", 1);
+                var buy = trade(c, p, "buy", 1);
+                c.console("shkshoptrade " + p.name + " sellall shk_woodworking A");
+                var sellAll = shop(c, p, "result_state");
+                var after = shop(c, p, "stock" + A) + " " + c.count(p, LUMBER_E) + " " + c.balance(p);
+                c.check("SS-blocked", "정상·보유 0·재고 없음·거래 차단", normal.equals("no yes yes 5")
+                                && nothing.equals("no yes no 0") && soldOut.equals("no no no 0")
+                                && !soldOutBuy.equals("bought") && !soldOutBuy.equals("quantity") && soldOutBalance == 100_000
+                                && tripped && blocked.equals("yes yes yes 0") && after.equals(before)
+                                && !sell.startsWith("sold") && !buy.startsWith("bought") && !sellAll.equals("sold"),
+                        "(blocked canbuy cansell sellallamount) 정상=[" + normal + "] 보유0=[" + nothing + "] 재고0=["
+                                + soldOut + "] 재고0 구매=[" + soldOutBuy + " " + soldOutBalance + "] 차단=[" + blocked + "] 차단 중 판매=[" + sell
+                                + "] 구매=[" + buy + "] 모두판매=" + sellAll + " 전/후=[" + before + "]/[" + after + "]");
+            } finally {
+                long version = c.coreScalar("SELECT version FROM market_breaker");
+                c.console("shkmarket reset " + version + " runtime-test SS-blocked 해제");
+                boolean restored = waitFor(c, () -> shop(c, p, "blocked" + A).equals("no"), 10_000);
+                c.check("SS-unblocked", "차단 해제 후 정상", restored && buttons(c, p, A).startsWith("no "),
+                        "해제=" + restored + " " + buttons(c, p, A));
+            }
         });
 
         c.scenario("SS-log", REFS, () -> {
