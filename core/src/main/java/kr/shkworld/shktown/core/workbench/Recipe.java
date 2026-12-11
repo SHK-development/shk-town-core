@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.core.workbench;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,8 +27,9 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(profession, "profession");
         name = name == null || name.isBlank() ? id : name;
-        inputs = Map.copyOf(inputs);
-        outputs = Map.copyOf(outputs);
+        // 화면의 재료 칸 순서가 설정 순서와 같도록 순서를 보존한다 (Map.copyOf는 실행마다 순서가 바뀐다).
+        inputs = Collections.unmodifiableMap(new LinkedHashMap<>(inputs));
+        outputs = Collections.unmodifiableMap(new LinkedHashMap<>(outputs));
         failures = List.copyOf(failures);
         tool = Objects.requireNonNull(tool, "tool");
         if (inputs.isEmpty() || outputs.isEmpty()) {

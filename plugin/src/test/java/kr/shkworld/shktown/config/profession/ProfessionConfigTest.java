@@ -86,4 +86,35 @@ class ProfessionConfigTest {
         var config = WorkbenchConfig.load(yaml);
         assertTrue(config.at("world,1,64,-3").isPresent());
     }
+
+    @Test
+    void screenLayoutsHaveNineMaterialSlotsAndDefaultToCurrentScreen() {
+        var config = WorkbenchConfig.load(bundled("workbench.yml"));
+        for (var profession : java.util.List.of("woodworking", "smelting")) {
+            var layout = config.layout(profession);
+            assertEquals(java.util.List.of(9, 10, 11, 12, 13, 18, 19, 20, 21), layout.inputs(), profession);
+            assertEquals(16, layout.output(), profession);
+        }
+        assertEquals(WorkbenchConfig.Layout.DEFAULT, config.layout("crafting"));
+        assertEquals(WorkbenchConfig.Layout.DEFAULT, WorkbenchConfig.load(new YamlConfiguration()).layout("woodworking"));
+    }
+
+    @Test
+    void overlappingScreenSlotsAreRejected() {
+        var yaml = new YamlConfiguration();
+        yaml.set("gui.layouts.woodworking.output", 39);
+        var error = assertThrows(IllegalArgumentException.class, () -> WorkbenchConfig.load(yaml));
+        assertTrue(error.getMessage().contains("gui.layouts.woodworking"), error.getMessage());
+    }
+
+    @Test
+    void recipeKeepsMaterialOrderFromConfig() {
+        var yaml = new YamlConfiguration();
+        yaml.set("certificate-item", "shktown:x");
+        var ids = java.util.List.of("i", "h", "g", "f", "e", "d", "c", "b", "a");
+        ids.forEach(id -> yaml.set("recipes.r.inputs." + id, 1));
+        yaml.set("recipes.r.outputs.z", 1);
+        var recipe = ProfessionConfig.load(LicenseType.SMELTING, yaml).recipe("r").orElseThrow();
+        assertEquals(ids, java.util.List.copyOf(recipe.inputs().keySet()));
+    }
 }

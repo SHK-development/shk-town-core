@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.integration.placeholder;
 
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
+import kr.shkworld.shktown.service.workbench.WorkbenchMaterials;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -10,7 +11,8 @@ import java.util.Locale;
 /**
  * {@code %shkworkbench_<키>%}: 열린 작업대의 읽기 전용 상태 (UI 연동 규약, workbench.md).
  * state(closed|idle|running|stopped), station, station_name, recipe, recipe_name, progress(0~100 정수),
- * elapsed, duration, remaining(초, 소수 1자리), produced, failed, rate(성공률 %), reason, last(success|failure).
+ * elapsed, duration, remaining(초, 소수 1자리), produced, failed, rate(성공률 %), reason, last(success|failure),
+ * input_<1~9>_(material|name|required|owned), output_material, output_name ({@link WorkbenchMaterials}).
  */
 public final class WorkbenchPlaceholders extends PlaceholderExpansion {
     private final JavaPlugin plugin;
@@ -46,8 +48,12 @@ public final class WorkbenchPlaceholders extends PlaceholderExpansion {
         if (player == null) {
             return "";
         }
+        var key = params.toLowerCase(Locale.ROOT);
+        if (key.startsWith("input_") || key.startsWith("output_")) {
+            return engine.materials(player.getUniqueId()).value(key);
+        }
         var s = engine.status(player.getUniqueId());
-        return switch (params.toLowerCase(Locale.ROOT)) {
+        return switch (key) {
             case "state" -> s.state();
             case "station" -> s.station();
             case "station_name" -> s.stationName();

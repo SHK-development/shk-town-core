@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.workbench;
 
+import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.StopReason;
@@ -34,23 +35,10 @@ import java.util.UUID;
  * 작업대 <b>임시</b> GUI (기능 검증용, S16). 최종 화면은 UI 세션이 Glyphwork·커스텀 인벤토리를 비교해 정한다.
  * 이 화면은 아이템을 보관하지 않는다: 모든 칸은 표시용이며 클릭·드래그·Shift·숫자키·더블클릭을 모두 취소한다.
  *
- * <pre>
- * 0~8   레시피 (클릭: 선택)
- * 18~21 재료(보유량)   22 진행   24 결과(이번 작업 생산 수)
- * 27~35 진행 막대
- * 36 정보   39 시작   40 중단   44 닫기
- * </pre>
+ * 칸 배치는 {@code workbench.yml}의 {@code gui.layouts.<직업>}에서 온다 ({@link WorkbenchConfig.Layout}).
+ * 설정이 없으면 기본 배치: 0~8 레시피, 18~21 재료, 22 진행, 24 결과, 27~35 진행 막대, 36 정보, 39 시작, 40 중단, 44 닫기.
  */
 public final class WorkbenchMenu implements WorkbenchView, Listener {
-    private static final int[] INPUTS = {18, 19, 20, 21};
-    private static final int ARROW = 22;
-    private static final int OUTPUT = 24;
-    private static final int BAR = 27;
-    private static final int INFO = 36;
-    private static final int START = 39;
-    private static final int STOP = 40;
-    private static final int CLOSE = 44;
-
     private final Messages messages;
     private WorkbenchEngine engine;
     private final Map<UUID, Holder> open = new HashMap<>();
@@ -67,6 +55,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     private static final class Holder implements InventoryHolder {
         private Inventory inventory;
         private List<Recipe> recipes = List.of();
+        private WorkbenchConfig.Layout layout = WorkbenchConfig.Layout.DEFAULT;
         private boolean closing;
 
         @Override
@@ -78,11 +67,21 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     @Override
     public void open(Player player, WorkbenchSession session) {
         var holder = new Holder();
-        holder.inventory = player.getServer().createInventory(holder, 45,
-                messages.get("workbench.menu.title", "station", session.placed().station().name()));
+        holder.layout = engine.config().layout(session.placed().station().profession());
+        holder.inventory = player.getServer().createInventory(holder, WorkbenchConfig.Layout.SIZE,
+                title(holder.layout, session.placed().station().name()));
         holder.recipes = session.recipes();
         open.put(player.getUniqueId(), holder);
         player.openInventory(holder.inventory);
+    }
+
+    /** 배경 글리프가 있으면 흰색 글리프 뒤에 이름을 붙인다 (글리프는 CraftEngine이 전송 패킷에서 바꾼다). */
+    private Component title(WorkbenchConfig.Layout layout, String station) {
+        if (layout.titleGlyph().isEmpty()) {
+            return messages.get("workbench.menu.title", "station", station);
+        }
+        return Component.text(layout.titleGlyph(), NamedTextColor.WHITE)
+                .append(Component.text(station, NamedTextColor.DARK_GRAY));
     }
 
     @Override
@@ -92,47 +91,49 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             return;
         }
         var inv = holder.inventory;
+        var layout = holder.layout;
         inv.clear();
         var selected = session.production().recipe().orElse(null);
-        for (int i = 0; i < holder.recipes.size() && i < 9; i++) {
+        for (int i = 0; i < holder.recipes.size() && i < layout.recipes().size(); i++) {
             var recipe = holder.recipes.get(i);
-            inv.setItem(i, recipeIcon(player, session, recipe, recipe == selected));
+            inv.setItem(layout.recipes().get(i), recipeIcon(player, session, recipe, recipe == selected));
         }
         if (selected != null) {
             int slot = 0;
             for (var entry : selected.inputs().entrySet()) {
-                if (slot >= INPUTS.length) {
+                if (slot >= layout.inputs().size()) {
                     break;
                 }
                 int have = count(player, entry.getKey());
-                inv.setItem(INPUTS[slot++], named(icon(entry.getKey()), null, List.of(
-                        line("필요 " + entry.getValue() + "개 · 보유 " + have + "개",
-                                have >= entry.getValue() ? NamedTextColor.GREEN : NamedTextColor.RED))));
+                var color = have >= entry.getValue() ? NamedTextColor.GREEN : NamedTextColor.RED;
+                inv.setItem(layout.inputs().get(slot++), named(icon(entry.getKey()), null, List.of(
+                        line("필요 " + entry.getValue() + "개", color), line("보유 " + have + "개", color))));
             }
             var out = selected.outputs().entrySet().iterator().next();
             var output = named(icon(out.getKey()), null, List.of(
-                    line("이번 작업 생산 " + status.produced() + "개 · 실패 " + status.failed() + "회", NamedTextColor.GRAY),
+                    line("이번 작업 생산 " + status.produced() + "개", NamedTextColor.GRAY),
+                    line("실패 " + status.failed() + "회", NamedTextColor.GRAY),
                     line("1회 " + out.getValue() + "개", NamedTextColor.GRAY)));
             output.setAmount(Math.max(1, Math.min(64, status.produced())));
-            inv.setItem(OUTPUT, output);
-            inv.setItem(ARROW, named(new ItemStack(Material.ARROW),
+            inv.setItem(layout.output(), output);
+            inv.setItem(layout.progress(), named(new ItemStack(Material.ARROW),
                     Component.text(String.format("%.1f / %.1f초", status.elapsedSeconds(), status.cycleSeconds())),
                     List.of(line("성공률 " + format(status.successRate()) + "%", NamedTextColor.GRAY),
                             line(stateText(status), NamedTextColor.YELLOW))));
         }
         int filled = (int) Math.floor(status.progress() * 9);
         for (int i = 0; i < 9; i++) {
-            inv.setItem(BAR + i, named(new ItemStack(i < filled ? Material.LIME_STAINED_GLASS_PANE
+            inv.setItem(layout.bar() + i, named(new ItemStack(i < filled ? Material.LIME_STAINED_GLASS_PANE
                     : Material.GRAY_STAINED_GLASS_PANE), Component.text(" "), List.of()));
         }
-        inv.setItem(INFO, named(new ItemStack(Material.BOOK), Component.text(session.placed().station().name()), List.of(
+        inv.setItem(layout.info(), named(new ItemStack(Material.BOOK), Component.text(session.placed().station().name()), List.of(
                 line(session.profession().name() + " " + session.grade().label(), NamedTextColor.GRAY),
                 line(stateText(status), NamedTextColor.YELLOW))));
-        inv.setItem(START, named(new ItemStack(Material.LIME_CONCRETE), Component.text("가공 시작", NamedTextColor.GREEN),
+        inv.setItem(layout.start(), named(new ItemStack(Material.LIME_CONCRETE), Component.text("가공 시작", NamedTextColor.GREEN),
                 List.of()));
-        inv.setItem(STOP, named(new ItemStack(Material.RED_CONCRETE), Component.text("가공 중단", NamedTextColor.RED),
+        inv.setItem(layout.stop(), named(new ItemStack(Material.RED_CONCRETE), Component.text("가공 중단", NamedTextColor.RED),
                 List.of()));
-        inv.setItem(CLOSE, named(new ItemStack(Material.BARRIER), Component.text("닫기"), List.of()));
+        inv.setItem(layout.close(), named(new ItemStack(Material.BARRIER), Component.text("닫기"), List.of()));
     }
 
     @Override
@@ -155,13 +156,15 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             return;
         }
         int slot = event.getRawSlot();
-        if (slot < 9 && slot < holder.recipes.size()) {
-            engine.select(player, holder.recipes.get(slot).id());
-        } else if (slot == START) {
+        var layout = holder.layout;
+        int recipe = layout.recipes().indexOf(slot);
+        if (recipe >= 0 && recipe < holder.recipes.size()) {
+            engine.select(player, holder.recipes.get(recipe).id());
+        } else if (slot == layout.start()) {
             engine.start(player);
-        } else if (slot == STOP) {
+        } else if (slot == layout.stop()) {
             engine.stop(player);
-        } else if (slot == CLOSE) {
+        } else if (slot == layout.close()) {
             player.closeInventory();
         }
     }
@@ -190,8 +193,8 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         recipe.inputs().forEach((id, n) -> lore.add(line("재료 " + displayName(id) + " ×" + n + " (보유 " + count(player, id) + ")",
                 NamedTextColor.GRAY)));
         recipe.outputs().forEach((id, n) -> lore.add(line("결과 " + displayName(id) + " ×" + n, NamedTextColor.GRAY)));
-        lore.add(line("성공률 " + format(session.successRate(recipe)) + "% · " + format(recipe.seconds()) + "초",
-                NamedTextColor.GRAY));
+        lore.add(line("성공률 " + format(session.successRate(recipe)) + "%", NamedTextColor.GRAY));
+        lore.add(line("제작 시간 " + format(recipe.seconds()) + "초", NamedTextColor.GRAY));
         if (recipe.fee() > 0) {
             lore.add(line("이용료 " + recipe.fee() + "원", NamedTextColor.GRAY));
         }
