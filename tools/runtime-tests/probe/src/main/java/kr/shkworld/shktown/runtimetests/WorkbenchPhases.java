@@ -561,7 +561,7 @@ final class WorkbenchPhases {
             String slots = label(c, p, 0) + "," + label(c, p, 1) + "," + label(c, p, 2) + "," + label(c, p, 3);
             String selected = wb(c, p, "recipe");
             c.check("WB-quick", "workbench.md GUI", saved && recent == 1 && other == 0 && selected.equals("lumber_d")
-                            && slots.matches("[^,]*D급[^,]*,\\[잠김][^,]*C급[^,]*,[^,]*E급[^,]*,"),
+                            && slots.matches("[^,]*D급[^,]*,(★ )?\\[잠김][^,]*C급[^,]*,[^,]*E급[^,]*,"),
                     "저장=" + saved + " 최근=" + recent + " 다른 작업대=" + other + " 칸=" + slots + " 기본 선택=" + selected);
             // 잠긴 품목: 결과물 아이콘 종류는 그대로 두고 잠금 조건을 보인다
             String listType = type(c, p, 1);
@@ -578,6 +578,82 @@ final class WorkbenchPhases {
                     "목록 아이콘=" + listType + " 결과 아이콘=" + outputType + " 설명=" + lore);
             c.run(() -> p.player().closeInventory());
             c.run(() -> p.player().teleport(home));
+        });
+
+        // 9-4. 전체 레시피 필터(전체·즐겨찾기·제작 가능), 우클릭·Shift 클릭 즐겨찾기, 비활성 시작 버튼, 선택과 즐겨찾기 독립
+        c.scenario("WB-filters", "workbench.md GUI", () -> {
+            var left = ClickType.LEFT;
+            var pick = InventoryAction.PICKUP_ALL;
+            c.clearInventory(p);
+            c.console("shkworkbench open " + p.name + " woodworking_basic");
+            c.await(() -> topSize(p) == 54, T);
+            click(c, p, 7, left, pick, -1);
+            click(c, p, 1, left, pick, -1);
+            String fav = label(c, p, 9) + "|" + label(c, p, 10) + "|" + label(c, p, 11);
+            click(c, p, 2, left, pick, -1);
+            String none = label(c, p, 9) + "/" + type(c, p, 9);
+            c.give(p, LOG_E, 64);
+            click(c, p, 2, left, pick, -1);
+            String craft = label(c, p, 9);
+            boolean onlyOpen = true;
+            for (int slot = 9; slot < 13; slot++) {
+                onlyOpen &= !label(c, p, slot).contains("잠김");
+            }
+            // 화면을 오가도 필터를 유지한다
+            click(c, p, 7, left, pick, -1);
+            click(c, p, 7, left, pick, -1);
+            boolean kept = label(c, p, 9).equals(craft) && !craft.isEmpty();
+            // 전체에서 우클릭으로 등록 → 즐겨찾기 필터 순서는 D, C, E
+            click(c, p, 0, left, pick, -1);
+            click(c, p, 9, ClickType.RIGHT, InventoryAction.PICKUP_HALF, -1);
+            c.ticks(5);
+            click(c, p, 1, left, pick, -1);
+            String added = label(c, p, 9) + "|" + label(c, p, 10) + "|" + label(c, p, 11);
+            // 즐겨찾기 필터에서 Shift+우클릭: D가 한 칸 뒤로 → C, D, E
+            click(c, p, 9, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1);
+            c.ticks(5);
+            String moved = label(c, p, 9) + "|" + label(c, p, 10) + "|" + label(c, p, 11);
+            // 잠긴 C를 상세로: 시작 버튼은 비활성 아이콘이고 눌러도 시작하지 않는다
+            click(c, p, 9, left, pick, -1);
+            boolean lockedSel = c.await(() -> wb(c, p, "recipe").equals("lumber_c"), 3_000);
+            String disabled = type(c, p, 47) + "/" + type(c, p, 45);
+            click(c, p, 47, left, pick, -1);
+            c.ticks(10);
+            boolean notStarted = !wb(c, p, "state").equals("running");
+            // 열 수 있는 E: 시작 버튼 활성, 별 해제 → 다시 C를 고르면 C의 즐겨찾기 상태를 보인다
+            click(c, p, 7, left, pick, -1);
+            click(c, p, 0, left, pick, -1);
+            click(c, p, 9, left, pick, -1);
+            boolean openSel = c.await(() -> wb(c, p, "recipe").equals("lumber_e"), 3_000);
+            String enabled = type(c, p, 47) + "/" + type(c, p, 45);
+            click(c, p, 45, left, pick, -1);
+            c.ticks(5);
+            String eOff = type(c, p, 45);
+            click(c, p, 7, left, pick, -1);
+            click(c, p, 11, left, pick, -1);
+            c.ticks(5);
+            String cOn = type(c, p, 45);
+            // 정리: 남은 즐겨찾기를 우클릭으로 모두 해제
+            click(c, p, 7, left, pick, -1);
+            click(c, p, 1, left, pick, -1);
+            click(c, p, 9, ClickType.RIGHT, InventoryAction.PICKUP_HALF, -1);
+            c.ticks(3);
+            click(c, p, 9, ClickType.RIGHT, InventoryAction.PICKUP_HALF, -1);
+            c.ticks(3);
+            String empty = label(c, p, 9);
+            c.check("WB-filters", "workbench.md GUI", fav.matches("[^|]*D급[^|]*\\|[^|]*C급[^|]*\\|")
+                            && none.contains("없어요") && none.endsWith("BARRIER") && craft.contains("E급") && onlyOpen && kept
+                            && added.matches("[^|]*D급[^|]*\\|[^|]*C급[^|]*\\|[^|]*E급[^|]*")
+                            && moved.matches("[^|]*C급[^|]*\\|[^|]*D급[^|]*\\|[^|]*E급[^|]*")
+                            && lockedSel && disabled.equals("GRAY_CONCRETE/NETHER_STAR") && notStarted
+                            && openSel && enabled.equals("LIME_CONCRETE/NETHER_STAR") && eOff.equals("GRAY_DYE")
+                            && cOn.equals("NETHER_STAR") && empty.contains("없어요"),
+                    "즐겨찾기=" + fav + " 제작가능(재료없음)=" + none + " 제작가능=" + craft + " 잠김없음=" + onlyOpen
+                            + " 필터유지=" + kept + " 우클릭등록=" + added + " 순서이동=" + moved + " 잠긴시작/별="
+                            + disabled + " 미시작=" + notStarted + " 열린시작/별=" + enabled + " E별해제=" + eOff
+                            + " C별=" + cOn + " 정리후=" + empty);
+            c.run(() -> p.player().closeInventory());
+            c.clearInventory(p);
         });
 
         // 10. 거리 이탈
