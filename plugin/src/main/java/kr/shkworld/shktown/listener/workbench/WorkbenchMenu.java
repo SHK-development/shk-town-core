@@ -247,7 +247,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         boolean active = holder.filter == filter;
         var lore = List.of(line(description, NamedTextColor.GRAY),
                 line(active ? "지금 보고 있어요" : "클릭해서 바꿔요", active ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
-        var stack = button(holder.layout, key, text(label, active ? NamedTextColor.GREEN : NamedTextColor.WHITE), lore);
+        var stack = button(holder.layout, active ? key + "-active" : key, text(label, active ? NamedTextColor.GREEN : NamedTextColor.WHITE), lore);
         if (active) {
             stack.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
         }

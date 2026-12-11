@@ -62,7 +62,10 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
             icon("progress", "arrow"), icon("info", "book"), icon("bar-filled", "lime_stained_glass_pane"),
             icon("bar-empty", "gray_stained_glass_pane"),
             icon("start-disabled", "gray_concrete"), icon("filter-all", "chest"), icon("filter-favorites", "nether_star"),
-            icon("filter-craftable", "crafting_table"), icon("empty", "barrier"));
+            icon("filter-craftable", "crafting_table"), icon("empty", "barrier"),
+            // 선택된 필터 버튼 (기본은 선택 안 된 버튼과 같은 아이템 + 반짝임, UI가 모델을 따로 지정할 수 있다)
+            icon("filter-all-active", "chest"), icon("filter-favorites-active", "nether_star"),
+            icon("filter-craftable-active", "crafting_table"));
 
     private static Map.Entry<String, Icon> icon(String key, String item) {
         return Map.entry(key, new Icon(item, ""));
