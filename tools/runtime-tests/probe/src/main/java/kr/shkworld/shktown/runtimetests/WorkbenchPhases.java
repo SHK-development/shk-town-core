@@ -214,6 +214,14 @@ final class WorkbenchPhases {
         resetBots(c, "s16_wood", "s16_other", "s16_ui");
         var p = c.join("s16_wood");
         var current = new Bot[] {p};
+        // 샌드박스 월드의 야간 몹이 봇을 죽이면 GUI를 열 수 없어 뒤 검사가 연쇄 실패하고,
+        // 사망 상태는 플레이어 데이터에 남아 다음 실행에도 이어진다.
+        c.run(() -> {
+            if (p.player().isDead()) {
+                p.player().setHealth(20);
+            }
+            p.player().setInvulnerable(true);
+        });
         c.clearInventory(p);
 
         // 1. 구매 → 자격증 (장착 전)
@@ -374,6 +382,17 @@ final class WorkbenchPhases {
             var status = c.commandAny(p, "작업대 상태", 3_000, "목재 가공대");
             c.command(p, "작업대 중단", null, 500);
             boolean stopped = wb(c, p, "state").equals("stopped") && wb(c, p, "reason").equals("stopped");
+            // 재료·결과 placeholder: 칸 번호, 빈 칸, 멈춘 동안에도 보유 수량 갱신, 비동기 읽기
+            var material = wb(c, p, "input_1_material") + " " + wb(c, p, "input_1_required") + " '"
+                    + wb(c, p, "input_2_required") + "' " + wb(c, p, "output_material");
+            boolean named = !wb(c, p, "input_1_name").isBlank() && !wb(c, p, "output_name").isBlank();
+            int owned = wbInt(c, p, "input_1_owned");
+            c.give(p, LOG_E, 5);
+            boolean updated = c.await(() -> wbInt(c, p, "input_1_owned") == owned + 5, 3_000);
+            var async = java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                    PlaceholderAPI.setPlaceholders(Bukkit.getOfflinePlayer(p.id), "%shkworkbench_input_1_required%")).join();
+            c.check("WB-ui-materials", "workbench.md 4장", material.startsWith("OAK_LOG 8 '' ") && !material.endsWith("AIR") && named && updated && async.equals("8"),
+                    material + " 이름=" + named + " 대기중 보유갱신=" + updated + " 비동기=" + async);
             c.check("WB-external-ui", "workbench.md 4장", values.get("state").equals("running")
                             && values.get("station").equals("woodworking_basic") && values.get("recipe").equals("lumber_e")
                             && values.get("duration").equals("1.0") && !values.containsValue(null)
@@ -390,6 +409,12 @@ final class WorkbenchPhases {
             boolean opened = c.await(() -> p.player().getOpenInventory().getTopInventory().getSize() == 45, T);
             boolean selected = click(c, p, 0, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1)
                     && c.await(() -> wb(c, p, "recipe").equals("lumber_e"), 3_000);
+            // 목공 배치(workbench.yml gui.layouts): 재료 9번 칸, 결과 16번 칸, 기본 배치 칸(24)은 비어 있다
+            String layout = c.main(() -> {
+                var top = p.player().getOpenInventory().getTopInventory();
+                return (top.getItem(9) != null) + " " + (top.getItem(16) != null) + " " + (top.getItem(24) == null);
+            });
+            c.check("WB-ui-layout", "workbench.md GUI", layout.equals("true true true"), "9·16·24=" + layout);
             boolean blocked = click(c, p, 24, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
                     && click(c, p, 18, ClickType.NUMBER_KEY, InventoryAction.HOTBAR_SWAP, 0)
                     && click(c, p, 72, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)

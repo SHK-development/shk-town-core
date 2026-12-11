@@ -8,6 +8,14 @@ economy:
   # 영수증 출금(라이선스 승급 등)에 쓰는 MeowEco 통화 ID. MeowEco config.yml의 currencies 키와 같아야 한다.
   currency: money
 
+market:
+  history:
+    # 재고 상점(UltimateShop shk-stock 상품)의 공통 시세·재고를 주기적으로 DB에 남긴다 (database 설정 필요).
+    # 가격은 플레이어와 무관하게 서버 거래 횟수만으로 계산한다. 할인·권한·개인 횟수가 필요한 가격식은 재고만 남긴다.
+    enabled: true
+    interval-minutes: 10
+    retention-days: 90
+
 treasury:
   # 국고·기관 공금은 적자를 제한 없이 허용한다. 잔액이 이 값 이하로 처음 내려가면 shktown.treasury.alert 보유자에게 알린다.
   # 기관은 기획서 값(-10,000,000). 국고 기준은 기획서에 없어 같은 값을 쓴다.

@@ -1,0 +1,193 @@
+package kr.shkworld.shktown.runtimetests;
+
+import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.LUMBER_E;
+import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.ph;
+import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.sql;
+
+import java.sql.SQLException;
+import java.util.function.BooleanSupplier;
+import org.bukkit.Bukkit;
+
+/**
+ * Core에 통합한 재고 상점(구 SHKShopStock)과 시세 이력. 샌드박스 설정: 목재 상점의 실제 가격식, 재고 상한 60,
+ * 이력 주기 1분, 24시간 전 시드 기록(A: 구매 8000·판매 7200·재고 10).
+ *
+ * <ul>
+ *   <li>{@code shop-stock}: 접속자 0명 기록, 공통 시세, 상한·거래 결과, 두 번째 기록, 이력 저장 실패 시 거래 유지.</li>
+ *   <li>{@code shop-stock-legacy}: 구 JAR가 함께 있으면 Core 기능을 켜지 않고 구 플러그인이 계속 동작.</li>
+ * </ul>
+ */
+final class ShopStockPhases {
+    static final String REFS = "market.md 재고 상점·시세 이력";
+    private static final String A = "_shk_woodworking_A";
+    private static final String TABLE = "shop_price_history";
+
+    private ShopStockPhases() {}
+
+    static String run(Ctx c) {
+        return c.phase.equals("shop-stock-legacy") ? legacy(c) : stock(c);
+    }
+
+    /** DB 조회가 섞인 조건은 메인 스레드를 막지 않게 프로브 스레드에서 기다린다. */
+    private static boolean waitFor(Ctx c, BooleanSupplier condition, long timeoutMillis) {
+        long end = System.currentTimeMillis() + timeoutMillis;
+        while (System.currentTimeMillis() < end) {
+            if (condition.getAsBoolean()) {
+                return true;
+            }
+            c.sleep(1000);
+        }
+        return condition.getAsBoolean();
+    }
+
+    /** 마지막 기록 시각의 상품별 {@code 상품:구매/판매/재고}. */
+    private static String latest(Ctx c) {
+        try (var con = c.core()) {
+            return Ctx.text(con, "SELECT GROUP_CONCAT(CONCAT(product_id, ':', IFNULL(buy_price, 'null'), '/', "
+                    + "IFNULL(sell_price, 'null'), '/', stock) ORDER BY product_id SEPARATOR ' ') FROM " + TABLE
+                    + " WHERE recorded_at = (SELECT MAX(recorded_at) FROM " + TABLE + ")");
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String shop(Ctx c, Bot bot, String key) {
+        return ph(c, bot, "shkshop_" + key);
+    }
+
+    private static String trade(Ctx c, Bot bot, String action, int quantity) {
+        c.console("shkshoptrade " + bot.name + " " + action + " shk_woodworking A " + quantity);
+        return shop(c, bot, "result_state") + " " + shop(c, bot, "result_amount") + " " + shop(c, bot, "result_money");
+    }
+
+    private static String stock(Ctx c) {
+        long started = System.currentTimeMillis();
+
+        c.scenario("SS-nobody", REFS, () -> {
+            boolean recorded = waitFor(c, () -> c.coreScalar("SELECT COUNT(*) FROM " + TABLE + " WHERE recorded_at > ?",
+                    started - 60_000) > 0, 120_000);
+            int online = c.main(() -> Bukkit.getOnlinePlayers().size());
+            String rows = recorded ? latest(c) : "";
+            c.check("SS-nobody", "접속자 0명 기록", online == 0 && rows != null && !rows.contains("null")
+                            && rows.startsWith("A:9000.00/8100.00/0 B:27000.00/24300.00/0 C:"),
+                    "접속자=" + online + " 기록=" + rows);
+        });
+
+        var p = c.join("ss_bot");
+        c.clearInventory(p);
+        c.setBalance(p, 0);
+
+        c.scenario("SS-common", REFS, () -> {
+            boolean published = waitFor(c, () -> !shop(c, p, "trend-buy" + A).equals("pending"), 15_000);
+            var now = shop(c, p, "buy" + A) + " " + shop(c, p, "sell" + A) + " " + shop(c, p, "stock" + A);
+            var change = shop(c, p, "change-buy" + A) + " " + shop(c, p, "change-stock" + A) + " "
+                    + shop(c, p, "trend-buy" + A) + " " + shop(c, p, "hist-stock-24h-23" + A);
+            c.check("SS-common", "화면 시세 = 기록 시세, 24시간 변화", published && now.equals("9,000원 8,100원 0")
+                    && change.equals("+1,000원 -10 up 0"), "현재=[" + now + "] 이력=[" + change + "]");
+        });
+
+        c.scenario("SS-trade", REFS, () -> {
+            c.give(p, LUMBER_E, 62);
+            var sold = trade(c, p, "sell", 62);
+            var capped = shop(c, p, "stock" + A);
+            int left = c.count(p, LUMBER_E);
+            c.setBalance(p, 20_000);
+            var bought = trade(c, p, "buy", 1);
+            var after = shop(c, p, "stock" + A);
+            c.console("shkshopqty " + p.name + " 10");
+            var qty = shop(c, p, "qty") + " " + shop(c, p, "owned" + A);
+            c.check("SS-trade", "shkshoptrade·재고 상한 60", sold.startsWith("sold 62 ") && capped.equals("60") && left == 0
+                            && bought.equals("bought 1 8,919원") && after.equals("59") && c.balance(p) == 11_081
+                            && qty.equals("10 1"),
+                    "판매=[" + sold + "] 상한 후 재고=" + capped + " 남은 목재=" + left + " 구매=[" + bought + "] 재고=" + after
+                            + " 잔액=" + c.balance(p) + " 수량·보유=" + qty);
+        });
+
+        c.scenario("SS-second", REFS, () -> {
+            var op = c.join("ss_op", Phases.ADMIN_PERMS);
+            c.run(() -> op.player().setOp(true));
+            boolean recorded = waitFor(c, () -> latest(c).startsWith("A:8919.00/8027.00/59 B:27000.00/24300.00/0 "), 90_000);
+            var shown = shop(c, p, "buy" + A) + " " + shop(c, p, "sell" + A);
+            boolean published = waitFor(c, () -> shop(c, p, "change-stock" + A).equals("+49"), 15_000);
+            var history = shop(c, p, "change-buy" + A) + " " + shop(c, p, "trend-sell" + A) + " "
+                    + shop(c, p, "hist-stock-24h-23" + A) + " " + shop(c, p, "hist-buy-7d-23" + A);
+            c.check("SS-second", "OP 접속 중에도 공통 시세", recorded && published && shown.equals("8,919원 8,027원")
+                    && history.equals("+919원 up 59 8919"), "기록=" + latest(c) + " 화면=[" + shown + "] 이력=[" + history + "]");
+            c.run(() -> op.player().setOp(false));
+            c.run(op::quit);
+        });
+
+        c.scenario("SS-db-fail", REFS, () -> {
+            sql(c, "RENAME TABLE " + TABLE + " TO " + TABLE + "_off");
+            try {
+                boolean warned = waitFor(c, () -> c.serverLog().contains("상점 시세 이력을 저장하지 못했습니다"), 90_000);
+                c.give(p, LUMBER_E, 1);
+                var sold = trade(c, p, "sell", 1);
+                var cached = shop(c, p, "change-stock" + A);
+                c.check("SS-db-fail", "이력 저장 실패에도 거래 유지", warned && sold.startsWith("sold 1 ")
+                        && cached.equals("+49"), "경고=" + warned + " 판매=[" + sold + "] 마지막 변화량=" + cached);
+            } finally {
+                sql(c, "RENAME TABLE " + TABLE + "_off TO " + TABLE);
+            }
+        });
+
+        c.scenario("SS-sellall", REFS, () -> {
+            c.clearInventory(p);
+            var none = shop(c, p, "sellallamount" + A) + " " + shop(c, p, "sellalltotal" + A);
+            c.give(p, LUMBER_E, 25);
+            c.console("shkshopqty " + p.name + " 1");
+            var before = shop(c, p, "stock" + A) + " " + c.count(p, LUMBER_E) + " " + c.balance(p);
+            var amount = shop(c, p, "sellallamount" + A);
+            var total = shop(c, p, "selltotal" + A);
+            var all = shop(c, p, "sellalltotal" + A);
+            c.console("shkshopqty " + p.name + " 25");
+            var quote = shop(c, p, "selltotal" + A);
+            var unchanged = shop(c, p, "stock" + A) + " " + c.count(p, LUMBER_E) + " " + c.balance(p);
+            c.console("shkshoptrade " + p.name + " sellall shk_woodworking A");
+            var sold = shop(c, p, "result_amount") + " " + shop(c, p, "result_money");
+            c.check("SS-sellall", "모두 판매 예상 = 실제 결과, 조회는 거래 없음", none.equals("0 0원") && amount.equals("25")
+                            && all.equals(quote) && !all.equals(total) && unchanged.equals(before)
+                            && sold.equals("25 " + all),
+                    "빈 보유=[" + none + "] 수량=" + amount + " 예상=" + all + " 견적(25)=" + quote + " 전/후=[" + before
+                            + "]/[" + unchanged + "] 실제=[" + sold + "]");
+        });
+
+        c.scenario("SS-log", REFS, () -> {
+            var log = c.serverLog();
+            c.check("SS-log", "기동 로그", log.contains("UltimateShop 재고 상한 처리를 활성화했습니다")
+                    && log.contains("상점 시세 이력 기록을 시작합니다") && !log.contains("함께 설치되어"), "활성화·이력 시작 로그");
+        });
+
+        c.clearInventory(p);
+        return "stop";
+    }
+
+    private static String legacy(Ctx c) {
+        var p = c.join("ss_bot");
+        c.clearInventory(p);
+        c.setBalance(p, 0);
+
+        c.scenario("SS-legacy-off", REFS, () -> {
+            var log = c.serverLog();
+            long table = c.coreScalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+                    + "AND table_name = ?", TABLE);
+            c.check("SS-legacy-off", "중복 활성화 방지", log.contains("SHKShopStock 플러그인이 함께 설치되어")
+                            && !log.contains("[SHKTown] UltimateShop 재고 상한 처리를 활성화")
+                            && !log.contains("상점 시세 이력 기록을 시작합니다") && table == 0,
+                    "SEVERE 로그, 이력 테이블=" + table);
+        });
+
+        c.scenario("SS-legacy-trade", REFS, () -> {
+            c.give(p, LUMBER_E, 62);
+            var sold = trade(c, p, "sell", 62);
+            var capped = shop(c, p, "stock" + A);
+            c.console("shkshopqty " + p.name + " 5");
+            var qty = shop(c, p, "qty");
+            c.check("SS-legacy-trade", "구 플러그인 명령·상한 유지", sold.startsWith("sold 62 ") && capped.equals("60")
+                    && qty.equals("5"), "판매=[" + sold + "] 재고=" + capped + " 수량=" + qty);
+        });
+
+        c.clearInventory(p);
+        return "stop";
+    }
+}

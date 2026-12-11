@@ -5,6 +5,7 @@ import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.market.MarketProtection;
 import kr.shkworld.shktown.integration.ultimateshop.ProtectionGate;
 import kr.shkworld.shktown.integration.ultimateshop.UltimateShopGuard;
+import kr.shkworld.shktown.integration.ultimateshop.stock.ShopStock;
 import kr.shkworld.shktown.persistence.market.MarketSchema;
 import kr.shkworld.shktown.persistence.market.TripMarker;
 import kr.shkworld.shktown.service.market.ShopBreaker;
@@ -26,6 +27,7 @@ public final class MarketBootstrap {
     private MarketProtection marketProtection;
     private ShopBreaker shopBreaker;
     private UltimateShopGuard shopGuard;
+    private ShopStock shopStock;
 
     public MarketBootstrap(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -80,6 +82,16 @@ public final class MarketBootstrap {
         }
         new ProtectionGate(plugin, marketProtection, shop, listening).enable();
         new MarketCommands(plugin, shopBreaker, marketProtection).enable();
+        if (shopGuard != null && marketProtection.guarding()) {
+            try {
+                var stock = new ShopStock(plugin, shopGuard::accepting);
+                if (stock.enable()) {
+                    shopStock = stock;
+                }
+            } catch (RuntimeException | LinkageError e) {
+                logger.log(Level.SEVERE, "재고 상점 기능을 시작하지 못했습니다. 재고 상한이 적용되지 않습니다.", e);
+            }
+        }
         plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, () -> {
             try {
                 shopBreaker.sync();
@@ -91,6 +103,9 @@ public final class MarketBootstrap {
 
     /** 차단기 DB 준비. 실패해도 다른 기능은 계속 초기화하고, 상점 거래는 차단 상태로 남는다. */
     public void attachDatabase(DataSource database) {
+        if (shopStock != null) {
+            shopStock.startHistory(database);
+        }
         try {
             MarketSchema.initialize(database);
             shopBreaker.attach(database);

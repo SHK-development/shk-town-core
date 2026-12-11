@@ -32,3 +32,30 @@ stations:
     profession: smelting
     max-users: 0
     blocks: []
+
+# Core 작업대 화면(45칸)의 칸 배치. 직업(profession)별로 지정하고, 없는 직업은 기본 배치를 쓴다.
+# 표시 설정일 뿐 생산 로직에는 영향이 없다. 재료는 레시피 설정 순서대로 inputs 칸에 놓인다 (최대 9).
+# 베이지 목재 작업대 배경(UI 리소스팩 필요)을 쓰려면 아래 title-glyph 줄의 주석을 푼다.
+gui:
+  layouts:
+    woodworking:
+      recipes: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+      inputs: [9, 10, 11, 12, 13, 18, 19, 20, 21]
+      progress: 15
+      output: 16
+      bar: 27
+      info: 36
+      start: 39
+      stop: 40
+      close: 44
+      # title-glyph: '<shift:-8><image:shktown:gui/workbench_wood><shift:-169>'
+    smelting:
+      recipes: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+      inputs: [9, 10, 11, 12, 13, 18, 19, 20, 21]
+      progress: 15
+      output: 16
+      bar: 27
+      info: 36
+      start: 39
+      stop: 40
+      close: 44

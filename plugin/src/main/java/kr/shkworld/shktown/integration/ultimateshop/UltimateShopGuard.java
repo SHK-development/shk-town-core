@@ -169,6 +169,11 @@ public final class UltimateShopGuard implements Listener {
         lastNotice.remove(event.getPlayer().getUniqueId());
     }
 
+    /** 지금 거래를 시도하면 사전 확인을 통과하는가. */
+    public boolean accepting() {
+        return refusal() == null;
+    }
+
     private String refusal() {
         if (!protection.guarding()) {
             return "상점 보호 기능이 정상이 아니어서 상점 거래를 할 수 없습니다.";

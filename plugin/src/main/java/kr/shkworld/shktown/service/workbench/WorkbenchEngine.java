@@ -17,7 +17,9 @@ import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
 import net.milkbowl.vault.economy.Economy;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
@@ -55,6 +57,8 @@ public final class WorkbenchEngine {
     private final Messages messages;
     private final Map<UUID, WorkbenchSession> sessions = new HashMap<>();
     private final Map<UUID, WorkbenchStatus> statuses = new ConcurrentHashMap<>();
+    private final Map<UUID, WorkbenchMaterials> materials = new ConcurrentHashMap<>();
+    private final Map<String, WorkbenchMaterials.Look> looks = new HashMap<>();
     private final AtomicInteger pending = new AtomicInteger();
     private BukkitTask ticker;
 
@@ -88,6 +92,11 @@ public final class WorkbenchEngine {
     /** placeholder용 읽기 전용 상태. 아무 스레드에서나 부를 수 있다. */
     public WorkbenchStatus status(UUID playerId) {
         return statuses.getOrDefault(playerId, WorkbenchStatus.closed());
+    }
+
+    /** placeholder용 재료·결과 표시값. 아무 스레드에서나 부를 수 있다. */
+    public WorkbenchMaterials materials(UUID playerId) {
+        return materials.getOrDefault(playerId, WorkbenchMaterials.EMPTY);
     }
 
     public Optional<WorkbenchSession> session(UUID playerId) {
@@ -221,6 +230,7 @@ public final class WorkbenchEngine {
     public void close(UUID playerId, StopReason reason, boolean notifyView) {
         var session = sessions.remove(playerId);
         statuses.remove(playerId);
+        materials.remove(playerId);
         if (session == null) {
             return;
         }
@@ -294,6 +304,8 @@ public final class WorkbenchEngine {
             }
             var production = session.production();
             if (production.state() != Production.State.RUNNING) {
+                // 대기 중에도 보유 수량 표시는 인벤토리를 따라간다.
+                publishMaterials(player, session);
                 continue;
             }
             if (!accepting) {
@@ -479,6 +491,42 @@ public final class WorkbenchEngine {
 
     private void publish(WorkbenchSession session) {
         statuses.put(session.playerId(), session.status());
+        var player = plugin.getServer().getPlayer(session.playerId());
+        if (player != null) {
+            publishMaterials(player, session);
+        }
+    }
+
+    private void publishMaterials(Player player, WorkbenchSession session) {
+        var recipe = session.production().recipe();
+        if (recipe.isEmpty()) {
+            materials.remove(session.playerId());
+            return;
+        }
+        var owned = new HashMap<String, Integer>();
+        for (var stack : player.getInventory().getStorageContents()) {
+            var id = CustomItems.id(stack);
+            if (!id.isEmpty()) {
+                owned.merge(id, stack.getAmount(), Integer::sum);
+            }
+        }
+        materials.put(session.playerId(), WorkbenchMaterials.of(recipe.get(), owned, this::look));
+    }
+
+    private WorkbenchMaterials.Look look(String id) {
+        var cached = looks.get(id);
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            var item = CustomItems.create(id, 1);
+            var look = new WorkbenchMaterials.Look(item.getType().name(),
+                    PlainTextComponentSerializer.plainText().serialize(item.effectiveName()));
+            looks.put(id, look);
+            return look;
+        } catch (RuntimeException e) {
+            return new WorkbenchMaterials.Look(Material.PAPER.name(), id);
+        }
     }
 
     private interface Query<T> {
