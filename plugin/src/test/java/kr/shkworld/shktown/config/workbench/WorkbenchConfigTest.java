@@ -69,6 +69,43 @@ class WorkbenchConfigTest {
     }
 
     @Test
+    void defaultFilterButtonsExistAndCanBeMovedOrHidden() throws InvalidConfigurationException {
+        var defaults = WorkbenchLayout.DEFAULT.list();
+        assertEquals(List.of(0), defaults.filterAll());
+        assertEquals(List.of(1), defaults.filterFavorites());
+        assertEquals(List.of(2), defaults.filterCraftable());
+
+        var config = load("""
+                gui:
+                  layouts:
+                    woodworking:
+                      list:
+                        filter-all: 3
+                        filter-craftable: []
+                """);
+        var list = config.layout("woodworking").list();
+
+        assertEquals(List.of(), config.warnings());
+        assertEquals(List.of(3), list.filterAll());
+        assertEquals(List.of(1), list.filterFavorites());
+        assertEquals(List.of(), list.filterCraftable());
+    }
+
+    @Test
+    void filterButtonOnRecipeSlotIsRejected() throws InvalidConfigurationException {
+        var config = load("""
+                gui:
+                  layouts:
+                    woodworking:
+                      list:
+                        filter-all: 9
+                """);
+
+        assertEquals(1, config.warnings().size(), config.warnings().toString());
+        assertEquals(WorkbenchLayout.DEFAULT, config.layout("woodworking"));
+    }
+
+    @Test
     void brokenLayoutFallsBackToDefaultWithoutDroppingStations() throws InvalidConfigurationException {
         var config = load("""
                 stations:

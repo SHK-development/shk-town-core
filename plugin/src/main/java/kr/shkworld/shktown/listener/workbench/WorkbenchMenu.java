@@ -3,6 +3,7 @@ package kr.shkworld.shktown.listener.workbench;
 import kr.shkworld.shktown.config.workbench.WorkbenchLayout;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.workbench.Recipe;
+import kr.shkworld.shktown.core.workbench.RecipeFilter;
 import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
@@ -59,11 +60,16 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
 
     private enum Screen { PRODUCTION, RECIPES }
 
+    /** 레시피 아이콘이 놓이는 곳. 순서 이동 안내와 즐겨찾기 모델은 순서가 의미 있는 곳에서만 쓴다. */
+    private enum Row { QUICK, LIST, FAVORITES }
+
     private static final class Holder implements InventoryHolder {
         private Inventory inventory;
         private WorkbenchLayout layout = WorkbenchLayout.DEFAULT;
         private Screen screen = Screen.PRODUCTION;
         private int page;
+        /** 전체 레시피 화면의 필터. 화면을 오가도, 선택·즐겨찾기가 바뀌어도 유지한다. */
+        private RecipeFilter filter = RecipeFilter.ALL;
         private String title = "";
         private boolean closing;
         /** 마지막으로 그린 빠른 접근 칸의 레시피 (칸 순서). 클릭은 보이는 것을 기준으로 처리한다. */
@@ -136,7 +142,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         holder.quick = session.quickRecipes(slots.quick().size());
         for (int i = 0; i < holder.quick.size(); i++) {
             var recipe = holder.quick.get(i);
-            contents[slots.quick().get(i)] = recipeIcon(layout, player, session, recipe, recipe == selected, true);
+            contents[slots.quick().get(i)] = recipeIcon(layout, player, session, recipe, recipe == selected, Row.QUICK);
         }
         fill(contents, slots.openList(), button(layout, "open-list", text("전체 레시피", NamedTextColor.AQUA),
                 List.of(line(session.recipes().size() + "종", NamedTextColor.GRAY))));
@@ -169,7 +175,8 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             boolean favorite = session.quick().favorite(selected.id());
             var star = button(layout, favorite ? "favorite-on" : "favorite-off",
                     text(favorite ? "즐겨찾기 해제" : "즐겨찾기 등록", NamedTextColor.GOLD),
-                    List.of(line(selected.name(), NamedTextColor.GRAY)));
+                    List.of(line("대상: " + selected.name(), NamedTextColor.GRAY),
+                            line(favorite ? "지금 즐겨찾기예요." : "아직 즐겨찾기가 아니에요.", NamedTextColor.GRAY)));
             fill(contents, slots.favorite(), star);
         }
         int filled = (int) Math.floor(status.progress() * slots.bar().size());
@@ -187,7 +194,11 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         if (selected != null) {
             startLore.addAll(requirements(session, selected));
         }
-        var start = button(layout, "start", text("가공 시작", NamedTextColor.GREEN), startLore);
+        // 잠겼거나 고르지 않았으면 시작 버튼을 비활성 아이콘으로 바꾼다 (서버는 시작 때 자격을 다시 확인한다).
+        boolean startable = selected != null && session.unlocked(selected);
+        var start = startable ? button(layout, "start", text("가공 시작", NamedTextColor.GREEN), startLore)
+                : button(layout, "start-disabled", text("가공할 수 없어요", NamedTextColor.RED),
+                        selected == null ? List.of(line("레시피를 먼저 골라 주세요.", NamedTextColor.GRAY)) : startLore);
         var stop = button(layout, "stop", text("가공 중단", NamedTextColor.RED), List.of());
         for (int slot : slots.start()) {
             contents[slot] = running && slots.stop().contains(slot) ? stop.clone() : start.clone();
@@ -203,14 +214,19 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     private void drawRecipes(ItemStack[] contents, Holder holder, Player player, WorkbenchSession session) {
         var layout = holder.layout;
         var slots = layout.list();
-        var recipes = session.recipes();
+        var recipes = visible(holder, player, session);
         var selected = session.production().recipe().orElse(null);
         int pages = pages(holder, recipes.size());
         holder.page = Math.max(0, Math.min(holder.page, pages - 1));
         int first = holder.page * slots.recipes().size();
         for (int i = 0; i < slots.recipes().size() && first + i < recipes.size(); i++) {
             var recipe = recipes.get(first + i);
-            contents[slots.recipes().get(i)] = recipeIcon(layout, player, session, recipe, recipe == selected, false);
+            contents[slots.recipes().get(i)] = recipeIcon(layout, player, session, recipe, recipe == selected,
+                    holder.filter == RecipeFilter.FAVORITES ? Row.FAVORITES : Row.LIST);
+        }
+        if (recipes.isEmpty()) {
+            fill(contents, slots.recipes().subList(0, 1), button(layout, "empty",
+                    text(emptyText(holder.filter), NamedTextColor.GRAY), List.of()));
         }
         var position = (holder.page + 1) + " / " + pages;
         fill(contents, slots.back(), button(layout, "back", Component.text("뒤로"), List.of()));
@@ -219,6 +235,31 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         fill(contents, slots.next(), button(layout, "next", Component.text("다음"),
                 List.of(line(position, NamedTextColor.GRAY))));
         fill(contents, slots.page(), button(layout, "page", Component.text(position), List.of()));
+        filterButton(contents, holder, slots.filterAll(), RecipeFilter.ALL, "filter-all", "전체", "모든 레시피를 보여 줘요.");
+        filterButton(contents, holder, slots.filterFavorites(), RecipeFilter.FAVORITES, "filter-favorites", "즐겨찾기",
+                "즐겨찾기를 정한 순서대로 보여 줘요.");
+        filterButton(contents, holder, slots.filterCraftable(), RecipeFilter.CRAFTABLE, "filter-craftable", "제작 가능",
+                "자격과 재료를 모두 갖춘 레시피만 보여 줘요.");
+    }
+
+    private void filterButton(ItemStack[] contents, Holder holder, List<Integer> slots, RecipeFilter filter, String key,
+                              String label, String description) {
+        boolean active = holder.filter == filter;
+        var lore = List.of(line(description, NamedTextColor.GRAY),
+                line(active ? "지금 보고 있어요" : "클릭해서 바꿔요", active ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+        var stack = button(holder.layout, key, text(label, active ? NamedTextColor.GREEN : NamedTextColor.WHITE), lore);
+        if (active) {
+            stack.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
+        }
+        fill(contents, slots, stack);
+    }
+
+    private static String emptyText(RecipeFilter filter) {
+        return switch (filter) {
+            case FAVORITES -> "즐겨찾기한 레시피가 없어요";
+            case CRAFTABLE -> "지금 만들 수 있는 레시피가 없어요";
+            default -> "레시피가 없어요";
+        };
     }
 
     private static int pages(Holder holder, int count) {
@@ -252,8 +293,12 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         if (holder.screen == Screen.PRODUCTION) {
             clickProduction(player, holder, session, event.getRawSlot(), event.getClick());
         } else {
-            clickRecipes(player, holder, session, event.getRawSlot());
+            clickRecipes(player, holder, session, event.getRawSlot(), event.getClick());
         }
+    }
+
+    private static boolean shift(ClickType click) {
+        return click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT;
     }
 
     private void clickProduction(Player player, Holder holder, WorkbenchSession session, int slot, ClickType click) {
@@ -264,10 +309,11 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                 return;
             }
             var id = holder.quick.get(quick).id();
-            boolean shift = click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT;
-            if (shift && session.quick().favorite(id)) {
+            if (shift(click) && session.quick().favorite(id)) {
                 int step = click == ClickType.SHIFT_LEFT ? -1 : 1;
                 engine.moveFavorite(player, id, session.quick().favorites().indexOf(id) + step);
+            } else if (click == ClickType.RIGHT) {
+                engine.toggleFavorite(player, id);
             } else {
                 engine.select(player, id);
             }
@@ -291,12 +337,18 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         }
     }
 
-    private void clickRecipes(Player player, Holder holder, WorkbenchSession session, int slot) {
+    private void clickRecipes(Player player, Holder holder, WorkbenchSession session, int slot, ClickType click) {
         var slots = holder.layout.list();
-        var recipes = session.recipes();
+        var recipes = visible(holder, player, session);
         int index = slots.recipes().indexOf(slot);
         if (slots.back().contains(slot)) {
             show(player, holder, session, Screen.PRODUCTION);
+        } else if (slots.filterAll().contains(slot)) {
+            filter(player, holder, session, RecipeFilter.ALL);
+        } else if (slots.filterFavorites().contains(slot)) {
+            filter(player, holder, session, RecipeFilter.FAVORITES);
+        } else if (slots.filterCraftable().contains(slot)) {
+            filter(player, holder, session, RecipeFilter.CRAFTABLE);
         } else if (slots.prev().contains(slot) && holder.page > 0) {
             holder.page--;
             update(player, session, engine.status(player.getUniqueId()));
@@ -305,12 +357,35 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             update(player, session, engine.status(player.getUniqueId()));
         } else if (index >= 0 && holder.page * slots.recipes().size() + index < recipes.size()) {
             var recipe = recipes.get(holder.page * slots.recipes().size() + index);
-            engine.select(player, recipe.id());
-            // 선택됐으면(잠긴 품목 포함) 상세를 보이는 생산 화면으로 돌아간다. 생산 중 잠긴 품목은 목록에 남는다.
-            if (session.production().recipe().filter(r -> r == recipe).isPresent()) {
-                show(player, holder, session, Screen.PRODUCTION);
+            var favorites = session.quick().favorites();
+            if (shift(click) && holder.filter == RecipeFilter.FAVORITES && favorites.contains(recipe.id())) {
+                // 즐겨찾기 필터에서는 목록 순서가 곧 사용자 지정 순서다: Shift+좌·우클릭으로 한 칸씩 옮긴다.
+                int step = click == ClickType.SHIFT_LEFT ? -1 : 1;
+                engine.moveFavorite(player, recipe.id(), favorites.indexOf(recipe.id()) + step);
+            } else if (click == ClickType.RIGHT) {
+                engine.toggleFavorite(player, recipe.id());
+            } else {
+                engine.select(player, recipe.id());
+                // 선택됐으면(잠긴 품목 포함) 상세를 보이는 생산 화면으로 돌아간다. 생산 중 잠긴 품목은 목록에 남는다.
+                if (session.production().recipe().filter(r -> r == recipe).isPresent()) {
+                    show(player, holder, session, Screen.PRODUCTION);
+                }
             }
         }
+    }
+
+    private void filter(Player player, Holder holder, WorkbenchSession session, RecipeFilter filter) {
+        if (holder.filter != filter) {
+            holder.filter = filter;
+            holder.page = 0;
+        }
+        update(player, session, engine.status(player.getUniqueId()));
+    }
+
+    /** 현재 필터를 적용한 목록. 그릴 때와 클릭할 때 같은 값을 쓴다. */
+    private List<Recipe> visible(Holder holder, Player player, WorkbenchSession session) {
+        return holder.filter.apply(session.recipes(), session.quick().favorites(), session::unlocked,
+                id -> count(player, id));
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -347,7 +422,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     }
 
     private ItemStack recipeIcon(WorkbenchLayout layout, Player player, WorkbenchSession session, Recipe recipe,
-                                 boolean selected, boolean quickRow) {
+                                 boolean selected, Row row) {
         boolean unlocked = session.unlocked(recipe);
         boolean favorite = session.quick().favorite(recipe.id());
         var lore = new ArrayList<Component>();
@@ -359,27 +434,30 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         if (recipe.fee() > 0) {
             lore.add(line("이용료 " + recipe.fee() + "원", NamedTextColor.GRAY));
         }
-        if (favorite) {
-            lore.add(line("★ 즐겨찾기", NamedTextColor.GOLD));
-            if (quickRow) {
-                lore.add(line("Shift+좌·우클릭: 순서 이동", NamedTextColor.DARK_GRAY));
-            }
-        }
         lore.addAll(requirements(session, recipe));
+        // 선택(초록 이름·반짝임)과 즐겨찾기(금색 ★)는 서로 독립이다.
         if (selected) {
             lore.add(line("선택됨", NamedTextColor.GREEN));
-        } else {
-            lore.add(line(unlocked ? "클릭하여 선택" : "클릭하여 상세 보기", NamedTextColor.YELLOW));
+        }
+        lore.add(line(favorite ? "★ 즐겨찾기" : "☆ 즐겨찾기 아님", favorite ? NamedTextColor.GOLD : NamedTextColor.DARK_GRAY));
+        lore.add(line("좌클릭: " + (unlocked ? "선택" : "상세 보기"), NamedTextColor.YELLOW));
+        lore.add(line("우클릭: 즐겨찾기 " + (favorite ? "해제" : "등록"), NamedTextColor.YELLOW));
+        if (favorite && row != Row.LIST) {
+            lore.add(line("Shift+좌·우클릭: 순서 이동", NamedTextColor.DARK_GRAY));
         }
         var color = !unlocked ? NamedTextColor.DARK_GRAY : selected ? NamedTextColor.GREEN : NamedTextColor.WHITE;
-        var icon = named(item(recipe.outputs().keySet().iterator().next()),
-                text(unlocked ? recipe.name() : "[잠김] " + recipe.name(), color), lore);
+        var title = Component.text((unlocked ? "" : "[잠김] ") + recipe.name(), color)
+                .decoration(TextDecoration.ITALIC, false);
+        if (favorite) {
+            title = Component.text("★ ", NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false).append(title);
+        }
+        var icon = named(item(recipe.outputs().keySet().iterator().next()), title, lore);
         if (selected) {
             icon.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
         }
         if (!unlocked) {
             model(icon, layout.lockedModel(), recipe);
-        } else if (quickRow && favorite) {
+        } else if (row != Row.LIST && favorite) {
             model(icon, layout.favoriteModel(), recipe);
         }
         return icon;

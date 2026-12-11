@@ -41,9 +41,16 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
                                    List<Integer> favorite, List<Integer> start, List<Integer> stop, List<Integer> close,
                                    String titleGlyph) {}
 
-    /** 전체 레시피 화면. 레시피가 {@code recipes} 칸보다 많으면 페이지를 나눈다. */
+    /**
+     * 전체 레시피 화면. 레시피가 {@code recipes} 칸보다 많으면 페이지를 나눈다.
+     *
+     * @param filterAll        "전체" 필터 버튼 (비면 그 버튼을 그리지 않는다)
+     * @param filterFavorites  "즐겨찾기" 필터 버튼
+     * @param filterCraftable  "제작 가능" 필터 버튼 (제작 자격과 보유 재료를 모두 갖춘 레시피)
+     */
     public record RecipeScreen(List<Integer> back, List<Integer> recipes, List<Integer> prev, List<Integer> page,
-                               List<Integer> next, String titleGlyph) {}
+                               List<Integer> next, List<Integer> filterAll, List<Integer> filterFavorites,
+                               List<Integer> filterCraftable, String titleGlyph) {}
 
     /** 버튼 아이템: 바닐라 재질 이름 또는 CraftEngine ID, 선택적으로 item_model. */
     public record Icon(String item, String model) {}
@@ -53,7 +60,9 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
             icon("open-list", "book"), icon("back", "arrow"), icon("prev", "arrow"), icon("next", "arrow"),
             icon("page", "paper"), icon("favorite-on", "nether_star"), icon("favorite-off", "gray_dye"),
             icon("progress", "arrow"), icon("info", "book"), icon("bar-filled", "lime_stained_glass_pane"),
-            icon("bar-empty", "gray_stained_glass_pane"));
+            icon("bar-empty", "gray_stained_glass_pane"),
+            icon("start-disabled", "gray_concrete"), icon("filter-all", "chest"), icon("filter-favorites", "nether_star"),
+            icon("filter-craftable", "crafting_table"), icon("empty", "barrier"));
 
     private static Map.Entry<String, Icon> icon(String key, String item) {
         return Map.entry(key, new Icon(item, ""));
@@ -62,7 +71,8 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
     public static final WorkbenchLayout DEFAULT = new WorkbenchLayout(6,
             new ProductionScreen(range(0, 6), range(7, 8), List.of(18, 19, 20, 21, 22, 27, 28, 29, 30, 31), List.of(25),
                     List.of(23), range(36, 44), List.of(), List.of(45), range(47, 51), range(47, 51), List.of(53), ""),
-            new RecipeScreen(range(7, 8), range(9, 44), range(45, 46), List.of(49), range(52, 53), ""),
+            new RecipeScreen(range(7, 8), range(9, 44), range(45, 46), List.of(49), range(52, 53), List.of(0), List.of(1),
+                    List.of(2), ""),
             DEFAULT_ICONS, "", "");
 
     public WorkbenchLayout {
@@ -84,7 +94,8 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
         startStop.addAll(p.stop());
         unique("production", rows * 9, List.of(p.quick(), p.openList(), p.inputs(), p.output(), p.progress(), p.bar(),
                 p.info(), p.favorite(), List.copyOf(startStop), p.close()));
-        unique("list", rows * 9, List.of(list.back(), list.recipes(), list.prev(), list.page(), list.next()));
+        unique("list", rows * 9, List.of(list.back(), list.recipes(), list.prev(), list.page(), list.next(), list.filterAll(),
+                list.filterFavorites(), list.filterCraftable()));
     }
 
     public int size() {
@@ -130,6 +141,8 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
                 p == null ? "" : p.getString("title-glyph", ""));
         var list = new RecipeScreen(slots(l, "back", dl.back()), slots(l, "recipes", dl.recipes()),
                 slots(l, "prev", dl.prev()), slots(l, "page", dl.page()), slots(l, "next", dl.next()),
+                slots(l, "filter-all", dl.filterAll()), slots(l, "filter-favorites", dl.filterFavorites()),
+                slots(l, "filter-craftable", dl.filterCraftable()),
                 l == null ? "" : l.getString("title-glyph", ""));
         var icons = new LinkedHashMap<>(DEFAULT_ICONS);
         var custom = s.getConfigurationSection("icons");
