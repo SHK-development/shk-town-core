@@ -44,8 +44,9 @@ import java.util.logging.Level;
  * 공통 작업대 생산 엔진 (S16, workbench.md). 레시피를 고르고 시작하면 화로처럼 주기마다 인벤토리에서 재료를 차감하고
  * 결과물을 지급한다. 화면({@link WorkbenchView})·재료 공급·결과 지급을 분리하고, 상태는 {@link #status}로 내보낸다.
  *
- * <p>라이선스·등급이 모자라면 보기 전용 세션을 연다: 레시피와 필요 조건은 보이지만 생산은 시작할 수 없다.
- * 즐겨찾기·최근 사용은 플레이어와 작업대마다 따로 DB에 보관한다 (최근 사용은 생산을 실제로 시작할 때 기록).
+ * <p>작업대 이용 자격(라이선스 장착, 작업대 최소 등급)이 없으면 열지 않는다. 레시피 제작 자격은 따로 보며, 모자란 품목은
+ * 잠금 표시로 보이고 생산할 수 없다. 즐겨찾기·최근 사용은 플레이어와 작업대 유형({@code stations} 항목)마다 DB에 보관한다.
+ * 설치 위치와는 무관하다 (최근 사용은 생산을 실제로 시작할 때 기록).
  *
  * <p>정합성: 한 주기의 확인 → 이용료 → 차감 → 지급은 메인 스레드의 한 호출 안에서 끝난다. 그 사이 다른 클릭·명령이
  * 끼어들 수 없고, 화면은 아이템을 보관하지 않으므로 화면을 닫거나 접속을 끊어도 복제·유실 경로가 없다. 경험치(DB)와
@@ -113,8 +114,8 @@ public final class WorkbenchEngine {
     }
 
     /**
-     * 작업대를 연다: 라이선스 장착·등급과 즐겨찾기·최근 사용을 비동기로 읽은 뒤 메인 스레드에서 세션을 만든다. 자격이
-     * 모자라면 이유를 알리고 보기 전용으로 연다.
+     * 작업대를 연다: 라이선스 장착·등급과 즐겨찾기·최근 사용을 비동기로 읽은 뒤 메인 스레드에서 세션을 만든다. 이용
+     * 자격이 모자라면 필요 조건을 알리고 열지 않는다.
      *
      * @param anchor 거리 기준 위치 (작업대 블록, 없으면 연 자리)
      */
@@ -147,14 +148,14 @@ public final class WorkbenchEngine {
             if (!player.isOnline()) {
                 return;
             }
-            var session = new WorkbenchSession(id, placed, profession, anchor.clone(), view, opening.grade());
-            session.quick(opening.quick());
-            if (sessions.containsKey(id) || session.usable() && full(placed)) {
-                player.sendMessage(messages.get("workbench.station-busy", "station", placed.station().name()));
+            if (!eligible(player, placed, profession, opening.grade())) {
                 return;
             }
-            if (!session.usable()) {
-                refuseUnusable(player, session);
+            var session = new WorkbenchSession(id, placed, profession, anchor.clone(), view, opening.grade());
+            session.quick(opening.quick());
+            if (sessions.containsKey(id) || full(placed)) {
+                player.sendMessage(messages.get("workbench.station-busy", "station", placed.station().name()));
+                return;
             }
             sessions.put(id, session);
             var quickFirst = session.quickRecipes(config.layout(placed.station().profession()).production().quick().size());
@@ -170,30 +171,32 @@ public final class WorkbenchEngine {
 
     private record Opening(ProfessionalGrade grade, QuickAccess quick) {}
 
-    /** 동시 이용 인원은 생산할 수 있는 세션만 센다 (보기 전용은 자리를 차지하지 않는다). */
     private boolean full(WorkbenchConfig.Placed placed) {
         int max = placed.station().maxUsers();
         return max > 0 && sessions.values().stream()
-                .filter(s -> s.usable() && s.placed().station().id().equals(placed.station().id())).count() >= max;
+                .filter(s -> s.placed().station().id().equals(placed.station().id())).count() >= max;
     }
 
-    /** 보기 전용인 이유를 알린다. */
-    private void refuseUnusable(Player player, WorkbenchSession session) {
-        if (session.grade() == null) {
-            player.sendMessage(messages.get("workbench.license-required", "license", session.profession().name()));
-        } else {
-            player.sendMessage(messages.get("workbench.station-locked", "station", session.placed().station().name(),
-                    "grade", ProfessionalGrade.ofNumber(session.placed().station().minRank()).label()));
+    /** 작업대 이용 자격. 없으면 필요한 조건을 모두 알린다. {@code grade}가 null이면 라이선스를 장착하지 않은 것이다. */
+    private boolean eligible(Player player, WorkbenchConfig.Placed placed, ProfessionConfig profession,
+                             ProfessionalGrade grade) {
+        var station = placed.station();
+        if (grade != null && station.usableBy(grade.number())) {
+            return true;
         }
+        if (grade == null) {
+            player.sendMessage(messages.get("workbench.license-required", "license", profession.name()));
+        }
+        if (station.minRank() != Recipe.ANY_RANK) {
+            player.sendMessage(messages.get("workbench.station-locked", "station", station.name(),
+                    "grade", ProfessionalGrade.ofNumber(station.minRank()).label()));
+        }
+        return false;
     }
 
-    private void refuseLocked(Player player, WorkbenchSession session, Recipe recipe) {
-        if (!session.usable()) {
-            refuseUnusable(player, session);
-        } else {
-            player.sendMessage(messages.get("workbench.recipe-locked", "recipe", recipe.name(),
-                    "grade", ProfessionalGrade.ofNumber(recipe.unlockRank()).label()));
-        }
+    private void refuseLocked(Player player, Recipe recipe) {
+        player.sendMessage(messages.get("workbench.recipe-locked", "recipe", recipe.name(),
+                "grade", ProfessionalGrade.ofNumber(recipe.unlockRank()).label()));
     }
 
     /**
@@ -221,7 +224,7 @@ public final class WorkbenchEngine {
             session.production().select(recipe.get(), session.placed().station().cycleTicks(recipe.get()));
         }
         if (!unlocked) {
-            refuseLocked(player, session, recipe.get());
+            refuseLocked(player, recipe.get());
         }
         refresh(player, session);
         return unlocked;
@@ -336,7 +339,7 @@ public final class WorkbenchEngine {
             return false;
         }
         if (!session.unlocked(recipe.get())) {
-            refuseLocked(player, session, recipe.get());
+            refuseLocked(player, recipe.get());
             return false;
         }
         var blocked = blocker(player, recipe.get());
@@ -410,8 +413,12 @@ public final class WorkbenchEngine {
                 closeProfession(playerId, license.getId(), StopReason.NO_LICENSE);
                 return;
             }
-            session.grade(found.get().grade());
             var player = plugin.getServer().getPlayer(playerId);
+            if (player != null && !eligible(player, session.placed(), session.profession(), found.get().grade())) {
+                close(playerId, StopReason.CLOSED, true);
+                return;
+            }
+            session.grade(found.get().grade());
             if (player != null) {
                 refresh(player, session);
             }

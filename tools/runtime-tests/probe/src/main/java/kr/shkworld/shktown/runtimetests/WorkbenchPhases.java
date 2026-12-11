@@ -193,6 +193,14 @@ final class WorkbenchPhases {
         });
     }
 
+    /** 열린 화면의 칸 아이템 종류. 빈 칸이면 "". */
+    static String type(Ctx c, Bot bot, int slot) {
+        return c.main(() -> {
+            var stack = bot.player().getOpenInventory().getTopInventory().getItem(slot);
+            return stack == null || stack.isEmpty() ? "" : stack.getType().name();
+        });
+    }
+
     /** 같은 샌드박스에서 다시 실행해도 같은 결과가 나오도록 이 단계 봇들의 전문 라이센스 기록을 지운다 (샌드박스 DB 전용). */
     static void resetBots(Ctx c, String... names) {
         try (var con = c.core()) {
@@ -320,20 +328,15 @@ final class WorkbenchPhases {
                             && "pre_grade_2".equals(grade(c, p, "woodworking")) && xp(c, p, "woodworking") == 123 && closed,
                     "확인 요청=" + ask + " 확인 전 유지=" + stillOwned + " 해제=" + done + " 작업대 닫힘=" + closed
                             + " 등급=" + grade(c, p, "woodworking") + " xp=" + xp(c, p, "woodworking"));
-            // 라이센스가 없어도 보기 전용으로 열리고 생산은 시작되지 않는다
-            c.clearInventory(p);
-            c.give(p, LOG_E, 8);
+            // 라이센스가 없으면 열지 않고 필요 조건을 안내한다
             c.run(p::take);
-            boolean viewOpened = openHeadless(c, p, "woodworking_basic");
+            c.console("shkworkbench open " + p.name + " woodworking_basic none");
             c.await(() -> p.saw("라이센스를 장착해야"), T);
             var openLines = c.main(p::take);
-            var startLines = c.commandAny(p, "작업대 시작", 3_000, "라이센스를 장착해야");
-            c.ticks(40);
-            c.check("WB-view-only", "workbench.md GUI", viewOpened && Ctx.has(openLines, "라이센스를 장착해야")
-                            && Ctx.has(startLines, "라이센스를 장착해야") && !wb(c, p, "state").equals("running")
-                            && c.count(p, LOG_E) == 8 && c.count(p, LUMBER_E) == 0,
-                    "열림=" + viewOpened + " 안내=" + openLines + " 시작 거절=" + startLines + " 원목=" + c.count(p, LOG_E));
-            c.command(p, "작업대 닫기", null, 300);
+            c.ticks(20);
+            c.check("WB-no-license", "workbench.md GUI", Ctx.has(openLines, "라이센스를 장착해야")
+                            && wb(c, p, "state").equals("closed"),
+                    "안내=" + openLines + " 상태=" + wb(c, p, "state"));
             c.clearInventory(p);
             purchaseMaterials(c, p);
             var re = c.commandAny(p, "목공 라이센스구매", T, "구매했습니다", "충족하지", "이미");
@@ -345,26 +348,24 @@ final class WorkbenchPhases {
             c.clearInventory(p);
         });
 
-        // 5. 작업대 등급 제한·레시피 등급 제한: 보기는 되고 생산은 시작되지 않는다
+        // 5. 작업대 이용 자격(열기 거절)과 레시피 제작 자격(잠금)은 따로다
         c.scenario("WB-locks", REFS, () -> {
             c.command(p, "작업대 닫기", null, 300);
             c.run(p::take);
-            boolean viewOpened = openHeadless(c, p, "woodworking_improved");
+            c.console("shkworkbench open " + p.name + " woodworking_improved none");
             c.await(() -> p.saw("부터 이용할 수"), T);
             var stationLines = c.main(p::take);
-            var stationStart = c.commandAny(p, "작업대 시작", 3_000, "부터 이용할 수");
-            boolean viewOnly = viewOpened && !wb(c, p, "state").equals("running");
-            c.command(p, "작업대 닫기", null, 300);
+            c.ticks(20);
+            boolean refused = wb(c, p, "state").equals("closed");
             boolean opened = openHeadless(c, p, "woodworking_basic");
             String rate = wb(c, p, "rate");
             var recipeLines = c.commandAny(p, "작업대 레시피 lumber_c", T, "부터 만들 수");
             boolean detail = wb(c, p, "recipe").equals("lumber_c");
             var recipeStart = c.commandAny(p, "작업대 시작", 3_000, "부터 만들 수");
-            c.check("WB-locks", REFS + " §5", Ctx.has(stationLines, "부터 이용할 수")
-                            && Ctx.has(stationStart, "부터 이용할 수") && viewOnly && opened && rate.equals("82.0")
-                            && Ctx.has(recipeLines, "부터 만들 수") && detail && Ctx.has(recipeStart, "부터 만들 수")
-                            && !wb(c, p, "state").equals("running"),
-                    "개선 가공대(2급~)=" + stationLines + " 보기전용=" + viewOnly + " C목재(2급~)=" + recipeLines
+            c.check("WB-locks", REFS + " §5", Ctx.has(stationLines, "부터 이용할 수") && refused && opened
+                            && rate.equals("82.0") && Ctx.has(recipeLines, "부터 만들 수") && detail
+                            && Ctx.has(recipeStart, "부터 만들 수") && !wb(c, p, "state").equals("running"),
+                    "개선 가공대(2급~)=" + stationLines + " 열기 거절=" + refused + " C목재(2급~)=" + recipeLines
                             + " 상세 선택=" + detail + " 준2급 성공률=" + rate);
         });
 
@@ -552,6 +553,9 @@ final class WorkbenchPhases {
             boolean saved = c.await(() -> c.coreScalar(rows, p.id.toString(), "workbench:woodworking_basic", "F") == 2, T);
             long recent = c.coreScalar(rows, p.id.toString(), "workbench:woodworking_basic", "R");
             long other = c.coreScalar(rows, p.id.toString(), "workbench:woodworking_improved", "F");
+            // 같은 유형이면 연 위치가 달라도 같은 목록을 쓴다
+            var home = c.main(() -> p.player().getLocation());
+            c.run(() -> p.player().teleport(home.clone().add(30, 0, 30)));
             c.console("shkworkbench open " + p.name + " woodworking_basic");
             c.await(() -> topSize(p) == 54, T);
             String slots = label(c, p, 0) + "," + label(c, p, 1) + "," + label(c, p, 2) + "," + label(c, p, 3);
@@ -559,7 +563,21 @@ final class WorkbenchPhases {
             c.check("WB-quick", "workbench.md GUI", saved && recent == 1 && other == 0 && selected.equals("lumber_d")
                             && slots.matches("[^,]*D급[^,]*,\\[잠김][^,]*C급[^,]*,[^,]*E급[^,]*,"),
                     "저장=" + saved + " 최근=" + recent + " 다른 작업대=" + other + " 칸=" + slots + " 기본 선택=" + selected);
+            // 잠긴 품목: 결과물 아이콘 종류는 그대로 두고 잠금 조건을 보인다
+            String listType = type(c, p, 1);
+            click(c, p, 1, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            boolean detail = c.await(() -> wb(c, p, "recipe").equals("lumber_c"), 3_000);
+            String outputType = type(c, p, 25);
+            String lore = c.main(() -> {
+                var lines = p.player().getOpenInventory().getTopInventory().getItem(25).lore();
+                return lines == null ? "" : String.join("|",
+                        lines.stream().map(PlainTextComponentSerializer.plainText()::serialize).toList());
+            });
+            c.check("WB-locked-icon", "workbench.md GUI", detail && listType.equals(outputType)
+                            && !listType.isEmpty() && lore.contains("부터 가능"),
+                    "목록 아이콘=" + listType + " 결과 아이콘=" + outputType + " 설명=" + lore);
             c.run(() -> p.player().closeInventory());
+            c.run(() -> p.player().teleport(home));
         });
 
         // 10. 거리 이탈

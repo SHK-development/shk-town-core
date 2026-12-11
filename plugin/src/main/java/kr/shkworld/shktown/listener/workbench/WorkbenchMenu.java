@@ -152,11 +152,14 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                         line("필요 " + entry.getValue() + "개", color), line("보유 " + have + "개", color)));
             }
             var out = selected.outputs().entrySet().iterator().next();
-            var output = named(item(out.getKey()), null, List.of(
+            var outputLore = new ArrayList<>(List.of(
                     line("이번 작업 생산 " + status.produced() + "개", NamedTextColor.GRAY),
                     line("실패 " + status.failed() + "회", NamedTextColor.GRAY),
                     line("1회 " + out.getValue() + "개", NamedTextColor.GRAY),
                     line("성공률 " + format(status.successRate()) + "%", NamedTextColor.GRAY)));
+            // 잠긴 품목도 결과물 아이콘은 그대로 두고 조건만 덧붙인다.
+            outputLore.addAll(requirements(session, selected));
+            var output = named(item(out.getKey()), null, outputLore);
             output.setAmount(Math.max(1, Math.min(output.getMaxStackSize(), status.produced())));
             fill(contents, slots.output(), output);
             fill(contents, slots.progress(), button(layout, "progress",
@@ -175,8 +178,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                     Component.text(" "), List.of());
         }
         fill(contents, slots.info(), button(layout, "info", Component.text(session.placed().station().name()), List.of(
-                line(session.profession().name() + (session.grade() == null ? " (라이센스 없음)"
-                        : " " + session.grade().label()), NamedTextColor.GRAY),
+                line(session.profession().name() + " " + session.grade().label(), NamedTextColor.GRAY),
                 line(stateText(status), NamedTextColor.YELLOW))));
 
         // 시작·중단이 같은 칸이면 상태에 맞는 버튼 하나를 보여 준다.
@@ -336,9 +338,6 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             return List.of();
         }
         var lines = new ArrayList<Component>();
-        if (session.grade() == null) {
-            lines.add(line(session.profession().name() + " 라이센스 필요", NamedTextColor.RED));
-        }
         // 작업대와 품목의 조건 가운데 더 높은 등급 (번호가 작을수록 높다).
         int rank = Math.min(session.placed().station().minRank(), recipe.unlockRank());
         if (rank != Recipe.ANY_RANK) {

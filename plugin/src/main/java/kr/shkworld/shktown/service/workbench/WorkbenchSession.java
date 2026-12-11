@@ -78,22 +78,16 @@ public final class WorkbenchSession {
         return profession.recipes().stream().filter(Recipe::enabled).filter(r -> placed.station().offers(r)).toList();
     }
 
-    /**
-     * 이 작업대에서 생산할 수 있는 자격이 있는가. 없으면 보기 전용이다 (레시피와 조건은 보이지만 모두 잠긴다).
-     */
-    public boolean usable() {
-        return grade != null && placed.station().usableBy(grade.number());
-    }
-
+    /** 이 레시피를 만들 수 있는 등급인가. 작업대 이용 자격은 열 때 따로 확인한다. */
     public boolean unlocked(Recipe recipe) {
-        return usable() && recipe.unlockedFor(grade.number());
+        return placed.station().usableBy(grade.number()) && recipe.unlockedFor(grade.number());
     }
 
     public double successRate(Recipe recipe) {
-        return CraftRoll.successRate(recipe, grade == null ? 0 : profession.bonus(grade), placed.station());
+        return CraftRoll.successRate(recipe, profession.bonus(grade), placed.station());
     }
 
-    /** 이 작업대의 즐겨찾기·최근 사용. */
+    /** 이 작업대 유형의 즐겨찾기·최근 사용. */
     public QuickAccess quick() {
         return quick;
     }
