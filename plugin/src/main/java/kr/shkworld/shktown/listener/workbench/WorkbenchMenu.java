@@ -241,33 +241,23 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         fill(contents, slots.next(), button(layout, "next", Component.text("다음"),
                 List.of(line(position, NamedTextColor.GRAY))));
         fill(contents, slots.page(), button(layout, "page", Component.text(position), List.of()));
-        filterButton(contents, holder, slots.filterAll(), RecipeFilter.ALL, "filter-all", "전체", "모든 레시피를 보여 줘요.",
-                count(holder, RecipeFilter.ALL, player, session));
+        filterButton(contents, holder, slots.filterAll(), RecipeFilter.ALL, "filter-all", "전체", "모든 레시피를 보여 줘요.");
         filterButton(contents, holder, slots.filterFavorites(), RecipeFilter.FAVORITES, "filter-favorites", "즐겨찾기",
-                "즐겨찾기를 정한 순서대로 보여 줘요.", count(holder, RecipeFilter.FAVORITES, player, session));
+                "즐겨찾기를 정한 순서대로 보여 줘요.");
         filterButton(contents, holder, slots.filterCraftable(), RecipeFilter.CRAFTABLE, "filter-craftable", "제작 가능",
-                "자격과 재료를 모두 갖춘 레시피만 보여 줘요.", count(holder, RecipeFilter.CRAFTABLE, player, session));
+                "자격과 재료를 모두 갖춘 레시피만 보여 줘요.");
     }
 
     private void filterButton(ItemStack[] contents, Holder holder, List<Integer> slots, RecipeFilter filter, String key,
-                              String label, String description, int count) {
+                              String label, String description) {
         boolean active = holder.filter == filter;
         var lore = List.of(line(description, NamedTextColor.GRAY),
                 line(active ? "지금 보고 있어요" : "클릭해서 바꿔요", active ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
-        var stack = button(holder.layout, active ? key + "-active" : key, text(label + " " + (count > MAX_COUNT ? MAX_COUNT + "+" : count),
-                active ? NamedTextColor.GREEN : NamedTextColor.WHITE), lore);
-        // 개수는 아이템 개수로도 보인다. 0은 아이템이 사라지므로 1로 대신하고(둘 다 숫자가 안 보인다), 이름에서 구분한다.
-        stack.editMeta(meta -> meta.setMaxStackSize(MAX_COUNT));
-        stack.setAmount(Math.max(1, Math.min(MAX_COUNT, count)));
+        var stack = button(holder.layout, active ? key + "-active" : key, text(label, active ? NamedTextColor.GREEN : NamedTextColor.WHITE), lore);
         if (active) {
             stack.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
         }
         fill(contents, slots, stack);
-    }
-
-    private int count(Holder holder, RecipeFilter filter, Player player, WorkbenchSession session) {
-        return filter.apply(session.recipes(), session.quick().favorites(), session::unlocked,
-                id -> count(player, id)).size();
     }
 
     private static String emptyText(RecipeFilter filter) {
@@ -399,8 +389,6 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     }
 
     /** 현재 필터를 적용한 목록. 그릴 때와 클릭할 때 같은 값을 쓴다. */
-    private static final int MAX_COUNT = 99;
-
     private List<Recipe> visible(Holder holder, Player player, WorkbenchSession session) {
         return holder.filter.apply(session.recipes(), session.quick().favorites(), session::unlocked,
                 id -> count(player, id));
