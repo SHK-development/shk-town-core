@@ -154,8 +154,14 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                 }
                 int have = count(player, entry.getKey());
                 var color = have >= entry.getValue() ? NamedTextColor.GREEN : NamedTextColor.RED;
-                contents[slots.inputs().get(slot++)] = named(item(entry.getKey()), null, List.of(
+                var material = named(item(entry.getKey()), null, List.of(
                         line("필요 " + entry.getValue() + "개", color), line("보유 " + have + "개", color)));
+                // 필요 수량은 바닐라 개수 표시를 쓴다 (최대 스택을 넘으면 그 한도까지만 보인다).
+                material.setAmount(Math.max(1, Math.min(material.getMaxStackSize(), entry.getValue())));
+                if (have < entry.getValue()) {
+                    shortModel(material, layout, entry.getKey());
+                }
+                contents[slots.inputs().get(slot++)] = material;
             }
             var out = selected.outputs().entrySet().iterator().next();
             var outputLore = new ArrayList<>(List.of(
@@ -235,23 +241,33 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         fill(contents, slots.next(), button(layout, "next", Component.text("다음"),
                 List.of(line(position, NamedTextColor.GRAY))));
         fill(contents, slots.page(), button(layout, "page", Component.text(position), List.of()));
-        filterButton(contents, holder, slots.filterAll(), RecipeFilter.ALL, "filter-all", "전체", "모든 레시피를 보여 줘요.");
+        filterButton(contents, holder, slots.filterAll(), RecipeFilter.ALL, "filter-all", "전체", "모든 레시피를 보여 줘요.",
+                count(holder, RecipeFilter.ALL, player, session));
         filterButton(contents, holder, slots.filterFavorites(), RecipeFilter.FAVORITES, "filter-favorites", "즐겨찾기",
-                "즐겨찾기를 정한 순서대로 보여 줘요.");
+                "즐겨찾기를 정한 순서대로 보여 줘요.", count(holder, RecipeFilter.FAVORITES, player, session));
         filterButton(contents, holder, slots.filterCraftable(), RecipeFilter.CRAFTABLE, "filter-craftable", "제작 가능",
-                "자격과 재료를 모두 갖춘 레시피만 보여 줘요.");
+                "자격과 재료를 모두 갖춘 레시피만 보여 줘요.", count(holder, RecipeFilter.CRAFTABLE, player, session));
     }
 
     private void filterButton(ItemStack[] contents, Holder holder, List<Integer> slots, RecipeFilter filter, String key,
-                              String label, String description) {
+                              String label, String description, int count) {
         boolean active = holder.filter == filter;
         var lore = List.of(line(description, NamedTextColor.GRAY),
                 line(active ? "지금 보고 있어요" : "클릭해서 바꿔요", active ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
-        var stack = button(holder.layout, active ? key + "-active" : key, text(label, active ? NamedTextColor.GREEN : NamedTextColor.WHITE), lore);
+        var stack = button(holder.layout, active ? key + "-active" : key, text(label + " " + (count > MAX_COUNT ? MAX_COUNT + "+" : count),
+                active ? NamedTextColor.GREEN : NamedTextColor.WHITE), lore);
+        // 개수는 아이템 개수로도 보인다. 0은 아이템이 사라지므로 1로 대신하고(둘 다 숫자가 안 보인다), 이름에서 구분한다.
+        stack.editMeta(meta -> meta.setMaxStackSize(MAX_COUNT));
+        stack.setAmount(Math.max(1, Math.min(MAX_COUNT, count)));
         if (active) {
             stack.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
         }
         fill(contents, slots, stack);
+    }
+
+    private int count(Holder holder, RecipeFilter filter, Player player, WorkbenchSession session) {
+        return filter.apply(session.recipes(), session.quick().favorites(), session::unlocked,
+                id -> count(player, id)).size();
     }
 
     private static String emptyText(RecipeFilter filter) {
@@ -383,6 +399,8 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     }
 
     /** 현재 필터를 적용한 목록. 그릴 때와 클릭할 때 같은 값을 쓴다. */
+    private static final int MAX_COUNT = 99;
+
     private List<Recipe> visible(Holder holder, Player player, WorkbenchSession session) {
         return holder.filter.apply(session.recipes(), session.quick().favorites(), session::unlocked,
                 id -> count(player, id));
@@ -461,6 +479,19 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             model(icon, layout.favoriteModel(), recipe);
         }
         return icon;
+    }
+
+    /** 모자란 재료 칸에 부족 표시 모델을 건다. 모델이 없는 재료({@code short-items}에 없음)는 기존 아이콘을 유지한다. */
+    private static void shortModel(ItemStack stack, WorkbenchLayout layout, String materialId) {
+        if (layout.shortModel().isEmpty()
+                || !layout.shortItems().isEmpty() && !layout.shortItems().contains(materialId)) {
+            return;
+        }
+        var key = NamespacedKey.fromString(layout.shortModel().replace("{item}",
+                materialId.substring(materialId.indexOf(':') + 1)));
+        if (key != null) {
+            stack.editMeta(meta -> meta.setItemModel(key));
+        }
     }
 
     private static void model(ItemStack stack, String template, Recipe recipe) {

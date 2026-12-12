@@ -71,23 +71,23 @@ class WorkbenchConfigTest {
     @Test
     void defaultFilterButtonsExistAndCanBeMovedOrHidden() throws InvalidConfigurationException {
         var defaults = WorkbenchLayout.DEFAULT.list();
-        assertEquals(List.of(0), defaults.filterAll());
-        assertEquals(List.of(1), defaults.filterFavorites());
-        assertEquals(List.of(2), defaults.filterCraftable());
+        assertEquals(List.of(0, 1, 2), defaults.filterAll());
+        assertEquals(List.of(3, 4, 5), defaults.filterFavorites());
+        assertEquals(List.of(6, 7, 8), defaults.filterCraftable());
 
         var config = load("""
                 gui:
                   layouts:
                     woodworking:
                       list:
-                        filter-all: 3
+                        filter-all: 50
                         filter-craftable: []
                 """);
         var list = config.layout("woodworking").list();
 
         assertEquals(List.of(), config.warnings());
-        assertEquals(List.of(3), list.filterAll());
-        assertEquals(List.of(1), list.filterFavorites());
+        assertEquals(List.of(50), list.filterAll());
+        assertEquals(List.of(3, 4, 5), list.filterFavorites());
         assertEquals(List.of(), list.filterCraftable());
     }
 

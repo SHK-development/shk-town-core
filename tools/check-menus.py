@@ -1,4 +1,4 @@
-"""DeluxeMenus NPC 메뉴 정합성 검사 (docs/specs/living/npc-gui.md 4장).
+"""DeluxeMenus NPC 메뉴 정합성 검사 (docs/specs/ui/npc-gui.md 4장).
 
 사용: python tools/check-menus.py <gui_menus 폴더>
 shk_*.yml의 클릭 동작이 [close]와 [player] 명령뿐인지 확인한다. YAML 라이브러리 없이 줄 단위로 검사한다.

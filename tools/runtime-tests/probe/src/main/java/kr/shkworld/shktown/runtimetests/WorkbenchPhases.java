@@ -496,14 +496,14 @@ final class WorkbenchPhases {
             c.ticks(5);
             boolean same = c.main(() -> p.player().getOpenInventory().getTopInventory().equals(inventory));
             String title = c.main(() -> p.player().getOpenInventory().getTitle());
-            String first = label(c, p, 9), locked = label(c, p, 11), page = label(c, p, 49);
+            String first = label(c, p, 9), locked = label(c, p, 11), page = label(c, p, 52);
             c.run(p::take);
             click(c, p, 11, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
             c.await(() -> p.saw("가공은 계속됩니다"), T);
             var lockedLines = c.main(p::take);
             int before = wbInt(c, p, "produced") + wbInt(c, p, "failed");
             boolean continued = c.await(() -> wbInt(c, p, "produced") + wbInt(c, p, "failed") > before, 10_000);
-            click(c, p, 7, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            click(c, p, 45, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
             c.ticks(5);
             boolean back = !label(c, p, 25).isEmpty() && wb(c, p, "state").equals("running")
                     && wb(c, p, "recipe").equals("lumber_e")
@@ -525,13 +525,13 @@ final class WorkbenchPhases {
             c.console("shkworkbench open " + p.name + " smelting_furnace");
             c.await(() -> topSize(p) == 54, T);
             click(c, p, 7, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
-            String page1 = label(c, p, 49) + " " + label(c, p, 9) + "," + label(c, p, 10) + "," + label(c, p, 11);
-            click(c, p, 45, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
-            String clamped = label(c, p, 49);
-            click(c, p, 52, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
-            String page2 = label(c, p, 49) + " " + label(c, p, 9) + "," + label(c, p, 10);
-            click(c, p, 52, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
-            String last = label(c, p, 49);
+            String page1 = label(c, p, 52) + " " + label(c, p, 9) + "," + label(c, p, 10) + "," + label(c, p, 11);
+            click(c, p, 51, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            String clamped = label(c, p, 52);
+            click(c, p, 53, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            String page2 = label(c, p, 52) + " " + label(c, p, 9) + "," + label(c, p, 10);
+            click(c, p, 53, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            String last = label(c, p, 52);
             click(c, p, 10, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
             boolean picked = c.await(() -> wb(c, p, "recipe").equals("refined_clay"), 3_000)
                     && !label(c, p, 25).isEmpty();
@@ -588,26 +588,26 @@ final class WorkbenchPhases {
             c.console("shkworkbench open " + p.name + " woodworking_basic");
             c.await(() -> topSize(p) == 54, T);
             click(c, p, 7, left, pick, -1);
-            click(c, p, 1, left, pick, -1);
+            click(c, p, 3, left, pick, -1);
             String fav = label(c, p, 9) + "|" + label(c, p, 10) + "|" + label(c, p, 11);
-            click(c, p, 2, left, pick, -1);
+            click(c, p, 6, left, pick, -1);
             String none = label(c, p, 9) + "/" + type(c, p, 9);
             c.give(p, LOG_E, 64);
-            click(c, p, 2, left, pick, -1);
+            click(c, p, 6, left, pick, -1);
             String craft = label(c, p, 9);
             boolean onlyOpen = true;
             for (int slot = 9; slot < 13; slot++) {
                 onlyOpen &= !label(c, p, slot).contains("잠김");
             }
             // 화면을 오가도 필터를 유지한다
-            click(c, p, 7, left, pick, -1);
+            click(c, p, 45, left, pick, -1);
             click(c, p, 7, left, pick, -1);
             boolean kept = label(c, p, 9).equals(craft) && !craft.isEmpty();
             // 전체에서 우클릭으로 등록 → 즐겨찾기 필터 순서는 D, C, E
             click(c, p, 0, left, pick, -1);
             click(c, p, 9, ClickType.RIGHT, InventoryAction.PICKUP_HALF, -1);
             c.ticks(5);
-            click(c, p, 1, left, pick, -1);
+            click(c, p, 3, left, pick, -1);
             String added = label(c, p, 9) + "|" + label(c, p, 10) + "|" + label(c, p, 11);
             // 즐겨찾기 필터에서 Shift+우클릭: D가 한 칸 뒤로 → C, D, E
             click(c, p, 9, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1);
@@ -635,7 +635,7 @@ final class WorkbenchPhases {
             String cOn = type(c, p, 45);
             // 정리: 남은 즐겨찾기를 우클릭으로 모두 해제
             click(c, p, 7, left, pick, -1);
-            click(c, p, 1, left, pick, -1);
+            click(c, p, 3, left, pick, -1);
             click(c, p, 9, ClickType.RIGHT, InventoryAction.PICKUP_HALF, -1);
             c.ticks(3);
             click(c, p, 9, ClickType.RIGHT, InventoryAction.PICKUP_HALF, -1);
