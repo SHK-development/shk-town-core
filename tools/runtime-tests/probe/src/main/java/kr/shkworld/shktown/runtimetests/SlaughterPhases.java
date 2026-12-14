@@ -1,0 +1,232 @@
+package kr.shkworld.shktown.runtimetests;
+
+import java.util.List;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataType;
+
+/**
+ * 도축장 (docs/specs/living/slaughter.md 8.2 "미검증(런타임)" 항목). 가짜 플레이어가 일반 플레이어 명령(/도축장)으로
+ * 입장권 구매 → 입장 → 동물 생성 → 처치·보상 → 퇴장과 시간 초과·접속 종료·가상 체력 즉사·일일 입장 한도를 거친다.
+ * 우리·제한시간은 run.ps1이 샌드박스용 skinning.yml(우리 3개, 제한 12초, 완료 대기 1초)로 덮어쓴다.
+ */
+final class SlaughterPhases {
+    static final String REFS = "SLAUGHTER-REQ-005·006·008";
+    static final String TICKET = "shktown:slaughter_ticket";
+    static final String RAW_CHICKEN = "shktown:slaughter_raw_chicken";
+    static final String CHICKEN_TAG = "shk_slaughter_chicken";
+    static final NamespacedKey OWNER = new NamespacedKey("shktown", "slaughter_owner");
+    static final long WAIT = 20_000;
+    /** skinning.yml 샌드박스 우리의 퇴장 위치 (0, -60, 0). 입장 위치는 여기서 10블록 이상 떨어져 있다. */
+    static final Location EXIT_REF = new Location(null, 0, -60, 0);
+
+    private SlaughterPhases() {}
+
+    static String run(Ctx c) {
+        c.scenario("SL-boot", REFS, () -> {
+            var bot = prepare(c, "sl_boot", false);
+            var said = c.command(bot, "도축장 정보", "입장권", 5_000);
+            c.check("SL-boot", REFS + " 명령 등록·도축 켜짐", Ctx.has(said, "입장권") || Ctx.has(said, "닭"), said.toString());
+        });
+
+        c.scenario("SL-no-license", REFS, () -> {
+            var bot = prepare(c, "sl_nolic", false);
+            c.setBalance(bot, 5_000_000);
+            c.commandAny(bot, "도축장 입장권구매 추가 1", 8_000, "구매했습니다", "입장권");
+            c.await(() -> c.count(bot, TICKET) == 1, WAIT);
+            var said = c.commandAny(bot, "도축장 입장 닭", 8_000, "라이센스");
+            c.sleep(1_000);
+            boolean licenseMsg = Ctx.has(said, "라이센스");
+            c.check("SL-no-license", REFS + " 라이센스 없음: 입장 거부·입장권 유지",
+                    licenseMsg && animals(c).isEmpty() && c.count(bot, TICKET) == 1,
+                    said + " 입장권=" + c.count(bot, TICKET) + " 동물=" + animals(c).size());
+        });
+
+        var a = prepare(c, "sl_a", true);
+        var b = prepare(c, "sl_b", true);
+
+        c.scenario("SL-buy", REFS + " POL-035", () -> {
+            c.setBalance(a, 5_000_000);
+            c.commandAny(a, "도축장 입장권구매 기본 2", 8_000, "구매했습니다");
+            c.await(() -> c.count(a, TICKET) == 2, WAIT);
+            boolean first = c.count(a, TICKET) == 2 && near(c.balance(a), 4_800_000);
+            c.commandAny(a, "도축장 입장권구매 기본 2", 5_000, "하루");
+            c.sleep(800);
+            boolean overLimit = c.count(a, TICKET) == 2 && near(c.balance(a), 4_800_000);
+            c.commandAny(a, "도축장 입장권구매 기본 0", 3_000, "수량은");
+            c.sleep(500);
+            boolean zero = c.count(a, TICKET) == 2;
+            c.commandAny(a, "도축장 입장권구매 기본 1", 8_000, "구매했습니다");
+            c.await(() -> c.count(a, TICKET) == 3, WAIT);
+            c.commandAny(a, "도축장 입장권구매 기본 1", 5_000, "하루");
+            c.sleep(800);
+            boolean basicFull = c.count(a, TICKET) == 3 && near(c.balance(a), 4_700_000);
+            c.commandAny(a, "도축장 입장권구매 추가 2", 8_000, "구매했습니다");
+            c.await(() -> c.count(a, TICKET) == 5, WAIT);
+            boolean extra = c.count(a, TICKET) == 5 && near(c.balance(a), 4_300_000);
+            c.check("SL-buy", REFS + " 기본 하루 3장 한도·추가 무제한·수량 0 거부",
+                    first && overLimit && zero && basicFull && extra,
+                    "first=" + first + " overLimit=" + overLimit + " zero=" + zero + " basicFull=" + basicFull + " extra="
+                            + extra + " 입장권=" + c.count(a, TICKET) + " 잔액=" + c.balance(a));
+        });
+
+        c.scenario("SL-enter-clear", REFS + " REQ-005·006 보상", () -> {
+            c.commandAny(a, "도축장 입장 닭", 8_000, "입장했습니다");
+            boolean entered = c.await(() -> animals(c).size() == 10 && c.main(() -> a.player().getLocation()
+                    .distance(new Location(a.player().getWorld(), 10, -60, 4)) < 6), WAIT);
+            var mine = animalsOf(c, a);
+            boolean marked = mine.size() == 10;
+            int tickets = c.count(a, TICKET);
+            c.check("SL-enter", REFS + " 입장: 닭 10마리 생성·입장권 1장 차감·우리로 이동",
+                    entered && marked && tickets == 4, "동물=" + mine.size() + " 입장권=" + tickets);
+
+            // 다른 플레이어가 세션 동물을 칠 수 없다 (세션 격리)
+            var victim = mine.getFirst();
+            double before = c.main(victim::getHealth);
+            c.run(() -> victim.damage(5, b.player()));
+            c.ticks(4);
+            c.check("SL-isolation", REFS + " 세션 격리: 소유자가 아니면 피해 없음", c.main(victim::getHealth) == before,
+                    "체력 " + before + " → " + c.main(victim::getHealth));
+
+            // 두 번째 플레이어는 다른 우리로 동시에 입장한다
+            c.commandAny(b, "도축장 입장권구매 기본 1", 8_000, "구매했습니다");
+            c.await(() -> c.count(b, TICKET) == 1, WAIT);
+            c.commandAny(b, "도축장 입장 닭", 8_000, "입장했습니다");
+            boolean second = c.await(() -> animals(c).size() == 20, WAIT);
+            var mineB = animalsOf(c, b);
+            c.check("SL-concurrent", REFS + " 동시 입장: 다른 우리·동물 소유자 분리", second && mineB.size() == 10
+                    && mine.stream().noneMatch(mineB::contains), "전체=" + animals(c).size() + " B=" + mineB.size());
+
+            // 처치: 소유자가 모두 잡으면 보상과 함께 퇴장
+            for (var animal : mine) {
+                c.run(() -> animal.damage(1000, a.player()));
+            }
+            boolean left = c.await(() -> exited(a), WAIT);
+            c.sleep(500);
+            int meat = c.count(a, RAW_CHICKEN);
+            c.check("SL-clear", REFS + " 전부 처치: 고기 지급·퇴장·내 동물 제거(상대 세션은 유지)",
+                    left && meat >= 10 && animalsOf(c, a).isEmpty() && animalsOf(c, b).size() == 10,
+                    "퇴장=" + left + " 닭고기=" + meat + " 남은 내 동물=" + animalsOf(c, a).size() + " B 동물="
+                            + animalsOf(c, b).size());
+
+            // B는 /도축장 나가기로 나온다
+            c.commandAny(b, "도축장 나가기", 5_000, "나왔습니다");
+            boolean bOut = c.await(() -> exited(b) && animals(c).isEmpty(), WAIT);
+            c.check("SL-leave-command", REFS + " /도축장 나가기: 동물 제거·퇴장·입장권 환불 없음",
+                    bOut && c.count(b, TICKET) == 0, "퇴장=" + bOut + " 입장권=" + c.count(b, TICKET));
+        });
+
+        c.scenario("SL-timeout", REFS + " REQ-008 시간 초과", () -> {
+            int before = c.count(a, TICKET);
+            c.commandAny(a, "도축장 입장 닭", 8_000, "입장했습니다");
+            c.await(() -> animalsOf(c, a).size() == 10, WAIT);
+            boolean back = c.await(() -> exited(a) && animalsOf(c, a).isEmpty(), 30_000);
+            c.check("SL-timeout", REFS + " 제한시간 12초 경과: 퇴장·동물 제거·입장권 환불 없음",
+                    back && c.count(a, TICKET) == before - 1, "퇴장=" + back + " 입장권 " + before + " → " + c.count(a, TICKET));
+        });
+
+        c.scenario("SL-defeat", REFS + " 가상 체력 즉사", () -> {
+            c.commandAny(a, "도축장 입장 닭", 8_000, "입장했습니다");
+            c.await(() -> animalsOf(c, a).size() == 10, WAIT);
+            var attacker = animalsOf(c, a).getFirst();
+            double hp = c.main(() -> a.player().getHealth());
+            c.run(() -> {
+                for (int i = 0; i < 120 && attacker.isValid(); i++) {
+                    a.player().setNoDamageTicks(0);
+                    a.player().damage(1, attacker);
+                }
+            });
+            boolean out = c.await(() -> exited(a) && animalsOf(c, a).isEmpty(), WAIT);
+            double after = c.main(() -> a.player().getHealth());
+            c.check("SL-defeat", REFS + " 가상 체력 즉사: 실제 사망 없이 세션 종료·퇴장",
+                    out && after == hp && c.main(() -> a.player().isOnline() && !a.player().isDead()),
+                    "퇴장=" + out + " 체력 " + hp + " → " + after);
+        });
+
+        c.scenario("SL-quit", REFS + " 접속 종료", () -> {
+            var d = prepare(c, "sl_quit", true);
+            c.setBalance(d, 5_000_000);
+            c.commandAny(d, "도축장 입장권구매 기본 1", 8_000, "구매했습니다");
+            c.await(() -> c.count(d, TICKET) == 1, WAIT);
+            c.commandAny(d, "도축장 입장 닭", 8_000, "입장했습니다");
+            boolean in = c.await(() -> animalsOf(c, d).size() == 10, WAIT);
+            c.run(d::quit);
+            boolean gone = c.await(() -> animals(c).isEmpty(), WAIT);
+            c.check("SL-quit", REFS + " 접속 종료: 동물 제거·우리 반납", in && gone, "입장=" + in + " 남은 동물=" + animals(c).size());
+            var e = prepare(c, "sl_after", true);
+            c.setBalance(e, 5_000_000);
+            c.commandAny(e, "도축장 입장권구매 기본 1", 8_000, "구매했습니다");
+            c.await(() -> c.count(e, TICKET) == 1, WAIT);
+            c.commandAny(e, "도축장 입장 닭", 8_000, "입장했습니다");
+            boolean reused = c.await(() -> animalsOf(c, e).size() == 10, WAIT);
+            c.commandAny(e, "도축장 나가기", 5_000, "나왔습니다");
+            c.await(() -> animals(c).isEmpty(), WAIT);
+            c.check("SL-pen-release", REFS + " 접속 종료 뒤 우리 재사용", reused, "재입장=" + reused);
+        });
+
+        c.scenario("SL-daily-entries", REFS + " POL-036 일일 입장 한도", () -> {
+            var f = prepare(c, "sl_limit", true);
+            c.setBalance(f, 5_000_000);
+            c.commandAny(f, "도축장 입장권구매 추가 4", 8_000, "구매했습니다");
+            c.await(() -> c.count(f, TICKET) == 4, WAIT);
+            for (int i = 0; i < 3; i++) {
+                c.commandAny(f, "도축장 입장 닭", 8_000, "입장했습니다");
+                c.await(() -> animalsOf(c, f).size() == 10, WAIT);
+                c.commandAny(f, "도축장 나가기", 5_000, "나왔습니다");
+                c.await(() -> exited(f) && animalsOf(c, f).isEmpty(), WAIT);
+            }
+            int afterThree = c.count(f, TICKET);
+            var said = c.commandAny(f, "도축장 입장 닭", 8_000, "모두 사용했습니다");
+            c.sleep(1_000);
+            boolean denied = animalsOf(c, f).isEmpty() && c.count(f, TICKET) == afterThree;
+            c.check("SL-entry-limit", REFS + " 하루 3회 초과 입장 거부: 동물 없음·입장권 미차감",
+                    afterThree == 1 && denied, "3회 후 입장권=" + afterThree + " 4회째 입장권=" + c.count(f, TICKET) + " " + said);
+            c.console("도축장관리 입장초기화 " + f.name);
+            c.sleep(1_500);
+            c.commandAny(f, "도축장 입장 닭", 8_000, "입장했습니다");
+            boolean again = c.await(() -> animalsOf(c, f).size() == 10, WAIT);
+            c.commandAny(f, "도축장 나가기", 5_000, "나왔습니다");
+            c.check("SL-entry-reset", REFS + " 관리자 입장초기화 뒤 다시 입장", again, "재입장=" + again);
+        });
+
+        return "slaughter";
+    }
+
+    static Bot prepare(Ctx c, String name, boolean license) {
+        var bot = c.join(name);
+        c.clearInventory(bot);
+        c.setBalance(bot, 5_000_000);
+        if (license) {
+            c.console("shklicense give " + name + " skinning");
+            c.sleep(1_200);
+        }
+        return bot;
+    }
+
+    /** 세션 동물 전체 (종 태그가 있는 살아 있는 몹). */
+    static List<LivingEntity> animals(Ctx c) {
+        return c.main(() -> Bukkit.getWorlds().getFirst().getLivingEntities().stream()
+                .filter(entity -> !(entity instanceof Player) && entity.getScoreboardTags().contains(CHICKEN_TAG))
+                .toList());
+    }
+
+    static List<LivingEntity> animalsOf(Ctx c, Bot bot) {
+        var id = c.main(() -> bot.player().getUniqueId().toString());
+        return c.main(() -> animals(c).stream()
+                .filter(entity -> id.equals(entity.getPersistentDataContainer().get(OWNER, PersistentDataType.STRING)))
+                .toList());
+    }
+
+    /** 플레이어가 도축장 퇴장 위치 근처에 있는가. */
+    static boolean exited(Bot bot) {
+        var here = bot.player().getLocation();
+        return new Location(here.getWorld(), 0, -60, 0).distance(here) < 6;
+    }
+
+    static boolean near(double actual, double expected) {
+        return Math.abs(actual - expected) < 1.0;
+    }
+}

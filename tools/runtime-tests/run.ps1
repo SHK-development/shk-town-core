@@ -569,6 +569,21 @@ foreach ($phase in $Phases) {
                 }
             }
         }
+        'slaughter' {
+            # 도축장 (slaughter.md 8.2): MythicMobs 동물(서버 저장소 mobs/slaughter)과 샌드박스 전용 우리 3개. 제한시간 12초, 완료 대기 1초.
+            # 평지 월드(y=-61 바닥)의 스폰 근처에 둔다: 퇴장 0,-60,0 / 닭 우리 (10,-60,10)·(-10,-60,10) / 돼지 우리 (10,-60,-10).
+            $skinningYml = Join-Path $coreData 'skinning.yml'
+            $skin = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\skinning.yml'), [System.Text.Encoding]::UTF8)
+            $skin = $skin -replace 'seconds: 300, complete-delay-seconds: 3', 'seconds: 12, complete-delay-seconds: 1'
+            $pens = @(
+                '  - {id: chicken-1, animal: chicken, world: world, spawn: [10, -60, 10], spread: 3, entry: [10, -60, 4, 0], exit: [0, -60, 0]}',
+                '  - {id: chicken-2, animal: chicken, world: world, spawn: [-10, -60, 10], spread: 3, entry: [-10, -60, 4, 0], exit: [0, -60, 0]}',
+                '  - {id: pig-1, animal: pig, world: world, spawn: [10, -60, -10], spread: 3, entry: [10, -60, -4, 180], exit: [0, -60, 0]}') -join "`n"
+            if ($skin -notmatch '(?m)^pens: \[\]') { throw 'skinning.yml에 pens: [] 줄이 없습니다 (샌드박스 우리 치환 실패)' }
+            $skin = $skin -replace '(?m)^pens: \[\]', "pens:`n$pens"
+            Write-Text $skinningYml $skin
+            try { Invoke-Phase $phase } finally { Remove-RtPath $skinningYml }
+        }
         { $_ -in 'shop-stock', 'shop-stock-legacy' } {
             # Core에 통합한 재고 상점·시세 이력. 실제 가격식을 쓰고 재고 상한만 60으로 줄인다. 이력 주기 1분.
             $extras = @('PlaceholderAPI-2.12.3.jar')
