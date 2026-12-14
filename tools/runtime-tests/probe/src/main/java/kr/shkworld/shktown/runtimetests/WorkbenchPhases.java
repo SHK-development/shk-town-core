@@ -235,7 +235,7 @@ final class WorkbenchPhases {
                     "설정 오류 없음=" + configOk + " placeholder 3종 등록=" + papi + " 명령=" + commands);
         });
 
-        resetBots(c, "s16_wood", "s16_other", "s16_ui", "s16_route");
+        resetBots(c, "s16_wood", "s16_other", "s16_ui", "s16_route", "s16_wroute");
         var p = c.join("s16_wood");
         var current = new Bot[] {p};
         // 샌드박스 월드의 야간 몹이 봇을 죽이면 GUI를 열 수 없어 뒤 검사가 연쇄 실패하고,
@@ -791,6 +791,42 @@ final class WorkbenchPhases {
             c.check("ROUTE-smelting-flow", "시연 경로 6", bought && equipped && opened && made && ingots >= 2 && sellOk
                             && after > before && c.count(r, COPPER) == ingots - sold.size(),
                     "구매=" + bought + " 장착=" + equipped + " 작업대 열림=" + opened + " 주괴 2개 이상 산출=" + made + "(" + ingots + ")"
+                            + " 판매=" + sold + " 잔액 " + before + "→" + after + " 안내=" + buy + " / " + equip);
+            c.clearInventory(r);
+            c.run(r::quit);
+        });
+
+        // 14c. 연결 흐름(시연 경로 5, 목공): 일반 플레이어 한 계정이 라이센스 구매 → 장착 → 작업대 가공 → 상점 판매 → 잔액 증가.
+        // 상품 A의 재고 상한은 WB-shop-stock이 이미 채웠을 수 있어, 판매 성공과 잔액 증가만 확인한다(상한 동작은 그 시나리오 소관).
+        c.scenario("ROUTE-woodworking-flow", "시연 경로 5, LICENSE-REQ-015, WORKBENCH-DEC-005", () -> {
+            var r = c.join("s16_wroute");
+            c.run(() -> r.player().setInvulnerable(true));
+            c.clearInventory(r);
+            purchaseMaterials(c, r);
+            var buy = c.commandAny(r, "목공 라이센스구매", T, "구매했습니다", "충족하지", "처리할 수 없습니다");
+            c.await(() -> c.count(r, WOOD_CERT) == 1, 5_000);
+            boolean bought = Ctx.has(buy, "구매했습니다") && c.count(r, WOOD_CERT) == 1 && c.balance(r) == 0;
+            var equip = useCertificate(c, r, WOOD_CERT, "장착했습니다", "부족");
+            boolean equipped = Ctx.has(equip, "장착했습니다") && active(c, r, "woodworking") == 1;
+            c.give(r, LOG_E, 40);
+            boolean opened = openHeadless(c, r, "woodworking_basic");
+            startRecipe(c, r, "lumber_e");
+            boolean made = c.await(() -> wbInt(c, r, "produced") >= 1, 45_000);
+            c.command(r, "작업대 중단", null, 500);
+            c.command(r, "작업대 닫기", null, 300);
+            int lumber = c.count(r, LUMBER_E);
+            double before = c.balance(r);
+            var sold = c.main(() -> {
+                var shop = ConfigManager.configManager.getShop("shk_woodworking");
+                if (shop == null) {
+                    return List.of("상점 없음");
+                }
+                return List.of(SellProductMethod.startSell(shop.getProduct("A"), r.player(), true, false, 1).getStatus().name());
+            });
+            double after = c.balance(r);
+            c.check("ROUTE-woodworking-flow", "시연 경로 5", bought && equipped && opened && made && lumber >= 1
+                            && sold.equals(List.of("DONE")) && after > before && c.count(r, LUMBER_E) == lumber - 1,
+                    "구매=" + bought + " 장착=" + equipped + " 작업대 열림=" + opened + " 목재 산출=" + made + "(" + lumber + ")"
                             + " 판매=" + sold + " 잔액 " + before + "→" + after + " 안내=" + buy + " / " + equip);
             c.clearInventory(r);
             c.run(r::quit);
