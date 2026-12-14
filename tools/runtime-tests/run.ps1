@@ -584,7 +584,17 @@ foreach ($phase in $Phases) {
             if ($skin -notmatch '(?m)^pens: \[\]') { throw 'skinning.yml에 pens: [] 줄이 없습니다 (샌드박스 우리 치환 실패)' }
             $skin = $skin -replace '(?m)^pens: \[\]', "pens:`n$pens"
             Write-Text $skinningYml $skin
-            try { Invoke-Phase $phase } finally { Remove-RtPath $skinningYml }
+            # 시연 경로 연결 검증(ROUTE-slaughter-flow): 고기 상점을 다른 상점 단계와 같은 샌드박스 치환(고정가·구매 한도 제거·숨김 해제)으로 설치한다.
+            $meatShop = Join-Path $Server 'plugins\UltimateShop\shops\shk_slaughter.yml'
+            $meatMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-slaughter-menu.yml'
+            Write-FromRepo 'plugins/UltimateShop/shops/shk_slaughter.yml' $meatShop
+            Write-FromRepo 'plugins/UltimateShop/menus/shop_menu_templates/shk-slaughter-menu.yml' $meatMenu
+            $meatText = [System.IO.File]::ReadAllText($meatShop, [System.Text.Encoding]::UTF8)
+            $meatText = $meatText -replace "(?m)^(\s+amount: )'floor[^\r\n]*'", '${1}100'
+            $meatText = $meatText -replace "(?m)^\s+buy-limits:\r?\n\s+global:[^\r\n]*\r?\n", ''
+            $meatText = $meatText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
+            Write-Text $meatShop $meatText
+            try { Invoke-Phase $phase } finally { Remove-RtPath @($skinningYml, $meatShop, $meatMenu) }
         }
         { $_ -in 'shop-stock', 'shop-stock-legacy' } {
             # Core에 통합한 재고 상점·시세 이력. 실제 가격식을 쓰고 재고 상한만 60으로 줄인다. 이력 주기 1분.

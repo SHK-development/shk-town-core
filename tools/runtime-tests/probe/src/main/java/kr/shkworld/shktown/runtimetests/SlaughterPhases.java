@@ -282,6 +282,79 @@ final class SlaughterPhases {
                     "잔액 부족: " + poor + " 칼=" + c.count(p, KNIFE) + " 잔액=" + c.balance(p));
         });
 
+        // 시연 경로(도축) 연결: 비OP 한 계정이 도축 라이센스 구매 → 칼 구매 → 입장권 구매 → 입장 → 처치 → 고기 → 상점 판매 → 잔액 증가.
+        // 선행 라이센스(벌목·채광·낚시 8급)는 개발자 명령으로 미리 지급한다(실제로는 각 직업 승급으로 얻는다).
+        // 동물 처치는 데미지 호출 모사이고, 우리 위치·NPC·상점 화면 클릭은 클라이언트 UNVERIFIED.
+        c.scenario("ROUTE-slaughter-flow", "시연 경로 도축, SLAUGHTER-DEC-005·011, REQ-005·006·012", () -> {
+            if (!"ALLOWED".equals(Phases.breakerState(c))) {
+                var admin = c.join(Phases.ADMIN_NAME, Phases.ADMIN_PERMS);
+                c.await(() -> "BLOCKED".equals(Phases.breakerState(c)) || "ALLOWED".equals(Phases.breakerState(c)), 90_000);
+                long version = c.coreScalar("SELECT version FROM market_breaker");
+                c.command(admin, "shkmarket reset " + version + " S8 도축 상점 확인", "v", WAIT);
+                c.await(() -> "ALLOWED".equals(Phases.breakerState(c)), WAIT);
+            }
+            var p = c.join("sl_route");
+            c.clearInventory(p);
+            for (var id : List.of("woodcutting", "mining", "fishing")) {
+                c.console("shklicense give " + p.name + " " + id);
+            }
+            c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id IN "
+                    + "('woodcutting','mining','fishing')", p.id.toString()) == 3, WAIT);
+            for (var id : List.of("woodcutting", "mining", "fishing")) {
+                Phases.setGrade(c, p, id, 8, 0);
+            }
+            c.clearInventory(p);
+            c.give(p, "shktown:log_e", 60);
+            c.give(p, "shktown:mining_coal", 60);
+            c.setBalance(p, 1_500_000);
+            var license = c.commandAny(p, "도축 라이센스구매", 8_000, "구매했습니다", "충족하지 못했습니다");
+            c.await(() -> skinningRows(c, p) == 1, WAIT);
+            var knife = c.commandAny(p, "도축 칼구매", 8_000, "구매했습니다", "실패");
+            c.await(() -> c.count(p, KNIFE) == 1, WAIT);
+            var ticket = c.commandAny(p, "도축장 입장권구매 기본 1", 8_000, "구매했습니다");
+            c.await(() -> c.count(p, TICKET) == 1, WAIT);
+            boolean paid = near(c.balance(p), 0);
+            c.commandAny(p, "도축장 입장 닭", 8_000, "입장했습니다");
+            boolean entered = c.await(() -> animalsOf(c, p).size() == 10 && c.main(() -> p.player().getLocation()
+                    .distance(new Location(p.player().getWorld(), 10, -60, 4)) < 6), WAIT);
+            var mine = animalsOf(c, p);
+            // 도축 칼을 든 채 때리면 전투 규칙이 피해를 칼 고정 피해(10)로 바꾸므로 한 번에 죽지 않는다. 실제처럼 여러 번 친다.
+            int swings = 0;
+            while (swings++ < 30 && !c.main(() -> mine.stream().noneMatch(x -> x.isValid() && !x.isDead()))) {
+                for (var animal : mine) {
+                    c.run(() -> {
+                        if (animal.isValid() && !animal.isDead()) {
+                            animal.setNoDamageTicks(0);
+                            animal.damage(1000, p.player());
+                        }
+                    });
+                }
+                c.ticks(6);
+            }
+            boolean left = c.await(() -> exited(p), WAIT);
+            c.sleep(500);
+            int meat = c.count(p, RAW_CHICKEN);
+            String diag = meat >= 10 ? "" : " 진단: 타격 라운드=" + swings + " 내 동물=" + mine.size() + " 인벤토리=" + c.main(() -> java.util.Arrays.stream(
+                            p.player().getInventory().getContents()).filter(java.util.Objects::nonNull).map(i -> i.getType() + "x"
+                            + i.getAmount()).toList()) + " 로그=" + c.serverLog().lines().filter(l -> l.contains("도축")
+                            || l.contains(p.name)).skip(Math.max(0, 0)).limit(12).toList();
+            double before = c.balance(p);
+            var sold = c.main(() -> {
+                var shop = cn.superiormc.ultimateshop.managers.ConfigManager.configManager.getShop("shk_slaughter");
+                if (shop == null) {
+                    return "상점 없음";
+                }
+                return cn.superiormc.ultimateshop.methods.Product.SellProductMethod
+                        .startSell(shop.getProduct("A"), p.player(), true, false, 1).getStatus().name();
+            });
+            double after = c.balance(p);
+            c.check("ROUTE-slaughter-flow", "시연 경로 도축", Ctx.has(license, "구매했습니다") && Ctx.has(knife, "구매했습니다")
+                            && Ctx.has(ticket, "구매했습니다") && paid && entered && left && meat >= 10 && sold.equals("DONE")
+                            && after > before && c.count(p, RAW_CHICKEN) == meat - 1,
+                    "라이센스=" + license + " 칼=" + knife + " 입장권=" + ticket + " 잔액 0=" + paid + " 입장=" + entered + " 퇴장="
+                            + left + " 닭고기=" + meat + " 판매=" + sold + " 잔액 " + before + "→" + after + diag);
+        });
+
         return "slaughter";
     }
 
