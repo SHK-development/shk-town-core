@@ -1,115 +1,197 @@
 package kr.shkworld.shktown.persistence.storage;
 
-import kr.shkworld.shktown.core.credit.CreditTypes.Kind;
 import kr.shkworld.shktown.core.storage.StoragePrices;
 import kr.shkworld.shktown.core.storage.StorageSite;
-import kr.shkworld.shktown.persistence.JdbcTransaction;
-import kr.shkworld.shktown.persistence.credit.CreditStorage;
-import kr.shkworld.shktown.service.storage.StorageExpansion;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
-import java.math.BigDecimal;
-import java.util.List;
+import java.util.ArrayList;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 창고의 약속: 열은 결제한 만큼만 늘고, 이전 저장이 새 내용을 덮지 않으며, 장소·플레이어끼리 섞이지 않는다. */
+/**
+ * 개인 창고의 핵심 약속: 열 수는 한 번에 하나씩만 늘고 줄거나 넘치지 않으며, 늦게 끝난 옛 저장이 새 내용을 덮지 않고,
+ * 해금 전에는 저장되지 않으며, 장소·플레이어는 서로 섞이지 않는다.
+ */
 abstract class StorageBoxStorageContract {
     abstract DataSource newDatabase() throws Exception;
 
-    private final StorageBoxStorage boxes = new StorageBoxStorage();
-    private final CreditStorage credits = new CreditStorage();
-    private final UUID player = UUID.randomUUID();
+    private final StorageBoxStorage storage = new StorageBoxStorage();
     private DataSource db;
-    private StorageExpansion expansion;
+    private final UUID alice = UUID.randomUUID();
+    private final UUID bob = UUID.randomUUID();
 
     @BeforeEach
     void setUp() throws Exception {
         db = newDatabase();
-        boxes.initialize(db);
-        credits.initialize(db);
-        expansion = new StorageExpansion(db, credits, boxes,
-                new StoragePrices(BigDecimal.valueOf(30_000), List.of(1_200L, 1_700L, 2_200L, 2_700L, 3_200L)));
+        storage.initialize(db);
     }
 
-    private boolean addRow(StorageSite site, int expected) throws Exception {
-        return JdbcTransaction.run(db, c -> boxes.addRow(c, player, site, expected));
-    }
-
-    private int rows(StorageSite site) throws Exception {
+    private boolean addRow(UUID player, StorageSite site, int expected) throws Exception {
         try (var c = db.getConnection()) {
-            return boxes.find(c, player, site).map(StorageBoxStorage.Box::rows).orElse(0);
+            return storage.addRow(c, player, site, expected);
         }
     }
 
-    private long credit() throws Exception {
+    private boolean save(UUID player, StorageSite site, byte[] contents, long revision) throws Exception {
         try (var c = db.getConnection()) {
-            return credits.balance(c, player);
+            return storage.save(c, player, site, contents, revision);
         }
     }
 
-    private void grant(long amount) throws Exception {
-        JdbcTransaction.run(db, c -> credits.grant(c, player, amount, Kind.GRANT, null, "test", null, 0));
-    }
-
-    @Test
-    void unlockIsPerSiteAndOnlyOnce() throws Exception {
-        assertTrue(addRow(StorageSite.PLAZA, 0));
-
-        assertFalse(addRow(StorageSite.PLAZA, 0));
-        assertEquals(1, rows(StorageSite.PLAZA));
-        assertEquals(0, rows(StorageSite.MINE));
-    }
-
-    @Test
-    void olderSaveNeverOverwritesNewerContents() throws Exception {
-        addRow(StorageSite.PLAZA, 0);
+    private StorageBoxStorage.Box find(UUID player, StorageSite site) throws Exception {
         try (var c = db.getConnection()) {
-            assertTrue(boxes.save(c, player, StorageSite.PLAZA, new byte[]{2}, 2));
-            assertFalse(boxes.save(c, player, StorageSite.PLAZA, new byte[]{1}, 1));
-
-            assertArrayEquals(new byte[]{2}, boxes.find(c, player, StorageSite.PLAZA).orElseThrow().contents());
+            return storage.find(c, player, site).orElse(null);
         }
     }
 
     @Test
-    void expansionChargesAndAddsOneRowUpToSix() throws Exception {
-        addRow(StorageSite.PLAZA, 0);
-        grant(11_000);
+    void lockedBoxHasNoRowAndRejectsSave() throws Exception {
+        assertNull(find(alice, StorageSite.PLAZA), "해금 전에는 행이 없다");
+        assertFalse(save(alice, StorageSite.PLAZA, new byte[] {1}, 1), "해금 전에는 저장되지 않는다");
+        assertNull(find(alice, StorageSite.PLAZA), "저장 시도가 행을 만들면 안 된다");
+    }
 
-        for (int current = 1; current < 6; current++) {
-            assertEquals(StorageExpansion.Result.EXPANDED, expansion.buy(player, StorageSite.PLAZA, current));
+    @Test
+    void unlockCreatesOneRowAndOnlyOnce() throws Exception {
+        assertTrue(addRow(alice, StorageSite.PLAZA, 0));
+        assertFalse(addRow(alice, StorageSite.PLAZA, 0), "이미 해금했으면 다시 해금되지 않는다");
+
+        var box = find(alice, StorageSite.PLAZA);
+        assertEquals(1, box.rows());
+        assertNull(box.contents());
+        assertEquals(0, box.revision());
+    }
+
+    @Test
+    void rowsGrowOneAtATimeAndStopAtMax() throws Exception {
+        for (int rows = 0; rows < StoragePrices.MAX_ROWS; rows++) {
+            assertTrue(addRow(alice, StorageSite.MINE, rows), rows + "열에서 한 열 확장");
         }
-
-        assertEquals(6, rows(StorageSite.PLAZA));
-        assertEquals(0, credit());
+        assertEquals(StoragePrices.MAX_ROWS, find(alice, StorageSite.MINE).rows());
+        assertFalse(addRow(alice, StorageSite.MINE, StoragePrices.MAX_ROWS), "최대 열 수를 넘지 못한다");
+        assertEquals(StoragePrices.MAX_ROWS, find(alice, StorageSite.MINE).rows());
     }
 
     @Test
-    void insufficientCreditChangesNothing() throws Exception {
-        addRow(StorageSite.PLAZA, 0);
-        grant(1_199);
+    void expansionWithStaleRowCountIsRejected() throws Exception {
+        assertTrue(addRow(alice, StorageSite.FARM, 0));
+        assertTrue(addRow(alice, StorageSite.FARM, 1));
 
-        assertEquals(StorageExpansion.Result.INSUFFICIENT, expansion.buy(player, StorageSite.PLAZA, 1));
-
-        assertEquals(1, rows(StorageSite.PLAZA));
-        assertEquals(1_199, credit());
+        assertFalse(addRow(alice, StorageSite.FARM, 1), "이미 늘어난 열 수를 기준으로 또 늘리면 안 된다(이중 결제 방지)");
+        assertFalse(addRow(alice, StorageSite.FARM, -1));
+        assertEquals(2, find(alice, StorageSite.FARM).rows());
     }
 
     @Test
-    void staleOrRepeatedExpansionDoesNotCharge() throws Exception {
-        addRow(StorageSite.PLAZA, 0);
-        grant(10_000);
-        expansion.buy(player, StorageSite.PLAZA, 1);
+    void concurrentExpansionsGrantOnlyOneRow() throws Exception {
+        assertTrue(addRow(alice, StorageSite.LOGGING, 0));
+        var pool = Executors.newFixedThreadPool(8);
+        var start = new CountDownLatch(1);
+        var wins = new AtomicInteger();
+        var futures = new ArrayList<Future<?>>();
+        for (int i = 0; i < 8; i++) {
+            futures.add(pool.submit(() -> {
+                start.await();
+                if (addRow(alice, StorageSite.LOGGING, 1)) {
+                    wins.incrementAndGet();
+                }
+                return null;
+            }));
+        }
+        start.countDown();
+        for (var f : futures) {
+            f.get();
+        }
+        pool.shutdown();
 
-        assertEquals(StorageExpansion.Result.CHANGED, expansion.buy(player, StorageSite.PLAZA, 1));
-        // 열 수가 맞지 않는 요청도 차감까지 롤백된다.
-        assertEquals(StorageExpansion.Result.CHANGED, expansion.buy(player, StorageSite.PLAZA, 4));
+        assertEquals(1, wins.get(), "같은 열 수에서 동시에 확장해도 한 번만 반영");
+        assertEquals(2, find(alice, StorageSite.LOGGING).rows());
+    }
 
-        assertEquals(10_000 - 1_200, credit());
-        assertEquals(2, rows(StorageSite.PLAZA));
+    @Test
+    void concurrentUnlockCreatesOneRow() throws Exception {
+        var pool = Executors.newFixedThreadPool(8);
+        var start = new CountDownLatch(1);
+        var wins = new AtomicInteger();
+        var futures = new ArrayList<Future<?>>();
+        for (int i = 0; i < 8; i++) {
+            futures.add(pool.submit(() -> {
+                start.await();
+                if (addRow(alice, StorageSite.FISHING, 0)) {
+                    wins.incrementAndGet();
+                }
+                return null;
+            }));
+        }
+        start.countDown();
+        for (var f : futures) {
+            f.get();
+        }
+        pool.shutdown();
+
+        assertEquals(1, wins.get(), "동시 해금도 한 번만");
+        assertEquals(1, find(alice, StorageSite.FISHING).rows());
+    }
+
+    @Test
+    void saveKeepsContentsAndRejectsOlderOrEqualRevision() throws Exception {
+        addRow(alice, StorageSite.PLAZA, 0);
+        var first = new byte[] {1, 2, 3};
+        var second = new byte[] {9, 9};
+
+        assertTrue(save(alice, StorageSite.PLAZA, first, 5));
+        assertArrayEquals(first, find(alice, StorageSite.PLAZA).contents());
+        assertEquals(5, find(alice, StorageSite.PLAZA).revision());
+
+        assertTrue(save(alice, StorageSite.PLAZA, second, 7));
+        assertFalse(save(alice, StorageSite.PLAZA, first, 6), "늦게 끝난 옛 저장이 새 내용을 덮으면 안 된다");
+        assertFalse(save(alice, StorageSite.PLAZA, first, 7), "같은 revision의 재저장도 반영하지 않는다");
+
+        var box = find(alice, StorageSite.PLAZA);
+        assertArrayEquals(second, box.contents(), "새 내용이 유지된다");
+        assertEquals(7, box.revision());
+    }
+
+    @Test
+    void expansionKeepsSavedContents() throws Exception {
+        addRow(alice, StorageSite.SLAUGHTER, 0);
+        var contents = new byte[] {4, 5, 6};
+        save(alice, StorageSite.SLAUGHTER, contents, 3);
+
+        assertTrue(addRow(alice, StorageSite.SLAUGHTER, 1));
+
+        var box = find(alice, StorageSite.SLAUGHTER);
+        assertEquals(2, box.rows());
+        assertArrayEquals(contents, box.contents(), "열을 늘려도 넣어 둔 물건은 그대로");
+        assertEquals(3, box.revision());
+    }
+
+    @Test
+    void sitesAndPlayersAreIndependent() throws Exception {
+        addRow(alice, StorageSite.PLAZA, 0);
+        addRow(alice, StorageSite.MINE, 0);
+        addRow(bob, StorageSite.PLAZA, 0);
+        save(alice, StorageSite.PLAZA, new byte[] {1}, 1);
+        addRow(alice, StorageSite.PLAZA, 1);
+
+        assertNull(find(bob, StorageSite.MINE), "다른 플레이어의 다른 장소는 해금되지 않는다");
+        assertNull(find(bob, StorageSite.PLAZA).contents(), "다른 플레이어의 창고 내용이 섞이면 안 된다");
+        assertEquals(1, find(bob, StorageSite.PLAZA).rows());
+        assertNull(find(alice, StorageSite.MINE).contents());
+        assertEquals(1, find(alice, StorageSite.MINE).rows());
+
+        try (var c = db.getConnection()) {
+            var rows = storage.rows(c, alice);
+            assertEquals(2, rows.size());
+            assertEquals(2, rows.get(StorageSite.PLAZA));
+            assertEquals(1, rows.get(StorageSite.MINE));
+        }
     }
 }
