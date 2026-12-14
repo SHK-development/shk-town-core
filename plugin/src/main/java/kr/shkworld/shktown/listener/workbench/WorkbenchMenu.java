@@ -13,6 +13,7 @@ import kr.shkworld.shktown.service.workbench.WorkbenchSession;
 import kr.shkworld.shktown.service.workbench.WorkbenchView;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -45,6 +46,18 @@ import java.util.UUID;
  * ({@link WorkbenchLayout}). 기본 배치는 UI 시안을 옮긴 임시값이다.
  */
 public final class WorkbenchMenu implements WorkbenchView, Listener {
+    // 공통 툴팁 팔레트 (UI tools/ui/palette.json). 바닐라 NamedTextColor 대신 쓴다.
+    private static final TextColor BODY = TextColor.color(0xBFB39A);
+    private static final TextColor MUTED = TextColor.color(0x8F8272);
+    private static final TextColor OK = TextColor.color(0x74D792);
+    private static final TextColor BAD = TextColor.color(0xE58790);
+    private static final TextColor HINT = TextColor.color(0xD8C7A5);
+    private static final TextColor EMPHASIS = TextColor.color(0xF3EBDC);
+    private static final TextColor FAVORITE = TextColor.color(0xE08A3C);
+    private static final TextColor SELECTED = TextColor.color(0x9DB57A);
+    /** 레시피 아이콘 툴팁 배경 스타일. 리소스팩에 없으면 바닐라 기본 스타일로 보인다. */
+    private static final org.bukkit.NamespacedKey TIP_RECIPE = org.bukkit.NamespacedKey.fromString("shktown:tip_recipe");
+
     private final Messages messages;
     private WorkbenchEngine engine;
     private final Map<UUID, Holder> open = new HashMap<>();
@@ -144,8 +157,8 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             var recipe = holder.quick.get(i);
             contents[slots.quick().get(i)] = recipeIcon(layout, player, session, recipe, recipe == selected, Row.QUICK);
         }
-        fill(contents, slots.openList(), button(layout, "open-list", text("전체 레시피", NamedTextColor.AQUA),
-                List.of(line(session.recipes().size() + "종", NamedTextColor.GRAY))));
+        fill(contents, slots.openList(), button(layout, "open-list", text("전체 레시피", EMPHASIS),
+                List.of(line(session.recipes().size() + "종", BODY))));
         if (selected != null) {
             int slot = 0;
             for (var entry : selected.inputs().entrySet()) {
@@ -153,7 +166,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                     break;
                 }
                 int have = count(player, entry.getKey());
-                var color = have >= entry.getValue() ? NamedTextColor.GREEN : NamedTextColor.RED;
+                var color = have >= entry.getValue() ? OK : BAD;
                 var material = named(item(entry.getKey()), null, List.of(
                         line("필요 " + entry.getValue() + "개", color), line("보유 " + have + "개", color)));
                 // 필요 수량은 바닐라 개수 표시를 쓴다 (최대 스택을 넘으면 그 한도까지만 보인다).
@@ -165,10 +178,10 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             }
             var out = selected.outputs().entrySet().iterator().next();
             var outputLore = new ArrayList<>(List.of(
-                    line("이번 작업 생산 " + status.produced() + "개", NamedTextColor.GRAY),
-                    line("실패 " + status.failed() + "회", NamedTextColor.GRAY),
-                    line("1회 " + out.getValue() + "개", NamedTextColor.GRAY),
-                    line("성공률 " + format(status.successRate()) + "%", NamedTextColor.GRAY)));
+                    line("이번 작업 생산 " + status.produced() + "개", BODY),
+                    line("실패 " + status.failed() + "회", BODY),
+                    line("1회 " + out.getValue() + "개", BODY),
+                    line("성공률 " + format(status.successRate()) + "%", BODY)));
             // 잠긴 품목도 결과물 아이콘은 그대로 두고 조건만 덧붙인다.
             outputLore.addAll(requirements(session, selected));
             var output = named(item(out.getKey()), null, outputLore);
@@ -176,13 +189,13 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             fill(contents, slots.output(), output);
             fill(contents, slots.progress(), button(layout, "progress",
                     Component.text(String.format("%.1f / %.1f초", status.elapsedSeconds(), status.cycleSeconds())),
-                    List.of(line("성공률 " + format(status.successRate()) + "%", NamedTextColor.GRAY),
-                            line(stateText(status), NamedTextColor.YELLOW))));
+                    List.of(line("성공률 " + format(status.successRate()) + "%", BODY),
+                            line(stateText(status), HINT))));
             boolean favorite = session.quick().favorite(selected.id());
             var star = button(layout, favorite ? "favorite-on" : "favorite-off",
-                    text(favorite ? "즐겨찾기 해제" : "즐겨찾기 등록", NamedTextColor.GOLD),
-                    List.of(line("대상: " + selected.name(), NamedTextColor.GRAY),
-                            line(favorite ? "지금 즐겨찾기예요." : "아직 즐겨찾기가 아니에요.", NamedTextColor.GRAY)));
+                    text(favorite ? "즐겨찾기 해제" : "즐겨찾기 등록", FAVORITE),
+                    List.of(line("대상: " + selected.name(), BODY),
+                            line(favorite ? "지금 즐겨찾기예요." : "아직 즐겨찾기가 아니에요.", BODY)));
             fill(contents, slots.favorite(), star);
         }
         int filled = (int) Math.floor(status.progress() * slots.bar().size());
@@ -191,8 +204,8 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                     Component.text(" "), List.of());
         }
         fill(contents, slots.info(), button(layout, "info", Component.text(session.placed().station().name()), List.of(
-                line(session.profession().name() + " " + session.grade().label(), NamedTextColor.GRAY),
-                line(stateText(status), NamedTextColor.YELLOW))));
+                line(session.profession().name() + " " + session.grade().label(), BODY),
+                line(stateText(status), HINT))));
 
         // 시작·중단이 같은 칸이면 상태에 맞는 버튼 하나를 보여 준다.
         boolean running = status.state().equals("running");
@@ -202,10 +215,10 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         }
         // 잠겼거나 고르지 않았으면 시작 버튼을 비활성 아이콘으로 바꾼다 (서버는 시작 때 자격을 다시 확인한다).
         boolean startable = selected != null && session.unlocked(selected);
-        var start = startable ? button(layout, "start", text("가공 시작", NamedTextColor.GREEN), startLore)
-                : button(layout, "start-disabled", text("가공할 수 없어요", NamedTextColor.RED),
-                        selected == null ? List.of(line("레시피를 먼저 골라 주세요.", NamedTextColor.GRAY)) : startLore);
-        var stop = button(layout, "stop", text("가공 중단", NamedTextColor.RED), List.of());
+        var start = startable ? button(layout, "start", text("가공 시작", OK), startLore)
+                : button(layout, "start-disabled", text("가공할 수 없어요", BAD),
+                        selected == null ? List.of(line("레시피를 먼저 골라 주세요.", BODY)) : startLore);
+        var stop = button(layout, "stop", text("가공 중단", BAD), List.of());
         for (int slot : slots.start()) {
             contents[slot] = running && slots.stop().contains(slot) ? stop.clone() : start.clone();
         }
@@ -232,14 +245,14 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         }
         if (recipes.isEmpty()) {
             fill(contents, slots.recipes().subList(0, 1), button(layout, "empty",
-                    text(emptyText(holder.filter), NamedTextColor.GRAY), List.of()));
+                    text(emptyText(holder.filter), BODY), List.of()));
         }
         var position = (holder.page + 1) + " / " + pages;
         fill(contents, slots.back(), button(layout, "back", Component.text("뒤로"), List.of()));
         fill(contents, slots.prev(), button(layout, "prev", Component.text("이전"),
-                List.of(line(position, NamedTextColor.GRAY))));
+                List.of(line(position, BODY))));
         fill(contents, slots.next(), button(layout, "next", Component.text("다음"),
-                List.of(line(position, NamedTextColor.GRAY))));
+                List.of(line(position, BODY))));
         fill(contents, slots.page(), button(layout, "page", Component.text(position), List.of()));
         filterButton(contents, holder, slots.filterAll(), RecipeFilter.ALL, "filter-all", "전체", "모든 레시피를 보여 줘요.");
         filterButton(contents, holder, slots.filterFavorites(), RecipeFilter.FAVORITES, "filter-favorites", "즐겨찾기",
@@ -251,9 +264,9 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     private void filterButton(ItemStack[] contents, Holder holder, List<Integer> slots, RecipeFilter filter, String key,
                               String label, String description) {
         boolean active = holder.filter == filter;
-        var lore = List.of(line(description, NamedTextColor.GRAY),
-                line(active ? "지금 보고 있어요" : "클릭해서 바꿔요", active ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
-        var stack = button(holder.layout, active ? key + "-active" : key, text(label, active ? NamedTextColor.GREEN : NamedTextColor.WHITE), lore);
+        var lore = List.of(line(description, BODY),
+                line(active ? "지금 보고 있어요" : "클릭해서 바꿔요", active ? OK : HINT));
+        var stack = button(holder.layout, active ? key + "-active" : key, text(label, active ? OK : EMPHASIS), lore);
         if (active) {
             stack.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
         }
@@ -365,7 +378,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             var recipe = recipes.get(holder.page * slots.recipes().size() + index);
             var favorites = session.quick().favorites();
             if (shift(click) && holder.filter == RecipeFilter.FAVORITES && favorites.contains(recipe.id())) {
-                // 즐겨찾기 필터에서는 목록 순서가 곧 사용자 지정 순서다: Shift+좌·우클릭으로 한 칸씩 옮긴다.
+                // 즐겨찾기 필터에서는 목록 순서가 곧 사용자 지정 순서다: Shift+좌클릭/우클릭으로 한 칸씩 옮긴다.
                 int step = click == ClickType.SHIFT_LEFT ? -1 : 1;
                 engine.moveFavorite(player, recipe.id(), favorites.indexOf(recipe.id()) + step);
             } else if (click == ClickType.RIGHT) {
@@ -422,7 +435,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         // 작업대와 품목의 조건 가운데 더 높은 등급 (번호가 작을수록 높다).
         int rank = Math.min(session.placed().station().minRank(), recipe.unlockRank());
         if (rank != Recipe.ANY_RANK) {
-            lines.add(line(ProfessionalGrade.ofNumber(rank).label() + "부터 가능", NamedTextColor.RED));
+            lines.add(line(ProfessionalGrade.ofNumber(rank).label() + "부터 가능", BAD));
         }
         return lines;
     }
@@ -433,31 +446,32 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         boolean favorite = session.quick().favorite(recipe.id());
         var lore = new ArrayList<Component>();
         recipe.inputs().forEach((id, n) -> lore.add(line("재료 " + displayName(id) + " ×" + n + " (보유 " + count(player, id) + ")",
-                NamedTextColor.GRAY)));
-        recipe.outputs().forEach((id, n) -> lore.add(line("결과 " + displayName(id) + " ×" + n, NamedTextColor.GRAY)));
-        lore.add(line("성공률 " + format(session.successRate(recipe)) + "%", NamedTextColor.GRAY));
-        lore.add(line("제작 시간 " + format(recipe.seconds()) + "초", NamedTextColor.GRAY));
+                BODY)));
+        recipe.outputs().forEach((id, n) -> lore.add(line("결과 " + displayName(id) + " ×" + n, BODY)));
+        lore.add(line("성공률 " + format(session.successRate(recipe)) + "%", BODY));
+        lore.add(line("제작 시간 " + format(recipe.seconds()) + "초", BODY));
         if (recipe.fee() > 0) {
-            lore.add(line("이용료 " + recipe.fee() + "원", NamedTextColor.GRAY));
+            lore.add(line("이용료 " + recipe.fee() + "원", BODY));
         }
         lore.addAll(requirements(session, recipe));
         // 선택(초록 이름·반짝임)과 즐겨찾기(금색 ★)는 서로 독립이다.
         if (selected) {
-            lore.add(line("선택됨", NamedTextColor.GREEN));
+            lore.add(line("선택됨", OK));
         }
-        lore.add(line(favorite ? "★ 즐겨찾기" : "☆ 즐겨찾기 아님", favorite ? NamedTextColor.GOLD : NamedTextColor.DARK_GRAY));
-        lore.add(line("좌클릭: " + (unlocked ? "선택" : "상세 보기"), NamedTextColor.YELLOW));
-        lore.add(line("우클릭: 즐겨찾기 " + (favorite ? "해제" : "등록"), NamedTextColor.YELLOW));
+        lore.add(line(favorite ? "★ 즐겨찾기" : "☆ 즐겨찾기 아님", favorite ? FAVORITE : MUTED));
+        lore.add(line("좌클릭: " + (unlocked ? "선택" : "상세 보기"), HINT));
+        lore.add(line("우클릭: 즐겨찾기 " + (favorite ? "해제" : "등록"), HINT));
         if (favorite && row != Row.LIST) {
-            lore.add(line("Shift+좌·우클릭: 순서 이동", NamedTextColor.DARK_GRAY));
+            lore.add(line("Shift+좌클릭/우클릭: 순서 이동", MUTED));
         }
-        var color = !unlocked ? NamedTextColor.DARK_GRAY : selected ? NamedTextColor.GREEN : NamedTextColor.WHITE;
+        var color = !unlocked ? MUTED : selected ? SELECTED : EMPHASIS;
         var title = Component.text((unlocked ? "" : "[잠김] ") + recipe.name(), color)
                 .decoration(TextDecoration.ITALIC, false);
         if (favorite) {
-            title = Component.text("★ ", NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false).append(title);
+            title = Component.text("★ ", FAVORITE).decoration(TextDecoration.ITALIC, false).append(title);
         }
         var icon = named(item(recipe.outputs().keySet().iterator().next()), title, lore);
+        icon.editMeta(meta -> meta.setTooltipStyle(TIP_RECIPE));
         if (selected) {
             icon.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
         }
@@ -564,11 +578,11 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         return stack;
     }
 
-    private static Component text(String text, NamedTextColor color) {
+    private static Component text(String text, TextColor color) {
         return Component.text(text, color);
     }
 
-    private static Component line(String text, NamedTextColor color) {
+    private static Component line(String text, TextColor color) {
         return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
     }
 
