@@ -272,6 +272,35 @@ final class FarmingPhases {
                     && c.balance(p) == 50, "/농사=" + overview + " 구매=" + buy + " 잔액=" + c.balance(p));
         });
 
+        // POLICIES-POL-052: 100,000원 + E급 나무원목 30 + 석탄 30. 실패하면 돈·재료가 그대로, 성공하면 9급으로 발급.
+        c.scenario("FARM-B3-license-buy", "POLICIES-POL-052, LICENSE-REQ-010", () -> {
+            var p = c.join("s8fm_buy" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
+            c.clearInventory(p);
+            c.give(p, "shktown:log_e", 30);
+            c.give(p, "shktown:mining_coal", 29);
+            c.setBalance(p, 100_000);
+            var lack = c.commandAny(p, "농사 라이센스구매", T, "충족하지 못했습니다", "구매했습니다");
+            var rows = c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
+                    p.id.toString());
+            c.check("FARM-B3-buy-refused", "POLICIES-POL-052", Ctx.has(lack, "충족하지 못했습니다") && rows == 0
+                    && c.balance(p) == 100_000 && c.count(p, "shktown:log_e") == 30 && c.count(p, "shktown:mining_coal") == 29,
+                    "석탄 29개: " + lack + " 행=" + rows + " 잔액=" + c.balance(p));
+            c.give(p, "shktown:mining_coal", 1);
+            var ok = c.commandAny(p, "농사 라이센스구매", T, "구매했습니다", "충족하지 못했습니다");
+            c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
+                    p.id.toString()) == 1, T);
+            c.check("FARM-B3-buy", "POLICIES-POL-052", Ctx.has(ok, "구매했습니다") && Phases.grade(c, p, "farming") == 9
+                    && xp(c, p) == 0 && c.balance(p) == 0 && c.count(p, "shktown:log_e") == 0 && c.count(p, "shktown:mining_coal") == 0,
+                    ok + " 등급=" + Phases.grade(c, p, "farming") + " 잔액=" + c.balance(p));
+            c.give(p, "shktown:log_e", 30);
+            c.give(p, "shktown:mining_coal", 30);
+            c.setBalance(p, 100_000);
+            var again = c.commandAny(p, "농사 라이센스구매", T, "이미", "구매했습니다");
+            c.check("FARM-B3-buy-owned", "POLICIES-POL-052", Ctx.has(again, "이미") && c.balance(p) == 100_000
+                    && c.count(p, "shktown:log_e") == 30 && c.count(p, "shktown:mining_coal") == 30,
+                    "보유 중 재구매: " + again + " 잔액=" + c.balance(p));
+        });
+
         c.scenario("FARM-C1-deed-purchase", "FARMING-DEC-004", () -> {
             var none = c.join("s8fm_nolic" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
             c.setBalance(none, 10_000);
