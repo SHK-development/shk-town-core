@@ -88,26 +88,6 @@ class ProfessionConfigTest {
     }
 
     @Test
-    void screenLayoutsHaveNineMaterialSlotsAndDefaultToCurrentScreen() {
-        var config = WorkbenchConfig.load(bundled("workbench.yml"));
-        for (var profession : java.util.List.of("woodworking", "smelting")) {
-            var layout = config.layout(profession);
-            assertEquals(java.util.List.of(9, 10, 11, 12, 13, 18, 19, 20, 21), layout.inputs(), profession);
-            assertEquals(16, layout.output(), profession);
-        }
-        assertEquals(WorkbenchConfig.Layout.DEFAULT, config.layout("crafting"));
-        assertEquals(WorkbenchConfig.Layout.DEFAULT, WorkbenchConfig.load(new YamlConfiguration()).layout("woodworking"));
-    }
-
-    @Test
-    void overlappingScreenSlotsAreRejected() {
-        var yaml = new YamlConfiguration();
-        yaml.set("gui.layouts.woodworking.output", 39);
-        var error = assertThrows(IllegalArgumentException.class, () -> WorkbenchConfig.load(yaml));
-        assertTrue(error.getMessage().contains("gui.layouts.woodworking"), error.getMessage());
-    }
-
-    @Test
     void recipeKeepsMaterialOrderFromConfig() {
         var yaml = new YamlConfiguration();
         yaml.set("certificate-item", "shktown:x");

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.workbench;
 
+import kr.shkworld.shktown.core.common.QuickAccess;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
@@ -9,6 +10,7 @@ import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import org.bukkit.Location;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -22,6 +24,7 @@ public final class WorkbenchSession {
     private final WorkbenchView view;
     private final Production production = new Production();
     private ProfessionalGrade grade;
+    private QuickAccess quick = QuickAccess.EMPTY;
     private long cycles;
 
     WorkbenchSession(UUID playerId, WorkbenchConfig.Placed placed, ProfessionConfig profession, Location anchor,
@@ -75,12 +78,29 @@ public final class WorkbenchSession {
         return profession.recipes().stream().filter(Recipe::enabled).filter(r -> placed.station().offers(r)).toList();
     }
 
+    /** 이 레시피를 만들 수 있는 등급인가. 작업대 이용 자격은 열 때 따로 확인한다. */
     public boolean unlocked(Recipe recipe) {
-        return recipe.unlockedFor(grade.number());
+        return placed.station().usableBy(grade.number()) && recipe.unlockedFor(grade.number());
     }
 
     public double successRate(Recipe recipe) {
         return CraftRoll.successRate(recipe, profession.bonus(grade), placed.station());
+    }
+
+    /** 이 작업대 유형의 즐겨찾기·최근 사용. */
+    public QuickAccess quick() {
+        return quick;
+    }
+
+    void quick(QuickAccess quick) {
+        this.quick = quick;
+    }
+
+    /** 빠른 접근 칸 {@code size}개에 놓을 레시피 (즐겨찾기, 그다음 최근 사용. 이력이 없으면 등록 순서). */
+    public List<Recipe> quickRecipes(int size) {
+        var byId = new LinkedHashMap<String, Recipe>();
+        recipes().forEach(r -> byId.put(r.id(), r));
+        return quick.arrange(List.copyOf(byId.keySet()), size).stream().map(byId::get).toList();
     }
 
     public WorkbenchStatus status() {

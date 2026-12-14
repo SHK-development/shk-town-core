@@ -16,7 +16,7 @@ import java.util.Objects;
 /**
  * 작업대 제어 (UI 연동 규약). 외부 화면(Glyphwork 버튼, NPC)은 이 명령으로 엔진을 조작하고 상태는 placeholder로 읽는다.
  * <ul>
- *   <li>플레이어 {@code /작업대 [상태|레시피 <ID>|시작|중단|닫기]}: 열린 작업대 조작</li>
+ *   <li>플레이어 {@code /작업대 [상태|레시피 <ID>|즐겨찾기 <ID> [위치]|시작|중단|닫기]}: 열린 작업대 조작</li>
  *   <li>운영진·콘솔 {@code /shkworkbench open <플레이어> <작업대> [menu|none]}: 작업대 열기 (none은 화면 없이, 연 자리 기준)</li>
  *   <li>{@code /shkworkbench close <플레이어>}, {@code /shkworkbench here <작업대>}: 바라보는 블록의 설정 줄 출력</li>
  * </ul>
@@ -68,12 +68,32 @@ public final class WorkbenchCommands implements CommandExecutor {
                     engine.select(player, args[1]);
                 }
             }
+            case "즐겨찾기" -> {
+                Integer position = args.length == 3 ? position(args[2]) : null;
+                if (args.length == 2) {
+                    engine.toggleFavorite(player, args[1]);
+                } else if (position != null) {
+                    engine.moveFavorite(player, args[1], position);
+                } else {
+                    player.sendMessage(messages.get("workbench.usage"));
+                }
+            }
             case "시작" -> engine.start(player);
             case "중단" -> engine.stop(player);
             case "닫기" -> engine.close(player.getUniqueId(), StopReason.CLOSED, true);
             default -> player.sendMessage(messages.get("workbench.usage"));
         }
         return true;
+    }
+
+    /** 1부터 쓰는 위치 입력을 0부터인 값으로. 숫자가 아니거나 1보다 작으면 null. */
+    private static Integer position(String text) {
+        try {
+            int value = Integer.parseInt(text);
+            return value < 1 ? null : value - 1;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private boolean admin(CommandSender sender, String[] args) {

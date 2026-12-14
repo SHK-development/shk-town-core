@@ -155,8 +155,8 @@ commands:
     usage: /shkpro <grant|certificate|equip|unequip|info> <플레이어> <라이센스ID>
     permission: shktown.license.give
   작업대:
-    description: 열린 작업대 조작 (레시피 선택·시작·중단·닫기)
-    usage: /작업대 [상태|레시피 <ID>|시작|중단|닫기]
+    description: 열린 작업대 조작 (레시피 선택·즐겨찾기·시작·중단·닫기)
+    usage: /작업대 [상태|레시피 <ID>|즐겨찾기 <ID> [위치]|시작|중단|닫기]
   shkworkbench:
     description: 작업대 열기·닫기·위치 조각 출력 (NPC·운영진)
     usage: /shkworkbench <open <플레이어> <작업대> [menu|none]|close <플레이어>|here <작업대>|list>

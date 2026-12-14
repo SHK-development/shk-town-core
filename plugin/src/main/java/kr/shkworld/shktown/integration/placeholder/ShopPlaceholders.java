@@ -33,6 +33,10 @@ import java.util.function.BooleanSupplier;
  * <p>형식: {@code %shkshop_<종류>_<상점>_<상품>%}. 상점 ID에는 '_'가 있어도 된다.
  * 시세 이력 종류({@code change-*}, {@code trend-*}, {@code hist-*})는 {@link PriceSeries#text}를 따른다.
  * {@code sellallamount}·{@code sellalltotal}은 선택 수량과 무관하게 지금 '모두 판매'가 팔 수량과 그 견적이다.
+ *
+ * <p>{@code blocked}는 거래 취소 리스너와 같은 판정({@code UltimateShopGuard#accepting})이다. {@code canbuy}·
+ * {@code cansell}은 재고·보유량만 보므로 화면은 {@code blocked}가 {@code no}일 때만 거래 버튼을 활성으로 보여야 한다.
+ * 상점 보호가 비정상이면 이 확장 자체가 등록되지 않아 원문이 그대로 남는다.
  */
 public final class ShopPlaceholders extends PlaceholderExpansion {
 
@@ -119,6 +123,7 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
             case "selltotal" -> sellTotal(player, item, quantities.get(player.getUniqueId()));
             case "canbuy" -> stockAmount(item) == null || stockAmount(item) > 0 ? "yes" : "no";
             case "cansell" -> owned(player, item) > 0 ? "yes" : "no";
+            case "blocked" -> tradable.getAsBoolean() ? "no" : "yes";
             case "sellallamount" -> String.valueOf(sellAllAmount(player, shop, product));
             case "sellalltotal" -> sellTotal(player, item, sellAllAmount(player, shop, product));
             default -> PriceSeries.text(history.apply(shop, product), kind);

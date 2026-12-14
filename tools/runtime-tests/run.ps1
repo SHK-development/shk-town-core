@@ -534,6 +534,8 @@ foreach ($phase in $Phases) {
             }
             $bench = [System.IO.File]::ReadAllText((Join-Path $res 'workbench.yml'), [System.Text.Encoding]::UTF8)
             $bench = $bench -replace '(?s)(woodworking_basic:.*?blocks: )\[\]', '${1}["world,3,-60,3"]'
+            # 레시피 페이지 검증: 제련 전체 레시피 화면을 2칸으로 줄인다 (기본 설정에는 gui 항목이 없다).
+            $bench += "`ngui:`n  layouts:`n    smelting:`n      list:`n        recipes: [9, 10]`n"
             Write-Text (Join-Path $coreData 'workbench.yml') $bench
             $shop = Join-Path $Server 'plugins\UltimateShop\shops\shk_woodworking.yml'
             $shopMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-woodworking-menu.yml'

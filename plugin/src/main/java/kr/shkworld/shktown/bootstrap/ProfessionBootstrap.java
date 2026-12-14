@@ -15,6 +15,7 @@ import kr.shkworld.shktown.listener.profession.CertificateListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchMenu;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.QuickAccessStorage;
 import kr.shkworld.shktown.persistence.license.ProfessionalLicenseSchema;
 import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
@@ -55,6 +56,8 @@ public final class ProfessionBootstrap {
                                ProfessionalSlotSettings slots) throws IOException, SQLException {
         this.plugin = plugin;
         ProfessionalLicenseSchema.initialize(database);
+        var quickAccess = new QuickAccessStorage();
+        quickAccess.initialize(database);
         this.tasks = new PlayerTasks(plugin, database);
         var progress = new ProfessionalProgressRepository();
         var licenses = new ProfessionalLicenseService(database, slots);
@@ -75,12 +78,14 @@ public final class ProfessionBootstrap {
             plugin.getLogger().severe("workbench.yml 설정 오류로 작업대를 작업대 없이 시작합니다: " + e.getMessage());
             workbenchConfig = new WorkbenchConfig(2, 8, "treasury", Map.of());
         }
+        workbenchConfig.warnings().forEach(warning -> plugin.getLogger().warning("workbench.yml " + warning));
 
         var byItem = new HashMap<String, ProfessionConfig>();
         professions.values().forEach(p -> byItem.put(p.certificateItem(), p));
         var certificates = new Certificates(byItem);
         var menu = new WorkbenchMenu(messages);
-        engine = new WorkbenchEngine(plugin, workbenchConfig, professions, database, progress, treasury, gate, messages);
+        engine = new WorkbenchEngine(plugin, workbenchConfig, professions, database, progress, treasury, quickAccess, gate,
+                messages);
         menu.bind(engine);
         engine.enable();
 
