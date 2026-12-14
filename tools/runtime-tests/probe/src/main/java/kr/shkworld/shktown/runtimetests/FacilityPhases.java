@@ -28,6 +28,8 @@ final class FacilityPhases {
     static String run(Ctx c) {
         c.scenario("ROUTE-store-flow", REFS, () -> store(c));
         c.scenario("ROUTE-parttime-flow", REFS, () -> parttime(c));
+        c.scenario("ROUTE-gift-flow", REFS, () -> gift(c));
+        c.scenario("ROUTE-credit-flow", REFS, () -> credit(c));
         return "stop";
     }
 
@@ -178,5 +180,90 @@ final class FacilityPhases {
                         + "(장부 " + ledger + "건, 국고 " + treasuryBefore + "→" + c.coreScalar(TREASURY_SQL) + ") 급여 문구=" + message
                         + " 퇴근·상태=" + quitOk + " 재시작=" + again + " 순간이동 종료=" + moved + " 다른 계정 근무=" + otherStarted
                         + " 접속 종료 후 자리 비움=" + freed);
+    }
+
+    private static long wallet(Ctx c, Bot p) {
+        return c.coreScalar("SELECT COALESCE((SELECT balance FROM credit_wallets WHERE player_uuid = ?), 0)", p.id.toString());
+    }
+
+    private static void credit(Ctx c) {
+        var p = c.join("fc_credit");
+        var own = c.command(p, "크레딧", "보유 크레딧", T);
+        boolean zero = Ctx.has(own, "0 CD");
+        // 일반 계정은 지급할 수 없다
+        var denied = c.command(p, "shkcredit give " + p.name + " 999 사용자시도", "권한이 없습니다", T);
+        boolean refused = Ctx.has(denied, "권한이 없습니다") && wallet(c, p) == 0;
+        c.console("shkcredit give " + p.name + " 500 route");
+        boolean granted = c.await(() -> wallet(c, p) == 500, T);
+        var shown = c.command(p, "크레딧", "보유 크레딧", T);
+        boolean shows500 = Ctx.has(shown, "500 CD");
+        // 잔액보다 많이 회수하면 거절되고 그대로다
+        c.console("shkcredit take " + p.name + " 700 over");
+        c.ticks(20);
+        boolean overRejected = wallet(c, p) == 500;
+        // 동시에 같은 금액을 두 번 회수해도 잔액(300)에서 한 번만 빠진다
+        c.console("shkcredit take " + p.name + " 200 first");
+        c.console("shkcredit take " + p.name + " 200 second");
+        c.console("shkcredit take " + p.name + " 200 third");
+        c.ticks(30);
+        long left = wallet(c, p);
+        boolean noNegative = left == 100 && wallet(c, p) >= 0;
+        long entries = c.coreScalar("SELECT COUNT(*) FROM credit_entries WHERE player_uuid = ?", p.id.toString());
+        c.check("ROUTE-credit-flow", REFS, zero && refused && granted && shows500 && overRejected && noNegative && entries >= 3,
+                "초기 0 CD=" + zero + " 일반 계정 지급 거절=" + refused + " 지급 500=" + granted + " /크레딧 표시=" + shows500
+                        + " 초과 회수 거절=" + overRejected + " 연속 회수 후 잔액=" + left + "(기대 100, 500→300→100→거절) 장부 " + entries + "건");
+    }
+
+    private static void gift(Ctx c) {
+        var p = c.join("fc_gift");
+        var other = c.join("fc_gift2");
+        for (var bot : new Bot[] {p, other}) {
+            c.clearInventory(bot);
+        }
+        c.console("shkgift give " + p.name + " " + LOG_E + " 10 0 route");
+        boolean made = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM gift_boxes WHERE target_uuid = ?", p.id.toString()) == 1, T);
+        var list = c.command(p, "선물함", "받을 수 있는 선물", T);
+        boolean listed = Ctx.has(list, "받을 수 있는 선물 1개");
+        // 다른 사람은 받을 수 없다
+        var theirs = c.commandAny(other, "선물함 모두받기", T, "받을 수 있는 선물이 없습니다", "받았습니다");
+        boolean isolated = Ctx.has(theirs, "받을 수 있는 선물이 없습니다") && c.count(other, LOG_E) == 0;
+        // 정상 수령: 10개, 기록 1건
+        var got = c.command(p, "선물함 모두받기", "받았습니다", T);
+        boolean claimed = Ctx.has(got, "선물 1개를 받았습니다") && c.count(p, LOG_E) == 10;
+        long claims = c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", p.id.toString());
+        // 이미 받은 선물은 다시 받을 수 없다
+        var again = c.commandAny(p, "선물함 모두받기", T, "받을 수 있는 선물이 없습니다", "이미 받은");
+        boolean noRepeat = c.count(p, LOG_E) == 10 && c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", p.id.toString()) == claims;
+
+        // 같은 틱에 두 번 눌러도 한 번만 들어온다
+        c.console("shkgift give " + p.name + " " + LOG_E + " 5 0 double");
+        c.await(() -> c.coreScalar("SELECT COUNT(*) FROM gift_boxes WHERE target_uuid = ?", p.id.toString()) == 2, T);
+        c.run(() -> {
+            p.player().performCommand("선물함 모두받기");
+            p.player().performCommand("선물함 모두받기");
+        });
+        c.ticks(40);
+        boolean doubleOnce = c.count(p, LOG_E) == 15
+                && c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", p.id.toString()) == claims + 1;
+
+        // 가방이 가득 차면 받지 못하고 선물은 남는다
+        c.console("shkgift give " + p.name + " " + LOG_E + " 7 0 full");
+        c.await(() -> c.coreScalar("SELECT COUNT(*) FROM gift_boxes WHERE target_uuid = ?", p.id.toString()) == 3, T);
+        c.clearInventory(p);
+        c.run(() -> {
+            for (int i = 0; i < 36; i++) {
+                p.player().getInventory().setItem(i, new ItemStack(Material.STONE, 64));
+            }
+        });
+        var full = c.command(p, "선물함 모두받기", "공간이 부족", T);
+        boolean kept = Ctx.has(full, "공간이 부족합니다") && c.count(p, LOG_E) == 0
+                && c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", p.id.toString()) == claims + 1;
+        c.clearInventory(p);
+        var later = c.command(p, "선물함 모두받기", "받았습니다", T);
+        boolean afterRoom = Ctx.has(later, "선물 1개를 받았습니다") && c.count(p, LOG_E) == 7;
+
+        c.check("ROUTE-gift-flow", REFS, made && listed && isolated && claimed && claims == 1 && noRepeat && doubleOnce && kept && afterRoom,
+                "등록=" + made + " 목록=" + listed + " 다른 계정 수령 불가=" + isolated + " 수령 10개=" + claimed + "(기록 " + claims
+                        + ") 재수령 없음=" + noRepeat + " 이중 입력 1회=" + doubleOnce + " 가방 가득 시 보존=" + kept + " 비운 뒤 수령=" + afterRoom);
     }
 }
