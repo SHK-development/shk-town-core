@@ -70,6 +70,13 @@ public final class SettingsMenu implements CommandExecutor, Listener {
         this.messages = messages;
     }
 
+    /** {@code /설정}(인자 없음)이 상자 메뉴 대신 여는 외부 화면(Glyphwork 등). null이면 상자 메뉴. 상자 메뉴는 {@code /설정 상자}로 항상 연다. */
+    private volatile java.util.function.Consumer<Player> externalMenu;
+
+    public void externalMenu(java.util.function.Consumer<Player> externalMenu) {
+        this.externalMenu = externalMenu;
+    }
+
     public void enable() {
         Objects.requireNonNull(plugin.getCommand("설정")).setExecutor(this);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
@@ -92,11 +99,17 @@ public final class SettingsMenu implements CommandExecutor, Listener {
         if (args.length == 2) {
             return setByCommand(player, args[0], args[1]);
         }
-        if (args.length != 0) {
+        boolean chest = args.length == 1 && args[0].equals("상자");
+        if (args.length != 0 && !chest) {
             return false;
         }
         if (toggles.isEmpty()) {
             player.sendMessage(messages.get("settings.empty"));
+            return true;
+        }
+        var external = externalMenu;
+        if (external != null && !chest) {
+            external.accept(player);
             return true;
         }
         open(player);

@@ -217,6 +217,9 @@ public final class LivingBootstrap {
                 module.preferences(preferences);
                 module.purchases(purchases, currency);
                 module.settings(settingsMenu);
+                if (xpPlaceholders != null) {
+                    xpPlaceholders.farmProtection(module::protectsUnripe);
+                }
                 module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,
                         deliveries, gate, messages).enable());
             } catch (RuntimeException error) {
