@@ -551,11 +551,23 @@ foreach ($phase in $Phases) {
             $shopText = $shopText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
             if ($phase -ne 'stack') { $shopText = $shopText -replace '(?m)^(\s+max:) 5000', '$1 3' }
             Write-Text $shop $shopText
+            # 시연 경로 연결 검증(ROUTE-smelting-flow): workbench 단계에서만 제련 상점도 같은 치환으로 설치한다.
+            $smeltShop = Join-Path $Server 'plugins\UltimateShop\shops\shk_smelting.yml'
+            $smeltMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-smelting-menu.yml'
+            if ($phase -eq 'workbench') {
+                Write-FromRepo 'plugins/UltimateShop/shops/shk_smelting.yml' $smeltShop
+                Write-FromRepo 'plugins/UltimateShop/menus/shop_menu_templates/shk-smelting-menu.yml' $smeltMenu
+                $smeltText = [System.IO.File]::ReadAllText($smeltShop, [System.Text.Encoding]::UTF8)
+                $smeltText = $smeltText -replace "(?m)^(\s+amount: )'floor[^\r\n]*'", '${1}100'
+                $smeltText = $smeltText -replace "(?m)^\s+buy-limits:\r?\n\s+global:[^\r\n]*\r?\n", ''
+                $smeltText = $smeltText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
+                Write-Text $smeltShop $smeltText
+            }
             try { Invoke-Phase $phase } finally {
                 foreach ($f in @('woodworking.yml', 'smelting.yml', 'workbench.yml')) {
                     Remove-RtPath (Join-Path $coreData $f)
                 }
-                Remove-RtPath @($shop, $shopMenu)
+                Remove-RtPath @($shop, $shopMenu, $smeltShop, $smeltMenu)
                 foreach ($jar in $extras) {
                     $path = Join-Path $Server "plugins\$jar"
                     for ($i = 0; $i -lt 30 -and (Test-Path $path); $i++) {
