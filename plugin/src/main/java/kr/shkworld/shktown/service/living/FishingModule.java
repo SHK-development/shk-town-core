@@ -23,6 +23,10 @@ public final class FishingModule {
         this.listener = listener;
     }
 
+    public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
+        listener.preferences(preferences);
+    }
+
     public static FishingModule prepare(JavaPlugin plugin, ConfigurationSection config, LifeLicenseRepository licenses,
                                         PlayerTasks tasks, ServiceGate gate, Messages messages) {
         var rules = FishingRulesLoader.load(config);

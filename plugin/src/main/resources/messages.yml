@@ -18,6 +18,24 @@ settings:
   state-on: '<green>현재: 켜짐'
   state-off: '<gray>현재: 꺼짐'
   click-hint: '<yellow>클릭하여 바꾸기'
+  unknown: '알 수 없는 설정입니다: <id>'
+
+prefs:
+  turned-on: '<name> 설정을 켰습니다.'
+  turned-off: '<name> 설정을 껐습니다.'
+  save-failed: '설정을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'
+  hud:
+    title: 'HUD 표시'
+    desc: '<gray>끄면 직업 경험치 팝업 등 화면 HUD를 숨깁니다.'
+  bgm:
+    title: '배경음악'
+    desc: '<gray>끄면 서버가 재생하는 배경음악을 멈추고 더 틀지 않습니다.'
+  sfx:
+    title: '효과음'
+    desc: '<gray>끄면 채집·낚시·도축 등 작업 효과음을 재생하지 않습니다.'
+  hints:
+    title: '상호작용 힌트'
+    desc: '<gray>끄면 바라볼 때 뜨는 안내 문구와 이미지를 숨깁니다.'
 
 ui-font:
   setting-title: '글꼴 바꾸기'

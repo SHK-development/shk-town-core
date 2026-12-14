@@ -69,6 +69,7 @@ public final class SlaughterModule {
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     private final Messages messages;
+    private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
     /** 영수증 결제를 쓸 수 없으면 null (기존 출금 경로). */
     private kr.shkworld.shktown.service.economy.ItemPurchases purchases;
     private String currency = "";
@@ -105,6 +106,11 @@ public final class SlaughterModule {
             this.session = session;
             this.grade = grade;
         }
+    }
+
+    /** 개인 설정(효과음·힌트)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
+    public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
+        this.preferences = preferences;
     }
 
     public SlaughterModule(JavaPlugin plugin, SlaughterRules rules, SlaughterStorage storage, LifeLicenseRepository licenses,
@@ -621,7 +627,7 @@ public final class SlaughterModule {
         int delay = look.completeDelaySeconds();
         var player = plugin.getServer().getPlayer(id);
         if (player != null) {
-            if (!look.completeSound().isEmpty()) {
+            if (!look.completeSound().isEmpty() && preferences.enabled(id, kr.shkworld.shktown.core.common.Preference.SFX)) {
                 player.playSound(player.getLocation(), look.completeSound(), org.bukkit.SoundCategory.MASTER, 1f, 1f);
             }
             player.showTitle(Title.title(messages.get("living.slaughter.complete.title"), Component.empty(),
@@ -775,7 +781,8 @@ public final class SlaughterModule {
         var status = messages.get("living.slaughter.status", "health", active.session.health(),
                 "max", rules.health().max(), "seconds", active.session.remainingSeconds(System.currentTimeMillis()),
                 "killed", active.session.killed(), "count", active.expected);
-        player.sendActionBar(looking ? status.append(messages.get("living.slaughter.hint-attack")) : status);
+        boolean hint = looking && preferences.enabled(player.getUniqueId(), kr.shkworld.shktown.core.common.Preference.HINTS);
+        player.sendActionBar(hint ? status.append(messages.get("living.slaughter.hint-attack")) : status);
     }
 
     /** 시선 안내: 내 세션의 공격 가능한 동물을 바라보면 액션바로 행동을 안내하고, 시선이 벗어나면 안내를 지운다. 동물 위 힌트 이미지는 없다. */

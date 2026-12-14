@@ -15,6 +15,7 @@ import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -51,11 +52,32 @@ public final class JobXpHud implements Listener {
     /** 표시 시간이 끝나면 팝업을 숨기는 예약. 새 획득이 오면 바꾼다. 메인 스레드 전용. */
     private final Map<UUID, BukkitTask> hides = new HashMap<>();
 
+    private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
+
     public JobXpHud(JavaPlugin plugin, LifeLicenseRepository licenses, PlayerTasks tasks, Messages messages) {
         this.plugin = plugin;
         this.licenses = licenses;
         this.tasks = tasks;
         this.messages = messages;
+    }
+
+    /** 개인 설정(HUD 표시)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
+    public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
+        this.preferences = preferences;
+    }
+
+    /** HUD를 끈 플레이어의 팝업을 바로 걷고 예약된 숨김을 취소한다. 메인 스레드에서 호출한다. */
+    public void hide(Player player) {
+        var id = player.getUniqueId();
+        var scheduled = hides.remove(id);
+        if (scheduled != null) {
+            scheduled.cancel();
+        }
+        shown.remove(id);
+        if (plugin.getServer().getPluginManager().isPluginEnabled("BetterHud")) {
+            plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),
+                    "hud popup hide " + player.getName() + " " + POPUP);
+        }
     }
 
     /** 켜진 직업만 등록한다. 승급 설정이 없는 직업은 항상 최고 등급처럼 보인다. */
@@ -148,7 +170,8 @@ public final class JobXpHud implements Listener {
     private void popup(UUID id, long until, long now) {
         var server = plugin.getServer();
         var player = server.getPlayer(id);
-        if (player == null || !server.getPluginManager().isPluginEnabled("BetterHud")) {
+        if (player == null || !server.getPluginManager().isPluginEnabled("BetterHud")
+                || !preferences.enabled(id, kr.shkworld.shktown.core.common.Preference.HUD)) {
             return;
         }
         var console = server.getConsoleSender();

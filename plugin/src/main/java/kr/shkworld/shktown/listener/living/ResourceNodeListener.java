@@ -79,6 +79,7 @@ public final class ResourceNodeListener implements Listener {
     private final ServiceGate gate;
     private final Messages messages;
     private int tick;
+    private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
 
     public ResourceNodeListener(JavaPlugin plugin, LifeLicenseRepository licenses, LivingDeliveryStorage storage,
                                 PlayerTasks tasks, ResourceNodeRespawns respawns, ServiceGate gate, Messages messages) {
@@ -91,6 +92,15 @@ public final class ResourceNodeListener implements Listener {
         this.messages = messages;
         this.remaining = new NamespacedKey(plugin, "gathering_remaining");
         this.hints = new HintDisplay(plugin);
+    }
+
+    /** 개인 설정(효과음·힌트)을 읽을 곳. 지정하지 않으면 모두 기본값(켜짐). */
+    public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
+        this.preferences = preferences;
+    }
+
+    private boolean wants(Player player, kr.shkworld.shktown.core.common.Preference preference) {
+        return preferences.enabled(player.getUniqueId(), preference);
     }
 
     public boolean hasTool(String tool) {
@@ -168,6 +178,10 @@ public final class ResourceNodeListener implements Listener {
     }
 
     private void showHint(Player player) {
+        if (!wants(player, kr.shkworld.shktown.core.common.Preference.HINTS)) {
+            hints.clear(player); // 힌트를 끈 플레이어에게는 이미 떠 있는 이미지도 걷는다
+            return;
+        }
         // 힌트는 도구와 무관하게 안내한다. 도구·라이센스는 작업을 시작하는 우클릭에서 검사한다.
         var looked = look(player, rulesByTool.get(activeTool(player)));
         if (looked == null) {
@@ -434,7 +448,9 @@ public final class ResourceNodeListener implements Listener {
         if ((elapsed - 1) % rules.hitInterval() == 0) {
             // 휘두름·소리·파티클을 같은 틱에 맞춘다.
             player.swingMainHand();
-            player.playSound(node.getLocation(), rules.hitSound(), 0.6f, 1.0f);
+            if (wants(player, kr.shkworld.shktown.core.common.Preference.SFX)) {
+                player.playSound(node.getLocation(), rules.hitSound(), 0.6f, 1.0f);
+            }
             effect(player, session.site, rules, "hit");
         }
         if (session.display == null) {
@@ -560,7 +576,9 @@ public final class ResourceNodeListener implements Listener {
                 rewards.forEach(item -> location.getWorld().dropItemNaturally(location, item));
             } else {
                 rewards.forEach(item -> CustomItems.give(recipient, item));
-                recipient.playSound(location, rules.finishSound(), 0.65f, 1.0f);
+                if (wants(recipient, kr.shkworld.shktown.core.common.Preference.SFX)) {
+                    recipient.playSound(location, rules.finishSound(), 0.65f, 1.0f);
+                }
                 effect(recipient, location, rules, "finish");
             }
             if (sessions.get(playerId) != session) {

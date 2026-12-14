@@ -89,6 +89,9 @@ public final class SettingsMenu implements CommandExecutor, Listener {
             sender.sendMessage(messages.get("common.player-only"));
             return true;
         }
+        if (args.length == 2) {
+            return setByCommand(player, args[0], args[1]);
+        }
         if (args.length != 0) {
             return false;
         }
@@ -97,6 +100,25 @@ public final class SettingsMenu implements CommandExecutor, Listener {
             return true;
         }
         open(player);
+        return true;
+    }
+
+    /** {@code /설정 <항목ID> <켜기|끄기>}: 메뉴를 열지 않고 바꾼다. 항목 ID는 토글 ID(예: ui.hud)이며 메뉴와 같은 저장 경로를 쓴다. */
+    private boolean setByCommand(Player player, String id, String value) {
+        boolean on;
+        switch (value) {
+            case "켜기", "켜짐", "on" -> on = true;
+            case "끄기", "꺼짐", "off" -> on = false;
+            default -> {
+                return false;
+            }
+        }
+        var toggle = toggles.stream().filter(t -> t.id().equals(id)).findFirst();
+        if (toggle.isEmpty()) {
+            player.sendMessage(messages.get("settings.unknown", "id", id));
+            return true;
+        }
+        toggle.get().set(player, on, () -> { });
         return true;
     }
 

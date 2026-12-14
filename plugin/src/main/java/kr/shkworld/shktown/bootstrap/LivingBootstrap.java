@@ -58,6 +58,7 @@ public final class LivingBootstrap {
 
     private FishingModule fishing;
     private SlaughterModule slaughter;
+    private final kr.shkworld.shktown.core.common.Preferences preferences;
 
     /**
      * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
@@ -69,9 +70,11 @@ public final class LivingBootstrap {
                            PromotionService promotions, kr.shkworld.shktown.service.economy.ItemPurchaseService purchaseService,
                            String currency, ServiceGate gate, boolean nodeJobs,
                            FishingGuard fishingGuard, FarmingGuard farmingGuard, Messages messages,
-                           kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu)
+                           kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu,
+                           kr.shkworld.shktown.core.common.Preferences preferences)
             throws IOException, SQLException {
         this.plugin = plugin;
+        this.preferences = preferences;
         this.gate = gate;
         this.messages = messages;
         this.settingsMenu = settingsMenu;
@@ -82,8 +85,10 @@ public final class LivingBootstrap {
                 : new kr.shkworld.shktown.service.economy.ItemPurchases(plugin, tasks, purchaseService);
         this.respawns = new ResourceNodeRespawns(plugin);
         this.xpHud = new kr.shkworld.shktown.service.living.JobXpHud(plugin, licenses, tasks, messages);
+        this.xpHud.preferences(preferences);
         this.status = new kr.shkworld.shktown.service.living.LivingStatus(storage, messages);
         this.resourceNodes = new ResourceNodeListener(plugin, licenses, storage, tasks, respawns, gate, messages);
+        this.resourceNodes.preferences(preferences);
 
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);
@@ -122,6 +127,7 @@ public final class LivingBootstrap {
         if (server.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud,
                     kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages));
+            xpPlaceholders.preferences(preferences);
             xpPlaceholders.register();
         } else {
             plugin.getLogger().info("PlaceholderAPI가 없어 직업 경험치 HUD와 메뉴 상태를 표시하지 않습니다.");
@@ -131,6 +137,11 @@ public final class LivingBootstrap {
         if (nodeJobs) {
             server.getScheduler().runTaskTimer(plugin, respawns::tick, 20, 20);
         }
+    }
+
+    /** HUD 설정을 끄면 이미 떠 있는 직업 경험치 팝업을 바로 걷는다. */
+    public void hideHud(org.bukkit.entity.Player player) {
+        xpHud.hide(player);
     }
 
     /** `%shktown_ui_font%`를 연결한다. PlaceholderAPI가 없으면 아무것도 하지 않는다. */
@@ -161,6 +172,7 @@ public final class LivingBootstrap {
         CustomItems.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
             try {
                 var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate, messages);
+                module.preferences(preferences);
                 new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate,
                         messages).enable();
                 module.start(guard);
@@ -202,6 +214,7 @@ public final class LivingBootstrap {
             try {
                 var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate, messages, visuals,
                         playerSettings);
+                module.preferences(preferences);
                 module.purchases(purchases, currency);
                 module.settings(settingsMenu);
                 module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,
@@ -242,6 +255,7 @@ public final class LivingBootstrap {
             try {
                 var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages, visuals,
                         presentation);
+                module.preferences(preferences);
                 module.purchases(purchases, currency);
                 module.verifyItems();
                 for (var name : java.util.List.of("도축장", "도축장관리")) {

@@ -75,6 +75,13 @@ public final class FishingListener implements Listener {
         }
     }
 
+    private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
+
+    /** 개인 설정(효과음)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
+    public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
+        this.preferences = preferences;
+    }
+
     public FishingListener(JavaPlugin plugin, FishingRules rules, LifeLicenseRepository licenses, PlayerTasks tasks,
                     ServiceGate gate, Messages messages, String catchSound) {
         this.catchSound = catchSound;
@@ -249,7 +256,7 @@ public final class FishingListener implements Listener {
                     messages.get("living.fishing.caught-subtitle", "kinds", given, "xp", xp),
                     net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(100),
                             java.time.Duration.ofMillis(1200), java.time.Duration.ofMillis(300))));
-            if (!catchSound.isBlank()) {
+            if (!catchSound.isBlank() && preferences.enabled(id, kr.shkworld.shktown.core.common.Preference.SFX)) {
                 target.playSound(target.getLocation(), catchSound, 0.8f, 1.2f);
             }
             plugin.getServer().getPluginManager().callEvent(new LifeExperienceGainedEvent(id, LicenseType.FISHING, xp));

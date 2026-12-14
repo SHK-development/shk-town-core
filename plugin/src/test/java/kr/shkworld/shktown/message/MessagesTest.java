@@ -50,6 +50,24 @@ class MessagesTest {
     }
 
     @Test
+    void 키_이름이_YAML_불리언_낱말이_아니고_개인_설정_문구가_있다() {
+        // YAML 1.1은 on/off/yes/no 키를 true/false로 읽어 키가 사라진다 (prefs.off가 실제로 그랬다).
+        var booleanWords = java.util.Set.of("on", "off", "yes", "no", "true", "false", "y", "n");
+        for (var key : DEFAULTS.keys()) {
+            for (var part : key.split("\\.")) {
+                assertTrue(!booleanWords.contains(part.toLowerCase()), "YAML 불리언으로 읽히는 키 이름: " + key);
+            }
+        }
+        for (var key : new String[]{"prefs.turned-on", "prefs.turned-off", "prefs.save-failed", "settings.unknown"}) {
+            assertTrue(DEFAULTS.keys().contains(key), key);
+        }
+        for (var name : new String[]{"hud", "bgm", "sfx", "hints"}) {
+            assertTrue(DEFAULTS.keys().contains("prefs." + name + ".title"), name);
+            assertTrue(DEFAULTS.keys().contains("prefs." + name + ".desc"), name);
+        }
+    }
+
+    @Test
     void everyDefaultTemplateIsValidMiniMessage() {
         // get()은 해석할 수 없는 문구면 예외를 낸다. 빈 문구도 막는다.
         for (var key : DEFAULTS.keys()) {
