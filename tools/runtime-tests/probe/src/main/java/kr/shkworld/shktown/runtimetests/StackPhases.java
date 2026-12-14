@@ -145,6 +145,7 @@ final class StackPhases {
                     "사과=" + old + " 나무열매=" + now + " 남은 열매=" + apples + " 상자=" + boxes + " 이름=" + name);
             c.clearInventory(p);
         });
+        FontPhases.run(c);
         return "stop";
     }
 
