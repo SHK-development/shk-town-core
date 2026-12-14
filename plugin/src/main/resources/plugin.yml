@@ -169,7 +169,17 @@ commands:
     description: 상점 화면이 거래를 실행하고 결과를 받는 콘솔 명령
     usage: /shkshoptrade <플레이어> <buy|sell|sellall> <상점> <상품> [수량]
     permission: shkshop.admin
+  글꼴:
+    description: 내 UI 글꼴 확인·변경
+    usage: /글꼴 [글꼴]
+  shkui:
+    description: 플레이어 글꼴에 맞는 UI 메뉴를 여는 콘솔 명령 (NPC·운영진)
+    usage: /shkui open <메뉴기본이름> <플레이어>
+    permission: shkui.admin
 permissions:
+  shkui.admin:
+    description: 글꼴별 UI 메뉴 열기 명령 (shkui)
+    default: op
   shkshop.admin:
     description: 상점 화면용 명령 (shkshopqty, shkshoptrade)
     default: op

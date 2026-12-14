@@ -1,0 +1,260 @@
+package kr.shkworld.shktown.service.settings;
+
+import kr.shkworld.shktown.command.settings.SettingsMenu;
+import kr.shkworld.shktown.core.common.FontChoices;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.PlayerSettingsStorage;
+import kr.shkworld.shktown.task.PlayerTasks;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 플레이어별 UI 글꼴 설정 (기존 {@code player_settings}의 {@value #KEY} 키). 글꼴 자체의 적용(리소스 팩·메뉴)은 UI 쪽이 맡고,
+ * Core는 저장·조회·변경 창구만 둔다.
+ * <ul>
+ *   <li>조회: {@link #font(UUID)} ({@code %shktown_ui_font%}), 콘솔 {@code /shkui open <기본이름> <플레이어>}</li>
+ *   <li>변경: {@code /글꼴 [글꼴]}, {@code /설정} 메뉴 (글꼴이 2종일 때). 저장에 성공한 뒤에만 캐시와 훅({@code ui.font-hooks})을 반영한다</li>
+ * </ul>
+ * 저장된 값을 불러오기 전(접속 직후)에는 기본 글꼴을 돌려준다. 값을 못 불러오면 기본 글꼴로 남고 거래·게임에는 영향이 없다.
+ */
+public final class PlayerFont implements Listener, TabExecutor {
+    public static final String KEY = "ui.font";
+
+    private final JavaPlugin plugin;
+    private final PlayerTasks tasks;
+    private final PlayerSettingsStorage storage;
+    private final Messages messages;
+    private final Clock clock;
+    private final FontChoices choices;
+    /** 글꼴 ID → 변경에 성공했을 때 콘솔로 실행할 명령 ({player}, {font} 치환). */
+    private final Map<String, List<String>> hooks;
+    private final String menuCommand;
+    private final boolean hooksOnJoin;
+    private final Map<UUID, String> cache = new ConcurrentHashMap<>();
+
+    PlayerFont(JavaPlugin plugin, PlayerTasks tasks, PlayerSettingsStorage storage, Messages messages, Clock clock,
+               FontChoices choices, Map<String, List<String>> hooks, String menuCommand, boolean hooksOnJoin) {
+        this.plugin = plugin;
+        this.tasks = tasks;
+        this.storage = storage;
+        this.messages = messages;
+        this.clock = clock;
+        this.choices = choices;
+        this.hooks = hooks;
+        this.menuCommand = menuCommand;
+        this.hooksOnJoin = hooksOnJoin;
+    }
+
+    /** {@code config.yml}의 {@code ui} 구역을 읽는다. 설정 오류는 예외로 알려 호출자가 이 기능만 끈다. */
+    public static PlayerFont create(JavaPlugin plugin, PlayerTasks tasks, PlayerSettingsStorage storage,
+                                    Messages messages, ConfigurationSection ui) {
+        var fonts = ui == null || !ui.contains("fonts") ? List.of("vanilla", "galmuri") : ui.getStringList("fonts");
+        var defaultFont = ui == null ? "vanilla" : ui.getString("default-font", fonts.isEmpty() ? "vanilla" : fonts.getFirst());
+        var choices = new FontChoices(fonts, defaultFont);
+        var hooks = new java.util.LinkedHashMap<String, List<String>>();
+        var hookSection = ui == null ? null : ui.getConfigurationSection("font-hooks");
+        if (hookSection != null) {
+            for (var font : hookSection.getKeys(false)) {
+                if (!choices.valid(font)) {
+                    throw new IllegalArgumentException("ui.font-hooks에 글꼴 목록에 없는 ID가 있습니다: " + font);
+                }
+                hooks.put(font, List.copyOf(hookSection.getStringList(font)));
+            }
+        }
+        var menuCommand = ui == null ? "glyphwork menu {menu} {player}"
+                : ui.getString("menu-command", "glyphwork menu {menu} {player}");
+        return new PlayerFont(plugin, tasks, storage, messages, Clock.systemUTC(), choices, Map.copyOf(hooks), menuCommand,
+                ui != null && ui.getBoolean("hooks-on-join", false));
+    }
+
+    public FontChoices choices() {
+        return choices;
+    }
+
+    /** 현재 글꼴 ID. 메인 스레드·PlaceholderAPI 어디서든 메모리만 읽는다. */
+    public String font(UUID player) {
+        return cache.getOrDefault(player, choices.defaultFont());
+    }
+
+    public void enable(SettingsMenu settingsMenu) {
+        var command = Objects.requireNonNull(plugin.getCommand("글꼴"), "plugin.yml에 없는 명령: 글꼴");
+        command.setExecutor(this);
+        command.setTabCompleter(this);
+        var open = Objects.requireNonNull(plugin.getCommand("shkui"), "plugin.yml에 없는 명령: shkui");
+        open.setExecutor(this);
+        open.setTabCompleter(this);
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            load(player);
+        }
+        if (settingsMenu != null && choices.fonts().size() == 2) {
+            settingsMenu.register(new SettingsMenu.Toggle() {
+                @Override
+                public String id() {
+                    return KEY;
+                }
+
+                @Override
+                public Component title() {
+                    return messages.get("ui-font.setting-title");
+                }
+
+                @Override
+                public Component description() {
+                    return messages.get("ui-font.setting-desc", "font", choices.fonts().get(1));
+                }
+
+                @Override
+                public boolean enabled(Player player) {
+                    return !font(player.getUniqueId()).equals(choices.fonts().getFirst());
+                }
+
+                @Override
+                public void set(Player player, boolean on, Runnable done) {
+                    change(player, choices.fonts().get(on ? 1 : 0), done);
+                }
+            });
+        }
+    }
+
+    // ---------- 접속·퇴장 ----------
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        load(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        cache.remove(event.getPlayer().getUniqueId());
+    }
+
+    private void load(Player player) {
+        var id = player.getUniqueId();
+        tasks.run(id, connection -> storage.find(connection, id, KEY), value -> {
+            var font = choices.resolve(value.orElse(null));
+            value.ifPresent(v -> cache.put(id, font));
+            var online = plugin.getServer().getPlayer(id);
+            if (online != null && hooksOnJoin) {
+                runHooks(online, font);
+            }
+        }, () -> plugin.getLogger().warning("글꼴 설정을 불러오지 못해 기본 글꼴을 씁니다: " + player.getName()));
+    }
+
+    // ---------- 변경 ----------
+
+    /** 저장에 성공했을 때만 캐시·훅·{@code done}을 반영한다 (메인 스레드). 실패하면 이전 값이 유지된다. */
+    public void change(Player player, String font, Runnable done) {
+        if (!choices.valid(font)) {
+            return;
+        }
+        var id = player.getUniqueId();
+        long now = clock.millis();
+        tasks.run(id, connection -> {
+            storage.save(connection, id, KEY, font, now);
+            return font;
+        }, saved -> {
+            cache.put(id, saved);
+            var online = plugin.getServer().getPlayer(id);
+            if (online != null) {
+                runHooks(online, saved);
+                online.sendMessage(messages.get("ui-font.changed", "font", saved));
+            }
+            done.run();
+        }, () -> {
+            var online = plugin.getServer().getPlayer(id);
+            if (online != null) {
+                online.sendMessage(messages.get("ui-font.save-failed"));
+            }
+        });
+    }
+
+    private void runHooks(Player player, String font) {
+        for (var template : hooks.getOrDefault(font, List.of())) {
+            var command = template.replace("{player}", player.getName()).replace("{font}", font);
+            try {
+                plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command);
+            } catch (RuntimeException error) {
+                plugin.getLogger().warning("글꼴 훅 명령을 실행하지 못했습니다: " + command + " (" + error.getMessage() + ")");
+            }
+        }
+    }
+
+    // ---------- 명령 ----------
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equals("shkui")) {
+            return openMenu(sender, args);
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(messages.get("common.player-only"));
+            return true;
+        }
+        if (args.length == 0) {
+            player.sendMessage(messages.get("ui-font.current", "font", font(player.getUniqueId()),
+                    "fonts", String.join(", ", choices.fonts())));
+            return true;
+        }
+        if (args.length != 1 || !choices.valid(args[0])) {
+            player.sendMessage(messages.get("ui-font.usage", "fonts", String.join("|", choices.fonts())));
+            return true;
+        }
+        change(player, args[0], () -> { });
+        return true;
+    }
+
+    /** 콘솔 {@code /shkui open <기본이름> <플레이어>}: 플레이어 글꼴에 맞는 메뉴 이름을 골라 {@code ui.menu-command}로 연다. */
+    private boolean openMenu(CommandSender sender, String[] args) {
+        if (args.length != 3 || !args[0].equalsIgnoreCase("open")) {
+            return false;
+        }
+        var target = Bukkit.getPlayerExact(args[2]);
+        if (target == null) {
+            sender.sendMessage(messages.get("ui-font.open-offline", "player", args[2]));
+            return true;
+        }
+        var menu = choices.menuName(args[1], font(target.getUniqueId()));
+        if (menu == null) {
+            sender.sendMessage(messages.get("ui-font.open-bad-menu", "menu", args[1]));
+            return true;
+        }
+        var run = menuCommand.replace("{menu}", menu).replace("{player}", target.getName());
+        plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), run);
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
+        var result = new ArrayList<String>();
+        if (command.getName().equals("shkui")) {
+            if (args.length == 1) {
+                result.add("open");
+            } else if (args.length == 3) {
+                plugin.getServer().getOnlinePlayers().forEach(p -> result.add(p.getName()));
+            }
+        } else if (args.length == 1) {
+            result.addAll(choices.fonts());
+        }
+        return result.stream().filter(s -> args.length == 0 || s.startsWith(args[args.length - 1])).toList();
+    }
+}

@@ -133,6 +133,13 @@ public final class LivingBootstrap {
         }
     }
 
+    /** `%shktown_ui_font%`를 연결한다. PlaceholderAPI가 없으면 아무것도 하지 않는다. */
+    public void fonts(java.util.function.Function<java.util.UUID, String> fonts) {
+        if (xpPlaceholders != null) {
+            xpPlaceholders.fonts(fonts);
+        }
+    }
+
     /** 낚시는 노드가 없다: 명령·승급·납품은 {@link LivingJobCommands}를 그대로 쓰고, 낚시 흐름은 {@link FishingModule}이 맡는다. */
     private void enableFishing(PromotionService promotions, String currency, boolean deliveries, FishingGuard guard) {
         var profile = LivingJobCommands.Profile.FISHING;

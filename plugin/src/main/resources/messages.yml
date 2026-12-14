@@ -19,6 +19,16 @@ settings:
   state-off: '<gray>현재: 꺼짐'
   click-hint: '<yellow>클릭하여 바꾸기'
 
+ui-font:
+  setting-title: '글꼴 바꾸기'
+  setting-desc: '<gray>켜면 <font> 글꼴을 쓰고, 끄면 기본 글꼴을 씁니다.'
+  changed: '글꼴을 <font>(으)로 바꿨습니다.'
+  save-failed: '글꼴을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'
+  current: '현재 글꼴: <font> (선택 가능: <fonts>)'
+  usage: '/글꼴 [<fonts>]'
+  open-offline: '<player> 님은 접속 중이 아닙니다.'
+  open-bad-menu: '메뉴 이름이 올바르지 않습니다: <menu>'
+
 gift:
   usage: '/선물함 (목록), /선물함 받기 <번호>, /선물함 모두받기'
   empty: '받을 수 있는 선물이 없습니다.'

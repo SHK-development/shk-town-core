@@ -216,6 +216,19 @@ public class SHKTown extends JavaPlugin {
         var messages = Messages.load(this);
         var settingsMenu = new kr.shkworld.shktown.command.settings.SettingsMenu(this, messages);
         settingsMenu.enable();
+        // 플레이어별 UI 글꼴 (player_settings 키 ui.font). 실패해도 다른 기능은 그대로 시작한다.
+        kr.shkworld.shktown.service.settings.PlayerFont playerFont = null;
+        try {
+            var fontSettings = new kr.shkworld.shktown.persistence.PlayerSettingsStorage();
+            fontSettings.initialize(licenseDatabase);
+            playerFont = kr.shkworld.shktown.service.settings.PlayerFont.create(this,
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), fontSettings, messages,
+                    getConfig().getConfigurationSection("ui"));
+            playerFont.enable(settingsMenu);
+        } catch (IOException | SQLException | RuntimeException e) {
+            playerFont = null;
+            getLogger().log(Level.SEVERE, "플레이어 글꼴 설정을 켜지 못했습니다 (config.yml ui 확인).", e);
+        }
         var shopPurchases = new kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage();
         shopPurchases.initialize(licenseDatabase);
         var shopShare = shopPurchaseShare();
@@ -259,6 +272,9 @@ public class SHKTown extends JavaPlugin {
                 var promotions = economy.promotions(licenses);
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu);
+                if (playerFont != null) {
+                    livingJobs.fonts(playerFont::font);
+                }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
             }

@@ -14,6 +14,12 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
     private final JobXpHud hud;
 
     private final LivingStatusFeed status;
+    private volatile java.util.function.Function<java.util.UUID, String> fonts;
+
+    /** 플레이어 글꼴 조회를 연결한다 (`%shktown_ui_font%`). */
+    public void fonts(java.util.function.Function<java.util.UUID, String> fonts) {
+        this.fonts = fonts;
+    }
 
     public JobXpPlaceholders(JavaPlugin plugin, JobXpHud hud, LivingStatusFeed status) {
         this.plugin = plugin;
@@ -45,6 +51,11 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
     public String onRequest(OfflinePlayer player, String params) {
         if (player == null) {
             return "";
+        }
+        // %shktown_ui_font%: 플레이어 UI 글꼴 ID (PlayerFont). 글꼴 기능이 꺼져 있으면 빈 값.
+        if (params.equals("ui_font")) {
+            var lookup = fonts;
+            return lookup == null ? "" : lookup.apply(player.getUniqueId());
         }
         return params.startsWith(LivingStatusFeed.PREFIX)
                 ? status.text(player.getUniqueId(), params.substring(LivingStatusFeed.PREFIX.length()))
