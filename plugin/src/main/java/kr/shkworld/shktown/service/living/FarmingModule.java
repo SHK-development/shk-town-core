@@ -92,6 +92,11 @@ public final class FarmingModule {
         listener.preferences(preferences);
     }
 
+    /** 미성숙 작물 보호 상태(메모리만 읽는다). PlaceholderAPI `%shktown_setting_farm%`이 쓴다. */
+    public boolean protectsUnripe(java.util.UUID player) {
+        return listener.protectsUnripe(player);
+    }
+
     /** 소유·기록을 비동기로 불러온 뒤 메인 스레드에서 연결한다. 불러오지 못하면 농사는 꺼진 채로 남는다 (가드 비활성). */
     public void start(FarmingGuard guard, Runnable enableCommands) {
         record Loaded(Map<String, FarmingStorage.Owner> owners, java.util.List<FarmingStorage.CropRecord> crops) {}

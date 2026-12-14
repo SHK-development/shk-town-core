@@ -28,6 +28,13 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         this.preferences = preferences;
     }
 
+    private volatile java.util.function.Predicate<java.util.UUID> farmProtection;
+
+    /** 미성숙 작물 보호 상태 조회를 연결한다 (`%shktown_setting_farm%`: true/false). 농사가 꺼져 있으면 빈 값. */
+    public void farmProtection(java.util.function.Predicate<java.util.UUID> farmProtection) {
+        this.farmProtection = farmProtection;
+    }
+
     public JobXpPlaceholders(JavaPlugin plugin, JobXpHud hud, LivingStatusFeed status) {
         this.plugin = plugin;
         this.hud = hud;
@@ -63,6 +70,10 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         if (params.equals("ui_font")) {
             var lookup = fonts;
             return lookup == null ? "" : lookup.apply(player.getUniqueId());
+        }
+        if (params.equals("setting_farm")) {
+            var lookup = farmProtection;
+            return lookup == null ? "" : String.valueOf(lookup.test(player.getUniqueId()));
         }
         if (params.startsWith("setting_")) {
             var name = kr.shkworld.shktown.core.common.Preference.byPlaceholder(params.substring("setting_".length()));

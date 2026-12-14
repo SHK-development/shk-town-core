@@ -116,6 +116,9 @@ ui:
   hooks-on-join: false
   # /shkui open <기본이름> <플레이어>가 실행할 명령. {menu}는 글꼴에 맞게 고른 메뉴 이름
   menu-command: 'glyphwork menu {menu} {player}'
+  # /설정(인자 없음)이 여는 Glyphwork 설정 화면의 기본 이름 (/shkui open으로 글꼴에 맞게 고른다). 비우면 상자 메뉴.
+  # 상자 메뉴는 /설정 상자로 항상 열린다. UI 세션이 설정 화면을 넘겨주면 'shk-settings'로 채운다.
+  settings-menu: ''
   # HUD 설정을 끄거나 켤 때 콘솔로 실행할 명령 ({player} 치환). Core가 띄우는 직업 경험치 팝업은 이 훅 없이도 막힌다.
   # BetterHud 상시 HUD(default-hud 'hud')를 플레이어별로 가린다. 형식 `hud hud <add|remove> <플레이어> <HUD>`는
   # BetterHud 2.2.0 명령 정의로 확인했고 콘솔 실행은 인게임 확인 전이다. 실패해도 설정 저장·다른 동작에는 영향이 없다.

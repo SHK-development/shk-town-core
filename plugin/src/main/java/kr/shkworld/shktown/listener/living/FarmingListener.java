@@ -86,7 +86,7 @@ public final class FarmingListener implements Listener {
     public final Map<Pos, CropRecord> crops = new HashMap<>();
     private final Map<UUID, Integer> grades = new HashMap<>();
     /** 미성숙 작물 보호 개인 설정 캐시. 값이 없으면(불러오는 중 포함) 기본값 켜짐으로 본다. */
-    private final Map<UUID, Boolean> protectUnripe = new HashMap<>();
+    private final Map<UUID, Boolean> protectUnripe = new java.util.concurrent.ConcurrentHashMap<>();
     /** 성장 중에 부수기로 허용된 작물 위치 (보상 없이 기록만 지운다). 메인 스레드 전용. */
     private final Set<Pos> unripeBreaks = new HashSet<>();
     private final Set<UUID> loading = new HashSet<>();

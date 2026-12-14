@@ -225,6 +225,12 @@ public class SHKTown extends JavaPlugin {
                     new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), fontSettings, messages,
                     getConfig().getConfigurationSection("ui"));
             playerFont.enable(settingsMenu);
+            // /설정을 Glyphwork 설정 화면으로 연다 (ui.settings-menu 기본 이름, 비우면 상자 메뉴). 상자 메뉴는 /설정 상자.
+            var settingsBase = getConfig().getString("ui.settings-menu", "").trim();
+            if (!settingsBase.isEmpty()) {
+                settingsMenu.externalMenu(player -> getServer().dispatchCommand(getServer().getConsoleSender(),
+                        "shkui open " + settingsBase + " " + player.getName()));
+            }
         } catch (IOException | SQLException | RuntimeException e) {
             playerFont = null;
             getLogger().log(Level.SEVERE, "플레이어 글꼴 설정을 켜지 못했습니다 (config.yml ui 확인).", e);
