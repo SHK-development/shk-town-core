@@ -753,6 +753,18 @@ final class WorkbenchPhases {
             c.clearInventory(p);
         });
 
+        // 14.5 시연 NPC 경로: Citizens `player: true` NPC는 /shop menu <상점>을 플레이어 권한으로 실행한다(농사·도축·조리 NPC).
+        // 권한이 전혀 없는 일반 플레이어가 이 명령으로 상점 화면을 열 수 있어야 한다.
+        c.scenario("WB-npc-player-shop-menu", "시연 NPC 실플레이 경로", () -> {
+            var plain = c.join("s16_plain");
+            c.run(() -> plain.player().setOp(false));
+            var said = c.command(plain, "shop menu shk_woodworking", null, 1_500);
+            boolean opened = c.await(() -> plain.player().getOpenInventory().getTopInventory().getSize() >= 9
+                    && plain.player().getOpenInventory().getTopInventory().getType() == InventoryType.CHEST, T);
+            c.check("WB-npc-player-shop-menu", "시연 NPC 실플레이 경로", opened,
+                    "권한 없는 플레이어 /shop menu 열림=" + opened + " 받은 문구=" + said);
+        });
+
         // 15. 퇴장하면 멈추고, 재접속 인벤토리는 경험치(성공 수)와 맞는다
         c.scenario("WB-quit", "WORKBENCH-DEC-001", () -> {
             c.give(p, LOG_E, 64);
