@@ -636,6 +636,12 @@ public final class FarmingListener implements Listener {
 
     private final Set<UUID> hinted = new HashSet<>();
     private HintDisplay hintImages;
+    private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
+
+    /** 개인 설정(힌트)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
+    public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
+        this.preferences = preferences;
+    }
 
     /** model이 있으면 이미지(+ caption), 없으면 text를 액션바에 보여 준다. */
     private record Hint(Component text, String model, Location at, Component caption) {}
@@ -670,7 +676,8 @@ public final class FarmingListener implements Listener {
     }
 
     private Hint hintFor(Player player) {
-        if (player.isDead() || !grades.containsKey(player.getUniqueId())) {
+        if (player.isDead() || !grades.containsKey(player.getUniqueId())
+                || !preferences.enabled(player.getUniqueId(), kr.shkworld.shktown.core.common.Preference.HINTS)) {
             return null;
         }
         var hit = player.rayTraceBlocks(5.0);

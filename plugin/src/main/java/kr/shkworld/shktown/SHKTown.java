@@ -229,6 +229,19 @@ public class SHKTown extends JavaPlugin {
             playerFont = null;
             getLogger().log(Level.SEVERE, "플레이어 글꼴 설정을 켜지 못했습니다 (config.yml ui 확인).", e);
         }
+        // 플레이어별 HUD·BGM·효과음·힌트 설정 (player_settings 키 ui.hud 등). 실패하면 모두 기본값(켜짐)으로 동작한다.
+        kr.shkworld.shktown.service.settings.PlayerPreferences playerPreferences = null;
+        try {
+            var preferenceStorage = new kr.shkworld.shktown.persistence.PlayerSettingsStorage();
+            preferenceStorage.initialize(licenseDatabase);
+            playerPreferences = kr.shkworld.shktown.service.settings.PlayerPreferences.create(this,
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), preferenceStorage, messages,
+                    getConfig().getConfigurationSection("ui"));
+            playerPreferences.enable(settingsMenu);
+        } catch (IOException | SQLException | RuntimeException e) {
+            playerPreferences = null;
+            getLogger().log(Level.SEVERE, "플레이어 개인 설정(HUD·BGM·효과음·힌트)을 켜지 못했습니다.", e);
+        }
         var shopPurchases = new kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage();
         shopPurchases.initialize(licenseDatabase);
         var shopShare = shopPurchaseShare();
@@ -271,7 +284,18 @@ public class SHKTown extends JavaPlugin {
             try {
                 var promotions = economy.promotions(licenses);
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
-                        plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu);
+                        plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu,
+                        playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences);
+                if (playerPreferences != null) {
+                    var living = livingJobs;
+                    var prefs = playerPreferences;
+                    prefs.onChange((player, preference) -> {
+                        if (preference == kr.shkworld.shktown.core.common.Preference.HUD
+                                && !prefs.enabled(player.getUniqueId(), preference)) {
+                            living.hideHud(player);
+                        }
+                    });
+                }
                 if (playerFont != null) {
                     livingJobs.fonts(playerFont::font);
                 }

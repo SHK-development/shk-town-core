@@ -88,6 +88,10 @@ public final class FarmingModule {
         return new FarmingModule(plugin, rules, storage, tasks, gate, listener, licenses, messages);
     }
 
+    public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
+        listener.preferences(preferences);
+    }
+
     /** 소유·기록을 비동기로 불러온 뒤 메인 스레드에서 연결한다. 불러오지 못하면 농사는 꺼진 채로 남는다 (가드 비활성). */
     public void start(FarmingGuard guard, Runnable enableCommands) {
         record Loaded(Map<String, FarmingStorage.Owner> owners, java.util.List<FarmingStorage.CropRecord> crops) {}

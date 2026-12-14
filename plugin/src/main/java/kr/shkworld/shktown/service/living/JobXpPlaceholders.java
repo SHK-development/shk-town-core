@@ -21,6 +21,13 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         this.fonts = fonts;
     }
 
+    private volatile kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
+
+    /** 개인 설정 조회를 연결한다 (`%shktown_setting_<hud|bgm|sfx|hints>%`: true/false). */
+    public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
+        this.preferences = preferences;
+    }
+
     public JobXpPlaceholders(JavaPlugin plugin, JobXpHud hud, LivingStatusFeed status) {
         this.plugin = plugin;
         this.hud = hud;
@@ -56,6 +63,10 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         if (params.equals("ui_font")) {
             var lookup = fonts;
             return lookup == null ? "" : lookup.apply(player.getUniqueId());
+        }
+        if (params.startsWith("setting_")) {
+            var name = kr.shkworld.shktown.core.common.Preference.byPlaceholder(params.substring("setting_".length()));
+            return name.map(p -> String.valueOf(preferences.enabled(player.getUniqueId(), p))).orElse("");
         }
         return params.startsWith(LivingStatusFeed.PREFIX)
                 ? status.text(player.getUniqueId(), params.substring(LivingStatusFeed.PREFIX.length()))
