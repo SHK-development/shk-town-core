@@ -53,10 +53,13 @@ public class SHKTown extends JavaPlugin {
     private final ServiceGate gate = new ServiceGate();
     private MarketBootstrap market;
     private EconomyBootstrap economy;
+    /** 시작할 때 한 번만 읽는다 (옛 키 경고가 모듈마다 반복 출력되지 않게). */
+    private Messages messages;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        messages = Messages.load(this);
         economy = new EconomyBootstrap(this);
         // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
         enableSafeShutdown();
@@ -68,10 +71,10 @@ public class SHKTown extends JavaPlugin {
         kr.shkworld.shktown.command.CommandTabs.register(this);
         // 아이템 안전 규칙(투척 금지·거래 불가 전달 차단)도 DB·설정 오류와 무관하게 켠다.
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.item.ItemSafetyListener(
-                kr.shkworld.shktown.message.Messages.load(this), getConfig().getBoolean("item-safety.block-player-drop", true),
+                messages, getConfig().getBoolean("item-safety.block-player-drop", true),
                 getConfig().getBoolean("item-safety.block-container-transfer", true)), this);
         if (getServer().getPluginManager().isPluginEnabled("AxTrade")) {
-            kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, kr.shkworld.shktown.message.Messages.load(this));
+            kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, messages);
         }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
@@ -213,7 +216,6 @@ public class SHKTown extends JavaPlugin {
         var treasuryStorage = new kr.shkworld.shktown.persistence.treasury.TreasuryStorage();
         treasuryStorage.initialize(licenseDatabase);
         new kr.shkworld.shktown.command.admin.MapSetupCommands(this).enable();
-        var messages = Messages.load(this);
         var settingsMenu = new kr.shkworld.shktown.command.settings.SettingsMenu(this, messages);
         settingsMenu.enable();
         // 플레이어별 UI 글꼴 (player_settings 키 ui.font). 실패해도 다른 기능은 그대로 시작한다.
@@ -279,7 +281,7 @@ public class SHKTown extends JavaPlugin {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
                 gifts.initialize(licenseDatabase);
                 giftTasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
-                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, Messages.load(this))
+                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages)
                         .source(licenseDatabase).enable();
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "선물함을 초기화하지 못했습니다.", e);
