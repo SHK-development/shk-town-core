@@ -551,7 +551,11 @@ foreach ($phase in $Phases) {
             $shopText = $shopText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
             if ($phase -ne 'stack') { $shopText = $shopText -replace '(?m)^(\s+max:) 5000', '$1 3' }
             Write-Text $shop $shopText
+            # 앞 단계(stack 등)가 남긴 서버 거래 횟수를 비운다. 재고 상한은 구매 누적(bought + max - initial)에 따라 움직여 상한 3 검증이 깨진다.
+            $uses = Join-Path $Server 'plugins\UltimateShop\datas\global.yml'
+            Remove-RtPath $uses
             try { Invoke-Phase $phase } finally {
+                Remove-RtPath $uses
                 foreach ($f in @('woodworking.yml', 'smelting.yml', 'workbench.yml')) {
                     Remove-RtPath (Join-Path $coreData $f)
                 }
