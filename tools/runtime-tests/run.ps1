@@ -136,7 +136,9 @@ if ($fresh) {
     # 커밋된 CraftEngine 리소스(채광 7종 포함)와 MythicMobs 노드 설정만 가져온다.
     $archive = Join-Path $Work 'repo.tar'
     git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/CraftEngine/resources/shktown plugins/MythicMobs
-    tar -xf $archive -C $Server
+    # Git Bash의 GNU tar는 'C:' 경로를 원격 호스트로 읽어 실패하므로 Windows 기본 tar를 직접 쓴다.
+    & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $archive -C $Server
+    if ($LASTEXITCODE -ne 0) { throw "tar 풀기 실패 (exit $LASTEXITCODE)" }
     Remove-RtPath $archive
     # 벌목 아이템 정의는 서버 저장소 .gitignore로 제외되어 있어(커밋 이력 없음) 작업 트리 파일을 읽기 전용으로 복사한다.
     Copy-Item (Join-Path $ServerRepo 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml') `

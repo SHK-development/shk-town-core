@@ -192,7 +192,104 @@ final class SlaughterPhases {
             c.check("SL-entry-reset", REFS + " 관리자 입장초기화 뒤 다시 입장", again, "재입장=" + again);
         });
 
+        // SLAUGHTER-DEC-005: 120만 원 + E급 나무원목 60 + 석탄 60, 선행 라이센스 벌목·채광·낚시 8급 이하. 실패하면 돈·재료 그대로.
+        c.scenario("SL-license-purchase", "SLAUGHTER-DEC-005, REQ-001", () -> {
+            var p = c.join("sl_lbuy");
+            c.clearInventory(p);
+            c.setBalance(p, 1_200_000);
+            c.give(p, "shktown:log_e", 60);
+            c.give(p, "shktown:mining_coal", 60);
+            var noPre = c.commandAny(p, "도축 라이센스구매", 8_000, "충족하지 못했습니다", "구매했습니다");
+            c.sleep(1_000);
+            c.check("SL-buy-no-prerequisite", "SLAUGHTER-DEC-005", Ctx.has(noPre, "충족하지 못했습니다") && skinningRows(c, p) == 0
+                    && c.balance(p) == 1_200_000 && c.count(p, "shktown:log_e") == 60 && c.count(p, "shktown:mining_coal") == 60,
+                    "선행 라이센스 없음: " + noPre + " 행=" + skinningRows(c, p) + " 잔액=" + c.balance(p));
+            for (var id : List.of("woodcutting", "mining", "fishing")) {
+                c.console("shklicense give " + p.name + " " + id);
+            }
+            c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id IN "
+                    + "('woodcutting','mining','fishing')", p.id.toString()) == 3, WAIT);
+            for (var id : List.of("woodcutting", "mining", "fishing")) {
+                Phases.setGrade(c, p, id, 8, 0);
+            }
+            c.clearInventory(p);
+            c.give(p, "shktown:log_e", 60);
+            c.give(p, "shktown:mining_coal", 59);
+            var lack = c.commandAny(p, "도축 라이센스구매", 8_000, "충족하지 못했습니다", "구매했습니다");
+            c.sleep(1_000);
+            c.check("SL-buy-lack-material", "SLAUGHTER-DEC-005", Ctx.has(lack, "충족하지 못했습니다") && skinningRows(c, p) == 0
+                    && c.balance(p) == 1_200_000 && c.count(p, "shktown:mining_coal") == 59,
+                    "석탄 59개: " + lack + " 행=" + skinningRows(c, p) + " 잔액=" + c.balance(p));
+            c.give(p, "shktown:mining_coal", 1);
+            var ok = c.commandAny(p, "도축 라이센스구매", 8_000, "구매했습니다", "충족하지 못했습니다");
+            c.await(() -> skinningRows(c, p) == 1, WAIT);
+            c.check("SL-buy-license", "SLAUGHTER-DEC-005", Ctx.has(ok, "구매했습니다") && Phases.grade(c, p, "skinning") == 9
+                    && c.balance(p) == 0 && c.count(p, "shktown:log_e") == 0 && c.count(p, "shktown:mining_coal") == 0,
+                    ok + " 등급=" + Phases.grade(c, p, "skinning") + " 잔액=" + c.balance(p));
+            c.setBalance(p, 1_200_000);
+            c.give(p, "shktown:log_e", 60);
+            c.give(p, "shktown:mining_coal", 60);
+            var again = c.commandAny(p, "도축 라이센스구매", 8_000, "이미", "구매했습니다");
+            c.sleep(1_000);
+            c.check("SL-buy-owned", "SLAUGHTER-DEC-005", Ctx.has(again, "이미") && c.balance(p) == 1_200_000
+                    && c.count(p, "shktown:log_e") == 60, "보유 중 재구매: " + again + " 잔액=" + c.balance(p));
+        });
+
+        // 승급 9→8: XP 1,000 + 600,000원, 재료 없음 (slaughter.md REQ-002).
+        c.scenario("SL-promotion", "SLAUGHTER-REQ-002", () -> {
+            var p = prepare(c, "sl_promo", true);
+            c.await(() -> skinningRows(c, p) == 1, WAIT);
+            Phases.setGrade(c, p, "skinning", 9, 999);
+            c.setBalance(p, 600_000);
+            c.run(() -> p.player().saveData());
+            var lackXp = c.commandAny(p, "도축승급", 15_000, "승급했습니다", "부족", "충족", "취소");
+            c.sleep(1_000);
+            c.check("SL-promote-lack-xp", "SLAUGHTER-REQ-002", Phases.grade(c, p, "skinning") == 9 && c.balance(p) == 600_000,
+                    "XP 999: " + lackXp + " 등급=" + Phases.grade(c, p, "skinning") + " 잔액=" + c.balance(p));
+            Phases.setGrade(c, p, "skinning", 9, 1_000);
+            c.setBalance(p, 599_999);
+            var lackMoney = c.commandAny(p, "도축승급", 15_000, "승급했습니다", "부족", "충족", "취소");
+            c.sleep(1_000);
+            c.check("SL-promote-lack-money", "SLAUGHTER-REQ-002", Phases.grade(c, p, "skinning") == 9 && c.balance(p) == 599_999,
+                    "599,999원: " + lackMoney + " 등급=" + Phases.grade(c, p, "skinning") + " 잔액=" + c.balance(p));
+            c.setBalance(p, 600_000);
+            var ok = c.commandAny(p, "도축승급", 15_000, "승급했습니다", "부족", "충족", "취소");
+            c.await(() -> Phases.grade(c, p, "skinning") == 8, WAIT);
+            c.check("SL-promote", "SLAUGHTER-REQ-002", Phases.grade(c, p, "skinning") == 8 && c.balance(p) == 0,
+                    ok + " 등급=" + Phases.grade(c, p, "skinning") + " 잔액=" + c.balance(p) + " XP=" + Phases.xp(c, p, "skinning"));
+        });
+
+        // 칼 구매: 라이센스가 있어야 하고 20만 원 (skinning.yml basic-tool).
+        c.scenario("SL-knife", "SLAUGHTER-DEC-011", () -> {
+            var none = prepare(c, "sl_kno", false);
+            c.setBalance(none, 200_000);
+            // SLAUGHTER-REQ-010: 칼은 라이센스 없이 돈만 있으면 산다 (라이센스는 입장권·입장에만 필요).
+            var bought = c.commandAny(none, "도축 칼구매", 8_000, "구매했습니다", "실패");
+            c.await(() -> c.count(none, KNIFE) == 1, WAIT);
+            c.check("SL-knife-no-license", "SLAUGHTER-REQ-010", Ctx.has(bought, "구매했습니다") && c.count(none, KNIFE) == 1
+                    && c.balance(none) == 0 && skinningRows(c, none) == 0,
+                    "라이센스 없이 구매: " + bought + " 칼=" + c.count(none, KNIFE) + " 잔액=" + c.balance(none));
+            var p = prepare(c, "sl_kyes", true);
+            c.setBalance(p, 200_000);
+            var ok = c.commandAny(p, "도축 칼구매", 8_000, "구매했습니다", "실패");
+            c.await(() -> c.count(p, KNIFE) == 1, WAIT);
+            c.check("SL-knife-buy", "SLAUGHTER-DEC-011", c.count(p, KNIFE) == 1 && c.balance(p) == 0,
+                    ok + " 칼=" + c.count(p, KNIFE) + " 잔액=" + c.balance(p));
+            c.setBalance(p, 100_000);
+            var poor = c.commandAny(p, "도축 칼구매", 8_000, "실패", "구매했습니다");
+            c.sleep(1_000);
+            c.check("SL-knife-no-money", "SLAUGHTER-DEC-011", c.count(p, KNIFE) == 1 && c.balance(p) == 100_000,
+                    "잔액 부족: " + poor + " 칼=" + c.count(p, KNIFE) + " 잔액=" + c.balance(p));
+        });
+
         return "slaughter";
+    }
+
+    static final String KNIFE = "shktown:slaughter_knife";
+
+    static long skinningRows(Ctx c, Bot p) {
+        return c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'skinning'",
+                p.id.toString());
     }
 
     static Bot prepare(Ctx c, String name, boolean license) {
