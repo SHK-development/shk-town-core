@@ -146,6 +146,7 @@ final class StackPhases {
             c.clearInventory(p);
         });
         FontPhases.run(c);
+        PrefPhases.run(c);
         return "stop";
     }
 
