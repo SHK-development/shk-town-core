@@ -308,6 +308,9 @@ if (-not $SkipBuild) {
         # EOF를 받지 못해 끝없이 기다린다 (2026-12-09 nodb 확인 중 발견). 빌드는 조금 느려진다.
         & .\gradlew.bat assemble --no-daemon --console=plain -q
         if ($LASTEXITCODE -ne 0) { throw 'Core assemble 실패' }
+        # 프로브는 샌드박스 plugins의 SHKTown.jar를 보고 컴파일한다. 샌드박스를 지운 첫 실행에서도 되도록 방금 빌드한 jar를 먼저 둔다.
+        $buildVersion = (Select-String -Path (Join-Path $Core 'build.gradle.kts') -Pattern 'version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+        Copy-Item (Join-Path $Core "plugin\build\libs\shk-town-$buildVersion.jar") (Join-Path $Server 'plugins\SHKTown.jar') -Force
         & .\gradlew.bat -p tools\runtime-tests\probe jar --no-daemon --console=plain -q "-Prt.serverDir=$Server"
 
         if ($LASTEXITCODE -ne 0) { throw '프로브 빌드 실패' }
