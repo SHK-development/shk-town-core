@@ -213,6 +213,19 @@ function Get-Preflight {
     elseif ($javaInfo -match '(?m)^\s*java\.home = (.+)$' -and (Test-Path (Join-Path $Matches[1].Trim() 'bin\java.exe'))) {
         $script:JavaExe = Join-Path $Matches[1].Trim() 'bin\java.exe'
     }
+    # 서버(-Xmx3G)와 빌드(Gradle 데몬·컴파일)가 커밋 메모리를 예약한다. 커밋 한도가 모자라면 JVM이 중간에 실패하므로 먼저 막는다.
+    $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
+    if ($os) {
+        $freeCommitGB = [math]::Round($os.FreeVirtualMemory / 1MB, 1)
+        $needGB = if ($SkipBuild) { 4.5 } else { 6 }
+        if ($freeCommitGB -lt $needGB) {
+            $top = (Get-Process | Group-Object ProcessName | ForEach-Object { [pscustomobject]@{ n = $_.Name; gb = (($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1GB) } } |
+                Sort-Object gb -Descending | Select-Object -First 5 | ForEach-Object { '{0} {1:N1}GB' -f $_.n, $_.gb }) -join ', '
+            [void]$problems.Add("커밋 메모리 여유 ${freeCommitGB}GB < 필요 ${needGB}GB (서버 -Xmx3G$(if (-not $SkipBuild) { ' + 빌드' })). 큰 사용처: $top")
+        } elseif ($freeCommitGB -lt $needGB + 3) {
+            [void]$warnings.Add("커밋 메모리 여유 ${freeCommitGB}GB로 빠듯합니다. 다른 Gradle 빌드·서버를 동시에 돌리지 마세요")
+        }
+    }
     if (-not (Test-Port 25599)) { [void]$problems.Add('포트 25599가 사용 중입니다 (다른 샌드박스 서버나 실행기 확인)') }
     foreach ($pair in @(@($CoreContainer, $CorePort), @($EcoContainer, $EcoPort))) {
         if ($pair[0] -eq $EcoContainer -and $Eco -ne 'mysql') { continue }
@@ -627,7 +640,7 @@ function Invoke-Phase([string]$Phase) {
                 Save-LibraryCache
             } elseif ($line -match "Could not load '?plugins[\\/]RuntimeProbe\.jar") { $probeFailed = $line.Trim() }
             elseif ($line -match "Could not load '?plugins[\\/]SHKTown\.jar|Error occurred while enabling SHKTown") { $productFailed = $line.Trim() }
-            elseif ($line -match 'Failed to run bootstrapper|FAILED TO BIND TO PORT|Address already in use') {
+            elseif ($line -match 'Failed to run bootstrapper|FAILED TO BIND TO PORT|Address already in use|insufficient memory for the Java Runtime|Native memory allocation .*failed') {
                 $kill = 'ENV_BLOCKED'; $killReason = "기동 장애: $($line.Trim())"
             } elseif (-not $probeEnabled -and -not $envHint -and $line -match 'UnknownHostException|Connection refused|connect timed out|Failed to download|Could not download|Unable to download') {
                 $envHint = $line.Trim()
