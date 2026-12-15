@@ -74,7 +74,13 @@ $History = Join-Path $DeployDir 'history.jsonl'
 Say 'INFO' "대상 $Target ($($t.description)) : $Server"
 
 function Test-ServerRunning {
-    return [bool](Get-NetTCPConnection -LocalPort ([int]$t.game_port) -State Listen -ErrorAction SilentlyContinue)
+    if (Get-NetTCPConnection -LocalPort ([int]$t.game_port) -State Listen -ErrorAction SilentlyContinue) { return $true }
+    # 기동 중이라 아직 포트를 열지 않았어도 JVM은 플러그인 JAR을 열고 있다: 독점으로 열리지 않으면 켜진 것으로 본다
+    $jar = Join-Path $Plugins $JarName
+    if (Test-Path $jar) {
+        try { $fs = [System.IO.File]::Open($jar, 'Open', 'ReadWrite', 'None'); $fs.Dispose() } catch { return $true }
+    }
+    return $false
 }
 
 function Read-ZipYaml([string]$Jar, [string]$OutDir) {
@@ -265,7 +271,7 @@ if ($Command -eq 'plan') {
 
 # ---------- apply ----------
 if ($script:Fail.Count) { Say 'STOP' '실패 항목이 있어 반영하지 않았다 (서버 파일 변경 없음)'; exit 1 }
-if (Test-ServerRunning) { Say 'STOP' "서버(포트 $($t.game_port))가 켜져 있다. 이 도구는 서버를 끄지 않는다. 서버를 안전 종료한 뒤 다시 실행"; exit 1 }
+if (Test-ServerRunning) { Say 'STOP' "서버가 켜져 있다(포트 $($t.game_port) 또는 플러그인 JAR 사용 중). 이 도구는 서버를 끄지 않는다. 서버를 안전 종료한 뒤 다시 실행"; exit 1 }
 
 $Backup = Join-Path $DeployDir $Id
 New-Item -ItemType Directory -Force (Join-Path $Backup 'SHKTown') | Out-Null
