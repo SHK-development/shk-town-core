@@ -782,13 +782,20 @@ final class WorkbenchPhases {
                     "shkmarket status",
                     "shktx pending");
             var leaked = new java.util.ArrayList<String>();
+            var basis = new java.util.ArrayList<String>();
             for (var line : lines) {
                 var said = c.command(plain, line, null, 250);
-                boolean denied = Ctx.has(said, "권한") || Ctx.has(said, "permission");
-                if (!denied && said.isEmpty()) {
-                    // plugin.yml permission으로 Bukkit이 막으면 거부 문구가 번역 컴포넌트라 받지 못한다(1de545b 이후 대부분). 판정을 직접 본다.
-                    var root = Bukkit.getPluginCommand(line.split(" ")[0]);
-                    denied = root != null && !c.main(() -> root.testPermissionSilent(plain.player()));
+                var root = Bukkit.getPluginCommand(line.split(" ")[0]);
+                String declared = root == null ? null : root.getPermission();
+                // 명령별 판정 근거: plugin.yml에 permission이 선언된 명령은 Bukkit 권한 검사(거부 문구가 번역 컴포넌트라
+                // 받지 못한다, 1de545b 이후), 선언이 없는 명령은 핸들러의 거부 문구. 효과(잔액·자격증)는 아래에서 함께 본다.
+                boolean denied;
+                if (declared != null) {
+                    denied = !c.main(() -> root.testPermissionSilent(plain.player()));
+                    basis.add(root.getName() + "=권한(" + declared + ")");
+                } else {
+                    denied = Ctx.has(said, "권한") || Ctx.has(said, "permission");
+                    basis.add(line.split(" ")[0] + "=문구");
                 }
                 if (!denied) {
                     leaked.add(line + " => " + said);
@@ -803,7 +810,7 @@ final class WorkbenchPhases {
             }
             boolean untouched = c.balance(plain) == 1_000 && c.count(plain, WOOD_CERT) == 0;
             c.check("WB-admin-denied", "관리 명령 비OP 거부", leaked.isEmpty() && untouched,
-                    "거부되지 않은 명령=" + leaked + " 잔액 유지·자격증 없음=" + untouched);
+                    "거부되지 않은 명령=" + leaked + " 잔액 유지·자격증 없음=" + untouched + " 판정 근거=" + basis);
         });
 
         // 15. 퇴장하면 멈추고, 재접속 인벤토리는 경험치(성공 수)와 맞는다
