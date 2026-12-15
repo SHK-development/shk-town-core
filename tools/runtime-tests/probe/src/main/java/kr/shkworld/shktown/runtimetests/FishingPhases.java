@@ -170,19 +170,27 @@ final class FishingPhases {
                 bot.id.toString());
     }
 
-    /** 라이선스 지급 후 첫 던지기(등급 확인 중 거부)를 소비해 등급을 캐시에 올린다. */
+    /**
+     * 라이선스를 지급하고 등급을 맞춘 뒤 첫 던지기가 바로 허용되는지 본다. 2b8a2f2(CORE-08)부터 지급 직후 등급 캐시를 읽으므로
+     * "확인 중 거부"가 나오지 않는다 (2026-12-16 시나리오 정정). DB를 직접 바꾼 등급은 실제 승급처럼 등급 변경 이벤트로 다시 읽힌다.
+     */
     static Bot licensed(Ctx c, String prefix, int grade, int xp) throws Exception {
         // Core DB 컨테이너는 실행 사이에 유지되므로 매번 새 플레이어를 쓴다 (첫 접속 때 라이선스가 없어야 한다).
         var name = prefix + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x1000, 0x10000));
         var p = c.join(name);
         c.console("shktown-tutorial-complete " + p.id);
         c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
+        c.ticks(20); // 지급 직후의 등급 읽기(9급)가 끝난 뒤에 등급을 바꾼다
         Phases.setGrade(c, p, "fishing", grade, xp);
+        c.run(() -> Bukkit.getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(
+                p.id, kr.shkworld.shktown.core.license.LicenseType.FISHING, false)));
+        c.ticks(20);
         c.clearInventory(p);
         hold(c, p, Ctx.item(ROD, 1));
         var first = cast(c, p);
-        c.check("FISH-grade-load-" + prefix, REFS + " 3.1-4", first.cancelled() && first.vanillaCancelled(),
-                "등급 캐시 없음 → 확인 중 거부: " + first);
+        c.run(() -> first.hook().remove());
+        c.check("FISH-grade-load-" + prefix, REFS + " 3.1-4, CORE-08", !first.cancelled() && !first.vanillaCancelled(),
+                "지급·등급 변경 직후 첫 던지기 허용: " + first);
         c.ticks(20);
         return p;
     }

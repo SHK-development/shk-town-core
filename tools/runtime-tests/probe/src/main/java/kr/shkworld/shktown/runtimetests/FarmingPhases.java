@@ -136,11 +136,13 @@ final class FarmingPhases {
         });
     }
 
-    /** 등급 캐시가 아직 없으면 첫 심기는 "확인 중"으로 거부된다. 그 시도를 소비한다. */
+    /**
+     * DB를 직접 바꾼 등급을 실제 승급처럼 등급 변경 이벤트로 다시 읽힌다. 2b8a2f2(CORE-08)부터 지급 직후 등급 캐시를 읽으므로
+     * 예전처럼 첫 심기가 "확인 중"으로 거부되지 않는다 (2026-12-16 시나리오 정정). 위치·작물 인자는 호출부 호환용이다.
+     */
     static void primeGrade(Ctx c, Bot bot, Location at, String cropId) {
-        if (plant(c, bot, at, cropId)) {
-            throw new IllegalStateException("등급 확인 전 심기가 통과함");
-        }
+        c.run(() -> Bukkit.getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(
+                bot.id, kr.shkworld.shktown.core.license.LicenseType.FARMING, false)));
         c.ticks(20);
     }
 
@@ -195,6 +197,7 @@ final class FarmingPhases {
         c.console("shklicense give " + name + " farming");
         c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
                 p.id.toString()) == 1, T);
+        c.ticks(20); // 지급 직후의 등급 읽기(9급)가 끝난 뒤에 등급을 바꾼다. 캐시는 primeGrade가 다시 읽힌다
         Phases.setGrade(c, p, "farming", grade, xp);
         c.clearInventory(p);
         return p;
@@ -279,14 +282,15 @@ final class FarmingPhases {
             c.give(p, "shktown:log_e", 30);
             c.give(p, "shktown:mining_coal", 29);
             c.setBalance(p, 100_000);
-            var lack = c.commandAny(p, "농사 라이센스구매", T, "충족하지 못했습니다", "구매했습니다");
+            // 부족 안내는 84fdf79(CORE-15)부터 항목별 보유/필요 수량이다
+            var lack = c.commandAny(p, "농사 라이센스구매", T, "부족합니다", "구매했습니다");
             var rows = c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
                     p.id.toString());
-            c.check("FARM-B3-buy-refused", "POLICIES-POL-052", Ctx.has(lack, "충족하지 못했습니다") && rows == 0
+            c.check("FARM-B3-buy-refused", "POLICIES-POL-052", Ctx.has(lack, "석탄 29/30") && rows == 0
                     && c.balance(p) == 100_000 && c.count(p, "shktown:log_e") == 30 && c.count(p, "shktown:mining_coal") == 29,
                     "석탄 29개: " + lack + " 행=" + rows + " 잔액=" + c.balance(p));
             c.give(p, "shktown:mining_coal", 1);
-            var ok = c.commandAny(p, "농사 라이센스구매", T, "구매했습니다", "충족하지 못했습니다");
+            var ok = c.commandAny(p, "농사 라이센스구매", T, "구매했습니다", "부족합니다");
             c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
                     p.id.toString()) == 1, T);
             c.check("FARM-B3-buy", "POLICIES-POL-052", Ctx.has(ok, "구매했습니다") && Phases.grade(c, p, "farming") == 9

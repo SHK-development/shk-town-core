@@ -253,20 +253,23 @@ final class Phases {
             var lines = c.command(player, "shktown-tutorial-complete " + other, "권한이 없습니다", 5000);
             Ctx.sleep(1000);
             long rows = c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", other);
+            // 이 명령은 permission-message가 없어 서버 기본 거절(번역 문구, 가짜 플레이어 채팅으로 안 잡힐 수 있음)이 나간다.
+            // 판정 기준은 지급되지 않는 것이다 (2026-12-16: 기대 문구가 실제 거절 방식과 달라 FAIL이던 것 정정).
             c.check("B4-player-denied", "LICENSE-AC-011",
-                    (Ctx.has(lines, "권한이 없습니다") || Ctx.has(lines, "콘솔에서만")) && rows == 0, "응답=" + lines);
+                    rows == 0 && !Ctx.has(lines, "지급"), "응답=" + lines + " 지급 행=" + rows);
         });
     }
 
     static void noLicense(Ctx c) {
         c.scenario("E0-no-license", "RESOURCE-NODE-AC-003", () -> {
             var bot = c.join("s8_nolicense");
-            var a = c.command(bot, "채광", "튜토리얼을 완료해", T);
+            // 안내 문구는 6155ced(QA-01·05)에서 "마을 안내 NPC에게 안내를 받으면 … 라이센스를 받을 수 있습니다"로 바뀌었다
+            var a = c.command(bot, "채광", "라이센스를 받을 수 있습니다", T);
             var b = c.command(bot, "채광승급", "라이센스가 필요합니다", T);
-            var d = c.command(bot, "벌목", "튜토리얼을 완료해", T);
+            var d = c.command(bot, "벌목", "라이센스를 받을 수 있습니다", T);
             c.check("E0-no-license", "RESOURCE-NODE-AC-003",
-                    Ctx.has(a, "채광 라이센스를 받아주세요") && Ctx.has(b, "채광 라이센스가 필요합니다")
-                            && Ctx.has(d, "벌목 라이센스를 받아주세요"), "채광=" + a + " 승급=" + b + " 벌목=" + d);
+                    Ctx.has(a, "채광 라이센스를 받을 수 있습니다") && Ctx.has(b, "채광 라이센스가 필요합니다")
+                            && Ctx.has(d, "벌목 라이센스를 받을 수 있습니다"), "채광=" + a + " 승급=" + b + " 벌목=" + d);
         });
     }
 
@@ -292,16 +295,19 @@ final class Phases {
             c.give(p, job.m1, 50);
             c.setBalance(p, 200_000);
             var lines = c.command(p, cmd, "부족합니다", T);
-            c.check("D2-xp-short-" + job.license, refs, Ctx.has(lines, "XP 또는") && grade(c, p, job.license) == 8
-                    && c.balance(p) == 200_000 && c.count(p, job.m1) == 50, "응답=" + lines);
+            // 부족 안내는 84fdf79(CORE-15)부터 항목별 보유/필요 수량이다
+            c.check("D2-xp-short-" + job.license, refs, Ctx.has(lines, "경험치 4999/5000") && grade(c, p, job.license) == 8
+                    && c.balance(p) == 200_000 && c.count(p, job.m1) == 50,
+                    "응답=" + lines + " 등급=" + grade(c, p, job.license) + " 잔액=" + c.balance(p) + " 재료=" + c.count(p, job.m1));
         });
         c.scenario("D3-material-short-" + job.license, refs, () -> {
             setGrade(c, p, job.license, 8, 5000);
             c.clearInventory(p);
             c.give(p, job.m1, 49);
             var lines = c.command(p, cmd, "부족합니다", T);
-            c.check("D3-material-short-" + job.license, refs, Ctx.has(lines, "XP 또는") && grade(c, p, job.license) == 8
-                    && c.balance(p) == 200_000 && c.count(p, job.m1) == 49, "응답=" + lines);
+            c.check("D3-material-short-" + job.license, refs, Ctx.has(lines, "49/50") && grade(c, p, job.license) == 8
+                    && c.balance(p) == 200_000 && c.count(p, job.m1) == 49,
+                    "응답=" + lines + " 등급=" + grade(c, p, job.license) + " 잔액=" + c.balance(p) + " 재료=" + c.count(p, job.m1));
         });
         c.scenario("D4-balance-short-" + job.license, refs, () -> {
             c.give(p, job.m1, 1);
