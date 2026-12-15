@@ -440,7 +440,7 @@ public final class ResourceNodeListener implements Listener {
         var node = findNode(session);
         if (node == null) {
             if (respawns.dueAt(session.site, session.rules.tag()) == null) {
-                cancel(player, true);
+                cancel(player, false);
             } else {
                 toWaiting(session);
             }
@@ -494,7 +494,7 @@ public final class ResourceNodeListener implements Listener {
         }
         Long due = respawns.dueAt(session.site, session.rules.tag());
         if (due == null) {
-            cancel(player, true);
+            cancel(player, false);
         } else if (tick % 5 == 0) {
             long seconds = (due - System.currentTimeMillis() + 999) / 1000;
             hints.caption(player, imageAt(session.site),
@@ -517,7 +517,7 @@ public final class ResourceNodeListener implements Listener {
             if (sessions.get(player.getUniqueId()) != session || !player.isOnline() || !tool(player, session)
                     || !node.isValid() || !within(player, session.rules, session.site)) {
                 if (sessions.get(player.getUniqueId()) == session) {
-                    cancel(player, true);
+                    cancel(player, false);
                 }
                 return;
             }
@@ -693,6 +693,7 @@ public final class ResourceNodeListener implements Listener {
         }
     }
 
+    /** announce는 거리 이탈 때만 true다. 시선·손 뗌·도구 교체·노드 소멸 같은 일상 중단은 조용히 멈춘다 (CORE-06, UI-08/09). */
     private void cancel(Player player, boolean announce) {
         var session = sessions.remove(player.getUniqueId());
         if (session != null) {
