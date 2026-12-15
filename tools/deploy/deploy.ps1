@@ -10,12 +10,14 @@
  이 도구는 서버를 켜거나 끄지 않는다. 운영(kind != dev) 대상은 거부한다.
  예) powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan
      powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 apply -ServerOnly keep
+     powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan -Source C:\Users\Public\shk-link-int16   # 다른 Core worktree를 빌드·배포
 #>
 param(
     [ValidateSet('plan', 'apply', 'rollback', 'status', 'verify')]
     [string]$Command = 'plan',
     [string]$Target = 'dev',
     [string]$TargetsFile,
+    [string]$Source,   # 빌드·배포할 Core worktree (ASCII 경로·정션 권장). 생략하면 이 도구가 있는 worktree
     [ValidateSet('', 'keep', 'drop')]
     [string]$ServerOnly = '',
     [string[]]$DropKeys = @(),   # 서버에만 있는 키 중 지울 것: '파일:키경로' (예 'woodcutting.yml:exchanges.사과')
@@ -29,7 +31,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
-$Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$Root = if ($Source) { (Resolve-Path $Source).Path } else { (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
 $Python = 'python'
 $Merge = Join-Path $PSScriptRoot 'config_merge.py'
 # 덮어쓰기 파일: 운영자가 바꾼 키만 두고 나머지는 플러그인이 실행 중에 JAR 값으로 채운다 (Core Messages)
