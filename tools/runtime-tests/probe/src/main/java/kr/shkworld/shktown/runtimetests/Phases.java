@@ -249,7 +249,7 @@ final class Phases {
         });
         c.scenario("B4-player-denied", "LICENSE-AC-011", () -> {
             var other = UUID.randomUUID().toString();
-            // 권한 선언(shktown.tutorial.complete)으로 Bukkit이 먼저 거절하면 "권한이 없습니다", 권한이 있어도 코어가 "콘솔에서만"으로 거절한다.
+            // 일반 플레이어는 권한(shktown.tutorial.complete)이 없고, 권한이 있어도 코어가 콘솔 전용으로 거절한다.
             // 응답 문구는 판정에 쓰지 않는다: 1차 실행(2026-12-16)에서 응답이 비었다(원인 미확인, Paper가 권한 없는 명령을
             // Brigadier 단계에서 처리하는 것으로 추정). 대신 ① 서버가 이 명령을 실제로 받았고 ② 권한이 없으며 ③ 지급되지 않았음을 본다.
             // performCommand는 PlayerCommandPreprocessEvent를 거치지 않으므로 실제 입력처럼 chat("/...")으로 보낸다 (QA 보완 1).
