@@ -250,13 +250,36 @@ final class Phases {
         c.scenario("B4-player-denied", "LICENSE-AC-011", () -> {
             var other = UUID.randomUUID().toString();
             // 권한 선언(shktown.tutorial.complete)으로 Bukkit이 먼저 거절하면 "권한이 없습니다", 권한이 있어도 코어가 "콘솔에서만"으로 거절한다.
-            var lines = c.command(player, "shktown-tutorial-complete " + other, "권한이 없습니다", 5000);
-            Ctx.sleep(1000);
+            // 응답 문구는 판정에 쓰지 않는다: 1차 실행(2026-12-16)에서 응답이 비었다(원인 미확인, Paper가 권한 없는 명령을
+            // Brigadier 단계에서 처리하는 것으로 추정). 대신 ① 서버가 이 명령을 실제로 받았고 ② 권한이 없으며 ③ 지급되지 않았음을 본다.
+            // performCommand는 PlayerCommandPreprocessEvent를 거치지 않으므로 실제 입력처럼 chat("/...")으로 보낸다 (QA 보완 1).
+            String line = "/shktown-tutorial-complete " + other;
+            var received = new java.util.concurrent.atomic.AtomicInteger();
+            var watch = new org.bukkit.event.Listener() {
+                @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+                public void onCommand(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
+                    if (event.getPlayer().getUniqueId().equals(player.id) && event.getMessage().equals(line)) {
+                        received.incrementAndGet();
+                    }
+                }
+            };
+            c.run(() -> Bukkit.getPluginManager().registerEvents(watch, c.plugin));
+            boolean permitted;
+            try {
+                permitted = c.main(() -> {
+                    var command = Bukkit.getPluginCommand("shktown-tutorial-complete");
+                    boolean allowed = player.player().hasPermission("shktown.tutorial.complete")
+                            || (command != null && command.testPermissionSilent(player.player()));
+                    player.player().chat(line);
+                    return allowed;
+                });
+                Ctx.sleep(1000);
+            } finally {
+                c.run(() -> org.bukkit.event.HandlerList.unregisterAll(watch));
+            }
             long rows = c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", other);
-            // 이 명령은 permission-message가 없어 서버 기본 거절(번역 문구, 가짜 플레이어 채팅으로 안 잡힐 수 있음)이 나간다.
-            // 판정 기준은 지급되지 않는 것이다 (2026-12-16: 기대 문구가 실제 거절 방식과 달라 FAIL이던 것 정정).
-            c.check("B4-player-denied", "LICENSE-AC-011",
-                    rows == 0 && !Ctx.has(lines, "지급"), "응답=" + lines + " 지급 행=" + rows);
+            c.check("B4-player-denied", "LICENSE-AC-011", received.get() == 1 && !permitted && rows == 0,
+                    "수신=" + received.get() + " 권한=" + permitted + " 지급 행=" + rows);
         });
     }
 
@@ -1539,6 +1562,10 @@ final class Phases {
             Ctx.update(db, "UPDATE life_license_progress SET grade = ?, experience = ? WHERE player_uuid = ? AND license_id = ?",
                     grade, xp, p.id.toString(), license);
         }
+        // 실제 승급·/shkdev grade처럼 등급 변경을 알려 낚시·농사 등급 캐시를 다시 읽힌다 (CORE-08 이후 캐시는 지급 직후 채워진다)
+        kr.shkworld.shktown.core.license.LicenseType.byId(license).ifPresent(type -> c.run(() -> Bukkit.getPluginManager()
+                .callEvent(new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(p.id, type, false))));
+        c.ticks(20);
     }
 
     static int grade(Ctx c, Bot p, String license) {

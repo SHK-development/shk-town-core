@@ -181,10 +181,7 @@ final class FishingPhases {
         c.console("shktown-tutorial-complete " + p.id);
         c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
         c.ticks(20); // 지급 직후의 등급 읽기(9급)가 끝난 뒤에 등급을 바꾼다
-        Phases.setGrade(c, p, "fishing", grade, xp);
-        c.run(() -> Bukkit.getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(
-                p.id, kr.shkworld.shktown.core.license.LicenseType.FISHING, false)));
-        c.ticks(20);
+        Phases.setGrade(c, p, "fishing", grade, xp); // 등급 변경 이벤트 발행 + 20틱 포함
         c.clearInventory(p);
         hold(c, p, Ctx.item(ROD, 1));
         var first = cast(c, p);
@@ -230,6 +227,22 @@ final class FishingPhases {
             var buy = c.command(p, "낚시 낚싯대구매", "구매했습니다", T);
             c.check("FISH-B1-rod-purchase", "FISHING-REQ-014", Ctx.has(overview, "9급 · ") && c.count(p, ROD) == 1
                     && c.balance(p) == 50, "/낚시=" + overview + " 구매=" + buy + " 잔액=" + c.balance(p));
+        });
+
+        // CORE-08 운영 경로: 수동 이벤트·DB 등급 변경 없이 튜토리얼 지급만으로 첫 던지기가 허용된다 (QA 보완 2, 2026-12-16)
+        c.scenario("FISH-grade-after-grant", "CORE-08, FISHING 3.1-4", () -> {
+            var p = c.join("s8f_grant" + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
+            c.clearInventory(p);
+            hold(c, p, Ctx.item(ROD, 1));
+            c.console("shktown-tutorial-complete " + p.id);
+            c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
+            // 지급 이벤트 뒤 비동기 등급 읽기만 기다린 다음 한 번만 던진다. 재시도하면 예전 "확인 중 거부 → 그때 읽기" 동작도
+            // 통과하므로 CORE-08을 구분하지 못한다. 접속 때는 라이센스가 없었으므로 이 캐시는 지급 이벤트로만 채워진다
+            c.ticks(40);
+            var cast = cast(c, p);
+            c.run(() -> cast.hook().remove());
+            c.check("FISH-grade-after-grant", "CORE-08", !cast.cancelled() && !cast.vanillaCancelled(),
+                    "지급 뒤 첫 던지기(1회): " + cast);
         });
 
         c.scenario("FISH-C1-cast-gate", "FISHING-REQ-014, 3.1", () -> {

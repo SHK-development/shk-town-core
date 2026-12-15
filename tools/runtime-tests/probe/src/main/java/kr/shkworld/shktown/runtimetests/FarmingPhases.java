@@ -197,8 +197,8 @@ final class FarmingPhases {
         c.console("shklicense give " + name + " farming");
         c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
                 p.id.toString()) == 1, T);
-        c.ticks(20); // 지급 직후의 등급 읽기(9급)가 끝난 뒤에 등급을 바꾼다. 캐시는 primeGrade가 다시 읽힌다
-        Phases.setGrade(c, p, "farming", grade, xp);
+        c.ticks(20); // 지급 직후의 등급 읽기(9급)가 끝난 뒤에 등급을 바꾼다
+        Phases.setGrade(c, p, "farming", grade, xp); // 등급 변경 이벤트 발행 + 20틱 포함 (FARM-C5 등 primeGrade 없는 시나리오도 맞춤)
         c.clearInventory(p);
         return p;
     }
