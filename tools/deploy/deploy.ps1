@@ -32,6 +32,8 @@ $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Python = 'python'
 $Merge = Join-Path $PSScriptRoot 'config_merge.py'
+# 덮어쓰기 파일: 운영자가 바꾼 키만 두고 나머지는 플러그인이 실행 중에 JAR 값으로 채운다 (Core Messages)
+$OverlayFiles = @('messages.yml')
 $script:Fail = New-Object System.Collections.ArrayList
 $script:Warn = New-Object System.Collections.ArrayList
 
@@ -231,6 +233,7 @@ if ($built) {
         $out = Join-Path $Work "merged\$f"
         New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
         $mergeArgs = @('-I', $Merge, $base, $srvFile, (Join-Path $Work "new\$f"), $out, '--json')
+        if ($OverlayFiles -contains $f) { $mergeArgs += '--overlay' }
         if ($ServerOnly -eq 'drop') { $mergeArgs += '--drop-server-only' }
         # -File 호출은 목록을 문자열 하나로 넘기므로 쉼표로 나눈다
         foreach ($d in ($DropKeys -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { if ($d.StartsWith("${f}:")) { $mergeArgs += @('--drop', $d.Substring($f.Length + 1)) } }

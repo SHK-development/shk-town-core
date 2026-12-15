@@ -102,6 +102,35 @@ class MergeTest(unittest.TestCase):
         self.assertIn('line2-edited', text)
         self.assertIn('other: 2', text)
 
+    def test_overlay_drops_defaults_keeps_operator_values(self):
+        base = "# 머리말\nliving:\n  gift:\n    usage: '옛 문구'\n    ok: '받음'\n  parttime:\n    started: '시작'\nold-key: 'x'\n"
+        new = "# 새 머리말\nliving:\n  gift:\n    usage: '새 문구'\n    ok: '받음'\n  parttime:\n    started: '시작했다'\nbrand-new: 'y'\n"
+        server = base.replace("ok: '받음'", "ok: '운영자 문구'")
+        text, ch = cm.overlay(base, server, new)
+        self.assertIn("ok: '운영자 문구'", text)      # 운영자 값 유지
+        self.assertNotIn('옛 문구', text)             # 기본값과 같던 키는 지움 → 새 JAR 값 적용
+        self.assertNotIn('parttime', text)            # 자식이 모두 빠진 상위 키도 지움
+        self.assertNotIn('brand-new', text)           # 새 키는 넣지 않음
+        self.assertTrue(text.startswith('# 머리말'))  # 서버 머리말 유지
+        k = self.kinds(ch)
+        self.assertEqual(k['living.gift.usage'], 'overlay-dropped-default')
+        self.assertEqual(k['living.gift.ok'], 'kept')
+        self.assertEqual(k['old-key'], 'overlay-dropped-default')  # new에 없어도 기본값이면 그냥 지움
+
+    def test_overlay_full_copy_becomes_header_only_and_empty_stays_empty(self):
+        base = "# 머리말\na:\n  b: '1'\nc: '2'\n"
+        text, _ = cm.overlay(base, base, base)
+        self.assertEqual(text, '# 머리말\n')
+        text2, ch2 = cm.overlay(base, '# 머리말\n', base.replace("'1'", "'9'") + "d: '3'\n")
+        self.assertEqual(text2, '# 머리말\n')
+        self.assertEqual(ch2, [])
+
+    def test_overlay_unknown_base_keeps_everything(self):
+        server = "a: '1'\n"
+        text, ch = cm.overlay(None, server, "a: '2'\n")
+        self.assertEqual(text, server)
+        self.assertEqual(self.kinds(ch)['a'], 'kept')
+
     def test_identical_inputs_are_a_no_op(self):
         text, ch = cm.merge(BASE, BASE, BASE)
         self.assertEqual(text, BASE)

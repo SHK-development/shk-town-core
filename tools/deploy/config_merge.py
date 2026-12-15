@@ -229,15 +229,99 @@ def merge(base_text, server_text, new_text, server_only='keep', drop_paths=()):
     return text, changes
 
 
+def overlay(base_text, server_text, new_text):
+    """덮어쓰기 파일 모드 (messages.yml): 서버 파일에는 운영자가 바꾼 키만 둔다.
+    나머지 키는 플러그인이 실행 중에 JAR 기본값으로 채운다(Core Messages). 그래서 새 키를 넣지 않는다.
+    - 서버 값 == base 기본값  → 지운다(운영자 값이 아님, 새 JAR 값이 적용됨)  [overlay-dropped-default]
+    - 서버 값 != base         → 유지                                            [kept]
+    - new에 없는 키           → 주석으로 남긴다                                 [removed]
+    - base를 모르면 지우지 않는다                                               [kept]
+    출력은 서버 파일의 머리말·순서·주석을 따른다. 내용이 없어진 상위 키는 함께 지운다."""
+    newline = '\r\n' if '\r\n' in server_text else '\n'
+    bn, bl = parse(base_text) if base_text is not None else ({}, [])
+    sn, sl = parse(server_text)
+    nn, _ = parse(new_text)
+    changes = []
+    drop = set()
+    removed = []
+    header_end = min((n['start'] for n in sn.values()), default=len(sl))  # 첫 키 앞 머리말은 지우지 않는다
+    while header_end > 0 and sl[header_end - 1].strip().startswith('#'):
+        header_end -= 1  # 첫 키에 붙은 주석은 머리말이 아니라 그 키의 설명
+    while header_end > 0 and sl[header_end - 1].strip() == '':
+        header_end -= 1
+    for path, node in sn.items():
+        if not node['leaf']:
+            continue
+        if path not in nn and (path not in bn or _value(sl, node) != _value(bl, bn[path])):
+            removed.append(path)
+            drop.update(range(node['start'], node['end']))
+            continue
+        if path in bn and _value(sl, node) == _value(bl, bn[path]):
+            drop.update(range(node['start'], node['end']))
+            k = node['start'] - 1  # 키 바로 위의 설명 주석도 함께 지운다
+            while k >= 0 and sl[k].strip().startswith('#') and k >= header_end:
+                drop.add(k)
+                k -= 1
+            changes.append(('overlay-dropped-default', path))
+        else:
+            changes.append(('kept', path))
+    containers = {path for path, node in sn.items() if not node['leaf']}
+    lines = [l for i, l in enumerate(sl) if i not in drop]
+    while True:  # 자식이 모두 빠진 상위 키를 지운다
+        text = '\n'.join(lines)
+        nodes, lines = parse(text)
+        empty = []
+        for path, node in nodes.items():
+            # 원래 서버 파일에서 상위 키(매핑)였는데 값·자식이 남지 않은 것만 지운다 (원래 빈 값인 키는 둔다)
+            if path not in containers:
+                continue
+            m = KEY_RE.match(lines[node['start']])
+            if m and m.group(4).split(' #')[0].strip():
+                continue
+            if any(not _is_noise(lines[k]) for k in range(node['start'] + 1, node['end'])):
+                continue
+            empty.append(node['start'])
+            k = node['start'] - 1  # 상위 키 바로 위의 절 주석도 함께
+            while k >= 0 and lines[k].strip().startswith('#') and k >= header_end:
+                empty.append(k)
+                k -= 1
+        if not empty:
+            break
+        lines = [l for i, l in enumerate(lines) if i not in set(empty)]
+    if removed:
+        lines.append('')
+        lines.append('# [deploy] 새 JAR 기본 설정에 없는 키입니다(코드가 더 이상 읽지 않을 수 있음). 확인 후 지우세요.')
+        for path in removed:
+            node = sn[path]
+            for l in sl[node['start']:node['end']]:
+                lines.append('# ' + l if l.strip() else '#')
+            changes.append(('removed', path))
+    if all(_is_noise(l) for l in lines[header_end:]):
+        first_key = min((n['start'] for n in sn.values()), default=len(sl))
+        lines = sl[:first_key]  # 남은 키가 없으면 원래 첫 키 앞의 머리말만
+    out = []  # 빈 줄이 여러 개 이어지면 하나로
+    for l in lines:
+        if l.strip() == '' and out and out[-1].strip() == '':
+            continue
+        out.append(l)
+    lines = out
+    while lines and lines[-1].strip() == '':
+        lines.pop()
+    return newline.join(lines) + newline, changes
+
+
 def main(argv):
-    """사용: config_merge.py <base|-> <server> <new> <out> [--json] [--drop-server-only] [--drop <키 경로>]...  (base '-' = 모름)"""
+    """사용: config_merge.py <base|-> <server> <new> <out> [--json] [--drop-server-only] [--drop <키 경로>]... [--overlay]  (base '-' = 모름)"""
     if len(argv) < 5:
         print(main.__doc__)
         return 2
     read = lambda p: io.open(p, encoding='utf-8-sig', newline='').read()
     base = None if argv[1] == '-' else read(argv[1])
     drops = [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--drop']
-    text, changes = merge(base, read(argv[2]), read(argv[3]), 'drop' if '--drop-server-only' in argv else 'keep', drops)
+    if '--overlay' in argv:
+        text, changes = overlay(base, read(argv[2]), read(argv[3]))
+    else:
+        text, changes = merge(base, read(argv[2]), read(argv[3]), 'drop' if '--drop-server-only' in argv else 'keep', drops)
     io.open(argv[4], 'w', encoding='utf-8', newline='').write(text)
     if '--json' in argv:
         print(json.dumps([{'kind': k, 'path': p} for k, p in changes], ensure_ascii=False))
