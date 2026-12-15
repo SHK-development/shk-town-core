@@ -13,7 +13,6 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryPickupItemEvent;
 import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.event.inventory.InventoryType.SlotType;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -64,13 +63,22 @@ public final class ItemSafetyListener implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        if (blockDrop && !player.hasPermission(BYPASS) && (event.getClick() == ClickType.DROP
-                || event.getClick() == ClickType.CONTROL_DROP || event.getSlotType() == SlotType.OUTSIDE
-                || event.getAction() == InventoryAction.DROP_ALL_CURSOR || event.getAction() == InventoryAction.DROP_ONE_CURSOR
-                || event.getAction() == InventoryAction.DROP_ALL_SLOT || event.getAction() == InventoryAction.DROP_ONE_SLOT)) {
+        if (blockDrop && !player.hasPermission(BYPASS) && dropsItem(event.getAction(), event.getCursor(), event.getCurrentItem())) {
             event.setCancelled(true);
             player.sendActionBar(messages.get("item.drop-blocked"));
         }
+    }
+
+    /**
+     * 실제로 아이템이 떨어지는 클릭인지 (CORE-10). 빈 커서로 바깥을 누르거나 빈 칸에서 Q를 누르는 것은 아무것도 버리지 않으므로 막지 않는다.
+     * 바깥 클릭·Q·Ctrl+Q는 서버가 DROP_* 동작으로 분류하고, 버릴 것이 없으면 NOTHING이 된다.
+     */
+    static boolean dropsItem(InventoryAction action, ItemStack cursor, ItemStack current) {
+        return switch (action) {
+            case DROP_ALL_CURSOR, DROP_ONE_CURSOR -> cursor != null && !cursor.getType().isAir() && cursor.getAmount() > 0;
+            case DROP_ALL_SLOT, DROP_ONE_SLOT -> current != null && !current.getType().isAir() && current.getAmount() > 0;
+            default -> false;
+        };
     }
 
     // ---------- ② 거래 불가 아이템 전달 차단 ----------
