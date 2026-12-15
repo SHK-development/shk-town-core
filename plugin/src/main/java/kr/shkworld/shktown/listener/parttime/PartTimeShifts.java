@@ -276,11 +276,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 refund(id, key, amount);
                 return;
             }
+            // 성공 채팅은 내지 않는다: 근무 중 액션바의 받은 급여가 바뀌고, 퇴근할 때 총액을 한 줄로 알린다.
             plugin.getLogger().info("[알바] 급여: player=" + id + ", amount=" + amount + ", " + key);
-            var player = offline.getPlayer();
-            if (player != null) {
-                player.sendMessage(messages.get("parttime.paid", "pay", amount));
-            }
         }, () -> {
             plugin.getLogger().warning("[알바] 급여를 처리하지 못했습니다: player=" + id + ", " + key);
             var player = plugin.getServer().getPlayer(id);

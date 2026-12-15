@@ -84,9 +84,9 @@ class MessagesTest {
         assertEquals("벌목 3급 · 120 XP", plain("living.job.status", "job", "벌목", "grade", 3, "xp", 120));
         // 2차 검수: 튜토리얼 안내는 실제 지급한 라이센스만 보여 주고 농사·도축을 적지 않는다
         var completed = plain("tutorial.completed", "licenses", "벌목·채광·낚시");
-        assertTrue(completed.contains("생활 라이센스(벌목·채광·낚시)를 받았습니다"), completed);
+        assertTrue(completed.contains("생활 라이센스(벌목·채광·낚시)를 받았어요"), completed);
         assertFalse(completed.contains("농사") || completed.contains("도축"), completed);
-        assertFalse(plain("tutorial.completed-none").contains("받았습니다."));
+        assertFalse(plain("tutorial.completed-none").contains("받았어요."));
     }
 
     @Test

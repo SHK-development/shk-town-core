@@ -265,13 +265,10 @@ public final class FishingListener implements Listener {
                     given++;
                 }
             }
-            // 성공 연출 (A안): CustomFishing 성공 액션은 결과 취소로 실행되지 않으므로 Core가 지급 직후 직접 보여 준다.
-            target.showTitle(net.kyori.adventure.title.Title.title(
-                    messages.get("living.fishing.caught-title"),
-                    xp > 0 ? messages.get("living.fishing.caught-subtitle", "kinds", given, "xp", xp)
-                            : messages.get("living.fishing.caught-subtitle-no-xp", "kinds", given),
-                    net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(100),
-                            java.time.Duration.ofMillis(1200), java.time.Duration.ofMillis(300))));
+            // 성공 연출: CustomFishing 성공 액션은 결과 취소로 실행되지 않으므로 Core가 지급 직후 직접 보여 준다.
+            // 반복 콘텐츠라 화면 가운데 타이틀 대신 액션바 한 줄 (공동 검수 반복 피드백 축소).
+            target.sendActionBar(xp > 0 ? messages.get("living.fishing.caught", "kinds", given, "xp", xp)
+                    : messages.get("living.fishing.caught-no-xp", "kinds", given));
             if (!catchSound.isBlank() && preferences.enabled(id, kr.shkworld.shktown.core.common.Preference.SFX)) {
                 target.playSound(target.getLocation(), catchSound, 0.8f, 1.2f);
             }

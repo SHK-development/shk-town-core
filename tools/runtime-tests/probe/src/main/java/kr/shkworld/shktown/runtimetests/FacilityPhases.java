@@ -119,7 +119,7 @@ final class FacilityPhases {
 
         c.run(p::take);
         c.console("shkjob start " + p.name + " store");
-        boolean started = c.await(() -> p.saw("근무를 시작합니다"), T);
+        boolean started = c.await(() -> p.saw("근무 시작 ·"), T);
 
         // 같은 자리는 동시에 1명, 근무 중에는 블록을 부술 수 없다
         c.run(other::take);
@@ -152,7 +152,8 @@ final class FacilityPhases {
         c.sleep(3_000);
         long ledger = c.coreScalar("SELECT COUNT(*) FROM treasury_entries WHERE account_id = 'treasury' AND ref_key LIKE 'parttime:%'");
         boolean exactlyOnce = c.balance(p) == 1500 && ledger == 1 && c.coreScalar(TREASURY_SQL) == treasuryBefore - 1500;
-        boolean message = p.saw("원을 받았습니다");
+        // 급여 성공 채팅은 없다 (반복 피드백 축소). 액션바의 받은 급여로만 보인다.
+        boolean message = !p.saw("원을 받았습니다");
 
         // 그만두기: 상태 확인 → 퇴근 → 근무 중 아님, 자리 비워짐
         var quit = c.command(p, "알바 그만두기", "퇴근했습니다", T);
@@ -162,12 +163,12 @@ final class FacilityPhases {
         // 순간이동하면 근무가 끝난다, 접속을 끊으면 자리가 비워진다
         c.run(p::take);
         c.console("shkjob start " + p.name + " store");
-        boolean again = c.await(() -> p.saw("근무를 시작합니다"), T);
+        boolean again = c.await(() -> p.saw("근무 시작 ·"), T);
         c.run(() -> p.player().teleport(p.player().getLocation().add(2, 0, 0)));
         boolean moved = c.await(() -> p.saw("근무 자리를 벗어나"), T);
         c.run(other::take);
         c.console("shkjob start " + other.name + " store");
-        boolean otherStarted = c.await(() -> other.saw("근무를 시작합니다"), T);
+        boolean otherStarted = c.await(() -> other.saw("근무 시작 ·"), T);
         c.run(other::quit);
         var third = c.join("fc_job3");
         c.run(() -> third.player().teleport(new Location(Bukkit.getWorlds().getFirst(), 28.5,
@@ -175,14 +176,14 @@ final class FacilityPhases {
         c.ticks(10);
         c.run(third::take);
         c.console("shkjob start " + third.name + " store");
-        boolean freed = c.await(() -> third.saw("근무를 시작합니다"), T);
+        boolean freed = c.await(() -> third.saw("근무 시작 ·"), T);
         c.console("shkjob stop " + third.name);
 
         c.check("ROUTE-parttime-flow", REFS, funded && started && occupied && breakBlocked && noEarly && paid && exactlyOnce
                         && message && quitOk && again && moved && otherStarted && freed,
                 "국고 준비=" + funded + " 근무 시작=" + started + " 같은 자리 거절=" + occupied + " 블록 파괴 차단=" + breakBlocked
                         + " 10분 전 무급=" + noEarly + " 급여 1500=" + paid + "(잔액 " + c.balance(p) + ") 정확히 1회=" + exactlyOnce
-                        + "(장부 " + ledger + "건, 국고 " + treasuryBefore + "→" + c.coreScalar(TREASURY_SQL) + ") 급여 문구=" + message
+                        + "(장부 " + ledger + "건, 국고 " + treasuryBefore + "→" + c.coreScalar(TREASURY_SQL) + ") 급여 채팅 없음=" + message
                         + " 퇴근·상태=" + quitOk + " 재시작=" + again + " 순간이동 종료=" + moved + " 다른 계정 근무=" + otherStarted
                         + " 접속 종료 후 자리 비움=" + freed);
     }
@@ -215,7 +216,7 @@ final class FacilityPhases {
         boolean funded = c.await(() -> c.coreScalar(TREASURY_SQL) >= 100000, T);
         c.run(p::take);
         c.console("shkjob start " + p.name + " store");
-        boolean started = c.await(() -> p.saw("근무를 시작합니다"), T);
+        boolean started = c.await(() -> p.saw("근무 시작 ·"), T);
         var map = (Map<?, ?>) shifts(c);
 
         var before = c.main(() -> p.player().getLocation().clone());
@@ -302,7 +303,7 @@ final class FacilityPhases {
         boolean funded = c.await(() -> c.coreScalar(TREASURY_SQL) >= 100000, T);
         c.run(p::take);
         c.console("shkjob start " + p.name + " store");
-        boolean started = c.await(() -> p.saw("근무를 시작합니다"), T);
+        boolean started = c.await(() -> p.saw("근무 시작 ·"), T);
         var map = (Map<?, ?>) shifts(c);
         var anchor = c.main(() -> p.player().getLocation().clone());
 

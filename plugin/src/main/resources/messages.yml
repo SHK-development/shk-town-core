@@ -105,10 +105,10 @@ treasury:
   deficit: '<red>[국고] <account> 공금이 적자 기준에 도달했습니다. 잔액 <balance>원'
 
 parttime:
-  started: '<green><seat> 근무를 시작합니다. 10분마다 <pay>원, 최대 <minutes>분. 인벤토리는 정리할 수 있습니다.'
+  started: '<green><seat> 근무 시작 · 10분마다 <pay>원 · 최대 <minutes>분'
   quit-button: '<yellow><underlined>[알바 그만두기]</underlined> <gray>또는 /알바 그만두기'
+  # 근무 중 액션바 (매초 갱신). 10분 급여는 채팅 없이 이 줄의 받은 급여로만 보인다. 총액은 퇴근할 때 채팅 한 줄.
   status: '근무 <time> · 받은 급여 <total>원'
-  paid: '<green>급여 <pay>원을 받았습니다.'
   pay-failed: '<red>급여를 지급하지 못했습니다. 운영진에게 문의해 주세요.'
   quit: '퇴근했습니다. 받은 급여 <total>원'
   finished: '최대 근무 시간을 채워 퇴근했습니다. 총 급여 <total>원'
@@ -120,9 +120,9 @@ parttime:
 
 tutorial:
   # <licenses>: 이번에 새로 받은 생활 라이센스만 (예: 벌목·채광·낚시). 농사·도축은 담당 NPC에서 구매한다.
-  completed: '안내를 마쳤습니다. 생활 라이센스(<licenses>)를 받았습니다. 각 직업 NPC에게서 도구를 구입해 시작해 보세요.'
+  completed: '안내를 마쳤어요. 생활 라이센스(<licenses>)를 받았어요. 직업 NPC에게서 도구를 사서 시작해 보세요.'
   # 다시 완료했을 때처럼 새로 받은 라이센스가 없을 때
-  completed-none: '안내를 마쳤습니다. 생활 라이센스는 이미 받았으므로 새로 지급된 라이센스는 없습니다.'
+  completed-none: '안내를 마쳤어요. 생활 라이센스는 이미 받아서 새로 받은 라이센스는 없어요.'
 
 item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'
@@ -233,10 +233,10 @@ living:
     missed: '놓쳤습니다.'
     missed-float: '놓쳤습니다. 사용한 낚시찌는 돌아오지 않습니다.'
     no-license-reward: '낚시 라이센스가 없어 보상을 받지 못했습니다.'
-    caught-title: '<aqua>낚시 성공!'
-    caught-subtitle: '<gray>보상 <kinds>종 · +<xp> XP'
+    # 한 마리마다 액션바 한 줄 (타이틀은 승급 같은 드문 일에만 쓴다)
+    caught: '<aqua>낚시 성공! <gray>보상 <kinds>종 · +<xp> XP'
     # 현재 등급 경험치가 이미 승급 기준에 닿아 적립량이 0일 때 (획득 표시 없음)
-    caught-subtitle-no-xp: '<gray>보상 <kinds>종'
+    caught-no-xp: '<aqua>낚시 성공! <gray>보상 <kinds>종'
     save-failed: '낚시 보상을 저장하지 못했습니다.'
     float-on: '낚시찌 사용: 켜짐 (낚시 시작 시 1개 소모, 보상 ×<factor>)'
     float-off: '낚시찌 사용: 꺼짐'
