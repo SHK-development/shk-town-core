@@ -185,6 +185,62 @@ public final class LifeLicenseRepository {
         throw new SQLException("경험치 적립이 동시 변경으로 " + MAX_ATTEMPTS + "번 실패했습니다: " + playerId + " " + type.getId());
     }
 
+    /** 현재 등급 상한을 넘은 기록 하나 (보정 대상). */
+    public record OverLimit(UUID player, LicenseType type, int grade, int experience, int limit) {}
+
+    /**
+     * 등록된 상한을 넘은 생활 경험치 기록을 찾는다 (읽기만). 상한이 없는 등급·직업은 대상이 아니다.
+     * 개발자 확정 2026-12-16: 기존 초과 경험치는 현재 급수의 최대 경험치로 보정하고 다음 급수로 이월하지 않는다.
+     */
+    public java.util.List<OverLimit> findOverLimit(Connection connection) throws SQLException {
+        var found = new java.util.ArrayList<OverLimit>();
+        for (var type : LicenseType.values()) {
+            if (!limits.containsKey(type)) {
+                continue;
+            }
+            for (int grade = 1; grade <= 9; grade++) {
+                int limit = experienceLimit(type, grade);
+                if (limit < 0) {
+                    continue;
+                }
+                try (var statement = connection.prepareStatement("""
+                        SELECT player_uuid, experience FROM life_license_progress
+                        WHERE license_id = ? AND grade = ? AND experience > ? ORDER BY player_uuid
+                        """)) {
+                    statement.setString(1, type.getId());
+                    statement.setInt(2, grade);
+                    statement.setInt(3, limit);
+                    try (var rows = statement.executeQuery()) {
+                        while (rows.next()) {
+                            found.add(new OverLimit(UUID.fromString(rows.getString("player_uuid")), type, grade,
+                                    rows.getInt("experience"), limit));
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * 찾은 값 그대로일 때만 경험치를 상한으로 낮춘다 (그사이 승급·변경됐으면 0행, false). 다시 실행해도 이미 상한이면
+     * 대상에서 빠지므로 반복 실행해도 안전하다. 등급은 바꾸지 않는다(이월 없음).
+     */
+    public boolean clampToLimit(Connection connection, OverLimit row) throws SQLException {
+        try (var statement = connection.prepareStatement("""
+                UPDATE life_license_progress SET experience = ?
+                WHERE player_uuid = ? AND license_id = ? AND grade = ? AND experience = ? AND experience > ?
+                """)) {
+            statement.setInt(1, row.limit());
+            statement.setString(2, row.player().toString());
+            statement.setString(3, row.type().getId());
+            statement.setInt(4, row.grade());
+            statement.setInt(5, row.experience());
+            statement.setInt(6, row.limit());
+            return statement.executeUpdate() == 1;
+        }
+    }
+
     /** 상한(-1이면 없음)과 현재 경험치로 이번에 적립할 양. 이미 상한 이상이면 0. */
     static int grantable(int limit, int current, int requested) {
         if (limit < 0) {

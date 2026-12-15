@@ -15,6 +15,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * 생활 경험치는 현재 등급의 승급 기준까지만 쌓인다 (2026-12-15 공동 검수: 낚시 2,502 / 2,500). H2와 MySQL 8.4에서 같은
@@ -75,6 +76,39 @@ abstract class LifeExperienceLimitContract {
         JdbcTransaction.run(db, c -> licenses.grantIfMissing(c, player, LicenseType.MINING, 9, 2_500));
         assertEquals(2, (int) JdbcTransaction.run(db, c -> licenses.grantExperience(c, player, LicenseType.MINING, 2)),
                 "상한을 등록하지 않은 직업은 그대로");
+    }
+
+    @Test
+    void normalizeClampsOverLimitValuesOnlyWhenAppliedAndIsRepeatable() throws Exception {
+        // 개발자 확정 2026-12-16: 기존 초과 경험치(공동 검수 2,502)는 현재 급수 최대치로 보정, 이월 없음
+        grant(9, 2_502);
+        UUID other = UUID.randomUUID();
+        JdbcTransaction.run(db, c -> licenses.grantIfMissing(c, other, LicenseType.FISHING, 8, 4_000)); // 상한 안
+        var preview = kr.shkworld.shktown.command.admin.ExperienceCorrectionCommands.run(db, licenses, null, false);
+        assertEquals(1, preview.found());
+        assertEquals(0, preview.changed());
+        assertEquals(2_502, progress().experience(), "미리보기는 바꾸지 않음");
+
+        var applied = kr.shkworld.shktown.command.admin.ExperienceCorrectionCommands.run(db, licenses, null, true);
+        assertEquals(1, applied.found());
+        assertEquals(1, applied.changed());
+        assertEquals(new LifeLicenseRepository.Progress(9, 2_500), progress(), "등급은 그대로(이월 없음), 경험치는 상한");
+        assertEquals(4_000, (int) JdbcTransaction.run(db, c -> licenses.findProgress(c, other, LicenseType.FISHING)
+                .orElseThrow().experience()), "상한 안의 값은 건드리지 않음");
+
+        var again = kr.shkworld.shktown.command.admin.ExperienceCorrectionCommands.run(db, licenses, null, true);
+        assertEquals(0, again.found(), "반복 실행하면 대상 없음");
+        assertEquals(0, give(2), "보정 뒤에도 상한");
+    }
+
+    @Test
+    void clampSkipsARowThatChangedAfterItWasFound() throws Exception {
+        grant(9, 2_502);
+        var row = JdbcTransaction.run(db, licenses::findOverLimit).get(0);
+        JdbcTransaction.run(db, c -> licenses.promote(c, player, LicenseType.FISHING, 9, 2_500)); // 그사이 승급
+        boolean clamped = JdbcTransaction.run(db, c -> licenses.clampToLimit(c, row));
+        assertFalse(clamped, "찾은 값과 다르면 건너뜀");
+        assertEquals(new LifeLicenseRepository.Progress(8, 0), progress());
     }
 
     @Test

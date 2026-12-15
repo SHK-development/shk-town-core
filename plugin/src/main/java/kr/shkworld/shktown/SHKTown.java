@@ -287,6 +287,9 @@ public class SHKTown extends JavaPlugin {
         tutorialGrantSettings = settings;
         // 농사·도축처럼 튜토리얼로 주지 않는 생활 라이센스의 운영진 테스트 지급 (POLICIES-POL-022, farming.md DEC-008).
         new LicenseCommands(this, licenseDatabase, new LifeLicenseGrant(licenses)).enable();
+        // 초과 경험치 보정 (개발자 확정 2026-12-16). 상한은 아래 직업 초기화에서 등록되므로 실행 시점에 저장소를 읽는다.
+        new kr.shkworld.shktown.command.admin.ExperienceCorrectionCommands(this, licenseDatabase, licenses,
+                () -> professions == null ? null : professions.progress()).enable();
         var plugins = getServer().getPluginManager();
         var currency = getConfig().getString("economy.currency", "").trim();
         economy.connect(licenseDatabase, licenses, currency);

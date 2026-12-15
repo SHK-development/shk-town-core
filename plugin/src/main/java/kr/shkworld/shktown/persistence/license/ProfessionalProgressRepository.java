@@ -108,6 +108,49 @@ public final class ProfessionalProgressRepository {
         return maximum == null ? -1 : maximum;
     }
 
+    /** 현재 등급 상한을 넘은 전문 경험치 기록 하나 (보정 대상). */
+    public record OverLimit(UUID player, LicenseType type, ProfessionalGrade grade, int experience, int limit) {}
+
+    /** 등록된 상한을 넘은 전문 경험치 기록 (읽기만, 장착 여부와 무관). 생활과 같은 보정 정책 (2026-12-16). */
+    public java.util.List<OverLimit> findOverLimit(Connection c) throws SQLException {
+        var found = new java.util.ArrayList<OverLimit>();
+        for (var entry : limits.entrySet()) {
+            for (var limit : entry.getValue().entrySet()) {
+                try (var statement = c.prepareStatement("""
+                        SELECT player_uuid, experience FROM professional_license_progress
+                        WHERE license_id = ? AND grade_code = ? AND experience > ? ORDER BY player_uuid
+                        """)) {
+                    statement.setString(1, entry.getKey().getId());
+                    statement.setString(2, limit.getKey().code());
+                    statement.setInt(3, limit.getValue());
+                    try (var rows = statement.executeQuery()) {
+                        while (rows.next()) {
+                            found.add(new OverLimit(UUID.fromString(rows.getString("player_uuid")), entry.getKey(),
+                                    limit.getKey(), rows.getInt("experience"), limit.getValue()));
+                        }
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    /** 찾은 값 그대로일 때만 상한으로 낮춘다 (반복 실행 안전, 등급 변경 없음). */
+    public boolean clampToLimit(Connection c, OverLimit row) throws SQLException {
+        try (var statement = c.prepareStatement("""
+                UPDATE professional_license_progress SET experience = ?
+                WHERE player_uuid = ? AND license_id = ? AND grade_code = ? AND experience = ? AND experience > ?
+                """)) {
+            statement.setInt(1, row.limit());
+            statement.setString(2, row.player().toString());
+            statement.setString(3, row.type().getId());
+            statement.setString(4, row.grade().code());
+            statement.setInt(5, row.experience());
+            statement.setInt(6, row.limit());
+            return statement.executeUpdate() == 1;
+        }
+    }
+
     /**
      * 장착 중일 때만 현재 등급의 상한까지 경험치를 적립하고 실제 적립량을 돌려준다(이미 상한이면 0). 장착하지 않았거나
      * 기록이 없으면 -1. 생활 라이센스({@link LifeLicenseRepository#grantExperience})와 같은 조건부 UPDATE 방식이다.
