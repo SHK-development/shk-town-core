@@ -222,6 +222,11 @@ function Get-Preflight {
             $top = (Get-Process | Group-Object ProcessName | ForEach-Object { [pscustomobject]@{ n = $_.Name; gb = (($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1GB) } } |
                 Sort-Object gb -Descending | Select-Object -First 5 | ForEach-Object { '{0} {1:N1}GB' -f $_.n, $_.gb }) -join ', '
             [void]$problems.Add("커밋 메모리 여유 ${freeCommitGB}GB < 필요 ${needGB}GB (서버 -Xmx3G$(if (-not $SkipBuild) { ' + 빌드' })). 큰 사용처: $top")
+        }
+        # 물리 메모리가 모자라면 서버가 커지는 중에 Claude Code 등 호출한 도구가 실행기를 강제 종료한다 (2026-12-16 main 도중 중단).
+        $freeRamGB = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
+        if ($freeRamGB -lt 4) {
+            [void]$problems.Add("물리 메모리 여유 ${freeRamGB}GB < 4GB (서버가 최대 3GB까지 쓴다). Minecraft 클라이언트·다른 빌드·브라우저 등을 줄인 뒤 실행하세요")
         } elseif ($freeCommitGB -lt $needGB + 3) {
             [void]$warnings.Add("커밋 메모리 여유 ${freeCommitGB}GB로 빠듯합니다. 다른 Gradle 빌드·서버를 동시에 돌리지 마세요")
         }
