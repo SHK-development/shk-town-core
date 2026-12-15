@@ -547,15 +547,35 @@ $pluginJar = Join-Path $Core "plugin\build\libs\shk-town-$version.jar"
 $candidates = @(Get-ChildItem (Join-Path $Core 'plugin\build\libs') -Filter 'shk-town-*.jar' -ErrorAction SilentlyContinue)
 if (-not (Test-Path $pluginJar)) { throw "플러그인 JAR가 없습니다: $pluginJar" }
 if ($candidates.Count -ne 1) { throw "plugin\build\libs에 shk-town JAR가 여러 개입니다: $($candidates.Name -join ', ') (정리 후 다시 빌드)" }
-if ($SkipBuild) {
-    # 빌드를 건너뛰면 오래된 JAR로 검증하지 않도록 소스·리소스보다 새 JAR인지 확인한다.
-    $newest = Get-ChildItem (Join-Path $Core 'core\src\main'), (Join-Path $Core 'plugin\src\main') -Recurse -File |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($newest.LastWriteTime -gt (Get-Item $pluginJar).LastWriteTime) {
-        throw "JAR가 소스보다 오래되었습니다 ($($newest.Name)). -SkipBuild 없이 실행하세요."
-    }
-}
 $jarHash = (Get-FileHash $pluginJar -Algorithm SHA1).Hash.ToLower()
+# 소스 지문: core·plugin src/main 파일의 경로와 내용 해시. JAR가 현재 소스로 만들어졌다고 확인될 때(빌드 직후, 또는 JAR가 모든 소스보다 새것일 때)
+# worktree별로 기록해 두면, 같은 내용으로 다시 쓴 파일 때문에 mtime만 새로워진 경우를 오래된 JAR로 오판하지 않는다 (2026-12-16 Core 보고).
+$srcFiles = @(Get-ChildItem (Join-Path $Core 'core\src\main'), (Join-Path $Core 'plugin\src\main') -Recurse -File)
+function Get-SourceFingerprint {
+    $lines = foreach ($f in ($srcFiles | Sort-Object FullName)) {
+        $f.FullName.Substring($Core.Length) + ':' + (Get-FileHash $f.FullName -Algorithm SHA1).Hash
+    }
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))
+    -join ([Security.Cryptography.SHA1]::Create().ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') })
+}
+$coreKey = -join ([Security.Cryptography.SHA1]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($Core.ToLower())) |
+    Select-Object -First 4 | ForEach-Object { $_.ToString('x2') })
+$BuildStamp = Join-Path $StateDir "build-stamp-$coreKey.json"
+$newest = $srcFiles | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$jarFresh = (-not $SkipBuild) -or ($newest.LastWriteTime -le (Get-Item $pluginJar).LastWriteTime)
+if ($SkipBuild -and -not $jarFresh) {
+    # 빌드를 건너뛰면 오래된 JAR로 검증하지 않는다. mtime이 새로워도 기록된 지문과 내용이 같으면 통과
+    $stamp = if (Test-Path $BuildStamp) { Get-Content $BuildStamp -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
+    if ($stamp -and $stamp.jarSha1 -eq $jarHash -and $stamp.source -eq (Get-SourceFingerprint)) {
+        Write-Host "[RT] 소스 mtime($($newest.Name))은 JAR보다 새롭지만 내용은 JAR를 만든 때와 같습니다 (소스 지문 일치)"
+    } else {
+        throw "JAR가 소스보다 오래되었습니다 ($($newest.Name), 소스 지문 $(if ($stamp) { '불일치' } else { '기록 없음' })). -SkipBuild 없이 실행하세요."
+    }
+} elseif ($jarFresh) {
+    New-Item -ItemType Directory -Force $StateDir | Out-Null
+    [IO.File]::WriteAllText($BuildStamp, (@{ worktree = $Core; jarSha1 = $jarHash; source = (Get-SourceFingerprint); time = (Get-Date -Format s) } |
+        ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+}
 Write-Host "[RT] SHKTown JAR: $(Split-Path $pluginJar -Leaf) sha1=$jarHash ($((Get-Item $pluginJar).LastWriteTime))"
 Copy-Item $pluginJar (Join-Path $Server 'plugins\SHKTown.jar') -Force
 Copy-Item (Join-Path $Core 'tools\runtime-tests\probe\build\libs\RuntimeProbe.jar') (Join-Path $Server 'plugins\RuntimeProbe.jar') -Force

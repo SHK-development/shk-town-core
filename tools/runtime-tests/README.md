@@ -47,6 +47,10 @@ powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql 
   Docker 데몬, PATH의 java 25, 포트 25599·DB 포트, 서버 저장소의 jar·`ItemsBranch`, 빌드용 `libs/` jar, `-ShopStockJar`,
   남은 `shk-rt-*` 컨테이너와 이 샌드박스 `secret.txt`의 짝, 샌드박스를 만든 조건(`sandbox.json`의 `-Eco`·외부 jar sha1).
   `ItemsBranch`·worktree가 다르거나 이미 실행한 단계가 있으면 경고만 한다(잔여 상태 주의).
+- **메모리** (2026-12-16 추가): 커밋 메모리 여유가 4.5GB(`-SkipBuild`가 아니면 6GB) 미만이거나 물리 메모리 여유가 4GB 미만이면
+  큰 사용처 5개를 함께 보여 주고 `ENV_BLOCKED`. 여유가 빠듯하면 경고. 서버 로그의 JVM 메모리 할당 실패도 즉시 `ENV_BLOCKED`.
+  물리 메모리가 모자라면 실행기를 띄운 도구(Claude Code 등)가 실행기를 강제 종료할 수 있다(2026-12-16 main 도중 중단).
+  빌드는 먼저 끝내고 런타임은 `-SkipBuild`로 따로 돌리며, 실행 중에는 다른 Gradle 빌드·서버를 돌리지 않는다.
 - **진행 감시**: 서버 로그에서 프로브 줄(`[RuntimeProbe] [RT] …`)만 진행으로 본다(자동 저장 같은 일반 로그는 무시).
   `Failed to run bootstrapper`·포트 바인드 실패는 즉시 `ENV_BLOCKED`, 기동("Done") 뒤 프로브 미로드는 `ENV_BLOCKED`
   (SHKTown 로드 실패면 `FAIL`), 기동이 `-BootMinutes`(5분)를 넘기거나 프로브 로그가 `-StallMinutes`(5분) 동안 없거나
@@ -61,7 +65,9 @@ powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql 
   끝낸다. 실행기가 강제로 끊겨 잠금이 남아도 기록된 PID가 살아 있지 않으면 다음 실행이 무시한다.
 
 - **JAR**: `plugin\build\libs\shk-town-<version>.jar` 하나만 쓴다. 후보가 여러 개면 실패한다. `-SkipBuild`이면 JAR가
-  `core`·`plugin` 소스보다 오래됐을 때 실패한다. 쓴 JAR의 sha1과 시각을 출력한다.
+  `core`·`plugin` 소스보다 오래됐을 때 실패한다. 단, mtime만 새롭고 내용이 JAR를 만든 때와 같으면 통과한다
+  (JAR가 현재 소스와 맞다고 확인될 때마다 소스 지문을 `<StateDir>uild-stamp-<worktree 키>.json`에 기록해 대조. 2026-12-16).
+  쓴 JAR의 sha1과 시각을 출력한다.
 - **결과**: 콘솔에 단계별 요약(`PASS=n, FAIL=n, ...`)과 FAIL 항목, 마지막에 단계별 상태 표를 출력한다. 저장 위치는 위 '기록·캐시'(로그는 비밀번호 제거).
 
 ## 단계
