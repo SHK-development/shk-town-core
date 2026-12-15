@@ -133,6 +133,12 @@ if ($fresh) {
             'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.4.0.jar')) {
         Copy-Item (Join-Path $ServerRepo "plugins\$jar") (Join-Path $Server "plugins\$jar")
     }
+    # CraftEngine은 첫 기동에 외부 저장소에서 라이브러리를 받는다. 받지 못하면 부팅에 실패하고 프로브도 로드되지 않는다
+    # (2026-12-15: maven.aliyun.com 접속 실패로 30분 허비). 서버 저장소에 받아 둔 캐시가 있으면 복사만 한다.
+    $ceLibs = Join-Path $ServerRepo 'plugins\CraftEngine\libs'
+    if (Test-Path $ceLibs) {
+        robocopy $ceLibs (Join-Path $Server 'plugins\CraftEngine\libs') /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    }
     # 커밋된 CraftEngine 리소스(채광 7종 포함)와 MythicMobs 노드 설정만 가져온다.
     $archive = Join-Path $Work 'repo.tar'
     git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/CraftEngine/resources/shktown plugins/MythicMobs
@@ -361,10 +367,27 @@ function Invoke-Phase([string]$Phase) {
     $process.BeginErrorReadLine()
     Write-Host "[RT] $Eco/$Phase 시작 (pid $($process.Id))"
     $script:RanPhases += $Phase
-    if (-not $process.WaitForExit($PhaseTimeoutMinutes * 60 * 1000)) {
-        Write-Host "[RT] $Phase 시간 초과: 강제 종료"
-        $process.Kill()
-        $process.WaitForExit()
+    # 프로브가 로드되지 않으면 결과가 영영 나오지 않는다. 제한 시간까지 기다리지 말고 서버 로그에서 바로 잡아 끝낸다.
+    $log = Join-Path $Server 'logs\latest.log'
+    $deadline = (Get-Date).AddMinutes($PhaseTimeoutMinutes)
+    $started = Get-Date
+    while (-not $process.WaitForExit(5000)) {
+        if ((Test-Path $log) -and (Get-Item $log).LastWriteTime -gt $started) {
+            $fatal = Select-String -Path $log -SimpleMatch -Pattern "Could not load 'plugins\RuntimeProbe.jar'", 'Failed to run bootstrapper' |
+                    Select-Object -First 1
+            if ($fatal) {
+                Write-Host "[RT] $Phase 중단: 서버가 프로브 또는 의존 플러그인을 불러오지 못함 → $($fatal.Line.Trim())"
+                $process.Kill()
+                $process.WaitForExit()
+                break
+            }
+        }
+        if ((Get-Date) -gt $deadline) {
+            Write-Host "[RT] $Phase 시간 초과: 강제 종료"
+            $process.Kill()
+            $process.WaitForExit()
+            break
+        }
     }
     # 콘솔 요약이 기본이다. 실패(FAIL)가 있거나 결과 파일이 없는 단계만 결과·로그를 남긴다.
     $json = Join-Path $data "results\$Phase.json"
