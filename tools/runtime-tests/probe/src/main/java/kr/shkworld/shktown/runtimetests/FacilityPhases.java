@@ -31,6 +31,7 @@ final class FacilityPhases {
         c.scenario("ROUTE-parttime-move", REFS, () -> parttimeMove(c));
         c.scenario("ROUTE-parttime-jump", REFS, () -> parttimeJump(c));
         c.scenario("ROUTE-gift-flow", REFS, () -> gift(c));
+        c.scenario("ROUTE-gift-gui", REFS + " POL-060", () -> giftGui(c));
         c.scenario("ROUTE-credit-flow", REFS, () -> credit(c));
         return "stop";
     }
@@ -404,7 +405,8 @@ final class FacilityPhases {
         }
         c.console("shkgift give " + p.name + " " + LOG_E + " 10 0 route");
         boolean made = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM gift_boxes WHERE target_uuid = ?", p.id.toString()) == 1, T);
-        var list = c.command(p, "선물함", "받을 수 있는 선물", T);
+        // 채팅 목록은 /선물함 목록 (인자 없는 /선물함은 화면, POL-060)
+        var list = c.command(p, "선물함 목록", "받을 수 있는 선물", T);
         boolean listed = Ctx.has(list, "받을 수 있는 선물 1개");
         // 다른 사람은 받을 수 없다
         var theirs = c.commandAny(other, "선물함 모두받기", T, "받을 수 있는 선물이 없습니다", "받았습니다");
@@ -447,5 +449,56 @@ final class FacilityPhases {
         c.check("ROUTE-gift-flow", REFS, made && listed && isolated && claimed && claims == 1 && noRepeat && doubleOnce && kept && afterRoom,
                 "등록=" + made + " 목록=" + listed + " 다른 계정 수령 불가=" + isolated + " 수령 10개=" + claimed + "(기록 " + claims
                         + ") 재수령 없음=" + noRepeat + " 이중 입력 1회=" + doubleOnce + " 가방 가득 시 보존=" + kept + " 비운 뒤 수령=" + afterRoom);
+    }
+
+    /** 선물함 화면 (POL-060): 아이콘 클릭 한 건 수령, 같은 틱 연타 1회, 화면에서 꺼내기·가방에서 넣기 차단, 처리 뒤 남은 선물로 다시 열림, 모두 받기 뒤 닫힘. */
+    private static void giftGui(Ctx c) {
+        var p = c.join("fc_gift_gui");
+        c.clearInventory(p);
+        String uid = p.id.toString();
+        c.console("shkgift give " + p.name + " " + LOG_E + " 3 0 gui-a");
+        c.console("shkgift give " + p.name + " " + LOG_E + " 4 0 gui-b");
+        boolean made = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM gift_boxes WHERE target_uuid = ?", uid) == 2, T);
+        c.run(() -> p.player().performCommand("선물함"));
+        boolean opened = c.await(() -> c.main(() -> {
+            var top = p.player().getOpenInventory().getTopInventory();
+            return top.getSize() == 54 && top.getItem(0) != null && top.getItem(1) != null && top.getItem(2) == null
+                    && top.getItem(49) != null;
+        }), T);
+        // 아이콘을 꺼내거나 가방 물건을 Shift로 올리는 조작은 모두 취소된다 (실제 아이템 생성·이동 없음)
+        boolean takeBlocked = WorkbenchPhases.click(c, p, 0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1);
+        c.run(() -> p.player().getInventory().setItem(9, new ItemStack(Material.STONE, 1)));
+        boolean putBlocked = WorkbenchPhases.click(c, p, 54, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1);
+        boolean noIconTaken = c.count(p, LOG_E) == 0;
+        c.clearInventory(p);
+        // 같은 틱에 첫 칸을 두 번 누른다: 한 건만 받는다
+        c.run(() -> {
+            for (int i = 0; i < 2; i++) {
+                var view = p.player().getOpenInventory();
+                Bukkit.getPluginManager().callEvent(new org.bukkit.event.inventory.InventoryClickEvent(view,
+                        org.bukkit.event.inventory.InventoryType.SlotType.CONTAINER, 0, ClickType.LEFT, InventoryAction.PICKUP_ALL));
+            }
+        });
+        boolean one = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", uid) == 1, T);
+        c.ticks(40);
+        int afterOne = c.count(p, LOG_E);
+        boolean onlyOne = one && (afterOne == 3 || afterOne == 4)
+                && c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", uid) == 1;
+        // 처리 뒤 남은 선물 1건으로 화면이 다시 열린다
+        boolean reopened = c.await(() -> c.main(() -> {
+            var top = p.player().getOpenInventory().getTopInventory();
+            return top.getSize() == 54 && top.getItem(0) != null && top.getItem(1) == null;
+        }), T);
+        // 모두 받기: 나머지를 받고, 남은 선물이 없으니 화면이 닫힌다
+        WorkbenchPhases.click(c, p, 49, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+        boolean all = c.await(() -> c.count(p, LOG_E) == 7, T);
+        c.ticks(40);
+        boolean closed = c.main(() -> p.player().getOpenInventory().getTopInventory().getSize() != 54);
+        long claims = c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", uid);
+        c.check("ROUTE-gift-gui", REFS + " POL-060", made && opened && takeBlocked && putBlocked && noIconTaken && onlyOne
+                        && reopened && all && closed && claims == 2,
+                "등록=" + made + " 화면=" + opened + " 꺼내기 취소=" + takeBlocked + " 넣기 취소=" + putBlocked
+                        + " 아이콘 미지급=" + noIconTaken + " 연타 1건=" + onlyOne + "(" + afterOne + "개) 다시 열림=" + reopened
+                        + " 모두 받기 7개=" + all + " 닫힘=" + closed + " 기록 " + claims + "건(기대 2)");
     }
 }

@@ -81,7 +81,7 @@ commands:
     permission-message: 권한이 없습니다.
   선물함:
     description: 이벤트 선물 확인·수령
-    usage: /선물함 [받기 <번호>|모두받기]
+    usage: /선물함 [목록|받기 <번호>|모두받기]
   shkgift:
     description: 선물함 지급·조회 (관리자)
     usage: |-
