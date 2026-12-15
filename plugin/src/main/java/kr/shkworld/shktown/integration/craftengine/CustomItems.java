@@ -36,6 +36,39 @@ public final class CustomItems {
         return item;
     }
 
+    /** 가방(저장 칸)에 있는 해당 아이템 수. */
+    public static int count(Player player, String id) {
+        int count = 0;
+        for (var stack : player.getInventory().getStorageContents()) {
+            if (id.equals(id(stack))) {
+                count += stack.getAmount();
+            }
+        }
+        return count;
+    }
+
+    /** 아이템 표시 이름(색 없는 글자). 미등록이면 ID를 그대로 돌려준다. */
+    public static String displayName(String id) {
+        try {
+            return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                    .serialize(create(id, 1).effectiveName());
+        } catch (RuntimeException e) {
+            return id;
+        }
+    }
+
+    /** 부족한 재료만 "이름 보유/필요" 형식으로 쉼표로 잇는다. 모두 있으면 빈 문자열. */
+    public static String shortages(Player player, Map<String, Integer> materials) {
+        var parts = new java.util.ArrayList<String>();
+        for (var entry : new java.util.TreeMap<>(materials).entrySet()) {
+            int held = count(player, entry.getKey());
+            if (held < entry.getValue()) {
+                parts.add(displayName(entry.getKey()) + " " + held + "/" + entry.getValue());
+            }
+        }
+        return String.join(", ", parts);
+    }
+
     public static boolean has(Player player, Map<String, Integer> materials) {
         var contents = player.getInventory().getStorageContents();
         for (var entry : materials.entrySet()) {

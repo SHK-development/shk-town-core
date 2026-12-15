@@ -119,7 +119,7 @@ public final class ProfessionCommands implements CommandExecutor {
             var materials = new HashMap<>(rule.materials());
             if (!CustomItems.has(player, materials)) {
                 player.sendMessage(messages.get("profession.purchase-requirements", "job", profession.name(),
-                        "price", rule.price()));
+                        "missing", CustomItems.shortages(player, materials), "price", String.format("%,d", rule.price())));
                 return;
             }
             if (!CustomItems.canReceive(player, certificates.create(profession, id))) {
@@ -153,8 +153,16 @@ public final class ProfessionCommands implements CommandExecutor {
             }
             var materials = new HashMap<>(rule.materials());
             if (found.get().experience() < rule.xp() || !CustomItems.has(player, materials)) {
+                var missing = new java.util.ArrayList<String>();
+                if (found.get().experience() < rule.xp()) {
+                    missing.add("경험치 " + found.get().experience() + "/" + rule.xp());
+                }
+                var items = CustomItems.shortages(player, materials);
+                if (!items.isEmpty()) {
+                    missing.add(items);
+                }
                 player.sendMessage(messages.get("profession.promotion-requirements", "job", profession.name(),
-                        "xp", rule.xp(), "price", rule.price()));
+                        "missing", String.join(", ", missing), "price", String.format("%,d", rule.price())));
                 return;
             }
             begin(player, new PromotionService.Request(id, profession.license(), grade.number(), rule.xp(),

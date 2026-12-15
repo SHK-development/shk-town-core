@@ -382,7 +382,18 @@ public final class LivingJobCommands {
             }
             var materials = new HashMap<>(rule.materials());
             if (!check.prerequisites() || !CustomItems.has(player, materials)) {
-                player.sendMessage(messages.get("living.job.license-purchase-requirements", "job", profile.name()));
+                var missing = new java.util.ArrayList<String>();
+                if (!check.prerequisites()) {
+                    var names = new java.util.ArrayList<String>();
+                    rule.requires().forEach((type, grade) -> names.add(koreanName(type) + " " + grade + "급"));
+                    missing.add("선행 라이센스 " + String.join("·", names) + " 이상");
+                }
+                var items = CustomItems.shortages(player, materials);
+                if (!items.isEmpty()) {
+                    missing.add(items);
+                }
+                player.sendMessage(messages.get("living.job.license-purchase-requirements", "job", profile.name(),
+                        "missing", String.join(", ", missing), "price", String.format("%,d", rule.price())));
                 return;
             }
             if (!promotions.paymentsAvailable()) {
@@ -398,6 +409,18 @@ public final class LivingJobCommands {
             tasks.run(player, connection -> promotions.start(connection, request), start -> settle(id, start),
                     () -> unavailable(player));
         }, () -> unavailable(player));
+    }
+
+    private static String koreanName(LicenseType type) {
+        return switch (type) {
+            case WOODCUTTING -> "벌목";
+            case MINING -> "채광";
+            case FISHING -> "낚시";
+            case FARMING -> "농사";
+            case GATHERING -> "채집";
+            case SKINNING -> "도축";
+            default -> type.getId();
+        };
     }
 
     private kr.shkworld.shktown.persistence.license.LifeLicenseRepository licenses() {
@@ -435,7 +458,16 @@ public final class LivingJobCommands {
             try {
                 var costs = new HashMap<>(rule.materials());
                 if (result.get().experience() < rule.xp() || !CustomItems.has(player, costs)) {
-                    player.sendMessage(messages.get("living.job.promotion-requirements", "material", profile.material()));
+                    var missing = new java.util.ArrayList<String>();
+                    if (result.get().experience() < rule.xp()) {
+                        missing.add("경험치 " + result.get().experience() + "/" + rule.xp());
+                    }
+                    var items = CustomItems.shortages(player, costs);
+                    if (!items.isEmpty()) {
+                        missing.add(items);
+                    }
+                    player.sendMessage(messages.get("living.job.promotion-requirements", "material", profile.material(),
+                            "missing", String.join(", ", missing)));
                     return;
                 }
                 if (!promotions.paymentsAvailable()) {
