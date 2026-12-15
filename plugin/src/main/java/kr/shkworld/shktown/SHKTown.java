@@ -42,6 +42,12 @@ public class SHKTown extends JavaPlugin {
     private static final int MAX_DRAIN_TIMEOUT_SECONDS = 600;
     private HikariDataSource licenseDatabase;
     private TutorialLicenseGrantService tutorialGrants;
+    private TutorialLicenseGrantSettings tutorialGrantSettings;
+
+    private java.util.Collection<kr.shkworld.shktown.core.license.LicenseType> tutorialGrantTypes() {
+        var settings = tutorialGrantSettings;
+        return settings == null ? java.util.List.of() : settings.types();
+    }
     private LivingBootstrap livingJobs;
     private kr.shkworld.shktown.bootstrap.FacilityBootstrap facilities;
     private kr.shkworld.shktown.bootstrap.ProfessionBootstrap professions;
@@ -269,6 +275,7 @@ public class SHKTown extends JavaPlugin {
                 treasuryRevenueShare()));
         var licenses = new LifeLicenseRepository();
         tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, licenses, settings);
+        tutorialGrantSettings = settings;
         // 농사·도축처럼 튜토리얼로 주지 않는 생활 라이센스의 운영진 테스트 지급 (POLICIES-POL-022, farming.md DEC-008).
         new LicenseCommands(this, licenseDatabase, new LifeLicenseGrant(licenses)).enable();
         var plugins = getServer().getPluginManager();
@@ -388,6 +395,11 @@ public class SHKTown extends JavaPlugin {
                 logger.info("튜토리얼 생활 라이센스 지급 확인: " + playerId);
                 getServer().getScheduler().runTask(this, () -> {
                     getServer().getPluginManager().callEvent(new kr.shkworld.shktown.event.TutorialCompletedEvent(playerId));
+                    // 지급된 생활 라이센스를 등급 캐시에 바로 반영한다 (CORE-08: 첫 조작에서 "확인 중" 재시도 방지).
+                    for (var type : tutorialGrantTypes()) {
+                        getServer().getPluginManager().callEvent(
+                                new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(playerId, type, false));
+                    }
                     var online = getServer().getPlayer(playerId);
                     if (online != null) {
                         online.sendMessage(messages.get("tutorial.completed"));

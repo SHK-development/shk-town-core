@@ -47,6 +47,11 @@ final class StatusCache {
         refresh(player);
     }
 
+    /** 상태가 바뀐 것을 안다(라이센스 지급·구매 등): 다음 표시 전에 바로 다시 읽는다. 읽는 동안은 이전 값을 보여 준다. */
+    void invalidate(UUID player) {
+        refresh(player);
+    }
+
     void quit(UUID player) {
         online.remove(player);
         snapshots.remove(player);

@@ -78,7 +78,12 @@ public final class LicenseCommands implements CommandExecutor {
             }
             String finalMessage = message;
             if (plugin.isEnabled()) {
-                plugin.getServer().getScheduler().runTask(plugin, () -> sender.sendMessage(finalMessage));
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    sender.sendMessage(finalMessage);
+                    // 등급을 캐시하는 직업(낚시 등)이 다음 조작 전에 새 라이센스를 알도록 알린다 (CORE-08).
+                    plugin.getServer().getPluginManager().callEvent(
+                            new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(id, type, false));
+                });
             }
         });
         return true;

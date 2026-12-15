@@ -114,6 +114,12 @@ public final class LivingStatusFeed implements Listener {
         }
     }
 
+    /** 라이센스 지급·구매·승급 직후 메뉴가 옛 등급을 보여 주지 않도록 바로 다시 읽는다 (CORE-08). */
+    @EventHandler
+    public void onGradeChanged(kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent event) {
+        cache.invalidate(event.player());
+    }
+
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         cache.join(event.getPlayer().getUniqueId());

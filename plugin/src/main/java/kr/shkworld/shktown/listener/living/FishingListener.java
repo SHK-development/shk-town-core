@@ -59,6 +59,8 @@ public final class FishingListener implements Listener {
     /** 낚시 등급 캐시 (대기시간용). 확률 판정은 보상 시점의 DB 등급을 쓴다. 라이선스 없음은 캐시하지 않는다. */
     private final Map<UUID, Integer> grades = new HashMap<>();
     private final Set<UUID> loading = new HashSet<>();
+    /** DB에서 확인한 결과 낚시 라이센스가 없는 플레이어 (확인 중과 구분한다, CORE-08). */
+    private final Set<UUID> unlicensed = new HashSet<>();
     private final Set<String> missingItems = new HashSet<>();
 
     /** 한 번의 던지기. hook은 FISHING 단계에서 처음 본 찌 엔티티로 고정한다. */
@@ -119,6 +121,7 @@ public final class FishingListener implements Listener {
         var id = event.getPlayer().getUniqueId();
         sessions.remove(id);
         grades.remove(id);
+        unlicensed.remove(id);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -146,6 +149,12 @@ public final class FishingListener implements Listener {
         }
         var grade = grades.get(id);
         if (grade == null) {
+            if (unlicensed.contains(id)) {
+                // 이미 없다고 확인했다: "다시 던지라"가 아니라 취득 방법을 안내한다. 혹시 모를 변경에 대비해 다시 읽어 둔다.
+                loadGrade(player, false);
+                refuse(event, messages.get("living.job.how-to-get.tutorial", "job", "낚시"));
+                return;
+            }
             loadGrade(player, true);
             refuse(event, messages.get("living.fishing.checking-license"));
             return;
@@ -313,8 +322,10 @@ public final class FishingListener implements Listener {
             loading.remove(id);
             if (progress.isPresent()) {
                 grades.put(id, progress.get().grade());
+                unlicensed.remove(id);
             } else {
                 grades.remove(id);
+                unlicensed.add(id);
                 if (notify && player.isOnline()) {
                     player.sendMessage(messages.get("living.job.how-to-get.tutorial", "job", "낚시"));
                 }
