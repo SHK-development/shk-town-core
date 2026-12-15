@@ -18,7 +18,8 @@ import java.util.List;
  * (QA N3: 벌목 희귀 3종 확률이 서버 woodcutting.yml에 없어 드롭이 꺼진 채 동작). 다음과 같이 처리한다.
  * <ul>
  *   <li><b>값 하나짜리 키</b>가 서버 파일에 없으면 JAR 기본값으로 동작한다 ({@link YamlConfiguration#setDefaults}).
- *       섹션이 서버 파일에 통째로 없을 때도 JAR 섹션을 그대로 쓴다.</li>
+ *       섹션이 서버 파일에 통째로 없으면 값 조회({@code getInt("node.x")})는 JAR 기본값이지만, 키 나열
+ *       ({@code getConfigurationSection("node").getKeys(false)})은 빈 목록이라 나열해 읽는 곳은 꺼진다(경고는 남는다).</li>
  *   <li><b>목록형 섹션</b>(작업대, 교환처럼 키를 나열해 읽는 곳)은 기본적으로 합치지 않는다. 서버에서 일부러 지운 항목이
  *       되살아나면 안 되기 때문이다. 예외: 호출자가 지정한 섹션(추가 드롭 확률처럼 새 항목이 빠지면 기능이 조용히 꺼지고,
  *       값 0으로 끌 수 있는 곳)은 빠진 항목만 JAR 기본값으로 채운다.</li>
