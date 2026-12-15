@@ -120,7 +120,8 @@ function Remove-RuntimeContainers {
     foreach ($name in @($CoreContainer, $EcoContainer) + $LegacyContainers) {
         if (-not ($name.StartsWith('shk-rt-') -or $name.StartsWith('shk-s8-'))) { throw "격리 컨테이너 이름이 아님: $name" }
         $exists = docker ps -a --filter "name=^$name$" --format '{{.Names}}'
-        if ($exists) { docker rm -f $name | Out-Null }
+        # -v: mysql 이미지가 만든 익명 볼륨도 함께 지운다 (남으면 실행마다 약 200MB 누적)
+        if ($exists) { docker rm -f -v $name | Out-Null }
     }
 }
 
