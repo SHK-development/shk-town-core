@@ -28,10 +28,11 @@ public final class CommandTabs {
     private static final List<String> PROFESSIONS = List.of("woodworking", "smelting");
 
     /**
-     * 이 플러그인이 plugin.yml에 선언한 모든 명령의 탭 완성 (예외: 글꼴·shkui는 PlayerFont, 설정은 SettingsMenu가 직접 등록).
+     * 이 플러그인이 plugin.yml에 선언한 모든 명령의 탭 완성 (예외: 글꼴·shkui는 PlayerFont, 설정은 SettingsMenu, shkdev는
+     * DevCommands가 직접 등록 — shkdev 후보는 CraftEngine 등록 아이템 등 서버 상태에서 만든다).
      * 후보는 실제로 입력할 수 있는 값만 둔다. {@code <사유>}처럼 설명용 자리표시 문자열은 후보로 넣지 않는다.
      */
-    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정");
+    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정", "shkdev");
 
     static Map<String, TabCompleter> completers() {
         return Map.ofEntries(
@@ -129,14 +130,6 @@ public final class CommandTabs {
                         "plot", List.of(),
                         "pen", List.of(List.of(), List.of("chicken", "pig", "cow"), List.of("3", "4"))))),
                 Map.entry("shkstop", at(List.of("cancel", "status"))),
-                Map.entry("shkdev", sub(Map.of(
-                        "give", List.of(List.of("shktown:slaughter_ticket"), List.of("1", "16", "64")),
-                        "fill", List.of(),
-                        "empty", List.of(),
-                        "money", List.of(List.of("set", "add", "take"), List.of("1000", "100000")),
-                        "grade", List.of(List.of("woodcutting", "mining", "fishing", "farming", "gathering", "skinning"),
-                                List.of("9", "8", "7", "6", "5", "4", "3", "2", "1"), List.of("0", "1000")),
-                        "reset-daily", List.of()))),
                 // 서버 콘솔 전용이므로 사람이 칠 일이 없다. 플레이어 이름도 후보로 보이지 않는다.
                 Map.entry("shktown-tutorial-complete", at()));
     }
