@@ -314,9 +314,12 @@ public class SHKTown extends JavaPlugin {
                     var living = livingJobs;
                     var prefs = playerPreferences;
                     prefs.onChange((player, preference) -> {
-                        if (preference == kr.shkworld.shktown.core.common.Preference.HUD
-                                && !prefs.enabled(player.getUniqueId(), preference)) {
-                            living.hideHud(player);
+                        if (preference == kr.shkworld.shktown.core.common.Preference.HUD) {
+                            if (prefs.enabled(player.getUniqueId(), preference)) {
+                                living.showHud(player);
+                            } else {
+                                living.hideHud(player);
+                            }
                         }
                     });
                 }

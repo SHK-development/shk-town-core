@@ -150,6 +150,13 @@ public final class LivingBootstrap {
         }
     }
 
+    /** HUD 설정을 다시 켜면 진행 중인 도축 팝업을 다시 띄운다. 경험치 팝업은 다음 적립 때 뜬다. */
+    public void showHud(org.bukkit.entity.Player player) {
+        if (slaughter != null) {
+            slaughter.showHud(player);
+        }
+    }
+
     /** `%shktown_ui_font%`를 연결한다. PlaceholderAPI가 없으면 아무것도 하지 않는다. */
     public void fonts(java.util.function.Function<java.util.UUID, String> fonts) {
         if (xpPlaceholders != null) {

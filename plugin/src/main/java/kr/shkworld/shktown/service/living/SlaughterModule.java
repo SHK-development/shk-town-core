@@ -870,6 +870,13 @@ public final class SlaughterModule {
         hideHudPopup(player.getUniqueId());
     }
 
+    /** 도축 중에 HUD 설정을 다시 켜면 팝업을 다시 띄운다 (QA 지적 2026-12-16). 값은 이미 게시되어 있다. */
+    public void showHud(Player player) {
+        if (byPlayer.containsKey(player.getUniqueId()) && !hudShown.contains(player.getUniqueId())) {
+            showHudPopup(player);
+        }
+    }
+
     private void hideHudPopup(UUID id) {
         if (!hudShown.remove(id)) {
             return;
