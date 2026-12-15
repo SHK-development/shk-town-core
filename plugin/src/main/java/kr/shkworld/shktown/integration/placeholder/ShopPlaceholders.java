@@ -3,6 +3,7 @@ package kr.shkworld.shktown.integration.placeholder;
 import cn.superiormc.ultimateshop.api.ShopHelper;
 import cn.superiormc.ultimateshop.managers.CacheManager;
 import cn.superiormc.ultimateshop.managers.ConfigManager;
+import cn.superiormc.ultimateshop.methods.Product.BuyProductMethod;
 import cn.superiormc.ultimateshop.methods.Product.SellProductMethod;
 import cn.superiormc.ultimateshop.methods.ProductTradeStatus;
 import cn.superiormc.ultimateshop.objects.ObjectShop;
@@ -36,8 +37,9 @@ import java.util.function.BooleanSupplier;
  * 시세 이력 종류({@code change-*}, {@code trend-*}, {@code hist-*})는 {@link PriceSeries#text}를 따른다.
  * {@code sellallamount}·{@code sellalltotal}은 선택 수량과 무관하게 지금 '모두 판매'가 팔 수량과 그 견적이다.
  *
- * <p>{@code blocked}는 거래 취소 리스너와 같은 판정({@code UltimateShopGuard#accepting})이다. {@code canbuy}·
- * {@code cansell}은 재고·보유량만 보므로 화면은 {@code blocked}가 {@code no}일 때만 거래 버튼을 활성으로 보여야 한다.
+ * <p>{@code blocked}는 거래 취소 리스너와 같은 판정({@code UltimateShopGuard#accepting})이다. {@code canbuy}는
+ * 선택 수량·재고·잔액·한도·가방 공간({@code buyblock}이 그 이유), {@code cansell}은 보유량만 보고 둘 다 시장 차단은 보지 않으므로
+ * 화면은 {@code blocked}가 {@code no}일 때만 거래 버튼을 활성으로 보여야 한다.
  * 상점 보호가 비정상이면 이 확장 자체가 등록되지 않아 원문이 그대로 남는다.
  */
 public final class ShopPlaceholders extends PlaceholderExpansion {
@@ -125,8 +127,9 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
             case "sell" -> sellTotal(player, item, 1);
             case "buytotal" -> buyTotal(player, item, quantities.get(player.getUniqueId()));
             case "selltotal" -> sellTotal(player, item, quantities.get(player.getUniqueId()));
-            // 버튼 상태는 실행 검증과 같아야 한다: 선택 수량(없으면 1)만큼 재고·보유량이 있어야 yes (실플레이 QA: 10개 보유에 30개 판매).
-            case "canbuy" -> stockAmount(item) == null || stockAmount(item) >= selected(player) ? "yes" : "no";
+            // 버튼 상태는 실행 검증과 같아야 한다 (실플레이 QA: 10개 보유에 30개 판매, 독립 QA: 잔액 0원에 구매 버튼 활성).
+            case "canbuy" -> buyBlock(player, item).equals("none") ? "yes" : "no";
+            case "buyblock" -> buyBlock(player, item);
             case "cansell" -> owned(player, item) >= selected(player) ? "yes" : "no";
             case "blocked" -> tradable.getAsBoolean() ? "no" : "yes";
             case "sellallamount" -> String.valueOf(sellAllAmount(player, shop, product));
@@ -185,6 +188,78 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
                 .map(Map.Entry::getValue)
                 .toList();
         return result.getResultMap().isEmpty() ? UNKNOWN : format(money.stream().reduce(BigDecimal.ZERO, BigDecimal::add)) + "원";
+    }
+
+    /**
+     * 선택 수량으로 지금 구매하면 막히는 첫 이유. 화면용 판정이며 실제 거래는 {@code shkshoptrade}가 다시 검증한다.
+     * <ul>
+     *   <li>{@code quantity}: 선택 수량 없음 (거래 명령도 수량 0을 거부한다)</li>
+     *   <li>{@code stock}: Core 재고 관리 상품의 재고 &lt; 선택 수량</li>
+     *   <li>{@code money}: 잔액 부족, {@code cost}: 재료가 드는 교환 상품의 대금·재료 부족</li>
+     *   <li>{@code limit}: UltimateShop 구매 조건·개인/서버 구매 한도</li>
+     *   <li>{@code space}: 가방에 받을 자리가 없음</li>
+     *   <li>{@code error}: 상품·캐시를 아직 읽을 수 없음</li>
+     *   <li>{@code none}: 막는 조건 없음</li>
+     * </ul>
+     * 잔액·한도·조건은 UltimateShop 구매 메서드를 검사 전용(test, 결제·지급·거래 이벤트·안내 문구 없음)으로 불러 그대로 따른다.
+     * 검사 전용 모드는 가방 공간을 보지 않으므로 공간은 같은 지급 계산({@code playerCanGive})으로 따로 본다.
+     * 시장 차단은 {@code blocked}가 따로 알린다.
+     */
+    String buyBlock(Player player, ObjectItem item) {
+        int quantity = quantities.get(player.getUniqueId());
+
+        if (quantity < 1) {
+            return "quantity";
+        }
+
+        Long stock = stockAmount(item);
+
+        if (stock != null && stock < quantity) {
+            return "stock";
+        }
+
+        var playerCache = CacheManager.cacheManager.getObjectCache(player);
+        var serverCache = CacheManager.cacheManager.serverCache;
+
+        // 불러오는 중인 캐시로 검사하면 UltimateShop이 플레이어에게 오류 문구를 보낸다.
+        if (playerCache == null || playerCache.canNotModify() || serverCache == null || serverCache.canNotModify()) {
+            return "error";
+        }
+
+        ProductTradeStatus status = BuyProductMethod.startBuy(ItemStorage.of(player.getInventory()), item, player,
+                false, true, quantity);
+
+        if (status == null) {
+            return "error";
+        }
+
+        switch (status.getStatus()) {
+            case DONE -> { }
+            case NOT_ENOUGH -> {
+                return onlyMoney(status.getTakeResult()) ? "money" : "cost";
+            }
+            case PERMISSION, PLAYER_MAX, SERVER_MAX, REQUIRE_CONDITION_NOT_MEET -> {
+                return "limit";
+            }
+            default -> {
+                return "error";
+            }
+        }
+
+        GiveResult reward = item.getReward().give(player, ShopHelper.getBuyUseTimes(item, player), quantity);
+
+        for (var entry : reward.getResultMap().entrySet()) {
+            if (!entry.getKey().playerCanGive(player, entry.getValue().doubleValue()).isCanGive()) {
+                return "space";
+            }
+        }
+
+        return "none";
+    }
+
+    private static boolean onlyMoney(TakeResult price) {
+        return price == null || price.getResultMap().keySet().stream()
+                .allMatch(thing -> thing.type == ThingType.HOOK_ECONOMY || thing.type == ThingType.VANILLA_ECONOMY);
     }
 
     private String sellTotal(Player player, ObjectItem item, int amount) {

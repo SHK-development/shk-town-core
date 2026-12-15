@@ -174,6 +174,42 @@ final class ShopStockPhases {
                             + "]/[" + unchanged + "] 실제=[" + sold + "]");
         });
 
+        // 독립 QA(후보 4): 구매 버튼은 잔액·가방 공간·선택 수량·재고까지 실제 거래 검증과 같은 판정이어야 한다.
+        c.scenario("SS-buyblock", REFS, () -> {
+            c.clearInventory(p);
+            c.console("shkshopqty " + p.name + " 0");
+            c.setBalance(p, 100_000);
+            var noQty = shop(c, p, "canbuy" + A) + " " + shop(c, p, "buyblock" + A);
+            c.console("shkshopqty " + p.name + " 1");
+            var ok = shop(c, p, "canbuy" + A) + " " + shop(c, p, "buyblock" + A);
+            var soldOut = shop(c, p, "canbuy" + B) + " " + shop(c, p, "buyblock" + B);
+            // 잔액 0원: 버튼 꺼짐, 실제 거래도 실패
+            c.setBalance(p, 0);
+            var poor = shop(c, p, "canbuy" + A) + " " + shop(c, p, "buyblock" + A);
+            var stockBefore = shop(c, p, "stock" + A);
+            var poorBuy = trade(c, p, "buy", 1);
+            // 가방 가득: 버튼 꺼짐, 실제 거래도 실패하고 돈이 빠지지 않는다
+            c.setBalance(p, 100_000);
+            c.run(() -> {
+                var inventory = p.player().getInventory();
+                for (int slot = 0; slot < inventory.getStorageContents().length; slot++) {
+                    inventory.setItem(slot, new org.bukkit.inventory.ItemStack(org.bukkit.Material.DIRT, 64));
+                }
+            });
+            var full = shop(c, p, "canbuy" + A) + " " + shop(c, p, "buyblock" + A);
+            var fullBuy = trade(c, p, "buy", 1);
+            double fullBalance = c.balance(p);
+            var stockAfter = shop(c, p, "stock" + A);
+            c.clearInventory(p);
+            c.check("SS-buyblock", "구매 버튼 = 실제 거래 가능 여부 (수량·재고·잔액·공간)", noQty.equals("no quantity")
+                            && ok.equals("yes none") && soldOut.equals("no stock") && poor.equals("no money")
+                            && !poorBuy.startsWith("bought") && full.equals("no space") && !fullBuy.startsWith("bought")
+                            && fullBalance == 100_000 && stockAfter.equals(stockBefore),
+                    "수량0=[" + noQty + "] 정상=[" + ok + "] 재고0=[" + soldOut + "] 잔액0=[" + poor + "] 잔액0 구매=[" + poorBuy
+                            + "] 가방가득=[" + full + "] 가방가득 구매=[" + fullBuy + "] 잔액=" + fullBalance + " 재고 " + stockBefore
+                            + "→" + stockAfter);
+        });
+
         c.scenario("SS-blocked", REFS, () -> {
             c.clearInventory(p);
             c.setBalance(p, 100_000);
