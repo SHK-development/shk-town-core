@@ -32,6 +32,7 @@ final class FacilityPhases {
         c.scenario("ROUTE-parttime-jump", REFS, () -> parttimeJump(c));
         c.scenario("ROUTE-gift-flow", REFS, () -> gift(c));
         c.scenario("ROUTE-gift-gui", REFS + " POL-060", () -> giftGui(c));
+        c.scenario("ROUTE-gift-pages", REFS + " POL-060", () -> giftPages(c));
         c.scenario("ROUTE-credit-flow", REFS, () -> credit(c));
         return "stop";
     }
@@ -504,5 +505,48 @@ final class FacilityPhases {
                 "등록=" + made + " 화면=" + opened + " 꺼내기 취소=" + takeBlocked + " 넣기 취소=" + putBlocked
                         + " Shift 수령 없음·화면 유지=" + noIconTaken + " 연타 1건=" + onlyOne + "(" + afterOne + "개) 다시 열림=" + reopened
                         + " 모두 받기 7개=" + all + " 닫힘=" + closed + " 기록 " + claims + "건(기대 2)");
+    }
+
+    /**
+     * 선물함 쪽 넘김 (45개 초과): 1쪽 45칸 + ▶, ▶를 누르면 2쪽, 2쪽 칸은 그 쪽의 선물 ID로 수령,
+     * 마지막 쪽이 비면 앞쪽으로 당겨 다시 연다, 모두 받기는 쪽과 관계없이 전부.
+     */
+    private static void giftPages(Ctx c) {
+        var p = c.join("fc_gift_pages");
+        c.clearInventory(p);
+        String uid = p.id.toString();
+        for (int i = 1; i <= 46; i++) {
+            c.console("shkgift give " + p.name + " " + LOG_E + " 1 0 page-" + i);
+        }
+        boolean made = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM gift_boxes WHERE target_uuid = ?", uid) == 46, T);
+        long last = c.coreScalar("SELECT MAX(gift_id) FROM gift_boxes WHERE target_uuid = ?", uid);
+        c.run(() -> p.player().performCommand("선물함"));
+        boolean first = c.await(() -> c.main(() -> {
+            var top = p.player().getOpenInventory().getTopInventory();
+            return top.getSize() == 54 && top.getItem(44) != null && top.getItem(47) != null
+                    && top.getItem(47).getType() == Material.ARROW && top.getItem(45).getType() != Material.ARROW;
+        }), T);
+        WorkbenchPhases.click(c, p, 47, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+        boolean second = c.await(() -> c.main(() -> {
+            var top = p.player().getOpenInventory().getTopInventory();
+            return top.getSize() == 54 && top.getItem(0) != null && top.getItem(1) == null
+                    && top.getItem(45).getType() == Material.ARROW && top.getItem(47).getType() != Material.ARROW;
+        }), T);
+        boolean noClaimByPaging = c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", uid) == 0;
+        // 2쪽 첫 칸 = 46번째 선물 (1쪽 첫 칸이 아니다)
+        WorkbenchPhases.click(c, p, 0, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+        boolean rightGift = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ? AND gift_id = ?", uid, last) == 1, T)
+                && c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", uid) == 1;
+        // 2쪽이 비었으니 1쪽으로 다시 열린다 (45개, ▶ 없음)
+        boolean pulledBack = c.await(() -> c.main(() -> {
+            var top = p.player().getOpenInventory().getTopInventory();
+            return top.getSize() == 54 && top.getItem(44) != null && top.getItem(47).getType() != Material.ARROW;
+        }), T);
+        WorkbenchPhases.click(c, p, 49, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+        boolean all = c.await(() -> c.count(p, LOG_E) == 46, T);
+        long claims = c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", uid);
+        c.check("ROUTE-gift-pages", REFS + " POL-060", made && first && second && noClaimByPaging && rightGift && pulledBack && all && claims == 46,
+                "등록 46=" + made + " 1쪽 45칸·▶=" + first + " 2쪽 1칸·◀=" + second + " 쪽 넘김은 수령 없음=" + noClaimByPaging
+                        + " 2쪽 칸=46번째 선물=" + rightGift + " 빈 쪽→1쪽=" + pulledBack + " 모두 받기 46개=" + all + " 기록 " + claims + "건");
     }
 }

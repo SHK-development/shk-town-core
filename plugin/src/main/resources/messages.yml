@@ -63,14 +63,16 @@ gift:
   left-over: '공간이 부족해 <count>개는 받지 못했습니다. 비운 뒤 다시 받아 주세요.'
   arrived: '새 선물이 도착했습니다. /선물함 으로 확인하세요.'
   unavailable: '선물함을 지금 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.'
-  # 선물함 화면 (POLICIES-POL-060). 아이템을 누르면 그 선물, 상자 버튼은 전부를 받는다
+  # 선물함 화면 (POLICIES-POL-060). 아이템을 누르면 그 선물, 상자 버튼은 전부를 받는다. 45개가 넘으면 맨 아래 줄 ◀ ▶로 쪽을 넘긴다
   menu-title: '<white><bold>선물함 (<count>개)'
   menu-amount: '<gray>수량 <white><amount>개'
   menu-memo: '<gray><memo>'
   menu-expires: '<gray>받을 수 있는 기한 <white><date>'
   menu-claim-hint: '<yellow>▶ 클릭해서 받기'
   menu-claim-all: '<yellow>▶ 모두 받기'
-  menu-more: '<gray>화면에 없는 선물 <count>개도 함께 받습니다'
+  menu-page: '<gray>쪽 <white><page>/<pages>'
+  menu-prev: '<yellow>◀ 이전 쪽'
+  menu-next: '<yellow>다음 쪽 ▶'
   menu-close: '<gray>닫기'
 
 credit:
