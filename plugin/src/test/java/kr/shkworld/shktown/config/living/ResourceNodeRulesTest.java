@@ -85,10 +85,10 @@ class ResourceNodeRulesTest {
         assertEquals(30, mining.get("shktown:mining_opal"));
         var woodcutting = rules("woodcutting", LicenseType.WOODCUTTING).extras();
         assertEquals(1000, woodcutting.get("shktown:logging_apple"), "기존 정수 10은 그대로 10%");
-        // WOODCUTTING-REQ-003: 벌목 희귀 아이템 호박 0.4%, 제트 0.3%, 규화목 0.3%
-        assertEquals(40, woodcutting.get("shktown:logging_amber"));
+        // WOODCUTTING-REQ-003: 벌목 기획서 12-09 개정판 3.아.d. 호박 0.3%, 제트 0.3%, 규화목 0.4%
+        assertEquals(30, woodcutting.get("shktown:logging_amber"));
         assertEquals(30, woodcutting.get("shktown:logging_jet"));
-        assertEquals(30, woodcutting.get("shktown:logging_petrified_wood"));
+        assertEquals(40, woodcutting.get("shktown:logging_petrified_wood"));
 
         assertTrue(ResourceNodeRules.extraDrops(40, 39));
         assertFalse(ResourceNodeRules.extraDrops(40, 40));
