@@ -23,7 +23,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * {@code /전문라이센스} 장비창 (임시, 명령): 슬롯 사용량·장착 목록, {@code 해제 <이름>} → {@code 해제 <이름> 확인}.
+ * {@code /전문라이센스} 장비창 (임시, 명령): 슬롯 사용량·장착 목록, {@code 해제 <이름>} → {@code 해제 <이름> 확인},
+ * {@code 슬롯확장} → {@code 슬롯확장 확인} (크레딧으로 한 칸, LICENSE-REQ-014).
  * 해제하면 자격증(보유)은 사라지고 등급·경험치는 남는다 (공통 라이센스 §3.바, POLICIES-POL-018).
  */
 public final class ProfessionalLicenseCommands implements CommandExecutor {
@@ -36,13 +37,19 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     private final Messages messages;
+    private final kr.shkworld.shktown.persistence.credit.CreditStorage credits;
     private final Map<UUID, Pending> confirmations = new HashMap<>();
+    /** 슬롯 확장 확인 대기: 안내한 시점의 추가 칸 수 (그 사이 바뀌면 결제하지 않는다). */
+    private final Map<UUID, ExpansionPending> expansions = new HashMap<>();
 
     private record Pending(String license, long until) {}
 
+    private record ExpansionPending(int extraSlots, long until) {}
+
     public ProfessionalLicenseCommands(JavaPlugin plugin, ProfessionalLicenseService licenses,
                                        Map<String, ProfessionConfig> professions, WorkbenchEngine workbench,
-                                       PlayerTasks tasks, ServiceGate gate, Messages messages) {
+                                       PlayerTasks tasks, ServiceGate gate, Messages messages,
+                                       kr.shkworld.shktown.persistence.credit.CreditStorage credits) {
         this.plugin = plugin;
         this.licenses = licenses;
         this.professions = professions;
@@ -50,6 +57,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
         this.tasks = tasks;
         this.gate = gate;
         this.messages = messages;
+        this.credits = credits;
     }
 
     public void enable() {
@@ -72,6 +80,10 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
         }
         if (args.length == 0) {
             list(player);
+            return true;
+        }
+        if (args[0].equals("슬롯확장") && args.length <= 2) {
+            expand(player, args.length == 2 && args[1].equals("확인"));
             return true;
         }
         if (!args[0].equals("해제") || args.length < 2 || args.length > 3) {
@@ -127,6 +139,40 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
             if (!names.isEmpty()) {
                 player.sendMessage(messages.get("professional.relinquish-hint"));
             }
+        }, () -> player.sendMessage(messages.get("professional.unavailable")));
+    }
+
+    /** 첫 입력은 비용·잔액을 보여 주고 30초 안의 {@code 확인}만 결제한다. 연타·중복 확인은 서비스가 한 칸만 결제한다. */
+    private void expand(Player player, boolean confirmed) {
+        var id = player.getUniqueId();
+        var pending = expansions.get(id);
+        if (confirmed && pending != null && pending.until() >= System.currentTimeMillis()) {
+            expansions.remove(id);
+            tasks.run(player, c -> licenses.expand(id, pending.extraSlots(), credits), result -> {
+                switch (result.result()) {
+                    case EXPANDED -> {
+                        plugin.getLogger().info("전문 라이센스 슬롯 확장: player=" + id + ", capacity=" + result.capacity()
+                                + ", cost=" + result.cost() + "CD");
+                        player.sendMessage(messages.get("professional.expanded", "capacity", result.capacity(),
+                                "cost", result.cost(), "balance", result.balance()));
+                    }
+                    case INSUFFICIENT -> player.sendMessage(messages.get("professional.expand-insufficient",
+                            "cost", result.cost(), "balance", result.balance()));
+                    case MAXED -> player.sendMessage(messages.get("professional.expand-max", "capacity", result.capacity()));
+                    case CHANGED -> player.sendMessage(messages.get("professional.expand-changed"));
+                }
+            }, () -> player.sendMessage(messages.get("professional.unavailable")));
+            return;
+        }
+        tasks.run(player, c -> licenses.quoteExpansion(id, credits), quote -> {
+            if (quote.nextCost() < 0) {
+                expansions.remove(id);
+                player.sendMessage(messages.get("professional.expand-max", "capacity", quote.capacity()));
+                return;
+            }
+            expansions.put(id, new ExpansionPending(quote.extraSlots(), System.currentTimeMillis() + CONFIRM_MILLIS));
+            player.sendMessage(messages.get("professional.confirm-expand", "capacity", quote.capacity(),
+                    "next", quote.capacity() + 1, "cost", quote.nextCost(), "balance", quote.balance()));
         }, () -> player.sendMessage(messages.get("professional.unavailable")));
     }
 

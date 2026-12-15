@@ -360,7 +360,7 @@ profession:
 
 # 전문 라이센스 슬롯·장착 (공통 라이센스 기획서)
 professional:
-  usage: '/전문라이센스 (목록), /전문라이센스 해제 \<이름>'
+  usage: '/전문라이센스 (목록), /전문라이센스 해제 \<이름>, /전문라이센스 슬롯확장'
   unknown: '알 수 없는 전문 라이센스입니다: <name>'
   slots: '전문 라이센스 슬롯 <used>/<capacity>칸 사용 중'
   none-equipped: '장착한 전문 라이센스가 없습니다.'
@@ -375,6 +375,12 @@ professional:
   not-owned: '이 <job> 자격증은 효력이 없습니다. 관리자에게 문의해 주세요.'
   not-your-certificate: '본인의 자격증만 사용할 수 있습니다.'
   unavailable: '전문 라이센스를 지금 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+  # 슬롯 확장 (LICENSE-REQ-014, 크레딧 기획서 §3.라). 비용은 config.yml license.professional.slots.expansion-credits
+  confirm-expand: '<yellow>전문 라이센스 슬롯을 <capacity>칸에서 <next>칸으로 늘리면 <cost> CD가 차감됩니다(보유 <balance> CD, 영구 유지). 30초 안에 /전문라이센스 슬롯확장 확인 을 입력하세요.'
+  expanded: '전문 라이센스 슬롯이 <capacity>칸이 되었습니다. (<cost> CD 사용, 남은 크레딧 <balance> CD)'
+  expand-insufficient: '크레딧이 부족해 슬롯을 늘릴 수 없습니다. (필요 <cost> CD, 보유 <balance> CD)'
+  expand-max: '전문 라이센스 슬롯이 이미 최대(<capacity>칸)입니다.'
+  expand-changed: '슬롯 상태가 바뀌었습니다. /전문라이센스 슬롯확장 으로 다시 확인해 주세요. 크레딧은 차감되지 않았습니다.'
 
 # 공통 작업대
 workbench:

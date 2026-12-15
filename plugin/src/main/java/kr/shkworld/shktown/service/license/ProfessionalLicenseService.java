@@ -183,6 +183,105 @@ public final class ProfessionalLicenseService {
         }
     }
 
+    /** 슬롯 확장 결과 (LICENSE-REQ-014). */
+    public enum Expansion {
+        EXPANDED,
+        /** 크레딧 부족: 아무것도 바꾸지 않았다. */
+        INSUFFICIENT,
+        /** 최대 칸이거나 확장 비용이 설정되지 않았다. */
+        MAXED,
+        /** 확인 뒤 추가 칸 수가 바뀌었다(중복 요청 등). 차감하지 않았다. */
+        CHANGED
+    }
+
+    /** @param capacity 처리 뒤 칸 수, @param cost 이번 칸 비용(MAXED면 -1), @param balance 처리 뒤(또는 현재) CD 잔액 */
+    public record SlotExpansion(Expansion result, int capacity, long cost, long balance) {}
+
+    /** 확장 확인 화면용: 현재 추가 칸 수, 칸 수, 다음 비용(-1이면 불가), CD 잔액. */
+    public record ExpansionQuote(int extraSlots, int capacity, long nextCost, long balance) {}
+
+    public ProfessionalSlotSettings settings() {
+        return settings;
+    }
+
+    /** [비동기] 확장 안내에 쓸 현재 상태. 슬롯 행이 없으면 추가 0칸. */
+    public ExpansionQuote quoteExpansion(UUID playerId, kr.shkworld.shktown.persistence.credit.CreditStorage credits)
+            throws SQLException {
+        try (var connection = dataSource.getConnection()) {
+            int extra = 0;
+            try (var statement = connection.prepareStatement(
+                    "SELECT extra_slots FROM professional_license_slots WHERE player_uuid = ?")) {
+                statement.setString(1, playerId.toString());
+                try (var rows = statement.executeQuery()) {
+                    if (rows.next()) {
+                        extra = rows.getInt(1);
+                    }
+                }
+            }
+            return new ExpansionQuote(extra, settings.capacity(extra), settings.nextExpansionCost(extra),
+                    credits.balance(connection, playerId));
+        }
+    }
+
+    /**
+     * [비동기] 추가 칸이 {@code expectedExtra}개일 때 한 칸을 크레딧으로 늘린다 (크레딧 기획서 §3.라).
+     * 슬롯 행 잠금 → 비용 확인 → CD 차감 → 추가 칸 +1을 한 트랜잭션으로 처리한다(둘 다 되거나 둘 다 안 된다).
+     * 같은 칸은 장부 참조({@code proslot:<uuid>:<n>})와 {@code expectedExtra} 조건 때문에 한 번만 결제된다.
+     */
+    public SlotExpansion expand(UUID playerId, int expectedExtra,
+                                kr.shkworld.shktown.persistence.credit.CreditStorage credits) throws SQLException {
+        Objects.requireNonNull(playerId);
+        try (var connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int extra = lockSlots(connection, playerId);
+                long cost = settings.nextExpansionCost(extra);
+                SlotExpansion outcome;
+                if (extra != expectedExtra) {
+                    outcome = new SlotExpansion(Expansion.CHANGED, settings.capacity(extra), cost,
+                            credits.balance(connection, playerId));
+                } else if (cost < 0) {
+                    outcome = new SlotExpansion(Expansion.MAXED, settings.capacity(extra), cost,
+                            credits.balance(connection, playerId));
+                } else {
+                    int capacity = settings.capacity(extra + 1);
+                    var spent = credits.spend(connection, playerId, cost, kr.shkworld.shktown.core.credit.CreditTypes.Kind.SPEND,
+                            "proslot:" + playerId + ":" + (extra + 1), "player:" + playerId,
+                            "전문 라이센스 슬롯 " + capacity + "칸", System.currentTimeMillis());
+                    if (spent.outcome() == kr.shkworld.shktown.core.credit.CreditTypes.Outcome.INSUFFICIENT) {
+                        outcome = new SlotExpansion(Expansion.INSUFFICIENT, settings.capacity(extra), cost, spent.balance());
+                    } else if (!spent.applied()) {
+                        outcome = new SlotExpansion(Expansion.CHANGED, settings.capacity(extra), cost, spent.balance());
+                    } else {
+                        try (var statement = connection.prepareStatement("""
+                                UPDATE professional_license_slots SET extra_slots = extra_slots + 1
+                                WHERE player_uuid = ? AND extra_slots = ?""")) {
+                            statement.setString(1, playerId.toString());
+                            statement.setInt(2, extra);
+                            if (statement.executeUpdate() != 1) {
+                                throw new SQLException("슬롯 행이 잠금 중에 바뀌었습니다: " + playerId);
+                            }
+                        }
+                        outcome = new SlotExpansion(Expansion.EXPANDED, capacity, cost, spent.balance());
+                    }
+                }
+                if (outcome.result() == Expansion.EXPANDED) {
+                    connection.commit();
+                } else {
+                    connection.rollback();
+                }
+                return outcome;
+            } catch (SQLException | RuntimeException failure) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackFailure) {
+                    failure.addSuppressed(rollbackFailure);
+                }
+                throw failure;
+            }
+        }
+    }
+
     private int lockSlots(Connection connection, UUID playerId) throws SQLException {
         String ensureRow = """
                 INSERT INTO professional_license_slots (player_uuid)
