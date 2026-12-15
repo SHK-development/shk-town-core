@@ -163,6 +163,7 @@ public final class LivingBootstrap {
             offers = LivingJobOffers.load(yaml);
             FishingRulesLoader.load(yaml);
             xpHud.register(profile, offers);
+            limitExperience(profile, offers);
             status.register(profile.license(), offers);
         } catch (IOException | RuntimeException error) {
             fishingFailed(file, error);
@@ -201,6 +202,7 @@ public final class LivingBootstrap {
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
             xpHud.register(profile, offers);
+            limitExperience(profile, offers);
             rules = FarmingRulesLoader.load(yaml);
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             farmStorage.initialize(source);
@@ -244,7 +246,10 @@ public final class LivingBootstrap {
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
             xpHud.register(profile, offers);
+            limitExperience(profile, offers);
             rules = SlaughterRulesLoader.load(yaml);
+            // 승급이 없는 최고 등급(5급)은 experience-cap에서 멈춘다 (개발자 2026-12-09)
+            licenses.limitExperienceAtOrBelow(kr.shkworld.shktown.core.license.LicenseType.SKINNING, SlaughterRules.MIN_GRADE, rules.experienceCap());
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             presentation = kr.shkworld.shktown.service.living.SlaughterPresentation.load(yaml);
             slaughterStorage.initialize(source);
@@ -344,6 +349,7 @@ public final class LivingBootstrap {
         var rules = ResourceNodeRulesLoader.load(profile.license(), yaml);
         var offers = LivingJobOffers.load(yaml);
         xpHud.register(profile, offers);
+        limitExperience(profile, offers);
         status.register(profile.license(), offers);
         for (String tool : rules.tools().keySet()) {
             if (resourceNodes.hasTool(tool)) {
@@ -353,6 +359,13 @@ public final class LivingBootstrap {
         new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate, messages)
                 .enable();
         resourceNodes.addTools(rules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()));
+    }
+
+    /** 경험치는 현재 등급의 승급 기준까지만 쌓는다 (2026-12-15 공동 검수, 개발자 지시). 승급이 없는 최고 등급은 상한 없음. */
+    private void limitExperience(LivingJobCommands.Profile profile, LivingJobOffers offers) {
+        var maximum = new java.util.HashMap<Integer, Integer>();
+        offers.promotions().forEach((grade, rule) -> maximum.put(grade, rule.xp()));
+        licenses.limitExperience(profile.license(), maximum);
     }
 
     /** 결과 콜백이 아직 끝나지 않은 DB 작업 수 (안전 종료 대기 조건). */

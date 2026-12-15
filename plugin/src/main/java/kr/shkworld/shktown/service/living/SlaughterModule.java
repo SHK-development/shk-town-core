@@ -671,15 +671,17 @@ public final class SlaughterModule {
         var id = owner.getUniqueId();
         // 경험치는 DB(비동기), 아이템은 즉시. 공간은 마지막 공격 전에 검증했고(blockLethalHit), 그래도 부족하면 초과분만 발밑에 떨어진다.
         active.pendingRewards++;
-        tasks.run(id, connection -> licenses.addExperience(connection, id, LicenseType.SKINNING, animal.xp(),
-                SlaughterRules.MIN_GRADE, rules.experienceCap()), applied -> {
+        // 상한(현재 등급 승급 기준, 5급은 experience-cap)은 저장소가 적용한다 (LivingBootstrap에서 등록)
+        tasks.run(id, connection -> licenses.grantExperience(connection, id, LicenseType.SKINNING, animal.xp()), granted -> {
             active.pendingRewards--;
-            if (!applied) {
+            if (granted < 0) {
                 plugin.getLogger().warning("도축 경험치 미반영 (라이센스 기록 없음): player=" + id + ", xp=" + animal.xp());
                 return;
             }
-            plugin.getServer().getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.LifeExperienceGainedEvent(
-                    id, LicenseType.SKINNING, animal.xp()));
+            if (granted > 0) {
+                plugin.getServer().getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.LifeExperienceGainedEvent(
+                        id, LicenseType.SKINNING, granted));
+            }
         }, () -> {
             active.pendingRewards--;
             plugin.getLogger().severe("도축 경험치 기록 실패: player=" + id + ", xp=" + animal.xp());

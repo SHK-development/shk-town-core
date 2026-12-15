@@ -233,10 +233,16 @@ public final class FishingListener implements Listener {
     /** 경험치 저장(비동기)이 성공한 뒤에만 지급한다. 판정은 저장과 같은 시점의 DB 등급을 쓴다. */
     private void reward(Player player, boolean withFloat) {
         var id = player.getUniqueId();
-        int xp = rules.experience();
-        tasks.run(player, connection -> licenses.addExperience(connection, id, LicenseType.FISHING, xp)
-                ? licenses.findProgress(connection, id, LicenseType.FISHING)
-                : Optional.<LifeLicenseRepository.Progress>empty(), progress -> {
+        int requested = rules.experience();
+        // 실제 적립량(현재 등급 승급 기준을 넘지 않는다)을 함께 읽는다. 라이센스가 없으면 빈 값
+        record Saved(int granted, LifeLicenseRepository.Progress progress) {}
+        tasks.run(player, connection -> {
+            int granted = licenses.grantExperience(connection, id, LicenseType.FISHING, requested);
+            return granted < 0 ? Optional.<Saved>empty()
+                    : licenses.findProgress(connection, id, LicenseType.FISHING).map(p -> new Saved(granted, p));
+        }, saved -> {
+            var progress = saved.map(Saved::progress);
+            int xp = saved.map(Saved::granted).orElse(0);
             var target = plugin.getServer().getPlayer(id);
             if (progress.isEmpty()) {
                 plugin.getLogger().warning("낚시 경험치 저장 실패(라이선스 없음): " + id);
@@ -262,13 +268,16 @@ public final class FishingListener implements Listener {
             // 성공 연출 (A안): CustomFishing 성공 액션은 결과 취소로 실행되지 않으므로 Core가 지급 직후 직접 보여 준다.
             target.showTitle(net.kyori.adventure.title.Title.title(
                     messages.get("living.fishing.caught-title"),
-                    messages.get("living.fishing.caught-subtitle", "kinds", given, "xp", xp),
+                    xp > 0 ? messages.get("living.fishing.caught-subtitle", "kinds", given, "xp", xp)
+                            : messages.get("living.fishing.caught-subtitle-no-xp", "kinds", given),
                     net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(100),
                             java.time.Duration.ofMillis(1200), java.time.Duration.ofMillis(300))));
             if (!catchSound.isBlank() && preferences.enabled(id, kr.shkworld.shktown.core.common.Preference.SFX)) {
                 target.playSound(target.getLocation(), catchSound, 0.8f, 1.2f);
             }
-            plugin.getServer().getPluginManager().callEvent(new LifeExperienceGainedEvent(id, LicenseType.FISHING, xp));
+            if (xp > 0) {
+                plugin.getServer().getPluginManager().callEvent(new LifeExperienceGainedEvent(id, LicenseType.FISHING, xp));
+            }
         }, () -> {
             var target = plugin.getServer().getPlayer(id);
             if (target != null) {

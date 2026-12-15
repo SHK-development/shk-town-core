@@ -215,6 +215,8 @@ living:
     no-license-reward: '낚시 라이센스가 없어 보상을 받지 못했습니다.'
     caught-title: '<aqua>낚시 성공!'
     caught-subtitle: '<gray>보상 <kinds>종 · +<xp> XP'
+    # 현재 등급 경험치가 이미 승급 기준에 닿아 적립량이 0일 때 (획득 표시 없음)
+    caught-subtitle-no-xp: '<gray>보상 <kinds>종'
     save-failed: '낚시 보상을 저장하지 못했습니다.'
     float-on: '낚시찌 사용: 켜짐 (낚시 시작 시 1개 소모, 보상 ×<factor>)'
     float-off: '낚시찌 사용: 꺼짐'

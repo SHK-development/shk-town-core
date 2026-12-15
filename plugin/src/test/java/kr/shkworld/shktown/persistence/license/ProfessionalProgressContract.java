@@ -117,6 +117,50 @@ abstract class ProfessionalProgressContract {
     }
 
     @Test
+    void experienceStopsAtTheCurrentGradeRequirement() throws Exception {
+        repository.limitExperience(LicenseType.WOODWORKING, java.util.Map.of(ProfessionalGrade.GRADE_3, 10));
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        assertEquals(-1, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 4)), "장착 전");
+        equip();
+        assertEquals(4, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 4)));
+        assertEquals(4, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 4)));
+        assertEquals(2, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 4)), "남은 양만");
+        assertEquals(0, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 4)), "이미 기준");
+        assertTrue(ok(c -> repository.addExperience(c, player, LicenseType.WOODWORKING, 4)), "장착 중이면 0이어도 true");
+        assertEquals(10, progress().experience());
+        // 승급하면 다음 등급(상한 미등록)은 제한 없이 쌓인다
+        assertTrue(ok(c -> repository.promote(c, player, LicenseType.WOODWORKING, ProfessionalGrade.GRADE_3.number(), 10)));
+        assertEquals(7, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 7)));
+    }
+
+    @Test
+    void concurrentExperienceNeverPassesTheLimit() throws Exception {
+        repository.limitExperience(LicenseType.WOODWORKING, java.util.Map.of(ProfessionalGrade.GRADE_3, 10));
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        equip();
+        var pool = Executors.newFixedThreadPool(4);
+        var ready = new CountDownLatch(1);
+        try {
+            var futures = new ArrayList<java.util.concurrent.Future<Integer>>();
+            for (int i = 0; i < 8; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.await(10, TimeUnit.SECONDS);
+                    return tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 3));
+                }));
+            }
+            ready.countDown();
+            int total = 0;
+            for (var future : futures) {
+                total += future.get(30, TimeUnit.SECONDS);
+            }
+            assertEquals(10, total, "실제 적립량의 합 = 상한");
+            assertEquals(10, progress().experience());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void lifeLicensesAreRejected() {
         assertThrows(IllegalArgumentException.class, () -> repository.owns(null, player, LicenseType.WOODCUTTING));
     }

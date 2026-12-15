@@ -26,6 +26,9 @@ public final class FarmingStorage {
 
     public record CropRecord(Pos pos, String plot, UUID player, String crop, long plantedAt) {}
 
+    /** 수확 결과: 실제 적립 경험치(0 이상)와 적립 후 진행도. */
+    public record Harvest(int granted, LifeLicenseRepository.Progress progress) {}
+
     public enum Claim { CLAIMED, NO_LICENSE, LOW_GRADE, PLOT_TAKEN, SLOT_USED }
 
     private final LifeLicenseRepository licenses;
@@ -133,9 +136,10 @@ public final class FarmingStorage {
 
     /**
      * 수확 (FARMING-REQ-005): 그 심기 기록(위치·소유자·심은 시각이 모두 같음)을 1행 지우고 같은 트랜잭션에서 경험치를
-     * 더한 뒤 현재 진행도를 돌려준다. 기록이 없거나(이미 수확) 경험치를 저장하지 못하면 아무것도 바꾸지 않고 비어 있다.
+     * 더한 뒤 실제 적립량(현재 등급 승급 기준까지, 이미 기준이면 0)과 현재 진행도를 돌려준다. 기록이 없거나(이미 수확)
+     * 라이센스 기록이 없으면 아무것도 바꾸지 않고 비어 있다.
      */
-    public Optional<LifeLicenseRepository.Progress> harvest(Connection connection, CropRecord record, int xp)
+    public Optional<Harvest> harvest(Connection connection, CropRecord record, int xp)
             throws SQLException {
         connection.setAutoCommit(false);
         try {
@@ -149,13 +153,14 @@ public final class FarmingStorage {
                 statement.setLong(6, record.plantedAt());
                 deleted = statement.executeUpdate();
             }
-            if (deleted != 1 || !licenses.addExperience(connection, record.player(), LicenseType.FARMING, xp)) {
+            int granted = deleted == 1 ? licenses.grantExperience(connection, record.player(), LicenseType.FARMING, xp) : -1;
+            if (granted < 0) {
                 connection.rollback();
                 return Optional.empty();
             }
             var progress = licenses.findProgress(connection, record.player(), LicenseType.FARMING);
             connection.commit();
-            return progress;
+            return progress.map(p -> new Harvest(granted, p));
         } catch (SQLException | RuntimeException error) {
             connection.rollback();
             throw error;

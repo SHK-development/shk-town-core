@@ -565,16 +565,19 @@ public final class ResourceNodeListener implements Listener {
         var location = node.getLocation();
         rewardingNodes.add(node.getUniqueId());
         int xp = rules.experience();
-        tasks.run(player, connection -> licenses.addExperience(connection, playerId, rules.license(), xp), saved -> {
+        // 실제 적립량: 현재 등급의 승급 기준을 넘지 않는다(이미 기준이면 0, 보상은 그대로). 라이센스 기록이 없으면 -1
+        tasks.run(player, connection -> licenses.grantExperience(connection, playerId, rules.license(), xp), granted -> {
             rewardingNodes.remove(node.getUniqueId());
-            if (!saved) {
+            if (granted < 0) {
                 if (sessions.get(playerId) == session) {
                     cancel(player, false);
                 }
                 deny(player, messages.get(key("xp-save-failed", rules)));
                 return;
             }
-            plugin.getServer().getPluginManager().callEvent(new LifeExperienceGainedEvent(playerId, rules.license(), xp));
+            if (granted > 0) {
+                plugin.getServer().getPluginManager().callEvent(new LifeExperienceGainedEvent(playerId, rules.license(), granted));
+            }
             int left = 0;
             if (node.isValid()) {
                 left = capacity(node, rules) - 1;

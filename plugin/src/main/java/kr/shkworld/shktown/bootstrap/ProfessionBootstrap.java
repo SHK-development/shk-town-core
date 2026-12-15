@@ -80,6 +80,13 @@ public final class ProfessionBootstrap {
         }
         workbenchConfig.warnings().forEach(warning -> plugin.getLogger().warning("workbench.yml " + warning));
 
+        // 경험치는 현재 등급의 승급 기준까지만 쌓는다 (2026-12-15 공동 검수, 개발자 지시)
+        for (var profession : professions.values()) {
+            var maximum = new java.util.EnumMap<kr.shkworld.shktown.core.license.ProfessionalGrade, Integer>(
+                    kr.shkworld.shktown.core.license.ProfessionalGrade.class);
+            profession.promotions().forEach((grade, rule) -> maximum.put(grade, rule.xp()));
+            progress.limitExperience(profession.license(), maximum);
+        }
         var byItem = new HashMap<String, ProfessionConfig>();
         professions.values().forEach(p -> byItem.put(p.certificateItem(), p));
         var certificates = new Certificates(byItem);

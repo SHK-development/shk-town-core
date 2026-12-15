@@ -77,7 +77,7 @@ abstract class FarmingStorageContract {
 
     Optional<LifeLicenseRepository.Progress> harvest(CropRecord record) throws SQLException {
         try (var connection = db.getConnection()) {
-            return storage.harvest(connection, record, 5);
+            return storage.harvest(connection, record, 5).map(FarmingStorage.Harvest::progress);
         }
     }
 
