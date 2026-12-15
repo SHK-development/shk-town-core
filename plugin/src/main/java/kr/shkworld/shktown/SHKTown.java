@@ -238,6 +238,8 @@ public class SHKTown extends JavaPlugin {
             if (!settingsBase.isEmpty()) {
                 settingsMenu.externalMenu(player -> getServer().dispatchCommand(getServer().getConsoleSender(),
                         "shkui open " + settingsBase + " " + player.getName()));
+                playerFont.onSaveFailed(player -> getServer().dispatchCommand(getServer().getConsoleSender(),
+                        "shkui open " + settingsBase + " " + player.getName()));
             }
         } catch (IOException | SQLException | RuntimeException e) {
             playerFont = null;
@@ -252,6 +254,11 @@ public class SHKTown extends JavaPlugin {
                     new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), preferenceStorage, messages,
                     getConfig().getConfigurationSection("ui"));
             playerPreferences.enable(settingsMenu);
+            var settingsScreen = getConfig().getString("ui.settings-menu", "").trim();
+            if (!settingsScreen.isEmpty()) {
+                playerPreferences.onSaveFailed(player -> getServer().dispatchCommand(getServer().getConsoleSender(),
+                        "shkui open " + settingsScreen + " " + player.getName()));
+            }
         } catch (IOException | SQLException | RuntimeException e) {
             playerPreferences = null;
             getLogger().log(Level.SEVERE, "플레이어 개인 설정(HUD·BGM·효과음·힌트)을 켜지 못했습니다.", e);

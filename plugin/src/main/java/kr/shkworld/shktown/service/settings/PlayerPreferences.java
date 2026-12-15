@@ -80,6 +80,13 @@ public final class PlayerPreferences implements Preferences, Listener {
         listeners.add(listener);
     }
 
+    /** 저장 실패 후 할 일 (설정 화면 다시 열기: 화면의 임시 토글 값을 실제 값으로 되돌린다). */
+    private volatile java.util.function.Consumer<Player> saveFailed = player -> {};
+
+    public void onSaveFailed(java.util.function.Consumer<Player> action) {
+        saveFailed = action;
+    }
+
     public void enable(SettingsMenu settingsMenu) {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         for (var player : plugin.getServer().getOnlinePlayers()) {
@@ -183,6 +190,7 @@ public final class PlayerPreferences implements Preferences, Listener {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
                 online.sendMessage(messages.get("prefs.save-failed"));
+                saveFailed.accept(online);
             }
         });
     }
