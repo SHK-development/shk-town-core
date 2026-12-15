@@ -3,7 +3,7 @@ SHK TOWN 런타임 통합 검증 실행기 (Windows PowerShell 5.1). 실행 방�
 
 격리 샌드박스(경로에 runtime-tests-sandbox 포함, localhost 전용, 오프라인 모드)와 전용 MySQL 8.4 컨테이너(shk-rt-*)를 만들고,
 RuntimeProbe 단계를 순서대로 실행한다. 운영 서버·운영 DB·servers/ 아래 파일에는 쓰지 않는다 (jar·라이브러리는 복사만,
-서버 저장소는 git archive로 커밋된 내용만 읽는다. 예외: .gitignore로 제외된 벌목 아이템 정의 logging.yml 읽기 전용 복사).
+서버 저장소는 git archive로 커밋된 내용만 읽는다. 예외: 벌목 아이템 정의 logging.yml이 ItemsBranch에 없을 때만 작업 트리에서 읽기 전용 복사).
 
 사용 예 (plugins/shk-town 에서):
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1                 # 운영과 같은 MeowEco SQLite
@@ -347,9 +347,12 @@ if ($fresh) {
     git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/CraftEngine/resources/shktown plugins/MythicMobs
     tar -xf $archive -C $Server
     Remove-RtPath $archive
-    # 벌목 아이템 정의는 서버 저장소 .gitignore로 제외되어 있어(커밋 이력 없음) 작업 트리 파일을 읽기 전용으로 복사한다.
-    Copy-Item (Join-Path $ServerRepo 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml') `
-        (Join-Path $Server 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml')
+    # 벌목 아이템 정의 logging.yml은 예전에 .gitignore로 제외되어 작업 트리에서 복사했다. 지금은 추적 파일이므로
+    # ItemsBranch 커밋에 있으면 그것을 쓴다(작업 트리로 덮어쓰면 ItemsBranch의 벌목 아이템 변경이 빠진다). 없을 때만 작업 트리에서 복사한다.
+    $logging = Join-Path $Server 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml'
+    if (-not (Test-Path $logging)) {
+        Copy-Item (Join-Path $ServerRepo 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml') $logging
+    }
     Write-Text (Join-Path $Server 'eula.txt') "eula=true`n"
     Write-Text (Join-Path $Server 'server.properties') @"
 online-mode=false
