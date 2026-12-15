@@ -18,6 +18,8 @@ Gradle은 한글 경로에서 실패하므로 ASCII 정션 경로에서 실행�
 cd C:\Users\Public\shk-link-s145            # Core worktree를 가리키는 정션
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 apply -ServerOnly keep -DropKeys 'woodcutting.yml:exchanges.사과'
+# 다른 Core worktree(예: Core 야간 수정 fix/overnight-20261216)를 빌드·배포: 병합 없이 -Source로 지정
+powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan -Source C:\Users\Public\shk-link-int16
 # 서버 기동(개발자) 뒤
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 verify -ScanLog
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 status
