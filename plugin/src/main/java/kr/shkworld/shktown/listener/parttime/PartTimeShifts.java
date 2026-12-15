@@ -67,11 +67,14 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         private final UUID id = UUID.randomUUID();
         private final String seat;
         private final long startedAt;
+        /** 근무를 시작한 자리. 근무 중에는 이 자리에 고정한다. */
+        private final org.bukkit.Location anchor;
         private volatile int paid;
 
-        private Shift(String seat, long startedAt) {
+        private Shift(String seat, long startedAt, org.bukkit.Location anchor) {
             this.seat = seat;
             this.startedAt = startedAt;
+            this.anchor = anchor;
         }
     }
 
@@ -216,7 +219,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             player.sendMessage(messages.get("parttime.not-here"));
             return;
         }
-        shifts.put(player.getUniqueId(), new Shift(seatId, millis.getAsLong()));
+        shifts.put(player.getUniqueId(), new Shift(seatId, millis.getAsLong(), player.getLocation()));
         player.sendMessage(messages.get("parttime.started", "seat", seat.name(), "pay", pay.perPeriod(),
                 "minutes", pay.maxMinutes()));
         player.sendMessage(messages.get("parttime.quit-button").clickEvent(ClickEvent.runCommand(QUIT_COMMAND)));
@@ -307,8 +310,10 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
 
     @EventHandler(ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
-        if (shifts.containsKey(event.getPlayer().getUniqueId()) && event.hasChangedPosition()) {
-            var to = event.getFrom().clone();
+        var shift = shifts.get(event.getPlayer().getUniqueId());
+        if (shift != null && event.hasChangedPosition()) {
+            // 직전 위치가 아니라 근무 자리로 되돌린다: 점프·달리기 중 조금씩 밀려 자리가 바뀌는 일이 없다 (CORE-17).
+            var to = shift.anchor.getWorld() == event.getFrom().getWorld() ? shift.anchor.clone() : event.getFrom().clone();
             to.setYaw(event.getTo().getYaw());
             to.setPitch(event.getTo().getPitch());
             event.setTo(to);
@@ -318,7 +323,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     /** 다른 기능·명령이 캐릭터를 옮기면 자리를 벗어난 것이다. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        if (isPositionCorrection(event)) {
+        if (isPositionCorrection(event) || returnsToAnchor(event)) {
             return;
         }
         end(event.getPlayer(), "parttime.moved");
@@ -330,6 +335,17 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
      * 원인은 서버 버전에 따라 다르므로 보지 않고, 같은 월드·같은 좌표로 가는 텔레포트만 보정으로 본다.
      * 명령·플러그인·진주 등 실제로 위치가 바뀌는 이동은 그대로 근무를 끝낸다.
      */
+    /**
+     * 근무 자리(0.5블록 안)로 가는 텔레포트는 자리 고정 보정이다. 점프 중이면 보정 출발·도착 높이가 달라
+     * {@link #isPositionCorrection}만으로는 걸러지지 않아, 몇 번 움직이면 근무가 끝나던 문제가 있었다 (CORE-17).
+     */
+    private boolean returnsToAnchor(PlayerTeleportEvent event) {
+        var shift = shifts.get(event.getPlayer().getUniqueId());
+        var to = event.getTo();
+        return shift != null && to != null && to.getWorld() == shift.anchor.getWorld()
+                && to.distanceSquared(shift.anchor) < 0.25;
+    }
+
     private static boolean isPositionCorrection(PlayerTeleportEvent event) {
         var from = event.getFrom();
         var to = event.getTo();
