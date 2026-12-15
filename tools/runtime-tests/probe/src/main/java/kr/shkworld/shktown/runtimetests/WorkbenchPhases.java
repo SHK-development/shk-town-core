@@ -785,6 +785,11 @@ final class WorkbenchPhases {
             for (var line : lines) {
                 var said = c.command(plain, line, null, 250);
                 boolean denied = Ctx.has(said, "권한") || Ctx.has(said, "permission");
+                if (!denied && said.isEmpty()) {
+                    // plugin.yml permission으로 Bukkit이 막으면 거부 문구가 번역 컴포넌트라 받지 못한다(1de545b 이후 대부분). 판정을 직접 본다.
+                    var root = Bukkit.getPluginCommand(line.split(" ")[0]);
+                    denied = root != null && !c.main(() -> root.testPermissionSilent(plain.player()));
+                }
                 if (!denied) {
                     leaked.add(line + " => " + said);
                 }
