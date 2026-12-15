@@ -143,7 +143,7 @@ if ($Command -eq 'rollback') {
     Write-Text (Join-Path $dir 'manifest.json') ($m | ConvertTo-Json -Depth 5)
     Add-History $m
     Say ($(if ($ok) { 'OK' } else { 'FAIL' })) "JAR·설정을 $DeployId 이전 상태로 되돌렸다"
-    if ($m.dbDump) { Say 'INFO' "DB는 되돌리지 않았다. 필요하면(데이터 변경, 승인 필요): Get-Content '$($m.dbDump)' | docker exec -i $($t.db_container) sh -c 'mysql -uroot -p""`$MYSQL_ROOT_PASSWORD"" $($t.db_schema)'" }
+    if ($m.dbDump) { Say 'INFO' "DB는 되돌리지 않았다. 필요하면(데이터 변경, 승인 필요): docker cp '$($m.dbDump)' $($t.db_container):/tmp/shk-restore.sql; docker exec $($t.db_container) sh -c 'mysql -uroot -p"`$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 $($t.db_schema) < /tmp/shk-restore.sql; rm -f /tmp/shk-restore.sql'" }
     exit $(if ($ok) { 0 } else { 1 })
 }
 
@@ -277,19 +277,28 @@ foreach ($m in $merged) {
     $cfg += @{ name = $m.name; existed = $true }
 }
 $dump = $null
+$dumpSha = $null
 if ($t.db_container -and -not $SkipDbBackup) {
     $dump = Join-Path $Backup "$($t.db_schema).sql"
     $running = Invoke-Native { docker inspect -f '{{.State.Running}}' $t.db_container 2>$null }
     if ($running -ne 'true') { Say 'STOP' "DB 컨테이너 $($t.db_container)가 실행 중이 아니다. 켜거나 -SkipDbBackup"; exit 1 }
-    Invoke-Native { docker exec $t.db_container sh -c "mysqldump -uroot -p`"`$MYSQL_ROOT_PASSWORD`" --single-transaction --routines $($t.db_schema) 2>/dev/null" | Out-File -FilePath $dump -Encoding utf8 }
-    if (-not (Select-String -Path $dump -Pattern 'Dump completed' -Quiet)) { Say 'STOP' "DB 덤프가 완전하지 않다: $dump"; exit 1 }
+    # 덤프는 컨테이너 안에서 파일로 만들고 docker cp로 바이트 그대로 가져온다. PowerShell 파이프는 출력을 문자열로 다시 인코딩해
+    # BLOB(storage_boxes.contents 등)과 한글을 깨뜨린다(QA N5). --hex-blob으로 이진 값은 16진수 리터럴로 쓴다.
+    $inner = "/tmp/shk-deploy-$Id.sql"
+    Invoke-Native { docker exec $t.db_container sh -c "mysqldump -uroot -p`"`$MYSQL_ROOT_PASSWORD`" --hex-blob --default-character-set=utf8mb4 --single-transaction --routines --result-file=$inner $($t.db_schema) 2>/dev/null" }
+    $dumpExit = $LASTEXITCODE
+    if ($dumpExit -eq 0) { Invoke-Native { docker cp "$($t.db_container):$inner" $dump 2>$null }; $dumpExit = $LASTEXITCODE }
+    Invoke-Native { docker exec $t.db_container rm -f $inner 2>$null } | Out-Null
+    $tail = if (Test-Path $dump) { $fs = [System.IO.File]::OpenRead($dump); try { $n = [Math]::Min(400, $fs.Length); [void]$fs.Seek(-$n, 'End'); $buf = New-Object byte[] $n; [void]$fs.Read($buf, 0, $n); [Text.Encoding]::ASCII.GetString($buf) } finally { $fs.Dispose() } } else { '' }
+    if ($dumpExit -ne 0 -or $tail -notmatch 'Dump completed') { Say 'STOP' "DB 덤프가 완전하지 않다: $dump"; exit 1 }
+    $dumpSha = Sha1 $dump
     Say 'OK' "DB 백업 $dump"
 }
 $manifest = [ordered]@{
     id = $Id; state = 'applying'; target = $Target; server = $Server; started = (Get-Date).ToString('s')
     coreBranch = $coreBranch; coreCommit = $coreCommit; serverBranch = $srvBranch; serverCommit = $srvCommit
     jar = $JarName; jarSha1 = $newSha; jarVersion = $newInfo.version; hadJar = [bool]$oldSha; oldJarSha1 = $oldSha
-    configFiles = $cfg; changes = $changeCount; serverOnlyChoice = $ServerOnly; dbDump = $dump
+    configFiles = $cfg; changes = $changeCount; serverOnlyChoice = $ServerOnly; dbDump = $dump; dbDumpSha1 = $dumpSha
 }
 Write-Text (Join-Path $Backup 'manifest.json') ($manifest | ConvertTo-Json -Depth 5)
 Say 'OK' "백업 $Backup"
