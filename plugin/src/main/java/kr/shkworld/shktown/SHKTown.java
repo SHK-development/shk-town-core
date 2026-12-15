@@ -386,8 +386,13 @@ public class SHKTown extends JavaPlugin {
             try {
                 grants.grantInitialLicense(playerId);
                 logger.info("튜토리얼 생활 라이센스 지급 확인: " + playerId);
-                getServer().getScheduler().runTask(this,
-                        () -> getServer().getPluginManager().callEvent(new kr.shkworld.shktown.event.TutorialCompletedEvent(playerId)));
+                getServer().getScheduler().runTask(this, () -> {
+                    getServer().getPluginManager().callEvent(new kr.shkworld.shktown.event.TutorialCompletedEvent(playerId));
+                    var online = getServer().getPlayer(playerId);
+                    if (online != null) {
+                        online.sendMessage(messages.get("tutorial.completed"));
+                    }
+                });
             } catch (SQLException | RuntimeException e) {
                 logger.log(Level.SEVERE, "튜토리얼 생활 라이센스 지급 실패: " + playerId, e);
             }
