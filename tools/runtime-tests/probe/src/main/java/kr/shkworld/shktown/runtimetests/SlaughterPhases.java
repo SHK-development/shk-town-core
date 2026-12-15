@@ -355,6 +355,47 @@ final class SlaughterPhases {
                             + left + " 닭고기=" + meat + " 판매=" + sold + " 잔액 " + before + "→" + after + diag);
         });
 
+        // POLICIES-POL-069: 입장권은 거래할 수 있다. 구매자가 아닌 사람이 받은 입장권으로 입장한다.
+        // 플레이어 거래(AxTrade)는 샌드박스에 없어 가방 사이 이동으로 모사한다. 거래 불가 표식이 없는지도 본다.
+        c.scenario("SL-ticket-trade", "POLICIES-POL-069", () -> {
+            var giver = prepare(c, "sl_giver", false);
+            var taker = prepare(c, "sl_taker", true);
+            c.commandAny(giver, "도축장 입장권구매 추가 1", 8_000, "구매했습니다");
+            boolean bought = c.await(() -> c.count(giver, TICKET) == 1, WAIT);
+            var untradable = new NamespacedKey("shktown", "untradable");
+            boolean noMark = c.main(() -> {
+                for (var stack : giver.player().getInventory().getContents()) {
+                    if (stack != null && !stack.isEmpty() && stack.hasItemMeta()
+                            && stack.getItemMeta().getPersistentDataContainer().has(untradable)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            c.run(() -> {
+                var inventory = giver.player().getInventory();
+                for (int slot = 0; slot < inventory.getSize(); slot++) {
+                    var stack = inventory.getItem(slot);
+                    var key = stack == null || stack.isEmpty() ? null
+                            : net.momirealms.craftengine.bukkit.api.CraftEngineItems.getCustomItemId(stack);
+                    if (key != null && TICKET.equals(key.toString())) {
+                        inventory.setItem(slot, null);
+                        taker.player().getInventory().addItem(stack);
+                        break;
+                    }
+                }
+            });
+            boolean moved = c.await(() -> c.count(giver, TICKET) == 0 && c.count(taker, TICKET) == 1, WAIT);
+            var said = c.commandAny(taker, "도축장 입장 닭", 8_000, "입장했습니다", "입장권");
+            boolean entered = c.await(() -> animalsOf(c, taker).size() == 10, WAIT) && c.count(taker, TICKET) == 0;
+            c.commandAny(taker, "도축장 나가기", 5_000, "나왔습니다");
+            boolean out = c.await(() -> exited(taker) && animalsOf(c, taker).isEmpty(), WAIT);
+            c.check("SL-ticket-trade", "POLICIES-POL-069 받은 입장권으로 입장·차감, 거래 불가 표식 없음",
+                    bought && noMark && moved && entered && out,
+                    "구매=" + bought + " 표식 없음=" + noMark + " 이동=" + moved + " 입장·차감=" + entered + " 퇴장=" + out
+                            + " 안내=" + said);
+        });
+
         return "slaughter";
     }
 
