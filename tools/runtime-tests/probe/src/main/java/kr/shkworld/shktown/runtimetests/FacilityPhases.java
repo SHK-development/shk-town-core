@@ -29,6 +29,7 @@ final class FacilityPhases {
         c.scenario("ROUTE-store-flow", REFS, () -> store(c));
         c.scenario("ROUTE-parttime-flow", REFS, () -> parttime(c));
         c.scenario("ROUTE-parttime-move", REFS, () -> parttimeMove(c));
+        c.scenario("ROUTE-parttime-jump", REFS, () -> parttimeJump(c));
         c.scenario("ROUTE-gift-flow", REFS, () -> gift(c));
         c.scenario("ROUTE-credit-flow", REFS, () -> credit(c));
         return "stop";
@@ -263,6 +264,104 @@ final class FacilityPhases {
                         + " 종료 문구 없음=" + noLeaveMessage + " 위치 고정 오차=" + drift + " 시점 입력 후 유지=" + lookOk
                         + " 연속 입력 후 유지=" + repeatedOk + "(오차 " + drift2 + ") 퇴근=" + quitOk + "(" + quit + ") 근무 종료=" + shiftGone + " 접속=" + online
                         + " (참고: 퇴근 후 이동량=" + afterMoved + ", 보정 텔레포트가 쌓인 가짜 접속은 이후 이동 입력을 받지 못해 판정에 쓰지 않는다)");
+    }
+
+    /**
+     * 독립 QA(후보 4): 근무 중 점프·점프하며 걷기가 근무를 끝내지 않고, 자리(높이 포함)가 근무 시작 위치에 고정되는가 (CORE-17 회귀).
+     * <ol>
+     *   <li>입력 경로: 공중 높이와 착지 여부를 담은 이동 패킷을 서버 처리기에 넣는다. 서버가 실제로 받아들인 위로 향한 이동
+     *       (PlayerMoveEvent)을 세어, 점프 입력이 처리된 뒤에도 근무가 유지되고 위치가 고정되는지 본다.</li>
+     *   <li>판정 경로: 실제 클라이언트에서는 점프 중 보정 텔레포트의 출발 높이가 근무 자리와 달라 "같은 좌표 보정"으로
+     *       걸러지지 않았다. 가짜 접속은 서버 위치가 근무 자리라 이 모양이 나오지 않으므로, 공중 → 근무 자리 텔레포트 이벤트를
+     *       직접 발생시켜 근무가 유지되는지 본다.</li>
+     *   <li>대조: 공중 → 자리에서 1블록 벗어난 곳으로 가는 텔레포트는 근무를 끝낸다 (판정이 무조건 통과하지 않는다).</li>
+     * </ol>
+     * 실제 키 입력·클라이언트 예측은 아니다.
+     */
+    private static void parttimeJump(Ctx c) throws Exception {
+        var p = c.join("fc_jump");
+        var free = c.join("fc_jump_free");
+        for (var bot : new Bot[] {p, free}) {
+            c.clearInventory(bot);
+            c.run(() -> {
+                var world = Bukkit.getWorlds().getFirst();
+                int x = bot == p ? 20 : 26;
+                bot.player().teleport(new Location(world, x + 0.5, world.getHighestBlockYAt(x, 34) + 1, 34.5));
+                bot.player().setInvulnerable(true);
+            });
+        }
+        c.ticks(10);
+        double freeBefore = c.main(() -> free.player().getLocation().getY());
+        c.run(() -> free.sendMove(0, 0.42, 0, false));
+        c.ticks(2);
+        double freeRose = c.main(() -> free.player().getLocation().getY()) - freeBefore;
+
+        c.console("shktreasury deposit treasury 100000 runtime-parttime-jump");
+        boolean funded = c.await(() -> c.coreScalar(TREASURY_SQL) >= 100000, T);
+        c.run(p::take);
+        c.console("shkjob start " + p.name + " store");
+        boolean started = c.await(() -> p.saw("근무를 시작합니다"), T);
+        var map = (Map<?, ?>) shifts(c);
+        var anchor = c.main(() -> p.player().getLocation().clone());
+
+        // 1. 입력 경로: 서버가 받아들인 위로 향한 이동 수
+        var upward = new java.util.concurrent.atomic.AtomicInteger();
+        var counter = new org.bukkit.event.Listener() { };
+        Bukkit.getPluginManager().registerEvent(org.bukkit.event.player.PlayerMoveEvent.class, counter,
+                org.bukkit.event.EventPriority.LOWEST, (listener, event) -> {
+                    var move = (org.bukkit.event.player.PlayerMoveEvent) event;
+                    if (move.getPlayer().getUniqueId().equals(p.id) && move.getTo().getY() > move.getFrom().getY() + 0.1) {
+                        upward.incrementAndGet();
+                    }
+                }, c.plugin);
+        double[] arc = {0.42, 0.75, 1.17, 1.25, 0.75, 0.0};
+        boolean inputOk = true;
+        for (int jump = 0; jump < 4; jump++) {
+            double step = jump < 2 ? 0 : 0.2;
+            for (int i = 0; i < arc.length; i++) {
+                double dy = arc[i];
+                boolean ground = i == arc.length - 1;
+                c.run(() -> p.sendMove(step, dy, step, ground));
+                c.ticks(1);
+            }
+            inputOk &= c.main(() -> map.containsKey(p.id));
+        }
+        c.ticks(3);
+        org.bukkit.event.HandlerList.unregisterAll(counter);
+        double drift = c.main(() -> p.player().getLocation().distance(anchor));
+
+        // 2. 판정 경로: 점프 정점(공중)에서 근무 자리로 되돌리는 보정 텔레포트
+        boolean[] corrected = new boolean[3];
+        double[] heights = {0.42, 1.25, 0.75};
+        for (int i = 0; i < heights.length; i++) {
+            double h = heights[i];
+            int index = i;
+            c.run(() -> {
+                var air = anchor.clone().add(0.1, h, 0.1);
+                Bukkit.getPluginManager().callEvent(new org.bukkit.event.player.PlayerTeleportEvent(p.player(), air,
+                        anchor.clone(), org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN));
+                corrected[index] = map.containsKey(p.id);
+            });
+        }
+        c.ticks(2);
+        boolean noLeaveMessage = !p.saw("근무 자리를 벗어나");
+
+        // 3. 대조: 공중에서 근무 자리 밖(1블록 옆)으로 가는 텔레포트는 근무를 끝낸다
+        c.run(() -> Bukkit.getPluginManager().callEvent(new org.bukkit.event.player.PlayerTeleportEvent(p.player(),
+                anchor.clone().add(0, 1.0, 0), anchor.clone().add(1.0, 0, 0),
+                org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN)));
+        // 종료 문구는 ROUTE-parttime-flow가 실제 텔레포트로 검증한다. 여기서는 근무 기록이 지워졌는지로 판정한다.
+        c.ticks(2);
+        boolean shiftGone = c.main(() -> !map.containsKey(p.id));
+        boolean leftMessage = p.saw("근무 자리를 벗어나");
+
+        boolean correctionOk = corrected[0] && corrected[1] && corrected[2];
+        c.check("ROUTE-parttime-jump", REFS, funded && started && freeRose > 0.3 && upward.get() > 0 && inputOk
+                        && drift < 0.05 && correctionOk && noLeaveMessage && shiftGone,
+                "대조 상승=" + freeRose + " 근무 시작=" + started + " 처리된 점프 이동=" + upward.get() + " 점프 입력 후 근무 유지="
+                        + inputOk + " 위치 오차=" + drift + " 공중→자리 보정 후 유지=" + java.util.Arrays.toString(corrected)
+                        + " 종료 문구 없음=" + noLeaveMessage + " 대조(자리 밖 텔레포트) 근무 종료=" + shiftGone
+                        + " (참고: 대조 종료 문구 수신=" + leftMessage + ", 가짜 접속은 첫 보정 뒤 이동 입력을 더 받지 못해 처리된 점프 이동은 1회다)");
     }
 
     private static long wallet(Ctx c, Bot p) {

@@ -113,6 +113,14 @@ final class Bot {
                 pos.x + dx, pos.y, pos.z + dz, true, false));
     }
 
+    /** 높이와 착지 여부까지 정하는 이동 패킷 (점프 재현용). */
+    void sendMove(double dx, double dy, double dz, boolean onGround) {
+        ensureLoaded();
+        var pos = handle.position();
+        handle.connection.handleMovePlayer(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos(
+                pos.x + dx, pos.y + dy, pos.z + dz, onGround, false));
+    }
+
     /** 시점만 바꾸는 패킷. */
     void sendLook(float yaw, float pitch) {
         ensureLoaded();
