@@ -27,22 +27,42 @@
 
 ## 실행
 
-`plugins/shk-town`에서 Windows PowerShell로 실행한다. Docker Desktop, Java 25가 필요하다.
+`plugins/shk-town`에서 Windows PowerShell로 실행한다. Docker Desktop, PATH의 Java 25가 필요하다.
+Gradle이 한글 경로의 wrapper jar를 읽지 못하면 영문 정션 경로(예: `C:\Users\Public\shk-link`)에서 실행하고 `-ServerRepo`에
+실제 경로를 준다. 빌드에는 `JAVA_HOME`이 JDK 25여야 한다(프로브가 `release 25`로 컴파일된다).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1                       # 기본: 운영과 같은 MeowEco SQLite, 전체 단계
 powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Phases main,after-halt -SkipBuild
-powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Cleanup              # 컨테이너·샌드박스 삭제
+powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Cleanup              # 컨테이너·샌드박스 삭제 (결과·기록·캐시는 남김)
 powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql            # MeowEco MySQL (경제 저장소 변경 시에만)
 ```
 
 `-Eco`를 바꿀 때는 먼저 `-Cleanup`으로 샌드박스를 지운다 (플레이어 데이터와 MeowEco 저장소가 섞이지 않게).
 `-Cleanup`은 이름을 바꾸기 전의 컨테이너(`shk-s8-*`)도 지운다. 옛 샌드박스 `%TEMP%\s8-sandbox`는 필요하면 직접 지운다.
 
+### 사전 검사·진행 감시·결과 (2026-12-15)
+
+- **사전 검사** (실패하면 서버를 띄우지 않고 `ENV_BLOCKED`, 몇 초 안에 끝남): 다른 실행기·남은 샌드박스 서버(잠금 파일),
+  Docker 데몬, PATH의 java 25, 포트 25599·DB 포트, 서버 저장소의 jar·`ItemsBranch`, 빌드용 `libs/` jar, `-ShopStockJar`,
+  남은 `shk-rt-*` 컨테이너와 이 샌드박스 `secret.txt`의 짝, 샌드박스를 만든 조건(`sandbox.json`의 `-Eco`·외부 jar sha1).
+  `ItemsBranch`·worktree가 다르거나 이미 실행한 단계가 있으면 경고만 한다(잔여 상태 주의).
+- **진행 감시**: 서버 로그에서 프로브 줄(`[RuntimeProbe] [RT] …`)만 진행으로 본다(자동 저장 같은 일반 로그는 무시).
+  `Failed to run bootstrapper`·포트 바인드 실패는 즉시 `ENV_BLOCKED`, 기동("Done") 뒤 프로브 미로드는 `ENV_BLOCKED`
+  (SHKTown 로드 실패면 `FAIL`), 기동이 `-BootMinutes`(5분)를 넘기거나 프로브 로그가 `-StallMinutes`(5분) 동안 없거나
+  단계 종료 뒤 서버가 끝나지 않으면 `STALLED`. 2분마다 진행 줄(결과 수, 마지막 프로브 로그 시각)을 출력한다.
+- **상태**: 단계마다 `PASS` / `FAIL` / `ENV_BLOCKED` / `STALLED` / `NOT_RUN`(`docs/RUNTIME_TESTS.md` 3장). `ENV_BLOCKED`·`STALLED`가
+  나면 남은 단계는 `NOT_RUN`으로 두고 끝낸다. 종료 코드: 0 전부 PASS, 1 FAIL 있음, 2 그 밖.
+- **기록·캐시** (`-StateDir`, 기본 `%TEMP%\runtime-tests-state`, `-Cleanup`이 지우지 않음):
+  `history.jsonl`(단계마다 한 줄: 상태·건수·사유·Core 커밋과 미커밋 여부·JAR·프로브·실행기 sha1·`ItemsBranch` 커밋. 결과 재사용 판단 근거),
+  `results\<실행ID>\<eco>\`(결과 JSON 전부, PASS가 아닌 단계의 로그), `cache\craftengine-libs`(기동에 성공한 샌드박스의
+  CraftEngine 라이브러리. 새 샌드박스를 만들 때 서버 저장소 libs 위에 덧붙인다).
+- **자원 정리**: 서버는 PATH 대리자(javapath)가 아닌 `java.home`의 `java.exe`로 띄우고, 중단할 때는 그 PID의 프로세스 트리만
+  끝낸다. 실행기가 강제로 끊겨 잠금이 남아도 기록된 PID가 살아 있지 않으면 다음 실행이 무시한다.
+
 - **JAR**: `plugin\build\libs\shk-town-<version>.jar` 하나만 쓴다. 후보가 여러 개면 실패한다. `-SkipBuild`이면 JAR가
   `core`·`plugin` 소스보다 오래됐을 때 실패한다. 쓴 JAR의 sha1과 시각을 출력한다.
-- **결과**: 콘솔에 단계별 요약(`PASS=n, FAIL=n, ...`)과 FAIL 항목을 출력한다. FAIL이 있거나 결과 파일이 없는 단계만
-  `%TEMP%\runtime-tests-sandbox\results\<eco>\<단계>.json`·`.log`로 남긴다 (비밀번호 제거). 실패 단계가 있으면 종료 코드 1.
+- **결과**: 콘솔에 단계별 요약(`PASS=n, FAIL=n, ...`)과 FAIL 항목, 마지막에 단계별 상태 표를 출력한다. 저장 위치는 위 '기록·캐시'(로그는 비밀번호 제거).
 
 ## 단계
 
