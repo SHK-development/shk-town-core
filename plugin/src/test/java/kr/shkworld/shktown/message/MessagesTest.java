@@ -89,6 +89,14 @@ class MessagesTest {
     }
 
     @Test
+    void 문구_조각을_자리표시자로_넘기면_내용이_그대로_들어간다() {
+        // CORE-12: Component를 String.valueOf로 넣으면 "TextComponentImpl{...}"가 채팅에 나왔다.
+        var text = plain("prefs.turned-on", "name", DEFAULTS.get("prefs.sfx.title"));
+        assertTrue(!text.contains("TextComponentImpl") && !text.contains("{"), text);
+        assertTrue(text.contains(plain("prefs.sfx.title")), text);
+    }
+
+    @Test
     void missingKeyShowsKeyName() {
         assertEquals("living.none", plain("living.none"));
     }

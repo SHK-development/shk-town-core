@@ -111,7 +111,12 @@ public final class Messages {
         }
         var resolvers = new TagResolver[placeholders.length / 2];
         for (int i = 0; i < resolvers.length; i++) {
-            resolvers[i] = Placeholder.unparsed((String) placeholders[2 * i], String.valueOf(placeholders[2 * i + 1]));
+            var name = (String) placeholders[2 * i];
+            var value = placeholders[2 * i + 1];
+            // Component를 문자열로 바꾸면 TextComponentImpl{...}가 그대로 보인다 (CORE-12). 문구 조각은 그대로 끼운다.
+            resolvers[i] = value instanceof net.kyori.adventure.text.ComponentLike component
+                    ? Placeholder.component(name, component)
+                    : Placeholder.unparsed(name, String.valueOf(value));
         }
         return MINI.deserialize(template, resolvers);
     }
