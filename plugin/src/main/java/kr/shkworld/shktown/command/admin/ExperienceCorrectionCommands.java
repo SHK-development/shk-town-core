@@ -81,7 +81,10 @@ public final class ExperienceCorrectionCommands implements CommandExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!(sender instanceof ConsoleCommandSender)) {
+        // RCON은 콘솔과 같은 신뢰 수준(서버 운영 경로, QA 지적 2026-12-16). RCON 응답은 명령이 끝날 때까지만 받으므로
+        // 비동기 결과는 서버 로그로 확인한다.
+        boolean rcon = sender instanceof org.bukkit.command.RemoteConsoleCommandSender;
+        if (!(sender instanceof ConsoleCommandSender) && !rcon) {
             sender.sendMessage("콘솔에서만 실행할 수 있습니다.");
             return true;
         }
@@ -91,13 +94,21 @@ public final class ExperienceCorrectionCommands implements CommandExecutor {
         }
         boolean apply = args.length == 2;
         var professionalRepository = professional.get();
+        if (rcon) {
+            sender.sendMessage("경험치 상한 " + (apply ? "보정" : "확인") + "을 시작했습니다. 결과는 서버 로그에 남습니다.");
+        }
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
                 var result = run(source, life, professionalRepository, apply);
                 var logger = plugin.getLogger();
                 if (apply) {
                     result.rows().forEach(row -> logger.info("경험치 상한 보정: " + row + " by=" + sender.getName()));
+                } else if (rcon) {
+                    result.rows().forEach(row -> logger.info("경험치 상한 확인: " + row));
                 }
+                logger.info("경험치 상한 " + (apply ? "보정" : "확인") + " 끝: 대상 " + result.found() + "건, 보정 "
+                        + result.changed() + "건 by=" + sender.getName()
+                        + (professionalRepository == null ? " (전문 직업 꺼짐, 전문 경험치 미확인)" : ""));
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
                     result.rows().stream().limit(SHOWN).forEach(sender::sendMessage);
                     if (result.found() > SHOWN) {
