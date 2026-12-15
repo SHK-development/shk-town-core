@@ -77,6 +77,8 @@ public class SHKTown extends JavaPlugin {
         getCommand("shkdev").setExecutor(dev);
         getCommand("shkdev").setTabCompleter(dev);
         kr.shkworld.shktown.command.CommandTabs.register(this);
+        // 바닐라 발전 과제·레시피 해금 차단 (POL-067). 서버 설정(spigot.yml '*')과 함께 쓴다. DB와 무관하게 켠다.
+        getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.VanillaAdvancementBlocker(), this);
         // 아이템 안전 규칙(투척 금지·거래 불가 전달 차단)도 DB·설정 오류와 무관하게 켠다.
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.item.ItemSafetyListener(
                 messages, getConfig().getBoolean("item-safety.block-player-drop", true),
