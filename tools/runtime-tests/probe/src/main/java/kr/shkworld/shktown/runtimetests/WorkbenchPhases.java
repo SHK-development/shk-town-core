@@ -753,6 +753,54 @@ final class WorkbenchPhases {
             c.clearInventory(p);
         });
 
+        // 14.5 시연 NPC 경로: Citizens `player: true` NPC는 /shop menu <상점>을 플레이어 권한으로 실행한다(농사·도축·조리 NPC).
+        // 권한이 전혀 없는 일반 플레이어가 이 명령으로 상점 화면을 열 수 있어야 한다.
+        c.scenario("WB-npc-player-shop-menu", "시연 NPC 실플레이 경로", () -> {
+            var plain = c.join("s16_plain");
+            c.run(() -> plain.player().setOp(false));
+            var said = c.command(plain, "shop menu shk_woodworking", null, 1_500);
+            boolean opened = c.await(() -> plain.player().getOpenInventory().getTopInventory().getSize() >= 9
+                    && plain.player().getOpenInventory().getTopInventory().getType() == InventoryType.CHEST, T);
+            c.check("WB-npc-player-shop-menu", "시연 NPC 실플레이 경로", opened,
+                    "권한 없는 플레이어 /shop menu 열림=" + opened + " 받은 문구=" + said);
+        });
+
+        // 14.6 관리 명령은 권한이 없는 일반 플레이어에게 거부되어야 한다(시연 계정은 비OP). 효과(잔액·보유)도 함께 확인한다.
+        // 농지관리·도축장관리는 생활 직업 모듈이 켜진 단계에서만 등록되므로 여기서 제외한다(코드 점검만 완료).
+        c.scenario("WB-admin-denied", "관리 명령 비OP 거부", () -> {
+            var plain = c.join("s16_denied");
+            c.run(() -> plain.player().setOp(false));
+            c.setBalance(plain, 1_000);
+            var lines = List.of(
+                    "shkgift give s16_denied shktown:woodworking_license 1",
+                    "shklicense give s16_denied mining",
+                    "shkcredit give s16_denied 500",
+                    "shkstorage open s16_denied plaza",
+                    "shkstore sell s16_denied",
+                    "shkjob start s16_denied store",
+                    "shktreasury status",
+                    "shkmarket status",
+                    "shktx pending");
+            var leaked = new java.util.ArrayList<String>();
+            for (var line : lines) {
+                var said = c.command(plain, line, null, 250);
+                boolean denied = Ctx.has(said, "권한") || Ctx.has(said, "permission");
+                if (!denied) {
+                    leaked.add(line + " => " + said);
+                }
+            }
+            // plugin.yml에 permission이 있는 명령은 Bukkit이 막는다. 거부 문구는 번역 컴포넌트라 받지 못하므로 권한 판정을 직접 본다.
+            for (var name : List.of("shkpro", "shkworkbench", "shkui", "shkshopqty", "shkshoptrade", "shkdev")) {
+                boolean allowed = c.main(() -> Bukkit.getPluginCommand(name).testPermissionSilent(plain.player()));
+                if (allowed) {
+                    leaked.add(name + " => 권한 판정 허용");
+                }
+            }
+            boolean untouched = c.balance(plain) == 1_000 && c.count(plain, WOOD_CERT) == 0;
+            c.check("WB-admin-denied", "관리 명령 비OP 거부", leaked.isEmpty() && untouched,
+                    "거부되지 않은 명령=" + leaked + " 잔액 유지·자격증 없음=" + untouched);
+        });
+
         // 15. 퇴장하면 멈추고, 재접속 인벤토리는 경험치(성공 수)와 맞는다
         c.scenario("WB-quit", "WORKBENCH-DEC-001", () -> {
             c.give(p, LOG_E, 64);

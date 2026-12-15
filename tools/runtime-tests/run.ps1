@@ -345,7 +345,9 @@ if ($fresh) {
     # 커밋된 CraftEngine 리소스(채광 7종 포함)와 MythicMobs 노드 설정만 가져온다.
     $archive = Join-Path $Work 'repo.tar'
     git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/CraftEngine/resources/shktown plugins/MythicMobs
-    tar -xf $archive -C $Server
+    # Git Bash의 GNU tar는 'C:' 경로를 원격 호스트로 읽어 실패하므로 Windows 기본 tar를 직접 쓴다.
+    & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $archive -C $Server
+    if ($LASTEXITCODE -ne 0) { throw "tar 풀기 실패 (exit $LASTEXITCODE)" }
     Remove-RtPath $archive
     # 벌목 아이템 정의 logging.yml은 예전에 .gitignore로 제외되어 작업 트리에서 복사했다. 지금은 추적 파일이므로
     # ItemsBranch 커밋에 있으면 그것을 쓴다(작업 트리로 덮어쓰면 ItemsBranch의 벌목 아이템 변경이 빠진다). 없을 때만 작업 트리에서 복사한다.
@@ -911,6 +913,31 @@ function Invoke-PhaseStep([string]$phase) {
                     }
                 }
             }
+        }
+        'slaughter' {
+            # 도축장 (slaughter.md 8.2): MythicMobs 동물(서버 저장소 mobs/slaughter)과 샌드박스 전용 우리 3개. 제한시간 12초, 완료 대기 1초.
+            # 평지 월드(y=-61 바닥)의 스폰 근처에 둔다: 퇴장 0,-60,0 / 닭 우리 (10,-60,10)·(-10,-60,10) / 돼지 우리 (10,-60,-10).
+            $skinningYml = Join-Path $coreData 'skinning.yml'
+            $skin = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\skinning.yml'), [System.Text.Encoding]::UTF8)
+            $skin = $skin -replace 'seconds: 300, complete-delay-seconds: 3', 'seconds: 12, complete-delay-seconds: 1'
+            $pens = @(
+                '  - {id: chicken-1, animal: chicken, world: world, spawn: [10, -60, 10], spread: 3, entry: [10, -60, 4, 0], exit: [0, -60, 0]}',
+                '  - {id: chicken-2, animal: chicken, world: world, spawn: [-10, -60, 10], spread: 3, entry: [-10, -60, 4, 0], exit: [0, -60, 0]}',
+                '  - {id: pig-1, animal: pig, world: world, spawn: [10, -60, -10], spread: 3, entry: [10, -60, -4, 180], exit: [0, -60, 0]}') -join "`n"
+            if ($skin -notmatch '(?m)^pens: \[\]') { throw 'skinning.yml에 pens: [] 줄이 없습니다 (샌드박스 우리 치환 실패)' }
+            $skin = $skin -replace '(?m)^pens: \[\]', "pens:`n$pens"
+            Write-Text $skinningYml $skin
+            # 시연 경로 연결 검증(ROUTE-slaughter-flow): 고기 상점을 다른 상점 단계와 같은 샌드박스 치환(고정가·구매 한도 제거·숨김 해제)으로 설치한다.
+            $meatShop = Join-Path $Server 'plugins\UltimateShop\shops\shk_slaughter.yml'
+            $meatMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-slaughter-menu.yml'
+            Write-FromRepo 'plugins/UltimateShop/shops/shk_slaughter.yml' $meatShop
+            Write-FromRepo 'plugins/UltimateShop/menus/shop_menu_templates/shk-slaughter-menu.yml' $meatMenu
+            $meatText = [System.IO.File]::ReadAllText($meatShop, [System.Text.Encoding]::UTF8)
+            $meatText = $meatText -replace "(?m)^(\s+amount: )'floor[^\r\n]*'", '${1}100'
+            $meatText = $meatText -replace "(?m)^\s+buy-limits:\r?\n\s+global:[^\r\n]*\r?\n", ''
+            $meatText = $meatText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
+            Write-Text $meatShop $meatText
+            try { Invoke-Phase $phase } finally { Remove-RtPath @($skinningYml, $meatShop, $meatMenu) }
         }
         { $_ -in 'shop-stock', 'shop-stock-legacy' } {
             # Core에 통합한 재고 상점·시세 이력. 실제 가격식을 쓰고 재고 상한만 60으로 줄인다. 이력 주기 1분.
