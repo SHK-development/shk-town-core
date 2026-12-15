@@ -199,9 +199,10 @@ final class SlaughterPhases {
             c.setBalance(p, 1_200_000);
             c.give(p, "shktown:log_e", 60);
             c.give(p, "shktown:mining_coal", 60);
-            var noPre = c.commandAny(p, "도축 라이센스구매", 8_000, "충족하지 못했습니다", "구매했습니다");
+            var noPre = c.commandAny(p, "도축 라이센스구매", 8_000, "조건이 부족합니다", "구매했습니다");
             c.sleep(1_000);
-            c.check("SL-buy-no-prerequisite", "SLAUGHTER-DEC-005", Ctx.has(noPre, "충족하지 못했습니다") && skinningRows(c, p) == 0
+            c.check("SL-buy-no-prerequisite", "SLAUGHTER-DEC-005", // 부족한 것만 안내한다(qa-followup D6-d): 선행 라이센스는 나오고 재료(석탄·원목)는 나오지 않는다
+                    Ctx.has(noPre, "조건이 부족합니다") && Ctx.has(noPre, "선행 라이센스") && !Ctx.has(noPre, "석탄") && skinningRows(c, p) == 0
                     && c.balance(p) == 1_200_000 && c.count(p, "shktown:log_e") == 60 && c.count(p, "shktown:mining_coal") == 60,
                     "선행 라이센스 없음: " + noPre + " 행=" + skinningRows(c, p) + " 잔액=" + c.balance(p));
             for (var id : List.of("woodcutting", "mining", "fishing")) {
@@ -215,9 +216,9 @@ final class SlaughterPhases {
             c.clearInventory(p);
             c.give(p, "shktown:log_e", 60);
             c.give(p, "shktown:mining_coal", 59);
-            var lack = c.commandAny(p, "도축 라이센스구매", 8_000, "충족하지 못했습니다", "구매했습니다");
+            var lack = c.commandAny(p, "도축 라이센스구매", 8_000, "조건이 부족합니다", "구매했습니다");
             c.sleep(1_000);
-            c.check("SL-buy-lack-material", "SLAUGHTER-DEC-005", Ctx.has(lack, "충족하지 못했습니다") && skinningRows(c, p) == 0
+            c.check("SL-buy-lack-material", "SLAUGHTER-DEC-005", Ctx.has(lack, "조건이 부족합니다") && Ctx.has(lack, "석탄 59/60") && !Ctx.has(lack, "선행 라이센스") && skinningRows(c, p) == 0
                     && c.balance(p) == 1_200_000 && c.count(p, "shktown:mining_coal") == 59,
                     "석탄 59개: " + lack + " 행=" + skinningRows(c, p) + " 잔액=" + c.balance(p));
             c.give(p, "shktown:mining_coal", 1);
