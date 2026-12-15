@@ -33,6 +33,7 @@ final class FacilityPhases {
         c.scenario("ROUTE-gift-flow", REFS, () -> gift(c));
         c.scenario("ROUTE-gift-gui", REFS + " POL-060", () -> giftGui(c));
         c.scenario("ROUTE-gift-pages", REFS + " POL-060", () -> giftPages(c));
+        c.scenario("ST-quit-sum", "창고 접속 종료 안전 (QA S-1)", () -> storageQuit(c));
         c.scenario("ROUTE-credit-flow", REFS, () -> credit(c));
         return "stop";
     }
@@ -549,5 +550,52 @@ final class FacilityPhases {
         c.check("ROUTE-gift-pages", REFS + " POL-060", made && first && second && noClaimByPaging && rightGift && pulledBack && all && claims == 46,
                 "등록 46=" + made + " 1쪽 45칸·▶=" + first + " 2쪽 1칸·◀=" + second + " 쪽 넘김은 수령 없음=" + noClaimByPaging
                         + " 2쪽 칸=46번째 선물=" + rightGift + " 빈 쪽→1쪽=" + pulledBack + " 모두 받기 46개=" + all + " 기록 " + claims + "건");
+    }
+
+    /**
+     * QA S-1①: 창고를 열고 가방의 원목 10개를 창고로 옮긴 직후(저장 예약 10틱 전) 접속을 끊는다. 다시 접속해 창고를 열면
+     * 창고 + 가방 합계가 정확히 10이어야 한다 (복제·유실 없음).
+     */
+    private static void storageQuit(Ctx c) {
+        String name = "st_quit";
+        var p = c.join(name);
+        c.clearInventory(p);
+        String uid = p.id.toString();
+        c.console("shkstorage grant " + name + " plaza 1");
+        boolean granted = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM storage_boxes WHERE player_uuid = ? AND site_id = 'plaza'", uid) == 1, T);
+        c.run(() -> p.player().getInventory().setItem(0, Ctx.item(LOG_E, 10)));
+        c.console("shkstorage open " + name + " plaza");
+        boolean opened = c.await(() -> c.main(() -> p.player().getOpenInventory().getTopInventory().getSize() == 9), T);
+        // 실제 클라이언트의 Shift 이동과 같은 결과를 만든다: 같은 틱에 가방 → 창고로 옮기고 클릭 이벤트를 알린다 (저장 예약)
+        c.run(() -> {
+            var view = p.player().getOpenInventory();
+            view.getTopInventory().setItem(0, p.player().getInventory().getItem(0));
+            p.player().getInventory().setItem(0, null);
+            Bukkit.getPluginManager().callEvent(new org.bukkit.event.inventory.InventoryClickEvent(view,
+                    org.bukkit.event.inventory.InventoryType.SlotType.CONTAINER, 0, ClickType.LEFT, InventoryAction.PLACE_ALL));
+        });
+        c.run(p::quit);
+        c.ticks(40);
+        var again = c.join(name);
+        c.console("shkstorage open " + name + " plaza");
+        boolean reopened = c.await(() -> c.main(() -> again.player().getOpenInventory().getTopInventory().getSize() == 9), T);
+        int inBox = c.main(() -> {
+            int total = 0;
+            for (var stack : again.player().getOpenInventory().getTopInventory().getContents()) {
+                if (stack != null && !stack.isEmpty()) {
+                    var key = net.momirealms.craftengine.bukkit.api.CraftEngineItems.getCustomItemId(stack);
+                    if (key != null && key.toString().equals(LOG_E)) {
+                        total += stack.getAmount();
+                    }
+                }
+            }
+            return total;
+        });
+        int inBag = c.count(again, LOG_E);
+        c.run(() -> again.player().closeInventory());
+        c.check("ST-quit-sum", "창고 접속 종료 안전 (QA S-1)", granted && opened && reopened && inBox + inBag == 10,
+                "지급=" + granted + " 열림=" + opened + " 재접속 열림=" + reopened + " 창고 " + inBox + " + 가방 " + inBag
+                        + " = " + (inBox + inBag) + " (기대 10, 복제·유실 없음)");
+        c.run(again::quit);
     }
 }
