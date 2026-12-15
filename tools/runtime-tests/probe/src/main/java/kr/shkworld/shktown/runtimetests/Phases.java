@@ -92,6 +92,7 @@ final class Phases {
         var player = c.join("s8_main");
         licenses(c, player);
         noLicense(c);
+        vanillaAdvancements(c, player);
         for (var job : List.of(MINING, WOODCUTTING)) {
             promotions(c, player, job);
             trades(c, player, job);
@@ -280,6 +281,31 @@ final class Phases {
             long rows = c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", other);
             c.check("B4-player-denied", "LICENSE-AC-011", received.get() == 1 && !permitted && rows == 0,
                     "수신=" + received.get() + " 권한=" + permitted + " 지급 행=" + rows);
+        });
+    }
+
+    /**
+     * POL-067 (개발자 확정 2026-12-16): 바닐라 발전 과제·레시피 해금이 일어나지 않는다. 서버 설정('*')으로 발전 과제가
+     * 아예 없거나, 있더라도 Core가 기준 지급을 막아 완료되지 않아야 한다. 레시피 발견도 거부돼야 한다.
+     */
+    static void vanillaAdvancements(Ctx c, Bot player) {
+        c.scenario("POL067-vanilla-blocked", "POLICIES-POL-067", () -> {
+            var result = c.main(() -> {
+                var p = player.player();
+                var advancement = Bukkit.getAdvancement(org.bukkit.NamespacedKey.minecraft("story/root"));
+                boolean done = false;
+                if (advancement != null) {
+                    var progress = p.getAdvancementProgress(advancement);
+                    advancement.getCriteria().forEach(progress::awardCriteria);
+                    done = p.getAdvancementProgress(advancement).isDone();
+                }
+                var recipe = org.bukkit.NamespacedKey.minecraft("crafting_table");
+                boolean discovered = p.discoverRecipe(recipe) || p.hasDiscoveredRecipe(recipe);
+                return "advancement=" + (advancement == null ? "없음" : "있음") + " done=" + done
+                        + " recipeDiscovered=" + discovered;
+            });
+            c.check("POL067-vanilla-blocked", "POLICIES-POL-067",
+                    result.contains("done=false") && result.contains("recipeDiscovered=false"), result);
         });
     }
 
