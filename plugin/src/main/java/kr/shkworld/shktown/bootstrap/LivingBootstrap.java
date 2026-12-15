@@ -59,6 +59,8 @@ public final class LivingBootstrap {
     private FishingModule fishing;
     private SlaughterModule slaughter;
     private final kr.shkworld.shktown.core.common.Preferences preferences;
+    private final kr.shkworld.shktown.service.health.VirtualHealth health;
+    private final kr.shkworld.shktown.service.health.VirtualHealthHud healthHud;
 
     /**
      * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
@@ -89,6 +91,10 @@ public final class LivingBootstrap {
         this.status = new kr.shkworld.shktown.service.living.LivingStatus(storage, messages);
         this.resourceNodes = new ResourceNodeListener(plugin, licenses, storage, tasks, respawns, gate, messages);
         this.resourceNodes.preferences(preferences);
+        // 서버 공통 100HP 가상 체력과 공통 체력 HUD (POL-048·058). 지금 체력을 바꾸는 콘텐츠는 도축뿐이다
+        this.health = new kr.shkworld.shktown.service.health.VirtualHealth(
+                kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX);
+        this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, health, preferences);
 
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);
@@ -128,10 +134,12 @@ public final class LivingBootstrap {
             xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud,
                     kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages));
             xpPlaceholders.preferences(preferences);
+            xpPlaceholders.health(health::placeholder);
             if (slaughter != null) {
                 xpPlaceholders.slaughter(slaughter::hudValue);
             }
             xpPlaceholders.register();
+            healthHud.enable(); // 값(PlaceholderAPI)이 있을 때만 HUD를 띄운다
         } else {
             plugin.getLogger().info("PlaceholderAPI가 없어 직업 경험치 HUD와 메뉴 상태를 표시하지 않습니다.");
         }
@@ -145,13 +153,17 @@ public final class LivingBootstrap {
     /** HUD 설정을 끄면 이미 떠 있는 직업 경험치 팝업을 바로 걷는다. */
     public void hideHud(org.bukkit.entity.Player player) {
         xpHud.hide(player);
+        healthHud.hide(player);
         if (slaughter != null) {
             slaughter.hideHud(player);
         }
     }
 
-    /** HUD 설정을 다시 켜면 진행 중인 도축 팝업을 다시 띄운다. 경험치 팝업은 다음 적립 때 뜬다. */
+    /** HUD 설정을 다시 켜면 공통 체력 HUD와 진행 중인 도축 팝업을 다시 띄운다. 경험치 팝업은 다음 적립 때 뜬다. */
     public void showHud(org.bukkit.entity.Player player) {
+        if (xpPlaceholders != null) {
+            healthHud.show(player);
+        }
         if (slaughter != null) {
             slaughter.showHud(player);
         }
@@ -277,6 +289,7 @@ public final class LivingBootstrap {
                 var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages, visuals,
                         presentation);
                 module.preferences(preferences);
+                module.virtualHealth(health);
                 module.purchases(purchases, currency);
                 module.verifyItems();
                 for (var name : java.util.List.of("도축장", "도축장관리")) {

@@ -101,20 +101,30 @@ public final class SlaughterModule {
         BukkitTask countdown;
         /** 마지막 공격 전에 미리 굴려 공간을 검증한 처치 보상 (동물 UUID → 보상). 확정 시 같은 값을 지급한다. */
         final java.util.Map<UUID, java.util.Map<String, Integer>> rolled = new java.util.HashMap<>();
+        /** 입장할 때의 공통 가상 체력. 세션이 끝나면 이 값으로 되돌린다(임시, 아래 end 참고). */
+        final int entryHealth;
 
-        Active(SlaughterSession session, int grade) {
+        Active(SlaughterSession session, int grade, int entryHealth) {
             this.session = session;
             this.grade = grade;
+            this.entryHealth = entryHealth;
         }
+    }
+
+    /** 서버 공통 가상 체력 (POL-048). 도축 피해는 이 값을 깎고 공통 체력 HUD가 보여 준다 (SLAUGHTER-DEC-013·014). */
+    private kr.shkworld.shktown.service.health.VirtualHealth health;
+
+    public void virtualHealth(kr.shkworld.shktown.service.health.VirtualHealth health) {
+        this.health = health;
     }
 
     /** BetterHud 도축 전용 팝업 (UI-23, 서버 tools/ui/gen_slaughter_hud.py). 남은 시간·처치 수를 보여 준다. */
     static final String HUD_POPUP = "shk_slaughter";
 
     /**
-     * HUD 값 (`%shktown_slaughter_*%`, `%shktown_health_*%`). 메인 스레드가 세션 상태가 바뀔 때마다 불변 Map으로 바꿔 넣고
+     * 도축 HUD 값 (`%shktown_slaughter_*%`). 메인 스레드가 세션 상태가 바뀔 때마다 불변 Map으로 바꿔 넣고
      * BetterHud·PlaceholderAPI 스레드는 읽기만 한다. 세션이 없으면 비어 있다(값 없음 = 빈 문자열).
-     * health_*는 도축 세션의 가상 체력(SLAUGHTER-DEC-004)만 공급한다. 도축 밖의 공통 가상 체력·회복은 미결이라 값을 두지 않는다(POL-048).
+     * 체력은 공통 가상 체력(`%shktown_health_*%`, {@link kr.shkworld.shktown.service.health.VirtualHealth})이 맡는다.
      */
     private final Map<UUID, Map<String, String>> hudValues = new java.util.concurrent.ConcurrentHashMap<>();
     /** 도축 팝업을 띄운 플레이어 (메인 스레드). 이들은 액션바에 진행 상태를 중복 표시하지 않는다. */
@@ -455,9 +465,11 @@ public final class SlaughterModule {
         var spawn = location(world, pen.spawn());
         // 이전 세션·크래시로 남은 동물을 치운다 (활성 세션 소유는 건드리지 않음).
         removeOrphans(world.getNearbyEntities(spawn, CLEANUP_RADIUS, CLEANUP_RADIUS, CLEANUP_RADIUS));
-        var session = new SlaughterSession(player.getUniqueId(), animal, pen, rules.health().max(),
+        // 세션은 공통 가상 체력의 현재 값에서 시작한다. 즉사 기준(20 이하)은 도축장 예외 규칙(DEC-004·014) 그대로다.
+        int entryHealth = health().current(player.getUniqueId());
+        var session = new SlaughterSession(player.getUniqueId(), animal, pen, entryHealth,
                 System.currentTimeMillis() + rules.seconds() * 1000L);
-        var active = new Active(session, grade);
+        var active = new Active(session, grade, entryHealth);
         // 텔레포트 중 청크 로드(EntitiesLoadEvent)가 새 동물을 고아로 지우지 않도록 생성 전에 세션 ID를 등록한다.
         bySession.put(session.id(), active);
         // MythicMobs API가 돌려준 엔티티만 이 세션의 동물이다. 정해진 수를 모두 만들지 못하면 입장을 되돌린다.
@@ -747,7 +759,9 @@ public final class SlaughterModule {
             return false;
         }
         var active = found.get();
-        if (active.session.hit(rules, active.session.animal().attack())) {
+        boolean fatal = active.session.hit(rules, active.session.animal().attack());
+        health().set(player.getUniqueId(), active.session.health()); // 공통 체력 HUD에 바로 반영
+        if (fatal) {
             // 실제 Minecraft 사망은 없다 (POL-048, SLAUGHTER-DEC-004). 가상 체력 즉사는 세션 종료와 퇴장 이동이다.
             // 피해는 호출자가 0으로 만든다. setHealth(0)을 부르면 바닐라가 die()를 두 번 부른다.
             defeated(active);
@@ -820,16 +834,39 @@ public final class SlaughterModule {
     }
 
     private void showHealth(Player player, Active active, boolean looking) {
+        showHealth(player, active, looking, false);
+    }
+
+    /**
+     * 진행 상태 표시. 도축 팝업이 떠 있으면(HUD 켜짐) 체력은 공통 체력 HUD, 남은 시간·처치 수는 도축 팝업이 보여 주므로
+     * 액션바에는 시선 안내만 쓴다 (SLAUGHTER-DEC-013: 액션바 중복 표시 제거). 팝업이 없으면(HUD 끔·BetterHud 없음)
+     * 액션바가 유일한 표시라 체력·시간·처치 수를 그대로 보여 준다.
+     *
+     * @param hintEnded 시선 안내가 방금 끝났다 (팝업이 있으면 안내 문구를 지운다)
+     */
+    private void showHealth(Player player, Active active, boolean looking, boolean hintEnded) {
         publishHud(player.getUniqueId(), active);
-        // 도축 팝업이 떠 있으면 남은 시간·처치 수는 팝업이 보여 주므로 액션바에는 가상 체력만 남긴다.
-        // 공통 체력 HUD(POL-058)가 생기면 체력도 그쪽으로 옮기고 액션바 표시를 없앤다 (SLAUGHTER-REQ-013).
-        var status = hudShown.contains(player.getUniqueId())
-                ? messages.get("living.slaughter.status-health", "health", active.session.health(), "max", rules.health().max())
-                : messages.get("living.slaughter.status", "health", active.session.health(),
-                        "max", rules.health().max(), "seconds", active.session.remainingSeconds(System.currentTimeMillis()),
-                        "killed", active.session.killed(), "count", active.expected);
         boolean hint = looking && preferences.enabled(player.getUniqueId(), kr.shkworld.shktown.core.common.Preference.HINTS);
+        if (hudShown.contains(player.getUniqueId())) {
+            if (hint) {
+                player.sendActionBar(messages.get("living.slaughter.hint-attack-only"));
+            } else if (hintEnded) {
+                player.sendActionBar(net.kyori.adventure.text.Component.empty());
+            }
+            return;
+        }
+        var status = messages.get("living.slaughter.status", "health", active.session.health(),
+                "max", health().max(), "seconds", active.session.remainingSeconds(System.currentTimeMillis()),
+                "killed", active.session.killed(), "count", active.expected);
         player.sendActionBar(hint ? status.append(messages.get("living.slaughter.hint-attack")) : status);
+    }
+
+    private kr.shkworld.shktown.service.health.VirtualHealth health() {
+        if (health == null) {
+            health = new kr.shkworld.shktown.service.health.VirtualHealth(
+                    kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX);
+        }
+        return health;
     }
 
     /** 세션 상태를 HUD 값으로 내보낸다 (메인 스레드). 숫자는 구분 기호 없는 정수 문자열이다 (UI-07 형식 규칙). */
@@ -843,10 +880,7 @@ public final class SlaughterModule {
                 "slaughter_total", String.valueOf(active.expected),
                 "slaughter_time", (left / 60) + ":" + String.format("%02d", left % 60),
                 "slaughter_time_left", String.valueOf(left),
-                "slaughter_time_total", String.valueOf(rules.seconds()),
-                "health_current", String.valueOf(Math.max(0, session.health())),
-                "health_max", String.valueOf(rules.health().max()),
-                "health", Math.max(0, session.health()) + "/" + rules.health().max()));
+                "slaughter_time_total", String.valueOf(rules.seconds()))); // 체력은 공통 가상 체력 (DEC-013)
     }
 
     /** BetterHud가 있고 HUD 설정이 켜져 있으면 도축 팝업을 띄운다. */
@@ -907,7 +941,7 @@ public final class SlaughterModule {
                 showHealth(player, active, true);
             } else if (active.hinting) {
                 active.hinting = false;
-                showHealth(player, active, false);
+                showHealth(player, active, false, true);
             }
         }
     }
@@ -925,6 +959,10 @@ public final class SlaughterModule {
         bySession.remove(session.id());
         hudValues.remove(session.player());
         hideHudPopup(session.player());
+        // [임시] 도축에서 잃은 가상 체력은 세션이 끝나면(즉사 포함) 입장 때 값으로 되돌린다. 병원 부활 회복량·일반 회복·
+        // 체력 저장 정책이 미결(POL-048, DEC-014)이라 공통 체력 도입 전과 같은 결과(매 입장 최대 체력)를 유지한다.
+        // 정책이 정해지면 이 줄과 defeated()를 그 규칙으로 바꾼다.
+        health().set(session.player(), active.entryHealth);
         removeAnimals(session);
         pens.release(session.pen(), session.player());
         var world = plugin.getServer().getWorld(session.pen().world());
