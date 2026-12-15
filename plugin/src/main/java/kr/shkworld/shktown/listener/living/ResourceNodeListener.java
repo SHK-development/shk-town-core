@@ -253,7 +253,8 @@ public final class ResourceNodeListener implements Listener {
      */
     private void use(Player player, Cancellable event) {
         var session = sessions.get(player.getUniqueId());
-        if (session != null) {
+        // 작업 중인 노드를 실제로 바라보는 입력만 "계속 누르는 중"으로 인정한다 (CORE-06: 땅·허공을 보며 누르면 손을 뗀 것과 같다).
+        if (session != null && looking(player, session)) {
             session.lastInput = tick;
         }
         var looked = lookForClick(player);
@@ -387,8 +388,12 @@ public final class ResourceNodeListener implements Listener {
     }
 
     private void tickSession(Player player, Session session) {
-        if (!tool(player, session) || !within(player, session.rules, session.site)) {
+        if (!within(player, session.rules, session.site)) {
             cancel(player, true);
+            return;
+        }
+        if (!tool(player, session)) {
+            cancel(player, false); // 다른 아이템으로 바꾼 것은 일상 조작이라 알리지 않는다
             return;
         }
         if (tick - session.lastInput > session.rules.releaseGraceTicks()) {
@@ -402,6 +407,13 @@ public final class ResourceNodeListener implements Listener {
             case WAITING -> waiting(player, session);
             case BUSY -> { }
         }
+    }
+
+    /** 작업 중인 자리의 판정 상자를 지금 바라보는지 (재생성 대기 중에도 같은 자리를 본다). */
+    private static boolean looking(Player player, Session session) {
+        var eye = player.getEyeLocation();
+        return eye.getWorld().equals(session.site.getWorld())
+                && hit(eye, session.rules, session.site, limit(eye, session.rules)) != null;
     }
 
     private boolean tool(Player player, Session session) {
@@ -702,10 +714,10 @@ public final class ResourceNodeListener implements Listener {
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void onHeld(PlayerItemHeldEvent event) { cancel(event.getPlayer(), true); }
+    public void onHeld(PlayerItemHeldEvent event) { cancel(event.getPlayer(), false); }
 
     @EventHandler(ignoreCancelled = true)
-    public void onSwap(PlayerSwapHandItemsEvent event) { cancel(event.getPlayer(), true); }
+    public void onSwap(PlayerSwapHandItemsEvent event) { cancel(event.getPlayer(), false); }
 
     /** 예전 우클릭 사용형 도구(소모성 컴포넌트가 남은 아이템)가 소모되지 않게 막는다. */
     @EventHandler
