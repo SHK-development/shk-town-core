@@ -106,4 +106,32 @@ class MessagesTest {
     void missingKeyShowsKeyName() {
         assertEquals("living.none", plain("living.none"));
     }
+
+    /** QA N4: 서버 파일이 없으면 전체 사본이 아니라 빈 덮어쓰기 파일을 만들어, 이후 JAR 문구 수정이 가려지지 않는다. */
+    @Test
+    void missingServerFileBecomesOverrideOnlyFileAndJarTextStaysCurrent(@org.junit.jupiter.api.io.TempDir Path folder) throws IOException {
+        var logger = java.util.logging.Logger.getAnonymousLogger();
+        var first = Messages.load(folder, logger);
+        var created = Files.readString(folder.resolve(Messages.FILE));
+        assertEquals(Messages.OVERRIDE_HEADER, created);
+        assertTrue(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(folder.resolve(Messages.FILE).toFile())
+                .getKeys(true).isEmpty(), "키를 복사하지 않는다");
+        var reference = Files.readString(folder.resolve(Messages.REFERENCE_FILE));
+        assertTrue(reference.startsWith("# 참고용") && reference.contains("parttime:"), "참고용 전체 기본 문구");
+        assertEquals(plain("parttime.not-working"), text(first, "parttime.not-working"));
+
+        // 운영자가 적은 키만 덮고, 나머지는 JAR 값. 기존 서버 파일은 바꾸지 않는다.
+        var edited = created + "parttime:\n  not-working: '쉬는 중'\n";
+        Files.writeString(folder.resolve(Messages.FILE), edited, StandardCharsets.UTF_8);
+        var second = Messages.load(folder, logger);
+        assertEquals("쉬는 중", text(second, "parttime.not-working"));
+        assertEquals(plain("parttime.already"), text(second, "parttime.already"));
+        assertEquals(edited, Files.readString(folder.resolve(Messages.FILE)));
+    }
+
+    private static String text(Messages messages, String key) {
+        var out = new StringBuilder();
+        append(messages.get(key), out);
+        return out.toString();
+    }
 }
