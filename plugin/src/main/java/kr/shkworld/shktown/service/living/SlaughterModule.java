@@ -389,8 +389,7 @@ public final class SlaughterModule {
         int cost = animal.get().tickets();
         if (SlaughterTickets.owned(player) < cost) {
             pens.release(pen.get(), id);
-            player.sendMessage(messages.get(SlaughterTickets.holdsForeign(player) ? "living.slaughter.ticket-not-owner"
-                    : "living.slaughter.no-tickets", "tickets", cost));
+            player.sendMessage(messages.get("living.slaughter.no-tickets", "tickets", cost));
             return;
         }
         record Admission(Optional<Integer> grade, Entry entry) {}

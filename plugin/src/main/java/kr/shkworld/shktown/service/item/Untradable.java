@@ -41,9 +41,18 @@ public final class Untradable {
         return item;
     }
 
+    /**
+     * 정책이 바뀌어 거래 가능이 된 아이템의 식별 PDC. 이전에 지급된 아이템에 남은 거래 불가 표식을 아이템을 바꾸지 않고 무시한다.
+     * 도축 입장권 {@code shktown:ticket_owner}: 2026-12-16 개발자 결정으로 기본·추가 입장권 모두 거래 가능.
+     */
+    private static final List<NamespacedKey> RELEASED = List.of(new NamespacedKey("shktown", "ticket_owner"));
+
     public static boolean is(ItemStack item) {
-        return item != null && !item.isEmpty() && item.hasItemMeta()
-                && item.getItemMeta().getPersistentDataContainer().has(KEY, PersistentDataType.BYTE);
+        if (item == null || item.isEmpty() || !item.hasItemMeta()) {
+            return false;
+        }
+        var data = item.getItemMeta().getPersistentDataContainer();
+        return data.has(KEY, PersistentDataType.BYTE) && RELEASED.stream().noneMatch(data::has);
     }
 
     /** 이 인벤토리에 거래 불가 아이템을 둘 수 있는가 (본인 전용 보관 공간으로 등록된 곳만). */
