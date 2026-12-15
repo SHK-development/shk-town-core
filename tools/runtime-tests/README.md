@@ -65,7 +65,9 @@ powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql 
   끝낸다. 실행기가 강제로 끊겨 잠금이 남아도 기록된 PID가 살아 있지 않으면 다음 실행이 무시한다.
 
 - **JAR**: `plugin\build\libs\shk-town-<version>.jar` 하나만 쓴다. 후보가 여러 개면 실패한다. `-SkipBuild`이면 JAR가
-  `core`·`plugin` 소스보다 오래됐을 때 실패한다. 쓴 JAR의 sha1과 시각을 출력한다.
+  `core`·`plugin` 소스보다 오래됐을 때 실패한다. 단, mtime만 새롭고 내용이 JAR를 만든 때와 같으면 통과한다
+  (JAR가 현재 소스와 맞다고 확인될 때마다 소스 지문을 `<StateDir>uild-stamp-<worktree 키>.json`에 기록해 대조. 2026-12-16).
+  쓴 JAR의 sha1과 시각을 출력한다.
 - **결과**: 콘솔에 단계별 요약(`PASS=n, FAIL=n, ...`)과 FAIL 항목, 마지막에 단계별 상태 표를 출력한다. 저장 위치는 위 '기록·캐시'(로그는 비밀번호 제거).
 
 ## 단계
