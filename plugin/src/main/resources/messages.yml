@@ -171,6 +171,10 @@ living:
     delivery-action-open: '▶ 클릭하면 납품합니다'
     delivery-action-done: '오늘 납품을 마쳤습니다. 내일 다시 할 수 있습니다'
     action-pending: '처리 중입니다...'
+    # 구매 버튼 안내 (_license_action, _basic_action). 클릭 가능 여부는 _state(open/owned/limit/pending)로 메뉴가 판정 (D5)
+    buy-action-open: '▶ 클릭하면 구매합니다'
+    license-action-owned: '이미 보유한 라이센스입니다'
+    ticket-action-limit: '오늘 기본 입장권을 모두 샀습니다 (하루 <limit>장)'
     # 승급 버튼의 조건 목록 (%shktown_status_<라이센스>_promo%)
     promo:
       step: '<gray>등급 <white><from>급</white> <dark_gray>→</dark_gray> <green><to>급'
@@ -311,6 +315,8 @@ living:
     entered: '<pen>에 입장했습니다. 동물 <count>마리 · 제한시간 <seconds>초'
     hint-attack: ' <yellow>· 좌클릭 · 공격'
     status: '체력 <health>/<max> · 남은 시간 <seconds>초 · <killed>/<count>'
+    # 도축 HUD 팝업(shk_slaughter)이 남은 시간·처치 수를 보여 줄 때 액션바에는 가상 체력만 (공통 체력 HUD 전까지, D5)
+    status-health: '<red>❤</red> 체력 <health>/<max>'
     complete:
       title: '<green>도축 완료!'
       countdown: '<seconds>초 후 도축장에서 퇴장합니다.'

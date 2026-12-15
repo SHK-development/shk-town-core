@@ -34,7 +34,12 @@ public final class LivingStatus {
     static final String DONE = "done";
     static final String PENDING = "pending";
 
-    private record Daily(int limit, ZoneId zone) {}
+    /** 기본 입장권 오늘 구매 한도에 닿음 ({@link #STATE} 값). */
+    static final String LIMIT = "limit";
+    /** 라이센스 보유 ({@link #STATE} 값). 미보유는 {@link #OPEN}(구매 가능). */
+    static final String OWNED = "owned";
+
+    private record Daily(int limit, int basicDaily, ZoneId zone) {}
 
     private final LivingDeliveryStorage deliveries;
     private final SlaughterStorage slaughter = new SlaughterStorage();
@@ -67,9 +72,9 @@ public final class LivingStatus {
         return null;
     }
 
-    /** 도축장 일일 입장 제한 (도축이 켜질 때만). */
-    public void registerEntries(int limit, ZoneId zone) {
-        entries = new Daily(limit, zone);
+    /** 도축장 일일 입장 제한과 기본 입장권 하루 구매 한도 (도축이 켜질 때만). */
+    public void registerEntries(int limit, int basicDaily, ZoneId zone) {
+        entries = new Daily(limit, basicDaily, zone);
     }
 
     /** @param today 시간대별 오늘 날짜 */
@@ -84,6 +89,12 @@ public final class LivingStatus {
             var key = LicenseType.SKINNING.getId();
             values.put(key + "_entries", wallet.entriesToday() + " / " + daily.limit());
             values.put(key + "_passes", String.valueOf(wallet.passes()));
+            // 기본 입장권: 오늘 구매 수와 한도, 구매 가능 여부 (D5). 추가 입장권은 한도가 없다.
+            boolean full = wallet.basicBoughtToday() >= daily.basicDaily();
+            values.put(key + "_basic_bought", wallet.basicBoughtToday() + " / " + daily.basicDaily());
+            values.put(key + "_basic" + STATE, full ? LIMIT : OPEN);
+            values.put(key + "_basic" + ACTION, full ? plain("living.status.ticket-action-limit", "limit", daily.basicDaily())
+                    : plain("living.status.buy-action-open"));
         }
         return values;
     }
@@ -93,6 +104,10 @@ public final class LivingStatus {
         var key = license.getId();
         var progress = deliveries.licenses().findProgress(connection, player, license);
         values.put(key + "_owned", plain(progress.isPresent() ? "living.status.owned" : "living.status.not-owned"));
+        // 라이센스 구매 버튼 (D2·D5): 이미 보유하면 다시 살 수 있는 것처럼 보이지 않게
+        values.put(key + "_license" + STATE, progress.isPresent() ? OWNED : OPEN);
+        values.put(key + "_license" + ACTION, plain(progress.isPresent() ? "living.status.license-action-owned"
+                : "living.status.buy-action-open"));
         if (progress.isEmpty()) {
             values.put(key + "_grade", StatusCache.UNKNOWN);
             values.put(key + "_xp", StatusCache.UNKNOWN);

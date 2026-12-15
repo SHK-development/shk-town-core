@@ -22,6 +22,8 @@ public final class LivingStatusFeed implements Listener {
     private static final long WARN_MILLIS = 60_000;
 
     private static final String PROMO = "_promo";
+    /** 가방에 있는 내 도축 입장권 수 (`%shktown_status_skinning_tickets%`). */
+    private static final String TICKETS = "skinning_tickets";
 
     private final JavaPlugin plugin;
     private final LivingStatus status;
@@ -73,6 +75,13 @@ public final class LivingStatusFeed implements Listener {
     String text(UUID player, String key) {
         if (key.endsWith(PROMO)) {
             return promotions.text(player, key, () -> promotion(player, key.substring(0, key.length() - PROMO.length())));
+        }
+        if (key.equals(TICKETS)) {
+            // 보유 입장권은 DB가 아니라 가방의 아이템이다 (본인 소유 표식이 있는 것만 센다)
+            return promotions.text(player, key, () -> {
+                var online = plugin.getServer().getPlayer(player);
+                return online == null ? StatusCache.UNKNOWN : String.valueOf(SlaughterTickets.owned(online));
+            });
         }
         // 거래 진행 중: 원시 상태는 pending, 안내 문구는 "처리 중" (그 밖의 값은 거래 전 값 유지)
         if (cache.busy(player)) {

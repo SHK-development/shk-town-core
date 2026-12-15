@@ -128,6 +128,9 @@ public final class LivingBootstrap {
             xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud,
                     kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages));
             xpPlaceholders.preferences(preferences);
+            if (slaughter != null) {
+                xpPlaceholders.slaughter(slaughter::hudValue);
+            }
             xpPlaceholders.register();
         } else {
             plugin.getLogger().info("PlaceholderAPI가 없어 직업 경험치 HUD와 메뉴 상태를 표시하지 않습니다.");
@@ -142,6 +145,9 @@ public final class LivingBootstrap {
     /** HUD 설정을 끄면 이미 떠 있는 직업 경험치 팝업을 바로 걷는다. */
     public void hideHud(org.bukkit.entity.Player player) {
         xpHud.hide(player);
+        if (slaughter != null) {
+            slaughter.hideHud(player);
+        }
     }
 
     /** `%shktown_ui_font%`를 연결한다. PlaceholderAPI가 없으면 아무것도 하지 않는다. */
@@ -254,7 +260,7 @@ public final class LivingBootstrap {
             presentation = kr.shkworld.shktown.service.living.SlaughterPresentation.load(yaml);
             slaughterStorage.initialize(source);
             status.register(profile.license(), offers);
-            status.registerEntries(rules.dailyEntries(), rules.zone());
+            status.registerEntries(rules.dailyEntries(), rules.tickets().basicDaily(), rules.zone());
         } catch (IOException | SQLException | RuntimeException error) {
             slaughterFailed(file, error);
             return;

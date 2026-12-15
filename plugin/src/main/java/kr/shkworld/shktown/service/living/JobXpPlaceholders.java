@@ -35,6 +35,13 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         this.farmProtection = farmProtection;
     }
 
+    private volatile java.util.function.BiFunction<java.util.UUID, String, String> slaughter;
+
+    /** 도축 HUD 값을 연결한다 (`%shktown_slaughter_*%`, 도축 세션의 가상 체력 `%shktown_health_*%`). 세션 밖은 빈 값. */
+    public void slaughter(java.util.function.BiFunction<java.util.UUID, String, String> slaughter) {
+        this.slaughter = slaughter;
+    }
+
     public JobXpPlaceholders(JavaPlugin plugin, JobXpHud hud, LivingStatusFeed status) {
         this.plugin = plugin;
         this.hud = hud;
@@ -74,6 +81,10 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         if (params.equals("setting_farm")) {
             var lookup = farmProtection;
             return lookup == null ? "" : String.valueOf(lookup.test(player.getUniqueId()));
+        }
+        if (params.startsWith("slaughter_") || params.equals("health") || params.startsWith("health_")) {
+            var lookup = slaughter;
+            return lookup == null ? "" : lookup.apply(player.getUniqueId(), params);
         }
         if (params.startsWith("setting_")) {
             var name = kr.shkworld.shktown.core.common.Preference.byPlaceholder(params.substring("setting_".length()));
