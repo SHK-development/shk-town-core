@@ -240,10 +240,12 @@ final class Phases {
         });
         c.scenario("B4-player-denied", "LICENSE-AC-011", () -> {
             var other = UUID.randomUUID().toString();
-            var lines = c.command(player, "shktown-tutorial-complete " + other, "콘솔에서만", 5000);
+            // 권한 선언(shktown.tutorial.complete)으로 Bukkit이 먼저 거절하면 "권한이 없습니다", 권한이 있어도 코어가 "콘솔에서만"으로 거절한다.
+            var lines = c.command(player, "shktown-tutorial-complete " + other, "권한이 없습니다", 5000);
             Ctx.sleep(1000);
             long rows = c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", other);
-            c.check("B4-player-denied", "LICENSE-AC-011", Ctx.has(lines, "콘솔에서만") && rows == 0, "응답=" + lines);
+            c.check("B4-player-denied", "LICENSE-AC-011",
+                    (Ctx.has(lines, "권한이 없습니다") || Ctx.has(lines, "콘솔에서만")) && rows == 0, "응답=" + lines);
         });
     }
 

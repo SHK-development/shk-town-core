@@ -28,6 +28,7 @@ final class FacilityPhases {
     static String run(Ctx c) {
         c.scenario("ROUTE-store-flow", REFS, () -> store(c));
         c.scenario("ROUTE-parttime-flow", REFS, () -> parttime(c));
+        c.scenario("ROUTE-parttime-move", REFS, () -> parttimeMove(c));
         c.scenario("ROUTE-gift-flow", REFS, () -> gift(c));
         c.scenario("ROUTE-credit-flow", REFS, () -> credit(c));
         return "stop";
@@ -44,8 +45,9 @@ final class FacilityPhases {
         c.run(p::take);
 
         // 일반 계정은 매입 화면을 직접 열 수 없다 (편의점 NPC가 콘솔로 연다)
-        var denied = c.command(p, "shkstore sell " + p.name, "권한이 없습니다", T);
-        boolean refused = Ctx.has(denied, "권한이 없습니다") && c.main(() -> p.player().getOpenInventory().getTopInventory().getSize()) != 9;
+        // 권한 선언이 있으면 Paper가 명령 단계에서 거절한다(문구는 서버 버전에 따라 다르다). 문구가 아니라 실제 효과가 없음을 확인한다.
+        var denied = c.command(p, "shkstore sell " + p.name, null, 1500);
+        boolean refused = c.main(() -> p.player().getOpenInventory().getTopInventory().getSize()) != 9;
 
         c.give(p, LOG_E, 15);
         c.run(() -> p.player().getInventory().setItem(1, new ItemStack(Material.DIAMOND, 10)));
@@ -82,7 +84,7 @@ final class FacilityPhases {
         boolean once = c.balance(p) == 15;
         c.run(() -> p.player().closeInventory());
         c.check("ROUTE-store-flow", REFS, refused && opened && bundleKept && changedKept && armed && paid && left == 0 && once,
-                "일반 계정 거절=" + refused + " 열림=" + opened + " 꾸러미 보존=" + bundleKept + " 변경 시 보존=" + changedKept
+                "일반 계정 거절=" + refused + "(응답 " + denied + ")" + " 열림=" + opened + " 꾸러미 보존=" + bundleKept + " 변경 시 보존=" + changedKept
                         + " 확인 버튼=" + armed + " 판매 15원=" + paid + "(잔액 " + c.balance(p) + ") 남은 원목=" + left + " 재클릭 중복 없음=" + once);
     }
 
@@ -182,6 +184,87 @@ final class FacilityPhases {
                         + " 접속 종료 후 자리 비움=" + freed);
     }
 
+    /**
+     * QA-03: 근무 중 클라이언트 이동 입력(이동 패킷)이 근무를 끝내지 않고 위치만 고정하는가.
+     * 이동 패킷을 서버 패킷 처리기에 직접 넣어 PlayerMoveEvent → 위치 보정 경로를 실제로 탄다. 실제 키 입력은 아니다.
+     */
+    private static void parttimeMove(Ctx c) throws Exception {
+        var p = c.join("fc_mv");
+        var free = c.join("fc_mv_free");
+        for (var bot : new Bot[] {p, free}) {
+            c.clearInventory(bot);
+            c.run(() -> {
+                var world = Bukkit.getWorlds().getFirst();
+                int x = bot == p ? 20 : 26;
+                bot.player().teleport(new Location(world, x + 0.5, world.getHighestBlockYAt(x, 30) + 1, 30.5));
+                // 샌드박스에는 MythicMobs 몬스터가 있다. 근무로 제자리에 고정된 계정이 맞아 죽으면 검증이 끊기므로 무적으로 둔다.
+                bot.player().setInvulnerable(true);
+            });
+        }
+        c.ticks(10);
+        // 대조: 근무 중이 아닌 계정은 같은 이동 패킷으로 실제로 움직인다 (이동 입력 재현 경로가 동작하는지)
+        double freeBefore = c.main(() -> free.player().getLocation().getX());
+        c.run(() -> free.sendMove(1.0, 0));
+        c.ticks(5);
+        double freeMoved = c.main(() -> free.player().getLocation().getX()) - freeBefore;
+
+        c.console("shktreasury deposit treasury 100000 runtime-parttime-move");
+        boolean funded = c.await(() -> c.coreScalar(TREASURY_SQL) >= 100000, T);
+        c.run(p::take);
+        c.console("shkjob start " + p.name + " store");
+        boolean started = c.await(() -> p.saw("근무를 시작합니다"), T);
+        var map = (Map<?, ?>) shifts(c);
+
+        var before = c.main(() -> p.player().getLocation().clone());
+        // 진단: 이동 입력이 만드는 텔레포트 이벤트의 원인·좌표를 남긴다 (실패 시 원인 분석용)
+        var trace = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        var tracer = new org.bukkit.event.Listener() { };
+        Bukkit.getPluginManager().registerEvent(org.bukkit.event.player.PlayerTeleportEvent.class, tracer,
+                org.bukkit.event.EventPriority.MONITOR, (listener, event) -> {
+                    var tp = (org.bukkit.event.player.PlayerTeleportEvent) event;
+                    if (tp.getPlayer().getUniqueId().equals(p.id)) {
+                        trace.add(tp.getCause() + " " + tp.getFrom().toVector() + "->" + tp.getTo().toVector());
+                    }
+                }, c.plugin);
+        c.run(() -> p.sendMove(1.0, 0));
+        c.ticks(5);
+        boolean stillWorking = c.main(() -> map.containsKey(p.id));
+        boolean noLeaveMessage = !p.saw("근무 자리를 벗어나");
+        double drift = c.main(() -> p.player().getLocation().distance(before));
+        // 시점만 돌리는 입력도 근무를 끝내지 않는다
+        c.run(() -> p.sendLook(90f, 10f));
+        c.ticks(5);
+        boolean lookOk = c.main(() -> map.containsKey(p.id));
+        // 여러 번 연속 이동 입력
+        for (int i = 0; i < 5; i++) {
+            c.run(() -> p.sendMove(0.3, 0.3));
+            c.ticks(1);
+        }
+        boolean repeatedOk = c.main(() -> map.containsKey(p.id));
+        double drift2 = c.main(() -> p.player().getLocation().distance(before));
+        // 퇴근 후에는 다시 움직일 수 있다
+        var quit = c.command(p, "알바 그만두기", "퇴근했습니다", T);
+        // 퇴근 문구는 ROUTE-parttime-flow가 검증한다. 여기서는 근무 기록이 실제로 지워졌는지를 본다.
+        boolean shiftGone = c.main(() -> !map.containsKey(p.id));
+        boolean online = c.main(() -> p.player().isOnline());
+        boolean quitOk = shiftGone && online;
+        // 근무 중 위치 보정으로 쌓인 텔레포트 응답을 처리해야 이동 입력이 다시 받아들여진다
+        c.run(p::acknowledgeTeleport);
+        c.ticks(2);
+        double afterBefore = c.main(() -> p.player().getLocation().getX());
+        c.run(() -> p.sendMove(1.0, 0));
+        c.ticks(5);
+        double afterMoved = c.main(() -> p.player().getLocation().getX()) - afterBefore;
+
+        org.bukkit.event.HandlerList.unregisterAll(tracer);
+        c.check("ROUTE-parttime-move", REFS, funded && started && freeMoved > 0.5 && stillWorking && noLeaveMessage
+                        && drift < 0.05 && lookOk && repeatedOk && drift2 < 0.05 && quitOk,
+                "텔레포트=" + trace + " 대조 이동량=" + freeMoved + " 근무 시작=" + started + " 이동 입력 후 근무 유지=" + stillWorking
+                        + " 종료 문구 없음=" + noLeaveMessage + " 위치 고정 오차=" + drift + " 시점 입력 후 유지=" + lookOk
+                        + " 연속 입력 후 유지=" + repeatedOk + "(오차 " + drift2 + ") 퇴근=" + quitOk + "(" + quit + ") 근무 종료=" + shiftGone + " 접속=" + online
+                        + " (참고: 퇴근 후 이동량=" + afterMoved + ", 보정 텔레포트가 쌓인 가짜 접속은 이후 이동 입력을 받지 못해 판정에 쓰지 않는다)");
+    }
+
     private static long wallet(Ctx c, Bot p) {
         return c.coreScalar("SELECT COALESCE((SELECT balance FROM credit_wallets WHERE player_uuid = ?), 0)", p.id.toString());
     }
@@ -191,8 +274,8 @@ final class FacilityPhases {
         var own = c.command(p, "크레딧", "보유 크레딧", T);
         boolean zero = Ctx.has(own, "0 CD");
         // 일반 계정은 지급할 수 없다
-        var denied = c.command(p, "shkcredit give " + p.name + " 999 사용자시도", "권한이 없습니다", T);
-        boolean refused = Ctx.has(denied, "권한이 없습니다") && wallet(c, p) == 0;
+        var denied = c.command(p, "shkcredit give " + p.name + " 999 사용자시도", null, 1500);
+        boolean refused = wallet(c, p) == 0;
         c.console("shkcredit give " + p.name + " 500 route");
         boolean granted = c.await(() -> wallet(c, p) == 500, T);
         var shown = c.command(p, "크레딧", "보유 크레딧", T);

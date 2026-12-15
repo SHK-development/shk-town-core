@@ -100,6 +100,56 @@ final class Bot {
         handle.stopUsingItem();
     }
 
+    private boolean loaded;
+
+    /**
+     * 클라이언트가 보내는 이동 패킷(위치 변경)을 서버 패킷 처리기에 그대로 넣는다. PlayerMoveEvent·보정 텔레포트까지 실제 경로를 탄다.
+     * 실제 키 입력·물리는 재현하지 못한다. 메인 스레드에서 호출한다.
+     */
+    void sendMove(double dx, double dz) {
+        ensureLoaded();
+        var pos = handle.position();
+        handle.connection.handleMovePlayer(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos(
+                pos.x + dx, pos.y, pos.z + dz, true, false));
+    }
+
+    /** 시점만 바꾸는 패킷. */
+    void sendLook(float yaw, float pitch) {
+        ensureLoaded();
+        handle.connection.handleMovePlayer(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Rot(
+                yaw, pitch, true, false));
+    }
+
+    private void ensureLoaded() {
+        if (!loaded) {
+            handle.connection.handleAcceptPlayerLoad(new net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket());
+            loaded = true;
+        }
+        acknowledgeTeleport();
+    }
+
+    /**
+     * 서버가 위치를 옮기면(접속·텔레포트) 실제 클라이언트가 확인 패킷을 돌려줄 때까지 이동 패킷은 무시된다.
+     * 대기 중인 위치 동기화가 있으면 같은 번호·좌표로 확인해 준다.
+     */
+    void acknowledgeTeleport() {
+        try {
+            var listener = handle.connection;
+            var awaiting = listener.getClass().getDeclaredField("awaitingPositionFromClient");
+            awaiting.setAccessible(true);
+            var position = (net.minecraft.world.phys.Vec3) awaiting.get(listener);
+            if (position == null) {
+                return;
+            }
+            var id = listener.getClass().getDeclaredField("awaitingTeleport");
+            id.setAccessible(true);
+            listener.handleAcceptTeleportPacket(new net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket(
+                    id.getInt(listener), position.x, position.y, position.z, handle.getYRot(), handle.getXRot()));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("위치 동기화 확인 실패", e);
+        }
+    }
+
     void quit() {
         if (online()) {
             var reason = net.minecraft.network.chat.Component.literal("S8 종료");
