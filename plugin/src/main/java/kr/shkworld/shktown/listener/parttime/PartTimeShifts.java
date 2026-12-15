@@ -318,7 +318,22 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     /** 다른 기능·명령이 캐릭터를 옮기면 자리를 벗어난 것이다. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
+        if (isPositionCorrection(event)) {
+            return;
+        }
         end(event.getPlayer(), "parttime.moved");
+    }
+
+    /**
+     * {@link #onMove}가 이동을 되돌리면 서버가 같은 자리로 플레이어를 되돌리는 보정 텔레포트를 낸다.
+     * 이것을 "다른 기능이 옮겼다"로 오인하면 걸음 입력 한 번에 근무가 끝난다 (실제 이동 패킷 재현으로 확인: 원인 PLUGIN, 출발·도착 좌표 동일).
+     * 원인은 서버 버전에 따라 다르므로 보지 않고, 같은 월드·같은 좌표로 가는 텔레포트만 보정으로 본다.
+     * 명령·플러그인·진주 등 실제로 위치가 바뀌는 이동은 그대로 근무를 끝낸다.
+     */
+    private static boolean isPositionCorrection(PlayerTeleportEvent event) {
+        var from = event.getFrom();
+        var to = event.getTo();
+        return to != null && from.getWorld() == to.getWorld() && from.distanceSquared(to) < 1.0E-6;
     }
 
     @EventHandler(priority = EventPriority.LOW)
