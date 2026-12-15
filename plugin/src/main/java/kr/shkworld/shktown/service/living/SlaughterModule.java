@@ -789,6 +789,29 @@ public final class SlaughterModule {
         }
     }
 
+    /**
+     * 세션 없이 우리 안에서 접속하면 출구로 옮긴다 (QA S-3: 크래시로 세션이 사라졌는데 자동 저장된 위치가 우리 안인 경우).
+     * 기술 안전장치이며 입장권·입장 횟수 환불은 하지 않는다(환불 정책 없음, 기존과 같다).
+     */
+    public void joined(Player player) {
+        if (byPlayer.containsKey(player.getUniqueId())) {
+            return;
+        }
+        var at = player.getLocation();
+        var point = new SlaughterRules.Point(at.getX(), at.getY(), at.getZ(), at.getYaw());
+        for (var pen : rules.pens()) {
+            if (pen.world().equals(at.getWorld().getName()) && pen.encloses(point)) {
+                var exit = location(at.getWorld(), pen.exit());
+                if (player.teleport(exit)) {
+                    plugin.getLogger().info("[도축] 세션 없이 우리 안에서 접속해 출구로 옮김: player=" + player.getUniqueId()
+                            + ", pen=" + pen.id());
+                    player.sendMessage(messages.get("living.slaughter.moved-out"));
+                }
+                return;
+            }
+        }
+    }
+
     /** 청크와 함께 불러온 도축 몹 중 진행 중 세션의 것이 아닌 것을 지운다 (크래시·종료로 남은 동물). */
     public void removeOrphans(Iterable<? extends Entity> entities) {
         for (var entity : entities) {

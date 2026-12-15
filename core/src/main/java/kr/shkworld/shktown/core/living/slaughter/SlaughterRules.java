@@ -64,6 +64,29 @@ public record SlaughterRules(Map<String, Animal> animals, Map<Integer, Integer> 
      * entry: 입장 텔레포트, exit: 퇴장 텔레포트. 건축물에 맞게 우리마다 반경을 정한다.
      */
     public record Pen(String id, String animal, String world, Point spawn, double spread, Point entry, Point exit) {
+        /** 우리 안 판정의 여유(블록). 생성 반경·입장 위치에서 이만큼 더 넓게 본다. */
+        static final double ENCLOSE_MARGIN = 1;
+        /** 우리 안 판정의 높이 범위(블록, 생성 중심 y 기준 위아래). */
+        static final double ENCLOSE_HEIGHT = 3;
+
+        /**
+         * 세션 없이 이 위치에 있으면 우리 안에 남은 것으로 본다 (크래시 뒤 재접속 등). 생성 중심에서 x·z로
+         * max(생성 반경, 입장 위치까지 거리) + 여유 안, 높이 ±3 안. 출구가 이 범위에 들면 판정하지 않는다(옮겨도 그대로라서).
+         */
+        public boolean encloses(Point at) {
+            double reach = Math.max(spread, Math.max(Math.abs(entry.x() - spawn.x()), Math.abs(entry.z() - spawn.z())))
+                    + ENCLOSE_MARGIN;
+            if (inside(exit, reach)) {
+                return false;
+            }
+            return inside(at, reach);
+        }
+
+        private boolean inside(Point at, double reach) {
+            return Math.abs(at.x() - spawn.x()) <= reach && Math.abs(at.z() - spawn.z()) <= reach
+                    && Math.abs(at.y() - spawn.y()) <= ENCLOSE_HEIGHT;
+        }
+
         /** 생성 중심에서 반경 안의 무작위 지점 (y는 중심 그대로, 지면 판정은 호출자가 한다). */
         public Point scatter(java.util.random.RandomGenerator random) {
             if (spread <= 0) {

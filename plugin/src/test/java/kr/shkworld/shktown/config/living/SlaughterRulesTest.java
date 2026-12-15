@@ -184,4 +184,26 @@ class SlaughterRulesTest {
         }
         assertTrue(distinct.size() > 40);
     }
+
+    /** QA S-3: 세션 없이 우리 안(생성 반경·입장 위치 + 1블록, 높이 ±3)에 있으면 출구로 옮길 대상이다. 출구·우리 밖은 아니다. */
+    @Test
+    void penEnclosesSpawnAreaAndEntryButNotExitOrOutside() {
+        var p = (java.util.function.Function<double[], SlaughterRules.Point>) v -> new SlaughterRules.Point(v[0], v[1], v[2], 0);
+        var pen = new SlaughterRules.Pen("chicken-1", "chicken", "world", p.apply(new double[]{100, 64, 200}), 4,
+                p.apply(new double[]{98, 64, 200}), p.apply(new double[]{80, 64, 200}));
+        assertTrue(pen.encloses(p.apply(new double[]{100, 64, 200})), "생성 중심");
+        assertTrue(pen.encloses(p.apply(new double[]{98, 64, 200})), "입장 위치");
+        assertTrue(pen.encloses(p.apply(new double[]{104.9, 65, 195.5})), "반경 4 + 여유 1 안");
+        assertFalse(pen.encloses(p.apply(new double[]{80, 64, 200})), "출구");
+        assertFalse(pen.encloses(p.apply(new double[]{106, 64, 200})), "반경 밖");
+        assertFalse(pen.encloses(p.apply(new double[]{100, 70, 200})), "위층");
+        // 입장 위치가 생성 반경보다 멀면 그만큼 넓힌다
+        var wide = new SlaughterRules.Pen("pig-1", "pig", "world", p.apply(new double[]{0, 64, 0}), 2,
+                p.apply(new double[]{0, 64, 7}), p.apply(new double[]{0, 64, 30}));
+        assertTrue(wide.encloses(p.apply(new double[]{0, 64, 7.5})));
+        // 출구가 판정 범위 안이면(설정 실수) 옮겨도 소용없으므로 판정하지 않는다
+        var bad = new SlaughterRules.Pen("cow-1", "cow", "world", p.apply(new double[]{0, 64, 0}), 4,
+                p.apply(new double[]{1, 64, 0}), p.apply(new double[]{2, 64, 0}));
+        assertFalse(bad.encloses(p.apply(new double[]{0, 64, 0})));
+    }
 }

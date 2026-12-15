@@ -310,6 +310,8 @@ living:
     usage: '사용법: /도축장 [정보], /도축장 입장권구매 \<기본|추가> [수량], /도축장 입장 \<닭장|돼지|소>, /도축장 나가기'
     info: '입장권 <tickets>장 · 추가 도전권 <passes>장 · 오늘 입장 <entries>/<entry-limit>회 · 오늘 기본 입장권 구매 <bought>/<buy-limit>장'
     info-pen: '<pen>: 입장권 <tickets>장 · 빈 우리 <free>개'
+    # 세션 없이 우리 안에서 접속했을 때 (서버 비정상 종료 뒤 등). 출구로 옮긴다
+    moved-out: '도축이 끝난 우리라 출구로 이동했습니다.'
     ticket-amount: '수량은 1~<max> 사이로 입력해주세요.'
     ticket-no-money: '잔액이 부족합니다. (<price>원)'
     ticket-daily-limit: '기본 입장권은 하루 <limit>장까지 살 수 있습니다. 00:00에 초기화됩니다. 추가 입장권을 이용해주세요.'

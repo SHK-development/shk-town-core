@@ -156,6 +156,12 @@ final class SlaughterPhases {
             c.run(d::quit);
             boolean gone = c.await(() -> animals(c).isEmpty(), WAIT);
             c.check("SL-quit", REFS + " 접속 종료: 동물 제거·우리 반납", in && gone, "입장=" + in + " 남은 동물=" + animals(c).size());
+            // QA S-2: 접속 종료 중 출구 이동이 실제로 저장됐는가 → 같은 계정으로 다시 접속하면 출구에 있다
+            var d2 = c.join("sl_quit");
+            boolean rejoinedAtExit = c.await(() -> exited(d2), WAIT);
+            c.check("SL-quit-rejoin", REFS + " 접속 종료 뒤 재접속 위치 = 출구 (QA S-2)", rejoinedAtExit,
+                    "재접속 위치=" + c.main(() -> d2.player().getLocation().toVector()));
+            c.run(d2::quit);
             var e = prepare(c, "sl_after", true);
             c.setBalance(e, 5_000_000);
             c.commandAny(e, "도축장 입장권구매 기본 1", 8_000, "구매했습니다");
@@ -165,6 +171,29 @@ final class SlaughterPhases {
             c.commandAny(e, "도축장 나가기", 5_000, "나왔습니다");
             c.await(() -> animals(c).isEmpty(), WAIT);
             c.check("SL-pen-release", REFS + " 접속 종료 뒤 우리 재사용", reused, "재입장=" + reused);
+        });
+
+        c.scenario("SL-join-inside", REFS + " 세션 없이 우리 안에서 접속 → 출구 (QA S-3)", () -> {
+            // 크래시로 세션이 사라졌는데 저장된 위치가 우리 안인 상황: 세션 없이 우리 안에서 나갔다가 다시 접속한다
+            var g = c.join("sl_inside");
+            c.run(() -> g.player().teleport(new Location(g.player().getWorld(), 10.5, -60, 10.5)));
+            c.ticks(5);
+            c.run(g::quit);
+            var g2 = c.join("sl_inside");
+            boolean moved = c.await(() -> exited(g2), WAIT);
+            boolean told = c.await(() -> g2.saw("출구로 이동했습니다"), WAIT);
+            // 우리 밖(스폰 근처)에서 접속한 사람은 옮기지 않는다
+            var h = c.join("sl_outside");
+            c.run(() -> h.player().teleport(new Location(h.player().getWorld(), 0.5, -60, 30.5)));
+            c.ticks(5);
+            c.run(h::quit);
+            var h2 = c.join("sl_outside");
+            c.ticks(20);
+            boolean stayed = c.main(() -> Math.abs(h2.player().getLocation().getZ() - 30.5) < 1) && !h2.saw("출구로 이동했습니다");
+            c.check("SL-join-inside", REFS + " 세션 없이 우리 안 접속 → 출구, 우리 밖은 그대로 (QA S-3)", moved && told && stayed,
+                    "출구 이동=" + moved + " 안내=" + told + " 우리 밖 유지=" + stayed);
+            c.run(g2::quit);
+            c.run(h2::quit);
         });
 
         c.scenario("SL-daily-entries", REFS + " POL-036 일일 입장 한도", () -> {
