@@ -166,6 +166,11 @@ living:
     grade: '<grade>급'
     delivery-done: '완료'
     delivery-open: '가능'
+    # 납품 버튼 안내 (%shktown_status_<라이센스>_delivery_<퀘스트>_action%). 색은 메뉴가 입힌다.
+    # 클릭 가능 여부는 같은 키의 _state(open/done/pending)로 메뉴가 판정한다 (2026-12-15 공동 검수 D2)
+    delivery-action-open: '▶ 클릭하면 납품합니다'
+    delivery-action-done: '오늘 납품을 마쳤습니다. 내일 다시 할 수 있습니다'
+    action-pending: '처리 중입니다...'
     # 승급 버튼의 조건 목록 (%shktown_status_<라이센스>_promo%)
     promo:
       step: '<gray>등급 <white><from>급</white> <dark_gray>→</dark_gray> <green><to>급'

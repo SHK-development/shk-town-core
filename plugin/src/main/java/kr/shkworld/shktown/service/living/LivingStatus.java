@@ -26,6 +26,14 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
  * DB를 읽기만 한다. 기존 Skript 벌목 기록은 여기서 옮기지 않는다 (명령을 처음 쓸 때 옮겨진다).
  */
 public final class LivingStatus {
+    /** 원시 상태 키 접미사: 값은 {@link #OPEN}·{@link #DONE}, 거래 진행 중이면 {@link #PENDING} (DM 요구 조건용, 번역하지 않는다). */
+    static final String STATE = "_state";
+    /** 버튼 안내 문구 키 접미사 (messages.yml). */
+    static final String ACTION = "_action";
+    static final String OPEN = "open";
+    static final String DONE = "done";
+    static final String PENDING = "pending";
+
     private record Daily(int limit, ZoneId zone) {}
 
     private final LivingDeliveryStorage deliveries;
@@ -103,10 +111,19 @@ public final class LivingStatus {
             long day = today.apply(delivery.get().zone()).toEpochDay();
             for (var quest : delivery.get().quests().keySet()) {
                 boolean done = deliveries.doneToday(connection, player, license, quest, day);
-                values.put(key + "_delivery_" + quest,
-                        plain(done ? "living.status.delivery-done" : "living.status.delivery-open"));
+                var base = key + "_delivery_" + quest;
+                values.put(base, plain(done ? "living.status.delivery-done" : "living.status.delivery-open"));
+                // 메뉴 조건(클릭 가능 여부)용 원시 값과, 버튼 안내 문구 (D2: 완료한 납품이 다시 가능해 보이지 않게)
+                values.put(base + STATE, done ? DONE : OPEN);
+                values.put(base + ACTION, plain(done ? "living.status.delivery-action-done"
+                        : "living.status.delivery-action-open"));
             }
         }
+    }
+
+    /** 거래 진행 중 버튼 안내 문구. */
+    String pendingAction() {
+        return plain("living.status.action-pending");
     }
 
     private static String number(long value) {

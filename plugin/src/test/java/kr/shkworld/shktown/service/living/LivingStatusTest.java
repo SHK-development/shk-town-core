@@ -64,6 +64,11 @@ class LivingStatusTest {
             assertEquals("living.xp.detail[xp, 120, need, 500]", values.get("woodcutting_xp"));
             assertEquals("living.status.delivery-done", values.get("woodcutting_delivery_e"));
             assertEquals("living.status.delivery-open", values.get("woodcutting_delivery_d"));
+            // D2: 메뉴 조건용 원시 값과 버튼 안내 (완료한 납품을 "클릭하면 납품합니다"로 보이지 않게)
+            assertEquals("done", values.get("woodcutting_delivery_e_state"));
+            assertEquals("open", values.get("woodcutting_delivery_d_state"));
+            assertEquals("living.status.delivery-action-done", values.get("woodcutting_delivery_e_action"));
+            assertEquals("living.status.delivery-action-open", values.get("woodcutting_delivery_d_action"));
             assertEquals("living.status.not-owned", values.get("mining_owned"));
             assertEquals("-", values.get("mining_grade"));
             assertEquals("1 / 3", values.get("skinning_entries"));
