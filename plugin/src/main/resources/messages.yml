@@ -44,6 +44,10 @@ ui-font:
   save-failed: '글꼴을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'
   current: '현재 글꼴: <font> (선택 가능: <fonts>)'
   usage: '/글꼴 [<fonts>]'
+  # 채팅에 보이는 글꼴 이름. 내부 ID(vanilla, galmuri)는 보여 주지 않는다.
+  names:
+    vanilla: '기본'
+    galmuri: '갈무리'
   open-offline: '<player> 님은 접속 중이 아닙니다.'
   open-bad-menu: '메뉴 이름이 올바르지 않습니다: <menu>'
 

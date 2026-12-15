@@ -127,7 +127,7 @@ public final class PlayerFont implements Listener, TabExecutor {
 
                 @Override
                 public Component description() {
-                    return messages.get("ui-font.setting-desc", "font", choices.fonts().get(1));
+                    return messages.get("ui-font.setting-desc", "font", displayName(choices.fonts().get(1)));
                 }
 
                 @Override
@@ -184,7 +184,7 @@ public final class PlayerFont implements Listener, TabExecutor {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
                 runHooks(online, saved);
-                online.sendMessage(messages.get("ui-font.changed", "font", saved));
+                online.sendMessage(messages.get("ui-font.changed", "font", displayName(saved)));
             }
             done.run();
         }, () -> {
@@ -219,16 +219,56 @@ public final class PlayerFont implements Listener, TabExecutor {
             return true;
         }
         if (args.length == 0) {
-            player.sendMessage(messages.get("ui-font.current", "font", font(player.getUniqueId()),
-                    "fonts", String.join(", ", choices.fonts())));
+            player.sendMessage(messages.get("ui-font.current", "font", displayName(font(player.getUniqueId())),
+                    "fonts", String.join(", ", displayNames())));
             return true;
         }
-        if (args.length != 1 || !choices.valid(args[0])) {
-            player.sendMessage(messages.get("ui-font.usage", "fonts", String.join("|", choices.fonts())));
+        var chosen = args.length == 1 ? fromInput(args[0]) : null;
+        if (chosen == null) {
+            player.sendMessage(messages.get("ui-font.usage", "fonts", String.join("|", displayNames())));
             return true;
         }
-        change(player, args[0], () -> { });
+        change(player, chosen, () -> { });
         return true;
+    }
+
+    /**
+     * 플레이어에게 보이는 글꼴 이름 ({@code messages.yml}의 {@code ui-font.names.<ID>}, 예: 기본·갈무리).
+     * 내부 ID(vanilla·galmuri)는 채팅에 내보내지 않는다. 이름이 정의되지 않은 글꼴만 ID를 그대로 쓴다.
+     */
+    Component displayName(String font) {
+        var key = "ui-font.names." + font;
+        return messages.keys().contains(key) ? messages.get(key) : Component.text(font);
+    }
+
+    private List<String> displayNames() {
+        return choices.fonts().stream().map(this::plainName).toList();
+    }
+
+    private String plainName(String font) {
+        var out = new StringBuilder();
+        appendText(displayName(font), out);
+        return out.toString();
+    }
+
+    private static void appendText(Component component, StringBuilder out) {
+        if (component instanceof net.kyori.adventure.text.TextComponent text) {
+            out.append(text.content());
+        }
+        component.children().forEach(child -> appendText(child, out));
+    }
+
+    /** {@code /글꼴} 인자: 표시명(기본·갈무리) 또는 내부 ID. 둘 다 아니면 null. */
+    String fromInput(String input) {
+        if (choices.valid(input)) {
+            return input;
+        }
+        for (var font : choices.fonts()) {
+            if (plainName(font).equals(input)) {
+                return font;
+            }
+        }
+        return null;
     }
 
     /** 콘솔 {@code /shkui open <기본이름> <플레이어>}: 플레이어 글꼴에 맞는 메뉴 이름을 골라 {@code ui.menu-command}로 연다. */
@@ -261,7 +301,7 @@ public final class PlayerFont implements Listener, TabExecutor {
                 plugin.getServer().getOnlinePlayers().forEach(p -> result.add(p.getName()));
             }
         } else if (args.length == 1) {
-            result.addAll(choices.fonts());
+            result.addAll(displayNames());
         }
         return result.stream().filter(s -> args.length == 0 || s.startsWith(args[args.length - 1])).toList();
     }
