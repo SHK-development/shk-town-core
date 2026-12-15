@@ -83,8 +83,12 @@ class ResourceNodeRulesTest {
         assertEquals(40, mining.get("shktown:mining_garnet"), "0.4%: 정수로 읽으면 0이 되어 조용히 안 나온다");
         assertEquals(30, mining.get("shktown:mining_topaz"));
         assertEquals(30, mining.get("shktown:mining_opal"));
-        assertEquals(1000, rules("woodcutting", LicenseType.WOODCUTTING).extras().get("shktown:logging_apple"),
-                "기존 정수 10은 그대로 10%");
+        var woodcutting = rules("woodcutting", LicenseType.WOODCUTTING).extras();
+        assertEquals(1000, woodcutting.get("shktown:logging_apple"), "기존 정수 10은 그대로 10%");
+        // WOODCUTTING-REQ-003: 벌목 희귀 아이템 호박 0.4%, 제트 0.3%, 규화목 0.3%
+        assertEquals(40, woodcutting.get("shktown:logging_amber"));
+        assertEquals(30, woodcutting.get("shktown:logging_jet"));
+        assertEquals(30, woodcutting.get("shktown:logging_petrified_wood"));
 
         assertTrue(ResourceNodeRules.extraDrops(40, 39));
         assertFalse(ResourceNodeRules.extraDrops(40, 40));

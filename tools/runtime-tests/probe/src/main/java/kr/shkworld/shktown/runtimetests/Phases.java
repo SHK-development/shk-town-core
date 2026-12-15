@@ -180,7 +180,8 @@ final class Phases {
                     "shktown:mining_sulfur", "shktown:mining_amethyst", "shktown:mining_garnet", "shktown:mining_topaz",
                     "shktown:mining_opal", WOODCUTTING.m1, WOODCUTTING.m2, WOODCUTTING.m3, WOODCUTTING.box,
                     WOODCUTTING.rareBox, WOODCUTTING.tool, WOODCUTTING.exMoneyItem, WOODCUTTING.exBoxItem,
-                    "shktown:logging_apple");
+                    "shktown:logging_apple", "shktown:logging_amber", "shktown:logging_jet",
+                    "shktown:logging_petrified_wood");
             var missing = c.main(() -> ids.stream().filter(id -> !Ctx.registered(id)).toList());
             c.check("A4-items", "ALPHA-5.1, MINING-RISK-001", missing.isEmpty(), "미등록=" + missing);
         });
