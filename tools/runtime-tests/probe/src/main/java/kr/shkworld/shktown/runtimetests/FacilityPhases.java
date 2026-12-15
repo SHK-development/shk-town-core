@@ -469,7 +469,11 @@ final class FacilityPhases {
         boolean takeBlocked = WorkbenchPhases.click(c, p, 0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1);
         c.run(() -> p.player().getInventory().setItem(9, new ItemStack(Material.STONE, 1)));
         boolean putBlocked = WorkbenchPhases.click(c, p, 54, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1);
-        boolean noIconTaken = c.count(p, LOG_E) == 0;
+        c.ticks(20);
+        // Shift 클릭은 수령하지 않는다: 기록 0건, 화면 유지
+        boolean noIconTaken = c.count(p, LOG_E) == 0
+                && c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", uid) == 0
+                && c.main(() -> p.player().getOpenInventory().getTopInventory().getSize() == 54);
         c.clearInventory(p);
         // 같은 틱에 첫 칸을 두 번 누른다: 한 건만 받는다
         c.run(() -> {
@@ -498,7 +502,7 @@ final class FacilityPhases {
         c.check("ROUTE-gift-gui", REFS + " POL-060", made && opened && takeBlocked && putBlocked && noIconTaken && onlyOne
                         && reopened && all && closed && claims == 2,
                 "등록=" + made + " 화면=" + opened + " 꺼내기 취소=" + takeBlocked + " 넣기 취소=" + putBlocked
-                        + " 아이콘 미지급=" + noIconTaken + " 연타 1건=" + onlyOne + "(" + afterOne + "개) 다시 열림=" + reopened
+                        + " Shift 수령 없음·화면 유지=" + noIconTaken + " 연타 1건=" + onlyOne + "(" + afterOne + "개) 다시 열림=" + reopened
                         + " 모두 받기 7개=" + all + " 닫힘=" + closed + " 기록 " + claims + "건(기대 2)");
     }
 }

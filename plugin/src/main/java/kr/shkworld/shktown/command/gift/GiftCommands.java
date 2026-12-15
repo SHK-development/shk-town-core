@@ -142,7 +142,10 @@ public final class GiftCommands {
             // 화면의 아이콘은 꺼낼 수 없고, 아래 가방에서 위로 옮기는 조작(Shift·숫자키·모으기)도 모두 막는다.
             event.setCancelled(true);
             int slot = event.getRawSlot();
-            if (!(event.getWhoClicked() instanceof Player player) || slot < 0 || slot >= menu.inventory.getSize()) {
+            // 수령은 일반 왼쪽·오른쪽 클릭만 (POL-066). Shift·숫자키·더블클릭 같은 조작은 아무 일도 하지 않는다.
+            var click = event.getClick();
+            if (!(event.getWhoClicked() instanceof Player player) || slot < 0 || slot >= menu.inventory.getSize()
+                    || (click != org.bukkit.event.inventory.ClickType.LEFT && click != org.bukkit.event.inventory.ClickType.RIGHT)) {
                 return;
             }
             Long target;
