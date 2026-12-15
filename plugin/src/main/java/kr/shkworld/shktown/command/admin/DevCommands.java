@@ -240,8 +240,15 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
                 statement.setInt(2, xp);
                 statement.setString(3, player.getUniqueId().toString());
                 statement.setString(4, args[1]);
-                return statement.executeUpdate() == 1 ? args[1] + " 등급 " + grade + ", 경험치 " + xp + "로 설정"
-                        : args[1] + " 라이센스가 없습니다. 먼저 /shklicense give로 지급하세요.";
+                if (statement.executeUpdate() != 1) {
+                    return args[1] + " 라이센스가 없습니다. 먼저 /shklicense give로 지급하세요.";
+                }
+                // 실제 승급처럼 알려 낚시·농사 등급 캐시와 메뉴 상태를 다시 읽힌다 (QA 지적 2026-12-16: 재접속 전까지 옛 등급)
+                var id = player.getUniqueId();
+                LicenseType.byId(args[1]).ifPresent(type -> plugin.getServer().getScheduler().runTask(plugin, () ->
+                        plugin.getServer().getPluginManager().callEvent(
+                                new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(id, type, false))));
+                return args[1] + " 등급 " + grade + ", 경험치 " + xp + "로 설정";
             } catch (java.sql.SQLException error) {
                 throw new IllegalStateException(error.getMessage(), error);
             }
