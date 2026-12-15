@@ -110,6 +110,21 @@ final class ShopStockPhases {
                             + " 잔액=" + c.balance(p) + " 수량·보유=" + qty);
         });
 
+        c.scenario("SS-oversell", REFS, () -> {
+            // 실플레이 QA: 10개 보유에 30개 판매를 고르면 화면에 30개 가격이 보였다. 실행은 서버가 보유량으로 다시 막아야 한다.
+            c.clearInventory(p);
+            c.give(p, LUMBER_E, 10);
+            c.setBalance(p, 0);
+            var stockBefore = shop(c, p, "stock" + A);
+            var result = trade(c, p, "sell", 30);
+            int left = c.count(p, LUMBER_E);
+            var stockAfter = shop(c, p, "stock" + A);
+            c.check("SS-oversell", "보유량 초과 판매 거부", !result.startsWith("sold") && left == 10 && c.balance(p) == 0
+                            && stockAfter.equals(stockBefore),
+                    "결과=[" + result + "] 남은 목재=" + left + " 잔액=" + c.balance(p) + " 재고=" + stockBefore + "→" + stockAfter);
+            c.clearInventory(p);
+        });
+
         c.scenario("SS-second", REFS, () -> {
             var op = c.join("ss_op", Phases.ADMIN_PERMS);
             c.run(() -> op.player().setOp(true));
