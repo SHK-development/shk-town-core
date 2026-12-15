@@ -729,6 +729,17 @@ final class WorkbenchPhases {
 
         // 14. UltimateShop 5.4.0 + SHKShopStock: 목재 상점 판매, 재고 상한(샌드박스 3) 보정
         c.scenario("WB-shop-stock", "UltimateShop 5.4.0, shop-stock", () -> {
+            // 앞 단계(main의 장애 시나리오)가 상점 차단기를 BLOCKED로 남겼으면 운영 절차(/shkmarket reset)로 풀고 확인한다.
+            // 그대로 두면 차단기가 의도대로 모든 판매를 API_CANCEL해 상점 결함처럼 보인다 (033511).
+            String breaker = Phases.breakerState(c);
+            if (!"ALLOWED".equals(breaker)) {
+                var admin = c.join(Phases.ADMIN_NAME, Phases.ADMIN_PERMS);
+                c.await(() -> "BLOCKED".equals(Phases.breakerState(c)) || "ALLOWED".equals(Phases.breakerState(c)), 90_000);
+                long version = c.coreScalar("SELECT version FROM market_breaker");
+                c.command(admin, "shkmarket reset " + version + " S16 목재 상점 확인", "v", T);
+                c.await(() -> "ALLOWED".equals(Phases.breakerState(c)), T);
+                c.plugin.getLogger().info("[RT] WB-shop-stock 시작 전 상점 차단기 " + breaker + " → " + Phases.breakerState(c));
+            }
             var log = c.serverLog();
             boolean stockOn = log.contains("UltimateShop 재고 상한 처리를 활성화했습니다") && !log.contains("지원하지 않는 UltimateShop");
             c.clearInventory(p);
