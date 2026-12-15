@@ -74,7 +74,9 @@ class TutorialLicenseGrantServiceTest {
                     connection, playerId, LicenseType.WOODCUTTING
             ));
 
-            service.grantInitialLicense(playerId);
+            // 반환값 = 이번에 새로 지급한 자격 (안내 문구가 이 목록만 보여 준다)
+            assertEquals(List.of(LicenseType.WOODCUTTING, LicenseType.MINING, LicenseType.FISHING),
+                    service.grantInitialLicense(playerId));
             LifeLicenseSchema.initialize(db);
 
             assertTrue(licenses.meetsLicenseRequirement(
@@ -107,8 +109,9 @@ class TutorialLicenseGrantServiceTest {
 
             assertThrows(SQLException.class, () -> lifeLicenses.findProgress(connection, playerId, LicenseType.FISHING));
 
-            service.grantInitialLicense(playerId);
-            service.grantInitialLicense(playerId);
+            // 다시 완료: 보유 행이 있으면 진행 행만 복구하고 새 지급으로 세지 않는다
+            assertEquals(List.of(), service.grantInitialLicense(playerId));
+            assertEquals(List.of(), service.grantInitialLicense(playerId));
 
             assertEquals(Map.of(
                     "woodcutting", new Progress(8, 120),
@@ -128,11 +131,15 @@ class TutorialLicenseGrantServiceTest {
             var customService = new TutorialLicenseGrantService(db, lifeLicenses, customSettings);
 
             var anotherPlayer = UUID.randomUUID();
-            customService.grantInitialLicense(anotherPlayer);
+            assertEquals(List.of(LicenseType.MINING), customService.grantInitialLicense(anotherPlayer));
 
             assertEquals(Map.of(
                     "mining", new Progress(8, 25)
             ), readLicenses(connection, anotherPlayer));
+
+            // 일부만 이미 가진 경우: 없는 것만 새로 지급으로 세고, 가진 자격의 진행은 그대로 둔다
+            assertEquals(List.of(LicenseType.WOODCUTTING, LicenseType.FISHING), service.grantInitialLicense(anotherPlayer));
+            assertEquals(new Progress(8, 25), readLicenses(connection, anotherPlayer).get("mining"));
 
             try (var statement = connection.createStatement()) {
                 statement.execute("""

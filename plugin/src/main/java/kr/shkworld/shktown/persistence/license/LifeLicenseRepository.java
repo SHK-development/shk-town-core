@@ -14,7 +14,12 @@ public final class LifeLicenseRepository {
 
     private final PlayerLicenseRepository ownership = new PlayerLicenseRepository();
 
-    public void grantIfMissing(
+    /**
+     * 생활 자격이 없으면 지급한다. 이미 있으면 등급·경험치를 바꾸지 않는다.
+     *
+     * @return 이번 호출 전에 보유하지 않았던 자격이면 true (안내 문구를 실제 지급 결과와 맞추는 데 쓴다)
+     */
+    public boolean grantIfMissing(
             Connection connection,
             UUID playerId,
             LicenseType type,
@@ -33,6 +38,7 @@ public final class LifeLicenseRepository {
             throw new IllegalStateException("생활 자격 지급은 트랜잭션 안에서 호출해야 합니다.");
         }
 
+        boolean alreadyOwned = ownership.owns(connection, playerId, type);
         ownership.grantIfMissing(connection, playerId, type);
 
         String sql = """
@@ -49,6 +55,7 @@ public final class LifeLicenseRepository {
             statement.setInt(4, initialExperience);
             statement.executeUpdate();
         }
+        return !alreadyOwned;
     }
 
     public Optional<Progress> findProgress(Connection connection, UUID playerId, LicenseType type) throws SQLException {

@@ -12,6 +12,7 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MessagesTest {
@@ -81,6 +82,11 @@ class MessagesTest {
         assertEquals("사용법: /농지, /농지 서류구매 <1|2>", plain("living.farming.plot-usage"));
         assertEquals("사용법: /농지관리 정보 <농지ID>, /농지관리 회수 <농지ID> <사유...>", plain("living.farming.admin-usage"));
         assertEquals("벌목 3급 · 120 XP", plain("living.job.status", "job", "벌목", "grade", 3, "xp", 120));
+        // 2차 검수: 튜토리얼 안내는 실제 지급한 라이센스만 보여 주고 농사·도축을 적지 않는다
+        var completed = plain("tutorial.completed", "licenses", "벌목·채광·낚시");
+        assertTrue(completed.contains("생활 라이센스(벌목·채광·낚시)를 받았습니다"), completed);
+        assertFalse(completed.contains("농사") || completed.contains("도축"), completed);
+        assertFalse(plain("tutorial.completed-none").contains("받았습니다."));
     }
 
     @Test

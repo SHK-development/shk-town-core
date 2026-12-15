@@ -215,19 +215,28 @@ final class Phases {
     static void licenses(Ctx c, Bot player) {
         var id = player.id.toString();
         c.scenario("B1-grant", "LICENSE-AC-008", () -> {
+            c.run(player::take);
             c.console("shktown-tutorial-complete " + id);
             boolean granted = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ?"
                     + " AND grade = 9 AND experience = 0", id) == 3, T);
-            c.check("B1-grant", "LICENSE-AC-008", granted, "생활 라이선스 3종 9급 0XP="
-                    + c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ?", id));
+            // 2차 검수: 안내는 실제 지급한 3종만 적는다 (농사·도축 없음)
+            boolean told = c.await(() -> player.saw("생활 라이센스(벌목·채광·낚시)를 받았습니다"), T);
+            boolean noExtra = !player.saw("농사") && !player.saw("도축");
+            c.check("B1-grant", "LICENSE-AC-008", granted && told && noExtra, "생활 라이선스 3종 9급 0XP="
+                    + c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ?", id)
+                    + ", 안내=" + told + ", 농사·도축 언급 없음=" + noExtra);
         });
         c.scenario("B2-regrant", "LICENSE-AC-009", () -> {
             setXp(c, player, "mining", 123);
+            c.run(player::take);
             c.console("shktown-tutorial-complete " + id);
-            Ctx.sleep(3000);
+            // 2차 검수: 새 지급이 없으면 "받았습니다" 대신 지급 없음 안내
+            boolean none = c.await(() -> player.saw("새로 지급된 라이센스는 없습니다"), T);
+            boolean claimed = player.saw("를 받았습니다");
             long rows = c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", id);
             long xp = xp(c, player, "mining");
-            c.check("B2-regrant", "LICENSE-AC-009", rows == 3 && xp == 123, "재지급 후 라이선스=" + rows + ", XP 유지=" + xp);
+            c.check("B2-regrant", "LICENSE-AC-009", rows == 3 && xp == 123 && none && !claimed,
+                    "재지급 후 라이선스=" + rows + ", XP 유지=" + xp + ", 지급 없음 안내=" + none + ", 받았다고 안내=" + claimed);
             setXp(c, player, "mining", 0);
         });
         c.scenario("B3-invalid-uuid", "LICENSE-AC-011", () -> {

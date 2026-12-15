@@ -398,8 +398,8 @@ public class SHKTown extends JavaPlugin {
         var logger = getLogger();
         getServer().getScheduler().runTaskAsynchronously(this, () -> {
             try {
-                grants.grantInitialLicense(playerId);
-                logger.info("튜토리얼 생활 라이센스 지급 확인: " + playerId);
+                var granted = grants.grantInitialLicense(playerId);
+                logger.info("튜토리얼 생활 라이센스 지급 확인: " + playerId + " 새로 지급 " + granted);
                 getServer().getScheduler().runTask(this, () -> {
                     getServer().getPluginManager().callEvent(new kr.shkworld.shktown.event.TutorialCompletedEvent(playerId));
                     // 지급된 생활 라이센스를 등급 캐시에 바로 반영한다 (CORE-08: 첫 조작에서 "확인 중" 재시도 방지).
@@ -409,7 +409,10 @@ public class SHKTown extends JavaPlugin {
                     }
                     var online = getServer().getPlayer(playerId);
                     if (online != null) {
-                        online.sendMessage(messages.get("tutorial.completed"));
+                        // 실제로 새로 지급한 자격만 안내한다. 다시 완료해 새 지급이 없으면 따로 알린다.
+                        online.sendMessage(granted.isEmpty()
+                                ? messages.get("tutorial.completed-none")
+                                : messages.get("tutorial.completed", "licenses", licenseNames(granted)));
                     }
                 });
             } catch (SQLException | RuntimeException e) {
@@ -417,6 +420,22 @@ public class SHKTown extends JavaPlugin {
             }
         });
         return true;
+    }
+
+    /** 안내 문구용 생활 직업 이름 (설정 순서, "·"로 연결). */
+    static String licenseNames(java.util.List<kr.shkworld.shktown.core.license.LicenseType> types) {
+        var names = new java.util.ArrayList<String>();
+        for (var type : types) {
+            names.add(switch (type) {
+                case WOODCUTTING -> "벌목";
+                case MINING -> "채광";
+                case FISHING -> "낚시";
+                case FARMING -> "농사";
+                case SKINNING -> "도축";
+                default -> type.getId();
+            });
+        }
+        return String.join("·", names);
     }
 
     private ConfigurationSection requireSection(String path) {
