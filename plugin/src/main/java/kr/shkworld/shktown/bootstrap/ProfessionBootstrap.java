@@ -153,14 +153,9 @@ public final class ProfessionBootstrap {
         });
     }
 
+    /** 서버 파일을 읽고 JAR의 새 기본 키를 점검한다 (QA N3, {@link kr.shkworld.shktown.config.ServerYaml}). */
     private YamlConfiguration load(String name) throws IOException, InvalidConfigurationException {
-        var file = new File(plugin.getDataFolder(), name);
-        if (!file.exists()) {
-            plugin.saveResource(name, false);
-        }
-        var yaml = new YamlConfiguration();
-        yaml.load(file);
-        return yaml;
+        return kr.shkworld.shktown.config.ServerYaml.load(plugin, name);
     }
 
     public int pendingTasks() {

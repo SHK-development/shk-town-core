@@ -355,18 +355,9 @@ public final class LivingBootstrap {
         }
     }
 
+    /** 서버 파일을 읽고 JAR의 새 기본 키를 점검한다 (QA N3). 추가 드롭은 빠진 항목만 JAR 값으로 채운다. */
     private YamlConfiguration load(String name) throws IOException {
-        var path = plugin.getDataFolder().toPath().resolve(name);
-        if (Files.notExists(path)) {
-            plugin.saveResource(name, false);
-        }
-        var yaml = new YamlConfiguration();
-        try {
-            yaml.load(path.toFile());
-        } catch (InvalidConfigurationException error) {
-            throw new IOException("직업 설정을 읽을 수 없습니다: " + name, error);
-        }
-        return yaml;
+        return kr.shkworld.shktown.config.ServerYaml.load(plugin, name, "drops.extras");
     }
 
     /** 설정 검증과 명령 연결이 모두 성공한 뒤에만 도구를 등록한다 (일부만 켜진 직업을 만들지 않음). */
