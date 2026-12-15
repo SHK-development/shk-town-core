@@ -9,11 +9,14 @@ libraries:
 commands:
   shkdev:
     description: 개발 서버 전용 테스트 명령 (config dev-commands.enabled)
-    usage: /shkdev <give|fill|empty|money>
+    usage: /shkdev <give|fill|empty|money|grade|reset-daily>
     permission: shktown.dev
+    permission-message: 권한이 없습니다.
   shktown-tutorial-complete:
     description: 튜토리얼 완료 보상으로 기본 생활 라이센스를 지급합니다.
     usage: /shktown-tutorial-complete <player-uuid>
+    permission: shktown.tutorial.complete
+    permission-message: 권한이 없습니다.
   벌목:
     usage: /벌목 [도끼구매]
   벌목승급:
@@ -58,6 +61,8 @@ commands:
     usage: |-
       /농지관리 정보 <농지ID>
       /농지관리 회수 <농지ID> <사유...>
+    permission: shktown.farming.admin
+    permission-message: 권한이 없습니다.
   도축:
     usage: /도축 [칼구매|라이센스구매]
   도축승급:
@@ -72,15 +77,23 @@ commands:
   도축장관리:
     description: 추가 도전권 지급·오늘 입장 횟수 초기화 (운영진)
     usage: /도축장관리 <도전권지급 <플레이어> <수량>|입장초기화 <플레이어>>
+    permission: shktown.slaughter.admin
+    permission-message: 권한이 없습니다.
   선물함:
     description: 이벤트 선물 확인·수령
     usage: /선물함 [받기 <번호>|모두받기]
   shkgift:
     description: 선물함 지급·조회 (관리자)
-    usage: /shkgift <give|list>
+    usage: |-
+      /shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수] [메모]
+      /shkgift list
+    permission: shktown.gift.admin
+    permission-message: 권한이 없습니다.
   shklicense:
     description: 생활 라이센스 지급 (운영진 테스트 경로, 정상 취득 우회)
     usage: /shklicense give <플레이어> <woodcutting|mining|fishing|farming|gathering|skinning>
+    permission: shktown.license.give
+    permission-message: 권한이 없습니다.
   shktx:
     description: 미완료 경제 거래 조회·해소 (관리자)
     usage: |-
@@ -97,6 +110,8 @@ commands:
       /shktreasury open <계정ID> <이름...>
       /shktreasury deposit|withdraw <계정> <금액> <사유...>  (장부 보정, MeowEco 잔액은 변하지 않음)
       /shktreasury transfer <보내는계정> <받는계정> <금액> <사유...>
+    permission: shktown.treasury.admin
+    permission-message: 권한이 없습니다.
   크레딧:
     description: 내 크레딧(CD) 잔액 확인
     usage: /크레딧
@@ -105,21 +120,29 @@ commands:
     usage: |-
       /shkcredit status <플레이어>
       /shkcredit give|take <플레이어> <금액> <사유...>
+    permission: shktown.credit.admin
+    permission-message: 권한이 없습니다.
   shkjob:
     description: 잠수 알바 근무 시작·종료·자리 확인 (시설 NPC용, 콘솔·운영진)
     usage: /shkjob seats | start <플레이어> <자리> | stop <플레이어>
+    permission: shktown.parttime.admin
+    permission-message: 권한이 없습니다.
   알바:
     description: 내 근무 확인·퇴근
     usage: /알바 [그만두기]
   shkstore:
     description: 편의점 매입 화면 열기 (편의점 NPC용, 콘솔·운영진)
     usage: /shkstore sell <플레이어>
+    permission: shktown.store.admin
+    permission-message: 권한이 없습니다.
   shkstorage:
     description: 개인 창고 열기·확장 화면(창고지기 NPC용), 조회·해금 (콘솔·운영진)
     usage: |-
       /shkstorage open|expand <플레이어> <장소>
       /shkstorage status <플레이어>
       /shkstorage grant <플레이어> <장소> <열 수 1~6>
+    permission: shktown.storage.admin
+    permission-message: 권한이 없습니다.
   shkmap:
     description: 맵 좌표를 설정 조각(YAML)으로 출력 (운영진)
     usage: |-
@@ -129,6 +152,8 @@ commands:
       /shkmap spawn|entry|exit
       /shkmap pen <ID> <chicken|pig|cow> [spread]
       /shkmap clear
+    permission: shktown.mapsetup
+    permission-message: 권한이 없습니다.
   shkmarket:
     description: 상점 거래 차단기 조회·해제·수동 차단 (관리자)
     usage: |-
@@ -141,6 +166,8 @@ commands:
       /shkstop <사유...>
       /shkstop cancel
       /shkstop status
+    permission: shktown.stop
+    permission-message: 권한이 없습니다.
   목공:
     description: 목공 정보·라이센스 구매·승급 (전문 라이센스)
     usage: /목공 [정보|라이센스구매|승급]
@@ -154,6 +181,7 @@ commands:
     description: 전문 라이센스 테스트 지급·자격증 재지급·장착·해제·조회 (운영진)
     usage: /shkpro <grant|certificate|equip|unequip|info> <플레이어> <라이센스ID>
     permission: shktown.license.give
+    permission-message: 권한이 없습니다.
   작업대:
     description: 열린 작업대 조작 (레시피 선택·즐겨찾기·시작·중단·닫기)
     usage: /작업대 [상태|레시피 <ID>|즐겨찾기 <ID> [위치]|시작|중단|닫기]
@@ -161,14 +189,17 @@ commands:
     description: 작업대 열기·닫기·위치 조각 출력 (NPC·운영진)
     usage: /shkworkbench <open <플레이어> <작업대> [menu|none]|close <플레이어>|here <작업대>|list>
     permission: shktown.workbench.admin
+    permission-message: 권한이 없습니다.
   shkshopqty:
     description: 상점 화면이 선택한 수량을 알려 주는 콘솔 명령
     usage: /shkshopqty <플레이어> <수량>
     permission: shkshop.admin
+    permission-message: 권한이 없습니다.
   shkshoptrade:
     description: 상점 화면이 거래를 실행하고 결과를 받는 콘솔 명령
     usage: /shkshoptrade <플레이어> <buy|sell|sellall> <상점> <상품> [수량]
     permission: shkshop.admin
+    permission-message: 권한이 없습니다.
   글꼴:
     description: 내 UI 글꼴 확인·변경
     usage: /글꼴 [글꼴]
@@ -176,7 +207,14 @@ commands:
     description: 플레이어 글꼴에 맞는 UI 메뉴를 여는 콘솔 명령 (NPC·운영진)
     usage: /shkui open <메뉴기본이름> <플레이어>
     permission: shkui.admin
+    permission-message: 권한이 없습니다.
 permissions:
+  shktown.tutorial.complete:
+    description: 튜토리얼 완료 명령 (콘솔 전용, 일반 플레이어에게 노출하지 않음)
+    default: op
+  shktown.stop:
+    description: 안전 종료 명령 (콘솔 전용)
+    default: op
   shkui.admin:
     description: 글꼴별 UI 메뉴 열기 명령 (shkui)
     default: op

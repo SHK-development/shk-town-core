@@ -78,8 +78,25 @@ public final class SettingsMenu implements CommandExecutor, Listener {
     }
 
     public void enable() {
-        Objects.requireNonNull(plugin.getCommand("설정")).setExecutor(this);
+        var command = Objects.requireNonNull(plugin.getCommand("설정"));
+        command.setExecutor(this);
+        command.setTabCompleter((sender, cmd, alias, args) -> complete(args));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    /** {@code /설정 [상자 | <항목ID> <켜기|끄기>]}의 탭 완성. 첫 인자는 상자·항목 ID, 둘째 인자는 켜기·끄기. */
+    private List<String> complete(String[] args) {
+        List<String> candidates;
+        if (args.length == 1) {
+            candidates = new java.util.ArrayList<>(List.of("상자"));
+            toggles.forEach(toggle -> candidates.add(toggle.id()));
+        } else if (args.length == 2 && !args[0].equals("상자")) {
+            candidates = List.of("켜기", "끄기");
+        } else {
+            return List.of();
+        }
+        var typed = args[args.length - 1].toLowerCase();
+        return candidates.stream().filter(item -> item.toLowerCase().startsWith(typed)).toList();
     }
 
     /** 같은 ID가 이미 있으면 무시한다 (모듈 재시작 등으로 중복 등록돼도 칸이 늘지 않는다). */

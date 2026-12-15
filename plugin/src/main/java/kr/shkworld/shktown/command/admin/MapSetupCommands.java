@@ -70,12 +70,13 @@ public final class MapSetupCommands implements CommandExecutor, Listener {
             // 다른 월드의 좌표가 섞여 하나의 설정 조각이 되는 것을 막는다.
             current = new Marks(null, null, null, null, null, null);
         }
-        switch (args[0].toLowerCase()) {
+        var sub = args[0].toLowerCase();
+        switch (sub) {
             case "pos1", "pos2" -> {
                 var block = target(player);
-                marks.put(id, args[0].equals("pos1") ? current.with(block, null, null, null, null, world)
+                marks.put(id, sub.equals("pos1") ? current.with(block, null, null, null, null, world)
                         : current.with(null, block, null, null, null, world));
-                player.sendMessage(args[0] + " = " + block.x() + ", " + block.y() + ", " + block.z() + " (바라보는 블록)");
+                player.sendMessage(sub + " = " + block.x() + ", " + block.y() + ", " + block.z() + " (바라보는 블록)");
             }
             case "spawn" -> {
                 var block = target(player);
@@ -86,9 +87,9 @@ public final class MapSetupCommands implements CommandExecutor, Listener {
             }
             case "entry", "exit" -> {
                 var spot = spot(player.getLocation());
-                marks.put(id, args[0].equals("entry") ? current.with(null, null, null, spot, null, world)
+                marks.put(id, sub.equals("entry") ? current.with(null, null, null, spot, null, world)
                         : current.with(null, null, null, null, spot, world));
-                player.sendMessage(args[0] + " = " + spot.x() + ", " + spot.y() + ", " + spot.z() + ", " + spot.yaw()
+                player.sendMessage(sub + " = " + spot.x() + ", " + spot.y() + ", " + spot.z() + ", " + spot.yaw()
                         + " (서 있는 위치·방향)");
             }
             case "zone" -> {

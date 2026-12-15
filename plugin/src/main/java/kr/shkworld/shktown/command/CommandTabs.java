@@ -22,13 +22,30 @@ public final class CommandTabs {
 
     private CommandTabs() {}
 
-    public static void register(JavaPlugin plugin) {
-        Map<String, TabCompleter> tabs = Map.ofEntries(
+    /** 인자를 받지 않는 명령. 등록하지 않으면 서버가 접속 중인 플레이어 이름을 후보로 보여 준다. */
+    private static final List<String> NO_ARGUMENTS = List.of();
+
+    private static final List<String> PROFESSIONS = List.of("woodworking", "smelting");
+
+    /**
+     * 이 플러그인이 plugin.yml에 선언한 모든 명령의 탭 완성 (예외: 글꼴·shkui는 PlayerFont, 설정은 SettingsMenu가 직접 등록).
+     * 후보는 실제로 입력할 수 있는 값만 둔다. {@code <사유>}처럼 설명용 자리표시 문자열은 후보로 넣지 않는다.
+     */
+    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정");
+
+    static Map<String, TabCompleter> completers() {
+        return Map.ofEntries(
                 Map.entry("벌목", at(List.of("도끼구매"))),
                 Map.entry("채광", at(List.of("곡괭이구매"))),
                 Map.entry("낚시", at(List.of("낚싯대구매"))),
                 Map.entry("농사", at(List.of("낫구매", "라이센스구매"))),
                 Map.entry("도축", at(List.of("칼구매", "라이센스구매"))),
+                Map.entry("벌목승급", at()),
+                Map.entry("채광승급", at()),
+                Map.entry("낚시승급", at()),
+                Map.entry("농사승급", at()),
+                Map.entry("도축승급", at()),
+                Map.entry("낚시교환", at()),
                 Map.entry("벌목교환", at(List.of("나무열매", "묘목", "버섯"))),
                 Map.entry("채광교환", at(List.of("유황", "자수정"))),
                 Map.entry("벌목납품", at(List.of("E", "D", "C"))),
@@ -36,7 +53,7 @@ public final class CommandTabs {
                 Map.entry("낚시납품", at(List.of("농어", "잉어", "연어"))),
                 Map.entry("농사보호", at(List.of("켜기", "끄기"))),
                 Map.entry("농지", at(List.of("서류구매"), List.of("1", "2"))),
-                Map.entry("농지관리", at(List.of("정보", "회수"), List.of("<농지ID>"), List.of("<사유>"))),
+                Map.entry("농지관리", at(List.of("정보", "회수"))),
                 Map.entry("도축장", sub(Map.of(
                         "정보", List.of(),
                         "나가기", List.of(),
@@ -45,32 +62,62 @@ public final class CommandTabs {
                 Map.entry("도축장관리", sub(Map.of(
                         "도전권지급", List.of(List.of(PLAYER), List.of("1", "5")),
                         "입장초기화", List.of(List.of(PLAYER))))),
+                Map.entry("목공", at(List.of("정보", "라이센스구매", "승급"))),
+                Map.entry("제련", at(List.of("정보", "라이센스구매", "승급"))),
+                Map.entry("전문라이센스", at(List.of("해제"), List.of("목공", "제련"), List.of("확인"))),
+                Map.entry("작업대", at(List.of("상태", "레시피", "즐겨찾기", "시작", "중단", "닫기"))),
+                Map.entry("shkworkbench", sub(Map.of(
+                        "open", List.of(List.of(PLAYER), List.of(), List.of("menu", "none")),
+                        "close", List.of(List.of(PLAYER)),
+                        "here", List.of(),
+                        "list", List.of()))),
+                Map.entry("shkpro", sub(Map.of(
+                        "grant", List.of(List.of(PLAYER), PROFESSIONS),
+                        "certificate", List.of(List.of(PLAYER), PROFESSIONS),
+                        "equip", List.of(List.of(PLAYER), PROFESSIONS),
+                        "unequip", List.of(List.of(PLAYER), PROFESSIONS),
+                        "info", List.of(List.of(PLAYER), PROFESSIONS)))),
+                Map.entry("shkshopqty", at()),
+                Map.entry("shkshoptrade", at()),
+                Map.entry("선물함", at(List.of("받기", "모두받기"))),
+                Map.entry("shkgift", sub(Map.of(
+                        "give", List.of(List.of("all", PLAYER)),
+                        "list", List.of()))),
                 Map.entry("shklicense", sub(Map.of("give", List.of(List.of(PLAYER),
                         List.of("woodcutting", "mining", "fishing", "farming", "gathering", "skinning"))))),
+                // 아래 둘은 하위 명령마다 권한이 다르다. 권한 없는 하위 명령은 후보에서 뺀다.
                 Map.entry("shktx", sub(Map.of(
                         "pending", List.of(),
-                        "inspect", List.of(List.of("<거래ID>")),
-                        "cancel", List.of(List.of("<거래ID>"), List.of("compensated", "<사유>")),
-                        "promote", List.of(List.of("<거래ID>"), List.of("materials_settled"), List.of("<사유>"))))),
+                        "inspect", List.of(),
+                        "cancel", List.of(List.of(), List.of("compensated")),
+                        "promote", List.of(List.of(), List.of("materials_settled"))),
+                        Map.of("pending", "shktown.economy.inspect", "inspect", "shktown.economy.inspect",
+                                "cancel", "shktown.economy.resolve", "promote", "shktown.economy.resolve.promote"))),
+                Map.entry("shkmarket", sub(Map.of(
+                        "status", List.of(),
+                        "reset", List.of(),
+                        "trip", List.of()),
+                        Map.of("status", "shktown.market.inspect", "reset", "shktown.market.reset",
+                                "trip", "shktown.market.reset"))),
                 Map.entry("shktreasury", sub(Map.of(
                         "status", List.of(),
-                        "log", List.of(List.of("treasury", "<계정>"), List.of("10", "50")),
-                        "open", List.of(List.of("<계정ID>"), List.of("<이름>")),
-                        "deposit", List.of(List.of("treasury", "<계정>"), List.of("<금액>"), List.of("<사유>")),
-                        "withdraw", List.of(List.of("treasury", "<계정>"), List.of("<금액>"), List.of("<사유>")),
-                        "transfer", List.of(List.of("treasury", "<계정>"), List.of("<계정>"), List.of("<금액>"),
-                                List.of("<사유>"))))),
+                        "shop", List.of(),
+                        "log", List.of(List.of("treasury"), List.of("10", "50")),
+                        "open", List.of(),
+                        "deposit", List.of(List.of("treasury")),
+                        "withdraw", List.of(List.of("treasury")),
+                        "transfer", List.of(List.of("treasury"), List.of("treasury"))))),
                 Map.entry("크레딧", at()),
                 Map.entry("shkcredit", sub(Map.of(
                         "status", List.of(List.of(PLAYER)),
-                        "give", List.of(List.of(PLAYER), List.of("<금액>"), List.of("<사유>")),
-                        "take", List.of(List.of(PLAYER), List.of("<금액>"), List.of("<사유>"))))),
+                        "give", List.of(List.of(PLAYER)),
+                        "take", List.of(List.of(PLAYER))))),
                 Map.entry("shkstore", sub(Map.of("sell", List.of(List.of(PLAYER))))),
                 Map.entry("shkjob", sub(Map.of(
                         "seats", List.of(),
                         "start", List.of(List.of(PLAYER)),
                         "stop", List.of(List.of(PLAYER))))),
-                Map.entry("알바", sub(Map.of("그만두기", List.of()))),
+                Map.entry("알바", at(List.of("그만두기"))),
                 Map.entry("shkstorage", sub(Map.of(
                         "open", List.of(List.of(PLAYER), SITES),
                         "expand", List.of(List.of(PLAYER), SITES),
@@ -79,13 +126,9 @@ public final class CommandTabs {
                 Map.entry("shkmap", sub(Map.of(
                         "pos1", List.of(), "pos2", List.of(), "zone", List.of(), "spawn", List.of(),
                         "entry", List.of(), "exit", List.of(), "clear", List.of(),
-                        "plot", List.of(List.of("<ID>")),
-                        "pen", List.of(List.of("<ID>"), List.of("chicken", "pig", "cow"), List.of("3", "4"))))),
-                Map.entry("shkmarket", sub(Map.of(
-                        "status", List.of(),
-                        "reset", List.of(List.of("<status의 version>"), List.of("<사유>")),
-                        "trip", List.of(List.of("<사유>"))))),
-                Map.entry("shkstop", at(List.of("cancel", "status", "<사유>"))),
+                        "plot", List.of(),
+                        "pen", List.of(List.of(), List.of("chicken", "pig", "cow"), List.of("3", "4"))))),
+                Map.entry("shkstop", at(List.of("cancel", "status"))),
                 Map.entry("shkdev", sub(Map.of(
                         "give", List.of(List.of("shktown:slaughter_ticket"), List.of("1", "16", "64")),
                         "fill", List.of(),
@@ -94,8 +137,12 @@ public final class CommandTabs {
                         "grade", List.of(List.of("woodcutting", "mining", "fishing", "farming", "gathering", "skinning"),
                                 List.of("9", "8", "7", "6", "5", "4", "3", "2", "1"), List.of("0", "1000")),
                         "reset-daily", List.of()))),
-                Map.entry("shktown-tutorial-complete", at(List.of(PLAYER))));
-        tabs.forEach((name, completer) -> {
+                // 서버 콘솔 전용이므로 사람이 칠 일이 없다. 플레이어 이름도 후보로 보이지 않는다.
+                Map.entry("shktown-tutorial-complete", at()));
+    }
+
+    public static void register(JavaPlugin plugin) {
+        completers().forEach((name, completer) -> {
             var command = plugin.getCommand(name);
             if (command == null) {
                 plugin.getLogger().warning("탭 완성 등록 실패 (plugin.yml에 없는 명령): " + name);
@@ -116,22 +163,39 @@ public final class CommandTabs {
 
     /** 첫 인자가 하위 명령이고, 이후 인자별 후보는 하위 명령마다 다른 경우. */
     private static TabCompleter sub(Map<String, List<List<String>>> subs) {
-        BiFunction<CommandSender, String[], List<String>> complete = (sender, args) -> {
+        return sub(subs, Map.of());
+    }
+
+    /** {@code permissions}에 적힌 하위 명령은 그 권한이 있는 사람에게만 후보로 보인다. */
+    private static TabCompleter sub(Map<String, List<List<String>>> subs, Map<String, String> permissions) {
+        return (sender, command, alias, args) -> {
             if (args.length == 1) {
-                return filter(sender, new ArrayList<>(subs.keySet()), args[0]);
+                var names = new ArrayList<String>();
+                subs.keySet().stream().sorted().filter(name -> allowed(sender, permissions, name)).forEach(names::add);
+                return filter(sender, names, args[0]);
             }
             var positions = subs.get(args[0]);
             int index = args.length - 2;
-            return positions != null && index < positions.size() ? filter(sender, positions.get(index), args[args.length - 1]) : List.of();
+            if (positions == null || !allowed(sender, permissions, args[0]) || index >= positions.size()) {
+                return List.of();
+            }
+            return filter(sender, positions.get(index), args[args.length - 1]);
         };
-        return (sender, command, alias, args) -> complete.apply(sender, args);
+    }
+
+    private static boolean allowed(CommandSender sender, Map<String, String> permissions, String sub) {
+        var permission = permissions.get(sub);
+        return permission == null || sender.hasPermission(permission);
     }
 
     private static List<String> filter(CommandSender sender, List<String> candidates, String typed) {
         var result = new ArrayList<String>();
         for (var candidate : candidates) {
             if (candidate.equals(PLAYER)) {
-                Bukkit.getOnlinePlayers().stream().map(Player::getName).forEach(result::add);
+                // 서버가 없는 환경(단위 테스트)에서는 플레이어 후보가 없다.
+                if (Bukkit.getServer() != null) {
+                    Bukkit.getOnlinePlayers().stream().map(Player::getName).forEach(result::add);
+                }
             } else {
                 result.add(candidate);
             }
