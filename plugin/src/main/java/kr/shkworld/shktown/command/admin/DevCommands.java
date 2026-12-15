@@ -1,30 +1,96 @@
 package kr.shkworld.shktown.command.admin;
 
+import kr.shkworld.shktown.core.license.LicenseCategory;
+import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * 개발 서버 전용 테스트 명령 (S13 확정 정책). config.yml의 dev-commands.enabled가 true일 때만 동작하고(기본 꺼짐, 운영 서버는 켜지 않는다)
  * shktown.dev 권한이 필요하다. 이후 콘텐츠를 개발할 때 필요한 테스트 명령을 이 클래스에 하위 명령으로 추가한다.
  */
-public final class DevCommands implements CommandExecutor {
+public final class DevCommands implements CommandExecutor, TabCompleter {
+    static final String PERMISSION = "shktown.dev";
+    /** 실행기가 받는 하위 명령. 하위 명령을 추가하면 onCommand의 switch와 함께 여기에도 더한다. */
+    static final List<String> SUBCOMMANDS = List.of("give", "fill", "empty", "money", "grade", "reset-daily");
+    private static final List<String> MONEY_MODES = List.of("set", "add", "take");
+    private static final List<String> GRADES = List.of("9", "8", "7", "6", "5", "4", "3", "2", "1");
+
     private final JavaPlugin plugin;
     private final boolean enabled;
     private final java.util.function.Supplier<javax.sql.DataSource> database;
+    private final java.util.function.Supplier<List<String>> itemIds;
 
     public DevCommands(JavaPlugin plugin, boolean enabled, java.util.function.Supplier<javax.sql.DataSource> database) {
+        this(plugin, enabled, database, CustomItems::ids);
+    }
+
+    /** itemIds: give 탭 완성 후보 (서버에서는 CraftEngine 등록 아이템, 테스트에서는 고정 목록). */
+    DevCommands(JavaPlugin plugin, boolean enabled, java.util.function.Supplier<javax.sql.DataSource> database,
+                java.util.function.Supplier<List<String>> itemIds) {
         this.plugin = plugin;
         this.enabled = enabled;
         this.database = database;
+        this.itemIds = itemIds;
+    }
+
+    /**
+     * 탭 완성. 명령이 꺼져 있거나 권한이 없거나 플레이어가 아니면 아무 후보도 주지 않는다(null을 돌려주면 서버가 플레이어
+     * 이름을 보여 주므로 빈 목록). 후보는 목록을 따로 두지 않고 실행기가 실제로 받는 값에서 만든다: 직업은 생활
+     * {@link LicenseType}, 아이템은 CraftEngine 등록 ID, 등급은 1~9.
+     */
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (!enabled || !(sender instanceof Player) || !sender.hasPermission(PERMISSION) || args.length == 0) {
+            return List.of();
+        }
+        String typed = args[args.length - 1];
+        if (args.length == 1) {
+            return startingWith(SUBCOMMANDS, typed);
+        }
+        List<String> candidates = switch (args[0]) {
+            case "give" -> switch (args.length) {
+                case 2 -> itemIds.get();
+                case 3 -> List.of("1", "10", "20");
+                case 4 -> List.of("untradable");
+                default -> List.of();
+            };
+            case "money" -> switch (args.length) {
+                case 2 -> MONEY_MODES;
+                case 3 -> List.of("1000", "100000");
+                default -> List.of();
+            };
+            case "grade" -> switch (args.length) {
+                case 2 -> JOBS;
+                case 3 -> GRADES;
+                case 4 -> List.of("0");
+                default -> List.of();
+            };
+            default -> List.of(); // fill·empty·reset-daily는 인자 없음
+        };
+        if (args[0].equals("give") && args.length == 2) {
+            // shktown:slaughter_ticket을 "slaughter"로도 찾을 수 있게 namespace 뒤 이름도 비교한다
+            String prefix = typed.toLowerCase(java.util.Locale.ROOT);
+            return candidates.stream().filter(id -> id.toLowerCase(java.util.Locale.ROOT).startsWith(prefix)
+                    || id.substring(id.indexOf(':') + 1).toLowerCase(java.util.Locale.ROOT).startsWith(prefix)).toList();
+        }
+        return startingWith(candidates, typed);
+    }
+
+    private static List<String> startingWith(List<String> candidates, String typed) {
+        String prefix = typed.toLowerCase(java.util.Locale.ROOT);
+        return candidates.stream().filter(candidate -> candidate.toLowerCase(java.util.Locale.ROOT).startsWith(prefix)).toList();
     }
 
     @Override
@@ -131,8 +197,9 @@ public final class DevCommands implements CommandExecutor {
         player.sendMessage("잔액: " + (long) economy.getBalance(player));
     }
 
-    private static final java.util.List<String> JOBS =
-            java.util.List.of("woodcutting", "mining", "fishing", "farming", "gathering", "skinning");
+    /** grade가 받는 직업 = 생활 라이센스 전체 (life_license_progress에 기록되는 것). */
+    static final List<String> JOBS = Arrays.stream(LicenseType.values())
+            .filter(type -> type.getCategory() == LicenseCategory.LIFE).map(LicenseType::getId).toList();
 
     /** DB 작업은 메인 스레드를 막지 않도록 비동기로 실행하고 결과만 메인 스레드에서 알린다. */
     private void async(Player player, java.util.function.Supplier<String> work) {
@@ -173,8 +240,15 @@ public final class DevCommands implements CommandExecutor {
                 statement.setInt(2, xp);
                 statement.setString(3, player.getUniqueId().toString());
                 statement.setString(4, args[1]);
-                return statement.executeUpdate() == 1 ? args[1] + " 등급 " + grade + ", 경험치 " + xp + "로 설정"
-                        : args[1] + " 라이센스가 없습니다. 먼저 /shklicense give로 지급하세요.";
+                if (statement.executeUpdate() != 1) {
+                    return args[1] + " 라이센스가 없습니다. 먼저 /shklicense give로 지급하세요.";
+                }
+                // 실제 승급처럼 알려 낚시·농사 등급 캐시와 메뉴 상태를 다시 읽힌다 (QA 지적 2026-12-16: 재접속 전까지 옛 등급)
+                var id = player.getUniqueId();
+                LicenseType.byId(args[1]).ifPresent(type -> plugin.getServer().getScheduler().runTask(plugin, () ->
+                        plugin.getServer().getPluginManager().callEvent(
+                                new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(id, type, false))));
+                return args[1] + " 등급 " + grade + ", 경험치 " + xp + "로 설정";
             } catch (java.sql.SQLException error) {
                 throw new IllegalStateException(error.getMessage(), error);
             }

@@ -27,13 +27,22 @@ final class StatusCache {
 
     private record Snapshot(Map<String, String> values, long at) {}
 
+    /** 거래가 끝났다는 알림이 오지 않아도 이 시간이 지나면 다시 읽는다 (알림 누락으로 상태가 굳지 않게). */
+    static final long BUSY_MILLIS = 10_000;
+
     private final Loader loader;
     private final Executor async;
     private final LongSupplier clock;
     private final Consumer<Exception> onError;
     private final Set<UUID> online = ConcurrentHashMap.newKeySet();
     private final Set<UUID> loading = ConcurrentHashMap.newKeySet();
+    /** 읽는 중에 다시 읽으라는 요청이 온 플레이어: 이번 읽기는 바뀌기 전 값일 수 있으므로 끝나자마자 한 번 더 읽는다. */
+    private final Set<UUID> again = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
+    /** 거래 진행 중인 플레이어 → 시작 시각. 이 동안은 새로 읽지 않고 이전 값을 보여 준다(완료 전 성공 표시 금지). */
+    private final Map<UUID, Long> busy = new ConcurrentHashMap<>();
+    /** 거래가 시작될 때마다 오른다. 그 전에 시작된 읽기 결과(거래 도중 값일 수 있음)는 버린다. */
+    private final Map<UUID, Long> epochs = new ConcurrentHashMap<>();
 
     StatusCache(Loader loader, Executor async, LongSupplier clock, Consumer<Exception> onError) {
         this.loader = loader;
@@ -49,12 +58,43 @@ final class StatusCache {
 
     /** 상태가 바뀐 것을 안다(라이센스 지급·구매 등): 다음 표시 전에 바로 다시 읽는다. 읽는 동안은 이전 값을 보여 준다. */
     void invalidate(UUID player) {
+        if (loading.contains(player)) {
+            again.add(player); // 진행 중인 읽기는 바뀌기 전 값일 수 있다
+        }
         refresh(player);
+    }
+
+    /** 납품·구매 같은 거래를 시작한다. {@link #end}까지 이전 값을 유지한다. */
+    void begin(UUID player) {
+        busy.put(player, clock.getAsLong());
+        epochs.merge(player, 1L, Long::sum);
+    }
+
+    /** 거래가 끝났다(성공·실패·오류 모두). 바로 다시 읽는다. */
+    void end(UUID player) {
+        busy.remove(player);
+        invalidate(player);
+    }
+
+    /** 거래 진행 중이면 true (오래된 표시는 {@link #BUSY_MILLIS} 뒤 풀린다). */
+    boolean busy(UUID player) {
+        var since = busy.get(player);
+        if (since == null) {
+            return false;
+        }
+        if (clock.getAsLong() - since < BUSY_MILLIS) {
+            return true;
+        }
+        busy.remove(player, since);
+        return false;
     }
 
     void quit(UUID player) {
         online.remove(player);
         snapshots.remove(player);
+        busy.remove(player);
+        epochs.remove(player);
+        again.remove(player);
     }
 
     String text(UUID player, String key) {
@@ -66,20 +106,25 @@ final class StatusCache {
     }
 
     private void refresh(UUID player) {
-        if (!online.contains(player) || !loading.add(player)) {
+        if (!online.contains(player) || busy(player) || !loading.add(player)) {
             return;
         }
+        long epoch = epochs.getOrDefault(player, 0L);
         try {
-            async.execute(() -> load(player));
+            async.execute(() -> load(player, epoch));
         } catch (RuntimeException error) {
             loading.remove(player);
             onError.accept(error);
         }
     }
 
-    private void load(UUID player) {
+    private void load(UUID player, long epoch) {
         try {
-            snapshots.put(player, new Snapshot(Map.copyOf(loader.load(player)), clock.getAsLong()));
+            var values = Map.copyOf(loader.load(player));
+            // 읽는 사이 거래가 시작됐으면 거래 도중의 값일 수 있으므로 버린다 (거래가 끝나면 다시 읽는다).
+            if (epochs.getOrDefault(player, 0L) == epoch && !busy(player)) {
+                snapshots.put(player, new Snapshot(values, clock.getAsLong()));
+            }
         } catch (Exception error) {
             // 이전 값을 남기고 시각만 갱신한다 (장애 중에 매 요청마다 다시 읽지 않는다).
             var previous = snapshots.get(player);
@@ -91,6 +136,9 @@ final class StatusCache {
                 snapshots.remove(player);
             }
             loading.remove(player);
+        }
+        if (again.remove(player)) {
+            refresh(player);
         }
     }
 }

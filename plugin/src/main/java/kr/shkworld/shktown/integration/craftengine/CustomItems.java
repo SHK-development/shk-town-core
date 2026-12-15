@@ -36,6 +36,22 @@ public final class CustomItems {
         return item;
     }
 
+    /**
+     * CraftEngine에 지금 등록된 모든 아이템 ID(namespace:value). 프로젝트 아이템(shktown:)이 앞에 온다. 개발 명령 탭 완성용으로,
+     * 목록을 따로 관리하지 않고 CraftEngine 등록 결과를 그대로 쓴다. CraftEngine이 아직 로드되지 않았으면 빈 목록.
+     */
+    public static java.util.List<String> ids() {
+        try {
+            return CraftEngineItems.loadedItems().keySet().stream()
+                    .map(key -> key.toString())
+                    .sorted(java.util.Comparator.comparing((String id) -> !id.startsWith("shktown:"))
+                            .thenComparing(java.util.Comparator.naturalOrder()))
+                    .toList();
+        } catch (RuntimeException | LinkageError unavailable) {
+            return java.util.List.of();
+        }
+    }
+
     /** 가방(저장 칸)에 있는 해당 아이템 수. */
     public static int count(Player player, String id) {
         int count = 0;

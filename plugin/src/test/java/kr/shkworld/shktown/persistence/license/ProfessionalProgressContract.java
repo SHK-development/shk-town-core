@@ -117,6 +117,72 @@ abstract class ProfessionalProgressContract {
     }
 
     @Test
+    void experienceStopsAtTheCurrentGradeRequirement() throws Exception {
+        repository.limitExperience(LicenseType.WOODWORKING, java.util.Map.of(ProfessionalGrade.GRADE_3, 10));
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        assertEquals(-1, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 4)), "장착 전");
+        equip();
+        assertEquals(4, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 4)));
+        assertEquals(4, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 4)));
+        assertEquals(2, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 4)), "남은 양만");
+        assertEquals(0, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 4)), "이미 기준");
+        assertTrue(ok(c -> repository.addExperience(c, player, LicenseType.WOODWORKING, 4)), "장착 중이면 0이어도 true");
+        assertEquals(10, progress().experience());
+        // 승급하면 다음 등급(상한 미등록)은 제한 없이 쌓인다
+        assertTrue(ok(c -> repository.promote(c, player, LicenseType.WOODWORKING, ProfessionalGrade.GRADE_3.number(), 10)));
+        assertEquals(7, (int) tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 7)));
+    }
+
+    @Test
+    void overLimitExperienceIsClampedToTheGradeMaximumWithoutCarryOver() throws Exception {
+        // 개발자 확정 2026-12-16: 기존 초과 경험치는 현재 급수 최대치로 보정, 장착 여부와 무관, 이월 없음, 반복 실행 안전
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        tx(c -> {
+            try (var s = c.prepareStatement("UPDATE professional_license_progress SET experience = 13 WHERE player_uuid = ?")) {
+                s.setString(1, player.toString());
+                return s.executeUpdate();
+            }
+        });
+        repository.limitExperience(LicenseType.WOODWORKING, java.util.Map.of(ProfessionalGrade.GRADE_3, 10));
+        var found = tx(repository::findOverLimit);
+        assertEquals(1, found.size());
+        assertEquals(new ProfessionalProgressRepository.OverLimit(player, LicenseType.WOODWORKING, ProfessionalGrade.GRADE_3,
+                13, 10), found.get(0));
+        assertTrue(ok(c -> repository.clampToLimit(c, found.get(0))));
+        assertFalse(ok(c -> repository.clampToLimit(c, found.get(0))), "이미 보정된 행은 다시 바꾸지 않음");
+        assertEquals(ProfessionalGrade.GRADE_3, progress().grade(), "다음 급수로 이월하지 않음");
+        assertEquals(10, progress().experience());
+        assertTrue(tx(repository::findOverLimit).isEmpty());
+    }
+
+    @Test
+    void concurrentExperienceNeverPassesTheLimit() throws Exception {
+        repository.limitExperience(LicenseType.WOODWORKING, java.util.Map.of(ProfessionalGrade.GRADE_3, 10));
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        equip();
+        var pool = Executors.newFixedThreadPool(4);
+        var ready = new CountDownLatch(1);
+        try {
+            var futures = new ArrayList<java.util.concurrent.Future<Integer>>();
+            for (int i = 0; i < 8; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.await(10, TimeUnit.SECONDS);
+                    return tx(c -> repository.grantExperience(c, player, LicenseType.WOODWORKING, 3));
+                }));
+            }
+            ready.countDown();
+            int total = 0;
+            for (var future : futures) {
+                total += future.get(30, TimeUnit.SECONDS);
+            }
+            assertEquals(10, total, "실제 적립량의 합 = 상한");
+            assertEquals(10, progress().experience());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void lifeLicensesAreRejected() {
         assertThrows(IllegalArgumentException.class, () -> repository.owns(null, player, LicenseType.WOODCUTTING));
     }

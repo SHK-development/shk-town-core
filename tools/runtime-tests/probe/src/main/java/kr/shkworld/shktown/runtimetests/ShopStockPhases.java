@@ -210,6 +210,23 @@ final class ShopStockPhases {
                             + "→" + stockAfter);
         });
 
+        // 목록·카드 표지용 buyblock1 (UI 요청 2026-12-16): 선택 수량 0이어도 1개 기준으로 판정하고, 캐시(2초)를 쓰되
+        // 잔액이 바뀌면 바로 다시 계산한다(거래·입출금 즉시 반영).
+        c.scenario("SS-buyblock1", REFS + ", 목록 표지", () -> {
+            c.clearInventory(p);
+            c.console("shkshopqty " + p.name + " 0");
+            c.setBalance(p, 100_000);
+            var zeroQty = shop(c, p, "buyblock1" + A);
+            var soldOut = shop(c, p, "buyblock1" + B);
+            c.setBalance(p, 0);
+            var poorNow = shop(c, p, "buyblock1" + A); // 2초 안이어도 잔액이 바뀌었으니 즉시 money
+            c.setBalance(p, 100_000);
+            var richNow = shop(c, p, "buyblock1" + A);
+            c.check("SS-buyblock1", "수량 1 기준·잔액 변동 즉시 반영", zeroQty.equals("none") && soldOut.equals("stock")
+                            && poorNow.equals("money") && richNow.equals("none"),
+                    "수량0=[" + zeroQty + "] 재고0=[" + soldOut + "] 잔액0 직후=[" + poorNow + "] 잔액 복구 직후=[" + richNow + "]");
+        });
+
         c.scenario("SS-blocked", REFS, () -> {
             c.clearInventory(p);
             c.setBalance(p, 100_000);

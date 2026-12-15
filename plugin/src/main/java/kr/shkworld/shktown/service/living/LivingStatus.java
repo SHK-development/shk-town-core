@@ -26,7 +26,20 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
  * DB를 읽기만 한다. 기존 Skript 벌목 기록은 여기서 옮기지 않는다 (명령을 처음 쓸 때 옮겨진다).
  */
 public final class LivingStatus {
-    private record Daily(int limit, ZoneId zone) {}
+    /** 원시 상태 키 접미사: 값은 {@link #OPEN}·{@link #DONE}, 거래 진행 중이면 {@link #PENDING} (DM 요구 조건용, 번역하지 않는다). */
+    static final String STATE = "_state";
+    /** 버튼 안내 문구 키 접미사 (messages.yml). */
+    static final String ACTION = "_action";
+    static final String OPEN = "open";
+    static final String DONE = "done";
+    static final String PENDING = "pending";
+
+    /** 기본 입장권 오늘 구매 한도에 닿음 ({@link #STATE} 값). */
+    static final String LIMIT = "limit";
+    /** 라이센스 보유 ({@link #STATE} 값). 미보유는 {@link #OPEN}(구매 가능). */
+    static final String OWNED = "owned";
+
+    private record Daily(int limit, int basicDaily, ZoneId zone) {}
 
     private final LivingDeliveryStorage deliveries;
     private final SlaughterStorage slaughter = new SlaughterStorage();
@@ -59,9 +72,9 @@ public final class LivingStatus {
         return null;
     }
 
-    /** 도축장 일일 입장 제한 (도축이 켜질 때만). */
-    public void registerEntries(int limit, ZoneId zone) {
-        entries = new Daily(limit, zone);
+    /** 도축장 일일 입장 제한과 기본 입장권 하루 구매 한도 (도축이 켜질 때만). */
+    public void registerEntries(int limit, int basicDaily, ZoneId zone) {
+        entries = new Daily(limit, basicDaily, zone);
     }
 
     /** @param today 시간대별 오늘 날짜 */
@@ -76,6 +89,12 @@ public final class LivingStatus {
             var key = LicenseType.SKINNING.getId();
             values.put(key + "_entries", wallet.entriesToday() + " / " + daily.limit());
             values.put(key + "_passes", String.valueOf(wallet.passes()));
+            // 기본 입장권: 오늘 구매 수와 한도, 구매 가능 여부 (D5). 추가 입장권은 한도가 없다.
+            boolean full = wallet.basicBoughtToday() >= daily.basicDaily();
+            values.put(key + "_basic_bought", wallet.basicBoughtToday() + " / " + daily.basicDaily());
+            values.put(key + "_basic" + STATE, full ? LIMIT : OPEN);
+            values.put(key + "_basic" + ACTION, full ? plain("living.status.ticket-action-limit", "limit", daily.basicDaily())
+                    : plain("living.status.buy-action-open"));
         }
         return values;
     }
@@ -85,6 +104,10 @@ public final class LivingStatus {
         var key = license.getId();
         var progress = deliveries.licenses().findProgress(connection, player, license);
         values.put(key + "_owned", plain(progress.isPresent() ? "living.status.owned" : "living.status.not-owned"));
+        // 라이센스 구매 버튼 (D2·D5): 이미 보유하면 다시 살 수 있는 것처럼 보이지 않게
+        values.put(key + "_license" + STATE, progress.isPresent() ? OWNED : OPEN);
+        values.put(key + "_license" + ACTION, plain(progress.isPresent() ? "living.status.license-action-owned"
+                : "living.status.buy-action-open"));
         if (progress.isEmpty()) {
             values.put(key + "_grade", StatusCache.UNKNOWN);
             values.put(key + "_xp", StatusCache.UNKNOWN);
@@ -103,10 +126,19 @@ public final class LivingStatus {
             long day = today.apply(delivery.get().zone()).toEpochDay();
             for (var quest : delivery.get().quests().keySet()) {
                 boolean done = deliveries.doneToday(connection, player, license, quest, day);
-                values.put(key + "_delivery_" + quest,
-                        plain(done ? "living.status.delivery-done" : "living.status.delivery-open"));
+                var base = key + "_delivery_" + quest;
+                values.put(base, plain(done ? "living.status.delivery-done" : "living.status.delivery-open"));
+                // 메뉴 조건(클릭 가능 여부)용 원시 값과, 버튼 안내 문구 (D2: 완료한 납품이 다시 가능해 보이지 않게)
+                values.put(base + STATE, done ? DONE : OPEN);
+                values.put(base + ACTION, plain(done ? "living.status.delivery-action-done"
+                        : "living.status.delivery-action-open"));
             }
         }
+    }
+
+    /** 거래 진행 중 버튼 안내 문구. */
+    String pendingAction() {
+        return plain("living.status.action-pending");
     }
 
     private static String number(long value) {

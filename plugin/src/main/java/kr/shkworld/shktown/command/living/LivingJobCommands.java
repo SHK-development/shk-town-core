@@ -295,17 +295,21 @@ public final class LivingJobCommands {
                 return;
             }
         }
+        // 예약(DB)부터 지급·되돌림까지 메뉴는 납품 전 상태를 유지하고, 끝나면 바로 다시 읽는다 (D2)
+        status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.BEGIN);
         tasks.run(player, connection -> {
             storage.progress(connection, id, profile.license(), old);
             return storage.reserveDay(connection, id, profile.license(), tier, day);
         }, reserved -> {
             if (!reserved) {
+                status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END);
                 player.sendMessage(messages.get("living.job.delivery-already-done"));
                 return;
             }
             try {
                 if (player.isOnline() && LocalDate.now(zone).toEpochDay() == day
                         && trade(player, rule, messages.get("living.job.delivery-done", "job", profile.name()))) {
+                    status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END);
                     return;
                 }
             } catch (IllegalStateException error) {
@@ -314,8 +318,19 @@ public final class LivingJobCommands {
             tasks.run(player, connection -> {
                 storage.releaseDay(connection, id, profile.license(), tier, day);
                 return null;
-            }, ignored -> {}, () -> unavailable(player));
-        }, () -> unavailable(player));
+            }, ignored -> status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END), () -> {
+                status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END);
+                unavailable(player);
+            });
+        }, () -> {
+            status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END);
+            unavailable(player);
+        });
+    }
+
+    /** 메뉴 상태 캐시에 거래 시작·끝을 알린다 (메인 스레드). */
+    private void status(UUID id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase phase) {
+        plugin.getServer().getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.PlayerStatusEvent(id, phase));
     }
 
     private boolean trade(Player player, LivingJobOffers.Trade rule, Component message) {

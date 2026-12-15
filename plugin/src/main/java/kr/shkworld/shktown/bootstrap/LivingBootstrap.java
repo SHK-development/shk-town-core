@@ -59,6 +59,8 @@ public final class LivingBootstrap {
     private FishingModule fishing;
     private SlaughterModule slaughter;
     private final kr.shkworld.shktown.core.common.Preferences preferences;
+    private final kr.shkworld.shktown.service.health.VirtualHealth health;
+    private final kr.shkworld.shktown.service.health.VirtualHealthHud healthHud;
 
     /**
      * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
@@ -89,6 +91,10 @@ public final class LivingBootstrap {
         this.status = new kr.shkworld.shktown.service.living.LivingStatus(storage, messages);
         this.resourceNodes = new ResourceNodeListener(plugin, licenses, storage, tasks, respawns, gate, messages);
         this.resourceNodes.preferences(preferences);
+        // 서버 공통 100HP 가상 체력과 공통 체력 HUD (POL-048·058). 지금 체력을 바꾸는 콘텐츠는 도축뿐이다
+        this.health = new kr.shkworld.shktown.service.health.VirtualHealth(
+                kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX);
+        this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, health, preferences);
 
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);
@@ -128,7 +134,12 @@ public final class LivingBootstrap {
             xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud,
                     kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages));
             xpPlaceholders.preferences(preferences);
+            xpPlaceholders.health(health::placeholder);
+            if (slaughter != null) {
+                xpPlaceholders.slaughter(slaughter::hudValue);
+            }
             xpPlaceholders.register();
+            healthHud.enable(); // 값(PlaceholderAPI)이 있을 때만 HUD를 띄운다
         } else {
             plugin.getLogger().info("PlaceholderAPI가 없어 직업 경험치 HUD와 메뉴 상태를 표시하지 않습니다.");
         }
@@ -142,6 +153,20 @@ public final class LivingBootstrap {
     /** HUD 설정을 끄면 이미 떠 있는 직업 경험치 팝업을 바로 걷는다. */
     public void hideHud(org.bukkit.entity.Player player) {
         xpHud.hide(player);
+        healthHud.hide(player);
+        if (slaughter != null) {
+            slaughter.hideHud(player);
+        }
+    }
+
+    /** HUD 설정을 다시 켜면 공통 체력 HUD와 진행 중인 도축 팝업을 다시 띄운다. 경험치 팝업은 다음 적립 때 뜬다. */
+    public void showHud(org.bukkit.entity.Player player) {
+        if (xpPlaceholders != null) {
+            healthHud.show(player);
+        }
+        if (slaughter != null) {
+            slaughter.showHud(player);
+        }
     }
 
     /** `%shktown_ui_font%`를 연결한다. PlaceholderAPI가 없으면 아무것도 하지 않는다. */
@@ -163,6 +188,7 @@ public final class LivingBootstrap {
             offers = LivingJobOffers.load(yaml);
             FishingRulesLoader.load(yaml);
             xpHud.register(profile, offers);
+            limitExperience(profile, offers);
             status.register(profile.license(), offers);
         } catch (IOException | RuntimeException error) {
             fishingFailed(file, error);
@@ -201,6 +227,7 @@ public final class LivingBootstrap {
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
             xpHud.register(profile, offers);
+            limitExperience(profile, offers);
             rules = FarmingRulesLoader.load(yaml);
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             farmStorage.initialize(source);
@@ -244,12 +271,15 @@ public final class LivingBootstrap {
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
             xpHud.register(profile, offers);
+            limitExperience(profile, offers);
             rules = SlaughterRulesLoader.load(yaml);
+            // 승급이 없는 최고 등급(5급)은 experience-cap에서 멈춘다 (개발자 2026-12-09)
+            licenses.limitExperienceAtOrBelow(kr.shkworld.shktown.core.license.LicenseType.SKINNING, SlaughterRules.MIN_GRADE, rules.experienceCap());
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             presentation = kr.shkworld.shktown.service.living.SlaughterPresentation.load(yaml);
             slaughterStorage.initialize(source);
             status.register(profile.license(), offers);
-            status.registerEntries(rules.dailyEntries(), rules.zone());
+            status.registerEntries(rules.dailyEntries(), rules.tickets().basicDaily(), rules.zone());
         } catch (IOException | SQLException | RuntimeException error) {
             slaughterFailed(file, error);
             return;
@@ -259,6 +289,7 @@ public final class LivingBootstrap {
                 var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages, visuals,
                         presentation);
                 module.preferences(preferences);
+                module.virtualHealth(health);
                 module.purchases(purchases, currency);
                 module.verifyItems();
                 for (var name : java.util.List.of("도축장", "도축장관리")) {
@@ -344,6 +375,7 @@ public final class LivingBootstrap {
         var rules = ResourceNodeRulesLoader.load(profile.license(), yaml);
         var offers = LivingJobOffers.load(yaml);
         xpHud.register(profile, offers);
+        limitExperience(profile, offers);
         status.register(profile.license(), offers);
         for (String tool : rules.tools().keySet()) {
             if (resourceNodes.hasTool(tool)) {
@@ -353,6 +385,13 @@ public final class LivingBootstrap {
         new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate, messages)
                 .enable();
         resourceNodes.addTools(rules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()));
+    }
+
+    /** 경험치는 현재 등급의 승급 기준까지만 쌓는다 (2026-12-15 공동 검수, 개발자 지시). 승급이 없는 최고 등급은 상한 없음. */
+    private void limitExperience(LivingJobCommands.Profile profile, LivingJobOffers offers) {
+        var maximum = new java.util.HashMap<Integer, Integer>();
+        offers.promotions().forEach((grade, rule) -> maximum.put(grade, rule.xp()));
+        licenses.limitExperience(profile.license(), maximum);
     }
 
     /** 결과 콜백이 아직 끝나지 않은 DB 작업 수 (안전 종료 대기 조건). */

@@ -1,0 +1,44 @@
+package kr.shkworld.shktown.service.health;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/** 공통 가상 체력 (POL-048·058): 기본 최대치, 0~최대 범위, HUD 값 형식 (UI-07: 구분 기호 없는 정수). */
+class VirtualHealthTest {
+    private final UUID player = UUID.randomUUID();
+
+    @Test
+    void startsAtMaximumAndStaysWithinRange() {
+        var health = new VirtualHealth(VirtualHealth.DEFAULT_MAX);
+        assertEquals(100, health.current(player), "기록이 없으면 최대치");
+        health.set(player, 65);
+        assertEquals(65, health.current(player));
+        health.set(player, -10);
+        assertEquals(0, health.current(player), "0 아래로 내려가지 않음");
+        health.set(player, 150);
+        assertEquals(100, health.current(player), "최대치를 넘지 않음");
+        health.set(player, 40);
+        health.forget(player);
+        assertEquals(100, health.current(player), "저장하지 않음(정책 미결): 기록을 버리면 최대치");
+    }
+
+    @Test
+    void placeholdersAreAlwaysPresentForAPlayer() {
+        var health = new VirtualHealth(100);
+        assertEquals("100/100", health.placeholder(player, "health"));
+        health.set(player, 80);
+        assertEquals("80/100", health.placeholder(player, "health"));
+        assertEquals("80", health.placeholder(player, "health_current"));
+        assertEquals("100", health.placeholder(player, "health_max"));
+        assertEquals("", health.placeholder(player, "health_unknown"));
+    }
+
+    @Test
+    void maximumMustBePositive() {
+        assertThrows(IllegalArgumentException.class, () -> new VirtualHealth(0));
+    }
+}

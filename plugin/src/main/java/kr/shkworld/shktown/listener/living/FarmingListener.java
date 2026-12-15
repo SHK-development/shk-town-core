@@ -383,8 +383,9 @@ public final class FarmingListener implements Listener {
         // 보상과는 무관한 연출이라 DB 저장을 기다리지 않는다.
         player.swingMainHand();
         visuals.play(player, location.clone().add(0.5, 0, 0.5), "harvest-" + crop.id(), "harvest");
-        tasks.run(player, connection -> storage.harvest(connection, record, crop.xp()), progress -> {
+        tasks.run(player, connection -> storage.harvest(connection, record, crop.xp()), harvest -> {
             var online = plugin.getServer().getPlayer(record.player());
+            var progress = harvest.map(FarmingStorage.Harvest::progress);
             if (progress.isEmpty()) {
                 if (online != null) {
                     online.sendActionBar(messages.get("living.farming.harvest-already"));
@@ -404,8 +405,11 @@ public final class FarmingListener implements Listener {
             if (dropped > 0) {
                 plugin.getLogger().warning("농사 수확물 지급 중 공간 부족 (초과분 드롭): player=" + record.player() + ", dropped=" + dropped);
             }
-            plugin.getServer().getPluginManager().callEvent(
-                    new LifeExperienceGainedEvent(online.getUniqueId(), LicenseType.FARMING, crop.xp()));
+            int granted = harvest.get().granted(); // 승급 기준에 닿아 0이면 획득 표시를 하지 않는다
+            if (granted > 0) {
+                plugin.getServer().getPluginManager().callEvent(
+                        new LifeExperienceGainedEvent(online.getUniqueId(), LicenseType.FARMING, granted));
+            }
         }, () -> {
             var online = plugin.getServer().getPlayer(record.player());
             if (online != null) {

@@ -108,12 +108,15 @@ public final class LivingDeliveryStorage {
             if (update(connection, "UPDATE woodcutting_imports SET imported = TRUE WHERE player_uuid = ? AND imported = FALSE",
                     id.toString()) == 1) {
                 if (old.grade() != 0) {
-                    licenses.grantIfMissing(connection, id, LicenseType.WOODCUTTING, old.grade(), old.xp());
+                    // 옛 경험치도 현재 급수 상한까지만 가져온다 (개발자 확정 2026-12-16: 초과분은 상한으로, 이월 없음)
+                    int limit = licenses.experienceLimit(LicenseType.WOODCUTTING, old.grade());
+                    int xp = limit >= 0 ? Math.min(old.xp(), limit) : old.xp();
+                    licenses.grantIfMissing(connection, id, LicenseType.WOODCUTTING, old.grade(), xp);
                     update(connection, """
                             UPDATE life_license_progress SET experience = ?, grade = ?
                             WHERE player_uuid = ? AND license_id = 'woodcutting'
                               AND (grade > ? OR (grade = ? AND experience < ?))
-                            """, old.xp(), old.grade(), id.toString(), old.grade(), old.grade(), old.xp());
+                            """, xp, old.grade(), id.toString(), old.grade(), old.grade(), xp);
                 }
                 for (var delivery : old.delivered().entrySet()) {
                     reserveDay(connection, id, LicenseType.WOODCUTTING, delivery.getKey(), delivery.getValue());

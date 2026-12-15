@@ -94,6 +94,11 @@ commands:
     usage: /shklicense give <플레이어> <woodcutting|mining|fishing|farming|gathering|skinning>
     permission: shktown.license.give
     permission-message: 권한이 없습니다.
+  shkxp:
+    description: 현재 급수 상한을 넘은 기존 경험치 보정 (콘솔 전용, 생활·전문)
+    usage: /shkxp normalize [apply]
+    permission: shktown.xp.normalize
+    permission-message: 권한이 없습니다.
   shktx:
     description: 미완료 경제 거래 조회·해소 (관리자)
     usage: |-
@@ -253,6 +258,9 @@ permissions:
     default: op
   shktown.license.give:
     description: 생활 라이센스 운영진 지급 (/shklicense)
+    default: op
+  shktown.xp.normalize:
+    description: 초과 경험치 보정 (/shkxp, 콘솔 전용)
     default: op
   shktown.farming.admin:
     description: 농지 조회·회수 (/농지관리)

@@ -69,6 +69,62 @@ class StatusCacheTest {
         assertEquals(1, errors.get());
     }
 
+    // ---------- 거래 직후 갱신 (2026-12-15 공동 검수 D2: 납품 완료 뒤에도 "가능"이 남음) ----------
+
+    @Test
+    void invalidateDuringALoadReadsAgainAfterIt() {
+        // 잡는 버그: 거래 커밋 전에 시작된 읽기가 옛 값을 새 시각으로 저장해 TTL 동안 옛 상태가 남는 것
+        cache.join(player);
+        cache.invalidate(player); // 첫 읽기가 진행 중
+        assertEquals(1, queued.size(), "동시에 두 번 읽지 않는다");
+        runQueued();
+        assertEquals(2, loads.get(), "끝난 뒤 한 번 더 읽는다");
+        assertEquals("v2", cache.text(player, "key"));
+    }
+
+    @Test
+    void duringATradeThePreviousValueStaysAndTheEndReadsAtOnce() {
+        cache.join(player);
+        runQueued();
+        cache.begin(player);
+        now.addAndGet(StatusCache.TTL_MILLIS);
+        assertEquals("v1", cache.text(player, "key"), "거래 중에는 이전 값");
+        assertEquals(0, queued.size(), "거래 중에는 읽지 않는다 (예약만 된 상태를 완료로 보이지 않게)");
+        assertEquals(true, cache.busy(player));
+
+        cache.end(player);
+        assertEquals(false, cache.busy(player));
+        runQueued();
+        assertEquals("v2", cache.text(player, "key"), "TTL을 기다리지 않고 바로 새 값");
+    }
+
+    @Test
+    void aLoadStartedBeforeTheTradeIsDiscarded() {
+        cache.join(player);
+        runQueued();
+        now.addAndGet(StatusCache.TTL_MILLIS);
+        cache.text(player, "key"); // 읽기 예약 (거래 전)
+        cache.begin(player);
+        runQueued(); // 거래 도중에 실행된 읽기
+        assertEquals("v1", cache.text(player, "key"), "거래 도중 값은 버린다");
+
+        cache.end(player);
+        runQueued();
+        assertEquals("v3", cache.text(player, "key"));
+    }
+
+    @Test
+    void aForgottenEndExpires() {
+        cache.join(player);
+        runQueued();
+        cache.begin(player);
+        now.addAndGet(StatusCache.BUSY_MILLIS);
+        assertEquals(false, cache.busy(player), "END가 빠져도 상태가 굳지 않는다");
+        cache.text(player, "key");
+        runQueued();
+        assertEquals("v2", cache.text(player, "key"));
+    }
+
     @Test
     void quitDuringLoadLeavesNothingBehind() {
         cache.join(player);

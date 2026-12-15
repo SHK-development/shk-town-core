@@ -170,19 +170,24 @@ final class FishingPhases {
                 bot.id.toString());
     }
 
-    /** 라이선스 지급 후 첫 던지기(등급 확인 중 거부)를 소비해 등급을 캐시에 올린다. */
+    /**
+     * 라이선스를 지급하고 등급을 맞춘 뒤 첫 던지기가 바로 허용되는지 본다. 2b8a2f2(CORE-08)부터 지급 직후 등급 캐시를 읽으므로
+     * "확인 중 거부"가 나오지 않는다 (2026-12-16 시나리오 정정). DB를 직접 바꾼 등급은 실제 승급처럼 등급 변경 이벤트로 다시 읽힌다.
+     */
     static Bot licensed(Ctx c, String prefix, int grade, int xp) throws Exception {
         // Core DB 컨테이너는 실행 사이에 유지되므로 매번 새 플레이어를 쓴다 (첫 접속 때 라이선스가 없어야 한다).
         var name = prefix + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x1000, 0x10000));
         var p = c.join(name);
         c.console("shktown-tutorial-complete " + p.id);
         c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
-        Phases.setGrade(c, p, "fishing", grade, xp);
+        c.ticks(20); // 지급 직후의 등급 읽기(9급)가 끝난 뒤에 등급을 바꾼다
+        Phases.setGrade(c, p, "fishing", grade, xp); // 등급 변경 이벤트 발행 + 20틱 포함
         c.clearInventory(p);
         hold(c, p, Ctx.item(ROD, 1));
         var first = cast(c, p);
-        c.check("FISH-grade-load-" + prefix, REFS + " 3.1-4", first.cancelled() && first.vanillaCancelled(),
-                "등급 캐시 없음 → 확인 중 거부: " + first);
+        c.run(() -> first.hook().remove());
+        c.check("FISH-grade-load-" + prefix, REFS + " 3.1-4, CORE-08", !first.cancelled() && !first.vanillaCancelled(),
+                "지급·등급 변경 직후 첫 던지기 허용: " + first);
         c.ticks(20);
         return p;
     }
@@ -213,7 +218,8 @@ final class FishingPhases {
         });
 
         c.scenario("FISH-B1-rod-purchase", "FISHING-REQ-014 (D3)", () -> {
-            var p = c.join("s8_fish_buy");
+            // 매번 새 플레이어: 고정 이름이면 이전 실행의 라이센스가 남아 지급 대기가 바로 통과하고, 지급 작업 중에 /낚시가 "처리 중"이 된다
+            var p = c.join("s8_fishbuy" + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
             c.console("shktown-tutorial-complete " + p.id);
             c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
             c.clearInventory(p);
@@ -222,6 +228,22 @@ final class FishingPhases {
             var buy = c.command(p, "낚시 낚싯대구매", "구매했습니다", T);
             c.check("FISH-B1-rod-purchase", "FISHING-REQ-014", Ctx.has(overview, "9급 · ") && c.count(p, ROD) == 1
                     && c.balance(p) == 50, "/낚시=" + overview + " 구매=" + buy + " 잔액=" + c.balance(p));
+        });
+
+        // CORE-08 운영 경로: 수동 이벤트·DB 등급 변경 없이 튜토리얼 지급만으로 첫 던지기가 허용된다 (QA 보완 2, 2026-12-16)
+        c.scenario("FISH-grade-after-grant", "CORE-08, FISHING 3.1-4", () -> {
+            var p = c.join("s8f_grant" + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
+            c.clearInventory(p);
+            hold(c, p, Ctx.item(ROD, 1));
+            c.console("shktown-tutorial-complete " + p.id);
+            c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
+            // 지급 이벤트 뒤 비동기 등급 읽기만 기다린 다음 한 번만 던진다. 재시도하면 예전 "확인 중 거부 → 그때 읽기" 동작도
+            // 통과하므로 CORE-08을 구분하지 못한다. 접속 때는 라이센스가 없었으므로 이 캐시는 지급 이벤트로만 채워진다
+            c.ticks(40);
+            var cast = cast(c, p);
+            c.run(() -> cast.hook().remove());
+            c.check("FISH-grade-after-grant", "CORE-08", !cast.cancelled() && !cast.vanillaCancelled(),
+                    "지급 뒤 첫 던지기(1회): " + cast);
         });
 
         c.scenario("FISH-C1-cast-gate", "FISHING-REQ-014, 3.1", () -> {

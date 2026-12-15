@@ -607,6 +607,7 @@ public final class WorkbenchEngine {
     private void grantXp(WorkbenchSession session, int xp) {
         var id = session.playerId();
         var license = session.profession().license();
+        // 현재 등급의 승급 기준까지만 쌓인다(ProfessionBootstrap에서 상한 등록). 장착 해제면 false
         async(() -> JdbcTransaction.run(database, c -> progress.addExperience(c, id, license, xp)), added -> {
             if (!added) {
                 // 그 사이 라이선스를 해제했다: 더 생산하지 않는다.

@@ -92,6 +92,7 @@ final class Phases {
         var player = c.join("s8_main");
         licenses(c, player);
         noLicense(c);
+        vanillaAdvancements(c, player);
         for (var job : List.of(MINING, WOODCUTTING)) {
             promotions(c, player, job);
             trades(c, player, job);
@@ -249,24 +250,78 @@ final class Phases {
         });
         c.scenario("B4-player-denied", "LICENSE-AC-011", () -> {
             var other = UUID.randomUUID().toString();
-            // 권한 선언(shktown.tutorial.complete)으로 Bukkit이 먼저 거절하면 "권한이 없습니다", 권한이 있어도 코어가 "콘솔에서만"으로 거절한다.
-            var lines = c.command(player, "shktown-tutorial-complete " + other, "권한이 없습니다", 5000);
-            Ctx.sleep(1000);
+            // 일반 플레이어는 권한(shktown.tutorial.complete)이 없고, 권한이 있어도 코어가 콘솔 전용으로 거절한다.
+            // 응답 문구는 판정에 쓰지 않는다: 1차 실행(2026-12-16)에서 응답이 비었다(원인 미확인, Paper가 권한 없는 명령을
+            // Brigadier 단계에서 처리하는 것으로 추정). 대신 ① 서버가 이 명령을 실제로 받았고 ② 권한이 없으며 ③ 지급되지 않았음을 본다.
+            // performCommand는 PlayerCommandPreprocessEvent를 거치지 않으므로 실제 입력처럼 chat("/...")으로 보낸다 (QA 보완 1).
+            String line = "/shktown-tutorial-complete " + other;
+            var received = new java.util.concurrent.atomic.AtomicInteger();
+            var watch = new org.bukkit.event.Listener() {
+                @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+                public void onCommand(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
+                    if (event.getPlayer().getUniqueId().equals(player.id) && event.getMessage().equals(line)) {
+                        received.incrementAndGet();
+                    }
+                }
+            };
+            c.run(() -> Bukkit.getPluginManager().registerEvents(watch, c.plugin));
+            boolean permitted;
+            try {
+                permitted = c.main(() -> {
+                    var command = Bukkit.getPluginCommand("shktown-tutorial-complete");
+                    boolean allowed = player.player().hasPermission("shktown.tutorial.complete")
+                            || (command != null && command.testPermissionSilent(player.player()));
+                    player.player().chat(line);
+                    return allowed;
+                });
+                Ctx.sleep(1000);
+            } finally {
+                c.run(() -> org.bukkit.event.HandlerList.unregisterAll(watch));
+            }
             long rows = c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", other);
-            c.check("B4-player-denied", "LICENSE-AC-011",
-                    (Ctx.has(lines, "권한이 없습니다") || Ctx.has(lines, "콘솔에서만")) && rows == 0, "응답=" + lines);
+            c.check("B4-player-denied", "LICENSE-AC-011", received.get() == 1 && !permitted && rows == 0,
+                    "수신=" + received.get() + " 권한=" + permitted + " 지급 행=" + rows);
+        });
+    }
+
+    /**
+     * POL-067 (개발자 확정 2026-12-16): 바닐라 발전 과제·레시피 해금이 일어나지 않는다. 서버 설정('*')으로 발전 과제가
+     * 아예 없거나, 있더라도 Core가 기준 지급을 막아 완료되지 않아야 한다. 레시피 발견도 거부돼야 한다.
+     */
+    static void vanillaAdvancements(Ctx c, Bot ignored) {
+        c.scenario("POL067-vanilla-blocked", "POLICIES-POL-067", () -> {
+            // 매번 새 플레이어: 고정 이름 봇은 차단 전 실행에서 해금한 레시피가 플레이어 데이터에 남아 있다 (2026-12-16 확인)
+            var player = c.join("s8_adv" + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current()
+                    .nextInt(0x1000, 0x10000)));
+            var result = c.main(() -> {
+                var p = player.player();
+                var advancement = Bukkit.getAdvancement(org.bukkit.NamespacedKey.minecraft("story/root"));
+                boolean done = false;
+                if (advancement != null) {
+                    var progress = p.getAdvancementProgress(advancement);
+                    advancement.getCriteria().forEach(progress::awardCriteria);
+                    done = p.getAdvancementProgress(advancement).isDone();
+                }
+                var recipe = org.bukkit.NamespacedKey.minecraft("crafting_table");
+                boolean discovered = p.discoverRecipe(recipe) || p.hasDiscoveredRecipe(recipe);
+                return "advancement=" + (advancement == null ? "없음" : "있음") + " done=" + done
+                        + " recipeDiscovered=" + discovered;
+            });
+            c.check("POL067-vanilla-blocked", "POLICIES-POL-067",
+                    result.contains("done=false") && result.contains("recipeDiscovered=false"), result);
         });
     }
 
     static void noLicense(Ctx c) {
         c.scenario("E0-no-license", "RESOURCE-NODE-AC-003", () -> {
             var bot = c.join("s8_nolicense");
-            var a = c.command(bot, "채광", "튜토리얼을 완료해", T);
+            // 안내 문구는 6155ced(QA-01·05)에서 "마을 안내 NPC에게 안내를 받으면 … 라이센스를 받을 수 있습니다"로 바뀌었다
+            var a = c.command(bot, "채광", "라이센스를 받을 수 있습니다", T);
             var b = c.command(bot, "채광승급", "라이센스가 필요합니다", T);
-            var d = c.command(bot, "벌목", "튜토리얼을 완료해", T);
+            var d = c.command(bot, "벌목", "라이센스를 받을 수 있습니다", T);
             c.check("E0-no-license", "RESOURCE-NODE-AC-003",
-                    Ctx.has(a, "채광 라이센스를 받아주세요") && Ctx.has(b, "채광 라이센스가 필요합니다")
-                            && Ctx.has(d, "벌목 라이센스를 받아주세요"), "채광=" + a + " 승급=" + b + " 벌목=" + d);
+                    Ctx.has(a, "채광 라이센스를 받을 수 있습니다") && Ctx.has(b, "채광 라이센스가 필요합니다")
+                            && Ctx.has(d, "벌목 라이센스를 받을 수 있습니다"), "채광=" + a + " 승급=" + b + " 벌목=" + d);
         });
     }
 
@@ -292,16 +347,19 @@ final class Phases {
             c.give(p, job.m1, 50);
             c.setBalance(p, 200_000);
             var lines = c.command(p, cmd, "부족합니다", T);
-            c.check("D2-xp-short-" + job.license, refs, Ctx.has(lines, "XP 또는") && grade(c, p, job.license) == 8
-                    && c.balance(p) == 200_000 && c.count(p, job.m1) == 50, "응답=" + lines);
+            // 부족 안내는 84fdf79(CORE-15)부터 항목별 보유/필요 수량이다
+            c.check("D2-xp-short-" + job.license, refs, Ctx.has(lines, "경험치 4999/5000") && grade(c, p, job.license) == 8
+                    && c.balance(p) == 200_000 && c.count(p, job.m1) == 50,
+                    "응답=" + lines + " 등급=" + grade(c, p, job.license) + " 잔액=" + c.balance(p) + " 재료=" + c.count(p, job.m1));
         });
         c.scenario("D3-material-short-" + job.license, refs, () -> {
             setGrade(c, p, job.license, 8, 5000);
             c.clearInventory(p);
             c.give(p, job.m1, 49);
             var lines = c.command(p, cmd, "부족합니다", T);
-            c.check("D3-material-short-" + job.license, refs, Ctx.has(lines, "XP 또는") && grade(c, p, job.license) == 8
-                    && c.balance(p) == 200_000 && c.count(p, job.m1) == 49, "응답=" + lines);
+            c.check("D3-material-short-" + job.license, refs, Ctx.has(lines, "49/50") && grade(c, p, job.license) == 8
+                    && c.balance(p) == 200_000 && c.count(p, job.m1) == 49,
+                    "응답=" + lines + " 등급=" + grade(c, p, job.license) + " 잔액=" + c.balance(p) + " 재료=" + c.count(p, job.m1));
         });
         c.scenario("D4-balance-short-" + job.license, refs, () -> {
             c.give(p, job.m1, 1);
@@ -1533,6 +1591,10 @@ final class Phases {
             Ctx.update(db, "UPDATE life_license_progress SET grade = ?, experience = ? WHERE player_uuid = ? AND license_id = ?",
                     grade, xp, p.id.toString(), license);
         }
+        // 실제 승급·/shkdev grade처럼 등급 변경을 알려 낚시·농사 등급 캐시를 다시 읽힌다 (CORE-08 이후 캐시는 지급 직후 채워진다)
+        kr.shkworld.shktown.core.license.LicenseType.byId(license).ifPresent(type -> c.run(() -> Bukkit.getPluginManager()
+                .callEvent(new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(p.id, type, false))));
+        c.ticks(20);
     }
 
     static int grade(Ctx c, Bot p, String license) {

@@ -194,18 +194,19 @@ abstract class SlaughterStorageContract {
             licenses.grantIfMissing(c, player, LicenseType.SKINNING, 6, 14_990);
             return null;
         });
+        licenses.limitExperienceAtOrBelow(LicenseType.SKINNING, 5, 15_000); // 6급 승급 기준은 등록하지 않음
         try (var c = db.getConnection()) {
-            assertTrue(licenses.addExperience(c, player, LicenseType.SKINNING, 20, 5, 15_000));
+            assertEquals(20, licenses.grantExperience(c, player, LicenseType.SKINNING, 20));
             assertEquals(15_010, licenses.findProgress(c, player, LicenseType.SKINNING).orElseThrow().experience(),
-                    "6급은 상한 없음");
+                    "6급은 (이 테스트에서) 상한 없음");
             c.createStatement().executeUpdate("UPDATE life_license_progress SET grade = 5, experience = 14990 WHERE"
                     + " player_uuid = '" + player + "'"); // 5급, 상한 10 전
-            assertTrue(licenses.addExperience(c, player, LicenseType.SKINNING, 5, 5, 15_000));
-            assertTrue(licenses.addExperience(c, player, LicenseType.SKINNING, 5, 5, 15_000));
-            assertTrue(licenses.addExperience(c, player, LicenseType.SKINNING, 5, 5, 15_000));
+            assertEquals(5, licenses.grantExperience(c, player, LicenseType.SKINNING, 5));
+            assertEquals(5, licenses.grantExperience(c, player, LicenseType.SKINNING, 5));
+            assertEquals(0, licenses.grantExperience(c, player, LicenseType.SKINNING, 5), "이미 상한이면 0");
             assertEquals(15_000, licenses.findProgress(c, player, LicenseType.SKINNING).orElseThrow().experience());
-            assertFalse(licenses.addExperience(c, UUID.randomUUID(), LicenseType.SKINNING, 5, 5, 15_000),
-                    "라이센스 기록이 없으면 false");
+            assertEquals(-1, licenses.grantExperience(c, UUID.randomUUID(), LicenseType.SKINNING, 5),
+                    "라이센스 기록이 없으면 -1");
         }
     }
 }

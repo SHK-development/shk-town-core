@@ -50,6 +50,12 @@ public final class ProfessionBootstrap {
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
     private WorkbenchEngine engine;
+    private ProfessionalProgressRepository progress;
+
+    /** 경험치 상한이 등록된 전문 진행 저장소 (초과 경험치 보정 {@code /shkxp}에서 쓴다). */
+    public ProfessionalProgressRepository progress() {
+        return progress;
+    }
 
     public ProfessionBootstrap(JavaPlugin plugin, DataSource database, PromotionService promotions, String currency,
                                ServiceGate gate, Messages messages, TreasuryStorage treasury,
@@ -60,6 +66,7 @@ public final class ProfessionBootstrap {
         quickAccess.initialize(database);
         this.tasks = new PlayerTasks(plugin, database);
         var progress = new ProfessionalProgressRepository();
+        this.progress = progress;
         var licenses = new ProfessionalLicenseService(database, slots);
 
         var professions = new LinkedHashMap<String, ProfessionConfig>();
@@ -80,6 +87,13 @@ public final class ProfessionBootstrap {
         }
         workbenchConfig.warnings().forEach(warning -> plugin.getLogger().warning("workbench.yml " + warning));
 
+        // 경험치는 현재 등급의 승급 기준까지만 쌓는다 (2026-12-15 공동 검수, 개발자 지시)
+        for (var profession : professions.values()) {
+            var maximum = new java.util.EnumMap<kr.shkworld.shktown.core.license.ProfessionalGrade, Integer>(
+                    kr.shkworld.shktown.core.license.ProfessionalGrade.class);
+            profession.promotions().forEach((grade, rule) -> maximum.put(grade, rule.xp()));
+            progress.limitExperience(profession.license(), maximum);
+        }
         var byItem = new HashMap<String, ProfessionConfig>();
         professions.values().forEach(p -> byItem.put(p.certificateItem(), p));
         var certificates = new Certificates(byItem);

@@ -15,6 +15,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 메뉴에 보이는 값이 DB의 라이센스·납품·입장 기록과 같은지 확인한다 (H2). */
 class LivingStatusTest {
@@ -46,7 +47,7 @@ class LivingStatusTest {
                 (key, pairs) -> pairs.length == 0 ? key : key + java.util.Arrays.toString(pairs));
         status.register(LicenseType.WOODCUTTING, LivingJobOffers.load(config));
         status.register(LicenseType.MINING, LivingJobOffers.load(new YamlConfiguration()));
-        status.registerEntries(3, ZONE);
+        status.registerEntries(3, 3, ZONE);
         var player = UUID.randomUUID();
         try (var c = db.getConnection()) {
             JdbcTransaction.run(c, tx -> {
@@ -64,9 +65,29 @@ class LivingStatusTest {
             assertEquals("living.xp.detail[xp, 120, need, 500]", values.get("woodcutting_xp"));
             assertEquals("living.status.delivery-done", values.get("woodcutting_delivery_e"));
             assertEquals("living.status.delivery-open", values.get("woodcutting_delivery_d"));
+            // D2: 메뉴 조건용 원시 값과 버튼 안내 (완료한 납품을 "클릭하면 납품합니다"로 보이지 않게)
+            assertEquals("done", values.get("woodcutting_delivery_e_state"));
+            assertEquals("open", values.get("woodcutting_delivery_d_state"));
+            assertEquals("living.status.delivery-action-done", values.get("woodcutting_delivery_e_action"));
+            assertEquals("living.status.delivery-action-open", values.get("woodcutting_delivery_d_action"));
             assertEquals("living.status.not-owned", values.get("mining_owned"));
             assertEquals("-", values.get("mining_grade"));
             assertEquals("1 / 3", values.get("skinning_entries"));
+            // D5: 라이센스 구매 버튼과 기본 입장권 구매 한도
+            assertEquals("owned", values.get("woodcutting_license_state"));
+            assertEquals("living.status.license-action-owned", values.get("woodcutting_license_action"));
+            assertEquals("open", values.get("mining_license_state"));
+            assertEquals("0 / 3", values.get("skinning_basic_bought"));
+            assertEquals("open", values.get("skinning_basic_state"));
+            assertEquals("living.status.buy-action-open", values.get("skinning_basic_action"));
+
+            assertTrue(slaughter.grantTickets(c, player, 3, true, TODAY.toEpochDay(), 3));
+            values = status.read(c, player, zone -> TODAY);
+            assertEquals("3 / 3", values.get("skinning_basic_bought"));
+            assertEquals("limit", values.get("skinning_basic_state"), "한도에 닿으면 구매 버튼이 눌리지 않는다");
+            assertEquals("living.status.ticket-action-limit[limit, 3]", values.get("skinning_basic_action"));
+            assertEquals("open", status.read(c, player, zone -> TODAY.plusDays(1)).get("skinning_basic_state"),
+                    "다음 날 다시 구매 가능");
         }
     }
 }
