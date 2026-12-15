@@ -288,8 +288,11 @@ final class Phases {
      * POL-067 (개발자 확정 2026-12-16): 바닐라 발전 과제·레시피 해금이 일어나지 않는다. 서버 설정('*')으로 발전 과제가
      * 아예 없거나, 있더라도 Core가 기준 지급을 막아 완료되지 않아야 한다. 레시피 발견도 거부돼야 한다.
      */
-    static void vanillaAdvancements(Ctx c, Bot player) {
+    static void vanillaAdvancements(Ctx c, Bot ignored) {
         c.scenario("POL067-vanilla-blocked", "POLICIES-POL-067", () -> {
+            // 매번 새 플레이어: 고정 이름 봇은 차단 전 실행에서 해금한 레시피가 플레이어 데이터에 남아 있다 (2026-12-16 확인)
+            var player = c.join("s8_adv" + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current()
+                    .nextInt(0x1000, 0x10000)));
             var result = c.main(() -> {
                 var p = player.player();
                 var advancement = Bukkit.getAdvancement(org.bukkit.NamespacedKey.minecraft("story/root"));

@@ -218,7 +218,8 @@ final class FishingPhases {
         });
 
         c.scenario("FISH-B1-rod-purchase", "FISHING-REQ-014 (D3)", () -> {
-            var p = c.join("s8_fish_buy");
+            // 매번 새 플레이어: 고정 이름이면 이전 실행의 라이센스가 남아 지급 대기가 바로 통과하고, 지급 작업 중에 /낚시가 "처리 중"이 된다
+            var p = c.join("s8_fishbuy" + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
             c.console("shktown-tutorial-complete " + p.id);
             c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
             c.clearInventory(p);

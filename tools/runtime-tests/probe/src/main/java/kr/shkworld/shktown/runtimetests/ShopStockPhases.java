@@ -210,6 +210,24 @@ final class ShopStockPhases {
                             + "→" + stockAfter);
         });
 
+        // 목록·카드 표지용 buyblock1 (UI 요청 2026-12-16): 선택 수량 0이어도 1개 기준으로 판정하고, 2초 동안 같은 값을 쓴다.
+        c.scenario("SS-buyblock1", REFS + ", 목록 표지", () -> {
+            c.clearInventory(p);
+            c.console("shkshopqty " + p.name + " 0");
+            c.setBalance(p, 100_000);
+            Ctx.sleep(2_200); // 이전 시나리오가 남긴 캐시가 만료되도록
+            var zeroQty = shop(c, p, "buyblock1" + A);
+            var soldOut = shop(c, p, "buyblock1" + B);
+            c.setBalance(p, 0);
+            var cached = shop(c, p, "buyblock1" + A); // 2초 안: 이전 값 유지
+            Ctx.sleep(2_200);
+            var expired = shop(c, p, "buyblock1" + A);
+            c.setBalance(p, 100_000);
+            c.check("SS-buyblock1", "수량 1 기준·2초 캐시", zeroQty.equals("none") && soldOut.equals("stock")
+                            && cached.equals("none") && expired.equals("money"),
+                    "수량0=[" + zeroQty + "] 재고0=[" + soldOut + "] 잔액0 직후=[" + cached + "] 2초 뒤=[" + expired + "]");
+        });
+
         c.scenario("SS-blocked", REFS, () -> {
             c.clearInventory(p);
             c.setBalance(p, 100_000);
