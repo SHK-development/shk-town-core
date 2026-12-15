@@ -38,7 +38,8 @@ import java.util.function.BooleanSupplier;
  * {@code sellallamount}·{@code sellalltotal}은 선택 수량과 무관하게 지금 '모두 판매'가 팔 수량과 그 견적이다.
  *
  * <p>{@code blocked}는 거래 취소 리스너와 같은 판정({@code UltimateShopGuard#accepting})이다. {@code canbuy}는
- * 선택 수량·재고·잔액·한도·가방 공간({@code buyblock}이 그 이유), {@code cansell}은 보유량만 보고 둘 다 시장 차단은 보지 않으므로
+ * 선택 수량·재고·잔액·한도·가방 공간({@code buyblock}이 그 이유, 목록 화면용 {@code buyblock1}은 수량 1 기준·2초 캐시),
+ * {@code cansell}은 보유량만 보고 둘 다 시장 차단은 보지 않으므로
  * 화면은 {@code blocked}가 {@code no}일 때만 거래 버튼을 활성으로 보여야 한다.
  * 상점 보호가 비정상이면 이 확장 자체가 등록되지 않아 원문이 그대로 남는다.
  */
@@ -130,6 +131,8 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
             // 버튼 상태는 실행 검증과 같아야 한다 (실플레이 QA: 10개 보유에 30개 판매, 독립 QA: 잔액 0원에 구매 버튼 활성).
             case "canbuy" -> buyBlock(player, item).equals("none") ? "yes" : "no";
             case "buyblock" -> buyBlock(player, item);
+            // 목록·카드 표지용: 선택 수량과 무관하게 1개 기준, 2초 캐시 (UI 요청 2026-12-16, 카드 여러 장 × 매 틱 갱신)
+            case "buyblock1" -> buyBlockForOne(player, shop, product, item);
             case "cansell" -> owned(player, item) >= selected(player) ? "yes" : "no";
             case "blocked" -> tradable.getAsBoolean() ? "no" : "yes";
             case "sellallamount" -> String.valueOf(sellAllAmount(player, shop, product));
@@ -206,8 +209,36 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
      * 시장 차단은 {@code blocked}가 따로 알린다.
      */
     String buyBlock(Player player, ObjectItem item) {
-        int quantity = quantities.get(player.getUniqueId());
+        return buyBlock(player, item, quantities.get(player.getUniqueId()));
+    }
 
+    /** {@code buyblock1} 캐시 유지 시간. 실제 거래는 {@code shkshoptrade}가 다시 검증하므로 표지가 잠깐 늦어도 안전하다. */
+    static final long ONE_TTL_MILLIS = 2_000;
+
+    private record Cached(String value, long expiresAt) {}
+
+    private final java.util.Map<String, Cached> oneCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 수량 1 기준 {@link #buyBlock(Player, ObjectItem, int)} (값 집합 같음, quantity는 나오지 않음). 2초 동안 같은 값을 쓴다. */
+    String buyBlockForOne(Player player, String shop, String product, ObjectItem item) {
+        long now = System.currentTimeMillis();
+        String key = player.getUniqueId() + "|" + shop + "|" + product;
+        var cached = oneCache.get(key);
+        if (cached != null && cached.expiresAt() > now) {
+            return cached.value();
+        }
+        String value = buyBlock(player, item, 1);
+        if (oneCache.size() > 4_096) {
+            oneCache.values().removeIf(entry -> entry.expiresAt() <= now); // 나간 플레이어 등 만료 항목 정리
+        }
+        // error(캐시 로딩 중)는 다음 호출에서 바로 다시 본다
+        if (!value.equals("error")) {
+            oneCache.put(key, new Cached(value, now + ONE_TTL_MILLIS));
+        }
+        return value;
+    }
+
+    String buyBlock(Player player, ObjectItem item, int quantity) {
         if (quantity < 1) {
             return "quantity";
         }
