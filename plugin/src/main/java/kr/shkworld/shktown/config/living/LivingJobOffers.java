@@ -128,7 +128,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
         var result = new LinkedHashMap<String, Trade>();
         for (String key : section.getKeys(false)) {
             var rule = required(section, key);
-            int money = rule.getInt("money");
+            int money = rule.contains("money") ? kr.shkworld.shktown.config.ConfigInts.require(rule, "money") : 0;
             String box = rule.getString("box");
             if (money < 0 || (box != null && box.isBlank()) || (money == 0 && box == null)) {
                 throw new IllegalArgumentException("보상은 0 이상의 돈 또는 상자가 필요합니다: " + rule.getCurrentPath());
@@ -150,7 +150,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
     }
 
     private static int positive(ConfigurationSection section, String key) {
-        int value = section.getInt(key);
+        int value = kr.shkworld.shktown.config.ConfigInts.require(section, key);
         if (value <= 0) {
             throw new IllegalArgumentException("양수 설정이 필요합니다: " + path(section, key));
         }

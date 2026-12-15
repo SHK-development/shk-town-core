@@ -139,7 +139,7 @@ public final class SlaughterRulesLoader {
     }
 
     private static int positive(ConfigurationSection section, String key) {
-        int value = section.getInt(key);
+        int value = kr.shkworld.shktown.config.ConfigInts.require(section, key);
         if (value <= 0) {
             throw new IllegalArgumentException("양수 설정이 필요합니다: " + path(section, key));
         }

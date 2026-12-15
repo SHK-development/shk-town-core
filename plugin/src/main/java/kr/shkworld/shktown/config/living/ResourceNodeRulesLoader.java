@@ -19,7 +19,7 @@ public final class ResourceNodeRulesLoader {
         var section = Objects.requireNonNull(config.getConfigurationSection("tools"));
         for (String id : section.getKeys(false)) {
             var tool = Objects.requireNonNull(section.getConfigurationSection(id));
-            tools.put(id, new Tool(tool.getInt("speed-ticks"), percent(tool.getInt("extra-percent"))));
+            tools.put(id, new Tool(kr.shkworld.shktown.config.ConfigInts.require(tool, "speed-ticks"), percent(kr.shkworld.shktown.config.ConfigInts.require(tool, "extra-percent"))));
         }
         var drops = config.getStringList("drops.ids");
         var weights = new HashMap<Integer, List<Integer>>();
@@ -37,12 +37,12 @@ public final class ResourceNodeRulesLoader {
                 extras.put(id, basisPoints(id, extraSection.getDouble(id)));
             }
         }
-        int min = config.getInt("node.capacity-min");
-        int max = config.getInt("node.capacity-max");
-        int ticks = config.getInt("harvest.ticks");
-        int rankSpeed = config.getInt("harvest.rank-speed-ticks");
-        int interval = config.getInt("harvest.hit-interval-ticks");
-        int respawn = config.getInt("node.respawn-seconds");
+        int min = kr.shkworld.shktown.config.ConfigInts.require(config, "node.capacity-min");
+        int max = kr.shkworld.shktown.config.ConfigInts.require(config, "node.capacity-max");
+        int ticks = kr.shkworld.shktown.config.ConfigInts.require(config, "harvest.ticks");
+        int rankSpeed = kr.shkworld.shktown.config.ConfigInts.require(config, "harvest.rank-speed-ticks");
+        int interval = kr.shkworld.shktown.config.ConfigInts.require(config, "harvest.hit-interval-ticks");
+        int respawn = kr.shkworld.shktown.config.ConfigInts.require(config, "node.respawn-seconds");
         int xp = experiencePerAction(config);
         double reach = config.getDouble("node.reach");
         // 자동 작업이 풀리는 이동 거리. 시점은 제한하지 않고 노드에서 이만큼 멀어지면 취소한다. 기본은 도달 거리 + 3블록.
@@ -66,9 +66,9 @@ public final class ResourceNodeRulesLoader {
 
     public static int experiencePerAction(ConfigurationSection config) {
         if (config.contains("harvest.xp-per-action")) {
-            return config.getInt("harvest.xp-per-action");
+            return kr.shkworld.shktown.config.ConfigInts.require(config, "harvest.xp-per-action");
         }
-        return config.getInt("harvest.xp-per-item");
+        return config.contains("harvest.xp-per-item") ? kr.shkworld.shktown.config.ConfigInts.require(config, "harvest.xp-per-item") : 0;
     }
 
     public static String required(ConfigurationSection config, String path) {
