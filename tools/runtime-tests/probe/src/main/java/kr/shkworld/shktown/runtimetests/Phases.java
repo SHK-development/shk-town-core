@@ -78,6 +78,7 @@ final class Phases {
             case "stack" -> StackPhases.run(c);
             case "facility" -> FacilityPhases.run(c);
             case "slaughter" -> SlaughterPhases.run(c);
+            case "storage-stop", "after-storage-stop", "storage-crash", "after-storage-crash" -> StoragePhases.run(c);
             case "shop-stock", "shop-stock-legacy" -> ShopStockPhases.run(c);
             default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
         };
