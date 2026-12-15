@@ -50,7 +50,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                     throw new IllegalArgumentException("promotions." + key + ": 1급은 더 승급할 수 없습니다.");
                 }
                 var rule = promo.getConfigurationSection(key);
-                int xp = rule.getInt("xp", -1);
+                int xp = kr.shkworld.shktown.config.ConfigInts.optional(rule, "xp", -1);
                 if (xp < 0) {
                     throw new IllegalArgumentException("promotions." + key + ".xp가 필요합니다.");
                 }
@@ -93,13 +93,13 @@ public record ProfessionConfig(LicenseType license, String name, String certific
             Optional<Recipe.ToolUse> tool = Optional.empty();
             var toolSection = r.getConfigurationSection("tool");
             if (toolSection != null) {
-                tool = Optional.of(new Recipe.ToolUse(require(toolSection, "item"), toolSection.getInt("durability", 1)));
+                tool = Optional.of(new Recipe.ToolUse(require(toolSection, "item"), kr.shkworld.shktown.config.ConfigInts.optional(toolSection, "durability", 1)));
             }
             String unlock = r.getString("unlock", "any");
             int rank = "any".equalsIgnoreCase(unlock) ? Recipe.ANY_RANK : ProfessionalGrade.ofCode(unlock).number();
             return new Recipe(id, r.getString("name", id), profession, rank, amounts(r.getConfigurationSection("inputs")),
                     amounts(r.getConfigurationSection("outputs")), r.getDouble("seconds", 5), r.getDouble("success-rate", 100),
-                    r.getInt("xp.success", 0), r.getInt("xp.failure", 0), failures, r.getLong("fee", 0), tool,
+                    kr.shkworld.shktown.config.ConfigInts.optional(r, "xp.success", 0), kr.shkworld.shktown.config.ConfigInts.optional(r, "xp.failure", 0), failures, kr.shkworld.shktown.config.ConfigInts.optionalLong(r, "fee", 0), tool,
                     r.getBoolean("enabled", true));
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("recipes." + id + ": " + e.getMessage(), e);
@@ -110,7 +110,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
         var result = new LinkedHashMap<String, Integer>();
         if (section != null) {
             for (var key : section.getKeys(false)) {
-                int amount = section.getInt(key);
+                int amount = kr.shkworld.shktown.config.ConfigInts.require(section, key);
                 if (amount < 1) {
                     throw new IllegalArgumentException(section.getCurrentPath() + "." + key + "는 1 이상이어야 합니다.");
                 }
@@ -121,7 +121,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
     }
 
     private static long positive(ConfigurationSection section, String key) {
-        long value = section.getLong(key, -1);
+        long value = kr.shkworld.shktown.config.ConfigInts.optionalLong(section, key, -1);
         if (value < 0) {
             throw new IllegalArgumentException(section.getCurrentPath() + "." + key + "는 0 이상이어야 합니다.");
         }

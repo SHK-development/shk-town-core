@@ -108,7 +108,7 @@ public final class FarmingRulesLoader {
             }
             plots.add(plot);
         }
-        int sync = config.getInt("visual-sync-seconds", 10);
+        int sync = kr.shkworld.shktown.config.ConfigInts.optional(config, "visual-sync-seconds", 10);
         if (sync < 1) {
             throw new IllegalArgumentException("농사 visual-sync-seconds는 1 이상이어야 합니다.");
         }

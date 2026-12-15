@@ -19,4 +19,20 @@ public final class ConfigInts {
         }
         return section.getInt(key);
     }
+
+    /** 키가 없으면 기본값, 있으면 {@link #require}와 같다. */
+    public static int optional(ConfigurationSection section, String key, int fallback) {
+        return section.contains(key) ? require(section, key) : fallback;
+    }
+
+    /** 금액처럼 long인 값. 키가 없으면 기본값, 정수(int·long)가 아니면 거부한다. */
+    public static long optionalLong(ConfigurationSection section, String key, long fallback) {
+        if (!section.contains(key)) {
+            return fallback;
+        }
+        if (!section.isInt(key) && !section.isLong(key)) {
+            require(section, key); // 같은 오류 문구로 거부
+        }
+        return section.getLong(key);
+    }
 }

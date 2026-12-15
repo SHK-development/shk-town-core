@@ -41,5 +41,12 @@ class ConfigIntsTest {
         for (var key : new String[]{"text", "big", "fraction", "missing"}) {
             assertThrows(IllegalArgumentException.class, () -> ConfigInts.require(section, key), key);
         }
+        // 없으면 기본값, 있으면 엄격 검사. 금액(long)은 int 범위를 넘어도 정수면 받는다
+        assertEquals(7, ConfigInts.optional(section, "missing", 7));
+        assertThrows(IllegalArgumentException.class, () -> ConfigInts.optional(section, "text", 7));
+        assertEquals(5_000_000_000L, ConfigInts.optionalLong(section, "big", 0));
+        assertEquals(-1, ConfigInts.optionalLong(section, "missing", -1));
+        assertThrows(IllegalArgumentException.class, () -> ConfigInts.optionalLong(section, "fraction", 0));
+        assertThrows(IllegalArgumentException.class, () -> ConfigInts.optionalLong(section, "text", 0));
     }
 }
