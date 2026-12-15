@@ -10,6 +10,7 @@ import cn.superiormc.ultimateshop.objects.buttons.ObjectItem;
 import cn.superiormc.ultimateshop.objects.items.GiveResult;
 import cn.superiormc.ultimateshop.objects.items.ItemStorage;
 import cn.superiormc.ultimateshop.objects.items.TakeResult;
+import cn.superiormc.ultimateshop.objects.items.ThingType;
 import kr.shkworld.shktown.core.market.PriceSeries;
 import kr.shkworld.shktown.integration.ultimateshop.stock.SelectedQuantities;
 import kr.shkworld.shktown.integration.ultimateshop.stock.TradeResults;
@@ -24,6 +25,7 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Collection;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 
@@ -116,13 +118,16 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
 
         return switch (kind) {
             case "stock" -> stock(item);
+            // 쉼표 없는 숫자 (화면 계산·비교용). 재고 관리 상품이 아니면 UNKNOWN.
+            case "stockraw" -> stockAmount(item) == null ? UNKNOWN : String.valueOf(stockAmount(item));
             case "owned" -> String.valueOf(owned(player, item));
             case "buy" -> buyTotal(player, item, 1);
             case "sell" -> sellTotal(player, item, 1);
             case "buytotal" -> buyTotal(player, item, quantities.get(player.getUniqueId()));
             case "selltotal" -> sellTotal(player, item, quantities.get(player.getUniqueId()));
-            case "canbuy" -> stockAmount(item) == null || stockAmount(item) > 0 ? "yes" : "no";
-            case "cansell" -> owned(player, item) > 0 ? "yes" : "no";
+            // 버튼 상태는 실행 검증과 같아야 한다: 선택 수량(없으면 1)만큼 재고·보유량이 있어야 yes (실플레이 QA: 10개 보유에 30개 판매).
+            case "canbuy" -> stockAmount(item) == null || stockAmount(item) >= selected(player) ? "yes" : "no";
+            case "cansell" -> owned(player, item) >= selected(player) ? "yes" : "no";
             case "blocked" -> tradable.getAsBoolean() ? "no" : "yes";
             case "sellallamount" -> String.valueOf(sellAllAmount(player, shop, product));
             case "sellalltotal" -> sellTotal(player, item, sellAllAmount(player, shop, product));
@@ -137,6 +142,10 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
             case "money" -> format(result.money()) + "원";
             default -> null;
         };
+    }
+
+    private int selected(Player player) {
+        return Math.max(1, quantities.get(player.getUniqueId()));
     }
 
     /** 재고 관리 상품만 값이 있다. 재고 = initial - 누적 구매 + 누적 판매. */
@@ -170,7 +179,12 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
                 amount,
                 false);
 
-        return money(result.getResultMap().values());
+        // 교환 상품(돈 + 재료, 예: 고기 조리)은 돈만 합친다. 재료 수량을 원으로 더하면 안 된다.
+        var money = result.getResultMap().entrySet().stream()
+                .filter(entry -> entry.getKey().type == ThingType.HOOK_ECONOMY || entry.getKey().type == ThingType.VANILLA_ECONOMY)
+                .map(Map.Entry::getValue)
+                .toList();
+        return result.getResultMap().isEmpty() ? UNKNOWN : format(money.stream().reduce(BigDecimal.ZERO, BigDecimal::add)) + "원";
     }
 
     private String sellTotal(Player player, ObjectItem item, int amount) {

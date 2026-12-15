@@ -178,7 +178,12 @@ final class ShopStockPhases {
             c.clearInventory(p);
             c.setBalance(p, 100_000);
             c.give(p, LUMBER_E, 5);
+            c.console("shkshopqty " + p.name + " 1");
             var normal = buttons(c, p, A);
+            // 선택 수량이 보유량보다 많으면 판매 버튼은 꺼진다 (실행 검증과 같은 판정).
+            c.console("shkshopqty " + p.name + " 6");
+            var overQty = buttons(c, p, A);
+            c.console("shkshopqty " + p.name + " 1");
             c.clearInventory(p);
             var nothing = buttons(c, p, A);
             // B는 판매된 적이 없어 재고 0이다
@@ -198,12 +203,12 @@ final class ShopStockPhases {
                 c.console("shkshoptrade " + p.name + " sellall shk_woodworking A");
                 var sellAll = shop(c, p, "result_state");
                 var after = shop(c, p, "stock" + A) + " " + c.count(p, LUMBER_E) + " " + c.balance(p);
-                c.check("SS-blocked", "정상·보유 0·재고 없음·거래 차단", normal.equals("no yes yes 5")
+                c.check("SS-blocked", "정상·보유 0·재고 없음·거래 차단", normal.equals("no yes yes 5") && overQty.equals("no yes no 5")
                                 && nothing.equals("no yes no 0") && soldOut.equals("no no no 0")
                                 && !soldOutBuy.equals("bought") && !soldOutBuy.equals("quantity") && soldOutBalance == 100_000
                                 && tripped && blocked.equals("yes yes yes 0") && after.equals(before)
                                 && !sell.startsWith("sold") && !buy.startsWith("bought") && !sellAll.equals("sold"),
-                        "(blocked canbuy cansell sellallamount) 정상=[" + normal + "] 보유0=[" + nothing + "] 재고0=["
+                        "(blocked canbuy cansell sellallamount) 정상=[" + normal + "] 수량6=[" + overQty + "] 보유0=[" + nothing + "] 재고0=["
                                 + soldOut + "] 재고0 구매=[" + soldOutBuy + " " + soldOutBalance + "] 차단=[" + blocked + "] 차단 중 판매=[" + sell
                                 + "] 구매=[" + buy + "] 모두판매=" + sellAll + " 전/후=[" + before + "]/[" + after + "]");
             } finally {
