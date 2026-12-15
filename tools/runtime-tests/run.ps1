@@ -10,7 +10,10 @@ RuntimeProbe 단계를 순서대로 실행한다. 운영 서버·운영 DB·serv
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Phases main,after-halt -SkipBuild
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql      # 경제 저장소 변경 시에만
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Cleanup
-결과: 콘솔에 단계별 요약. 실패(FAIL)·결과 없음 단계만 <Work>\results\<Eco>\<단계>.json·.log로 남긴다 (비밀번호 제거).
+결과: 단계마다 PASS / FAIL(제품 결함) / ENV_BLOCKED(환경) / STALLED(무진행) / NOT_RUN(미실시) 중 하나 (docs/RUNTIME_TESTS.md 3장).
+  결과 JSON은 모두, 로그는 PASS가 아닌 단계만 <StateDir>\results\<실행ID>\<Eco>\에 남기고(비밀번호 제거),
+  단계별 기록 한 줄을 <StateDir>\history.jsonl에 추가한다 (커밋·JAR sha1·설정 커밋 → 결과 재사용 판단 근거).
+  StateDir(결과·기록·라이브러리 캐시)은 -Cleanup이 지우지 않는다. 종료 코드: 0 전부 PASS, 1 FAIL 있음, 2 그 밖(환경·무진행·미실시).
 #>
 param(
     [ValidateSet('mysql', 'sqlite')][string]$Eco = 'sqlite',
@@ -20,7 +23,14 @@ param(
     [string]$ItemsBranch = 'main',
     # 구 SHKShopStock jar. shop-stock-legacy 단계(Core 통합본과의 중복 활성화 방지)에 필요하다.
     [string]$ShopStockJar = '',
+    # 결과·실행 기록·라이브러리 캐시. 샌드박스($Work)와 분리되어 -Cleanup 뒤에도 남는다.
+    [string]$StateDir = (Join-Path $env:TEMP 'runtime-tests-state'),
+    # 단계 전체 상한. 실제 무진행은 아래 두 값으로 더 일찍 잡는다.
     [int]$PhaseTimeoutMinutes = 30,
+    # 서버 기동("Done") 대기 상한.
+    [int]$BootMinutes = 5,
+    # 프로브 로그([RuntimeProbe] 줄)가 이 시간 동안 하나도 없으면 무진행(STALLED)으로 끝낸다. 서버 자동 저장 등 일반 로그는 진행으로 보지 않는다.
+    [int]$StallMinutes = 5,
     [switch]$SkipBuild,
     [switch]$SetupOnly,
     [switch]$Cleanup
@@ -66,6 +76,44 @@ function Assert-Isolated {
     # 서버 저장소의 상위(servers/) 기준. 정션 경로에서 실행해도 실제 위치를 쓴다.
     $servers = Split-Path (Resolve-Path $ServerRepo).Path -Parent
     if ($Work.StartsWith($servers, [System.StringComparison]::OrdinalIgnoreCase)) { throw "servers/ 아래에는 만들 수 없습니다: $Work" }
+    if ($StateDir.StartsWith($servers, [System.StringComparison]::OrdinalIgnoreCase)) { throw "servers/ 아래에는 만들 수 없습니다: $StateDir" }
+    # 결과·캐시가 샌드박스 안에 있으면 -Cleanup이 함께 지운다.
+    $w = [System.IO.Path]::GetFullPath($Work).TrimEnd('\') + '\'
+    if ([System.IO.Path]::GetFullPath($StateDir).StartsWith($w, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "StateDir는 샌드박스 밖이어야 합니다: $StateDir"
+    }
+}
+
+# ---------- 실행 잠금 (worktree가 달라도 샌드박스·포트·컨테이너는 하나다) ----------
+$LockFile = Join-Path $StateDir 'runner.lock'
+function Get-LiveProcess([int]$Id) {
+    if ($Id -le 0) { return $null }
+    return Get-Process -Id $Id -ErrorAction SilentlyContinue
+}
+# 다른 실행기가 살아 있거나, 이전 실행이 띄운 서버(java)가 남아 있으면 사유를 돌려준다. 남은 프로세스는 종료하지 않고 보고만 한다.
+function Test-RunnerLock {
+    if (-not (Test-Path $LockFile)) { return $null }
+    try { $lock = Get-Content $LockFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
+    $runner = if ($lock.pid -ne $PID) { Get-LiveProcess $lock.pid } else { $null }
+    # PID가 재사용됐을 수 있으므로 PowerShell 프로세스일 때만 실행 중으로 본다.
+    if ($runner -and $runner.ProcessName -in 'powershell', 'pwsh') {
+        return "다른 실행기가 실행 중입니다 (pid $($lock.pid), $($lock.worktree), 시작 $($lock.started))"
+    }
+    $serverProc = Get-LiveProcess $lock.serverPid
+    if ($serverProc -and $serverProc.ProcessName -eq 'java') {
+        return "이전 실행($($lock.worktree))이 띄운 샌드박스 서버 java pid $($lock.serverPid)가 남아 있습니다. 직접 확인한 뒤 종료하세요"
+    }
+    return $null
+}
+function Write-RunnerLock([int]$ServerPid = 0) {
+    $script:LockServerPid = $ServerPid
+    Write-Text $LockFile (@{ pid = $PID; serverPid = $ServerPid; worktree = $Core; started = $script:RunStarted } | ConvertTo-Json -Compress)
+}
+function Remove-RunnerLock {
+    if (Test-Path $LockFile) {
+        try { $lock = Get-Content $LockFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $lock = $null }
+        if ($lock -and $lock.pid -eq $PID) { Remove-RtPath $LockFile }
+    }
 }
 
 function Remove-RuntimeContainers {
@@ -76,18 +124,155 @@ function Remove-RuntimeContainers {
     }
 }
 
+$RunStarted = (Get-Date).ToString('s')
+$Server = Join-Path $Work 'server'
+$SandboxMeta = Join-Path $Work 'sandbox.json'
+$Cache = Join-Path $StateDir 'cache'
+# 샌드박스를 만들 때 서버 저장소에서 복사하는 외부 플러그인. 바뀌면 샌드박스를 다시 만들어야 한다.
+$BaseJars = @('VaultUnlocked-2.20.3.jar', 'meoweco-paper-26.11.0.jar', 'craft-engine-paper-plugin-26.11.jar',
+    'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.4.0.jar')
+$ExtraJars = @('CustomFishing-2.3.28.jar', 'CustomCrops-3.6.58.jar', 'PlaceholderAPI-2.12.3.jar')
+
 if ($Cleanup) {
     Assert-Isolated
+    $held = Test-RunnerLock
+    if ($held) { throw "정리하지 않습니다: $held" }
     Remove-RuntimeContainers
     if (Test-Path $Work) { Remove-RtPath $Work -Recurse; if (Test-Path $Work) { throw "샌드박스를 지우지 못했습니다: $Work" } }
     Write-Host "정리 완료: 컨테이너 $CoreContainer, $EcoContainer, $($LegacyContainers -join ', ') / $Work"
+    Write-Host "보존: 결과·실행 기록·라이브러리 캐시 $StateDir (필요 없으면 직접 지운다)"
     return
 }
 
 Assert-Isolated
-$Server = Join-Path $Work 'server'
-$Results = Join-Path $Work "results\$Eco"
-New-Item -ItemType Directory -Force $Work, $Results | Out-Null
+$RunId = (Get-Date).ToString('yyyyMMdd-HHmmss')
+$Results = Join-Path $StateDir "results\$RunId\$Eco"
+New-Item -ItemType Directory -Force $Work, $StateDir | Out-Null
+# 단계별 상태. 출력 순서를 지키려고 목록으로 둔다.
+$PhaseStatus = New-Object System.Collections.ArrayList
+function Add-PhaseStatus([string]$Phase, [string]$Status, [string]$Reason, [string]$Counts = '', [int]$Seconds = 0) {
+    [void]$script:PhaseStatus.Add([pscustomobject]@{ phase = $Phase; status = $Status; reason = $Reason; counts = $Counts })
+    $record = [ordered]@{
+        time = (Get-Date).ToString('s'); run = $RunId; phase = $Phase; eco = $Eco; status = $Status; counts = $Counts; reason = $Reason
+        seconds = $Seconds; worktree = $Core; coreCommit = $script:CoreCommit; coreDirty = $script:CoreDirty; jarSha1 = $script:jarHash
+        probeSha1 = $script:ProbeHash; runnerSha1 = $script:RunnerHash; itemsBranch = $ItemsBranch; itemsCommit = $script:ItemsCommit
+    }
+    [System.IO.File]::AppendAllText((Join-Path $StateDir 'history.jsonl'), ($record | ConvertTo-Json -Compress) + "`n", $Utf8)
+}
+function Write-Summary {
+    Write-Host '[RT] ---------- 요약 ----------'
+    foreach ($row in $script:PhaseStatus) {
+        $detail = (@($row.counts, $row.reason) | Where-Object { $_ }) -join ' / '
+        Write-Host ("[RT] {0,-12} {1}  {2}" -f $row.status, $row.phase, $detail)
+    }
+    $saved = if (Test-Path $Results) { "결과: $Results / " } else { '' }
+    Write-Host "[RT] $($saved)기록: $(Join-Path $StateDir 'history.jsonl')"
+}
+# 남은 단계를 NOT_RUN으로 기록하고 끝낸다. 같은 환경 장애로 다음 단계를 계속 돌리지 않는다 (RUNTIME_TESTS 3장).
+function Stop-Run([string]$Status, [string]$Reason, [string[]]$Remaining) {
+    Write-Host "[RT] $Status`: $Reason"
+    $first = $true
+    foreach ($p in $Remaining) {
+        if ($script:PhaseStatus | Where-Object { $_.phase -eq $p }) { continue }
+        # 첫 미완료 단계에 원인을 적고, 뒤 단계는 그 때문에 실행하지 않은 것으로 남긴다.
+        if ($first) { Add-PhaseStatus $p $Status $Reason; $first = $false } else { Add-PhaseStatus $p 'NOT_RUN' "선행 중단($Status)" }
+    }
+}
+$CoreCommit = (git -C $Core rev-parse --short HEAD)
+$CoreDirty = [bool](git -C $Core status --porcelain -- core plugin tools/runtime-tests)
+$RunnerHash = (Get-FileHash $PSCommandPath -Algorithm SHA1).Hash.ToLower().Substring(0, 12)
+$ItemsCommit = ''
+$JavaExe = 'java'
+$ProbeHash = ''
+$jarHash = ''
+
+# ---------- 사전 검사 (실패하면 서버를 띄우지 않고 ENV_BLOCKED) ----------
+function Test-Port([int]$Port) {
+    $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
+    try { $listener.Start(); return $true } catch { return $false } finally { try { $listener.Stop() } catch { } }
+}
+function Get-JarHashes([string]$Dir, [string[]]$Names) {
+    $map = [ordered]@{}
+    foreach ($n in $Names) {
+        $p = Join-Path $Dir $n
+        $map[$n] = if (Test-Path $p) { (Get-FileHash $p -Algorithm SHA1).Hash.ToLower() } else { '' }
+    }
+    return $map
+}
+function Get-Preflight {
+    $problems = New-Object System.Collections.ArrayList
+    $warnings = New-Object System.Collections.ArrayList
+    $held = Test-RunnerLock
+    if ($held) { [void]$problems.Add($held) }
+    docker info --format '{{.ServerVersion}}' 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { [void]$problems.Add('Docker 데몬에 연결할 수 없습니다 (Docker Desktop 실행 확인)') }
+    # PATH의 java가 실행 대리자(javapath)면 실제 서버가 자식 프로세스로 떠서 종료·감시가 빗나간다. java.home의 실행 파일을 직접 쓴다.
+    $javaInfo = (& java -XshowSettings:properties -version 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    if ($javaInfo -notmatch 'version "(\d+)') { [void]$problems.Add('PATH에 java가 없습니다 (JDK 25 필요)') }
+    elseif ([int]$Matches[1] -lt 25) { [void]$problems.Add("PATH의 java가 $($Matches[1])입니다. Purpur 26.3에는 JDK 25가 필요합니다 (`$env:Path 앞에 JDK 25 bin)") }
+    elseif ($javaInfo -match '(?m)^\s*java\.home = (.+)$' -and (Test-Path (Join-Path $Matches[1].Trim() 'bin\java.exe'))) {
+        $script:JavaExe = Join-Path $Matches[1].Trim() 'bin\java.exe'
+    }
+    if (-not (Test-Port 25599)) { [void]$problems.Add('포트 25599가 사용 중입니다 (다른 샌드박스 서버나 실행기 확인)') }
+    foreach ($pair in @(@($CoreContainer, $CorePort), @($EcoContainer, $EcoPort))) {
+        if ($pair[0] -eq $EcoContainer -and $Eco -ne 'mysql') { continue }
+        $exists = docker ps -a --filter "name=^$($pair[0])$" --format '{{.Names}}' 2>$null
+        if (-not $exists -and -not (Test-Port $pair[1])) { [void]$problems.Add("포트 $($pair[1])이 다른 프로세스에 사용 중입니다 ($($pair[0]) 생성 불가)") }
+        # 남은 컨테이너의 비밀번호는 그 컨테이너를 만든 샌드박스의 secret.txt다. 없거나 다르면 접속 대기만 3분 하다 실패한다.
+        if ($exists -and -not (Test-Path (Join-Path $Work 'secret.txt'))) {
+            [void]$problems.Add("$($pair[0]) 컨테이너가 남아 있는데 이 샌드박스($Work)에 secret.txt가 없습니다 (다른 샌드박스의 컨테이너). -Cleanup 뒤 다시 실행하세요")
+        }
+    }
+    foreach ($rel in @('purpur-26.3-2655.jar', 'libraries', 'versions\26.3') + ($BaseJars + $ExtraJars | ForEach-Object { "plugins\$_" })) {
+        if (-not (Test-Path (Join-Path $ServerRepo $rel))) { [void]$problems.Add("서버 저장소에 없음: $rel") }
+    }
+    $script:ItemsCommit = (git -C $ServerRepo rev-parse --verify --short "$ItemsBranch^{commit}" 2>$null)
+    if ($LASTEXITCODE -ne 0) { [void]$problems.Add("서버 저장소에 ItemsBranch가 없습니다: $ItemsBranch") }
+    # 빌드에 필요한 로컬 jar(libs/, git 제외). worktree마다 따로 있어 빠지기 쉽다.
+    if (-not $SkipBuild) {
+        $gradle = [System.IO.File]::ReadAllText((Join-Path $Core 'plugin\build.gradle.kts'))
+        foreach ($m in [regex]::Matches($gradle, 'rootProject\.files\("(libs/[^"]+)"\)')) {
+            if (-not (Test-Path (Join-Path $Core $m.Groups[1].Value))) { [void]$problems.Add("빌드용 로컬 jar가 없습니다: $($m.Groups[1].Value) (다른 worktree의 libs/에서 복사)") }
+        }
+    }
+    if ($ShopStockJar -and -not (Test-Path $ShopStockJar)) { [void]$problems.Add("ShopStockJar가 없습니다: $ShopStockJar") }
+    # 남은 샌드박스가 지금 실행과 맞는지. 다르면 결과가 섞이므로 -Cleanup부터 한다.
+    if (Test-Path (Join-Path $Server 'purpur.jar')) {
+        if (-not (Test-Path $SandboxMeta)) {
+            [void]$warnings.Add('이전 실행기 버전이 만든 샌드박스입니다(구성 기록 없음). 잔여 상태가 순서 의존 단계를 FAIL로 만들 수 있으니 의심되면 -Cleanup')
+        } else {
+            $meta = Get-Content $SandboxMeta -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($meta.eco -ne $Eco) { [void]$problems.Add("샌드박스가 -Eco $($meta.eco)로 만들어졌습니다. -Cleanup 뒤 다시 실행하세요") }
+            $now = Get-JarHashes (Join-Path $ServerRepo 'plugins') $BaseJars
+            foreach ($n in $BaseJars) {
+                if ($meta.jars.$n -and $meta.jars.$n -ne $now[$n]) { [void]$problems.Add("서버 저장소의 $n 이 샌드박스와 다릅니다. -Cleanup 뒤 다시 실행하세요") }
+            }
+            if ($meta.itemsBranch -ne $ItemsBranch) { [void]$warnings.Add("샌드박스는 ItemsBranch $($meta.itemsBranch)로 만들어졌습니다 (CraftEngine 리소스는 그 커밋). 리소스 차이가 결과에 닿으면 -Cleanup") }
+            if ($meta.worktree -ne $Core) { [void]$warnings.Add("샌드박스를 다른 worktree가 만들었습니다: $($meta.worktree)") }
+            if (@($meta.phases).Count -gt 0) { [void]$warnings.Add("이 샌드박스에서 이미 실행한 단계: $(@($meta.phases) -join ', ') (잔여 상태 주의)") }
+        }
+        $ceLibs = Join-Path $Server 'plugins\CraftEngine\libs'
+        if (-not (Test-Path $ceLibs) -or -not (Get-ChildItem $ceLibs -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+            [void]$warnings.Add('샌드박스에 CraftEngine 라이브러리가 없어 기동 때 외부 다운로드가 필요합니다')
+        }
+    } elseif (-not (Test-Path (Join-Path $Cache 'craftengine-libs')) -and -not (Test-Path (Join-Path $ServerRepo 'plugins\CraftEngine\libs'))) {
+        [void]$warnings.Add('CraftEngine 라이브러리 캐시가 없어 첫 기동 때 외부 다운로드가 필요합니다 (실패하면 ENV_BLOCKED)')
+    }
+    return @{ problems = $problems; warnings = $warnings }
+}
+
+$check = Get-Preflight
+foreach ($w in $check.warnings) { Write-Host "[RT] 경고: $w" }
+if ($check.problems.Count -gt 0) {
+    foreach ($p in $check.problems) { Write-Host "[RT] 사전 검사 실패: $p" }
+    Stop-Run 'ENV_BLOCKED' ($check.problems -join '; ') $Phases
+    Write-Summary
+    exit 2
+}
+Write-Host "[RT] 사전 검사 통과: Docker, java, 포트, 서버 저장소($ItemsBranch $ItemsCommit). 실행 $RunId, worktree $Core ($CoreCommit$(if ($CoreDirty) { ' +미커밋' }))"
+Write-RunnerLock
+# 이 아래는 실행기가 끝날 때(정상·오류·Ctrl+C) 자기가 띄운 서버와 잠금을 정리한다.
+try {
 
 # ---------- 비밀번호 (샌드박스 전용, 저장소에 남기지 않음) ----------
 $secretFile = Join-Path $Work 'secret.txt'
@@ -129,15 +314,14 @@ if ($fresh) {
     Copy-Item (Join-Path $ServerRepo 'purpur-26.3-2655.jar') (Join-Path $Server 'purpur.jar')
     robocopy (Join-Path $ServerRepo 'libraries') (Join-Path $Server 'libraries') /E /NFL /NDL /NJH /NJS /NP | Out-Null
     robocopy (Join-Path $ServerRepo 'versions\26.3') (Join-Path $Server 'versions\26.3') /E /NFL /NDL /NJH /NJS /NP | Out-Null
-    foreach ($jar in @('VaultUnlocked-2.20.3.jar', 'meoweco-paper-26.11.0.jar', 'craft-engine-paper-plugin-26.11.jar',
-            'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.4.0.jar')) {
+    foreach ($jar in $BaseJars) {
         Copy-Item (Join-Path $ServerRepo "plugins\$jar") (Join-Path $Server "plugins\$jar")
     }
     # CraftEngine은 첫 기동에 외부 저장소에서 라이브러리를 받는다. 받지 못하면 부팅에 실패하고 프로브도 로드되지 않는다
-    # (2026-12-15: maven.aliyun.com 접속 실패로 30분 허비). 서버 저장소에 받아 둔 캐시가 있으면 복사만 한다.
-    $ceLibs = Join-Path $ServerRepo 'plugins\CraftEngine\libs'
-    if (Test-Path $ceLibs) {
-        robocopy $ceLibs (Join-Path $Server 'plugins\CraftEngine\libs') /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    # (2026-12-15: maven.aliyun.com 접속 실패로 30분 허비). 서버 저장소에 받아 둔 libs를 먼저 복사하고, 이전 샌드박스가
+    # 기동에 성공하며 모은 캐시($StateDir\cache, -Cleanup이 지우지 않음)를 덧붙인다. 서버 저장소는 복사만 한다.
+    foreach ($src in @((Join-Path $ServerRepo 'plugins\CraftEngine\libs'), (Join-Path $Cache 'craftengine-libs'))) {
+        if (Test-Path $src) { robocopy $src (Join-Path $Server 'plugins\CraftEngine\libs') /E /XO /NFL /NDL /NJH /NJS /NP | Out-Null }
     }
     # 커밋된 CraftEngine 리소스(채광 7종 포함)와 MythicMobs 노드 설정만 가져온다.
     $archive = Join-Path $Work 'repo.tar'
@@ -198,10 +382,27 @@ items:
     buy-limits:
       global: 1
 "@
+    # 이 샌드박스를 만든 조건. 다음 실행의 사전 검사가 -Eco·외부 jar 불일치와 잔여 단계를 이것으로 판단한다.
+    Write-Text $SandboxMeta (@{ eco = $Eco; itemsBranch = $ItemsBranch; itemsCommit = $ItemsCommit; serverRepo = $ServerRepo
+        worktree = $Core; created = $RunStarted; jars = (Get-JarHashes (Join-Path $ServerRepo 'plugins') $BaseJars); phases = @() } | ConvertTo-Json)
+}
+function Add-SandboxPhase([string]$Phase) {
+    if (-not (Test-Path $SandboxMeta)) { return }
+    $meta = Get-Content $SandboxMeta -Raw -Encoding UTF8 | ConvertFrom-Json
+    $meta.phases = @(@($meta.phases) + $Phase)
+    Write-Text $SandboxMeta ($meta | ConvertTo-Json)
+}
+# 기동에 성공한 샌드박스의 CraftEngine 라이브러리를 캐시에 덧붙인다 (덮어쓰거나 지우지 않음). 실행마다 한 번만.
+$CacheSaved = $false
+function Save-LibraryCache {
+    if ($script:CacheSaved) { return }
+    $script:CacheSaved = $true
+    $ceLibs = Join-Path $Server 'plugins\CraftEngine\libs'
+    if (Test-Path $ceLibs) { robocopy $ceLibs (Join-Path $Cache 'craftengine-libs') /E /XO /NFL /NDL /NJH /NJS /NP | Out-Null }
 }
 
 # 낚시 단계 준비 (S10): CustomFishing jar는 plugins-extra에 두고 낚시 단계에서만 plugins로 복사한다 (다른 단계는 CF 없이 실행).
-# 낚시 아이템 정의는 샌드박스가 이미 있어도 매번 서버 저장소 $ItemsBranch의 커밋 내용으로 갱신한다.
+# 낚시 아이템 정의는 샌드박스가 이미 있어도 매번 서버 저장소 ${ItemsBranch}의 커밋 내용으로 갱신한다.
 New-Item -ItemType Directory -Force (Join-Path $Server 'plugins-extra') | Out-Null
 Copy-Item (Join-Path $ServerRepo 'plugins\CustomFishing-2.3.28.jar') (Join-Path $Server 'plugins-extra\CustomFishing-2.3.28.jar') -Force
 # 농사 단계 준비 (S11): CustomCrops jar도 같은 방식이다.
@@ -340,6 +541,7 @@ $jarHash = (Get-FileHash $pluginJar -Algorithm SHA1).Hash.ToLower()
 Write-Host "[RT] SHKTown JAR: $(Split-Path $pluginJar -Leaf) sha1=$jarHash ($((Get-Item $pluginJar).LastWriteTime))"
 Copy-Item $pluginJar (Join-Path $Server 'plugins\SHKTown.jar') -Force
 Copy-Item (Join-Path $Core 'tools\runtime-tests\probe\build\libs\RuntimeProbe.jar') (Join-Path $Server 'plugins\RuntimeProbe.jar') -Force
+$ProbeHash = (Get-FileHash (Join-Path $Server 'plugins\RuntimeProbe.jar') -Algorithm SHA1).Hash.ToLower().Substring(0, 12)
 
 if ($SetupOnly) {
     Write-Host "[RT] 구성만 완료: $Server"
@@ -347,15 +549,48 @@ if ($SetupOnly) {
 }
 
 # ---------- 단계 실행 ----------
-$FailedPhases = @()
-# 실제로 서버를 띄운 단계. 준비 중 오류로 건너뛴 단계를 통과로 보지 않는다.
-$RanPhases = @()
+# ENV_BLOCKED·STALLED가 나면 남은 단계는 실행하지 않는다 (앞 단계가 다음 단계의 상태를 만들고, 같은 환경 장애를 반복하지 않는다).
+$Halt = $null
+$CurrentProcess = $null
+$LogOffset = 0
+# 서버 로그에서 새로 붙은 완전한 줄만 읽는다 (서버가 쓰는 중에도 읽을 수 있게 공유 모드, 줄 중간에서 끊지 않음).
+function Read-NewLogLines([string]$Path) {
+    if (-not [System.IO.File]::Exists($Path)) { return @() }
+    try {
+        $fs = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'ReadWrite,Delete')
+    } catch { return @() }
+    try {
+        if ($fs.Length -lt $script:LogOffset) { $script:LogOffset = 0 }
+        $count = [int]($fs.Length - $script:LogOffset)
+        if ($count -le 0) { return @() }
+        $buf = New-Object byte[] $count
+        [void]$fs.Seek($script:LogOffset, [System.IO.SeekOrigin]::Begin)
+        $n = $fs.Read($buf, 0, $count)
+    } finally { $fs.Dispose() }
+    if ($n -le 0) { return @() }
+    $last = [Array]::LastIndexOf($buf, [byte]10, $n - 1)
+    if ($last -lt 0) { return @() }
+    $script:LogOffset += $last + 1
+    return @([System.Text.Encoding]::UTF8.GetString($buf, 0, $last + 1) -split "`r?`n" | Where-Object { $_ })
+}
+# 이 실행기가 띄운 서버와 그 자식 프로세스만 끝낸다 (PID 기준, 이름·명령줄 패턴으로 찾지 않는다).
+function Stop-ServerTree([System.Diagnostics.Process]$Proc) {
+    if (-not $Proc -or $Proc.HasExited) { return }
+    taskkill /PID $Proc.Id /T /F 2>$null | Out-Null
+    if (-not $Proc.WaitForExit(60000)) { Write-Host "[RT] 경고: 서버 pid $($Proc.Id)가 60초 안에 끝나지 않았습니다. 직접 확인하세요" }
+}
+# 단계 하나를 실행하고 상태를 기록한다. 진행 판단은 프로브 로그([RuntimeProbe] [RT] …)만 쓴다. 서버 자동 저장 같은 일반 로그는 진행이 아니다.
 function Invoke-Phase([string]$Phase) {
+    if ($script:Halt) { Add-PhaseStatus $Phase 'NOT_RUN' "선행 중단($script:Halt)"; return }
     $data = Join-Path $Server 'plugins\RuntimeProbe'
+    $json = Join-Path $data "results\$Phase.json"
+    $log = Join-Path $Server 'logs\latest.log'
     Write-Text (Join-Path $data 'phase.txt') $Phase
-    Remove-RtPath (Join-Path $data 'done.txt')
+    Remove-RtPath @((Join-Path $data 'done.txt'), $json, $log)
+    $script:LogOffset = 0
+    Add-SandboxPhase $Phase
     $info = New-Object System.Diagnostics.ProcessStartInfo
-    $info.FileName = 'java'
+    $info.FileName = $JavaExe
     $info.Arguments = '-Xms1G -Xmx3G -Dfile.encoding=UTF-8 -jar purpur.jar --nogui'
     $info.WorkingDirectory = $Server
     $info.UseShellExecute = $false
@@ -363,59 +598,102 @@ function Invoke-Phase([string]$Phase) {
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
     $process = [System.Diagnostics.Process]::Start($info)
+    $script:CurrentProcess = $process
     $process.BeginOutputReadLine()
     $process.BeginErrorReadLine()
+    Write-RunnerLock $process.Id
     Write-Host "[RT] $Eco/$Phase 시작 (pid $($process.Id))"
-    $script:RanPhases += $Phase
-    # 프로브가 로드되지 않으면 결과가 영영 나오지 않는다. 제한 시간까지 기다리지 말고 서버 로그에서 바로 잡아 끝낸다.
-    $log = Join-Path $Server 'logs\latest.log'
-    $deadline = (Get-Date).AddMinutes($PhaseTimeoutMinutes)
+
     $started = Get-Date
-    while (-not $process.WaitForExit(5000)) {
-        if ((Test-Path $log) -and (Get-Item $log).LastWriteTime -gt $started) {
-            $fatal = Select-String -Path $log -SimpleMatch -Pattern "Could not load 'plugins\RuntimeProbe.jar'", 'Failed to run bootstrapper' |
-                    Select-Object -First 1
-            if ($fatal) {
-                Write-Host "[RT] $Phase 중단: 서버가 프로브 또는 의존 플러그인을 불러오지 못함 → $($fatal.Line.Trim())"
-                $process.Kill()
-                $process.WaitForExit()
-                break
+    $deadline = $started.AddMinutes($PhaseTimeoutMinutes)
+    $bootDone = $null; $probeEnabled = $false; $probeFailed = $null; $productFailed = $null; $envHint = $null
+    $resultCount = 0; $lastProgress = $null; $ended = $null; $nextBeat = $started.AddMinutes(2)
+    $kill = $null; $killReason = ''
+    while (-not $process.WaitForExit(3000)) {
+        foreach ($line in (Read-NewLogLines $log)) {
+            if ($line -match '\[RuntimeProbe\] \[RT\] ') {
+                $lastProgress = Get-Date
+                if ($line -match '\[RT\] [A-Z_]+ \S') {
+                    $resultCount++
+                    if ($resultCount -eq 1) { Write-Host "[RT] $Phase 첫 결과 (시작 후 $([int]((Get-Date) - $started).TotalSeconds)초)" }
+                } elseif ($line -match '\[RT\] 단계 종료') { $ended = Get-Date }
+                elseif ($line -match '\[RT\] 단계 실행 중단: (.*(샌드박스 경로가 아님|격리 컨테이너 이름이 아님|로컬 격리 DB가 아님).*)') {
+                    $kill = 'ENV_BLOCKED'; $killReason = "프로브 격리 확인 실패: $($Matches[1])"
+                }
+            } elseif ($line -match '\[RuntimeProbe\] Enabling RuntimeProbe') {
+                $probeEnabled = $true
+                $lastProgress = Get-Date
+                Write-Host "[RT] $Phase 프로브 로드 확인"
+                Save-LibraryCache
+            } elseif ($line -match "Could not load '?plugins[\\/]RuntimeProbe\.jar") { $probeFailed = $line.Trim() }
+            elseif ($line -match "Could not load '?plugins[\\/]SHKTown\.jar|Error occurred while enabling SHKTown") { $productFailed = $line.Trim() }
+            elseif ($line -match 'Failed to run bootstrapper|FAILED TO BIND TO PORT|Address already in use') {
+                $kill = 'ENV_BLOCKED'; $killReason = "기동 장애: $($line.Trim())"
+            } elseif (-not $probeEnabled -and -not $envHint -and $line -match 'UnknownHostException|Connection refused|connect timed out|Failed to download|Could not download|Unable to download') {
+                $envHint = $line.Trim()
+            } elseif (-not $bootDone -and $line -match '\]: Done \(') { $bootDone = Get-Date }
+        }
+        $now = Get-Date
+        if (-not $kill) {
+            if ($probeFailed -or ($bootDone -and -not $probeEnabled)) {
+                if ($productFailed) { $kill = 'FAIL'; $killReason = "SHKTown 로드 실패로 프로브 미실행: $productFailed" }
+                else { $kill = 'ENV_BLOCKED'; $killReason = "프로브가 로드되지 않음: $(@($probeFailed, $envHint, '서버 로그 확인') | Where-Object { $_ } | Select-Object -First 1)" }
+            } elseif (-not $bootDone -and $now -gt $started.AddMinutes($BootMinutes)) {
+                $kill = 'STALLED'; $killReason = "서버가 ${BootMinutes}분 안에 기동하지 않음$(if ($envHint) { ": $envHint" })"
+            } elseif ($ended -and $now -gt $ended.AddMinutes($StallMinutes)) {
+                $kill = 'STALLED'; $killReason = "단계 종료 후 ${StallMinutes}분 동안 서버가 끝나지 않음"
+            } elseif (-not $ended -and $lastProgress -and $now -gt $lastProgress.AddMinutes($StallMinutes)) {
+                $kill = 'STALLED'; $killReason = "프로브 로그가 ${StallMinutes}분 동안 없음 (결과 ${resultCount}건)"
+            } elseif ($now -gt $deadline) {
+                $kill = 'STALLED'; $killReason = "단계 상한 ${PhaseTimeoutMinutes}분 초과"
             }
         }
-        if ((Get-Date) -gt $deadline) {
-            Write-Host "[RT] $Phase 시간 초과: 강제 종료"
-            $process.Kill()
-            $process.WaitForExit()
+        if ($kill) {
+            Write-Host "[RT] $Phase 중단($kill): $killReason"
+            Stop-ServerTree $process
             break
         }
+        if ($now -gt $nextBeat) {
+            $since = if ($lastProgress) { "$([int]($now - $lastProgress).TotalSeconds)초 전" } else { '없음' }
+            Write-Host "[RT] $Phase 진행 중: $([int]($now - $started).TotalMinutes)분, 결과 ${resultCount}건, 마지막 프로브 로그 $since"
+            $nextBeat = $now.AddMinutes(2)
+        }
     }
-    # 콘솔 요약이 기본이다. 실패(FAIL)가 있거나 결과 파일이 없는 단계만 결과·로그를 남긴다.
-    $json = Join-Path $data "results\$Phase.json"
-    $failed = $true
+    $script:CurrentProcess = $null
+    Write-RunnerLock 0
+    $seconds = [int]((Get-Date) - $started).TotalSeconds
+
+    $status = $null; $reason = $killReason; $counts = ''
+    New-Item -ItemType Directory -Force $Results | Out-Null
     if (Test-Path $json) {
         # PowerShell 5.1의 ConvertFrom-Json은 배열을 객체 하나로 내보내므로 @()로 감싸지 않는다 (파이프라인에서 펼쳐짐).
         $rows = Get-Content $json -Raw -Encoding UTF8 | ConvertFrom-Json
-        $failed = @($rows | Where-Object { $_.status -eq 'FAIL' }).Count -gt 0
-        $summary = $rows | Group-Object status | ForEach-Object { "$($_.Name)=$($_.Count)" }
-        Write-Host "[RT] $Phase 결과: $($summary -join ', ') (exit $($process.ExitCode))"
-        foreach ($row in @($rows | Where-Object { $_.status -eq 'FAIL' })) { Write-Host "[RT]   FAIL $($row.id) $($row.detail)" }
+        $counts = ($rows | Group-Object status | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ', '
+        Copy-Item $json (Join-Path $Results "$Phase.json") -Force
+        $fails = @($rows | Where-Object { $_.status -eq 'FAIL' })
+        foreach ($row in $fails) { Write-Host "[RT]   FAIL $($row.id) $($row.detail)" }
+        if ($fails.Count -gt 0) { $status = 'FAIL' } elseif ($kill) { $status = $kill } else { $status = 'PASS' }
+    } elseif ($kill) {
+        $status = $kill
+    } elseif (-not $probeEnabled) {
+        if ($productFailed) { $status = 'FAIL'; $reason = "SHKTown 로드 실패: $productFailed" }
+        else { $status = 'ENV_BLOCKED'; $reason = "프로브가 로드되지 않은 채 서버 종료$(if ($envHint) { ": $envHint" })" }
     } else {
-        Write-Host "[RT] $Phase 결과 파일 없음 (exit $($process.ExitCode))"
+        $status = 'FAIL'; $reason = "결과 파일 없이 서버 종료(exit $($process.ExitCode), 원인 확인 필요)"
     }
-    if ($failed) {
-        $script:FailedPhases += $Phase
-        if (Test-Path $json) { Copy-Item $json (Join-Path $Results "$Phase.json") -Force }
-        $log = Join-Path $Server 'logs\latest.log'
-        if (Test-Path $log) {
-            $text = [System.IO.File]::ReadAllText($log, [System.Text.Encoding]::UTF8).Replace($Password, '***')
-            Write-Text (Join-Path $Results "$Phase.log") $text
-        }
+    Write-Host "[RT] $Phase $status $(if ($counts) { "($counts) " })$reason"
+    if ($status -ne 'PASS' -and (Test-Path $log)) {
+        $text = [System.IO.File]::ReadAllText($log, [System.Text.Encoding]::UTF8).Replace($Password, '***')
+        Write-Text (Join-Path $Results "$Phase.log") $text
     }
+    Add-PhaseStatus $Phase $status $reason $counts $seconds
+    if ($status -in 'ENV_BLOCKED', 'STALLED') { $script:Halt = $status }
 }
 
 $coreData = Join-Path $Server 'plugins\SHKTown'
 $shopJar = Join-Path $Server 'plugins\UltimateShop-5.4.0.jar'
-foreach ($phase in $Phases) {
+# 단계 하나의 준비·실행·복원. 준비 중 예외는 아래 반복문이 ENV_BLOCKED로 기록한다.
+function Invoke-PhaseStep([string]$phase) {
     Start-MySql $CoreContainer $CorePort 'shk_core'
     if ($Eco -eq 'mysql') { Start-MySql $EcoContainer $EcoPort 'meoweco' }
     # 앞 단계가 남긴 재시작 전 SQL (예: 강제 종료된 거래의 updated_at을 앞당겨 10분 경과 모사). 한 번만 실행한다.
@@ -428,10 +706,10 @@ foreach ($phase in $Phases) {
         'after-variant' { }
         'variant' {
             # 선행 조건: Core 기본 설정은 플러그인이 처음 기동할 때 만들어진다. variant만 단독 실행하면 파일이 없어
-            # 빈 설정으로 단계가 진행되므로 (2026-12-10 기준선 비교에서 발견) 실행하지 않고 실패로 기록한다.
+            # 빈 설정으로 단계가 진행되므로 (2026-12-10 기준선 비교에서 발견) 실행하지 않고 NOT_RUN으로 기록한다.
             if (-not ((Test-Path (Join-Path $coreData 'mining.yml')) -and (Test-Path (Join-Path $coreData 'woodcutting.yml')))) {
-                Write-Host '[RT] variant 건너뜀: mining.yml/woodcutting.yml이 없습니다. main 같은 단계를 앞에 포함해 먼저 기동하세요.'
-                $FailedPhases += $phase
+                Add-PhaseStatus 'variant' 'NOT_RUN' 'mining.yml/woodcutting.yml 없음: main 같은 단계를 앞에 포함해 먼저 기동'
+                Add-PhaseStatus 'after-variant' 'NOT_RUN' 'variant 미실시'
                 continue
             }
             Copy-Item (Join-Path $coreData 'mining.yml') (Join-Path $Work 'mining.yml.bak') -Force
@@ -670,13 +948,30 @@ foreach ($phase in $Phases) {
         }
         default { Invoke-Phase $phase }
     }
-    if ($RanPhases -notcontains $phase) {
-        Write-Host "[RT] $phase 실행되지 않음 (준비 중 오류, 위 로그 참고): 실패로 기록"
-        $FailedPhases += $phase
+}
+foreach ($phase in $Phases) {
+    if ($Halt) { Invoke-Phase $phase; continue }
+    try { Invoke-PhaseStep $phase }
+    catch {
+        if ($CurrentProcess -and -not $CurrentProcess.HasExited) { throw }
+        $Halt = 'ENV_BLOCKED'
+        Add-PhaseStatus $phase 'ENV_BLOCKED' "단계 준비·복원 중 오류: $($_.Exception.Message)"
+        Write-Host "[RT] $phase ENV_BLOCKED: $($_.Exception.Message)"
     }
+    if (-not ($PhaseStatus | Where-Object { $_.phase -eq $phase })) { Add-PhaseStatus $phase 'NOT_RUN' '실행되지 않음 (위 로그 참고)' }
 }
-if ($FailedPhases.Count -gt 0) {
-    Write-Host "[RT] 완료: 실패 단계 $($FailedPhases -join ', '). 결과·로그: $Results"
-    exit 1
+} catch {
+    Stop-Run 'NOT_RUN' "실행기 준비·실행 오류: $($_.Exception.Message)" $Phases
+} finally {
+    # 이 실행기가 띄운 서버(PID 기록)만 종료한다. 다른 java 프로세스는 건드리지 않는다.
+    if ($CurrentProcess -and -not $CurrentProcess.HasExited) {
+        Write-Host "[RT] 실행기 종료: 이 실행이 띄운 서버 pid $($CurrentProcess.Id) 종료"
+        Stop-ServerTree $CurrentProcess
+    }
+    Remove-RunnerLock
 }
-Write-Host "[RT] 완료: 모든 단계에 FAIL 없음 (UNVERIFIED·DEVELOPER 항목은 위 요약 참고)"
+Write-Summary
+$statuses = @($PhaseStatus | ForEach-Object { $_.status })
+if ($statuses -contains 'FAIL') { exit 1 }
+if (@($statuses | Where-Object { $_ -ne 'PASS' }).Count -gt 0) { exit 2 }
+Write-Host '[RT] 완료: 모든 단계 PASS (UNVERIFIED·DEVELOPER 항목은 위 단계 요약 참고)'
