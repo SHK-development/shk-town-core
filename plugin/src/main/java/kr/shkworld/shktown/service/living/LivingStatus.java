@@ -25,7 +25,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 /**
  * 메뉴용 상태 값 (`%shktown_status_<키>%`). 키는 라이센스 ID로 시작한다:
  * {@code <id>_owned}, {@code <id>_grade}, {@code <id>_xp}, {@code <id>_delivery_<퀘스트>},
- * {@code skinning_entries}, {@code skinning_passes}. {@code <id>_promo}(승급 조건 목록)와 {@code <id>_promote*}(라이센스 수첩,
+ * {@code skinning_entries}, {@code skinning_entries_left}, {@code skinning_passes}. {@code <id>_promo}(승급 조건 목록)와 {@code <id>_promote*}(라이센스 수첩,
  * LICENSE-REQ-032)는 {@link LivingStatusFeed}가 만든다. 전문 직업(목공·제련)도 {@link #registerProfession}으로 같은 키를 채운다.
  * DB를 읽기만 한다. 기존 Skript 벌목 기록은 여기서 옮기지 않는다 (명령을 처음 쓸 때 옮겨진다).
  */
@@ -120,6 +120,8 @@ public final class LivingStatus {
             var key = LicenseType.SKINNING.getId();
             values.put(key + "_entries", wallet.entriesToday() + " / " + daily.limit());
             values.put(key + "_passes", String.valueOf(wallet.passes()));
+            // 입장 화면(입장 전용 NPC)용 원시 값: 오늘 남은 기본 입장 횟수. 다 쓰면 추가 도전권(passes)이 자동으로 쓰인다.
+            values.put(key + "_entries_left", String.valueOf(Math.max(0, daily.limit() - wallet.entriesToday())));
             // 기본 입장권: 오늘 구매 수와 한도, 구매 가능 여부 (D5). 추가 입장권은 한도가 없다.
             boolean full = wallet.basicBoughtToday() >= daily.basicDaily();
             values.put(key + "_basic_bought", wallet.basicBoughtToday() + " / " + daily.basicDaily());

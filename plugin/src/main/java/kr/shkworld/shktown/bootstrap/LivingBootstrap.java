@@ -137,8 +137,10 @@ public final class LivingBootstrap {
         enableMelee();
         server.getPluginManager().registerEvents(xpHud, plugin);
         if (server.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
-            xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud,
-                    kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages));
+            var feed = kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages);
+            // 도축 모듈은 아이템 로드 뒤 콜백에서 생긴다: 입장 화면 값은 읽을 때 지금 모듈을 가져온다.
+            feed.slaughter(() -> slaughter);
+            xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud, feed);
             xpPlaceholders.preferences(preferences);
             xpPlaceholders.health(health::placeholder);
             if (slaughter != null) {

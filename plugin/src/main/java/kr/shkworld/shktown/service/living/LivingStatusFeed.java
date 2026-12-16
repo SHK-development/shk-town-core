@@ -26,12 +26,16 @@ public final class LivingStatusFeed implements Listener {
     private static final String PROMOTE = "_promote";
     /** 가방에 있는 도축 입장권 수 (구매자 무관, POL-069) (`%shktown_status_skinning_tickets%`). */
     private static final String TICKETS = "skinning_tickets";
+    /** 도축장 입장 화면 (`%shktown_status_skinning_enter_<동물>_state%`, `_cost`). */
+    private static final String ENTER = "skinning_enter_";
 
     private final JavaPlugin plugin;
     private final LivingStatus status;
     private final StatusCache cache;
     private final PromotionChecklist checklist;
     private final MainThreadText promotions;
+    /** 도축장 입장 화면 값. 도축 모듈은 아이템 로드 뒤에 생기므로 읽을 때 가져온다 (없으면 null). */
+    private volatile java.util.function.Supplier<SlaughterModule> slaughter = () -> null;
 
     private LivingStatusFeed(JavaPlugin plugin, LivingStatus status, StatusCache cache, Messages messages) {
         this.plugin = plugin;
@@ -74,7 +78,15 @@ public final class LivingStatusFeed implements Listener {
         return feed;
     }
 
+    /** 도축장 입장 화면 값 {@code skinning_enter_<동물>_state|cost}를 켠다. */
+    public void slaughter(java.util.function.Supplier<SlaughterModule> slaughter) {
+        this.slaughter = java.util.Objects.requireNonNull(slaughter);
+    }
+
     String text(UUID player, String key) {
+        if (key.startsWith(ENTER) && (key.endsWith("_state") || key.endsWith("_cost"))) {
+            return promotions.text(player, key, () -> entry(player, key));
+        }
         if (key.endsWith(PROMO)) {
             return promotions.text(player, key, () -> promotion(player, key.substring(0, key.length() - PROMO.length())));
         }
@@ -99,6 +111,37 @@ public final class LivingStatusFeed implements Listener {
             }
         }
         return cache.text(player, key);
+    }
+
+    /** 도축장 입장 화면 값 (메인 스레드에서 실행). 라이센스·남은 입장·도전권은 캐시에서, 입장권·우리는 지금 상태로. */
+    private String entry(UUID id, String key) {
+        var module = slaughter.get();
+        if (module == null) {
+            return StatusCache.UNKNOWN;
+        }
+        boolean cost = key.endsWith("_cost");
+        var animal = key.substring(ENTER.length(), key.length() - (cost ? "_cost" : "_state").length());
+        if (cost) {
+            int tickets = module.entryCost(animal);
+            return tickets < 0 ? StatusCache.UNKNOWN : String.valueOf(tickets);
+        }
+        var player = plugin.getServer().getPlayer(id);
+        var grade = cache.text(id, "skinning_grade_raw");
+        var left = cache.text(id, "skinning_entries_left");
+        var passes = cache.text(id, "skinning_passes");
+        if (player == null || grade.equals(StatusCache.LOADING) || left.equals(StatusCache.LOADING)) {
+            return StatusCache.LOADING;
+        }
+        var state = module.entryState(player, animal, !grade.equals(StatusCache.UNKNOWN), parse(left), parse(passes));
+        return state == null ? StatusCache.UNKNOWN : state;
+    }
+
+    private static int parse(String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /** 승급 버튼의 조건 목록. 경험치·등급은 캐시에서, 잔액·재료는 지금 인벤토리에서 읽는다 (메인 스레드에서 실행). */
