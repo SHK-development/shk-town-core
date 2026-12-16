@@ -18,7 +18,7 @@ import kr.shkworld.shktown.persistence.economy.EconomySchema;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.persistence.license.LifeLicenseSchema;
 import kr.shkworld.shktown.service.SafeShutdown;
-import SettlementGrants;
+import kr.shkworld.shktown.service.economy.SettlementGrants;
 import kr.shkworld.shktown.service.license.LifeLicenseGrant;
 import kr.shkworld.shktown.service.license.TutorialLicenseGrantService;
 import org.bukkit.command.Command;
