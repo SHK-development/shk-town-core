@@ -55,14 +55,17 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
 
     public ShopPlaceholders(SelectedQuantities quantities, TradeResults results,
                             BiFunction<String, String, PriceSeries.View> history,
-                            BooleanSupplier tradable) {
+                            BooleanSupplier tradable, int refillMinutes) {
         this.tradable = tradable;
+        this.refillMinutes = refillMinutes;
         this.quantities = quantities;
         this.results = results;
         this.history = history;
     }
 
     private final BooleanSupplier tradable;
+    /** 편의점 재고 충전 주기(분, config.yml store.refill-minutes). 메뉴 안내 문구가 같은 값을 쓰게 한다 (UI/UX). */
+    private final int refillMinutes;
 
     @Override
     public String getIdentifier() {
@@ -86,6 +89,9 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
 
     @Override
     public String onPlaceholderRequest(Player player, String params) {
+        if (params.equals("refill_minutes")) {
+            return String.valueOf(refillMinutes);
+        }
         if (player == null) {
             return UNKNOWN;
         }
