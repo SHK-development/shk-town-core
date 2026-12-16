@@ -8,12 +8,15 @@ import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import kr.shkworld.shktown.config.living.LivingJobOffers;
 import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.living.LivingDeliveryStorage;
 import kr.shkworld.shktown.persistence.living.SlaughterStorage;
@@ -22,7 +25,8 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 /**
  * 메뉴용 상태 값 (`%shktown_status_<키>%`). 키는 라이센스 ID로 시작한다:
  * {@code <id>_owned}, {@code <id>_grade}, {@code <id>_xp}, {@code <id>_delivery_<퀘스트>},
- * {@code skinning_entries}, {@code skinning_passes}. {@code <id>_promo}(승급 조건 목록)는 {@link LivingStatusFeed}가 만든다.
+ * {@code skinning_entries}, {@code skinning_passes}. {@code <id>_promo}(승급 조건 목록)와 {@code <id>_promote*}(라이센스 수첩,
+ * LICENSE-REQ-032)는 {@link LivingStatusFeed}가 만든다. 전문 직업(목공·제련)도 {@link #registerProfession}으로 같은 키를 채운다.
  * DB를 읽기만 한다. 기존 Skript 벌목 기록은 여기서 옮기지 않는다 (명령을 처음 쓸 때 옮겨진다).
  */
 public final class LivingStatus {
@@ -41,10 +45,26 @@ public final class LivingStatus {
 
     private record Daily(int limit, int basicDaily, ZoneId zone) {}
 
+    /** 승급 규칙 하나 (생활·전문 공통): 지금 등급에서 다음 등급으로 가는 경험치·비용·재료. */
+    public record Rule(int xp, long price, Map<String, Integer> materials) {}
+
+    /** 보유한 라이센스의 등급 번호(작을수록 높음)와 경험치. */
+    public record Progress(int grade, int xp) {}
+
+    /** 라이센스 진행도 읽기. 미보유(전문 라이센스를 내려놓은 경우 포함)면 비어 있다. */
+    @FunctionalInterface
+    public interface ProgressReader {
+        Optional<Progress> read(Connection connection, UUID player) throws SQLException;
+    }
+
+    /** @param rules 지금 등급 번호 → 승급 규칙 (최고 등급은 없음) */
+    record Job(Map<Integer, Rule> rules, Optional<LivingJobOffers.Delivery> delivery, ProgressReader progress,
+               IntFunction<String> gradeLabel) {}
+
     private final LivingDeliveryStorage deliveries;
     private final SlaughterStorage slaughter = new SlaughterStorage();
     private final BiFunction<String, Object[], String> text;
-    private final Map<LicenseType, LivingJobOffers> jobs = new ConcurrentHashMap<>();
+    private final Map<LicenseType, Job> jobs = new ConcurrentHashMap<>();
     private volatile Daily entries;
 
     public LivingStatus(LivingDeliveryStorage deliveries, Messages messages) {
@@ -59,14 +79,25 @@ public final class LivingStatus {
 
     /** 설정 검증이 끝난 직업만 등록한다. */
     public void register(LicenseType license, LivingJobOffers offers) {
-        jobs.put(license, offers);
+        var rules = new HashMap<Integer, Rule>();
+        offers.promotions().forEach((grade, rule) -> rules.put(grade, new Rule(rule.xp(), rule.price(), rule.materials())));
+        jobs.put(license, new Job(Map.copyOf(rules), offers.delivery(),
+                (connection, player) -> deliveries.licenses().findProgress(connection, player, license)
+                        .map(progress -> new Progress(progress.grade(), progress.experience())),
+                grade -> plain("living.status.grade", "grade", grade)));
     }
 
-    /** 켜진 직업의 승급 규칙. 꺼졌거나 모르는 라이센스 ID면 null. */
-    Map<Integer, LivingJobOffers.Promotion> promotions(String licenseId) {
+    /** 전문 직업 (라이센스 수첩, LICENSE-REQ-032). 등급 이름은 3급·준2급처럼 {@link ProfessionalGrade}를 따른다. 납품은 없다. */
+    public void registerProfession(LicenseType license, Map<Integer, Rule> rules, ProgressReader progress) {
+        jobs.put(license, new Job(Map.copyOf(rules), Optional.empty(), progress,
+                grade -> ProfessionalGrade.ofNumber(grade).label()));
+    }
+
+    /** 켜진 직업. 꺼졌거나 모르는 라이센스 ID면 null. */
+    Job job(String licenseId) {
         for (var job : jobs.entrySet()) {
             if (job.getKey().getId().equals(licenseId)) {
-                return job.getValue().promotions();
+                return job.getValue();
             }
         }
         return null;
@@ -99,10 +130,10 @@ public final class LivingStatus {
         return values;
     }
 
-    private void readJob(Connection connection, UUID player, LicenseType license, LivingJobOffers offers,
+    private void readJob(Connection connection, UUID player, LicenseType license, Job job,
                          Function<ZoneId, LocalDate> today, Map<String, String> values) throws SQLException {
         var key = license.getId();
-        var progress = deliveries.licenses().findProgress(connection, player, license);
+        var progress = job.progress().read(connection, player);
         values.put(key + "_owned", plain(progress.isPresent() ? "living.status.owned" : "living.status.not-owned"));
         // 라이센스 구매 버튼 (D2·D5): 이미 보유하면 다시 살 수 있는 것처럼 보이지 않게
         values.put(key + "_license" + STATE, progress.isPresent() ? OWNED : OPEN);
@@ -113,15 +144,16 @@ public final class LivingStatus {
             values.put(key + "_xp", StatusCache.UNKNOWN);
         } else {
             int grade = progress.get().grade();
-            int xp = progress.get().experience();
-            var next = offers.promotions().get(grade);
-            values.put(key + "_grade", plain("living.status.grade", "grade", grade));
+            int xp = progress.get().xp();
+            var next = job.rules().get(grade);
+            values.put(key + "_grade", job.gradeLabel().apply(grade));
             values.put(key + "_grade_raw", String.valueOf(grade));
             values.put(key + "_xp_raw", String.valueOf(xp));
+            values.put(key + "_xp_next_raw", next == null ? "" : String.valueOf(next.xp()));
             values.put(key + "_xp", next == null ? plain("living.xp.max")
                     : plain("living.xp.detail", "xp", number(xp), "need", number(next.xp())));
         }
-        var delivery = offers.delivery();
+        var delivery = job.delivery();
         if (delivery.isPresent()) {
             long day = today.apply(delivery.get().zone()).toEpochDay();
             for (var quest : delivery.get().quests().keySet()) {

@@ -53,6 +53,8 @@ public final class CommandTabs {
                 Map.entry("채광납품", at(List.of("석탄", "구리", "철"))),
                 Map.entry("낚시납품", at(List.of("농어", "잉어", "연어"))),
                 Map.entry("농사보호", at(List.of("켜기", "끄기"))),
+                Map.entry("라이센스", at(List.of("승급"),
+                        kr.shkworld.shktown.command.license.LicenseNotebookCommand.JOBS)),
                 Map.entry("농지", at(List.of("서류구매"), List.of("1", "2"))),
                 Map.entry("농지관리", at(List.of("정보", "회수"))),
                 Map.entry("도축장", sub(Map.of(

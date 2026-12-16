@@ -375,8 +375,18 @@ public class SHKTown extends JavaPlugin {
             try {
                 professions = new kr.shkworld.shktown.bootstrap.ProfessionBootstrap(this, licenseDatabase,
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots);
+                if (livingJobs != null) {
+                    professions.registerStatus(livingJobs.status());
+                }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전문 직업·작업대를 초기화하지 못했습니다.", e);
+            }
+            // 라이센스 수첩 바로가기 (POL-093 ②). 승급은 켜진 직업 명령으로 넘긴다.
+            try {
+                new kr.shkworld.shktown.command.license.LicenseNotebookCommand(this, messages,
+                        getConfig().getString("ui.license-menu", "")).enable();
+            } catch (RuntimeException e) {
+                getLogger().log(Level.SEVERE, "라이센스 수첩 명령을 켜지 못했습니다.", e);
             }
             // 시청 도움 요청·이동권 (POL-053). 근무 판정(D15)이 정해지기 전에는 권한으로 임시 판정하고 기본 꺼짐.
             try {

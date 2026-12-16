@@ -51,6 +51,29 @@ public final class ProfessionBootstrap {
     private final PlayerTasks tasks;
     private WorkbenchEngine engine;
     private ProfessionalProgressRepository progress;
+    /** 켜진 전문 직업 (라이센스 ID → 설정). */
+    private final Map<String, ProfessionConfig> professions = new LinkedHashMap<>();
+
+    /**
+     * 라이센스 수첩에 목공·제련 진행도를 올린다 (LICENSE-REQ-032). 생활 직업 상태 값과 같은 키를 쓴다.
+     * 내려놓은 전문 라이센스는 미보유로 보인다. 메인 스레드에서 한 번 부른다.
+     */
+    public void registerStatus(kr.shkworld.shktown.service.living.LivingStatus status) {
+        for (var license : new LicenseType[]{LicenseType.WOODWORKING, LicenseType.SMELTING}) {
+            var profession = professions.get(license.getId());
+            if (profession == null) {
+                continue;
+            }
+            var rules = new HashMap<Integer, kr.shkworld.shktown.service.living.LivingStatus.Rule>();
+            profession.promotions().forEach((grade, rule) -> rules.put(grade.number(),
+                    new kr.shkworld.shktown.service.living.LivingStatus.Rule(rule.xp(), rule.price(), rule.materials())));
+            var repository = progress;
+            status.registerProfession(license, rules, (connection, player) -> repository.find(connection, player, license)
+                    .filter(ProfessionalProgressRepository.Progress::owned)
+                    .map(found -> new kr.shkworld.shktown.service.living.LivingStatus.Progress(found.grade().number(),
+                            found.experience())));
+        }
+    }
 
     /** 경험치 상한이 등록된 전문 진행 저장소 (초과 경험치 보정 {@code /shkxp}에서 쓴다). */
     public ProfessionalProgressRepository progress() {
@@ -69,7 +92,6 @@ public final class ProfessionBootstrap {
         this.progress = progress;
         var licenses = new ProfessionalLicenseService(database, slots);
 
-        var professions = new LinkedHashMap<String, ProfessionConfig>();
         for (var license : new LicenseType[]{LicenseType.WOODWORKING, LicenseType.SMELTING, LicenseType.RECYCLING,
                 LicenseType.THEFT}) {
             try {

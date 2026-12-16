@@ -1,28 +1,32 @@
 package kr.shkworld.shktown.service.living;
 
 import java.util.Map;
-import kr.shkworld.shktown.config.living.LivingJobOffers.Promotion;
+import kr.shkworld.shktown.service.living.LivingStatus.Rule;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 승급 버튼의 ✔/✘가 승급 명령의 조건(경험치·돈·재료)과 같은 기준인지 확인한다. */
+/** 승급 버튼의 ✔/✘와 라이센스 수첩 값이 승급 명령의 조건(경험치·돈·재료)과 같은 기준인지 확인한다. */
 class PromotionChecklistTest {
     // 문구 대신 키와 값을 그대로 돌려준다.
     private final PromotionChecklist checklist = new PromotionChecklist((key, pairs) -> {
         var name = key.substring(key.lastIndexOf('.') + 1);
         return pairs.length == 0 ? name : name + java.util.Arrays.toString(pairs);
     });
-    private final Promotion rule = new Promotion(2500, 50_000, Map.of("log_d", 16, "log_e", 50));
+    private final Rule rule = new Rule(2500, 50_000, Map.of("log_d", 16, "log_e", 50));
+
+    private static PromotionChecklist.Evaluation evaluate(int xp, Rule rule, Double balance, Map<String, Integer> held) {
+        return PromotionChecklist.evaluate(xp, rule, balance, id -> held.getOrDefault(id, 0), id -> id);
+    }
 
     @Test
     void exactAmountsAreEnough() {
-        var held = Map.of("log_e", 50, "log_d", 16);
-
-        var text = checklist.render(9, 2500, rule, 50_000.0, held::get, id -> id);
+        var text = checklist.render("9급", "8급", evaluate(2500, rule, 50_000.0, Map.of("log_e", 50, "log_d", 16)));
 
         var lines = text.split("\n");
+        assertEquals("step[from, 9급, to, 8급]", lines[0], "등급 이름을 그대로 쓴다 (전문 직업은 준2급 등)");
         assertTrue(lines[2].startsWith("met[name, xp"));
         assertTrue(lines[3].startsWith("met[name, money"));
         assertTrue(lines[4].startsWith("met[name, log_e"), "많이 필요한 재료가 먼저");
@@ -32,9 +36,7 @@ class PromotionChecklistTest {
 
     @Test
     void oneShortConditionBlocks() {
-        var held = Map.of("log_e", 50, "log_d", 15);
-
-        var text = checklist.render(9, 2499, rule, 49_999.9, held::get, id -> id);
+        var text = checklist.render("9급", "8급", evaluate(2499, rule, 49_999.9, Map.of("log_e", 50, "log_d", 15)));
 
         var lines = text.split("\n");
         assertTrue(lines[2].startsWith("unmet[name, xp"));
@@ -46,6 +48,49 @@ class PromotionChecklistTest {
 
     @Test
     void maxGradeHasNoConditions() {
-        assertEquals("max", checklist.render(5, 99_999, null, 0.0, id -> 0, id -> id));
+        assertEquals("max", checklist.render("1급", "", evaluate(99_999, null, 0.0, Map.of())));
+    }
+
+    /** LICENSE-REQ-032: 상태 문구·상태 코드·조건 줄·조건 상태를 따로 준다. */
+    @Test
+    void notebookSplitsStateAndEachCondition() {
+        var ready = evaluate(2500, rule, 50_000.0, Map.of("log_e", 50, "log_d", 16));
+        assertEquals("ready", checklist.notebook("promote", ready));
+        assertEquals("ready", checklist.notebook("promote_state", ready));
+        assertEquals("xp-line[have, 2,500, need, 2,500]", checklist.notebook("promote_xp", ready));
+        assertEquals("met", checklist.notebook("promote_xp_state", ready));
+        assertEquals("money-line[have, won[amount, 50,000], need, won[amount, 50,000]]", checklist.notebook("promote_money", ready));
+        assertEquals("met", checklist.notebook("promote_money_state", ready));
+        assertEquals("materials-line[materials, material[name, log_e, have, 50, need, 50], "
+                + "material[name, log_d, have, 16, need, 16]]", checklist.notebook("promote_materials", ready));
+        assertEquals("met", checklist.notebook("promote_materials_state", ready));
+
+        var short_ = evaluate(2499, rule, null, Map.of("log_e", 50));
+        assertEquals("short", checklist.notebook("promote", short_));
+        assertEquals("short", checklist.notebook("promote_state", short_));
+        assertEquals("short", checklist.notebook("promote_xp_state", short_));
+        assertEquals("short", checklist.notebook("promote_money_state", short_), "잔액을 모르면 충족으로 보지 않는다");
+        assertTrue(checklist.notebook("promote_money", short_).contains("have, ?"));
+        assertEquals("short", checklist.notebook("promote_materials_state", short_));
+    }
+
+    @Test
+    void notebookMaxNoLicenseAndNoMaterials() {
+        var max = evaluate(10, null, 0.0, Map.of());
+        assertEquals("max", checklist.notebook("promote_state", max));
+        assertEquals("max", checklist.notebook("promote", max));
+        assertEquals("", checklist.notebook("promote_xp", max), "최고 등급이면 조건 줄이 없다");
+        assertEquals("", checklist.notebook("promote_xp_state", max));
+
+        assertEquals("none", checklist.notebook("promote_state", null));
+        assertEquals("none", checklist.notebook("promote", null));
+        assertEquals("", checklist.notebook("promote_money", null));
+
+        var noMaterials = evaluate(10, new Rule(5, 0, Map.of()), 0.0, Map.of());
+        assertEquals("", checklist.notebook("promote_materials", noMaterials), "재료가 없는 승급");
+        assertEquals("", checklist.notebook("promote_materials_state", noMaterials));
+        assertEquals("ready", checklist.notebook("promote_state", noMaterials));
+
+        assertNull(checklist.notebook("promote_bogus", noMaterials));
     }
 }

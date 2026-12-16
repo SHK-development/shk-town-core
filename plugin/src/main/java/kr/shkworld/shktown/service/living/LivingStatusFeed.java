@@ -22,6 +22,8 @@ public final class LivingStatusFeed implements Listener {
     private static final long WARN_MILLIS = 60_000;
 
     private static final String PROMO = "_promo";
+    /** 라이센스 수첩 승급 값 (LICENSE-REQ-032): {@code <id>_promote}, {@code <id>_promote_state}, {@code <id>_promote_xp} 등. */
+    private static final String PROMOTE = "_promote";
     /** 가방에 있는 도축 입장권 수 (구매자 무관, POL-069) (`%shktown_status_skinning_tickets%`). */
     private static final String TICKETS = "skinning_tickets";
 
@@ -76,6 +78,10 @@ public final class LivingStatusFeed implements Listener {
         if (key.endsWith(PROMO)) {
             return promotions.text(player, key, () -> promotion(player, key.substring(0, key.length() - PROMO.length())));
         }
+        int promote = key.indexOf(PROMOTE);
+        if (promote > 0) {
+            return promotions.text(player, key, () -> notebook(player, key.substring(0, promote), key.substring(promote + 1)));
+        }
         if (key.equals(TICKETS)) {
             // 보유 입장권은 DB가 아니라 가방의 아이템이다 (2026-12-16부터 구매자와 무관하게 모두 센다, POL-069)
             return promotions.text(player, key, () -> {
@@ -95,14 +101,14 @@ public final class LivingStatusFeed implements Listener {
         return cache.text(player, key);
     }
 
-    /** 경험치·등급은 캐시에서, 잔액·재료는 지금 인벤토리에서 읽는다 (메인 스레드에서 실행). */
+    /** 승급 버튼의 조건 목록. 경험치·등급은 캐시에서, 잔액·재료는 지금 인벤토리에서 읽는다 (메인 스레드에서 실행). */
     private String promotion(UUID id, String license) {
-        var rules = status.promotions(license);
-        if (rules == null || rules.isEmpty()) {
+        var job = status.job(license);
+        if (job == null || job.rules().isEmpty()) {
             return StatusCache.UNKNOWN;
         }
-        var player = plugin.getServer().getPlayer(id);
         var grade = cache.text(id, license + "_grade_raw");
+        var player = plugin.getServer().getPlayer(id);
         if (player == null || grade.equals(StatusCache.LOADING)) {
             return StatusCache.LOADING;
         }
@@ -110,11 +116,35 @@ public final class LivingStatusFeed implements Listener {
             return checklist.noLicense();
         }
         int current = Integer.parseInt(grade);
-        int xp = Integer.parseInt(cache.text(id, license + "_xp_raw"));
+        var label = job.gradeLabel();
+        return checklist.render(label.apply(current), current > 1 ? label.apply(current - 1) : "",
+                evaluate(player, job, current, license));
+    }
+
+    /** 라이센스 수첩 값 하나 (LICENSE-REQ-032). 메인 스레드에서 실행. */
+    private String notebook(UUID id, String license, String field) {
+        var job = status.job(license);
+        if (job == null || job.rules().isEmpty()) {
+            return StatusCache.UNKNOWN;
+        }
+        var grade = cache.text(id, license + "_grade_raw");
+        var player = plugin.getServer().getPlayer(id);
+        if (player == null || grade.equals(StatusCache.LOADING)) {
+            return StatusCache.LOADING;
+        }
+        var evaluation = grade.equals(StatusCache.UNKNOWN) ? null
+                : evaluate(player, job, Integer.parseInt(grade), license);
+        var value = checklist.notebook(field, evaluation);
+        return value == null ? StatusCache.UNKNOWN : value;
+    }
+
+    private PromotionChecklist.Evaluation evaluate(org.bukkit.entity.Player player, LivingStatus.Job job, int grade,
+                                                   String license) {
+        int xp = Integer.parseInt(cache.text(player.getUniqueId(), license + "_xp_raw"));
         var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
         Double balance = registration == null ? null : registration.getProvider().getBalance(player);
         var contents = player.getInventory().getStorageContents();
-        return checklist.render(current, xp, rules.get(current), balance, material -> {
+        return PromotionChecklist.evaluate(xp, job.rules().get(grade), balance, material -> {
             int count = 0;
             for (var stack : contents) {
                 if (material.equals(CustomItems.id(stack))) {

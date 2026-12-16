@@ -391,6 +391,10 @@ public final class LivingBootstrap {
         licenses.limitExperience(profile.license(), maximum);
     }
 
+    /** 메뉴·라이센스 수첩 상태 값. 전문 직업도 여기에 등록한다 (LICENSE-REQ-032). */
+    public kr.shkworld.shktown.service.living.LivingStatus status() {
+        return status;
+    }
 
     public void close() {
         if (slaughter != null) {

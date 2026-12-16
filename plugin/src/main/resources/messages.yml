@@ -248,7 +248,8 @@ living:
     ticket-action-limit: '오늘 기본 입장권을 모두 샀어요 (하루 <limit>장)'
     # 승급 버튼의 조건 목록 (%shktown_status_<라이센스>_promo%)
     promo:
-      step: '<gray>등급 <white><from>급</white> <dark_gray>→</dark_gray> <green><to>급'
+      # <from>·<to>: 등급 이름 (생활 9급, 전문 준2급 등)
+      step: '<gray>등급 <white><from></white> <dark_gray>→</dark_gray> <green><to>'
       xp: '경험치'
       money: '돈'
       won: '<amount>원'
@@ -260,6 +261,16 @@ living:
       blocked: '<red>아직 조건이 부족해요'
       max: '<gold>★ 최고 등급이에요'
       no-license: '<red>✘ 라이센스가 없어요'
+    # 라이센스 수첩 값 (%shktown_status_<라이센스>_promote*%, LICENSE-REQ-032). 서식 없이 쓴다 (UI가 색을 입힌다)
+    promote:
+      ready: '승급 가능'
+      short: '조건 부족'
+      max: '최고 등급'
+      none: '미보유'
+      xp-line: '경험치 <have> / <need>'
+      money-line: '돈 <have> / <need>'
+      material: '<name> <have>/<need>'
+      materials-line: '재료 <materials>'
 
   # 벌목·채광 자원 노드 (액션바)
   resource:
@@ -408,6 +419,12 @@ living:
     admin-granted: '<player>에게 추가 도전권 <amount>장을 지급했습니다. (보유 <balance>장)'
     passes-received: '도축장 추가 도전권 <amount>장을 받았어요.'
     unavailable: '도축장 요청을 처리하지 못했어요. 잠시 후 다시 시도해주세요.'
+
+# 라이센스 수첩 바로가기 /라이센스 (POL-093 ②, LICENSE-REQ-030·031)
+license-notebook:
+  usage: '/<command> 또는 /<command> 승급 <직업>'
+  menu-not-ready: '라이센스 수첩이 아직 준비되지 않았어요. /벌목, /채광, /목공 정보처럼 직업 명령으로 확인해 주세요.'
+  unknown-job: '승급할 수 있는 직업이 아니에요: <jobs>'
 
 # 전문 직업 (S16: 목공·제련). <job>은 직업 이름.
 profession:
