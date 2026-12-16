@@ -382,7 +382,7 @@ final class WorkbenchPhases {
             c.await(() -> xp(c, p, "woodworking") == xp0 + 2L * produced, 5_000);
             long xp1 = xp(c, p, "woodworking");
             c.check("WB-run", "WORKBENCH-DEC-001, 3장", running && stopped && wb(c, p, "reason").equals("no_materials")
-                            && lumber == produced && 16 - logs == 8 * produced + failed && logs < 8 && produced + failed >= 1
+                            && lumber == produced && lost(16 - logs, 8, produced, failed) && logs < 8 && produced + failed >= 1
                             && xp1 == xp0 + 2L * produced,
                     "실행중=" + running + " 멈춤 이유=" + wb(c, p, "reason") + " 성공=" + produced + " 실패=" + failed
                             + " 남은 원목=" + logs + " 목재=" + lumber + " xp " + xp0 + "→" + xp1);
@@ -477,7 +477,7 @@ final class WorkbenchPhases {
             int logs = c.count(p, LOG_E), lumber = c.count(p, LUMBER_E);
             c.check("WB-gui", "WORKBENCH-DEC-001", opened && selected && blocked && started
                             && wb(c, p, "state").equals("closed") && logs == atClose[2] && lumber == atClose[3]
-                            && lumber == atClose[0] && 64 - logs == 8 * atClose[0] + atClose[1],
+                            && lumber == atClose[0] && lost(64 - logs, 8, atClose[0], atClose[1]),
                     "열림=" + opened + " 클릭선택=" + selected + " 반출차단=" + blocked + " 클릭시작=" + started
                             + " 닫을때 성공/실패=" + atClose[0] + "/" + atClose[1] + " 원목 " + atClose[2] + "→" + logs
                             + " 목재 " + atClose[3] + "→" + lumber + " 상태=" + wb(c, p, "state"));
@@ -692,7 +692,7 @@ final class WorkbenchPhases {
             c.run(() -> p.player().closeInventory());
         });
 
-        // 12. 제련: 재료 2종 + 실패 시 한 종류만 파괴, 등급 제한, 등급 무관 레시피
+        // 12. 제련: 재료 2종 + 실패 시 재료 개당 20% 파괴(D-007), 등급 제한, 등급 무관 레시피
         c.scenario("WB-smelt", "WORKBENCH-DEC-001, §5", () -> {
             c.clearInventory(p);
             c.give(p, COAL, 6);
@@ -705,7 +705,7 @@ final class WorkbenchPhases {
             int coal = c.count(p, COAL), ore = c.count(p, COPPER_ORE), ingot = c.count(p, COPPER);
             c.command(p, "작업대 레시피 refined_clay", null, 500);
             boolean clay = wb(c, p, "recipe").equals("refined_clay");
-            c.check("WB-smelt", "§5", stopped && ingot == produced && (6 - coal) + (3 - ore) == 3 * produced + failed
+            c.check("WB-smelt", "§5", stopped && ingot == produced && lost((6 - coal) + (3 - ore), 3, produced, failed)
                             && (6 - coal) >= 2 * produced && (3 - ore) >= produced && Ctx.has(steel, "부터 만들 수") && clay,
                     "성공/실패=" + produced + "/" + failed + " 석탄=" + coal + " 광석=" + ore + " 주괴=" + ingot
                             + " 강철 잠금=" + steel + " 정제점토 선택=" + clay + " 이유=" + wb(c, p, "reason"));
@@ -953,5 +953,13 @@ final class WorkbenchPhases {
                 "열림=" + opened + " 기본 선택=" + wb(c, quick, "recipe"));
         c.command(quick, "작업대 닫기", null, 300);
         return "stop";
+    }
+
+    /**
+     * 목공·제련 개정(D-007): 성공은 재료를 모두 쓰고, 실패는 재료 개당 20% 독립 파괴라 0~전부를 잃는다.
+     * 잃은 재료 수가 성공분 이상, 성공분 + 실패마다 재료 전부 이하인지 본다.
+     */
+    static boolean lost(int lost, int perCycle, int produced, int failed) {
+        return lost >= perCycle * produced && lost <= perCycle * (produced + failed);
     }
 }
