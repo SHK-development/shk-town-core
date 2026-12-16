@@ -82,6 +82,10 @@ gift:
 credit:
   balance: '보유 크레딧: <balance> CD'
   unavailable: '크레딧을 지금 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+  # 크레딧 카드 사용 (T-CORE-031). <card>: 카드 이름, <amount>·<balance>: 천 단위 쉼표
+  card-used: '<card>을(를) 사용해 <amount> CD를 받았습니다. 보유 크레딧: <balance> CD'
+  card-busy: '앞서 사용한 카드를 처리하고 있습니다. 잠시 후 다시 사용해 주세요.'
+  card-pending: '카드는 사용되었지만 지급을 확인하지 못했습니다. 운영진이 확인해 드릴 예정이니 문의해 주세요.'
 
 storage:
   title: '<site> 창고'

@@ -43,6 +43,18 @@ treasury:
   shop-settle-delay-seconds: 60
   shop-settle-period-minutes: 60
 
+credit:
+  # 크레딧 카드 (T-CORE-031): 들고 우클릭하면 1개를 소모하고 CD를 지급한다. 값은 「경제/크레딧」 기획서 표 [확정].
+  # 서버 config.yml에 이 항목이 없으면 이 기본값을 쓴다. 빈 맵 {}이면 카드 사용을 끈다.
+  cards:
+    'shktown:sponsor_card_copper': 575
+    'shktown:sponsor_card_iron': 1380
+    'shktown:sponsor_card_gold': 2800
+    'shktown:sponsor_card_amethyst': 4500
+    'shktown:sponsor_card_emerald': 6500
+    'shktown:sponsor_card_diamond': 13500
+    'shktown:sponsor_card_netherite': 25000
+
 shutdown:
   # /shkstop: 신규 요청을 막은 뒤 진행 중인 DB 작업·경제 거래를 기다리는 최대 시간(초, 1~600).
   # 넘기면 남은 거래를 기록하고 종료를 계속한다.

@@ -35,6 +35,7 @@ final class FacilityPhases {
         c.scenario("ROUTE-gift-pages", REFS + " POL-060", () -> giftPages(c));
         c.scenario("ST-quit-sum", "창고 접속 종료 안전 (QA S-1)", () -> storageQuit(c));
         c.scenario("ROUTE-credit-flow", REFS, () -> credit(c));
+        c.scenario("ROUTE-credit-card", "economy.md 7.9 크레딧 카드 (T-CORE-031)", () -> creditCard(c));
         return "stop";
     }
 
@@ -412,6 +413,45 @@ final class FacilityPhases {
         c.check("ROUTE-credit-flow", REFS, zero && refused && granted && shows500 && overRejected && noNegative && entries >= 3,
                 "초기 0 CD=" + zero + " 일반 계정 지급 거절=" + refused + " 지급 500=" + granted + " /크레딧 표시=" + shows500
                         + " 초과 회수 거절=" + overRejected + " 연속 회수 후 잔액=" + left + "(기대 100, 500→300→100→거절) 장부 " + entries + "건");
+    }
+
+    private static org.bukkit.event.player.PlayerInteractEvent rightClick(Bot p, boolean denied) {
+        var event = new org.bukkit.event.player.PlayerInteractEvent(p.player(), org.bukkit.event.block.Action.RIGHT_CLICK_AIR,
+                p.player().getInventory().getItemInMainHand(), null, org.bukkit.block.BlockFace.SELF,
+                org.bukkit.inventory.EquipmentSlot.HAND);
+        if (denied) {
+            event.setUseItemInHand(org.bukkit.event.Event.Result.DENY); // 기절·보호 구역 등 다른 기능이 막은 경우
+        }
+        return event;
+    }
+
+    /**
+     * 크레딧 카드: 우클릭 1번 = 카드 1장 소모 + CD 지급(동 카드 575), 장부 ref card:* 1건. 같은 틱에 두 번 눌러도 한 번만.
+     * 다른 기능이 아이템 사용을 막으면(useItemInHand DENY) 쓰지 않는다 (QA L1).
+     */
+    private static void creditCard(Ctx c) {
+        var p = c.join("fc_card");
+        String id = p.id.toString();
+        c.run(() -> p.player().getInventory().setItemInMainHand(Ctx.item("shktown:sponsor_card_copper", 3)));
+        long before = wallet(c, p);
+        // 막힌 사용: 그대로
+        c.run(() -> Bukkit.getPluginManager().callEvent(rightClick(p, true)));
+        c.ticks(20);
+        boolean deniedIgnored = wallet(c, p) == before && c.main(() -> p.player().getInventory().getItemInMainHand().getAmount()) == 3;
+        // 같은 틱 두 번: 두 번째는 처리 중이라 거절
+        c.run(() -> {
+            Bukkit.getPluginManager().callEvent(rightClick(p, false));
+            Bukkit.getPluginManager().callEvent(rightClick(p, false));
+        });
+        boolean paid = c.await(() -> wallet(c, p) == before + 575, T);
+        c.ticks(20);
+        int left = c.main(() -> p.player().getInventory().getItemInMainHand().getAmount());
+        long refs = c.coreScalar("SELECT COUNT(*) FROM credit_entries WHERE player_uuid = ? AND ref_key LIKE 'card:%'", id);
+        long after = wallet(c, p);
+        c.check("ROUTE-credit-card", "카드 1장 = CD 575, 장부 ref 1건, 같은 틱 중복 사용 1번만, 막힌 사용은 무시",
+                deniedIgnored && paid && left == 2 && refs == 1 && after == before + 575,
+                "막힘 무시=" + deniedIgnored + " 지급=" + paid + " CD " + before + "→" + after + " 남은 카드=" + left + "(기대 2) card ref="
+                        + refs + "(기대 1)");
     }
 
     private static void gift(Ctx c) {
