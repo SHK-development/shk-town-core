@@ -53,7 +53,52 @@ final class HealthPhases {
         damage(c, p);
         noDeath(c, p, deaths);
         regen(c, p);
+        quitDeath(c, p);
         return "stop";
+    }
+
+    private static double balance(Ctx c, UUID id) {
+        return c.main(() -> {
+            var reg = Bukkit.getServicesManager().getRegistration(net.milkbowl.vault.economy.Economy.class);
+            return reg == null ? -1 : reg.getProvider().getBalance(Bukkit.getOfflinePlayer(id));
+        });
+    }
+
+    /**
+     * 기절 중 접속 종료 = 즉시 사망 (개발자 결정 2026-12-16 ③④): 접속 종료 때 페널티(보유 돈 5% [임시]), 다음 접속 때 병원
+     * (설정 없음 → 월드 스폰)에서 체력 30으로 부활. 한계: 서버가 갑자기 꺼진 경우(PDC 기절 표시)는 프로브로 재현하지 않는다.
+     */
+    private static void quitDeath(Ctx c, Bot p) {
+        var id = p.id;
+        c.scenario("VH-quit-death", REFS, () -> {
+            c.run(() -> {
+                var reg = Bukkit.getServicesManager().getRegistration(net.milkbowl.vault.economy.Economy.class);
+                if (reg != null) {
+                    reg.getProvider().depositPlayer(online(id), 100_000);
+                }
+            });
+            double before = balance(c, id);
+            set(c, p, "health", 5);
+            hit(c, id, 2, null);
+            boolean faintedBefore = ph(c, id, "health_fainted").equals("true");
+            c.run(() -> online(id).teleport(online(id).getWorld().getSpawnLocation().clone().add(30, 0, 30)));
+            c.run(p::quit);
+            c.sleep(2_000);
+            c.join(BOT, ADMIN);
+            boolean revived = c.await(() -> online(id) != null && ph(c, id, "health_fainted").equals("false")
+                    && ph(c, id, "health_current").equals("30"), 5_000);
+            double spawnDistance = c.main(() -> online(id).getLocation().distance(online(id).getWorld().getSpawnLocation()));
+            boolean markCleared = c.main(() -> online(id).getPersistentDataContainer().getKeys().stream()
+                    .noneMatch(k -> k.getKey().equals("revive_at") || k.getKey().equals("faint")));
+            c.await(() -> balance(c, id) < before, 5_000); // 페널티는 비동기 출금
+            double after = balance(c, id);
+            double expected = before - Math.floor(before * 0.05);
+            boolean penalty = before < 0 || Math.abs(after - expected) < 0.01; // Vault 없음이면 판정하지 않음
+            c.check("VH-quit-death", "기절 중 접속 종료 → 사망·페널티 5%, 재접속 시 병원(스폰) 체력 30, 표시 지움",
+                    faintedBefore && revived && spawnDistance < 3 && markCleared && penalty,
+                    "기절=" + faintedBefore + " 부활=" + revived + " 스폰거리=" + spawnDistance + " 표시지움=" + markCleared
+                            + " 잔액=" + before + "→" + after + "(기대 " + expected + ")");
+        });
     }
 
     private static Player online(UUID id) {
