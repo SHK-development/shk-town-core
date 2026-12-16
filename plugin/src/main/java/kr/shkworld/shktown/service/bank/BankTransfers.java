@@ -1,0 +1,456 @@
+package kr.shkworld.shktown.service.bank;
+
+import kr.shkworld.shktown.core.bank.LedgerKind;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.JdbcTransaction;
+import kr.shkworld.shktown.persistence.bank.BankStorage;
+import kr.shkworld.shktown.task.PlayerTasks;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.milkbowl.vault.economy.Economy;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import javax.sql.DataSource;
+import java.math.BigDecimal;
+import java.text.NumberFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 은행 앱의 플레이어 쪽 흐름 (bank.md 2~3장): 송금 확인 단계, 송금 실행(비동기 → 메인 → 비동기), 거래 내역, 접속 때
+ * 기타 입출금 감지와 부재 중 받은 송금 알림, 폰 앱 표시 값(PAPI) 캐시. 판단과 기록은 {@link BankTransferService}·
+ * {@link MoneyLedger}가 한다.
+ */
+public final class BankTransfers implements Listener {
+    /** 확인 단계 유효 시간 (BANK-REQ-001). */
+    static final long CONFIRM_MILLIS = 30_000;
+    /** 폰 앱 내역 줄 수와 최근 상대 수 (BANK-REQ-014). */
+    static final int VIEW_ROWS = 8;
+    static final int RECENT_RECEIVERS = 5;
+    /** /거래내역 채팅 줄 수. */
+    static final int HISTORY_ROWS = 10;
+    private static final long JOIN_DELAY_TICKS = 40L;
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm");
+
+    /** 확인 대기 중인 송금. */
+    record Pending(UUID receiver, String receiverName, long amount, long fee, long expiresAt) {}
+
+    /** 폰 앱 값 캐시 (DB에서 읽은 것). */
+    record View(List<BankStorage.Entry> recent, long sentToday, List<String> recentReceivers) {
+        static final View EMPTY = new View(List.of(), 0, List.of());
+    }
+
+    private final JavaPlugin plugin;
+    private final DataSource database;
+    private final PlayerTasks tasks;
+    private final BankStorage storage;
+    private final BankTransferService service;
+    private final MoneyLedger ledger;
+    private final Messages messages;
+    private final String currency;
+    private final ZoneId zone;
+    private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
+    private final Set<UUID> sending = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, View> views = new ConcurrentHashMap<>();
+
+    public BankTransfers(JavaPlugin plugin, DataSource database, PlayerTasks tasks, BankStorage storage,
+                         BankTransferService service, MoneyLedger ledger, Messages messages, String currency,
+                         ZoneId zone) {
+        this.plugin = plugin;
+        this.database = database;
+        this.tasks = tasks;
+        this.storage = storage;
+        this.service = service;
+        this.ledger = ledger;
+        this.messages = messages;
+        this.currency = currency;
+        this.zone = zone;
+    }
+
+    public void enable() {
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        ledger.onChange(this::refreshIfOnline);
+        plugin.getServer().getOnlinePlayers().forEach(player -> welcome(player.getUniqueId()));
+    }
+
+    /** {@code /송금 <플레이어> <금액>}: 검사 후 확인 단계를 연다. 메인 스레드. */
+    public void request(Player sender, String targetName, String amountText) {
+        if (!service.available()) {
+            sender.sendMessage(text("bank.unavailable"));
+            return;
+        }
+        if (sending.contains(sender.getUniqueId())) {
+            sender.sendMessage(text("bank.transfer.busy"));
+            return;
+        }
+        var amount = kr.shkworld.shktown.core.bank.TransferRules.parseAmount(amountText);
+        if (amount.isEmpty() || amount.get() <= 0) {
+            sender.sendMessage(text("bank.transfer.bad-amount"));
+            return;
+        }
+        var target = target(targetName);
+        if (target.isEmpty()) {
+            sender.sendMessage(text("bank.transfer.unknown-player", "name", targetName));
+            return;
+        }
+        if (target.get().getUniqueId().equals(sender.getUniqueId())) {
+            sender.sendMessage(text("bank.transfer.self"));
+            return;
+        }
+        var rules = service.rules();
+        var refusal = rules.check(amount.get(), 0);
+        if (refusal.isPresent()) {
+            sender.sendMessage(refusal(refusal.get(), 0));
+            return;
+        }
+        long fee = rules.fee(amount.get());
+        double balance = balance(sender);
+        if (!(balance >= amount.get() + fee)) {
+            sender.sendMessage(text("bank.transfer.insufficient", "need", won(amount.get() + fee)));
+            return;
+        }
+        var name = Optional.ofNullable(target.get().getName()).orElse(targetName);
+        pending.put(sender.getUniqueId(), new Pending(target.get().getUniqueId(), name, amount.get(), fee,
+                System.currentTimeMillis() + CONFIRM_MILLIS));
+        sender.sendMessage(text("bank.transfer.confirm", "name", name, "amount", won(amount.get()), "fee", won(fee),
+                "after", won((long) Math.floor(balance) - amount.get() - fee)));
+    }
+
+    /** {@code /송금 확인}. 메인 스레드. */
+    public void confirm(Player sender) {
+        var id = sender.getUniqueId();
+        var request = pending.remove(id);
+        if (request == null || request.expiresAt() < System.currentTimeMillis()) {
+            sender.sendMessage(text("bank.transfer.no-pending"));
+            return;
+        }
+        if (!service.available()) {
+            sender.sendMessage(text("bank.unavailable"));
+            return;
+        }
+        if (!sending.add(id)) {
+            sender.sendMessage(text("bank.transfer.busy"));
+            return;
+        }
+        var transfer = new BankTransferService.Request(id, sender.getName(), request.receiver(), request.receiverName(),
+                request.amount(), request.fee(), currency);
+        var senderWork = ledger.begin(id);
+        var receiverWork = ledger.begin(request.receiver());
+        Runnable finish = () -> {
+            senderWork.close();
+            receiverWork.close();
+            sending.remove(id);
+        };
+        try {
+            tasks.run(id, connection -> service.start(connection, transfer),
+                    start -> settle(id, start, finish), () -> {
+                        finish.run();
+                        notify(id, text("bank.unavailable"));
+                    });
+        } catch (RuntimeException e) {
+            finish.run();
+            throw e;
+        }
+    }
+
+    private void settle(UUID sender, BankTransferService.Start start, Runnable finish) {
+        switch (start) {
+            case BankTransferService.Start.Duplicate ignored -> {
+                finish.run();
+                notify(sender, startMessage(start));
+            }
+            case BankTransferService.Start.Refused ignored -> {
+                finish.run();
+                notify(sender, startMessage(start));
+            }
+            case BankTransferService.Start.Started started -> {
+                var request = started.request();
+                var online = plugin.getServer().getPlayer(request.receiver()) != null;
+                var settlement = service.settle(started, this::deposit, online);
+                tasks.run(request.sender(), connection -> service.record(connection, started, settlement),
+                        result -> {
+                            finish.run();
+                            announce(started, result);
+                        }, () -> {
+                            finish.run();
+                            plugin.getLogger().severe("송금 결과 기록 실패, 거래가 INTENT로 남음: tx=" + started.txId()
+                                    + ", " + settlement + ", debit=" + started.debit());
+                            notify(request.sender(), text("bank.transfer.held"));
+                        });
+            }
+        }
+    }
+
+    /** 결과 안내 (메인 스레드). 거절 사유 안내는 {@link #startMessage}. */
+    private void announce(BankTransferService.Start.Started started, BankTransferService.Result result) {
+        var request = started.request();
+        switch (result) {
+            case CONFIRMED -> {
+                notify(request.sender(), text("bank.transfer.sent", "name", request.receiverName(),
+                        "amount", won(request.amount()), "fee", won(request.fee())));
+                notify(request.receiver(), text("bank.transfer.received", "name", request.senderName(),
+                        "amount", won(request.amount())));
+                ledger.committed(request.sender());
+                ledger.committed(request.receiver());
+            }
+            case CANCELLED -> notify(request.sender(), text("bank.transfer.not-debited"));
+            case REFUNDED -> notify(request.sender(), text("bank.transfer.refunded"));
+            case HELD -> {
+                plugin.getLogger().warning("송금 보류: tx=" + started.txId() + ", sender=" + request.sender()
+                        + ", receiver=" + request.receiver() + ", debit=" + started.debit());
+                notify(request.sender(), text("bank.transfer.held"));
+            }
+        }
+    }
+
+    /** 확인 단계 이후 시작이 거절된 경우의 안내. */
+    Component startMessage(BankTransferService.Start start) {
+        return switch (start) {
+            case BankTransferService.Start.Duplicate ignored -> text("bank.transfer.busy");
+            case BankTransferService.Start.Refused refused -> refusal(refused.refusal(), refused.sentToday());
+            case BankTransferService.Start.Started ignored -> Component.empty();
+        };
+    }
+
+    private boolean deposit(UUID receiver, long amount) {
+        var economy = economy();
+        if (economy == null) {
+            return false;
+        }
+        return economy.depositPlayer(plugin.getServer().getOfflinePlayer(receiver), amount).transactionSuccess();
+    }
+
+    /** {@code /거래내역}: 기타 입출금을 먼저 맞춘 뒤 최근 줄을 보여 준다. */
+    public void history(Player player) {
+        var id = player.getUniqueId();
+        ledger.reconcile(id, () -> balance(player), ignored -> tasks.run(id,
+                connection -> storage.recent(connection, id, HISTORY_ROWS), entries -> {
+                    var online = plugin.getServer().getPlayer(id);
+                    if (online == null) {
+                        return;
+                    }
+                    online.sendMessage(text("bank.history.title", "balance", won((long) Math.floor(balance(online)))));
+                    if (entries.isEmpty()) {
+                        online.sendMessage(text("bank.history.empty"));
+                    }
+                    for (var entry : entries) {
+                        online.sendMessage(text("bank.history.line", "time", time(entry.createdAt()),
+                                "kind", kindName(entry.kind()), "amount", signed(entry.amount()),
+                                "counterpart", entry.counterpart() == null ? "" : entry.counterpart()));
+                    }
+                    refreshIfOnline(id);
+                }, () -> notify(id, text("bank.unavailable"))));
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        var id = event.getPlayer().getUniqueId();
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> welcome(id), JOIN_DELAY_TICKS);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        var id = event.getPlayer().getUniqueId();
+        pending.remove(id);
+        views.remove(id);
+    }
+
+    /** 접속 직후: 기타 입출금 감지, 부재 중 받은 송금 알림, 표시 값 읽기. */
+    private void welcome(UUID id) {
+        var player = plugin.getServer().getPlayer(id);
+        if (player == null) {
+            return;
+        }
+        ledger.reconcile(id, () -> balance(player), ignored -> {
+            try {
+                tasks.run(id, connection -> JdbcTransaction.run(connection, c -> storage.takeUnnotified(c, id)),
+                        missed -> {
+                            if (missed.count() > 0) {
+                                notify(id, text("bank.transfer.missed", "count", String.valueOf(missed.count()),
+                                        "amount", won(missed.total())));
+                            }
+                            refreshIfOnline(id);
+                        }, () -> {});
+            } catch (RuntimeException e) {
+                plugin.getLogger().warning("부재 중 송금 알림을 읽지 못했습니다: " + id + " " + e);
+            }
+        });
+    }
+
+    /** 표시 값 다시 읽기 (접속 중일 때만). 어느 스레드에서 불러도 된다. */
+    void refreshIfOnline(UUID id) {
+        if (plugin.getServer().getPlayer(id) == null) {
+            return;
+        }
+        try {
+            tasks.run(id, connection -> new View(storage.recent(connection, id, VIEW_ROWS),
+                    storage.sentOn(connection, id, service.today()),
+                    storage.recentReceivers(connection, id, RECENT_RECEIVERS)), view -> {
+                if (plugin.getServer().getPlayer(id) != null) {
+                    views.put(id, view);
+                }
+            }, () -> {});
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("은행 표시 값을 읽지 못했습니다: " + id + " " + e);
+        }
+    }
+
+    /**
+     * 폰 앱 값 (BANK-REQ-014). key는 {@code bank_} 다음 부분이다. 모르는 키는 null.
+     * 접속자 목록 {@code online_<n>}(본인 제외, 이름순)도 여기서 답한다.
+     */
+    public String placeholder(OfflinePlayer player, String key) {
+        var id = player.getUniqueId();
+        if (key.startsWith("online_")) {
+            int index = index(key.substring("online_".length()));
+            var names = plugin.getServer().getOnlinePlayers().stream().filter(p -> !p.getUniqueId().equals(id))
+                    .map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList();
+            return index < 1 ? null : index <= names.size() ? names.get(index - 1) : "";
+        }
+        var view = views.getOrDefault(id, View.EMPTY);
+        var rules = service.rules();
+        switch (key) {
+            case "bank_balance":
+                return legacy(won((long) Math.floor(balance(player))));
+            case "bank_balance_raw":
+                return String.valueOf((long) Math.floor(balance(player)));
+            case "bank_today_sent_raw":
+                return String.valueOf(view.sentToday());
+            case "bank_limit_once_raw":
+                return String.valueOf(rules.maxOnce());
+            case "bank_limit_day_raw":
+                return String.valueOf(rules.maxDay());
+            case "bank_fee_percent":
+                return rules.feePercent().stripTrailingZeros().toPlainString();
+            case "bank_pending_to":
+            case "bank_pending_amount_raw":
+            case "bank_pending_fee_raw": {
+                var request = pending.get(id);
+                if (request == null || request.expiresAt() < System.currentTimeMillis()) {
+                    return "";
+                }
+                return key.equals("bank_pending_to") ? request.receiverName()
+                        : String.valueOf(key.equals("bank_pending_amount_raw") ? request.amount() : request.fee());
+            }
+            default:
+                break;
+        }
+        if (key.startsWith("bank_recent_")) {
+            int index = index(key.substring("bank_recent_".length()));
+            return index < 1 || index > RECENT_RECEIVERS ? null
+                    : index <= view.recentReceivers().size() ? view.recentReceivers().get(index - 1) : "";
+        }
+        if (key.startsWith("bank_tx_")) {
+            var rest = key.substring("bank_tx_".length());
+            int split = rest.indexOf('_');
+            int index = split < 0 ? -1 : index(rest.substring(0, split));
+            if (index < 1 || index > VIEW_ROWS) {
+                return null;
+            }
+            var field = rest.substring(split + 1);
+            if (index > view.recent().size()) {
+                return List.of("name", "amount", "amount_raw", "time", "counterpart").contains(field) ? "" : null;
+            }
+            var entry = view.recent().get(index - 1);
+            return switch (field) {
+                case "name" -> legacy(kindName(entry.kind()));
+                case "amount" -> legacy(signed(entry.amount()));
+                case "amount_raw" -> entry.amount().stripTrailingZeros().toPlainString();
+                case "time" -> time(entry.createdAt());
+                case "counterpart" -> entry.counterpart() == null ? "" : entry.counterpart();
+                default -> null;
+            };
+        }
+        return null;
+    }
+
+    /** 표시 이름 (BANK-REQ-013). 모르는 종류는 이름 그대로. */
+    private Component kindName(String kind) {
+        return LedgerKind.of(kind).map(known -> text("bank.kind." + known.name())).orElse(Component.text(kind));
+    }
+
+    /** 부호 있는 금액 (예: "+50,000원", "-50,000원"). 원 미만은 버린다. */
+    private Component signed(BigDecimal amount) {
+        long value = amount.setScale(0, java.math.RoundingMode.DOWN).longValueExact();
+        return text(value < 0 ? "bank.minus" : "bank.plus", "amount", number(Math.abs(value)));
+    }
+
+    private Component refusal(kr.shkworld.shktown.core.bank.TransferRules.Refusal refusal, long sentToday) {
+        var rules = service.rules();
+        return switch (refusal) {
+            case NOT_POSITIVE -> text("bank.transfer.bad-amount");
+            case OVER_ONCE -> text("bank.transfer.over-once", "limit", won(rules.maxOnce()));
+            case OVER_DAY -> text("bank.transfer.over-day", "limit", won(rules.maxDay()),
+                    "left", won(Math.max(0, rules.maxDay() - sentToday)));
+        };
+    }
+
+    /** 접속해 있거나 이전에 접속한 적 있는 사람. 이름은 대소문자를 가리지 않는다. */
+    private Optional<OfflinePlayer> target(String name) {
+        Player online = plugin.getServer().getPlayerExact(name);
+        if (online != null) {
+            return Optional.of(online);
+        }
+        var cached = plugin.getServer().getOfflinePlayerIfCached(name);
+        return cached != null && cached.hasPlayedBefore() ? Optional.of(cached) : Optional.empty();
+    }
+
+    private double balance(OfflinePlayer player) {
+        var economy = economy();
+        return economy == null ? Double.NaN : economy.getBalance(player);
+    }
+
+    private Economy economy() {
+        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+        return registration == null ? null : registration.getProvider();
+    }
+
+    private void notify(UUID id, Component message) {
+        var player = plugin.getServer().getPlayer(id);
+        if (player != null) {
+            player.sendMessage(message);
+        }
+    }
+
+    private String time(long millis) {
+        return TIME.format(Instant.ofEpochMilli(millis).atZone(zone));
+    }
+
+    private Component won(long amount) {
+        return text("bank.won", "amount", number(amount));
+    }
+
+    private static String number(long value) {
+        return NumberFormat.getIntegerInstance(Locale.US).format(value);
+    }
+
+    private static int index(String text) {
+        try {
+            return Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private Component text(String key, Object... pairs) {
+        return messages.get(key, pairs);
+    }
+
+    private static String legacy(Component component) {
+        return LegacyComponentSerializer.legacySection().serialize(component);
+    }
+}

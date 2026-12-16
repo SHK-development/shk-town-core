@@ -49,6 +49,13 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         this.health = health;
     }
 
+    private volatile java.util.function.BiFunction<OfflinePlayer, String, String> bank;
+
+    /** 은행 앱 값을 연결한다 (`%shktown_bank_*%`, 접속자 `%shktown_online_<n>%`, bank.md BANK-REQ-014). */
+    public void bank(java.util.function.BiFunction<OfflinePlayer, String, String> bank) {
+        this.bank = bank;
+    }
+
     public JobXpPlaceholders(JavaPlugin plugin, JobXpHud hud, LivingStatusFeed status) {
         this.plugin = plugin;
         this.hud = hud;
@@ -92,6 +99,10 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         if (params.equals("health") || params.startsWith("health_")) {
             var lookup = health;
             return lookup == null ? "" : lookup.apply(player.getUniqueId(), params);
+        }
+        if (params.startsWith("bank_") || params.startsWith("online_")) {
+            var lookup = bank;
+            return lookup == null ? "" : lookup.apply(player, params);
         }
         if (params.startsWith("slaughter_")) {
             var lookup = slaughter;

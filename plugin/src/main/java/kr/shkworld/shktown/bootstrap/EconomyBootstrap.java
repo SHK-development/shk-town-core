@@ -105,6 +105,14 @@ public final class EconomyBootstrap {
                 inFlight, Clock.systemUTC(), UUID::randomUUID, revenue);
     }
 
+    /** 송금 서비스 (bank.md). 검증된 MeowEco가 없으면 null (송금을 막는다, 기록 없는 이동을 만들지 않음). */
+    public kr.shkworld.shktown.service.bank.BankTransferService bankTransfers(
+            kr.shkworld.shktown.persistence.bank.BankStorage storage, kr.shkworld.shktown.service.bank.MoneyLedger ledger,
+            kr.shkworld.shktown.core.bank.TransferRules rules, java.time.ZoneId zone) {
+        return !verified ? null : new kr.shkworld.shktown.service.bank.BankTransferService(journal, payments, inFlight,
+                storage, ledger, revenue, rules, zone, Clock.systemUTC(), UUID::randomUUID);
+    }
+
     /**
      * 정착 지원금 (POL-090 OPEN-005). 입금(Vault)만 쓰므로 영수증 검증 여부와 관계없이 연다. 금액이 0 이하이면 null(지급 안 함).
      * {@link #connect} 뒤에 부른다.

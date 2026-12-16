@@ -132,6 +132,22 @@ commands:
       /shkcredit give|take <플레이어> <금액> <사유...>
     permission: shktown.credit.admin
     permission-message: 권한이 없습니다.
+  송금:
+    description: 은행 송금 (받는 사람과 금액을 확인한 뒤 /송금 확인)
+    usage: |-
+      /송금 <플레이어> <금액>
+      /송금 확인
+  거래내역:
+    description: 내 돈이 들어오고 나간 내역
+    usage: /거래내역
+  shkbank:
+    description: 송금 보류 확인·해소, 장부에 남는 지급 (운영진)
+    usage: |-
+      /shkbank pending
+      /shkbank resolve <거래ID> deposited|refund <사유...>
+      /shkbank reward <플레이어> <금액> vote|admin [메모...]
+    permission: shktown.bank.admin
+    permission-message: 권한이 없습니다.
   shkjob:
     description: 잠수 알바 근무 시작·종료·자리 확인 (시설 NPC용, 콘솔·운영진)
     usage: /shkjob seats | start <플레이어> <자리> | stop <플레이어>
@@ -246,6 +262,9 @@ permissions:
     default: op
   shktown.stop:
     description: 안전 종료 명령 (콘솔 전용)
+    default: op
+  shktown.bank.admin:
+    description: 송금 보류 해소와 장부에 남는 지급 (shkbank)
     default: op
   shkui.admin:
     description: 글꼴별 UI 메뉴 열기 명령 (shkui)

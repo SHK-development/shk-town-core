@@ -16,7 +16,8 @@ import java.util.regex.Pattern;
  * 이라는 관측일 뿐이다. 그것만으로 거래 취소가 안전하다고 보장하지 않는다. Provider·DB가 같은 대상인지, 같은 업무의
  * 진행 중인 중복 요청, 다른 자산(재료·라이선스) 변경 여부를 함께 본 <b>최종 취소 판단은 호출하는 서비스(S4)의 책임</b>이다.
  *
- * <p>환불은 의도적으로 제공하지 않는다. 알파의 자산 복구는 운영진이 Provider 관리 기능으로 직접 한다 (economy.md 7.6).
+ * <p>환불은 송금의 입금 실패를 되돌릴 때만 쓴다 ({@link #refund}, bank.md BANK-REQ-005). 그 밖의 자산 복구는 운영진이
+ * Provider 관리 기능으로 직접 한다 (economy.md 7.6).
  *
  * <p>구현은 Provider DB I/O를 동반하므로 호출 스레드를 막는다. 어느 스레드에서 부를지는 호출자가 정한다.
  */
@@ -32,6 +33,22 @@ public interface ReceiptPayments {
 
     /** 영수증 상태 조회. 알 수 없는 값·예외·Provider 없음은 모두 UNAVAILABLE(조회 불가)이다. */
     ReceiptLookup lookup(UUID player, String currency, ReceiptReference reference);
+
+    /**
+     * 플레이어 간 송금 출금 (bank.md BANK-REQ-005). {@link #debit}과 판정이 같고, Provider가 송금할 수 없는 자금
+     * (지원금 등)을 빼고 출금한다. 지원하지 않는 구현은 출금하지 않는다.
+     */
+    default DebitResult debitTransfer(UUID player, String currency, BigDecimal amount, ReceiptReference reference) {
+        return new DebitResult(DebitOutcome.NOT_ATTEMPTED, null, "송금 출금을 지원하지 않음");
+    }
+
+    /**
+     * 영수증 환불 요청. true는 Provider가 환불했다고 답한 것이고, false는 실패 또는 알 수 없음이다. 결과는 호출자가
+     * {@link #lookup}(REFUNDED)으로 다시 확인한다. 지원하지 않는 구현은 false.
+     */
+    default boolean refund(UUID player, String currency, ReceiptReference reference) {
+        return false;
+    }
 
     enum DebitOutcome {
         /** 출금 true이고 직후 조회가 DEBITED. */

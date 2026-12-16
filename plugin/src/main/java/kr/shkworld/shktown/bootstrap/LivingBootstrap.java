@@ -175,6 +175,13 @@ public final class LivingBootstrap {
         }
     }
 
+    /** `%shktown_bank_*%`·`%shktown_online_<n>%`(은행 앱)를 연결한다. PlaceholderAPI가 없으면 아무것도 하지 않는다. */
+    public void bank(java.util.function.BiFunction<org.bukkit.OfflinePlayer, String, String> bank) {
+        if (xpPlaceholders != null) {
+            xpPlaceholders.bank(bank);
+        }
+    }
+
     /** `%shktown_ui_font%`를 연결한다. PlaceholderAPI가 없으면 아무것도 하지 않는다. */
     public void fonts(java.util.function.Function<java.util.UUID, String> fonts) {
         if (xpPlaceholders != null) {

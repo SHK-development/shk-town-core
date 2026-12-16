@@ -116,6 +116,12 @@ public final class CommandTabs {
                         "withdraw", List.of(List.of("treasury")),
                         "transfer", List.of(List.of("treasury"), List.of("treasury"))))),
                 Map.entry("크레딧", at()),
+                Map.entry("송금", at(List.of(PLAYER, "확인"))),
+                Map.entry("거래내역", at()),
+                Map.entry("shkbank", sub(Map.of(
+                        "pending", List.of(),
+                        "resolve", List.of(List.of(), List.of("deposited", "refund")),
+                        "reward", List.of(List.of(PLAYER), List.of(), List.of("vote", "admin"))))),
                 Map.entry("shkcredit", sub(Map.of(
                         "status", List.of(List.of(PLAYER)),
                         "give", List.of(List.of(PLAYER)),
