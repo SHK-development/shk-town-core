@@ -1034,6 +1034,11 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
+        'deposit-fail' {
+            # D-005 F 입금 실패 주입(T-CORE-021): 전당포는 기본 꺼짐이라 이 단계에서만 켠다.
+            Write-CoreConfig $coreUrl 30 "pawnshop:`n  enabled: true"
+            try { Invoke-Phase $phase } finally { Write-CoreConfig $coreUrl }
+        }
         'load-facility' {
             # L-1 알바 급여(QA.md 3-2): 자리는 동시에 1명이라 봇 수만큼 자리를 더 만든다(서 있는 곳에서 근무).
             $count = ($LoadPlayers | Measure-Object -Maximum).Maximum
