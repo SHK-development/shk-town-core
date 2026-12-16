@@ -440,6 +440,20 @@ public class SHKTown extends JavaPlugin {
         try {
             navigation = new kr.shkworld.shktown.service.navigation.Navigation(this, messages);
             navigation.enable();
+            if (playerPreferences != null) {
+                var prefs = playerPreferences;
+                var nav = navigation;
+                nav.hud(id -> prefs.enabled(id, kr.shkworld.shktown.core.common.Preference.HUD));
+                prefs.onChange((player, preference) -> {
+                    if (preference == kr.shkworld.shktown.core.common.Preference.HUD) {
+                        if (prefs.enabled(player.getUniqueId(), preference)) {
+                            nav.showHud(player);
+                        } else {
+                            nav.hideHud(player);
+                        }
+                    }
+                });
+            }
         } catch (RuntimeException e) {
             getLogger().log(Level.SEVERE, "내비를 초기화하지 못했습니다.", e);
             navigation = null;

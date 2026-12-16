@@ -36,6 +36,12 @@ public final class Navigation implements Listener {
     private volatile NavDestinations destinations = NavDestinations.empty();
     private volatile double arrivalRadius = 5;
     private final Map<UUID, NavDestination> active = new ConcurrentHashMap<>();
+    /** BetterHud 안내 팝업 (NAV-OPEN-001, UI/UX 7663a3a): 화면 위 가운데 한 줄, 값은 nav_arrow·target·distance. */
+    static final String POPUP = "shk_nav";
+    /** 팝업을 띄운 플레이어 (메인 스레드). */
+    private final java.util.Set<UUID> popupShown = new java.util.HashSet<>();
+    /** HUD 개인 설정(ui.hud). 설정 기능이 없으면 모두 켜짐. */
+    private java.util.function.Predicate<UUID> hudEnabled = id -> true;
 
     public Navigation(JavaPlugin plugin, Messages messages) {
         this.plugin = plugin;
@@ -82,6 +88,7 @@ public final class Navigation implements Listener {
                 entry.setValue(updated.get());
             } else {
                 active.remove(entry.getKey());
+                hidePopup(entry.getKey());
             }
         }
         var summary = "내비 목적지 " + loaded.size() + "개를 읽었습니다 (경고 " + loaded.warnings().size() + "개).";
@@ -105,8 +112,9 @@ public final class Navigation implements Listener {
             return;
         }
         if (args.length == 1 && args[0].equals("취소")) {
-            player.sendMessage(messages.get(active.remove(player.getUniqueId()) != null
-                    ? "navigation.cancelled" : "navigation.none"));
+            boolean cancelled = active.remove(player.getUniqueId()) != null;
+            hidePopup(player.getUniqueId());
+            player.sendMessage(messages.get(cancelled ? "navigation.cancelled" : "navigation.none"));
             return;
         }
         if (args.length == 2 && (args[0].equalsIgnoreCase("nearest") || args[0].equals("가까운"))) {
@@ -143,6 +151,7 @@ public final class Navigation implements Listener {
             return;
         }
         active.put(player.getUniqueId(), destination);
+        showPopup(player);
         player.sendMessage(messages.get("navigation.started", "name", destination.name(),
                 "distance", distanceText(player, destination)));
     }
@@ -184,6 +193,7 @@ public final class Navigation implements Listener {
             var location = player.getLocation();
             if (destination.distanceSquared(location.getX(), location.getY(), location.getZ()) <= limit
                     && active.remove(entry.getKey(), destination)) {
+                hidePopup(entry.getKey());
                 player.sendMessage(messages.get("navigation.arrived", "name", destination.name()));
             }
         }
@@ -192,6 +202,57 @@ public final class Navigation implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         active.remove(event.getPlayer().getUniqueId());
+        hidePopup(event.getPlayer().getUniqueId());
+    }
+
+    // ---------------------------------------------------------------- 안내 팝업
+
+    /** HUD 개인 설정 판정을 연결한다. */
+    public void hud(java.util.function.Predicate<UUID> enabled) {
+        this.hudEnabled = Objects.requireNonNull(enabled);
+    }
+
+    /** HUD 설정을 다시 켜면 안내 중일 때 팝업을 띄운다. */
+    public void showHud(Player player) {
+        if (active.containsKey(player.getUniqueId())) {
+            showPopup(player);
+        }
+    }
+
+    /** HUD 설정을 끄면 팝업을 걷는다 (안내와 채팅 알림은 그대로). */
+    public void hideHud(Player player) {
+        hidePopup(player.getUniqueId());
+    }
+
+    private void showPopup(Player player) {
+        var server = plugin.getServer();
+        if (popupShown.contains(player.getUniqueId()) || !server.getPluginManager().isPluginEnabled("BetterHud")
+                || !hudEnabled.test(player.getUniqueId())) {
+            return;
+        }
+        try {
+            if (server.dispatchCommand(server.getConsoleSender(), "hud popup show " + player.getName() + " " + POPUP)) {
+                popupShown.add(player.getUniqueId());
+            }
+        } catch (RuntimeException error) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "내비 HUD 팝업을 띄우지 못했습니다: " + player.getName(), error);
+        }
+    }
+
+    private void hidePopup(UUID id) {
+        if (!popupShown.remove(id)) {
+            return;
+        }
+        var server = plugin.getServer();
+        var player = server.getPlayer(id);
+        if (player == null || !server.getPluginManager().isPluginEnabled("BetterHud")) {
+            return;
+        }
+        try {
+            server.dispatchCommand(server.getConsoleSender(), "hud popup hide " + player.getName() + " " + POPUP);
+        } catch (RuntimeException error) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "내비 HUD 팝업을 닫지 못했습니다: " + player.getName(), error);
+        }
     }
 
     // ---------------------------------------------------------------- 상태 값
