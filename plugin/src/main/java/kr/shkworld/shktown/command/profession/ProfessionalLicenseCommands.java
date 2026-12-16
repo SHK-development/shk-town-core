@@ -106,7 +106,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
             return true;
         }
         confirmations.remove(id);
-        tasks.run(player, c -> licenses.relinquish(id, license), result -> {
+        tasks.runSelfConnecting(id, () -> licenses.relinquish(id, license), result -> {
             if (result == ProfessionalLicenseService.Result.RELINQUISHED) {
                 workbench.closeProfession(id, license.getId(), StopReason.NO_LICENSE);
                 plugin.getLogger().info("전문 라이센스 해제: player=" + id + ", license=" + license.getId());
@@ -121,7 +121,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
     private void list(Player player) {
         var id = player.getUniqueId();
         record View(ProfessionalLicenseService.SlotUsage usage, List<ProfessionalLicenseService.EquippedLicense> equipped) {}
-        tasks.run(player, c -> new View(licenses.getSlotUsage(id), licenses.getEquippedLicenses(id)), view -> {
+        tasks.runSelfConnecting(id, () -> new View(licenses.getSlotUsage(id), licenses.getEquippedLicenses(id)), view -> {
             player.sendMessage(messages.get("professional.slots", "used", view.usage().used(),
                     "capacity", view.usage().capacity()));
             if (view.equipped().isEmpty()) {
@@ -148,7 +148,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
         var pending = expansions.get(id);
         if (confirmed && pending != null && pending.until() >= System.currentTimeMillis()) {
             expansions.remove(id);
-            tasks.run(player, c -> licenses.expand(id, pending.extraSlots(), credits), result -> {
+            tasks.runSelfConnecting(id, () -> licenses.expand(id, pending.extraSlots(), credits), result -> {
                 switch (result.result()) {
                     case EXPANDED -> {
                         plugin.getLogger().info("전문 라이센스 슬롯 확장: player=" + id + ", capacity=" + result.capacity()
@@ -164,7 +164,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
             }, () -> player.sendMessage(messages.get("professional.unavailable")));
             return;
         }
-        tasks.run(player, c -> licenses.quoteExpansion(id, credits), quote -> {
+        tasks.runSelfConnecting(id, () -> licenses.quoteExpansion(id, credits), quote -> {
             if (quote.nextCost() < 0) {
                 expansions.remove(id);
                 player.sendMessage(messages.get("professional.expand-max", "capacity", quote.capacity()));

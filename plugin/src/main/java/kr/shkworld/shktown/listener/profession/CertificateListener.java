@@ -66,7 +66,7 @@ public final class CertificateListener implements Listener {
             return;
         }
         var id = player.getUniqueId();
-        tasks.run(player, c -> licenses.equip(id, profession.license()), result -> {
+        tasks.runSelfConnecting(id, () -> licenses.equip(id, profession.license()), result -> {
             if (!player.isOnline()) {
                 return;
             }

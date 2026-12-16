@@ -39,6 +39,8 @@ public class SHKTown extends JavaPlugin {
     private static final String TUTORIAL_GRANT_PATH = "license.life.tutorial-grant";
     private static final String PROFESSIONAL_SLOTS_PATH = "license.professional.slots";
     private static final int DEFAULT_DRAIN_TIMEOUT_SECONDS = 30;
+    /** HikariCP 기본값과 같다. config.yml database.maximum-pool-size로 바꾼다. */
+    private static final int DEFAULT_POOL_SIZE = 10;
     private static final int MAX_DRAIN_TIMEOUT_SECONDS = 600;
     private HikariDataSource licenseDatabase;
     private kr.shkworld.shktown.listener.theft.VendingTheft vendingTheft;
@@ -53,7 +55,6 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.bootstrap.FacilityBootstrap facilities;
     private kr.shkworld.shktown.bootstrap.ProfessionBootstrap professions;
     private ProfessionalSlotSettings professionalSlots;
-    private kr.shkworld.shktown.task.PlayerTasks giftTasks;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
     private FarmingGuard farmingGuard;
@@ -150,10 +151,10 @@ public class SHKTown extends JavaPlugin {
                 new SafeShutdown.Workload() {
                     @Override
                     public int pendingTasks() {
-                        return (livingJobs == null ? 0 : livingJobs.pendingTasks()) + (giftTasks == null ? 0 : giftTasks.pending())
-                                + (facilities == null ? 0 : facilities.pendingTasks())
-                                + (professions == null ? 0 : professions.pendingTasks())
-                                + (vendingTheft == null ? 0 : vendingTheft.pendingTasks());
+                        // PlayerTasks는 만들 때 자동으로 합산된다 (R1-⑦). 그 밖의 비동기 기록만 더한다.
+                        return kr.shkworld.shktown.task.PlayerTasks.pendingAll(SHKTown.this)
+                                + (facilities == null ? 0 : facilities.unsavedStorage())
+                                + (professions == null ? 0 : professions.workbenchPending());
                     }
 
                     @Override
@@ -216,6 +217,9 @@ public class SHKTown extends JavaPlugin {
         config.setJdbcUrl(jdbcUrl);
         config.setUsername(getConfig().getString("database.username", ""));
         config.setPassword(getConfig().getString("database.password", ""));
+        // 동시 DB 작업 상한. 작업 하나는 연결을 하나만 쓴다 (PlayerTasks, R1-④). 1이어도 교착 없이 순서대로 처리된다.
+        config.setMaximumPoolSize(kr.shkworld.shktown.config.ConfigInts.within(getConfig().getConfigurationSection("database"),
+                "maximum-pool-size", DEFAULT_POOL_SIZE, 1, 50, getLogger()::warning));
         config.setConnectionTimeout(5_000);
         config.addDataSourceProperty("connectTimeout", 5_000);
         config.addDataSourceProperty("socketTimeout", 10_000);
@@ -309,8 +313,8 @@ public class SHKTown extends JavaPlugin {
             try {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
                 gifts.initialize(licenseDatabase);
-                giftTasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
-                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages)
+                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts,
+                        new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages)
                         .source(licenseDatabase).enable();
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "선물함을 초기화하지 못했습니다.", e);

@@ -3,6 +3,8 @@ database:
   jdbc-url: ''
   username: ''
   password: ''
+  # 동시에 쓰는 DB 연결 수 상한(1~50, 기본 10). 작업 하나는 연결을 하나만 쓰므로 1이어도 멈추지 않고 순서대로 처리된다.
+  maximum-pool-size: 10
 
 economy:
   # 영수증 출금(라이선스 승급 등)에 쓰는 MeowEco 통화 ID. MeowEco config.yml의 currencies 키와 같아야 한다.
