@@ -856,7 +856,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        { $_ -in 'farming', 'after-farming', 'farming-bad' } {
+        { $_ -in 'farming', 'after-farming', 'farming-bad', 'load-farming' } {
             # S11: CustomCrops와 서버 저장소의 CC 작물·농산물 상점을 이 단계에서만 넣는다.
             $ccJar = Join-Path $Server 'plugins\CustomCrops-3.6.58.jar'
             $shop = Join-Path $Server 'plugins\UltimateShop\shops\shk_farming.yml'
@@ -880,7 +880,7 @@ function Invoke-PhaseStep([string]$phase) {
             Write-Text $shop $shopText
             if ($phase -eq 'farming-bad') {
                 Write-Text $farmingYml "crops: [s8 broken`n"
-            } elseif ($phase -eq 'farming') {
+            } elseif ($phase -in 'farming', 'load-farming') {
                 # 샌드박스 전용 농사 설정: 구역·밭 16개(world, y=-61), 콩 1분, D급 낫 추가·5급 2배 100%(DEC-007 확인), 동기화 2초.
                 $farm = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\farming.yml'), [System.Text.Encoding]::UTF8)
                 $farm = $farm -replace "(?m)^(\s+soybean:.*minutes: )30", '${1}1'
@@ -905,7 +905,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash', 'stack' } {
+        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash', 'stack', 'load-workbench' } {
             # S16: PlaceholderAPI·SHKShopStock·목재 상점을 이 단계에서만 넣는다. 생산 주기 1초, 목재 가공대 블록 world,3,-60,3.
             # stack(최대 스택 20 검증)은 같은 설정을 쓰되 재고 플러그인 없이 다량 구매한다.
             $extras = @('PlaceholderAPI-2.12.3.jar')
@@ -916,7 +916,13 @@ function Invoke-PhaseStep([string]$phase) {
             foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml')) {
                 $text = [System.IO.File]::ReadAllText((Join-Path $res $f), [System.Text.Encoding]::UTF8)
                 # 생산 시간을 1초로 줄인다 (재활용 10·15·20초 포함)
-                Write-Text (Join-Path $coreData $f) ($text -replace '(?m)^(\s+seconds: )\d+\b', '${1}1')
+                $text = $text -replace '(?m)^(\s+seconds: )\d+\b', '${1}1'
+                # load-workbench(L-1 작업대 이용료): 기본 이용료가 0이라 E급 목재에만 100원을 붙여 출금 경로를 연다.
+                if ($phase -eq 'load-workbench' -and $f -eq 'woodworking.yml') {
+                    $text = $text -replace '(?s)(\n  lumber_e:.*?\n    fee: )0\b', '${1}100'
+                    if ($text -notmatch '(?s)\n  lumber_e:.*?\n    fee: 100\b') { throw 'woodworking.yml lumber_e 이용료 치환 실패' }
+                }
+                Write-Text (Join-Path $coreData $f) $text
             }
             $bench = [System.IO.File]::ReadAllText((Join-Path $res 'workbench.yml'), [System.Text.Encoding]::UTF8)
             $bench = $bench -replace '(?s)(woodworking_basic:.*?blocks: )\[\]', '${1}["world,3,-60,3"]'
@@ -964,7 +970,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        'slaughter' {
+        { $_ -in 'slaughter', 'load-slaughter' } {
             # 도축장 (slaughter.md 8.2): MythicMobs 동물(서버 저장소 mobs/slaughter)과 샌드박스 전용 우리 3개. 제한시간 12초, 완료 대기 1초.
             # 평지 월드(y=-61 바닥)의 스폰 근처에 둔다: 퇴장 0,-60,0 / 닭 우리 (10,-60,10)·(-10,-60,10) / 돼지 우리 (10,-60,-10).
             $skinningYml = Join-Path $coreData 'skinning.yml'
@@ -1027,6 +1033,13 @@ function Invoke-PhaseStep([string]$phase) {
                     }
                 }
             }
+        }
+        'load-facility' {
+            # L-1 알바 급여(QA.md 3-2): 자리는 동시에 1명이라 봇 수만큼 자리를 더 만든다(서 있는 곳에서 근무).
+            $count = ($LoadPlayers | Measure-Object -Maximum).Maximum
+            $seats = (0..($count - 1) | ForEach-Object { "    ld$($_): {name: 'load $_'}" }) -join "`n"
+            Write-CoreConfig $coreUrl 30 "parttime:`n  seats:`n$seats"
+            try { Invoke-Phase $phase } finally { Write-CoreConfig $coreUrl }
         }
         'nodb' {
             Write-CoreConfig ''

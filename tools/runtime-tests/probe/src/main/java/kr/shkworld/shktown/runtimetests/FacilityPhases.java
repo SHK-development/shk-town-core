@@ -106,7 +106,7 @@ final class FacilityPhases {
                         + " 확인 버튼=" + armed + " 판매 15원=" + paid + "(잔액 " + c.balance(p) + ") 남은 원목=" + left + " 재클릭 중복 없음=" + once);
     }
 
-    private static Object shifts(Ctx c) throws Exception {
+    static Object shifts(Ctx c) throws Exception {
         var executor = c.main(() -> Bukkit.getPluginCommand("알바").getExecutor());
         var field = executor.getClass().getDeclaredField("shifts");
         field.setAccessible(true);

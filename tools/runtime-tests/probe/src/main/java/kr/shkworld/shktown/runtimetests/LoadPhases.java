@@ -30,7 +30,8 @@ import java.util.UUID;
  * <ul>
  *   <li>L-1: 메인 스레드에서 Vault를 부르는 경로를 같은 틱에 모든 봇이 반복한다 (CORE.md 2-D).
  *       이 단계 환경(shop-stock 구성)에서 가능한 4곳: 도구 구매, 교환 현금, 납품 현금, 편의점 매입.
- *       작업대 이용료·농지 증서·도축 입장권·알바 급여는 각 콘텐츠 전용 설정이 필요해 UNVERIFIED로 남긴다(다음 차수).</li>
+ *       작업대 이용료·농지 증서·도축 입장권·알바 급여는 콘텐츠 설정이 필요해 별도 단계 load-workbench·load-farming·
+ *       load-slaughter·load-facility에서 잰다({@link #content}).</li>
  *   <li>L-2: 승급(비동기 출금)·일일 납품·{@code shkshoptrade} 판매를 같은 틱에 호출한다.</li>
  *   <li>L-3: 동시 채집(H3)을 N명으로 늘린다.</li>
  * </ul>
@@ -55,7 +56,7 @@ final class LoadPhases {
             l3(c, bots);
         }
         c.record("L-1-other-paths", REFS, Status.UNVERIFIED,
-                "작업대 이용료·농지 증서·도축 입장권·알바 급여는 이 단계 환경에서 측정하지 않음(콘텐츠 전용 설정 필요, 다음 차수)");
+                "작업대 이용료·농지 증서·도축 입장권·알바 급여는 load-workbench·load-farming·load-slaughter·load-facility 단계에서 잰다");
         return "stop";
     }
 
@@ -82,7 +83,8 @@ final class LoadPhases {
             double avg = copy.stream().mapToDouble(Double::doubleValue).average().orElse(0);
             double max = copy.stream().mapToDouble(Double::doubleValue).max().orElse(0);
             long over50 = copy.stream().filter(t -> t > 50).count();
-            return String.format("틱 %d개 평균 %.2fms 최대 %.2fms 50ms 초과 %d틱", copy.size(), avg, max, over50);
+            // avgMspt·maxTick은 QA 판정(평균 ≤ 50ms, 최대 ≤ 250ms)이 기계로 읽는 형식이다. 이름·형식을 바꾸지 않는다.
+            return String.format(java.util.Locale.ROOT, "틱 %d개 50ms 초과 %d틱, avgMspt=%.2f, maxTick=%.2f", copy.size(), over50, avg, max);
         }
     }
 
@@ -435,4 +437,292 @@ final class LoadPhases {
         });
     }
 
+    // ---------- L-1 콘텐츠 전용 경로 (QA.md 3-2 나머지 4경로) ----------
+    // 콘텐츠마다 샌드박스 설정이 필요해 단계를 나눈다: load-workbench(이용료), load-farming(농지 서류),
+    // load-slaughter(도축 입장권), load-facility(알바 급여). 실행기가 해당 콘텐츠 단계와 같은 설정을 깐다.
+
+    static String content(Ctx c) throws Exception {
+        int rounds = Integer.parseInt(c.cfg.getProperty("load.rounds", "5").trim());
+        for (var token : c.cfg.getProperty("load.players", "10").split(",")) {
+            int n = Integer.parseInt(token.trim());
+            switch (c.phase) {
+                case "load-workbench" -> workbenchFee(c, n, rounds);
+                case "load-farming" -> farmingDeed(c, n, rounds);
+                case "load-slaughter" -> slaughterTicket(c, n, rounds);
+                case "load-facility" -> partTimePay(c, n, rounds);
+                default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
+            }
+        }
+        return "stop";
+    }
+
+    /** 모든 봇이 같은 틱에 명령을 실행한다. */
+    private static void sameTick(Ctx c, List<Bot> bots, String command) {
+        c.run(() -> bots.forEach(bot -> bot.player().performCommand(command)));
+    }
+
+    /** 작업대는 봇 단위(재료 소진까지 연속 생산), 나머지는 봇×회 단위로 실패를 센다. */
+    private static String summary(int n, int rounds, int failures, long millis, String ticks, String ledger) {
+        return String.format("%d명 × %d회, 실패 %d, %dms, %s, %s", n, rounds, failures, millis, ticks, ledger);
+    }
+
+    /** 영수증 경로(economy_transactions)로 확정된 거래 수. 직접 Vault 결제 경로면 늘지 않는다. */
+    private static long confirmed(Ctx c, Bot bot) {
+        return c.coreScalar("SELECT COUNT(*) FROM economy_transactions WHERE player_uuid = ? AND state = 'CONFIRMED'",
+                bot.id.toString());
+    }
+
+    /**
+     * 아이템별 확정 거래 대조. 영수증 경로가 켜져 있으면 봇마다 확정 거래 수 = 받은 아이템 수여야 한다(중복 결제·무료 지급 없음).
+     * 꺼져 있으면(직접 Vault 결제) 모든 봇이 0건이어야 하며, 잔액 대조가 같은 역할을 한다.
+     */
+    private static Map.Entry<Boolean, String> receipts(Map<UUID, Long> before, Map<UUID, Integer> got, Ctx c, List<Bot> bots) {
+        long rows = 0;
+        int items = 0;
+        var mismatches = new ArrayList<String>();
+        for (var bot : bots) {
+            long delta = confirmed(c, bot) - before.get(bot.id);
+            rows += delta;
+            items += got.get(bot.id);
+            if (delta != 0 && delta != got.get(bot.id)) {
+                mismatches.add(bot.name + " 거래 " + delta + " 아이템 " + got.get(bot.id));
+            }
+        }
+        boolean direct = rows == 0;
+        boolean ok = mismatches.isEmpty() && (direct || rows == items);
+        return Map.entry(ok, "ledgerRows=" + rows + ", items=" + items + (direct ? " (직접 결제 경로)" : " (영수증 경로)")
+                + (mismatches.isEmpty() ? "" : " 불일치 " + mismatches));
+    }
+
+    /** 작업대 이용료: 주기마다 메인 스레드에서 Vault 출금, 국고 기록은 비동기. 실행기가 E급 목재 이용료를 100원으로 둔다. */
+    private static void workbenchFee(Ctx c, int n, int rounds) {
+        String id = "L-1-workbench-fee-" + n;
+        long fee = 100;
+        var bots = new ArrayList<Bot>();
+        for (int i = 0; i < n; i++) {
+            var bot = c.join("lw" + n + "_" + i);
+            c.clearInventory(bot);
+            c.console("shkpro grant " + bot.name + " woodworking");
+            bots.add(bot);
+        }
+        boolean licensed = true;
+        for (var bot : bots) {
+            licensed &= c.await(() -> WorkbenchPhases.owned(c, bot, "woodworking") == 1, T);
+            c.console("shkpro equip " + bot.name + " woodworking");
+        }
+        for (var bot : bots) {
+            licensed &= c.await(() -> WorkbenchPhases.active(c, bot, "woodworking") == 1, T);
+        }
+        boolean ready = licensed;
+        c.scenario(id, REFS, () -> {
+            var ledger = new Ledger();
+            for (var bot : bots) {
+                c.clearInventory(bot);
+                // rounds 주기 이상 분량. 실패 주기는 재료 일부만 잃어 주기 수가 rounds보다 많을 수 있다. 다 쓰면 재료 부족으로 멈춘다.
+                c.give(bot, LOG_E, 8 * rounds);
+                c.setBalance(bot, 100_000);
+                WorkbenchPhases.openHeadless(c, bot, "woodworking_basic");
+                c.command(bot, "작업대 레시피 lumber_e", null, 300);
+            }
+            String feeRows = "SELECT COUNT(*) FROM treasury_entries WHERE ref_key LIKE 'workbench:%'";
+            long rowsBefore = c.coreScalar(feeRows);
+            ledger.begin(c, bots);
+            var meter = TickMeter.start(c);
+            long started = System.nanoTime();
+            sameTick(c, bots, "작업대 시작");
+            c.await(() -> bots.stream().allMatch(bot -> !WorkbenchPhases.wb(c, bot, "state").equals("running")),
+                    rounds * 2_000L + T);
+            long millis = (System.nanoTime() - started) / 1_000_000;
+            String ticks = meter.stop(c);
+            int cycles = 0;
+            int failures = 0;
+            var stops = new ArrayList<String>();
+            for (var bot : bots) {
+                int done = WorkbenchPhases.wbInt(c, bot, "produced") + WorkbenchPhases.wbInt(c, bot, "failed");
+                cycles += done;
+                // 실패 = 재료 소진 말고 다른 이유로 멈췄거나(이용료 출금 실패면 no_money) 한 주기도 돌지 못한 봇
+                var reason = WorkbenchPhases.wb(c, bot, "reason");
+                if (done < rounds || !reason.equals("no_materials")) {
+                    failures++;
+                    stops.add(bot.name + "=" + reason + "/" + done);
+                }
+                ledger.add(bot, -fee * done);
+                c.command(bot, "작업대 닫기", null, 300);
+            }
+            int total = cycles;
+            boolean recorded = c.await(() -> c.coreScalar(feeRows) - rowsBefore == total, T);
+            var settled = ledger.settle(c, bots);
+            c.check(id, REFS, ready && settled.getKey() && recorded && failures == 0,
+                    summary(n, rounds, failures, millis, ticks, settled.getValue())
+                            + ", ledgerRows=" + (c.coreScalar(feeRows) - rowsBefore) + ", cycles=" + cycles + ", 라이센스=" + ready
+                            + (stops.isEmpty() ? "" : ", 이상 정지 " + stops));
+        });
+    }
+
+    /** 농지 구매 서류: DB 조회 뒤 메인 스레드에서 결제(영수증 경로가 있으면 그쪽). 라운드마다 가방을 비워 다시 산다. */
+    private static void farmingDeed(Ctx c, int n, int rounds) throws Exception {
+        String id = "L-1-farm-deed-" + n;
+        long price = 10_000;
+        var bots = new ArrayList<Bot>();
+        for (int i = 0; i < n; i++) {
+            bots.add(FarmingPhases.farmer(c, "lf" + n + "_" + i + "_", 9, 0));
+        }
+        c.scenario(id, REFS + ", FARMING-DEC-004", () -> {
+            var ledger = new Ledger();
+            for (var bot : bots) {
+                c.setBalance(bot, 1_000_000);
+            }
+            ledger.begin(c, bots);
+            var txBefore = new LinkedHashMap<UUID, Long>();
+            var got = new LinkedHashMap<UUID, Integer>();
+            for (var bot : bots) {
+                txBefore.put(bot.id, confirmed(c, bot));
+                got.put(bot.id, 0);
+            }
+            int failures = 0;
+            var meter = TickMeter.start(c);
+            long started = System.nanoTime();
+            for (int round = 0; round < rounds; round++) {
+                for (var bot : bots) {
+                    c.clearInventory(bot);
+                }
+                sameTick(c, bots, "농지 서류구매 1");
+                c.await(() -> bots.stream().allMatch(bot -> c.count(bot, FarmingPhases.DEED_1) == 1), T);
+                c.ticks(10);
+                for (var bot : bots) {
+                    int deeds = c.count(bot, FarmingPhases.DEED_1);
+                    failures += deeds == 1 ? 0 : 1;
+                    got.merge(bot.id, deeds, Integer::sum);
+                    ledger.add(bot, -price * deeds);
+                }
+            }
+            long millis = (System.nanoTime() - started) / 1_000_000;
+            String ticks = meter.stop(c);
+            var settled = ledger.settle(c, bots);
+            var rows = receipts(txBefore, got, c, bots);
+            c.check(id, REFS + ", FARMING-DEC-004", settled.getKey() && rows.getKey() && failures == 0,
+                    summary(n, rounds, failures, millis, ticks, settled.getValue()) + ", " + rows.getValue());
+        });
+    }
+
+    /** 도축 입장권 추가 구매: 구매 기록(비동기) 뒤 메인 스레드에서 Vault 출금. */
+    private static void slaughterTicket(Ctx c, int n, int rounds) {
+        String id = "L-1-slaughter-ticket-" + n;
+        long price = 200_000;
+        var bots = new ArrayList<Bot>();
+        for (int i = 0; i < n; i++) {
+            bots.add(SlaughterPhases.prepare(c, "ls" + n + "_" + i, false));
+        }
+        c.scenario(id, REFS + ", POLICIES-POL-035", () -> {
+            var ledger = new Ledger();
+            ledger.begin(c, bots);
+            var txBefore = new LinkedHashMap<UUID, Long>();
+            for (var bot : bots) {
+                txBefore.put(bot.id, confirmed(c, bot));
+            }
+            var meter = TickMeter.start(c);
+            long started = System.nanoTime();
+            for (int round = 0; round < rounds; round++) {
+                int expected = round + 1;
+                sameTick(c, bots, "도축장 입장권구매 추가 1");
+                c.await(() -> bots.stream().allMatch(bot -> c.count(bot, SlaughterPhases.TICKET) >= expected), T);
+                c.ticks(10);
+            }
+            long millis = (System.nanoTime() - started) / 1_000_000;
+            String ticks = meter.stop(c);
+            int failures = 0;
+            var got = new LinkedHashMap<UUID, Integer>();
+            for (var bot : bots) {
+                int tickets = c.count(bot, SlaughterPhases.TICKET);
+                failures += Math.abs(rounds - tickets);
+                got.put(bot.id, tickets);
+                ledger.add(bot, -price * tickets);
+            }
+            var settled = ledger.settle(c, bots);
+            var rows = receipts(txBefore, got, c, bots);
+            c.check(id, REFS + ", POLICIES-POL-035", settled.getKey() && rows.getKey() && failures == 0,
+                    summary(n, rounds, failures, millis, ticks, settled.getValue()) + ", " + rows.getValue());
+            for (var bot : bots) {
+                c.clearInventory(bot);
+            }
+        });
+    }
+
+    /** 알바 급여: 국고 출금(비동기 트랜잭션) 뒤 메인 스레드에서 Vault 입금. 모든 근무의 시작 시각을 같은 틱에 앞당겨 같은 틱에 지급되게 한다. */
+    private static void partTimePay(Ctx c, int n, int rounds) throws Exception {
+        String id = "L-1-parttime-pay-" + n;
+        long wage = 1_500;
+        String treasurySql = "SELECT balance FROM treasury_accounts WHERE account_id = 'treasury'";
+        var bots = new ArrayList<Bot>();
+        for (int i = 0; i < n; i++) {
+            var bot = c.join("lp" + n + "_" + i);
+            c.clearInventory(bot);
+            c.setBalance(bot, 0);
+            int x = 40 + 3 * i;
+            c.run(() -> {
+                var world = Bukkit.getWorlds().getFirst();
+                bot.player().teleport(new Location(world, x + 0.5, world.getHighestBlockYAt(x, 40) + 1, 40.5));
+            });
+            bots.add(bot);
+        }
+        c.ticks(10);
+        c.console("shktreasury deposit treasury " + (wage * n * rounds * 2) + " runtime-load");
+        c.await(() -> c.coreScalar(treasurySql) >= wage * n * rounds, T);
+        for (int i = 0; i < n; i++) {
+            var bot = bots.get(i);
+            c.run(bot::take);
+            c.console("shkjob start " + bot.name + " ld" + i);
+        }
+        boolean started = c.await(() -> bots.stream().allMatch(bot -> bot.saw("근무 시작 ·")), T);
+        var shifts = (Map<?, ?>) FacilityPhases.shifts(c);
+        c.scenario(id, REFS, () -> {
+            var ledger = new Ledger();
+            ledger.begin(c, bots);
+            long treasuryBefore = c.coreScalar(treasurySql);
+            String payRows = "SELECT COUNT(*) FROM treasury_entries WHERE account_id = 'treasury' AND ref_key LIKE 'parttime:%'";
+            long rowsBefore = c.coreScalar(payRows);
+            var meter = TickMeter.start(c);
+            long begin = System.nanoTime();
+            for (int round = 0; round < rounds; round++) {
+                long due = wage * (round + 1);
+                c.run(() -> {
+                    for (var bot : bots) {
+                        var shift = shifts.get(bot.id);
+                        if (shift == null) {
+                            continue;
+                        }
+                        try {
+                            var startedAt = shift.getClass().getDeclaredField("startedAt");
+                            startedAt.setAccessible(true);
+                            startedAt.setLong(shift, startedAt.getLong(shift) - 601_000);
+                        } catch (ReflectiveOperationException e) {
+                            throw new IllegalStateException(e);
+                        }
+                    }
+                });
+                c.await(() -> bots.stream().allMatch(bot -> c.balance(bot) >= due), T);
+            }
+            long millis = (System.nanoTime() - begin) / 1_000_000;
+            String ticks = meter.stop(c);
+            c.sleep(2_000);
+            int failures = 0;
+            for (var bot : bots) {
+                failures += (int) Math.abs(rounds - (long) c.balance(bot) / wage);
+                ledger.add(bot, wage * rounds);
+            }
+            // 근무를 끝내기 전에 대조한다 (퇴근 처리와 섞이지 않게).
+            var settled = ledger.settle(c, bots);
+            double paidSum = bots.stream().mapToDouble(c::balance).sum();
+            long treasuryDelta = treasuryBefore - c.coreScalar(treasurySql);
+            long rows = c.coreScalar(payRows) - rowsBefore;
+            for (var bot : bots) {
+                c.console("shkjob stop " + bot.name);
+            }
+            c.check(id, REFS, started && settled.getKey() && failures == 0 && rows == (long) n * rounds
+                            && Math.abs(treasuryDelta - paidSum) < 0.001,
+                    summary(n, rounds, failures, millis, ticks, settled.getValue())
+                            + ", ledgerRows=" + rows + "/" + ((long) n * rounds) + ", 국고 감소 " + treasuryDelta + " = 지급 합계 "
+                            + (long) paidSum + ", 근무 시작=" + started);
+        });
+    }
 }
