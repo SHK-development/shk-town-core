@@ -222,6 +222,9 @@ final class FishingPhases {
             var p = c.join("s8_fishbuy" + Integer.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
             c.console("shktown-tutorial-complete " + p.id);
             c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
+            // 접속·지급 직후 이 플레이어의 비동기 작업(PlayerTasks)이 끝나기 전에 /낚시를 치면 "처리 중"(common.busy)으로
+            // 한 번 거절된다(정상 동작, 00:50·13:26 실행에서 간헐 FAIL). 이 시나리오는 구매를 보므로 그 작업이 끝나기를 기다린다.
+            c.ticks(40);
             c.clearInventory(p);
             c.setBalance(p, 100);
             var overview = c.command(p, "낚시", "급 · ", T);
