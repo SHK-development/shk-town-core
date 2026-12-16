@@ -35,6 +35,9 @@ param(
     [int]$PhaseTimeoutMinutes = 15,
     # 서버 기동("Done") 대기 상한.
     [int]$BootMinutes = 5,
+    # 샌드박스 서버 최대 힙(GB). 기능 단계는 2GB면 충분하다(개발자 지시 2026-12-16, 12-16 저메모리 강제 종료 뒤 3GB에서 낮춤).
+    # 많은 인원의 부하 단계에서 GC가 결과를 흐리면 올린다.
+    [ValidateRange(1, 8)][int]$ServerMemoryGB = 2,
     # 프로브 로그([RuntimeProbe] 줄)가 이 시간 동안 하나도 없으면 무진행(STALLED)으로 끝낸다. 서버 자동 저장 등 일반 로그는 진행으로 보지 않는다.
     [int]$StallMinutes = 5,
     [switch]$SkipBuild,
@@ -176,6 +179,7 @@ function Add-PhaseStatus([string]$Phase, [string]$Status, [string]$Reason, [stri
         time = (Get-Date).ToString('s'); run = $RunId; phase = $Phase; eco = $Eco; status = $Status; counts = $Counts; reason = $Reason
         seconds = $Seconds; worktree = $Core; coreCommit = $script:CoreCommit; coreDirty = $script:CoreDirty; jarSha1 = $script:jarHash
         sandboxReused = $script:SandboxReused
+        serverMemoryGB = $ServerMemoryGB
         probeSha1 = $script:ProbeHash; runnerSha1 = $script:RunnerHash; itemsBranch = $ItemsBranch; itemsCommit = $script:ItemsCommit
     }
     [System.IO.File]::AppendAllText((Join-Path $StateDir 'history.jsonl'), ($record | ConvertTo-Json -Compress) + "`n", $Utf8)
@@ -234,20 +238,21 @@ function Get-Preflight {
     elseif ($javaInfo -match '(?m)^\s*java\.home = (.+)$' -and (Test-Path (Join-Path $Matches[1].Trim() 'bin\java.exe'))) {
         $script:JavaExe = Join-Path $Matches[1].Trim() 'bin\java.exe'
     }
-    # 서버(-Xmx3G)와 빌드(Gradle 데몬·컴파일)가 커밋 메모리를 예약한다. 커밋 한도가 모자라면 JVM이 중간에 실패하므로 먼저 막는다.
+    # 서버(-Xmx${ServerMemoryGB}G)와 빌드(Gradle 데몬·컴파일)가 커밋 메모리를 예약한다. 커밋 한도가 모자라면 JVM이 중간에 실패하므로 먼저 막는다.
     $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
     if ($os) {
         $freeCommitGB = [math]::Round($os.FreeVirtualMemory / 1MB, 1)
-        $needGB = if ($SkipBuild) { 4.5 } else { 6 }
+        # 서버 힙 + JVM 비힙·Docker 여유 1.5GB, 빌드하면 Gradle·컴파일 3GB를 더한다 (3GB 서버 때 4.5/6GB였던 기준과 같은 여유).
+        $needGB = $ServerMemoryGB + $(if ($SkipBuild) { 1.5 } else { 3 })
         if ($freeCommitGB -lt $needGB) {
             $top = (Get-Process | Group-Object ProcessName | ForEach-Object { [pscustomobject]@{ n = $_.Name; gb = (($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1GB) } } |
                 Sort-Object gb -Descending | Select-Object -First 5 | ForEach-Object { '{0} {1:N1}GB' -f $_.n, $_.gb }) -join ', '
-            [void]$problems.Add("커밋 메모리 여유 ${freeCommitGB}GB < 필요 ${needGB}GB (서버 -Xmx3G$(if (-not $SkipBuild) { ' + 빌드' })). 큰 사용처: $top")
+            [void]$problems.Add("커밋 메모리 여유 ${freeCommitGB}GB < 필요 ${needGB}GB (서버 -Xmx${ServerMemoryGB}G$(if (-not $SkipBuild) { ' + 빌드' })). 큰 사용처: $top")
         }
         # 물리 메모리가 모자라면 서버가 커지는 중에 Claude Code 등 호출한 도구가 실행기를 강제 종료한다 (2026-12-16 main 도중 중단).
         $freeRamGB = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
-        if ($freeRamGB -lt 4) {
-            [void]$problems.Add("물리 메모리 여유 ${freeRamGB}GB < 4GB (서버가 최대 3GB까지 쓴다). Minecraft 클라이언트·다른 빌드·브라우저 등을 줄인 뒤 실행하세요")
+        if ($freeRamGB -lt $ServerMemoryGB + 1) {
+            [void]$problems.Add("물리 메모리 여유 ${freeRamGB}GB < $($ServerMemoryGB + 1)GB (서버가 최대 ${ServerMemoryGB}GB까지 쓴다). Minecraft 클라이언트·다른 빌드·브라우저 등을 줄인 뒤 실행하세요")
         } elseif ($freeCommitGB -lt $needGB + 3) {
             [void]$warnings.Add("커밋 메모리 여유 ${freeCommitGB}GB로 빠듯합니다. 다른 Gradle 빌드·서버를 동시에 돌리지 마세요")
         }
@@ -672,7 +677,7 @@ function Invoke-Phase([string]$Phase) {
     Add-SandboxPhase $Phase
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $JavaExe
-    $info.Arguments = '-Xms1G -Xmx3G -Dfile.encoding=UTF-8 -jar purpur.jar --nogui'
+    $info.Arguments = "-Xms1G -Xmx${ServerMemoryGB}G -Dfile.encoding=UTF-8 -jar purpur.jar --nogui"
     $info.WorkingDirectory = $Server
     $info.UseShellExecute = $false
     $info.RedirectStandardInput = $true
@@ -856,7 +861,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        { $_ -in 'farming', 'after-farming', 'farming-bad' } {
+        { $_ -in 'farming', 'after-farming', 'farming-bad', 'load-farming' } {
             # S11: CustomCrops와 서버 저장소의 CC 작물·농산물 상점을 이 단계에서만 넣는다.
             $ccJar = Join-Path $Server 'plugins\CustomCrops-3.6.58.jar'
             $shop = Join-Path $Server 'plugins\UltimateShop\shops\shk_farming.yml'
@@ -880,7 +885,7 @@ function Invoke-PhaseStep([string]$phase) {
             Write-Text $shop $shopText
             if ($phase -eq 'farming-bad') {
                 Write-Text $farmingYml "crops: [s8 broken`n"
-            } elseif ($phase -eq 'farming') {
+            } elseif ($phase -in 'farming', 'load-farming') {
                 # 샌드박스 전용 농사 설정: 구역·밭 16개(world, y=-61), 콩 1분, D급 낫 추가·5급 2배 100%(DEC-007 확인), 동기화 2초.
                 $farm = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\farming.yml'), [System.Text.Encoding]::UTF8)
                 $farm = $farm -replace "(?m)^(\s+soybean:.*minutes: )30", '${1}1'
@@ -905,7 +910,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash', 'stack' } {
+        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash', 'stack', 'load-workbench' } {
             # S16: PlaceholderAPI·SHKShopStock·목재 상점을 이 단계에서만 넣는다. 생산 주기 1초, 목재 가공대 블록 world,3,-60,3.
             # stack(최대 스택 20 검증)은 같은 설정을 쓰되 재고 플러그인 없이 다량 구매한다.
             $extras = @('PlaceholderAPI-2.12.3.jar')
@@ -916,7 +921,13 @@ function Invoke-PhaseStep([string]$phase) {
             foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml')) {
                 $text = [System.IO.File]::ReadAllText((Join-Path $res $f), [System.Text.Encoding]::UTF8)
                 # 생산 시간을 1초로 줄인다 (재활용 10·15·20초 포함)
-                Write-Text (Join-Path $coreData $f) ($text -replace '(?m)^(\s+seconds: )\d+\b', '${1}1')
+                $text = $text -replace '(?m)^(\s+seconds: )\d+\b', '${1}1'
+                # load-workbench(L-1 작업대 이용료): 기본 이용료가 0이라 E급 목재에만 100원을 붙여 출금 경로를 연다.
+                if ($phase -eq 'load-workbench' -and $f -eq 'woodworking.yml') {
+                    $text = $text -replace '(?s)(\n  lumber_e:.*?\n    fee: )0\b', '${1}100'
+                    if ($text -notmatch '(?s)\n  lumber_e:.*?\n    fee: 100\b') { throw 'woodworking.yml lumber_e 이용료 치환 실패' }
+                }
+                Write-Text (Join-Path $coreData $f) $text
             }
             $bench = [System.IO.File]::ReadAllText((Join-Path $res 'workbench.yml'), [System.Text.Encoding]::UTF8)
             $bench = $bench -replace '(?s)(woodworking_basic:.*?blocks: )\[\]', '${1}["world,3,-60,3"]'
@@ -964,7 +975,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        'slaughter' {
+        { $_ -in 'slaughter', 'load-slaughter' } {
             # 도축장 (slaughter.md 8.2): MythicMobs 동물(서버 저장소 mobs/slaughter)과 샌드박스 전용 우리 3개. 제한시간 12초, 완료 대기 1초.
             # 평지 월드(y=-61 바닥)의 스폰 근처에 둔다: 퇴장 0,-60,0 / 닭 우리 (10,-60,10)·(-10,-60,10) / 돼지 우리 (10,-60,-10).
             $skinningYml = Join-Path $coreData 'skinning.yml'
@@ -1027,6 +1038,18 @@ function Invoke-PhaseStep([string]$phase) {
                     }
                 }
             }
+        }
+        'deposit-fail' {
+            # D-005 F 입금 실패 주입(T-CORE-021): 전당포는 기본 꺼짐이라 이 단계에서만 켠다.
+            Write-CoreConfig $coreUrl 30 "pawnshop:`n  enabled: true"
+            try { Invoke-Phase $phase } finally { Write-CoreConfig $coreUrl }
+        }
+        'load-facility' {
+            # L-1 알바 급여(QA.md 3-2): 자리는 동시에 1명이라 봇 수만큼 자리를 더 만든다(서 있는 곳에서 근무).
+            $count = ($LoadPlayers | Measure-Object -Maximum).Maximum
+            $seats = (0..($count - 1) | ForEach-Object { "    ld$($_): {name: 'load $_'}" }) -join "`n"
+            Write-CoreConfig $coreUrl 30 "parttime:`n  seats:`n$seats"
+            try { Invoke-Phase $phase } finally { Write-CoreConfig $coreUrl }
         }
         'nodb' {
             Write-CoreConfig ''
