@@ -847,6 +847,7 @@ final class WorkbenchPhases {
             current[0] = back;
         });
 
+        RecyclingPhases.run(c);
         // 점검(드레인) 중단은 같은 서버에서 관찰할 수 없어(곧 꺼짐) 여기서 확인하지 않는다. 종료 시 세션 정리는 WorkbenchEngine.disable.
         return "stop";
     }

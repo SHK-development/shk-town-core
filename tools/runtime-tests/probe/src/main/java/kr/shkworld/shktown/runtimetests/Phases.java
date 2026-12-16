@@ -79,6 +79,7 @@ final class Phases {
             case "facility" -> FacilityPhases.run(c);
             case "slaughter" -> SlaughterPhases.run(c);
             case "storage-stop", "after-storage-stop", "storage-crash", "after-storage-crash" -> StoragePhases.run(c);
+            case "load" -> LoadPhases.run(c);
             case "shop-stock", "shop-stock-legacy" -> ShopStockPhases.run(c);
             default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
         };
@@ -1020,7 +1021,7 @@ final class Phases {
             var exchange = c.command(p, "벌목교환 사과", "준비되지 않았습니다", T);
             var deliver = c.command(p, "벌목납품 e", "준비되지 않았습니다", T);
             c.check("A8-old-woodcutting-config", "RESOURCE-NODE-AC-008, MINING-RISK-002",
-                    log.contains("벌목 설정에 없어 꺼진 기능: 교환, 일일 납품") && Ctx.has(buy, "구매했습니다")
+                    log.contains("벌목 설정에 없어 쓰지 않는 기능: 교환, 일일 납품") && Ctx.has(buy, "구매했습니다")
                             && Ctx.has(exchange, "준비되지 않았습니다") && Ctx.has(deliver, "준비되지 않았습니다"),
                     "basic-axe 대체 구매=" + buy + " 교환=" + exchange + " 납품=" + deliver);
         });
@@ -1069,7 +1070,7 @@ final class Phases {
             var exchange = c.command(p, "채광교환 유황", "준비되지 않았습니다", T);
             c.check("A10-missing-extra-and-section", "MINING-AC-006", node != null && first && second && drops >= 2
                             && xpGain == 4 && warnings == 1 && Ctx.has(exchange, "준비되지 않았습니다")
-                            && log.contains("채광 설정에 없어 꺼진 기능: 교환"),
+                            && log.contains("채광 설정에 없어 쓰지 않는 기능: 교환"),
                     "채집=" + first + "/" + second + " 주 보상=" + drops + " XP+" + xpGain + " 경고 횟수=" + warnings
                             + " 교환=" + exchange);
         });

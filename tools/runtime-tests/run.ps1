@@ -18,6 +18,9 @@ RuntimeProbe 단계를 순서대로 실행한다. 운영 서버·운영 DB·serv
 param(
     [ValidateSet('mysql', 'sqlite')][string]$Eco = 'sqlite',
     [string[]]$Phases = @('main', 'after-halt', 'crash', 'after-crash', 'promo-crash-a', 'after-promo-crash-a', 'promo-crash-b', 'after-promo-crash-b', 'trip-pending', 'after-trip', 'variant', 'nodb', 'g2-version', 'g2-novault', 'g2-runtime', 'econ-race', 'after-econ-race', 'shutdown-drain', 'after-shutdown-drain', 'shutdown-timeout-b', 'after-shutdown-timeout-b', 'shutdown-timeout-a', 'after-shutdown-timeout-a', 'badjob'),
+    # load 단계(부하 측정, QA.md 3-2): 인원 목록과 시나리오 반복 횟수
+    [int[]]$LoadPlayers = @(10),
+    [int]$LoadRounds = 5,
     [string]$Work = (Join-Path $env:TEMP 'runtime-tests-sandbox'),
     [string]$ServerRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\shk-town-server')).Path,
     [string]$ItemsBranch = 'main',
@@ -529,6 +532,8 @@ eco.url=$ecoUrl
 eco.user=s8
 eco.password=$Password
 eco.container=$(if ($Eco -eq 'mysql') { $EcoContainer } else { '' })
+load.players=$($LoadPlayers -join ',')
+load.rounds=$LoadRounds
 "@
 
 # ---------- 빌드 ----------
@@ -876,9 +881,10 @@ function Invoke-PhaseStep([string]$phase) {
             foreach ($jar in $extras) { Copy-Item (Join-Path $Server "plugins-extra\$jar") (Join-Path $Server "plugins\$jar") -Force }
             $res = Join-Path $PSScriptRoot '..\..\plugin\src\main\resources'
             New-Item -ItemType Directory -Force $coreData | Out-Null
-            foreach ($f in @('woodworking.yml', 'smelting.yml')) {
+            foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml')) {
                 $text = [System.IO.File]::ReadAllText((Join-Path $res $f), [System.Text.Encoding]::UTF8)
-                Write-Text (Join-Path $coreData $f) ($text -replace '(?m)^(\s+seconds: )5\b', '${1}1')
+                # 생산 시간을 1초로 줄인다 (재활용 10·15·20초 포함)
+                Write-Text (Join-Path $coreData $f) ($text -replace '(?m)^(\s+seconds: )\d+\b', '${1}1')
             }
             $bench = [System.IO.File]::ReadAllText((Join-Path $res 'workbench.yml'), [System.Text.Encoding]::UTF8)
             $bench = $bench -replace '(?s)(woodworking_basic:.*?blocks: )\[\]', '${1}["world,3,-60,3"]'
@@ -901,7 +907,7 @@ function Invoke-PhaseStep([string]$phase) {
             Remove-RtPath $uses
             try { Invoke-Phase $phase } finally {
                 Remove-RtPath $uses
-                foreach ($f in @('woodworking.yml', 'smelting.yml', 'workbench.yml')) {
+                foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml', 'workbench.yml')) {
                     Remove-RtPath (Join-Path $coreData $f)
                 }
                 Remove-RtPath @($shop, $shopMenu)
@@ -939,7 +945,7 @@ function Invoke-PhaseStep([string]$phase) {
             Write-Text $meatShop $meatText
             try { Invoke-Phase $phase } finally { Remove-RtPath @($skinningYml, $meatShop, $meatMenu) }
         }
-        { $_ -in 'shop-stock', 'shop-stock-legacy' } {
+        { $_ -in 'shop-stock', 'shop-stock-legacy', 'load' } {
             # Core에 통합한 재고 상점·시세 이력. 실제 가격식을 쓰고 재고 상한만 60으로 줄인다. 이력 주기 1분.
             $extras = @('PlaceholderAPI-2.12.3.jar')
             if ($phase -eq 'shop-stock-legacy') {
