@@ -48,8 +48,8 @@ public final class PremiumStorage {
     }
 
     /**
-     * 기간 합산 규칙: 아직 프리미엄이면 남은 기간 뒤에, 아니면 지금부터. 재구매 처리(PREMIUM-OPEN-002)가 정해지기 전까지
-     * 이용권 구매도 이 규칙을 임시로 쓴다.
+     * 기간 합산 규칙: 아직 프리미엄이면 남은 기간 뒤에, 아니면 지금부터. 이용권 재구매와 운영 지급이 같이 쓴다
+     * (개발자 결정, POLICIES 추가 8).
      */
     public static long extended(long current, Duration length, long now) {
         return Math.addExact(Math.max(now, current), length.toMillis());

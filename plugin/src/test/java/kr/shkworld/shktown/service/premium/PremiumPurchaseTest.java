@@ -72,7 +72,7 @@ class PremiumPurchaseTest {
         assertEquals(PremiumPurchase.Result.CHANGED, again.result());
         assertEquals(3_750, purchase.quote(player).balance());
 
-        // 프리미엄 중 재구매: 임시 규칙으로 남은 기간 뒤에 더한다 (PREMIUM-OPEN-002)
+        // 프리미엄 중 재구매: 남은 기간 뒤에 더한다 (POLICIES 추가 8)
         var second = purchase.buy(player, first.expiresAt(), 7_000);
         assertEquals(PremiumPurchase.Result.PURCHASED, second.result());
         assertEquals(5_000 + 60 * DAY, second.expiresAt());
