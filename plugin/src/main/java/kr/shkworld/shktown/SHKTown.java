@@ -63,6 +63,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.bootstrap.BankBootstrap bank;
     /** 프리미엄 상태·전용 엔더창고. 초기화에 실패하면 null. */
     private kr.shkworld.shktown.bootstrap.PremiumBootstrap premium;
+    /** 폰 연락처·문자. 초기화에 실패하면 null. */
+    private kr.shkworld.shktown.service.phone.PhoneContacts phoneContacts;
     private ProfessionalSlotSettings professionalSlots;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
@@ -162,6 +164,25 @@ public class SHKTown extends JavaPlugin {
         }
         getLogger().severe("상점 보호를 유지하려고 Core를 끄지 않습니다. 오류 이후의 Core 기능은 비활성입니다."
                 + " 상점 차단기 DB 상태: " + (market.breaker().snapshot().loaded() ? "확인됨" : "미확인(상점 거래 차단)"));
+    }
+
+    /** 폰 연락처·문자 (contacts.md). 설정값은 모두 임시값이다. */
+    private kr.shkworld.shktown.service.phone.PhoneContacts startPhoneContacts() throws IOException, SQLException {
+        var storage = new kr.shkworld.shktown.persistence.phone.PhoneStorage();
+        storage.initialize(licenseDatabase);
+        var config = getConfig();
+        // 내용 칸이 VARCHAR(200)이라 길이 설정은 200을 넘을 수 없다.
+        var settings = new kr.shkworld.shktown.service.phone.PhoneContacts.Settings(
+                Math.max(1, config.getInt("phone.contacts.max", 50)),
+                Math.max(1, config.getInt("phone.sms.max-stored", 100)),
+                Duration.ofDays(Math.max(1, config.getInt("phone.sms.keep-days", 14))),
+                Math.min(200, Math.max(1, config.getInt("phone.sms.max-length", 200))),
+                Math.max(1, config.getInt("phone.sms.per-minute", 10)));
+        var contacts = new kr.shkworld.shktown.service.phone.PhoneContacts(this, licenseDatabase,
+                new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), storage, messages, settings,
+                kr.shkworld.shktown.bootstrap.BankBootstrap.ZONE);
+        contacts.enable();
+        return contacts;
     }
 
     /** /shkstop과 신규 접속 차단. 대기 조건은 플레이어 DB 작업과 진행 중 거래 (operations.md). */
@@ -363,6 +384,11 @@ public class SHKTown extends JavaPlugin {
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "프리미엄을 초기화하지 못했습니다. 프리미엄 엔더창고를 막습니다.", e);
         }
+        try {
+            phoneContacts = startPhoneContacts();
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "연락처·문자를 초기화하지 못했습니다.", e);
+        }
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
                 economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts);
         if (plugins.isPluginEnabled("CraftEngine")) {
@@ -404,6 +430,9 @@ public class SHKTown extends JavaPlugin {
                 }
                 if (premium != null) {
                     livingJobs.placeholders(premium.status()::placeholder, "premium_");
+                }
+                if (phoneContacts != null) {
+                    livingJobs.placeholders(phoneContacts::placeholder, "phone_");
                 }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);

@@ -143,6 +143,15 @@ commands:
   거래내역:
     description: 내 돈이 들어오고 나간 내역
     usage: /거래내역
+  연락처:
+    description: 폰 연락처 보기·추가·삭제·차단
+    usage: /연락처 [추가|삭제|차단|차단해제 <플레이어>]
+  문자:
+    description: 폰 문자 보내기
+    usage: /문자 <플레이어> <내용>
+  문자함:
+    description: 받은 문자 읽기
+    usage: /문자함
   엔더창고:
     description: 프리미엄 전용 엔더창고 열기 (폰 프리미엄 앱)
     usage: /엔더창고

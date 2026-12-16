@@ -217,6 +217,17 @@ theft:
 phone:
   enabled: true
   item-id: 'shktown:service_smartphone'
+  # 연락처·문자 (contacts.md, 기획서 없는 임시안이라 모두 임시값)
+  contacts:
+    max: 50
+  sms:
+    # 받는 사람별 보관 수 (넘으면 오래된 것부터 지움)와 보관 기간
+    max-stored: 100
+    keep-days: 14
+    # 최대 200 (DB 칸 크기)
+    max-length: 200
+    # 도배 방지: 한 사람이 1분에 보낼 수 있는 수
+    per-minute: 10
 
 # 프리미엄 (premium.md)
 premium:
