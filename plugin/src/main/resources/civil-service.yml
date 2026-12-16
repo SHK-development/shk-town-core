@@ -6,7 +6,7 @@
 afk-minutes: 5
 
 agencies:
-  # 시청 (시청 기획서) — 시급 [확정], AFK·접속 종료 즉시 퇴근 [확정], 추가근무 무승인 [임시], 시청장 강제 퇴근 [임시]
+  # 시청 (시청 기획서) — 시급 [확정], AFK·접속 종료 즉시 퇴근 [확정], 추가근무 50,000·무승인 [확정](원문 유지), 시청장 강제 퇴근 [임시]
   cityhall:
     name: '시청'
     ranks:
@@ -29,6 +29,7 @@ agencies:
       # 택시권·시청복은 아이템이 정의되면 추가한다 (시청 기획서 아.)
       off-duty-items: ['shktown:cityhall_travel_ticket']
   # 경찰청 (경찰 기획서) — 시급 [확정](직급표의 같은 급은 같은 시급), AFK 출근 유지·미누적 [확정], 접속 종료 5분 [확정]
+  # 추가근무: 일반 경찰은 청장 승인, 청장 본인은 자동 [해석] (civil-service.md CIVIL-REQ-011)
   police:
     name: '경찰청'
     ranks:
@@ -72,7 +73,7 @@ agencies:
       approvers: [chief, senior]
       afk-notify: [chief, senior]
       off-duty-items: []
-  # 이름·직급·권한만 (POL-090). 직급표의 빈 칸은 두지 않는다.
+  # 이름·직급·권한만 (POL-090). 직급표의 빈 칸은 두지 않는다. 교육청은 넣지 않는다 (개발자 결정 2026-12-16, 직급표 취소선).
   culture:
     name: '문화청'
     ranks:
@@ -89,11 +90,6 @@ agencies:
       senior:   { name: '부장검사', grade: 3 }
       regular:  { name: '평검사',   grade: 5 }
       junior:   { name: '검사시보', grade: 6 }
-  # 교육청: 직급표(12-16)에 취소선이 있어 확인 중 (CIVIL-OPEN-001). 직급표에 기관장만 있다.
-  education:
-    name: '교육청'
-    ranks:
-      chief:    { name: '교육청장', grade: 0 }
 
 # 모든 근무 기관 공통 [확정]: 기본근무 3시간, 추가근무 3시간(시급 50,000, 직급 시급 대신 [임시]), 세금 10%, 동시 출근 하한 3
 defaults:
