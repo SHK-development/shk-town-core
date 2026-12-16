@@ -10,7 +10,7 @@
  이 도구는 서버를 켜거나 끄지 않는다. 운영(kind != dev) 대상은 거부한다.
  예) powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan
      powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 apply -ServerOnly keep
-     powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan -Source C:\Users\Public\shk-link-int16   # 다른 Core worktree를 빌드·배포
+     powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan -Source C:\Users\Public\shk-link-<작업명>   # 다른 Core worktree를 빌드·배포
 #>
 param(
     [ValidateSet('plan', 'apply', 'rollback', 'status', 'verify')]

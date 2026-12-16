@@ -1,7 +1,7 @@
 # 배포 도구 (`tools/deploy`)
 
 Core JAR과 SHKTown 설정을 **개발 서버**에 반영한다. 운영 서버(`kind`가 `dev`가 아닌 대상)는 거부한다.
-서버를 켜거나 끄지 않는다. 기동·종료는 개발자가 한다.
+서버를 켜거나 끄지 않는다. 기동·종료는 서버 저장소의 콘솔 호스트(`tools/server/console-host.ps1`, `send.ps1`)로 담당 에이전트가 한다(docs DEPLOY_CHECKLIST 0.3).
 
 | 파일 | 역할 |
 |---|---|
@@ -15,12 +15,15 @@ Core JAR과 SHKTown 설정을 **개발 서버**에 반영한다. 운영 서버(`
 Gradle은 한글 경로에서 실패하므로 ASCII 정션 경로에서 실행한다 (예: `C:\Users\Public\shk-link-<worktree>`). JDK 25가 `C:\Program Files\Java\jdk-25*`에 있으면 `JAVA_HOME`을 자동으로 맞춘다.
 
 ```powershell
-cd C:\Users\Public\shk-link-s145            # Core worktree를 가리키는 정션
+# 배포할 Core 브랜치로 짧은 worktree를 만들고 ASCII 정션을 건다. 배포가 끝나면 정션(rmdir)과 worktree를 함께 지운다.
+git -C plugins\shk-town worktree add ..\shk-town-deploy main
+cmd /c mklink /J C:\Users\Public\shk-link-deploy plugins\shk-town-deploy
+cd C:\Users\Public\shk-link-deploy
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 apply -ServerOnly keep -DropKeys 'woodcutting.yml:exchanges.사과'
-# 다른 Core worktree(예: Core 야간 수정 fix/overnight-20261216)를 빌드·배포: 병합 없이 -Source로 지정
-powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan -Source C:\Users\Public\shk-link-int16
-# 서버 기동(개발자) 뒤
+# 다른 Core worktree(예: 병합 전 작업 브랜치)를 빌드·배포: 병합 없이 -Source로 그 worktree의 정션을 지정
+powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan -Source C:\Users\Public\shk-link-<작업명>
+# 서버 기동(콘솔 호스트) 뒤
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 verify -ScanLog
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 status
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 rollback -DeployId <id>
@@ -68,7 +71,7 @@ base = 서버에 있던 이전 JAR의 기본값, server = 서버 파일, new = �
 
 ## 아직 수동인 것
 
-- 서버 기동·종료 (개발자 담당 정책).
+- 서버 기동·종료: 콘솔 호스트로 한다(이 도구 밖).
 - 서버 저장소의 Git 반영(브랜치 전환·병합)과 리소스 생성기(UI `tools/ui`의 메뉴·잠금 모델 생성): 소유 세션이 다르고 생성물이 Git 밖이라 이 도구가 하지 않는다. `plan`은 `check_pack`만 본다.
 - 다른 플러그인 설정(UltimateShop·LuckPerms 등)과 LuckPerms 권한: 서버 콘솔·RCON 명령.
 - DB 마이그레이션·데이터 보정: 승인 대상이라 하지 않는다.
