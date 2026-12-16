@@ -35,6 +35,9 @@ param(
     [int]$PhaseTimeoutMinutes = 15,
     # 서버 기동("Done") 대기 상한.
     [int]$BootMinutes = 5,
+    # 샌드박스 서버 최대 힙(GB). 기능 단계는 2GB면 충분하다(개발자 지시 2026-12-16, 12-16 저메모리 강제 종료 뒤 3GB에서 낮춤).
+    # 많은 인원의 부하 단계에서 GC가 결과를 흐리면 올린다.
+    [ValidateRange(1, 8)][int]$ServerMemoryGB = 2,
     # 프로브 로그([RuntimeProbe] 줄)가 이 시간 동안 하나도 없으면 무진행(STALLED)으로 끝낸다. 서버 자동 저장 등 일반 로그는 진행으로 보지 않는다.
     [int]$StallMinutes = 5,
     [switch]$SkipBuild,
@@ -176,6 +179,7 @@ function Add-PhaseStatus([string]$Phase, [string]$Status, [string]$Reason, [stri
         time = (Get-Date).ToString('s'); run = $RunId; phase = $Phase; eco = $Eco; status = $Status; counts = $Counts; reason = $Reason
         seconds = $Seconds; worktree = $Core; coreCommit = $script:CoreCommit; coreDirty = $script:CoreDirty; jarSha1 = $script:jarHash
         sandboxReused = $script:SandboxReused
+        serverMemoryGB = $ServerMemoryGB
         probeSha1 = $script:ProbeHash; runnerSha1 = $script:RunnerHash; itemsBranch = $ItemsBranch; itemsCommit = $script:ItemsCommit
     }
     [System.IO.File]::AppendAllText((Join-Path $StateDir 'history.jsonl'), ($record | ConvertTo-Json -Compress) + "`n", $Utf8)
@@ -234,20 +238,21 @@ function Get-Preflight {
     elseif ($javaInfo -match '(?m)^\s*java\.home = (.+)$' -and (Test-Path (Join-Path $Matches[1].Trim() 'bin\java.exe'))) {
         $script:JavaExe = Join-Path $Matches[1].Trim() 'bin\java.exe'
     }
-    # 서버(-Xmx3G)와 빌드(Gradle 데몬·컴파일)가 커밋 메모리를 예약한다. 커밋 한도가 모자라면 JVM이 중간에 실패하므로 먼저 막는다.
+    # 서버(-Xmx${ServerMemoryGB}G)와 빌드(Gradle 데몬·컴파일)가 커밋 메모리를 예약한다. 커밋 한도가 모자라면 JVM이 중간에 실패하므로 먼저 막는다.
     $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
     if ($os) {
         $freeCommitGB = [math]::Round($os.FreeVirtualMemory / 1MB, 1)
-        $needGB = if ($SkipBuild) { 4.5 } else { 6 }
+        # 서버 힙 + JVM 비힙·Docker 여유 1.5GB, 빌드하면 Gradle·컴파일 3GB를 더한다 (3GB 서버 때 4.5/6GB였던 기준과 같은 여유).
+        $needGB = $ServerMemoryGB + $(if ($SkipBuild) { 1.5 } else { 3 })
         if ($freeCommitGB -lt $needGB) {
             $top = (Get-Process | Group-Object ProcessName | ForEach-Object { [pscustomobject]@{ n = $_.Name; gb = (($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1GB) } } |
                 Sort-Object gb -Descending | Select-Object -First 5 | ForEach-Object { '{0} {1:N1}GB' -f $_.n, $_.gb }) -join ', '
-            [void]$problems.Add("커밋 메모리 여유 ${freeCommitGB}GB < 필요 ${needGB}GB (서버 -Xmx3G$(if (-not $SkipBuild) { ' + 빌드' })). 큰 사용처: $top")
+            [void]$problems.Add("커밋 메모리 여유 ${freeCommitGB}GB < 필요 ${needGB}GB (서버 -Xmx${ServerMemoryGB}G$(if (-not $SkipBuild) { ' + 빌드' })). 큰 사용처: $top")
         }
         # 물리 메모리가 모자라면 서버가 커지는 중에 Claude Code 등 호출한 도구가 실행기를 강제 종료한다 (2026-12-16 main 도중 중단).
         $freeRamGB = [math]::Round($os.FreePhysicalMemory / 1MB, 1)
-        if ($freeRamGB -lt 4) {
-            [void]$problems.Add("물리 메모리 여유 ${freeRamGB}GB < 4GB (서버가 최대 3GB까지 쓴다). Minecraft 클라이언트·다른 빌드·브라우저 등을 줄인 뒤 실행하세요")
+        if ($freeRamGB -lt $ServerMemoryGB + 1) {
+            [void]$problems.Add("물리 메모리 여유 ${freeRamGB}GB < $($ServerMemoryGB + 1)GB (서버가 최대 ${ServerMemoryGB}GB까지 쓴다). Minecraft 클라이언트·다른 빌드·브라우저 등을 줄인 뒤 실행하세요")
         } elseif ($freeCommitGB -lt $needGB + 3) {
             [void]$warnings.Add("커밋 메모리 여유 ${freeCommitGB}GB로 빠듯합니다. 다른 Gradle 빌드·서버를 동시에 돌리지 마세요")
         }
@@ -672,7 +677,7 @@ function Invoke-Phase([string]$Phase) {
     Add-SandboxPhase $Phase
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $JavaExe
-    $info.Arguments = '-Xms1G -Xmx3G -Dfile.encoding=UTF-8 -jar purpur.jar --nogui'
+    $info.Arguments = "-Xms1G -Xmx${ServerMemoryGB}G -Dfile.encoding=UTF-8 -jar purpur.jar --nogui"
     $info.WorkingDirectory = $Server
     $info.UseShellExecute = $false
     $info.RedirectStandardInput = $true
