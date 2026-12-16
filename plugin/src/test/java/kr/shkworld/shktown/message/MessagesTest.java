@@ -51,6 +51,18 @@ class MessagesTest {
     }
 
     @Test
+    void 작업대_상태마다_문구가_있고_상태줄에_끼워진다() {
+        // /작업대 상태는 workbench.state.<상태 소문자>를 쓴다. 상태가 늘면 문구도 함께 추가해야 키 이름이 그대로 보이지 않는다.
+        for (var state : kr.shkworld.shktown.core.workbench.Production.State.values()) {
+            assertTrue(DEFAULTS.keys().contains("workbench.state." + state.name().toLowerCase(java.util.Locale.ROOT)),
+                    "작업대 상태 문구 없음: " + state);
+        }
+        assertEquals("목공 작업대, 레시피 의자, 생산 중, 생산 3개, 실패 1개",
+                plain("workbench.status", "station", "목공", "recipe", "의자",
+                        "state", DEFAULTS.get("workbench.state.running"), "produced", 3, "failed", 1));
+    }
+
+    @Test
     void 키_이름이_YAML_불리언_낱말이_아니고_개인_설정_문구가_있다() {
         // YAML 1.1은 on/off/yes/no 키를 true/false로 읽어 키가 사라진다 (prefs.off가 실제로 그랬다).
         var booleanWords = java.util.Set.of("on", "off", "yes", "no", "true", "false", "y", "n");
