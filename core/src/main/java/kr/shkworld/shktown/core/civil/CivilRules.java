@@ -1,0 +1,160 @@
+package kr.shkworld.shktown.core.civil;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * 공무직 기관·직급·근무 규칙 (docs/specs/public/civil-service.md, POLICIES-POL-090). {@code civil-service.yml}.
+ *
+ * @param afkAfter 활동이 없으면 AFK로 보는 시간 (CIVIL-OPEN-002, [임시] 5분)
+ * @param zone     근무일 경계(00:00) 시간대
+ */
+public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId zone) {
+    public CivilRules {
+        if (afkAfter.isNegative() || afkAfter.isZero()) {
+            throw new IllegalArgumentException("AFK 판정 시간은 0보다 커야 합니다: " + afkAfter);
+        }
+        agencies = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(agencies));
+    }
+
+    public Optional<Agency> agency(String id) {
+        return Optional.ofNullable(agencies.get(id));
+    }
+
+    public LocalDate day(Instant now) {
+        return LocalDate.ofInstant(now, zone);
+    }
+
+    /**
+     * 직급. {@code grade} 0 = 기관장급, 1~7급.
+     *
+     * @param hourlyPay 기본근무 시급(세전). 근무하지 않는 기관은 0
+     * @param quota     정원 (0 = 제한 없음). 기관장급은 언제나 1
+     */
+    public record Rank(String code, String name, int grade, long hourlyPay, int quota) {
+        public Rank {
+            if (code == null || !code.matches("[a-z0-9_]{1,24}")) {
+                throw new IllegalArgumentException("직급 코드는 영문 소문자·숫자·밑줄 1~24자: " + code);
+            }
+            if (grade < 0 || grade > 7) {
+                throw new IllegalArgumentException("직급 " + code + "의 급은 0(기관장급)~7: " + grade);
+            }
+            if (hourlyPay < 0 || quota < 0) {
+                throw new IllegalArgumentException("직급 " + code + "의 시급·정원은 0 이상: " + hourlyPay + ", " + quota);
+            }
+            if (grade == 0) {
+                quota = 1;
+            }
+        }
+
+        public boolean head() {
+            return grade == 0;
+        }
+    }
+
+    /**
+     * 기관. {@code duty}가 없으면 이름·직급·권한만 둔다(문화청·공소청·교육청, POL-090).
+     */
+    public record Agency(String id, String name, List<Rank> ranks, Optional<Duty> duty) {
+        public Agency {
+            if (id == null || !id.matches("[a-z0-9_]{1,24}")) {
+                throw new IllegalArgumentException("기관 ID는 영문 소문자·숫자·밑줄 1~24자: " + id);
+            }
+            ranks = List.copyOf(ranks);
+            if (ranks.stream().filter(Rank::head).count() != 1) {
+                throw new IllegalArgumentException("기관 " + id + "에는 기관장급(0급) 직급이 정확히 하나 있어야 합니다");
+            }
+            if (ranks.stream().map(Rank::code).distinct().count() != ranks.size()) {
+                throw new IllegalArgumentException("기관 " + id + "의 직급 코드가 겹칩니다");
+            }
+            if (duty.isPresent()) {
+                for (var rank : ranks) {
+                    if (rank.hourlyPay() <= 0) {
+                        throw new IllegalArgumentException("근무하는 기관 " + id + "의 직급 " + rank.code() + " 시급이 없습니다");
+                    }
+                }
+                for (var code : duty.get().allRoles()) {
+                    if (ranks.stream().noneMatch(r -> r.code().equals(code))) {
+                        throw new IllegalArgumentException("기관 " + id + " 근무 규칙에 없는 직급: " + code);
+                    }
+                }
+            }
+        }
+
+        public Optional<Rank> rank(String code) {
+            return ranks.stream().filter(r -> r.code().equals(code)).findFirst();
+        }
+
+        public Rank head() {
+            return ranks.stream().filter(Rank::head).findFirst().orElseThrow();
+        }
+    }
+
+    /**
+     * 근무·급여 규칙.
+     *
+     * @param afkClocksOut     AFK면 즉시 퇴근 (시청). 아니면 출근을 유지하고 시간만 세지 않는다 (경찰·의료청)
+     * @param disconnectGrace  접속 종료 뒤 근무를 유지하는 시간 (경찰·의료청 5분, 시청 0 = 즉시 퇴근)
+     * @param overtimeApproval 일반 직원의 추가근무에 승인이 필요하다 (기관장은 언제나 자동)
+     * @param managers         강제 퇴근 권한 직급 (기관장 포함)
+     * @param approvers        추가근무 승인 직급 (기관장 포함)
+     * @param afkNotify        직원 AFK를 알릴 직급
+     * @param offDutyItems     퇴근할 때 없앨 기관 전용 물품 ID
+     */
+    public record Duty(int basicHours, int overtimeHours, long overtimePay, int taxPercent, boolean afkClocksOut,
+                       Duration disconnectGrace, boolean overtimeApproval, int minCap, String fundAccount, String fundName,
+                       Set<String> managers, Set<String> approvers, Set<String> afkNotify, List<String> offDutyItems) {
+        public Duty {
+            if (basicHours < 0 || overtimeHours < 0 || basicHours + overtimeHours > 24) {
+                throw new IllegalArgumentException("기본·추가 근무시간이 올바르지 않습니다: " + basicHours + ", " + overtimeHours);
+            }
+            if (overtimePay < 0 || taxPercent < 0 || taxPercent > 100 || minCap < 1 || disconnectGrace.isNegative()) {
+                throw new IllegalArgumentException("추가근무 시급·세율(0~100)·동시 출근 하한(1 이상)·유예시간이 올바르지 않습니다");
+            }
+            if (fundAccount == null || !fundAccount.matches("[a-z0-9_-]{1,32}")) {
+                throw new IllegalArgumentException("공금 계정 ID가 올바르지 않습니다: " + fundAccount);
+            }
+            managers = Set.copyOf(managers);
+            approvers = Set.copyOf(approvers);
+            afkNotify = Set.copyOf(afkNotify);
+            offDutyItems = List.copyOf(offDutyItems);
+        }
+
+        Set<String> allRoles() {
+            var all = new java.util.HashSet<String>(managers);
+            all.addAll(approvers);
+            all.addAll(afkNotify);
+            return all;
+        }
+
+        /** 그날 지급할 수 있는 시간 수: 누적 시간(내림) 중 기본 + (추가근무가 허용되면) 추가. */
+        public int payableHours(long workedSeconds, boolean overtimeAllowed) {
+            long hours = workedSeconds / 3600;
+            int cap = basicHours + (overtimeAllowed ? overtimeHours : 0);
+            return (int) Math.min(hours, cap);
+        }
+
+        /** {@code hour}번째(1부터) 시간의 세전 급여: 기본근무는 직급 시급, 추가근무는 추가근무 시급만 (CIVIL-REQ-010). */
+        public long gross(int hour, Rank rank) {
+            if (hour < 1 || hour > basicHours + overtimeHours) {
+                throw new IllegalArgumentException("유급 시간 밖: " + hour);
+            }
+            return hour <= basicHours ? rank.hourlyPay() : overtimePay;
+        }
+
+        /** 세금(원 단위 내림)과 실수령액. */
+        public Pay pay(long gross) {
+            long tax = gross * taxPercent / 100;
+            return new Pay(gross, tax, gross - tax);
+        }
+    }
+
+    public record Pay(long gross, long tax, long net) {}
+}

@@ -62,6 +62,7 @@ public class SHKTown extends JavaPlugin {
     private FishingGuard fishingGuard;
     private FarmingGuard farmingGuard;
     private final ServiceGate gate = new ServiceGate();
+    private kr.shkworld.shktown.service.civil.CivilService civil;
     private MarketBootstrap market;
     private EconomyBootstrap economy;
     /** 시작할 때 한 번만 읽는다 (옛 키 경고가 모듈마다 반복 출력되지 않게). */
@@ -170,6 +171,26 @@ public class SHKTown extends JavaPlugin {
                 });
         shutdown.enable();
         new ServerCommands(this, shutdown).enable();
+    }
+
+    /** 공무직 근무 (T-CORE-028). civil-service.yml이 잘못되면 공무직만 끈다. */
+    private void enableCivilService(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
+                                    kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts) {
+        try {
+            var rules = kr.shkworld.shktown.config.civil.CivilConfig.parse(
+                    kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml"));
+            var storage = new kr.shkworld.shktown.persistence.civil.CivilStorage();
+            storage.initialize(licenseDatabase);
+            var tasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
+            civil = new kr.shkworld.shktown.service.civil.CivilService(this, rules, storage, treasury, alerts, tasks, gate,
+                    messages);
+            civil.enable();
+            new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, storage, tasks, messages).enable();
+            getLogger().info("공무직: 기관 " + rules.agencies().size() + "개");
+        } catch (IOException | SQLException | RuntimeException e) {
+            civil = null;
+            getLogger().log(Level.SEVERE, "공무직을 초기화하지 못했습니다 (civil-service.yml·DB 확인).", e);
+        }
     }
 
     /** config.yml treasury.shop-purchase-percent (확정 정책 10). 0이면 누적하지 않고, 잘못된 값이면 경고하고 끈다. */
@@ -378,19 +399,22 @@ public class SHKTown extends JavaPlugin {
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전문 직업·작업대를 초기화하지 못했습니다.", e);
             }
-            // 시청 도움 요청·이동권 (POL-053). 근무 판정(D15)이 정해지기 전에는 권한으로 임시 판정하고 기본 꺼짐.
+            // 시청 도움 요청·이동권 (POL-053). 근무 판정은 권한 노드(기본: 공무직 시청 근무 shktown.civil.cityhall.duty), 기본 꺼짐.
             try {
                 var hall = getConfig().getConfigurationSection("cityhall");
                 var hallSettings = new kr.shkworld.shktown.listener.cityhall.CityHallHelp.Settings(
                         hall != null && hall.getBoolean("enabled", false),
                         hall == null ? "shktown:cityhall_travel_ticket" : hall.getString("ticket-item", "shktown:cityhall_travel_ticket"),
-                        hall == null ? "shktown.cityhall.staff" : hall.getString("staff-permission", "shktown.cityhall.staff"),
-                        hall == null || hall.getBoolean("remove-on-visit", true));
+                        hall == null ? "shktown.civil.cityhall.duty" : hall.getString("staff-permission", "shktown.civil.cityhall.duty"),
+                        hall == null || hall.getBoolean("remove-on-visit", true),
+                        hall == null ? kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX
+                                : hall.getInt("max-requests", kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX));
                 new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages, hallSettings,
                         player -> player.hasPermission(hallSettings.staffPermission())).enable();
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
+            enableCivilService(treasuryStorage, deficitAlerts);
             // 절도 3급 자판기 (절도 기획서 [초안]). 기본 꺼짐(theft.enabled).
             try {
                 var theftSettings = kr.shkworld.shktown.config.theft.TheftSettings.load(
@@ -418,6 +442,10 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (civil != null && licenseDatabase != null) {
+            civil.close(licenseDatabase);
+            civil = null;
+        }
         if (economy != null) {
             economy.recordUnfinishedTransactions();
         }
