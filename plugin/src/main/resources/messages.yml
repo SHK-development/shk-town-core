@@ -105,7 +105,7 @@ treasury:
   deficit: '<red>[국고] <account> 공금이 적자 기준에 도달했습니다. 잔액 <balance>원'
 
 parttime:
-  started: '<green><seat> 근무 시작 · 10분마다 <pay>원 · 최대 <minutes>분'
+  started: '<green><seat> 근무 시작 · <period>분마다 <pay>원 · 최대 <minutes>분'
   quit-button: '<yellow><underlined>[알바 그만두기]</underlined> <gray>또는 /알바 그만두기'
   # 근무 중 액션바 (매초 갱신). 10분 급여는 채팅 없이 이 줄의 받은 급여로만 보인다. 총액은 퇴근할 때 채팅 한 줄.
   status: '근무 <time> · 받은 급여 <total>원'

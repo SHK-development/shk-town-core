@@ -270,8 +270,15 @@ public class SHKTown extends JavaPlugin {
         shopPurchases.initialize(licenseDatabase);
         var shopShare = shopPurchaseShare();
         if (!shopShare.percents().isEmpty()) {
+            var treasuryConfig = getConfig().getConfigurationSection("treasury");
             var recorder = new kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder(this, licenseDatabase,
-                    shopPurchases, treasuryStorage, shopShare);
+                    shopPurchases, treasuryStorage, shopShare,
+                    kr.shkworld.shktown.config.ConfigInts.within(treasuryConfig, "shop-settle-delay-seconds",
+                            kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder.DEFAULT_DELAY_SECONDS, 1, 3600,
+                            getLogger()::warning),
+                    kr.shkworld.shktown.config.ConfigInts.within(treasuryConfig, "shop-settle-period-minutes",
+                            kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder.DEFAULT_PERIOD_MINUTES, 1, 1440,
+                            getLogger()::warning));
             market.onStockPurchase(recorder);
             recorder.scheduleSettlement();
         }

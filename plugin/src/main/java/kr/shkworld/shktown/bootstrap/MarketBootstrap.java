@@ -22,7 +22,7 @@ import java.util.logging.Level;
 
 /** 상점 보호(UltimateShop 거래 차단·접속 조건)와 상점 차단기. DB·설정 오류와 무관하게 다른 초기화보다 먼저 켠다. */
 public final class MarketBootstrap {
-    private static final long MARKET_SYNC_PERIOD_TICKS = 20L * 60;
+    private static final int MARKET_SYNC_PERIOD_SECONDS = 60;
     private final JavaPlugin plugin;
     private MarketProtection marketProtection;
     private ShopBreaker shopBreaker;
@@ -92,13 +92,16 @@ public final class MarketBootstrap {
                 logger.log(Level.SEVERE, "재고 상점 기능을 시작하지 못했습니다. 재고 상한이 적용되지 않습니다.", e);
             }
         }
+        // 상점 차단기 DB 동기화 주기 (config.yml market.sync-period-seconds, 기본 60초)
+        int seconds = kr.shkworld.shktown.config.ConfigInts.within(plugin.getConfig().getConfigurationSection("market"),
+                "sync-period-seconds", MARKET_SYNC_PERIOD_SECONDS, 10, 3600, logger::warning);
         plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, () -> {
             try {
                 shopBreaker.sync();
             } catch (SQLException | RuntimeException e) {
-                logger.log(Level.WARNING, "상점 차단기 DB 동기화 실패 (상점 거래 차단 유지, 1분 후 재시도)", e);
+                logger.log(Level.WARNING, "상점 차단기 DB 동기화 실패 (상점 거래 차단 유지, " + seconds + "초 후 재시도)", e);
             }
-        }, MARKET_SYNC_PERIOD_TICKS, MARKET_SYNC_PERIOD_TICKS);
+        }, 20L * seconds, 20L * seconds);
     }
 
     /** 차단기 DB 준비. 실패해도 다른 기능은 계속 초기화하고, 상점 거래는 차단 상태로 남는다. */

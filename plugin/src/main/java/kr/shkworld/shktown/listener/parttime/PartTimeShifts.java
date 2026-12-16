@@ -221,7 +221,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         }
         shifts.put(player.getUniqueId(), new Shift(seatId, millis.getAsLong(), player.getLocation()));
         player.sendMessage(messages.get("parttime.started", "seat", seat.name(), "pay", pay.perPeriod(),
-                "minutes", pay.maxMinutes()));
+                "minutes", pay.maxMinutes(), "period", pay.periodMinutes()));
         player.sendMessage(messages.get("parttime.quit-button").clickEvent(ClickEvent.runCommand(QUIT_COMMAND)));
     }
 

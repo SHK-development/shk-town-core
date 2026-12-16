@@ -24,6 +24,20 @@ class PartTimePayTest {
     }
 
     @Test
+    void periodAndUnitAreConfigurableButMustPayWholeWon() {
+        var five = new PartTimePay(9_000, 180, 5, 600);
+        assertEquals(750, five.perPeriod());
+        assertEquals(36, five.maxPeriods());
+        assertTrue(five.due(Duration.ofMinutes(5), 0));
+        // 7분은 60을 나누지 않고, 시급 1,000원·단위 1,000원을 7분·9분으로 나누면 원 단위가 맞지 않는다
+        assertThrows(IllegalArgumentException.class, () -> new PartTimePay(9_000, 180, 7, 600));
+        assertThrows(IllegalArgumentException.class, () -> new PartTimePay(1_000, 180, 4, 1_000));
+        assertThrows(IllegalArgumentException.class, () -> new PartTimePay(9_000, 180, 0, 600));
+        assertThrows(IllegalArgumentException.class, () -> new PartTimePay(9_000, 5, 10, 600), "최대 근무가 주기보다 짧다");
+        assertEquals(new PartTimePay(9_000, 180), new PartTimePay(9_000, 180, 10, 600), "기본값은 기획서 10분·600원");
+    }
+
+    @Test
     void wageMustBeMultipleOf600() {
         assertThrows(IllegalArgumentException.class, () -> new PartTimePay(9_100, 180));
         assertThrows(IllegalArgumentException.class, () -> new PartTimePay(0, 180));

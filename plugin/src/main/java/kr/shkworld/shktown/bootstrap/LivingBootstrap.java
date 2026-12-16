@@ -87,6 +87,12 @@ public final class LivingBootstrap {
                 : new kr.shkworld.shktown.service.economy.ItemPurchases(plugin, tasks, purchaseService);
         this.respawns = new ResourceNodeRespawns(plugin);
         this.xpHud = new kr.shkworld.shktown.service.living.JobXpHud(plugin, licenses, tasks, messages);
+        var hudTimes = plugin.getConfig().getConfigurationSection("ui.job-xp-hud");
+        xpHud.durations(
+                kr.shkworld.shktown.config.ConfigInts.within(hudTimes, "gain-millis",
+                        kr.shkworld.shktown.service.living.JobXpHud.DEFAULT_GAIN_MILLIS, 500, 29_000, plugin.getLogger()::warning),
+                kr.shkworld.shktown.config.ConfigInts.within(hudTimes, "promotion-millis",
+                        kr.shkworld.shktown.service.living.JobXpHud.DEFAULT_PROMOTION_MILLIS, 500, 29_000, plugin.getLogger()::warning));
         this.xpHud.preferences(preferences);
         this.status = new kr.shkworld.shktown.service.living.LivingStatus(storage, messages);
         this.resourceNodes = new ResourceNodeListener(plugin, licenses, storage, tasks, respawns, gate, messages);
