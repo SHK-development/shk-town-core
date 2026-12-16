@@ -44,7 +44,7 @@ class LivingJobOffersTest {
         assertEquals(new LivingJobOffers.Promotion(2500, 50_000, Map.of("shktown:log_e", 20)), wood.promotions().get(9));
         assertEquals(new LivingJobOffers.Promotion(25_000, 500_000,
                 Map.of("shktown:log_e", 100, "shktown:log_d", 32, "shktown:log_c", 5)), wood.promotions().get(6));
-        assertEquals(List.of("나무열매", "묘목", "버섯"), List.copyOf(wood.exchanges().keySet()));
+        assertEquals(List.of("묘목"), List.copyOf(wood.exchanges().keySet()), "상자 교환 제거 (D-001)");
         assertEquals(new LivingJobOffers.Trade("shktown:logging_sapling", 10, 10_000, null), wood.exchanges().get("묘목"));
         var delivery = wood.delivery().orElseThrow();
         assertEquals(ZoneId.of("Asia/Seoul"), delivery.zone());
@@ -62,7 +62,8 @@ class LivingJobOffersTest {
         assertEquals(Map.of("shktown:mining_coal", 100, "shktown:mining_copper_ore", 32, "shktown:mining_iron_ore", 5),
                 mining.promotions().get(6).materials());
         assertEquals(new LivingJobOffers.Trade("shktown:mining_sulfur", 20, 8_000, null), mining.exchanges().get("유황"), "MINING-REQ-006");
-        assertEquals(new LivingJobOffers.Trade("shktown:mining_amethyst", 10, 0, "shktown:mining_rare_box"), mining.exchanges().get("자수정"));
+        org.junit.jupiter.api.Assertions.assertFalse(mining.exchanges().containsKey("자수정"), "자수정→희귀한 채광상자 교환 제거 (D-001)");
+        assertEquals(List.of("유황"), List.copyOf(mining.exchanges().keySet()));
         var quests = mining.delivery().orElseThrow().quests();
         assertEquals(List.of("석탄", "구리", "철"), List.copyOf(quests.keySet()), "MINING-REQ-005");
         assertEquals(30, quests.get("석탄").amount());

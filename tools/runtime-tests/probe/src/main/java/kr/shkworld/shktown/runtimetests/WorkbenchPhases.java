@@ -363,7 +363,7 @@ final class WorkbenchPhases {
             boolean detail = wb(c, p, "recipe").equals("lumber_c");
             var recipeStart = c.commandAny(p, "작업대 시작", 3_000, "부터 만들 수");
             c.check("WB-locks", REFS + " §5", Ctx.has(stationLines, "부터 이용할 수") && refused && opened
-                            && rate.equals("82.0") && Ctx.has(recipeLines, "부터 만들 수") && detail
+                            && rate.equals("72.0") /* D-007: E급 목재 70% + 준2급 +2%p */ && Ctx.has(recipeLines, "부터 만들 수") && detail
                             && Ctx.has(recipeStart, "부터 만들 수") && !wb(c, p, "state").equals("running"),
                     "개선 가공대(2급~)=" + stationLines + " 열기 거절=" + refused + " C목재(2급~)=" + recipeLines
                             + " 상세 선택=" + detail + " 준2급 성공률=" + rate);

@@ -130,7 +130,8 @@ final class StackPhases {
                     "열림=" + opened + " 생산=" + WorkbenchPhases.wb(c, p, "produced") + " 묶음=" + stacks);
         });
 
-        c.scenario("ST-exchange", "POLICIES-POL-051", () -> {
+        // 나무열매→상자 교환은 제거 확정 (D-001). 옛 이름·새 이름 모두 교환하지 않고, 표시 이름(POL-051)은 그대로.
+        c.scenario("ST-exchange", "POLICIES-POL-051, D-001", () -> {
             c.clearInventory(p);
             c.console("shklicense give " + p.name + " woodcutting");
             c.sleep(1_000);
@@ -140,8 +141,8 @@ final class StackPhases {
             int apples = c.count(p, APPLE), boxes = c.count(p, BOX);
             String name = c.main(() -> net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                     .serialize(Ctx.item(APPLE, 1).effectiveName()));
-            c.check("ST-exchange", "옛 이름·새 이름 교환, 표시 이름", Ctx.has(old, "교환했습니다") && Ctx.has(now, "교환했습니다")
-                            && apples == 0 && boxes == 2 && name.equals("나무 열매"),
+            c.check("ST-exchange", "상자 교환 제거, 표시 이름", !Ctx.has(old, "교환했습니다") && !Ctx.has(now, "교환했습니다")
+                            && apples == 10 && boxes == 0 && name.equals("나무 열매"),
                     "사과=" + old + " 나무열매=" + now + " 남은 열매=" + apples + " 상자=" + boxes + " 이름=" + name);
             c.clearInventory(p);
         });

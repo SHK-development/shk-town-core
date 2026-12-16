@@ -491,12 +491,13 @@ final class Phases {
             c.give(p, job.exMoneyItem, job.exMoneyAmount);
             c.give(p, job.exBoxItem, job.exBoxAmount);
             var a = c.command(p, job.name + "교환 " + job.exMoney, "교환했습니다", T);
-            var b = c.command(p, job.name + "교환 " + job.exBox, "교환했습니다", T);
+            // 상자 교환은 제거 확정 (D-001): 이름을 불러도 교환하지 않고 재료가 그대로 남는다
+            var b = c.commandAny(p, job.name + "교환 " + job.exBox, T, "교환했습니다", "사용법", "교환");
             var none = c.command(p, job.name + "교환 " + job.exMoney, "부족합니다", T);
-            c.check("E7-exchange-" + job.license, job == MINING ? "MINING-AC-004, ECONOMY-AC-010" : "ECONOMY-AC-010",
-                    Ctx.has(a, "교환했습니다") && Ctx.has(b, "교환했습니다") && Ctx.has(none, "재료가 부족합니다")
-                            && c.balance(p) == job.exMoneyReward && c.count(p, job.exBoxReward) == 1
-                            && c.count(p, job.exMoneyItem) == 0 && c.count(p, job.exBoxItem) == 0,
+            c.check("E7-exchange-" + job.license, (job == MINING ? "MINING-AC-004, " : "") + "ECONOMY-AC-010, D-001",
+                    Ctx.has(a, "교환했습니다") && !Ctx.has(b, "교환했습니다") && Ctx.has(none, "재료가 부족합니다")
+                            && c.balance(p) == job.exMoneyReward && c.count(p, job.exBoxReward) == 0
+                            && c.count(p, job.exMoneyItem) == 0 && c.count(p, job.exBoxItem) == job.exBoxAmount,
                     "응답=" + a + b + none + " 잔액=" + c.balance(p));
         });
         c.scenario("E8-tool-" + job.license, (job == MINING ? "MINING-AC-005, " : "") + "RESOURCE-NODE-DEC-004", () -> {
