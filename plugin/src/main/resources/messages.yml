@@ -794,6 +794,14 @@ credit-shop:
   line-soon: '<dark_gray>- <name>: <price> CD (준비 중)'
   not-on-sale: '아직 준비 중인 상품이에요: <name>'
   unavailable: '지금은 크레딧 상점을 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.'
+extra-inventory:
+  title: '추가 인벤토리'
+  none: '추가 인벤토리가 없어요. 크레딧 상점의 인벤토리 확장권을 쓰면 생겨요.'
+  expanded: '추가 인벤토리를 <add>줄 늘렸어요. 지금 <rows>/<max>줄이에요. /가방으로 열 수 있어요.'
+  too-many: '이 확장권을 쓰면 <max>줄을 넘어서 쓸 수 없어요. (<add>줄 확장권)'
+  unavailable: '지금은 추가 인벤토리를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.'
+  use-failed: '지금은 확장권을 쓸 수 없어요. 확장권은 돌려드렸어요. 잠시 뒤 다시 시도해 주세요.'
+  blocked-item: '이 아이템은 추가 인벤토리에 넣을 수 없어요.'
 premium:
   granted: '프리미엄이 적용됐어요. 만료: <until>'
   usage: '/프리미엄 (상태), /프리미엄 구매 (이용권 구매)'

@@ -17,7 +17,6 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.logging.Level;
-import java.util.HashSet;
 
 /** 프리미엄 상태와 전용 엔더창고 (premium.md). 테이블을 만들지 못하면 예외 (프리미엄만 끈다). */
 public final class PremiumBootstrap {
@@ -39,7 +38,7 @@ public final class PremiumBootstrap {
         var tasks = new PlayerTasks(plugin, database);
         var status = new PremiumStatus(plugin, tasks, storage, messages, Clock.systemUTC(), BankBootstrap.ZONE);
         status.enable();
-        var blocked = new HashSet<>(plugin.getConfig().getStringList("premium.ender.blocked-items"));
+        var blocked = ExtraInventoryBootstrap.blockedItems(plugin);
         var ender = new PremiumEnder(plugin, database, storage, status, tasks, gate, messages, blocked);
         ender.enable();
         new PremiumCommands(plugin, tasks, storage, status, ender, purchase(plugin, database, storage), messages).enable();

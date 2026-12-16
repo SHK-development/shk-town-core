@@ -248,6 +248,19 @@ credit-shop:
     slaughter_pass_5: {name: '도축 추가 도전권 5장', price-cd: 500, kind: SLAUGHTER_PASSES, amount: 5}
     slaughter_pass_10: {name: '도축 추가 도전권 10장', price-cd: 900, kind: SLAUGHTER_PASSES, amount: 10}
 
+# 추가 인벤토리 (크레딧 기획서 §3.다, economy.md 7.11). /가방으로 연다. 확장권을 들고 우클릭하면 1개를 쓰고 줄이 영구로 는다(최대 6줄).
+extra-inventory:
+  # 확장권 아이템 ID: 늘리는 줄 수
+  tickets:
+    'shktown:service_inventory_expand_1': 1
+    'shktown:service_inventory_expand_2': 2
+    'shktown:service_inventory_expand_4': 4
+
+# 본인 전용 보관 공간(추가 인벤토리·프리미엄 엔더창고)에 넣을 수 없는 CraftEngine 아이템 ID.
+# [의료] 아이템(의료대원 기획서 타.③)·경찰 장비 표식이 정해지기 전 임시 설정 (PREMIUM-OPEN-003). 예: ['shktown:bandage']
+personal-storage:
+  blocked-items: []
+
 # 프리미엄 (premium.md)
 premium:
   # 이용권 (크레딧 기획서 §3.바: 30일 1,250 CD). 폰 크레딧 앱 CD 상점이 /프리미엄 구매를 부른다.
@@ -255,7 +268,4 @@ premium:
   pass:
     price-cd: 1250
     days: 30
-  ender:
-    # 전용 엔더창고에 넣을 수 없는 CraftEngine 아이템 ID ([의료] 아이템, PREMIUM-REQ-005).
-    # [의료] 표식이 정해지기 전 임시 설정이다 (PREMIUM-OPEN-003). 예: ['shktown:bandage']
-    blocked-items: []
+  # 엔더창고에 넣을 수 없는 아이템은 personal-storage.blocked-items (추가 인벤토리와 같이 쓴다, PREMIUM-REQ-005)

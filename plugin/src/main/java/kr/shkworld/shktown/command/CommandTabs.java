@@ -133,6 +133,7 @@ public final class CommandTabs {
                 Map.entry("알바현황", at()),
                 Map.entry("shknotice", sub(Map.of("reload", List.of()))),
                 Map.entry("프리미엄", at(List.of("구매"), List.of("확인"))),
+                Map.entry("가방", at()),
                 Map.entry("크레딧상점", at(kr.shkworld.shktown.core.credit.CreditProduct.defaults().stream()
                         .map(kr.shkworld.shktown.core.credit.CreditProduct::key).toList(), List.of("확인"))),
                 Map.entry("shkpremium", sub(Map.of(

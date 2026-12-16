@@ -63,6 +63,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.bootstrap.BankBootstrap bank;
     /** 프리미엄 상태·전용 엔더창고. 초기화에 실패하면 null. */
     private kr.shkworld.shktown.bootstrap.PremiumBootstrap premium;
+    /** 추가 인벤토리 (크레딧 §3.다). 테이블을 만들지 못하면 null. */
+    private kr.shkworld.shktown.listener.storage.ExtraInventory extraInventory;
     /** 폰 연락처·문자. 초기화에 실패하면 null. */
     private kr.shkworld.shktown.service.phone.PhoneContacts phoneContacts;
     /** 내비 (navigation.yml). */
@@ -212,6 +214,7 @@ public class SHKTown extends JavaPlugin {
                         return kr.shkworld.shktown.task.PlayerTasks.pendingAll(SHKTown.this)
                                 + (facilities == null ? 0 : facilities.unsavedStorage())
                                 + (premium == null ? 0 : premium.unsaved())
+                                + (extraInventory == null ? 0 : extraInventory.unsaved())
                                 + (professions == null ? 0 : professions.workbenchPending());
                     }
 
@@ -424,6 +427,11 @@ public class SHKTown extends JavaPlugin {
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "크레딧 상점을 초기화하지 못했습니다. /크레딧상점을 막습니다.", e);
         }
+        try {
+            extraInventory = kr.shkworld.shktown.bootstrap.ExtraInventoryBootstrap.start(this, licenseDatabase, messages, gate);
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "추가 인벤토리를 초기화하지 못했습니다. /가방과 확장권 사용을 막습니다.", e);
+        }
         if (premium != null && facilities.partTime() != null) {
             partTimeBoard = new kr.shkworld.shktown.service.parttime.PartTimeBoard(this, facilities.partTime(),
                     premium.status()::isPremium, messages);
@@ -506,6 +514,9 @@ public class SHKTown extends JavaPlugin {
                 }
                 if (premium != null) {
                     livingJobs.placeholders(premium.status()::placeholder, "premium_");
+                }
+                if (extraInventory != null) {
+                    livingJobs.placeholders(extraInventory::placeholder, "extrainv_");
                 }
                 if (creditShop != null) {
                     livingJobs.placeholders(creditShop::placeholder, "creditshop_");
@@ -612,6 +623,10 @@ public class SHKTown extends JavaPlugin {
         if (facilities != null) {
             facilities.close();
             facilities = null;
+        }
+        if (extraInventory != null) {
+            extraInventory.close();
+            extraInventory = null;
         }
         if (premium != null) {
             premium.close();
