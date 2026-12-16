@@ -56,8 +56,10 @@ import java.util.logging.Level;
  *       ({@link DeathPenalty}, 보유 돈의 일부)를 적용한다.</li>
  *   <li>기절 중 접속 종료 = 즉시 사망 (개발자 결정 2026-12-16 ③): 접속 종료 이벤트에서 페널티를 적용하고 부활 위치(병원)를
  *       플레이어 데이터(PDC)에 남긴다. 다음 접속 때 그 병원에서 부활한다.</li>
- *   <li>서버가 갑자기 꺼진 경우: 기절할 때 PDC에 기절 표시를 쓰고 바로 저장({@code saveData})한다. 다음 접속 때 기절 표시가
- *       남아 있으면(메모리에 기절 상태가 없으면) 사망으로 처리한다. 부활·사망 때 표시를 지우고 저장한다.</li>
+ *   <li>서버 정지·크래시는 사망이 아니다 (PM 판단 2026-12-16, 결정 ③ 취지 해석): 기절 표시(PDC)에 남은 시간·기절 체력을
+ *       둔다. 기절할 때 쓰고 바로 저장하며, 1초마다 메모리의 표시를 갱신해 서버 자동 저장이 크래시 대비 값이 된다. 정지 때는
+ *       {@link #close}와 정지 중 접속 종료에서 최신 값을 저장한다. 다음 접속 때 표시가 남아 있으면 같은 자리에서 남은 시간
+ *       그대로 기절을 이어 간다(꺼져 있던 시간은 빼지 않는다). 부활·사망 때 표시를 지우고 저장한다.</li>
  * </ul>
  * 활동 구급대원 수는 공무직 연결 전까지 0명이다 ({@link #activeMedics}). 모두 메인 스레드에서 바뀌고 채팅 스레드는 기절 여부만 읽는다.
  */
@@ -76,7 +78,7 @@ public final class HealthService implements Listener {
     private final Map<UUID, Faint> fainted = new ConcurrentHashMap<>();
     private volatile IntSupplier activeMedics = () -> 0;
     private volatile DeathPenalty penalty = DeathPenalty.NONE;
-    /** 기절 중 표시 (서버가 갑자기 꺼진 뒤 다음 접속에서 사망 처리). */
+    /** 기절 중 표시 "남은밀리초;기절체력" (서버 정지·크래시 뒤 다음 접속에서 기절을 이어 간다). */
     private final NamespacedKey faintMark;
     /** 접속 종료로 사망했다: 다음 접속 때 이 위치("월드,x,y,z,yaw,pitch")에서 부활한다. */
     private final NamespacedKey reviveMark;
@@ -188,6 +190,8 @@ public final class HealthService implements Listener {
             faint.health = Math.max(0, faint.health - amount);
             if (faint.health <= 0) {
                 die(player, "faint-damage");
+            } else {
+                writeMark(player, faint, System.currentTimeMillis());
             }
             return;
         }
@@ -221,8 +225,10 @@ public final class HealthService implements Listener {
 
     private void faint(Player player) {
         var clock = FaintClock.start(rules.faint(), System.currentTimeMillis(), activeMedics.getAsInt());
-        fainted.put(player.getUniqueId(), new Faint(clock, rules.faint().health()));
-        mark(player, true);
+        var faint = new Faint(clock, rules.faint().health());
+        fainted.put(player.getUniqueId(), faint);
+        writeMark(player, faint, System.currentTimeMillis());
+        player.saveData();
         if (rules.blocks(FaintBlock.MOVE) && player.isInsideVehicle()) {
             player.leaveVehicle(); // 탈것으로 자리를 벗어나지 못하게
         }
@@ -286,6 +292,8 @@ public final class HealthService implements Listener {
                     if (faint.clock.expired(now)) {
                         die(player, "faint-expired");
                     } else {
+                        // 기절 표시를 최신 값으로 (서버 자동 저장이 크래시 대비 "마지막 저장 값"이 된다, 디스크 저장은 하지 않는다)
+                        writeMark(player, faint, now);
                         long seconds = (faint.clock.remainingMillis(now) + 999) / 1000;
                         player.sendActionBar(messages.get("health.faint-bar", "time", clock(seconds)));
                     }
@@ -329,17 +337,59 @@ public final class HealthService implements Listener {
         die(player, cause);
     }
 
-    /** 기절 표시를 쓰거나 지우고 바로 저장한다 (서버가 갑자기 꺼져도 다음 접속에서 알 수 있게). */
+    /** 기절 표시를 지우고 바로 저장한다. */
     private void mark(Player player, boolean faint) {
-        var data = player.getPersistentDataContainer();
         if (faint) {
-            data.set(faintMark, PersistentDataType.BYTE, (byte) 1);
-        } else if (data.has(faintMark)) {
-            data.remove(faintMark);
-        } else {
+            throw new IllegalArgumentException("기절 표시는 writeMark로 쓴다");
+        }
+        var data = player.getPersistentDataContainer();
+        if (!data.has(faintMark)) {
             return;
         }
+        data.remove(faintMark);
         player.saveData();
+    }
+
+    /** 기절 표시 "남은밀리초;기절체력"을 쓴다 (디스크 저장은 호출자가 정한다). */
+    private void writeMark(Player player, Faint faint, long now) {
+        player.getPersistentDataContainer().set(faintMark, PersistentDataType.STRING,
+                faint.clock.remainingMillis(now) + ";" + faint.health);
+    }
+
+    /** 기절 표시를 읽는다. 형식이 다르면(이전 버전 표시 등) 새 기절과 같은 값. [0] 남은 밀리초, [1] 기절 체력. */
+    private double[] readMark(Player player) {
+        var fresh = new double[] {rules.faint().withoutMedicsMillis(), rules.faint().health()};
+        var data = player.getPersistentDataContainer();
+        if (!data.has(faintMark, PersistentDataType.STRING)) {
+            return fresh;
+        }
+        var parts = data.get(faintMark, PersistentDataType.STRING).split(";");
+        try {
+            double remaining = Double.parseDouble(parts[0]);
+            double faintHealth = Double.parseDouble(parts[1]);
+            if (remaining < 0 || !(faintHealth > 0) || faintHealth > rules.faint().health()) {
+                return fresh;
+            }
+            return new double[] {remaining, faintHealth};
+        } catch (RuntimeException error) {
+            return fresh;
+        }
+    }
+
+    /**
+     * 플러그인 종료(서버 정지): 기절 중인 플레이어는 사망시키지 않고 최신 남은 시간·기절 체력을 표시에 남겨 저장한다. 다음 접속 때
+     * 이어 간다 (PM 판단 2026-12-16: 서버 정지·크래시는 플레이어 책임이 아니다).
+     */
+    public void close() {
+        long now = System.currentTimeMillis();
+        for (var entry : fainted.entrySet()) {
+            var player = plugin.getServer().getPlayer(entry.getKey());
+            if (player != null) {
+                writeMark(player, entry.getValue(), now);
+                player.saveData();
+            }
+        }
+        fainted.clear();
     }
 
     /** 기절 중 접속 종료 = 즉시 사망 (개발자 결정 2026-12-16 ③). 부활은 다음 접속 때 병원에서. */
@@ -347,7 +397,14 @@ public final class HealthService implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         var player = event.getPlayer();
         var id = player.getUniqueId();
-        if (fainted.remove(id) == null) {
+        var faint = fainted.remove(id);
+        if (faint == null) {
+            return;
+        }
+        if (plugin.getServer().isStopping()) {
+            // 서버 정지로 나간 것: 사망이 아니다. 최신 값을 표시에 남기고(접속 종료 저장에 들어간다) 다음 접속 때 이어 간다
+            writeMark(player, faint, System.currentTimeMillis());
+            plugin.getLogger().info("서버 정지 중 기절 보존: " + player.getName());
             return;
         }
         penalty.apply(player, "quit-while-fainted");
@@ -370,14 +427,35 @@ public final class HealthService implements Listener {
             // 접속 처리 중 텔레포트를 피해 다음 틱에 병원으로
             plugin.getServer().getScheduler().runTask(plugin, () -> reviveAfterQuit(player, at));
         } else if (data.has(faintMark) && !fainted.containsKey(player.getUniqueId())) {
-            // 기절 중 서버가 꺼졌다 (접속 종료 이벤트 없이): 사망으로 처리한다
-            plugin.getLogger().info("기절 중 서버 종료 감지: " + player.getName() + " → 사망 처리");
+            // 기절 중 서버가 정지·크래시했다 (직접 나갔다면 onQuit에서 사망 처리하고 표시를 지웠다): 같은 자리에서 이어 간다
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (player.isOnline()) {
-                    die(player, "crash-while-fainted");
+                    resumeFaint(player);
                 }
             });
         }
+    }
+
+    /** 저장된 남은 시간·기절 체력으로 기절을 다시 시작한다. 서버가 꺼져 있던 시간은 빼지 않는다. */
+    private void resumeFaint(Player player) {
+        var id = player.getUniqueId();
+        if (fainted.containsKey(id)) {
+            return;
+        }
+        var saved = readMark(player);
+        long now = System.currentTimeMillis();
+        var faint = new Faint(FaintClock.resume(rules.faint(), now, (long) saved[0]), saved[1]);
+        fainted.put(id, faint);
+        health.set(id, 0);
+        writeMark(player, faint, now);
+        player.saveData();
+        if (rules.blocks(FaintBlock.MOVE) && player.isInsideVehicle()) {
+            player.leaveVehicle();
+        }
+        long seconds = (faint.clock.remainingMillis(now) + 999) / 1000;
+        player.sendMessage(messages.get("health.faint-resumed", "time", clock(seconds)));
+        plugin.getLogger().info("기절 이어 가기(서버 정지·크래시 뒤): " + player.getName() + " 남은 " + seconds + "초, 기절 체력 "
+                + faint.health);
     }
 
     private void reviveAfterQuit(Player player, String at) {

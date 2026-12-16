@@ -29,6 +29,17 @@ public final class FaintClock {
         return new FaintClock(rules, now, activeMedics > 0 ? rules.withMedicsMillis() : rules.withoutMedicsMillis());
     }
 
+    /**
+     * 서버 정지·크래시 뒤 다음 접속에서 기절을 이어 간다 (PM 판단 2026-12-16, 결정 ③ 취지 해석): 저장된 남은 시간 그대로
+     * 지금부터 다시 센다. 서버가 꺼져 있던 시간은 빼지 않는다. 구급대원 수에 따른 단축은 이미 반영된 값이라 다시 하지 않는다.
+     */
+    public static FaintClock resume(FaintRules rules, long now, long remainingMillis) {
+        Objects.requireNonNull(rules);
+        var clock = new FaintClock(rules, now, Math.max(0, remainingMillis));
+        clock.reduced = true;
+        return clock;
+    }
+
     /** 활동 구급대원이 0명이 됐다 (모두 AFK·퇴근). */
     public void medicsGone(long now) {
         if (reduced || limit != rules.withMedicsMillis()) {

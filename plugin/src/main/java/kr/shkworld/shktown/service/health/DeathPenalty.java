@@ -7,6 +7,6 @@ import org.bukkit.entity.Player;
 public interface DeathPenalty {
     DeathPenalty NONE = (player, cause) -> {};
 
-    /** @param cause 기록용 사망 원인 (예: faint-expired, faint-damage, quit-while-fainted, crash-while-fainted) */
+    /** @param cause 기록용 사망 원인 (예: faint-expired, faint-damage, quit-while-fainted, slaughter) */
     void apply(Player player, String cause);
 }

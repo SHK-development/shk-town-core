@@ -458,6 +458,9 @@ public final class LivingBootstrap {
         if (slaughter != null) {
             slaughter.close();
         }
+        if (healthService != null) {
+            healthService.close(); // 기절 중인 플레이어는 사망 대신 남은 시간을 저장 (서버 정지)
+        }
         if (fishing != null) {
             fishing.close();
         }
