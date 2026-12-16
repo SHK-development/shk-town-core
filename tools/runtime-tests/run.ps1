@@ -667,7 +667,7 @@ function Stop-ServerTree([System.Diagnostics.Process]$Proc) {
 }
 # 단계 하나를 실행하고 상태를 기록한다. 진행 판단은 프로브 로그([RuntimeProbe] [RT] …)만 쓴다. 서버 자동 저장 같은 일반 로그는 진행이 아니다.
 # 일일 납품은 납품 장소 안에서만 된다 (POL-093 ③). JAR 기본값은 장소가 비어 납품을 받지 않으므로, 샌드박스에서는
-# 기존 납품 검사가 그대로 돌도록 각 직업 설정에 world 전체를 장소로 넣는다. 파일이 아직 없으면(첫 기동 전) JAR의 기본 파일에서 만든다.
+# 기존 납품 검사가 그대로 돌도록 각 직업 설정에 world의 y 300 이하 전체를 장소로 넣는다(그 위는 장소 밖 검사용, Phases E0). 파일이 아직 없으면(첫 기동 전) JAR의 기본 파일에서 만든다.
 function Set-DeliveryPlaces {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $jar = Join-Path $Server 'plugins\SHKTown.jar'
@@ -685,7 +685,7 @@ function Set-DeliveryPlaces {
                 $text = $reader.ReadToEnd(); $reader.Close()
             } finally { $zip.Dispose() }
         }
-        $place = "  places:`n    - {name: '$($job[1])', world: world, min: [-30000000, -64, -30000000], max: [30000000, 320, 30000000]}"
+        $place = "  places:`n    - {name: '$($job[1])', world: world, min: [-30000000, -64, -30000000], max: [30000000, 300, 30000000]}"
         $updated = $text -replace '(?m)^  places: \[\]\r?$', $place
         if (-not (Test-Path $file) -or $updated -ne $text) { Write-Text $file $updated }
     }

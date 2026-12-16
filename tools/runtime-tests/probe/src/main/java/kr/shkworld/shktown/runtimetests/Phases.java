@@ -404,6 +404,25 @@ final class Phases {
         var doubleAc = job == MINING ? "MINING-AC-002" : "WOODCUTTING-AC-002";
         var deliver = job.name + "납품";
         var done = "일일 " + job.name + " 납품을 완료했";
+        c.scenario("E0-deliver-wrong-place-" + job.license, "RESOURCE-NODE-REQ-015, POLICIES-POL-093", () -> {
+            // 실행기는 world의 y 300 이하만 납품 장소로 넣는다 (run.ps1 Set-DeliveryPlaces). 그 위는 장소 밖이다.
+            clearDeliveries(c, p);
+            c.clearInventory(p);
+            c.setBalance(p, 0);
+            c.give(p, job.m1, 30);
+            var back = c.main(() -> p.player().getLocation());
+            c.run(() -> p.player().teleport(back.clone().add(0, 310 - back.getY(), 0)));
+            List<String> lines;
+            try {
+                lines = c.command(p, deliver + " " + job.t1, "에서 할 수 있", T);
+            } finally {
+                c.run(() -> p.player().teleport(back));
+            }
+            c.check("E0-deliver-wrong-place-" + job.license, "RESOURCE-NODE-REQ-015, POLICIES-POL-093",
+                    Ctx.has(lines, "에서 할 수 있") && c.balance(p) == 0 && c.count(p, job.m1) == 30
+                            && deliveryRows(c, p, job.license, job.t1) == 0,
+                    "응답=" + lines + " 잔액=" + c.balance(p) + " 재료=" + c.count(p, job.m1));
+        });
         c.scenario("E1-deliver-" + job.license, "ECONOMY-AC-010, " + jobAc, () -> {
             clearDeliveries(c, p);
             c.clearInventory(p);
