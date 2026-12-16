@@ -128,6 +128,8 @@ public final class CommandTabs {
                         "nearest", List.of(List.of("taxi", "bus", "train", "delivery", "shop", "public", "storage",
                                 "parttime"))))),
                 Map.entry("shknav", sub(Map.of("reload", List.of(), "list", List.of()))),
+                Map.entry("공지", at()),
+                Map.entry("shknotice", sub(Map.of("reload", List.of()))),
                 Map.entry("프리미엄", at(List.of("구매"), List.of("확인"))),
                 Map.entry("shkpremium", sub(Map.of(
                         "give", List.of(List.of(PLAYER), List.of("30")),

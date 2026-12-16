@@ -749,3 +749,14 @@ navigation:
   unknown-category: '분류는 {categories} 중 하나예요.'
   none-nearby: '이 월드에는 그 분류의 목적지가 없어요.'
   other-world: '{name}은(는) 다른 월드에 있어 안내할 수 없어요.'
+
+# 공지 (notices.yml)
+notice:
+  empty: '공지가 없어요.'
+  header: '<yellow>공지</yellow> <gray>(안 읽은 공지 {unread}개, /공지 번호로 읽기)</gray>'
+  line: '<gray>{number}. {title} {date}</gray>'
+  line-unread: '<white>{number}. {title}</white> <gray>{date}</gray> <red>새 공지</red>'
+  usage: '/공지 또는 /공지 <1~{count}>'
+  title: '<yellow>{title}</yellow> <gray>{date}</gray>'
+  body: '{body}'
+  unread-notice: '<yellow>안 읽은 공지가 {count}개 있어요.</yellow> /공지'

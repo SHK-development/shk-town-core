@@ -152,6 +152,14 @@ commands:
   문자함:
     description: 받은 문자 읽기
     usage: /문자함
+  공지:
+    description: 공지 목록·읽기 (폰 공지 앱)
+    usage: /공지 [번호]
+  shknotice:
+    description: 공지 파일 다시 읽기 (운영진)
+    usage: /shknotice reload
+    permission: shktown.notice.admin
+    permission-message: 권한이 없습니다.
   내비:
     description: 목적지 안내 시작·취소 (폰 내비 앱)
     usage: /내비 <목적지ID> | /내비 nearest <분류> | /내비 취소
@@ -293,6 +301,9 @@ permissions:
     default: op
   shktown.stop:
     description: 안전 종료 명령 (콘솔 전용)
+    default: op
+  shktown.notice.admin:
+    description: 공지 파일 다시 읽기 (shknotice)
     default: op
   shktown.nav.admin:
     description: 내비 목적지 다시 읽기·목록 (shknav)

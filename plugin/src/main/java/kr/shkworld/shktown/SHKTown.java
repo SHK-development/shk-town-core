@@ -69,6 +69,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.navigation.Navigation navigation;
     /** 폰 배지: 받을 수 있는 선물 수. 선물함이 꺼져 있으면 null. */
     private kr.shkworld.shktown.service.gift.GiftBadge giftBadge;
+    /** 폰 공지 (notices.yml). */
+    private kr.shkworld.shktown.service.notice.Notices notices;
     private ProfessionalSlotSettings professionalSlots;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
@@ -389,6 +391,14 @@ public class SHKTown extends JavaPlugin {
             getLogger().log(Level.SEVERE, "프리미엄을 초기화하지 못했습니다. 프리미엄 엔더창고를 막습니다.", e);
         }
         try {
+            notices = new kr.shkworld.shktown.service.notice.Notices(this, licenseDatabase,
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages);
+            notices.enable();
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "공지를 초기화하지 못했습니다.", e);
+            notices = null;
+        }
+        try {
             navigation = new kr.shkworld.shktown.service.navigation.Navigation(this, messages);
             navigation.enable();
         } catch (RuntimeException e) {
@@ -449,6 +459,9 @@ public class SHKTown extends JavaPlugin {
                 }
                 if (navigation != null) {
                     livingJobs.placeholders(navigation::placeholder, "nav_");
+                }
+                if (notices != null) {
+                    livingJobs.placeholders(notices::placeholder, "notice_", "badge_notice");
                 }
                 if (giftBadge != null) {
                     livingJobs.placeholders(giftBadge::placeholder, "badge_gifts");
