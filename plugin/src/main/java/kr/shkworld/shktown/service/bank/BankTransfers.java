@@ -349,6 +349,25 @@ public final class BankTransfers implements Listener {
             default:
                 break;
         }
+        if (key.startsWith("bank_last_in_")) {
+            // 최근 입금 (폰 은행 앱 호버 요약): 최근 내역 중 첫 플러스 줄. 없으면 빈 값
+            var field = key.substring("bank_last_in_".length());
+            if (!List.of("name", "amount", "amount_raw", "time", "counterpart").contains(field)) {
+                return null;
+            }
+            var entry = view.recent().stream().filter(e -> e.amount().signum() > 0).findFirst();
+            if (entry.isEmpty()) {
+                return "";
+            }
+            var in = entry.get();
+            return switch (field) {
+                case "name" -> legacy(kindName(in.kind()));
+                case "amount" -> legacy(signed(in.amount()));
+                case "amount_raw" -> in.amount().stripTrailingZeros().toPlainString();
+                case "time" -> time(in.createdAt());
+                default -> in.counterpart() == null ? "" : in.counterpart();
+            };
+        }
         if (key.startsWith("bank_recent_")) {
             int index = index(key.substring("bank_recent_".length()));
             return index < 1 || index > RECENT_RECEIVERS ? null

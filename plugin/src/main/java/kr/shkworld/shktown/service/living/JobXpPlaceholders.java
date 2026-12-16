@@ -108,6 +108,9 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
             var lookup = health;
             return lookup == null ? "" : lookup.apply(player.getUniqueId(), params);
         }
+        if (params.equals("badge_notebook")) {
+            return notebookBadge(player.getUniqueId());
+        }
         for (var extension : extensions.entrySet()) {
             if (params.startsWith(extension.getKey())) {
                 return extension.getValue().apply(player, params);
@@ -124,5 +127,19 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         return params.startsWith(LivingStatusFeed.PREFIX)
                 ? status.text(player.getUniqueId(), params.substring(LivingStatusFeed.PREFIX.length()))
                 : hud.text(player.getUniqueId(), params);
+    }
+
+    /**
+     * 폰 배지 {@code %shktown_badge_notebook%}: 생활 라이센스 중 하나라도 지금 승급할 수 있으면 {@code true}
+     * (수첩 {@code _promote_state}가 ready). 판정은 수첩 값과 같다 (LICENSE-REQ-032).
+     */
+    private String notebookBadge(java.util.UUID player) {
+        for (var license : kr.shkworld.shktown.core.license.LicenseType.values()) {
+            if (license.getCategory() == kr.shkworld.shktown.core.license.LicenseCategory.LIFE
+                    && PromotionChecklist.READY.equals(status.text(player, license.getId() + "_promote_state"))) {
+                return "true";
+            }
+        }
+        return "false";
     }
 }

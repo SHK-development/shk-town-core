@@ -67,6 +67,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.phone.PhoneContacts phoneContacts;
     /** 내비 (navigation.yml). */
     private kr.shkworld.shktown.service.navigation.Navigation navigation;
+    /** 폰 배지: 받을 수 있는 선물 수. 선물함이 꺼져 있으면 null. */
+    private kr.shkworld.shktown.service.gift.GiftBadge giftBadge;
     private ProfessionalSlotSettings professionalSlots;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
@@ -404,9 +406,11 @@ public class SHKTown extends JavaPlugin {
             try {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
                 gifts.initialize(licenseDatabase);
-                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts,
-                        new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages)
+                var giftTasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
+                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages)
                         .source(licenseDatabase).enable();
+                giftBadge = new kr.shkworld.shktown.service.gift.GiftBadge(this, gifts, giftTasks);
+                giftBadge.enable();
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "선물함을 초기화하지 못했습니다.", e);
             }
@@ -441,10 +445,13 @@ public class SHKTown extends JavaPlugin {
                     livingJobs.placeholders(premium.status()::placeholder, "premium_");
                 }
                 if (phoneContacts != null) {
-                    livingJobs.placeholders(phoneContacts::placeholder, "phone_");
+                    livingJobs.placeholders(phoneContacts::placeholder, "phone_", "badge_sms");
                 }
                 if (navigation != null) {
                     livingJobs.placeholders(navigation::placeholder, "nav_");
+                }
+                if (giftBadge != null) {
+                    livingJobs.placeholders(giftBadge::placeholder, "badge_gifts");
                 }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);

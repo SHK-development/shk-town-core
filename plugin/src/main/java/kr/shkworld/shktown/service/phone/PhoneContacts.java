@@ -270,12 +270,13 @@ public final class PhoneContacts implements Listener {
     }
 
     /**
-     * params 전체({@code phone_...}): {@code phone_unread}, {@code phone_contact_count},
+     * params 전체({@code phone_...}, {@code badge_sms}): {@code phone_unread}(= {@code badge_sms}), {@code phone_contact_count},
      * {@code phone_contact_<n>}(이름), {@code phone_contact_<n>_online}(true/false). 접속 중 먼저, 이름순. 모르는 키는 null.
      * 3초 캐시라 바뀐 직후 몇 초 늦을 수 있다.
      */
     public String placeholder(OfflinePlayer player, String params) {
-        var key = params.substring("phone_".length());
+        // 폰 배지 %shktown_badge_sms%는 읽지 않은 문자 수와 같다.
+        var key = params.equals("badge_sms") ? "unread" : params.substring("phone_".length());
         if (!key.equals("unread") && !key.startsWith("contact_")) {
             return null;
         }
