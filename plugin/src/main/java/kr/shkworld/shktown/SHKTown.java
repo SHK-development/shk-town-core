@@ -481,7 +481,7 @@ public class SHKTown extends JavaPlugin {
 
         var logger = getLogger();
         var settlement = settlementGrants;
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(this, () -> {
             try {
                 var granted = grants.grantInitialLicense(playerId);
                 logger.info("튜토리얼 생활 라이센스 지급 확인: " + playerId + " 새로 지급 " + granted);
@@ -565,7 +565,7 @@ public class SHKTown extends JavaPlugin {
                     : messages.get("tutorial.settlement-failed"));
         }
         var recorded = result;
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(this, () -> {
             try {
                 settlement.finish(playerId, tx, recorded);
             } catch (SQLException | RuntimeException e) {

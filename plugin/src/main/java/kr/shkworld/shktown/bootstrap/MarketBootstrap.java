@@ -112,7 +112,7 @@ public final class MarketBootstrap {
         try {
             MarketSchema.initialize(database);
             shopBreaker.attach(database);
-            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
                 try {
                     shopBreaker.sync();
                     plugin.getLogger().info("상점 차단기 상태 확인: " + shopBreaker.snapshot().state()
