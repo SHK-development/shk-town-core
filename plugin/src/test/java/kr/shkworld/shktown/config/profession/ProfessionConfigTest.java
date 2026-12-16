@@ -28,13 +28,20 @@ class ProfessionConfigTest {
         var purchase = config.purchase().orElseThrow();
         assertEquals(400_000, purchase.price());
         assertEquals(Map.of("shktown:log_e", 50, "shktown:log_d", 30), purchase.materials());
-        assertEquals(10_000, config.promotions().get(ProfessionalGrade.GRADE_3).xp());
+        // D-007 (목공·제련 12:14 개정본, [초안]): 승급 XP 1,000 / 3,500 / 8,000, 준1급→1급은 변경 없음
+        assertEquals(1_000, config.promotions().get(ProfessionalGrade.GRADE_3).xp());
         assertEquals(800_000, config.promotions().get(ProfessionalGrade.GRADE_3).price());
-        assertEquals(40_000, config.promotions().get(ProfessionalGrade.GRADE_2).xp());
+        assertEquals(3_500, config.promotions().get(ProfessionalGrade.PRE_GRADE_2).xp());
+        assertEquals(8_000, config.promotions().get(ProfessionalGrade.GRADE_2).xp());
+        assertEquals(80_000, config.promotions().get(ProfessionalGrade.PRE_GRADE_1).xp());
         assertEquals(2.0, config.bonus(ProfessionalGrade.PRE_GRADE_2));
         var e = config.recipe("lumber_e").orElseThrow();
         assertEquals(Map.of("shktown:log_e", 8), e.inputs());
-        assertEquals(80, e.successRate());
+        assertEquals(70, e.successRate());
+        assertEquals(60, config.recipe("lumber_d").orElseThrow().successRate());
+        assertEquals(50, config.recipe("lumber_c").orElseThrow().successRate());
+        assertEquals(20, e.unitDestroy(), "실패 시 재료 개당 20% 파괴");
+        assertTrue(e.failures().isEmpty());
         assertEquals(2, e.successXp());
         assertEquals(0, e.fee());
         assertEquals(ProfessionalGrade.GRADE_3.number(), e.unlockRank());
@@ -46,10 +53,16 @@ class ProfessionConfigTest {
     void smeltingMatchesPlanAndKeepsTemporaryRecipesEnabled() {
         var config = ProfessionConfig.load(LicenseType.SMELTING, bundled("smelting.yml"));
         var copper = config.recipe("copper_ingot").orElseThrow();
+        // D-007: 구리 70·철 60·강철 90·정제점토 90, 실패 시 석탄 포함 재료 개당 20% 파괴
         assertEquals(70, copper.successRate());
-        assertEquals(2, copper.failures().size());
-        assertEquals(70, copper.failures().get(0).chance());
-        assertEquals(Map.of("shktown:mining_coal", 1), copper.failures().get(0).destroy());
+        assertEquals(60, config.recipe("iron_ingot").orElseThrow().successRate());
+        assertEquals(90, config.recipe("steel_ingot").orElseThrow().successRate());
+        assertEquals(90, config.recipe("refined_clay").orElseThrow().successRate());
+        for (var recipe : config.recipes()) {
+            assertEquals(20, recipe.unitDestroy(), recipe.id());
+            assertTrue(recipe.failures().isEmpty(), recipe.id());
+        }
+        assertEquals(1_000, config.promotions().get(ProfessionalGrade.GRADE_3).xp());
         var clay = config.recipe("refined_clay").orElseThrow();
         assertEquals(Recipe.ANY_RANK, clay.unlockRank(), "정제점토는 등급 제한 없음");
         assertEquals(Map.of("shktown:smelting_refined_clay", 2), clay.outputs());

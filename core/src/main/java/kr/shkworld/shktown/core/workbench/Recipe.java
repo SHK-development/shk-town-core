@@ -19,11 +19,13 @@ import java.util.Optional;
  * @param fee        한 번 생산할 때 내는 이용료(원). 0이면 받지 않는다.
  * @param rewards    보상표(재활용). 비어 있지 않으면 성공률·실패 결과·고정 결과물 대신 보상마다 독립 판정하고, 재료는
  *                   결과와 관계없이 모두 소모한다. 하나라도 얻으면 성공이다 (재활용 기획서 바·자).
+ * @param unitDestroy 실패 시 투입 재료 개당 파괴 확률(%). 0보다 크면 {@code failures} 대신 재료 1개마다 독립 판정해 파괴하고
+ *                    나머지는 그대로 둔다 (목공·제련 개정 12-16, 결정 D-007: 개당 20% 파괴/80% 반환).
  */
 public record Recipe(String id, String name, String profession, int unlockRank, Map<String, Integer> inputs,
                      Map<String, Integer> outputs, double seconds, double successRate, int successXp, int failureXp,
                      List<FailureRule> failures, long fee, Optional<ToolUse> tool, boolean enabled,
-                     List<Reward> rewards) {
+                     List<Reward> rewards, double unitDestroy) {
     public static final int ANY_RANK = Integer.MAX_VALUE;
 
     /** 고정 결과물 레시피 (목공·제련·제작). */
@@ -31,7 +33,15 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
                   Map<String, Integer> outputs, double seconds, double successRate, int successXp, int failureXp,
                   List<FailureRule> failures, long fee, Optional<ToolUse> tool, boolean enabled) {
         this(id, name, profession, unlockRank, inputs, outputs, seconds, successRate, successXp, failureXp, failures, fee,
-                tool, enabled, List.of());
+                tool, enabled, List.of(), 0);
+    }
+
+    /** 보상표 레시피 (재활용). */
+    public Recipe(String id, String name, String profession, int unlockRank, Map<String, Integer> inputs,
+                  Map<String, Integer> outputs, double seconds, double successRate, int successXp, int failureXp,
+                  List<FailureRule> failures, long fee, Optional<ToolUse> tool, boolean enabled, List<Reward> rewards) {
+        this(id, name, profession, unlockRank, inputs, outputs, seconds, successRate, successXp, failureXp, failures, fee,
+                tool, enabled, rewards, 0);
     }
 
     public Recipe {
@@ -49,6 +59,12 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
         }
         if (!rewards.isEmpty() && (!outputs.isEmpty() || !failures.isEmpty())) {
             throw new IllegalArgumentException("레시피 " + id + ": 보상표 레시피에는 outputs·failure를 함께 쓸 수 없습니다.");
+        }
+        if (!(unitDestroy >= 0 && unitDestroy <= 100)) {
+            throw new IllegalArgumentException("레시피 " + id + ": 재료 개당 파괴 확률은 0~100이어야 합니다.");
+        }
+        if (unitDestroy > 0 && (!failures.isEmpty() || !rewards.isEmpty())) {
+            throw new IllegalArgumentException("레시피 " + id + ": failure-unit-destroy는 failure 목록·보상표와 함께 쓸 수 없습니다.");
         }
         if (inputs.values().stream().anyMatch(n -> n < 1) || outputs.values().stream().anyMatch(n -> n < 1)) {
             throw new IllegalArgumentException("레시피 " + id + ": 수량은 1 이상이어야 합니다.");

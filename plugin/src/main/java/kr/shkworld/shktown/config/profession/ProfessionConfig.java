@@ -128,7 +128,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
             return new Recipe(id, r.getString("name", id), profession, rank, amounts(r.getConfigurationSection("inputs")),
                     amounts(r.getConfigurationSection("outputs")), r.getDouble("seconds", 5), r.getDouble("success-rate", 100),
                     kr.shkworld.shktown.config.ConfigInts.optional(r, "xp.success", 0), kr.shkworld.shktown.config.ConfigInts.optional(r, "xp.failure", 0), failures, kr.shkworld.shktown.config.ConfigInts.optionalLong(r, "fee", 0), tool,
-                    r.getBoolean("enabled", true), rewards);
+                    r.getBoolean("enabled", true), rewards, unitDestroy(r));
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("recipes." + id + ": " + e.getMessage(), e);
         }
@@ -162,5 +162,16 @@ public record ProfessionConfig(LicenseType license, String name, String certific
             throw new IllegalArgumentException(section.getCurrentPath() + "." + key + "가 필요합니다.");
         }
         return value;
+    }
+
+    /** failure-unit-destroy: 실패 시 재료 개당 파괴 확률(%). 숫자가 아니면 거부. 없으면 0(사용 안 함). */
+    private static double unitDestroy(org.bukkit.configuration.ConfigurationSection r) {
+        if (!r.contains("failure-unit-destroy")) {
+            return 0;
+        }
+        if (!(r.get("failure-unit-destroy") instanceof Number value)) {
+            throw new IllegalArgumentException("failure-unit-destroy는 확률(%) 숫자여야 합니다: " + r.get("failure-unit-destroy"));
+        }
+        return value.doubleValue();
     }
 }

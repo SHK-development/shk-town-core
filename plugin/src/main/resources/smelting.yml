@@ -10,10 +10,10 @@ license-purchase:
     'shktown:mining_copper_ore': 30
 
 promotions:
-  grade_3: {xp: 10000, price: 800000, materials: {'shktown:smelting_copper_ingot': 30}}
-  pre_grade_2: {xp: 20000, price: 1200000, materials: {'shktown:smelting_iron_ingot': 30}}
+  grade_3: {xp: 1000, price: 800000, materials: {'shktown:smelting_copper_ingot': 30}}
+  pre_grade_2: {xp: 3500, price: 1200000, materials: {'shktown:smelting_iron_ingot': 30}}
   # 2급 → 준1급: 경험치 40,000은 기획서 값. 비용·재료는 임시.
-  grade_2: {xp: 40000, price: 1600000, materials: {'shktown:smelting_steel_ingot': 30}}
+  grade_2: {xp: 8000, price: 1600000, materials: {'shktown:smelting_steel_ingot': 30}}
   # 준1급 → 1급: 모두 임시.
   pre_grade_1: {xp: 80000, price: 2000000, materials: {'shktown:smelting_steel_ingot': 50}}
 
@@ -35,9 +35,8 @@ recipes:
     seconds: 5
     success-rate: 70
     xp: {success: 2, failure: 0}
-    failure:
-      - {chance: 70, destroy: {'shktown:mining_coal': 1}}
-      - {chance: 30, destroy: {'shktown:mining_copper_ore': 1}}
+    # 실패 시 투입 재료 개당 20% 파괴·80% 반환 (목공·제련 개정 12-16, D-007. 문서 상태 [초안]이라 값은 설정)
+    failure-unit-destroy: 20
     fee: 0
   iron_ingot:
     name: 철주괴
@@ -45,11 +44,10 @@ recipes:
     inputs: {'shktown:mining_coal': 2, 'shktown:mining_iron_ore': 1}
     outputs: {'shktown:smelting_iron_ingot': 1}
     seconds: 5
-    success-rate: 70
+    success-rate: 60
     xp: {success: 3, failure: 0}
-    failure:
-      - {chance: 70, destroy: {'shktown:mining_coal': 1}}
-      - {chance: 30, destroy: {'shktown:mining_iron_ore': 1}}
+    # 실패 시 투입 재료 개당 20% 파괴·80% 반환 (목공·제련 개정 12-16, D-007. 문서 상태 [초안]이라 값은 설정)
+    failure-unit-destroy: 20
     fee: 0
   # 실패 처리는 기획서 미정: 석탄 70% / 알루미늄 30%, 1개 (임시). 알루미늄 공급처 미정.
   steel_ingot:
@@ -59,11 +57,10 @@ recipes:
              'shktown:smelting_aluminum': 1}
     outputs: {'shktown:smelting_steel_ingot': 1}
     seconds: 5
-    success-rate: 70
+    success-rate: 90
     xp: {success: 5, failure: 0}
-    failure:
-      - {chance: 70, destroy: {'shktown:mining_coal': 1}}
-      - {chance: 30, destroy: {'shktown:smelting_aluminum': 1}}
+    # 실패 시 투입 재료 개당 20% 파괴·80% 반환 (목공·제련 개정 12-16, D-007. 문서 상태 [초안]이라 값은 설정)
+    failure-unit-destroy: 20
     fee: 0
   # 라이센스만 있으면 등급과 관계없이 제작 (기획서). 성공률 70%·경험치 1·실패 시 진흙 30%는 임시 (석탄 70%는 기획서).
   refined_clay:
@@ -72,9 +69,9 @@ recipes:
     inputs: {'shktown:mining_coal': 4, 'shktown:slaughter_mud': 1}
     outputs: {'shktown:smelting_refined_clay': 2}
     seconds: 5
-    success-rate: 70
+    success-rate: 90
     xp: {success: 1, failure: 0}
-    failure:
-      - {chance: 70, destroy: {'shktown:mining_coal': 1}}
-      - {chance: 30, destroy: {'shktown:slaughter_mud': 1}}
+    # 정제점토 성공 XP는 기획서 미정, 기존 임시값 1 유지
+    # 실패 시 투입 재료 개당 20% 파괴·80% 반환 (목공·제련 개정 12-16, D-007. 문서 상태 [초안]이라 값은 설정)
+    failure-unit-destroy: 20
     fee: 0

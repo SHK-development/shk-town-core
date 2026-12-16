@@ -36,10 +36,28 @@ public final class CraftRoll {
         return got;
     }
 
-    /** random은 [0,1) 균등 난수원. 성공 판정 한 번, 실패면 결과 판정 한 번을 뽑는다. */
+    /**
+     * random은 [0,1) 균등 난수원. 성공 판정 한 번, 실패면 결과 판정 한 번을 뽑는다. 재료 개당 파괴({@link Recipe#unitDestroy()})
+     * 레시피는 실패 시 재료 1개마다 독립으로 뽑아, 파괴된 개수만 돌려준다 (나머지는 그대로 남는다).
+     */
     public static Outcome roll(Recipe recipe, double rate, RandomGenerator random) {
         if (random.nextDouble() * 100 < rate) {
             return new Outcome.Success();
+        }
+        if (recipe.unitDestroy() > 0) {
+            var destroy = new LinkedHashMap<String, Integer>();
+            recipe.inputs().forEach((item, amount) -> {
+                int lost = 0;
+                for (int i = 0; i < amount; i++) {
+                    if (random.nextDouble() * 100 < recipe.unitDestroy()) {
+                        lost++;
+                    }
+                }
+                if (lost > 0) {
+                    destroy.put(item, lost);
+                }
+            });
+            return new Outcome.Failure(destroy);
         }
         double pick = random.nextDouble() * 100;
         double cumulative = 0;
