@@ -474,6 +474,34 @@ final class FarmingPhases {
                     "타인 파괴/작물 밑 경작지/주인 빈 칸/밟기/구역 밖 = " + result);
         });
 
+        c.scenario("FARM-F2-protect-toggle", "FARMING-REQ-007, 개인 설정(미성숙 작물 보호)", () -> {
+            // 자라는 본인 작물을 실제 수확 경로(CropBreakEvent)로 부순다. 보호 켜짐=유지, /농사보호 끄기=제거, 저장값은 DB에 남는다.
+            var at = crop(0, 2, 2);
+            hold(c, owner, Ctx.item(SOY_SEED, 2));
+            boolean planted = plant(c, owner, at, "soybean");
+            c.ticks(10);
+            harvest(c, owner, at);
+            boolean keptOn = point(c, at) >= 0;
+            var offText = c.command(owner, "농사보호 끄기", "껐습니다", T);
+            boolean saved = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_settings WHERE player_uuid = ?"
+                    + " AND setting_key = 'farming.protect-unripe' AND setting_value = 'false'", owner.id.toString()) == 1, T);
+            harvest(c, owner, at);
+            boolean removedOff = point(c, at) < 0;
+            var onText = c.command(owner, "농사보호 켜기", "켰습니다", T);
+            boolean back = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_settings WHERE player_uuid = ?"
+                    + " AND setting_key = 'farming.protect-unripe' AND setting_value = 'true'", owner.id.toString()) == 1, T);
+            hold(c, owner, Ctx.item(SOY_SEED, 2));
+            boolean replanted = plant(c, owner, at, "soybean");
+            c.ticks(10);
+            harvest(c, owner, at);
+            boolean keptAgain = point(c, at) >= 0;
+            c.check("FARM-F2-protect-toggle", "보호 켜짐 유지 → 끄기 저장·제거 → 켜기 저장·유지",
+                    planted && keptOn && saved && removedOff && back && replanted && keptAgain,
+                    "심기=" + planted + " 켜짐 유지=" + keptOn + " 끄기 저장=" + saved + " 끈 뒤 제거=" + removedOff
+                            + " 켜기 저장=" + back + " 다시 심기=" + replanted + " 켠 뒤 유지=" + keptAgain
+                            + " 안내=" + offText + " / " + onText);
+        });
+
         c.scenario("FARM-G1-promotion", "FARMING-REQ-008", () -> {
             var p = farmer(c, "s8fm_promo", 9, 2500);
             c.give(p, SOY, 30);
