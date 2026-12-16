@@ -15,9 +15,9 @@ license-purchase:
 promotions:
   grade_3: {xp: 1000, price: 800000, materials: {'shktown:woodworking_lumber_e': 30}}
   pre_grade_2: {xp: 3500, price: 1200000, materials: {'shktown:woodworking_lumber_d': 30}}
-  # 2급 → 준1급: 경험치 40,000은 기획서 값. 비용·재료는 임시.
+  # 2급 → 준1급: 경험치 8,000은 기획서 12-16 12:14 개정값([초안], D-007). 비용·재료는 임시.
   grade_2: {xp: 8000, price: 1600000, materials: {'shktown:woodworking_lumber_c': 30}}
-  # 준1급 → 1급: 모두 임시.
+  # 준1급 → 1급: 모두 임시 (기획서 미정, 경험치 80,000 포함).
   pre_grade_1: {xp: 80000, price: 2000000, materials: {'shktown:woodworking_lumber_c': 50}}
 
 # 등급별 성공률 보너스(%p). 준1급·1급은 임시.
