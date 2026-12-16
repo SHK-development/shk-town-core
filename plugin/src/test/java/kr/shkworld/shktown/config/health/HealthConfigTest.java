@@ -37,6 +37,7 @@ class HealthConfigTest {
         assertEquals(100, rules.heals().get("syringe").cap(100), 1e-9);
         assertTrue(rules.heals().get("ems_syringe").total() < 0, "119 주사기는 부족한 체력 전부");
         assertTrue(shipped().hospitals().isEmpty());
+        assertEquals(0, new java.math.BigDecimal("5").compareTo(shipped().penaltyPercent()), "사망 페널티 [임시] 5%");
     }
 
     @Test
@@ -57,6 +58,9 @@ class HealthConfigTest {
         var unknown = new YamlConfiguration();
         unknown.set("faint.block.fly", true);
         assertThrows(IllegalArgumentException.class, () -> HealthConfig.load(unknown));
+        var penalty = new YamlConfiguration();
+        penalty.set("death.penalty-percent", 101);
+        assertThrows(IllegalArgumentException.class, () -> HealthConfig.load(penalty));
         var hospital = new YamlConfiguration();
         hospital.set("death.hospitals", java.util.List.of("world,1,2"));
         assertThrows(IllegalArgumentException.class, () -> HealthConfig.load(hospital));

@@ -440,6 +440,16 @@ public final class LivingBootstrap {
     }
 
 
+    /** 공통 체력 (health.yml을 읽지 못했으면 null). 경제·공무직 연결용. */
+    public kr.shkworld.shktown.service.health.HealthService health() {
+        return healthService;
+    }
+
+    /** health.yml 설정 (페널티 비율 등). 체력이 꺼져 있으면 null. */
+    public kr.shkworld.shktown.config.health.HealthConfig healthConfig() {
+        return healthService == null ? null : healthService.config();
+    }
+
     public void close() {
         if (slaughter != null) {
             slaughter.close();

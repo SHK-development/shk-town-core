@@ -9,6 +9,8 @@ import kr.shkworld.shktown.listener.living.LivingWorkEvent;
 import kr.shkworld.shktown.message.Messages;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Bukkit;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -25,8 +27,10 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Map;
@@ -48,10 +52,14 @@ import java.util.logging.Level;
  *   <li>자연 회복: {@code natural-regen.vital}이 가득일 때만 최대 체력의 {@code cap-ratio}까지 초당 {@code per-second}.</li>
  *   <li>0HP → 기절: 별도 기절 체력({@code faint.health})을 주고 제한시간(의료대원 기획서 3.바)을 센다. 기절 중 피해는 기절
  *       체력에서 깎고 0이면 사망한다. 제한시간이 지나도 사망한다. 기절 중 막는 행동은 {@code faint.block}.</li>
- *   <li>사망: 같은 월드에서 가장 가까운 병원(없으면 월드 스폰)으로 옮기고 {@code revive-health}로 되살린다. 페널티는 없다 [임시].</li>
+ *   <li>사망: 같은 월드에서 가장 가까운 병원(없으면 월드 스폰)으로 옮기고 {@code revive-health}로 되살린다. 사망 페널티
+ *       ({@link DeathPenalty}, 보유 돈의 일부)를 적용한다.</li>
+ *   <li>기절 중 접속 종료 = 즉시 사망 (개발자 결정 2026-12-16 ③): 접속 종료 이벤트에서 페널티를 적용하고 부활 위치(병원)를
+ *       플레이어 데이터(PDC)에 남긴다. 다음 접속 때 그 병원에서 부활한다.</li>
+ *   <li>서버가 갑자기 꺼진 경우: 기절할 때 PDC에 기절 표시를 쓰고 바로 저장({@code saveData})한다. 다음 접속 때 기절 표시가
+ *       남아 있으면(메모리에 기절 상태가 없으면) 사망으로 처리한다. 부활·사망 때 표시를 지우고 저장한다.</li>
  * </ul>
- * 활동 구급대원 수는 공무직 작업 전까지 0명이다 ({@link #activeMedics}). 기절 상태는 접속을 끊어도 남고 시간도 흐른다:
- * 만료 뒤 접속하면 그때 사망 처리한다. 모두 메인 스레드에서 바뀌고 채팅 스레드는 기절 여부만 읽는다.
+ * 활동 구급대원 수는 공무직 연결 전까지 0명이다 ({@link #activeMedics}). 모두 메인 스레드에서 바뀌고 채팅 스레드는 기절 여부만 읽는다.
  */
 public final class HealthService implements Listener {
     private static final long TICK = 20L;
@@ -67,6 +75,11 @@ public final class HealthService implements Listener {
     private final Predicate<Player> exempt;
     private final Map<UUID, Faint> fainted = new ConcurrentHashMap<>();
     private volatile IntSupplier activeMedics = () -> 0;
+    private volatile DeathPenalty penalty = DeathPenalty.NONE;
+    /** 기절 중 표시 (서버가 갑자기 꺼진 뒤 다음 접속에서 사망 처리). */
+    private final NamespacedKey faintMark;
+    /** 접속 종료로 사망했다: 다음 접속 때 이 위치("월드,x,y,z,yaw,pitch")에서 부활한다. */
+    private final NamespacedKey reviveMark;
 
     /** 기절 상태. 메인 스레드만 바꾸고 PlaceholderAPI 스레드는 읽기만 한다. */
     private static final class Faint {
@@ -88,6 +101,8 @@ public final class HealthService implements Listener {
         this.messages = messages;
         this.regenAllowed = Objects.requireNonNull(regenAllowed);
         this.exempt = Objects.requireNonNull(exempt);
+        this.faintMark = new NamespacedKey(plugin, "faint");
+        this.reviveMark = new NamespacedKey(plugin, "revive_at");
         if (rules.max() != health.max()) {
             throw new IllegalArgumentException("health.yml max(" + rules.max() + ")와 가상 체력 최대치(" + health.max() + ")가 다릅니다");
         }
@@ -103,6 +118,15 @@ public final class HealthService implements Listener {
         this.activeMedics = Objects.requireNonNull(count);
     }
 
+    /** 경제 연결 뒤 사망 페널티를 붙인다 (경제가 꺼져 있으면 페널티 없음). */
+    public void deathPenalty(DeathPenalty penalty) {
+        this.penalty = Objects.requireNonNull(penalty);
+    }
+
+    public HealthConfig config() {
+        return config;
+    }
+
     public HealthRules rules() {
         return rules;
     }
@@ -115,7 +139,9 @@ public final class HealthService implements Listener {
     public void set(Player player, double value) {
         var id = player.getUniqueId();
         if (value > 0) {
-            fainted.remove(id);
+            if (fainted.remove(id) != null) {
+                mark(player, false);
+            }
             health.set(id, value);
             return;
         }
@@ -161,7 +187,7 @@ public final class HealthService implements Listener {
         if (faint != null) {
             faint.health = Math.max(0, faint.health - amount);
             if (faint.health <= 0) {
-                die(player);
+                die(player, "faint-damage");
             }
             return;
         }
@@ -196,6 +222,7 @@ public final class HealthService implements Listener {
     private void faint(Player player) {
         var clock = FaintClock.start(rules.faint(), System.currentTimeMillis(), activeMedics.getAsInt());
         fainted.put(player.getUniqueId(), new Faint(clock, rules.faint().health()));
+        mark(player, true);
         if (rules.blocks(FaintBlock.MOVE) && player.isInsideVehicle()) {
             player.leaveVehicle(); // 탈것으로 자리를 벗어나지 못하게
         }
@@ -203,9 +230,11 @@ public final class HealthService implements Listener {
         plugin.getLogger().info("기절: " + player.getName() + " 제한 " + clock.limitMillis() / 1000 + "초");
     }
 
-    private void die(Player player) {
+    private void die(Player player, String cause) {
         var id = player.getUniqueId();
         fainted.remove(id);
+        penalty.apply(player, cause);
+        mark(player, false);
         health.set(id, rules.reviveHealth());
         // 용암·불에서 기절했다가 부활하자마자 다시 피해를 받는 반복을 막는다 (QA)
         player.setFireTicks(0);
@@ -255,7 +284,7 @@ public final class HealthService implements Listener {
                         faint.clock.medicsGone(now);
                     }
                     if (faint.clock.expired(now)) {
-                        die(player);
+                        die(player, "faint-expired");
                     } else {
                         long seconds = (faint.clock.remainingMillis(now) + 999) / 1000;
                         player.sendActionBar(messages.get("health.faint-bar", "time", clock(seconds)));
@@ -291,18 +320,95 @@ public final class HealthService implements Listener {
         return (seconds / 60) + ":" + String.format("%02d", seconds % 60);
     }
 
+    /** 기절 표시를 쓰거나 지우고 바로 저장한다 (서버가 갑자기 꺼져도 다음 접속에서 알 수 있게). */
+    private void mark(Player player, boolean faint) {
+        var data = player.getPersistentDataContainer();
+        if (faint) {
+            data.set(faintMark, PersistentDataType.BYTE, (byte) 1);
+        } else if (data.has(faintMark)) {
+            data.remove(faintMark);
+        } else {
+            return;
+        }
+        player.saveData();
+    }
+
+    /** 기절 중 접속 종료 = 즉시 사망 (개발자 결정 2026-12-16 ③). 부활은 다음 접속 때 병원에서. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent event) {
+        var player = event.getPlayer();
+        var id = player.getUniqueId();
+        if (fainted.remove(id) == null) {
+            return;
+        }
+        penalty.apply(player, "quit-while-fainted");
+        health.set(id, rules.reviveHealth());
+        var data = player.getPersistentDataContainer();
+        data.remove(faintMark);
+        var target = hospital(player.getLocation());
+        data.set(reviveMark, PersistentDataType.STRING, target == null ? "" : spot(target)); // 접속 종료 저장에 함께 들어간다
+        plugin.getLogger().info("가상 사망(기절 중 접속 종료): " + player.getName() + " → 다음 접속 때 "
+                + (target == null ? "제자리" : describe(target)));
+    }
+
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         var player = event.getPlayer();
-        var faint = fainted.get(player.getUniqueId());
         fillVanilla(player);
-        if (faint != null && faint.clock.expired(System.currentTimeMillis())) {
-            // 오프라인 동안 제한시간이 지났다: 접속한 다음 틱에 병원으로 (접속 처리 중 텔레포트 피함)
+        var data = player.getPersistentDataContainer();
+        if (data.has(reviveMark)) {
+            var at = data.get(reviveMark, PersistentDataType.STRING);
+            // 접속 처리 중 텔레포트를 피해 다음 틱에 병원으로
+            plugin.getServer().getScheduler().runTask(plugin, () -> reviveAfterQuit(player, at));
+        } else if (data.has(faintMark) && !fainted.containsKey(player.getUniqueId())) {
+            // 기절 중 서버가 꺼졌다 (접속 종료 이벤트 없이): 사망으로 처리한다
+            plugin.getLogger().info("기절 중 서버 종료 감지: " + player.getName() + " → 사망 처리");
             plugin.getServer().getScheduler().runTask(plugin, () -> {
-                if (player.isOnline() && fainted.containsKey(player.getUniqueId())) {
-                    die(player);
+                if (player.isOnline()) {
+                    die(player, "crash-while-fainted");
                 }
             });
+        }
+    }
+
+    private void reviveAfterQuit(Player player, String at) {
+        if (!player.isOnline()) {
+            return; // 표시가 남아 다음 접속에서 다시 처리한다
+        }
+        var target = at == null || at.isEmpty() ? null : location(at);
+        if (target == null) {
+            target = hospital(player.getLocation());
+        }
+        player.setFireTicks(0);
+        player.setFallDistance(0);
+        if (target != null) {
+            player.teleport(target);
+        }
+        player.getPersistentDataContainer().remove(reviveMark);
+        player.saveData();
+        player.sendMessage(messages.get("health.died-offline"));
+        plugin.getLogger().info("병원 부활(접속 종료 사망): " + player.getName() + " → " + (target == null ? "이동 없음" : describe(target)));
+    }
+
+    private static String spot(Location at) {
+        return at.getWorld().getName() + "," + at.getX() + "," + at.getY() + "," + at.getZ() + "," + at.getYaw() + "," + at.getPitch();
+    }
+
+    /** {@link #spot} 형식을 읽는다. 월드가 없거나 형식이 틀리면 null. */
+    private static Location location(String text) {
+        var parts = text.split(",");
+        if (parts.length != 6) {
+            return null;
+        }
+        var world = Bukkit.getWorld(parts[0]);
+        if (world == null) {
+            return null;
+        }
+        try {
+            return new Location(world, Double.parseDouble(parts[1]), Double.parseDouble(parts[2]), Double.parseDouble(parts[3]),
+                    Float.parseFloat(parts[4]), Float.parseFloat(parts[5]));
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 

@@ -169,6 +169,23 @@ public class SHKTown extends JavaPlugin {
         new ServerCommands(this, shutdown).enable();
     }
 
+    /** 공통 체력의 사망 페널티를 경제에 연결한다 (영수증 검증된 MeowEco가 없거나 비율 0이면 페널티 없음). */
+    private void connectDeathPenalty(String currency) {
+        var health = livingJobs == null ? null : livingJobs.health();
+        if (health == null) {
+            return;
+        }
+        var percent = health.config().penaltyPercent();
+        var penalty = economy.deathPenalties(licenseDatabase, currency, percent, messages,
+                kr.shkworld.shktown.service.health.DeathInsurance.NONE);
+        if (penalty == null) {
+            getLogger().warning("사망 페널티: 꺼짐 (비율 0이거나 영수증 출금을 쓸 수 없음)");
+            return;
+        }
+        health.deathPenalty(penalty);
+        getLogger().info("사망 페널티: 보유 돈의 " + percent.toPlainString() + "% [임시]");
+    }
+
     /** config.yml treasury.shop-purchase-percent (확정 정책 10). 0이면 누적하지 않고, 잘못된 값이면 경고하고 끈다. */
     private kr.shkworld.shktown.core.treasury.RevenueShare shopPurchaseShare() {
         var value = getConfig().getString("treasury.shop-purchase-percent", "10");
@@ -330,6 +347,7 @@ public class SHKTown extends JavaPlugin {
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu,
                         playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences);
+                connectDeathPenalty(currency);
                 if (playerPreferences != null) {
                     var living = livingJobs;
                     var prefs = playerPreferences;
