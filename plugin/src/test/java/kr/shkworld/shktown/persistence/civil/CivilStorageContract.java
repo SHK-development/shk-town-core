@@ -90,4 +90,18 @@ abstract class CivilStorageContract {
             return null;
         });
     }
+
+    @Test
+    void rankQuotaIsPerAgencyAndRank() throws Exception {
+        JdbcTransaction.run(db, c -> {
+            assertTrue(storage.rankQuota(c, "medical", "professor").isEmpty());
+            storage.setRankQuota(c, "medical", "professor", 5, "chief", 1);
+            storage.setRankQuota(c, "medical", "professor", 3, "chief", 2);
+            storage.setRankQuota(c, "medical", "intern", 0, "chief", 3);
+            assertEquals(3, storage.rankQuota(c, "medical", "professor").getAsInt());
+            assertEquals(0, storage.rankQuota(c, "medical", "intern").getAsInt());
+            assertTrue(storage.rankQuota(c, "police", "professor").isEmpty());
+            return null;
+        });
+    }
 }

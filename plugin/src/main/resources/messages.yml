@@ -499,7 +499,7 @@ workbench:
 # 시청 도움 요청·이동권 (POLICIES-POL-053)
 # 공무직 근무 (docs/specs/public/civil-service.md, T-CORE-028)
 civil:
-  usage: '/공무 [정보|출근|퇴근|목록] · 기관장: 채용 <이름> <직급>, 직급 <이름> <직급>, 해임 <이름>, 정원 <수> · 관리: 강제퇴근 <이름>, 추가근무 <이름>, 위험단계 [단계]'
+  usage: '/공무 [정보|출근|퇴근|목록] · 기관장: 채용 <이름> <직급>, 직급 <이름> <직급>, 해임 <이름>, 정원 <수> · 관리: 강제퇴근 <이름>, 추가근무 <이름>, 위험단계 [단계], 계급정원 [직급 수]'
   not-member: '공무직 소속이 아닙니다.'
   unavailable: '지금은 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.'
   info: '[<agency>] <rank> · <state>'
@@ -529,6 +529,17 @@ civil:
     not-working: '근무 중일 때만 무전을 쓸 수 있어요.'
     players-only: '플레이어만 쓸 수 있어요.'
     newcomer: '<yellow>새 시민 <player> 님이 처음 접속했어요.'
+  # 계급별 정원 (/공무 계급정원)
+  rank-quota:
+    header: '<agency> 계급별 정원 (인원 / 정원)'
+    line: ' <rank>: <count>명 / <quota>'
+    unlimited: '제한 없음'
+    none: '이 기관은 계급별 정원을 정하지 않아요.'
+    bad-rank: '정원을 정할 수 있는 직급이 아니에요. 직급: <ranks>'
+    bad-number: '정원은 0~1000 사이 숫자로 적어 주세요. 0은 제한 없음이에요.'
+    below-count: '<rank> 직급에 지금 <count>명이 있어서 그보다 낮게 정할 수 없어요.'
+    set: '<rank> 정원을 <quota>명으로 정했어요.'
+    set-unlimited: '<rank> 정원 제한을 없앴어요.'
   # 위험 단계 (/공무 위험단계, /shkcivil 위험단계)
   alert:
     current: '지금 위험 단계는 <level> 단계예요. 단계: <levels>'

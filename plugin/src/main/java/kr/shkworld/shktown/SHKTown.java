@@ -174,11 +174,14 @@ public class SHKTown extends JavaPlugin {
     private void enableCivilService(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
                                     kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts) {
         try {
-            var yaml = kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml", "radio", "alert-levels");
+            var yaml = kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml", "radio", "alert-levels",
+                    "rank-quotas");
             var rules = kr.shkworld.shktown.config.civil.CivilConfig.parse(yaml);
             var channels = kr.shkworld.shktown.service.civil.CivilRadio.parse(yaml.getConfigurationSection("radio"), rules);
             var alertLevels = kr.shkworld.shktown.service.civil.CivilAlert.parse(yaml.getConfigurationSection("alert-levels"),
                     rules);
+            var rankQuotas = kr.shkworld.shktown.command.civil.CivilCommands.parseRankQuotas(
+                    yaml.getConfigurationSection("rank-quotas"), rules);
             var storage = new kr.shkworld.shktown.persistence.civil.CivilStorage();
             storage.initialize(licenseDatabase);
             var tasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
@@ -189,7 +192,8 @@ public class SHKTown extends JavaPlugin {
             radio.enable();
             var alert = new kr.shkworld.shktown.service.civil.CivilAlert(this, storage, tasks, radio, messages, alertLevels);
             alert.enable();
-            new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, storage, tasks, messages).enable();
+            new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages)
+                    .enable();
             getLogger().info("공무직: 기관 " + rules.agencies().size() + "개");
         } catch (IOException | SQLException | RuntimeException e) {
             civil = null;

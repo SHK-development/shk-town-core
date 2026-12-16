@@ -19,8 +19,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,20 +36,23 @@ public final class CivilCommands {
     public static final String ADMIN = "shktown.civil.admin";
     private static final UUID SYSTEM = new UUID(0, 0);
     private static final List<String> SUBCOMMANDS = List.of("정보", "출근", "퇴근", "목록", "채용", "직급", "해임", "강제퇴근",
-            "추가근무", "정원", "위험단계");
+            "추가근무", "정원", "위험단계", "계급정원");
 
     private final JavaPlugin plugin;
     private final CivilService service;
     private final kr.shkworld.shktown.service.civil.CivilAlert alert;
+    /** 기관장이 직급 정원을 정할 수 있는 기관과, 정할 수 있는 가장 높은 직급의 급 번호 (의료청: 2급 교수부터). */
+    private final Map<String, Integer> rankQuotaMinGrade;
     private final CivilStorage storage;
     private final PlayerTasks tasks;
     private final Messages messages;
 
     public CivilCommands(JavaPlugin plugin, CivilService service, kr.shkworld.shktown.service.civil.CivilAlert alert,
-                         CivilStorage storage, PlayerTasks tasks, Messages messages) {
+                         Map<String, Integer> rankQuotaMinGrade, CivilStorage storage, PlayerTasks tasks, Messages messages) {
         this.plugin = plugin;
         this.service = service;
         this.alert = alert;
+        this.rankQuotaMinGrade = Map.copyOf(rankQuotaMinGrade);
         this.storage = storage;
         this.tasks = tasks;
         this.messages = messages;
@@ -104,6 +109,7 @@ public final class CivilCommands {
                 case "추가근무" -> approve(player, me, args);
                 case "정원" -> cap(player, me, args);
                 case "위험단계" -> alertLevel(player, me, args);
+                case "계급정원" -> rankQuota(player, me, args);
                 default -> player.sendMessage(messages.get("civil.usage"));
             }
             return true;
@@ -113,6 +119,10 @@ public final class CivilCommands {
         public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
             if (args.length == 1) {
                 return SUBCOMMANDS.stream().filter(s -> s.startsWith(args[0])).toList();
+            }
+            if (args.length == 2 && args[0].equals("계급정원") && sender instanceof Player player) {
+                return service.session(player.getUniqueId()).map(s -> quotaRanks(s.agency()).stream().map(Rank::name)
+                        .filter(n -> n.startsWith(args[1])).toList()).orElse(List.of());
             }
             if (args.length == 2 && args[0].equals("위험단계") && sender instanceof Player player) {
                 return service.session(player.getUniqueId()).flatMap(s -> alert.settings(s.agency().id()))
@@ -438,16 +448,133 @@ public final class CivilCommands {
                 () -> sender.sendMessage(messages.get("civil.unavailable")));
     }
 
+    /**
+     * civil-service.yml {@code rank-quotas}: 기관 → {@code min-grade}. 그 급 번호 이상(아래 직급)의 정원을 기관장이 정한다.
+     *
+     * @throws IllegalArgumentException 근무 기관이 아니거나 급 번호가 1~7이 아닐 때
+     */
+    public static Map<String, Integer> parseRankQuotas(org.bukkit.configuration.ConfigurationSection section,
+                                                       kr.shkworld.shktown.core.civil.CivilRules rules) {
+        var result = new java.util.LinkedHashMap<String, Integer>();
+        if (section == null) {
+            return result;
+        }
+        for (var agency : section.getKeys(false)) {
+            if (rules.agency(agency).flatMap(Agency::duty).isEmpty()) {
+                throw new IllegalArgumentException("rank-quotas." + agency + ": 근무하는 기관이 아닙니다");
+            }
+            int minGrade = section.getInt(agency + ".min-grade", -1);
+            if (minGrade < 1 || minGrade > 7) {
+                throw new IllegalArgumentException("rank-quotas." + agency + ".min-grade는 1~7이어야 합니다: " + minGrade);
+            }
+            result.put(agency, minGrade);
+        }
+        return result;
+    }
+
+    /** 기관장이 정원을 정할 수 있는 직급 (기관장·설정 정원이 있는 직급 제외). */
+    private List<Rank> quotaRanks(Agency agency) {
+        var minGrade = rankQuotaMinGrade.get(agency.id());
+        if (minGrade == null) {
+            return List.of();
+        }
+        return agency.ranks().stream().filter(r -> !r.head() && r.grade() >= minGrade).toList();
+    }
+
+    private record QuotaLine(Rank rank, int count, int quota) {}
+
+    /**
+     * /공무 계급정원 [직급 수] (2단계 ① [초안 기획서 기준] 의료대원 3장 가): 근무자는 직급별 인원·정원을 보고, 기관장은
+     * 정원을 정한다. 0은 제한 없음(초기값). 지금 그 직급 인원보다 낮게 정할 수 없다. 동시 출근 한도(/공무 정원)와는 별개다.
+     */
+    private void rankQuota(Player player, Session me, String[] args) {
+        var agency = me.agency();
+        var ranks = quotaRanks(agency);
+        if (ranks.isEmpty()) {
+            player.sendMessage(messages.get("civil.rank-quota.none"));
+            return;
+        }
+        if (args.length < 3) {
+            tasks.run(player, c -> {
+                var lines = new ArrayList<QuotaLine>();
+                for (var rank : ranks) {
+                    lines.add(new QuotaLine(rank, storage.count(c, agency.id(), rank.code()), quota(c, agency, rank)));
+                }
+                return lines;
+            }, lines -> {
+                player.sendMessage(messages.get("civil.rank-quota.header", "agency", agency.name()));
+                for (var line : lines) {
+                    player.sendMessage(messages.get("civil.rank-quota.line", "rank", line.rank().name(),
+                            "count", line.count(), "quota", line.quota() <= 0
+                                    ? plain(messages.get("civil.rank-quota.unlimited")) : String.valueOf(line.quota())));
+                }
+            }, () -> player.sendMessage(messages.get("civil.unavailable")));
+            return;
+        }
+        if (!requireHead(player, me)) {
+            return;
+        }
+        var rank = rank(agency, args[1]).filter(ranks::contains);
+        if (rank.isEmpty()) {
+            player.sendMessage(messages.get("civil.rank-quota.bad-rank", "ranks",
+                    String.join(", ", ranks.stream().map(Rank::name).toList())));
+            return;
+        }
+        int value;
+        try {
+            value = Integer.parseInt(args[2]);
+        } catch (NumberFormatException e) {
+            value = -1;
+        }
+        if (value < 0 || value > 1000) {
+            player.sendMessage(messages.get("civil.rank-quota.bad-number"));
+            return;
+        }
+        int quota = value;
+        var target = rank.get();
+        tasks.run(player, connection -> JdbcTransaction.run(connection, c -> {
+            int count = storage.count(c, agency.id(), target.code());
+            if (quota > 0 && quota < count) {
+                return count;
+            }
+            storage.setRankQuota(c, agency.id(), target.code(), quota, "head:" + player.getUniqueId(),
+                    System.currentTimeMillis());
+            return -1;
+        }), below -> {
+            if (below >= 0) {
+                player.sendMessage(messages.get("civil.rank-quota.below-count", "rank", target.name(), "count", below));
+                return;
+            }
+            player.sendMessage(quota == 0 ? messages.get("civil.rank-quota.set-unlimited", "rank", target.name())
+                    : messages.get("civil.rank-quota.set", "rank", target.name(), "quota", quota));
+            plugin.getLogger().info("[공무직] 계급 정원: " + agency.id() + " " + target.code() + " " + quota + " by "
+                    + player.getName());
+        }, () -> player.sendMessage(messages.get("civil.unavailable")));
+    }
+
+    private static String plain(Component component) {
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(component);
+    }
+
+    /** 그 직급의 정원: 기관장이 정한 값, 없으면 설정값 (0 = 제한 없음). 기관장급은 언제나 1. */
+    private int quota(java.sql.Connection c, Agency agency, Rank rank) throws java.sql.SQLException {
+        if (rank.head() || !quotaRanks(agency).contains(rank)) {
+            return rank.quota();
+        }
+        return storage.rankQuota(c, agency.id(), rank.code()).orElse(rank.quota());
+    }
+
     /** 그 직급 정원이 찼는가 (0 = 제한 없음). 대상이 이미 그 직급이면 찬 것으로 보지 않는다. */
     private boolean full(java.sql.Connection c, Agency agency, Rank rank, UUID target) throws java.sql.SQLException {
-        if (rank.quota() <= 0) {
+        int quota = quota(c, agency, rank);
+        if (quota <= 0) {
             return false;
         }
         var current = storage.member(c, target);
         if (current.isPresent() && current.get().agency().equals(agency.id()) && current.get().rank().equals(rank.code())) {
             return false;
         }
-        return storage.count(c, agency.id(), rank.code()) >= rank.quota();
+        return storage.count(c, agency.id(), rank.code()) >= quota;
     }
 
     private void done(CommandSender sender, UUID target, String refusal, String successKey, String name, Rank rank,

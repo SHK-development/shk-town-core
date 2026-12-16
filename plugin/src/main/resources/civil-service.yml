@@ -109,6 +109,11 @@ alert-levels:
       - { code: caution,   name: '경계' }
       - { code: emergency, name: '비상' }
 
+# 계급별 정원 (2단계 ①, [초안 기획서 기준] 의료대원 3장 가). min-grade 급부터 아래 직급의 정원을 기관장이 /공무 계급정원으로 정한다.
+# 초기값은 제한 없음(0). 지금 인원보다 낮게 정할 수 없다. 동시 출근 한도와는 별개다. 의료청장·수석교수 1명은 위 ranks의 quota가 정한다.
+rank-quotas:
+  medical: { min-grade: 2 }
+
 # 모든 근무 기관 공통 [확정]: 기본근무 3시간, 추가근무 3시간(시급 50,000, 직급 시급 대신 [임시]), 세금 10%, 동시 출근 하한 3
 defaults:
   basic-hours: 3

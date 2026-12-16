@@ -28,7 +28,7 @@ public final class CivilStorage {
 
     public void initialize(DataSource source) throws IOException, SQLException {
         SqlSchema.run(source, List.of("/db/civil_members.sql", "/db/civil_work_days.sql", "/db/civil_agency_settings.sql",
-                "/db/civil_alert_levels.sql"));
+                "/db/civil_alert_levels.sql", "/db/civil_rank_quotas.sql"));
     }
 
     public Optional<Member> member(Connection c, UUID id) throws SQLException {
@@ -233,6 +233,33 @@ public final class CivilStorage {
             st.setString(5, level);
             st.setString(6, by);
             st.setLong(7, now);
+            st.executeUpdate();
+        }
+    }
+
+    /** 기관장이 정한 직급 정원 (의료청 계급별 정원, 2단계 ①). 없으면 설정값을 쓴다. 0은 제한 없음. */
+    public OptionalInt rankQuota(Connection c, String agency, String rank) throws SQLException {
+        try (var st = c.prepareStatement("SELECT quota FROM civil_rank_quotas WHERE agency = ? AND rank_code = ?")) {
+            st.setString(1, agency);
+            st.setString(2, rank);
+            try (var rs = st.executeQuery()) {
+                return rs.next() ? OptionalInt.of(rs.getInt(1)) : OptionalInt.empty();
+            }
+        }
+    }
+
+    public void setRankQuota(Connection c, String agency, String rank, int quota, String by, long now) throws SQLException {
+        try (var st = c.prepareStatement("""
+                INSERT INTO civil_rank_quotas (agency, rank_code, quota, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE quota = ?, updated_by = ?, updated_at = ?""")) {
+            st.setString(1, agency);
+            st.setString(2, rank);
+            st.setInt(3, quota);
+            st.setString(4, by);
+            st.setLong(5, now);
+            st.setInt(6, quota);
+            st.setString(7, by);
+            st.setLong(8, now);
             st.executeUpdate();
         }
     }
