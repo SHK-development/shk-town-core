@@ -403,7 +403,7 @@ final class Phases {
         var jobAc = job == MINING ? "MINING-AC-001" : "WOODCUTTING-AC-001";
         var doubleAc = job == MINING ? "MINING-AC-002" : "WOODCUTTING-AC-002";
         var deliver = job.name + "납품";
-        var done = "일일 " + job.name + " 납품을 완료했습니다";
+        var done = "일일 " + job.name + " 납품을 완료했";
         c.scenario("E1-deliver-" + job.license, "ECONOMY-AC-010, " + jobAc, () -> {
             clearDeliveries(c, p);
             c.clearInventory(p);
@@ -535,7 +535,7 @@ final class Phases {
             });
             Ctx.sleep(5000);
             var lines = c.main(p::take);
-            long done = lines.stream().filter(l -> l.contains("납품을 완료했습니다")).count();
+            long done = lines.stream().filter(l -> l.contains("납품을 완료했")).count();
             long rows = c.coreScalar("SELECT COUNT(*) FROM life_deliveries WHERE player_uuid = ?", p.id.toString());
             int used = 60 - c.count(p, MINING.m1) - c.count(p, WOODCUTTING.m1);
             int boxes = c.count(p, MINING.box) + c.count(p, WOODCUTTING.box);
@@ -546,7 +546,7 @@ final class Phases {
             // 남은 쪽을 이어서 실행해도 정합해야 한다.
             if (done == 1) {
                 var second = Ctx.has(lines, "채광 납품을 완료") ? "벌목납품 e" : "채광납품 석탄";
-                c.command(p, second, "납품을 완료했습니다", T);
+                c.command(p, second, "납품을 완료했", T);
                 c.check("E2c-1b-deliver-followup", refs, c.balance(p) == 60_000
                                 && c.coreScalar("SELECT COUNT(*) FROM life_deliveries WHERE player_uuid = ?", p.id.toString()) == 2,
                         "잔액=" + c.balance(p));
@@ -810,7 +810,7 @@ final class Phases {
             for (var job : List.of(MINING, WOODCUTTING)) {
                 c.give(r, job.m1, 30);
                 double before = c.balance(r);
-                var done = "일일 " + job.name + " 납품을 완료했습니다";
+                var done = "일일 " + job.name + " 납품을 완료했";
                 var lines = c.command(r, job.name + "납품 " + job.t1, done, T);
                 boolean good = Ctx.has(lines, done) && c.balance(r) == before + 30_000 && c.count(r, job.m1) == 0
                         && c.count(r, job.box) == 1;
@@ -917,8 +917,8 @@ final class Phases {
         expect.setProperty("crash.balance", "31000");
         Files.writeString(c.plugin.getDataFolder().toPath().resolve("expect-halt.properties"), store(expect),
                 StandardCharsets.UTF_8);
-        var lines = c.command(k, "채광납품 석탄", "납품을 완료했습니다", T);
-        c.check("E9-deliver-before-halt", "ECONOMY-AC-009, RESOURCE-NODE-RISK-003, S7 D4", Ctx.has(lines, "납품을 완료했습니다"),
+        var lines = c.command(k, "채광납품 석탄", "납품을 완료했", T);
+        c.check("E9-deliver-before-halt", "ECONOMY-AC-009, RESOURCE-NODE-RISK-003, S7 D4", Ctx.has(lines, "납품을 완료했"),
                 "응답=" + lines + " → 즉시 강제 종료(Runtime.halt)");
         return "halt";
     }
@@ -1395,8 +1395,8 @@ final class Phases {
         c.setBalance(k, 1000);
         c.give(k, MINING.m1, 30);
         c.ticks(20);
-        var lines = c.command(k, "채광납품 석탄", "납품을 완료했습니다", T);
-        c.record("E10-crash-before", "ECONOMY-AC-009, RESOURCE-NODE-RISK-003, S7 D4", Ctx.has(lines, "납품을 완료했습니다") ? Status.PASS : Status.FAIL,
+        var lines = c.command(k, "채광납품 석탄", "납품을 완료했", T);
+        c.record("E10-crash-before", "ECONOMY-AC-009, RESOURCE-NODE-RISK-003, S7 D4", Ctx.has(lines, "납품을 완료했") ? Status.PASS : Status.FAIL,
                 "응답=" + lines + " 강제 종료 직전 인벤토리=" + c.main(() -> dump(k)) + " 잔액=" + c.balance(k));
 
         // MARKET-AC-003: 상점 판매 직후 하드 종료. 판매 전 인벤토리는 저장된 상태(돌 10)로 만든다.

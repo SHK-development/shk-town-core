@@ -196,7 +196,7 @@ living:
     exchanged: '<job> 부산물을 교환했습니다.'
     delivery-materials-missing: '납품할 재료(<material>)가 부족합니다.'
     delivery-already-done: '이 납품은 오늘 이미 완료했습니다. 00:00에 초기화됩니다.'
-    delivery-done: '일일 <job> 납품을 완료했습니다.'
+    delivery-done: '일일 <job> 납품을 완료했어요.'
     materials-missing: '필요한 재료가 부족합니다.'
     box-no-space: '보상 상자를 받을 인벤토리 공간을 비워주세요.'
     tool-no-space: '도구를 받을 인벤토리 공간이 없습니다. 공간을 비우고 다시 시도해주세요. (비용은 차감되지 않았습니다)'
