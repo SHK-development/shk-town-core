@@ -104,7 +104,7 @@ public final class LivingBootstrap {
                 kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX);
         this.vitals = enableVitals(source, messages);
         this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, health, preferences,
-                vitals == null ? List.of() : vitals.popups());
+                vitals == null ? List.of(kr.shkworld.shktown.service.health.VirtualHealthHud.POPUP) : vitals.popups());
 
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);

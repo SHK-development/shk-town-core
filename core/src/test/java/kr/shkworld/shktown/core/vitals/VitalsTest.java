@@ -12,7 +12,7 @@ class VitalsTest {
 
     private static VitalRules rule(String id, double speed, boolean sprint, boolean work) {
         return new VitalRules(id, id + "이름", 100, 0.5, 0.05, Map.of(Work.NODE, 0.5), 20,
-                new VitalRules.Empty(speed, sprint, work), Map.of("x:food", 10), "");
+                new VitalRules.Empty(speed, sprint, work), Map.of("x:food", 10));
     }
 
     @Test
@@ -102,14 +102,17 @@ class VitalsTest {
     void rulesRejectBadValues() {
         var empty = new VitalRules.Empty(-0.3, true, true);
         assertThrows(IllegalArgumentException.class,
-                () -> new VitalRules("hunger", "배고픔", 100, -1, 0, Map.of(), 20, empty, Map.of(), ""));
+                () -> new VitalRules("hunger", "배고픔", 100, -1, 0, Map.of(), 20, empty, Map.of()));
         assertThrows(IllegalArgumentException.class, () -> new VitalRules.Empty(-1, true, true), "속도 0 이하로 멈추게 하지 않는다");
         assertThrows(IllegalArgumentException.class,
-                () -> new VitalRules("hunger", "배고픔", 100, 0.5, 0, Map.of(), 20, empty, Map.of("x", 101), ""));
+                () -> new VitalRules("hunger", "배고픔", 100, 0.5, 0, Map.of(), 20, empty, Map.of("x", 101)));
         assertThrows(IllegalArgumentException.class,
-                () -> new VitalRules("health", "체력", 100, 0.5, 0, Map.of(), 20, empty, Map.of(), ""), "체력은 VirtualHealth");
+                () -> new VitalRules("health", "체력", 100, 0.5, 0, Map.of(), 20, empty, Map.of()), "체력은 VirtualHealth");
         assertThrows(IllegalArgumentException.class,
-                () -> new VitalRules("Bad-Id", "x", 100, 0.5, 0, Map.of(), 20, empty, Map.of(), ""));
+                () -> new VitalRules("Bad-Id", "x", 100, 0.5, 0, Map.of(), 20, empty, Map.of()));
+        assertThrows(IllegalArgumentException.class,
+                () -> new VitalRules("hunger_x", "x", 100, 0.5, 0, Map.of(), 20, empty, Map.of()),
+                "밑줄은 플레이스홀더 구분자 (hunger_current와 겹친다)");
         var rules = rule("hunger", -0.3, true, true);
         assertEquals(0.5, rules.cost(Work.NODE));
         assertEquals(0, rules.cost(Work.FISHING));

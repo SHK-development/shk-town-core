@@ -1,5 +1,5 @@
 # 능력치 (POLICIES-POL-089). 배고픔·목마름은 같은 코드 경로를 쓰는 0~max 가상 수치이며 바닐라 허기는 쓰지 않는다.
-# 능력치는 여기에 항목을 더해 늘릴 수 있다 (ID: 소문자로 시작하는 소문자·숫자·밑줄). 체력(health)은 VirtualHealth가 맡는다.
+# 능력치는 여기에 항목을 더해 늘릴 수 있다 (ID: 소문자로 시작하는 소문자·숫자, 밑줄 없음). 체력(health)은 VirtualHealth가 맡는다.
 # 표시 규칙: [임시값] = 기획에 없어 Core가 정한 설정 임시값, [임시, 기획 대기] = 목마름처럼 기획 자체가 없는 값.
 #
 # 항목 설명
@@ -12,7 +12,12 @@
 #   empty: 0일 때 효과. speed = 이동 속도 배율 변화(-0.3 = 30% 느림, 여러 능력치가 0이면 가장 큰 감속 하나만),
 #          block-sprint = 달리기 불가, block-work = 생활 작업 불가
 #   restore: 먹거나 마셨을 때 회복량. 아이템 ID는 CraftEngine ID(shktown:…) 또는 바닐라 ID(minecraft:…)
-#   popup: BetterHud 팝업 이름 (Core가 접속 때 띄운다. 비우면 띄우지 않는다)
+# Core가 접속 때 띄우고 50분마다 갱신하는 BetterHud 팝업 (UI/UX 2026-12-16: 체력·배고픔·목마름 한 줄 = shk_vitals, 버프 칸 = shk_buff).
+# 능력치를 더하면 UI 팝업도 함께 고친다. HUD 설정을 끈 플레이어에게는 띄우지 않는다.
+hud-popups:
+  - shk_vitals
+  - shk_buff
+
 vitals:
   hunger:
     name: '배고픔'
@@ -40,7 +45,6 @@ vitals:
       'shktown:slaughter_cooked_pork': 15
       'shktown:slaughter_cooked_beef': 18
       # 요리 음식은 아이템 ID가 정해지면 기획서 회복량(3.다·라·마)으로 추가한다.
-    popup: shk_hunger
   thirst:
     name: '목마름'
     max: 100                    # [임시, 기획 대기] 배고픔과 같게
@@ -61,11 +65,9 @@ vitals:
       'shktown:facility_water': 30          # 생수
       'shktown:facility_canned_drink': 20   # 캔음료 (CraftEngine에 마시기 동작이 정의되면 적용된다)
       'shktown:facility_energy_drink': 15   # 에너지드링크
-    popup: shk_thirst
 
 # 버프 종류: 표시용 이름(label)과 HUD 아이콘 키(icon). 효과는 요리 개편(OPEN-025)이 붙인다.
 # 같은 ID를 다시 받으면 남은 시간·횟수를 더하고, ID가 다르면 따로 유지한다 (요리 기획서 3.바).
-buff-popup: shk_buff
 buffs:
   life_wood_35: { label: '벌목 +3.5%p', icon: wood }
   life_wood_70: { label: '벌목 +7%p', icon: wood }

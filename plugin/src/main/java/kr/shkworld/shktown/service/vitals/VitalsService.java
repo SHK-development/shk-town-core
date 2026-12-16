@@ -11,6 +11,7 @@ import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.vitals.PlayerVitalsStorage;
 import kr.shkworld.shktown.service.health.VirtualHealth;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.GameMode;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
@@ -20,9 +21,11 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerToggleSprintEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -37,6 +40,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 /**
@@ -49,7 +55,7 @@ import java.util.logging.Level;
  * 허기 줄 그림은 UI 리소스팩이 숨긴다.
  *
  * <p><b>저장</b>: 접속 때 비동기로 읽고, 읽기 전에는 줄지도 막지도 않는다. 5분마다 바뀐 값을, 접속 종료 때 그 플레이어를
- * 비동기로 저장하고, 플러그인 종료 때 남은 값을 동기로 저장한다. 경제 자산이 아니라 강제 종료 때 마지막 저장 이후 변화는 잃는다.
+ * 저장 전용 스레드 하나에서 차례로 저장하고(늦게 만든 값이 먼저 쓰인 값에 덮이지 않게), 플러그인 종료 때 남은 값을 동기로 저장한다. 경제 자산이 아니라 강제 종료 때 마지막 저장 이후 변화는 잃는다.
  * 읽기에 실패한 플레이어는 이번 접속 동안 능력치를 적용하지 않는다(최대치로 덮어써 저장하지 않기 위해).
  *
  * <p><b>버프</b>: 표시용 데이터({@link BuffTimers})만 든다. 효과는 요리 개편(OPEN-025)이 붙인다. 서버를 다시 켜면 사라진다.
@@ -60,6 +66,8 @@ public final class VitalsService implements Listener {
     static final int NORMAL_FOOD_LEVEL = 19;
     static final int BLOCK_SPRINT_FOOD_LEVEL = 6;
     private static final long NOTICE_MILLIS = 3_000;
+    /** HUD 버프 칸 수 (UI/UX 2026-12-16). 넘는 수는 buff_more로 알린다. */
+    static final int SHOWN_BUFFS = 6;
     private static final long SAVE_PERIOD_TICKS = 20L * 60 * 5;
 
     private final JavaPlugin plugin;
@@ -75,6 +83,12 @@ public final class VitalsService implements Listener {
     private final Set<UUID> dirty = ConcurrentHashMap.newKeySet();
     private final Map<UUID, BuffTimers> buffs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastNotice = new HashMap<>();
+    /** 저장은 이 스레드 하나에서 순서대로 한다 (주기 저장과 접속 종료 저장이 겹쳐도 나중 값이 마지막에 쓰인다, QA T-CORE-024). */
+    private final ExecutorService saver = Executors.newSingleThreadExecutor(task -> {
+        var thread = new Thread(task, "SHKTown-vitals-save");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     /** @param health 공통 가상 체력 ({@code %shktown_vital_health%}). 없으면 null */
     public VitalsService(JavaPlugin plugin, DataSource source, PlayerVitalsStorage storage, VitalsConfig config, Messages messages,
@@ -98,20 +112,23 @@ public final class VitalsService implements Listener {
         plugin.getLogger().info("능력치: " + String.join(", ", rules.keySet()) + ", 버프 종류 " + config.buffs().size() + "개");
     }
 
-    /** HUD에 띄울 팝업 (능력치 팝업들과 버프 줄). */
+    /** HUD에 띄울 팝업 (vitals.yml hud-popups: 체력·능력치 한 줄 shk_vitals, 버프 칸 shk_buff). */
     public List<String> popups() {
-        var popups = new java.util.ArrayList<String>();
-        rules.values().stream().map(VitalRules::popup).filter(popup -> !popup.isEmpty()).forEach(popups::add);
-        if (!config.buffPopup().isEmpty()) {
-            popups.add(config.buffPopup());
-        }
-        return popups;
+        return config.popups();
     }
 
     /** 플러그인 종료: 남은 값을 동기로 저장하고 감속을 걷는다. */
     public void close() {
         for (var player : plugin.getServer().getOnlinePlayers()) {
             removeSlowness(player);
+        }
+        saver.shutdown();
+        try {
+            if (!saver.awaitTermination(10, TimeUnit.SECONDS)) {
+                plugin.getLogger().warning("능력치 저장 대기열이 10초 안에 끝나지 않았습니다. 남은 값은 아래에서 다시 저장합니다.");
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
         }
         var snapshot = Map.copyOf(levels);
         if (snapshot.isEmpty()) {
@@ -337,6 +354,27 @@ public final class VitalsService implements Listener {
         load(event.getPlayer());
     }
 
+    /** 리스폰·월드 이동은 바닐라 허기(20)와 속성을 새로 정하므로 다음 틱에 효과를 다시 건다 (QA T-CORE-024). */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        reapplyNextTick(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChangedWorld(PlayerChangedWorldEvent event) {
+        reapplyNextTick(event.getPlayer());
+    }
+
+    private void reapplyNextTick(Player player) {
+        var id = player.getUniqueId();
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            var online = plugin.getServer().getPlayer(id);
+            if (online != null) {
+                apply(online, effects(id)); // 읽기 전이면 효과 없음: 평소 허기 고정값만 넣는다
+            }
+        });
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         var player = event.getPlayer();
@@ -349,11 +387,12 @@ public final class VitalsService implements Listener {
         }
         dirty.remove(id);
         // 저장이 끝날 때까지 값을 들고 있는다: 그 사이 다시 접속하면 DB 대신 이 값을 쓴다 (늦게 끝난 저장이 덮어쓰지 않게).
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        submitSave(() -> {
             boolean saved = save(Map.of(id, values));
             if (plugin.isEnabled()) {
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
-                    if (plugin.getServer().getPlayer(id) == null) {
+                    // 그 사이 다시 접속했거나(접속 중) 다시 나가 새 값이 생겼으면(다른 저장이 맡는다) 건드리지 않는다
+                    if (plugin.getServer().getPlayer(id) == null && levels.get(id) == values) {
                         if (saved) {
                             levels.remove(id);
                         } else {
@@ -410,11 +449,20 @@ public final class VitalsService implements Listener {
                 batch.put(id, values);
             }
         }
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        submitSave(() -> {
             if (!save(batch)) {
                 dirty.addAll(batch.keySet());
             }
         });
+    }
+
+    /** 종료 중이면 맡지 않는다: close()가 남은 값을 동기로 저장한다. */
+    private void submitSave(Runnable task) {
+        try {
+            saver.execute(task);
+        } catch (java.util.concurrent.RejectedExecutionException closing) {
+            // 종료 중
+        }
     }
 
     private boolean save(Map<UUID, Map<String, VitalLevel>> batch) {
@@ -441,14 +489,18 @@ public final class VitalsService implements Listener {
     /**
      * {@code %shktown_<key>%} 값 (UI/UX 2026-12-16 합의, 능력치 공통 규칙: 체력의 기존 이름과 같은 꼴). 능력치 ID마다
      * &lt;id&gt; = "80/100", &lt;id&gt;_current = "80", &lt;id&gt;_max = "100", &lt;id&gt;_state = normal·low·empty,
-     * &lt;id&gt;_empty = "true"/"false". 체력은 health·health_current·health_max를 {@link VirtualHealth}가 그대로 주고,
+     * &lt;id&gt;_empty = "true"/"false", &lt;id&gt;_warning = 0일 때 경고 문구(messages.yml vitals.warning, 아니면 빈 값). 체력은 health·health_current·health_max를 {@link VirtualHealth}가 그대로 주고,
      * health_state·health_empty만 여기서 더한다(체력 낮음 기준은 미결이라 normal·empty만).
-     * 버프는 buff_count, buff_&lt;n&gt;_id·icon·label·time·seconds·uses (n은 1부터, 처음 받은 순서).
+     * 버프는 buff_count, buff_more(6칸을 넘는 수, 없으면 빈 값), buff_&lt;n&gt;_id·icon·label·time·seconds·uses (n은 1부터, 처음 받은 순서).
      * 이 서비스의 키가 아니면 null (다른 플레이스홀더가 처리한다). 읽기 전이면 최대치로 보인다.
      */
     public String placeholder(UUID player, String key) {
         if (key.equals("buff_count")) {
             return String.valueOf(buffs(player).size());
+        }
+        if (key.equals("buff_more")) {
+            int more = buffs(player).size() - SHOWN_BUFFS;
+            return more > 0 ? String.valueOf(more) : "";
         }
         if (key.startsWith("buff_")) {
             return buffPlaceholder(player, key);
@@ -476,6 +528,8 @@ public final class VitalsService implements Listener {
             case "max" -> String.valueOf(rule.max());
             case "state" -> level.state(rule.low()).name().toLowerCase(Locale.ROOT);
             case "empty" -> String.valueOf(level.empty());
+            case "warning" -> level.empty() ? PlainTextComponentSerializer.plainText().serialize(
+                    messages.get("vitals.warning", "vital", rule.name())) : "";
             default -> "";
         };
     }

@@ -73,6 +73,10 @@ public final class VitalsCommands implements CommandExecutor {
             sender.sendMessage(messages.get("vitals.admin-usage"));
             return;
         }
+        if (!Double.isFinite(value)) {
+            sender.sendMessage(messages.get("vitals.admin-usage"));
+            return;
+        }
         if (!vitals.set(target, args[2], value)) {
             sender.sendMessage(messages.get("vitals.admin-not-loaded", "player", target.getName()));
             return;

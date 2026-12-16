@@ -17,12 +17,13 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 /**
- * 공통 능력치 HUD (POLICIES-POL-058·089, BetterHud 팝업 {@code shk_health}와 vitals.yml의 능력치·버프 팝업).
+ * 공통 능력치 HUD (POLICIES-POL-058·089, BetterHud 팝업: vitals.yml hud-popups, 능력치를 끄면 {@code shk_health}).
  * 도축 HUD와 별개로 도축 중에도 함께 뜬다. HUD 설정({@code ui.hud})을 끈 플레이어에게는 띄우지 않는다.
  * 팝업 지속 시간의 안전 상한이 1시간이라 접속 중에는 {@link #REFRESH_TICKS}마다 다시 띄운다.
  */
 public final class VirtualHealthHud implements Listener {
-    static final String POPUP = "shk_health";
+    /** 능력치(vitals.yml)를 켜지 못했을 때 쓰는 체력 단독 팝업. */
+    public static final String POPUP = "shk_health";
     /** 접속 직후 개인 설정을 읽을 시간 (PlayerPreferences는 접속 뒤 비동기로 읽는다). */
     private static final long JOIN_DELAY_TICKS = 60L;
     /** 팝업 상한(1시간)보다 짧게 다시 띄운다. */
@@ -34,15 +35,12 @@ public final class VirtualHealthHud implements Listener {
     private final Set<UUID> shown = new HashSet<>();
     private final List<String> popups;
 
-    /** @param extraPopups 체력 팝업과 함께 띄울 팝업 (능력치·버프, {@code VitalsService#popups()}) */
-    public VirtualHealthHud(JavaPlugin plugin, VirtualHealth health, Preferences preferences, List<String> extraPopups) {
+    /** @param popups 띄울 팝업 (능력치가 켜져 있으면 {@code VitalsService#popups()}, 아니면 {@link #POPUP}) */
+    public VirtualHealthHud(JavaPlugin plugin, VirtualHealth health, Preferences preferences, List<String> popups) {
         this.plugin = plugin;
         this.health = health;
         this.preferences = preferences;
-        var all = new java.util.ArrayList<String>();
-        all.add(POPUP);
-        extraPopups.stream().filter(popup -> !all.contains(popup)).forEach(all::add);
-        this.popups = List.copyOf(all);
+        this.popups = List.copyOf(popups);
     }
 
     public void enable() {

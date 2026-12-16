@@ -18,13 +18,13 @@ import java.util.Map;
  *
  * @param vitals    능력치 규칙, 설정 순서
  * @param buffs     버프 종류 ID → 표시 정보
- * @param buffPopup 버프 줄 BetterHud 팝업 이름 (비우면 띄우지 않는다)
+ * @param popups    Core가 접속 때 띄우는 BetterHud 팝업 (체력·능력치 한 줄과 버프 칸, UI/UX 2026-12-16)
  */
-public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs, String buffPopup) {
+public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs, List<String> popups) {
     public VitalsConfig {
         vitals = List.copyOf(vitals);
         buffs = Collections.unmodifiableMap(new LinkedHashMap<>(buffs));
-        buffPopup = buffPopup == null ? "" : buffPopup;
+        popups = List.copyOf(popups);
     }
 
     public static VitalsConfig load(ConfigurationSection config) {
@@ -47,7 +47,8 @@ public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs,
                 buffs.put(key, new BuffKind(key, label, icon));
             }
         }
-        return new VitalsConfig(vitals, buffs, config.getString("buff-popup", ""));
+        var popups = config.isList("hud-popups") ? config.getStringList("hud-popups") : List.of("shk_vitals", "shk_buff");
+        return new VitalsConfig(vitals, buffs, popups.stream().filter(popup -> !popup.isBlank()).distinct().toList());
     }
 
     /** PlaceholderAPI에서 능력치보다 먼저 쓰인 이름 (%shktown_&lt;id&gt;% 충돌 방지). health는 VitalRules가 막는다. */
@@ -84,7 +85,6 @@ public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs,
         var empty = new VitalRules.Empty(vital.getDouble("empty.speed", 0), vital.getBoolean("empty.block-sprint", false),
                 vital.getBoolean("empty.block-work", false));
         return new VitalRules(id, vital.getString("name", id), vital.getInt("max", 100), vital.getDouble("decay.per-minute", 0),
-                vital.getDouble("decay.sprint-per-second", 0), work, vital.getInt("low", 0), empty, restore,
-                vital.getString("popup", ""));
+                vital.getDouble("decay.sprint-per-second", 0), work, vital.getInt("low", 0), empty, restore);
     }
 }

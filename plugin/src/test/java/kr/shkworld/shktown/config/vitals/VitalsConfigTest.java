@@ -33,7 +33,7 @@ class VitalsConfigTest {
         assertTrue(hunger.empty().blockWork() && hunger.empty().blockSprint() && hunger.empty().speed() < 0);
         assertEquals(hunger.empty(), thirst.empty(), "목마름 0일 때 효과는 배고픔과 같게 (개발자 지시 2026-12-16)");
         assertTrue(hunger.cost(Work.SLAUGHTER) > 0);
-        assertEquals("shk_buff", config.buffPopup());
+        assertEquals(List.of("shk_vitals", "shk_buff"), config.popups(), "UI/UX 2026-12-16: 한 줄 팝업과 버프 칸");
         assertEquals("wood", config.buffs().get("life_wood_70").icon());
     }
 

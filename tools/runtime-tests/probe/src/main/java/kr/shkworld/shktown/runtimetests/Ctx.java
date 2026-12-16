@@ -295,6 +295,20 @@ final class Ctx {
         }
     }
 
+    /** Core DB 소수 값 하나. 행이 없으면 NaN. */
+    double coreScalarDouble(String sql, Object... args) {
+        try (var c = core(); var statement = c.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) {
+                statement.setObject(i + 1, args[i]);
+            }
+            try (var rows = statement.executeQuery()) {
+                return rows.next() ? rows.getDouble(1) : Double.NaN;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     long coreScalar(String sql, Object... args) {
         try (var c = core()) {
             return scalar(c, sql, args);
