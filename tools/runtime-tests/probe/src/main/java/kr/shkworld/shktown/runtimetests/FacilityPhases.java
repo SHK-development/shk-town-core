@@ -87,6 +87,20 @@ final class FacilityPhases {
         c.ticks(10);
         boolean once = c.balance(p) == 15;
         c.run(() -> p.player().closeInventory());
+
+        // POLICIES-POL-071: 도축 입장권도 기존 편의점 매입(개당 1원)을 따른다 (입장권 전용 매입 금지 없음)
+        c.clearInventory(p);
+        c.setBalance(p, 0);
+        c.run(() -> p.player().getInventory().setItem(0, Ctx.item("shktown:slaughter_ticket", 2)));
+        c.console("shkstore sell " + p.name);
+        boolean reopened = c.await(() -> c.main(() -> p.player().getOpenInventory().getTopInventory().getSize()) == 9, T);
+        sold(c, p, 36);
+        sold(c, p, 4);
+        boolean ticketSold = c.await(() -> c.balance(p) == 2, T) && c.count(p, "shktown:slaughter_ticket") == 0;
+        c.run(() -> p.player().closeInventory());
+        c.check("ROUTE-store-ticket", REFS + ", POLICIES-POL-071", reopened && ticketSold,
+                "열림=" + reopened + " 입장권 2장 매입=" + ticketSold + " 잔액=" + c.balance(p) + " 남은 입장권="
+                        + c.count(p, "shktown:slaughter_ticket"));
         c.check("ROUTE-store-flow", REFS, refused && opened && bundleKept && changedKept && armed && paid && left == 0 && once,
                 "일반 계정 거절=" + refused + "(응답 " + denied + ")" + " 열림=" + opened + " 꾸러미 보존=" + bundleKept + " 변경 시 보존=" + changedKept
                         + " 확인 버튼=" + armed + " 판매 15원=" + paid + "(잔액 " + c.balance(p) + ") 남은 원목=" + left + " 재클릭 중복 없음=" + once);

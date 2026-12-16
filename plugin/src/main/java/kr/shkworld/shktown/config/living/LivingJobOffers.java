@@ -128,6 +128,12 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
         var result = new LinkedHashMap<String, Trade>();
         for (String key : section.getKeys(false)) {
             var rule = required(section, key);
+            if (rule.contains("enabled") && !rule.isBoolean("enabled")) {
+                throw new IllegalArgumentException("enabled는 true/false여야 합니다: " + rule.getCurrentPath());
+            }
+            if (!rule.getBoolean("enabled", true)) {
+                continue; // 기획 개정으로 쉬는 항목: 정의는 남기고 명령·목록에서만 뺀다 (예: 상자 교환, POLICIES-OPEN-023)
+            }
             int money = rule.contains("money") ? kr.shkworld.shktown.config.ConfigInts.require(rule, "money") : 0;
             String box = rule.getString("box");
             if (money < 0 || (box != null && box.isBlank()) || (money == 0 && box == null)) {

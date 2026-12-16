@@ -59,11 +59,9 @@ public final class StoreBuyback implements Listener, CommandExecutor {
     public StoreBuyback(JavaPlugin plugin, List<String> excluded, Function<ItemStack, String> customId,
                         ServiceGate gate, Messages messages) {
         this.plugin = plugin;
-        // 도축 입장권은 거래 가능으로 바뀌었지만(2026-12-16) 전에는 거래 불가라 매입되지 않았다. 1원 매입 대상이 되는 것은
-        // 결정 범위 밖이라 이전 동작을 유지한다 (설정에 없어도 항상 제외).
-        var all = new java.util.HashSet<>(excluded);
-        all.add("shktown:slaughter_ticket");
-        this.excluded = Set.copyOf(all);
+        // 도축 입장권도 기존 편의점 매입 기획(개당 1원)을 따른다. 입장권 전용 매입 금지는 두지 않는다 (POLICIES-POL-071).
+        // 운영에서 빼야 하면 store.sell-excluded에 아이템 ID를 넣는다.
+        this.excluded = Set.copyOf(excluded);
         this.customId = customId;
         this.gate = gate;
         this.messages = messages;
