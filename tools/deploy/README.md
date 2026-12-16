@@ -16,9 +16,10 @@ Gradle은 한글 경로에서 실패하므로 ASCII 정션 경로에서 실행�
 
 ```powershell
 # 배포할 Core 브랜치로 짧은 worktree를 만들고 ASCII 정션을 건다. 배포가 끝나면 정션(rmdir)과 worktree를 함께 지운다.
-git -C plugins\shk-town worktree add ..\shk-town-deploy main
+git -C plugins\shk-town worktree add --detach ..\shk-town-deploy main   # main은 plugins\shk-town에 체크아웃돼 있어 커밋으로 고정한다
 cmd /c mklink /J C:\Users\Public\shk-link-deploy plugins\shk-town-deploy
 cd C:\Users\Public\shk-link-deploy
+powershell -ExecutionPolicy Bypass -File tools\copy-libs.ps1   # Git 밖 libs\ JAR 5개를 서버 설치본에서 복사(sha1 대조). 새 worktree마다 한 번
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 plan
 powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 apply -ServerOnly keep -DropKeys 'woodcutting.yml:exchanges.사과'
 # 다른 Core worktree(예: 병합 전 작업 브랜치)를 빌드·배포: 병합 없이 -Source로 그 worktree의 정션을 지정
