@@ -10,7 +10,16 @@ import org.bukkit.configuration.ConfigurationSection;
  *
  * @param lockpickMillis 락픽 상호작용 시간
  */
-public record TheftSettings(TheftOdds odds, long lockpickMillis, Site vending) {
+public record TheftSettings(TheftOdds odds, long lockpickMillis, Site vending, Provisional provisional) {
+    /** 기획서 미정 항목의 임시안 (확정 정책 아님). */
+    public record Provisional(int minigameStepTicks, long rewardRetryMillis, String policeAlertPermission) {
+        public Provisional {
+            if (minigameStepTicks < 1 || rewardRetryMillis < 1000) {
+                throw new IllegalArgumentException("미니게임 간격은 1틱, 재시도 간격은 1초 이상이어야 합니다");
+            }
+        }
+    }
+
     /** 시설 종류 하나(자판기)의 설정. */
     public record Site(ProfessionalGrade requiredGrade, String lockpickItem, Facility.Timing timing, long omenMillis,
                        long reportMillis, long reduceOnFail, long reduceMin, long reduceMax, int xpSuccess, int xpFailure,
@@ -30,7 +39,10 @@ public record TheftSettings(TheftOdds odds, long lockpickMillis, Site vending) {
         var success = section(theft, "success");
         var odds = new TheftOdds(number(success, "base"), number(success, "step"));
         long lockpick = seconds(section(theft, "lockpick"), "seconds");
-        return new TheftSettings(odds, lockpick, site(section(theft, "vending")));
+        var provisional = section(theft, "provisional");
+        return new TheftSettings(odds, lockpick, site(section(theft, "vending")), new Provisional(
+                (int) whole(provisional, "minigame-step-ticks"), seconds(provisional, "reward-retry-seconds"),
+                text(provisional, "police-alert-permission")));
     }
 
     private static Site site(ConfigurationSection s) {

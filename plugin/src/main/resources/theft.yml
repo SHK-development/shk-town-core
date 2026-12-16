@@ -23,6 +23,14 @@ theft:
     step: 3
   lockpick:
     seconds: 3
+  # [임시] 기획서 §8 미정 항목의 임시안 (PM 12-16 승인). 기획자 확인 전까지 확정 정책이 아니다.
+  provisional:
+    # 미니게임: 9칸 줄에서 움직이는 표시가 목표 칸에 있을 때 클릭하면 성공. 표시가 한 칸 움직이는 간격(틱)이 난이도.
+    minigame-step-ticks: 4
+    # 보상 지급 때 인벤토리 공간이 부족하면 지급을 미루고 이 간격(초)마다 다시 시도한다.
+    reward-retry-seconds: 30
+    # 경찰 신고: 이 권한을 가진 접속자에게 채팅으로 알린다 (경찰 전용 채팅이 생기기 전).
+    police-alert-permission: 'shktown.police.alert'
   vending:
     required-grade: grade_3
     lockpick-item: 'shktown:crafting_lockpick_old'

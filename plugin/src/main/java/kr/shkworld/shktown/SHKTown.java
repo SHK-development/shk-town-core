@@ -41,6 +41,7 @@ public class SHKTown extends JavaPlugin {
     private static final int DEFAULT_DRAIN_TIMEOUT_SECONDS = 30;
     private static final int MAX_DRAIN_TIMEOUT_SECONDS = 600;
     private HikariDataSource licenseDatabase;
+    private kr.shkworld.shktown.listener.theft.VendingTheft vendingTheft;
     private TutorialLicenseGrantService tutorialGrants;
     private TutorialLicenseGrantSettings tutorialGrantSettings;
 
@@ -151,7 +152,8 @@ public class SHKTown extends JavaPlugin {
                     public int pendingTasks() {
                         return (livingJobs == null ? 0 : livingJobs.pendingTasks()) + (giftTasks == null ? 0 : giftTasks.pending())
                                 + (facilities == null ? 0 : facilities.pendingTasks())
-                                + (professions == null ? 0 : professions.pendingTasks());
+                                + (professions == null ? 0 : professions.pendingTasks())
+                                + (vendingTheft == null ? 0 : vendingTheft.pendingTasks());
                     }
 
                     @Override
@@ -360,6 +362,17 @@ public class SHKTown extends JavaPlugin {
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
+            // 절도 3급 자판기 (절도 기획서 [초안]). 기본 꺼짐(theft.enabled).
+            try {
+                var theftSettings = kr.shkworld.shktown.config.theft.TheftSettings.load(
+                        kr.shkworld.shktown.config.ServerYaml.load(this, "theft.yml"));
+                vendingTheft = new kr.shkworld.shktown.listener.theft.VendingTheft(this, messages, gate, theftSettings,
+                        licenseDatabase, () -> professions == null ? null : professions.progress(),
+                        getConfig().getBoolean("theft.enabled", false));
+                vendingTheft.enable();
+            } catch (java.io.IOException | RuntimeException e) {
+                getLogger().log(Level.SEVERE, "절도를 초기화하지 못했습니다(theft.yml 확인).", e);
+            }
             // 전당포 (전당포 시스템 기획서). 지급 재원 미정이라 기본 꺼짐(pawnshop.enabled).
             try {
                 var pawnRules = kr.shkworld.shktown.config.pawn.PawnRulesLoader.load(
@@ -380,6 +393,9 @@ public class SHKTown extends JavaPlugin {
             economy.recordUnfinishedTransactions();
         }
         tutorialGrants = null;
+        if (vendingTheft != null) {
+            vendingTheft.disable();
+        }
         if (professions != null) {
             professions.close();
             professions = null;

@@ -170,3 +170,8 @@ ui:
 dev-commands:
   # 개발 서버 전용 테스트 명령(/shkdev). 운영 서버에서는 반드시 false로 둔다.
   enabled: false
+
+# 절도 (절도 기획서 [초안], 3급 자판기). 수치는 theft.yml, 자판기 위치는 /shktheft add로 등록(theft-sites.yml).
+# 신규 범죄 콘텐츠라 기본은 꺼짐. 꺼져 있어도 /절도 라이센스 구매·승급과 /shktheft 등록은 동작한다.
+theft:
+  enabled: false
