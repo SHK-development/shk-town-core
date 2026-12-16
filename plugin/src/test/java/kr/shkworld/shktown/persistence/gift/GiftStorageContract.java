@@ -143,6 +143,53 @@ abstract class GiftStorageContract {
         }
     }
 
+    /** N번째 수령 기록(INSERT INTO gift_claims)에서 DB 오류를 내는 연결 (QA G-1). */
+    private static java.sql.Connection failingAt(java.sql.Connection real, int nth) {
+        var inserts = new AtomicInteger();
+        return (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(GiftStorageContract.class.getClassLoader(),
+                new Class<?>[]{java.sql.Connection.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("prepareStatement") && args[0] instanceof String sql
+                            && sql.contains("gift_claims") && sql.contains("INSERT") && inserts.incrementAndGet() == nth) {
+                        throw new java.sql.SQLException("주입된 오류");
+                    }
+                    try {
+                        return method.invoke(real, args);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+    }
+
+    @Test
+    void claimAllRollsBackEverythingOnADatabaseError() throws Exception {
+        var ids = java.util.List.of(create(null, null), create(null, null), create(alice, null));
+        try (var c = db.getConnection()) {
+            assertThrows(java.sql.SQLException.class, () -> storage.claimAll(failingAt(c, 3), ids, alice, NOW, OLD_PLAYER));
+        }
+        try (var c = db.getConnection()) {
+            for (long id : ids) {
+                assertEquals(0, storage.claimCount(c, id), "앞의 두 건도 기록이 남지 않는다 (전부 롤백)");
+            }
+            assertEquals(3, storage.claimable(c, alice, NOW, OLD_PLAYER).size(), "다시 받을 수 있다");
+            assertTrue(c.getAutoCommit(), "연결 상태를 되돌린다");
+        }
+    }
+
+    @Test
+    void claimAllRecordsEveryClaimableGift() throws Exception {
+        long all = create(null, null);
+        long mine = create(alice, null);
+        long others = create(bob, null);
+        long taken = create(null, null);
+        claim(taken, alice, NOW);
+        try (var c = db.getConnection()) {
+            assertEquals(java.util.List.of(all, mine),
+                    storage.claimAll(c, java.util.List.of(all, mine, others, taken), alice, NOW, OLD_PLAYER),
+                    "남의 지정 선물과 이미 받은 선물은 건너뛴다");
+            assertTrue(storage.claimable(c, alice, NOW, OLD_PLAYER).isEmpty());
+        }
+    }
+
     @Test
     void unknownGiftCannotBeClaimed() throws Exception {
         assertFalse(claim(999, alice, NOW));

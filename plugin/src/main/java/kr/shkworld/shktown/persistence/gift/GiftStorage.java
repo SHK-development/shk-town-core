@@ -85,6 +85,25 @@ public final class GiftStorage {
      * 수령을 기록한다. 선물이 있고, 이 플레이어 대상이며, 만료 전일 때만 한 번 성공한다.
      * 이미 받았거나 받을 수 없으면 false (아이템을 주면 안 된다).
      */
+    /**
+     * 여러 선물을 한 트랜잭션으로 수령 기록한다 (모두 받기, 코드 리뷰 R0-①). 중간에 DB 오류가 나면 전부 되돌리고 예외를 던진다:
+     * 기록만 남고 아이템은 못 받은 선물이 생기지 않는다. 이미 받았거나 받을 수 없는 선물은 건너뛴다.
+     *
+     * @return 이번에 기록한 선물 ID
+     */
+    public List<Long> claimAll(Connection connection, List<Long> giftIds, UUID player, long now, long firstSeen)
+            throws SQLException {
+        return kr.shkworld.shktown.persistence.JdbcTransaction.run(connection, c -> {
+            var claimed = new ArrayList<Long>();
+            for (long id : giftIds) {
+                if (claim(c, id, player, now, firstSeen)) {
+                    claimed.add(id);
+                }
+            }
+            return claimed;
+        });
+    }
+
     public boolean claim(Connection connection, long giftId, UUID player, long now, long firstSeen)
             throws SQLException {
         try (var statement = connection.prepareStatement("""
