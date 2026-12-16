@@ -322,14 +322,26 @@ public final class GiftCommands {
             }
             var skipped = candidates.size() - selected.size();
             tasks.run(uid, c -> {
-                var claimed = new ArrayList<Gift>();
-                var now = System.currentTimeMillis();
-                for (var gift : selected) {
-                    if (storage.claim(c, gift.id(), uid, now, firstSeen)) {
-                        claimed.add(gift);
+                // 여러 건의 수령 기록은 한 트랜잭션으로 남긴다 (코드 리뷰 R0-①): 중간에 DB 오류가 나면 전부 되돌려서
+                // "기록만 남고 아이템은 못 받은" 선물이 생기지 않게 한다. 실패 콜백은 아무것도 지급하지 않는다.
+                boolean auto = c.getAutoCommit();
+                c.setAutoCommit(false);
+                try {
+                    var claimed = new ArrayList<Gift>();
+                    var now = System.currentTimeMillis();
+                    for (var gift : selected) {
+                        if (storage.claim(c, gift.id(), uid, now, firstSeen)) {
+                            claimed.add(gift);
+                        }
                     }
+                    c.commit();
+                    return claimed;
+                } catch (java.sql.SQLException | RuntimeException e) {
+                    c.rollback();
+                    throw e;
+                } finally {
+                    c.setAutoCommit(auto);
                 }
-                return claimed;
             }, claimed -> {
                 deliver(player, claimed, skipped);
                 // 공간이 모자라 남긴 선물이 있으면 가방을 비울 수 있게 다시 열지 않는다
