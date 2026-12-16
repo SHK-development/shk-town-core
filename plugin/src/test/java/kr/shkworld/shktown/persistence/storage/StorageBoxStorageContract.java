@@ -112,4 +112,103 @@ abstract class StorageBoxStorageContract {
         assertEquals(10_000 - 1_200, credit());
         assertEquals(2, rows(StorageSite.PLAZA));
     }
+
+    @Test
+    void lockedBoxHasNoRowAndRejectsSave() throws Exception {
+        try (var c = db.getConnection()) {
+            assertTrue(boxes.find(c, player, StorageSite.PLAZA).isEmpty(), "해금 전에는 행이 없다");
+            assertFalse(boxes.save(c, player, StorageSite.PLAZA, new byte[]{1}, 1), "해금 전에는 저장되지 않는다");
+            assertTrue(boxes.find(c, player, StorageSite.PLAZA).isEmpty(), "저장 시도가 행을 만들면 안 된다");
+        }
+    }
+
+    @Test
+    void rowsStopAtMaxAndStaleExpectedIsRejected() throws Exception {
+        for (int rows = 0; rows < StoragePrices.MAX_ROWS; rows++) {
+            assertTrue(addRow(StorageSite.MINE, rows), rows + "열에서 한 열 확장");
+        }
+
+        assertFalse(addRow(StorageSite.MINE, StoragePrices.MAX_ROWS), "최대 열 수를 넘지 못한다");
+        assertFalse(addRow(StorageSite.MINE, 3), "이미 늘어난 열 수 기준의 요청은 거절");
+        assertFalse(addRow(StorageSite.MINE, -1));
+        assertEquals(StoragePrices.MAX_ROWS, rows(StorageSite.MINE));
+    }
+
+    @Test
+    void sameOrOlderRevisionSaveIsRejectedAndExpansionKeepsContents() throws Exception {
+        addRow(StorageSite.SLAUGHTER, 0);
+        try (var c = db.getConnection()) {
+            assertTrue(boxes.save(c, player, StorageSite.SLAUGHTER, new byte[]{7, 8}, 5));
+            assertFalse(boxes.save(c, player, StorageSite.SLAUGHTER, new byte[]{9}, 5), "같은 revision 재저장은 반영하지 않는다");
+        }
+
+        assertTrue(addRow(StorageSite.SLAUGHTER, 1));
+
+        try (var c = db.getConnection()) {
+            var box = boxes.find(c, player, StorageSite.SLAUGHTER).orElseThrow();
+            assertEquals(2, box.rows());
+            assertArrayEquals(new byte[]{7, 8}, box.contents(), "열을 늘려도 넣어 둔 물건은 그대로");
+            assertEquals(5, box.revision());
+        }
+    }
+
+    @Test
+    void concurrentUnlockAndExpansionApplyOnlyOnce() throws Exception {
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            assertEquals(1, race(pool, () -> addRow(StorageSite.FISHING, 0)), "동시 해금은 한 번만");
+            assertEquals(1, race(pool, () -> addRow(StorageSite.FISHING, 1)), "같은 열 수에서 동시 확장은 한 번만");
+        } finally {
+            pool.shutdown();
+        }
+        assertEquals(2, rows(StorageSite.FISHING));
+    }
+
+    @Test
+    void concurrentPaidExpansionChargesOnce() throws Exception {
+        addRow(StorageSite.FARM, 0);
+        grant(10_000);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            int expanded = race(pool, () -> expansion.buy(player, StorageSite.FARM, 1) == StorageExpansion.Result.EXPANDED);
+            assertEquals(1, expanded, "동시 결제 확장은 한 번만 성공");
+        } finally {
+            pool.shutdown();
+        }
+        assertEquals(2, rows(StorageSite.FARM));
+        assertEquals(10_000 - 1_200, credit(), "크레딧은 한 번만 차감");
+    }
+
+    @Test
+    void otherPlayersAreIsolated() throws Exception {
+        var other = UUID.randomUUID();
+        addRow(StorageSite.PLAZA, 0);
+        try (var c = db.getConnection()) {
+            boxes.save(c, player, StorageSite.PLAZA, new byte[]{1}, 1);
+            assertTrue(boxes.find(c, other, StorageSite.PLAZA).isEmpty(), "다른 플레이어는 해금되지 않는다");
+            assertEquals(java.util.Map.of(StorageSite.PLAZA, 1), boxes.rows(c, player));
+            assertTrue(boxes.rows(c, other).isEmpty());
+        }
+    }
+
+    private int race(java.util.concurrent.ExecutorService pool, java.util.concurrent.Callable<Boolean> task)
+            throws Exception {
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var wins = new java.util.concurrent.atomic.AtomicInteger();
+        var futures = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+        for (int i = 0; i < 8; i++) {
+            futures.add(pool.submit(() -> {
+                start.await();
+                if (task.call()) {
+                    wins.incrementAndGet();
+                }
+                return null;
+            }));
+        }
+        start.countDown();
+        for (var f : futures) {
+            f.get();
+        }
+        return wins.get();
+    }
 }
