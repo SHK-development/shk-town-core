@@ -251,15 +251,15 @@ final class WorkbenchPhases {
         // 1. 구매 → 자격증 (장착 전)
         c.scenario("WB-buy", "LICENSE-REQ-015, WORKBENCH-DEC-005", () -> {
             purchaseMaterials(c, p);
-            var lines = c.commandAny(p, "목공 라이센스구매", T, "구매했습니다", "충족하지", "처리할 수 없습니다");
+            var lines = c.commandAny(p, "목공 라이센스구매", T, "구매했", "충족하지", "처리할 수 없");
             c.await(() -> c.count(p, WOOD_CERT) == 1, 5_000);
-            c.check("WB-buy", "LICENSE-REQ-015", Ctx.has(lines, "구매했습니다") && c.count(p, WOOD_CERT) == 1
+            c.check("WB-buy", "LICENSE-REQ-015", Ctx.has(lines, "구매했") && c.count(p, WOOD_CERT) == 1
                             && c.count(p, LOG_E) == 0 && c.count(p, LOG_D) == 0 && c.balance(p) == 0
                             && owned(c, p, "woodworking") == 1 && active(c, p, "woodworking") == 0
                             && "grade_3".equals(grade(c, p, "woodworking")) && xp(c, p, "woodworking") == 0,
                     lines + " 자격증=" + c.count(p, WOOD_CERT) + " 잔액=" + c.balance(p) + " 등급=" + grade(c, p, "woodworking"));
             purchaseMaterials(c, p);
-            var again = c.commandAny(p, "목공 라이센스구매", T, "이미", "구매했습니다");
+            var again = c.commandAny(p, "목공 라이센스구매", T, "이미", "구매했");
             c.check("WB-buy-owned", "LICENSE-REQ-016", Ctx.has(again, "이미") && c.balance(p) == 400_000
                             && c.count(p, LOG_E) == 50 && c.count(p, WOOD_CERT) == 1,
                     "보유 중 재구매: " + again + " 잔액=" + c.balance(p));
@@ -285,11 +285,11 @@ final class WorkbenchPhases {
                             && owned(c, stranger, "woodworking") == 0,
                     "타인 자격증: " + foreign + " 남은 자격증=" + c.count(stranger, WOOD_CERT) + " 보유 기록="
                             + owned(c, stranger, "woodworking"));
-            var first = useCertificate(c, p, WOOD_CERT, "장착했습니다", "부족", "효력");
-            c.check("WB-equip", "LICENSE-REQ-015", Ctx.has(first, "장착했습니다") && c.count(p, WOOD_CERT) == 1
+            var first = useCertificate(c, p, WOOD_CERT, "장착했", "부족", "효력");
+            c.check("WB-equip", "LICENSE-REQ-015", Ctx.has(first, "장착했") && c.count(p, WOOD_CERT) == 1
                             && active(c, p, "woodworking") == 1,
                     "장착: " + first + " 남은 자격증=" + c.count(p, WOOD_CERT));
-            var second = useCertificate(c, p, WOOD_CERT, "이미 장착된", "장착했습니다");
+            var second = useCertificate(c, p, WOOD_CERT, "이미 장착된", "장착했");
             c.check("WB-equip-dup", "WORKBENCH-DEC-005", Ctx.has(second, "이미 장착된") && c.count(p, WOOD_CERT) == 0
                             && active(c, p, "woodworking") == 1,
                     "중복 자격증: " + second + " 남은=" + c.count(p, WOOD_CERT));
@@ -302,14 +302,14 @@ final class WorkbenchPhases {
             sql(c, "INSERT INTO active_professional_licenses (player_uuid, license_id) VALUES (?, 'recycling')", p.id.toString());
             c.console("shkpro grant " + p.name + " smelting");
             c.await(() -> c.count(p, SMELT_CERT) == 1, T);
-            var shortLines = useCertificate(c, p, SMELT_CERT, "칸 부족합니다", "장착했습니다");
-            c.check("WB-slots-short", "WORKBENCH-DEC-005", Ctx.has(shortLines, "슬롯이 1칸 부족합니다")
+            var shortLines = useCertificate(c, p, SMELT_CERT, "칸 부족", "장착했");
+            c.check("WB-slots-short", "WORKBENCH-DEC-005", Ctx.has(shortLines, "슬롯이 1칸 부족")
                             && c.count(p, SMELT_CERT) == 1 && active(c, p, "smelting") == 0,
                     "3/3에서 1칸짜리 장착: " + shortLines + " 자격증=" + c.count(p, SMELT_CERT));
             sql(c, "DELETE FROM active_professional_licenses WHERE player_uuid = ? AND license_id = 'recycling'", p.id.toString());
             sql(c, "DELETE FROM player_licenses WHERE player_uuid = ? AND license_id = 'recycling'", p.id.toString());
-            var ok = useCertificate(c, p, SMELT_CERT, "장착했습니다", "부족");
-            c.check("WB-slots-after", "LICENSE-REQ-013", Ctx.has(ok, "장착했습니다") && c.count(p, SMELT_CERT) == 0
+            var ok = useCertificate(c, p, SMELT_CERT, "장착했", "부족");
+            c.check("WB-slots-after", "LICENSE-REQ-013", Ctx.has(ok, "장착했") && c.count(p, SMELT_CERT) == 0
                             && active(c, p, "smelting") == 1,
                     "슬롯 비운 뒤: " + ok);
         });
@@ -321,10 +321,10 @@ final class WorkbenchPhases {
             boolean opened = openHeadless(c, p, "woodworking_basic");
             var ask = c.commandAny(p, "전문라이센스 해제 목공", T, "30초 안에", "장착하고 있지");
             boolean stillOwned = owned(c, p, "woodworking") == 1 && active(c, p, "woodworking") == 1;
-            var done = c.commandAny(p, "전문라이센스 해제 목공 확인", T, "해제했습니다", "처리할 수 없습니다");
+            var done = c.commandAny(p, "전문라이센스 해제 목공 확인", T, "해제했", "처리할 수 없");
             boolean closed = c.await(() -> wb(c, p, "state").equals("closed"), 5_000);
             c.check("WB-relinquish", "LICENSE-REQ-017", opened && Ctx.has(ask, "30초 안에") && stillOwned
-                            && Ctx.has(done, "해제했습니다") && owned(c, p, "woodworking") == 0 && active(c, p, "woodworking") == 0
+                            && Ctx.has(done, "해제했") && owned(c, p, "woodworking") == 0 && active(c, p, "woodworking") == 0
                             && "pre_grade_2".equals(grade(c, p, "woodworking")) && xp(c, p, "woodworking") == 123 && closed,
                     "확인 요청=" + ask + " 확인 전 유지=" + stillOwned + " 해제=" + done + " 작업대 닫힘=" + closed
                             + " 등급=" + grade(c, p, "woodworking") + " xp=" + xp(c, p, "woodworking"));
@@ -339,10 +339,10 @@ final class WorkbenchPhases {
                     "안내=" + openLines + " 상태=" + wb(c, p, "state"));
             c.clearInventory(p);
             purchaseMaterials(c, p);
-            var re = c.commandAny(p, "목공 라이센스구매", T, "구매했습니다", "충족하지", "이미");
+            var re = c.commandAny(p, "목공 라이센스구매", T, "구매했", "충족하지", "이미");
             c.await(() -> c.count(p, WOOD_CERT) == 1, 5_000);
-            var eq = useCertificate(c, p, WOOD_CERT, "장착했습니다", "부족");
-            c.check("WB-reacquire", "LICENSE-REQ-017", Ctx.has(re, "구매했습니다") && Ctx.has(eq, "장착했습니다")
+            var eq = useCertificate(c, p, WOOD_CERT, "장착했", "부족");
+            c.check("WB-reacquire", "LICENSE-REQ-017", Ctx.has(re, "구매했") && Ctx.has(eq, "장착했")
                             && "pre_grade_2".equals(grade(c, p, "woodworking")) && xp(c, p, "woodworking") == 123,
                     "재구매=" + re + " 장착=" + eq + " 등급=" + grade(c, p, "woodworking") + " xp=" + xp(c, p, "woodworking"));
             c.clearInventory(p);
@@ -499,7 +499,7 @@ final class WorkbenchPhases {
             String first = label(c, p, 9), locked = label(c, p, 11), page = label(c, p, 52);
             c.run(p::take);
             click(c, p, 11, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
-            c.await(() -> p.saw("가공은 계속됩니다"), T);
+            c.await(() -> p.saw("가공은 계속"), T);
             var lockedLines = c.main(p::take);
             int before = wbInt(c, p, "produced") + wbInt(c, p, "failed");
             boolean continued = c.await(() -> wbInt(c, p, "produced") + wbInt(c, p, "failed") > before, 10_000);
@@ -512,7 +512,7 @@ final class WorkbenchPhases {
             boolean stopped = c.await(() -> wb(c, p, "state").equals("stopped"), 3_000);
             c.check("WB-ui-switch", "workbench.md GUI", started && same && title.contains("전체 레시피")
                             && first.contains("E급") && locked.startsWith("[잠김]") && page.equals("1 / 1")
-                            && Ctx.has(lockedLines, "가공은 계속됩니다") && continued && back && stopped,
+                            && Ctx.has(lockedLines, "가공은 계속") && continued && back && stopped,
                     "시작=" + started + " 같은 인벤토리=" + same + " 제목=" + title + " 9번=" + first + " 11번=" + locked
                             + " 쪽=" + page + " 잠금=" + lockedLines + " 생산 유지=" + continued + " 뒤로=" + back
                             + " 중단=" + stopped);
@@ -741,7 +741,7 @@ final class WorkbenchPhases {
                 c.plugin.getLogger().info("[RT] WB-shop-stock 시작 전 상점 차단기 " + breaker + " → " + Phases.breakerState(c));
             }
             var log = c.serverLog();
-            boolean stockOn = log.contains("UltimateShop 재고 상한 처리를 활성화했습니다") && !log.contains("지원하지 않는 UltimateShop");
+            boolean stockOn = log.contains("UltimateShop 재고 상한 처리를 활성화했") && !log.contains("지원하지 않는 UltimateShop");
             c.clearInventory(p);
             c.give(p, LUMBER_E, 5);
             c.setBalance(p, 0);
@@ -833,11 +833,11 @@ final class WorkbenchPhases {
             c.give(r, COAL, 60);
             c.give(r, COPPER_ORE, 40);
             c.setBalance(r, 400_000);
-            var buy = c.commandAny(r, "제련 라이센스구매", T, "구매했습니다", "충족하지", "처리할 수 없습니다");
+            var buy = c.commandAny(r, "제련 라이센스구매", T, "구매했", "충족하지", "처리할 수 없");
             c.await(() -> c.count(r, SMELT_CERT) == 1, 5_000);
-            boolean bought = Ctx.has(buy, "구매했습니다") && c.count(r, SMELT_CERT) == 1 && c.balance(r) == 0;
-            var equip = useCertificate(c, r, SMELT_CERT, "장착했습니다", "부족");
-            boolean equipped = Ctx.has(equip, "장착했습니다") && active(c, r, "smelting") == 1;
+            boolean bought = Ctx.has(buy, "구매했") && c.count(r, SMELT_CERT) == 1 && c.balance(r) == 0;
+            var equip = useCertificate(c, r, SMELT_CERT, "장착했", "부족");
+            boolean equipped = Ctx.has(equip, "장착했") && active(c, r, "smelting") == 1;
             boolean opened = openHeadless(c, r, "smelting_furnace");
             startRecipe(c, r, "copper_ingot");
             boolean made = c.await(() -> wbInt(c, r, "produced") >= 2, 30_000);
@@ -874,11 +874,11 @@ final class WorkbenchPhases {
             c.run(() -> r.player().setInvulnerable(true));
             c.clearInventory(r);
             purchaseMaterials(c, r);
-            var buy = c.commandAny(r, "목공 라이센스구매", T, "구매했습니다", "충족하지", "처리할 수 없습니다");
+            var buy = c.commandAny(r, "목공 라이센스구매", T, "구매했", "충족하지", "처리할 수 없");
             c.await(() -> c.count(r, WOOD_CERT) == 1, 5_000);
-            boolean bought = Ctx.has(buy, "구매했습니다") && c.count(r, WOOD_CERT) == 1 && c.balance(r) == 0;
-            var equip = useCertificate(c, r, WOOD_CERT, "장착했습니다", "부족");
-            boolean equipped = Ctx.has(equip, "장착했습니다") && active(c, r, "woodworking") == 1;
+            boolean bought = Ctx.has(buy, "구매했") && c.count(r, WOOD_CERT) == 1 && c.balance(r) == 0;
+            var equip = useCertificate(c, r, WOOD_CERT, "장착했", "부족");
+            boolean equipped = Ctx.has(equip, "장착했") && active(c, r, "woodworking") == 1;
             c.give(r, LOG_E, 40);
             boolean opened = openHeadless(c, r, "woodworking_basic");
             startRecipe(c, r, "lumber_e");

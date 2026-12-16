@@ -207,10 +207,10 @@ final class ShutdownPhases {
 
     static String badJob(Ctx c) throws Exception {
         var p = c.join("s8_badjob");
-        var wood = c.commandAny(p, "벌목", T, "급 ·", "라이센스", "활성화되어 있지 않습니다", "처리하지 못했습니다");
-        var mining = c.commandAny(p, "채광", T, "급 ·", "라이센스", "활성화되어 있지 않습니다", "처리하지 못했습니다");
+        var wood = c.commandAny(p, "벌목", T, "급 ·", "라이센스", "활성화되어 있지 않", "처리하지 못했");
+        var mining = c.commandAny(p, "채광", T, "급 ·", "라이센스", "활성화되어 있지 않", "처리하지 못했");
         c.check("S9-M2-job-isolation", "S9 M2, RESOURCE-NODE (직업별 초기화 격리)",
-                !Ctx.has(wood, "활성화되어 있지 않습니다") && Ctx.has(mining, "활성화되어 있지 않습니다"),
+                !Ctx.has(wood, "활성화되어 있지 않") && Ctx.has(mining, "활성화되어 있지 않"),
                 "잘못된 mining.yml로 기동: 벌목=" + wood + " 채광=" + mining);
         return "stop";
     }

@@ -196,11 +196,11 @@ final class FishingPhases {
 
     static String fishing(Ctx c) throws Exception {
         // 낚시는 CraftEngine 아이템 로드 뒤에 켜진다 (FishingModule.afterItemsLoaded).
-        c.await(() -> c.serverLog().contains("낚시를 켰습니다") || c.serverLog().contains("낚시를 켜지 못했습니다"), 90_000);
+        c.await(() -> c.serverLog().contains("낚시를 켰") || c.serverLog().contains("낚시를 켜지 못했"), 90_000);
         c.scenario("FISH-A1-startup", REFS + " 4.1", () -> {
             var log = c.serverLog();
             boolean cf = c.main(() -> Bukkit.getPluginManager().isPluginEnabled("CustomFishing"));
-            c.check("FISH-A1-startup", REFS + " 4.1", cf && log.contains("낚시를 켰습니다") && !log.contains("낚시를 켜지 못했습니다")
+            c.check("FISH-A1-startup", REFS + " 4.1", cf && log.contains("낚시를 켰") && !log.contains("낚시를 켜지 못했")
                             && !log.contains("미등록 CraftEngine 아이템"),
                     "CustomFishing=" + cf + ", 낚시 초기화 실패 로그 없음");
         });
@@ -233,7 +233,7 @@ final class FishingPhases {
             while (Ctx.has(overview, "처리 중") && !Ctx.has(overview, "급 · ") && System.currentTimeMillis() < until) {
                 overview = c.command(p, "낚시", "급 · ", 1000);
             }
-            var buy = c.command(p, "낚시 낚싯대구매", "구매했습니다", T);
+            var buy = c.command(p, "낚시 낚싯대구매", "구매했", T);
             c.check("FISH-B1-rod-purchase", "FISHING-REQ-014", Ctx.has(overview, "9급 · ") && c.count(p, ROD) == 1
                     && c.balance(p) == 50, "/낚시=" + overview + " 구매=" + buy + " 잔액=" + c.balance(p));
         });
@@ -324,7 +324,7 @@ final class FishingPhases {
             c.give(p, PERCH, 20);
             c.setBalance(p, 60_000);
             c.run(() -> p.player().saveData());
-            var lines = c.commandAny(p, "낚시승급", 60_000, "승급했습니다", "보류", "처리하지 못했습니다", "부족");
+            var lines = c.commandAny(p, "낚시승급", 60_000, "승급했", "보류", "처리하지 못했", "부족");
             long grade = c.coreScalar("SELECT grade FROM life_license_progress WHERE player_uuid = ? AND license_id = 'fishing'",
                     p.id.toString());
             c.check("FISH-F1-promotion", "FISHING-REQ-003", grade == 8 && c.count(p, PERCH) == 0 && c.balance(p) == 10_000,
@@ -376,7 +376,7 @@ final class FishingPhases {
         c.scenario("ROUTE-fishing-flow", "시연 경로 낚시, FISHING-REQ-002·006·011, DEC-008", () -> {
             var p = licensed(c, "s8f_route", 9, 0);
             c.setBalance(p, 100);
-            var buy = c.commandAny(p, "낚시 낚싯대구매", T, "구매했습니다", "부족");
+            var buy = c.commandAny(p, "낚시 낚싯대구매", T, "구매했", "부족");
             var cast = cast(c, p);
             waitStart(c, p, cast.hook());
             boolean cancelled = result(c, p, cast.hook(), true);
@@ -385,7 +385,7 @@ final class FishingPhases {
             double before = c.balance(p);
             var sold = c.main(() -> sellProduct(p.player(), "A"));
             double after = c.balance(p);
-            c.check("ROUTE-fishing-flow", "시연 경로 낚시", Ctx.has(buy, "구매했습니다") && !cast.cancelled() && cancelled && perch >= 1
+            c.check("ROUTE-fishing-flow", "시연 경로 낚시", Ctx.has(buy, "구매했") && !cast.cancelled() && cancelled && perch >= 1
                             && xp(c, p) == 2 && sold.equals("DONE") && after > before && c.count(p, PERCH) == perch - 1,
                     "낚싯대 구매=" + buy + " 던지기 취소=" + cast.cancelled() + " 성공 처리=" + cancelled + " 농어=" + perch
                             + " XP=" + xp(c, p) + " 판매=" + sold + " 잔액 " + before + "→" + after);
@@ -430,13 +430,13 @@ final class FishingPhases {
         hold(c, p, Ctx.registered(ROD) ? Ctx.item(ROD, 1) : new ItemStack(Material.FISHING_ROD));
         var cast = cast(c, p);
         boolean resultCancelled = result(c, p, cast.hook(), true);
-        var wood = c.commandAny(p, "벌목", T, "급 ·", "라이센스", "활성화되어 있지 않습니다", "처리하지 못했습니다");
-        var fishing = c.commandAny(p, "낚시", 5_000, "급 ·", "활성화되어 있지 않습니다", "처리하지 못했습니다");
+        var wood = c.commandAny(p, "벌목", T, "급 ·", "라이센스", "활성화되어 있지 않", "처리하지 못했");
+        var fishing = c.commandAny(p, "낚시", 5_000, "급 ·", "활성화되어 있지 않", "처리하지 못했");
         var log = c.serverLog();
         c.check("FISH-BAD-guard", "FISHING-REQ-012", cast.cancelled() && cast.vanillaCancelled() && resultCancelled,
                 "모듈 실패 시 시작·성공 결과 모두 차단: cast=" + cast + " result취소=" + resultCancelled);
         c.check("FISH-BAD-isolation", "FISHING-REQ-012, S9 M2", Ctx.has(wood, "급 ·") && !Ctx.has(fishing, "급 ·")
-                        && log.contains("낚시를 켜지 못했습니다"),
+                        && log.contains("낚시를 켜지 못했"),
                 "벌목=" + wood + " 낚시=" + fishing);
         return "stop";
     }

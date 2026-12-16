@@ -112,8 +112,8 @@ final class RecyclingPhases {
 
         // 시청: 기본 꺼짐(cityhall.enabled: false)이라 /시청도움은 안내만 한다
         c.scenario("CH-disabled-by-default", "POLICIES-POL-053, config.yml cityhall", () -> {
-            var lines = c.commandAny(p, "시청도움", 3000, "운영하지 않습니다", "요청했습니다");
-            c.check("CH-disabled-by-default", "POLICIES-POL-053", Ctx.has(lines, "운영하지 않습니다"), "응답=" + lines);
+            var lines = c.commandAny(p, "시청도움", 3000, "운영하지 않", "요청했");
+            c.check("CH-disabled-by-default", "POLICIES-POL-053", Ctx.has(lines, "운영하지 않"), "응답=" + lines);
         });
     }
 

@@ -30,7 +30,7 @@ final class Phases {
                String exMoney, String exMoneyItem, int exMoneyAmount, int exMoneyReward,
                String exBox, String exBoxItem, int exBoxAmount, String exBoxReward) {
         String unavailable() {
-            return name + " 요청을 처리하지 못했습니다.";
+            return name + " 요청을 처리하지 못했어요.";
         }
     }
 
@@ -150,8 +150,8 @@ final class Phases {
         c.scenario("A1-core-enabled", "ALPHA-5.1, LICENSE-AC-007", () -> {
             boolean enabled = c.main(() -> Bukkit.getPluginManager().isPluginEnabled("SHKTown"));
             var log = c.serverLog();
-            c.check("A1-core-enabled", "ALPHA-5.1, LICENSE-AC-007", enabled && !log.contains("생활 직업을 초기화하지 못했습니다")
-                            && !log.contains("생활 라이센스 DB를 초기화하지 못했습니다"),
+            c.check("A1-core-enabled", "ALPHA-5.1, LICENSE-AC-007", enabled && !log.contains("생활 직업을 초기화하지 못했")
+                            && !log.contains("생활 라이센스 DB를 초기화하지 못했"),
                     "SHKTown 활성=" + enabled);
         });
         c.scenario("A2-schema", "ALPHA-5.1", () -> {
@@ -208,8 +208,8 @@ final class Phases {
         c.scenario("A6-market-startup", "MARKET-DEC-007", () -> {
             boolean ok = c.await(() -> c.serverLog().contains("상점 차단기 상태 확인: ALLOWED"), 15_000);
             var log = c.serverLog();
-            c.check("A6-market-startup", "MARKET-DEC-007", ok && log.contains("상점 보호를 켰습니다"),
-                    "보호 켜짐=" + log.contains("상점 보호를 켰습니다") + ", DB 상태 확인=" + ok);
+            c.check("A6-market-startup", "MARKET-DEC-007", ok && log.contains("상점 보호를 켰"),
+                    "보호 켜짐=" + log.contains("상점 보호를 켰") + ", DB 상태 확인=" + ok);
         });
         c.scenario("A7-startup-errors", "ALPHA-5.1", () -> {
             var bad = c.serverLog().lines().filter(line -> line.contains("SHKTown")
@@ -323,12 +323,12 @@ final class Phases {
         c.scenario("E0-no-license", "RESOURCE-NODE-AC-003", () -> {
             var bot = c.join("s8_nolicense");
             // 안내 문구는 6155ced(QA-01·05)에서 "마을 안내 NPC에게 안내를 받으면 … 라이센스를 받을 수 있습니다"로 바뀌었다
-            var a = c.command(bot, "채광", "라이센스를 받을 수 있습니다", T);
-            var b = c.command(bot, "채광승급", "라이센스가 필요합니다", T);
-            var d = c.command(bot, "벌목", "라이센스를 받을 수 있습니다", T);
+            var a = c.command(bot, "채광", "라이센스를 받을 수 있", T);
+            var b = c.command(bot, "채광승급", "라이센스가 필요", T);
+            var d = c.command(bot, "벌목", "라이센스를 받을 수 있", T);
             c.check("E0-no-license", "RESOURCE-NODE-AC-003",
-                    Ctx.has(a, "채광 라이센스를 받을 수 있습니다") && Ctx.has(b, "채광 라이센스가 필요합니다")
-                            && Ctx.has(d, "벌목 라이센스를 받을 수 있습니다"), "채광=" + a + " 승급=" + b + " 벌목=" + d);
+                    Ctx.has(a, "채광 라이센스를 받을 수 있") && Ctx.has(b, "채광 라이센스가 필요")
+                            && Ctx.has(d, "벌목 라이센스를 받을 수 있"), "채광=" + a + " 승급=" + b + " 벌목=" + d);
         });
     }
 
@@ -342,8 +342,8 @@ final class Phases {
             c.clearInventory(p);
             c.give(p, job.m1, 20);
             c.setBalance(p, 60_000);
-            var lines = c.commandAny(p, cmd, T, "승급했습니다", "취소했습니다", "보류", "처리하지 못했습니다");
-            c.check("D1-promote-" + job.license, refs, Ctx.has(lines, "8급으로 승급했습니다") && grade(c, p, job.license) == 8
+            var lines = c.commandAny(p, cmd, T, "승급했", "취소했", "보류", "처리하지 못했");
+            c.check("D1-promote-" + job.license, refs, Ctx.has(lines, "8급으로 승급했") && grade(c, p, job.license) == 8
                             && c.balance(p) == 10_000 && c.count(p, job.m1) == 0
                             && txCount(c, p, job.license, "CONFIRMED") == 1,
                     "응답=" + lines + " 등급=" + grade(c, p, job.license) + " 잔액=" + c.balance(p) + " 재료="
@@ -353,7 +353,7 @@ final class Phases {
             setGrade(c, p, job.license, 8, 4999);
             c.give(p, job.m1, 50);
             c.setBalance(p, 200_000);
-            var lines = c.command(p, cmd, "부족합니다", T);
+            var lines = c.command(p, cmd, "부족", T);
             // 부족 안내는 84fdf79(CORE-15)부터 항목별 보유/필요 수량이다
             c.check("D2-xp-short-" + job.license, refs, Ctx.has(lines, "경험치 4999/5000") && grade(c, p, job.license) == 8
                     && c.balance(p) == 200_000 && c.count(p, job.m1) == 50,
@@ -363,7 +363,7 @@ final class Phases {
             setGrade(c, p, job.license, 8, 5000);
             c.clearInventory(p);
             c.give(p, job.m1, 49);
-            var lines = c.command(p, cmd, "부족합니다", T);
+            var lines = c.command(p, cmd, "부족", T);
             c.check("D3-material-short-" + job.license, refs, Ctx.has(lines, "49/50") && grade(c, p, job.license) == 8
                     && c.balance(p) == 200_000 && c.count(p, job.m1) == 49,
                     "응답=" + lines + " 등급=" + grade(c, p, job.license) + " 잔액=" + c.balance(p) + " 재료=" + c.count(p, job.m1));
@@ -372,9 +372,9 @@ final class Phases {
             c.give(p, job.m1, 1);
             c.setBalance(p, 99_999);
             long cancelled = txCount(c, p, job.license, "CANCELLED");
-            var lines = c.commandAny(p, cmd, T, "승급했습니다", "취소했습니다", "보류", "처리하지 못했습니다");
+            var lines = c.commandAny(p, cmd, T, "승급했", "취소했", "보류", "처리하지 못했");
             c.check("D4-balance-short-" + job.license, refs,
-                    Ctx.has(lines, "취소했습니다") && grade(c, p, job.license) == 8 && c.balance(p) == 99_999
+                    Ctx.has(lines, "취소했") && grade(c, p, job.license) == 8 && c.balance(p) == 99_999
                             && c.count(p, job.m1) == 50 && txCount(c, p, job.license, "CANCELLED") == cancelled + 1,
                     "응답=" + lines + " 잔액=" + c.balance(p) + " 재료=" + c.count(p, job.m1));
         });
@@ -386,11 +386,11 @@ final class Phases {
                 p.player().performCommand(cmd);
                 p.player().performCommand(cmd);
             });
-            c.await(() -> p.saw("승급했습니다") || p.saw("취소했습니다") || p.saw("보류"), T);
+            c.await(() -> p.saw("승급했") || p.saw("취소했") || p.saw("보류"), T);
             Ctx.sleep(2000);
             var lines = c.main(p::take);
             c.check("D5-double-" + job.license, "ECONOMY-AC-008, RESOURCE-NODE-AC-010" + (job == MINING ? ", MINING-AC-003" : ""),
-                    Ctx.has(lines, "이전 요청이 처리 중입니다") && Ctx.has(lines, "7급으로 승급했습니다")
+                    Ctx.has(lines, "이전 요청이 처리 중") && Ctx.has(lines, "7급으로 승급했")
                             && grade(c, p, job.license) == 7 && c.balance(p) == 150_000 && c.count(p, job.m1) == 0
                             && txCount(c, p, job.license, "CONFIRMED") == confirmed + 1,
                     "응답=" + lines + " 잔액=" + c.balance(p) + " 재료=" + c.count(p, job.m1));
@@ -493,12 +493,12 @@ final class Phases {
             c.setBalance(p, 0);
             c.give(p, job.exMoneyItem, job.exMoneyAmount);
             c.give(p, job.exBoxItem, job.exBoxAmount);
-            var a = c.command(p, job.name + "교환 " + job.exMoney, "교환했습니다", T);
+            var a = c.command(p, job.name + "교환 " + job.exMoney, "교환했", T);
             // 상자 교환은 제거 확정 (D-001): 이름을 불러도 교환하지 않고 재료가 그대로 남는다
-            var b = c.commandAny(p, job.name + "교환 " + job.exBox, T, "교환했습니다", "사용법", "교환");
-            var none = c.command(p, job.name + "교환 " + job.exMoney, "부족합니다", T);
+            var b = c.commandAny(p, job.name + "교환 " + job.exBox, T, "교환했", "사용법", "교환");
+            var none = c.command(p, job.name + "교환 " + job.exMoney, "부족", T);
             c.check("E7-exchange-" + job.license, (job == MINING ? "MINING-AC-004, " : "") + "ECONOMY-AC-010, D-001",
-                    Ctx.has(a, "교환했습니다") && !Ctx.has(b, "교환했습니다") && Ctx.has(none, "재료가 부족합니다")
+                    Ctx.has(a, "교환했") && !Ctx.has(b, "교환했") && Ctx.has(none, "재료가 부족")
                             && c.balance(p) == job.exMoneyReward && c.count(p, job.exBoxReward) == 0
                             && c.count(p, job.exMoneyItem) == 0 && c.count(p, job.exBoxItem) == job.exBoxAmount,
                     "응답=" + a + b + none + " 잔액=" + c.balance(p));
@@ -506,11 +506,11 @@ final class Phases {
         c.scenario("E8-tool-" + job.license, (job == MINING ? "MINING-AC-005, " : "") + "RESOURCE-NODE-DEC-004", () -> {
             c.clearInventory(p);
             c.setBalance(p, 49);
-            var fail = c.command(p, job.name + " " + job.toolBuy, "실패했습니다", T);
+            var fail = c.command(p, job.name + " " + job.toolBuy, "실패했", T);
             c.setBalance(p, 50);
-            var ok = c.command(p, job.name + " " + job.toolBuy, "구매했습니다", T);
-            c.check("E8-tool-" + job.license, (job == MINING ? "MINING-AC-005, " : "") + "RESOURCE-NODE-DEC-004", Ctx.has(fail, "실패했습니다")
-                    && Ctx.has(ok, "구매했습니다") && c.balance(p) == 0 && c.count(p, job.tool) == 1, "응답=" + fail + ok);
+            var ok = c.command(p, job.name + " " + job.toolBuy, "구매했", T);
+            c.check("E8-tool-" + job.license, (job == MINING ? "MINING-AC-005, " : "") + "RESOURCE-NODE-DEC-004", Ctx.has(fail, "실패했")
+                    && Ctx.has(ok, "구매했") && c.balance(p) == 0 && c.count(p, job.tool) == 1, "응답=" + fail + ok);
         });
     }
 
@@ -566,8 +566,8 @@ final class Phases {
             }
             Ctx.sleep(2000);
             var lines = c.main(p::take);
-            long mined = lines.stream().filter(l -> l.contains("채광 부산물을 교환했습니다")).count();
-            long logged = lines.stream().filter(l -> l.contains("벌목 부산물을 교환했습니다")).count();
+            long mined = lines.stream().filter(l -> l.contains("채광 부산물을 교환했")).count();
+            long logged = lines.stream().filter(l -> l.contains("벌목 부산물을 교환했")).count();
             boolean consistent = c.balance(p) == mined * 8000 + logged * 10_000
                     && c.count(p, MINING.exMoneyItem) == 200 - mined * 20
                     && c.count(p, WOODCUTTING.exMoneyItem) == 100 - logged * 10;
@@ -586,11 +586,11 @@ final class Phases {
                 p.player().performCommand("채광승급");
                 p.player().performCommand("벌목승급");
             });
-            c.await(() -> p.saw("승급했습니다") || p.saw("취소") || p.saw("보류"), T);
+            c.await(() -> p.saw("승급했") || p.saw("취소") || p.saw("보류"), T);
             Ctx.sleep(2000);
             var first = c.main(p::take);
             var rest = Ctx.has(first, "채광 8급") ? "벌목승급" : "채광승급";
-            var second = c.commandAny(p, rest, T, "승급했습니다", "취소했습니다", "보류");
+            var second = c.commandAny(p, rest, T, "승급했", "취소했", "보류");
             boolean consistent = grade(c, p, "mining") == 8 && grade(c, p, "woodcutting") == 8 && c.balance(p) == 0
                     && c.count(p, MINING.m1) == 0 && c.count(p, WOODCUTTING.m1) == 0
                     && txCount(c, p, "mining", "CONFIRMED") == 1 && txCount(c, p, "woodcutting", "CONFIRMED") == 1;
@@ -710,11 +710,11 @@ final class Phases {
             c.setBalance(p, 100_000);
             long before = System.currentTimeMillis();
             ecoDown(c);
-            var promote = c.commandAny(p, "채광승급", 60_000, "승급했습니다", "취소했습니다", "보류", "처리하지 못했습니다",
+            var promote = c.commandAny(p, "채광승급", 60_000, "승급했", "취소했", "보류", "처리하지 못했",
                     "결제 시스템");
             long promoteMs = System.currentTimeMillis() - before;
-            var deliver = c.commandAny(p, "채광납품 석탄", 60_000, "지급하지 못했습니다", "완료했습니다", "처리하지 못했습니다");
-            var tool = c.commandAny(p, "채광 곡괭이구매", 60_000, "실패했습니다", "구매했습니다");
+            var deliver = c.commandAny(p, "채광납품 석탄", 60_000, "지급하지 못했", "완료했", "처리하지 못했");
+            var tool = c.commandAny(p, "채광 곡괭이구매", 60_000, "실패했", "구매했");
             int coal = c.count(p, MINING.m1);
             int pickaxes = c.count(p, MINING.tool);
             long reserved = deliveryRows(c, p, "mining", "석탄");
@@ -726,12 +726,12 @@ final class Phases {
             // 불변식: 등급이 올랐으면 정확히 한 번 출금되고 재료가 줄었다. 아니면 돈·재료 모두 그대로다.
             boolean invariant = grade == 8 ? balance == 50_000 && coal == 30 : (balance == 100_000 || intent == 1) && coal == 50;
             c.check("F2-eco-db-down", "ECONOMY-AC-013, ECONOMY-RISK-013, RESOURCE-NODE-RISK-002", invariant
-                            && Ctx.has(deliver, "보상금을 지급하지 못했습니다") && reserved == 0 && Ctx.has(tool, "실패했습니다")
+                            && Ctx.has(deliver, "보상금을 지급하지 못했") && reserved == 0 && Ctx.has(tool, "실패했")
                             && pickaxes == 0,
                     "승급=" + promote + " (" + promoteMs + "ms) 납품=" + deliver + " 도구=" + tool + " 등급=" + grade
                             + " 잔액=" + balance + " 재료=" + coal + " INTENT=" + intent + " 납품 예약=" + reserved);
-            var retry = c.command(p, "채광납품 석탄", "완료했습니다", T);
-            c.check("F2b-deliver-after-recovery", "RESOURCE-NODE-RISK-002", Ctx.has(retry, "완료했습니다"), "응답=" + retry);
+            var retry = c.command(p, "채광납품 석탄", "완료했", T);
+            c.check("F2b-deliver-after-recovery", "RESOURCE-NODE-RISK-002", Ctx.has(retry, "완료했"), "응답=" + retry);
         });
         // F3 두 DB 동시 장애
         c.scenario("F3-both-db-down", "ECONOMY-AC-013", () -> {
@@ -742,8 +742,8 @@ final class Phases {
             int gradeBefore = grade(c, p, "mining");
             c.docker("stop", "core.container");
             ecoDown(c);
-            var promote = c.commandAny(p, "채광승급", 60_000, "처리하지 못했습니다", "승급했습니다", "취소", "보류");
-            var deliver = c.commandAny(p, "채광납품 석탄", 60_000, "처리하지 못했습니다", "지급하지 못했습니다", "완료했습니다");
+            var promote = c.commandAny(p, "채광승급", 60_000, "처리하지 못했", "승급했", "취소", "보류");
+            var deliver = c.commandAny(p, "채광납품 석탄", 60_000, "처리하지 못했", "지급하지 못했", "완료했");
             int coal = c.count(p, MINING.m1);
             ecoUp(c);
             c.docker("start", "core.container");
@@ -1047,12 +1047,12 @@ final class Phases {
             var log = c.serverLog();
             c.setBalance(p, 50);
             c.clearInventory(p);
-            var buy = c.command(p, "벌목 도끼구매", "구매했습니다", T);
-            var exchange = c.command(p, "벌목교환 사과", "준비되지 않았습니다", T);
-            var deliver = c.command(p, "벌목납품 e", "준비되지 않았습니다", T);
+            var buy = c.command(p, "벌목 도끼구매", "구매했", T);
+            var exchange = c.command(p, "벌목교환 사과", "준비되지 않았", T);
+            var deliver = c.command(p, "벌목납품 e", "준비되지 않았", T);
             c.check("A8-old-woodcutting-config", "RESOURCE-NODE-AC-008, MINING-RISK-002",
-                    log.contains("벌목 설정에 없어 쓰지 않는 기능: 교환, 일일 납품") && Ctx.has(buy, "구매했습니다")
-                            && Ctx.has(exchange, "준비되지 않았습니다") && Ctx.has(deliver, "준비되지 않았습니다"),
+                    log.contains("벌목 설정에 없어 쓰지 않는 기능: 교환, 일일 납품") && Ctx.has(buy, "구매했")
+                            && Ctx.has(exchange, "준비되지 않았") && Ctx.has(deliver, "준비되지 않았"),
                     "basic-axe 대체 구매=" + buy + " 교환=" + exchange + " 납품=" + deliver);
         });
         c.scenario("A9-missing-box-item", "RESOURCE-NODE-RISK-002 (S7 상자 사전 확인)", () -> {
@@ -1097,9 +1097,9 @@ final class Phases {
             int drops = c.count(p, MINING.m1);
             var log = c.serverLog();
             int warnings = log.split("등록되지 않은 추가 아이템을 건너뜁니다 \\(이후 같은 경고 생략\\): shktown:s8_missing_extra", -1).length - 1;
-            var exchange = c.command(p, "채광교환 유황", "준비되지 않았습니다", T);
+            var exchange = c.command(p, "채광교환 유황", "준비되지 않았", T);
             c.check("A10-missing-extra-and-section", "MINING-AC-006", node != null && first && second && drops >= 2
-                            && xpGain == 4 && warnings == 1 && Ctx.has(exchange, "준비되지 않았습니다")
+                            && xpGain == 4 && warnings == 1 && Ctx.has(exchange, "준비되지 않았")
                             && log.contains("채광 설정에 없어 쓰지 않는 기능: 교환"),
                     "채집=" + first + "/" + second + " 주 보상=" + drops + " XP+" + xpGain + " 경고 횟수=" + warnings
                             + " 교환=" + exchange);
@@ -1275,9 +1275,9 @@ final class Phases {
             c.run(() -> Shop.giveStones(p.player(), 1));
             String sell = c.main(() -> Shop.sell(p.player()));
             boolean enabled = c.main(() -> Bukkit.getPluginManager().isPluginEnabled("SHKTown"));
-            c.check("B6-empty-jdbc-url", "LICENSE-AC-003·012, MARKET-AC-010", log.contains("database.jdbc-url 설정이 비어 있습니다")
-                            && log.contains("상점 거래는 차단 상태로 남습니다") && enabled && sell.equals("API_CANCEL")
-                            && Ctx.has(job, "활성화되어 있지 않습니다") && Ctx.has(tx, "활성화되어 있지 않습니다"),
+            c.check("B6-empty-jdbc-url", "LICENSE-AC-003·012, MARKET-AC-010", log.contains("database.jdbc-url 설정이 비어 있")
+                            && log.contains("상점 거래는 차단 상태로 남") && enabled && sell.equals("API_CANCEL")
+                            && Ctx.has(job, "활성화되어 있지 않") && Ctx.has(tx, "활성화되어 있지 않"),
                     "Core 활성=" + enabled + " 판매=" + sell + " 채광=" + job + " shktx=" + tx);
         });
         return "stop";
@@ -1305,7 +1305,7 @@ final class Phases {
             var status = c.command(bypass, "shkmarket status", "상점 보호", T);
             long version = c.coreScalar("SELECT version FROM market_breaker");
             var reset = c.command(bypass, "shkmarket reset " + version + " 보호 실패 중 해제 시도", "거부", T);
-            c.check("G8-version-mismatch", "MARKET-AC-013, MARKET-DEC-007", log.contains("상점 보호 기능을 켜지 못했습니다")
+            c.check("G8-version-mismatch", "MARKET-AC-013, MARKET-DEC-007", log.contains("상점 보호 기능을 켜지 못했")
                             && normal.kickReason != null && normal.kickReason.contains("서버 점검 중") && bypassOnline
                             && Ctx.has(notice, "점검 접속") && buy.equals("API_CANCEL") && Ctx.has(reset, "거부"),
                     "일반 퇴장=" + normal.kickReason + " bypass 접속=" + bypassOnline + " 안내=" + notice + " bypass 구매=" + buy
@@ -1335,7 +1335,7 @@ final class Phases {
                             + " bypass 구매=" + buy + " 돌 " + before + "→" + after);
         });
         // POL-087 (D-021 A): 영수증 결제(MeowEco)를 쓸 수 없으면 아이템 구매를 막는다. 시작 경보(콘솔·운영진 접속)와
-        // 플레이어 안내("돈은 빠지지 않았습니다")를 본다. 칼 구매는 라이센스 없이 되는 구매 경로라 준비가 필요 없다.
+        // 플레이어 안내("돈은 빠지지 않았")를 본다. 칼 구매는 라이센스 없이 되는 구매 경로라 준비가 필요 없다.
         c.scenario("D021-purchase-blocked", "POLICIES-POL-087", () -> {
             var log = c.serverLog();
             var staff = c.join("d021_staff", "shktown.economy.inspect", "shktown.market.bypass");
@@ -1347,7 +1347,7 @@ final class Phases {
             if (player.online()) {
                 c.run(() -> player.player().performCommand("도축 칼구매"));
             }
-            boolean refused = c.await(() -> player.saw("결제 확인 기능을 쓸 수 없어") && player.saw("돈은 빠지지 않았습니다"), 5000);
+            boolean refused = c.await(() -> player.saw("결제 확인 기능을 쓸 수 없어") && player.saw("돈은 빠지지 않았"), 5000);
             int after = player.online() ? c.count(player, SlaughterPhases.KNIFE) : -1;
             c.check("D021-purchase-blocked", "POLICIES-POL-087",
                     log.contains("아이템 구매 차단 중: MeowEco가 활성화되어 있지 않음") && alerted && playerNotAlerted
@@ -1373,7 +1373,7 @@ final class Phases {
             var again = c.join("s8_shop2");
             c.await(() -> again.kickReason != null, 5000);
             c.check("G9-runtime-failure", "MARKET-AC-013", kicked && normal.kickReason.contains("서버 점검 중")
-                            && bypass.online() && again.kickReason != null && c.serverLog().contains("운영 중 상점 보호 기능이 꺼졌습니다"),
+                            && bypass.online() && again.kickReason != null && c.serverLog().contains("운영 중 상점 보호 기능이 꺼졌"),
                     "접속자 퇴장=" + normal.kickReason + " bypass 유지=" + bypass.online() + " 재접속=" + again.kickReason);
         });
         return "stop";
@@ -1505,7 +1505,7 @@ final class Phases {
             release.countDown();
             boolean taken = c.await(() -> Ctx.count(p.player(), MINING.m1) == 0, T);
             Ctx.sleep(2000);
-            boolean message = c.main(() -> p.saw("승급했습니다") || p.saw("보류") || p.saw("취소했습니다"));
+            boolean message = c.main(() -> p.saw("승급했") || p.saw("보류") || p.saw("취소했"));
             detail = "재료 차감·저장 후(차감=" + taken + "), Core DB pause로 결과 기록 대기 중 강제 종료. 결과 안내 수신="
                     + message + " tx=" + tx;
             if (!taken || message) {
@@ -1554,10 +1554,10 @@ final class Phases {
             var cancel = c.command(admin, "shktx cancel " + tx + " S8 환불 전 취소 시도", "거부", T);
             c.setBalance(p, 60_000);
             var closed = c.command(admin, "shktx cancel " + tx + " compensated S8 수동 환불 후 취소", "완료", T);
-            var retry = c.commandAny(p, "채광승급", T, "승급했습니다", "취소했습니다", "보류", "처리하지 못했습니다", "처리 중이거나");
+            var retry = c.commandAny(p, "채광승급", T, "승급했", "취소했", "보류", "처리하지 못했", "처리 중이거나");
             c.check(id + "-recovery", PROMO_REFS, Ctx.has(promote, "materials_settled") && Ctx.has(cancel, "거부")
                             && Ctx.has(closed, "CANCELLED") && "CANCELLED".equals(txState(c, tx))
-                            && Ctx.has(retry, "8급으로 승급했습니다") && grade(c, p, "mining") == 8
+                            && Ctx.has(retry, "8급으로 승급했") && grade(c, p, "mining") == 8
                             && c.balance(p) == 10_000 && c.count(p, MINING.m1) == 0,
                     "확정=" + promote + " 취소=" + cancel + " 보상 후 취소=" + closed + " 재요청=" + retry
                             + " 등급=" + grade(c, p, "mining") + " 잔액=" + c.balance(p));

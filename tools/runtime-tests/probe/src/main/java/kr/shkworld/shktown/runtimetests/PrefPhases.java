@@ -30,11 +30,11 @@ final class PrefPhases {
         });
 
         c.scenario("UI-pref-off", REFS, () -> {
-            var text = c.command(p, "설정 audio.sfx 끄기", "껐습니다", T);
-            c.command(p, "설정 ui.hints 끄기", "껐습니다", T);
+            var text = c.command(p, "설정 audio.sfx 끄기", "껐어요", T);
+            c.command(p, "설정 ui.hints 끄기", "껐어요", T);
             boolean ok = value(c, p, "sfx").equals("false") && value(c, p, "hints").equals("false")
                     && value(c, p, "hud").equals("true") && value(c, p, "bgm").equals("true");
-            c.check("UI-pref-off", "꺼진 항목만 꺼지고 나머지는 유지", ok && Ctx.has(text, "껐습니다"),
+            c.check("UI-pref-off", "꺼진 항목만 꺼지고 나머지는 유지", ok && Ctx.has(text, "껐어요"),
                     "sfx=" + value(c, p, "sfx") + " hints=" + value(c, p, "hints") + " hud=" + value(c, p, "hud")
                             + " 안내=" + text);
         });
@@ -53,8 +53,8 @@ final class PrefPhases {
             boolean back = c.await(() -> value(c, again, "sfx").equals("false") && value(c, again, "hints").equals("false"), 10_000);
             c.check("UI-pref-rejoin", "재접속 후 저장값 복원", back,
                     "sfx=" + value(c, again, "sfx") + " hints=" + value(c, again, "hints") + " hud=" + value(c, again, "hud"));
-            c.command(again, "설정 audio.sfx 켜기", "켰습니다", T);
-            c.command(again, "설정 ui.hints 켜기", "켰습니다", T);
+            c.command(again, "설정 audio.sfx 켜기", "켰어요", T);
+            c.command(again, "설정 ui.hints 켜기", "켰어요", T);
             c.check("UI-pref-on", "다시 켜면 true",
                     value(c, again, "sfx").equals("true") && value(c, again, "hints").equals("true"),
                     "sfx=" + value(c, again, "sfx") + " hints=" + value(c, again, "hints"));
