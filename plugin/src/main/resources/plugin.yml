@@ -200,7 +200,7 @@ commands:
     usage: /공무 [정보|출근|퇴근|목록|채용|직급|해임|강제퇴근|추가근무|정원]
   shkcivil:
     description: 공무직 운영진 명령 (기관장 임명·해임·목록)
-    usage: /shkcivil 임명 <플레이어> <기관> <직급> | 해임 <플레이어> | 목록 <기관>
+    usage: /shkcivil 임명 <플레이어> <기관> <직급> | 해임 <플레이어> | 목록 <기관> | 추가근무 <플레이어> [날짜]
     permission: shktown.civil.admin
   재활용:
     description: 재활용 정보·라이센스 구매·승급 (전문 라이센스)

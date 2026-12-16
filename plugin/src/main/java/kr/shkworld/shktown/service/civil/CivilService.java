@@ -317,6 +317,7 @@ public final class CivilService implements Listener {
         session.onDuty = keep;
         sessions.put(id, session);
         applyPermissions(session, player);
+        payDue(session); // 지난번 지급이 실패해 남은 시간이 있으면 이어서
         if (held != null && keep) {
             player.sendMessage(messages.get("civil.rejoined"));
         }
@@ -524,13 +525,30 @@ public final class CivilService implements Listener {
         }
     }
 
-    /** 오늘 추가근무 승인을 메모리에도 반영한다 (명령이 DB에 쓴 뒤). */
+    /**
+     * 추가근무 승인을 반영하고 밀린 시간을 바로 지급한다 (명령이 DB에 쓴 뒤). 대상이 접속해 있지 않거나 지난 날짜면
+     * DB 기록으로 임시 세션을 만들어 지급한다 (지갑 입금은 접속 여부와 관계없다).
+     */
     public void overtimeApproved(UUID target, LocalDate day) {
         var session = sessions.get(target);
         if (session != null && session.day.equals(day)) {
             session.record = new WorkDay(session.record.workedSeconds(), session.record.paidHours(), true);
             payDue(session);
+            return;
         }
+        tasks.run(target, c -> {
+            var member = storage.member(c, target);
+            return member.isEmpty() ? null : new Loaded(member.get(), storage.day(c, target, day));
+        }, loaded -> {
+            var agency = loaded == null ? null : rules.agency(loaded.member().agency()).orElse(null);
+            var rank = agency == null ? null : agency.rank(loaded.member().rank()).orElse(null);
+            if (rank == null || agency.duty().isEmpty()) {
+                return;
+            }
+            var away = new Session(target, loaded.member(), agency, rank, day);
+            away.record = loaded.record();
+            payDue(away);
+        }, () -> plugin.getLogger().warning("[공무직] 승인된 추가근무를 지급하려고 기록을 읽지 못했습니다: " + target + " " + day));
     }
 
     // ---- 근무 초 저장·급여 ----
