@@ -111,7 +111,8 @@ public final class LivingJobCommands {
             off.add("일일 납품");
         }
         if (!off.isEmpty()) {
-            plugin.getLogger().warning(profile.name() + " 설정에 없어 꺼진 기능: " + String.join(", ", off)
+            // 기획에 없어 일부러 비운 기능(예: 낚시 교환)도 있으므로 경고가 아니라 안내로 남긴다 (25565 배포 문의, 12-16)
+            plugin.getLogger().info(profile.name() + " 설정에 없어 쓰지 않는 기능: " + String.join(", ", off)
                     + " (서버의 " + profile.license().getId() + ".yml 확인)");
         }
     }
