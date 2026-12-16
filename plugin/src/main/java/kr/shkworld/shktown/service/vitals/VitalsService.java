@@ -489,7 +489,7 @@ public final class VitalsService implements Listener {
     /**
      * {@code %shktown_<key>%} 값 (UI/UX 2026-12-16 합의, 능력치 공통 규칙: 체력의 기존 이름과 같은 꼴). 능력치 ID마다
      * &lt;id&gt; = "80/100", &lt;id&gt;_current = "80", &lt;id&gt;_max = "100", &lt;id&gt;_state = normal·low·empty,
-     * &lt;id&gt;_empty = "true"/"false", &lt;id&gt;_warning = 0일 때 경고 문구(messages.yml vitals.warning, 아니면 빈 값). 체력은 health·health_current·health_max를 {@link VirtualHealth}가 그대로 주고,
+     * &lt;id&gt;_empty = "true"/"false", &lt;id&gt;_warning·_warning2 = 0일 때 경고 두 줄(messages.yml vitals.warning·warning2, 아니면 빈 값). 체력은 health·health_current·health_max를 {@link VirtualHealth}가 그대로 주고,
      * health_state·health_empty만 여기서 더한다(체력 낮음 기준은 미결이라 normal·empty만).
      * 버프는 buff_count, buff_more(6칸을 넘는 수, 없으면 빈 값), buff_&lt;n&gt;_id·icon·label·time·seconds·uses (n은 1부터, 처음 받은 순서).
      * 이 서비스의 키가 아니면 null (다른 플레이스홀더가 처리한다). 읽기 전이면 최대치로 보인다.
@@ -528,8 +528,8 @@ public final class VitalsService implements Listener {
             case "max" -> String.valueOf(rule.max());
             case "state" -> level.state(rule.low()).name().toLowerCase(Locale.ROOT);
             case "empty" -> String.valueOf(level.empty());
-            case "warning" -> level.empty() ? PlainTextComponentSerializer.plainText().serialize(
-                    messages.get("vitals.warning", "vital", rule.name())) : "";
+            case "warning", "warning2" -> level.empty() ? PlainTextComponentSerializer.plainText().serialize(
+                    messages.get("vitals." + field, "vital", rule.name())) : "";
             default -> "";
         };
     }

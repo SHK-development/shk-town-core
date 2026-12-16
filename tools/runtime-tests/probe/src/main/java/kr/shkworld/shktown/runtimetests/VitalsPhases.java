@@ -101,6 +101,11 @@ final class VitalsPhases {
         c.ticks(5); // 리스폰 다음 틱에 다시 건다
     }
 
+    /** 정한 값에서 접속 중 시간 감소(0.5/분)만큼 줄었을 수 있다: 정한 값 이하, 1 미만 차이. */
+    private static boolean near(double stored, double set) {
+        return stored <= set && stored > set - 1;
+    }
+
     private static double stored(Ctx c, UUID id) {
         return c.coreScalarDouble("SELECT amount FROM player_vitals WHERE player_uuid = ? AND vital = 'hunger'", id.toString());
     }
@@ -120,7 +125,7 @@ final class VitalsPhases {
             var value = hunger(c, p);
             c.check("VT-empty", "0이면 허기 6·감속·작업 거부, 건빵으로 회복하면 풀림 (V2)",
                     loaded && empty.equals("6 slow") && nodeBlocked && fishBlocked && ate.equals("19 normal")
-                            && value.equals("hunger 10/100 (normal)"),
+                            && value.equals("hunger 10/100 (low)"), // 10은 낮음 기준(20) 이하
                     "읽음=" + loaded + " 0일때=[" + empty + "] 노드거부=" + nodeBlocked + " 낚시거부=" + fishBlocked
                             + " 먹은뒤=[" + ate + "] 값=[" + value + "]");
             c.check("VT-work-ok", "0이 아니면 작업 시작 가능", workStart(c, id, "NODE"), "");
@@ -141,14 +146,14 @@ final class VitalsPhases {
         c.scenario("VT-rejoin", REFS, () -> {
             set(c, p, BOT, 37);
             c.run(p::quit);
-            boolean saved = c.await(() -> stored(c, id) == 37, T);
+            boolean saved = c.await(() -> near(stored(c, id), 37), T);
             var back = c.join(BOT, ADMIN);
             set(c, back, BOT, 41); // 다시 읽을 때까지 기다린다 (읽기 전에는 거부)
             var first = hunger(c, back);
             c.run(back::quit);
             var again = c.join(BOT, ADMIN); // 저장이 끝나기 전에 다시 접속: 들고 있던 값을 쓴다
             boolean held = c.await(() -> hunger(c, again).equals("hunger 41/100 (normal)"), T);
-            boolean savedAgain = c.await(() -> stored(c, id) == 41, T);
+            boolean savedAgain = c.await(() -> near(stored(c, id), 41), T);
             c.check("VT-rejoin", "접속 종료 저장 뒤 재접속, 저장 중 재접속 모두 같은 값 (V1 a·b)",
                     saved && first.equals("hunger 41/100 (normal)") && held && savedAgain,
                     "37저장=" + saved + " 재접속후41=[" + first + "] 바로재접속=" + held + " 41저장=" + savedAgain);
@@ -172,7 +177,9 @@ final class VitalsPhases {
 
         // V1 c: 이 값을 들고 서버를 끈다. after-vitals가 재기동 뒤 확인한다
         c.scenario("VT-shutdown-set", REFS, () -> {
-            var bot = c.bots().stream().filter(b -> b.name.equals(BOT) && b.online()).findFirst().orElseGet(() -> c.join(BOT, ADMIN));
+            // 같은 이름(같은 UUID)의 Bot이 접속마다 새로 생기므로 마지막에 접속한 것을 쓴다 (앞의 것은 끊긴 연결)
+            var bots = c.bots().stream().filter(b -> b.name.equals(BOT)).toList();
+            var bot = bots.isEmpty() || !bots.getLast().online() ? c.join(BOT, ADMIN) : bots.getLast();
             c.check("VT-shutdown-set", "종료 직전 값 43", set(c, bot, BOT, 43), "");
         });
     }
@@ -182,7 +189,7 @@ final class VitalsPhases {
             var p = c.join(BOT, ADMIN);
             double row = stored(c, p.id);
             boolean back = c.await(() -> hunger(c, p).equals("hunger 43/100 (normal)"), T);
-            c.check("VT-restart", "서버 종료 때 저장한 값이 재기동 뒤 DB와 접속 값에 같음 (V1 c)", row == 43 && back,
+            c.check("VT-restart", "서버 종료 때 저장한 값이 재기동 뒤 DB와 접속 값에 같음 (V1 c)", near(row, 43) && back,
                     "DB=" + row + " 접속값=[" + hunger(c, p) + "]");
         });
     }
