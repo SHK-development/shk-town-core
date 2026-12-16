@@ -23,14 +23,17 @@ Gradle 멀티모듈이며 배포 결과물은 **단일 JAR** 하나다.
 
 - JDK **25**(Gradle toolchain으로 고정), Gradle Wrapper 9.9.1(`gradlew`가 내려받는다)
 - Paper API `26.3`, 서버는 Purpur 계열 Paper 서버를 기준으로 한다
-- 컴파일에 필요한 외부 jar는 `libs/`에 직접 넣는다. 라이센스가 있는 jar라서 Git에 올리지 않는다.
+- 컴파일에 필요한 외부 jar는 `libs/`에 둔다. 라이센스가 있는 jar라서 Git에 올리지 않는다. 새 worktree를 만들면
+  `powershell -ExecutionPolicy Bypass -File tools\copy-libs.ps1`로 서버 설치본(`servers/shk-town-server/plugins`)에서 복사한다(sha1 대조).
   `UltimateShop-5.4.0.jar`, `CustomFishing-2.3.28.jar`, `CustomCrops-3.6.58.jar`, `PlaceholderAPI-2.12.3.jar`, `AxTrade-1.28.2.jar`
-  (정확한 버전과 해시는 `plugin/build.gradle.kts`의 주석을 따른다). 이 jar가 없으면 `assemble`이 실패한다.
+  (정확한 버전과 해시는 `tools/copy-libs.ps1`과 `plugin/build.gradle.kts` 주석). 이 jar가 없으면 컴파일이 실패한다.
 - `mysqlTest`와 런타임 검증은 Docker Desktop이 필요하다.
 
 ## 빌드와 테스트
 
 Windows PowerShell에서 이 폴더로 이동해 실행한다(Git Bash의 `cmd //c`로는 실패했다).
+경로에 한글이 있으면 Gradle이 실패할 수 있어 ASCII 정션(예: `mklink /J C:\Users\Public\shk-link-<작업명> <worktree>`)을 만들어 그 경로에서 실행하고, 작업이 끝나면 정션도 지운다.
+테스트에는 시간 상한이 있다: `test` 10분(테스트 하나 2분), `mysqlTest` 15분(하나 5분). 넘으면 멈춘 채 남지 않고 실패로 끝난다.
 
 ```powershell
 .\gradlew.bat test        # 단위 테스트(H2, Docker 불필요)
