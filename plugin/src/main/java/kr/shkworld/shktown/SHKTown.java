@@ -433,6 +433,12 @@ public class SHKTown extends JavaPlugin {
                 getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
             enableCivilService(treasuryStorage, deficitAlerts);
+            // 기절 시간: 활동 구급대원(의료청 출근·AFK 아님·접속 종료 유예) 있으면 10분 (의료대원 3.바, vitals.md 6장)
+            var health = livingJobs == null ? null : livingJobs.health();
+            if (health != null && civil != null) {
+                var civilService = civil;
+                health.activeMedics(() -> civilService.active("medical"));
+            }
             // 절도 3급 자판기 (절도 기획서 [초안]). 기본 꺼짐(theft.enabled).
             try {
                 var theftSettings = kr.shkworld.shktown.config.theft.TheftSettings.load(
