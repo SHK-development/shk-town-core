@@ -120,6 +120,7 @@ public final class CommandTabs {
                 Map.entry("거래내역", at()),
                 Map.entry("폰", at()),
                 Map.entry("엔더창고", at()),
+                Map.entry("프리미엄", at(List.of("구매"), List.of("확인"))),
                 Map.entry("shkpremium", sub(Map.of(
                         "give", List.of(List.of(PLAYER), List.of("30")),
                         "info", List.of(List.of(PLAYER))))),

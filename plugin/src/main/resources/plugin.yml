@@ -146,6 +146,9 @@ commands:
   엔더창고:
     description: 프리미엄 전용 엔더창고 열기 (폰 프리미엄 앱)
     usage: /엔더창고
+  프리미엄:
+    description: 프리미엄 상태 보기, 이용권 구매 (폰 크레딧 앱)
+    usage: /프리미엄 [구매 [확인]]
   shkpremium:
     description: 프리미엄 기간 지급·조회 (운영진, 테스트·보상용)
     usage: /shkpremium give <플레이어> <일> | info <플레이어>

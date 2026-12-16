@@ -684,6 +684,15 @@ phone:
 # 프리미엄 (premium.md)
 premium:
   granted: '프리미엄이 적용됐어요. 만료: {until}'
+  usage: '/프리미엄 (상태), /프리미엄 구매 (이용권 구매)'
+  status-active: '프리미엄 이용 중이에요. 남은 기간 {remaining} (만료 {until})'
+  status-inactive: '프리미엄을 이용하고 있지 않아요. /프리미엄 구매로 이용권을 살 수 있어요.'
+  confirm: '프리미엄 이용권 {days}일: {price} CD (보유 {balance} CD). 만료 {until}. 30초 안에 /프리미엄 구매 확인'
+  confirm-extend: '프리미엄 이용권 {days}일을 남은 기간 뒤에 더해요: {price} CD (보유 {balance} CD). 새 만료 {until}. 30초 안에 /프리미엄 구매 확인'
+  purchased: '프리미엄 이용권을 샀어요. 만료 {until}, 남은 크레딧 {balance} CD'
+  insufficient: '크레딧이 부족해요. 필요 {price} CD, 보유 {balance} CD'
+  changed: '프리미엄 기간이 바뀌어 구매하지 않았어요. 다시 /프리미엄 구매로 확인해 주세요.'
+  unavailable: '지금은 프리미엄을 확인할 수 없어요. 잠시 뒤 다시 시도해 주세요.'
   remaining:
     days: '{days}일 {hours}시간'
     hours: '{hours}시간 {minutes}분'

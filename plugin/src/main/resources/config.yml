@@ -218,8 +218,13 @@ phone:
   enabled: true
   item-id: 'shktown:service_smartphone'
 
-# 프리미엄 (premium.md). 이용권 가격·구매 경로·기간은 기획 결정 뒤 넣는다 (PREMIUM-OPEN-002·004).
+# 프리미엄 (premium.md)
 premium:
+  # 이용권 (크레딧 기획서 §3.바: 30일 1,250 CD). 폰 크레딧 앱 CD 상점이 /프리미엄 구매를 부른다.
+  # 프리미엄 중 재구매는 남은 기간 뒤에 더한다: 임시 규칙 (PREMIUM-OPEN-002 결정 전).
+  pass:
+    price-cd: 1250
+    days: 30
   ender:
     # 전용 엔더창고에 넣을 수 없는 CraftEngine 아이템 ID ([의료] 아이템, PREMIUM-REQ-005).
     # [의료] 표식이 정해지기 전 임시 설정이다 (PREMIUM-OPEN-003). 예: ['shktown:bandage']

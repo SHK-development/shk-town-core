@@ -42,27 +42,43 @@ public final class PremiumStorage {
      * @return 새 만료 시각
      */
     public long extend(Connection c, UUID player, Duration length, long now) throws SQLException {
+        long expires = extended(lock(c, player), length, now);
+        set(c, player, expires);
+        return expires;
+    }
+
+    /**
+     * 기간 합산 규칙: 아직 프리미엄이면 남은 기간 뒤에, 아니면 지금부터. 재구매 처리(PREMIUM-OPEN-002)가 정해지기 전까지
+     * 이용권 구매도 이 규칙을 임시로 쓴다.
+     */
+    public static long extended(long current, Duration length, long now) {
+        return Math.addExact(Math.max(now, current), length.toMillis());
+    }
+
+    /** 상태 행을 (없으면 만료 0으로 만들어) 배타 잠금하고 현재 만료 시각을 돌려준다. 트랜잭션 안에서 부른다. */
+    public long lock(Connection c, UUID player) throws SQLException {
         try (var statement = c.prepareStatement(
                 "INSERT IGNORE INTO premium_status (player_uuid, expires_at) VALUES (?, 0)")) {
             statement.setString(1, player.toString());
             statement.executeUpdate();
         }
-        long current;
         try (var statement = c.prepareStatement(
                 "SELECT expires_at FROM premium_status WHERE player_uuid = ? FOR UPDATE")) {
             statement.setString(1, player.toString());
             try (var rows = statement.executeQuery()) {
                 rows.next();
-                current = rows.getLong(1);
+                return rows.getLong(1);
             }
         }
-        long expires = Math.addExact(Math.max(now, current), length.toMillis());
+    }
+
+    /** {@link #lock} 뒤에 부른다. */
+    public void set(Connection c, UUID player, long expiresAt) throws SQLException {
         try (var statement = c.prepareStatement("UPDATE premium_status SET expires_at = ? WHERE player_uuid = ?")) {
-            statement.setLong(1, expires);
+            statement.setLong(1, expiresAt);
             statement.setString(2, player.toString());
             statement.executeUpdate();
         }
-        return expires;
     }
 
     public Optional<Ender> ender(Connection c, UUID player) throws SQLException {
