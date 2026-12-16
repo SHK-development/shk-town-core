@@ -180,7 +180,9 @@ final class VitalsPhases {
             // 같은 이름(같은 UUID)의 Bot이 접속마다 새로 생기므로 마지막에 접속한 것을 쓴다 (앞의 것은 끊긴 연결)
             var bots = c.bots().stream().filter(b -> b.name.equals(BOT)).toList();
             var bot = bots.isEmpty() || !bots.getLast().online() ? c.join(BOT, ADMIN) : bots.getLast();
-            c.check("VT-shutdown-set", "종료 직전 값 43", set(c, bot, BOT, 43), "");
+            boolean ok = set(c, bot, BOT, 43);
+            var value = hunger(c, bot);
+            c.check("VT-shutdown-set", "종료 직전 값 43", ok && value.equals("hunger 43/100 (normal)"), "값=[" + value + "]");
         });
     }
 
