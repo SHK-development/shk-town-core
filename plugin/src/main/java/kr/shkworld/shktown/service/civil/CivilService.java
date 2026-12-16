@@ -226,9 +226,69 @@ public final class CivilService implements Listener {
         return Optional.ofNullable(sessions.get(id));
     }
 
-    /** 그 기관 소속으로 접속 중인 사람 (접속 종료 유예 중 제외). 메인 스레드. */
-    public java.util.List<Session> online(String agency) {
-        return sessions.values().stream().filter(session -> session.agency.id().equals(agency)).toList();
+    /** 추가근무 승인 대기 한 사람. */
+    public record Waiting(UUID id, String name, long pendingSeconds) {}
+
+    private record Queue(LocalDate day, List<CivilStorage.Unapproved> rows, long readAt) {}
+
+    /** 기관별 승인 대기 DB 읽기 결과 (메인 스레드에서만 쓴다). */
+    private final Map<String, Queue> queues = new HashMap<>();
+    private final java.util.Set<String> queueLoading = new java.util.HashSet<>();
+    private static final long QUEUE_TTL_MS = 5_000;
+
+    /**
+     * 오늘 추가근무 승인 대기 (POL-090: 퇴근·접속 종료 뒤에도 남고 날짜가 바뀌면 사라진다). 퇴근했거나 접속하지 않은 직원은
+     * DB 기록(최대 몇 초 전)으로, 접속 중인 직원은 세션의 최신 값으로 센다. 대기 분이 많은 순. 메인 스레드.
+     */
+    public List<Waiting> overtimeWaiting(String agencyId) {
+        var agency = rules.agency(agencyId).orElse(null);
+        var duty = agency == null ? null : agency.duty().orElse(null);
+        if (duty == null || !duty.overtimeApproval()) {
+            return List.of();
+        }
+        var today = rules.day(Instant.now());
+        refreshQueue(agencyId, duty, today);
+        var waiting = new java.util.LinkedHashMap<UUID, Waiting>();
+        var queue = queues.get(agencyId);
+        if (queue != null && queue.day().equals(today)) {
+            for (var row : queue.rows()) {
+                var member = row.member();
+                var rank = agency.rank(member.rank()).orElse(null);
+                if (rank == null || rank.head() || sessions.containsKey(member.id())) {
+                    continue;
+                }
+                long pending = duty.pendingOvertimeSeconds(row.record().workedSeconds(), row.record().overtimeApproved());
+                if (pending > 0) {
+                    waiting.put(member.id(), new Waiting(member.id(), member.name(), pending));
+                }
+            }
+        }
+        for (var session : sessions.values()) {
+            if (!session.agency.id().equals(agencyId) || session.head() || !session.day.equals(today)) {
+                continue;
+            }
+            long pending = duty.pendingOvertimeSeconds(session.workedSeconds(), session.overtimeAllowed());
+            if (pending > 0) {
+                waiting.put(session.id, new Waiting(session.id, session.name(), pending));
+            }
+        }
+        return waiting.values().stream()
+                .sorted(java.util.Comparator.comparingLong(Waiting::pendingSeconds).reversed()
+                        .thenComparing(Waiting::name))
+                .toList();
+    }
+
+    private void refreshQueue(String agencyId, Duty duty, LocalDate today) {
+        var queue = queues.get(agencyId);
+        if (queueLoading.contains(agencyId) || queue != null && queue.day().equals(today)
+                && System.currentTimeMillis() - queue.readAt() < QUEUE_TTL_MS) {
+            return;
+        }
+        queueLoading.add(agencyId);
+        tasks.run(SYSTEM, c -> storage.unapproved(c, agencyId, today, duty.basicHours() * 3600L), rows -> {
+            queueLoading.remove(agencyId);
+            queues.put(agencyId, new Queue(today, rows, System.currentTimeMillis()));
+        }, () -> queueLoading.remove(agencyId));
     }
 
     /** 그 기관에서 근무 중(출근 또는 기관장)인가. 시청 도움 요청 등. */
@@ -584,6 +644,9 @@ public final class CivilService implements Listener {
      * DB 기록으로 임시 세션을 만들어 지급한다 (지갑 입금은 접속 여부와 관계없다).
      */
     public void overtimeApproved(UUID target, LocalDate day) {
+        // 목록에서 바로 빼고, 다음 읽기에서 DB를 다시 본다
+        queues.replaceAll((agency, queue) -> new Queue(queue.day(), queue.rows().stream()
+                .filter(row -> !row.member().id().equals(target)).toList(), 0));
         var session = sessions.get(target);
         if (session != null && session.day.equals(day)) {
             session.record = new WorkDay(session.record.workedSeconds(), session.record.paidHours(), true);

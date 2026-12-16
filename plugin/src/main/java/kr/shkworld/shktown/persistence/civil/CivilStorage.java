@@ -132,6 +132,30 @@ public final class CivilStorage {
         }
     }
 
+    /** 승인 대기 후보: 소속과 그날 근무 기록. */
+    public record Unapproved(Member member, WorkDay record) {}
+
+    /**
+     * 그날 그 기관 소속 직원 중 추가근무가 승인되지 않았고 {@code overSeconds}보다 많이 일한 기록 (승인 대기 목록, POL-090:
+     * 퇴근·접속 종료 뒤에도 남고 날짜가 바뀌면 사라진다).
+     */
+    public List<Unapproved> unapproved(Connection c, String agency, LocalDate day, long overSeconds) throws SQLException {
+        try (var st = c.prepareStatement("SELECT m.player_uuid, m.player_name, m.agency, m.rank_code, d.worked_seconds, "
+                + "d.paid_hours, d.overtime_approved FROM civil_work_days d JOIN civil_members m ON m.player_uuid = d.player_uuid "
+                + "WHERE d.work_day = ? AND m.agency = ? AND d.overtime_approved = FALSE AND d.worked_seconds > ?")) {
+            st.setDate(1, Date.valueOf(day));
+            st.setString(2, agency);
+            st.setLong(3, overSeconds);
+            try (var rs = st.executeQuery()) {
+                var list = new ArrayList<Unapproved>();
+                while (rs.next()) {
+                    list.add(new Unapproved(member(rs), new WorkDay(rs.getLong(5), rs.getInt(6), rs.getBoolean(7))));
+                }
+                return list;
+            }
+        }
+    }
+
     /** 근무 초를 더하고 그날 기록을 돌려준다. 같은 트랜잭션 안에서 부른다. */
     public WorkDay addSeconds(Connection c, UUID id, LocalDate day, String agency, long seconds, long now) throws SQLException {
         if (seconds < 0) {

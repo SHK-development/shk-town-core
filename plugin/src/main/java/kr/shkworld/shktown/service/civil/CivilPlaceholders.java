@@ -1,7 +1,6 @@
 package kr.shkworld.shktown.service.civil;
 
 import java.text.NumberFormat;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import kr.shkworld.shktown.core.civil.CivilRules.Duty;
@@ -25,8 +24,8 @@ import org.bukkit.OfflinePlayer;
  *       {@code | not_yet}(아직 기본 시간 안)</li>
  *   <li>{@code civil_overtime_pending_minutes}: 승인 대기 중인 추가근무 분 (승인 없이 자정이 지나면 소멸)</li>
  *   <li>{@code civil_can_approve}: 추가근무 승인 직급(또는 기관장)인가</li>
- *   <li>{@code civil_approval_count}, {@code civil_approval_<n>_name|minutes}: 승인 직급만, 같은 기관에서 접속 중이고 승인 대기가
- *       있는 직원 (대기 분이 많은 순, n은 1부터)</li>
+ *   <li>{@code civil_approval_count}, {@code civil_approval_<n>_name|minutes}: 승인 직급만, 같은 기관에서 오늘 승인 대기가 있는
+ *       직원. 퇴근했거나 접속하지 않은 직원도 포함 (POL-090, {@link CivilService#overtimeWaiting}). 대기 분이 많은 순, n은 1부터</li>
  * </ul>
  */
 public final class CivilPlaceholders {
@@ -78,7 +77,7 @@ public final class CivilPlaceholders {
             case "overtime_state" -> session.overtimeAllowed() ? "allowed"
                     : pendingSeconds(session, duty) > 0 ? "pending" : "not_yet";
             case "overtime_pending_minutes" -> String.valueOf(pendingSeconds(session, duty) / 60);
-            case "approval_count" -> canApprove(session, duty) ? String.valueOf(waiting(session, duty).size()) : "";
+            case "approval_count" -> canApprove(session, duty) ? String.valueOf(waiting(session).size()) : "";
             default -> approval(key, session, duty);
         };
     }
@@ -96,21 +95,16 @@ public final class CivilPlaceholders {
         if (!canApprove(session, duty) || index < 0) {
             return "";
         }
-        var list = waiting(session, duty);
+        var list = waiting(session);
         if (index >= list.size()) {
             return "";
         }
         var target = list.get(index);
-        return rest.substring(split + 1).equals("name") ? target.name()
-                : String.valueOf(pendingSeconds(target, duty) / 60);
+        return rest.substring(split + 1).equals("name") ? target.name() : String.valueOf(target.pendingSeconds() / 60);
     }
 
-    private List<Session> waiting(Session me, Duty duty) {
-        return service.online(me.agency().id()).stream()
-                .filter(other -> pendingSeconds(other, duty) > 0)
-                .sorted(Comparator.comparingLong((Session other) -> pendingSeconds(other, duty)).reversed()
-                        .thenComparing(Session::name))
-                .toList();
+    private List<CivilService.Waiting> waiting(Session me) {
+        return service.overtimeWaiting(me.agency().id());
     }
 
     private static long pendingSeconds(Session session, Duty duty) {
