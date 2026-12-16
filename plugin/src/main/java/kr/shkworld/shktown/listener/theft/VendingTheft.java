@@ -442,6 +442,8 @@ public final class VendingTheft implements Listener {
         void open() {
             draw();
             player.openInventory(inventory);
+            // 제목은 띠 폭에 맞춰 짧게 두고 방법은 여기서 알린다 (QA L4-9)
+            player.sendActionBar(messages.get("theft.minigame-howto"));
             task = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
                 if (marker + direction < 0 || marker + direction > 8) {
                     direction = -direction;
