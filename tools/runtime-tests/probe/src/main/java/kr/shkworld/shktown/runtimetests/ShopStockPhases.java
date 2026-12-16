@@ -103,7 +103,10 @@ final class ShopStockPhases {
             var after = shop(c, p, "stock" + A);
             c.console("shkshopqty " + p.name + " 10");
             var qty = shop(c, p, "qty") + " " + shop(c, p, "owned" + A);
-            c.check("SS-trade", "shkshoptrade·재고 상한 60", sold.startsWith("sold 62 ") && capped.equals("60") && left == 0
+            // 대량 판매는 가격 구간 단위로 나눠 합산한다 (POLICIES-POL-090, OPEN-003): price-mode ALL은 한 개씩 카운터를 올려 계산한다.
+            // 재고 0에서 62개: 0~49번째 8,100원 x 50 + 50~61번째 8,027원 x 12 = 501,324원 (한 가격 x 62였다면 502,200원).
+            // 재고 상한(60)을 넘은 2개도 대금을 그대로 받는다 (OPEN-002, 재고만 상한에서 잘린다).
+            c.check("SS-trade", "shkshoptrade·재고 상한 60·구간 합산", sold.equals("sold 62 501,324원") && capped.equals("60") && left == 0
                             && bought.equals("bought 1 8,919원") && after.equals("59") && c.balance(p) == 11_081
                             && qty.equals("10 1"),
                     "판매=[" + sold + "] 상한 후 재고=" + capped + " 남은 목재=" + left + " 구매=[" + bought + "] 재고=" + after
