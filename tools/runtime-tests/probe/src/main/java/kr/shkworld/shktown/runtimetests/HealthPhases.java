@@ -53,6 +53,7 @@ final class HealthPhases {
         if (c.phase.equals("health-stop")) {
             var p = c.join(STOP_BOT, ADMIN);
             var id = p.id;
+            settle(c);
             c.scenario("VH-stop-faint", REFS + " 서버 정지 준비", () -> {
                 c.run(() -> online(id).teleport(online(id).getWorld().getSpawnLocation().clone().add(20, 0, 20)));
                 c.setBalance(p, STOP_MONEY);
@@ -84,8 +85,17 @@ final class HealthPhases {
         return "stop";
     }
 
+    /**
+     * 접속 직후 바닐라 무적 시간(ServerPlayer.spawnInvulnerableTime 60틱 = 3초) 동안에는 피해 이벤트가 생기지 않는다.
+     * 피해를 넣는 시나리오는 그 뒤에 시작한다 (2026-12-17 Core: 접속 1초 뒤 피해가 모두 무시돼 VH-damage 등이 FAIL).
+     */
+    private static void settle(Ctx c) {
+        c.sleep(3_500);
+    }
+
     static String run(Ctx c) {
         var p = c.join(BOT, ADMIN);
+        settle(c);
         var deaths = new AtomicInteger();
         var id = p.id;
         c.run(() -> Bukkit.getPluginManager().registerEvents(new Listener() {
