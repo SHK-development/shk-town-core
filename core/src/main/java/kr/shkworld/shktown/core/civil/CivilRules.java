@@ -149,6 +149,26 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
             return hour <= basicHours ? rank.hourlyPay() : overtimePay;
         }
 
+        /**
+         * 추가근무 승인 대기 초: 추가근무가 허용되지 않은 채 기본 시간을 넘겨 쌓인 근무(추가근무 한도까지). 승인되면 이 시간이
+         * 바로 지급되고, 승인 없이 자정이 지나면 소멸한다. 허용됐으면 0.
+         */
+        public long pendingOvertimeSeconds(long workedSeconds, boolean overtimeAllowed) {
+            if (overtimeAllowed) {
+                return 0;
+            }
+            return Math.min(Math.max(0, workedSeconds - basicHours * 3600L), overtimeHours * 3600L);
+        }
+
+        /** 그날 지급한 실수령 합계: 1~{@code paidHours}시간째 급여에서 세금을 뺀 값. */
+        public long paidNet(int paidHours, Rank rank) {
+            long total = 0;
+            for (int hour = 1; hour <= Math.min(paidHours, basicHours + overtimeHours); hour++) {
+                total += pay(gross(hour, rank)).net();
+            }
+            return total;
+        }
+
         /** 세금(원 단위 내림)과 실수령액. */
         public Pay pay(long gross) {
             long tax = gross * taxPercent / 100;

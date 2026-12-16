@@ -235,6 +235,10 @@ public class SHKTown extends JavaPlugin {
                     messages);
             civil.enable();
             new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, storage, tasks, messages).enable();
+            if (livingJobs != null) {
+                // 폰 공무직 앱 값 (근무 시간·급여·추가근무 대기·승인 목록)
+                livingJobs.placeholders(new kr.shkworld.shktown.service.civil.CivilPlaceholders(civil)::placeholder, "civil_");
+            }
             getLogger().info("공무직: 기관 " + rules.agencies().size() + "개");
         } catch (IOException | SQLException | RuntimeException e) {
             civil = null;

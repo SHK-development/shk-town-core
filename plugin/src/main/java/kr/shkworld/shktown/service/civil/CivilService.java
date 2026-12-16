@@ -107,6 +107,14 @@ public final class CivilService implements Listener {
             this.day = day;
         }
 
+        public UUID id() {
+            return id;
+        }
+
+        public String name() {
+            return member.name();
+        }
+
         public Agency agency() {
             return agency;
         }
@@ -216,6 +224,11 @@ public final class CivilService implements Listener {
 
     public Optional<Session> session(UUID id) {
         return Optional.ofNullable(sessions.get(id));
+    }
+
+    /** 그 기관 소속으로 접속 중인 사람 (접속 종료 유예 중 제외). 메인 스레드. */
+    public java.util.List<Session> online(String agency) {
+        return sessions.values().stream().filter(session -> session.agency.id().equals(agency)).toList();
     }
 
     /** 그 기관에서 근무 중(출근 또는 기관장)인가. 시청 도움 요청 등. */
