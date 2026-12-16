@@ -67,6 +67,11 @@ public final class CreditCardListener implements Listener {
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) {
             return;
         }
+        // 다른 기능(기절 중 아이템 사용 차단, 보호 구역 등)이 아이템 사용을 막았으면 쓰지 않는다 (QA L1).
+        // 허공 우클릭은 기본으로 cancelled=true로 오므로 isCancelled가 아니라 useItemInHand를 본다.
+        if (event.useItemInHand() == org.bukkit.event.Event.Result.DENY) {
+            return;
+        }
         var hand = event.getHand();
         if (hand != EquipmentSlot.HAND && hand != EquipmentSlot.OFF_HAND) {
             return;
