@@ -32,6 +32,7 @@ class PawnRulesLoaderTest {
         assertEquals(9, medium.principals().size());
         assertEquals(160_000, small.payout(200_000));
         assertEquals(200_000, medium.payout(250_000), "기획서 예시: 25만 → 20만");
+        assertEquals(120_000, medium.principals().getFirst().value(), "중형 최소 원금 12만 (POL-080)");
         double smallMean = small.principals().stream().mapToDouble(r -> r.value() * r.percent() / 100).sum();
         assertEquals(96_500, smallMean, 1e-6);
 

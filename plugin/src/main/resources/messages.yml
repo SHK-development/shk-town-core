@@ -98,7 +98,7 @@ store:
   sell-confirm: '<green><count>개 판매하고 <price>원 받기'
   not-sellable: '편의점에서 매입하지 않는 아이템입니다.'
   changed: '고른 칸의 내용이 바뀌었습니다. 다시 골라 주세요.'
-  pay-failed: '대금을 지급하지 못해 아이템을 돌려드렸습니다.'
+  pay-failed: '대금을 지급하지 못했습니다. 아이템은 그대로입니다.'
   sold: '<count>개를 팔고 <price>원을 받았습니다.'
 
 pawnshop:
@@ -118,6 +118,7 @@ pawnshop:
   cash-unrolled: '<gray>원금 미기록 <white><count>개 <gray>(교환할 때 1개씩 원금을 정합니다)'
   cash-guide: '<yellow>클릭: 1개 교환'
   cash-none: '<gray>교환할 현금다발이 없습니다'
+  cash-unavailable: '지금은 현금다발을 교환할 수 없습니다. 잠시 후 다시 시도해 주세요.'
   cash-lore: '<gray>원금 <white><principal>원'
   appraise-held: '<gray>보유 <white><count>개'
   appraise-guide: '<yellow>클릭: 1개 개봉 <gray>(빈 칸 <slots>개 필요)'
@@ -132,7 +133,7 @@ pawnshop:
   refused-not-enough: '물건이 부족합니다.'
   refused-gone: '그 물건이 더 이상 그 자리에 없습니다. 화면을 다시 확인해 주세요.'
   refused-already-exchanged: '이미 교환된 현금다발입니다.'
-  refused-pay-failed: '대금을 지급하지 못해 물건을 돌려드렸습니다.'
+  refused-pay-failed: '대금을 지급하지 못했습니다. 물건은 그대로입니다.'
   refused-unknown-principal: '원금을 확인할 수 없는 현금다발입니다. 운영진에게 문의해 주세요.'
 
 treasury:
@@ -484,7 +485,7 @@ cityhall:
   staff-only: '근무 중인 시청 직원만 사용할 수 있습니다.'
   menu-title: '시청 도움 요청 목록'
   no-requests: '도움을 요청한 시민이 없습니다.'
-  right-click: '머리를 우클릭하면 그 시민에게 이동합니다.'
+  click-guide: '머리를 좌클릭하면 그 시민에게 이동합니다.'
   request-gone: '요청이 끝났거나 시민이 접속해 있지 않습니다.'
   no-ticket: '[시청] 이동권이 없습니다.'
   teleport-failed: '이동하지 못했습니다. 이동권은 돌려드렸습니다.'

@@ -12,8 +12,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 전당포 거래 순서 (경제 안전성, PM 12-16 (d)): 회수 실패 시 미지급, 지급 실패 시 아이템 복원, 같은 현금다발은 한 번만 교환,
- * 기록된 원금이 표에 없으면 미지급.
+ * 전당포 거래 순서 (경제 안전성, PM 12-16 (d), D-005 F 입금→회수): 지급 실패 시 아무것도 회수하지 않음, 지급 뒤 회수 실패 시
+ * 지급 되돌림, 같은 현금다발은 한 번만 교환, 기록된 원금이 표에 없으면 미지급.
  */
 class PawnDeskTest {
     private static final String CAMERA = "shktown:recycling_camera";
@@ -24,7 +24,7 @@ class PawnDeskTest {
             Map.of());
 
     /** 소지품 가짜: 아이템별 개수. */
-    private static final class Bag implements PawnDesk.Holdings {
+    private static class Bag implements PawnDesk.Holdings {
         final Map<String, Integer> items = new HashMap<>();
 
         @Override
@@ -41,28 +41,26 @@ class PawnDeskTest {
             return true;
         }
 
-        @Override
-        public void restore(String item, int amount) {
-            items.merge(item, amount, Integer::sum);
-        }
     }
 
     /** 현금다발 한 장 가짜: 있으면 회수 가능. */
     private static final class Note implements PawnDesk.Bundle {
         boolean held = true;
 
+        boolean vanishOnTake;
+
+        @Override
+        public boolean present() {
+            return held;
+        }
+
         @Override
         public boolean take() {
-            if (!held) {
+            if (!held || vanishOnTake) {
                 return false;
             }
             held = false;
             return true;
-        }
-
-        @Override
-        public void restore() {
-            held = true;
         }
     }
 
@@ -77,6 +75,11 @@ class PawnDeskTest {
             }
             balance += amount;
             return true;
+        }
+
+        @Override
+        public void refund(long amount) {
+            balance -= amount;
         }
     }
 
@@ -110,14 +113,34 @@ class PawnDeskTest {
     }
 
     @Test
-    void failedPaymentRestoresTheItems() {
+    void failedPaymentTakesNothing() {
         var desk = new PawnDesk(rules);
         var bag = new Bag();
         bag.items.put(CAMERA, 3);
         var wallet = new Wallet();
         wallet.fail = true;
         assertEquals(Result.Refused.PAY_FAILED, desk.sell(bag, wallet, CAMERA, 3));
-        assertEquals(3, bag.count(CAMERA));
+        assertEquals(3, bag.count(CAMERA), "입금이 안 되면 회수하지 않는다");
+    }
+
+    @Test
+    void failedTakeAfterPaymentRefunds() {
+        var desk = new PawnDesk(rules);
+        var bag = new Bag() {
+            @Override
+            public boolean take(String item, int amount) {
+                return false; // 지급 뒤 회수 실패
+            }
+        };
+        bag.items.put(CAMERA, 1);
+        var wallet = new Wallet();
+        assertEquals(Result.Refused.NOT_ENOUGH, desk.sell(bag, wallet, CAMERA, 1));
+        assertEquals(0, wallet.balance, "지급을 되돌린다");
+        var note = new Note();
+        note.vanishOnTake = true;
+        assertEquals(Result.Refused.GONE, desk.exchange(CASH, "b9", 100_000, note, wallet));
+        assertEquals(0, wallet.balance);
+        assertFalse(desk.exchanged("b9"), "교환 기록도 되돌린다");
     }
 
     @Test
@@ -135,13 +158,13 @@ class PawnDeskTest {
     }
 
     @Test
-    void failedExchangeRestoresTheBundleAndAllowsARetry() {
+    void failedExchangeKeepsTheBundleAndAllowsARetry() {
         var desk = new PawnDesk(rules);
         var note = new Note();
         var wallet = new Wallet();
         wallet.fail = true;
         assertEquals(Result.Refused.PAY_FAILED, desk.exchange(CASH, "b2", 100_000, note, wallet));
-        assertTrue(note.held, "지급 실패 시 현금다발 복원");
+        assertTrue(note.held, "지급 실패 시 현금다발은 그대로");
         assertFalse(desk.exchanged("b2"), "교환 기록도 되돌린다");
         wallet.fail = false;
         assertInstanceOf(Result.Exchanged.class, desk.exchange(CASH, "b2", 100_000, note, wallet));

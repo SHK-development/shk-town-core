@@ -170,7 +170,10 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         menu.inventory.setItem(CONFIRM_SLOT, icon);
     }
 
-    /** 회수·저장·지급이 메인 스레드 한 번에 끝난다. 지급에 실패하면 아이템을 되돌린다. */
+    /**
+     * 지급·회수·저장이 메인 스레드 한 번에 끝난다. 순서는 입금 → 회수(개발자 결정 D-005 F: 아이템 증발 금지). 입금이 실패하면
+     * 아무것도 회수하지 않는다. 입금 커밋과 저장 사이 크래시는 복제(ms 창)만 남는다.
+     */
     private void sell(Player player, Menu menu) {
         if (menu.slot < 0) {
             return;
@@ -195,17 +198,24 @@ public final class StoreBuyback implements Listener, CommandExecutor {
             return;
         }
         long price = expected.getAmount() * pricePerItem;
-        inventory.setItem(slot, null);
-        player.saveData();
         var response = registration.getProvider().depositPlayer(player, price);
         if (!response.transactionSuccess()) {
-            inventory.setItem(slot, expected);
-            player.saveData();
             player.sendMessage(messages.get("store.pay-failed"));
-            plugin.getLogger().warning("[편의점] 매입 대금 지급 실패, 아이템 반환: player=" + player.getUniqueId()
+            plugin.getLogger().warning("[편의점] 매입 대금 지급 실패, 아이템은 그대로: player=" + player.getUniqueId()
                     + ", price=" + price + ", " + response.errorMessage);
             return;
         }
+        if (!expected.equals(inventory.getItem(slot))) {
+            // 같은 틱이라 일어나지 않아야 한다. 일어나면 입금을 되돌린다
+            if (!registration.getProvider().withdrawPlayer(player, price).transactionSuccess()) {
+                plugin.getLogger().severe("[편의점] 회수 실패 뒤 입금 되돌리기 실패(수동 확인 필요): player="
+                        + player.getUniqueId() + ", price=" + price);
+            }
+            player.sendMessage(messages.get("store.changed"));
+            return;
+        }
+        inventory.setItem(slot, null);
+        player.saveData();
         plugin.getLogger().info("[편의점] 매입: player=" + player.getUniqueId() + ", type=" + expected.getType()
                 + ", id=" + customId.apply(expected) + ", count=" + expected.getAmount() + ", price=" + price);
         player.sendMessage(messages.get("store.sold", "count", expected.getAmount(), "price", price));

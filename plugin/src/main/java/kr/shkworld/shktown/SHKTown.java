@@ -365,7 +365,7 @@ public class SHKTown extends JavaPlugin {
                 var pawnRules = kr.shkworld.shktown.config.pawn.PawnRulesLoader.load(
                         kr.shkworld.shktown.config.ServerYaml.load(this, "pawnshop.yml"));
                 new kr.shkworld.shktown.listener.pawn.Pawnshop(this, messages, gate,
-                        getConfig().getBoolean("pawnshop.enabled", false), pawnRules).enable();
+                        getConfig().getBoolean("pawnshop.enabled", false), pawnRules, licenseDatabase).enable();
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전당포를 초기화하지 못했습니다(pawnshop.yml 확인).", e);
             }

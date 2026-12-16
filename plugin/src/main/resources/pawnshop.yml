@@ -37,10 +37,11 @@ cash:
       - {amount: 190000, percent: 2}
       - {amount: 200000, percent: 1}
   'shktown:theft_cash_medium':  # 중형 현금다발, 50,000원 단위
-    # [확정 아님] 최소 원금: 전당포 기획서 100,000원 vs 절도 기획서 120,000원 충돌(PM 12-16). 전당포 기획서 표를 임시로 쓴다.
+    # 최소 원금 120,000원: 더 늦게 수정된 절도 기획서(12-03 10:01) 값 (POLICIES-POL-080, 개발자 답변 14).
+    # [해석, PM 확인 대기] 전당포 표의 첫 줄(100,000원 20%)을 120,000원 20%로 바꾸고 나머지 줄·확률은 그대로 둔다.
     payout-percent: 80
     principals:
-      - {amount: 100000, percent: 20}
+      - {amount: 120000, percent: 20}
       - {amount: 150000, percent: 20}
       - {amount: 200000, percent: 16}
       - {amount: 250000, percent: 12}

@@ -36,7 +36,8 @@ import java.util.function.Predicate;
 
 /**
  * 시청 도움 요청과 이동권 (POLICIES-POL-053). 시민이 {@code /시청도움}으로 목록에 등록하고, 근무 중 직원이 [시청] 이동권을
- * 우클릭하면 요청자 머리 목록이 열린다. 머리를 <b>우클릭</b>하면 그 유저에게 순간이동하고 이동권 1장이 소모된다.
+ * 우클릭하면 요청자 머리 목록이 열린다. 머리를 <b>좌클릭</b>하면 그 유저에게 순간이동하고 이동권 1장이 소모된다
+ * (POLICIES-POL-081: 기획서대로 좌클릭, 12-16 개발자 답변 17로 POL-053의 우클릭 대체를 되돌림).
  * <p>
  * 보류(D15 공무직 출퇴근 미정): "근무 중" 판정은 {@code onDuty}로 받는다. 지금은 설정의 권한 노드로 임시 판정하며 기본값은
  * 기능 전체 꺼짐이다. 이동권의 거래·보관 금지와 퇴근 시 소멸도 출퇴근 구현과 함께 붙인다.
@@ -159,7 +160,7 @@ public final class CityHallHelp implements Listener {
             meta.lore(List.of(
                     Component.text("요청 " + minutes(request.requestedAt()) + "분 전", NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
-                    Component.text("우클릭: 이동 (이동권 1장 소모)", NamedTextColor.GREEN)
+                    Component.text("좌클릭: 이동 (이동권 1장 소모)", NamedTextColor.GREEN)
                             .decoration(TextDecoration.ITALIC, false)));
         });
         return item;
@@ -194,9 +195,9 @@ public final class CityHallHelp implements Listener {
         if (!(event.getWhoClicked() instanceof Player staff) || slot < 0 || slot >= menu.slots.size()) {
             return;
         }
-        if (event.getClick() != ClickType.RIGHT) {
-            // POL-053: 이동은 우클릭 (기획서의 좌클릭을 대체)
-            staff.sendMessage(messages.get("cityhall.right-click"));
+        if (event.getClick() != ClickType.LEFT) {
+            // POL-081: 이동은 좌클릭 (Shift·우클릭 등 다른 클릭은 안내만, used 플래그를 쓰지 않는다)
+            staff.sendMessage(messages.get("cityhall.click-guide"));
             return;
         }
         if (menu.used) {

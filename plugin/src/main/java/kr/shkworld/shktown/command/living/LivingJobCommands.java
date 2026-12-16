@@ -331,16 +331,23 @@ public final class LivingJobCommands {
             return false;
         }
         int money = rule.money();
-        // 복제 방지(S13): 재료를 먼저 차감·저장한 뒤 입금한다. 이 사이에 서버가 죽으면 재료만 사라지고(유실) 두 번 받지는 않는다.
-        // 입금이 실패로 확인되면 재료를 되돌려준다. (예외로 결과를 모르면 되돌리지 않는다.)
-        CustomItems.take(player, new HashMap<>(materials));
-        player.saveData();
+        // 아이템 증발 금지 (개발자 결정 D-005 F, 이전 S13 "재료 먼저 차감·유실을 택함"을 대체): 확인·공간 확인 → 입금 → 재료 회수
+        // → 저장을 이 메인 스레드 호출 하나에서 한다. 입금 커밋과 가방 저장 사이에 서버가 죽으면 돈과 재료가 함께 남을 수 있지만
+        // (복제, ms 창) 재료만 사라지지는 않는다. 입금이 실패하면 아무것도 회수하지 않는다.
         if (money > 0 && !economy().depositPlayer(player, money).transactionSuccess()) {
-            materials.forEach((id, amount) -> CustomItems.give(player, CustomItems.create(id, amount)));
-            player.saveData();
             player.sendMessage(messages.get("living.job.reward-failed"));
             return false;
         }
+        if (!CustomItems.has(player, materials)) {
+            // 같은 틱이라 일어나지 않아야 한다. 일어나면 입금을 되돌린다
+            if (money > 0 && !economy().withdrawPlayer(player, money).transactionSuccess()) {
+                plugin.getLogger().severe("[" + profile.name() + "] 재료 회수 실패 뒤 입금 되돌리기 실패(수동 확인 필요): player="
+                        + player.getUniqueId() + ", amount=" + money);
+            }
+            player.sendMessage(messages.get("living.job.materials-missing"));
+            return false;
+        }
+        CustomItems.take(player, new HashMap<>(materials));
         if (box != null) {
             CustomItems.give(player, box);
         }

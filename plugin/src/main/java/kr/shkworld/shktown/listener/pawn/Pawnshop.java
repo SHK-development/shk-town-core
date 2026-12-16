@@ -73,8 +73,16 @@ public final class Pawnshop implements Listener, CommandExecutor {
     private final NamespacedKey bundleKey;
     /** CraftEngine에 없는 아이템 (아이템 로드 뒤 채운다). */
     private final Set<String> missing = new HashSet<>();
+    /** 교환 기록 (QA P-1). 없거나 아직 못 읽었으면 뒷거래를 막는다. */
+    private final javax.sql.DataSource database;
+    private final kr.shkworld.shktown.persistence.pawn.PawnExchangeStorage exchanges =
+            new kr.shkworld.shktown.persistence.pawn.PawnExchangeStorage();
+    private kr.shkworld.shktown.task.PlayerTasks tasks;
+    private volatile boolean exchangesLoaded;
 
-    public Pawnshop(JavaPlugin plugin, Messages messages, ServiceGate gate, boolean enabled, PawnRules rules) {
+    public Pawnshop(JavaPlugin plugin, Messages messages, ServiceGate gate, boolean enabled, PawnRules rules,
+                    javax.sql.DataSource database) {
+        this.database = database;
         this.plugin = plugin;
         this.messages = messages;
         this.gate = gate;
@@ -95,6 +103,21 @@ public final class Pawnshop implements Listener, CommandExecutor {
             ids.add(item);
             ids.addAll(appraisal.items());
         });
+        if (database != null) {
+            try {
+                exchanges.initialize(database);
+                tasks = new kr.shkworld.shktown.task.PlayerTasks(plugin, database);
+                tasks.run(new UUID(0, 0), exchanges::all, loaded -> {
+                    desk.markExchanged(loaded);
+                    exchangesLoaded = true;
+                    plugin.getLogger().info("[전당포] 교환 기록 " + loaded.size() + "건을 읽었습니다.");
+                }, () -> plugin.getLogger().severe("[전당포] 교환 기록을 읽지 못해 뒷거래를 막습니다."));
+            } catch (java.io.IOException | java.sql.SQLException | RuntimeException e) {
+                plugin.getLogger().log(java.util.logging.Level.SEVERE, "[전당포] 교환 기록 테이블을 준비하지 못해 뒷거래를 막습니다.", e);
+            }
+        } else {
+            plugin.getLogger().warning("[전당포] database 설정이 없어 뒷거래(현금다발 교환)를 막습니다.");
+        }
         CustomItems.afterItemsLoaded(plugin, ids.iterator().next(), () -> {
             for (var id : ids) {
                 try {
@@ -289,20 +312,35 @@ public final class Pawnshop implements Listener, CommandExecutor {
 
     // ---------------------------------------------------------------- 거래
 
-    /** 단일 지급 경로. 재원이 정해지면 여기만 바꾼다. */
+    /** 단일 지급 경로: 발행(Vault 입금, 개발자 답변 15). 입금은 반환 시점에 MeowEco DB에 커밋된다. */
     private PawnDesk.Payout pay(Player player, String what) {
-        return amount -> {
-            var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
-            if (registration == null) {
-                return false;
+        return new PawnDesk.Payout() {
+            @Override
+            public boolean pay(long amount) {
+                var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+                if (registration == null) {
+                    return false;
+                }
+                var response = registration.getProvider().depositPlayer(player, amount);
+                if (!response.transactionSuccess()) {
+                    plugin.getLogger().warning("[전당포] 지급 실패(회수하지 않음): player=" + player.getUniqueId() + ", " + what
+                            + ", amount=" + amount + ", " + response.errorMessage);
+                    return false;
+                }
+                return true;
             }
-            var response = registration.getProvider().depositPlayer(player, amount);
-            if (!response.transactionSuccess()) {
-                plugin.getLogger().warning("[전당포] 지급 실패(아이템 복원): player=" + player.getUniqueId() + ", " + what
-                        + ", amount=" + amount + ", " + response.errorMessage);
-                return false;
+
+            @Override
+            public void refund(long amount) {
+                var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+                var response = registration == null ? null : registration.getProvider().withdrawPlayer(player, amount);
+                if (response == null || !response.transactionSuccess()) {
+                    plugin.getLogger().severe("[전당포] 회수 실패 뒤 지급 되돌리기 실패(수동 확인 필요): player="
+                            + player.getUniqueId() + ", " + what + ", amount=" + amount);
+                } else {
+                    plugin.getLogger().warning("[전당포] 회수 실패로 지급을 되돌림: player=" + player.getUniqueId() + ", " + what);
+                }
             }
-            return true;
         };
     }
 
@@ -322,12 +360,6 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 player.saveData();
                 return true;
             }
-
-            @Override
-            public void restore(String item, int amount) {
-                CustomItems.give(player, CustomItems.create(item, amount));
-                player.saveData();
-            }
         };
     }
 
@@ -345,6 +377,10 @@ public final class Pawnshop implements Listener, CommandExecutor {
     }
 
     private void exchange(Player player, Action action) {
+        if (exchangeUnavailable()) {
+            player.sendMessage(messages.get("pawnshop.cash-unavailable"));
+            return;
+        }
         var inventory = player.getInventory();
         var stack = inventory.getItem(action.slot());
         // 화면을 연 뒤 그 칸이 바뀌었으면 처리하지 않는다
@@ -369,6 +405,12 @@ public final class Pawnshop implements Listener, CommandExecutor {
         int slot = action.slot();
         var bundle = new PawnDesk.Bundle() {
             @Override
+            public boolean present() {
+                var current = inventory.getItem(slot);
+                return current != null && current.isSimilar(single);
+            }
+
+            @Override
             public boolean take() {
                 var current = inventory.getItem(slot);
                 if (current == null || !current.isSimilar(single)) {
@@ -383,12 +425,6 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 player.saveData();
                 return true;
             }
-
-            @Override
-            public void restore() {
-                CustomItems.give(player, single);
-                player.saveData();
-            }
         };
         var result = desk.exchange(action.item(), bundleId, principal, bundle, pay(player, "cash " + bundleId));
         if (result instanceof Result.Exchanged done) {
@@ -396,6 +432,17 @@ public final class Pawnshop implements Listener, CommandExecutor {
                     + ", bundle=" + bundleId + ", principal=" + done.principal() + ", paid=" + done.paid());
             player.sendMessage(messages.get("pawnshop.exchanged", "principal", done.principal(), "fee", done.fee(),
                     "paid", done.paid()));
+            long at = System.currentTimeMillis();
+            var playerId = player.getUniqueId();
+            tasks.run(playerId, connection -> exchanges.record(connection, bundleId, playerId, action.item(),
+                            done.principal(), done.paid(), at),
+                    inserted -> {
+                        if (!inserted) {
+                            plugin.getLogger().warning("[전당포] 이미 기록된 현금다발이 교환됨(복제 의심): player=" + playerId
+                                    + ", bundle=" + bundleId);
+                        }
+                    },
+                    () -> plugin.getLogger().severe("[전당포] 교환 기록 저장 실패(재기동 뒤 복제품 거절 불가): bundle=" + bundleId));
         } else {
             if (result == Result.Refused.ALREADY_EXCHANGED || result == Result.Refused.UNKNOWN_PRINCIPAL) {
                 plugin.getLogger().warning("[전당포] 교환 거절(" + result + "): player=" + player.getUniqueId()
@@ -456,5 +503,9 @@ public final class Pawnshop implements Listener, CommandExecutor {
 
     private void refused(Player player, Result.Refused reason) {
         player.sendMessage(messages.get("pawnshop.refused-" + reason.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-')));
+    }
+
+    private boolean exchangeUnavailable() {
+        return tasks == null || !exchangesLoaded;
     }
 }
