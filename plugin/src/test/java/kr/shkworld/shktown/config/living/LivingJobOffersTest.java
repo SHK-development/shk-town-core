@@ -212,4 +212,19 @@ class LivingJobOffersTest {
         assertTrue(slaughter.delivery().isEmpty());
         assertTrue(LivingJobOffers.load(resource("woodcutting.yml")).purchase().isEmpty(), "구매 섹션이 없으면 꺼짐 (튜토리얼 지급)");
     }
+
+    /** 기획 개정으로 쉬는 교환(상자 교환 등)은 정의를 지우지 않고 enabled: false로 끈다 (POLICIES-OPEN-023). */
+    @Test
+    void disabledExchangeIsLeftOutButKeepsOthers() throws Exception {
+        var offers = offers("""
+                exchanges:
+                  '나무열매': {item: 'shktown:logging_apple', amount: 5, box: 'shktown:logging_box', enabled: false}
+                  '묘목': {item: 'shktown:logging_sapling', amount: 10, money: 10000}
+                """);
+        assertEquals(List.of("묘목"), List.copyOf(offers.exchanges().keySet()));
+        assertThrows(IllegalArgumentException.class, () -> offers("""
+                exchanges:
+                  '묘목': {item: 'shktown:logging_sapling', amount: 10, money: 10000, enabled: 'no'}
+                """));
+    }
 }
