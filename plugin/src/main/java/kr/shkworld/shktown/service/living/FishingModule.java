@@ -28,7 +28,8 @@ public final class FishingModule {
     }
 
     public static FishingModule prepare(JavaPlugin plugin, ConfigurationSection config, LifeLicenseRepository licenses,
-                                        PlayerTasks tasks, ServiceGate gate, Messages messages) {
+                                        PlayerTasks tasks, ServiceGate gate, Messages messages,
+                                        kr.shkworld.shktown.persistence.living.FishingRecords records) {
         var rules = FishingRulesLoader.load(config);
         // 낚싯대·물고기·낚시찌가 없으면 낚시가 성립하지 않으므로 시작하지 않는다. 추가·희귀 아이템은 지급 때 건너뛴다.
         rules.rods().forEach(id -> CustomItems.create(id, 1));
@@ -42,7 +43,7 @@ public final class FishingModule {
             }
         }
         return new FishingModule(new FishingListener(plugin, rules, licenses, tasks, gate, messages,
-                config.getString("catch.sound", "")));
+                config.getString("catch.sound", ""), records));
     }
 
     public void start(FishingGuard guard) {

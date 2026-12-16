@@ -123,7 +123,7 @@ public final class LivingBootstrap {
             plugin.getLogger().severe("MythicMobs가 없어 도축을 켜지 않습니다.");
         }
         if (fishingGuard != null) {
-            enableFishing(promotions, currency, deliveries, fishingGuard);
+            enableFishing(source, promotions, currency, deliveries, fishingGuard);
         } else {
             plugin.getLogger().info("CustomFishing이 없어 낚시를 켜지 않습니다.");
         }
@@ -191,7 +191,8 @@ public final class LivingBootstrap {
     }
 
     /** 낚시는 노드가 없다: 명령·승급·납품은 {@link LivingJobCommands}를 그대로 쓰고, 낚시 흐름은 {@link FishingModule}이 맡는다. */
-    private void enableFishing(PromotionService promotions, String currency, boolean deliveries, FishingGuard guard) {
+    private void enableFishing(DataSource source, PromotionService promotions, String currency, boolean deliveries,
+                               FishingGuard guard) {
         var profile = LivingJobCommands.Profile.FISHING;
         var file = profile.license().getId() + ".yml";
         YamlConfiguration yaml;
@@ -208,10 +209,21 @@ public final class LivingBootstrap {
             fishingFailed(file, error);
             return;
         }
+        // 도감 기록 테이블. 만들지 못해도 낚시는 켠다 (기록만 빠진다).
+        var records = new kr.shkworld.shktown.persistence.living.FishingRecords();
+        boolean recording;
+        try {
+            records.initialize(source);
+            recording = true;
+        } catch (IOException | SQLException error) {
+            plugin.getLogger().log(Level.WARNING, "낚시 도감 기록 테이블을 만들지 못해 기록 없이 낚시를 켭니다.", error);
+            recording = false;
+        }
+        var fishingRecords = recording ? records : null;
         // 아이템 검증·명령 연결·가드 활성화는 CraftEngine 아이템 로드 뒤 (CustomItems.afterItemsLoaded).
         CustomItems.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
             try {
-                var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate, messages);
+                var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate, messages, fishingRecords);
                 module.preferences(preferences);
                 new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate,
                         messages).enable();

@@ -55,6 +55,8 @@ public final class FishingListener implements Listener {
     private final Messages messages;
     /** 성공 연출 효과음 (A안, fishing.yml catch.sound). 비어 있으면 소리 없이 제목만 보여 준다. */
     private final String catchSound;
+    /** 도감 기록. 테이블을 만들지 못했으면 null (낚시는 그대로 한다). */
+    private final kr.shkworld.shktown.persistence.living.FishingRecords records;
     private final Map<UUID, Session> sessions = new HashMap<>();
     /** 낚시 등급 캐시 (대기시간용). 확률 판정은 보상 시점의 DB 등급을 쓴다. 라이선스 없음은 캐시하지 않는다. */
     private final Map<UUID, Integer> grades = new HashMap<>();
@@ -85,8 +87,10 @@ public final class FishingListener implements Listener {
     }
 
     public FishingListener(JavaPlugin plugin, FishingRules rules, LifeLicenseRepository licenses, PlayerTasks tasks,
-                    ServiceGate gate, Messages messages, String catchSound) {
+                    ServiceGate gate, Messages messages, String catchSound,
+                    kr.shkworld.shktown.persistence.living.FishingRecords records) {
         this.catchSound = catchSound;
+        this.records = records;
         this.plugin = plugin;
         this.rules = rules;
         this.licenses = licenses;
@@ -225,6 +229,12 @@ public final class FishingListener implements Listener {
         sessions.remove(id);
         if (!success) {
             player.sendActionBar(messages.get(session.floatUsed ? "living.fishing.missed-float" : "living.fishing.missed"));
+            if (records != null) {
+                tasks.run(id, connection -> {
+                    records.attempt(connection, id, false);
+                    return null;
+                }, ignored -> { }, () -> plugin.getLogger().warning("낚시 기록 저장 실패: " + id));
+            }
             return;
         }
         reward(player, session.floatUsed);
@@ -237,6 +247,14 @@ public final class FishingListener implements Listener {
         // 실제 적립량(현재 등급 승급 기준을 넘지 않는다)을 함께 읽는다. 라이센스가 없으면 빈 값
         record Saved(int granted, LifeLicenseRepository.Progress progress) {}
         tasks.run(player, connection -> {
+            if (records != null) {
+                // 도감 기록: 경험치와 같은 시점에 남긴다 (기록 실패가 보상을 막지 않도록 따로 잡는다)
+                try {
+                    records.attempt(connection, id, true);
+                } catch (java.sql.SQLException e) {
+                    plugin.getLogger().warning("낚시 기록 저장 실패: " + id + " " + e);
+                }
+            }
             int granted = licenses.grantExperience(connection, id, LicenseType.FISHING, requested);
             return granted < 0 ? Optional.<Saved>empty()
                     : licenses.findProgress(connection, id, LicenseType.FISHING).map(p -> new Saved(granted, p));
@@ -260,10 +278,18 @@ public final class FishingListener implements Listener {
             grades.put(id, grade);
             var rewards = rules.roll(grade, withFloat, ThreadLocalRandom.current());
             int given = 0;
+            var caught = new java.util.HashMap<String, Integer>();
             for (var item : rewards) {
                 if (give(target, item)) {
                     given++;
+                    caught.merge(item.item(), item.amount(), Integer::sum);
                 }
+            }
+            if (records != null && !caught.isEmpty()) {
+                tasks.run(id, connection -> {
+                    records.caught(connection, id, caught);
+                    return null;
+                }, ignored -> { }, () -> plugin.getLogger().warning("낚시 획득 기록 저장 실패: " + id + " " + caught));
             }
             // 성공 연출: CustomFishing 성공 액션은 결과 취소로 실행되지 않으므로 Core가 지급 직후 직접 보여 준다.
             // 반복 콘텐츠라 화면 가운데 타이틀 대신 액션바 한 줄 (공동 검수 반복 피드백 축소).
