@@ -184,6 +184,18 @@ class PlayerTasksTest {
     }
 
     @Test
+    void backgroundWorkRejectedBySchedulerDoesNotStayInShutdownWait() {
+        // 예약이 거부되면(플러그인 비활성화 중 등) 바로 대기 수에서 빼고 예외를 그대로 알린다 (QA L2 T-QA-030 권고)
+        var owner = new Object();
+        java.util.concurrent.Executor rejecting = job -> {
+            throw new java.util.concurrent.RejectedExecutionException("예약 거부");
+        };
+        org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.RejectedExecutionException.class,
+                () -> PlayerTasks.background(owner, rejecting, logger, () -> {}));
+        assertEquals(0, PlayerTasks.pendingAllOf(owner), "거부된 작업이 대기 수에 남지 않는다");
+    }
+
+    @Test
     void resultsDroppedDuringShutdownAreLogged() throws Exception {
         var owner = new Object();
         var enabled = new AtomicBoolean(true);
