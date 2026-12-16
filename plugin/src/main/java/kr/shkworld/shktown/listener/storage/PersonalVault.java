@@ -55,7 +55,7 @@ public abstract class PersonalVault implements Listener {
      * @param size 칸 수 (9의 배수, 1~54). 열 수 없으면 0
      * @param box  메모리에 공간이 없을 때만 읽은 내용
      */
-    protected record Access(boolean allowed, int size, Optional<Box> box) {}
+    public record Access(boolean allowed, int size, Optional<Box> box) {}
 
     private final class Session implements InventoryHolder {
         private final UUID player;
