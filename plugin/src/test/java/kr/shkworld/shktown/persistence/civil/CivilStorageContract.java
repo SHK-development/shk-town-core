@@ -40,6 +40,8 @@ abstract class CivilStorageContract {
             assertEquals(a, storage.memberByName(c, "police", "alice").orElseThrow().id(), "이름은 대소문자 무시");
             assertTrue(storage.memberByName(c, "medical", "alice").isEmpty(), "다른 기관에서는 찾지 않는다");
             assertEquals(1, storage.count(c, "police", "sergeant"));
+            assertEquals(1, storage.countForUpdate(c, "police", "sergeant"));
+            assertEquals(0, storage.countForUpdate(c, "police", "officer"));
             assertEquals(1, storage.members(c, "police").size());
             assertTrue(storage.remove(c, a));
             assertFalse(storage.remove(c, a));
@@ -75,6 +77,32 @@ abstract class CivilStorageContract {
             storage.setCap(c, "police", 5, "head", 1);
             storage.setCap(c, "police", 4, "head", 2);
             assertEquals(4, storage.cap(c, "police").getAsInt());
+            return null;
+        });
+    }
+
+    @Test
+    void alertLevelIsOnePerAgencyAndOverwritten() throws Exception {
+        JdbcTransaction.run(db, c -> {
+            assertTrue(storage.lockAlertLevel(c, "police").isEmpty());
+            storage.setAlertLevel(c, "police", "caution", "deputy", 1);
+            storage.setAlertLevel(c, "police", "emergency", "admin", 2);
+            assertEquals(new CivilStorage.AlertLevel("emergency", 2), storage.lockAlertLevel(c, "police").orElseThrow());
+            assertTrue(storage.lockAlertLevel(c, "cityhall").isEmpty());
+            return null;
+        });
+    }
+
+    @Test
+    void rankQuotaIsPerAgencyAndRank() throws Exception {
+        JdbcTransaction.run(db, c -> {
+            assertTrue(storage.rankQuota(c, "medical", "professor").isEmpty());
+            storage.setRankQuota(c, "medical", "professor", 5, "chief", 1);
+            storage.setRankQuota(c, "medical", "professor", 3, "chief", 2);
+            storage.setRankQuota(c, "medical", "intern", 0, "chief", 3);
+            assertEquals(3, storage.rankQuota(c, "medical", "professor").getAsInt());
+            assertEquals(0, storage.rankQuota(c, "medical", "intern").getAsInt());
+            assertTrue(storage.rankQuota(c, "police", "professor").isEmpty());
             return null;
         });
     }
