@@ -91,6 +91,13 @@ agencies:
       regular:  { name: '평검사',   grade: 5 }
       junior:   { name: '검사시보', grade: 6 }
 
+# 기관 무전 (2단계, [초안 기획서 기준] 경찰 3장 라·시청 3장 다). 근무 중(출근 또는 기관장)인 사람만 말하고 듣는다.
+# command는 plugin.yml의 명령 이름과 같아야 한다. newcomer-alert: 처음 접속한 플레이어를 그 기관 무전으로 알린다(시청 3장 다).
+# 의료청 무전은 기획서에 없어 두지 않는다.
+radio:
+  police:   { command: '경찰무전', newcomer-alert: false }
+  cityhall: { command: '시청무전', newcomer-alert: true }
+
 # 모든 근무 기관 공통 [확정]: 기본근무 3시간, 추가근무 3시간(시급 50,000, 직급 시급 대신 [임시]), 세금 10%, 동시 출근 하한 3
 defaults:
   basic-hours: 3

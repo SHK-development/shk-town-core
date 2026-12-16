@@ -520,6 +520,15 @@ civil:
   afk-paused: '활동이 없어 근무 시간 누적을 멈췄습니다. 움직이면 다시 셉니다.'
   afk-resumed: '근무 시간 누적을 다시 시작합니다.'
   afk-alert: '[공무직] <rank> <player> 님이 근무 중 활동이 없습니다(AFK).'
+  # 기관 무전 (/경찰무전, /시청무전). <message>는 플레이어가 쓴 글 그대로
+  radio:
+    message: '<dark_aqua>[<agency> 무전] <aqua><rank> <player><gray>: <white><message>'
+    enabled: '<dark_aqua>무전을 켰어요. 이제 채팅이 무전으로 가요. 끄려면 /<command> 를 다시 입력하세요.'
+    disabled: '<dark_aqua>무전을 껐어요. 채팅이 다시 모두에게 보여요.'
+    off-duty: '<dark_aqua>근무가 끝나 무전을 껐어요.'
+    not-working: '근무 중일 때만 무전을 쓸 수 있어요.'
+    players-only: '플레이어만 쓸 수 있어요.'
+    newcomer: '<yellow>새 시민 <player> 님이 처음 접속했어요.'
   # <hour>: 오늘 몇 시간째, <net>·<tax>: 천 단위 쉼표
   paid: '[<agency>] 근무 <hour>시간째 급여 <net>원을 받았습니다. (세금 <tax>원)'
   pay-failed: '급여를 지급하지 못했습니다. 운영진이 확인해 드릴 예정입니다.'
