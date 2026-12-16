@@ -421,7 +421,6 @@ public final class LivingJobCommands {
             case MINING -> "채광";
             case FISHING -> "낚시";
             case FARMING -> "농사";
-            case GATHERING -> "채집";
             case SKINNING -> "도축";
             default -> type.getId();
         };

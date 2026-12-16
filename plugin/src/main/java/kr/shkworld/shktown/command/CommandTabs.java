@@ -90,7 +90,7 @@ public final class CommandTabs {
                         "list", List.of()))),
                 Map.entry("shkxp", sub(Map.of("normalize", List.of(List.of("apply"))))),
                 Map.entry("shklicense", sub(Map.of("give", List.of(List.of(PLAYER),
-                        List.of("woodcutting", "mining", "fishing", "farming", "gathering", "skinning"))))),
+                        List.of("woodcutting", "mining", "fishing", "farming", "skinning"))))),
                 // 아래 둘은 하위 명령마다 권한이 다르다. 권한 없는 하위 명령은 후보에서 뺀다.
                 Map.entry("shktx", sub(Map.of(
                         "pending", List.of(),

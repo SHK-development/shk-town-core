@@ -206,6 +206,23 @@ public class SHKTown extends JavaPlugin {
         }
     }
 
+    /**
+     * 채집 라이센스 폐지 (POLICIES-POL-090 OPEN-016, 개발자 승인 2026-12-16): 남은 gathering 행을 retired_license_rows에 보관하고
+     * 지운다. 남은 행이 없으면 아무것도 하지 않는다. 실패해도 기동은 계속한다 (코드는 이미 gathering을 쓰지 않는다).
+     */
+    private void retireGathering() {
+        try {
+            int moved = kr.shkworld.shktown.persistence.license.RetiredLicenses.retire(licenseDatabase,
+                    kr.shkworld.shktown.persistence.license.RetiredLicenses.GATHERING,
+                    "POL-090 OPEN-016 채집 라이센스 폐지", System.currentTimeMillis());
+            if (moved > 0) {
+                getLogger().warning("폐지한 채집 라이센스 기록 " + moved + "행을 retired_license_rows에 보관하고 지웠습니다.");
+            }
+        } catch (IOException | SQLException | RuntimeException error) {
+            getLogger().log(java.util.logging.Level.SEVERE, "채집 라이센스 기록 정리 실패 (기록은 그대로 남고 쓰이지 않습니다)", error);
+        }
+    }
+
     private void connectTutorialGrants(TutorialLicenseGrantSettings settings) throws SQLException, IOException {
         String jdbcUrl = getConfig().getString("database.jdbc-url", "").trim();
         if (jdbcUrl.isEmpty()) {
@@ -230,6 +247,7 @@ public class SHKTown extends JavaPlugin {
         licenseDatabase = new HikariDataSource(config);
         market.attachDatabase(licenseDatabase);
         LifeLicenseSchema.initialize(licenseDatabase);
+        retireGathering();
         EconomySchema.initialize(licenseDatabase);
         var treasuryStorage = new kr.shkworld.shktown.persistence.treasury.TreasuryStorage();
         treasuryStorage.initialize(licenseDatabase);

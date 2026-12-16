@@ -91,7 +91,7 @@ commands:
     permission-message: 권한이 없습니다.
   shklicense:
     description: 생활 라이센스 지급 (운영진 테스트 경로, 정상 취득 우회)
-    usage: /shklicense give <플레이어> <woodcutting|mining|fishing|farming|gathering|skinning>
+    usage: /shklicense give <플레이어> <woodcutting|mining|fishing|farming|skinning>
     permission: shktown.license.give
     permission-message: 권한이 없습니다.
   shkxp:
