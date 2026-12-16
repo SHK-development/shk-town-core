@@ -1,0 +1,86 @@
+# 능력치 (POLICIES-POL-089). 배고픔·목마름은 같은 코드 경로를 쓰는 0~max 가상 수치이며 바닐라 허기는 쓰지 않는다.
+# 능력치는 여기에 항목을 더해 늘릴 수 있다 (ID: 소문자로 시작하는 소문자·숫자·밑줄). 체력(health)은 VirtualHealth가 맡는다.
+# 표시 규칙: [임시값] = 기획에 없어 Core가 정한 설정 임시값, [임시, 기획 대기] = 목마름처럼 기획 자체가 없는 값.
+#
+# 항목 설명
+#   name: 안내 문구에 들어가는 이름
+#   max: 최대치
+#   decay.per-minute: 접속 중 1분마다 줄어드는 양 / decay.sprint-per-second: 달리는 1초마다 더 줄어드는 양
+#   decay.work: 생활 작업 한 번을 마칠 때 줄어드는 양. node = 벌목·채광 한 번 캐기, fishing = 한 마리 낚기,
+#               farming = 심기·수확 한 번, slaughter = 한 마리 처치
+#   low: 이 값 이하이면 HUD "낮음" 구간 (%shktown_vital_<id>_state% = low)
+#   empty: 0일 때 효과. speed = 이동 속도 배율 변화(-0.3 = 30% 느림, 여러 능력치가 0이면 가장 큰 감속 하나만),
+#          block-sprint = 달리기 불가, block-work = 생활 작업 불가
+#   restore: 먹거나 마셨을 때 회복량. 아이템 ID는 CraftEngine ID(shktown:…) 또는 바닐라 ID(minecraft:…)
+#   popup: BetterHud 팝업 이름 (Core가 접속 때 띄운다. 비우면 띄우지 않는다)
+vitals:
+  hunger:
+    name: '배고픔'
+    max: 100                    # 요리 기획서 3.바
+    decay:
+      per-minute: 0.5           # [임시값] 아무것도 안 해도 약 3시간 20분에 0
+      sprint-per-second: 0.05   # [임시값] 1분 내내 달리면 +3
+      work:                     # [임시값]
+        node: 0.5
+        fishing: 0.5
+        farming: 0.2
+        slaughter: 1.0
+    low: 20                     # [임시값]
+    empty:                      # POL-089: 0이면 이동 속도 감소, 달리기 불가, 생활 작업 불가
+      speed: -0.3               # [임시값] 감속 크기
+      block-sprint: true
+      block-work: true
+    restore:
+      # [임시값] 편의점 음식: 기획에 회복량이 없다 (POL-089)
+      'shktown:facility_hardtack': 10       # 건빵
+      'shktown:facility_canned_food': 15    # 통조림 (요리 콩통조림 +15와 같게 둠)
+      'shktown:facility_energy_drink': 5    # 에너지드링크
+      # 요리 기획서 3.다 "기본 고기 구이", 개발자 확인 2026-12-16 (도축 익힌 고기와 같은 음식)
+      'shktown:slaughter_cooked_chicken': 12
+      'shktown:slaughter_cooked_pork': 15
+      'shktown:slaughter_cooked_beef': 18
+      # 요리 음식은 아이템 ID가 정해지면 기획서 회복량(3.다·라·마)으로 추가한다.
+    popup: shk_hunger
+  thirst:
+    name: '목마름'
+    max: 100                    # [임시, 기획 대기] 배고픔과 같게
+    decay:
+      per-minute: 0.6           # [임시, 기획 대기] 배고픔보다 조금 빠르게 (약 2시간 45분에 0)
+      sprint-per-second: 0.05   # [임시, 기획 대기]
+      work:                     # [임시, 기획 대기]
+        node: 0.5
+        fishing: 0.3
+        farming: 0.3
+        slaughter: 1.0
+    low: 20                     # [임시, 기획 대기]
+    empty:                      # [임시, 기획 대기] 배고픔과 같게 (개발자 지시 2026-12-16)
+      speed: -0.3
+      block-sprint: true
+      block-work: true
+    restore:                    # [임시, 기획 대기] 음료 회복량. 빈 생수통은 회복하지 않는다
+      'shktown:facility_water': 30          # 생수
+      'shktown:facility_canned_drink': 20   # 캔음료 (CraftEngine에 마시기 동작이 정의되면 적용된다)
+      'shktown:facility_energy_drink': 15   # 에너지드링크
+    popup: shk_thirst
+
+# 버프 종류: 표시용 이름(label)과 HUD 아이콘 키(icon). 효과는 요리 개편(OPEN-025)이 붙인다.
+# 같은 ID를 다시 받으면 남은 시간·횟수를 더하고, ID가 다르면 따로 유지한다 (요리 기획서 3.바).
+buff-popup: shk_buff
+buffs:
+  life_wood_35: { label: '벌목 +3.5%p', icon: wood }
+  life_wood_70: { label: '벌목 +7%p', icon: wood }
+  life_mine_35: { label: '채광 +3.5%p', icon: mine }
+  life_mine_70: { label: '채광 +7%p', icon: mine }
+  life_fish_35: { label: '낚시 +3.5%p', icon: fish }
+  life_fish_70: { label: '낚시 +7%p', icon: fish }
+  life_slaughter_35: { label: '도축 +3.5%p', icon: slaughter }
+  life_farm_35: { label: '농사 +3.5%p', icon: farm }
+  craft_3: { label: '제작 성공률 +3%p', icon: craft }
+  recycle_1: { label: '재활용 +1%p', icon: recycle }
+  process_3: { label: '가공 추가 +3%p', icon: process }
+  smelt_3: { label: '제련 추가 +3%p', icon: smelt }
+  repair_3: { label: '수리 성공률 +3%p', icon: repair }
+  speed_1: { label: '이동속도 +0.001', icon: speed }
+  speed_2: { label: '이동속도 +0.002', icon: speed }
+  speed_3: { label: '이동속도 +0.003', icon: speed }
+  theft_35: { label: '절도 추가 3.5%', icon: theft }

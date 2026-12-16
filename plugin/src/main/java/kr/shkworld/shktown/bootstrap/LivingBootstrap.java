@@ -61,6 +61,8 @@ public final class LivingBootstrap {
     private final kr.shkworld.shktown.core.common.Preferences preferences;
     private final kr.shkworld.shktown.service.health.VirtualHealth health;
     private final kr.shkworld.shktown.service.health.VirtualHealthHud healthHud;
+    /** 능력치(배고픔·목마름, POL-089). vitals.yml을 읽지 못하면 null */
+    private final kr.shkworld.shktown.service.vitals.VitalsService vitals;
 
     /**
      * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
@@ -100,7 +102,9 @@ public final class LivingBootstrap {
         // 서버 공통 100HP 가상 체력과 공통 체력 HUD (POL-048·058). 지금 체력을 바꾸는 콘텐츠는 도축뿐이다
         this.health = new kr.shkworld.shktown.service.health.VirtualHealth(
                 kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX);
-        this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, health, preferences);
+        this.vitals = enableVitals(source, messages);
+        this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, health, preferences,
+                vitals == null ? List.of() : vitals.popups());
 
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);
@@ -141,6 +145,9 @@ public final class LivingBootstrap {
                     kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages));
             xpPlaceholders.preferences(preferences);
             xpPlaceholders.health(health::placeholder);
+            if (vitals != null) {
+                xpPlaceholders.vitals(vitals::placeholder);
+            }
             if (slaughter != null) {
                 xpPlaceholders.slaughter(slaughter::hudValue);
             }
@@ -361,6 +368,26 @@ public final class LivingBootstrap {
         }
     }
 
+    /**
+     * 능력치를 켠다 (POL-089). 설정·DB 준비에 실패하면 능력치만 끄고 생활 직업은 그대로 둔다: 능력치가 없으면 줄지도 막지도 않는다.
+     */
+    private kr.shkworld.shktown.service.vitals.VitalsService enableVitals(DataSource source, Messages messages) {
+        try {
+            var config = kr.shkworld.shktown.config.vitals.VitalsConfig.load(
+                    kr.shkworld.shktown.config.ServerYaml.load(plugin, "vitals.yml"));
+            var vitalsStorage = new kr.shkworld.shktown.persistence.vitals.PlayerVitalsStorage();
+            vitalsStorage.initialize(source);
+            var service = new kr.shkworld.shktown.service.vitals.VitalsService(plugin, source, vitalsStorage, config, messages, health);
+            service.enable();
+            new kr.shkworld.shktown.command.admin.VitalsCommands(plugin, service, messages).enable();
+            return service;
+        } catch (IOException | SQLException | RuntimeException error) {
+            plugin.getLogger().log(Level.SEVERE, "능력치(배고픔·목마름)를 켜지 못했습니다 (vitals.yml·player_vitals 확인). "
+                    + "다른 기능은 그대로 동작합니다.", error);
+            return null;
+        }
+    }
+
     /** 서버 파일을 읽고 JAR의 새 기본 키를 점검한다 (QA N3). 추가 드롭은 빠진 항목만 JAR 값으로 채운다. */
     private YamlConfiguration load(String name) throws IOException {
         return kr.shkworld.shktown.config.ServerYaml.load(plugin, name, "drops.extras");
@@ -404,5 +431,8 @@ public final class LivingBootstrap {
         }
         resourceNodes.close();
         respawns.savePending();
+        if (vitals != null) {
+            vitals.close();
+        }
     }
 }

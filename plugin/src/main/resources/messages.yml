@@ -532,3 +532,19 @@ theft:
   reward-no-space: '인벤토리가 가득 차 절도품을 받지 못했습니다. 칸을 비우면 다시 지급합니다.'
   reported: '<red>경찰에 신고되었습니다'
   police-alert: '<red>[신고] <crime> 발생: <location>'
+
+# 능력치 (POLICIES-POL-089: 배고픔·목마름, vitals.yml). <vital>은 능력치 이름. 0이면 이동이 느려지고 달리기·생활 작업(채집·낚시·농사·도축)을 할 수 없다
+vitals:
+  empty: '<red><vital>이(가) 바닥나 몸이 무겁습니다. 회복하기 전까지 달리기와 생활 작업을 할 수 없습니다.'
+  recovered: '<green><vital>이(가) 조금 회복되었습니다.'
+  work-blocked: '<red><vital>이(가) 바닥나 작업할 수 없습니다. 먼저 회복하세요.'
+  sprint-blocked: '<red><vital>이(가) 바닥나 달릴 수 없습니다.'
+  restored: '<green><vital> +<amount> <gray>(<current>/<max>)'
+  admin-usage: '/shkvitals get <플레이어> | set <플레이어> <능력치> <값> | buff <플레이어> <버프ID> <초> [횟수] | buffs <플레이어>'
+  admin-offline: '<red><player> 님은 접속 중이 아닙니다.'
+  admin-not-loaded: '<red><player>의 능력치를 아직 읽지 못했거나 모르는 능력치입니다.'
+  admin-values: '<player> 능력치: <list>'
+  admin-set: '<player> <vital>을(를) <current>(으)로 정했습니다.'
+  admin-buff-unknown: '<red>vitals.yml buffs에 없는 버프입니다: <buff>'
+  admin-buff-added: '<player>에게 <buff> <seconds>초를 더했습니다.'
+  admin-buffs: '<player> 버프: <list>'

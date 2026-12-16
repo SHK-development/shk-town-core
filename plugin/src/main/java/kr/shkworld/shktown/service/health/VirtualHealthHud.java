@@ -11,13 +11,14 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
 /**
- * 공통 체력 HUD (POLICIES-POL-058, BetterHud 팝업 {@code shk_health}, UI feat/ui-system 766900c). 도축 HUD와 별개로
- * 도축 중에도 함께 뜬다. HUD 설정({@code ui.hud})을 끈 플레이어에게는 띄우지 않는다.
+ * 공통 능력치 HUD (POLICIES-POL-058·089, BetterHud 팝업 {@code shk_health}와 vitals.yml의 능력치·버프 팝업).
+ * 도축 HUD와 별개로 도축 중에도 함께 뜬다. HUD 설정({@code ui.hud})을 끈 플레이어에게는 띄우지 않는다.
  * 팝업 지속 시간의 안전 상한이 1시간이라 접속 중에는 {@link #REFRESH_TICKS}마다 다시 띄운다.
  */
 public final class VirtualHealthHud implements Listener {
@@ -31,11 +32,17 @@ public final class VirtualHealthHud implements Listener {
     private final VirtualHealth health;
     private final Preferences preferences;
     private final Set<UUID> shown = new HashSet<>();
+    private final List<String> popups;
 
-    public VirtualHealthHud(JavaPlugin plugin, VirtualHealth health, Preferences preferences) {
+    /** @param extraPopups 체력 팝업과 함께 띄울 팝업 (능력치·버프, {@code VitalsService#popups()}) */
+    public VirtualHealthHud(JavaPlugin plugin, VirtualHealth health, Preferences preferences, List<String> extraPopups) {
         this.plugin = plugin;
         this.health = health;
         this.preferences = preferences;
+        var all = new java.util.ArrayList<String>();
+        all.add(POPUP);
+        extraPopups.stream().filter(popup -> !all.contains(popup)).forEach(all::add);
+        this.popups = List.copyOf(all);
     }
 
     public void enable() {
@@ -69,14 +76,19 @@ public final class VirtualHealthHud implements Listener {
                 || !preferences.enabled(player.getUniqueId(), Preference.HUD)) {
             return;
         }
-        if (dispatch("hud popup show " + player.getName() + " " + POPUP)) {
+        // 팝업마다 따로 띄운다: 아직 등록되지 않은 팝업(UI 작업 전)이 있어도 나머지는 뜬다
+        boolean any = false;
+        for (var popup : popups) {
+            any |= dispatch("hud popup show " + player.getName() + " " + popup);
+        }
+        if (any) {
             shown.add(player.getUniqueId());
         }
     }
 
     public void hide(Player player) {
         if (shown.remove(player.getUniqueId()) && available()) {
-            dispatch("hud popup hide " + player.getName() + " " + POPUP);
+            popups.forEach(popup -> dispatch("hud popup hide " + player.getName() + " " + popup));
         }
     }
 

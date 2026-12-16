@@ -1,0 +1,512 @@
+package kr.shkworld.shktown.service.vitals;
+
+import kr.shkworld.shktown.config.vitals.VitalsConfig;
+import kr.shkworld.shktown.core.vitals.BuffTimers;
+import kr.shkworld.shktown.core.vitals.VitalEffects;
+import kr.shkworld.shktown.core.vitals.VitalLevel;
+import kr.shkworld.shktown.core.vitals.VitalRules;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.listener.living.LivingWorkEvent;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.vitals.PlayerVitalsStorage;
+import kr.shkworld.shktown.service.health.VirtualHealth;
+import net.kyori.adventure.text.Component;
+import org.bukkit.GameMode;
+import org.bukkit.NamespacedKey;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerToggleSprintEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import javax.sql.DataSource;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+
+/**
+ * 능력치 (POLICIES-POL-089: 배고픔·목마름, vitals.yml로 더 늘릴 수 있다). 능력치마다 0~최대치이며 접속 중 시간과 달리기,
+ * 생활 작업({@link LivingWorkEvent})으로 줄고 아이템으로 오른다. 0이면 그 능력치의 효과(감속·달리기 불가·생활 작업 불가)가
+ * 걸린다({@link VitalEffects}). 체력은 저장·감소 규칙이 미결이라 {@link VirtualHealth}가 맡고 여기서는 표시 이름만 맞춘다.
+ *
+ * <p><b>바닐라 허기</b>는 쓰지 않는다. 값을 고정해 바닐라 규칙만 빌린다: 평소 {@link #NORMAL_FOOD_LEVEL}(20 미만이라 언제든
+ * 먹을 수 있고 6 초과라 달릴 수 있다), 달리기를 막을 때 {@link #BLOCK_SPRINT_FOOD_LEVEL}(클라이언트가 스스로 달리기를 멈춘다).
+ * 허기 줄 그림은 UI 리소스팩이 숨긴다.
+ *
+ * <p><b>저장</b>: 접속 때 비동기로 읽고, 읽기 전에는 줄지도 막지도 않는다. 5분마다 바뀐 값을, 접속 종료 때 그 플레이어를
+ * 비동기로 저장하고, 플러그인 종료 때 남은 값을 동기로 저장한다. 경제 자산이 아니라 강제 종료 때 마지막 저장 이후 변화는 잃는다.
+ * 읽기에 실패한 플레이어는 이번 접속 동안 능력치를 적용하지 않는다(최대치로 덮어써 저장하지 않기 위해).
+ *
+ * <p><b>버프</b>: 표시용 데이터({@link BuffTimers})만 든다. 효과는 요리 개편(OPEN-025)이 붙인다. 서버를 다시 켜면 사라진다.
+ *
+ * <p>값은 메인 스레드가 바꾸고 PlaceholderAPI·BetterHud 스레드는 읽기만 한다(불변 값을 동시 맵에 둔다).
+ */
+public final class VitalsService implements Listener {
+    static final int NORMAL_FOOD_LEVEL = 19;
+    static final int BLOCK_SPRINT_FOOD_LEVEL = 6;
+    private static final long NOTICE_MILLIS = 3_000;
+    private static final long SAVE_PERIOD_TICKS = 20L * 60 * 5;
+
+    private final JavaPlugin plugin;
+    private final DataSource source;
+    private final PlayerVitalsStorage storage;
+    private final VitalsConfig config;
+    private final Map<String, VitalRules> rules = new LinkedHashMap<>();
+    private final Messages messages;
+    private final VirtualHealth health;
+    private final NamespacedKey speedKey;
+    /** 플레이어 → (능력치 ID → 값). 안쪽 맵은 바꾸지 않고 통째로 갈아 끼운다. */
+    private final Map<UUID, Map<String, VitalLevel>> levels = new ConcurrentHashMap<>();
+    private final Set<UUID> dirty = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, BuffTimers> buffs = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lastNotice = new HashMap<>();
+
+    /** @param health 공통 가상 체력 ({@code %shktown_vital_health%}). 없으면 null */
+    public VitalsService(JavaPlugin plugin, DataSource source, PlayerVitalsStorage storage, VitalsConfig config, Messages messages,
+                         VirtualHealth health) {
+        this.plugin = plugin;
+        this.source = source;
+        this.storage = storage;
+        this.config = config;
+        config.vitals().forEach(rule -> rules.put(rule.id(), rule));
+        this.messages = messages;
+        this.health = health;
+        this.speedKey = new NamespacedKey(plugin, "vitals_empty");
+    }
+
+    public void enable() {
+        var server = plugin.getServer();
+        server.getPluginManager().registerEvents(this, plugin);
+        server.getOnlinePlayers().forEach(this::load);
+        server.getScheduler().runTaskTimer(plugin, this::tick, 20, 20);
+        server.getScheduler().runTaskTimer(plugin, this::saveDirty, SAVE_PERIOD_TICKS, SAVE_PERIOD_TICKS);
+        plugin.getLogger().info("능력치: " + String.join(", ", rules.keySet()) + ", 버프 종류 " + config.buffs().size() + "개");
+    }
+
+    /** HUD에 띄울 팝업 (능력치 팝업들과 버프 줄). */
+    public List<String> popups() {
+        var popups = new java.util.ArrayList<String>();
+        rules.values().stream().map(VitalRules::popup).filter(popup -> !popup.isEmpty()).forEach(popups::add);
+        if (!config.buffPopup().isEmpty()) {
+            popups.add(config.buffPopup());
+        }
+        return popups;
+    }
+
+    /** 플러그인 종료: 남은 값을 동기로 저장하고 감속을 걷는다. */
+    public void close() {
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            removeSlowness(player);
+        }
+        var snapshot = Map.copyOf(levels);
+        if (snapshot.isEmpty()) {
+            return;
+        }
+        try (var connection = source.getConnection()) {
+            long now = System.currentTimeMillis();
+            for (var entry : snapshot.entrySet()) {
+                storage.save(connection, entry.getKey(), values(entry.getValue()), now);
+            }
+        } catch (SQLException | RuntimeException error) {
+            plugin.getLogger().log(Level.SEVERE, "종료 시 능력치 저장 실패 (" + snapshot.size() + "명, 마지막 주기 저장 값이 남음)", error);
+        }
+    }
+
+    // ---------------------------------------------------------------- 값
+
+    public Set<String> vitalIds() {
+        return rules.keySet();
+    }
+
+    /** 읽기 전이거나 읽기에 실패했거나 모르는 능력치면 비어 있다. */
+    public Optional<VitalLevel> level(UUID player, String vital) {
+        var values = levels.get(player);
+        return values == null ? Optional.empty() : Optional.ofNullable(values.get(vital));
+    }
+
+    /** 운영 명령용: 값을 정한다. 읽기 전이거나 모르는 능력치면 false. */
+    public boolean set(Player player, String vital, double value) {
+        var rule = rules.get(vital);
+        var values = levels.get(player.getUniqueId());
+        if (rule == null || values == null) {
+            return false;
+        }
+        update(player, Map.of(vital, new VitalLevel(value, rule.max())));
+        return true;
+    }
+
+    /** 버프를 켠다 (같은 ID면 시간·횟수 합산). 버프 종류가 vitals.yml에 없으면 false. */
+    public boolean addBuff(UUID player, String buffId, long durationMillis, Integer uses) {
+        if (!config.buffs().containsKey(buffId)) {
+            return false;
+        }
+        buffs.computeIfAbsent(player, id -> new BuffTimers()).add(buffId, durationMillis, uses, System.currentTimeMillis());
+        return true;
+    }
+
+    public List<BuffTimers.Active> buffs(UUID player) {
+        var timers = buffs.get(player);
+        return timers == null ? List.of() : timers.active(System.currentTimeMillis());
+    }
+
+    private VitalEffects effects(UUID player) {
+        var values = levels.get(player);
+        return values == null ? VitalEffects.NONE : VitalEffects.of(rules.values(), values);
+    }
+
+    /** 능력치마다 감소량을 빼서 반영한다. 읽기 전이면 아무것도 하지 않는다. */
+    private void spend(Player player, java.util.function.ToDoubleFunction<VitalRules> amount) {
+        var values = levels.get(player.getUniqueId());
+        if (values == null) {
+            return;
+        }
+        var changed = new HashMap<String, VitalLevel>();
+        for (var rule : rules.values()) {
+            double spent = amount.applyAsDouble(rule);
+            var old = values.get(rule.id());
+            if (old != null && spent > 0 && !old.empty()) {
+                changed.put(rule.id(), old.spend(spent));
+            }
+        }
+        if (!changed.isEmpty()) {
+            update(player, changed);
+        }
+    }
+
+    /** 값을 바꾸고, 0이 되거나 0에서 벗어난 능력치를 안내하고, 효과가 달라졌으면 다시 건다. */
+    private void update(Player player, Map<String, VitalLevel> changed) {
+        var id = player.getUniqueId();
+        var old = levels.get(id);
+        if (old == null) {
+            return;
+        }
+        var next = new HashMap<>(old);
+        next.putAll(changed);
+        var before = VitalEffects.of(rules.values(), old);
+        levels.put(id, Map.copyOf(next));
+        dirty.add(id);
+        for (var entry : changed.entrySet()) {
+            var previous = old.get(entry.getKey());
+            var rule = rules.get(entry.getKey());
+            if (previous != null && rule != null && previous.empty() != entry.getValue().empty()) {
+                player.sendMessage(messages.get(entry.getValue().empty() ? "vitals.empty" : "vitals.recovered",
+                        "vital", rule.name()));
+            }
+        }
+        var after = VitalEffects.of(rules.values(), next);
+        if (!after.equals(before)) {
+            apply(player, after);
+        }
+    }
+
+    /** 감속·달리기 불가를 지금 효과에 맞춘다. */
+    private void apply(Player player, VitalEffects effects) {
+        removeSlowness(player);
+        if (effects.speed() < 0) {
+            var speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
+            if (speed != null) {
+                // 저장되지 않는 수정치: 접속 종료·서버 종료 뒤 남지 않는다
+                speed.addTransientModifier(new AttributeModifier(speedKey, effects.speed(),
+                        AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+            }
+        }
+        if (effects.sprintBlock().isPresent()) {
+            player.setSprinting(false);
+        }
+        player.setFoodLevel(effects.sprintBlock().isPresent() ? BLOCK_SPRINT_FOOD_LEVEL : NORMAL_FOOD_LEVEL);
+    }
+
+    private void removeSlowness(Player player) {
+        var speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
+        if (speed != null) {
+            speed.removeModifier(speedKey);
+        }
+    }
+
+    /** 같은 안내를 계속 띄우지 않는다. */
+    private void notice(Player player, Component message) {
+        long now = System.currentTimeMillis();
+        var last = lastNotice.get(player.getUniqueId());
+        if (last == null || now - last >= NOTICE_MILLIS) {
+            lastNotice.put(player.getUniqueId(), now);
+            player.sendActionBar(message);
+        }
+    }
+
+    // ---------------------------------------------------------------- 시간·행동
+
+    /** 1초마다: 시간 감소와 달리기 감소. 관전·창작 모드는 줄지 않는다. */
+    private void tick() {
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            var mode = player.getGameMode();
+            if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
+                continue;
+            }
+            boolean sprinting = player.isSprinting();
+            spend(player, rule -> rule.perMinute() / 60.0 + (sprinting ? rule.sprintPerSecond() : 0));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onWork(LivingWorkEvent event) {
+        var player = event.player();
+        if (event.stage() == LivingWorkEvent.Stage.START) {
+            var block = effects(player.getUniqueId()).workBlock();
+            if (block.isPresent()) {
+                event.setCancelled(true);
+                notice(player, messages.get("vitals.work-blocked", "vital", block.get().name()));
+            }
+            return;
+        }
+        spend(player, rule -> rule.cost(event.work()));
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onSprint(PlayerToggleSprintEvent event) {
+        if (!event.isSprinting()) {
+            return;
+        }
+        var block = effects(event.getPlayer().getUniqueId()).sprintBlock();
+        if (block.isPresent()) {
+            event.setCancelled(true);
+            notice(event.getPlayer(), messages.get("vitals.sprint-blocked", "vital", block.get().name()));
+        }
+    }
+
+    /** 바닐라 허기는 쓰지 않는다: 먹기·소모로 바뀌려 해도 고정값으로 되돌린다. */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onFoodLevel(FoodLevelChangeEvent event) {
+        if (event.getEntity() instanceof Player player) {
+            event.setCancelled(false);
+            event.setFoodLevel(effects(player.getUniqueId()).sprintBlock().isPresent()
+                    ? BLOCK_SPRINT_FOOD_LEVEL : NORMAL_FOOD_LEVEL);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onConsume(PlayerItemConsumeEvent event) {
+        var player = event.getPlayer();
+        var values = levels.get(player.getUniqueId());
+        if (values == null) {
+            return;
+        }
+        var item = event.getItem();
+        String id = CustomItems.id(item);
+        if (id.isEmpty()) {
+            id = item.getType().getKey().toString();
+        }
+        var changed = new LinkedHashMap<String, VitalLevel>();
+        Component notice = null;
+        for (var rule : rules.values()) {
+            int amount = rule.restore(id);
+            var old = values.get(rule.id());
+            if (amount <= 0 || old == null) {
+                continue;
+            }
+            var next = old.restore(amount);
+            changed.put(rule.id(), next);
+            var line = messages.get("vitals.restored", "vital", rule.name(), "amount", amount, "current", next.shown(),
+                    "max", rule.max());
+            notice = notice == null ? line : notice.append(Component.text("  ")).append(line);
+        }
+        if (!changed.isEmpty()) {
+            update(player, changed);
+            player.sendActionBar(notice);
+        }
+    }
+
+    // ---------------------------------------------------------------- 접속·저장
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        load(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent event) {
+        var player = event.getPlayer();
+        var id = player.getUniqueId();
+        removeSlowness(player);
+        lastNotice.remove(id);
+        var values = levels.get(id);
+        if (values == null) {
+            return;
+        }
+        dirty.remove(id);
+        // 저장이 끝날 때까지 값을 들고 있는다: 그 사이 다시 접속하면 DB 대신 이 값을 쓴다 (늦게 끝난 저장이 덮어쓰지 않게).
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            boolean saved = save(Map.of(id, values));
+            if (plugin.isEnabled()) {
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    if (plugin.getServer().getPlayer(id) == null) {
+                        if (saved) {
+                            levels.remove(id);
+                        } else {
+                            dirty.add(id); // 다음 주기 저장에서 다시 시도한다
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private void load(Player player) {
+        var id = player.getUniqueId();
+        var held = levels.get(id);
+        if (held != null) {
+            apply(player, VitalEffects.of(rules.values(), held));
+            return;
+        }
+        player.setFoodLevel(NORMAL_FOOD_LEVEL);
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            Map<String, Double> stored;
+            try (var connection = source.getConnection()) {
+                stored = storage.load(connection, id);
+            } catch (SQLException | RuntimeException error) {
+                plugin.getLogger().log(Level.SEVERE, "능력치를 읽지 못해 이번 접속 동안 능력치를 적용하지 않습니다: player=" + id, error);
+                return;
+            }
+            var loaded = new HashMap<String, VitalLevel>();
+            for (var rule : rules.values()) {
+                var value = stored.get(rule.id());
+                loaded.put(rule.id(), value == null ? VitalLevel.full(rule.max()) : new VitalLevel(value, rule.max()));
+            }
+            if (!plugin.isEnabled()) {
+                return;
+            }
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                var online = plugin.getServer().getPlayer(id);
+                if (online != null && levels.putIfAbsent(id, Map.copyOf(loaded)) == null) {
+                    apply(online, VitalEffects.of(rules.values(), loaded));
+                }
+            });
+        });
+    }
+
+    private void saveDirty() {
+        if (dirty.isEmpty()) {
+            return;
+        }
+        var batch = new HashMap<UUID, Map<String, VitalLevel>>();
+        for (var id : List.copyOf(dirty)) {
+            dirty.remove(id);
+            var values = levels.get(id);
+            if (values != null) {
+                batch.put(id, values);
+            }
+        }
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            if (!save(batch)) {
+                dirty.addAll(batch.keySet());
+            }
+        });
+    }
+
+    private boolean save(Map<UUID, Map<String, VitalLevel>> batch) {
+        try (var connection = source.getConnection()) {
+            long now = System.currentTimeMillis();
+            for (var entry : batch.entrySet()) {
+                storage.save(connection, entry.getKey(), values(entry.getValue()), now);
+            }
+            return true;
+        } catch (SQLException | RuntimeException error) {
+            plugin.getLogger().log(Level.WARNING, "능력치 저장 실패 (" + batch.size() + "명, 다음 주기에 다시 시도)", error);
+            return false;
+        }
+    }
+
+    private static Map<String, Double> values(Map<String, VitalLevel> levels) {
+        var values = new HashMap<String, Double>();
+        levels.forEach((vital, level) -> values.put(vital, level.value()));
+        return values;
+    }
+
+    // ---------------------------------------------------------------- 표시
+
+    /**
+     * {@code %shktown_<key>%} 값 (UI/UX 2026-12-16 합의, 능력치 공통 규칙: 체력의 기존 이름과 같은 꼴). 능력치 ID마다
+     * &lt;id&gt; = "80/100", &lt;id&gt;_current = "80", &lt;id&gt;_max = "100", &lt;id&gt;_state = normal·low·empty,
+     * &lt;id&gt;_empty = "true"/"false". 체력은 health·health_current·health_max를 {@link VirtualHealth}가 그대로 주고,
+     * health_state·health_empty만 여기서 더한다(체력 낮음 기준은 미결이라 normal·empty만).
+     * 버프는 buff_count, buff_&lt;n&gt;_id·icon·label·time·seconds·uses (n은 1부터, 처음 받은 순서).
+     * 이 서비스의 키가 아니면 null (다른 플레이스홀더가 처리한다). 읽기 전이면 최대치로 보인다.
+     */
+    public String placeholder(UUID player, String key) {
+        if (key.equals("buff_count")) {
+            return String.valueOf(buffs(player).size());
+        }
+        if (key.startsWith("buff_")) {
+            return buffPlaceholder(player, key);
+        }
+        if (health != null && (key.equals("health_state") || key.equals("health_empty"))) {
+            boolean empty = health.current(player) <= 0;
+            return key.equals("health_empty") ? String.valueOf(empty) : (empty ? "empty" : "normal");
+        }
+        for (var rule : rules.values()) {
+            if (key.equals(rule.id())) {
+                return vitalValue(player, rule, "");
+            }
+            if (key.startsWith(rule.id() + "_")) {
+                return vitalValue(player, rule, key.substring(rule.id().length() + 1));
+            }
+        }
+        return null;
+    }
+
+    private String vitalValue(UUID player, VitalRules rule, String field) {
+        var level = level(player, rule.id()).orElse(VitalLevel.full(rule.max()));
+        return switch (field) {
+            case "" -> level.shown() + "/" + rule.max();
+            case "current" -> String.valueOf(level.shown());
+            case "max" -> String.valueOf(rule.max());
+            case "state" -> level.state(rule.low()).name().toLowerCase(Locale.ROOT);
+            case "empty" -> String.valueOf(level.empty());
+            default -> "";
+        };
+    }
+
+    private String buffPlaceholder(UUID player, String key) {
+        // buff_<n>_<field>
+        var parts = key.split("_", 3);
+        if (parts.length != 3) {
+            return "";
+        }
+        int index;
+        try {
+            index = Integer.parseInt(parts[1]) - 1;
+        } catch (NumberFormatException error) {
+            return "";
+        }
+        var active = buffs(player);
+        if (index < 0 || index >= active.size()) {
+            return "";
+        }
+        var buff = active.get(index);
+        var kind = config.buffs().get(buff.id());
+        long seconds = buff.secondsLeft(System.currentTimeMillis());
+        return switch (parts[2]) {
+            case "id" -> buff.id();
+            case "icon" -> kind == null ? "" : kind.icon();
+            case "label" -> kind == null ? buff.id() : kind.label();
+            case "time" -> BuffTimers.clock(seconds);
+            case "seconds" -> String.valueOf(seconds);
+            case "uses" -> buff.uses() == null ? "" : String.valueOf(buff.uses());
+            default -> "";
+        };
+    }
+}
