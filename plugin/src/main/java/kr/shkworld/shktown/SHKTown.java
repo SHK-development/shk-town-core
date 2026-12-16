@@ -65,6 +65,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.bootstrap.PremiumBootstrap premium;
     /** 폰 연락처·문자. 초기화에 실패하면 null. */
     private kr.shkworld.shktown.service.phone.PhoneContacts phoneContacts;
+    /** 내비 (navigation.yml). */
+    private kr.shkworld.shktown.service.navigation.Navigation navigation;
     private ProfessionalSlotSettings professionalSlots;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
@@ -385,6 +387,13 @@ public class SHKTown extends JavaPlugin {
             getLogger().log(Level.SEVERE, "프리미엄을 초기화하지 못했습니다. 프리미엄 엔더창고를 막습니다.", e);
         }
         try {
+            navigation = new kr.shkworld.shktown.service.navigation.Navigation(this, messages);
+            navigation.enable();
+        } catch (RuntimeException e) {
+            getLogger().log(Level.SEVERE, "내비를 초기화하지 못했습니다.", e);
+            navigation = null;
+        }
+        try {
             phoneContacts = startPhoneContacts();
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "연락처·문자를 초기화하지 못했습니다.", e);
@@ -433,6 +442,9 @@ public class SHKTown extends JavaPlugin {
                 }
                 if (phoneContacts != null) {
                     livingJobs.placeholders(phoneContacts::placeholder, "phone_");
+                }
+                if (navigation != null) {
+                    livingJobs.placeholders(navigation::placeholder, "nav_");
                 }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);

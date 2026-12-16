@@ -123,6 +123,11 @@ public final class CommandTabs {
                 Map.entry("연락처", at(List.of("추가", "삭제", "차단", "차단해제"), List.of(PLAYER))),
                 Map.entry("문자", at(List.of(PLAYER))),
                 Map.entry("문자함", at()),
+                Map.entry("내비", sub(Map.of(
+                        "취소", List.of(),
+                        "nearest", List.of(List.of("taxi", "bus", "train", "delivery", "shop", "public", "storage",
+                                "parttime"))))),
+                Map.entry("shknav", sub(Map.of("reload", List.of(), "list", List.of()))),
                 Map.entry("프리미엄", at(List.of("구매"), List.of("확인"))),
                 Map.entry("shkpremium", sub(Map.of(
                         "give", List.of(List.of(PLAYER), List.of("30")),

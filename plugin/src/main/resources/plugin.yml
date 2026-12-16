@@ -152,6 +152,14 @@ commands:
   문자함:
     description: 받은 문자 읽기
     usage: /문자함
+  내비:
+    description: 목적지 안내 시작·취소 (폰 내비 앱)
+    usage: /내비 <목적지ID> | /내비 nearest <분류> | /내비 취소
+  shknav:
+    description: 내비 목적지 다시 읽기·목록 (운영진)
+    usage: /shknav reload | list
+    permission: shktown.nav.admin
+    permission-message: 권한이 없습니다.
   엔더창고:
     description: 프리미엄 전용 엔더창고 열기 (폰 프리미엄 앱)
     usage: /엔더창고
@@ -285,6 +293,9 @@ permissions:
     default: op
   shktown.stop:
     description: 안전 종료 명령 (콘솔 전용)
+    default: op
+  shktown.nav.admin:
+    description: 내비 목적지 다시 읽기·목록 (shknav)
     default: op
   shktown.premium.admin:
     description: 프리미엄 기간 지급·조회 (shkpremium)

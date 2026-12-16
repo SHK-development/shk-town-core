@@ -736,3 +736,16 @@ premium:
     expired: '프리미엄 기간이 끝나 엔더창고를 닫았어요. 보관한 물건은 그대로 남아 있어요.'
     unavailable: '엔더창고를 지금 열 수 없어요. 잠시 뒤 다시 시도해 주세요.'
     blocked-item: '이 물건은 엔더창고에 넣을 수 없어요.'
+
+# 내비 (navigation.md). 안내 방식은 UI가 %shktown_nav_*% 값으로 정한다.
+navigation:
+  usage: '/내비 <목적지ID>, /내비 nearest <분류>, /내비 취소'
+  current: '{name}(으)로 안내 중이에요. 남은 거리 {distance}블록'
+  started: '{name}(으)로 안내를 시작해요. 거리 {distance}블록'
+  arrived: '<green>{name}에 도착했어요.</green>'
+  cancelled: '안내를 멈췄어요.'
+  none: '안내 중인 목적지가 없어요.'
+  unknown: '{id} 목적지를 찾을 수 없어요.'
+  unknown-category: '분류는 {categories} 중 하나예요.'
+  none-nearby: '이 월드에는 그 분류의 목적지가 없어요.'
+  other-world: '{name}은(는) 다른 월드에 있어 안내할 수 없어요.'
