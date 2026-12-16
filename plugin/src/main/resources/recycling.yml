@@ -1,5 +1,5 @@
 # 재활용 (전문 라이센스). 근거: 기획서 [라이센스] 재활용 (2026.11.28 / 12.01), 아이템 정리표 03 시트와 25종·59행 일치 확인.
-# 경제·밸런스 수치는 모두 여기서 바꾼다. 아이템 ID 대응: .collab/overnight-20261216/ITEM-ID-MAP.md (Graphics와 합의)
+# 경제·밸런스 수치는 모두 여기서 바꾼다. 아이템 ID 대응: docs/specs/core/items.md (Graphics와 합의)
 # 등급 코드: grade_3(3급) → pre_grade_2(준2급) → grade_2(2급). 준1급 이상은 기획 미정이라 승급 경로를 두지 않는다(초기 서버 2급까지).
 name: 재활용
 certificate-item: 'shktown:recycling_license'
