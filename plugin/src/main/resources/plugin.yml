@@ -177,6 +177,9 @@ commands:
   프리미엄:
     description: 프리미엄 상태 보기, 이용권 구매 (폰 크레딧 앱)
     usage: /프리미엄 [구매 [확인]]
+  크레딧상점:
+    description: 크레딧 상점 목록·구매 (확장권·생명보험·도축 추가 도전권, 폰 크레딧 앱)
+    usage: /크레딧상점 [<상품> [확인]]
   shkpremium:
     description: 프리미엄 기간 지급·조회 (운영진, 테스트·보상용)
     usage: /shkpremium give <플레이어> <일> | info <플레이어>

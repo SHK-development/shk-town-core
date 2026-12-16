@@ -73,6 +73,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.notice.Notices notices;
     /** 폰 알바 현황 (프리미엄 전용). 잠수 알바나 프리미엄이 꺼져 있으면 null. */
     private kr.shkworld.shktown.service.parttime.PartTimeBoard partTimeBoard;
+    /** 크레딧 상점 (확장권·생명보험·도축 추가 도전권). 테이블을 만들지 못하면 null. */
+    private kr.shkworld.shktown.command.credit.CreditShopCommands creditShop;
     private ProfessionalSlotSettings professionalSlots;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
@@ -417,6 +419,11 @@ public class SHKTown extends JavaPlugin {
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "프리미엄을 초기화하지 못했습니다. 프리미엄 엔더창고를 막습니다.", e);
         }
+        try {
+            creditShop = kr.shkworld.shktown.command.credit.CreditShopCommands.start(this, licenseDatabase, messages);
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "크레딧 상점을 초기화하지 못했습니다. /크레딧상점을 막습니다.", e);
+        }
         if (premium != null && facilities.partTime() != null) {
             partTimeBoard = new kr.shkworld.shktown.service.parttime.PartTimeBoard(this, facilities.partTime(),
                     premium.status()::isPremium, messages);
@@ -485,6 +492,9 @@ public class SHKTown extends JavaPlugin {
                 }
                 if (premium != null) {
                     livingJobs.placeholders(premium.status()::placeholder, "premium_");
+                }
+                if (creditShop != null) {
+                    livingJobs.placeholders(creditShop::placeholder, "creditshop_");
                 }
                 if (phoneContacts != null) {
                     livingJobs.placeholders(phoneContacts::placeholder, "phone_", "badge_sms");

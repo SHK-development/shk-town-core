@@ -173,20 +173,26 @@ public final class SlaughterStorage {
         });
     }
 
-    /** 운영진 추가 도전권 지급 (크레딧 상점 연동 전 임시 경로). 지급 후 잔액. */
+    /** 운영진 추가 도전권 지급. 지급 후 잔액. */
     public int addPasses(Connection connection, UUID id, int amount) throws SQLException {
+        return JdbcTransaction.run(connection, c -> addPassesIn(c, id, amount));
+    }
+
+    /**
+     * 추가 도전권 지급을 호출자의 트랜잭션 안에서 한다 (크레딧 상점: CD 차감과 함께 커밋·롤백). 지급 후 잔액.
+     * 테이블은 호출자가 {@link #initialize}로 준비한다.
+     */
+    public int addPassesIn(Connection c, UUID id, int amount) throws SQLException {
         positive(amount);
-        return JdbcTransaction.run(connection, c -> {
-            ensureWallet(c, id);
-            update(c, "UPDATE slaughter_wallets SET passes = passes + ? WHERE player_uuid = ?", amount, id.toString());
-            try (var statement = c.prepareStatement("SELECT passes FROM slaughter_wallets WHERE player_uuid = ?")) {
-                statement.setString(1, id.toString());
-                try (var rows = statement.executeQuery()) {
-                    rows.next();
-                    return rows.getInt(1);
-                }
+        ensureWallet(c, id);
+        update(c, "UPDATE slaughter_wallets SET passes = passes + ? WHERE player_uuid = ?", amount, id.toString());
+        try (var statement = c.prepareStatement("SELECT passes FROM slaughter_wallets WHERE player_uuid = ?")) {
+            statement.setString(1, id.toString());
+            try (var rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
             }
-        });
+        }
     }
 
     /**
