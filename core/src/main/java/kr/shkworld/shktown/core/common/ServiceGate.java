@@ -13,7 +13,8 @@ import java.util.Optional;
  * 안전하다(로그인 이벤트는 비동기 스레드).
  */
 public final class ServiceGate {
-    public static final String REFUSAL = "서버 종료를 준비 중이라 새 요청을 받지 않습니다. 잠시 후 다시 이용해 주세요.";
+    /** 문구 파일을 읽기 전·읽지 못했을 때의 기본 거절 문구. 운영 문구는 messages.yml common.draining. */
+    public static final String DEFAULT_REFUSAL = "서버 종료를 준비 중이라 새 요청을 받지 않습니다. 잠시 후 다시 이용해 주세요.";
 
     public enum State { OPEN, DRAINING, STOPPING }
 
@@ -28,6 +29,16 @@ public final class ServiceGate {
 
     private volatile State state = State.OPEN;
     private volatile Drain drain;
+    private volatile String refusal = DEFAULT_REFUSAL;
+
+    /** 신규 요청을 거절할 때 플레이어에게 보여 줄 문구. */
+    public String refusal() {
+        return refusal;
+    }
+
+    public void refusal(String text) {
+        refusal = Objects.requireNonNull(text, "text");
+    }
 
     public boolean accepting() {
         return state == State.OPEN;

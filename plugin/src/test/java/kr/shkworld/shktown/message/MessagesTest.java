@@ -51,6 +51,14 @@ class MessagesTest {
     }
 
     @Test
+    void 하드코딩에서_옮긴_문구가_있고_기본_거절_문구와_같다() {
+        // ServiceGate는 Core(JDK 전용)라 문구 파일을 못 읽어 기본값을 따로 갖는다. 기본값과 문구 파일이 어긋나지 않게 한다.
+        assertEquals(kr.shkworld.shktown.core.common.ServiceGate.DEFAULT_REFUSAL, plain("common.draining"));
+        assertEquals("농사 기능이 준비되지 않았습니다.", plain("living.farming.guard-inactive"));
+        assertEquals("낚시 기능이 준비되지 않았습니다.", plain("living.fishing.guard-inactive"));
+    }
+
+    @Test
     void 작업대_상태마다_문구가_있고_상태줄에_끼워진다() {
         // /작업대 상태는 workbench.state.<상태 소문자>를 쓴다. 상태가 늘면 문구도 함께 추가해야 키 이름이 그대로 보이지 않는다.
         for (var state : kr.shkworld.shktown.core.workbench.Production.State.values()) {

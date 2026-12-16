@@ -190,7 +190,7 @@ public final class SlaughterModule {
             return;
         }
         if (!gate.accepting()) {
-            sender.sendMessage(ServiceGate.REFUSAL);
+            sender.sendMessage(gate.refusal());
             return;
         }
         if (args.length == 1 && args[0].equals("나가기")) {
@@ -1027,7 +1027,7 @@ public final class SlaughterModule {
             return;
         }
         if (!gate.accepting()) {
-            sender.sendMessage(ServiceGate.REFUSAL);
+            sender.sendMessage(gate.refusal());
             return;
         }
         boolean reset = args.length == 2 && args[0].equals("입장초기화");

@@ -130,7 +130,7 @@ public final class LivingJobCommands {
                         return true;
                     }
                     if (!gate.accepting()) {
-                        sender.sendMessage(ServiceGate.REFUSAL);
+                        sender.sendMessage(gate.refusal());
                         return true;
                     }
                     if (tasks.busy(player.getUniqueId())) {
@@ -409,7 +409,7 @@ public final class LivingJobCommands {
                 return;
             }
             if (!gate.accepting()) {
-                player.sendMessage(ServiceGate.REFUSAL);
+                player.sendMessage(gate.refusal());
                 return;
             }
             var request = new PromotionService.Request(id, profile.license(), 9, 0,
@@ -484,7 +484,7 @@ public final class LivingJobCommands {
                 }
                 // 진행 조회 사이에 종료 준비가 시작됐으면 출금을 시작하지 않는다.
                 if (!gate.accepting()) {
-                    player.sendMessage(ServiceGate.REFUSAL);
+                    player.sendMessage(gate.refusal());
                     return;
                 }
                 var request = new PromotionService.Request(id, profile.license(), grade, rule.xp(),

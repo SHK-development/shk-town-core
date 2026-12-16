@@ -151,7 +151,7 @@ public final class SafeShutdown implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
         if (!gate.accepting()) {
-            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, Component.text(ServiceGate.REFUSAL));
+            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, Component.text(gate.refusal()));
         }
     }
 }

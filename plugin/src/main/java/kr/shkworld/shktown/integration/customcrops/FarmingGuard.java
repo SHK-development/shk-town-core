@@ -1,6 +1,6 @@
 package kr.shkworld.shktown.integration.customcrops;
 
-import net.kyori.adventure.text.Component;
+import kr.shkworld.shktown.message.Messages;
 import net.momirealms.customcrops.api.event.BoneMealUseEvent;
 import net.momirealms.customcrops.api.event.CropBreakEvent;
 import net.momirealms.customcrops.api.event.CropPlantEvent;
@@ -15,10 +15,15 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Core 시작 초기에 등록하며 기본은 비활성(fail-closed)이다. 농사 초기화가 모두 성공한 뒤에만 {@link #activate()}된다.
  */
 public final class FarmingGuard implements Listener {
+    private final Messages messages;
     private volatile boolean active;
 
-    public static FarmingGuard register(JavaPlugin plugin) {
-        var guard = new FarmingGuard();
+    private FarmingGuard(Messages messages) {
+        this.messages = messages;
+    }
+
+    public static FarmingGuard register(JavaPlugin plugin, Messages messages) {
+        var guard = new FarmingGuard(messages);
         plugin.getServer().getPluginManager().registerEvents(guard, plugin);
         return guard;
     }
@@ -35,7 +40,7 @@ public final class FarmingGuard implements Listener {
     public void onPlant(CropPlantEvent event) {
         if (!active) {
             event.setCancelled(true);
-            event.getPlayer().sendActionBar(Component.text("농사 기능이 준비되지 않았습니다."));
+            event.getPlayer().sendActionBar(messages.get("living.farming.guard-inactive"));
         }
     }
 
@@ -44,7 +49,7 @@ public final class FarmingGuard implements Listener {
         if (!active) {
             event.setCancelled(true);
             if (event.entityBreaker() instanceof Player player) {
-                player.sendActionBar(Component.text("농사 기능이 준비되지 않았습니다."));
+                player.sendActionBar(messages.get("living.farming.guard-inactive"));
             }
         }
     }

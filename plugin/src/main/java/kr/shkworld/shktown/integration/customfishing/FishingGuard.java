@@ -1,6 +1,6 @@
 package kr.shkworld.shktown.integration.customfishing;
 
-import net.kyori.adventure.text.Component;
+import kr.shkworld.shktown.message.Messages;
 import net.momirealms.customfishing.api.event.FishingResultEvent;
 import net.momirealms.customfishing.api.event.RodCastEvent;
 import org.bukkit.event.EventHandler;
@@ -14,10 +14,15 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Core 전체가 꺼진 경우는 다루지 않는다 (OPERATIONS-DEC-003).
  */
 public final class FishingGuard implements Listener {
+    private final Messages messages;
     private volatile boolean active;
 
-    public static FishingGuard register(JavaPlugin plugin) {
-        var guard = new FishingGuard();
+    private FishingGuard(Messages messages) {
+        this.messages = messages;
+    }
+
+    public static FishingGuard register(JavaPlugin plugin, Messages messages) {
+        var guard = new FishingGuard(messages);
         plugin.getServer().getPluginManager().registerEvents(guard, plugin);
         return guard;
     }
@@ -36,7 +41,7 @@ public final class FishingGuard implements Listener {
             event.setCancelled(true);
             // RodCastEvent만 취소하면 CustomFishing이 손을 떼고 바닐라 낚시가 진행된다 (fishing.md 2.3).
             event.getBukkitPlayerFishEvent().setCancelled(true);
-            event.getPlayer().sendActionBar(Component.text("낚시 기능이 준비되지 않았습니다."));
+            event.getPlayer().sendActionBar(messages.get("living.fishing.guard-inactive"));
         }
     }
 

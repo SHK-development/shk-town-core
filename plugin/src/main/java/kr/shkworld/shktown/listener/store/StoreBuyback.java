@@ -179,7 +179,7 @@ public final class StoreBuyback implements Listener, CommandExecutor {
             return;
         }
         if (!gate.accepting()) {
-            player.sendMessage(ServiceGate.REFUSAL);
+            player.sendMessage(gate.refusal());
             return;
         }
         var inventory = player.getInventory();

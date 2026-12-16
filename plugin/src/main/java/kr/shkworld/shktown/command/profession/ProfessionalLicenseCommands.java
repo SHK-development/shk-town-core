@@ -71,7 +71,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
             return true;
         }
         if (!gate.accepting()) {
-            player.sendMessage(ServiceGate.REFUSAL);
+            player.sendMessage(gate.refusal());
             return true;
         }
         if (tasks.busy(player.getUniqueId())) {

@@ -63,7 +63,7 @@ public final class ProfessionCommands implements CommandExecutor {
             return true;
         }
         if (!gate.accepting()) {
-            player.sendMessage(ServiceGate.REFUSAL);
+            player.sendMessage(gate.refusal());
             return true;
         }
         if (tasks.busy(player.getUniqueId())) {
@@ -177,7 +177,7 @@ public final class ProfessionCommands implements CommandExecutor {
             return;
         }
         if (!gate.accepting()) {
-            player.sendMessage(ServiceGate.REFUSAL);
+            player.sendMessage(gate.refusal());
             return;
         }
         var id = player.getUniqueId();

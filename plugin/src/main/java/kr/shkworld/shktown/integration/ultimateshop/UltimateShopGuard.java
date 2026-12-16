@@ -185,7 +185,7 @@ public final class UltimateShopGuard implements Listener {
             return "상점 거래가 일시 중단되었습니다. 운영진이 확인 중입니다.";
         }
         if (!gate.accepting()) {
-            return ServiceGate.REFUSAL;
+            return gate.refusal();
         }
         return null;
     }

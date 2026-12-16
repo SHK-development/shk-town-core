@@ -293,7 +293,7 @@ public final class ResourceNodeListener implements Listener {
             return;
         }
         if (!gate.accepting()) {
-            player.sendActionBar(Component.text(ServiceGate.REFUSAL));
+            player.sendActionBar(Component.text(gate.refusal()));
             return;
         }
         String tool = activeTool(player);
@@ -505,7 +505,7 @@ public final class ResourceNodeListener implements Listener {
     /** 재생성된 노드로 작업을 이어간다. 도구·라이센스·서비스 상태를 다시 검사한다 (중복 재개 방지로 BUSY 동안 대기). */
     private void resume(Player player, Session session, Entity node) {
         if (!gate.accepting()) {
-            player.sendActionBar(Component.text(ServiceGate.REFUSAL));
+            player.sendActionBar(Component.text(gate.refusal()));
             cancel(player, false);
             return;
         }

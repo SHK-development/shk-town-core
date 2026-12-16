@@ -68,6 +68,9 @@ public class SHKTown extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         messages = Messages.load(this);
+        // 안전 종료 거절 문구 (채팅·액션바·상점 거절 사유가 모두 문자열로 쓴다)
+        gate.refusal(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(messages.get("common.draining")));
         economy = new EconomyBootstrap(this);
         // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
         enableSafeShutdown();
@@ -90,11 +93,11 @@ public class SHKTown extends JavaPlugin {
         }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
-            fishingGuard = FishingGuard.register(this);
+            fishingGuard = FishingGuard.register(this, messages);
         }
         // 농사 차단기도 같다: 초기화가 실패하면 CustomCrops 심기·수확이 막힌 채로 남는다 (farming.md).
         if (getServer().getPluginManager().isPluginEnabled("CustomCrops")) {
-            farmingGuard = FarmingGuard.register(this);
+            farmingGuard = FarmingGuard.register(this, messages);
         }
 
         try {
