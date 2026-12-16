@@ -132,6 +132,9 @@ commands:
       /shkcredit give|take <플레이어> <금액> <사유...>
     permission: shktown.credit.admin
     permission-message: 권한이 없습니다.
+  폰:
+    description: 스마트폰 열기 (폰을 들고 우클릭, 웅크린 채 F와 같음)
+    usage: /폰
   송금:
     description: 은행 송금 (받는 사람과 금액을 확인한 뒤 /송금 확인)
     usage: |-

@@ -57,6 +57,8 @@ public class SHKTown extends JavaPlugin {
     private LivingBootstrap livingJobs;
     private kr.shkworld.shktown.bootstrap.FacilityBootstrap facilities;
     private kr.shkworld.shktown.bootstrap.ProfessionBootstrap professions;
+    /** 스마트폰 아이템. CraftEngine이 없거나 꺼져 있으면 null. 기절 판정은 공통 체력 병합 뒤 연결한다. */
+    private kr.shkworld.shktown.listener.phone.Smartphone smartphone;
     /** 은행 (장부·송금). DB가 없거나 초기화에 실패하면 null. */
     private kr.shkworld.shktown.bootstrap.BankBootstrap bank;
     private ProfessionalSlotSettings professionalSlots;
@@ -93,6 +95,18 @@ public class SHKTown extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.item.ItemSafetyListener(
                 messages, getConfig().getBoolean("item-safety.block-player-drop", true),
                 getConfig().getBoolean("item-safety.block-container-transfer", true)), this);
+        // 스마트폰 (smartphone.md). CraftEngine 아이템이므로 CraftEngine이 있을 때만 켠다.
+        if (getServer().getPluginManager().isPluginEnabled("CraftEngine") && getConfig().getBoolean("phone.enabled", true)) {
+            try {
+                smartphone = new kr.shkworld.shktown.listener.phone.Smartphone(this, messages,
+                        getConfig().getString("phone.item-id", "shktown:service_smartphone"),
+                        getConfig().getString("ui.phone-menu", ""));
+                smartphone.enable();
+            } catch (RuntimeException e) {
+                getLogger().log(Level.SEVERE, "스마트폰을 초기화하지 못했습니다.", e);
+                smartphone = null;
+            }
+        }
         if (getServer().getPluginManager().isPluginEnabled("AxTrade")) {
             kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, messages);
             kr.shkworld.shktown.listener.item.AxTradeLedger.register(this);
