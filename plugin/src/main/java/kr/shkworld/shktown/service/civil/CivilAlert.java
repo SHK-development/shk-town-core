@@ -1,0 +1,156 @@
+package kr.shkworld.shktown.service.civil;
+
+import kr.shkworld.shktown.core.civil.CivilRules;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.JdbcTransaction;
+import kr.shkworld.shktown.persistence.civil.CivilStorage;
+import kr.shkworld.shktown.task.PlayerTasks;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 기관 위험 단계 (civil-service.md 3-3, 2단계 ③ [초안 기획서 기준] 경찰 3장 사: 평시·경계·비상).
+ *
+ * <ul>
+ *   <li>단계는 DB({@code civil_alert_levels})에 남아 재시작해도 유지된다. 기록이 없으면 설정의 첫 단계다.</li>
+ *   <li>바꿀 수 있는 사람: 기관장과 설정의 {@code changers} 직급(경찰 치안정감), 운영진({@code /shkcivil 위험단계}, 대통령 역할 대신 [임시]).</li>
+ *   <li>바뀌면 그 기관 무전으로 알린다(경계 경보는 기획서, 다른 단계 알림은 [임시]).</li>
+ *   <li>비상 무기고는 무기고 실체·장비 기획서가 없어 아직 두지 않는다.</li>
+ * </ul>
+ * 메인 스레드 전용.
+ */
+public final class CivilAlert {
+    private static final UUID SYSTEM = new UUID(0, 0);
+
+    public record Level(String code, String name) {}
+
+    public record Settings(String agency, List<Level> levels, Set<String> changers) {
+        public Level first() {
+            return levels.get(0);
+        }
+
+        /** 코드나 이름으로 찾는다. */
+        public Optional<Level> level(String text) {
+            return levels.stream().filter(l -> l.code().equalsIgnoreCase(text) || l.name().equals(text)).findFirst();
+        }
+    }
+
+    private final JavaPlugin plugin;
+    private final CivilStorage storage;
+    private final PlayerTasks tasks;
+    private final CivilRadio radio;
+    private final Messages messages;
+    private final Map<String, Settings> settings;
+    private final Map<String, Level> current = new HashMap<>();
+
+    public CivilAlert(JavaPlugin plugin, CivilStorage storage, PlayerTasks tasks, CivilRadio radio, Messages messages,
+                      Map<String, Settings> settings) {
+        this.plugin = plugin;
+        this.storage = storage;
+        this.tasks = tasks;
+        this.radio = radio;
+        this.messages = messages;
+        this.settings = Map.copyOf(settings);
+    }
+
+    /**
+     * civil-service.yml의 {@code alert-levels} 구역. 없으면 위험 단계 없음.
+     *
+     * @throws IllegalArgumentException 근무 기관이 아니거나, 단계가 없거나, 코드·이름이 겹치거나, 없는 직급일 때
+     */
+    public static Map<String, Settings> parse(ConfigurationSection section, CivilRules rules) {
+        var result = new LinkedHashMap<String, Settings>();
+        if (section == null) {
+            return result;
+        }
+        for (var agencyId : section.getKeys(false)) {
+            var where = "alert-levels." + agencyId;
+            var agency = rules.agency(agencyId).filter(a -> a.duty().isPresent())
+                    .orElseThrow(() -> new IllegalArgumentException(where + ": 근무하는 기관이 아닙니다"));
+            var levels = new ArrayList<Level>();
+            for (var entry : section.getMapList(agencyId + ".levels")) {
+                var code = String.valueOf(entry.get("code")).trim();
+                var name = String.valueOf(entry.get("name")).trim();
+                if (code.isEmpty() || name.isEmpty() || "null".equals(code) || "null".equals(name)) {
+                    throw new IllegalArgumentException(where + ".levels: code와 name이 모두 있어야 합니다");
+                }
+                if (levels.stream().anyMatch(l -> l.code().equalsIgnoreCase(code) || l.name().equals(name))) {
+                    throw new IllegalArgumentException(where + ".levels: 겹치는 단계 " + code + "/" + name);
+                }
+                levels.add(new Level(code, name));
+            }
+            if (levels.isEmpty()) {
+                throw new IllegalArgumentException(where + ".levels가 비었습니다");
+            }
+            var changers = Set.copyOf(section.getStringList(agencyId + ".changers"));
+            for (var rank : changers) {
+                if (agency.rank(rank).isEmpty()) {
+                    throw new IllegalArgumentException(where + ".changers: 없는 직급 " + rank);
+                }
+            }
+            result.put(agencyId, new Settings(agencyId, List.copyOf(levels), changers));
+        }
+        return result;
+    }
+
+    /** DB에서 현재 단계를 읽는다. 읽기 전·실패 시에는 첫 단계로 본다. */
+    public void enable() {
+        for (var s : settings.values()) {
+            tasks.run(SYSTEM, c -> storage.alertLevel(c, s.agency()), saved -> {
+                var level = saved.flatMap(s::level).orElse(s.first());
+                if (saved.isPresent() && !saved.get().equalsIgnoreCase(level.code())) {
+                    plugin.getLogger().warning("[공무직] 저장된 위험 단계 " + saved.get() + "가 설정에 없어 "
+                            + level.code() + "로 봅니다: " + s.agency());
+                }
+                current.putIfAbsent(s.agency(), level);
+            }, () -> plugin.getLogger().warning("[공무직] 위험 단계를 읽지 못해 " + s.first().code() + "로 봅니다: " + s.agency()));
+        }
+    }
+
+    public Optional<Settings> settings(String agency) {
+        return Optional.ofNullable(settings.get(agency));
+    }
+
+    public Map<String, Settings> all() {
+        return settings;
+    }
+
+    /** 현재 단계. 위험 단계가 없는 기관이면 비어 있다. */
+    public Optional<Level> current(String agency) {
+        return settings(agency).map(s -> current.getOrDefault(agency, s.first()));
+    }
+
+    /** 공무직 근무자가 바꿀 수 있는가: 기관장 또는 changers 직급. */
+    public boolean canChange(CivilService.Session session) {
+        return settings(session.agency().id())
+                .map(s -> session.head() || s.changers().contains(session.rank().code())).orElse(false);
+    }
+
+    /**
+     * 단계를 바꾸고 무전으로 알린다.
+     *
+     * @param by     기록용 (예: {@code member:<UUID>}, {@code admin:<이름>})
+     * @param byName 무전 알림에 보일 이름
+     */
+    public void change(String agency, Level level, String by, String byName, Runnable done, Runnable failed) {
+        tasks.run(SYSTEM, connection -> JdbcTransaction.run(connection, c -> {
+            storage.setAlertLevel(c, agency, level.code(), by, System.currentTimeMillis());
+            return level;
+        }), saved -> {
+            var before = current(agency).map(Level::code).orElse("-");
+            current.put(agency, saved);
+            plugin.getLogger().info("[공무직] 위험 단계: " + agency + " " + before + " -> " + saved.code() + " by " + by);
+            radio.broadcast(agency, messages.get("civil.alert.changed", "level", saved.name(), "player", byName));
+            done.run();
+        }, failed);
+    }
+}

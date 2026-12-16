@@ -98,6 +98,17 @@ radio:
   police:   { command: '경찰무전', newcomer-alert: false }
   cityhall: { command: '시청무전', newcomer-alert: true }
 
+# 위험 단계 (2단계 ③, [초안 기획서 기준] 경찰 3장 사). 첫 단계가 기본이다. changers: 바꿀 수 있는 직급(기관장은 항상 가능).
+# 운영진은 /shkcivil 위험단계 <기관> <단계> (기획서의 대통령·관리자 → 운영진 권한으로 대신 [임시]).
+# 바뀌면 그 기관 무전으로 알린다(경계 경보는 기획서, 다른 단계 알림은 [임시]). 비상 무기고는 장비 기획서 뒤에 붙인다.
+alert-levels:
+  police:
+    changers: [deputy]
+    levels:
+      - { code: normal,    name: '평시' }
+      - { code: caution,   name: '경계' }
+      - { code: emergency, name: '비상' }
+
 # 모든 근무 기관 공통 [확정]: 기본근무 3시간, 추가근무 3시간(시급 50,000, 직급 시급 대신 [임시]), 세금 10%, 동시 출근 하한 3
 defaults:
   basic-hours: 3

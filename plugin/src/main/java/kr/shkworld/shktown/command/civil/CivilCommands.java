@@ -34,17 +34,20 @@ public final class CivilCommands {
     public static final String ADMIN = "shktown.civil.admin";
     private static final UUID SYSTEM = new UUID(0, 0);
     private static final List<String> SUBCOMMANDS = List.of("정보", "출근", "퇴근", "목록", "채용", "직급", "해임", "강제퇴근",
-            "추가근무", "정원");
+            "추가근무", "정원", "위험단계");
 
     private final JavaPlugin plugin;
     private final CivilService service;
+    private final kr.shkworld.shktown.service.civil.CivilAlert alert;
     private final CivilStorage storage;
     private final PlayerTasks tasks;
     private final Messages messages;
 
-    public CivilCommands(JavaPlugin plugin, CivilService service, CivilStorage storage, PlayerTasks tasks, Messages messages) {
+    public CivilCommands(JavaPlugin plugin, CivilService service, kr.shkworld.shktown.service.civil.CivilAlert alert,
+                         CivilStorage storage, PlayerTasks tasks, Messages messages) {
         this.plugin = plugin;
         this.service = service;
+        this.alert = alert;
         this.storage = storage;
         this.tasks = tasks;
         this.messages = messages;
@@ -100,6 +103,7 @@ public final class CivilCommands {
                 case "강제퇴근" -> forceOut(player, me, args);
                 case "추가근무" -> approve(player, me, args);
                 case "정원" -> cap(player, me, args);
+                case "위험단계" -> alertLevel(player, me, args);
                 default -> player.sendMessage(messages.get("civil.usage"));
             }
             return true;
@@ -109,6 +113,11 @@ public final class CivilCommands {
         public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
             if (args.length == 1) {
                 return SUBCOMMANDS.stream().filter(s -> s.startsWith(args[0])).toList();
+            }
+            if (args.length == 2 && args[0].equals("위험단계") && sender instanceof Player player) {
+                return service.session(player.getUniqueId()).flatMap(s -> alert.settings(s.agency().id()))
+                        .map(s -> s.levels().stream().map(kr.shkworld.shktown.service.civil.CivilAlert.Level::name)
+                                .filter(n -> n.startsWith(args[1])).toList()).orElse(List.of());
             }
             if (args.length == 2 && Stream.of("채용", "직급", "해임", "강제퇴근", "추가근무").anyMatch(args[0]::equals)) {
                 return null; // 접속 중인 플레이어 이름
@@ -371,6 +380,64 @@ public final class CivilCommands {
         }, () -> player.sendMessage(messages.get("civil.unavailable")));
     }
 
+    /** /공무 위험단계 [단계]: 근무자는 현재 단계를 보고, 기관장·changers 직급은 바꾼다 (2단계 ③). */
+    private void alertLevel(Player player, Session me, String[] args) {
+        var agency = me.agency().id();
+        var settings = alert.settings(agency);
+        if (settings.isEmpty()) {
+            player.sendMessage(messages.get("civil.alert.none"));
+            return;
+        }
+        if (!me.working()) {
+            player.sendMessage(messages.get("civil.alert.not-working"));
+            return;
+        }
+        if (args.length < 2) {
+            player.sendMessage(messages.get("civil.alert.current", "level", alert.current(agency).orElseThrow().name(),
+                    "levels", levelNames(settings.get())));
+            return;
+        }
+        if (!alert.canChange(me)) {
+            player.sendMessage(messages.get("civil.no-authority"));
+            return;
+        }
+        var level = settings.get().level(args[1]);
+        if (level.isEmpty()) {
+            player.sendMessage(messages.get("civil.alert.bad-level", "levels", levelNames(settings.get())));
+            return;
+        }
+        alert.change(agency, level.get(), "member:" + player.getUniqueId(), me.rank().name() + " " + player.getName(),
+                () -> { }, () -> player.sendMessage(messages.get("civil.unavailable")));
+    }
+
+    private static String levelNames(kr.shkworld.shktown.service.civil.CivilAlert.Settings settings) {
+        return String.join(", ", settings.levels().stream().map(kr.shkworld.shktown.service.civil.CivilAlert.Level::name)
+                .toList());
+    }
+
+    /** /shkcivil 위험단계 <기관> [단계]: 운영진 (대통령 역할이 없어 운영진 권한으로 대신 [임시]). */
+    private void adminAlertLevel(CommandSender sender, String[] args) {
+        var settings = alert.settings(args[1]);
+        if (settings.isEmpty()) {
+            sender.sendMessage(messages.get("civil.alert.none"));
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage(messages.get("civil.alert.current", "level", alert.current(args[1]).orElseThrow().name(),
+                    "levels", levelNames(settings.get())));
+            return;
+        }
+        var level = settings.get().level(args[2]);
+        if (level.isEmpty()) {
+            sender.sendMessage(messages.get("civil.alert.bad-level", "levels", levelNames(settings.get())));
+            return;
+        }
+        alert.change(args[1], level.get(), "admin:" + sender.getName(), net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                        .serialize(messages.get("civil.alert.admin-name")),
+                () -> sender.sendMessage(messages.get("civil.alert.changed-admin", "level", level.get().name())),
+                () -> sender.sendMessage(messages.get("civil.unavailable")));
+    }
+
     /** 그 직급 정원이 찼는가 (0 = 제한 없음). 대상이 이미 그 직급이면 찬 것으로 보지 않는다. */
     private boolean full(java.sql.Connection c, Agency agency, Rank rank, UUID target) throws java.sql.SQLException {
         if (rank.quota() <= 0) {
@@ -418,6 +485,8 @@ public final class CivilCommands {
                 appoint(sender, args[1], args[2], args[3]);
             } else if (args.length >= 2 && args[0].equals("해임")) {
                 remove(sender, args[1]);
+            } else if (args.length >= 2 && args[0].equals("위험단계")) {
+                adminAlertLevel(sender, args);
             } else if (args.length >= 2 && args[0].equals("목록")) {
                 var agency = service.rules().agency(args[1]);
                 if (agency.isEmpty()) {
@@ -426,7 +495,8 @@ public final class CivilCommands {
                     adminList(sender, agency.get());
                 }
             } else {
-                sender.sendMessage(Component.text("/shkcivil 임명 <플레이어> <기관> <직급> | 해임 <플레이어> | 목록 <기관>  기관: "
+                sender.sendMessage(Component.text("/shkcivil 임명 <플레이어> <기관> <직급> | 해임 <플레이어> | 목록 <기관>"
+                        + " | 위험단계 <기관> [단계]  기관: "
                         + String.join(", ", service.rules().agencies().keySet())));
             }
             return true;
@@ -435,7 +505,14 @@ public final class CivilCommands {
         @Override
         public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
             if (args.length == 1) {
-                return Stream.of("임명", "해임", "목록").filter(s -> s.startsWith(args[0])).toList();
+                return Stream.of("임명", "해임", "목록", "위험단계").filter(s -> s.startsWith(args[0])).toList();
+            }
+            if (args.length == 2 && args[0].equals("위험단계")) {
+                return alert.all().keySet().stream().filter(a -> a.startsWith(args[1])).toList();
+            }
+            if (args.length == 3 && args[0].equals("위험단계")) {
+                return alert.settings(args[1]).map(CivilCommands::levelNames).map(n -> List.of(n.split(", ")))
+                        .orElse(List.of()).stream().filter(n -> n.startsWith(args[2])).toList();
             }
             if (args.length == 2 && !args[0].equals("목록")) {
                 return null;

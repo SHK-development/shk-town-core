@@ -27,7 +27,8 @@ public final class CivilStorage {
     }
 
     public void initialize(DataSource source) throws IOException, SQLException {
-        SqlSchema.run(source, List.of("/db/civil_members.sql", "/db/civil_work_days.sql", "/db/civil_agency_settings.sql"));
+        SqlSchema.run(source, List.of("/db/civil_members.sql", "/db/civil_work_days.sql", "/db/civil_agency_settings.sql",
+                "/db/civil_alert_levels.sql"));
     }
 
     public Optional<Member> member(Connection c, UUID id) throws SQLException {
@@ -205,6 +206,31 @@ public final class CivilStorage {
             st.setString(3, by);
             st.setLong(4, now);
             st.setInt(5, cap);
+            st.setString(6, by);
+            st.setLong(7, now);
+            st.executeUpdate();
+        }
+    }
+
+    /** 기관 위험 단계 코드 (경찰 위험 단계, 2단계 ③). 기록이 없으면 비어 있다(설정의 첫 단계). */
+    public Optional<String> alertLevel(Connection c, String agency) throws SQLException {
+        try (var st = c.prepareStatement("SELECT level FROM civil_alert_levels WHERE agency = ?")) {
+            st.setString(1, agency);
+            try (var rs = st.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getString(1)) : Optional.empty();
+            }
+        }
+    }
+
+    public void setAlertLevel(Connection c, String agency, String level, String by, long now) throws SQLException {
+        try (var st = c.prepareStatement("""
+                INSERT INTO civil_alert_levels (agency, level, updated_by, updated_at) VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE level = ?, updated_by = ?, updated_at = ?""")) {
+            st.setString(1, agency);
+            st.setString(2, level);
+            st.setString(3, by);
+            st.setLong(4, now);
+            st.setString(5, level);
             st.setString(6, by);
             st.setLong(7, now);
             st.executeUpdate();

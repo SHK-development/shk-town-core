@@ -499,7 +499,7 @@ workbench:
 # 시청 도움 요청·이동권 (POLICIES-POL-053)
 # 공무직 근무 (docs/specs/public/civil-service.md, T-CORE-028)
 civil:
-  usage: '/공무 [정보|출근|퇴근|목록] · 기관장: 채용 <이름> <직급>, 직급 <이름> <직급>, 해임 <이름>, 정원 <수> · 관리: 강제퇴근 <이름>, 추가근무 <이름>'
+  usage: '/공무 [정보|출근|퇴근|목록] · 기관장: 채용 <이름> <직급>, 직급 <이름> <직급>, 해임 <이름>, 정원 <수> · 관리: 강제퇴근 <이름>, 추가근무 <이름>, 위험단계 [단계]'
   not-member: '공무직 소속이 아닙니다.'
   unavailable: '지금은 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.'
   info: '[<agency>] <rank> · <state>'
@@ -529,6 +529,15 @@ civil:
     not-working: '근무 중일 때만 무전을 쓸 수 있어요.'
     players-only: '플레이어만 쓸 수 있어요.'
     newcomer: '<yellow>새 시민 <player> 님이 처음 접속했어요.'
+  # 위험 단계 (/공무 위험단계, /shkcivil 위험단계)
+  alert:
+    current: '지금 위험 단계는 <level> 단계예요. 단계: <levels>'
+    changed: '<red>[위험 단계] <white><level><red> 단계로 바뀌었어요. <gray>(변경: <player>)'
+    changed-admin: '위험 단계를 <level> 단계로 바꿨어요.'
+    admin-name: '운영진'
+    bad-level: '없는 단계예요. 단계: <levels>'
+    none: '이 기관에는 위험 단계가 없어요.'
+    not-working: '근무 중일 때만 위험 단계를 볼 수 있어요.'
   # <hour>: 오늘 몇 시간째, <net>·<tax>: 천 단위 쉼표
   paid: '[<agency>] 근무 <hour>시간째 급여 <net>원을 받았습니다. (세금 <tax>원)'
   pay-failed: '급여를 지급하지 못했습니다. 운영진이 확인해 드릴 예정입니다.'

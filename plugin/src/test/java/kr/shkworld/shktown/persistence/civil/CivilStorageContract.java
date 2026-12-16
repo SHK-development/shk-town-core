@@ -78,4 +78,16 @@ abstract class CivilStorageContract {
             return null;
         });
     }
+
+    @Test
+    void alertLevelIsOnePerAgencyAndOverwritten() throws Exception {
+        JdbcTransaction.run(db, c -> {
+            assertTrue(storage.alertLevel(c, "police").isEmpty());
+            storage.setAlertLevel(c, "police", "caution", "deputy", 1);
+            storage.setAlertLevel(c, "police", "emergency", "admin", 2);
+            assertEquals("emergency", storage.alertLevel(c, "police").orElseThrow());
+            assertTrue(storage.alertLevel(c, "cityhall").isEmpty());
+            return null;
+        });
+    }
 }
