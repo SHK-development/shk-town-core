@@ -1,0 +1,690 @@
+package kr.shkworld.shktown.service.civil;
+
+import io.papermc.paper.event.player.AsyncChatEvent;
+import kr.shkworld.shktown.core.civil.CivilRules;
+import kr.shkworld.shktown.core.civil.CivilRules.Agency;
+import kr.shkworld.shktown.core.civil.CivilRules.Duty;
+import kr.shkworld.shktown.core.civil.CivilRules.Rank;
+import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.treasury.TreasuryTypes;
+import kr.shkworld.shktown.core.treasury.TreasuryTypes.Kind;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.JdbcTransaction;
+import kr.shkworld.shktown.persistence.civil.CivilStorage;
+import kr.shkworld.shktown.persistence.civil.CivilStorage.Member;
+import kr.shkworld.shktown.persistence.civil.CivilStorage.WorkDay;
+import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
+import kr.shkworld.shktown.task.PlayerTasks;
+import net.kyori.adventure.text.Component;
+import net.milkbowl.vault.economy.Economy;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.permissions.PermissionAttachment;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import javax.sql.DataSource;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+
+/**
+ * 공무직 근무 (docs/specs/public/civil-service.md, T-CORE-028 1단계): 출퇴근, AFK·접속 종료, 근무시간 누적, 60분마다 급여.
+ *
+ * <ul>
+ *   <li>출근 상태는 메모리에만 있다. 서버를 재시작하면 모두 퇴근이고, 근무 초·지급 시간은 DB에 날짜별로 남는다.</li>
+ *   <li>근무 초는 1초마다 메모리에 세고 60초마다(그리고 퇴근·접속 종료·날짜 변경·종료 때) DB에 더한다.</li>
+ *   <li>급여 1회 보장: 지급 시간 표시({@code markPaid}, 직전 값 조건)와 공금 출금(참조 {@code civil:<UUID>:<날짜>:<시간>},
+ *       장부 참조 UNIQUE)과 세금 입금을 한 트랜잭션으로 커밋한 뒤 지갑에 넣는다. 지갑 입금이 실패하면 공금·세금을 되돌리고
+ *       SEVERE로 남긴다(그 시간은 지급 표시가 남아 수동 지급 대상). 알바 급여와 같은 순서다.</li>
+ * </ul>
+ * 메인 스레드 전용(채팅 활동 기록만 비동기 스레드에서 {@link #activity}에 쓴다).
+ */
+public final class CivilService implements Listener {
+    public static final String NODE = "shktown.civil.";
+    private static final UUID SYSTEM = new UUID(0, 0);
+    private static final int FLUSH_SECONDS = 60;
+
+    private final JavaPlugin plugin;
+    private final CivilRules rules;
+    private final CivilStorage storage;
+    private final TreasuryStorage treasury;
+    private final DeficitAlerts alerts;
+    private final PlayerTasks tasks;
+    private final ServiceGate gate;
+    private final Messages messages;
+
+    private final Map<UUID, Session> sessions = new HashMap<>();
+    /** 접속 종료 유예 중인 출근자 → 유예가 끝나는 시각(ms). */
+    private final Map<UUID, Graced> graced = new HashMap<>();
+    /** 마지막 활동 시각(ms). 채팅은 비동기 스레드에서 쓴다. */
+    private final Map<UUID, Long> activity = new ConcurrentHashMap<>();
+    /** 기관별 동시 출근 한도 (DB 값, 없으면 하한). */
+    private final Map<String, Integer> caps = new HashMap<>();
+
+    private record Graced(Session session, long until) {}
+
+    /** 접속 중인 소속자. */
+    public final class Session {
+        final UUID id;
+        Member member;
+        Agency agency;
+        Rank rank;
+        boolean onDuty;
+        boolean afk;
+        LocalDate day;
+        WorkDay record = WorkDay.EMPTY;
+        long pending;
+        boolean paying;
+        PermissionAttachment attachment;
+
+        Session(UUID id, Member member, Agency agency, Rank rank, LocalDate day) {
+            this.id = id;
+            this.member = member;
+            this.agency = agency;
+            this.rank = rank;
+            this.day = day;
+        }
+
+        public Agency agency() {
+            return agency;
+        }
+
+        public Rank rank() {
+            return rank;
+        }
+
+        public Optional<Duty> duty() {
+            return agency.duty();
+        }
+
+        public boolean head() {
+            return rank.head();
+        }
+
+        /** 근무 기관이고 출근 중이거나 기관장이다. */
+        public boolean working() {
+            return agency.duty().isPresent() && (onDuty || head());
+        }
+
+        public boolean onDuty() {
+            return onDuty;
+        }
+
+        public boolean afk() {
+            return afk;
+        }
+
+        /** 오늘 누적 근무 초 (DB + 아직 쓰지 않은 초). */
+        public long workedSeconds() {
+            return record.workedSeconds() + pending;
+        }
+
+        public int paidHours() {
+            return record.paidHours();
+        }
+
+        public boolean overtimeAllowed() {
+            return head() || agency.duty().map(d -> !d.overtimeApproval()).orElse(false) || record.overtimeApproved();
+        }
+    }
+
+    public CivilService(JavaPlugin plugin, CivilRules rules, CivilStorage storage, TreasuryStorage treasury,
+                        DeficitAlerts alerts, PlayerTasks tasks, ServiceGate gate, Messages messages) {
+        this.plugin = plugin;
+        this.rules = rules;
+        this.storage = storage;
+        this.treasury = treasury;
+        this.alerts = alerts;
+        this.tasks = tasks;
+        this.gate = gate;
+        this.messages = messages;
+    }
+
+    public CivilRules rules() {
+        return rules;
+    }
+
+    public void enable() {
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        var duties = rules.agencies().values().stream().filter(a -> a.duty().isPresent()).toList();
+        tasks.run(SYSTEM, connection -> JdbcTransaction.run(connection, c -> {
+            var loaded = new HashMap<String, Integer>();
+            long now = System.currentTimeMillis();
+            for (var agency : duties) {
+                var duty = agency.duty().orElseThrow();
+                treasury.ensureAccount(c, duty.fundAccount(), duty.fundName(), now);
+                loaded.put(agency.id(), storage.cap(c, agency.id()).orElse(duty.minCap()));
+            }
+            return loaded;
+        }), loaded -> caps.putAll(loaded), () -> plugin.getLogger().severe("[공무직] 기관 공금 계정·동시 출근 한도를 읽지 못했습니다."));
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            activity.put(player.getUniqueId(), System.currentTimeMillis());
+            load(player);
+        }
+    }
+
+    /** 플러그인 종료: 아직 쓰지 않은 근무 초를 동기로 저장한다 (출근 상태는 사라진다). */
+    public void close(DataSource database) {
+        var all = new java.util.ArrayList<>(sessions.values());
+        graced.values().forEach(g -> all.add(g.session()));
+        for (var session : all) {
+            if (session.pending <= 0) {
+                continue;
+            }
+            try {
+                long seconds = session.pending;
+                session.pending = 0;
+                JdbcTransaction.run(database, c -> storage.addSeconds(c, session.id, session.day, session.agency.id(),
+                        seconds, System.currentTimeMillis()));
+            } catch (SQLException e) {
+                plugin.getLogger().log(Level.WARNING, "[공무직] 종료 중 근무 시간을 저장하지 못했습니다: " + session.id, e);
+            }
+        }
+        sessions.clear();
+        graced.clear();
+    }
+
+    // ---- 조회 (다른 기능 연동) ----
+
+    public Optional<Session> session(UUID id) {
+        return Optional.ofNullable(sessions.get(id));
+    }
+
+    /** 그 기관에서 근무 중(출근 또는 기관장)인가. 시청 도움 요청 등. */
+    public boolean working(Player player, String agency) {
+        var session = sessions.get(player.getUniqueId());
+        return session != null && session.agency.id().equals(agency) && session.working();
+    }
+
+    /**
+     * 활동 중인 근무자 수: 접속 중이고 AFK가 아닌 근무자와 접속 종료 유예 중인 출근자 (의료대원 기획서: 유예 중에도 활동 인원).
+     * 기절 시간 판정의 "활동 구급대원" 등에 쓴다.
+     */
+    public int active(String agency) {
+        int count = 0;
+        for (var session : sessions.values()) {
+            if (session.agency.id().equals(agency) && session.working() && !session.afk) {
+                count++;
+            }
+        }
+        for (var g : graced.values()) {
+            if (g.session().agency.id().equals(agency)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** 출근 중인 일반 직원 수 (기관장 제외, 유예 포함) — 동시 출근 한도 판정. */
+    public int staffOnDuty(String agency) {
+        int count = 0;
+        for (var session : sessions.values()) {
+            if (session.agency.id().equals(agency) && session.onDuty) {
+                count++;
+            }
+        }
+        for (var g : graced.values()) {
+            if (g.session().agency.id().equals(agency)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public int cap(String agency) {
+        return caps.getOrDefault(agency, rules.agency(agency).flatMap(Agency::duty).map(Duty::minCap).orElse(0));
+    }
+
+    /** 명령에서 한도를 바꾼 뒤 메모리 값을 맞춘다. */
+    public void capChanged(String agency, int cap) {
+        caps.put(agency, cap);
+    }
+
+    // ---- 접속 ----
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        var player = event.getPlayer();
+        activity.put(player.getUniqueId(), System.currentTimeMillis());
+        load(player);
+    }
+
+    /** 소속·오늘 기록을 읽어 세션을 만든다. 소속이 바뀐 뒤(명령)에도 부른다. */
+    public void load(Player player) {
+        var id = player.getUniqueId();
+        var day = rules.day(Instant.now());
+        tasks.run(id, c -> {
+            var member = storage.member(c, id);
+            return member.isEmpty() ? null : new Loaded(member.get(), storage.day(c, id, day));
+        }, loaded -> apply(id, day, loaded), () -> plugin.getLogger().warning("[공무직] 소속을 읽지 못했습니다: " + id));
+    }
+
+    private record Loaded(Member member, WorkDay record) {}
+
+    private void apply(UUID id, LocalDate day, Loaded loaded) {
+        var player = plugin.getServer().getPlayer(id);
+        if (player == null) {
+            return;
+        }
+        var previous = sessions.remove(id);
+        var held = graced.remove(id);
+        if (previous == null && held != null) {
+            previous = held.session();
+        }
+        var agency = loaded == null ? null : rules.agency(loaded.member().agency()).orElse(null);
+        var rank = agency == null ? null : agency.rank(loaded.member().rank()).orElse(null);
+        if (loaded != null && rank == null) {
+            plugin.getLogger().warning("[공무직] 설정에 없는 기관·직급이라 적용하지 않습니다: " + id + " " + loaded.member());
+        }
+        if (rank == null) {
+            if (previous != null) {
+                if (previous.onDuty) {
+                    endDuty(previous, player, "civil.clocked-out-removed");
+                } else {
+                    flush(previous);
+                }
+                clearPermissions(previous);
+            }
+            return;
+        }
+        var session = new Session(id, loaded.member(), agency, rank, day);
+        session.record = loaded.record();
+        boolean keep = previous != null && previous.onDuty && previous.agency.id().equals(agency.id()) && !rank.head();
+        if (previous != null) {
+            flush(previous); // 새 세션의 기록은 다음 저장 결과(그날 합계)로 맞춰진다
+            clearPermissions(previous);
+            if (previous.onDuty && !keep) {
+                removeItems(player, previous.agency);
+            }
+        }
+        session.onDuty = keep;
+        sessions.put(id, session);
+        applyPermissions(session, player);
+        if (held != null && keep) {
+            player.sendMessage(messages.get("civil.rejoined"));
+        }
+        if (!session.onDuty) {
+            removeItems(player, agency); // 접속 종료 중 퇴근했으면 다음 접속에 회수 (경찰 기획서)
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        var player = event.getPlayer();
+        var id = player.getUniqueId();
+        activity.remove(id);
+        var session = sessions.remove(id);
+        if (session == null) {
+            return;
+        }
+        clearPermissions(session); // 접속 중일 때 떼어 낸다 (다시 접속하면 새로 붙인다)
+        flush(session);
+        if (!session.onDuty) {
+            return;
+        }
+        var duty = session.agency.duty().orElseThrow();
+        if (duty.disconnectGrace().isZero()) {
+            session.onDuty = false;
+            removeItems(player, session.agency);
+            plugin.getLogger().info("[공무직] 접속 종료 즉시 퇴근: " + player.getName() + " " + session.agency.id());
+        } else {
+            graced.put(id, new Graced(session, System.currentTimeMillis() + duty.disconnectGrace().toMillis()));
+        }
+    }
+
+    // ---- 활동 (AFK) ----
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        if (event.hasChangedPosition() || event.hasChangedOrientation()) {
+            activity.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onChat(AsyncChatEvent event) {
+        activity.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onCommand(PlayerCommandPreprocessEvent event) {
+        activity.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInteract(PlayerInteractEvent event) {
+        activity.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
+    }
+
+    // ---- 1초 주기 ----
+
+    void tick() {
+        long now = System.currentTimeMillis();
+        var today = rules.day(Instant.ofEpochMilli(now));
+        var expired = graced.entrySet().stream().filter(e -> e.getValue().until() <= now).map(Map.Entry::getKey).toList();
+        for (var id : expired) {
+            var g = graced.remove(id);
+            g.session().onDuty = false;
+            flush(g.session());
+            plugin.getLogger().info("[공무직] 접속 종료 유예가 지나 퇴근: " + g.session().member.name() + " "
+                    + g.session().agency.id() + " (장비는 다음 접속 때 회수)");
+        }
+        for (var session : List.copyOf(sessions.values())) {
+            var player = plugin.getServer().getPlayer(session.id);
+            if (player == null || session.agency.duty().isEmpty()) {
+                continue;
+            }
+            if (!today.equals(session.day)) {
+                rollover(session, today);
+            }
+            boolean afk = now - activity.getOrDefault(session.id, now) >= rules.afkAfter().toMillis();
+            if (afk != session.afk) {
+                session.afk = afk;
+                afkChanged(session, player);
+            }
+            if (session.working() && !session.afk) {
+                session.pending++;
+                if (session.pending >= FLUSH_SECONDS) {
+                    flush(session);
+                }
+            }
+        }
+    }
+
+    /** 00:00: 앞 날짜 초를 쓰고 새 날짜로 센다 (60분 미만 나머지는 지급 없이 끝난다). */
+    private void rollover(Session session, LocalDate today) {
+        flush(session);
+        session.day = today;
+        session.record = WorkDay.EMPTY;
+        var id = session.id;
+        tasks.run(id, c -> storage.day(c, id, today), record -> {
+            if (today.equals(session.day)) {
+                session.record = new WorkDay(record.workedSeconds(), record.paidHours(), record.overtimeApproved());
+            }
+        }, () -> plugin.getLogger().warning("[공무직] 새 근무일 기록을 읽지 못했습니다: " + id));
+    }
+
+    private void afkChanged(Session session, Player player) {
+        var duty = session.agency.duty().orElseThrow();
+        if (!session.afk) {
+            if (session.working()) {
+                player.sendMessage(messages.get("civil.afk-resumed"));
+            }
+            return;
+        }
+        if (session.onDuty && duty.afkClocksOut()) {
+            endDuty(session, player, "civil.clocked-out-afk");
+            plugin.getLogger().info("[공무직] AFK 자동 퇴근: " + player.getName() + " " + session.agency.id());
+            return;
+        }
+        if (!session.working()) {
+            return;
+        }
+        player.sendMessage(messages.get("civil.afk-paused"));
+        if (session.head()) {
+            return;
+        }
+        for (var other : sessions.values()) {
+            if (other != session && other.agency == session.agency && duty.afkNotify().contains(other.rank.code())) {
+                var target = plugin.getServer().getPlayer(other.id);
+                if (target != null) {
+                    target.sendMessage(messages.get("civil.afk-alert", "player", player.getName(), "rank", session.rank.name()));
+                }
+            }
+        }
+    }
+
+    // ---- 출퇴근 ----
+
+    public enum ClockIn { OK, NOT_MEMBER, NO_DUTY, HEAD, ALREADY, FULL, CLOSED }
+
+    public ClockIn clockIn(Player player) {
+        var session = sessions.get(player.getUniqueId());
+        if (session == null) {
+            return ClockIn.NOT_MEMBER;
+        }
+        if (session.agency.duty().isEmpty()) {
+            return ClockIn.NO_DUTY;
+        }
+        if (session.head()) {
+            return ClockIn.HEAD;
+        }
+        if (session.onDuty) {
+            return ClockIn.ALREADY;
+        }
+        if (!gate.accepting()) {
+            return ClockIn.CLOSED;
+        }
+        if (staffOnDuty(session.agency.id()) >= cap(session.agency.id())) {
+            return ClockIn.FULL;
+        }
+        session.onDuty = true;
+        session.afk = false;
+        activity.put(player.getUniqueId(), System.currentTimeMillis());
+        applyPermissions(session, player);
+        plugin.getLogger().info("[공무직] 출근: " + player.getName() + " " + session.agency.id() + " " + session.rank.code());
+        return ClockIn.OK;
+    }
+
+    /** 본인 퇴근. @return 출근 중이었으면 true */
+    public boolean clockOut(Player player) {
+        var session = sessions.get(player.getUniqueId());
+        if (session == null || !session.onDuty) {
+            return false;
+        }
+        endDuty(session, player, "civil.clocked-out");
+        plugin.getLogger().info("[공무직] 퇴근: " + player.getName() + " " + session.agency.id());
+        return true;
+    }
+
+    /** 강제 퇴근 (관리 직급). 유예 중인 대상도 끝낸다. @return 출근 중이었으면 true */
+    public boolean forceOut(UUID target, String by) {
+        var held = graced.remove(target);
+        if (held != null) {
+            held.session().onDuty = false;
+            flush(held.session());
+            plugin.getLogger().info("[공무직] 강제 퇴근(접속 종료 유예 중): " + target + " by " + by);
+            return true;
+        }
+        var session = sessions.get(target);
+        var player = plugin.getServer().getPlayer(target);
+        if (session == null || player == null || !session.onDuty) {
+            return false;
+        }
+        endDuty(session, player, "civil.clocked-out-forced");
+        plugin.getLogger().info("[공무직] 강제 퇴근: " + player.getName() + " by " + by);
+        return true;
+    }
+
+    /** 퇴근 처리: 시간 저장, 근무 권한 해제, 기관 전용 물품 회수, 알림(메시지 키가 있으면). */
+    private void endDuty(Session session, Player player, String messageKey) {
+        flush(session);
+        session.onDuty = false;
+        applyPermissions(session, player);
+        removeItems(player, session.agency);
+        if (messageKey != null && player.isOnline()) {
+            player.sendMessage(messages.get(messageKey));
+        }
+    }
+
+    /** 오늘 추가근무 승인을 메모리에도 반영한다 (명령이 DB에 쓴 뒤). */
+    public void overtimeApproved(UUID target, LocalDate day) {
+        var session = sessions.get(target);
+        if (session != null && session.day.equals(day)) {
+            session.record = new WorkDay(session.record.workedSeconds(), session.record.paidHours(), true);
+            payDue(session);
+        }
+    }
+
+    // ---- 근무 초 저장·급여 ----
+
+    private void flush(Session session) {
+        long seconds = session.pending;
+        if (seconds <= 0) {
+            return;
+        }
+        session.pending = 0;
+        var day = session.day;
+        var id = session.id;
+        var agency = session.agency.id();
+        tasks.run(id, connection -> JdbcTransaction.run(connection, c -> storage.addSeconds(c, id, day, agency, seconds,
+                System.currentTimeMillis())), record -> {
+            if (day.equals(session.day)) {
+                session.record = record;
+                payDue(session);
+            }
+        }, () -> {
+            plugin.getLogger().warning("[공무직] 근무 시간을 저장하지 못해 다시 시도합니다: " + id + " +" + seconds + "s");
+            if (day.equals(session.day)) {
+                session.pending += seconds;
+            }
+        });
+    }
+
+    private void payDue(Session session) {
+        var duty = session.agency.duty().orElse(null);
+        if (duty == null || session.paying || !gate.accepting()) {
+            return;
+        }
+        int payable = duty.payableHours(session.record.workedSeconds(), session.overtimeAllowed());
+        if (session.record.paidHours() >= payable) {
+            return;
+        }
+        int hour = session.record.paidHours() + 1;
+        var pay = duty.pay(duty.gross(hour, session.rank));
+        var day = session.day;
+        var id = session.id;
+        var fund = duty.fundAccount();
+        var ref = "civil:" + id + ":" + day + ":" + hour;
+        var note = session.agency.id() + " " + session.rank.code() + " " + day + " " + hour + "시간째";
+        session.paying = true;
+        tasks.run(id, connection -> JdbcTransaction.run(connection, c -> {
+            long now = System.currentTimeMillis();
+            if (!storage.markPaid(c, id, day, hour, now)) {
+                return null; // 이미 다른 곳에서 지급했다
+            }
+            var out = treasury.withdraw(c, fund, pay.gross(), Kind.WITHDRAW, ref, "civil", note, now);
+            if (!out.applied()) {
+                throw new SQLException("공금 출금이 반영되지 않았습니다: " + out.outcome());
+            }
+            if (pay.tax() > 0) {
+                treasury.deposit(c, TreasuryTypes.STATE, pay.tax(), Kind.DEPOSIT, ref + ":tax", "civil", "급여 세금 " + note, now);
+            }
+            return out;
+        }), out -> {
+            session.paying = false;
+            if (out == null) {
+                plugin.getLogger().warning("[공무직] 이미 지급 표시된 시간이라 건너뜀: " + ref);
+                return;
+            }
+            if (day.equals(session.day)) {
+                session.record = new WorkDay(session.record.workedSeconds(), hour, session.record.overtimeApproved());
+            }
+            alerts.changed(fund, out.balanceAfter(), -pay.gross());
+            deposit(session, id, ref, pay, fund, hour);
+            payDue(session); // 승인 뒤 밀린 시간이 있으면 이어서
+        }, () -> {
+            session.paying = false;
+            plugin.getLogger().warning("[공무직] 급여를 처리하지 못했습니다(다음 저장 때 다시 시도): " + ref);
+        });
+    }
+
+    private void deposit(Session session, UUID id, String ref, CivilRules.Pay pay, String fund, int hour) {
+        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+        var offline = plugin.getServer().getOfflinePlayer(id);
+        if (registration == null || !registration.getProvider().depositPlayer(offline, pay.net()).transactionSuccess()) {
+            refund(id, ref, pay, fund);
+            return;
+        }
+        plugin.getLogger().info("[공무직] 급여: player=" + id + ", " + ref + ", 세전 " + pay.gross() + ", 세금 " + pay.tax()
+                + ", 지급 " + pay.net());
+        notify(id, messages.get("civil.paid", "hour", hour, "net", String.format("%,d", pay.net()),
+                "tax", String.format("%,d", pay.tax()), "agency", session.agency.name()));
+    }
+
+    private void refund(UUID id, String ref, CivilRules.Pay pay, String fund) {
+        tasks.run(id, connection -> JdbcTransaction.run(connection, c -> {
+            long now = System.currentTimeMillis();
+            treasury.deposit(c, fund, pay.gross(), Kind.DEPOSIT, ref + ":refund", "civil", "급여 지급 실패 반환", now);
+            if (pay.tax() > 0) {
+                treasury.withdraw(c, TreasuryTypes.STATE, pay.tax(), Kind.WITHDRAW, ref + ":tax-refund", "civil",
+                        "급여 지급 실패 세금 반환", now);
+            }
+            return null;
+        }), ignored -> plugin.getLogger().severe("[공무직] 지갑 입금 실패: 공금·세금은 되돌렸고 이 시간은 지급 표시가 남아 있습니다. "
+                + "수동 지급 필요: " + ref + " 지급액 " + pay.net()),
+                () -> plugin.getLogger().severe("[공무직] 지갑 입금 실패 후 공금 반환도 실패, 수동 보정 필요: " + ref + " 세전 "
+                        + pay.gross()));
+        notify(id, messages.get("civil.pay-failed"));
+    }
+
+    private void notify(UUID id, Component message) {
+        var player = plugin.getServer().getPlayer(id);
+        if (player != null) {
+            player.sendMessage(message);
+        }
+    }
+
+    // ---- 권한·물품 ----
+
+    private void applyPermissions(Session session, Player player) {
+        if (session.attachment == null) {
+            session.attachment = player.addAttachment(plugin);
+        }
+        var base = NODE + session.agency.id();
+        session.attachment.setPermission(base, true);
+        session.attachment.setPermission(base + "." + session.rank.code(), true);
+        session.attachment.setPermission(base + ".duty", session.working());
+        player.recalculatePermissions();
+    }
+
+    private void clearPermissions(Session session) {
+        if (session.attachment != null) {
+            try {
+                session.attachment.remove();
+            } catch (IllegalArgumentException alreadyGone) {
+                // 접속 종료로 이미 떨어졌다
+            }
+            session.attachment = null;
+        }
+    }
+
+    /** 기관 전용 물품을 인벤토리(장비·보조 손 포함)에서 없앤다 (시청 기획서: 퇴근 시 소지·착용분 소멸). */
+    private void removeItems(Player player, Agency agency) {
+        var items = agency.duty().map(Duty::offDutyItems).orElse(List.of());
+        if (items.isEmpty()) {
+            return;
+        }
+        var inventory = player.getInventory();
+        var contents = inventory.getContents();
+        int removed = 0;
+        for (int slot = 0; slot < contents.length; slot++) {
+            var item = contents[slot];
+            if (item != null && !item.isEmpty() && items.contains(CustomItems.id(item))) {
+                removed += item.getAmount();
+                inventory.setItem(slot, null);
+            }
+        }
+        if (removed > 0) {
+            player.sendMessage(messages.get("civil.items-removed", "count", removed));
+            plugin.getLogger().info("[공무직] 퇴근 물품 회수: " + player.getName() + " " + removed + "개");
+        }
+    }
+}

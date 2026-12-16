@@ -195,6 +195,13 @@ commands:
   시청도움:
     description: 시청 직원에게 도움 요청 (요청 목록에 등록)
     usage: /시청도움
+  공무:
+    description: 공무직 근무·인사 (출근·퇴근·정보·목록, 기관장 채용·직급·해임·정원, 강제퇴근·추가근무)
+    usage: /공무 [정보|출근|퇴근|목록|채용|직급|해임|강제퇴근|추가근무|정원]
+  shkcivil:
+    description: 공무직 운영진 명령 (기관장 임명·해임·목록)
+    usage: /shkcivil 임명 <플레이어> <기관> <직급> | 해임 <플레이어> | 목록 <기관>
+    permission: shktown.civil.admin
   재활용:
     description: 재활용 정보·라이센스 구매·승급 (전문 라이센스)
     usage: /재활용 [정보|라이센스구매|승급]
@@ -234,7 +241,10 @@ commands:
     permission-message: 권한이 없습니다.
 permissions:
   shktown.cityhall.staff:
-    description: 시청 이동권 사용 (공무직 출퇴근이 정해지기 전 임시 근무 판정)
+    description: 시청 이동권 사용 (예전 임시 근무 판정. 기본은 공무직 시청 근무 노드 shktown.civil.cityhall.duty)
+    default: op
+  shktown.civil.admin:
+    description: 공무직 운영진 명령 (/shkcivil, 기관장 임명)
     default: op
   shktown.tutorial.complete:
     description: 튜토리얼 완료 명령 (콘솔 전용, 일반 플레이어에게 노출하지 않음)

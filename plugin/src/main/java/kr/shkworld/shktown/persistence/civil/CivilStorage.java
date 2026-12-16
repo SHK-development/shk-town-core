@@ -81,14 +81,15 @@ public final class CivilStorage {
         try (var st = c.prepareStatement("""
                 INSERT INTO civil_members (player_uuid, player_name, agency, rank_code, updated_by, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE player_name = VALUES(player_name), agency = VALUES(agency),
-                    rank_code = VALUES(rank_code), updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)""")) {
+                ON DUPLICATE KEY UPDATE player_name = ?, agency = ?, rank_code = ?, updated_by = ?, updated_at = ?""")) {
             st.setString(1, member.id().toString());
-            st.setString(2, member.name());
-            st.setString(3, member.agency());
-            st.setString(4, member.rank());
-            st.setString(5, by);
-            st.setLong(6, now);
+            for (int offset : new int[] {1, 6}) {
+                st.setString(offset + 1, member.name());
+                st.setString(offset + 2, member.agency());
+                st.setString(offset + 3, member.rank());
+                st.setString(offset + 4, by);
+                st.setLong(offset + 5, now);
+            }
             st.executeUpdate();
         }
     }
@@ -120,13 +121,14 @@ public final class CivilStorage {
         try (var st = c.prepareStatement("""
                 INSERT INTO civil_work_days (player_uuid, work_day, agency, worked_seconds, updated_at)
                 VALUES (?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE worked_seconds = worked_seconds + VALUES(worked_seconds),
-                    updated_at = VALUES(updated_at)""")) {
+                ON DUPLICATE KEY UPDATE worked_seconds = civil_work_days.worked_seconds + ?, updated_at = ?""")) {
             st.setString(1, id.toString());
             st.setDate(2, Date.valueOf(day));
             st.setString(3, agency);
             st.setLong(4, seconds);
             st.setLong(5, now);
+            st.setLong(6, seconds);
+            st.setLong(7, now);
             st.executeUpdate();
         }
         return day(c, id, day);
@@ -154,13 +156,14 @@ public final class CivilStorage {
         try (var st = c.prepareStatement("""
                 INSERT INTO civil_work_days (player_uuid, work_day, agency, overtime_approved, approved_by, updated_at)
                 VALUES (?, ?, ?, TRUE, ?, ?)
-                ON DUPLICATE KEY UPDATE overtime_approved = TRUE, approved_by = VALUES(approved_by),
-                    updated_at = VALUES(updated_at)""")) {
+                ON DUPLICATE KEY UPDATE overtime_approved = TRUE, approved_by = ?, updated_at = ?""")) {
             st.setString(1, id.toString());
             st.setDate(2, Date.valueOf(day));
             st.setString(3, agency);
             st.setString(4, by);
             st.setLong(5, now);
+            st.setString(6, by);
+            st.setLong(7, now);
             st.executeUpdate();
         }
     }
@@ -177,12 +180,14 @@ public final class CivilStorage {
     public void setCap(Connection c, String agency, int cap, String by, long now) throws SQLException {
         try (var st = c.prepareStatement("""
                 INSERT INTO civil_agency_settings (agency, duty_cap, updated_by, updated_at) VALUES (?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE duty_cap = VALUES(duty_cap), updated_by = VALUES(updated_by),
-                    updated_at = VALUES(updated_at)""")) {
+                ON DUPLICATE KEY UPDATE duty_cap = ?, updated_by = ?, updated_at = ?""")) {
             st.setString(1, agency);
             st.setInt(2, cap);
             st.setString(3, by);
             st.setLong(4, now);
+            st.setInt(5, cap);
+            st.setString(6, by);
+            st.setLong(7, now);
             st.executeUpdate();
         }
     }
