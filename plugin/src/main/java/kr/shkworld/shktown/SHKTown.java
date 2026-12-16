@@ -363,7 +363,9 @@ public class SHKTown extends JavaPlugin {
                         hall != null && hall.getBoolean("enabled", false),
                         hall == null ? "shktown:cityhall_travel_ticket" : hall.getString("ticket-item", "shktown:cityhall_travel_ticket"),
                         hall == null ? "shktown.cityhall.staff" : hall.getString("staff-permission", "shktown.cityhall.staff"),
-                        hall == null || hall.getBoolean("remove-on-visit", true));
+                        hall == null || hall.getBoolean("remove-on-visit", true),
+                        hall == null ? kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX
+                                : hall.getInt("max-requests", kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX));
                 new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages, hallSettings,
                         player -> player.hasPermission(hallSettings.staffPermission())).enable();
             } catch (RuntimeException e) {

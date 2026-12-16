@@ -135,6 +135,8 @@ cityhall:
   staff-permission: 'shktown.cityhall.staff'
   # 직원이 찾아가면 요청을 목록에서 지운다 (기획서에 명시 없음, 기획 확인 대기)
   remove-on-visit: true
+  # 목록 최대 건수 (POLICIES-POL-090 OPEN-029: 오래된 순, 1인 1건, 최대 50건). 가득 차면 새 요청을 받지 않는다.
+  max-requests: 50
 
 # 전당포 (전당포 시스템 기획서, 확정). 품목·가격·확률표는 pawnshop.yml. NPC가 /shkpawn open <플레이어>로 연다.
 # 지급 재원은 발행(Vault 입금, 개발자 답변 15). 순서는 입금 → 회수(D-005 F). 교환한 현금다발 ID는 Core DB에 기록해

@@ -501,9 +501,15 @@ cityhall:
   disabled: '시청 도움 요청은 아직 운영하지 않습니다.'
   help-registered: '시청에 도움을 요청했습니다. 근무 중인 시청 직원이 찾아갈 거예요.'
   help-already: '이미 도움을 요청했습니다. (<minutes>분 전 요청)'
+  # 목록이 가득 찼을 때 (최대 <max>건, POL-090 OPEN-029)
+  help-full: '도움 요청이 밀려 있습니다(최대 <max>건). 잠시 후 다시 요청해 주세요.'
   help-alert: '[시청] <player> 님이 도움을 요청했습니다.'
   staff-only: '근무 중인 시청 직원만 사용할 수 있습니다.'
   menu-title: '시청 도움 요청 목록'
+  page-prev: '이전 쪽'
+  page-next: '다음 쪽'
+  # <page>/<pages>: 지금 쪽/전체 쪽, <count>: 요청 수 (오래된 순)
+  page-info: '<page>/<pages>쪽 · 요청 <count>건 (오래된 순)'
   no-requests: '도움을 요청한 시민이 없습니다.'
   click-guide: '머리를 좌클릭하면 그 시민에게 이동합니다.'
   request-gone: '요청이 끝났거나 시민이 접속해 있지 않습니다.'
