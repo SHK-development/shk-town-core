@@ -11,6 +11,9 @@ economy:
   currency: money
   # 미완료 거래 자동 점검(스윕) 주기(분, 1~1440). 범위 밖이면 경고하고 10분을 쓴다.
   sweep-period-minutes: 10
+  # 정착 지원금(원, POLICIES-POL-090 OPEN-005): 튜토리얼을 처음 마칠 때 플레이어마다 한 번 새로 발행(입금)한다. 0이면 주지 않는다.
+  # 재원(발행)은 확정, 금액은 [임시값, 기획 미정(경제 기본 2.나 d)].
+  settlement-grant: 50000
 
 market:
   history:

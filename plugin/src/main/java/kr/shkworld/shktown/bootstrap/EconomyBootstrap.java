@@ -105,6 +105,21 @@ public final class EconomyBootstrap {
                 inFlight, Clock.systemUTC(), UUID::randomUUID, revenue);
     }
 
+    /**
+     * 정착 지원금 (POL-090 OPEN-005). 입금(Vault)만 쓰므로 영수증 검증 여부와 관계없이 연다. 금액이 0 이하이면 null(지급 안 함).
+     * {@link #connect} 뒤에 부른다.
+     */
+    public kr.shkworld.shktown.service.economy.SettlementGrants settlementGrants(DataSource database, String currency,
+                                                                               java.math.BigDecimal amount)
+            throws IOException, SQLException {
+        if (amount.signum() <= 0) {
+            return null;
+        }
+        kr.shkworld.shktown.service.economy.SettlementGrants.initialize(database);
+        return new kr.shkworld.shktown.service.economy.SettlementGrants(database, journal, Clock.systemUTC(),
+                UUID::randomUUID, currency, amount);
+    }
+
     /** 안전 종료 대기 조건: 끝나지 않은 거래 목록. */
     public List<String> unfinished() {
         return inFlight == null ? List.of()

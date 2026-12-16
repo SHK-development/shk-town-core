@@ -93,6 +93,27 @@ abstract class RecoveryContract extends PromotionFixture {
     }
 
     /** 오래된 INTENT 거래 (① 출금 안 됨 결과를 기록하지 못한 채 남은 상태). */
+    /** 입금형 거래(정착 지원금)는 출금 영수증이 늘 MISSING이다. 결과를 기록하지 못한 채 오래돼도 자동 취소하지 않고 보류한다. */
+    @Test
+    void staleDepositIsHeldNotCancelled() throws Exception {
+        kr.shkworld.shktown.service.economy.SettlementGrants.initialize(db);
+        var grants = new kr.shkworld.shktown.service.economy.SettlementGrants(db, journal, clock, UUID::randomUUID,
+                "money", BigDecimal.TEN);
+        var tx = grants.begin(player).orElseThrow();
+        clock.advance(ELEVEN_MINUTES);
+
+        var report = recovery.sweep();
+
+        assertEquals(0, report.cancelled(), report.toString());
+        assertEquals(1, report.held(), report.toString());
+        try (var c = db.getConnection()) {
+            var row = journal.find(c, tx).orElseThrow();
+            assertEquals(TransactionState.INTENT, row.state());
+            assertEquals(TransactionRecoveryService.STALE_DEPOSIT, row.holdReason());
+        }
+        assertTrue(grants.begin(player).isEmpty(), "보류 중에도 다시 지급하지 않는다");
+    }
+
     private UUID staleIntent() throws Exception {
         var started = started(start(request(player)));
         inFlight.release(started.txId());

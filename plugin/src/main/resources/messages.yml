@@ -169,6 +169,9 @@ tutorial:
   completed: '안내를 마쳤어요. 생활 라이센스(<licenses>)를 받았어요. 직업 NPC에게서 도구를 사서 시작해 보세요.'
   # 다시 완료했을 때처럼 새로 받은 라이센스가 없을 때
   completed-none: '안내를 마쳤어요. 생활 라이센스는 이미 받아서 새로 받은 라이센스는 없어요.'
+  # 정착 지원금 (처음 마칠 때 한 번). <amount>: 천 단위 쉼표
+  settlement: '정착 지원금 <amount>원을 받았어요.'
+  settlement-failed: '정착 지원금을 지급하지 못했어요. 운영진에게 알려 주세요.'
 
 item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'

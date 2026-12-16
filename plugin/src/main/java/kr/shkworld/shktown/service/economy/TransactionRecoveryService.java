@@ -49,6 +49,10 @@ public final class TransactionRecoveryService {
 
     public static final String STALE_WITH_RESULTS = "STALE_WITH_RESULTS";
     public static final String STALE_RECEIPT_PREFIX = "STALE_RECEIPT_";
+    /** 입금 결과를 기록하지 못한 오래된 입금형 거래의 보류 사유. */
+    public static final String STALE_DEPOSIT = "STALE_DEPOSIT";
+    /** 출금 영수증이 없는 입금형 거래 유형. 영수증이 늘 MISSING이므로 점검이 자동 취소하지 않고 보류한다. */
+    public static final java.util.Set<String> DEPOSIT_TYPES = java.util.Set.of(SettlementGrants.TX_TYPE);
     public static final String UNVERIFIED = "검증되지 않은 MeowEco 버전이라 거래 상태를 바꾸지 않습니다 (조회만 가능).";
 
     /** 해소 요청의 결과. 거부는 상태·이벤트를 바꾸지 않았다는 뜻이다. */
@@ -268,6 +272,10 @@ public final class TransactionRecoveryService {
             if (!onlyIntent) {
                 change = new Change.Hold(STALE_WITH_RESULTS);
                 event = Event.system("HELD", Outcome.UNKNOWN, null, "점검: 결과 이벤트가 있는 오래된 미완료 거래");
+            } else if (DEPOSIT_TYPES.contains(row.txType())) {
+                // 입금 거래에는 출금 영수증이 없어 늘 MISSING이다. MISSING을 "돈이 오가지 않음"으로 읽고 취소하면 안 된다.
+                change = new Change.Hold(STALE_DEPOSIT);
+                event = Event.system("HELD", Outcome.UNKNOWN, null, "점검: 입금 결과를 기록하지 못한 오래된 거래 (영수증 없음)");
             } else {
                 var receipt = lookup(row);
                 if (receipt.state() == ReceiptState.MISSING) {
