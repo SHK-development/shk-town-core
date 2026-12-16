@@ -61,10 +61,11 @@ public final class PawnDesk {
         if (price == null || amount < 1) {
             return Result.Refused.NOT_BUYABLE;
         }
+        // 총액은 회수 전에 계산한다 (넘침 예외로 아이템만 빠지는 일이 없게, QA P-3)
+        long total = Math.multiplyExact(price, (long) amount);
         if (holdings.count(item) < amount || !holdings.take(item, amount)) {
             return Result.Refused.NOT_ENOUGH;
         }
-        long total = Math.multiplyExact(price, (long) amount);
         if (!payout.pay(total)) {
             holdings.restore(item, amount);
             return Result.Refused.PAY_FAILED;
