@@ -64,6 +64,12 @@ class PromotionChecklistTest {
         assertEquals("materials-line[materials, material[name, log_e, have, 50, need, 50], "
                 + "material[name, log_d, have, 16, need, 16]]", checklist.notebook("promote_materials", ready));
         assertEquals("met", checklist.notebook("promote_materials_state", ready));
+        // 재료 칸별 (많이 필요한 순)
+        assertEquals("material[name, log_e, have, 50, need, 50]", checklist.notebook("promote_material_1", ready));
+        assertEquals("material[name, log_d, have, 16, need, 16]", checklist.notebook("promote_material_2", ready));
+        assertEquals("met", checklist.notebook("promote_material_2_state", ready));
+        assertEquals("", checklist.notebook("promote_material_3", ready), "없는 칸은 빈 값");
+        assertEquals("", checklist.notebook("promote_material_3_state", ready));
 
         var short_ = evaluate(2499, rule, null, Map.of("log_e", 50));
         assertEquals("short", checklist.notebook("promote", short_));
@@ -72,6 +78,8 @@ class PromotionChecklistTest {
         assertEquals("short", checklist.notebook("promote_money_state", short_), "잔액을 모르면 충족으로 보지 않는다");
         assertTrue(checklist.notebook("promote_money", short_).contains("have, ?"));
         assertEquals("short", checklist.notebook("promote_materials_state", short_));
+        assertEquals("short", checklist.notebook("promote_material_2_state", short_), "log_d 0/16");
+        assertEquals("", checklist.notebook("promote_material_1", null), "미보유");
     }
 
     @Test

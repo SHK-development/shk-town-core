@@ -23,6 +23,8 @@ final class PromotionChecklist {
     static final String NONE = "none";
     /** 조건별 상태 값 ({@code _promote_<조건>_state}). */
     static final String MET = "met";
+    private static final java.util.regex.Pattern MATERIAL_FIELD =
+            java.util.regex.Pattern.compile("promote_material_(\\d{1,2})(_state)?");
 
     /** 재료 하나: 표시 이름, 가진 수, 필요한 수. */
     record Material(String name, int have, int need) {
@@ -115,7 +117,9 @@ final class PromotionChecklist {
 
     /**
      * 라이센스 수첩 값 하나 (LICENSE-REQ-032). field는 {@code promote}, {@code promote_state},
-     * {@code promote_<xp|money|materials>}, {@code promote_<xp|money|materials>_state}.
+     * {@code promote_<xp|money|materials>}, {@code promote_<xp|money|materials>_state},
+     * 재료 칸별 {@code promote_material_<n>}("이름 가진/필요"), {@code promote_material_<n>_state}(met·short, n은 1부터, 많이
+     * 필요한 순 — 폰 폭에 한 줄이 넘쳐 UI/UX 요청 2026-12-17).
      * 조건 줄과 조건 상태는 미보유·최고 등급이거나 해당 조건이 없으면 빈 값이다.
      *
      * @param evaluation 미보유면 null
@@ -130,6 +134,16 @@ final class PromotionChecklist {
                 return state;
             default:
                 break;
+        }
+        var material = MATERIAL_FIELD.matcher(field);
+        if (material.matches()) {
+            int index = Integer.parseInt(material.group(1)) - 1;
+            if (evaluation == null || evaluation.rule() == null || index < 0 || index >= evaluation.materials().size()) {
+                return "";
+            }
+            var item = evaluation.materials().get(index);
+            return material.group(2) != null ? met(item.met()) : line("living.status.promote.material",
+                    "name", item.name(), "have", number(item.have()), "need", number(item.need()));
         }
         boolean stateOnly = field.endsWith("_state");
         var condition = stateOnly ? field.substring(0, field.length() - "_state".length()) : field;
