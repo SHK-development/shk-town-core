@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.runtimetests;
 
+import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import static kr.shkworld.shktown.runtimetests.Phases.MINING;
 import static kr.shkworld.shktown.runtimetests.Phases.T;
 import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.LOG_E;
@@ -194,7 +195,10 @@ final class DepositFailPhases {
 
     // ---------- 전당포 판매 (Pawnshop → PawnDesk.sell) ----------
 
-    /** 전당포를 열고 판매 화면의 첫 품목(건전지)을 한 번 누른다. 실패 원인을 가릴 수 있게 각 단계의 화면을 돌려준다. */
+    /**
+     * 전당포를 열고 판매 화면에서 건전지 칸을 찾아 한 번 누른다. 칸 순서는 가정하지 않는다(20261216-171233: 0번 칸이 다른 품목이라
+     * "물건이 부족합니다"). 실패 원인을 가릴 수 있게 각 단계의 화면을 돌려준다.
+     */
     private static String pawnSell(Ctx c, Bot bot) {
         bot.messages.clear();
         c.console("shkpawn open " + bot.name);
@@ -203,9 +207,22 @@ final class DepositFailPhases {
         click(c, bot, 11);
         c.ticks(2);
         String sell = c.main(() -> describe(bot));
-        click(c, bot, 0);
-        c.ticks(10);
-        return "열림=" + opened + " 첫화면[" + main + "] 판매화면[" + sell + "] 안내=" + bot.messages;
+        int slot = c.main(() -> {
+            var top = bot.player().getOpenInventory().getTopInventory();
+            for (int i = 0; i < top.getSize(); i++) {
+                var stack = top.getItem(i);
+                var key = stack == null || stack.isEmpty() ? null : CraftEngineItems.getCustomItemId(stack);
+                if (key != null && key.toString().equals(BATTERY)) {
+                    return i;
+                }
+            }
+            return -1;
+        });
+        if (slot >= 0) {
+            click(c, bot, slot);
+            c.ticks(10);
+        }
+        return "열림=" + opened + " 첫화면[" + main + "] 판매화면[" + sell + "] 건전지 칸=" + slot + " 안내=" + bot.messages;
     }
 
     /** 열린 화면의 종류·크기·0번 칸 아이템. */
