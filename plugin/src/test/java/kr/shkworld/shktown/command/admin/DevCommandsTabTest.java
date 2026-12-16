@@ -38,7 +38,7 @@ class DevCommandsTabTest {
     void subcommandsAndArgumentsComeFromWhatTheExecutorAccepts() {
         assertEquals(DevCommands.SUBCOMMANDS, complete(""));
         assertEquals(List.of("give", "grade"), complete("g"));
-        assertEquals(List.of("woodcutting", "mining", "fishing", "farming", "gathering", "skinning"), complete("grade", ""),
+        assertEquals(List.of("woodcutting", "mining", "fishing", "farming", "skinning"), complete("grade", ""),
                 "생활 라이센스 전체, 전문(목공·제련)은 grade가 받지 않음");
         assertEquals(List.of("9", "8", "7", "6", "5", "4", "3", "2", "1"), complete("grade", "fishing", ""));
         assertEquals(List.of("0"), complete("grade", "fishing", "9", ""));
