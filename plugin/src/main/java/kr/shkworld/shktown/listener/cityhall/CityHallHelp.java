@@ -84,6 +84,11 @@ public final class CityHallHelp implements Listener {
                 player.sendMessage(messages.get("cityhall.disabled"));
                 return true;
             }
+            if (args.length == 1 && args[0].equals("취소")) {
+                player.sendMessage(messages.get(requests.remove(player.getUniqueId())
+                        ? "cityhall.help-cancelled" : "cityhall.help-none"));
+                return true;
+            }
             var result = requests.register(player.getUniqueId(), player.getName(), System.currentTimeMillis());
             if (result instanceof HelpRequests.Registered.Already already) {
                 player.sendMessage(messages.get("cityhall.help-already", "minutes",
@@ -98,6 +103,35 @@ public final class CityHallHelp implements Listener {
             }
             return true;
         }
+    }
+
+    /**
+     * 폰 시청 앱의 시민 쪽 값 (PM 지시 2026-12-17, POL-053 /시청도움 재사용). params 전체 ({@code cityhall_...}):
+     * {@code cityhall_enabled}, {@code cityhall_request_active}(true/false), {@code cityhall_request_minutes}(요청 뒤 지난 분),
+     * {@code cityhall_request_position}(대기 순번, 1부터), {@code cityhall_request_count}(전체 대기 수),
+     * {@code cityhall_staff_online}(근무 중 직원 수). 요청이 없으면 분·순번은 빈 값. 모르는 키는 null. 메인 스레드에서 읽는다.
+     */
+    public String placeholder(org.bukkit.OfflinePlayer player, String params) {
+        var key = params.substring("cityhall_".length());
+        var id = player.getUniqueId();
+        return switch (key) {
+            case "enabled" -> String.valueOf(settings.enabled());
+            case "request_active" -> String.valueOf(requests.get(id).isPresent());
+            case "request_minutes" -> requests.get(id).map(request -> String.valueOf(minutes(request.requestedAt())))
+                    .orElse("");
+            case "request_position" -> {
+                var list = requests.list();
+                for (int i = 0; i < list.size(); i++) {
+                    if (list.get(i).playerId().equals(id)) {
+                        yield String.valueOf(i + 1);
+                    }
+                }
+                yield "";
+            }
+            case "request_count" -> String.valueOf(requests.size());
+            case "staff_online" -> String.valueOf(plugin.getServer().getOnlinePlayers().stream().filter(onDuty).count());
+            default -> null;
+        };
     }
 
     private static long minutes(long since) {

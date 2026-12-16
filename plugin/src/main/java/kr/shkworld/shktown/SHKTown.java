@@ -505,8 +505,12 @@ public class SHKTown extends JavaPlugin {
                         hall == null ? "shktown:cityhall_travel_ticket" : hall.getString("ticket-item", "shktown:cityhall_travel_ticket"),
                         hall == null ? "shktown.cityhall.staff" : hall.getString("staff-permission", "shktown.cityhall.staff"),
                         hall == null || hall.getBoolean("remove-on-visit", true));
-                new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages, hallSettings,
-                        player -> player.hasPermission(hallSettings.staffPermission())).enable();
+                var cityHall = new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages, hallSettings,
+                        player -> player.hasPermission(hallSettings.staffPermission()));
+                cityHall.enable();
+                if (livingJobs != null) {
+                    livingJobs.placeholders(cityHall::placeholder, "cityhall_");
+                }
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
