@@ -1,6 +1,6 @@
 # 절도 (전문 라이센스). 근거: 기획서 [라이센스] 절도 (2026.11.28 작성, 12.03 수정, 상태 [초안]).
 # 1차 구현은 기획서 §6 "최초 적용" = 3급 자판기 절도. 준2급 주택단지·특수 상자는 다음 단계.
-# 아이템 ID 중 락픽 3종과 자격증은 Graphics 정의 전 임시 ID다(.collab/overnight-20261216/ITEM-ID-MAP.md에 등록 요청).
+# 자격증·락픽 3종은 Graphics feat/graphics-assets a0d9582에서 정의(ITEM-ID-MAP.md 7장). 모델은 임시.
 name: 절도
 certificate-item: 'shktown:theft_license'
 
