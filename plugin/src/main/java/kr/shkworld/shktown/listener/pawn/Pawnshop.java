@@ -207,7 +207,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
             Long principal = data.get(principalKey, PersistentDataType.LONG);
             String id = data.get(bundleKey, PersistentDataType.STRING);
             List<Component> lore = principal == null || id == null
-                    ? List.of(messages.get("pawnshop.cash-unrolled", "count", stack.getAmount()), messages.get("pawnshop.cash-guide"))
+                    ? List.of(messages.get("pawnshop.cash-unrolled", "count", stack.getAmount()))
                     : List.of(messages.get("pawnshop.cash-principal", "principal", principal, "fee", cash.fee(principal),
                             "paid", cash.payout(principal)), messages.get("pawnshop.cash-guide"));
             var icon = stack.clone();
@@ -395,11 +395,14 @@ public final class Pawnshop implements Listener, CommandExecutor {
             refused(player, Result.Refused.GONE);
             return;
         }
-        var cash = desk.rules().cash().get(action.item());
-        boolean unrolled = recordedId == null || recordedPrincipal == null;
-        // 원금이 기록되지 않은 현금다발(관리 명령 지급 등)은 교환할 때 한 번 추첨한다 (소모되므로 다시 추첨되지 않는다)
-        String bundleId = unrolled ? "unrolled-" + UUID.randomUUID() : recordedId;
-        long principal = unrolled ? cash.roll(ThreadLocalRandom.current()) : recordedPrincipal;
+        // 고유 ID·원금이 없는 현금다발(CraftEngine 지급 명령 등으로 만든 것)은 교환하지 않는다 (QA P-5: 같은 아이템의 복제품을
+        // 구별할 수 없어 매번 새로 추첨·지급하게 된다). 정상 획득 경로는 발급 때 ID와 원금을 기록한다(stampedCash).
+        if (recordedId == null || recordedPrincipal == null) {
+            player.sendMessage(messages.get("pawnshop.cash-unregistered"));
+            return;
+        }
+        String bundleId = recordedId;
+        long principal = recordedPrincipal;
         var single = stack.clone();
         single.setAmount(1);
         int slot = action.slot();
