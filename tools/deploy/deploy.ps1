@@ -160,7 +160,7 @@ if ($Command -eq 'rollback') {
 if ($Command -eq 'verify') {
     if (-not (Test-ServerRunning)) { Fail "서버 포트 $($t.game_port)가 열려 있지 않다 (기동 전이거나 실패)" } else { Say 'OK' "포트 $($t.game_port) 리슨" }
     if ($t.db_container) {
-        $n = Invoke-Native { docker exec $t.db_container sh -c "mysql -uroot -p`"`$MYSQL_ROOT_PASSWORD`" -N -B -e 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=''$($t.db_schema)''' 2>/dev/null" }
+        $n = Invoke-Native { docker exec $t.db_container sh -c "mysql -uroot -p`"`$MYSQL_ROOT_PASSWORD`" -N -B -e 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()' $($t.db_schema) 2>/dev/null" }
         if ($LASTEXITCODE -ne 0) { Fail "DB 컨테이너 $($t.db_container) 조회 실패" } else { Say 'OK' "DB $($t.db_schema) 표 $n개" }
     }
     if ($ScanLog) {
