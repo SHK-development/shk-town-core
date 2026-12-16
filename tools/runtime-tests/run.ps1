@@ -998,7 +998,19 @@ function Invoke-PhaseStep([string]$phase) {
             $meatText = $meatText -replace "(?m)^\s+buy-limits:\r?\n\s+global:[^\r\n]*\r?\n", ''
             $meatText = $meatText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
             Write-Text $meatShop $meatText
-            try { Invoke-Phase $phase } finally { Remove-RtPath @($skinningYml, $meatShop, $meatMenu) }
+            # 도축 HUD 값(%shktown_slaughter_*%)이 PlaceholderAPI로 실제 나오는지 확인한다 (QA L4-16: 아이템 로드 뒤 연결 누락)
+            $extras = @('PlaceholderAPI-2.12.3.jar')
+            foreach ($jar in $extras) { Copy-Item (Join-Path $Server "plugins-extra\$jar") (Join-Path $Server "plugins\$jar") -Force }
+            try { Invoke-Phase $phase } finally {
+                Remove-RtPath @($skinningYml, $meatShop, $meatMenu)
+                foreach ($jar in $extras) {
+                    $path = Join-Path $Server "plugins\$jar"
+                    for ($i = 0; $i -lt 30 -and (Test-Path $path); $i++) {
+                        Remove-RtPath $path
+                        if (Test-Path $path) { Start-Sleep -Seconds 2 }
+                    }
+                }
+            }
         }
         { $_ -in 'shop-stock', 'shop-stock-legacy', 'load' } {
             # Core에 통합한 재고 상점·시세 이력. 실제 가격식을 쓰고 재고 상한만 60으로 줄인다. 이력 주기 1분.

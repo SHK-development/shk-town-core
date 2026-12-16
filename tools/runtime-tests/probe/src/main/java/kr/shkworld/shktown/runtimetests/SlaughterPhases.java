@@ -82,6 +82,12 @@ final class SlaughterPhases {
             int tickets = c.count(a, TICKET);
             c.check("SL-enter", REFS + " 입장: 닭 10마리 생성·입장권 1장 차감·우리로 이동",
                     entered && marked && tickets == 4, "동물=" + mine.size() + " 입장권=" + tickets);
+            // HUD 값은 PlaceholderAPI를 거쳐 읽는다: 모듈 값이 아니라 실제 BetterHud가 받는 경로 (QA L4-16)
+            if (org.bukkit.Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+                var hud = c.main(() -> me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(
+                        org.bukkit.Bukkit.getOfflinePlayer(a.id), "%shktown_slaughter_count%|%shktown_slaughter_time_total%"));
+                c.check("SL-hud-placeholders", "SLAUGHTER-DEC-013 도축 HUD 값이 PAPI로 나온다", hud.equals("0/10|12"), hud);
+            }
 
             // 다른 플레이어가 세션 동물을 칠 수 없다 (세션 격리)
             var victim = mine.getFirst();
