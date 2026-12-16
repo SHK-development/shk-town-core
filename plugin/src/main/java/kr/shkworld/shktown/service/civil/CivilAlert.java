@@ -51,6 +51,10 @@ public final class CivilAlert {
     private final Messages messages;
     private final Map<String, Settings> settings;
     private final Map<String, Level> current = new HashMap<>();
+    /** 기관별로 메모리에 반영한 단계의 저장 시각. 늦게 도착한 옛 변경이 새 단계를 덮지 않게 한다. */
+    private final Map<String, Long> appliedAt = new HashMap<>();
+    /** 마지막으로 발급한 변경 시각 (같은 밀리초 변경도 순서가 서게 1씩 올린다). */
+    private long lastIssued;
 
     public CivilAlert(JavaPlugin plugin, CivilStorage storage, PlayerTasks tasks, CivilRadio radio, Messages messages,
                       Map<String, Settings> settings) {
@@ -105,13 +109,16 @@ public final class CivilAlert {
     /** DB에서 현재 단계를 읽는다. 읽기 전·실패 시에는 첫 단계로 본다. */
     public void enable() {
         for (var s : settings.values()) {
-            tasks.run(SYSTEM, c -> storage.alertLevel(c, s.agency()), saved -> {
-                var level = saved.flatMap(s::level).orElse(s.first());
-                if (saved.isPresent() && !saved.get().equalsIgnoreCase(level.code())) {
-                    plugin.getLogger().warning("[공무직] 저장된 위험 단계 " + saved.get() + "가 설정에 없어 "
+            tasks.run(SYSTEM, c -> JdbcTransaction.run(c, tx -> storage.lockAlertLevel(tx, s.agency())), saved -> {
+                var code = saved.map(CivilStorage.AlertLevel::level);
+                var level = code.flatMap(s::level).orElse(s.first());
+                if (code.isPresent() && !code.get().equalsIgnoreCase(level.code())) {
+                    plugin.getLogger().warning("[공무직] 저장된 위험 단계 " + code.get() + "가 설정에 없어 "
                             + level.code() + "로 봅니다: " + s.agency());
                 }
-                current.putIfAbsent(s.agency(), level);
+                long at = saved.map(CivilStorage.AlertLevel::updatedAt).orElse(0L);
+                lastIssued = Math.max(lastIssued, at); // 시계가 뒤로 가도 다음 변경이 저장 기록보다 늦게 서도록
+                apply(s.agency(), level, at);
             }, () -> plugin.getLogger().warning("[공무직] 위험 단계를 읽지 못해 " + s.first().code() + "로 봅니다: " + s.agency()));
         }
     }
@@ -142,15 +149,32 @@ public final class CivilAlert {
      * @param byName 무전 알림에 보일 이름
      */
     public void change(String agency, Level level, String by, String byName, Runnable done, Runnable failed) {
+        long at = Math.max(System.currentTimeMillis(), lastIssued + 1);
+        lastIssued = at;
+        // 행을 잠그고 시각을 비교해, 거의 동시에 두 번 바꿔도 DB와 메모리 모두 나중에 낸 변경이 남는다.
         tasks.run(SYSTEM, connection -> JdbcTransaction.run(connection, c -> {
-            storage.setAlertLevel(c, agency, level.code(), by, System.currentTimeMillis());
-            return level;
-        }), saved -> {
-            var before = current(agency).map(Level::code).orElse("-");
-            current.put(agency, saved);
-            plugin.getLogger().info("[공무직] 위험 단계: " + agency + " " + before + " -> " + saved.code() + " by " + by);
-            radio.broadcast(agency, messages.get("civil.alert.changed", "level", saved.name(), "player", byName));
+            var stored = storage.lockAlertLevel(c, agency);
+            if (stored.isPresent() && stored.get().updatedAt() > at) {
+                return false;
+            }
+            storage.setAlertLevel(c, agency, level.code(), by, at);
+            return true;
+        }), written -> {
+            if (written && apply(agency, level, at)) {
+                plugin.getLogger().info("[공무직] 위험 단계: " + agency + " -> " + level.code() + " by " + by);
+                radio.broadcast(agency, messages.get("civil.alert.changed", "level", level.name(), "player", byName));
+            }
             done.run();
         }, failed);
+    }
+
+    /** 저장 시각이 이미 반영한 것보다 늦을 때만 메모리 단계를 바꾼다. */
+    private boolean apply(String agency, Level level, long at) {
+        if (appliedAt.containsKey(agency) && appliedAt.get(agency) > at) {
+            return false;
+        }
+        appliedAt.put(agency, at);
+        current.put(agency, level);
+        return true;
     }
 }

@@ -40,6 +40,8 @@ abstract class CivilStorageContract {
             assertEquals(a, storage.memberByName(c, "police", "alice").orElseThrow().id(), "이름은 대소문자 무시");
             assertTrue(storage.memberByName(c, "medical", "alice").isEmpty(), "다른 기관에서는 찾지 않는다");
             assertEquals(1, storage.count(c, "police", "sergeant"));
+            assertEquals(1, storage.countForUpdate(c, "police", "sergeant"));
+            assertEquals(0, storage.countForUpdate(c, "police", "officer"));
             assertEquals(1, storage.members(c, "police").size());
             assertTrue(storage.remove(c, a));
             assertFalse(storage.remove(c, a));
@@ -82,11 +84,11 @@ abstract class CivilStorageContract {
     @Test
     void alertLevelIsOnePerAgencyAndOverwritten() throws Exception {
         JdbcTransaction.run(db, c -> {
-            assertTrue(storage.alertLevel(c, "police").isEmpty());
+            assertTrue(storage.lockAlertLevel(c, "police").isEmpty());
             storage.setAlertLevel(c, "police", "caution", "deputy", 1);
             storage.setAlertLevel(c, "police", "emergency", "admin", 2);
-            assertEquals("emergency", storage.alertLevel(c, "police").orElseThrow());
-            assertTrue(storage.alertLevel(c, "cityhall").isEmpty());
+            assertEquals(new CivilStorage.AlertLevel("emergency", 2), storage.lockAlertLevel(c, "police").orElseThrow());
+            assertTrue(storage.lockAlertLevel(c, "cityhall").isEmpty());
             return null;
         });
     }

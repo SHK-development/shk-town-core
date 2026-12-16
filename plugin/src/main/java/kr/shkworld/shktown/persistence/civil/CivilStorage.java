@@ -66,6 +66,24 @@ public final class CivilStorage {
         }
     }
 
+    /**
+     * 그 직급 인원을 세면서 해당 행을 잠근다. 정원 검사 뒤 넣기·바꾸기를 할 때 쓴다: 같은 직급을 동시에 채우면
+     * 뒤 트랜잭션이 앞 트랜잭션 커밋을 기다리거나(행이 있을 때) 교착으로 되돌려져(빈 범위일 때) 정원을 넘지 않는다.
+     */
+    public int countForUpdate(Connection c, String agency, String rank) throws SQLException {
+        try (var st = c.prepareStatement("SELECT player_uuid FROM civil_members WHERE agency = ? AND rank_code = ? FOR UPDATE")) {
+            st.setString(1, agency);
+            st.setString(2, rank);
+            try (var rs = st.executeQuery()) {
+                int count = 0;
+                while (rs.next()) {
+                    count++;
+                }
+                return count;
+            }
+        }
+    }
+
     public int count(Connection c, String agency, String rank) throws SQLException {
         try (var st = c.prepareStatement("SELECT COUNT(*) FROM civil_members WHERE agency = ? AND rank_code = ?")) {
             st.setString(1, agency);
@@ -213,11 +231,15 @@ public final class CivilStorage {
     }
 
     /** 기관 위험 단계 코드 (경찰 위험 단계, 2단계 ③). 기록이 없으면 비어 있다(설정의 첫 단계). */
-    public Optional<String> alertLevel(Connection c, String agency) throws SQLException {
-        try (var st = c.prepareStatement("SELECT level FROM civil_alert_levels WHERE agency = ?")) {
+    /** 저장된 위험 단계와 바꾼 시각. */
+    public record AlertLevel(String level, long updatedAt) {}
+
+    /** 위험 단계 행을 잠그고 읽는다 (같은 기관 변경을 트랜잭션 순서로 세운다). */
+    public Optional<AlertLevel> lockAlertLevel(Connection c, String agency) throws SQLException {
+        try (var st = c.prepareStatement("SELECT level, updated_at FROM civil_alert_levels WHERE agency = ? FOR UPDATE")) {
             st.setString(1, agency);
             try (var rs = st.executeQuery()) {
-                return rs.next() ? Optional.of(rs.getString(1)) : Optional.empty();
+                return rs.next() ? Optional.of(new AlertLevel(rs.getString(1), rs.getLong(2))) : Optional.empty();
             }
         }
     }

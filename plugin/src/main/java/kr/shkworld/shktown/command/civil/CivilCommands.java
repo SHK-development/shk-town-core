@@ -533,7 +533,7 @@ public final class CivilCommands {
         int quota = value;
         var target = rank.get();
         tasks.run(player, connection -> JdbcTransaction.run(connection, c -> {
-            int count = storage.count(c, agency.id(), target.code());
+            int count = storage.countForUpdate(c, agency.id(), target.code());
             if (quota > 0 && quota < count) {
                 return count;
             }
@@ -574,7 +574,7 @@ public final class CivilCommands {
         if (current.isPresent() && current.get().agency().equals(agency.id()) && current.get().rank().equals(rank.code())) {
             return false;
         }
-        return storage.count(c, agency.id(), rank.code()) >= quota;
+        return storage.countForUpdate(c, agency.id(), rank.code()) >= quota;
     }
 
     private void done(CommandSender sender, UUID target, String refusal, String successKey, String name, Rank rank,
