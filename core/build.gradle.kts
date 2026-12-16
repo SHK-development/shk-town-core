@@ -4,6 +4,9 @@ plugins {
     `java-library`
 }
 
+// 시간 상한: plugin/build.gradle.kts tasks.test와 같은 기준
 tasks.test {
     useJUnitPlatform()
+    timeout.set(java.time.Duration.ofMinutes(10))
+    systemProperty("junit.jupiter.execution.timeout.default", "2m")
 }

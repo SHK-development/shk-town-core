@@ -28,8 +28,9 @@ param(
     [string]$ShopStockJar = '',
     # 결과·실행 기록·라이브러리 캐시. 샌드박스($Work)와 분리되어 -Cleanup 뒤에도 남는다.
     [string]$StateDir = (Join-Path $env:TEMP 'runtime-tests-state'),
-    # 단계 전체 상한. 실제 무진행은 아래 두 값으로 더 일찍 잡는다.
-    [int]$PhaseTimeoutMinutes = 30,
+    # 단계 전체 상한. 실제 무진행은 아래 두 값으로 더 일찍 잡는다. 기록상 가장 긴 단계는 약 6분(farming 372초, 12-16)이라
+    # 15분으로 둔다. 부하 단계를 많은 인원으로 돌릴 때는 -PhaseTimeoutMinutes로 늘린다.
+    [int]$PhaseTimeoutMinutes = 15,
     # 서버 기동("Done") 대기 상한.
     [int]$BootMinutes = 5,
     # 프로브 로그([RuntimeProbe] 줄)가 이 시간 동안 하나도 없으면 무진행(STALLED)으로 끝낸다. 서버 자동 저장 등 일반 로그는 진행으로 보지 않는다.

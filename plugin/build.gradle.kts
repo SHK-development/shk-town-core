@@ -63,10 +63,14 @@ tasks.jar {
 }
 
 // 기본 test는 Docker 없이 실행된다. 실제 MySQL 8.4 통합 테스트(@Tag("mysql"))는 mysqlTest로만 실행한다.
+// 시간 상한 (PM 2026-12-16: 끝난 테스트가 멈춘 채 방치되는 일 방지). 평소 소요의 2~3배.
+// 태스크 상한을 넘으면 Gradle이 테스트 JVM을 끝내고 실패로 보고한다. 메서드 상한은 하나가 걸려도 나머지 결과를 남기게 한다.
 tasks.test {
     useJUnitPlatform {
         excludeTags("mysql")
     }
+    timeout.set(java.time.Duration.ofMinutes(10))
+    systemProperty("junit.jupiter.execution.timeout.default", "2m")
 }
 
 tasks.register<Test>("mysqlTest") {
@@ -77,5 +81,8 @@ tasks.register<Test>("mysqlTest") {
     useJUnitPlatform {
         includeTags("mysql")
     }
+    // 평소 약 2분. 컨테이너 기동(이미지가 없으면 내려받기)이 @BeforeAll에 들어가 메서드 상한을 넉넉히 둔다.
+    timeout.set(java.time.Duration.ofMinutes(15))
+    systemProperty("junit.jupiter.execution.timeout.default", "5m")
     shouldRunAfter(tasks.test)
 }
