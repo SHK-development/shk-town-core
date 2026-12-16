@@ -51,6 +51,7 @@ public final class FacilityBootstrap {
         }
         enableStore(plugin, messages, gate);
         var jobs = enablePartTime(plugin, database, treasury, alerts, messages, gate);
+        partTime = jobs;
         var boxes = new StorageBoxStorage();
         var prices = enableStorage(plugin, database, messages, purchases, currency, gate, boxes, credits);
         enablePlaceholders(plugin, database, credits, boxes, prices, jobs);
@@ -174,13 +175,22 @@ public final class FacilityBootstrap {
         var section = source.getConfigurationSection("parttime.seats");
         if (section != null) {
             for (var id : section.getKeys(false)) {
-                seats.put(id, new PartTimeShifts.Seat(section.getString(id + ".name", id),
-                        section.getLocation(id + ".location")));
+                var name = section.getString(id + ".name", id);
+                seats.put(id, new PartTimeShifts.Seat(name, section.getLocation(id + ".location"),
+                        section.getString(id + ".facility", ""), section.getString(id + ".branch", ""),
+                        section.getString(id + ".job", name)));
             }
         }
         var shifts = new PartTimeShifts(plugin, treasury, alerts, tasks, pay, seats, gate, messages);
         shifts.enable();
         return shifts;
+    }
+
+    private PartTimeShifts partTime;
+
+    /** 잠수 알바. 설정이 잘못돼 켜지 않았으면 null. */
+    public PartTimeShifts partTime() {
+        return partTime;
     }
 
     /** 안전 종료 대기 조건 중 아직 저장하지 않은 창고 수. DB 작업 수는 {@code PlayerTasks.pendingAll}이 센다. */

@@ -152,6 +152,9 @@ commands:
   문자함:
     description: 받은 문자 읽기
     usage: /문자함
+  알바현황:
+    description: 잠수 알바 자리 현황 (폰 알바 현황 앱, 프리미엄)
+    usage: /알바현황
   공지:
     description: 공지 목록·읽기 (폰 공지 앱)
     usage: /공지 [번호]

@@ -151,10 +151,11 @@ parttime:
   wage-unit: 600
   # 자리마다 동시에 1명. location(world, x, y, z, yaw, pitch)을 넣으면 근무 시작 때 그 위치로 옮기고,
   # 없으면 서 있는 곳에서 근무한다:  location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
+  # facility(시설)·branch(지점)·job(업무)은 폰 알바 현황(프리미엄)에 보인다. job이 없으면 name.
   seats:
-    repair_storage: {name: '수리 스테이션 창고 정리'}
-    repair_counter: {name: '수리 스테이션 카운터'}
-    store: {name: '편의점 물류 정리'}
+    repair_storage: {name: '수리 스테이션 창고 정리', facility: '수리 스테이션', job: '창고 정리'}
+    repair_counter: {name: '수리 스테이션 카운터', facility: '수리 스테이션', job: '카운터'}
+    store: {name: '편의점 물류 정리', facility: '편의점', job: '물류 정리'}
 
 # 시청 도움 요청·이동권 (POLICIES-POL-053). 시민 /시청도움 → 근무 중 직원이 [시청] 이동권 우클릭 → 요청자 머리 좌클릭(POL-081) = 순간이동 + 1장 소모.
 # "근무 중" 판정은 공무직 출퇴근(D15)이 정해질 때까지 staff-permission 권한으로 임시 판정한다. 미확정 정책이라 기본은 꺼짐.

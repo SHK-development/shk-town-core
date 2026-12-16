@@ -129,6 +129,7 @@ public final class CommandTabs {
                                 "parttime"))))),
                 Map.entry("shknav", sub(Map.of("reload", List.of(), "list", List.of()))),
                 Map.entry("공지", at()),
+                Map.entry("알바현황", at()),
                 Map.entry("shknotice", sub(Map.of("reload", List.of()))),
                 Map.entry("프리미엄", at(List.of("구매"), List.of("확인"))),
                 Map.entry("shkpremium", sub(Map.of(
