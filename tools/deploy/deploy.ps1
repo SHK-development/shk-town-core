@@ -261,6 +261,12 @@ if ($built) {
     }
 }
 
+# Git 밖 필수 파일 (글꼴 등, tools/ui/README.md 4장): 없으면 HUD·글꼴 팩이 로드되지 않는다 (2026-12-16 25565 BetterHud 글꼴 누락)
+foreach ($rf in @($t.required_files)) {
+    if (-not $rf) { continue }
+    if (Test-Path (Join-Path $Server $rf)) { Say 'OK' "필수 파일 있음: $rf" } else { Fail "Git 밖 필수 파일 없음: $rf (tools/ui/README.md 4장대로 복사)" }
+}
+
 # 리소스팩 점검 (UI 도구 재사용, 생성 자체는 서버 기동 때 플러그인이 한다)
 $checkPack = Join-Path $Server 'tools\ui\check_pack.py'
 if (Test-Path $checkPack) {
