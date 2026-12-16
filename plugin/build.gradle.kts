@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     java
 }
@@ -28,8 +30,8 @@ dependencies {
     compileOnly("maven.modrinth:vaultunlocked:2.20.3") { isTransitive = false }
     // 서버 jar(meoweco-paper-26.11.0.jar)와 sha1 동일 확인. 영수증 동작은 이 버전 기준으로 검증됨.
     compileOnly("maven.modrinth:meoweco:26.11.0") { isTransitive = false }
-    // 공개 저장소가 없어 로컬 jar를 쓴다 (git 제외). shk-town-shop-stock/libs와 같은 파일
-    // (sha1 7c11b9779cdf93ce4860c4870efc7009678f4b99). 상점 보호는 이 버전에서만 켜진다 (market.md 4.4).
+    // 공개 저장소가 없어 서버 설치본 jar를 복사해 쓴다 (git 제외, sha1 bceb76111aec74574c433fa50af12124a3bbaadd).
+    // 상점 보호는 이 버전에서만 켜진다 (market.md 4.4). libs의 jar는 모두 tools/copy-libs.ps1로 채운다.
     compileOnly(rootProject.files("libs/UltimateShop-5.4.0.jar"))
     // 서버에 설치된 2.3.28은 공개 저장소에 없다(2.3.29만 있음). 서버 jar를 복사해 쓴다 (git 제외,
     // sha1 9544b1c7ee9f1899fe9912d0af4b60fc9f21e201). 낚시 이벤트 연동만 쓴다 (fishing.md).
@@ -65,10 +67,14 @@ tasks.jar {
 }
 
 // 기본 test는 Docker 없이 실행된다. 실제 MySQL 8.4 통합 테스트(@Tag("mysql"))는 mysqlTest로만 실행한다.
+// 시간 상한 (PM 2026-12-16: 끝난 테스트가 멈춘 채 방치되는 일 방지). 평소 소요의 2~3배.
+// 태스크 상한을 넘으면 Gradle이 테스트 JVM을 끝내고 실패로 보고한다. 메서드 상한은 하나가 걸려도 나머지 결과를 남기게 한다.
 tasks.test {
     useJUnitPlatform {
         excludeTags("mysql")
     }
+    timeout.set(Duration.ofMinutes(10))
+    systemProperty("junit.jupiter.execution.timeout.default", "2m")
 }
 
 tasks.register<Test>("mysqlTest") {
@@ -79,5 +85,8 @@ tasks.register<Test>("mysqlTest") {
     useJUnitPlatform {
         includeTags("mysql")
     }
+    // 평소 약 2분. 컨테이너 기동(이미지가 없으면 내려받기)이 @BeforeAll에 들어가 메서드 상한을 넉넉히 둔다.
+    timeout.set(Duration.ofMinutes(15))
+    systemProperty("junit.jupiter.execution.timeout.default", "5m")
     shouldRunAfter(tasks.test)
 }
