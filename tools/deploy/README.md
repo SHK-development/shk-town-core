@@ -12,7 +12,7 @@ Core JAR과 SHKTown 설정을 **개발 서버**에 반영한다. 운영 서버(`
 
 ## 실행
 
-Gradle은 한글 경로에서 실패하므로 ASCII 정션 경로에서 실행한다 (예: `C:\Users\Public\shk-link-<worktree>`). JDK 25가 `C:\Program Files\Java\jdk-25*`에 있으면 `JAVA_HOME`을 자동으로 맞춘다.
+Gradle은 한글 경로에서 실패하므로 ASCII 정션 경로에서 실행한다 (예: `C:\Users\Public\shk-link-<worktree>`). 스크립트가 자기 위치의 정션을 실제(한글) 경로로 풀기 때문에, 빌드할 때는 `-Source C:\Users\Public\shk-link-<worktree>`로 정션 경로를 직접 지정한다 (지정하지 않으면 한글 경로 검사에 걸린다). JDK 25가 `C:\Program Files\Java\jdk-25*`에 있으면 `JAVA_HOME`을 자동으로 맞춘다.
 
 ```powershell
 # 배포할 Core 브랜치로 짧은 worktree를 만들고 ASCII 정션을 건다. 배포가 끝나면 정션(rmdir)과 worktree를 함께 지운다.
