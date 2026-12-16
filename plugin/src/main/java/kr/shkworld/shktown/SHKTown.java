@@ -403,6 +403,7 @@ public class SHKTown extends JavaPlugin {
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots);
                 if (livingJobs != null) {
                     professions.registerStatus(livingJobs.status());
+                    livingJobs.proSlots(professions.slotsFeed()::value);
                 }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전문 직업·작업대를 초기화하지 못했습니다.", e);

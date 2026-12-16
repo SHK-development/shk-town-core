@@ -76,6 +76,13 @@ public final class ProfessionBootstrap {
     }
 
     /** 경험치 상한이 등록된 전문 진행 저장소 (초과 경험치 보정 {@code /shkxp}에서 쓴다). */
+    private kr.shkworld.shktown.service.license.ProfessionalSlotsFeed slotsFeed;
+
+    /** 수첩 전문 탭 값 (`%shktown_pro_slots_*%`, LICENSE-REQ-033). */
+    public kr.shkworld.shktown.service.license.ProfessionalSlotsFeed slotsFeed() {
+        return slotsFeed;
+    }
+
     public ProfessionalProgressRepository progress() {
         return progress;
     }
@@ -138,6 +145,8 @@ public final class ProfessionBootstrap {
         var credits = new kr.shkworld.shktown.persistence.credit.CreditStorage();
         credits.initialize(database);
         new ProfessionalLicenseCommands(plugin, licenses, professions, engine, tasks, gate, messages, credits).enable();
+        slotsFeed = new kr.shkworld.shktown.service.license.ProfessionalSlotsFeed(plugin, tasks, licenses);
+        slotsFeed.enable();
         new ProfessionalAdminCommands(plugin, database, licenses, progress, professions, certificates, engine).enable();
         new WorkbenchCommands(plugin, engine, menu, messages).enable();
         if (events.isPluginEnabled("PlaceholderAPI")) {

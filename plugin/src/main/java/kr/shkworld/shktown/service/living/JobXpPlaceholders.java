@@ -50,6 +50,12 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
     }
 
     private volatile java.util.function.BiFunction<OfflinePlayer, String, String> bank;
+    private volatile java.util.function.BiFunction<OfflinePlayer, String, String> proSlots;
+
+    /** 수첩 전문 탭 장비창 값을 연결한다 (`%shktown_pro_slots_*%`, LICENSE-REQ-033). */
+    public void proSlots(java.util.function.BiFunction<OfflinePlayer, String, String> proSlots) {
+        this.proSlots = proSlots;
+    }
 
     /** 은행 앱 값을 연결한다 (`%shktown_bank_*%`, 접속자 `%shktown_online_<n>%`, bank.md BANK-REQ-014). */
     public void bank(java.util.function.BiFunction<OfflinePlayer, String, String> bank) {
@@ -99,6 +105,10 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         if (params.equals("health") || params.startsWith("health_")) {
             var lookup = health;
             return lookup == null ? "" : lookup.apply(player.getUniqueId(), params);
+        }
+        if (params.startsWith("pro_slots_")) {
+            var lookup = proSlots;
+            return lookup == null ? "" : lookup.apply(player, params);
         }
         if (params.startsWith("bank_") || params.startsWith("online_")) {
             var lookup = bank;
