@@ -363,6 +363,26 @@ final class FishingPhases {
                             + " 잔액=" + c.balance(p));
         });
 
+        // 시연 경로(낚시) 연결: 비OP 한 계정이 낚싯대 구매 → 던지기 → 낚기 성공 → 농어 보상·XP → 상점 판매 → 잔액 증가.
+        // 던지기·결과는 CustomFishing 이벤트 모사다(가짜 플레이어는 실제로 던질 수 없다). 연못 위치·클릭·NPC는 클라이언트 UNVERIFIED.
+        c.scenario("ROUTE-fishing-flow", "시연 경로 낚시, FISHING-REQ-002·006·011, DEC-008", () -> {
+            var p = licensed(c, "s8f_route", 9, 0);
+            c.setBalance(p, 100);
+            var buy = c.commandAny(p, "낚시 낚싯대구매", T, "구매했습니다", "부족");
+            var cast = cast(c, p);
+            waitStart(c, p, cast.hook());
+            boolean cancelled = result(c, p, cast.hook(), true);
+            c.await(() -> xp(c, p) == 2 && c.count(p, PERCH) >= 1, T);
+            int perch = c.count(p, PERCH);
+            double before = c.balance(p);
+            var sold = c.main(() -> sellProduct(p.player(), "A"));
+            double after = c.balance(p);
+            c.check("ROUTE-fishing-flow", "시연 경로 낚시", Ctx.has(buy, "구매했습니다") && !cast.cancelled() && cancelled && perch >= 1
+                            && xp(c, p) == 2 && sold.equals("DONE") && after > before && c.count(p, PERCH) == perch - 1,
+                    "낚싯대 구매=" + buy + " 던지기 취소=" + cast.cancelled() + " 성공 처리=" + cancelled + " 농어=" + perch
+                            + " XP=" + xp(c, p) + " 판매=" + sold + " 잔액 " + before + "→" + after);
+        });
+
         // 마지막: 드레인 중 던지기 거부 (안전 종료로 서버가 꺼진다)
         var p = licensed(c, "s8f_drain", 9, 0);
         // 진행 중 작업이 없으면 서버가 곧 꺼지므로, 같은 틱에서 /shkstop 직후 던지고 결과 파일을 먼저 쓴다.
@@ -382,11 +402,15 @@ final class FishingPhases {
     }
 
     private static String sellSalmon(Player player) {
+        return sellProduct(player, "C");
+    }
+
+    private static String sellProduct(Player player, String product) {
         var shop = ConfigManager.configManager.getShop("shk_fishing");
         if (shop == null) {
             throw new IllegalStateException("샌드박스 상점 shk_fishing이 없음");
         }
-        return SellProductMethod.startSell(shop.getProduct("C"), player, true, false, 1).getStatus().name();
+        return SellProductMethod.startSell(shop.getProduct(product), player, true, false, 1).getStatus().name();
     }
 
     // ---------- fishing-bad ----------
