@@ -46,6 +46,8 @@ dependencies {
     compileOnly(rootProject.files("libs/AxTrade-1.28.2.jar"))
 
     testImplementation("com.h2database:h2:2.5.250")
+    // 운영과 같은 연결 풀로 "작업 하나 = 연결 하나" 계약을 확인한다 (PlayerTasksTest, 풀 크기 1)
+    testImplementation("com.zaxxer:HikariCP:7.1.0")
     testImplementation(rootProject.files("libs/UltimateShop-5.4.0.jar"))
     testImplementation("io.papermc.paper:paper-api:26.3.build.+")
     testImplementation("maven.modrinth:meoweco:26.11.0") { isTransitive = false }

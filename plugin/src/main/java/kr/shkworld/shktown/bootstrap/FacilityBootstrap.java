@@ -151,14 +151,14 @@ public final class FacilityBootstrap {
                         section.getLocation(id + ".location")));
             }
         }
-        var shifts = new PartTimeShifts(plugin, database, treasury, alerts, tasks, pay, seats, gate, messages);
+        var shifts = new PartTimeShifts(plugin, treasury, alerts, tasks, pay, seats, gate, messages);
         shifts.enable();
         return shifts;
     }
 
-    /** 안전 종료 대기 조건. */
-    public int pendingTasks() {
-        return tasks.pending() + (storage == null ? 0 : storage.unsaved());
+    /** 안전 종료 대기 조건 중 아직 저장하지 않은 창고 수. DB 작업 수는 {@code PlayerTasks.pendingAll}이 센다. */
+    public int unsavedStorage() {
+        return storage == null ? 0 : storage.unsaved();
     }
 
     /** DB를 닫기 전에 부른다. */

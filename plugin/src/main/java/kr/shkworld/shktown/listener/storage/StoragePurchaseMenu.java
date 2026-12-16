@@ -205,7 +205,7 @@ public final class StoragePurchaseMenu implements Listener {
 
     private void expand(Player player, StorageSite site, int rows) {
         var id = player.getUniqueId();
-        tasks.run(id, connection -> expansion.buy(id, site, rows), result -> {
+        tasks.runSelfConnecting(id, () -> expansion.buy(id, site, rows), result -> {
             buying.remove(id);
             switch (result) {
                 case EXPANDED -> bought(player, site, rows + 1);

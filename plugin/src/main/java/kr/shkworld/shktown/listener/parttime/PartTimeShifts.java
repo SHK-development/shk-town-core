@@ -36,7 +36,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import javax.sql.DataSource;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -79,7 +78,6 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     }
 
     private final JavaPlugin plugin;
-    private final DataSource database;
     private final TreasuryStorage treasury;
     private final DeficitAlerts alerts;
     private final PlayerTasks tasks;
@@ -91,11 +89,10 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     // 메뉴 placeholder가 다른 스레드에서 읽는다. 바꾸는 것은 메인 스레드뿐이다.
     private final Map<UUID, Shift> shifts = new ConcurrentHashMap<>();
 
-    public PartTimeShifts(JavaPlugin plugin, DataSource database, TreasuryStorage treasury, DeficitAlerts alerts,
+    public PartTimeShifts(JavaPlugin plugin, TreasuryStorage treasury, DeficitAlerts alerts,
                           PlayerTasks tasks, PartTimePay pay, Map<String, Seat> seats, ServiceGate gate,
                           Messages messages) {
         this.plugin = plugin;
-        this.database = database;
         this.treasury = treasury;
         this.alerts = alerts;
         this.tasks = tasks;
@@ -262,7 +259,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     private void pay(UUID id, String ref, String seat) {
         long amount = pay.perPeriod();
         var key = "parttime:" + ref;
-        tasks.run(id, ignored -> JdbcTransaction.run(database, c -> treasury.withdraw(c, TreasuryTypes.STATE, amount,
+        tasks.run(id, connection -> JdbcTransaction.run(connection, c -> treasury.withdraw(c, TreasuryTypes.STATE, amount,
                 Kind.WITHDRAW, key, "parttime", seat + " " + id, System.currentTimeMillis())), result -> {
             if (!result.applied()) {
                 plugin.getLogger().warning("[알바] 국고 차감이 반영되지 않아 지급하지 않음: " + key + " " + result.outcome());
@@ -288,7 +285,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     }
 
     private void refund(UUID id, String key, long amount) {
-        tasks.run(id, ignored -> JdbcTransaction.run(database, c -> treasury.deposit(c, TreasuryTypes.STATE, amount,
+        tasks.run(id, connection -> JdbcTransaction.run(connection, c -> treasury.deposit(c, TreasuryTypes.STATE, amount,
                         Kind.DEPOSIT, key + ":refund", "parttime", "급여 지급 실패 반환", System.currentTimeMillis())),
                 result -> {
                     var player = plugin.getServer().getPlayer(id);
