@@ -57,7 +57,7 @@ public final class WorkbenchCommands implements CommandExecutor {
                     player.sendMessage(messages.get("workbench.not-open"));
                 } else {
                     player.sendMessage(messages.get("workbench.status", "station", s.stationName(), "recipe",
-                            s.recipeName().isEmpty() ? "-" : s.recipeName(), "state", s.state(),
+                            s.recipeName().isEmpty() ? "-" : s.recipeName(), "state", messages.get("workbench.state." + s.state()),
                             "produced", s.produced(), "failed", s.failed()));
                 }
             }
