@@ -235,7 +235,7 @@ final class WorkbenchPhases {
                     "설정 오류 없음=" + configOk + " placeholder 3종 등록=" + papi + " 명령=" + commands);
         });
 
-        resetBots(c, "s16_wood", "s16_other", "s16_ui");
+        resetBots(c, "s16_wood", "s16_other", "s16_ui", "s16_route");
         var p = c.join("s16_wood");
         var current = new Bot[] {p};
         // 샌드박스 월드의 야간 몹이 봇을 죽이면 GUI를 열 수 없어 뒤 검사가 연쇄 실패하고,
@@ -822,6 +822,49 @@ final class WorkbenchPhases {
             boolean untouched = c.balance(plain) == 1_000 && c.count(plain, WOOD_CERT) == 0;
             c.check("WB-admin-denied", "관리 명령 비OP 거부", leaked.isEmpty() && untouched,
                     "거부되지 않은 명령=" + leaked + " 잔액 유지·자격증 없음=" + untouched + " 판정 근거=" + basis);
+        });
+
+        // 14b. 연결 흐름(시연 경로 6): 일반 플레이어 한 계정이 라이센스 구매 → 장착 → 작업대 가공 → 상점 판매 → 잔액 증가.
+        // 채집은 별도 단계(재료는 채집 결과를 대신 지급)이고, 이 계정은 OP도 관리 명령도 쓰지 않는다.
+        c.scenario("ROUTE-smelting-flow", "시연 경로 6, LICENSE-REQ-015, WORKBENCH-DEC-005", () -> {
+            var r = c.join("s16_route");
+            c.run(() -> r.player().setInvulnerable(true));
+            c.clearInventory(r);
+            c.give(r, COAL, 60);
+            c.give(r, COPPER_ORE, 40);
+            c.setBalance(r, 400_000);
+            var buy = c.commandAny(r, "제련 라이센스구매", T, "구매했습니다", "충족하지", "처리할 수 없습니다");
+            c.await(() -> c.count(r, SMELT_CERT) == 1, 5_000);
+            boolean bought = Ctx.has(buy, "구매했습니다") && c.count(r, SMELT_CERT) == 1 && c.balance(r) == 0;
+            var equip = useCertificate(c, r, SMELT_CERT, "장착했습니다", "부족");
+            boolean equipped = Ctx.has(equip, "장착했습니다") && active(c, r, "smelting") == 1;
+            boolean opened = openHeadless(c, r, "smelting_furnace");
+            startRecipe(c, r, "copper_ingot");
+            boolean made = c.await(() -> wbInt(c, r, "produced") >= 2, 30_000);
+            c.command(r, "작업대 중단", null, 500);
+            c.command(r, "작업대 닫기", null, 300);
+            int ingots = c.count(r, COPPER);
+            double before = c.balance(r);
+            var sold = c.main(() -> {
+                var shop = ConfigManager.configManager.getShop("shk_smelting");
+                if (shop == null) {
+                    return List.of("상점 없음");
+                }
+                var item = shop.getProduct("A");
+                var out = new java.util.ArrayList<String>();
+                for (int i = 0; i < Math.min(ingots, 2); i++) {
+                    out.add(SellProductMethod.startSell(item, r.player(), true, false, 1).getStatus().name());
+                }
+                return out;
+            });
+            boolean sellOk = !sold.isEmpty() && sold.stream().allMatch("DONE"::equals);
+            double after = c.balance(r);
+            c.check("ROUTE-smelting-flow", "시연 경로 6", bought && equipped && opened && made && ingots >= 2 && sellOk
+                            && after > before && c.count(r, COPPER) == ingots - sold.size(),
+                    "구매=" + bought + " 장착=" + equipped + " 작업대 열림=" + opened + " 주괴 2개 이상 산출=" + made + "(" + ingots + ")"
+                            + " 판매=" + sold + " 잔액 " + before + "→" + after + " 안내=" + buy + " / " + equip);
+            c.clearInventory(r);
+            c.run(r::quit);
         });
 
         // 15. 퇴장하면 멈추고, 재접속 인벤토리는 경험치(성공 수)와 맞는다
