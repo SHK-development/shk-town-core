@@ -507,6 +507,41 @@ final class FarmingPhases {
                     "바닐라 밀 판매=" + vanilla + "(잔액 " + afterVanilla + ") SHK 콩 판매=" + shk + " 잔액=" + c.balance(p));
         });
 
+        // 시연 경로(농사) 연결: 비OP 한 계정이 라이센스 구매 → 낫 구매 → 농지 서류 구매·등록 → 심기 → 수확 → 상점 판매까지 잇는다.
+        // 씨앗은 채집·구매 경로 대신 지급하고, 심기·수확은 CC 이벤트 모사다. 클릭·NPC·GUI는 클라이언트 UNVERIFIED.
+        c.scenario("ROUTE-farming-flow", "시연 경로 농사, POLICIES-POL-052, FARMING-REQ-002~009", () -> {
+            var p = c.join("s8fm_route" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
+            c.clearInventory(p);
+            c.give(p, "shktown:log_e", 30);
+            c.give(p, "shktown:mining_coal", 30);
+            c.setBalance(p, 110_050);
+            var license = c.commandAny(p, "농사 라이센스구매", T, "구매했습니다", "충족하지 못했습니다");
+            c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
+                    p.id.toString()) == 1, T);
+            var sickle = c.commandAny(p, "농사 낫구매", T, "구매했습니다", "부족");
+            boolean deed = claim(c, p, 1, 9);
+            boolean paid = c.balance(p) == 0;
+            c.give(p, SOY_SEED, 2);
+            hold(c, p, Ctx.item(SOY_SEED, 2));
+            // 명령으로 산 라이센스는 등급 캐시가 이미 있어 첫 심기부터 통과한다 (SQL로 등급을 넣은 계정만 primeGrade가 필요).
+            boolean planted = plant(c, p, crop(9, 0, 0), "soybean");
+            c.await(() -> records(c, "P9") == 1, T);
+            boolean ripe = c.await(() -> point(c, crop(9, 0, 0)) == 3, 90_000);
+            hold(c, p, Ctx.item(SICKLE, 1));
+            harvest(c, p, crop(9, 0, 0));
+            c.await(() -> xp(c, p) == 5, T);
+            c.ticks(10);
+            int soy = c.count(p, SOY);
+            double before = c.balance(p);
+            var sold = c.main(() -> sell(p.player(), "A"));
+            double after = c.balance(p);
+            c.check("ROUTE-farming-flow", "시연 경로 농사", Ctx.has(license, "구매했습니다") && Ctx.has(sickle, "구매했습니다") && deed && paid
+                            && planted && ripe && soy >= 1 && xp(c, p) == 5 && sold.equals("DONE") && after > before
+                            && c.count(p, SOY) == soy - 1,
+                    "라이센스=" + license + " 낫=" + sickle + " 서류 등록=" + deed + " 잔액 0=" + paid + " 심기=" + planted
+                            + " 다 자람=" + ripe + " 콩=" + soy + " XP=" + xp(c, p) + " 판매=" + sold + " 잔액 " + before + "→" + after);
+        });
+
         c.scenario("FARM-I1-revoke", "FARMING-DEC-013", () -> {
             var p = farmer(c, "s8fm_rev", 9, 0);
             boolean claimed = claim(c, p, 1, 1);
