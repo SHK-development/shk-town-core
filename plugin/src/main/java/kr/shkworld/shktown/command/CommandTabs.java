@@ -117,6 +117,7 @@ public final class CommandTabs {
                         "give", List.of(List.of(PLAYER)),
                         "take", List.of(List.of(PLAYER))))),
                 Map.entry("shkstore", sub(Map.of("sell", List.of(List.of(PLAYER))))),
+                Map.entry("shkpawn", sub(Map.of("open", List.of(List.of(PLAYER))))),
                 Map.entry("shkjob", sub(Map.of(
                         "seats", List.of(),
                         "start", List.of(List.of(PLAYER)),
