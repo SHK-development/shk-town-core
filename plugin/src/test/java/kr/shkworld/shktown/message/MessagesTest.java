@@ -57,7 +57,7 @@ class MessagesTest {
             assertTrue(DEFAULTS.keys().contains("workbench.state." + state.name().toLowerCase(java.util.Locale.ROOT)),
                     "작업대 상태 문구 없음: " + state);
         }
-        assertEquals("목공 작업대, 레시피 의자, 생산 중, 생산 3개, 실패 1개",
+        assertEquals("목공 작업대, 레시피 의자, 가공 중, 가공 3개, 실패 1개",
                 plain("workbench.status", "station", "목공", "recipe", "의자",
                         "state", DEFAULTS.get("workbench.state.running"), "produced", 3, "failed", 1));
     }

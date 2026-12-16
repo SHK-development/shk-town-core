@@ -425,12 +425,12 @@ professional:
 # 공통 작업대
 workbench:
   usage: '/작업대 [상태|레시피 \<ID>|즐겨찾기 \<ID> [위치]|시작|중단|닫기]'
-  # /작업대 상태 (UI/UX 2026-12-16, 문구 규칙상 가운뎃점 대신 쉼표). <state>는 아래 state.* 문구
-  status: '<station> 작업대, 레시피 <recipe>, <state>, 생산 <produced>개, 실패 <failed>개'
+  # /작업대 상태 (UI/UX 2026-12-16, 문구 규칙상 가운뎃점 대신 쉼표, 플레이어 용어는 '가공'으로 GUI와 통일). <state>는 아래 state.* 문구
+  status: '<station> 작업대, 레시피 <recipe>, <state>, 가공 <produced>개, 실패 <failed>개'
   state:
     idle: '대기 중'
-    running: '생산 중'
-    stopped: '멈춤'
+    running: '가공 중'
+    stopped: '중단됨'
   unknown-station: '사용할 수 없는 작업대입니다.'
   station-busy: '다른 플레이어가 사용 중입니다. (<station>)'
   # 보상표(재활용)에서 모든 판정에 실패했을 때. 대상·망치·이용료는 소모되고 경험치는 지급된다

@@ -78,7 +78,22 @@ class PlayerTasksTest {
     @Test
     void manyTasksFinishOnAPoolOfOne() throws Exception {
         var owner = new Object();
-        var tasks = tasks(owner, new AtomicBoolean(true));
+        // 작업 접수와 콜백을 한 스레드(서버 메인 스레드 역할)에서 돌린다. BusyMarks는 메인 스레드 전용이라
+        // 콜백을 작업 스레드에서 바로 실행하면(Runnable::run) 표시 맵이 경쟁해 콜백이 유실되고 간헐적으로 실패했다.
+        var main = Executors.newSingleThreadExecutor();
+        try {
+            var tasks = new PlayerTasks(owner, async, main, () -> true, logger, pool);
+            var results = main.submit(() -> submitMany(tasks)).get(10, TimeUnit.SECONDS);
+            for (int i = 0; i < results.size(); i++) {
+                assertEquals(i, results.get(i).get(10, TimeUnit.SECONDS));
+            }
+            assertEquals(0, main.submit(() -> PlayerTasks.pendingAllOf(owner)).get(10, TimeUnit.SECONDS));
+        } finally {
+            main.shutdownNow();
+        }
+    }
+
+    private List<CompletableFuture<Integer>> submitMany(PlayerTasks tasks) {
         var results = new ArrayList<CompletableFuture<Integer>>();
         for (int i = 0; i < 20; i++) {
             var done = new CompletableFuture<Integer>();
@@ -101,10 +116,7 @@ class PlayerTasksTest {
             }
             results.add(done);
         }
-        for (int i = 0; i < results.size(); i++) {
-            assertEquals(i, results.get(i).get(10, TimeUnit.SECONDS));
-        }
-        assertEquals(0, PlayerTasks.pendingAllOf(owner));
+        return results;
     }
 
     @Test
