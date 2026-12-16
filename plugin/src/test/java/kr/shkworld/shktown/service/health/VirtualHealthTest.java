@@ -27,6 +27,17 @@ class VirtualHealthTest {
     }
 
     @Test
+    void fractionsAreShownRoundedUp() {
+        var health = new VirtualHealth(100);
+        health.set(player, 0.2);
+        assertEquals(1, health.current(player), "0보다 크면 1 이상으로 보인다");
+        assertEquals("1", health.placeholder(player, "health_current"), "UI: 소수 없는 정수 문자열");
+        health.set(player, 29.8);
+        assertEquals(30, health.current(player));
+        assertEquals(29.8, health.value(player), 1e-9);
+    }
+
+    @Test
     void placeholdersAreAlwaysPresentForAPlayer() {
         var health = new VirtualHealth(100);
         assertEquals("100/100", health.placeholder(player, "health"));

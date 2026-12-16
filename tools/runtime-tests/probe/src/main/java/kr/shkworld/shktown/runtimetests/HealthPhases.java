@@ -1,0 +1,225 @@
+package kr.shkworld.shktown.runtimetests;
+
+import static kr.shkworld.shktown.runtimetests.Phases.T;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import me.clip.placeholderapi.PlaceholderAPI;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityRegainHealthEvent;
+import org.bukkit.event.entity.EntityRegainHealthEvent.RegainReason;
+import org.bukkit.event.entity.PlayerDeathEvent;
+
+/**
+ * 공통 체력 (POL-048 서버 전체 적용, T-CORE-030, QA T-QA-019 VH-*). PlaceholderAPI를 넣은 {@code health} 단계.
+ *
+ * <ul>
+ *   <li>VH-damage: 일반·낙하·몹 피해가 배율(5)만큼 가상 체력에서 깎이고, 바닐라 체력은 가득, %shktown_health_current%가 같다.</li>
+ *   <li>VH-nodeath: 0HP가 되어도 실제 사망 없이 기절(기절 체력 20). 기절 중 채팅·이동·공격·생활 작업이 막힌다.
+ *       기절 체력이 0이 되면 실제 사망 없이 부활 체력 30.</li>
+ *   <li>VH-regen: 배고픔 99면 회복 없음, 100이면 회복하다 30에서 멈춤, 바닐라 회복(SATIATED·REGEN) 취소.</li>
+ * </ul>
+ * 한계: 피해는 {@code Player#damage}로 낸다(실제 낙하·몹 AI 아님). 기절 제한시간 만료(5분)는 단위 테스트(HealthRulesTest)로 본다.
+ * 피격 효과·이동 제한 체감은 클라이언트 검증(L4·L5)이다.
+ */
+final class HealthPhases {
+    static final String REFS = "vitals.md 6장 (POL-048, T-CORE-030)";
+    private static final String BOT = "hbot";
+    private static final String ADMIN = "shktown.vitals.admin";
+
+    private HealthPhases() {}
+
+    static String run(Ctx c) {
+        var p = c.join(BOT, ADMIN);
+        var deaths = new AtomicInteger();
+        var id = p.id;
+        c.run(() -> Bukkit.getPluginManager().registerEvents(new Listener() {
+            @EventHandler
+            public void onDeath(PlayerDeathEvent event) {
+                if (event.getPlayer().getUniqueId().equals(id)) {
+                    deaths.incrementAndGet();
+                }
+            }
+        }, c.plugin));
+        damage(c, p);
+        noDeath(c, p, deaths);
+        regen(c, p);
+        return "stop";
+    }
+
+    private static Player online(UUID id) {
+        return Bukkit.getPlayer(id);
+    }
+
+    private static String ph(Ctx c, UUID id, String key) {
+        return c.main(() -> PlaceholderAPI.setPlaceholders(Bukkit.getOfflinePlayer(id), "%shktown_" + key + "%"));
+    }
+
+    /** 능력치를 읽을 때까지 값을 정해 본다. */
+    private static boolean set(Ctx c, Bot bot, String vital, double value) {
+        return c.await(() -> Ctx.has(c.command(bot, "shkvitals set " + BOT + " " + vital + " " + value, vital, 3_000), "정했습니다"), T);
+    }
+
+    /** 무적 시간 없이 피해 한 번. */
+    private static void hit(Ctx c, UUID id, double amount, DamageSource source) {
+        c.run(() -> {
+            var player = online(id);
+            player.setNoDamageTicks(0);
+            if (source == null) {
+                player.damage(amount);
+            } else {
+                player.damage(amount, source);
+            }
+        });
+        c.ticks(2);
+    }
+
+    /** "바닐라 체력/최대 dead=…" */
+    private static String vanilla(Ctx c, UUID id) {
+        return c.main(() -> {
+            var player = online(id);
+            var max = player.getAttribute(Attribute.MAX_HEALTH);
+            return player.getHealth() + "/" + (max == null ? "?" : max.getValue()) + " dead=" + player.isDead();
+        });
+    }
+
+    private static String full(Ctx c, UUID id) {
+        return c.main(() -> {
+            var max = online(id).getAttribute(Attribute.MAX_HEALTH);
+            return (max == null ? 20.0 : max.getValue()) + "/" + (max == null ? "?" : max.getValue()) + " dead=false";
+        });
+    }
+
+    private static LivingEntity spawnZombie(Ctx c, UUID id) {
+        return c.main(() -> {
+            var at = online(id).getLocation().clone().add(2, 0, 0);
+            var zombie = (LivingEntity) at.getWorld().spawnEntity(at, EntityType.ZOMBIE);
+            zombie.setAI(false);
+            return zombie;
+        });
+    }
+
+    private static void damage(Ctx c, Bot p) {
+        var id = p.id;
+        c.scenario("VH-damage", REFS, () -> {
+            boolean ready = set(c, p, "hunger", 50) && set(c, p, "health", 100); // 배고픔 50: 자연 회복 없음
+            hit(c, id, 2, null);                                                       // 일반 2 → 10
+            var afterGeneric = ph(c, id, "health_current");
+            hit(c, id, 4, DamageSource.builder(DamageType.FALL).build());              // 낙하 4 → 20
+            var afterFall = ph(c, id, "health_current");
+            var zombie = spawnZombie(c, id);
+            hit(c, id, 3, DamageSource.builder(DamageType.MOB_ATTACK).withDirectEntity(zombie).withCausingEntity(zombie).build());
+            c.run(zombie::remove);
+            var afterMob = ph(c, id, "health_current");
+            var body = vanilla(c, id);
+            var expectedBody = full(c, id);
+            c.check("VH-damage", "일반·낙하·몹 피해 ×5가 가상 체력에서 깎이고 바닐라 체력은 가득, HUD 값 일치",
+                    ready && afterGeneric.equals("90") && afterFall.equals("70") && afterMob.equals("55") && body.equals(expectedBody),
+                    "준비=" + ready + " 일반=" + afterGeneric + " 낙하=" + afterFall + " 몹=" + afterMob + " 바닐라=[" + body + "]");
+        });
+    }
+
+    private static boolean workStart(Ctx c, UUID id) {
+        return c.main(() -> {
+            var core = Bukkit.getPluginManager().getPlugin("SHKTown");
+            var loader = core.getClass().getClassLoader();
+            var event = Class.forName("kr.shkworld.shktown.listener.living.LivingWorkEvent", true, loader);
+            @SuppressWarnings({"unchecked", "rawtypes"})
+            Object kind = Enum.valueOf((Class) Class.forName("kr.shkworld.shktown.core.vitals.Work", true, loader), "NODE");
+            return (Boolean) event.getMethod("start", Player.class, kind.getClass()).invoke(null, online(id), kind);
+        });
+    }
+
+    private static void noDeath(Ctx c, Bot p, AtomicInteger deaths) {
+        var id = p.id;
+        c.scenario("VH-nodeath", REFS, () -> {
+            set(c, p, "hunger", 50);
+            set(c, p, "health", 5);
+            hit(c, id, 2, null); // 10 > 5 → 0HP
+            var current = ph(c, id, "health_current");
+            var fainted = ph(c, id, "health_fainted");
+            var faintHealth = ph(c, id, "health_faint_current");
+            var seconds = ph(c, id, "health_faint_seconds");
+            var body = vanilla(c, id);
+            c.check("VH-nodeath", "0HP에서 실제 사망 없이 기절, 기절 체력 20, 제한 5분(구급대원 0명)",
+                    current.equals("0") && fainted.equals("true") && faintHealth.equals("20") && !seconds.isEmpty()
+                            && Integer.parseInt(seconds) > 280 && Integer.parseInt(seconds) <= 300 && deaths.get() == 0
+                            && body.endsWith("dead=false"),
+                    "체력=" + current + " 기절=" + fainted + " 기절체력=" + faintHealth + " 남은초=" + seconds + " 사망이벤트=" + deaths.get()
+                            + " 바닐라=[" + body + "]");
+
+            // 기절 중 제한 (health.yml faint.block 기본값: 모두 켬)
+            p.take();
+            c.run(() -> online(id).chat("기절 중 채팅"));
+            boolean chatBlocked = c.await(() -> p.saw("채팅할 수 없습니다"), 5_000);
+            Location before = c.main(() -> online(id).getLocation().clone());
+            c.run(() -> p.sendMove(1.5, 0));
+            c.ticks(2);
+            double moved = c.main(() -> online(id).getLocation().distance(before));
+            boolean workBlocked = !workStart(c, id);
+            var zombie = spawnZombie(c, id);
+            double zombieBefore = c.main(zombie::getHealth);
+            c.run(() -> zombie.damage(4, online(id)));
+            double zombieAfter = c.main(zombie::getHealth);
+            c.run(zombie::remove);
+            c.check("VH-faint-block", "기절 중 채팅·이동·생활 작업·공격 차단 (채팅은 기획, 나머지는 [임시] 설정)",
+                    chatBlocked && moved < 0.01 && workBlocked && zombieAfter == zombieBefore,
+                    "채팅차단=" + chatBlocked + " 이동거리=" + moved + " 작업차단=" + workBlocked + " 좀비체력=" + zombieBefore + "→" + zombieAfter);
+
+            // 기절 중 피해는 기절 체력에서: 20 → 10 → 0 이면 실제 사망 없이 병원(스폰) 부활 30
+            hit(c, id, 2, null);
+            var faintLeft = ph(c, id, "health_faint_current");
+            hit(c, id, 2, null);
+            boolean revived = c.await(() -> ph(c, id, "health_fainted").equals("false"), 3_000);
+            var after = ph(c, id, "health_current");
+            c.check("VH-faint-death", "기절 체력 0이면 실제 사망 없이 부활 체력 30 ([임시] 규칙)",
+                    faintLeft.equals("10") && revived && after.equals("30") && deaths.get() == 0
+                            && vanilla(c, id).endsWith("dead=false"),
+                    "기절체력=" + faintLeft + " 부활=" + revived + " 체력=" + after + " 사망이벤트=" + deaths.get());
+        });
+    }
+
+    private static boolean cancelled(Ctx c, UUID id, RegainReason reason) {
+        return c.main(() -> {
+            var event = new EntityRegainHealthEvent(online(id), 1.0, reason);
+            Bukkit.getPluginManager().callEvent(event);
+            return event.isCancelled();
+        });
+    }
+
+    private static void regen(Ctx c, Bot p) {
+        var id = p.id;
+        c.scenario("VH-regen", REFS, () -> {
+            set(c, p, "hunger", 99);
+            set(c, p, "health", 10);
+            c.sleep(3_000);
+            var notFull = ph(c, id, "health_current");
+            set(c, p, "hunger", 100);
+            c.sleep(3_000);
+            int rising = Integer.parseInt(ph(c, id, "health_current"));
+            set(c, p, "health", 29.9);
+            c.sleep(2_500);
+            var capped = ph(c, id, "health_current");
+            c.sleep(2_000);
+            var stays = ph(c, id, "health_current");
+            set(c, p, "health", 50);
+            c.sleep(2_000);
+            var above = ph(c, id, "health_current");
+            boolean vanillaBlocked = cancelled(c, id, RegainReason.SATIATED) && cancelled(c, id, RegainReason.REGEN);
+            c.check("VH-regen", "배고픔 99면 회복 없음, 100이면 회복하다 30에서 멈춤(넘은 값은 그대로), 바닐라 회복 취소",
+                    notFull.equals("10") && rising > 10 && capped.equals("30") && stays.equals("30") && above.equals("50")
+                            && vanillaBlocked,
+                    "배고픔99=" + notFull + " 배고픔100=" + rising + " 상한=" + capped + "→" + stays + " 50유지=" + above
+                            + " 바닐라취소=" + vanillaBlocked);
+        });
+    }
+}

@@ -534,6 +534,16 @@ theft:
   police-alert: '<red>[신고] <crime> 발생: <location>'
 
 # 능력치 (POLICIES-POL-089: 배고픔·목마름, vitals.yml). <vital>은 능력치 이름. 0이면 이동이 느려지고 달리기·생활 작업(채집·낚시·농사·도축)을 할 수 없다
+# 공통 체력 (POL-048, health.yml). 기절 규칙은 의료대원 기획서 3.바
+health:
+  # <minutes>: 기절 제한시간(분)
+  fainted: '<red>기절했습니다. <minutes>분 안에 구조받지 못하면 가까운 병원으로 옮겨집니다.'
+  # 기절 중 액션바. <time>: 남은 시간 m:ss
+  faint-bar: '<red>기절 · <time> 남음'
+  faint-blocked: '<red>기절한 상태에서는 할 수 없습니다.'
+  chat-blocked: '<red>기절한 상태에서는 채팅할 수 없습니다.'
+  died: '<gray>병원에서 깨어났습니다.'
+
 vitals:
   empty: '<red><vital>이(가) 바닥나 몸이 무겁습니다. 회복하기 전까지 달리기와 생활 작업을 할 수 없습니다.'
   recovered: '<green><vital>이(가) 조금 회복되었습니다.'

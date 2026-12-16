@@ -1039,6 +1039,17 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
+        'health' {
+            # 공통 체력(T-CORE-030): %shktown_health_*% 확인에 PlaceholderAPI만 이 단계에서 넣는다. health.yml은 JAR 기본값.
+            $papi = Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar'
+            Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') $papi -Force
+            try { Invoke-Phase $phase } finally {
+                for ($i = 0; $i -lt 30 -and (Test-Path $papi); $i++) {
+                    Remove-RtPath $papi
+                    if (Test-Path $papi) { Start-Sleep -Seconds 2 }
+                }
+            }
+        }
         'deposit-fail' {
             # D-005 F 입금 실패 주입(T-CORE-021): 전당포는 기본 꺼짐이라 이 단계에서만 켠다.
             Write-CoreConfig $coreUrl 30 "pawnshop:`n  enabled: true"

@@ -61,8 +61,10 @@ public final class LivingBootstrap {
     private final kr.shkworld.shktown.core.common.Preferences preferences;
     private final kr.shkworld.shktown.service.health.VirtualHealth health;
     private final kr.shkworld.shktown.service.health.VirtualHealthHud healthHud;
-    /** 능력치(배고픔·목마름, POL-089). vitals.yml을 읽지 못하면 null */
-    private final kr.shkworld.shktown.service.vitals.VitalsService vitals;
+    /** 공통 체력의 피해·회복·기절 (POL-048). health.yml을 읽지 못하면 null (체력은 도축만 바꾼다) */
+    private final kr.shkworld.shktown.service.health.HealthService healthService;
+    /** 능력치(배고픔·목마름, POL-089). vitals.yml을 읽지 못하면 null. 체력 서비스의 자연 회복 조건이 생성 뒤에 읽어 final이 아니다 */
+    private kr.shkworld.shktown.service.vitals.VitalsService vitals;
 
     /**
      * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
@@ -99,12 +101,19 @@ public final class LivingBootstrap {
         this.status = new kr.shkworld.shktown.service.living.LivingStatus(storage, messages);
         this.resourceNodes = new ResourceNodeListener(plugin, licenses, storage, tasks, respawns, gate, messages);
         this.resourceNodes.preferences(preferences);
-        // 서버 공통 100HP 가상 체력과 공통 체력 HUD (POL-048·058). 지금 체력을 바꾸는 콘텐츠는 도축뿐이다
-        this.health = new kr.shkworld.shktown.service.health.VirtualHealth(
-                kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX);
+        // 서버 공통 100HP 가상 체력(POL-048): 바닐라 피해·자연 회복·기절·사망은 HealthService, 도축 세션은 도축이 맡는다
+        var healthConfig = loadHealth();
+        this.health = new kr.shkworld.shktown.service.health.VirtualHealth(healthConfig == null
+                ? kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX : healthConfig.rules().max());
+        this.healthService = healthConfig == null ? null : new kr.shkworld.shktown.service.health.HealthService(plugin, health,
+                healthConfig, messages, id -> this.vitals != null && this.vitals.full(id, healthConfig.rules().regenVital()),
+                player -> slaughter != null && slaughter.inSession(player));
         this.vitals = enableVitals(source, messages);
-        this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, health, preferences,
-                vitals == null ? List.of(kr.shkworld.shktown.service.health.VirtualHealthHud.POPUP) : vitals.popups());
+        this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, preferences,
+                vitals == null ? kr.shkworld.shktown.service.health.VirtualHealthHud.FALLBACK_POPUPS : vitals.popups());
+        if (healthService != null) {
+            healthService.enable();
+        }
 
         storage.initialize(source);
         boolean deliveries = prepareDeliveries(source);
@@ -144,7 +153,7 @@ public final class LivingBootstrap {
             xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud,
                     kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages));
             xpPlaceholders.preferences(preferences);
-            xpPlaceholders.health(health::placeholder);
+            xpPlaceholders.health(healthService != null ? healthService::placeholder : health::placeholder);
             if (vitals != null) {
                 xpPlaceholders.vitals(vitals::placeholder);
             }
@@ -379,11 +388,23 @@ public final class LivingBootstrap {
             vitalsStorage.initialize(source);
             var service = new kr.shkworld.shktown.service.vitals.VitalsService(plugin, source, vitalsStorage, config, messages, health);
             service.enable();
-            new kr.shkworld.shktown.command.admin.VitalsCommands(plugin, service, messages).enable();
+            new kr.shkworld.shktown.command.admin.VitalsCommands(plugin, service, healthService, messages).enable();
             return service;
         } catch (IOException | SQLException | RuntimeException error) {
             plugin.getLogger().log(Level.SEVERE, "능력치(배고픔·목마름)를 켜지 못했습니다 (vitals.yml·player_vitals 확인). "
                     + "다른 기능은 그대로 동작합니다.", error);
+            return null;
+        }
+    }
+
+    /** health.yml (POL-048). 읽지 못하면 null: 바닐라 피해·회복은 바닐라대로 두고 다른 기능은 그대로 동작한다. */
+    private kr.shkworld.shktown.config.health.HealthConfig loadHealth() {
+        try {
+            return kr.shkworld.shktown.config.health.HealthConfig.load(
+                    kr.shkworld.shktown.config.ServerYaml.load(plugin, "health.yml"));
+        } catch (IOException | RuntimeException error) {
+            plugin.getLogger().log(Level.SEVERE, "공통 체력 규칙(health.yml)을 읽지 못해 바닐라 피해·회복을 가상 체력으로 옮기지 "
+                    + "않습니다. 다른 기능은 그대로 동작합니다.", error);
             return null;
         }
     }

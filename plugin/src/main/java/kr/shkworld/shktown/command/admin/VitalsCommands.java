@@ -2,6 +2,7 @@ package kr.shkworld.shktown.command.admin;
 
 import kr.shkworld.shktown.core.vitals.BuffTimers;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.health.HealthService;
 import kr.shkworld.shktown.service.vitals.VitalsService;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -15,16 +16,19 @@ import java.util.stream.Collectors;
 
 /**
  * {@code /shkvitals} 운영진 명령 (POLICIES-POL-089): 능력치 조회·설정, 버프 표시 시험(효과는 요리 개편 OPEN-025 전이라 표시만).
- * 접속한 플레이어만 대상이다.
+ * {@code health}는 공통 체력(POL-048)이다: 0으로 정하면 기절한다. 접속한 플레이어만 대상이다.
  */
 public final class VitalsCommands implements CommandExecutor {
     private final JavaPlugin plugin;
     private final VitalsService vitals;
+    /** health.yml을 읽지 못하면 null (체력 조회·설정 안 함) */
+    private final HealthService health;
     private final Messages messages;
 
-    public VitalsCommands(JavaPlugin plugin, VitalsService vitals, Messages messages) {
+    public VitalsCommands(JavaPlugin plugin, VitalsService vitals, HealthService health, Messages messages) {
         this.plugin = plugin;
         this.vitals = vitals;
+        this.health = health;
         this.messages = messages;
     }
 
@@ -46,7 +50,7 @@ public final class VitalsCommands implements CommandExecutor {
         var id = target.getUniqueId();
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "get" -> sender.sendMessage(messages.get("vitals.admin-values", "player", target.getName(), "list",
-                    vitals.vitalIds().stream()
+                    healthPart(id) + vitals.vitalIds().stream()
                             .map(vital -> vital + " " + vitals.placeholder(id, vital) + " (" + vitals.placeholder(id, vital + "_state") + ")")
                             .collect(Collectors.joining(", "))));
             case "set" -> set(sender, target, args);
@@ -77,12 +81,29 @@ public final class VitalsCommands implements CommandExecutor {
             sender.sendMessage(messages.get("vitals.admin-usage"));
             return;
         }
+        if (args[2].equals("health") && health != null) {
+            health.set(target, value);
+            sender.sendMessage(messages.get("vitals.admin-set", "player", target.getName(), "vital", "health",
+                    "current", health.placeholder(target.getUniqueId(), "health_current")));
+            return;
+        }
         if (!vitals.set(target, args[2], value)) {
             sender.sendMessage(messages.get("vitals.admin-not-loaded", "player", target.getName()));
             return;
         }
         sender.sendMessage(messages.get("vitals.admin-set", "player", target.getName(), "vital", args[2],
                 "current", vitals.placeholder(target.getUniqueId(), args[2] + "_current")));
+    }
+
+    /** "health 80/100 (normal), " 또는 기절 중 "health 0/100 (fainted 20, 287s), ". 체력 규칙이 꺼져 있으면 빈 값. */
+    private String healthPart(java.util.UUID id) {
+        if (health == null) {
+            return "";
+        }
+        var state = health.isFainted(id)
+                ? "fainted " + health.placeholder(id, "health_faint_current") + ", " + health.placeholder(id, "health_faint_seconds") + "s"
+                : vitals.placeholder(id, "health_state");
+        return "health " + health.placeholder(id, "health") + " (" + state + "), ";
     }
 
     private void buff(CommandSender sender, Player target, String[] args) {

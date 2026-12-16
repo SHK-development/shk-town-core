@@ -1,0 +1,44 @@
+# 서버 공통 가상 체력 (POLICIES-POL-048, docs/specs/core/vitals.md 6장).
+# 값 표기: [확정] 정리표·기획서, [임시값] 기획에 없어 Core가 정한 값, [임시, 개발자 확인 대기] PM 경유 확인 중.
+
+# [확정] 정리표 「데미지 밸런스」 C4
+max: 100
+
+# 바닐라 최종 피해(하트 반 칸 = 1)를 가상 체력 피해로 바꾸는 배율. 예: 낙하 피해 6 → 30 [임시값, POL-048 "기본 피해 5배 환산"]
+damage-scale: 5
+
+natural-regen:
+  # 이 능력치가 가득(최대치)일 때만 회복한다 [확정, 정리표 「체력 회복」 자연 회복]. 능력치가 꺼져 있으면 자연 회복도 없다.
+  vital: hunger
+  # 최대 체력 대비 상한 [확정 0.3 = 30HP]
+  cap-ratio: 0.3
+  # 초당 회복량 [임시값, 기획 미정]. 0이면 자연 회복을 끈다.
+  per-second: 0.2
+
+faint:
+  # 0HP가 되면 주는 별도의 기절 체력 [확정 수치, 정리표 C5]. 기절 중 피해는 여기서 깎고 0이 되면 사망 [임시, 개발자 확인 대기]
+  health: 20
+  # 기절 제한시간 [확정, 의료대원 기획서 3.바 d]. 활동 구급대원 수는 공무직 작업 전까지 늘 0명이다.
+  minutes-with-medics: 10
+  minutes-without-medics: 5
+  min-grace-seconds: 60
+  # 기절 중 막는 행동. chat은 [확정, 3.바 ①]. 나머지는 [임시, 개발자 확인 대기]. 명령어는 막지 않는다.
+  block:
+    chat: true
+    move: true
+    attack: true
+    work: true
+    item-use: true
+
+death:
+  # 병원 부활 체력 [임시값]. 사망 페널티는 없다 [임시].
+  revive-health: 30
+  # 병원 위치 "월드,x,y,z[,yaw,pitch]". 사망 위치와 같은 월드에서 가장 가까운 곳으로 보낸다. 없으면 그 월드의 스폰 [임시].
+  hospitals: []
+
+# 회복 수단 [확정, 정리표 「체력 회복」]. total -1은 상한까지 전부. 아이템 연결은 의료 작업에서 한다.
+heals:
+  bandage: {cap-ratio: 0.7, total: 20, seconds: 10}
+  first_aid_kit: {cap-ratio: 0.7, total: 40, seconds: 10}
+  syringe: {cap-ratio: 1.0, total: 60, seconds: 0}
+  ems_syringe: {cap-ratio: 1.0, total: -1, seconds: 0}

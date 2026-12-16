@@ -156,7 +156,16 @@ public final class VitalsService implements Listener {
         return values == null ? Optional.empty() : Optional.ofNullable(values.get(vital));
     }
 
+    /**
+     * 화면 값이 최대치인가 (자연 회복 조건 "가득", POL-048). 값은 접속 중 계속 조금씩 줄어 소수로는 곧 최대 아래가 되므로
+     * 화면에 보이는 올림 값(예: 99.4 → 100)으로 판정한다. 읽기 전·없는 능력치면 false.
+     */
+    public boolean full(UUID player, String vital) {
+        return level(player, vital).map(level -> level.shown() >= level.max()).orElse(false);
+    }
+
     /** 운영 명령용: 값을 정한다. 읽기 전이거나 모르는 능력치면 false. */
+
     public boolean set(Player player, String vital, double value) {
         var rule = rules.get(vital);
         var values = levels.get(player.getUniqueId());

@@ -85,6 +85,7 @@ final class Phases {
             case "storage" -> StorageRoutePhases.run(c);
             case "shop-stock", "shop-stock-legacy" -> ShopStockPhases.run(c);
             case "vitals", "after-vitals" -> VitalsPhases.run(c);
+            case "health" -> HealthPhases.run(c);
             default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
         };
     }
