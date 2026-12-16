@@ -51,6 +51,15 @@ class MessagesTest {
     }
 
     @Test
+    void 구매_차단_안내는_이유와_돈이_빠지지_않았음을_말한다() {
+        // POLICIES-POL-087 (D-021 A): 차단될 때 플레이어에게 이유와 돈이 빠지지 않았음을 안내한다.
+        var text = plain("common.purchase-unavailable");
+        assertTrue(text.contains("결제 확인 기능을 쓸 수 없어"), text);
+        assertTrue(text.contains("돈은 빠지지 않았습니다"), text);
+        assertFalse(kr.shkworld.shktown.service.economy.ItemPurchases.usable(null));
+    }
+
+    @Test
     void 하드코딩에서_옮긴_문구가_있고_기본_거절_문구와_같다() {
         // ServiceGate는 Core(JDK 전용)라 문구 파일을 못 읽어 기본값을 따로 갖는다. 기본값과 문구 파일이 어긋나지 않게 한다.
         assertEquals(kr.shkworld.shktown.core.common.ServiceGate.DEFAULT_REFUSAL, plain("common.draining"));

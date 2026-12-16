@@ -8,7 +8,8 @@ import java.util.function.Consumer;
 
 /**
  * 아이템 구매 호출부(도구·농지 서류·도축 입장권)가 공유하는 비동기 흐름: 의도 기록·출금(비동기) → 지급(메인) → 결과 기록(비동기).
- * 결과 콜백은 메인 스레드에서 불린다. 서비스를 쓸 수 없으면(MeowEco 미검증 등) 호출부가 기존 경로로 처리한다.
+ * 결과 콜백은 메인 스레드에서 불린다. 서비스를 쓸 수 없으면(MeowEco 미검증 등) 호출부는 구매를 거절한다: 기록 없는
+ * Vault 직접 출금으로 팔지 않는다 (POLICIES-POL-087, D-021 A).
  */
 public final class ItemPurchases {
     public enum Outcome {
@@ -38,6 +39,11 @@ public final class ItemPurchases {
 
     public boolean available() {
         return service.paymentsAvailable();
+    }
+
+    /** 영수증 결제로 살 수 있는가. 아니면 호출부는 {@code common.purchase-unavailable}로 거절한다 (POL-087). */
+    public static boolean usable(ItemPurchases purchases) {
+        return purchases != null && purchases.available();
     }
 
     /**

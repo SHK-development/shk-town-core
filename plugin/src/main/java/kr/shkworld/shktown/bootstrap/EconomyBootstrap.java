@@ -32,6 +32,8 @@ public final class EconomyBootstrap {
     private EconomyTransactionRepository journal;
     private MeowEcoReceiptPayments payments;
     private boolean verified;
+    /** 영수증 결제를 쓸 수 없는 이유 (아이템 구매가 막힘, POL-087). 쓸 수 있으면 null. */
+    private String purchaseBlock;
     /** 거래 확정 시 국고 귀속 훅 (S14). {@link #promotions}·{@link #itemPurchases}를 부르기 전에 정한다. */
     private kr.shkworld.shktown.service.treasury.RevenueSink revenue = kr.shkworld.shktown.service.treasury.RevenueSink.NONE;
 
@@ -60,6 +62,35 @@ public final class EconomyBootstrap {
         }
         // S9 D2: 미검증 버전이면 자동 점검을 등록하지 않는다 (종료 기록 반영은 MeowEco를 부르지 않으므로 그대로).
         scheduleStartupChecks(records, verified ? recovery : null);
+        if (purchaseBlock != null) {
+            alertPurchaseBlock();
+        }
+    }
+
+    /**
+     * POL-087 (D-021 A): 구매가 막힌 상태를 플레이어가 겪기 전에 운영진이 알게 한다. 콘솔 SEVERE 한 번, 그리고 경제 점검 권한이
+     * 있는 운영진에게 지금 접속해 있으면 바로, 이후에는 접속할 때마다 알린다.
+     */
+    private void alertPurchaseBlock() {
+        var text = "[SHK] 아이템 구매 차단 중: " + purchaseBlock
+                + ". 도구·농지 서류·도축 입장권·창고 확장 구매를 막고 있습니다(돈은 빠지지 않음). MeowEco 버전과 economy.currency를 확인하세요.";
+        plugin.getLogger().severe(text);
+        var staff = TransactionCommands.INSPECT;
+        plugin.getServer().getOnlinePlayers().stream().filter(player -> player.hasPermission(staff))
+                .forEach(player -> player.sendMessage(text));
+        plugin.getServer().getPluginManager().registerEvents(new org.bukkit.event.Listener() {
+            @org.bukkit.event.EventHandler
+            public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+                if (event.getPlayer().hasPermission(staff)) {
+                    event.getPlayer().sendMessage(text);
+                }
+            }
+        }, plugin);
+    }
+
+    /** 아이템 구매가 막힌 이유, 쓸 수 있으면 null (상태 점검·테스트용). */
+    public String purchaseBlock() {
+        return purchaseBlock;
     }
 
     /** 영수증 결제를 검증된 버전으로 쓸 수 있으면 승급 서비스, 아니면 null (승급만 비활성). {@link #connect} 뒤에 부른다. */
@@ -68,7 +99,7 @@ public final class EconomyBootstrap {
                 Clock.systemUTC(), UUID::randomUUID, revenue);
     }
 
-    /** 아이템 구매용 영수증 결제 서비스. 검증된 MeowEco가 없으면 null (구매는 기존 경로로 처리). */
+    /** 아이템 구매용 영수증 결제 서비스. 검증된 MeowEco가 없으면 null (구매를 거절한다, POL-087). */
     public kr.shkworld.shktown.service.economy.ItemPurchaseService itemPurchases() {
         return !verified ? null : new kr.shkworld.shktown.service.economy.ItemPurchaseService(journal, payments,
                 inFlight, Clock.systemUTC(), UUID::randomUUID, revenue);
@@ -92,6 +123,7 @@ public final class EconomyBootstrap {
         if (MeowEcoReceiptPayments.supports(version)) {
             return true;
         }
+        purchaseBlock = "MeowEco 버전 " + version + "은(는) 검증한 " + MeowEcoReceiptPayments.SUPPORTED_VERSION + "이 아님";
         plugin.getLogger().severe("MeowEco 버전 " + version + "은(는) 영수증 동작을 검증한 " + MeowEcoReceiptPayments.SUPPORTED_VERSION
                 + "이 아닙니다. 제한 모드: 라이선스 승급·자동 점검·거래 취소·승급 확정을 막고 /shktx pending·inspect만 허용합니다.");
         return false;
@@ -103,11 +135,13 @@ public final class EconomyBootstrap {
      */
     private MeowEcoReceiptPayments receiptPayments(String currency) {
         if (!plugin.getServer().getPluginManager().isPluginEnabled("MeowEco")) {
+            purchaseBlock = "MeowEco가 활성화되어 있지 않음";
             plugin.getLogger().warning("MeowEco가 활성화되어 있지 않아 라이선스 승급과 경제 거래 관리 명령을 막습니다.");
             return null;
         }
         var payments = MeowEcoReceiptPayments.fromServer();
         if (currency.isEmpty() || !payments.hasCurrency(currency)) {
+            purchaseBlock = "economy.currency '" + currency + "'가 MeowEco 통화 ID와 다름";
             plugin.getLogger().severe("economy.currency '" + currency
                     + "'가 MeowEco에 등록된 통화 ID와 정확히 일치하지 않습니다. 라이선스 승급과 경제 거래 관리 명령을 막습니다.");
             return null;

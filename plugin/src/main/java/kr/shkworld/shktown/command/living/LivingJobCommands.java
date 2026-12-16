@@ -9,6 +9,8 @@ import kr.shkworld.shktown.core.license.PromotionInventory;
 import kr.shkworld.shktown.service.license.PromotionService;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.economy.ItemPurchaseService;
+import kr.shkworld.shktown.service.economy.ItemPurchases;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import net.milkbowl.vault.economy.Economy;
@@ -62,7 +64,7 @@ public final class LivingJobCommands {
     private final LivingDeliveryStorage storage;
     /** MeowEco가 없으면 null: 승급만 막고 다른 기능은 그대로 쓴다. */
     private final PromotionService promotions;
-    private final kr.shkworld.shktown.service.economy.ItemPurchases purchases;
+    private final ItemPurchases purchases;
     private final String currency;
     private final PlayerTasks tasks;
     private final LivingJobOffers offers;
@@ -72,7 +74,7 @@ public final class LivingJobCommands {
     private final Messages messages;
 
     public LivingJobCommands(JavaPlugin plugin, Profile profile, LivingDeliveryStorage storage, PromotionService promotions,
-                kr.shkworld.shktown.service.economy.ItemPurchases purchases, String currency, PlayerTasks tasks, LivingJobOffers offers, boolean deliveries, ServiceGate gate,
+                ItemPurchases purchases, String currency, PlayerTasks tasks, LivingJobOffers offers, boolean deliveries, ServiceGate gate,
                 Messages messages) {
         this.plugin = plugin;
         this.profile = profile;
@@ -189,37 +191,31 @@ public final class LivingJobCommands {
                 player.sendMessage(messages.get("living.job.tool-no-space"));
                 return;
             }
-            if (purchases != null && purchases.available()) {
-                // S13: 영수증 결제 + 작업 기록. 출금이 지급보다 먼저이고 중복 요청은 막힌다.
-                var request = new kr.shkworld.shktown.service.economy.ItemPurchaseService.Request(player.getUniqueId(),
-                        "tool:" + offer.get().item(), offer.get().item(), 1,
-                        BigDecimal.valueOf(offer.get().price()), currency);
-                purchases.buy(player, request, () -> {
-                    CustomItems.give(player, tool);
-                    player.saveData();
-                }, outcome -> {
-                    if (!player.isOnline()) {
-                        return;
-                    }
-                    switch (outcome) {
-                        case CONFIRMED -> player.sendMessage(messages.get("living.job.tool-purchased", "job",
-                                profile.name(), "tool", profile.tool()));
-                        case CANCELLED, UNAVAILABLE -> player.sendMessage(messages.get("living.job.tool-purchase-failed",
-                                "tool", profile.tool()));
-                        case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
-                        case HELD -> player.sendMessage(messages.get("common.purchase-held"));
-                        case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
-                    }
-                });
+            // POL-087 (D-021 A): 영수증 결제를 쓸 수 없으면 기록 없는 직접 출금으로 팔지 않는다.
+            if (!ItemPurchases.usable(purchases)) {
+                player.sendMessage(messages.get("common.purchase-unavailable"));
                 return;
             }
-            if (!economy().withdrawPlayer(player, offer.get().price()).transactionSuccess()) {
-                player.sendMessage(messages.get("living.job.tool-purchase-failed", "tool", profile.tool()));
-                return;
-            }
-            CustomItems.give(player, tool);
-            player.saveData();
-            player.sendMessage(messages.get("living.job.tool-purchased", "job", profile.name(), "tool", profile.tool()));
+            // S13: 영수증 결제 + 작업 기록. 출금이 지급보다 먼저이고 중복 요청은 막힌다.
+            var request = new ItemPurchaseService.Request(player.getUniqueId(), "tool:" + offer.get().item(),
+                    offer.get().item(), 1, BigDecimal.valueOf(offer.get().price()), currency);
+            purchases.buy(player, request, () -> {
+                CustomItems.give(player, tool);
+                player.saveData();
+            }, outcome -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                switch (outcome) {
+                    case CONFIRMED -> player.sendMessage(messages.get("living.job.tool-purchased", "job",
+                            profile.name(), "tool", profile.tool()));
+                    case CANCELLED, UNAVAILABLE -> player.sendMessage(messages.get("living.job.tool-purchase-failed",
+                            "tool", profile.tool()));
+                    case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
+                    case HELD -> player.sendMessage(messages.get("common.purchase-held"));
+                    case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
+                }
+            });
         } catch (IllegalStateException error) {
             player.sendMessage(error.getMessage());
         }
