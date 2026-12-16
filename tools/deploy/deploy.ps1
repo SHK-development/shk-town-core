@@ -194,7 +194,8 @@ if (-not $SkipBuild) {
         $jdk = Get-ChildItem 'C:\Program Files\Java' -Directory -Filter 'jdk-25*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
         if ($jdk) { $env:JAVA_HOME = $jdk.FullName; Say 'INFO' "JAVA_HOME=$($jdk.FullName)" }
     }
-    $tasks = if ($SkipTests) { @('assemble') } else { @('test', 'assemble') }
+    # @(...)로 감싼다: if 식은 원소 1개 배열을 문자열로 펼쳐 @tasks 스플랫이 글자 단위로 나뉜다 (Infrastructure 신고 2026-12-16, -SkipTests)
+    $tasks = @(if ($SkipTests) { 'assemble' } else { 'test', 'assemble' })
     # 데몬을 남기지 않는다: 25565·런타임 샌드박스와 메모리를 나눠 쓰므로 빌드가 끝나면 JVM을 내린다 (2026-12-16 메모리 부족 중단)
     Say 'INFO' "gradlew $($tasks -join ' ')"
     Push-Location $Root
