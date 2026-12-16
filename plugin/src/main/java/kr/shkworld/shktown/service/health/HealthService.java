@@ -387,6 +387,7 @@ public final class HealthService implements Listener {
             if (player != null) {
                 writeMark(player, entry.getValue(), now);
                 player.saveData();
+                plugin.getLogger().info("플러그인 종료 중 기절 보존: " + player.getName()); // 정지 순서 확인용 (QA L2)
             }
         }
         fainted.clear();
