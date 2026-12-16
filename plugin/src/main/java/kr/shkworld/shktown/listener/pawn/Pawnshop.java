@@ -455,6 +455,11 @@ public final class Pawnshop implements Listener, CommandExecutor {
         }
     }
 
+    /**
+     * 절도 보상(비닐봉지·소형·중형 절도품)의 무료 개봉 (개발자 결정 D-015, 12-16: 플레이어 직접 개봉 없이 전당포에서 연다).
+     * 코드·설정 이름의 "appraise"는 옛 이름이고, 별도의 "감정" 시스템은 후순위 기획이다. 아이템 → 아이템이라 돈 지급이 없고,
+     * 회수·지급·저장이 메인 스레드 한 호출에서 끝난다. 나온 현금다발은 고유 ID·원금을 찍어 교환 경로의 복제 방지를 받는다.
+     */
     private void appraise(Player player, String item) {
         var appraisal = desk.rules().appraisals().get(item);
         if (appraisal == null || missing.contains(item) || appraisal.items().stream().anyMatch(missing::contains)) {
