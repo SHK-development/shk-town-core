@@ -35,14 +35,35 @@ public final class Messages {
         this.templates = Map.copyOf(templates);
     }
 
-    /** JAR 기본값 위에 서버 파일(plugins/SHKTown/messages.yml)을 덮는다. 서버 파일이 없으면 기본 파일을 만든다. */
+    /** 기동마다 JAR 기본 문구 전체를 적어 두는 참고용 파일 (읽지 않는다). */
+    public static final String REFERENCE_FILE = "messages-default.yml";
+
+    /**
+     * 서버 파일이 없을 때 만드는 파일. 전체 기본 문구를 복사하면 운영자가 바꾼 값과 복사된 옛 기본값을 구분할 수 없어
+     * 이후 JAR의 문구 수정이 모두 가려진다 (QA N4). 그래서 바꿀 키만 적는 빈 파일을 만든다.
+     */
+    static final String OVERRIDE_HEADER = """
+            # SHK TOWN 문구 덮어쓰기 파일 (MiniMessage 형식)
+            # 여기에 적은 키만 JAR 기본 문구 대신 쓰인다. 적지 않은 키는 플러그인을 올릴 때마다 새 기본 문구를 따른다.
+            # 전체 기본 문구와 키 이름은 같은 폴더의 messages-default.yml을 참고한다 (기동마다 다시 쓰며, 그 파일은 읽지 않는다).
+            # 예:
+            # parttime:
+            #   started: '<green><seat> 근무 시작'
+            """;
+
+    /** JAR 기본값 위에 서버 파일(plugins/SHKTown/messages.yml)을 덮는다. 서버 파일이 없으면 덮어쓰기용 빈 파일을 만든다. */
     public static Messages load(JavaPlugin plugin) {
-        var logger = plugin.getLogger();
+        return load(plugin.getDataFolder().toPath(), plugin.getLogger());
+    }
+
+    static Messages load(java.nio.file.Path folder, Logger logger) {
         var merged = new HashMap<>(defaults().templates);
-        var path = plugin.getDataFolder().toPath().resolve(FILE);
+        var path = folder.resolve(FILE);
         try {
+            Files.createDirectories(folder);
+            writeReference(folder.resolve(REFERENCE_FILE), logger);
             if (Files.notExists(path)) {
-                plugin.saveResource(FILE, false);
+                Files.writeString(path, OVERRIDE_HEADER, StandardCharsets.UTF_8);
             }
             var yaml = new YamlConfiguration();
             yaml.load(path.toFile());
@@ -60,6 +81,17 @@ public final class Messages {
             logger.log(Level.SEVERE, FILE + "을(를) 읽지 못해 기본 문구를 씁니다.", error);
         }
         return new Messages(merged);
+    }
+
+    /** 참고용 전체 기본 문구. 실패해도 문구 적용에는 영향이 없다. */
+    private static void writeReference(java.nio.file.Path path, Logger logger) {
+        try (InputStream in = Objects.requireNonNull(Messages.class.getClassLoader().getResourceAsStream(FILE))) {
+            Files.write(path, ("# 참고용: JAR 기본 문구 전체. 이 파일은 기동마다 다시 쓰고 읽지 않는다. 바꿀 키는 messages.yml에 적는다.\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            Files.write(path, in.readAllBytes(), java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException | RuntimeException error) {
+            logger.warning(REFERENCE_FILE + "을(를) 쓰지 못했습니다: " + error.getMessage());
+        }
     }
 
     /** JAR에 들어 있는 기본 문구. */

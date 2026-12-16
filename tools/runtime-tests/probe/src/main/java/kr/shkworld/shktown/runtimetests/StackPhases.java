@@ -145,6 +145,42 @@ final class StackPhases {
                     "사과=" + old + " 나무열매=" + now + " 남은 열매=" + apples + " 상자=" + boxes + " 이름=" + name);
             c.clearInventory(p);
         });
+
+        // 도축 입장권 거래 가능 (개발자 결정 2026-12-16). 이전 형식(소유자 PDC + 거래 불가 표식)은 아이템을 바꾸지 않고 거래 가능으로 본다.
+        // 입장 장수 = 구매자와 무관하게 가진 전부, 센 장수만큼 차감. 다른 거래 불가 아이템(서류·증명서)은 그대로 막는다.
+        c.scenario("SLT-tradable", "SLAUGHTER-DEC-003·006 (2026-12-16 개정)", () -> {
+            c.clearInventory(p);
+            var result = c.main(() -> {
+                var tickets = Class.forName("kr.shkworld.shktown.service.living.SlaughterTickets");
+                var owned = tickets.getDeclaredMethod("owned", Player.class);
+                var take = tickets.getDeclaredMethod("take", Player.class, int.class);
+                owned.setAccessible(true);
+                take.setAccessible(true);
+                var fresh = Ctx.item("shktown:slaughter_ticket", 1);
+                var legacy = Ctx.item("shktown:slaughter_ticket", 2);
+                legacy.editMeta(meta -> meta.getPersistentDataContainer().set(
+                        new org.bukkit.NamespacedKey("shktown", "ticket_owner"),
+                        org.bukkit.persistence.PersistentDataType.STRING, java.util.UUID.randomUUID().toString()));
+                kr.shkworld.shktown.service.item.Untradable.mark(legacy);
+                var deed = kr.shkworld.shktown.service.item.Untradable.mark(Ctx.item(LOG_E, 1));
+                var player = p.player();
+                player.getInventory().setItem(0, fresh);
+                player.getInventory().setItem(1, legacy);
+                int before = (int) owned.invoke(null, player);
+                boolean tooMany = (boolean) take.invoke(null, player, 4);
+                int afterRefused = (int) owned.invoke(null, player);
+                boolean taken = (boolean) take.invoke(null, player, 3);
+                int after = (int) owned.invoke(null, player);
+                return kr.shkworld.shktown.service.item.Untradable.is(fresh) + "/"
+                        + kr.shkworld.shktown.service.item.Untradable.is(legacy) + "/"
+                        + kr.shkworld.shktown.service.item.Untradable.is(deed) + " " + before + " " + tooMany + " "
+                        + afterRefused + " " + taken + " " + after;
+            });
+            c.check("SLT-tradable", "새·이전 입장권 거래 가능, 타인 구매분도 입장에 사용, 다른 거래 불가 유지",
+                    result.equals("false/false/true 3 false 3 true 0"),
+                    "거래불가(새/이전/다른 표식 아이템) 장수 4장차감 남음 3장차감 남음 = " + result);
+            c.clearInventory(p);
+        });
         FontPhases.run(c);
         PrefPhases.run(c);
         return "stop";

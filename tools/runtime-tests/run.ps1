@@ -3,7 +3,7 @@ SHK TOWN 런타임 통합 검증 실행기 (Windows PowerShell 5.1). 실행 방�
 
 격리 샌드박스(경로에 runtime-tests-sandbox 포함, localhost 전용, 오프라인 모드)와 전용 MySQL 8.4 컨테이너(shk-rt-*)를 만들고,
 RuntimeProbe 단계를 순서대로 실행한다. 운영 서버·운영 DB·servers/ 아래 파일에는 쓰지 않는다 (jar·라이브러리는 복사만,
-서버 저장소는 git archive로 커밋된 내용만 읽는다. 예외: .gitignore로 제외된 벌목 아이템 정의 logging.yml 읽기 전용 복사).
+서버 저장소는 git archive로 커밋된 내용만 읽는다. 예외: 벌목 아이템 정의 logging.yml이 ItemsBranch에 없을 때만 작업 트리에서 읽기 전용 복사).
 
 사용 예 (plugins/shk-town 에서):
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1                 # 운영과 같은 MeowEco SQLite
@@ -120,7 +120,8 @@ function Remove-RuntimeContainers {
     foreach ($name in @($CoreContainer, $EcoContainer) + $LegacyContainers) {
         if (-not ($name.StartsWith('shk-rt-') -or $name.StartsWith('shk-s8-'))) { throw "격리 컨테이너 이름이 아님: $name" }
         $exists = docker ps -a --filter "name=^$name$" --format '{{.Names}}'
-        if ($exists) { docker rm -f $name | Out-Null }
+        # -v: mysql 이미지가 만든 익명 볼륨도 함께 지운다 (남으면 실행마다 약 200MB 누적)
+        if ($exists) { docker rm -f -v $name | Out-Null }
     }
 }
 
@@ -344,11 +345,16 @@ if ($fresh) {
     # 커밋된 CraftEngine 리소스(채광 7종 포함)와 MythicMobs 노드 설정만 가져온다.
     $archive = Join-Path $Work 'repo.tar'
     git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/CraftEngine/resources/shktown plugins/MythicMobs
-    tar -xf $archive -C $Server
+    # Git Bash의 GNU tar는 'C:' 경로를 원격 호스트로 읽어 실패하므로 Windows 기본 tar를 직접 쓴다.
+    & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $archive -C $Server
+    if ($LASTEXITCODE -ne 0) { throw "tar 풀기 실패 (exit $LASTEXITCODE)" }
     Remove-RtPath $archive
-    # 벌목 아이템 정의는 서버 저장소 .gitignore로 제외되어 있어(커밋 이력 없음) 작업 트리 파일을 읽기 전용으로 복사한다.
-    Copy-Item (Join-Path $ServerRepo 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml') `
-        (Join-Path $Server 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml')
+    # 벌목 아이템 정의 logging.yml은 예전에 .gitignore로 제외되어 작업 트리에서 복사했다. 지금은 추적 파일이므로
+    # ItemsBranch 커밋에 있으면 그것을 쓴다(작업 트리로 덮어쓰면 ItemsBranch의 벌목 아이템 변경이 빠진다). 없을 때만 작업 트리에서 복사한다.
+    $logging = Join-Path $Server 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml'
+    if (-not (Test-Path $logging)) {
+        Copy-Item (Join-Path $ServerRepo 'plugins\CraftEngine\resources\shktown\configuration\items\logging.yml') $logging
+    }
     Write-Text (Join-Path $Server 'eula.txt') "eula=true`n"
     Write-Text (Join-Path $Server 'server.properties') @"
 online-mode=false
@@ -907,6 +913,31 @@ function Invoke-PhaseStep([string]$phase) {
                     }
                 }
             }
+        }
+        'slaughter' {
+            # 도축장 (slaughter.md 8.2): MythicMobs 동물(서버 저장소 mobs/slaughter)과 샌드박스 전용 우리 3개. 제한시간 12초, 완료 대기 1초.
+            # 평지 월드(y=-61 바닥)의 스폰 근처에 둔다: 퇴장 0,-60,0 / 닭 우리 (10,-60,10)·(-10,-60,10) / 돼지 우리 (10,-60,-10).
+            $skinningYml = Join-Path $coreData 'skinning.yml'
+            $skin = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\skinning.yml'), [System.Text.Encoding]::UTF8)
+            $skin = $skin -replace 'seconds: 300, complete-delay-seconds: 3', 'seconds: 12, complete-delay-seconds: 1'
+            $pens = @(
+                '  - {id: chicken-1, animal: chicken, world: world, spawn: [10, -60, 10], spread: 3, entry: [10, -60, 4, 0], exit: [0, -60, 0]}',
+                '  - {id: chicken-2, animal: chicken, world: world, spawn: [-10, -60, 10], spread: 3, entry: [-10, -60, 4, 0], exit: [0, -60, 0]}',
+                '  - {id: pig-1, animal: pig, world: world, spawn: [10, -60, -10], spread: 3, entry: [10, -60, -4, 180], exit: [0, -60, 0]}') -join "`n"
+            if ($skin -notmatch '(?m)^pens: \[\]') { throw 'skinning.yml에 pens: [] 줄이 없습니다 (샌드박스 우리 치환 실패)' }
+            $skin = $skin -replace '(?m)^pens: \[\]', "pens:`n$pens"
+            Write-Text $skinningYml $skin
+            # 시연 경로 연결 검증(ROUTE-slaughter-flow): 고기 상점을 다른 상점 단계와 같은 샌드박스 치환(고정가·구매 한도 제거·숨김 해제)으로 설치한다.
+            $meatShop = Join-Path $Server 'plugins\UltimateShop\shops\shk_slaughter.yml'
+            $meatMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-slaughter-menu.yml'
+            Write-FromRepo 'plugins/UltimateShop/shops/shk_slaughter.yml' $meatShop
+            Write-FromRepo 'plugins/UltimateShop/menus/shop_menu_templates/shk-slaughter-menu.yml' $meatMenu
+            $meatText = [System.IO.File]::ReadAllText($meatShop, [System.Text.Encoding]::UTF8)
+            $meatText = $meatText -replace "(?m)^(\s+amount: )'floor[^\r\n]*'", '${1}100'
+            $meatText = $meatText -replace "(?m)^\s+buy-limits:\r?\n\s+global:[^\r\n]*\r?\n", ''
+            $meatText = $meatText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
+            Write-Text $meatShop $meatText
+            try { Invoke-Phase $phase } finally { Remove-RtPath @($skinningYml, $meatShop, $meatMenu) }
         }
         { $_ -in 'shop-stock', 'shop-stock-legacy' } {
             # Core에 통합한 재고 상점·시세 이력. 실제 가격식을 쓰고 재고 상한만 60으로 줄인다. 이력 주기 1분.

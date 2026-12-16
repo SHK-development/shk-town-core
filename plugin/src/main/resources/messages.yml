@@ -52,7 +52,7 @@ ui-font:
   open-bad-menu: '메뉴 이름이 올바르지 않습니다: <menu>'
 
 gift:
-  usage: '/선물함 (목록), /선물함 받기 <번호>, /선물함 모두받기'
+  usage: '/선물함 (화면), /선물함 목록, /선물함 받기 <번호>, /선물함 모두받기'
   empty: '받을 수 있는 선물이 없습니다.'
   not-found: '받을 수 없는 선물입니다. 번호를 확인해 주세요.'
   list-header: '받을 수 있는 선물 <count>개 (/선물함 받기 <번호>, /선물함 모두받기)'
@@ -63,6 +63,17 @@ gift:
   left-over: '공간이 부족해 <count>개는 받지 못했습니다. 비운 뒤 다시 받아 주세요.'
   arrived: '새 선물이 도착했습니다. /선물함 으로 확인하세요.'
   unavailable: '선물함을 지금 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+  # 선물함 화면 (POLICIES-POL-060). 아이템을 누르면 그 선물, 상자 버튼은 전부를 받는다. 45개가 넘으면 맨 아래 줄 ◀ ▶로 쪽을 넘긴다
+  menu-title: '<white><bold>선물함 (<count>개)'
+  menu-amount: '<gray>수량 <white><amount>개'
+  menu-memo: '<gray><memo>'
+  menu-expires: '<gray>받을 수 있는 기한 <white><date>'
+  menu-claim-hint: '<yellow>▶ 클릭해서 받기'
+  menu-claim-all: '<yellow>▶ 모두 받기'
+  menu-page: '<gray>쪽 <white><page>/<pages>'
+  menu-prev: '<yellow>◀ 이전 쪽'
+  menu-next: '<yellow>다음 쪽 ▶'
+  menu-close: '<gray>닫기'
 
 credit:
   balance: '보유 크레딧: <balance> CD'
@@ -94,10 +105,10 @@ treasury:
   deficit: '<red>[국고] <account> 공금이 적자 기준에 도달했습니다. 잔액 <balance>원'
 
 parttime:
-  started: '<green><seat> 근무를 시작합니다. 10분마다 <pay>원, 최대 <minutes>분. 인벤토리는 정리할 수 있습니다.'
+  started: '<green><seat> 근무 시작 · 10분마다 <pay>원 · 최대 <minutes>분'
   quit-button: '<yellow><underlined>[알바 그만두기]</underlined> <gray>또는 /알바 그만두기'
+  # 근무 중 액션바 (매초 갱신). 10분 급여는 채팅 없이 이 줄의 받은 급여로만 보인다. 총액은 퇴근할 때 채팅 한 줄.
   status: '근무 <time> · 받은 급여 <total>원'
-  paid: '<green>급여 <pay>원을 받았습니다.'
   pay-failed: '<red>급여를 지급하지 못했습니다. 운영진에게 문의해 주세요.'
   quit: '퇴근했습니다. 받은 급여 <total>원'
   finished: '최대 근무 시간을 채워 퇴근했습니다. 총 급여 <total>원'
@@ -109,9 +120,9 @@ parttime:
 
 tutorial:
   # <licenses>: 이번에 새로 받은 생활 라이센스만 (예: 벌목·채광·낚시). 농사·도축은 담당 NPC에서 구매한다.
-  completed: '안내를 마쳤습니다. 생활 라이센스(<licenses>)를 받았습니다. 각 직업 NPC에게서 도구를 구입해 시작해 보세요.'
+  completed: '안내를 마쳤어요. 생활 라이센스(<licenses>)를 받았어요. 직업 NPC에게서 도구를 사서 시작해 보세요.'
   # 다시 완료했을 때처럼 새로 받은 라이센스가 없을 때
-  completed-none: '안내를 마쳤습니다. 생활 라이센스는 이미 받았으므로 새로 지급된 라이센스는 없습니다.'
+  completed-none: '안내를 마쳤어요. 생활 라이센스는 이미 받아서 새로 받은 라이센스는 없어요.'
 
 item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'
@@ -222,10 +233,10 @@ living:
     missed: '놓쳤습니다.'
     missed-float: '놓쳤습니다. 사용한 낚시찌는 돌아오지 않습니다.'
     no-license-reward: '낚시 라이센스가 없어 보상을 받지 못했습니다.'
-    caught-title: '<aqua>낚시 성공!'
-    caught-subtitle: '<gray>보상 <kinds>종 · +<xp> XP'
+    # 한 마리마다 액션바 한 줄 (타이틀은 승급 같은 드문 일에만 쓴다)
+    caught: '<aqua>낚시 성공! <gray>보상 <kinds>종 · +<xp> XP'
     # 현재 등급 경험치가 이미 승급 기준에 닿아 적립량이 0일 때 (획득 표시 없음)
-    caught-subtitle-no-xp: '<gray>보상 <kinds>종'
+    caught-no-xp: '<aqua>낚시 성공! <gray>보상 <kinds>종'
     save-failed: '낚시 보상을 저장하지 못했습니다.'
     float-on: '낚시찌 사용: 켜짐 (낚시 시작 시 1개 소모, 보상 ×<factor>)'
     float-off: '낚시찌 사용: 꺼짐'
@@ -299,11 +310,12 @@ living:
     usage: '사용법: /도축장 [정보], /도축장 입장권구매 \<기본|추가> [수량], /도축장 입장 \<닭장|돼지|소>, /도축장 나가기'
     info: '입장권 <tickets>장 · 추가 도전권 <passes>장 · 오늘 입장 <entries>/<entry-limit>회 · 오늘 기본 입장권 구매 <bought>/<buy-limit>장'
     info-pen: '<pen>: 입장권 <tickets>장 · 빈 우리 <free>개'
+    # 세션 없이 우리 안에서 접속했을 때 (서버 비정상 종료 뒤 등). 출구로 옮긴다
+    moved-out: '도축이 끝난 우리라 출구로 이동했습니다.'
     ticket-amount: '수량은 1~<max> 사이로 입력해주세요.'
     ticket-no-money: '잔액이 부족합니다. (<price>원)'
     ticket-daily-limit: '기본 입장권은 하루 <limit>장까지 살 수 있습니다. 00:00에 초기화됩니다. 추가 입장권을 이용해주세요.'
     ticket-no-space: '인벤토리에 입장권을 받을 공간이 없습니다. 공간을 비우고 다시 시도해주세요.'
-    ticket-not-owner: '다른 사람의 입장권은 사용할 수 없습니다. 본인이 구매한 입장권이 필요합니다. (<tickets>장 필요)'
     ticket-bought: '입장권 <amount>장을 <price>원에 구매했습니다.'
     already-in-session: '이미 도축장에 입장해 있습니다.'
     not-in-session: '도축장에 입장해 있지 않습니다.'
@@ -352,7 +364,7 @@ profession:
 
 # 전문 라이센스 슬롯·장착 (공통 라이센스 기획서)
 professional:
-  usage: '/전문라이센스 (목록), /전문라이센스 해제 \<이름>'
+  usage: '/전문라이센스 (목록), /전문라이센스 해제 \<이름>, /전문라이센스 슬롯확장'
   unknown: '알 수 없는 전문 라이센스입니다: <name>'
   slots: '전문 라이센스 슬롯 <used>/<capacity>칸 사용 중'
   none-equipped: '장착한 전문 라이센스가 없습니다.'
@@ -367,6 +379,12 @@ professional:
   not-owned: '이 <job> 자격증은 효력이 없습니다. 관리자에게 문의해 주세요.'
   not-your-certificate: '본인의 자격증만 사용할 수 있습니다.'
   unavailable: '전문 라이센스를 지금 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+  # 슬롯 확장 (LICENSE-REQ-014, 크레딧 기획서 §3.라). 비용은 config.yml license.professional.slots.expansion-credits
+  confirm-expand: '<yellow>전문 라이센스 슬롯을 <capacity>칸에서 <next>칸으로 늘리면 <cost> CD가 차감됩니다(보유 <balance> CD, 영구 유지). 30초 안에 /전문라이센스 슬롯확장 확인 을 입력하세요.'
+  expanded: '전문 라이센스 슬롯이 <capacity>칸이 되었습니다. (<cost> CD 사용, 남은 크레딧 <balance> CD)'
+  expand-insufficient: '크레딧이 부족해 슬롯을 늘릴 수 없습니다. (필요 <cost> CD, 보유 <balance> CD)'
+  expand-max: '전문 라이센스 슬롯이 이미 최대(<capacity>칸)입니다.'
+  expand-changed: '슬롯 상태가 바뀌었습니다. /전문라이센스 슬롯확장 으로 다시 확인해 주세요. 크레딧은 차감되지 않았습니다.'
 
 # 공통 작업대
 workbench:

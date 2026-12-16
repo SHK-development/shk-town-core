@@ -41,6 +41,10 @@ drops:
     'shktown:logging_apple': 10
     'shktown:logging_sapling': 20
     'shktown:logging_mushroom': 1
+    # 희귀 아이템 (WOODCUTTING-REQ-003, 벌목 기획서 12-09 개정판 3.아.d). 각각 독립 판정
+    'shktown:logging_amber': 0.3
+    'shktown:logging_jet': 0.3
+    'shktown:logging_petrified_wood': 0.4
 basic-tool: {item: 'shktown:logging_axe_basic', price: 50}
 promotions:
   '9': {xp: 2500, price: 50000, materials: {'shktown:log_e': 20}}

@@ -24,9 +24,9 @@ public final class FarmingRulesLoader {
             var c = require(section, id);
             String seed = c.getString("seed", "");
             String item = c.getString("item", "");
-            int grade = c.getInt("grade");
-            long minutes = c.getLong("minutes");
-            int xp = c.getInt("xp");
+            int grade = kr.shkworld.shktown.config.ConfigInts.require(c, "grade");
+            long minutes = kr.shkworld.shktown.config.ConfigInts.require(c, "minutes");
+            int xp = kr.shkworld.shktown.config.ConfigInts.require(c, "xp");
             if (seed.isBlank() || item.isBlank() || grade < MIN_GRADE || grade > MAX_GRADE || minutes < 1 || xp < 1) {
                 throw new IllegalArgumentException("농사 작물 설정이 잘못되었습니다 (seed·item 필요, grade 5~9, minutes·xp 1 이상): "
                         + id);
@@ -60,8 +60,8 @@ public final class FarmingRulesLoader {
         for (int slot = 1; slot <= 2; slot++) {
             var d = require(deedSection, String.valueOf(slot));
             String item = d.getString("item", "");
-            int price = d.getInt("price");
-            int grade = d.getInt("grade");
+            int price = kr.shkworld.shktown.config.ConfigInts.require(d, "price");
+            int grade = kr.shkworld.shktown.config.ConfigInts.require(d, "grade");
             if (item.isBlank() || price < 0 || grade < MIN_GRADE || grade > MAX_GRADE) {
                 throw new IllegalArgumentException("농지 구매 서류 " + slot + " 설정이 잘못되었습니다 (item, price 0 이상, grade 5~9).");
             }
@@ -108,7 +108,7 @@ public final class FarmingRulesLoader {
             }
             plots.add(plot);
         }
-        int sync = config.getInt("visual-sync-seconds", 10);
+        int sync = kr.shkworld.shktown.config.ConfigInts.optional(config, "visual-sync-seconds", 10);
         if (sync < 1) {
             throw new IllegalArgumentException("농사 visual-sync-seconds는 1 이상이어야 합니다.");
         }

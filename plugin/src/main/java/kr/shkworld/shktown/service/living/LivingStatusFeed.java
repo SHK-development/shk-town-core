@@ -22,7 +22,7 @@ public final class LivingStatusFeed implements Listener {
     private static final long WARN_MILLIS = 60_000;
 
     private static final String PROMO = "_promo";
-    /** 가방에 있는 내 도축 입장권 수 (`%shktown_status_skinning_tickets%`). */
+    /** 가방에 있는 도축 입장권 수 (구매자 무관, POL-069) (`%shktown_status_skinning_tickets%`). */
     private static final String TICKETS = "skinning_tickets";
 
     private final JavaPlugin plugin;
@@ -77,7 +77,7 @@ public final class LivingStatusFeed implements Listener {
             return promotions.text(player, key, () -> promotion(player, key.substring(0, key.length() - PROMO.length())));
         }
         if (key.equals(TICKETS)) {
-            // 보유 입장권은 DB가 아니라 가방의 아이템이다 (본인 소유 표식이 있는 것만 센다)
+            // 보유 입장권은 DB가 아니라 가방의 아이템이다 (2026-12-16부터 구매자와 무관하게 모두 센다, POL-069)
             return promotions.text(player, key, () -> {
                 var online = plugin.getServer().getPlayer(player);
                 return online == null ? StatusCache.UNKNOWN : String.valueOf(SlaughterTickets.owned(online));

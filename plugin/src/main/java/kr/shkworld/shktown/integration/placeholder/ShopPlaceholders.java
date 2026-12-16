@@ -219,13 +219,13 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
      * 캐시 항목. 값과 함께 계산 당시의 잔액·Core 재고·마지막 거래 결과(객체 자체)를 둔다. 셋 중 하나라도 바뀌면 2초가 지나지
      * 않았어도 다시 계산한다 (UI 요청 2026-12-16: 거래·잔액·재고 변동 즉시 반영). 다른 플러그인의 입출금도 잔액 비교로 잡는다.
      */
-    private record Cached(String value, long expiresAt, double balance, Long stock, TradeResults.Result trade) {}
+    private record Cached(String value, long expiresAt, double balance, Long stock, TradeResults.Result trade, long bag) {}
 
     private final java.util.Map<String, Cached> oneCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * 수량 1 기준 {@link #buyBlock(Player, ObjectItem, int)} (값 집합 같음, quantity는 나오지 않음). 키는 (플레이어, 상점, 상품).
-     * 잔액·재고·거래 결과가 그대로이면 2초 동안 같은 값을 쓴다. 그 밖의 조건(가방 공간·구매 조건)은 최대 2초 늦을 수 있고,
+     * 잔액·재고·거래 결과·가방 상태가 그대로이면 2초 동안 같은 값을 쓴다. 그 밖의 조건(구매 조건)은 최대 2초 늦을 수 있고,
      * 실제 거래는 {@code shkshoptrade}가 다시 검증한다.
      */
     String buyBlockForOne(Player player, String shop, String product, ObjectItem item) {
@@ -234,9 +234,10 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
         double balance = balance(player);
         Long stock = stockAmount(item);
         var trade = results.get(player.getUniqueId());
+        long bag = BagState.of(player.getInventory().getStorageContents());
         var cached = oneCache.get(key);
         if (cached != null && cached.expiresAt() > now && cached.balance() == balance
-                && java.util.Objects.equals(cached.stock(), stock) && cached.trade() == trade) {
+                && java.util.Objects.equals(cached.stock(), stock) && cached.trade() == trade && cached.bag() == bag) {
             return cached.value();
         }
         String value = buyBlock(player, item, 1);
@@ -245,7 +246,7 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
         }
         // error(캐시 로딩 중)는 다음 호출에서 바로 다시 본다
         if (!value.equals("error")) {
-            oneCache.put(key, new Cached(value, now + ONE_TTL_MILLIS, balance, stock, trade));
+            oneCache.put(key, new Cached(value, now + ONE_TTL_MILLIS, balance, stock, trade, bag));
         } else {
             oneCache.remove(key);
         }

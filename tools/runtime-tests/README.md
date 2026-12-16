@@ -21,7 +21,7 @@
   하나라도 다르면 아무 시나리오도 실행하지 않는다. `docker stop/start`도 이 이름에만 허용한다.
 - 서버 저장소 `servers/shk-town-server`에서는 Purpur jar·`libraries`·`versions`·플러그인 jar를 **복사만** 하고, 설정은 `-ItemsBranch`(기본 `main`)의 커밋 내용을 읽는다 (작업 트리를 바꾸지 않는다). `servers/test_server`는 2026-12-09 프로젝트 밖 보관 폴더 `SHK-TOWN-ARCHIVE/test_server/`로 옮겼다.
 - `servers/shk-town-server`에서는 `git archive`로 **커밋된** CraftEngine 리소스와 MythicMobs 설정만 가져온다.
-  예외: 벌목 아이템 정의 `logging.yml`은 서버 저장소 `.gitignore`로 제외되어 커밋 이력이 없어 작업 트리 파일을 읽기 전용으로 복사한다.
+  예외: 벌목 아이템 정의 `logging.yml`은 `-ItemsBranch` 커밋에 있으면 그것을 쓰고, 없을 때만(예전 `.gitignore` 제외 브랜치) 작업 트리 파일을 읽기 전용으로 복사한다.
 - 비밀번호는 실행마다 샌드박스의 `secret.txt`에 생성하고 저장소에 남기지 않는다. 수집한 로그에서는 `***`로 바꾼다.
 - 외부 통계 전송(bStats, MeowEco metrics·업데이트 확인)은 끈다.
 

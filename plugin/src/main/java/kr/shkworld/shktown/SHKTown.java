@@ -108,11 +108,10 @@ public class SHKTown extends JavaPlugin {
                     occupancy.put(key, occupancySection.getInt(key));
                 }
             }
-            professionalSlots = new ProfessionalSlotSettings(
-                    requireInt(slotSection, "base"),
-                    requireInt(slotSection, "maximum"),
-                    occupancy
-            );
+            int slotBase = requireInt(slotSection, "base");
+            int slotMaximum = requireInt(slotSection, "maximum");
+            professionalSlots = new ProfessionalSlotSettings(slotBase, slotMaximum, occupancy,
+                    expansionCredits(slotSection, slotBase, slotMaximum));
 
             connectTutorialGrants(tutorialSettings);
         } catch (IllegalArgumentException e) {
@@ -454,6 +453,29 @@ public class SHKTown extends JavaPlugin {
             throw new IllegalArgumentException(path + " 섹션이 필요합니다.");
         }
         return section;
+    }
+
+    /**
+     * 전문 슬롯 확장 비용(LICENSE-REQ-014). 키가 없는 기존 서버 설정은 기획값(기본 3칸·최대 9칸일 때)을 쓴다.
+     * 칸 수가 기획과 다른데 키가 없으면 확장을 끈다(임의 비용을 만들지 않는다).
+     */
+    private java.util.List<Long> expansionCredits(org.bukkit.configuration.ConfigurationSection slots, int base, int maximum) {
+        if (slots.contains("expansion-credits")) {
+            var raw = slots.getList("expansion-credits", java.util.List.of());
+            var costs = new java.util.ArrayList<Long>();
+            for (var value : raw) {
+                if (!(value instanceof Number number) || number.doubleValue() != Math.rint(number.doubleValue())) {
+                    throw new IllegalArgumentException("license.professional.slots.expansion-credits는 정수 목록이어야 합니다: " + value);
+                }
+                costs.add(number.longValue());
+            }
+            return costs;
+        }
+        if (maximum - base == ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS.size()) {
+            return ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS;
+        }
+        getLogger().warning("license.professional.slots.expansion-credits가 없고 칸 수가 기획(3~9칸)과 달라 슬롯 확장을 끕니다.");
+        return java.util.List.of();
     }
 
     private int requireInt(ConfigurationSection section, String key) {

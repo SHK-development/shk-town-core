@@ -59,7 +59,11 @@ public final class StoreBuyback implements Listener, CommandExecutor {
     public StoreBuyback(JavaPlugin plugin, List<String> excluded, Function<ItemStack, String> customId,
                         ServiceGate gate, Messages messages) {
         this.plugin = plugin;
-        this.excluded = Set.copyOf(excluded);
+        // 도축 입장권은 거래 가능으로 바뀌었지만(2026-12-16) 전에는 거래 불가라 매입되지 않았다. 1원 매입 대상이 되는 것은
+        // 결정 범위 밖이라 이전 동작을 유지한다 (설정에 없어도 항상 제외).
+        var all = new java.util.HashSet<>(excluded);
+        all.add("shktown:slaughter_ticket");
+        this.excluded = Set.copyOf(all);
         this.customId = customId;
         this.gate = gate;
         this.messages = messages;

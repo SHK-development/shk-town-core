@@ -33,6 +33,6 @@ public final class MeleeRulesLoader {
                 }
             }
         }
-        return new MeleeRules(melee.getInt("interval-ticks", 10), damage, prefixes);
+        return new MeleeRules(kr.shkworld.shktown.config.ConfigInts.optional(melee, "interval-ticks", 10), damage, prefixes);
     }
 }

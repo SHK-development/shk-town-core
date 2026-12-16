@@ -38,6 +38,201 @@ public final class GiftCommands {
     public void enable() {
         Objects.requireNonNull(plugin.getCommand("선물함"), "plugin.yml에 없는 명령: 선물함").setExecutor(new PlayerSide());
         Objects.requireNonNull(plugin.getCommand("shkgift"), "plugin.yml에 없는 명령: shkgift").setExecutor(new AdminSide());
+        plugin.getServer().getPluginManager().registerEvents(new MenuListener(), plugin);
+    }
+
+    // ---- 플레이어 GUI (POLICIES-POL-060: 실제 플레이어용 선물함은 GUI) ----
+
+    /** 한 쪽에 보이는 선물 칸 수 (6줄 중 위 5줄). 더 많으면 맨 아래 줄의 ◀ ▶로 쪽을 넘긴다. */
+    static final int GIFT_SLOTS = 45;
+    static final int PREV_SLOT = 45;
+    static final int PAGE_SLOT = 46;
+    static final int NEXT_SLOT = 47;
+    static final int CLAIM_ALL_SLOT = 49;
+    static final int CLOSE_SLOT = 53;
+
+    private static final class Menu implements org.bukkit.inventory.InventoryHolder {
+        private final List<Gift> gifts;
+        /** 0부터. 화면을 연 뒤 바뀌는 것은 쪽 번호뿐이고, 선물 목록은 수령 뒤 화면을 다시 열 때 새로 읽는다. */
+        private int page;
+        private org.bukkit.inventory.Inventory inventory;
+
+        private Menu(List<Gift> gifts, int page) {
+            this.gifts = gifts;
+            this.page = page;
+        }
+
+        private int pages() {
+            return Math.max(1, (gifts.size() + GIFT_SLOTS - 1) / GIFT_SLOTS);
+        }
+
+        /** 이 쪽의 화면 칸에 있는 선물, 없으면 null. */
+        private Gift at(int slot) {
+            int index = page * GIFT_SLOTS + slot;
+            return slot >= 0 && slot < GIFT_SLOTS && index < gifts.size() ? gifts.get(index) : null;
+        }
+
+        @Override
+        public org.bukkit.inventory.Inventory getInventory() {
+            return inventory;
+        }
+    }
+
+    /**
+     * 받을 수 있는 선물을 상자 화면으로 보여 준다. 아이템을 누르면 그 선물, "모두 받기"는 전부를 받는다 (수령은 명령과 같은 경로).
+     * @param page 보여 줄 쪽(0부터). 수령 뒤 마지막 쪽이 비면 있는 마지막 쪽으로 당긴다.
+     */
+    private void open(Player player, boolean refresh, int page) {
+        long firstSeen = player.getFirstPlayed();
+        tasks.run(player, c -> storage.claimable(c, player.getUniqueId(), System.currentTimeMillis(), firstSeen), gifts -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (gifts.isEmpty()) {
+                if (player.getOpenInventory().getTopInventory().getHolder() instanceof Menu) {
+                    player.closeInventory();
+                }
+                if (!refresh) { // 다 받은 뒤 다시 열 때는 "받았습니다" 안내만 남긴다
+                    player.sendMessage(messages.get("gift.empty"));
+                }
+                return;
+            }
+            var menu = new Menu(List.copyOf(gifts), 0);
+            menu.page = Math.max(0, Math.min(page, menu.pages() - 1));
+            menu.inventory = plugin.getServer().createInventory(menu, 54, messages.get("gift.menu-title", "count", gifts.size()));
+            render(menu);
+            player.openInventory(menu.inventory);
+        }, () -> player.sendMessage(messages.get("gift.unavailable")));
+    }
+
+    /** 현재 쪽을 그린다. 맨 아래 줄은 고정 조작 줄(◀ 쪽 ▶ · 모두 받기 · 닫기)이다. */
+    private void render(Menu menu) {
+        menu.inventory.clear();
+        for (int slot = 0; slot < GIFT_SLOTS; slot++) {
+            var gift = menu.at(slot);
+            if (gift != null) {
+                menu.inventory.setItem(slot, icon(gift));
+            }
+        }
+        var filler = button(org.bukkit.Material.GRAY_STAINED_GLASS_PANE, null, null);
+        for (int slot = GIFT_SLOTS; slot < 54; slot++) {
+            menu.inventory.setItem(slot, filler);
+        }
+        if (menu.page > 0) {
+            menu.inventory.setItem(PREV_SLOT, button(org.bukkit.Material.ARROW, "gift.menu-prev", null));
+        }
+        menu.inventory.setItem(PAGE_SLOT, button(org.bukkit.Material.PAPER, null,
+                messages.get("gift.menu-page", "page", menu.page + 1, "pages", menu.pages())));
+        if (menu.page < menu.pages() - 1) {
+            menu.inventory.setItem(NEXT_SLOT, button(org.bukkit.Material.ARROW, "gift.menu-next", null));
+        }
+        menu.inventory.setItem(CLAIM_ALL_SLOT, button(org.bukkit.Material.CHEST, "gift.menu-claim-all", null));
+        menu.inventory.setItem(CLOSE_SLOT, button(org.bukkit.Material.BARRIER, "gift.menu-close", null));
+    }
+
+    /** 화면 표시용 아이콘 (실제 아이템이 아니다: 화면의 모든 클릭을 취소하므로 꺼낼 수 없다). */
+    private ItemStack icon(Gift gift) {
+        ItemStack item;
+        try {
+            item = CustomItems.create(gift.itemId(), 1);
+            item.setAmount(Math.max(1, Math.min(gift.amount(), item.getMaxStackSize())));
+        } catch (RuntimeException e) {
+            item = new ItemStack(org.bukkit.Material.PAPER);
+        }
+        var lore = new ArrayList<net.kyori.adventure.text.Component>();
+        lore.add(messages.get("gift.menu-amount", "amount", gift.amount()));
+        if (gift.memo() != null && !gift.memo().isBlank()) {
+            lore.add(messages.get("gift.menu-memo", "memo", gift.memo()));
+        }
+        if (gift.expiresAt() != null) {
+            lore.add(messages.get("gift.menu-expires", "date",
+                    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneId.systemDefault())
+                            .format(java.time.Instant.ofEpochMilli(gift.expiresAt()))));
+        }
+        lore.add(messages.get("gift.menu-claim-hint"));
+        item.editMeta(meta -> meta.lore(lore.stream()
+                .map(line -> line.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false)).toList()));
+        return item;
+    }
+
+    /** @param key 이름 문구 키, null이면 이름을 비운다(쪽 표시·빈 칸) */
+    private ItemStack button(org.bukkit.Material material, String key, net.kyori.adventure.text.Component lore) {
+        var item = new ItemStack(material);
+        item.editMeta(meta -> {
+            meta.displayName(key == null
+                    ? (lore != null ? lore.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false)
+                            : net.kyori.adventure.text.Component.text(" "))
+                    : messages.get(key).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+            if (key == null) {
+                return;
+            }
+            if (lore != null) {
+                meta.lore(List.of(lore.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false)));
+            }
+        });
+        return item;
+    }
+
+    private final class MenuListener implements org.bukkit.event.Listener {
+        @org.bukkit.event.EventHandler
+        public void onDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+            if (event.getView().getTopInventory().getHolder() instanceof Menu) {
+                event.setCancelled(true);
+            }
+        }
+
+        @org.bukkit.event.EventHandler
+        public void onClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+            if (!(event.getView().getTopInventory().getHolder() instanceof Menu menu)) {
+                return;
+            }
+            // 화면의 아이콘은 꺼낼 수 없고, 아래 가방에서 위로 옮기는 조작(Shift·숫자키·모으기)도 모두 막는다.
+            event.setCancelled(true);
+            int slot = event.getRawSlot();
+            // 수령은 일반 왼쪽·오른쪽 클릭만 (POL-066). Shift·숫자키·더블클릭 같은 조작은 아무 일도 하지 않는다.
+            var click = event.getClick();
+            if (!(event.getWhoClicked() instanceof Player player) || slot < 0 || slot >= menu.inventory.getSize()
+                    || (click != org.bukkit.event.inventory.ClickType.LEFT && click != org.bukkit.event.inventory.ClickType.RIGHT)) {
+                return;
+            }
+            Long target;
+            if (slot == CLOSE_SLOT) {
+                plugin.getServer().getScheduler().runTask(plugin, () -> player.closeInventory());
+                return;
+            } else if (slot == PREV_SLOT || slot == NEXT_SLOT) {
+                int to = menu.page + (slot == NEXT_SLOT ? 1 : -1);
+                if (to >= 0 && to < menu.pages()) {
+                    // 쪽 넘김은 같은 화면을 다시 그린다 (DB 조회·수령 없음)
+                    plugin.getServer().getScheduler().runTask(plugin, () -> {
+                        if (player.getOpenInventory().getTopInventory().getHolder() == menu) {
+                            menu.page = to;
+                            render(menu);
+                        }
+                    });
+                }
+                return;
+            } else if (slot == CLAIM_ALL_SLOT) {
+                target = null;
+            } else if (menu.at(slot) != null) {
+                // 클릭한 칸은 지금 쪽의 선물 ID로 바꾼다 (쪽을 넘긴 뒤에도 정확히 그 선물)
+                target = menu.at(slot).id();
+            } else {
+                return;
+            }
+            int page = menu.page;
+            // 이벤트 안에서는 화면을 바꾸지 않는다. 화면이 그대로일 때만 수령해 연타를 한 번으로 만든다 (처리 중이면 busy 안내).
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder() != menu) {
+                    return;
+                }
+                if (tasks.busy(player.getUniqueId())) {
+                    player.sendMessage(messages.get("common.busy"));
+                    return;
+                }
+                player.closeInventory();
+                claim(player, target, true, page);
+            });
+        }
     }
 
     // ---- 플레이어 ----
@@ -54,11 +249,13 @@ public final class GiftCommands {
                 return true;
             }
             if (args.length == 0) {
+                open(player, false, 0);
+            } else if (args[0].equals("목록")) {
                 list(player);
             } else if (args[0].equals("모두받기")) {
-                claim(player, null);
+                claim(player, null, false, 0);
             } else if (args[0].equals("받기") && args.length == 2 && args[1].matches("\\d{1,18}")) {
-                claim(player, Long.parseLong(args[1]));
+                claim(player, Long.parseLong(args[1]), false, 0);
             } else {
                 player.sendMessage(messages.get("gift.usage"));
             }
@@ -81,14 +278,24 @@ public final class GiftCommands {
         }, () -> player.sendMessage(messages.get("gift.unavailable")));
     }
 
-    /** @param onlyId null이면 받을 수 있는 선물 전부 (공간이 되는 만큼) */
-    private void claim(Player player, Long onlyId) {
+    /**
+     * @param onlyId null이면 받을 수 있는 선물 전부 (공간이 되는 만큼)
+     * @param reopen GUI에서 받았으면 처리 뒤 남은 선물로 화면을 다시 연다 (남은 게 없으면 열지 않는다)
+     * @param page 다시 열 쪽 (보던 쪽, 비면 앞쪽으로 당김)
+     */
+    private void claim(Player player, Long onlyId, boolean reopen, int page) {
+        Runnable after = reopen ? () -> {
+            if (player.isOnline()) {
+                open(player, true, page);
+            }
+        } : () -> {};
         var uid = player.getUniqueId();
         long firstSeen = player.getFirstPlayed();
         tasks.run(player, c -> storage.claimable(c, uid, System.currentTimeMillis(), firstSeen), gifts -> {
             var candidates = onlyId == null ? gifts : gifts.stream().filter(g -> g.id() == onlyId).toList();
             if (candidates.isEmpty()) {
                 player.sendMessage(messages.get(onlyId == null ? "gift.empty" : "gift.not-found"));
+                after.run();
                 return;
             }
             // 공간 확인: 누적해서 들어가는 선물만 고른다. 못 고른 선물은 기록하지 않고 남긴다.
@@ -111,7 +318,7 @@ public final class GiftCommands {
             }
             if (selected.isEmpty()) {
                 player.sendMessage(messages.get("gift.no-space"));
-                return;
+                return; // 화면은 다시 열지 않는다: 가방을 비울 수 있게 닫힌 채로 둔다
             }
             var skipped = candidates.size() - selected.size();
             tasks.run(uid, c -> {
@@ -123,7 +330,13 @@ public final class GiftCommands {
                     }
                 }
                 return claimed;
-            }, claimed -> deliver(player, claimed, skipped), () -> player.sendMessage(messages.get("gift.unavailable")));
+            }, claimed -> {
+                deliver(player, claimed, skipped);
+                // 공간이 모자라 남긴 선물이 있으면 가방을 비울 수 있게 다시 열지 않는다
+                if (skipped == 0) {
+                    after.run();
+                }
+            }, () -> player.sendMessage(messages.get("gift.unavailable")));
         }, () -> player.sendMessage(messages.get("gift.unavailable")));
     }
 

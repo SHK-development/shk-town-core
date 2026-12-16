@@ -19,17 +19,17 @@ public final class FishingRulesLoader {
         if (rods.isEmpty() || rods.stream().anyMatch(String::isBlank)) {
             throw new IllegalArgumentException("낚시 설정 rods가 비어 있습니다.");
         }
-        int baseWait = config.getInt("wait.base-ticks");
+        int baseWait = kr.shkworld.shktown.config.ConfigInts.require(config, "wait.base-ticks");
         var waitTicks = new HashMap<Integer, Integer>();
         for (int grade = MIN_GRADE; grade <= MAX_GRADE; grade++) {
-            int ticks = config.getInt("wait.ticks." + grade);
+            int ticks = kr.shkworld.shktown.config.ConfigInts.require(config, "wait.ticks." + grade);
             if (ticks < 1 || ticks > baseWait) {
                 throw new IllegalArgumentException("낚시 " + grade + "급 대기 틱은 1 이상 base-ticks(" + baseWait
                         + ") 이하여야 합니다: " + ticks);
             }
             waitTicks.put(grade, ticks);
         }
-        int experience = config.getInt("catch.xp-per-catch");
+        int experience = kr.shkworld.shktown.config.ConfigInts.require(config, "catch.xp-per-catch");
         if (experience < 1) {
             throw new IllegalArgumentException("낚시 catch.xp-per-catch는 1 이상이어야 합니다.");
         }
@@ -54,7 +54,7 @@ public final class FishingRulesLoader {
             }
         }
         String floatItem = config.getString("float.item", "");
-        int floatFactor = config.getInt("float.multiplier");
+        int floatFactor = kr.shkworld.shktown.config.ConfigInts.require(config, "float.multiplier");
         if (floatItem.isBlank() || floatFactor < 1) {
             throw new IllegalArgumentException("낚시 float.item과 float.multiplier(1 이상)가 필요합니다.");
         }

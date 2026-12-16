@@ -22,9 +22,9 @@ final class FontPhases {
         var p = c.join("font_bot");
 
         c.scenario("UI-font-default", REFS, () -> {
-            // 미설정이면 설정 파일의 기본 글꼴(기본 vanilla)
+            // 미설정이면 설정 파일의 기본 글꼴(기본 vanilla). 안내는 내부 ID 대신 표시명(기본)을 쓴다 (798285b, 독립 QA R2)
             var text = c.command(p, "글꼴", "현재 글꼴", T);
-            c.check("UI-font-default", "미설정 기본값", font(c, p).equals("vanilla") && Ctx.has(text, "vanilla"),
+            c.check("UI-font-default", "미설정 기본값", font(c, p).equals("vanilla") && Ctx.has(text, "현재 글꼴: 기본"),
                     "placeholder=" + font(c, p) + " 안내=" + text);
         });
 

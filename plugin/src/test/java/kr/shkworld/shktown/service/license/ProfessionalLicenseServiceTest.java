@@ -332,4 +332,100 @@ class ProfessionalLicenseServiceTest {
             assertEquals(1, service.getEquippedLicenses(otherPlayer).size());
         }
     }
+
+    /**
+     * LICENSE-REQ-014 (크레딧 기획서 §3.라): 4칸째 1,500 CD, 이후 칸당 2,100 CD, 최대 9칸(누적 12,000 CD).
+     * CD 차감과 칸 증가는 함께 되거나 함께 안 된다. 낡은 확인(중복 요청)은 결제하지 않고, 해제해도 칸은 남는다.
+     */
+    @Test
+    void creditSlotExpansionChargesPlannedCostsOncePerSlotAndKeepsSlots() throws Exception {
+        try (var connection = openDatabase()) {
+            var credits = new kr.shkworld.shktown.persistence.credit.CreditStorage();
+            credits.initialize(db);
+            var service = new ProfessionalLicenseService(db, new ProfessionalSlotSettings(3, 9, java.util.Map.of(),
+                    ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS));
+            grant(credits, 3_600, "t:1");
+
+            assertEquals(new ProfessionalLicenseService.ExpansionQuote(0, 3, 1_500, 3_600), service.quoteExpansion(player, credits));
+            var first = service.expand(player, 0, credits);
+            assertEquals(new ProfessionalLicenseService.SlotExpansion(ProfessionalLicenseService.Expansion.EXPANDED, 4, 1_500, 2_100), first);
+            // 같은 확인을 다시 보내면(연타) 결제하지 않는다
+            assertEquals(ProfessionalLicenseService.Expansion.CHANGED, service.expand(player, 0, credits).result());
+            assertEquals(2_100, credits.balance(connection, player));
+            assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, service.expand(player, 1, credits).result());
+            assertEquals(0, credits.balance(connection, player));
+            // 크레딧 부족: 칸·잔액 그대로
+            var poor = service.expand(player, 2, credits);
+            assertEquals(new ProfessionalLicenseService.SlotExpansion(ProfessionalLicenseService.Expansion.INSUFFICIENT, 5, 2_100, 0), poor);
+            assertEquals(2, service.quoteExpansion(player, credits).extraSlots());
+
+            grant(credits, 100_000, "t:2");
+            for (int extra = 2; extra < 6; extra++) {
+                assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, service.expand(player, extra, credits).result(), "extra " + extra);
+            }
+            assertEquals(ProfessionalLicenseService.Expansion.MAXED, service.expand(player, 6, credits).result());
+            assertEquals(new ProfessionalLicenseService.ExpansionQuote(6, 9, -1, 103_600 - 12_000), service.quoteExpansion(player, credits));
+
+            // 확장은 영구: 라이센스를 장착·해제해도 9칸
+            service.acquire(player, LicenseType.SMELTING);
+            assertEquals(ACTIVATED, service.equip(player, LicenseType.SMELTING).result());
+            assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.SMELTING));
+            assertEquals(9, service.getSlotUsage(player).capacity());
+            try (var statement = connection.prepareStatement(
+                    "SELECT COUNT(*), SUM(delta) FROM credit_entries WHERE player_uuid = ? AND kind = 'SPEND'")) {
+                statement.setString(1, player.toString());
+                try (var rows = statement.executeQuery()) {
+                    assertTrue(rows.next());
+                    assertEquals(6, rows.getInt(1), "칸마다 장부 1건");
+                    assertEquals(-12_000, rows.getLong(2), "누적 12,000 CD");
+                }
+            }
+        }
+    }
+
+    /** 같은 확인을 동시에 두 번 보내도 한 칸만 늘고 한 번만 차감된다. */
+    @Test
+    void concurrentExpansionChargesOnlyOnce() throws Exception {
+        try (var connection = openDatabase()) {
+            var credits = new kr.shkworld.shktown.persistence.credit.CreditStorage();
+            credits.initialize(db);
+            var service = new ProfessionalLicenseService(db, new ProfessionalSlotSettings(3, 9, java.util.Map.of(),
+                    ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS));
+            grant(credits, 10_000, "t:1");
+            var pool = Executors.newFixedThreadPool(2);
+            try {
+                var start = new CountDownLatch(1);
+                var a = pool.submit(() -> { start.await(); return service.expand(player, 0, credits).result(); });
+                var b = pool.submit(() -> { start.await(); return service.expand(player, 0, credits).result(); });
+                start.countDown();
+                var results = List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
+                assertEquals(1, results.stream().filter(r -> r == ProfessionalLicenseService.Expansion.EXPANDED).count(), results.toString());
+            } finally {
+                pool.shutdownNow();
+            }
+            assertEquals(8_500, credits.balance(connection, player));
+            assertEquals(4, service.getSlotUsage(player).capacity());
+        }
+    }
+
+    @Test
+    void expansionCostSettingsAreValidated() {
+        assertThrows(IllegalArgumentException.class, () -> new ProfessionalSlotSettings(3, 9, java.util.Map.of(), List.of(1_500L)),
+                "칸 수와 비용 개수가 다르면 거부");
+        assertThrows(IllegalArgumentException.class, () -> new ProfessionalSlotSettings(3, 5, java.util.Map.of(), List.of(0L, 10L)),
+                "0 CD(무료 확장)는 거부");
+        assertThrows(IllegalArgumentException.class, () -> new ProfessionalSlotSettings(3, 5, java.util.Map.of(), List.of(-1L, 10L)));
+        var disabled = new ProfessionalSlotSettings(3, 9);
+        assertEquals(-1, disabled.nextExpansionCost(0), "비용 미설정이면 확장 불가");
+        var planned = new ProfessionalSlotSettings(3, 9, java.util.Map.of(), ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS);
+        assertEquals(1_500, planned.nextExpansionCost(0));
+        assertEquals(2_100, planned.nextExpansionCost(5));
+        assertEquals(-1, planned.nextExpansionCost(6));
+        assertEquals(12_000, ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS.stream().mapToLong(Long::longValue).sum());
+    }
+
+    private void grant(kr.shkworld.shktown.persistence.credit.CreditStorage credits, long amount, String ref) throws Exception {
+        kr.shkworld.shktown.persistence.JdbcTransaction.run(db, c -> credits.grant(c, player, amount,
+                kr.shkworld.shktown.core.credit.CreditTypes.Kind.GRANT, ref, "test", null, 1));
+    }
 }

@@ -165,7 +165,7 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
                         : new Icon(section.getString("item", fallback.item()), section.getString("model", "")));
             }
         }
-        return new WorkbenchLayout(s.getInt("rows", DEFAULT.rows), production, list, icons,
+        return new WorkbenchLayout(kr.shkworld.shktown.config.ConfigInts.optional(s, "rows", DEFAULT.rows), production, list, icons,
                 s.getString("locked-model", ""), s.getString("favorite-model", ""), s.getString("short-model", ""),
                 s.getStringList("short-items"));
     }

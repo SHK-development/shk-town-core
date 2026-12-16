@@ -63,6 +63,11 @@ public final class SlaughterListener implements Listener {
     }
 
     @EventHandler
+    public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+        module.joined(event.getPlayer());
+    }
+
+    @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         module.quit(event.getPlayer());
     }

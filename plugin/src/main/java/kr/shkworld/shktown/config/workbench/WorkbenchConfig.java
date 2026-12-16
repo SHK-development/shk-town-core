@@ -47,7 +47,7 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
     }
 
     public static WorkbenchConfig load(ConfigurationSection yaml) {
-        int interval = yaml.getInt("tick-interval", 2);
+        int interval = kr.shkworld.shktown.config.ConfigInts.optional(yaml, "tick-interval", 2);
         if (interval < 1 || interval > 20) {
             throw new IllegalArgumentException("tick-interval은 1~20이어야 합니다.");
         }
@@ -60,7 +60,7 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
                     String minGrade = s.getString("min-grade", "any");
                     int rank = "any".equalsIgnoreCase(minGrade) ? Recipe.ANY_RANK : ProfessionalGrade.ofCode(minGrade).number();
                     var station = new Station(id, s.getString("name", id), s.getString("profession", ""),
-                            s.getInt("max-users", 0), rank, s.getDouble("success-bonus", 0), s.getDouble("speed", 1),
+                            kr.shkworld.shktown.config.ConfigInts.optional(s, "max-users", 0), rank, s.getDouble("success-bonus", 0), s.getDouble("speed", 1),
                             new HashSet<>(s.getStringList("recipes")));
                     if (station.profession().isBlank()) {
                         throw new IllegalArgumentException("profession이 필요합니다.");

@@ -111,7 +111,10 @@ public final class ProfessionBootstrap {
             new ProfessionCommands(plugin, profession, promotions, progress, certificates, tasks, gate, messages, currency)
                     .enable(COMMANDS.get(profession.license()));
         }
-        new ProfessionalLicenseCommands(plugin, licenses, professions, engine, tasks, gate, messages).enable();
+        // 슬롯 확장(크레딧 차감)용. 테이블 생성은 멱등이라 편의시설이 꺼져 있어도 확장이 동작한다.
+        var credits = new kr.shkworld.shktown.persistence.credit.CreditStorage();
+        credits.initialize(database);
+        new ProfessionalLicenseCommands(plugin, licenses, professions, engine, tasks, gate, messages, credits).enable();
         new ProfessionalAdminCommands(plugin, database, licenses, progress, professions, certificates, engine).enable();
         new WorkbenchCommands(plugin, engine, menu, messages).enable();
         if (events.isPluginEnabled("PlaceholderAPI")) {
@@ -150,14 +153,9 @@ public final class ProfessionBootstrap {
         });
     }
 
+    /** 서버 파일을 읽고 JAR의 새 기본 키를 점검한다 (QA N3, {@link kr.shkworld.shktown.config.ServerYaml}). */
     private YamlConfiguration load(String name) throws IOException, InvalidConfigurationException {
-        var file = new File(plugin.getDataFolder(), name);
-        if (!file.exists()) {
-            plugin.saveResource(name, false);
-        }
-        var yaml = new YamlConfiguration();
-        yaml.load(file);
-        return yaml;
+        return kr.shkworld.shktown.config.ServerYaml.load(plugin, name);
     }
 
     public int pendingTasks() {

@@ -1,0 +1,85 @@
+package kr.shkworld.shktown.config;
+
+import kr.shkworld.shktown.config.living.ResourceNodeRulesLoader;
+import kr.shkworld.shktown.core.license.LicenseType;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Objects;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** QA N3: 서버 woodcutting.yml에 새 희귀 드롭 줄이 없을 때 JAR 기본값으로 채우고, 빠진 키를 알린다. */
+class ServerYamlTest {
+    private static final List<String> RARE = List.of("shktown:logging_amber", "shktown:logging_jet", "shktown:logging_petrified_wood");
+
+    private YamlConfiguration jar(String name) throws Exception {
+        try (var reader = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream("/" + name)), StandardCharsets.UTF_8)) {
+            return YamlConfiguration.loadConfiguration(reader);
+        }
+    }
+
+    /** 25565 상태 재현: JAR 파일에서 희귀 3줄만 지운 서버 사본. */
+    private YamlConfiguration serverWithoutRares() throws Exception {
+        var server = jar("woodcutting.yml");
+        for (var id : RARE) {
+            server.set("drops.extras." + id, null);
+        }
+        return server;
+    }
+
+    @Test
+    void missingRareExtrasAreFilledFromJarAndReachTheRules() throws Exception {
+        var defaults = jar("woodcutting.yml");
+        var server = serverWithoutRares();
+        assertTrue(ResourceNodeRulesLoader.load(LicenseType.WOODCUTTING, server).extras().keySet().stream().noneMatch(RARE::contains),
+                "전제: 채우지 않으면 희귀 드롭이 조용히 빠진다");
+
+        var merged = ServerYaml.merge(server, defaults, "drops.extras");
+
+        assertEquals(RARE.stream().map(id -> "drops.extras." + id).sorted().toList(), merged);
+        var extras = ResourceNodeRulesLoader.load(LicenseType.WOODCUTTING, server).extras();
+        for (var id : RARE) {
+            assertEquals(ResourceNodeRulesLoader.load(LicenseType.WOODCUTTING, defaults).extras().get(id), extras.get(id), id);
+        }
+    }
+
+    @Test
+    void serverValuesWinIncludingZeroToDisable() throws Exception {
+        var defaults = jar("woodcutting.yml");
+        var server = jar("woodcutting.yml");
+        server.set("drops.extras.shktown:logging_amber", 0);
+        server.set("drops.extras.shktown:logging_apple", 5);
+
+        assertTrue(ServerYaml.merge(server, defaults, "drops.extras").isEmpty());
+        var extras = ResourceNodeRulesLoader.load(LicenseType.WOODCUTTING, server).extras();
+        assertEquals(0, extras.get("shktown:logging_amber"), "서버에서 0으로 끈 항목은 되살리지 않는다");
+        assertEquals(500, extras.get("shktown:logging_apple"), "서버 값(5%)이 JAR 값보다 우선");
+    }
+
+    @Test
+    void missingKeysAreReportedAndSingleValuesFallBackToJar() throws Exception {
+        var defaults = jar("woodcutting.yml");
+        var server = serverWithoutRares();
+        int capacity = defaults.getInt("node.capacity-min");
+        server.set("node.capacity-min", null);
+
+        var missing = ServerYaml.missingKeys(server, defaults);
+        assertTrue(missing.contains("node.capacity-min"), missing.toString());
+        assertTrue(missing.containsAll(RARE.stream().map(id -> "drops.extras." + id).toList()), missing.toString());
+
+        server.setDefaults(defaults);
+        assertEquals(capacity, server.getInt("node.capacity-min"), "값 하나짜리 키는 JAR 기본값으로 동작");
+        assertTrue(ServerYaml.missingKeys(jar("woodcutting.yml"), defaults).isEmpty(), "같은 파일이면 경고 없음");
+    }
+
+    @Test
+    void longWarningIsShortened() {
+        var keys = java.util.stream.IntStream.range(0, ServerYaml.SHOWN + 3).mapToObj(i -> "k" + i).toList();
+        assertTrue(ServerYaml.summary(keys).endsWith(" 외 3개"));
+        assertEquals("a, b", ServerYaml.summary(List.of("a", "b")));
+    }
+}
