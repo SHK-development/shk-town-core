@@ -223,11 +223,16 @@ final class FishingPhases {
             c.console("shktown-tutorial-complete " + p.id);
             c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) == 3, T);
             // 접속·지급 직후 이 플레이어의 비동기 작업(PlayerTasks)이 끝나기 전에 /낚시를 치면 "처리 중"(common.busy)으로
-            // 한 번 거절된다(정상 동작, 00:50·13:26 실행에서 간헐 FAIL). 이 시나리오는 구매를 보므로 그 작업이 끝나기를 기다린다.
-            c.ticks(40);
+            // 거절된다(정상 동작, 00:50·13:26 실행에서 간헐 FAIL). 이 시나리오는 구매를 보므로 "처리 중"일 때만 다시 묻는다
+            // (상한 T). 다른 응답은 그대로 판정한다.
             c.clearInventory(p);
             c.setBalance(p, 100);
-            var overview = c.command(p, "낚시", "급 · ", T);
+            // command는 기대 문구가 없으면 제한 시간을 다 기다리므로, 다시 묻는 동안은 1초씩만 기다린다.
+            long until = System.currentTimeMillis() + T;
+            var overview = c.command(p, "낚시", "급 · ", 1000);
+            while (Ctx.has(overview, "처리 중") && !Ctx.has(overview, "급 · ") && System.currentTimeMillis() < until) {
+                overview = c.command(p, "낚시", "급 · ", 1000);
+            }
             var buy = c.command(p, "낚시 낚싯대구매", "구매했습니다", T);
             c.check("FISH-B1-rod-purchase", "FISHING-REQ-014", Ctx.has(overview, "9급 · ") && c.count(p, ROD) == 1
                     && c.balance(p) == 50, "/낚시=" + overview + " 구매=" + buy + " 잔액=" + c.balance(p));
