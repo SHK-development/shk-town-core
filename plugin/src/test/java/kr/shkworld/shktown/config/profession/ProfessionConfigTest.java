@@ -59,6 +59,67 @@ class ProfessionConfigTest {
     }
 
     @Test
+    void recyclingMatchesPlan() {
+        var config = ProfessionConfig.load(LicenseType.RECYCLING, bundled("recycling.yml"));
+        assertEquals("재활용", config.name());
+        var purchase = config.purchase().orElseThrow();
+        assertEquals(3_000_000, purchase.price());
+        assertEquals(Map.of("shktown:crafting_hammer_d", 16, "shktown:recycling_empty_can", 5,
+                "shktown:recycling_empty_tin", 5), purchase.materials());
+        assertEquals(1_500, config.promotions().get(ProfessionalGrade.GRADE_3).xp());
+        assertEquals(4_000, config.promotions().get(ProfessionalGrade.PRE_GRADE_2).xp());
+        assertEquals(3_000_000, config.promotions().get(ProfessionalGrade.PRE_GRADE_2).price());
+        assertFalse(config.promotions().containsKey(ProfessionalGrade.GRADE_2), "초기 서버는 2급까지");
+        assertEquals(1.0, config.bonus(ProfessionalGrade.PRE_GRADE_2));
+        assertEquals(2.0, config.bonus(ProfessionalGrade.GRADE_2));
+        assertTrue(config.cancelOnDamage());
+        assertTrue(config.repeat(), "기본은 POL-054 화로식 반복 (해석 대기 스위치)");
+        assertFalse(config.lockMovement());
+        // 25종·보상 59행 (기획서 사·아·아-1 = 아이템 정리표 03)
+        assertEquals(25, config.recipes().size());
+        assertEquals(59, config.recipes().stream().mapToInt(r -> r.rewards().size()).sum());
+        assertTrue(config.recipes().stream().allMatch(r -> r.rewardTable() && r.fee() == 100 && r.enabled()));
+        var sapling = config.recipe("sapling").orElseThrow();
+        assertEquals(Map.of("shktown:logging_sapling", 1, "shktown:crafting_hammer_d", 1), sapling.inputs());
+        assertEquals(java.util.List.of(new Recipe.Reward("shktown:recycling_plant_fiber", 80, 8)), sapling.rewards());
+        assertEquals(10, sapling.seconds());
+        assertEquals(2, sapling.successXp());
+        assertEquals(2, sapling.failureXp());
+        var tire = config.recipe("tire").orElseThrow();
+        assertEquals(ProfessionalGrade.PRE_GRADE_2.number(), tire.unlockRank());
+        assertTrue(tire.inputs().containsKey("shktown:crafting_hammer_c"), "망치는 대상 등급 기준");
+        assertEquals(Map.of("shktown:smelting_steel_ingot", 1, "shktown:recycling_rubber", 2,
+                "shktown:recycling_scrap_metal", 8), tire.maxOutputs());
+        var camera = config.recipe("camera").orElseThrow();
+        assertEquals(ProfessionalGrade.GRADE_2.number(), camera.unlockRank());
+        assertEquals(20, camera.seconds());
+        assertEquals(5, camera.successXp());
+        assertTrue(camera.inputs().containsKey("shktown:crafting_hammer_b"));
+    }
+
+    @Test
+    void malformedRewardsAndSwitchesAreRejected() {
+        for (var bad : java.util.List.<java.util.function.Consumer<YamlConfiguration>>of(
+                y -> y.set("recipes.r.rewards", java.util.List.of(Map.of("item", "a", "chance", "50%"))),
+                y -> y.set("recipes.r.rewards", java.util.List.of(Map.of("item", "a", "chance", 50, "rolls", 2.5))),
+                y -> y.set("recipes.r.rewards", java.util.List.of(Map.of("item", "a", "chance", 150))),
+                y -> y.set("recipes.r.rewards", java.util.List.of(Map.of("chance", 50))),
+                y -> y.set("repeat", "yes"))) {
+            var yaml = new YamlConfiguration();
+            yaml.set("certificate-item", "shktown:x");
+            yaml.set("recipes.r.inputs.x", 1);
+            yaml.set("recipes.r.rewards", java.util.List.of(Map.of("item", "a", "chance", 50)));
+            bad.accept(yaml);
+            assertThrows(IllegalArgumentException.class, () -> ProfessionConfig.load(LicenseType.RECYCLING, yaml));
+        }
+        // 스위치가 없으면 기존 직업과 같은 동작(반복, 피격·이동 무관)
+        var plain = ProfessionConfig.load(LicenseType.SMELTING, bundled("smelting.yml"));
+        assertTrue(plain.repeat());
+        assertFalse(plain.cancelOnDamage());
+        assertFalse(plain.lockMovement());
+    }
+
+    @Test
     void workbenchStationsLoad() {
         var config = WorkbenchConfig.load(bundled("workbench.yml"));
         var improved = config.station("woodworking_improved").orElseThrow().station();

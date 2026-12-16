@@ -1,0 +1,297 @@
+# 재활용 (전문 라이센스). 근거: 기획서 [라이센스] 재활용 (2026.11.28 / 12.01), 아이템 정리표 03 시트와 25종·59행 일치 확인.
+# 경제·밸런스 수치는 모두 여기서 바꾼다. 아이템 ID 대응: .collab/overnight-20261216/ITEM-ID-MAP.md (Graphics와 합의)
+# 등급 코드: grade_3(3급) → pre_grade_2(준2급) → grade_2(2급). 준1급 이상은 기획 미정이라 승급 경로를 두지 않는다(초기 서버 2급까지).
+name: 재활용
+certificate-item: 'shktown:recycling_license'
+
+# 선행 조건(제작 3급 해금 이력)은 코드가 확인한다 (LICENSE-REQ-022). 슬롯 2칸은 config.yml license.professional.occupancy.
+license-purchase:
+  price: 3000000
+  materials:
+    'shktown:crafting_hammer_d': 16
+    'shktown:recycling_empty_can': 5
+    'shktown:recycling_empty_tin': 5
+
+# 승급하면 경험치는 0부터 (비누적, 초과 경험치 이월 없음).
+promotions:
+  grade_3: {xp: 1500, price: 2000000, materials: {'shktown:recycling_scrap_metal': 10, 'shktown:recycling_plastic': 10, 'shktown:recycling_plant_fiber': 10}}
+  pre_grade_2: {xp: 4000, price: 3000000, materials: {'shktown:recycling_scrap_metal': 30, 'shktown:recycling_plastic': 30, 'shktown:recycling_plant_fiber': 30}}
+
+# 등급별 확률 보너스(%p): 모든 개별 판정에 더한다. 누적하지 않고, 최종 확률은 100% 상한.
+grade-bonus:
+  grade_3: 0
+  pre_grade_2: 1
+  grade_2: 2
+
+# 작업 중 피격되면 작업을 취소한다 (기획서 마). 취소하면 대상·망치·이용료를 소모하지 않고 경험치도 없다.
+cancel-on-damage: true
+# 아래 둘은 기획 해석 대기(T-PM-005)라 스위치로 둔다.
+#  repeat: true = POL-054 화로식처럼 대상이 남아 있으면 자동 반복(대상은 주기마다 1개). false = 한 번 하고 멈춤.
+#  lock-movement: true = 작업 중 제자리 이동 금지. false = 이동은 되고 작업대에서 멀어지면 중단(다른 작업대와 같음).
+repeat: true
+lock-movement: false
+
+# 레시피: 대상 1개 + 대상 등급의 망치 1개를 결과와 관계없이 소모한다(망치는 플레이어 등급이 아니라 대상 등급 기준).
+#  rewards: 보상마다 chance(%)로 rolls번 독립 판정, 성공할 때마다 1개. 하나라도 얻으면 성공, 모두 실패면 대상 파괴.
+#  xp는 성공·실패 같은 값. fee: 정상 완료 1회당 이용료(원, 국고). 취소되면 내지 않는다.
+#  enabled: false로 품목을 끌 수 있다.
+recipes:
+  empty_can:
+    name: 빈 캔
+    unlock: grade_3
+    inputs: {'shktown:recycling_empty_can': 1, 'shktown:crafting_hammer_d': 1}
+    seconds: 10
+    xp: {success: 2, failure: 2}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_aluminum_piece', chance: 50, rolls: 1}  # 알루미늄 조각
+      - {item: 'shktown:smelting_aluminum', chance: 10, rolls: 1}  # 알루미늄 주괴
+  empty_tin:
+    name: 빈 통조림 캔
+    unlock: grade_3
+    inputs: {'shktown:recycling_empty_tin': 1, 'shktown:crafting_hammer_d': 1}
+    seconds: 10
+    xp: {success: 2, failure: 2}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_scrap_metal', chance: 70, rolls: 1}  # 고철
+      - {item: 'shktown:smelting_aluminum', chance: 10, rolls: 1}  # 알루미늄 주괴
+  sapling:
+    name: 묘목
+    unlock: grade_3
+    inputs: {'shktown:logging_sapling': 1, 'shktown:crafting_hammer_d': 1}
+    seconds: 10
+    xp: {success: 2, failure: 2}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plant_fiber', chance: 80, rolls: 8}  # 식물섬유
+  clothes:
+    name: 옷
+    unlock: grade_3
+    inputs: {'shktown:recycling_clothes': 1, 'shktown:crafting_hammer_d': 1}
+    seconds: 10
+    xp: {success: 2, failure: 2}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_cloth', chance: 70, rolls: 2}  # 천
+  pet_bottle:
+    name: 페트병
+    unlock: grade_3
+    inputs: {'shktown:recycling_pet_bottle': 1, 'shktown:crafting_hammer_d': 1}
+    seconds: 10
+    xp: {success: 2, failure: 2}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 30, rolls: 1}  # 플라스틱
+  broken_flashlight:
+    name: 고장난 후레쉬
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_broken_flashlight': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_scrap_metal', chance: 80, rolls: 3}  # 고철
+      - {item: 'shktown:smelting_aluminum', chance: 10, rolls: 1}  # 알루미늄 주괴
+      - {item: 'shktown:recycling_bulb', chance: 5, rolls: 1}  # 전구
+  broken_clock:
+    name: 고장난 시계
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_broken_clock': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_scrap_metal', chance: 80, rolls: 3}  # 고철
+      - {item: 'shktown:smelting_copper_ingot', chance: 5, rolls: 1}  # 구리주괴
+      - {item: 'shktown:recycling_spring', chance: 5, rolls: 1}  # 스프링
+      - {item: 'shktown:recycling_gear', chance: 1, rolls: 1}  # 톱니바퀴
+  broken_battery:
+    name: 고장난 건전지
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_broken_battery': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_scrap_metal', chance: 80, rolls: 4}  # 고철
+      - {item: 'shktown:smelting_copper_ingot', chance: 30, rolls: 1}  # 구리주괴
+  broken_phone:
+    name: 고장난 공기계
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_broken_phone': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 60, rolls: 3}  # 플라스틱
+      - {item: 'shktown:recycling_circuit', chance: 5, rolls: 1}  # 전자회로
+  cap_gun:
+    name: 딱총
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_cap_gun': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_spring', chance: 70, rolls: 1}  # 스프링
+  broken_camera:
+    name: 고장난 카메라
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_broken_camera': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 65, rolls: 2}  # 플라스틱
+      - {item: 'shktown:smelting_copper_ingot', chance: 10, rolls: 1}  # 구리주괴
+      - {item: 'shktown:recycling_lens', chance: 5, rolls: 1}  # 렌즈
+  broken_walkie:
+    name: 고장난 무전기
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_broken_walkie': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 70, rolls: 3}  # 플라스틱
+      - {item: 'shktown:smelting_copper_ingot', chance: 5, rolls: 1}  # 구리주괴
+  broken_usb:
+    name: 고장난 USB
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_broken_usb': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 90, rolls: 1}  # 플라스틱
+      - {item: 'shktown:recycling_circuit', chance: 3, rolls: 1}  # 전자회로
+  golf_club:
+    name: 골프채
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_golf_club': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:smelting_aluminum', chance: 80, rolls: 1}  # 알루미늄 주괴
+  broken_powerbank:
+    name: 망가진 보조배터리
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_broken_powerbank': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 70, rolls: 2}  # 플라스틱
+      - {item: 'shktown:recycling_scrap_metal', chance: 80, rolls: 2}  # 고철
+      - {item: 'shktown:smelting_copper_ingot', chance: 10, rolls: 1}  # 구리주괴
+      - {item: 'shktown:recycling_circuit', chance: 2, rolls: 1}  # 전자회로
+  lighter:
+    name: 라이터
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_lighter': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 60, rolls: 1}  # 플라스틱
+      - {item: 'shktown:recycling_scrap_metal', chance: 50, rolls: 1}  # 고철
+      - {item: 'shktown:recycling_spring', chance: 3, rolls: 1}  # 스프링
+  tire:
+    name: 타이어
+    unlock: pre_grade_2
+    inputs: {'shktown:recycling_tire': 1, 'shktown:crafting_hammer_c': 1}
+    seconds: 15
+    xp: {success: 3, failure: 3}
+    fee: 100
+    rewards:
+      - {item: 'shktown:smelting_steel_ingot', chance: 5, rolls: 1}  # 강철주괴
+      - {item: 'shktown:recycling_rubber', chance: 30, rolls: 2}  # 고무
+      - {item: 'shktown:recycling_scrap_metal', chance: 80, rolls: 8}  # 고철
+  flashlight:
+    name: 후레쉬
+    unlock: grade_2
+    inputs: {'shktown:recycling_flashlight': 1, 'shktown:crafting_hammer_b': 1}
+    seconds: 20
+    xp: {success: 5, failure: 5}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_scrap_metal', chance: 90, rolls: 4}  # 고철
+      - {item: 'shktown:smelting_aluminum', chance: 30, rolls: 1}  # 알루미늄 주괴
+      - {item: 'shktown:recycling_bulb', chance: 25, rolls: 1}  # 전구
+  clock:
+    name: 시계
+    unlock: grade_2
+    inputs: {'shktown:recycling_clock': 1, 'shktown:crafting_hammer_b': 1}
+    seconds: 20
+    xp: {success: 5, failure: 5}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_scrap_metal', chance: 90, rolls: 4}  # 고철
+      - {item: 'shktown:smelting_copper_ingot', chance: 20, rolls: 1}  # 구리주괴
+      - {item: 'shktown:recycling_spring', chance: 30, rolls: 1}  # 스프링
+      - {item: 'shktown:recycling_gear', chance: 10, rolls: 1}  # 톱니바퀴
+  battery:
+    name: 건전지
+    unlock: grade_2
+    inputs: {'shktown:recycling_battery': 1, 'shktown:crafting_hammer_b': 1}
+    seconds: 20
+    xp: {success: 5, failure: 5}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_scrap_metal', chance: 90, rolls: 5}  # 고철
+      - {item: 'shktown:smelting_copper_ingot', chance: 50, rolls: 1}  # 구리주괴
+  phone:
+    name: 공기계
+    unlock: grade_2
+    inputs: {'shktown:recycling_phone': 1, 'shktown:crafting_hammer_b': 1}
+    seconds: 20
+    xp: {success: 5, failure: 5}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 80, rolls: 4}  # 플라스틱
+      - {item: 'shktown:recycling_circuit', chance: 15, rolls: 1}  # 전자회로
+  camera:
+    name: 카메라
+    unlock: grade_2
+    inputs: {'shktown:recycling_camera': 1, 'shktown:crafting_hammer_b': 1}
+    seconds: 20
+    xp: {success: 5, failure: 5}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 85, rolls: 3}  # 플라스틱
+      - {item: 'shktown:smelting_copper_ingot', chance: 30, rolls: 1}  # 구리주괴
+      - {item: 'shktown:recycling_lens', chance: 25, rolls: 1}  # 렌즈
+  walkie:
+    name: 무전기
+    unlock: grade_2
+    inputs: {'shktown:recycling_walkie': 1, 'shktown:crafting_hammer_b': 1}
+    seconds: 20
+    xp: {success: 5, failure: 5}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 90, rolls: 4}  # 플라스틱
+      - {item: 'shktown:smelting_copper_ingot', chance: 25, rolls: 1}  # 구리주괴
+  usb:
+    name: USB
+    unlock: grade_2
+    inputs: {'shktown:recycling_usb': 1, 'shktown:crafting_hammer_b': 1}
+    seconds: 20
+    xp: {success: 5, failure: 5}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 90, rolls: 2}  # 플라스틱
+      - {item: 'shktown:recycling_circuit', chance: 10, rolls: 1}  # 전자회로
+  powerbank:
+    name: 보조배터리
+    unlock: grade_2
+    inputs: {'shktown:recycling_powerbank': 1, 'shktown:crafting_hammer_b': 1}
+    seconds: 20
+    xp: {success: 5, failure: 5}
+    fee: 100
+    rewards:
+      - {item: 'shktown:recycling_plastic', chance: 90, rolls: 3}  # 플라스틱
+      - {item: 'shktown:recycling_scrap_metal', chance: 90, rolls: 3}  # 고철
+      - {item: 'shktown:smelting_copper_ingot', chance: 30, rolls: 1}  # 구리주괴
+      - {item: 'shktown:recycling_circuit', chance: 8, rolls: 1}  # 전자회로

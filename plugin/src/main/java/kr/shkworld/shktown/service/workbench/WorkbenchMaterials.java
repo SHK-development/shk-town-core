@@ -28,7 +28,8 @@ public record WorkbenchMaterials(List<Entry> inputs, Entry output) {
         var inputs = new ArrayList<Entry>();
         recipe.inputs().forEach((id, required) ->
                 inputs.add(new Entry(looks.apply(id), required, owned.getOrDefault(id, 0))));
-        var out = recipe.outputs().entrySet().iterator().next();
+        // 보상표(재활용)는 고정 결과물이 없어 첫 보상과 최대 개수를 보인다
+        var out = recipe.maxOutputs().entrySet().iterator().next();
         return new WorkbenchMaterials(List.copyOf(inputs),
                 new Entry(looks.apply(out.getKey()), out.getValue(), owned.getOrDefault(out.getKey(), 0)));
     }

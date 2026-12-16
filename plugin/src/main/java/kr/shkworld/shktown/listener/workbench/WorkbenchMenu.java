@@ -176,20 +176,24 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                 }
                 contents[slots.inputs().get(slot++)] = material;
             }
-            var out = selected.outputs().entrySet().iterator().next();
             var outputLore = new ArrayList<>(List.of(
-                    line("이번 작업 생산 " + status.produced() + "개", BODY),
-                    line("실패 " + status.failed() + "회", BODY),
-                    line("1회 " + out.getValue() + "개", BODY),
-                    line("성공률 " + format(status.successRate()) + "%", BODY)));
+                    line("이번 작업 " + (selected.rewardTable() ? "성공 " : "생산 ") + status.produced()
+                            + (selected.rewardTable() ? "회" : "개"), BODY),
+                    line("실패 " + status.failed() + "회", BODY)));
+            if (!selected.rewardTable()) {
+                outputLore.add(line("1회 " + selected.outputs().get(selected.iconItem()) + "개", BODY));
+            }
+            outputLore.addAll(chances(session, selected));
             // 잠긴 품목도 결과물 아이콘은 그대로 두고 조건만 덧붙인다.
             outputLore.addAll(requirements(session, selected));
-            var output = named(item(out.getKey()), null, outputLore);
+            var output = named(item(selected.iconItem()), null, outputLore);
             output.setAmount(Math.max(1, Math.min(output.getMaxStackSize(), status.produced())));
             fill(contents, slots.output(), output);
             fill(contents, slots.progress(), button(layout, "progress",
                     Component.text(String.format("%.1f / %.1f초", status.elapsedSeconds(), status.cycleSeconds())),
-                    List.of(line("성공률 " + format(status.successRate()) + "%", BODY),
+                    List.of(selected.rewardTable()
+                                    ? line("확률 보너스 +" + format(session.rewardBonus()) + "%p", BODY)
+                                    : line("성공률 " + format(status.successRate()) + "%", BODY),
                             line(stateText(status), HINT))));
             boolean favorite = session.quick().favorite(selected.id());
             var star = button(layout, favorite ? "favorite-on" : "favorite-off",
@@ -440,6 +444,20 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         return lines;
     }
 
+    /** 성공률 한 줄, 또는 보상표(재활용)면 보상별 최종 확률(등급·작업대 보너스 포함, 100% 상한)과 판정 횟수. */
+    private List<Component> chances(WorkbenchSession session, Recipe recipe) {
+        if (!recipe.rewardTable()) {
+            return List.of(line("성공률 " + format(session.successRate(recipe)) + "%", BODY));
+        }
+        var lines = new ArrayList<Component>();
+        for (var reward : recipe.rewards()) {
+            double chance = Math.max(0, Math.min(100, reward.chance() + session.rewardBonus()));
+            lines.add(line("보상 " + displayName(reward.item()) + " " + format(chance) + "%"
+                    + (reward.rolls() > 1 ? " × " + reward.rolls() + "회" : ""), BODY));
+        }
+        return lines;
+    }
+
     private ItemStack recipeIcon(WorkbenchLayout layout, Player player, WorkbenchSession session, Recipe recipe,
                                  boolean selected, Row row) {
         boolean unlocked = session.unlocked(recipe);
@@ -448,7 +466,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         recipe.inputs().forEach((id, n) -> lore.add(line("재료 " + displayName(id) + " ×" + n + " (보유 " + count(player, id) + ")",
                 BODY)));
         recipe.outputs().forEach((id, n) -> lore.add(line("결과 " + displayName(id) + " ×" + n, BODY)));
-        lore.add(line("성공률 " + format(session.successRate(recipe)) + "%", BODY));
+        lore.addAll(chances(session, recipe));
         lore.add(line("제작 시간 " + format(recipe.seconds()) + "초", BODY));
         if (recipe.fee() > 0) {
             lore.add(line("이용료 " + recipe.fee() + "원", BODY));
@@ -470,7 +488,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         if (favorite) {
             title = Component.text("★ ", FAVORITE).decoration(TextDecoration.ITALIC, false).append(title);
         }
-        var icon = named(item(recipe.outputs().keySet().iterator().next()), title, lore);
+        var icon = named(item(recipe.iconItem()), title, lore);
         icon.editMeta(meta -> meta.setTooltipStyle(TIP_RECIPE));
         if (selected) {
             icon.editMeta(meta -> meta.setEnchantmentGlintOverride(true));

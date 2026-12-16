@@ -34,6 +34,16 @@ class WorkbenchMaterialsTest {
     }
 
     @Test
+    void rewardTableRecipeHasNoFixedOutputButStillShowsOne() {
+        // 재활용 보상표는 outputs가 비어 있다: 화면이 첫 결과물을 꺼내다 실패하지 않고 첫 보상과 최대 개수를 보인다
+        var recipe = new Recipe("sapling", "묘목", "recycling", 5, Map.of("sapling", 1), Map.of(), 10, 100, 2, 2,
+                List.of(), 100, Optional.empty(), true, List.of(new Recipe.Reward("fiber", 80, 8)));
+        var view = WorkbenchMaterials.of(recipe, Map.of(), id -> new WorkbenchMaterials.Look("PAPER", id));
+        assertEquals("fiber", view.value("output_name"));
+        assertEquals("sapling", recipe.iconItem(), "아이콘은 분해 대상");
+    }
+
+    @Test
     void emptySlotsAreBlankSoTheScreenCanHideThem() {
         for (var view : List.of(materials(), WorkbenchMaterials.EMPTY)) {
             assertEquals("", view.value("input_9_required"));

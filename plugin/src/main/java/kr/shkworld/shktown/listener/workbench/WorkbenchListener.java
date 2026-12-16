@@ -14,7 +14,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
-/** 작업대 블록 우클릭으로 열기, 퇴장·사망·월드 이동 시 닫기, 승급 시 등급 갱신. */
+/** 작업대 블록 우클릭으로 열기, 퇴장·사망·월드 이동 시 닫기, 피격 시 멈춤(설정한 직업만), 승급 시 등급 갱신. */
 public final class WorkbenchListener implements Listener {
     private final WorkbenchEngine engine;
     private final WorkbenchMenu menu;
@@ -56,6 +56,20 @@ public final class WorkbenchListener implements Listener {
     @EventHandler
     public void onWorld(PlayerChangedWorldEvent event) {
         engine.close(event.getPlayer().getUniqueId(), StopReason.MOVED_AWAY, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onMove(org.bukkit.event.player.PlayerMoveEvent event) {
+        if (event.hasChangedPosition() && engine.movementLocked(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true); // 시선은 돌릴 수 있고 자리만 고정한다
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamage(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (event.getEntity() instanceof org.bukkit.entity.Player player && event.getFinalDamage() > 0) {
+            engine.damaged(player);
+        }
     }
 
     @EventHandler

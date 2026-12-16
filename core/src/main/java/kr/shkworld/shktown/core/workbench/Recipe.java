@@ -17,11 +17,22 @@ import java.util.Optional;
  * @param successRate 기본 성공률(%, 0~100)
  * @param failures   실패 시 결과 후보. chance(%)의 합이 100보다 작으면 나머지 확률로 아무것도 파괴하지 않는다.
  * @param fee        한 번 생산할 때 내는 이용료(원). 0이면 받지 않는다.
+ * @param rewards    보상표(재활용). 비어 있지 않으면 성공률·실패 결과·고정 결과물 대신 보상마다 독립 판정하고, 재료는
+ *                   결과와 관계없이 모두 소모한다. 하나라도 얻으면 성공이다 (재활용 기획서 바·자).
  */
 public record Recipe(String id, String name, String profession, int unlockRank, Map<String, Integer> inputs,
                      Map<String, Integer> outputs, double seconds, double successRate, int successXp, int failureXp,
-                     List<FailureRule> failures, long fee, Optional<ToolUse> tool, boolean enabled) {
+                     List<FailureRule> failures, long fee, Optional<ToolUse> tool, boolean enabled,
+                     List<Reward> rewards) {
     public static final int ANY_RANK = Integer.MAX_VALUE;
+
+    /** 고정 결과물 레시피 (목공·제련·제작). */
+    public Recipe(String id, String name, String profession, int unlockRank, Map<String, Integer> inputs,
+                  Map<String, Integer> outputs, double seconds, double successRate, int successXp, int failureXp,
+                  List<FailureRule> failures, long fee, Optional<ToolUse> tool, boolean enabled) {
+        this(id, name, profession, unlockRank, inputs, outputs, seconds, successRate, successXp, failureXp, failures, fee,
+                tool, enabled, List.of());
+    }
 
     public Recipe {
         Objects.requireNonNull(id, "id");
@@ -32,8 +43,12 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
         outputs = Collections.unmodifiableMap(new LinkedHashMap<>(outputs));
         failures = List.copyOf(failures);
         tool = Objects.requireNonNull(tool, "tool");
-        if (inputs.isEmpty() || outputs.isEmpty()) {
-            throw new IllegalArgumentException("레시피 " + id + ": 재료와 결과물이 필요합니다.");
+        rewards = List.copyOf(rewards);
+        if (inputs.isEmpty() || (outputs.isEmpty() && rewards.isEmpty())) {
+            throw new IllegalArgumentException("레시피 " + id + ": 재료와 결과물(또는 보상표)이 필요합니다.");
+        }
+        if (!rewards.isEmpty() && (!outputs.isEmpty() || !failures.isEmpty())) {
+            throw new IllegalArgumentException("레시피 " + id + ": 보상표 레시피에는 outputs·failure를 함께 쓸 수 없습니다.");
         }
         if (inputs.values().stream().anyMatch(n -> n < 1) || outputs.values().stream().anyMatch(n -> n < 1)) {
             throw new IllegalArgumentException("레시피 " + id + ": 수량은 1 이상이어야 합니다.");
@@ -61,6 +76,25 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
         }
     }
 
+    public boolean rewardTable() {
+        return !rewards.isEmpty();
+    }
+
+    /** 화면 아이콘으로 쓸 아이템: 보상표(재활용)면 분해 대상(첫 재료), 아니면 첫 결과물. */
+    public String iconItem() {
+        return rewards.isEmpty() ? outputs.keySet().iterator().next() : inputs.keySet().iterator().next();
+    }
+
+    /** 한 번에 받을 수 있는 최대 결과물 (공간 확인용). 보상표면 아이템별 판정 횟수 합, 아니면 고정 결과물. */
+    public Map<String, Integer> maxOutputs() {
+        if (rewards.isEmpty()) {
+            return outputs;
+        }
+        var max = new LinkedHashMap<String, Integer>();
+        rewards.forEach(r -> max.merge(r.item(), r.rolls(), Integer::sum));
+        return Collections.unmodifiableMap(max);
+    }
+
     public boolean unlockedFor(int rank) {
         return unlockRank == ANY_RANK || rank <= unlockRank;
     }
@@ -74,6 +108,19 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
             }
             if (destroy.values().stream().anyMatch(n -> n < 0)) {
                 throw new IllegalArgumentException("파괴 수량은 음수일 수 없습니다.");
+            }
+        }
+    }
+
+    /** 보상 한 가지: chance(%)로 rolls번 독립 판정하고, 성공할 때마다 item 1개. */
+    public record Reward(String item, double chance, int rolls) {
+        public Reward {
+            Objects.requireNonNull(item, "item");
+            if (!(chance >= 0 && chance <= 100)) {
+                throw new IllegalArgumentException("보상 확률은 0~100이어야 합니다: " + item);
+            }
+            if (rolls < 1 || rolls > 64) {
+                throw new IllegalArgumentException("보상 판정 횟수는 1~64여야 합니다: " + item);
             }
         }
     }

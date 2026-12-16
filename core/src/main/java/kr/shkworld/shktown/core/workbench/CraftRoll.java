@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.core.workbench;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.random.RandomGenerator;
 
@@ -16,6 +17,23 @@ public final class CraftRoll {
 
     public static double successRate(Recipe recipe, double gradeBonus, Station station) {
         return Math.max(0, Math.min(100, recipe.successRate() + gradeBonus + station.successBonus()));
+    }
+
+    /**
+     * 보상표 판정 (재활용). 보상마다 rolls번, 각각 min(100, chance + bonus)% 독립 판정한다. 보너스는 등급·작업대 %p를
+     * 더한 값이고 누적·중복하지 않는다. 결과는 얻은 아이템과 개수(얻은 것만), 비어 있으면 실패다.
+     */
+    public static Map<String, Integer> rollRewards(Recipe recipe, double bonus, RandomGenerator random) {
+        var got = new LinkedHashMap<String, Integer>();
+        for (var reward : recipe.rewards()) {
+            double chance = Math.max(0, Math.min(100, reward.chance() + bonus));
+            for (int i = 0; i < reward.rolls(); i++) {
+                if (random.nextDouble() * 100 < chance) {
+                    got.merge(reward.item(), 1, Integer::sum);
+                }
+            }
+        }
+        return got;
     }
 
     /** random은 [0,1) 균등 난수원. 성공 판정 한 번, 실패면 결과 판정 한 번을 뽑는다. */

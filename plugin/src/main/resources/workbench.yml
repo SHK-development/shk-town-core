@@ -32,6 +32,12 @@ stations:
     profession: smelting
     max-users: 0
     blocks: []
+  # 재활용센터 작업대: 1대당 1명 (재활용 기획서 라). 설치 위치는 맵 확정 뒤 blocks에 넣는다.
+  recycling_bench:
+    name: 재활용 작업대
+    profession: recycling
+    max-users: 1
+    blocks: []
 
 # Core 작업대 화면의 칸 배치. 직업(profession)별로 지정하고, 지정하지 않은 항목은 코드 기본값을 쓴다.
 # 표시 설정일 뿐 생산 로직에는 영향이 없다. 기본값은 UI 시안을 옮긴 임시 배치이며 확정된 디자인이 아니다.

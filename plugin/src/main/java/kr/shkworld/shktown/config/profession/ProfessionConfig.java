@@ -16,11 +16,15 @@ import java.util.Optional;
  * 전문 직업 설정 (woodworking.yml, smelting.yml …). 경제·밸런스 수치는 모두 여기서 바꾼다.
  *
  * @param promotions 현재 등급 → 다음 등급으로 가는 조건. 없는 등급은 승급할 수 없다.
- * @param gradeBonus 등급별 성공률 보너스(%p)
+ * @param gradeBonus 등급별 성공률 보너스(%p). 보상표 레시피(재활용)에서는 모든 개별 판정에 더하는 %p다.
+ * @param cancelOnDamage 생산 중 피격되면 멈춘다 (재활용 기획서 마). 기본 false
+ * @param repeat         한 번 끝나면 같은 레시피를 자동 반복한다 (POL-054 화로식, 기본 true). false면 1회만 하고 멈춘다
+ *                       (재활용 기획서 "일괄 재활용 불가"의 해석이 정해지면 고른다, T-PM-005)
+ * @param lockMovement   생산 중 제자리 이동을 막는다 (재활용 기획서 "작업 중 이동 불가" 해석용, 기본 false = 멀어지면 중단)
  */
 public record ProfessionConfig(LicenseType license, String name, String certificateItem, Optional<Purchase> purchase,
                                Map<ProfessionalGrade, Promotion> promotions, Map<ProfessionalGrade, Double> gradeBonus,
-                               List<Recipe> recipes) {
+                               List<Recipe> recipes, boolean cancelOnDamage, boolean repeat, boolean lockMovement) {
     public record Purchase(long price, Map<String, Integer> materials) {}
 
     public record Promotion(int xp, long price, Map<String, Integer> materials) {}
@@ -73,7 +77,16 @@ public record ProfessionConfig(LicenseType license, String name, String certific
             }
         }
         return new ProfessionConfig(license, name, certificate, purchase, Map.copyOf(promotions), Map.copyOf(bonus),
-                List.copyOf(recipes));
+                List.copyOf(recipes), flag(yaml, "cancel-on-damage", false), flag(yaml, "repeat", true),
+                flag(yaml, "lock-movement", false));
+    }
+
+    private static boolean flag(ConfigurationSection yaml, String key, boolean fallback) {
+        var value = yaml.get(key, fallback);
+        if (!(value instanceof Boolean result)) {
+            throw new IllegalArgumentException(key + "는 true 또는 false여야 합니다: " + value);
+        }
+        return result;
     }
 
     /** 레시피 한 개. 작업대 설정과 다른 콘텐츠(제작·요리·재활용)도 같은 형식을 쓴다. */
@@ -95,12 +108,27 @@ public record ProfessionConfig(LicenseType license, String name, String certific
             if (toolSection != null) {
                 tool = Optional.of(new Recipe.ToolUse(require(toolSection, "item"), kr.shkworld.shktown.config.ConfigInts.optional(toolSection, "durability", 1)));
             }
+            var rewards = new ArrayList<Recipe.Reward>();
+            for (var raw : r.getMapList("rewards")) {
+                var item = raw.get("item");
+                if (!(item instanceof String text) || text.isBlank()) {
+                    throw new IllegalArgumentException("rewards의 item이 필요합니다.");
+                }
+                if (!(raw.get("chance") instanceof Number chance)) {
+                    throw new IllegalArgumentException("rewards " + text + "의 chance(%)는 숫자여야 합니다.");
+                }
+                var rolls = raw.containsKey("rolls") ? raw.get("rolls") : 1;
+                if (!(rolls instanceof Integer count)) {
+                    throw new IllegalArgumentException("rewards " + text + "의 rolls는 정수여야 합니다: " + rolls);
+                }
+                rewards.add(new Recipe.Reward(text, chance.doubleValue(), count));
+            }
             String unlock = r.getString("unlock", "any");
             int rank = "any".equalsIgnoreCase(unlock) ? Recipe.ANY_RANK : ProfessionalGrade.ofCode(unlock).number();
             return new Recipe(id, r.getString("name", id), profession, rank, amounts(r.getConfigurationSection("inputs")),
                     amounts(r.getConfigurationSection("outputs")), r.getDouble("seconds", 5), r.getDouble("success-rate", 100),
                     kr.shkworld.shktown.config.ConfigInts.optional(r, "xp.success", 0), kr.shkworld.shktown.config.ConfigInts.optional(r, "xp.failure", 0), failures, kr.shkworld.shktown.config.ConfigInts.optionalLong(r, "fee", 0), tool,
-                    r.getBoolean("enabled", true));
+                    r.getBoolean("enabled", true), rewards);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("recipes." + id + ": " + e.getMessage(), e);
         }
