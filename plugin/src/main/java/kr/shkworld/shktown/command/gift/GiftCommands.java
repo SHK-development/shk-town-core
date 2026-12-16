@@ -135,12 +135,15 @@ public final class GiftCommands {
         ItemStack item;
         try {
             item = CustomItems.create(gift.itemId(), 1);
-            item.setAmount(Math.max(1, Math.min(gift.amount(), item.getMaxStackSize())));
         } catch (RuntimeException e) {
             item = new ItemStack(org.bukkit.Material.PAPER);
         }
+        item.setAmount(Math.max(1, Math.min(gift.amount(), item.getMaxStackSize())));
         var lore = new ArrayList<net.kyori.adventure.text.Component>();
-        lore.add(messages.get("gift.menu-amount", "amount", gift.amount()));
+        // 아이콘 개수는 최대 묶음에서 잘린다 (QA L4-8): 넘으면 첫 줄에서 실제 수량과 잘린 이유를 함께 보인다.
+        lore.add(gift.amount() > item.getAmount()
+                ? messages.get("gift.menu-amount-over", "amount", gift.amount(), "max", item.getAmount())
+                : messages.get("gift.menu-amount", "amount", gift.amount()));
         if (gift.memo() != null && !gift.memo().isBlank()) {
             lore.add(messages.get("gift.menu-memo", "memo", gift.memo()));
         }
