@@ -46,11 +46,14 @@ public final class UltimateShopGuard implements Listener {
     private final TradeMonitor monitor = new TradeMonitor();
     private final Map<UUID, Long> lastNotice = new HashMap<>();
     private final ServiceGate gate;
+    private final kr.shkworld.shktown.message.Messages messages;
     private volatile java.util.function.LongConsumer purchases = amount -> { };
 
-    public UltimateShopGuard(JavaPlugin plugin, ShopBreaker breaker, MarketProtection protection, ServiceGate gate) {
+    public UltimateShopGuard(JavaPlugin plugin, ShopBreaker breaker, MarketProtection protection, ServiceGate gate,
+                             kr.shkworld.shktown.message.Messages messages) {
         this.plugin = plugin;
         this.gate = gate;
+        this.messages = messages;
         this.breaker = breaker;
         this.protection = protection;
     }
@@ -174,18 +177,22 @@ public final class UltimateShopGuard implements Listener {
         return refusal() == null;
     }
 
+    private String text(String key) {
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(messages.get(key));
+    }
+
     private String refusal() {
         if (!protection.guarding()) {
-            return "상점 보호 기능이 정상이 아니어서 상점 거래를 할 수 없습니다.";
+            return text("market.refusal-unprotected");
         }
         if (economy() == null) {
-            return "경제 서비스를 사용할 수 없어 상점 거래를 할 수 없습니다.";
+            return text("market.refusal-no-economy");
         }
         if (!breaker.allowsTrades()) {
-            return "상점 거래가 일시 중단되었습니다. 운영진이 확인 중입니다.";
+            return text("market.refusal-paused");
         }
         if (!gate.accepting()) {
-            return ServiceGate.REFUSAL;
+            return gate.refusal();
         }
         return null;
     }

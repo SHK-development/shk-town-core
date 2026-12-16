@@ -146,7 +146,7 @@ public final class StoragePurchaseMenu implements Listener {
     private void buy(Player player, Menu menu) {
         var id = player.getUniqueId();
         if (!gate.accepting()) {
-            player.sendMessage(ServiceGate.REFUSAL);
+            player.sendMessage(gate.refusal());
             return;
         }
         if (menu.rows == 0 && (purchases == null || !purchases.available())) {

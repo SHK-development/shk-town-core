@@ -58,7 +58,7 @@ public final class CertificateListener implements Listener {
             return;
         }
         if (!gate.accepting()) {
-            player.sendMessage(ServiceGate.REFUSAL);
+            player.sendMessage(gate.refusal());
             return;
         }
         if (tasks.busy(player.getUniqueId())) {

@@ -542,9 +542,11 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
 
     private String stateText(WorkbenchStatus status) {
         return switch (status.state()) {
-            case "running" -> "가공 중";
-            case "stopped" -> "중단됨: " + plain(messages.get("workbench.reason." + status.reason().replace('_', '-')));
-            default -> "대기 중";
+            // 명령(/작업대 상태)과 같은 workbench.state.* 문구. GUI는 공간이 있어 중단 사유를 붙인다 (UI/UX 2026-12-16).
+            case "running" -> plain(messages.get("workbench.state.running"));
+            case "stopped" -> plain(messages.get("workbench.state.stopped")) + ": "
+                    + plain(messages.get("workbench.reason." + status.reason().replace('_', '-')));
+            default -> plain(messages.get("workbench.state.idle"));
         };
     }
 

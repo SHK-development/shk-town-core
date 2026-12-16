@@ -135,7 +135,7 @@ public final class VendingTheft implements Listener {
         event.setCancelled(true);
         var player = event.getPlayer();
         if (!gate.accepting()) {
-            player.sendMessage(ServiceGate.REFUSAL);
+            player.sendMessage(gate.refusal());
             return;
         }
         if (picking.containsKey(player.getUniqueId()) || tasks.busy(player.getUniqueId())) {

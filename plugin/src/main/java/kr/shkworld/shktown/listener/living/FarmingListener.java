@@ -228,7 +228,7 @@ public final class FarmingListener implements Listener {
             return;
         }
         if (!gate.accepting()) {
-            refuse(event, player, Component.text(ServiceGate.REFUSAL));
+            refuse(event, player, Component.text(gate.refusal()));
             return;
         }
         if (tasks.busy(id)) {
@@ -311,7 +311,7 @@ public final class FarmingListener implements Listener {
             return;
         }
         if (!gate.accepting()) {
-            deny(event, player, Component.text(ServiceGate.REFUSAL));
+            deny(event, player, Component.text(gate.refusal()));
             return;
         }
         if (tasks.busy(id)) {
@@ -449,7 +449,7 @@ public final class FarmingListener implements Listener {
             return;
         }
         if (!gate.accepting()) {
-            player.sendMessage(ServiceGate.REFUSAL);
+            player.sendMessage(gate.refusal());
             return;
         }
         if (tasks.busy(id)) {

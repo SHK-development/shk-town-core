@@ -125,7 +125,7 @@ public final class FarmingModule {
     private void bind(String name, Handler handler) {
         Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name).setExecutor((sender, command, label, args) -> {
             if (!gate.accepting()) {
-                sender.sendMessage(ServiceGate.REFUSAL);
+                sender.sendMessage(gate.refusal());
                 return true;
             }
             try {

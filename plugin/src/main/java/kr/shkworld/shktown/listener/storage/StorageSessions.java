@@ -105,7 +105,7 @@ public final class StorageSessions implements Listener {
     /** @param locked 해금 전이면 창고 대신 불린다. */
     public void open(Player player, StorageSite site, BiConsumer<Player, StorageSite> locked) {
         if (closed || !gate.accepting()) {
-            player.sendMessage(ServiceGate.REFUSAL);
+            player.sendMessage(gate.refusal());
             return;
         }
         var key = new Key(player.getUniqueId(), site);

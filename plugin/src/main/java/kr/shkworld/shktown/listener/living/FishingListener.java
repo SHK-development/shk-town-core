@@ -129,7 +129,7 @@ public final class FishingListener implements Listener {
         var player = event.getPlayer();
         var id = player.getUniqueId();
         if (!gate.accepting()) {
-            refuse(event, Component.text(ServiceGate.REFUSAL));
+            refuse(event, Component.text(gate.refusal()));
             return;
         }
         if (tasks.busy(id)) {

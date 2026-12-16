@@ -297,7 +297,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
             return;
         }
         if (!gate.accepting()) {
-            player.sendMessage(ServiceGate.REFUSAL);
+            player.sendMessage(gate.refusal());
             return;
         }
         switch (menu.page) {
