@@ -194,14 +194,27 @@ final class DepositFailPhases {
 
     // ---------- 전당포 판매 (Pawnshop → PawnDesk.sell) ----------
 
-    /** 전당포를 열고 판매 화면의 첫 품목(건전지)을 한 번 누른다. */
-    private static void pawnSell(Ctx c, Bot bot) {
+    /** 전당포를 열고 판매 화면의 첫 품목(건전지)을 한 번 누른다. 실패 원인을 가릴 수 있게 각 단계의 화면을 돌려준다. */
+    private static String pawnSell(Ctx c, Bot bot) {
+        bot.messages.clear();
         c.console("shkpawn open " + bot.name);
-        c.await(() -> c.main(() -> bot.player().getOpenInventory().getTopInventory().getSize() == 27), T);
+        boolean opened = c.await(() -> c.main(() -> bot.player().getOpenInventory().getTopInventory().getSize() == 27), T);
+        String main = c.main(() -> describe(bot));
         click(c, bot, 11);
         c.ticks(2);
+        String sell = c.main(() -> describe(bot));
         click(c, bot, 0);
         c.ticks(10);
+        return "열림=" + opened + " 첫화면[" + main + "] 판매화면[" + sell + "] 안내=" + bot.messages;
+    }
+
+    /** 열린 화면의 종류·크기·0번 칸 아이템. */
+    private static String describe(Bot bot) {
+        var view = bot.player().getOpenInventory();
+        var top = view.getTopInventory();
+        var first = top.getSize() > 0 ? top.getItem(0) : null;
+        return view.getType() + "/" + top.getSize() + " holder=" + (top.getHolder() == null ? null : top.getHolder().getClass().getSimpleName())
+                + " 0번=" + (first == null ? null : first.getType());
     }
 
     private static void pawn(Ctx c, Injector injector, Logs logs) {
@@ -211,8 +224,10 @@ final class DepositFailPhases {
             c.give(bot, BATTERY, 2);
             c.setBalance(bot, 1_000);
             // 정상 판매 한 번으로 경로가 열려 있는지 먼저 본다 (pawnshop.enabled, 품목 로드). 1개 남는다.
-            pawnSell(c, bot);
-            boolean baseline = c.count(bot, BATTERY) == 1 && c.balance(bot) == 1_000 + BATTERY_PRICE;
+            String trace = pawnSell(c, bot);
+            int afterFirst = c.count(bot, BATTERY);
+            double paidFirst = c.balance(bot);
+            boolean baseline = afterFirst == 1 && paidFirst == 1_000 + BATTERY_PRICE;
             c.run(() -> bot.player().closeInventory());
             c.setBalance(bot, 1_000);
             injector.faults.put(bot.id, Fault.FAIL_DEPOSIT);
@@ -222,7 +237,8 @@ final class DepositFailPhases {
             boolean unpaid = c.balance(bot) == 1_000;
             boolean warned = logs.has(Level.WARNING, "[전당포] 지급 실패(회수하지 않음)", bot.id.toString());
             c.check("DF-pawn-deposit", REFS, baseline && kept && unpaid && warned,
-                    "정상 판매 확인=" + baseline + " 건전지 유지=" + kept + " 잔액 유지=" + unpaid + "(" + c.balance(bot) + ") WARNING=" + warned);
+                    "정상 판매 확인=" + baseline + " 건전지 유지=" + kept + " 잔액 유지=" + unpaid + "(" + c.balance(bot) + ") WARNING=" + warned
+                            + (baseline ? "" : " | 정상 판매 뒤 건전지 " + afterFirst + "개 잔액 " + paidFirst + ", " + trace));
             c.run(() -> bot.player().closeInventory());
         });
         c.scenario("DF-pawn-refund", REFS, () -> {
