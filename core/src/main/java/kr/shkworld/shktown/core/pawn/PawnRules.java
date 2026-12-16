@@ -17,10 +17,18 @@ import java.util.random.RandomGenerator;
 public record PawnRules(Map<String, Long> prices, Map<String, CashKind> cash, Map<String, Appraisal> appraisals) {
     private static final double EPSILON = 1e-6;
 
+    /** 넣은 순서를 지키는 읽기 전용 사본. null 키·값은 Map.copyOf처럼 거부한다. */
+    private static <K, V> Map<K, V> ordered(Map<K, V> source) {
+        var copy = new LinkedHashMap<K, V>();
+        source.forEach((key, value) -> copy.put(java.util.Objects.requireNonNull(key), java.util.Objects.requireNonNull(value)));
+        return java.util.Collections.unmodifiableMap(copy);
+    }
+
     public PawnRules {
-        prices = Map.copyOf(prices);
-        cash = Map.copyOf(cash);
-        appraisals = Map.copyOf(appraisals);
+        // 판매·감정 화면은 이 순서대로 칸을 채운다. pawnshop.yml에 적은 순서(기획서 표 순서)를 지킨다 (Map.copyOf는 순서를 버린다).
+        prices = ordered(prices);
+        cash = ordered(cash);
+        appraisals = ordered(appraisals);
         prices.forEach((item, price) -> {
             if (price < 1 || price > 100_000_000) {
                 throw new IllegalArgumentException("매입가는 1~100,000,000원이어야 합니다: " + item + " = " + price);
