@@ -35,6 +35,18 @@ class PawnRulesTest {
     }
 
     @Test
+    void sellListKeepsConfigOrder() {
+        // 판매 화면은 prices 순서로 칸을 채운다. 설정 순서가 흐트러지면 기획서와 다른 순서로 보인다 (런타임 20261216-171233).
+        var prices = new java.util.LinkedHashMap<String, Long>();
+        for (var id : List.of("x:battery", "x:usb", "x:flashlight", "x:clock", "x:powerbank", "x:walkie", "x:phone", "x:camera")) {
+            prices.put(id, 1_000L);
+        }
+        var rules = new PawnRules(prices, Map.of(), Map.of());
+        assertEquals(List.copyOf(prices.keySet()), List.copyOf(rules.prices().keySet()));
+        assertThrows(UnsupportedOperationException.class, () -> rules.prices().put("x:other", 1L));
+    }
+
+    @Test
     void payoutIsEightyPercentRoundedDown() {
         var kind = new CashKind(List.of(new Weighted<>(250_000L, 100)), 80);
         assertEquals(200_000, kind.payout(250_000));
