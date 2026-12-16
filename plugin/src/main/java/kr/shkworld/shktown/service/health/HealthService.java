@@ -25,6 +25,8 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Map;
@@ -65,6 +67,8 @@ public final class HealthService implements Listener {
     private final Predicate<Player> exempt;
     private final Map<UUID, Faint> fainted = new ConcurrentHashMap<>();
     private volatile IntSupplier activeMedics = () -> 0;
+    /** 병원 이동(가상 사망) 중인 플레이어: 기절 중 텔레포트 차단에서 뺀다. 메인 스레드 전용. */
+    private UUID hospitalTrip;
 
     /** 기절 상태. 메인 스레드만 바꾸고 PlaceholderAPI 스레드는 읽기만 한다. */
     private static final class Faint {
@@ -130,7 +134,9 @@ public final class HealthService implements Listener {
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
-        double vanilla = event.getFinalDamage();
+        // 흡수(황금사과 등)는 바닐라 피해를 0으로 하면 소모되지 않아 매번 피해를 덜어 준다. 그래서 흡수만 되돌려 더한다.
+        // 갑옷·저항 등 다른 감소는 그대로 둔다 (QA 2026-12-16).
+        double vanilla = event.getFinalDamage() - absorption(event);
         if (!(vanilla > 0)) {
             return;
         }
@@ -139,6 +145,12 @@ public final class HealthService implements Listener {
             return; // 도축 세션: 세션 체력은 도축이 든다. 세션 중 다른 피해는 무시한다 [임시]
         }
         hurt(player, rules.scale(vanilla));
+    }
+
+    @SuppressWarnings("deprecation") // DamageModifier: 흡수 수정치를 읽을 다른 API가 없다 (Paper 1.21)
+    private static double absorption(EntityDamageEvent event) {
+        var modifier = EntityDamageEvent.DamageModifier.ABSORPTION;
+        return event.isApplicable(modifier) ? event.getDamage(modifier) : 0; // 흡수 수정치는 0 이하
     }
 
     /** 가상 피해. 기절 중이면 기절 체력에서 깎는다. */
@@ -186,6 +198,9 @@ public final class HealthService implements Listener {
     private void faint(Player player) {
         var clock = FaintClock.start(rules.faint(), System.currentTimeMillis(), activeMedics.getAsInt());
         fainted.put(player.getUniqueId(), new Faint(clock, rules.faint().health()));
+        if (rules.blocks(FaintBlock.MOVE) && player.isInsideVehicle()) {
+            player.leaveVehicle(); // 탈것으로 자리를 벗어나지 못하게
+        }
         player.sendMessage(messages.get("health.fainted", "minutes", Math.round(clock.limitMillis() / 60_000.0)));
         plugin.getLogger().info("기절: " + player.getName() + " 제한 " + clock.limitMillis() / 1000 + "초");
     }
@@ -194,9 +209,17 @@ public final class HealthService implements Listener {
         var id = player.getUniqueId();
         fainted.remove(id);
         health.set(id, rules.reviveHealth());
+        // 용암·불에서 기절했다가 부활하자마자 다시 피해를 받는 반복을 막는다 (QA)
+        player.setFireTicks(0);
+        player.setFallDistance(0);
         var target = hospital(player.getLocation());
         if (target != null) {
-            player.teleport(target);
+            hospitalTrip = id;
+            try {
+                player.teleport(target);
+            } finally {
+                hospitalTrip = null;
+            }
         }
         player.sendMessage(messages.get("health.died"));
         plugin.getLogger().info("가상 사망: " + player.getName() + " → " + (target == null ? "이동 없음" : describe(target)));
@@ -324,6 +347,22 @@ public final class HealthService implements Listener {
             kept.setY(to.getY());
         }
         event.setTo(kept);
+    }
+
+    /** 기절은 그 자리에서 구조를 기다린다: 명령·플러그인·진주 등 모든 텔레포트를 막는다 (병원 이동만 허용, QA). */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        var player = event.getPlayer();
+        if (blocked(player, FaintBlock.MOVE) && !player.getUniqueId().equals(hospitalTrip)) {
+            refuse(player, event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onVehicleEnter(VehicleEnterEvent event) {
+        if (event.getEntered() instanceof Player player && blocked(player, FaintBlock.MOVE)) {
+            refuse(player, event);
+        }
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)

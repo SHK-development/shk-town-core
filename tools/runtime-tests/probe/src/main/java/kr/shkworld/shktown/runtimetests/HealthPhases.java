@@ -120,11 +120,16 @@ final class HealthPhases {
             hit(c, id, 3, DamageSource.builder(DamageType.MOB_ATTACK).withDirectEntity(zombie).withCausingEntity(zombie).build());
             c.run(zombie::remove);
             var afterMob = ph(c, id, "health_current");
+            c.run(() -> online(id).setAbsorptionAmount(4));                              // 흡수가 있어도 덜 받지 않는다 (QA)
+            hit(c, id, 2, null);
+            var afterAbsorb = ph(c, id, "health_current");
             var body = vanilla(c, id);
             var expectedBody = full(c, id);
-            c.check("VH-damage", "일반·낙하·몹 피해 ×5가 가상 체력에서 깎이고 바닐라 체력은 가득, HUD 값 일치",
-                    ready && afterGeneric.equals("90") && afterFall.equals("70") && afterMob.equals("55") && body.equals(expectedBody),
-                    "준비=" + ready + " 일반=" + afterGeneric + " 낙하=" + afterFall + " 몹=" + afterMob + " 바닐라=[" + body + "]");
+            c.check("VH-damage", "일반·낙하·몹 피해 ×5가 가상 체력에서 깎이고(흡수로 줄지 않음) 바닐라 체력은 가득, HUD 값 일치",
+                    ready && afterGeneric.equals("90") && afterFall.equals("70") && afterMob.equals("55") && afterAbsorb.equals("45")
+                            && body.equals(expectedBody),
+                    "준비=" + ready + " 일반=" + afterGeneric + " 낙하=" + afterFall + " 몹=" + afterMob + " 흡수중=" + afterAbsorb
+                            + " 바닐라=[" + body + "]");
         });
     }
 
@@ -165,26 +170,32 @@ final class HealthPhases {
             c.run(() -> p.sendMove(1.5, 0));
             c.ticks(2);
             double moved = c.main(() -> online(id).getLocation().distance(before));
+            boolean teleported = c.main(() -> online(id).teleport(before.clone().add(20, 0, 0),
+                    org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.COMMAND));
+            double afterTeleport = c.main(() -> online(id).getLocation().distance(before));
             boolean workBlocked = !workStart(c, id);
             var zombie = spawnZombie(c, id);
             double zombieBefore = c.main(zombie::getHealth);
             c.run(() -> zombie.damage(4, online(id)));
             double zombieAfter = c.main(zombie::getHealth);
             c.run(zombie::remove);
-            c.check("VH-faint-block", "기절 중 채팅·이동·생활 작업·공격 차단 (채팅은 기획, 나머지는 [임시] 설정)",
-                    chatBlocked && moved < 0.01 && workBlocked && zombieAfter == zombieBefore,
-                    "채팅차단=" + chatBlocked + " 이동거리=" + moved + " 작업차단=" + workBlocked + " 좀비체력=" + zombieBefore + "→" + zombieAfter);
+            c.check("VH-faint-block", "기절 중 채팅·이동·명령 텔레포트·생활 작업·공격 차단 (채팅은 기획, 나머지는 [임시] 설정)",
+                    chatBlocked && moved < 0.01 && !teleported && afterTeleport < 0.01 && workBlocked && zombieAfter == zombieBefore,
+                    "채팅차단=" + chatBlocked + " 이동거리=" + moved + " 텔레포트=" + teleported + "(" + afterTeleport + ")"
+                            + " 작업차단=" + workBlocked + " 좀비체력=" + zombieBefore + "→" + zombieAfter);
 
             // 기절 중 피해는 기절 체력에서: 20 → 10 → 0 이면 실제 사망 없이 병원(스폰) 부활 30
             hit(c, id, 2, null);
             var faintLeft = ph(c, id, "health_faint_current");
+            c.run(() -> online(id).setFireTicks(200)); // 불이 붙은 채 사망해도 부활 뒤에는 꺼져 있어야 한다 (QA)
             hit(c, id, 2, null);
             boolean revived = c.await(() -> ph(c, id, "health_fainted").equals("false"), 3_000);
             var after = ph(c, id, "health_current");
+            int fire = c.main(() -> online(id).getFireTicks());
             c.check("VH-faint-death", "기절 체력 0이면 실제 사망 없이 부활 체력 30 ([임시] 규칙)",
-                    faintLeft.equals("10") && revived && after.equals("30") && deaths.get() == 0
+                    faintLeft.equals("10") && revived && after.equals("30") && deaths.get() == 0 && fire <= 0
                             && vanilla(c, id).endsWith("dead=false"),
-                    "기절체력=" + faintLeft + " 부활=" + revived + " 체력=" + after + " 사망이벤트=" + deaths.get());
+                    "기절체력=" + faintLeft + " 부활=" + revived + " 체력=" + after + " 불=" + fire + " 사망이벤트=" + deaths.get());
         });
     }
 
