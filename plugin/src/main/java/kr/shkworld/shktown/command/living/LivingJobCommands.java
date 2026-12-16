@@ -112,6 +112,11 @@ public final class LivingJobCommands {
         if (profile.trades() && offers.delivery().isEmpty()) {
             off.add("일일 납품");
         }
+        if (deliveries && offers.delivery().filter(d -> d.places().isEmpty()).isPresent()) {
+            // 일일 납품은 현장에서만 한다 (POL-093 ③). 장소가 없으면 납품을 받지 않으므로 운영진이 알아야 한다.
+            plugin.getLogger().warning(profile.name() + " 납품 장소(delivery.places)가 없어 일일 납품을 받지 않습니다 (서버의 "
+                    + profile.license().getId() + ".yml에 장소를 넣으세요)");
+        }
         if (!off.isEmpty()) {
             // 기획에 없어 일부러 비운 기능(예: 낚시 교환)도 있으므로 경고가 아니라 안내로 남긴다 (25565 배포 문의, 12-16)
             plugin.getLogger().info(profile.name() + " 설정에 없어 쓰지 않는 기능: " + String.join(", ", off)
@@ -235,6 +240,21 @@ public final class LivingJobCommands {
         return true;
     }
 
+    /** 납품 장소 안인가. 아니면 안내한다 (POL-093 ③, RESOURCE-NODE-REQ-015·017). 메인 스레드. */
+    private boolean atDeliveryPlace(Player player, LivingJobOffers.Delivery delivery) {
+        if (delivery.places().isEmpty()) {
+            player.sendMessage(messages.get("living.job.delivery-no-place", "job", profile.name()));
+            return false;
+        }
+        var at = player.getLocation();
+        if (delivery.atPlace(at.getWorld().getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ())) {
+            return true;
+        }
+        player.sendMessage(messages.get("living.job.delivery-wrong-place", "job", profile.name(), "places",
+                delivery.placeNames()));
+        return false;
+    }
+
     private boolean delivery(Player player, String[] args) {
         var delivery = offers.delivery();
         if (delivery.isEmpty() || !deliveries) {
@@ -248,12 +268,19 @@ public final class LivingJobCommands {
             usage(player, profile.name() + "납품", quests);
             return true;
         }
+        if (!atDeliveryPlace(player, delivery.get())) {
+            return true;
+        }
         var id = player.getUniqueId();
         var old = storage.legacyFor(profile.license(), id);
         var zone = delivery.get().zone();
         long day = LocalDate.now(zone).toEpochDay();
         // 오늘 이미 완료했으면 재료 확인보다 먼저 "완료"를 안내한다.
         tasks.run(player, connection -> storage.doneToday(connection, id, profile.license(), tier, day), done -> {
+            if (!atDeliveryPlace(player, delivery.get())) {
+                // DB 확인 사이에 장소를 벗어났다: 납품권을 예약하지 않는다
+                return;
+            }
             if (done) {
                 player.sendMessage(messages.get("living.job.delivery-already-done"));
             } else if (!CustomItems.has(player, rule.materials())) {

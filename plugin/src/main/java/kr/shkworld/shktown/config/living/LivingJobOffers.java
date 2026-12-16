@@ -4,7 +4,9 @@ import kr.shkworld.shktown.core.license.LicenseType;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -32,8 +34,35 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
         }
     }
 
-    /** quests의 키는 소문자 (명령 인자를 소문자로 바꿔 찾는다). */
-    public record Delivery(ZoneId zone, Map<String, Trade> quests) {}
+    /**
+     * quests의 키는 소문자 (명령 인자를 소문자로 바꿔 찾는다). places는 납품할 수 있는 장소이며 비어 있으면 납품을 받지 않는다
+     * (POLICIES-POL-093 ③, RESOURCE-NODE-REQ-015~017).
+     */
+    public record Delivery(ZoneId zone, Map<String, Trade> quests, List<Place> places) {
+        /** 블록 좌표가 어느 납품 장소 안에 있는가. */
+        public boolean atPlace(String world, int x, int y, int z) {
+            return places.stream().anyMatch(place -> place.contains(world, x, y, z));
+        }
+
+        /** 안내 문구용 장소 이름 (설정 순서, 같은 이름은 한 번). */
+        public String placeNames() {
+            return String.join(", ", places.stream().map(Place::name).distinct().toList());
+        }
+    }
+
+    /** 납품 장소 하나: 이름과 직육면체(양 끝 포함). 좌표는 어느 쪽이 작아도 된다. */
+    public record Place(String name, String world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        public Place {
+            int x0 = Math.min(minX, maxX), x1 = Math.max(minX, maxX);
+            int y0 = Math.min(minY, maxY), y1 = Math.max(minY, maxY);
+            int z0 = Math.min(minZ, maxZ), z1 = Math.max(minZ, maxZ);
+            minX = x0; maxX = x1; minY = y0; maxY = y1; minZ = z0; maxZ = z1;
+        }
+
+        public boolean contains(String world, int x, int y, int z) {
+            return this.world.equals(world) && x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ;
+        }
+    }
 
     public static LivingJobOffers load(ConfigurationSection config) {
         return new LivingJobOffers(tool(config), promotions(config), trades(config.getConfigurationSection("exchanges"), false),
@@ -118,7 +147,40 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
         if (quests.isEmpty()) {
             throw new IllegalArgumentException("납품 퀘스트가 비어 있습니다: " + path(section, "ends"));
         }
-        return Optional.of(new Delivery(zone, quests));
+        return Optional.of(new Delivery(zone, quests, places(section)));
+    }
+
+    /** {@code places: [{name, world, min: [x,y,z], max: [x,y,z]}, ...]}. 없으면 빈 목록 (납품 받지 않음). */
+    private static List<Place> places(ConfigurationSection section) {
+        var result = new ArrayList<Place>();
+        var list = section.getMapList("places");
+        for (int i = 0; i < list.size(); i++) {
+            var entry = list.get(i);
+            var where = path(section, "places") + "[" + i + "]";
+            var name = String.valueOf(entry.get("name")).trim();
+            var world = String.valueOf(entry.get("world")).trim();
+            if (!entry.containsKey("name") || name.isEmpty() || !entry.containsKey("world") || world.isEmpty()) {
+                throw new IllegalArgumentException(where + ": name과 world가 있어야 합니다");
+            }
+            var min = point(entry.get("min"), where + ".min");
+            var max = point(entry.get("max"), where + ".max");
+            result.add(new Place(name, world, min[0], min[1], min[2], max[0], max[1], max[2]));
+        }
+        return List.copyOf(result);
+    }
+
+    private static int[] point(Object value, String where) {
+        if (!(value instanceof List<?> list) || list.size() != 3) {
+            throw new IllegalArgumentException(where + ": [x, y, z] 세 정수여야 합니다");
+        }
+        var point = new int[3];
+        for (int i = 0; i < 3; i++) {
+            if (!(list.get(i) instanceof Number number) || number.doubleValue() != Math.floor(number.doubleValue())) {
+                throw new IllegalArgumentException(where + ": [x, y, z] 세 정수여야 합니다");
+            }
+            point[i] = number.intValue();
+        }
+        return point;
     }
 
     private static Map<String, Trade> trades(ConfigurationSection section, boolean lowerCaseKeys) {

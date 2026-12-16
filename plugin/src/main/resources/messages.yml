@@ -173,8 +173,8 @@ parttime:
   not-working: '근무 중이 아니에요.'
 
 tutorial:
-  # <licenses>: 이번에 새로 받은 생활 라이센스만 (예: 벌목·채광·낚시). 농사·도축은 담당 NPC에서 구매한다.
-  completed: '안내를 마쳤어요. 생활 라이센스(<licenses>)를 받았어요. 직업 NPC에게서 도구를 사서 시작해 보세요.'
+  # <licenses>: 이번에 새로 받은 생활 라이센스만 (예: 벌목·채광·낚시). 농사·도축은 담당 NPC 상점 탭에서 구매한다 (POL-093 ①).
+  completed: '안내를 마쳤어요. 생활 라이센스(<licenses>)를 받았어요. 직업 NPC 상점에서 도구를 사서 시작해 보세요.'
   # 다시 완료했을 때처럼 새로 받은 라이센스가 없을 때
   completed-none: '안내를 마쳤어요. 생활 라이센스는 이미 받아서 새로 받은 라이센스는 없어요.'
   # 정착 지원금 (처음 마칠 때 한 번). <amount>: 천 단위 쉼표
@@ -198,6 +198,9 @@ living:
     exchanged: '<job> 부산물을 교환했어요.'
     delivery-materials-missing: '납품할 재료(<material>)가 부족해요.'
     delivery-already-done: '이 납품은 오늘 이미 완료했어요. 00:00에 초기화돼요.'
+    # 일일 납품은 현장에서만 (POL-093 ③). <places>: 설정의 장소 이름들
+    delivery-wrong-place: '<job> 납품은 <places>에서 할 수 있어요.'
+    delivery-no-place: '<job> 납품 장소가 아직 정해지지 않았어요.'
     delivery-done: '일일 <job> 납품을 완료했어요.'
     materials-missing: '필요한 재료가 부족해요.'
     box-no-space: '보상 상자를 받을 인벤토리 공간을 비워주세요.'
@@ -410,7 +413,7 @@ living:
 profession:
   usage: '/<command> [정보|라이센스구매|승급]'
   info: '<job> <grade> · 경험치 <xp>/<need> · <state>'
-  info-none: '<job> 라이센스가 없어요. NPC에게 구매할 수 있어요.'
+  info-none: '<job> 라이센스가 없어요. <job> NPC 상점에서 구매할 수 있어요.'
   state-equipped: '장착 중'
   state-owned: '자격증 보유(미장착)'
   state-relinquished: '해제됨(등급·경험치 보존)'
