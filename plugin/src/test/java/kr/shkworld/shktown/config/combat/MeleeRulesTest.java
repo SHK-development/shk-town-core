@@ -35,7 +35,7 @@ class MeleeRulesTest {
         assertEquals(5, rules.damageFor(false, "shktown:farming_sickle_e").getAsDouble());
         assertEquals(5, rules.damageFor(false, "shktown:fishing_rod_basic").getAsDouble());
         assertEquals(10, rules.damageFor(false, "shktown:slaughter_knife").getAsDouble());
-        assertEquals(20, rules.damageFor(false, "shktown:dagger").getAsDouble());
+        assertEquals(20, rules.damageFor(false, "shktown:crafting_dagger").getAsDouble());
         assertTrue(rules.damageFor(false, "").isEmpty());
         assertTrue(rules.damageFor(false, "shktown:soybean").isEmpty());
         assertEquals(10, rules.intervalTicks());

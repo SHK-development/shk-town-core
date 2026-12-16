@@ -80,12 +80,12 @@ melee:
     tool: 5
     knife: 10
     dagger: 20
-  # CraftEngine 아이템 ID 접두사 → 구분. 여기 없는 아이템은 피해를 바꾸지 않는다. 단검 아이템은 아직 없다.
+  # CraftEngine 아이템 ID 접두사 → 구분. 여기 없는 아이템은 피해를 바꾸지 않는다. 단검은 일반 제작 결과물(Graphics 제안 ID, 12-16).
   items:
     fist: []
     tool: ['shktown:logging_axe', 'shktown:mining_pickaxe', 'shktown:farming_sickle', 'shktown:fishing_rod']
     knife: ['shktown:slaughter_knife']
-    dagger: ['shktown:dagger']
+    dagger: ['shktown:crafting_dagger']
 
 item-safety:
   # 플레이어의 자발적 아이템 투척(Q·Ctrl+Q·창 밖 클릭)을 막는다. 시스템 드롭(초과분 등)은 영향 없다.
