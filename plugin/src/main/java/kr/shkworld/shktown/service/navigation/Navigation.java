@@ -38,6 +38,8 @@ public final class Navigation implements Listener {
     private final Map<UUID, NavDestination> active = new ConcurrentHashMap<>();
     /** BetterHud 안내 팝업 (NAV-OPEN-001, UI/UX 7663a3a): 화면 위 가운데 한 줄, 값은 nav_arrow·target·distance. */
     static final String POPUP = "shk_nav";
+    /** 팝업 지속 시간(UI 설정 72000틱=1시간)이 끝나기 전에 다시 띄운다 (체력 HUD와 같은 방식, UI/UX 2026-12-17). */
+    private static final long POPUP_REFRESH_TICKS = 20L * 60 * 50;
     /** 팝업을 띄운 플레이어 (메인 스레드). */
     private final java.util.Set<UUID> popupShown = new java.util.HashSet<>();
     /** HUD 개인 설정(ui.hud). 설정 기능이 없으면 모두 켜짐. */
@@ -57,6 +59,7 @@ public final class Navigation implements Listener {
         plugin.getServer().getScheduler().runTask(plugin, () -> reload(plugin.getServer().getConsoleSender()));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::checkArrivals, CHECK_PERIOD_TICKS, CHECK_PERIOD_TICKS);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::refreshPopups, POPUP_REFRESH_TICKS, POPUP_REFRESH_TICKS);
         Objects.requireNonNull(plugin.getCommand("내비"), "plugin.yml에 없는 명령: 내비")
                 .setExecutor((sender, command, label, args) -> {
                     command(sender, args);
@@ -236,6 +239,17 @@ public final class Navigation implements Listener {
             }
         } catch (RuntimeException error) {
             plugin.getLogger().log(java.util.logging.Level.WARNING, "내비 HUD 팝업을 띄우지 못했습니다: " + player.getName(), error);
+        }
+    }
+
+    /** 숨겼다가 띄워 지속 시간을 새로 시작한다. */
+    private void refreshPopups() {
+        for (var id : new java.util.ArrayList<>(popupShown)) {
+            var player = plugin.getServer().getPlayer(id);
+            hidePopup(id);
+            if (player != null && active.containsKey(id)) {
+                showPopup(player);
+            }
         }
     }
 
