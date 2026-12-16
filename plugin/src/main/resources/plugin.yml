@@ -135,6 +135,11 @@ commands:
   알바:
     description: 내 근무 확인·퇴근
     usage: /알바 [그만두기]
+  shkpawn:
+    description: 전당포 화면 열기 (전당포 NPC용, 콘솔·운영진)
+    usage: /shkpawn open <플레이어>
+    permission: shktown.pawnshop.admin
+    permission-message: 권한이 없습니다.
   shkstore:
     description: 편의점 매입 화면 열기 (편의점 NPC용, 콘솔·운영진)
     usage: /shkstore sell <플레이어>
@@ -258,6 +263,9 @@ permissions:
     default: op
   shktown.store.admin:
     description: 편의점 매입 화면 열기 (/shkstore)
+    default: op
+  shktown.pawnshop.admin:
+    description: 전당포 화면 열기 (/shkpawn)
     default: op
   shktown.storage.admin:
     description: 개인 창고 열기·조회·해금 (/shkstorage)

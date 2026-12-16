@@ -360,6 +360,15 @@ public class SHKTown extends JavaPlugin {
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
+            // 전당포 (전당포 시스템 기획서). 지급 재원 미정이라 기본 꺼짐(pawnshop.enabled).
+            try {
+                var pawnRules = kr.shkworld.shktown.config.pawn.PawnRulesLoader.load(
+                        kr.shkworld.shktown.config.ServerYaml.load(this, "pawnshop.yml"));
+                new kr.shkworld.shktown.listener.pawn.Pawnshop(this, messages, gate,
+                        getConfig().getBoolean("pawnshop.enabled", false), pawnRules).enable();
+            } catch (java.io.IOException | RuntimeException e) {
+                getLogger().log(Level.SEVERE, "전당포를 초기화하지 못했습니다(pawnshop.yml 확인).", e);
+            }
         } else {
             getLogger().info("CraftEngine, Vault가 모두 있어야 생활 직업을 시작합니다.");
         }

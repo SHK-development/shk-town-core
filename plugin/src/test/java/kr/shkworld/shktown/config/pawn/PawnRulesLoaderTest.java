@@ -1,0 +1,67 @@
+package kr.shkworld.shktown.config.pawn;
+
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** 기본 pawnshop.yml이 전당포 기획서(12-02/03) 수치와 같은지. */
+class PawnRulesLoaderTest {
+    private YamlConfiguration bundled() throws Exception {
+        try (var reader = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream("/pawnshop.yml")),
+                StandardCharsets.UTF_8)) {
+            return YamlConfiguration.loadConfiguration(reader);
+        }
+    }
+
+    @Test
+    void bundledRulesMatchThePlan() throws Exception {
+        var rules = PawnRulesLoader.load(bundled());
+        assertEquals(8, rules.prices().size(), "정상 도난품 8종");
+        assertEquals(20_000, rules.prices().get("shktown:recycling_battery"));
+        assertEquals(80_000, rules.prices().get("shktown:recycling_camera"));
+        assertFalse(rules.prices().containsKey("shktown:recycling_broken_camera"), "고장품 제외");
+
+        var small = rules.cash().get("shktown:theft_cash_small");
+        var medium = rules.cash().get("shktown:theft_cash_medium");
+        assertEquals(16, small.principals().size());
+        assertEquals(9, medium.principals().size());
+        assertEquals(160_000, small.payout(200_000));
+        assertEquals(200_000, medium.payout(250_000), "기획서 예시: 25만 → 20만");
+        double smallMean = small.principals().stream().mapToDouble(r -> r.value() * r.percent() / 100).sum();
+        assertEquals(96_500, smallMean, 1e-6);
+
+        var bag = rules.appraisals().get("shktown:theft_vinyl_bag");
+        assertEquals(7, bag.independent().size());
+        assertEquals(19, bag.independent().stream().mapToInt(p -> p.rolls()).sum(), "총 판정 19회");
+        var smallGoods = rules.appraisals().get("shktown:theft_small_goods");
+        var mediumGoods = rules.appraisals().get("shktown:theft_medium_goods");
+        assertEquals(1, smallGoods.draws());
+        assertEquals(2, mediumGoods.draws());
+        assertTrue(smallGoods.table().stream().anyMatch(r -> r.value() == null && r.percent() == 15), "소형 꽝 15%");
+        assertTrue(mediumGoods.table().stream().noneMatch(r -> r.value() == null), "중형은 꽝 없음");
+        assertTrue(smallGoods.table().stream().anyMatch(r -> r.value() != null
+                && r.value().item().equals("shktown:facility_canned_food") && r.value().amount() == 5), "통조림 5개");
+    }
+
+    @Test
+    void malformedValuesAreRejected() throws Exception {
+        var price = bundled();
+        price.set("prices.shktown:recycling_usb", "3만");
+        assertThrows(IllegalArgumentException.class, () -> PawnRulesLoader.load(price));
+        var sum = bundled();
+        sum.set("cash", null);
+        sum.set("cash.x.payout-percent", 80);
+        sum.set("cash.x.principals", java.util.List.of(java.util.Map.of("amount", 1000, "percent", 50)));
+        var error = assertThrows(IllegalArgumentException.class, () -> PawnRulesLoader.load(sum));
+        assertTrue(error.getMessage().contains("cash.x"), error.getMessage());
+        var fraction = bundled();
+        fraction.set("appraisals.shktown:theft_vinyl_bag.independent",
+                java.util.List.of(java.util.Map.of("item", "a", "percent", 10, "rolls", 1.5)));
+        assertThrows(IllegalArgumentException.class, () -> PawnRulesLoader.load(fraction));
+    }
+}

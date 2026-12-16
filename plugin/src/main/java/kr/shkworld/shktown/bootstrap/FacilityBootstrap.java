@@ -109,6 +109,11 @@ public final class FacilityBootstrap {
                 var store = plugin.getConfig().getConfigurationSection("store");
                 long price = store == null ? StoreBuyback.DEFAULT_PRICE_PER_ITEM
                         : kr.shkworld.shktown.config.ConfigInts.optionalLong(store, "price-per-item", StoreBuyback.DEFAULT_PRICE_PER_ITEM);
+                if (price > StoreBuyback.DEFAULT_PRICE_PER_ITEM) {
+                    // 편의점은 제외 목록 밖의 모든 아이템을 같은 값에 산다. 상점 최저 구매가보다 비싸면 사서 되파는 무한 수익이 생긴다 (QA R-3)
+                    plugin.getLogger().warning("store.price-per-item = " + price + "원: 상점에서 이보다 싸게 파는 아이템이 있으면 "
+                            + "사서 되파는 무한 수익이 생깁니다. 모든 상점 최저 구매가 이하인지 확인하세요.");
+                }
                 new StoreBuyback(plugin, plugin.getConfig().getStringList("store.sell-excluded"),
                         plugins.isPluginEnabled("CraftEngine") ? CustomItems::id : item -> "", gate, messages, price).enable();
             } catch (IllegalArgumentException e) {
