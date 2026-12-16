@@ -314,6 +314,11 @@ public final class PhoneContacts implements Listener {
     }
 
     private void refresh(UUID id) {
+        if (!plugin.getServer().isPrimaryThread()) {
+            // PlaceholderAPI를 비동기로 부르는 플러그인(HUD 등)도 있다. 읽기 예약은 메인 스레드에서 한다.
+            plugin.getServer().getScheduler().runTask(plugin, () -> refresh(id));
+            return;
+        }
         if (plugin.getServer().getPlayer(id) == null || !reading.add(id)) {
             return;
         }

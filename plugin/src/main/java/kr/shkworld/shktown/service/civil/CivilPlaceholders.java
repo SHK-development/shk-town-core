@@ -40,6 +40,9 @@ public final class CivilPlaceholders {
 
     /** @return 모르는 키면 null */
     public String placeholder(OfflinePlayer player, String params) {
+        if (!org.bukkit.Bukkit.isPrimaryThread()) {
+            return ""; // 근무 상태는 메인 스레드 전용 맵이다. 비동기 호출(HUD 등)에는 값을 주지 않는다 (QA 2026-12-17).
+        }
         var key = params.substring(PREFIX.length());
         var session = service.session(player.getUniqueId()).orElse(null);
         if (key.equals("member")) {

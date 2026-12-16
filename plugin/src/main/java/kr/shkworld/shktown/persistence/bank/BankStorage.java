@@ -22,7 +22,16 @@ import java.util.UUID;
 public final class BankStorage {
     /** 장부 한 줄. kind는 {@link kr.shkworld.shktown.core.bank.LedgerKind} 이름(모르는 값도 그대로 읽는다). */
     public record Entry(UUID player, String kind, BigDecimal amount, String counterpart, String ref, String memo,
-                        long createdAt) {}
+                        long createdAt) {
+        /** 열 길이 money_ledger.memo VARCHAR(200). 운영진 지급 메모 등 자유 입력은 자른다 (MySQL strict 모드 오류 방지). */
+        public static final int MEMO_MAX = 200;
+
+        public Entry {
+            if (memo != null && memo.length() > MEMO_MAX) {
+                memo = memo.substring(0, MEMO_MAX);
+            }
+        }
+    }
 
     public record Transfer(UUID txId, UUID sender, UUID receiver, String receiverName, long amount, long fee,
                            long day, long createdAt) {}

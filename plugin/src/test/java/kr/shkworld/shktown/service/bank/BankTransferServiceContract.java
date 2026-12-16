@@ -318,6 +318,31 @@ abstract class BankTransferServiceContract {
     }
 
     @Test
+    void depositResolutionDuringRefundIsRefused() throws Exception {
+        payments.next = DebitOutcome.UNKNOWN;
+        var started = started(50_000);
+        finish(service, started, new CountingDeposit());
+        var during = new java.util.concurrent.atomic.AtomicReference<Resolution>();
+        payments.duringRefund = () -> {
+            try (var other = db.getConnection()) {
+                during.set(service.resolveDeposited(other, started.txId(), null, "동시에 입금 확인"));
+            } catch (java.sql.SQLException e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        Resolution refund;
+        try (var c = db.getConnection()) {
+            refund = service.resolveRefund(c, started.txId(), null, "환불");
+        }
+
+        assertEquals(Resolution.IN_FLIGHT, during.get(), "환불 해소 중에는 입금 확인 해소가 들어오지 못한다");
+        assertEquals(Resolution.DONE, refund);
+        assertEquals(TransactionState.CANCELLED, state(started.txId()), "확정되지 않고 취소로 끝난다");
+        assertTrue(inFlight.ids().isEmpty(), "해소가 끝나면 진행 표시를 지운다");
+    }
+
+    @Test
     void concurrentConfirmsFromOneSenderStartOnlyOneTransfer() throws Exception {
         int threads = 8;
         var pool = Executors.newFixedThreadPool(threads);
@@ -388,6 +413,8 @@ abstract class BankTransferServiceContract {
     static final class FakePayments implements ReceiptPayments {
         volatile DebitOutcome next = DebitOutcome.DEBITED;
         volatile ReceiptState refundTo = ReceiptState.REFUNDED;
+        /** 환불 도중에 할 일 (동시 해소 시험). */
+        volatile Runnable duringRefund = () -> { };
         final CopyOnWriteArrayList<ReceiptReference> debits = new CopyOnWriteArrayList<>();
         final CopyOnWriteArrayList<BigDecimal> amounts = new CopyOnWriteArrayList<>();
         final AtomicInteger refunds = new AtomicInteger();
@@ -415,6 +442,7 @@ abstract class BankTransferServiceContract {
         @Override
         public boolean refund(UUID player, String currency, ReceiptReference reference) {
             refunds.incrementAndGet();
+            duringRefund.run();
             if (refundTo == ReceiptState.REFUNDED) {
                 refunded.add(reference);
             }

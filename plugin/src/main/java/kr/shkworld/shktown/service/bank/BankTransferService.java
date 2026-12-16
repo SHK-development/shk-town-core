@@ -315,9 +315,30 @@ public final class BankTransferService {
      * @param admin 운영진 UUID, 콘솔이면 null
      */
     public Resolution resolveDeposited(Connection connection, UUID tx, UUID admin, String reason) throws SQLException {
-        if (inFlight.contains(tx)) {
+        if (!claim(tx)) {
             return Resolution.IN_FLIGHT;
         }
+        try {
+            return confirmByAdmin(connection, tx, admin, reason);
+        } finally {
+            inFlight.release(tx);
+        }
+    }
+
+    /**
+     * 해소하는 동안 거래를 진행 중으로 표시한다. 같은 거래의 다른 해소(입금 확인·환불)와 시작 점검이 함께 들어오지 못한다
+     * (QA 2026-12-17: 환불과 확정이 겹치면 돈이 두 번 나간다).
+     */
+    private boolean claim(UUID tx) {
+        try {
+            inFlight.register(tx);
+            return true;
+        } catch (IllegalStateException alreadyActive) {
+            return false;
+        }
+    }
+
+    private Resolution confirmByAdmin(Connection connection, UUID tx, UUID admin, String reason) throws SQLException {
         return JdbcTransaction.run(connection, c -> {
             var row = journal.find(c, tx);
             var transfer = storage.transfer(c, tx);
@@ -339,9 +360,17 @@ public final class BankTransferService {
 
     /** [비동기] 운영진 해소: 입금되지 않았음을 확인했다 → 영수증 환불 후 취소. 환불이 확인되지 않으면 바꾸지 않는다. */
     public Resolution resolveRefund(Connection connection, UUID tx, UUID admin, String reason) throws SQLException {
-        if (inFlight.contains(tx)) {
+        if (!claim(tx)) {
             return Resolution.IN_FLIGHT;
         }
+        try {
+            return refundByAdmin(connection, tx, admin, reason);
+        } finally {
+            inFlight.release(tx);
+        }
+    }
+
+    private Resolution refundByAdmin(Connection connection, UUID tx, UUID admin, String reason) throws SQLException {
         var row = journal.find(connection, tx);
         if (row.isEmpty() || !row.get().txType().equals(TX_TYPE)) {
             return Resolution.NOT_FOUND;

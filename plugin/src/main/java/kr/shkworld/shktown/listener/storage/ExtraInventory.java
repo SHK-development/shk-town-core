@@ -4,6 +4,7 @@ import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
+import kr.shkworld.shktown.persistence.gift.GiftStorage;
 import kr.shkworld.shktown.persistence.storage.ExtraInventoryStorage;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
@@ -41,6 +42,8 @@ import java.util.UUID;
  */
 public final class ExtraInventory extends PersonalVault {
     private final ExtraInventoryStorage storage;
+    /** 확장권을 돌려줄 때 플레이어가 나가 있으면 선물함으로 보낸다. */
+    private final GiftStorage gifts;
     /** 확장권 아이템 ID → 늘리는 줄 수. */
     private final Map<String, Integer> tickets;
     private final PlayerTasks tasks;
@@ -49,10 +52,12 @@ public final class ExtraInventory extends PersonalVault {
     /** 열린 줄 수 캐시 (자리표시자용, 메인 스레드에서 쓰고 아무 스레드에서 읽는다). */
     private final Map<UUID, Integer> rows = new java.util.concurrent.ConcurrentHashMap<>();
 
-    public ExtraInventory(JavaPlugin plugin, DataSource database, ExtraInventoryStorage storage, PlayerTasks tasks,
-                          ServiceGate gate, Messages messages, Set<String> blocked, Map<String, Integer> tickets) {
+    public ExtraInventory(JavaPlugin plugin, DataSource database, ExtraInventoryStorage storage, GiftStorage gifts,
+                          PlayerTasks tasks, ServiceGate gate, Messages messages, Set<String> blocked,
+                          Map<String, Integer> tickets) {
         super(plugin, database, tasks, gate, messages, blocked);
         this.storage = storage;
+        this.gifts = gifts;
         this.tasks = tasks;
         this.tickets = Map.copyOf(tickets);
         this.tickets.values().forEach(value -> {
@@ -120,7 +125,12 @@ public final class ExtraInventory extends PersonalVault {
     private void giveBack(UUID id, String ticketId) {
         var player = plugin.getServer().getPlayer(id);
         if (player == null) {
-            plugin.getLogger().severe("추가 인벤토리 확장권을 돌려주지 못했습니다 (접속 종료): " + id + " " + ticketId);
+            // 나가 있으면 선물함으로 (QA 2026-12-17). 그것도 실패하면 운영진이 지급하도록 로그를 남긴다.
+            tasks.run(id, c -> gifts.create(c, id, ticketId, 1, "추가 인벤토리 확장권 반환", "extra-inventory",
+                    System.currentTimeMillis(), null),
+                    giftId -> plugin.getLogger().info("추가 인벤토리 확장권을 선물함으로 돌려줌: " + id + " " + ticketId),
+                    () -> plugin.getLogger().severe("추가 인벤토리 확장권을 돌려주지 못했습니다 (접속 종료, 선물함 실패, 수동 지급 필요): "
+                            + id + " " + ticketId));
             return;
         }
         int dropped = CustomItems.give(player, CustomItems.create(ticketId, 1));

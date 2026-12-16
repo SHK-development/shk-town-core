@@ -314,6 +314,9 @@ public final class BankTransfers implements Listener {
      * 접속자 목록 {@code online_<n>}(본인 제외, 이름순)도 여기서 답한다.
      */
     public String placeholder(OfflinePlayer player, String key) {
+        if (!plugin.getServer().isPrimaryThread()) {
+            return ""; // 메인 스레드 전용 상태·Vault를 읽는다. 비동기 호출(HUD 등)에는 값을 주지 않는다 (QA 2026-12-17).
+        }
         var id = player.getUniqueId();
         if (key.startsWith("online_")) {
             int index = index(key.substring("online_".length()));

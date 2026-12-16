@@ -29,8 +29,10 @@ public final class ExtraInventoryBootstrap {
             throws IOException, SQLException {
         var storage = new ExtraInventoryStorage();
         storage.initialize(database);
-        var inventory = new ExtraInventory(plugin, database, storage, new PlayerTasks(plugin, database), gate, messages,
-                blockedItems(plugin), tickets(plugin));
+        var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
+        gifts.initialize(database);
+        var inventory = new ExtraInventory(plugin, database, storage, gifts, new PlayerTasks(plugin, database), gate,
+                messages, blockedItems(plugin), tickets(plugin));
         inventory.enable();
         return inventory;
     }
