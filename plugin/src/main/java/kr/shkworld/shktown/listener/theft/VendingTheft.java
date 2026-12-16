@@ -119,10 +119,6 @@ public final class VendingTheft implements Listener {
         plugin.getLogger().info("[절도] 자판기 " + sites.size() + "대로 시작합니다.");
     }
 
-    public int pendingTasks() {
-        return tasks.pending();
-    }
-
     // ---------------------------------------------------------------- 상호작용
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)

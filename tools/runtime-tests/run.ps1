@@ -10,6 +10,7 @@ RuntimeProbe 단계를 순서대로 실행한다. 운영 서버·운영 DB·serv
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Phases main,after-halt -SkipBuild
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql      # 경제 저장소 변경 시에만
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Cleanup
+실행은 이전 실행이 남긴 샌드박스·DB를 지우고 새로 시작한다. 이어 쓰려면 -Reuse (-SetupOnly 뒤, 단계를 나눠 이어 돌릴 때).
 결과: 단계마다 PASS / FAIL(제품 결함) / ENV_BLOCKED(환경) / STALLED(무진행) / NOT_RUN(미실시) 중 하나 (docs/RUNTIME_TESTS.md 3장).
   결과 JSON은 모두, 로그는 PASS가 아닌 단계만 <StateDir>\results\<실행ID>\<Eco>\에 남기고(비밀번호 제거),
   단계별 기록 한 줄을 <StateDir>\history.jsonl에 추가한다 (커밋·JAR sha1·설정 커밋 → 결과 재사용 판단 근거).
@@ -37,6 +38,9 @@ param(
     [int]$StallMinutes = 5,
     [switch]$SkipBuild,
     [switch]$SetupOnly,
+    # 이전 실행이 남긴 샌드박스 서버·DB 컨테이너를 지우지 않고 이어 쓴다 (-SetupOnly 뒤 실행, 단계를 나눠 이어 돌릴 때만).
+    # 없으면 남은 것을 지우고 새로 시작한다. 이어 썼는지는 history.jsonl sandboxReused에 남는다.
+    [switch]$Reuse,
     [switch]$Cleanup
 )
 # 네이티브 명령(docker, git)의 stderr 경고가 PowerShell 5.1에서 종료 오류가 되지 않도록 Continue로 두고, 종료 코드를 직접 확인한다.
@@ -160,6 +164,7 @@ function Add-PhaseStatus([string]$Phase, [string]$Status, [string]$Reason, [stri
     $record = [ordered]@{
         time = (Get-Date).ToString('s'); run = $RunId; phase = $Phase; eco = $Eco; status = $Status; counts = $Counts; reason = $Reason
         seconds = $Seconds; worktree = $Core; coreCommit = $script:CoreCommit; coreDirty = $script:CoreDirty; jarSha1 = $script:jarHash
+        sandboxReused = $script:SandboxReused
         probeSha1 = $script:ProbeHash; runnerSha1 = $script:RunnerHash; itemsBranch = $ItemsBranch; itemsCommit = $script:ItemsCommit
     }
     [System.IO.File]::AppendAllText((Join-Path $StateDir 'history.jsonl'), ($record | ConvertTo-Json -Compress) + "`n", $Utf8)
@@ -294,6 +299,21 @@ if ($check.problems.Count -gt 0) {
 }
 Write-Host "[RT] 사전 검사 통과: Docker, java, 포트, 서버 저장소($ItemsBranch $ItemsCommit). 실행 $RunId, worktree $Core ($CoreCommit$(if ($CoreDirty) { ' +미커밋' }))"
 Write-RunnerLock
+# 이전 실행이 남긴 서버·DB를 그대로 쓰면 결과가 이전 상태에 오염된다 (QA 2026-12-16 135328: 선물 기록 2배, 국고·상점 차단기
+# 상태가 이어져 거짓 FAIL. 거짓 PASS도 가능). 기본은 지우고 새로 시작한다. 잠금을 잡은 뒤라 다른 실행기의 것을 지우지 않는다.
+$script:SandboxReused = $false
+$leftover = (Test-Path $Server) -or [bool](docker ps -a --filter "name=^$CoreContainer$" --format '{{.Names}}') -or
+    [bool](docker ps -a --filter "name=^$EcoContainer$" --format '{{.Names}}')
+if ($leftover -and $Reuse) {
+    $script:SandboxReused = $true
+    Write-Host '[RT] 이전 샌드박스·DB를 이어 씁니다 (-Reuse). 결과는 이전 상태의 영향을 받을 수 있습니다.'
+} elseif ($leftover) {
+    Remove-RuntimeContainers
+    Remove-RtPath $Work -Recurse
+    if (Test-Path $Work) { throw "이전 샌드박스를 지우지 못했습니다: $Work" }
+    New-Item -ItemType Directory -Force $Work | Out-Null
+    Write-Host '[RT] 이전 실행이 남긴 샌드박스·DB를 지우고 새로 시작합니다 (이어 쓰려면 -Reuse).'
+}
 # 이 아래는 실행기가 끝날 때(정상·오류·Ctrl+C) 자기가 띄운 서버와 잠금을 정리한다.
 try {
 

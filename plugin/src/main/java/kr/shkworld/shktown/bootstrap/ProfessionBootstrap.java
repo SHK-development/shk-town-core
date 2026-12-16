@@ -160,8 +160,9 @@ public final class ProfessionBootstrap {
         return kr.shkworld.shktown.config.ServerYaml.load(plugin, name);
     }
 
-    public int pendingTasks() {
-        return tasks.pending() + (engine == null ? 0 : engine.pendingTasks());
+    /** 안전 종료 대기 조건 중 작업대의 비동기 기록 수. PlayerTasks 작업은 {@code PlayerTasks.pendingAll}이 센다. */
+    public int workbenchPending() {
+        return engine == null ? 0 : engine.pendingTasks();
     }
 
     public void close() {

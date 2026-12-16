@@ -391,10 +391,6 @@ public final class LivingBootstrap {
         licenses.limitExperience(profile.license(), maximum);
     }
 
-    /** 결과 콜백이 아직 끝나지 않은 DB 작업 수 (안전 종료 대기 조건). */
-    public int pendingTasks() {
-        return tasks.pending();
-    }
 
     public void close() {
         if (slaughter != null) {
