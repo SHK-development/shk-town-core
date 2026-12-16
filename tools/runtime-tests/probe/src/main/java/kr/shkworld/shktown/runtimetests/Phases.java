@@ -793,6 +793,32 @@ final class Phases {
                         + ", 재료=" + got + ", XP=" + xp + "). 실제 클라이언트 확인 필요");
             }
         });
+
+        // 연결 흐름(시연 경로 1~2, 채광·벌목): 새 일반 계정이 튜토리얼 완료로 라이센스를 받고, 채집한 재료(여기서는 지급)를 납품해 돈을 받는다.
+        // 실제 노드 채집은 위 C1(가짜 플레이어 한계로 DEVELOPER)과 클라이언트 확인 몫이다. 이 계정은 OP도 관리 명령도 쓰지 않는다.
+        c.scenario("ROUTE-gather-flow", "시연 경로 1~2, MINING-AC-001, WOODCUTTING-AC-001", () -> {
+            var r = c.join("s8_route_gather");
+            c.console("shktown-tutorial-complete " + r.id);
+            c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", r.id.toString()) == 3, T);
+            c.clearInventory(r);
+            c.setBalance(r, 0);
+            var detail = new StringBuilder();
+            boolean ok = true;
+            for (var job : List.of(MINING, WOODCUTTING)) {
+                c.give(r, job.m1, 30);
+                double before = c.balance(r);
+                var done = "일일 " + job.name + " 납품을 완료했습니다";
+                var lines = c.command(r, job.name + "납품 " + job.t1, done, T);
+                boolean good = Ctx.has(lines, done) && c.balance(r) == before + 30_000 && c.count(r, job.m1) == 0
+                        && c.count(r, job.box) == 1;
+                detail.append(job.name).append("=").append(good).append(" 잔액 ").append(before).append("→").append(c.balance(r))
+                        .append(" 상자=").append(c.count(r, job.box)).append(" ").append(lines).append(" / ");
+                ok &= good;
+                c.clearInventory(r);
+            }
+            c.check("ROUTE-gather-flow", "시연 경로 1~2", ok, detail.toString());
+            c.run(r::quit);
+        });
     }
 
     static final String MINING_MOB = "shk_mining_stone";
