@@ -197,7 +197,7 @@ final class DepositFailPhases {
 
     /**
      * 전당포를 열고 판매 화면에서 건전지 칸을 찾아 한 번 누른다. 칸 순서는 가정하지 않는다(20261216-171233: 0번 칸이 다른 품목이라
-     * "물건이 부족합니다"). 실패 원인을 가릴 수 있게 각 단계의 화면을 돌려준다.
+     * "물건이 부족"). 실패 원인을 가릴 수 있게 각 단계의 화면을 돌려준다.
      */
     private static String pawnSell(Ctx c, Bot bot) {
         bot.messages.clear();
@@ -286,11 +286,11 @@ final class DepositFailPhases {
             c.give(bot, MINING.exMoneyItem(), MINING.exMoneyAmount());
             c.setBalance(bot, 1_000);
             injector.faults.put(bot.id, Fault.FAIL_DEPOSIT);
-            var said = c.commandAny(bot, command, T, "실패", "교환했습니다");
+            var said = c.commandAny(bot, command, T, "실패", "교환했");
             injector.faults.remove(bot.id);
             boolean kept = c.count(bot, MINING.exMoneyItem()) == MINING.exMoneyAmount();
             boolean unpaid = c.balance(bot) == 1_000;
-            c.check("DF-trade-deposit", REFS, kept && unpaid && !Ctx.has(said, "교환했습니다"),
+            c.check("DF-trade-deposit", REFS, kept && unpaid && !Ctx.has(said, "교환했"),
                     "재료 유지=" + kept + " 잔액 유지=" + unpaid + "(" + c.balance(bot) + ") 응답=" + said);
         });
         c.scenario("DF-trade-refund", REFS, () -> {
@@ -299,7 +299,7 @@ final class DepositFailPhases {
             c.setBalance(bot, 1_000);
             injector.faults.put(bot.id, Fault.VANISH_THEN_FAIL_REFUND);
             injector.vanish.put(bot.id, () -> bot.player().getInventory().clear());
-            var said = c.commandAny(bot, command, T, "부족", "교환했습니다");
+            var said = c.commandAny(bot, command, T, "부족", "교환했");
             injector.faults.remove(bot.id);
             injector.vanish.remove(bot.id);
             boolean severe = logs.has(Level.SEVERE, "재료 회수 실패 뒤 입금 되돌리기 실패", bot.id.toString());

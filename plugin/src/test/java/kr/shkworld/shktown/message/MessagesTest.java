@@ -56,7 +56,7 @@ class MessagesTest {
         // POLICIES-POL-087 (D-021 A): 차단될 때 플레이어에게 이유와 돈이 빠지지 않았음을 안내한다.
         var text = plain("common.purchase-unavailable");
         assertTrue(text.contains("결제 확인 기능을 쓸 수 없어"), text);
-        assertTrue(text.contains("돈은 빠지지 않았습니다"), text);
+        assertTrue(text.contains("돈은 빠지지 않았어요"), text);
         assertFalse(kr.shkworld.shktown.service.economy.ItemPurchases.usable(null));
     }
 
@@ -64,9 +64,9 @@ class MessagesTest {
     void 하드코딩에서_옮긴_문구가_있고_기본_거절_문구와_같다() {
         // ServiceGate는 Core(JDK 전용)라 문구 파일을 못 읽어 기본값을 따로 갖는다. 기본값과 문구 파일이 어긋나지 않게 한다.
         assertEquals(kr.shkworld.shktown.core.common.ServiceGate.DEFAULT_REFUSAL, plain("common.draining"));
-        assertEquals("농사 기능이 준비되지 않았습니다.", plain("living.farming.guard-inactive"));
-        assertEquals("낚시 기능이 준비되지 않았습니다.", plain("living.fishing.guard-inactive"));
-        assertEquals("상점 거래가 일시 중단되었습니다. 운영진이 확인 중입니다.", plain("market.refusal-paused"));
+        assertEquals("농사 기능이 준비되지 않았어요.", plain("living.farming.guard-inactive"));
+        assertEquals("낚시 기능이 준비되지 않았어요.", plain("living.fishing.guard-inactive"));
+        assertEquals("상점 거래가 일시 중단됐어요. 운영진이 확인 중이에요.", plain("market.refusal-paused"));
     }
 
     @Test

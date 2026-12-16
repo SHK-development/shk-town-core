@@ -145,7 +145,7 @@ final class ShopStockPhases {
         c.scenario("SS-db-fail", REFS, () -> {
             sql(c, "RENAME TABLE " + TABLE + " TO " + TABLE + "_off");
             try {
-                boolean warned = waitFor(c, () -> c.serverLog().contains("상점 시세 이력을 저장하지 못했습니다"), 90_000);
+                boolean warned = waitFor(c, () -> c.serverLog().contains("상점 시세 이력을 저장하지 못했"), 90_000);
                 c.give(p, LUMBER_E, 1);
                 var sold = trade(c, p, "sell", 1);
                 var cached = shop(c, p, "change-stock" + A);
@@ -296,8 +296,8 @@ final class ShopStockPhases {
 
         c.scenario("SS-log", REFS, () -> {
             var log = c.serverLog();
-            c.check("SS-log", "기동 로그", log.contains("UltimateShop 재고 상한 처리를 활성화했습니다")
-                    && log.contains("상점 시세 이력 기록을 시작합니다") && !log.contains("함께 설치되어"), "활성화·이력 시작 로그");
+            c.check("SS-log", "기동 로그", log.contains("UltimateShop 재고 상한 처리를 활성화했")
+                    && log.contains("상점 시세 이력 기록을 시작") && !log.contains("함께 설치되어"), "활성화·이력 시작 로그");
         });
 
         c.clearInventory(p);
@@ -315,7 +315,7 @@ final class ShopStockPhases {
                     + "AND table_name = ?", TABLE);
             c.check("SS-legacy-off", "중복 활성화 방지", log.contains("SHKShopStock 플러그인이 함께 설치되어")
                             && !log.contains("[SHKTown] UltimateShop 재고 상한 처리를 활성화")
-                            && !log.contains("상점 시세 이력 기록을 시작합니다") && table == 0,
+                            && !log.contains("상점 시세 이력 기록을 시작") && table == 0,
                     "SEVERE 로그, 이력 테이블=" + table);
         });
 

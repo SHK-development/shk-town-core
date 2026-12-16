@@ -442,6 +442,8 @@ public final class VendingTheft implements Listener {
         void open() {
             draw();
             player.openInventory(inventory);
+            // 제목은 띠 폭에 맞춰 짧게 두고 방법은 여기서 알린다 (QA L4-9)
+            player.sendActionBar(messages.get("theft.minigame-howto"));
             task = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
                 if (marker + direction < 0 || marker + direction > 8) {
                     direction = -direction;
@@ -456,7 +458,9 @@ public final class VendingTheft implements Listener {
                 Material material = i == marker ? Material.LIME_STAINED_GLASS_PANE
                         : i == target ? Material.RED_STAINED_GLASS_PANE : Material.GRAY_STAINED_GLASS_PANE;
                 var pane = new ItemStack(material);
-                pane.editMeta(meta -> meta.displayName(Component.text(" ")));
+                // 액션바를 놓친 사람도 칸에 마우스를 올리면 방법을 본다 (QA L4-9 L1 권고)
+                pane.editMeta(meta -> meta.displayName(messages.get("theft.minigame-howto")
+                        .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false)));
                 inventory.setItem(i, pane);
             }
         }

@@ -100,8 +100,16 @@ public final class StoreBuyback implements Listener, CommandExecutor {
     private void open(Player player) {
         var menu = new Menu();
         menu.inventory = plugin.getServer().createInventory(menu, 9, messages.get("store.sell-title"));
-        menu.inventory.setItem(CONFIRM_SLOT, button(Material.PAPER, "store.sell-guide"));
+        menu.inventory.setItem(CONFIRM_SLOT, guide());
         player.openInventory(menu.inventory);
+    }
+
+    /** 안내 아이템. 매입가는 제목에서 옮겨 툴팁에 보인다 (QA L4-9, 제목 띠 폭). */
+    private ItemStack guide() {
+        var item = button(Material.PAPER, "store.sell-guide");
+        item.editMeta(meta -> meta.lore(java.util.List.of(messages.get("store.sell-price", "price", pricePerItem)
+                .decoration(TextDecoration.ITALIC, false))));
+        return item;
     }
 
     private ItemStack button(Material material, String key, Object... values) {
@@ -187,7 +195,7 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         int slot = menu.slot;
         var expected = menu.selected;
         menu.slot = -1;
-        menu.inventory.setItem(CONFIRM_SLOT, button(Material.PAPER, "store.sell-guide"));
+        menu.inventory.setItem(CONFIRM_SLOT, guide());
         if (!expected.equals(current) || !sellable(current)) {
             player.sendMessage(messages.get("store.changed"));
             return;
