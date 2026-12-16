@@ -128,7 +128,9 @@ final class SlaughterPhases {
                     back && c.count(a, TICKET) == before - 1, "퇴장=" + back + " 입장권 " + before + " → " + c.count(a, TICKET));
         });
 
-        c.scenario("SL-defeat", REFS + " 가상 체력 즉사", () -> {
+        c.scenario("SL-defeat", REFS + " 가상 체력 즉사 = 서버 공통 사망", () -> {
+            c.setBalance(a, 1_000_000);
+            double money = c.balance(a);
             c.commandAny(a, "도축장 입장 닭", 8_000, "입장했습니다");
             c.await(() -> animalsOf(c, a).size() == 10, WAIT);
             var attacker = animalsOf(c, a).getFirst();
@@ -139,11 +141,16 @@ final class SlaughterPhases {
                     a.player().damage(1, attacker);
                 }
             });
-            boolean out = c.await(() -> exited(a) && animalsOf(c, a).isEmpty(), WAIT);
+            // 「라이센스/도축업」 "사망 시 … 서버 공통 사망 시스템에 따른다" (PM 2026-12-16): 페널티 5% [임시], 병원(설정 없음 → 월드 스폰)
+            boolean out = c.await(() -> animalsOf(c, a).isEmpty() && c.main(() -> a.player().getLocation()
+                    .distance(a.player().getWorld().getSpawnLocation()) < 3), WAIT);
             double after = c.main(() -> a.player().getHealth());
-            c.check("SL-defeat", REFS + " 가상 체력 즉사: 실제 사망 없이 세션 종료·퇴장",
-                    out && after == hp && c.main(() -> a.player().isOnline() && !a.player().isDead()),
-                    "퇴장=" + out + " 체력 " + hp + " → " + after);
+            double expected = money - Math.floor(money * 0.05);
+            boolean charged = c.await(() -> near(c.balance(a), expected), WAIT); // 페널티는 비동기 출금
+            c.check("SL-defeat", REFS + " 가상 체력 즉사: 실제 사망 없이 세션 종료, 공통 사망(병원 이동·페널티 5%)",
+                    out && charged && after == hp && c.main(() -> a.player().isOnline() && !a.player().isDead()),
+                    "세션종료·병원=" + out + " 잔액 " + money + " → " + c.balance(a) + "(기대 " + expected + ") 바닐라체력 "
+                            + hp + " → " + after);
         });
 
         c.scenario("SL-quit", REFS + " 접속 종료", () -> {
