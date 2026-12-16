@@ -1,0 +1,68 @@
+package kr.shkworld.shktown.core.civil;
+
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/** 공무직 급여 규칙 (civil-service.md CIVIL-REQ-009·010·013, 의료청 기획서 표). */
+class CivilRulesTest {
+    private static final CivilRules.Duty DUTY = new CivilRules.Duty(3, 3, 50_000, 10, false, Duration.ofMinutes(5), true, 3,
+            "medical", "119 공금", Set.of("chief", "senior"), Set.of("chief", "senior"), Set.of(), List.of());
+    private static final CivilRules.Rank CHIEF = new CivilRules.Rank("chief", "의료청장", 0, 155_000, 0);
+    private static final CivilRules.Rank GP = new CivilRules.Rank("gp", "일반의", 7, 120_000, 0);
+
+    @Test
+    void payableHoursFollowsBasicAndApprovedOvertime() {
+        assertEquals(0, DUTY.payableHours(3599, false), "60분 전에는 지급 없음");
+        assertEquals(1, DUTY.payableHours(3600, false));
+        assertEquals(3, DUTY.payableHours(5 * 3600, false), "승인 없으면 기본 3시간까지");
+        assertEquals(5, DUTY.payableHours(5 * 3600 + 10, true));
+        assertEquals(6, DUTY.payableHours(7 * 3600, true), "하루 최대 유급 6시간");
+    }
+
+    @Test
+    void grossAndTaxMatchThePlanTable() {
+        // 의료청장 하루 최대 615,000 = 155,000×3 + 50,000×3
+        long total = 0;
+        for (int hour = 1; hour <= 6; hour++) {
+            total += DUTY.gross(hour, CHIEF);
+        }
+        assertEquals(615_000, total);
+        assertEquals(120_000, DUTY.gross(3, GP));
+        assertEquals(50_000, DUTY.gross(4, GP), "추가근무는 직급 시급 대신 50,000");
+        assertEquals(new CivilRules.Pay(120_000, 12_000, 108_000), DUTY.pay(120_000));
+        assertEquals(new CivilRules.Pay(155_555, 15_555, 140_000), DUTY.pay(155_555), "세금은 원 단위 내림");
+        assertThrows(IllegalArgumentException.class, () -> DUTY.gross(7, GP));
+    }
+
+    @Test
+    void agencyValidation() {
+        assertThrows(IllegalArgumentException.class, () -> new CivilRules.Agency("medical", "의료청", List.of(GP), Optional.of(DUTY)),
+                "기관장급이 없으면 거부");
+        assertThrows(IllegalArgumentException.class, () -> new CivilRules.Agency("medical", "의료청",
+                List.of(CHIEF, GP, new CivilRules.Rank("gp", "x", 6, 1, 0)), Optional.empty()), "직급 코드 중복 거부");
+        assertThrows(IllegalArgumentException.class, () -> new CivilRules.Agency("medical", "의료청", List.of(CHIEF, GP),
+                Optional.of(new CivilRules.Duty(3, 3, 50_000, 10, false, Duration.ZERO, true, 3, "medical", "공금",
+                        Set.of("nobody"), Set.of(), Set.of(), List.of()))), "규칙에 없는 직급 거부");
+        var culture = new CivilRules.Agency("culture", "문화청", List.of(new CivilRules.Rank("chief", "문화청장", 0, 0, 0)),
+                Optional.empty());
+        assertEquals(1, culture.head().quota(), "기관장급 정원은 언제나 1");
+    }
+
+    @Test
+    void workDayUsesKoreanMidnight() {
+        var rules = new CivilRules(Map.of(), Duration.ofMinutes(5), ZoneId.of("Asia/Seoul"));
+        assertEquals(LocalDate.of(2026, 12, 17), rules.day(Instant.parse("2026-12-16T15:00:00Z")));
+        assertEquals(LocalDate.of(2026, 12, 16), rules.day(Instant.parse("2026-12-16T14:59:59Z")));
+    }
+}
