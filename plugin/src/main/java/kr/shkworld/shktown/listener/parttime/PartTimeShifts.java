@@ -268,7 +268,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             alerts.changed(TreasuryTypes.STATE, result.balanceAfter(), -amount);
             var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
             var offline = plugin.getServer().getOfflinePlayer(id);
-            if (registration == null || !registration.getProvider().depositPlayer(offline, amount).transactionSuccess()) {
+            if (registration == null || !kr.shkworld.shktown.service.bank.LedgerHook.of(plugin).move(id, kr.shkworld.shktown.core.bank.LedgerKind.WAGE_PARTTIME, amount, null, seat,
+                    () -> registration.getProvider().depositPlayer(offline, amount).transactionSuccess())) {
                 plugin.getLogger().warning("[알바] 급여 지급 실패, 국고 반환: player=" + id + ", " + key);
                 refund(id, key, amount);
                 return;

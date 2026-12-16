@@ -34,7 +34,7 @@ import java.util.logging.Logger;
  * DB 반영 직전까지 새 작업이 시작되지 않았어야 한다. 그렇지 않으면 이번 감지를 버린다 (다음 기회에 다시 한다).
  * 이렇게 해야 "Vault에는 반영됐지만 장부에는 아직 없는" 돈을 기타 입출금으로 잘못 잡지 않는다.
  */
-public final class MoneyLedger {
+public final class MoneyLedger implements LedgerHook {
     /** 감지를 버렸을 때 트랜잭션을 되돌리기 위한 신호. */
     private static final class Raced extends RuntimeException {
         Raced() {
@@ -67,7 +67,7 @@ public final class MoneyLedger {
     }
 
     /** 진행 중인 Core 돈 작업 하나. 여러 번 닫아도 한 번만 반영된다. */
-    public final class Work implements AutoCloseable {
+    public final class Work implements AutoCloseable, Ticket {
         private final UUID player;
         private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -85,9 +85,20 @@ public final class MoneyLedger {
                 active.get(player).decrementAndGet();
             }
         }
+
+        @Override
+        public void record(LedgerKind kind, BigDecimal amount, String counterpart, String memo) {
+            recordAfter(this, kind, amount, counterpart, memo);
+        }
+
+        @Override
+        public void abandon() {
+            close();
+        }
     }
 
     /** 입출금 직전에 연다. 어느 스레드에서 불러도 된다. */
+    @Override
     public Work begin(UUID player) {
         lastBegin.put(player, sequence.incrementAndGet());
         active.computeIfAbsent(player, ignored -> new AtomicInteger()).incrementAndGet();
@@ -101,6 +112,7 @@ public final class MoneyLedger {
     }
 
     /** 확정 트랜잭션 안에서 장부를 쓴다 (작업 기록 흐름). */
+    @Override
     public void append(Connection c, UUID player, LedgerKind kind, BigDecimal amount, String counterpart, String ref,
                        String memo) throws SQLException {
         storage.append(c, new BankStorage.Entry(player, kind.name(), amount, counterpart, ref, memo,
@@ -153,6 +165,8 @@ public final class MoneyLedger {
             return;
         }
         long readAt = sequence.get();
+        // 읽기 직전 시각(여유 1초). 그 뒤에 바뀐 거래 기록이 있으면 그 돈이 잔액에 섞였을 수 있어 건너뛴다.
+        var since = clock.instant().minusSeconds(1);
         double actual = balance.getAsDouble();
         if (!Double.isFinite(actual)) {
             done.accept(Optional.empty());
@@ -164,7 +178,7 @@ public final class MoneyLedger {
                 Optional<BigDecimal> result;
                 try {
                     result = JdbcTransaction.run(database, c -> {
-                        var diff = storage.reconcile(c, player, reading, "other:" + UUID.randomUUID(), clock.millis());
+                        var diff = storage.reconcile(c, player, reading, since, "other:" + UUID.randomUUID(), clock.millis());
                         // 잔액 행을 잠근 뒤 확인한다: 읽은 뒤 시작된 작업이 있으면 그 돈이 잔액에 섞였을 수 있다.
                         if (startedSince(player, readAt)) {
                             throw new Raced();

@@ -619,8 +619,12 @@ public final class WorkbenchEngine {
         if (economy == null) {
             return false;
         }
-        var response = economy.withdrawPlayer(player, recipe.fee());
-        if (response == null || !response.transactionSuccess()) {
+        boolean paid = kr.shkworld.shktown.service.bank.LedgerHook.of(plugin).move(player.getUniqueId(), kr.shkworld.shktown.core.bank.LedgerKind.WORKBENCH_FEE, -recipe.fee(), null,
+                recipe.profession() + " " + recipe.id(), () -> {
+                    var response = economy.withdrawPlayer(player, recipe.fee());
+                    return response != null && response.transactionSuccess();
+                });
+        if (!paid) {
             return false;
         }
         var ref = "workbench:" + player.getUniqueId() + ":" + System.currentTimeMillis() + ":" + cycleId;

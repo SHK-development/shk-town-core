@@ -73,14 +73,16 @@ public final class BankStorage {
 
     /**
      * 기타 입출금 감지 (BANK-REQ-012). 처음 보는 사람은 기록 없이 실제 잔액으로 기준만 잡는다. 끝나지 않은 Core 거래
-     * (보낸 사람이거나 받는 사람인 송금, 그 밖의 INTENT 거래)가 있으면 그 돈이 장부에 아직 없으므로 건너뛴다.
+     * (보낸 사람이거나 받는 사람인 송금, 그 밖의 INTENT 거래)가 있거나 since 이후에 바뀐 거래가 있으면 건너뛴다:
+     * 앞의 것은 그 돈이 장부에 아직 없고, 뒤의 것은 잔액을 읽은 뒤 확정되어 장부와 잔액의 시점이 다를 수 있다.
      *
+     * @param since 실제 잔액을 읽기 직전 시각
      * @return 남긴 OTHER 금액. 건너뛰었으면 비어 있고, 차이가 없으면 0
      */
-    public Optional<BigDecimal> reconcile(Connection c, UUID player, BigDecimal actual, String ref, long now)
-            throws SQLException {
+    public Optional<BigDecimal> reconcile(Connection c, UUID player, BigDecimal actual, java.time.Instant since,
+                                          String ref, long now) throws SQLException {
         requireTransaction(c);
-        if (unfinished(c, player)) {
+        if (unfinished(c, player, since)) {
             return Optional.empty();
         }
         if (!baseline(c, player)) {
@@ -275,14 +277,18 @@ public final class BankStorage {
         }
     }
 
-    private static boolean unfinished(Connection c, UUID player) throws SQLException {
+    private static boolean unfinished(Connection c, UUID player, java.time.Instant since) throws SQLException {
+        // 거래 기록의 시각은 UTC LocalDateTime으로 저장된다 (EconomyTransactionRepository.utc).
+        var after = java.time.LocalDateTime.ofInstant(since, java.time.ZoneOffset.UTC);
         try (var statement = c.prepareStatement("""
-                SELECT 1 FROM economy_transactions WHERE player_uuid = ? AND state = 'INTENT'
+                SELECT 1 FROM economy_transactions WHERE player_uuid = ? AND (state = 'INTENT' OR updated_at >= ?)
                 UNION ALL
                 SELECT 1 FROM bank_transfers b JOIN economy_transactions t ON t.tx_id = b.tx_id
-                WHERE b.receiver_uuid = ? AND t.state = 'INTENT'""")) {
+                WHERE b.receiver_uuid = ? AND (t.state = 'INTENT' OR t.updated_at >= ?)""")) {
             statement.setString(1, player.toString());
-            statement.setString(2, player.toString());
+            statement.setObject(2, after);
+            statement.setString(3, player.toString());
+            statement.setObject(4, after);
             try (var rows = statement.executeQuery()) {
                 return rows.next();
             }

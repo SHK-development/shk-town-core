@@ -354,7 +354,7 @@ abstract class BankTransferServiceContract {
     void concurrentTransfersToOneReceiverKeepLedgerBalanceExact() throws Exception {
         int senders = 6;
         // 받는 사람의 장부 기준을 먼저 잡는다 (기준이 있어야 장부상 잔액이 움직인다).
-        JdbcTransaction.run(db, c -> storage.reconcile(c, receiver, new BigDecimal("1000.00"), "base", 0));
+        JdbcTransaction.run(db, c -> storage.reconcile(c, receiver, new BigDecimal("1000.00"), clock.instant(), "base", 0));
         var pool = Executors.newFixedThreadPool(senders);
         var go = new CountDownLatch(1);
         var futures = new ArrayList<Future<Result>>();
@@ -379,7 +379,8 @@ abstract class BankTransferServiceContract {
             pool.shutdownNow();
         }
         // 실제 잔액이 1000 + 6 × 7000이면 기타 입출금이 생기지 않아야 한다.
-        var other = JdbcTransaction.run(db, c -> storage.reconcile(c, receiver, new BigDecimal("43000.00"), "check", 1));
+        var other = JdbcTransaction.run(db, c -> storage.reconcile(c, receiver, new BigDecimal("43000.00"),
+                clock.instant().plusSeconds(60), "check", 1));
         assertEquals(0, other.orElseThrow().signum(), "동시 입금 뒤에도 장부상 잔액이 정확하다");
     }
 

@@ -41,6 +41,16 @@ public final class EconomyBootstrap {
         this.revenue = revenue;
     }
 
+    /** 돈 이동 장부 (bank.md 3장). {@link #connect} 뒤, 서비스를 만들기 전에 부른다. */
+    private kr.shkworld.shktown.service.bank.LedgerHook ledger = kr.shkworld.shktown.service.bank.LedgerHook.NONE;
+
+    public void useLedger(kr.shkworld.shktown.service.bank.LedgerHook ledger) {
+        this.ledger = ledger;
+        if (journal != null) {
+            this.revenue = new kr.shkworld.shktown.service.bank.LedgerRevenueSink(revenue, ledger, journal);
+        }
+    }
+
     public EconomyBootstrap(JavaPlugin plugin) {
         this.plugin = plugin;
         this.ledger = new ShutdownLedger(plugin.getDataFolder().toPath().resolve("shutdown-records"));
@@ -124,8 +134,10 @@ public final class EconomyBootstrap {
             return null;
         }
         kr.shkworld.shktown.service.economy.SettlementGrants.initialize(database);
-        return new kr.shkworld.shktown.service.economy.SettlementGrants(database, journal, Clock.systemUTC(),
+        var grants = new kr.shkworld.shktown.service.economy.SettlementGrants(database, journal, Clock.systemUTC(),
                 UUID::randomUUID, currency, amount);
+        grants.useLedger(ledger);
+        return grants;
     }
 
     /** 안전 종료 대기 조건: 끝나지 않은 거래 목록. */

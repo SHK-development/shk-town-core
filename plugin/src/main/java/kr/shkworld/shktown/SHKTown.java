@@ -95,6 +95,7 @@ public class SHKTown extends JavaPlugin {
                 getConfig().getBoolean("item-safety.block-container-transfer", true)), this);
         if (getServer().getPluginManager().isPluginEnabled("AxTrade")) {
             kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, messages);
+            kr.shkworld.shktown.listener.item.AxTradeLedger.register(this);
         }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
@@ -333,12 +334,13 @@ public class SHKTown extends JavaPlugin {
         var plugins = getServer().getPluginManager();
         var currency = getConfig().getString("economy.currency", "").trim();
         economy.connect(licenseDatabase, licenses, currency);
-        connectSettlementGrants(currency);
+        // 은행을 먼저 연다: 정착 지원금·물건 구매·승급 서비스가 만들어질 때 장부 훅을 받는다.
         try {
             bank = kr.shkworld.shktown.bootstrap.BankBootstrap.start(this, licenseDatabase, economy, messages, currency);
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "은행(장부·송금)을 초기화하지 못했습니다. 송금과 거래 내역을 막습니다.", e);
         }
+        connectSettlementGrants(currency);
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
                 economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts);
         if (plugins.isPluginEnabled("CraftEngine")) {

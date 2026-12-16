@@ -122,4 +122,24 @@ class MoneyLedgerTest {
         assertEquals(Optional.empty(), reconcile(9_500), "끝나지 않은 거래의 돈은 아직 장부에 없다");
         assertTrue(entries().isEmpty());
     }
+
+    @Test
+    void confirmHookWritesWhatThePlayerPaidForKnownSourcesOnly() throws Exception {
+        var journal = new EconomyTransactionRepository();
+        var tx = UUID.randomUUID();
+        JdbcTransaction.run(db, c -> journal.begin(c, new NewTransaction(tx, "ITEM_PURCHASE", player, "tool", "money",
+                new BigDecimal("3000"), "{}"), new Event("INTENT", ActorType.PLAYER, player, Outcome.OK, null, null,
+                null, null), clock.instant()));
+        var sink = new LedgerRevenueSink(kr.shkworld.shktown.service.treasury.RevenueSink.NONE, ledger, journal);
+
+        JdbcTransaction.run(db, c -> {
+            sink.credit(c, tx, "ITEM_PURCHASE", new BigDecimal("3000"), clock.instant());
+            sink.credit(c, tx, BankTransferService.FEE_SOURCE, new BigDecimal("100"), clock.instant());
+            return null;
+        });
+
+        assertEquals(1, entries().size(), "송금 수수료는 송금이 직접 쓰므로 여기서 쓰지 않는다");
+        assertEquals("ITEM_PURCHASE", entries().getFirst().kind());
+        assertEquals(new BigDecimal("-3000.00"), entries().getFirst().amount());
+    }
 }
