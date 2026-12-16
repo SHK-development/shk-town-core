@@ -61,6 +61,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.listener.phone.Smartphone smartphone;
     /** 은행 (장부·송금). DB가 없거나 초기화에 실패하면 null. */
     private kr.shkworld.shktown.bootstrap.BankBootstrap bank;
+    /** 프리미엄 상태·전용 엔더창고. 초기화에 실패하면 null. */
+    private kr.shkworld.shktown.bootstrap.PremiumBootstrap premium;
     private ProfessionalSlotSettings professionalSlots;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
@@ -177,6 +179,7 @@ public class SHKTown extends JavaPlugin {
                         // PlayerTasks는 만들 때 자동으로 합산된다 (R1-⑦). 그 밖의 비동기 기록만 더한다.
                         return kr.shkworld.shktown.task.PlayerTasks.pendingAll(SHKTown.this)
                                 + (facilities == null ? 0 : facilities.unsavedStorage())
+                                + (premium == null ? 0 : premium.unsaved())
                                 + (professions == null ? 0 : professions.workbenchPending());
                     }
 
@@ -355,6 +358,11 @@ public class SHKTown extends JavaPlugin {
             getLogger().log(Level.SEVERE, "은행(장부·송금)을 초기화하지 못했습니다. 송금과 거래 내역을 막습니다.", e);
         }
         connectSettlementGrants(currency);
+        try {
+            premium = kr.shkworld.shktown.bootstrap.PremiumBootstrap.start(this, licenseDatabase, messages, gate);
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "프리미엄을 초기화하지 못했습니다. 프리미엄 엔더창고를 막습니다.", e);
+        }
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
                 economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts);
         if (plugins.isPluginEnabled("CraftEngine")) {
@@ -392,7 +400,10 @@ public class SHKTown extends JavaPlugin {
                     livingJobs.fonts(playerFont::font);
                 }
                 if (bank != null && bank.transfers() != null) {
-                    livingJobs.bank(bank.transfers()::placeholder);
+                    livingJobs.placeholders(bank.transfers()::placeholder, "bank_", "online_");
+                }
+                if (premium != null) {
+                    livingJobs.placeholders(premium.status()::placeholder, "premium_");
                 }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
@@ -403,7 +414,7 @@ public class SHKTown extends JavaPlugin {
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots);
                 if (livingJobs != null) {
                     professions.registerStatus(livingJobs.status());
-                    livingJobs.proSlots(professions.slotsFeed()::value);
+                    livingJobs.placeholders(professions.slotsFeed()::value, "pro_slots_");
                 }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전문 직업·작업대를 초기화하지 못했습니다.", e);
@@ -470,6 +481,10 @@ public class SHKTown extends JavaPlugin {
         if (facilities != null) {
             facilities.close();
             facilities = null;
+        }
+        if (premium != null) {
+            premium.close();
+            premium = null;
         }
         if (livingJobs != null) {
             livingJobs.close();

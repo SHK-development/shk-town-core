@@ -143,6 +143,14 @@ commands:
   거래내역:
     description: 내 돈이 들어오고 나간 내역
     usage: /거래내역
+  엔더창고:
+    description: 프리미엄 전용 엔더창고 열기 (폰 프리미엄 앱)
+    usage: /엔더창고
+  shkpremium:
+    description: 프리미엄 기간 지급·조회 (운영진, 테스트·보상용)
+    usage: /shkpremium give <플레이어> <일> | info <플레이어>
+    permission: shktown.premium.admin
+    permission-message: 권한이 없습니다.
   shkbank:
     description: 송금 보류 확인·해소, 장부에 남는 지급 (운영진)
     usage: |-
@@ -265,6 +273,9 @@ permissions:
     default: op
   shktown.stop:
     description: 안전 종료 명령 (콘솔 전용)
+    default: op
+  shktown.premium.admin:
+    description: 프리미엄 기간 지급·조회 (shkpremium)
     default: op
   shktown.bank.admin:
     description: 송금 보류 해소와 장부에 남는 지급 (shkbank)

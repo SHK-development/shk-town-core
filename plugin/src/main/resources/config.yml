@@ -217,3 +217,10 @@ theft:
 phone:
   enabled: true
   item-id: 'shktown:service_smartphone'
+
+# 프리미엄 (premium.md). 이용권 가격·구매 경로·기간은 기획 결정 뒤 넣는다 (PREMIUM-OPEN-002·004).
+premium:
+  ender:
+    # 전용 엔더창고에 넣을 수 없는 CraftEngine 아이템 ID ([의료] 아이템, PREMIUM-REQ-005).
+    # [의료] 표식이 정해지기 전 임시 설정이다 (PREMIUM-OPEN-003). 예: ['shktown:bandage']
+    blocked-items: []

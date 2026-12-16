@@ -119,6 +119,10 @@ public final class CommandTabs {
                 Map.entry("송금", at(List.of(PLAYER, "확인"))),
                 Map.entry("거래내역", at()),
                 Map.entry("폰", at()),
+                Map.entry("엔더창고", at()),
+                Map.entry("shkpremium", sub(Map.of(
+                        "give", List.of(List.of(PLAYER), List.of("30")),
+                        "info", List.of(List.of(PLAYER))))),
                 Map.entry("shkbank", sub(Map.of(
                         "pending", List.of(),
                         "resolve", List.of(List.of(), List.of("deposited", "refund")),

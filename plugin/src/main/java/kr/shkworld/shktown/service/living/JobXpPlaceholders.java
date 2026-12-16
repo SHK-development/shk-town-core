@@ -49,17 +49,19 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         this.health = health;
     }
 
-    private volatile java.util.function.BiFunction<OfflinePlayer, String, String> bank;
-    private volatile java.util.function.BiFunction<OfflinePlayer, String, String> proSlots;
+    /** 접두어 → 다른 기능이 연결한 값 (params 전체를 넘긴다). */
+    private final java.util.Map<String, java.util.function.BiFunction<OfflinePlayer, String, String>> extensions =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** 수첩 전문 탭 장비창 값을 연결한다 (`%shktown_pro_slots_*%`, LICENSE-REQ-033). */
-    public void proSlots(java.util.function.BiFunction<OfflinePlayer, String, String> proSlots) {
-        this.proSlots = proSlots;
-    }
-
-    /** 은행 앱 값을 연결한다 (`%shktown_bank_*%`, 접속자 `%shktown_online_<n>%`, bank.md BANK-REQ-014). */
-    public void bank(java.util.function.BiFunction<OfflinePlayer, String, String> bank) {
-        this.bank = bank;
+    /**
+     * 다른 기능의 값을 연결한다: params가 접두어로 시작하면 그 기능이 답한다 (연결 전이면 빈 값). 예: 은행 앱
+     * {@code bank_}·{@code online_} (BANK-REQ-014), 수첩 전문 탭 {@code pro_slots_} (LICENSE-REQ-033), 프리미엄
+     * {@code premium_} (PREMIUM-REQ-008).
+     */
+    public void extend(java.util.function.BiFunction<OfflinePlayer, String, String> values, String... prefixes) {
+        for (var prefix : prefixes) {
+            extensions.put(prefix, values);
+        }
     }
 
     public JobXpPlaceholders(JavaPlugin plugin, JobXpHud hud, LivingStatusFeed status) {
@@ -106,13 +108,10 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
             var lookup = health;
             return lookup == null ? "" : lookup.apply(player.getUniqueId(), params);
         }
-        if (params.startsWith("pro_slots_")) {
-            var lookup = proSlots;
-            return lookup == null ? "" : lookup.apply(player, params);
-        }
-        if (params.startsWith("bank_") || params.startsWith("online_")) {
-            var lookup = bank;
-            return lookup == null ? "" : lookup.apply(player, params);
+        for (var extension : extensions.entrySet()) {
+            if (params.startsWith(extension.getKey())) {
+                return extension.getValue().apply(player, params);
+            }
         }
         if (params.startsWith("slaughter_")) {
             var lookup = slaughter;
