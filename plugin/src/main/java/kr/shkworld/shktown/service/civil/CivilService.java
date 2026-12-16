@@ -95,6 +95,8 @@ public final class CivilService implements Listener {
         WorkDay record = WorkDay.EMPTY;
         long pending;
         boolean paying;
+        /** 처리 중인 급여 참조 (종료 기록용). */
+        String payingRef;
         PermissionAttachment attachment;
 
         Session(UUID id, Member member, Agency agency, Rank rank, LocalDate day) {
@@ -189,6 +191,11 @@ public final class CivilService implements Listener {
         var all = new java.util.ArrayList<>(sessions.values());
         graced.values().forEach(g -> all.add(g.session()));
         for (var session : all) {
+            if (session.payingRef != null) {
+                // 공금 출금 커밋 뒤 지갑 입금 콜백이 버려졌을 수 있다: 장부에 ref가 있고 "급여:" 로그가 없으면 수동 지급
+                plugin.getLogger().severe("[공무직] 종료 중 급여 처리가 끝나지 않았습니다(확인 필요): " + session.payingRef
+                        + " — 국고 장부에 이 ref 출금이 있고 '급여:' 완료 로그가 없으면 지갑에 수동 지급");
+            }
             if (session.pending <= 0) {
                 continue;
             }
@@ -632,6 +639,9 @@ public final class CivilService implements Listener {
         var ref = "civil:" + id + ":" + day + ":" + hour;
         var note = session.agency.id() + " " + session.rank.code() + " " + day + " " + hour + "시간째";
         session.paying = true;
+        session.payingRef = ref;
+        // 종료 직전이면 결과 콜백이 버려질 수 있다: 시작 로그와 완료 로그("급여:")를 ref로 대조한다 (QA)
+        plugin.getLogger().info("[공무직] 급여 처리 시작: " + ref + ", 세전 " + pay.gross() + ", 지급 " + pay.net());
         tasks.run(id, connection -> JdbcTransaction.run(connection, c -> {
             long now = System.currentTimeMillis();
             if (!storage.markPaid(c, id, day, hour, now)) {
@@ -647,6 +657,7 @@ public final class CivilService implements Listener {
             return out;
         }), out -> {
             session.paying = false;
+            session.payingRef = null;
             if (out == null) {
                 plugin.getLogger().warning("[공무직] 이미 지급 표시된 시간이라 건너뜀: " + ref);
                 return;
@@ -659,6 +670,7 @@ public final class CivilService implements Listener {
             payDue(session); // 승인 뒤 밀린 시간이 있으면 이어서
         }, () -> {
             session.paying = false;
+            session.payingRef = null;
             plugin.getLogger().warning("[공무직] 급여를 처리하지 못했습니다(다음 저장 때 다시 시도): " + ref);
         });
     }
