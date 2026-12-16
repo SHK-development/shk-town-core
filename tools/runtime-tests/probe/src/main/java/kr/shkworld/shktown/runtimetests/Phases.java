@@ -1334,6 +1334,27 @@ final class Phases {
                     "경제 서비스 없음=" + noEconomy + " 일반 퇴장=" + normal.kickReason + " bypass 접속=" + bypassOnline
                             + " bypass 구매=" + buy + " 돌 " + before + "→" + after);
         });
+        // POL-087 (D-021 A): 영수증 결제(MeowEco)를 쓸 수 없으면 아이템 구매를 막는다. 시작 경보(콘솔·운영진 접속)와
+        // 플레이어 안내("돈은 빠지지 않았습니다")를 본다. 칼 구매는 라이센스 없이 되는 구매 경로라 준비가 필요 없다.
+        c.scenario("D021-purchase-blocked", "POLICIES-POL-087", () -> {
+            var log = c.serverLog();
+            var staff = c.join("d021_staff", "shktown.economy.inspect", "shktown.market.bypass");
+            var player = c.join("d021_buyer", "shktown.market.bypass");
+            Ctx.sleep(1500);
+            boolean alerted = staff.saw("아이템 구매 차단 중: MeowEco가 활성화되어 있지 않음");
+            boolean playerNotAlerted = !player.saw("아이템 구매 차단 중");
+            int before = player.online() ? c.count(player, SlaughterPhases.KNIFE) : -1;
+            if (player.online()) {
+                c.run(() -> player.player().performCommand("도축 칼구매"));
+            }
+            boolean refused = c.await(() -> player.saw("결제 확인 기능을 쓸 수 없어") && player.saw("돈은 빠지지 않았습니다"), 5000);
+            int after = player.online() ? c.count(player, SlaughterPhases.KNIFE) : -1;
+            c.check("D021-purchase-blocked", "POLICIES-POL-087",
+                    log.contains("아이템 구매 차단 중: MeowEco가 활성화되어 있지 않음") && alerted && playerNotAlerted
+                            && refused && before == 0 && after == 0,
+                    "콘솔 경보=" + log.contains("아이템 구매 차단 중") + " 운영진 접속 경보=" + alerted
+                            + " 일반 플레이어 경보 없음=" + playerNotAlerted + " 거절 안내=" + refused + " 칼 " + before + "→" + after);
+        });
         return "stop";
     }
 

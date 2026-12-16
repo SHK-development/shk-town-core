@@ -11,7 +11,6 @@ import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.task.PlayerTasks;
-import net.milkbowl.vault.economy.Economy;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -233,6 +232,11 @@ public final class FarmingModule {
         if (refuseDeed(player, slot)) {
             return;
         }
+        // POL-087 (D-021 A): 영수증 결제를 쓸 수 없으면 기록 없는 직접 출금으로 팔지 않는다.
+        if (!kr.shkworld.shktown.service.economy.ItemPurchases.usable(purchases)) {
+            player.sendMessage(messages.get("common.purchase-unavailable"));
+            return;
+        }
         var rule = rules.deeds().get(slot);
         tasks.run(player, connection -> licenses.findProgress(connection, id, LicenseType.FARMING),
                 progress -> {
@@ -257,37 +261,27 @@ public final class FarmingModule {
                             player.sendMessage(messages.get("living.farming.deed-no-space"));
                             return;
                         }
-                        if (purchases != null && purchases.available()) {
-                            // S13: 영수증 결제 + 작업 기록. 서류는 소유자·슬롯별로 중복 요청을 막는다.
-                            var request = new kr.shkworld.shktown.service.economy.ItemPurchaseService.Request(id,
-                                    "deed:" + slot, rule.item(), 1, java.math.BigDecimal.valueOf(rule.price()), currency);
-                            purchases.buy(player, request, () -> {
-                                CustomItems.give(player, deed);
-                                player.saveData();
-                            }, outcome -> {
-                                if (!player.isOnline()) {
-                                    return;
-                                }
-                                switch (outcome) {
-                                    case CONFIRMED -> player.sendMessage(messages.get("living.farming.deed-purchased",
-                                            "slot", slot, "price", rule.price()));
-                                    case CANCELLED, UNAVAILABLE -> player.sendMessage(
-                                            messages.get("living.farming.deed-purchase-failed"));
-                                    case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
-                                    case HELD -> player.sendMessage(messages.get("common.purchase-held"));
-                                    case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
-                                }
-                            });
-                            return;
-                        }
-                        if (!economy().withdrawPlayer(player, rule.price()).transactionSuccess()) {
-                            player.sendMessage(messages.get("living.farming.deed-purchase-failed"));
-                            return;
-                        }
-                        CustomItems.give(player, deed);
-                        player.saveData();
-                        player.sendMessage(messages.get("living.farming.deed-purchased", "slot", slot,
-                                "price", rule.price()));
+                        // S13: 영수증 결제 + 작업 기록. 서류는 소유자·슬롯별로 중복 요청을 막는다. MeowEco가 그 사이 꺼졌으면
+                        // 출금을 시도하지 않고 CANCELLED로 끝난다.
+                        var request = new kr.shkworld.shktown.service.economy.ItemPurchaseService.Request(id,
+                                "deed:" + slot, rule.item(), 1, java.math.BigDecimal.valueOf(rule.price()), currency);
+                        purchases.buy(player, request, () -> {
+                            CustomItems.give(player, deed);
+                            player.saveData();
+                        }, outcome -> {
+                            if (!player.isOnline()) {
+                                return;
+                            }
+                            switch (outcome) {
+                                case CONFIRMED -> player.sendMessage(messages.get("living.farming.deed-purchased",
+                                        "slot", slot, "price", rule.price()));
+                                case CANCELLED, UNAVAILABLE -> player.sendMessage(
+                                        messages.get("living.farming.deed-purchase-failed"));
+                                case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
+                                case HELD -> player.sendMessage(messages.get("common.purchase-held"));
+                                case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
+                            }
+                        });
                     } catch (IllegalStateException error) {
                         player.sendMessage(error.getMessage());
                     }
@@ -355,13 +349,5 @@ public final class FarmingModule {
                     + owner.get().slot() + ", by=" + sender.getName() + ", reason=" + reason);
             sender.sendMessage(messages.get("living.farming.admin-revoked", "plot", plotId));
         }, () -> sender.sendMessage(messages.get("living.farming.admin-revoke-failed")));
-    }
-
-    private Economy economy() {
-        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
-        if (registration == null) {
-            throw new IllegalStateException("Vault 경제 시스템에 연결되어 있지 않습니다.");
-        }
-        return registration.getProvider();
     }
 }

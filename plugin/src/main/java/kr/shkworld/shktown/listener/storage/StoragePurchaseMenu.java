@@ -149,8 +149,8 @@ public final class StoragePurchaseMenu implements Listener {
             player.sendMessage(gate.refusal());
             return;
         }
-        if (menu.rows == 0 && (purchases == null || !purchases.available())) {
-            player.sendMessage(messages.get("common.not-ready"));
+        if (menu.rows == 0 && !ItemPurchases.usable(purchases)) {
+            player.sendMessage(messages.get("common.purchase-unavailable"));
             return;
         }
         if (!buying.add(id)) {
