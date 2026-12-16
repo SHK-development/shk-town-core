@@ -191,8 +191,8 @@ ui:
   settings-menu: ''
   # /라이센스가 여는 라이센스 수첩(스마트폰 앱) 기본 이름 (/shkui open으로 글꼴에 맞게 고른다, LICENSE-REQ-030). 비우면 안내 문구만.
   license-menu: 'license_notebook'
-  # 스마트폰(우클릭·Shift+F·/폰)이 여는 폰 메뉴 기본 이름 (SMARTPHONE-REQ-004). 이름은 UI/UX가 정한다(SMARTPHONE-OPEN-001). 비우면 안내 문구만.
-  phone-menu: ''
+  # 스마트폰(우클릭·Shift+F·/폰)이 여는 폰 메뉴 기본 이름 (SMARTPHONE-REQ-004). UI/UX 지정(SMARTPHONE-OPEN-001 해소). 비우면 안내 문구만.
+  phone-menu: 'shk-phone'
   # HUD 설정을 끄거나 켤 때 콘솔로 실행할 명령 ({player} 치환). Core가 띄우는 직업 경험치 팝업은 이 훅 없이도 막힌다.
   # BetterHud 상시 HUD(default-hud 'hud')를 플레이어별로 가린다. 형식 `hud hud <add|remove> <플레이어> <HUD>`는
   # BetterHud 2.2.0 명령 정의로 확인했고 콘솔 실행은 인게임 확인 전이다. 실패해도 설정 저장·다른 동작에는 영향이 없다.
