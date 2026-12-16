@@ -179,6 +179,12 @@ commands:
   제련:
     description: 제련 정보·라이센스 구매·승급 (전문 라이센스)
     usage: /제련 [정보|라이센스구매|승급]
+  시청도움:
+    description: 시청 직원에게 도움 요청 (요청 목록에 등록)
+    usage: /시청도움
+  재활용:
+    description: 재활용 정보·라이센스 구매·승급 (전문 라이센스)
+    usage: /재활용 [정보|라이센스구매|승급]
   전문라이센스:
     description: 전문 라이센스 슬롯·장착 목록, 해제, 슬롯 확장(크레딧)
     usage: /전문라이센스 [해제 <이름> [확인] | 슬롯확장 [확인]]
@@ -214,6 +220,9 @@ commands:
     permission: shkui.admin
     permission-message: 권한이 없습니다.
 permissions:
+  shktown.cityhall.staff:
+    description: 시청 이동권 사용 (공무직 출퇴근이 정해지기 전 임시 근무 판정)
+    default: op
   shktown.tutorial.complete:
     description: 튜토리얼 완료 명령 (콘솔 전용, 일반 플레이어에게 노출하지 않음)
     default: op

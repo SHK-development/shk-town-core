@@ -24,7 +24,7 @@ import java.util.logging.Logger;
 
 /** 경제 거래: 영수증 결제(MeowEco), 진행 중 거래 목록, 점검·복구, 종료 기록 (S9 H1·D1·D2). */
 public final class EconomyBootstrap {
-    private static final long SWEEP_PERIOD_TICKS = 20L * 60 * 10;
+    private static final int SWEEP_PERIOD_MINUTES = 10;
     private final JavaPlugin plugin;
     private final ShutdownLedger ledger;
     /** 승급과 점검이 공유하는 진행 중 거래 목록. DB·MeowEco 준비 전이면 null. */
@@ -177,7 +177,10 @@ public final class EconomyBootstrap {
             }
             sweep.run();
         }, 100L);
-        scheduler.runTaskTimerAsynchronously(plugin, sweep, SWEEP_PERIOD_TICKS, SWEEP_PERIOD_TICKS);
+        // 미완료 거래 복구 스윕 주기 (config.yml economy.sweep-period-minutes, 기본 10분)
+        long period = 20L * 60 * kr.shkworld.shktown.config.ConfigInts.within(plugin.getConfig().getConfigurationSection("economy"),
+                "sweep-period-minutes", SWEEP_PERIOD_MINUTES, 1, 1440, logger::warning);
+        scheduler.runTaskTimerAsynchronously(plugin, sweep, period, period);
     }
 
     /**

@@ -396,6 +396,22 @@ public final class WorkbenchEngine {
     }
 
     /** 승급 뒤 등급을 다시 읽는다 (해금·성공률 반영). */
+    /** 생산 중 제자리 이동을 막는 콘텐츠(lock-movement)에서 지금 생산 중인가. */
+    public boolean movementLocked(UUID playerId) {
+        var session = sessions.get(playerId);
+        return session != null && session.profession().lockMovement()
+                && session.production().state() == Production.State.RUNNING;
+    }
+
+    /** 피격: 피격 취소 콘텐츠(재활용)에서 생산 중이면 멈춘다. 진행 중인 주기는 버리므로 아무것도 소모하지 않는다. */
+    public void damaged(Player player) {
+        var session = sessions.get(player.getUniqueId());
+        if (session != null && session.profession().cancelOnDamage()
+                && session.production().state() == Production.State.RUNNING) {
+            halt(player, session, StopReason.DAMAGED);
+        }
+    }
+
     public void refreshGrade(UUID playerId, LicenseType license) {
         var session = sessions.get(playerId);
         if (session == null || session.profession().license() != license) {
@@ -492,17 +508,29 @@ public final class WorkbenchEngine {
             halt(player, session, StopReason.NO_MONEY);
             return;
         }
-        var outcome = CraftRoll.roll(recipe, session.successRate(recipe), ThreadLocalRandom.current());
-        boolean success = outcome instanceof CraftRoll.Outcome.Success;
-        if (success) {
+        boolean success;
+        if (recipe.rewardTable()) {
+            // 보상표(재활용): 대상·망치는 결과와 관계없이 소모하고, 보상마다 독립 판정한 것만 준다. 하나라도 얻으면 성공.
+            var got = CraftRoll.rollRewards(recipe, session.rewardBonus(), ThreadLocalRandom.current());
+            CustomItems.take(player, new HashMap<>(recipe.inputs()));
+            for (var stack : stacks(got)) {
+                CustomItems.give(player, stack);
+            }
+            success = !got.isEmpty();
+            if (!success) {
+                player.sendMessage(messages.get("workbench.reward-failed"));
+            }
+        } else if (CraftRoll.roll(recipe, session.successRate(recipe), ThreadLocalRandom.current())
+                instanceof CraftRoll.Outcome.Failure failure) {
+            success = false;
+            if (!failure.destroy().isEmpty()) {
+                CustomItems.take(player, new HashMap<>(failure.destroy()));
+            }
+        } else {
+            success = true;
             CustomItems.take(player, new HashMap<>(recipe.inputs()));
             for (var stack : outputs(recipe)) {
                 CustomItems.give(player, stack);
-            }
-        } else {
-            var destroy = ((CraftRoll.Outcome.Failure) outcome).destroy();
-            if (!destroy.isEmpty()) {
-                CustomItems.take(player, new HashMap<>(destroy));
             }
         }
         recipe.tool().ifPresent(tool -> wearTool(player, tool));
@@ -510,6 +538,10 @@ public final class WorkbenchEngine {
         int xp = success ? recipe.successXp() : recipe.failureXp();
         if (xp > 0) {
             grantXp(session, xp);
+        }
+        if (!session.profession().repeat()) {
+            halt(player, session, StopReason.COMPLETED);
+            return;
         }
         // 다음 주기를 못 하면 기다리게 하지 않고 바로 멈춘다.
         blocker(player, recipe).ifPresent(reason -> halt(player, session, reason));
@@ -535,9 +567,14 @@ public final class WorkbenchEngine {
         return Optional.empty();
     }
 
+    /** 한 주기에 받을 수 있는 최대 결과물 (보상표면 모든 판정이 성공한 경우). 공간 확인과 고정 결과물 지급에 쓴다. */
     private static List<ItemStack> outputs(Recipe recipe) {
+        return stacks(recipe.maxOutputs());
+    }
+
+    private static List<ItemStack> stacks(Map<String, Integer> items) {
         var stacks = new ArrayList<ItemStack>();
-        recipe.outputs().forEach((id, amount) -> {
+        items.forEach((id, amount) -> {
             var sample = CustomItems.create(id, 1);
             int left = amount;
             while (left > 0) {

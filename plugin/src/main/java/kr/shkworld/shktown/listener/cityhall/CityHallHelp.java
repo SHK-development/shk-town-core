@@ -1,0 +1,238 @@
+package kr.shkworld.shktown.listener.cityhall;
+
+import kr.shkworld.shktown.core.cityhall.HelpRequests;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.message.Messages;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Material;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Predicate;
+
+/**
+ * 시청 도움 요청과 이동권 (POLICIES-POL-053). 시민이 {@code /시청도움}으로 목록에 등록하고, 근무 중 직원이 [시청] 이동권을
+ * 우클릭하면 요청자 머리 목록이 열린다. 머리를 <b>우클릭</b>하면 그 유저에게 순간이동하고 이동권 1장이 소모된다.
+ * <p>
+ * 보류(D15 공무직 출퇴근 미정): "근무 중" 판정은 {@code onDuty}로 받는다. 지금은 설정의 권한 노드로 임시 판정하며 기본값은
+ * 기능 전체 꺼짐이다. 이동권의 거래·보관 금지와 퇴근 시 소멸도 출퇴근 구현과 함께 붙인다.
+ */
+public final class CityHallHelp implements Listener {
+    private static final int SIZE = 54;
+
+    /**
+     * @param ticketItem   [시청] 이동권 CraftEngine ID
+     * @param removeOnVisit 직원이 찾아가면 요청을 목록에서 지운다
+     */
+    public record Settings(boolean enabled, String ticketItem, String staffPermission, boolean removeOnVisit) {}
+
+    private final JavaPlugin plugin;
+    private final Messages messages;
+    private final Settings settings;
+    private final Predicate<Player> onDuty;
+    private final HelpRequests requests = new HelpRequests();
+
+    public CityHallHelp(JavaPlugin plugin, Messages messages, Settings settings, Predicate<Player> onDuty) {
+        this.plugin = plugin;
+        this.messages = messages;
+        this.settings = settings;
+        this.onDuty = onDuty;
+    }
+
+    public void enable() {
+        Objects.requireNonNull(plugin.getCommand("시청도움"), "plugin.yml에 없는 명령: 시청도움").setExecutor(new HelpCommand());
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    public HelpRequests requests() {
+        return requests;
+    }
+
+    private final class HelpCommand implements CommandExecutor {
+        @Override
+        public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(messages.get("common.player-only"));
+                return true;
+            }
+            if (!settings.enabled()) {
+                player.sendMessage(messages.get("cityhall.disabled"));
+                return true;
+            }
+            var result = requests.register(player.getUniqueId(), player.getName(), System.currentTimeMillis());
+            if (result instanceof HelpRequests.Registered.Already already) {
+                player.sendMessage(messages.get("cityhall.help-already", "minutes",
+                        minutes(already.request().requestedAt())));
+                return true;
+            }
+            player.sendMessage(messages.get("cityhall.help-registered"));
+            for (var online : plugin.getServer().getOnlinePlayers()) {
+                if (online != player && onDuty.test(online)) {
+                    online.sendMessage(messages.get("cityhall.help-alert", "player", player.getName()));
+                }
+            }
+            return true;
+        }
+    }
+
+    private static long minutes(long since) {
+        return Math.max(0, (System.currentTimeMillis() - since) / 60_000);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        requests.remove(event.getPlayer().getUniqueId());
+    }
+
+    // ---- 이동권 우클릭 → 요청자 머리 목록 ----
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onUseTicket(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND
+                || (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK)) {
+            return;
+        }
+        var player = event.getPlayer();
+        if (!settings.ticketItem().equals(CustomItems.id(player.getInventory().getItemInMainHand()))) {
+            return;
+        }
+        event.setCancelled(true);
+        if (!settings.enabled()) {
+            player.sendMessage(messages.get("cityhall.disabled"));
+            return;
+        }
+        if (!onDuty.test(player)) {
+            player.sendMessage(messages.get("cityhall.staff-only"));
+            return;
+        }
+        open(player);
+    }
+
+    private void open(Player staff) {
+        var menu = new Menu();
+        menu.inventory = plugin.getServer().createInventory(menu, SIZE, messages.get("cityhall.menu-title"));
+        var list = requests.list().stream()
+                .filter(r -> !r.playerId().equals(staff.getUniqueId()) && plugin.getServer().getPlayer(r.playerId()) != null)
+                .limit(SIZE)
+                .toList();
+        for (int slot = 0; slot < list.size(); slot++) {
+            var request = list.get(slot);
+            menu.slots.add(request.playerId());
+            menu.inventory.setItem(slot, head(request));
+        }
+        if (list.isEmpty()) {
+            staff.sendMessage(messages.get("cityhall.no-requests"));
+            return;
+        }
+        staff.openInventory(menu.inventory);
+    }
+
+    private ItemStack head(HelpRequests.Request request) {
+        var item = new ItemStack(Material.PLAYER_HEAD);
+        item.editMeta(SkullMeta.class, meta -> {
+            meta.setOwningPlayer(plugin.getServer().getOfflinePlayer(request.playerId()));
+            meta.displayName(Component.text(request.name(), NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
+            meta.lore(List.of(
+                    Component.text("요청 " + minutes(request.requestedAt()) + "분 전", NamedTextColor.GRAY)
+                            .decoration(TextDecoration.ITALIC, false),
+                    Component.text("우클릭: 이동 (이동권 1장 소모)", NamedTextColor.GREEN)
+                            .decoration(TextDecoration.ITALIC, false)));
+        });
+        return item;
+    }
+
+    private static final class Menu implements InventoryHolder {
+        private final List<UUID> slots = new ArrayList<>();
+        private Inventory inventory;
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+
+    @EventHandler
+    public void onDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof Menu) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onClick(InventoryClickEvent event) {
+        if (!(event.getView().getTopInventory().getHolder() instanceof Menu menu)) {
+            return;
+        }
+        event.setCancelled(true); // 머리를 꺼내거나 가방 아이템을 넣는 조작은 모두 막는다
+        int slot = event.getRawSlot();
+        if (!(event.getWhoClicked() instanceof Player staff) || slot < 0 || slot >= menu.slots.size()) {
+            return;
+        }
+        if (event.getClick() != ClickType.RIGHT) {
+            // POL-053: 이동은 우클릭 (기획서의 좌클릭을 대체)
+            staff.sendMessage(messages.get("cityhall.right-click"));
+            return;
+        }
+        var targetId = menu.slots.get(slot);
+        // 화면을 닫은 다음 틱에 처리한다 (클릭 처리 중 순간이동·인벤토리 변경을 피한다)
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            staff.closeInventory();
+            visit(staff, targetId);
+        });
+    }
+
+    /** 확인 → 이동권 1장 차감 → 순간이동. 이동이 실패하면 차감한 이동권을 돌려준다. */
+    void visit(Player staff, UUID targetId) {
+        if (!settings.enabled() || !staff.isOnline()) {
+            return;
+        }
+        if (!onDuty.test(staff)) {
+            staff.sendMessage(messages.get("cityhall.staff-only"));
+            return;
+        }
+        var target = plugin.getServer().getPlayer(targetId);
+        if (target == null || requests.get(targetId).isEmpty()) {
+            staff.sendMessage(messages.get("cityhall.request-gone"));
+            return;
+        }
+        if (CustomItems.count(staff, settings.ticketItem()) < 1) {
+            staff.sendMessage(messages.get("cityhall.no-ticket"));
+            return;
+        }
+        CustomItems.take(staff, Map.of(settings.ticketItem(), 1));
+        if (!staff.teleport(target.getLocation())) {
+            CustomItems.give(staff, CustomItems.create(settings.ticketItem(), 1));
+            staff.sendMessage(messages.get("cityhall.teleport-failed"));
+            return;
+        }
+        if (settings.removeOnVisit()) {
+            requests.remove(targetId);
+        }
+        staff.sendMessage(messages.get("cityhall.visited", "player", target.getName()));
+        target.sendMessage(messages.get("cityhall.staff-arrived", "player", staff.getName()));
+    }
+}

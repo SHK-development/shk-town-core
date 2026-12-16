@@ -16,17 +16,22 @@ import java.util.logging.Level;
  * 그 사이 서버가 죽거나 DB가 실패하면 해당 금액은 국고에 들어가지 않는다 (유저 자산에는 영향 없음, 로그에 남김).
  */
 public final class ShopPurchaseRecorder implements LongConsumer {
-    private static final long SETTLE_DELAY_TICKS = 20L * 60;
-    private static final long SETTLE_PERIOD_TICKS = 20L * 60 * 60;
+    /** 기본값: 기동 1분 뒤 첫 정산, 이후 1시간마다 (config.yml treasury.shop-settle-*) */
+    public static final int DEFAULT_DELAY_SECONDS = 60;
+    public static final int DEFAULT_PERIOD_MINUTES = 60;
 
     private final JavaPlugin plugin;
     private final DataSource database;
     private final ShopPurchaseStorage purchases;
     private final TreasuryStorage treasury;
     private final RevenueShare share;
+    private final int delaySeconds;
+    private final int periodMinutes;
 
     public ShopPurchaseRecorder(JavaPlugin plugin, DataSource database, ShopPurchaseStorage purchases,
-                                TreasuryStorage treasury, RevenueShare share) {
+                                TreasuryStorage treasury, RevenueShare share, int delaySeconds, int periodMinutes) {
+        this.delaySeconds = delaySeconds;
+        this.periodMinutes = periodMinutes;
         this.plugin = plugin;
         this.database = database;
         this.purchases = purchases;
@@ -35,8 +40,8 @@ public final class ShopPurchaseRecorder implements LongConsumer {
     }
 
     public void scheduleSettlement() {
-        plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, this::settle, SETTLE_DELAY_TICKS,
-                SETTLE_PERIOD_TICKS);
+        plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, this::settle, 20L * delaySeconds,
+                20L * 60 * periodMinutes);
     }
 
     @Override

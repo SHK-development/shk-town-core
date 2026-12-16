@@ -65,7 +65,8 @@ public final class CommandTabs {
                         "입장초기화", List.of(List.of(PLAYER))))),
                 Map.entry("목공", at(List.of("정보", "라이센스구매", "승급"))),
                 Map.entry("제련", at(List.of("정보", "라이센스구매", "승급"))),
-                Map.entry("전문라이센스", at(List.of("해제", "슬롯확장"), List.of("목공", "제련", "확인"), List.of("확인"))),
+                Map.entry("재활용", at(List.of("정보", "라이센스구매", "승급"))),
+                Map.entry("전문라이센스", at(List.of("해제", "슬롯확장"), List.of("목공", "제련", "재활용", "확인"), List.of("확인"))),
                 Map.entry("작업대", at(List.of("상태", "레시피", "즐겨찾기", "시작", "중단", "닫기"))),
                 Map.entry("shkworkbench", sub(Map.of(
                         "open", List.of(List.of(PLAYER), List.of(), List.of("menu", "none")),
@@ -81,6 +82,7 @@ public final class CommandTabs {
                 Map.entry("shkshopqty", at()),
                 Map.entry("shkshoptrade", at()),
                 Map.entry("선물함", at(List.of("목록", "받기", "모두받기"))),
+                Map.entry("시청도움", at()),
                 Map.entry("shkgift", sub(Map.of(
                         "give", List.of(List.of("all", PLAYER)),
                         "list", List.of()))),

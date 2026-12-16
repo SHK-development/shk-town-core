@@ -39,13 +39,13 @@ import java.util.Map;
 import java.util.logging.Level;
 
 /**
- * 전문 직업(S16: 목공·제련)과 공통 작업대. 전문 라이센스 테이블 생성, 자격증 장착, /목공·/제련, /전문라이센스, 작업대 엔진.
+ * 전문 직업(S16: 목공·제련, 재활용)과 공통 작업대. 전문 라이센스 테이블 생성, 자격증 장착, /목공·/제련, /전문라이센스, 작업대 엔진.
  * 직업 설정이 잘못되면 그 직업만 끈다 (다른 직업과 생활 직업은 영향 없음).
  */
 public final class ProfessionBootstrap {
     /** S16에서 여는 전문 직업. 설정 파일은 {@code <라이센스ID>.yml}, 명령은 이름. */
     private static final Map<LicenseType, String> COMMANDS = Map.of(LicenseType.WOODWORKING, "목공",
-            LicenseType.SMELTING, "제련");
+            LicenseType.SMELTING, "제련", LicenseType.RECYCLING, "재활용");
 
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
@@ -70,7 +70,7 @@ public final class ProfessionBootstrap {
         var licenses = new ProfessionalLicenseService(database, slots);
 
         var professions = new LinkedHashMap<String, ProfessionConfig>();
-        for (var license : new LicenseType[]{LicenseType.WOODWORKING, LicenseType.SMELTING}) {
+        for (var license : new LicenseType[]{LicenseType.WOODWORKING, LicenseType.SMELTING, LicenseType.RECYCLING}) {
             try {
                 professions.put(license.getId(), ProfessionConfig.load(license, load(license.getId() + ".yml")));
             } catch (IOException | InvalidConfigurationException | IllegalArgumentException e) {
@@ -135,6 +135,7 @@ public final class ProfessionBootstrap {
             for (var r : p.recipes()) {
                 ids.addAll(r.inputs().keySet());
                 ids.addAll(r.outputs().keySet());
+                r.rewards().forEach(reward -> ids.add(reward.item()));
                 r.tool().ifPresent(t -> ids.add(t.item()));
             }
         }

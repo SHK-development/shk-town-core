@@ -105,8 +105,16 @@ public final class FacilityBootstrap {
             ShopRefill.schedule(plugin);
         }
         if (plugins.isPluginEnabled("Vault")) {
-            new StoreBuyback(plugin, plugin.getConfig().getStringList("store.sell-excluded"),
-                    plugins.isPluginEnabled("CraftEngine") ? CustomItems::id : item -> "", gate, messages).enable();
+            try {
+                var store = plugin.getConfig().getConfigurationSection("store");
+                long price = store == null ? StoreBuyback.DEFAULT_PRICE_PER_ITEM
+                        : kr.shkworld.shktown.config.ConfigInts.optionalLong(store, "price-per-item", StoreBuyback.DEFAULT_PRICE_PER_ITEM);
+                new StoreBuyback(plugin, plugin.getConfig().getStringList("store.sell-excluded"),
+                        plugins.isPluginEnabled("CraftEngine") ? CustomItems::id : item -> "", gate, messages, price).enable();
+            } catch (IllegalArgumentException e) {
+                // 돈과 관련된 값이라 기본값으로 대신하지 않고 매입을 끈다
+                plugin.getLogger().severe("config.yml store 매입가가 올바르지 않아 편의점 매입을 끕니다: " + e.getMessage());
+            }
         }
     }
 
@@ -118,8 +126,12 @@ public final class FacilityBootstrap {
         var config = plugin.getConfig();
         PartTimePay pay;
         try {
-            pay = new PartTimePay(config.getLong("parttime.hourly-wage", 9_000),
-                    config.getInt("parttime.max-minutes", 180));
+            var section = config.getConfigurationSection("parttime");
+            pay = section == null ? new PartTimePay(9_000, 180) : new PartTimePay(
+                    kr.shkworld.shktown.config.ConfigInts.optionalLong(section, "hourly-wage", 9_000),
+                    kr.shkworld.shktown.config.ConfigInts.optional(section, "max-minutes", 180),
+                    kr.shkworld.shktown.config.ConfigInts.optional(section, "pay-period-minutes", PartTimePay.DEFAULT_PERIOD_MINUTES),
+                    kr.shkworld.shktown.config.ConfigInts.optionalLong(section, "wage-unit", PartTimePay.DEFAULT_WAGE_UNIT));
         } catch (IllegalArgumentException e) {
             plugin.getLogger().log(Level.SEVERE, "config.yml parttime 값이 올바르지 않아 잠수 알바를 시작하지 않습니다.", e);
             return null;

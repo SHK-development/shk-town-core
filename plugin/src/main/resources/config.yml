@@ -7,6 +7,8 @@ database:
 economy:
   # 영수증 출금(라이선스 승급 등)에 쓰는 MeowEco 통화 ID. MeowEco config.yml의 currencies 키와 같아야 한다.
   currency: money
+  # 미완료 거래 자동 점검(스윕) 주기(분, 1~1440). 범위 밖이면 경고하고 10분을 쓴다.
+  sweep-period-minutes: 10
 
 market:
   history:
@@ -15,6 +17,8 @@ market:
     enabled: true
     interval-minutes: 10
     retention-days: 90
+  # 상점 차단기 DB 동기화 주기(초, 10~3600). 동기화에 실패하면 상점 거래는 차단 상태로 남고 다음 주기에 다시 시도한다.
+  sync-period-seconds: 60
 
 treasury:
   # 국고·기관 공금은 적자를 제한 없이 허용한다. 잔액이 이 값 이하로 처음 내려가면 shktown.treasury.alert 보유자에게 알린다.
@@ -30,6 +34,9 @@ treasury:
   # 재고 상점(UltimateShop shk-stock 상품)에서 유저가 살 때 낸 금액 중 국고에 넣는 %. 확정 정책: 10.
   # 월요일 00:00(KST) 기준 주 단위로 누적해 끝난 주를 정산한다. 판매는 대상이 아니다. 0이면 끈다.
   shop-purchase-percent: 10
+  # 위 정산 작업: 기동 뒤 첫 실행(초, 1~3600)과 이후 주기(분, 1~1440). 끝난 주만 정산하므로 주기는 지연에만 영향을 준다.
+  shop-settle-delay-seconds: 60
+  shop-settle-period-minutes: 60
 
 shutdown:
   # /shkstop: 신규 요청을 막은 뒤 진행 중인 DB 작업·경제 거래를 기다리는 최대 시간(초, 1~600).
@@ -93,21 +100,36 @@ storage:
 # 편의점 매입(개당 1원)에서 뺄 아이템. 바닐라는 minecraft:diamond, 커스텀은 shktown:<id>. 거래 불가 아이템은 항상 제외.
 store:
   sell-excluded: []
+  # 편의점 매입가(개당 원, 0~1,000,000). 기획 기본 1원. 정수가 아니거나 범위 밖이면 매입을 끈다(돈과 관련된 값).
+  price-per-item: 1
   # 편의점 상품(UltimateShop의 shk-refill: true 상품) 재고를 서버 전체 구매 횟수 0으로 되돌리는 주기(분, 1~1440).
   # 서버 기동 시점부터 센다. 범위를 벗어나면 기본 20분으로 동작하고 경고한다. 바꾼 값은 재기동 뒤 적용된다.
   refill-minutes: 20
 
-# 잠수 알바 (아르바이트 기획서). 급여는 국고에서 지급하며 10분마다 시급의 1/6이다. 시급은 600원 단위.
+# 잠수 알바 (아르바이트 기획서). 급여는 국고에서 지급하며 기본 10분마다 시급의 1/6이다. 시급은 600원 단위.
 # 프리미엄 6시간 근무·현황 앱은 S25에서 다룬다. 택배회사 자리는 업무·수 미정이라 두지 않았다.
 parttime:
   hourly-wage: 9000
   max-minutes: 180
+  # 급여 주기(분, 60을 나누는 값)와 시급 단위(원). 기획서 기본 10분·600원. 시급×주기/60이 원 단위로 떨어져야 한다.
+  pay-period-minutes: 10
+  wage-unit: 600
   # 자리마다 동시에 1명. location(world, x, y, z, yaw, pitch)을 넣으면 근무 시작 때 그 위치로 옮기고,
   # 없으면 서 있는 곳에서 근무한다:  location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
   seats:
     repair_storage: {name: '수리 스테이션 창고 정리'}
     repair_counter: {name: '수리 스테이션 카운터'}
     store: {name: '편의점 물류 정리'}
+
+# 시청 도움 요청·이동권 (POLICIES-POL-053). 시민 /시청도움 → 근무 중 직원이 [시청] 이동권 우클릭 → 요청자 머리 우클릭 = 순간이동 + 1장 소모.
+# "근무 중" 판정은 공무직 출퇴근(D15)이 정해질 때까지 staff-permission 권한으로 임시 판정한다. 미확정 정책이라 기본은 꺼짐.
+# 이동권의 거래·보관 금지와 퇴근 시 소멸, 국고 구매·시청 창고 배달은 출퇴근과 함께 붙인다(지금 없음).
+cityhall:
+  enabled: false
+  ticket-item: 'shktown:cityhall_travel_ticket'
+  staff-permission: 'shktown.cityhall.staff'
+  # 직원이 찾아가면 요청을 목록에서 지운다 (기획서에 명시 없음, 기획 확인 대기)
+  remove-on-visit: true
 
 # 플레이어별 UI 글꼴 (player_settings 키 ui.font). 글꼴 적용 자체는 UI(리소스 팩·메뉴)가 맡는다.
 # 기본 글꼴은 개발자 확정 전 임시값이다. fonts의 첫 항목은 메뉴 이름에 접미사가 붙지 않는 글꼴이다.
@@ -131,6 +153,10 @@ ui:
   hud-hooks:
     hide: ['hud hud remove {player} hud']
     show: ['hud hud add {player} hud']
+  # 생활 직업 경험치 팝업 표시 시간(밀리초, 500~29000). 범위 밖이면 경고하고 기본값을 쓴다.
+  job-xp-hud:
+    gain-millis: 4000
+    promotion-millis: 6000
 
 dev-commands:
   # 개발 서버 전용 테스트 명령(/shkdev). 운영 서버에서는 반드시 false로 둔다.

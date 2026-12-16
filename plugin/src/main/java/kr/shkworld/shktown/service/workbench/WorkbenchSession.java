@@ -83,6 +83,11 @@ public final class WorkbenchSession {
         return placed.station().usableBy(grade.number()) && recipe.unlockedFor(grade.number());
     }
 
+    /** 보상표 판정에 더하는 %p (등급 보너스 + 작업대 보너스, 누적·중복 없음). */
+    public double rewardBonus() {
+        return profession.bonus(grade) + placed.station().successBonus();
+    }
+
     public double successRate(Recipe recipe) {
         return CraftRoll.successRate(recipe, profession.bonus(grade), placed.station());
     }

@@ -105,7 +105,7 @@ treasury:
   deficit: '<red>[국고] <account> 공금이 적자 기준에 도달했습니다. 잔액 <balance>원'
 
 parttime:
-  started: '<green><seat> 근무 시작 · 10분마다 <pay>원 · 최대 <minutes>분'
+  started: '<green><seat> 근무 시작 · <period>분마다 <pay>원 · 최대 <minutes>분'
   quit-button: '<yellow><underlined>[알바 그만두기]</underlined> <gray>또는 /알바 그만두기'
   # 근무 중 액션바 (매초 갱신). 10분 급여는 채팅 없이 이 줄의 받은 급여로만 보인다. 총액은 퇴근할 때 채팅 한 줄.
   status: '근무 <time> · 받은 급여 <total>원'
@@ -392,6 +392,8 @@ workbench:
   status: '<station> / <recipe> / <state> / 생산 <produced>, 실패 <failed>'
   unknown-station: '사용할 수 없는 작업대입니다.'
   station-busy: '다른 플레이어가 사용 중입니다. (<station>)'
+  # 보상표(재활용)에서 모든 판정에 실패했을 때. 대상·망치·이용료는 소모되고 경험치는 지급된다
+  reward-failed: '재활용에 실패해 얻은 재료가 없습니다. 대상은 파괴되었습니다.'
   station-locked: '이 작업대는 <grade>부터 이용할 수 있습니다. (<station>)'
   license-required: '<license> 라이센스를 장착해야 이용할 수 있습니다.'
   unavailable: '작업대를 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요.'
@@ -418,6 +420,8 @@ workbench:
     no-tool: '도구가 없어 가공을 멈췄습니다.'
     no-license: '라이센스가 없어 작업대를 닫았습니다.'
     moved-away: '작업대에서 멀어져 작업대를 닫았습니다.'
+    damaged: '공격을 받아 작업을 취소했습니다. 이번 작업의 재료와 이용료는 그대로입니다.'
+    completed: '작업을 마쳤습니다.'
     quit: '접속을 종료해 가공을 멈췄습니다.'
     shutdown: '서버 점검으로 가공을 멈췄습니다.'
     error: '오류로 가공을 멈췄습니다. 재료와 결과물은 마지막 완료 시점 그대로입니다.'
@@ -431,6 +435,24 @@ workbench:
     no-tool: '도구 없음'
     no-license: '라이센스 없음'
     moved-away: '멀어짐'
+    damaged: '피격'
+    completed: '완료'
     quit: '접속 종료'
     shutdown: '점검'
     error: '오류'
+
+# 시청 도움 요청·이동권 (POLICIES-POL-053)
+cityhall:
+  disabled: '시청 도움 요청은 아직 운영하지 않습니다.'
+  help-registered: '시청에 도움을 요청했습니다. 근무 중인 시청 직원이 찾아갈 거예요.'
+  help-already: '이미 도움을 요청했습니다. (<minutes>분 전 요청)'
+  help-alert: '[시청] <player> 님이 도움을 요청했습니다.'
+  staff-only: '근무 중인 시청 직원만 사용할 수 있습니다.'
+  menu-title: '시청 도움 요청 목록'
+  no-requests: '도움을 요청한 시민이 없습니다.'
+  right-click: '머리를 우클릭하면 그 시민에게 이동합니다.'
+  request-gone: '요청이 끝났거나 시민이 접속해 있지 않습니다.'
+  no-ticket: '[시청] 이동권이 없습니다.'
+  teleport-failed: '이동하지 못했습니다. 이동권은 돌려드렸습니다.'
+  visited: '<player> 님에게 이동했습니다. 이동권 1장을 사용했습니다.'
+  staff-arrived: '시청 직원 <player> 님이 도착했습니다.'

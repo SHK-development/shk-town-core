@@ -30,6 +30,45 @@ class ConfigIntsTest {
     }
 
     @Test
+    void operationalTimingsFallBackWithAWarningInsteadOfStoppingTheFeature() {
+        var yaml = new YamlConfiguration();
+        yaml.set("t.ok", 30);
+        yaml.set("t.text", "1분");
+        yaml.set("t.low", 0);
+        yaml.set("t.high", 99_999);
+        var section = yaml.getConfigurationSection("t");
+        var warnings = new java.util.ArrayList<String>();
+        assertEquals(30, ConfigInts.within(section, "ok", 60, 10, 3600, warnings::add));
+        assertEquals(60, ConfigInts.within(section, "missing", 60, 10, 3600, warnings::add));
+        assertTrue(warnings.isEmpty(), "정상·누락은 경고 없음");
+        for (var key : new String[]{"text", "low", "high"}) {
+            assertEquals(60, ConfigInts.within(section, key, 60, 10, 3600, warnings::add), key);
+        }
+        assertEquals(3, warnings.size());
+        assertTrue(warnings.getFirst().contains("t.text"), warnings.getFirst());
+        assertEquals(7, ConfigInts.within(null, "x", 7, 1, 10, warnings::add), "섹션 자체가 없으면 기본값");
+    }
+
+    @Test
+    void bundledConfigDefaultsMatchThePreviousHardcodedValues() throws Exception {
+        YamlConfiguration config;
+        try (var reader = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream("/config.yml")),
+                StandardCharsets.UTF_8)) {
+            config = YamlConfiguration.loadConfiguration(reader);
+        }
+        assertEquals(10, config.getInt("economy.sweep-period-minutes"));
+        assertEquals(60, config.getInt("market.sync-period-seconds"));
+        assertEquals(60, config.getInt("treasury.shop-settle-delay-seconds"));
+        assertEquals(60, config.getInt("treasury.shop-settle-period-minutes"));
+        assertEquals(1, config.getInt("store.price-per-item"));
+        assertEquals(10, config.getInt("parttime.pay-period-minutes"));
+        assertEquals(600, config.getInt("parttime.wage-unit"));
+        assertEquals(4_000, config.getInt("ui.job-xp-hud.gain-millis"));
+        assertEquals(6_000, config.getInt("ui.job-xp-hud.promotion-millis"));
+        assertFalse(config.getBoolean("cityhall.enabled"), "근무 판정(D15) 전에는 꺼짐");
+    }
+
+    @Test
     void integersPassAndOthersFail() {
         var yaml = new YamlConfiguration();
         yaml.set("a.ok", 30_000);

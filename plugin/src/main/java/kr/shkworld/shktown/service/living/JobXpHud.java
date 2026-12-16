@@ -32,8 +32,11 @@ import org.bukkit.scheduler.BukkitTask;
 public final class JobXpHud implements Listener {
     /** BetterHud popups/job-xp-popup.yml의 팝업 이름 */
     public static final String POPUP = "shk_job_xp";
-    private static final long GAIN_MILLIS = 4_000;
-    private static final long PROMOTION_MILLIS = 6_000;
+    public static final int DEFAULT_GAIN_MILLIS = 4_000;
+    public static final int DEFAULT_PROMOTION_MILLIS = 6_000;
+    /** 경험치 획득·승급 팝업 표시 시간 (config.yml ui.job-xp-hud). 안전 상한 POPUP_MILLIS보다 짧아야 한다. */
+    private long gainMillis = DEFAULT_GAIN_MILLIS;
+    private long promotionMillis = DEFAULT_PROMOTION_MILLIS;
     /** 팝업 yml의 duration(600틱)과 같아야 한다. 표시 시간이 이보다 길어질 때만 다시 띄운다. */
     private static final long POPUP_MILLIS = 30_000;
 
@@ -59,6 +62,12 @@ public final class JobXpHud implements Listener {
         this.licenses = licenses;
         this.tasks = tasks;
         this.messages = messages;
+    }
+
+    /** 표시 시간을 바꾼다 (500ms 이상, 안전 상한 미만으로 호출자가 검증한다). */
+    public void durations(int gainMillis, int promotionMillis) {
+        this.gainMillis = gainMillis;
+        this.promotionMillis = promotionMillis;
     }
 
     /** 개인 설정(HUD 표시)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
@@ -158,7 +167,7 @@ public final class JobXpHud implements Listener {
         long now = System.currentTimeMillis();
         var entry = new Entry(plain("living.xp.title", "job", job.name(), "grade", grade),
                 promoted ? plain("living.xp.promoted") : plain("living.xp.gain", "xp", number(gained)), detail, current, max,
-                now + (promoted ? PROMOTION_MILLIS : GAIN_MILLIS));
+                now + (promoted ? promotionMillis : gainMillis));
         entries.put(id, entry);
         popup(id, entry.until(), now);
     }

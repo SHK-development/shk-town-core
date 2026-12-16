@@ -270,8 +270,15 @@ public class SHKTown extends JavaPlugin {
         shopPurchases.initialize(licenseDatabase);
         var shopShare = shopPurchaseShare();
         if (!shopShare.percents().isEmpty()) {
+            var treasuryConfig = getConfig().getConfigurationSection("treasury");
             var recorder = new kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder(this, licenseDatabase,
-                    shopPurchases, treasuryStorage, shopShare);
+                    shopPurchases, treasuryStorage, shopShare,
+                    kr.shkworld.shktown.config.ConfigInts.within(treasuryConfig, "shop-settle-delay-seconds",
+                            kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder.DEFAULT_DELAY_SECONDS, 1, 3600,
+                            getLogger()::warning),
+                    kr.shkworld.shktown.config.ConfigInts.within(treasuryConfig, "shop-settle-period-minutes",
+                            kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder.DEFAULT_PERIOD_MINUTES, 1, 1440,
+                            getLogger()::warning));
             market.onStockPurchase(recorder);
             recorder.scheduleSettlement();
         }
@@ -339,6 +346,19 @@ public class SHKTown extends JavaPlugin {
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots);
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전문 직업·작업대를 초기화하지 못했습니다.", e);
+            }
+            // 시청 도움 요청·이동권 (POL-053). 근무 판정(D15)이 정해지기 전에는 권한으로 임시 판정하고 기본 꺼짐.
+            try {
+                var hall = getConfig().getConfigurationSection("cityhall");
+                var hallSettings = new kr.shkworld.shktown.listener.cityhall.CityHallHelp.Settings(
+                        hall != null && hall.getBoolean("enabled", false),
+                        hall == null ? "shktown:cityhall_travel_ticket" : hall.getString("ticket-item", "shktown:cityhall_travel_ticket"),
+                        hall == null ? "shktown.cityhall.staff" : hall.getString("staff-permission", "shktown.cityhall.staff"),
+                        hall == null || hall.getBoolean("remove-on-visit", true));
+                new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages, hallSettings,
+                        player -> player.hasPermission(hallSettings.staffPermission())).enable();
+            } catch (RuntimeException e) {
+                getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
         } else {
             getLogger().info("CraftEngine, Vault가 모두 있어야 생활 직업을 시작합니다.");

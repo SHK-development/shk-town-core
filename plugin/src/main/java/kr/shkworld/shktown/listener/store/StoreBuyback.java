@@ -36,7 +36,8 @@ import java.util.function.Function;
 public final class StoreBuyback implements Listener, CommandExecutor {
     public static final String ADMIN = "shktown.store.admin";
     private static final int CONFIRM_SLOT = 4;
-    private static final long PRICE_PER_ITEM = 1;
+    /** 기본 매입가: 개당 1원 (편의점 기획). config.yml store.price-per-item */
+    public static final long DEFAULT_PRICE_PER_ITEM = 1;
 
     private static final class Menu implements InventoryHolder {
         private Inventory inventory;
@@ -56,9 +57,15 @@ public final class StoreBuyback implements Listener, CommandExecutor {
     private final ServiceGate gate;
     private final Messages messages;
 
+    private final long pricePerItem;
+
     public StoreBuyback(JavaPlugin plugin, List<String> excluded, Function<ItemStack, String> customId,
-                        ServiceGate gate, Messages messages) {
+                        ServiceGate gate, Messages messages, long pricePerItem) {
+        if (pricePerItem < 0 || pricePerItem > 1_000_000) {
+            throw new IllegalArgumentException("store.price-per-item은 0~1,000,000원이어야 합니다: " + pricePerItem);
+        }
         this.plugin = plugin;
+        this.pricePerItem = pricePerItem;
         // 도축 입장권도 기존 편의점 매입 기획(개당 1원)을 따른다. 입장권 전용 매입 금지는 두지 않는다 (POLICIES-POL-071).
         // 운영에서 빼야 하면 store.sell-excluded에 아이템 ID를 넣는다.
         this.excluded = Set.copyOf(excluded);
@@ -157,7 +164,7 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         menu.slot = slot;
         menu.selected = item.clone();
         var icon = button(Material.EMERALD, "store.sell-confirm", "count", item.getAmount(),
-                "price", item.getAmount() * PRICE_PER_ITEM);
+                "price", item.getAmount() * pricePerItem);
         icon.editMeta(meta -> meta.lore(List.of(
                 menu.selected.effectiveName().decoration(TextDecoration.ITALIC, false))));
         menu.inventory.setItem(CONFIRM_SLOT, icon);
@@ -187,7 +194,7 @@ public final class StoreBuyback implements Listener, CommandExecutor {
             player.sendMessage(messages.get("common.not-ready"));
             return;
         }
-        long price = expected.getAmount() * PRICE_PER_ITEM;
+        long price = expected.getAmount() * pricePerItem;
         inventory.setItem(slot, null);
         player.saveData();
         var response = registration.getProvider().depositPlayer(player, price);

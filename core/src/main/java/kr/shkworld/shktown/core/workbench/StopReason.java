@@ -13,6 +13,10 @@ public enum StopReason {
     /** 라이선스 해제·등급 부족 */
     NO_LICENSE,
     MOVED_AWAY,
+    /** 1회만 하는 설정(repeat: false)에서 한 번을 마쳤다 */
+    COMPLETED,
+    /** 작업 중 피격 (재활용 기획서 마: 작업 중 피격되면 작업을 취소한다). 작업대 설정 cancel-on-damage */
+    DAMAGED,
     QUIT,
     SHUTDOWN,
     ERROR
