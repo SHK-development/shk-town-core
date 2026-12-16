@@ -52,6 +52,8 @@ public final class MoneyLedger implements LedgerHook {
     private final Map<UUID, Long> lastBegin = new ConcurrentHashMap<>();
     private final AtomicLong sequence = new AtomicLong();
     private volatile Consumer<UUID> changed = player -> {};
+    /** 콜백(changed·done)을 부를 실행기. 서버에서는 메인 스레드 (콜백이 Bukkit API·PlayerTasks를 쓴다). 테스트는 바로 부른다. */
+    private volatile Executor callbacks = Runnable::run;
 
     public MoneyLedger(DataSource database, BankStorage storage, Executor async, Logger logger, Clock clock) {
         this.database = database;
@@ -61,9 +63,27 @@ public final class MoneyLedger implements LedgerHook {
         this.clock = clock;
     }
 
-    /** 장부가 바뀐 뒤(비동기 스레드) 부른다. 화면 값 갱신용. */
+    /** 장부가 바뀐 뒤 {@link #callbacksOn} 실행기에서 부른다. 화면 값 갱신용. */
     public void onChange(Consumer<UUID> changed) {
         this.changed = changed;
+    }
+
+    /** 콜백을 부를 실행기 (서버: 메인 스레드 예약). */
+    public void callbacksOn(Executor callbacks) {
+        this.callbacks = callbacks;
+    }
+
+    private void notifyChanged(UUID player) {
+        callback(() -> changed.accept(player));
+    }
+
+    private void callback(Runnable task) {
+        try {
+            callbacks.execute(task);
+        } catch (RuntimeException e) {
+            // 플러그인 종료 중에는 메인 스레드 예약이 거절된다. 화면 갱신만 빠진다.
+            logger.log(Level.FINE, "장부 콜백을 예약하지 못했습니다 (종료 중)", e);
+        }
     }
 
     /** 진행 중인 Core 돈 작업 하나. 여러 번 닫아도 한 번만 반영된다. */
@@ -121,7 +141,7 @@ public final class MoneyLedger implements LedgerHook {
 
     /** 확정 트랜잭션이 커밋된 뒤 부른다: 화면 값 갱신. */
     public void committed(UUID player) {
-        changed.accept(player);
+        notifyChanged(player);
     }
 
     /** Vault 직접 입출금이 성공한 뒤: 비동기로 장부를 쓰고 진행 표시를 닫는다. amount는 부호 있는 금액. */
@@ -134,7 +154,7 @@ public final class MoneyLedger implements LedgerHook {
                         append(c, work.player(), kind, amount, counterpart, ref, memo);
                         return null;
                     });
-                    changed.accept(work.player());
+                    notifyChanged(work.player());
                 } catch (SQLException | RuntimeException e) {
                     logger.log(Level.WARNING, "장부 기록 실패 (돈에는 영향 없음, 다음 감지 때 기타 입출금으로 잡힘): "
                             + work.player() + " " + kind + " " + amount, e);
@@ -192,9 +212,10 @@ public final class MoneyLedger implements LedgerHook {
                     result = Optional.empty();
                 }
                 if (result.isPresent() && result.get().signum() != 0) {
-                    changed.accept(player);
+                    notifyChanged(player);
                 }
-                done.accept(result);
+                var finished = result;
+                callback(() -> done.accept(finished));
             });
         } catch (RuntimeException e) {
             logger.log(Level.WARNING, "기타 입출금 감지를 예약하지 못했습니다: " + player, e);

@@ -46,6 +46,7 @@ public final class BankBootstrap {
         var ledger = new MoneyLedger(database, storage,
                 task -> plugin.getServer().getScheduler().runTaskAsynchronously(plugin, task), plugin.getLogger(),
                 Clock.systemUTC());
+        ledger.callbacksOn(task -> plugin.getServer().getScheduler().runTask(plugin, task));
         // 다른 Core 흐름이 장부를 쓰도록 등록한다 (Vault 직접 흐름은 서비스로, 작업 기록 흐름은 확정 훅으로).
         plugin.getServer().getServicesManager().register(kr.shkworld.shktown.service.bank.LedgerHook.class, ledger,
                 plugin, org.bukkit.plugin.ServicePriority.Normal);

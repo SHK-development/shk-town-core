@@ -42,10 +42,10 @@ public final class EconomyBootstrap {
     }
 
     /** 돈 이동 장부 (bank.md 3장). {@link #connect} 뒤, 서비스를 만들기 전에 부른다. */
-    private kr.shkworld.shktown.service.bank.LedgerHook ledger = kr.shkworld.shktown.service.bank.LedgerHook.NONE;
+    private kr.shkworld.shktown.service.bank.LedgerHook moneyLedger = kr.shkworld.shktown.service.bank.LedgerHook.NONE;
 
     public void useLedger(kr.shkworld.shktown.service.bank.LedgerHook ledger) {
-        this.ledger = ledger;
+        this.moneyLedger = ledger;
         if (journal != null) {
             this.revenue = new kr.shkworld.shktown.service.bank.LedgerRevenueSink(revenue, ledger, journal);
         }

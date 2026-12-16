@@ -195,7 +195,6 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         return pay.perPeriod();
     }
 
-    @Override
     /** 알바 현황: 빈자리 먼저, 그다음 설정 순서. */
     public java.util.List<SeatStatus> board() {
         return seats.entrySet().stream()
@@ -204,6 +203,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 .toList();
     }
 
+    @Override
     public boolean hasSeat(String seat) {
         return seats.containsKey(seat);
     }

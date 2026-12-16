@@ -167,8 +167,8 @@ final class PromotionChecklist {
                 if (stateOnly) {
                     yield met(evaluation.materialsMet());
                 }
-                var parts = evaluation.materials().stream().map(material -> line("living.status.promote.material",
-                        "name", material.name(), "have", number(material.have()), "need", number(material.need()))).toList();
+                var parts = evaluation.materials().stream().map(m -> line("living.status.promote.material",
+                        "name", m.name(), "have", number(m.have()), "need", number(m.need()))).toList();
                 yield line("living.status.promote.materials-line", "materials", String.join(", ", parts));
             }
         };

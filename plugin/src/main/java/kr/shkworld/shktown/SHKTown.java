@@ -432,11 +432,6 @@ public class SHKTown extends JavaPlugin {
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "추가 인벤토리를 초기화하지 못했습니다. /가방과 확장권 사용을 막습니다.", e);
         }
-        if (premium != null && facilities.partTime() != null) {
-            partTimeBoard = new kr.shkworld.shktown.service.parttime.PartTimeBoard(this, facilities.partTime(),
-                    premium.status()::isPremium, messages);
-            partTimeBoard.enable();
-        }
         try {
             notices = new kr.shkworld.shktown.service.notice.Notices(this, licenseDatabase,
                     new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages);
@@ -473,6 +468,12 @@ public class SHKTown extends JavaPlugin {
         }
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
                 economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts);
+        // 알바 현황 (프리미엄 앱): 시설(알바 자리)이 만들어진 뒤에 연결한다.
+        if (premium != null && facilities.partTime() != null) {
+            partTimeBoard = new kr.shkworld.shktown.service.parttime.PartTimeBoard(this, facilities.partTime(),
+                    premium.status()::isPremium, messages);
+            partTimeBoard.enable();
+        }
         if (plugins.isPluginEnabled("CraftEngine")) {
             try {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();

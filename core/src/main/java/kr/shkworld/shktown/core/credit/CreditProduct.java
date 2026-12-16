@@ -43,7 +43,8 @@ public record CreditProduct(String key, String name, long price, Kind kind, Stri
 
     /**
      * 기획서 표의 기본 상품. 설정이 없을 때 쓴다. 이미 있는 상품(슬롯·창고 확장, 프리미엄)은 각자의 명령에 있다.
-     * 확장권은 추가 인벤토리가 들어오기 전까지 판매를 끈다.
+     * 확장권은 추가 인벤토리 런타임 확인 뒤 PM 승인으로 켠다. 생명보험은 사망 처리(공통 체력)에 연결되기 전까지 끈다
+     * (QA 2026-12-17: 효과 없이 CD만 빠지는 판매 금지).
      */
     public static List<CreditProduct> defaults() {
         return List.of(
@@ -53,7 +54,7 @@ public record CreditProduct(String key, String name, long price, Kind kind, Stri
                         "shktown:service_inventory_expand_2", 1, false),
                 new CreditProduct("inventory_expand_4", "인벤토리 4줄 확장권", 5_200, Kind.ITEM,
                         "shktown:service_inventory_expand_4", 1, false),
-                new CreditProduct("life_insurance", "생명보험 10개", 300, Kind.ITEM, "shktown:service_life_insurance", 10, true),
+                new CreditProduct("life_insurance", "생명보험 10개", 300, Kind.ITEM, "shktown:service_life_insurance", 10, false),
                 new CreditProduct("slaughter_pass_5", "도축 추가 도전권 5장", 500, Kind.SLAUGHTER_PASSES, "", 5, true),
                 new CreditProduct("slaughter_pass_10", "도축 추가 도전권 10장", 900, Kind.SLAUGHTER_PASSES, "", 10, true));
     }
