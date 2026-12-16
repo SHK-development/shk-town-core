@@ -230,6 +230,24 @@ final class ShopStockPhases {
                     "수량0=[" + zeroQty + "] 재고0=[" + soldOut + "] 잔액0 직후=[" + poorNow + "] 잔액 복구 직후=[" + richNow + "]");
         });
 
+        // 돈 + 재료 상품(고기 조리 A: 50원 + 생닭고기 1개, price-mode ALL)은 무엇이 모자란지 항목마다 판정한다 (UI/UX·QA L4-5)
+        c.scenario("SS-buyblock-cost", REFS + ", 돈+재료 부족 구분", () -> {
+            String cook = "_shk_slaughter_cooking_A";
+            c.clearInventory(p);
+            c.console("shkshopqty " + p.name + " 1");
+            c.setBalance(p, 100_000);
+            var richNoMeat = shop(c, p, "buyblock1" + cook);
+            c.give(p, "shktown:slaughter_raw_chicken", 1);
+            c.setBalance(p, 10);
+            var poorWithMeat = shop(c, p, "buyblock1" + cook);
+            c.setBalance(p, 100_000);
+            var both = shop(c, p, "buyblock1" + cook);
+            c.clearInventory(p);
+            c.check("SS-buyblock-cost", "돈 충분+재료 0 → cost, 돈 부족+재료 보유 → money, 둘 다 있으면 none",
+                    richNoMeat.equals("cost") && poorWithMeat.equals("money") && both.equals("none"),
+                    "돈충분·재료없음=[" + richNoMeat + "] 돈부족·재료있음=[" + poorWithMeat + "] 둘다있음=[" + both + "]");
+        });
+
         c.scenario("SS-blocked", REFS, () -> {
             c.clearInventory(p);
             c.setBalance(p, 100_000);

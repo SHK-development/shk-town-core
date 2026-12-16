@@ -1017,6 +1017,13 @@ function Invoke-PhaseStep([string]$phase) {
             $shopText = $shopText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
             $shopText = $shopText -replace '(?m)^(\s+max:) 5000', '$1 60'
             Write-Text $shop $shopText
+            # 돈 + 재료(price-mode ALL) 상품의 부족 판정(SS-buyblock-cost): 고기 조리 상점을 숨김만 풀어 설치한다.
+            $cookShop = Join-Path $Server 'plugins\UltimateShop\shops\shk_slaughter_cooking.yml'
+            $cookMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-slaughter-cooking-menu.yml'
+            Write-FromRepo 'plugins/UltimateShop/shops/shk_slaughter_cooking.yml' $cookShop
+            Write-FromRepo 'plugins/UltimateShop/menus/shop_menu_templates/shk-slaughter-cooking-menu.yml' $cookMenu
+            $cookText = [System.IO.File]::ReadAllText($cookShop, [System.Text.Encoding]::UTF8)
+            Write-Text $cookShop ($cookText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false')
             # 샌드박스 서버 거래 횟수와 이력을 비우고 시작한다.
             Remove-RtPath $uses
             Invoke-CoreSql 'DROP TABLE IF EXISTS shop_price_history, shop_price_history_off;'
@@ -1029,7 +1036,7 @@ function Invoke-PhaseStep([string]$phase) {
             Write-CoreConfig $coreUrl 30 "market:`n  history:`n    interval-minutes: 1"
             try { Invoke-Phase $phase } finally {
                 Write-CoreConfig $coreUrl
-                Remove-RtPath @($shop, $shopMenu, $uses)
+                Remove-RtPath @($shop, $shopMenu, $uses, $cookShop, $cookMenu)
                 foreach ($jar in $extras) {
                     $path = Join-Path $Server "plugins\$jar"
                     for ($i = 0; $i -lt 30 -and (Test-Path $path); $i++) {

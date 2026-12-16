@@ -54,7 +54,8 @@ public final class ShopStock implements Listener {
 
         if (plugin.getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
             TradeResults results = new TradeResults();
-            ShopPlaceholders placeholders = new ShopPlaceholders(quantities, results, this::priceView, tradable);
+            ShopPlaceholders placeholders = new ShopPlaceholders(quantities, results, this::priceView, tradable,
+                    kr.shkworld.shktown.integration.ultimateshop.ShopRefill.configuredMinutes(plugin));
             placeholders.register();
             plugin.getCommand("shkshoptrade").setExecutor(new TradeCommand(placeholders, results));
         }
