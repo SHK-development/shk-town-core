@@ -184,6 +184,7 @@ final class StackPhases {
         });
         FontPhases.run(c);
         PrefPhases.run(c);
+        HudPlaceholderPhases.run(c);
         return "stop";
     }
 
