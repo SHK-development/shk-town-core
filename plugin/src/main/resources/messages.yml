@@ -791,6 +791,8 @@ credit-shop:
   duplicate: '이미 처리한 구매예요. 다시 사려면 /크레딧상점 <key>부터 해 주세요.'
   expired: '확인 시간이 지났거나 확인할 구매가 없어요. /크레딧상점 <key>로 다시 확인해 주세요.'
   unknown: '없는 상품이에요. /크레딧상점으로 목록을 확인해 주세요.'
+  line-soon: '<dark_gray>- <name>: <price> CD (준비 중)'
+  not-on-sale: '아직 준비 중인 상품이에요: <name>'
   unavailable: '지금은 크레딧 상점을 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.'
 premium:
   granted: '프리미엄이 적용됐어요. 만료: <until>'

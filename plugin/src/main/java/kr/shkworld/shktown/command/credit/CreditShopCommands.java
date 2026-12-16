@@ -34,8 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code /크레딧상점 <상품>}이 가격·잔액을 보여 주고, 30초 안의 {@code /크레딧상점 <상품> 확인}으로 산다.
  * 이미 있는 CD 상품(프리미엄 {@code /프리미엄 구매}, 전문 라이센스 슬롯 {@code /전문라이센스 슬롯확장}, 창고 확장)은 각자의 명령을 쓴다.
  *
- * <p>값 ({@code %shktown_creditshop_...%}): {@code creditshop_count}, {@code creditshop_<n>_key|name|price|amount}(n은 1부터),
- * {@code creditshop_<상품 ID>_name|price|amount}.
+ * <p>값 ({@code %shktown_creditshop_...%}): {@code creditshop_count}, {@code creditshop_<n>_key|name|price|amount|state}(n은 1부터),
+ * {@code creditshop_<상품 ID>_name|price|amount|state}. state는 {@code on_sale | coming_soon}(판매 꺼짐, 화면은 "준비 중").
  */
 public final class CreditShopCommands implements CommandExecutor {
     private static final long CONFIRM_MILLIS = 30_000;
@@ -94,7 +94,7 @@ public final class CreditShopCommands implements CommandExecutor {
             }
             var kind = CreditProduct.Kind.valueOf(product.getString("kind", "ITEM").toUpperCase(Locale.ROOT));
             list.add(new CreditProduct(key, product.getString("name", ""), product.getLong("price-cd", 0), kind,
-                    product.getString("item", ""), product.getInt("amount", 0)));
+                    product.getString("item", ""), product.getInt("amount", 0), product.getBoolean("on-sale", true)));
         }
         if (list.isEmpty()) {
             throw new IllegalArgumentException("상품이 없습니다");
@@ -132,14 +132,18 @@ public final class CreditShopCommands implements CommandExecutor {
         tasks.runSelfConnecting(id, () -> shop.balance(id), balance -> {
             player.sendMessage(messages.get("credit-shop.header", "balance", number(balance)));
             for (var product : shop.products()) {
-                player.sendMessage(messages.get("credit-shop.line", "name", product.name(), "price", number(product.price()),
-                        "key", product.key()));
+                player.sendMessage(messages.get(product.onSale() ? "credit-shop.line" : "credit-shop.line-soon",
+                        "name", product.name(), "price", number(product.price()), "key", product.key()));
             }
             player.sendMessage(messages.get("credit-shop.others"));
         }, () -> player.sendMessage(messages.get("credit-shop.unavailable")));
     }
 
     private void quote(Player player, CreditProduct product) {
+        if (!product.onSale()) {
+            player.sendMessage(messages.get("credit-shop.not-on-sale", "name", product.name()));
+            return;
+        }
         var id = player.getUniqueId();
         tasks.runSelfConnecting(id, () -> shop.balance(id), balance -> {
             var token = HexFormat.of().formatHex(bytes());
@@ -180,6 +184,7 @@ public final class CreditShopCommands implements CommandExecutor {
                 case INSUFFICIENT -> player.sendMessage(messages.get("credit-shop.insufficient",
                         "price", number(product.price()), "balance", number(outcome.balance())));
                 case DUPLICATE -> player.sendMessage(messages.get("credit-shop.duplicate", "key", product.key()));
+                case NOT_ON_SALE -> player.sendMessage(messages.get("credit-shop.not-on-sale", "name", product.name()));
             }
         }, () -> player.sendMessage(messages.get("credit-shop.unavailable")));
     }
@@ -214,6 +219,7 @@ public final class CreditShopCommands implements CommandExecutor {
             case "name" -> product.name();
             case "price" -> number(product.price());
             case "amount" -> String.valueOf(product.amount());
+            case "state" -> product.onSale() ? "on_sale" : "coming_soon";
             default -> null;
         };
     }

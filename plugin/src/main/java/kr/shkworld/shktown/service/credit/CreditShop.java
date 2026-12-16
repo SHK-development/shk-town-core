@@ -22,7 +22,7 @@ import java.util.UUID;
  * 결제된다({@link Result#DUPLICATE}).
  */
 public final class CreditShop {
-    public enum Result { PURCHASED, INSUFFICIENT, DUPLICATE }
+    public enum Result { PURCHASED, INSUFFICIENT, DUPLICATE, NOT_ON_SALE }
 
     /** @param passes 도전권 상품이면 지급 뒤 잔액, 아니면 -1 */
     public record Outcome(Result result, long balance, int passes) {}
@@ -68,6 +68,9 @@ public final class CreditShop {
     public Outcome buy(UUID player, CreditProduct product, String token, long now) throws SQLException {
         if (!token.matches("[A-Za-z0-9]{1,32}")) {
             throw new IllegalArgumentException("확인 번호가 올바르지 않습니다");
+        }
+        if (!product.onSale()) {
+            return new Outcome(Result.NOT_ON_SALE, balance(player), -1);
         }
         return JdbcTransaction.run(database, c -> {
             var spent = credits.spend(c, player, product.price(), CreditTypes.Kind.SPEND,

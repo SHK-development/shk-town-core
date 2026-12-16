@@ -89,16 +89,30 @@ class CreditShopTest {
 
     @Test
     void sameConfirmationIsChargedAndDeliveredOnce() throws Exception {
-        grant(5_000);
+        grant(1_000);
 
-        var first = shop.buy(player, product("inventory_expand_1"), "d1", 10);
-        var again = shop.buy(player, product("inventory_expand_1"), "d1", 11);
+        var first = shop.buy(player, product("life_insurance"), "d1", 10);
+        var again = shop.buy(player, product("life_insurance"), "d1", 11);
 
         assertEquals(CreditShop.Result.PURCHASED, first.result());
         assertEquals(CreditShop.Result.DUPLICATE, again.result());
-        assertEquals(3_400, shop.balance(player));
+        assertEquals(700, shop.balance(player));
         try (var c = db.getConnection()) {
             assertEquals(1, gifts.claimable(c, player, 20, 0).size());
+        }
+    }
+
+    /** PM 2026-12-17: 추가 인벤토리 전에는 확장권을 팔지 않는다. CD도 빠지지 않는다. */
+    @Test
+    void productNotOnSaleIsRefusedWithoutCharge() throws Exception {
+        grant(5_000);
+
+        var outcome = shop.buy(player, product("inventory_expand_1"), "e1", 10);
+
+        assertEquals(CreditShop.Result.NOT_ON_SALE, outcome.result());
+        assertEquals(5_000, shop.balance(player));
+        try (var c = db.getConnection()) {
+            assertTrue(gifts.claimable(c, player, 20, 0).isEmpty());
         }
     }
 
@@ -112,9 +126,9 @@ class CreditShopTest {
     @Test
     void productValidation() {
         assertThrows(IllegalArgumentException.class,
-                () -> new CreditProduct("bad key", "x", 1, CreditProduct.Kind.SLAUGHTER_PASSES, "", 1));
+                () -> new CreditProduct("bad key", "x", 1, CreditProduct.Kind.SLAUGHTER_PASSES, "", 1, true));
         assertThrows(IllegalArgumentException.class,
-                () -> new CreditProduct("x", "x", 1, CreditProduct.Kind.ITEM, "shktown:a", 65), "선물함 한 건 최대 64");
+                () -> new CreditProduct("x", "x", 1, CreditProduct.Kind.ITEM, "shktown:a", 65, true), "선물함 한 건 최대 64");
         assertThrows(IllegalArgumentException.class, () -> new CreditShop(db, credits, gifts, slaughter,
                 java.util.List.of(CreditProduct.defaults().getFirst(), CreditProduct.defaults().getFirst())));
     }
