@@ -1,0 +1,40 @@
+# 절도 (전문 라이센스). 근거: 기획서 [라이센스] 절도 (2026.11.28 작성, 12.03 수정, 상태 [초안]).
+# 1차 구현은 기획서 §6 "최초 적용" = 3급 자판기 절도. 준2급 주택단지·특수 상자는 다음 단계.
+# 아이템 ID 중 락픽 3종과 자격증은 Graphics 정의 전 임시 ID다(.collab/overnight-20261216/ITEM-ID-MAP.md에 등록 요청).
+name: 절도
+certificate-item: 'shktown:theft_license'
+
+# 슬롯 1칸 (config.yml license.professional.occupancy.theft)
+license-purchase:
+  price: 5000000
+  materials:
+    'shktown:crafting_lockpick_old': 80
+
+# 승급하면 경험치는 0부터 (비누적). 2급 → 준1급은 경험치 9,000만 정해지고 비용·재료가 미정이라 승급 경로를 두지 않는다.
+promotions:
+  grade_3: {xp: 1000, price: 7500000, materials: {'shktown:crafting_lockpick': 50}}
+  pre_grade_2: {xp: 3500, price: 10000000, materials: {'shktown:crafting_lockpick_precision': 30, 'shktown:crafting_lockpick': 50}}
+
+# 아래는 절도 콘텐츠 설정 (전문 직업 공통 설정과 별개).
+theft:
+  # 락픽 개방·실제 절도 성공률(%) = base + step × (3급부터 오른 등급 수). 두 판정은 서로 독립.
+  success:
+    base: 70
+    step: 3
+  lockpick:
+    seconds: 3
+  vending:
+    required-grade: grade_3
+    lockpick-item: 'shktown:crafting_lockpick_old'
+    open-minutes: 5
+    regenerate-minutes: 30
+    chances: 3
+    omen-minutes: 15
+    report-seconds: 60
+    # 미니게임 결과에 따른 신고시간 감소(초). 성공은 min~max 정수 균등.
+    report-reduce-fail: 5
+    report-reduce-success: {min: 15, max: 20}
+    xp: {success: 2, failure: 2}
+    reward: {item: 'shktown:theft_vinyl_bag', amount: 1, delay-minutes: 7}
+    # 재생성 중인 자판기 안내 (기획서 원문)
+    regenerating-message: '절도된 자판기입니다. 다음에 다시 사용해 주세요.'

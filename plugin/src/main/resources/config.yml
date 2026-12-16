@@ -69,6 +69,7 @@ license:
       smelting: 1
       crafting: 1
       recycling: 2
+      theft: 1
 
 melee:
   # 모든 근접 공격(맨손·도구·무기) 사이의 최소 간격(틱, 10 = 0.5초). 아이템을 바꿔도 우회할 수 없다. 채광·벌목 작업 시간과 별개다.
