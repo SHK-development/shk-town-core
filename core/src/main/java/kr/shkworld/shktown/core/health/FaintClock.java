@@ -10,13 +10,15 @@ import java.util.Objects;
  *   <li>긴 쪽으로 시작했는데 활동 구급대원이 모두 사라지면 기절 시점부터 짧은 쪽으로 다시 센다. 남은 시간이 {@code minGrace}(1분)
  *       미만이면(이미 짧은 쪽을 넘긴 경우 포함) 그 순간부터 {@code minGrace}를 준다. 이 단축은 한 번만 한다.</li>
  * </ul>
- * 응급구조 중 차감 중지(3.바 e)는 응급구조(공무직 작업)와 함께 붙인다.
+ * 응급구조(AED) 중에는 차감을 멈춘다(3.바 e, 의료대원 기획서 아): {@link #pause}·{@link #unpause}. 멈춘 시간만큼 끝이 늦춰진다.
  */
 public final class FaintClock {
     private final FaintRules rules;
     private final long start;
     private long limit;
     private boolean reduced;
+    private long pausedTotal;
+    private long pausedAt = -1;
 
     private FaintClock(FaintRules rules, long start, long limit) {
         this.rules = rules;
@@ -40,13 +42,38 @@ public final class FaintClock {
         return clock;
     }
 
+    /** 차감 정지 (응급구조 시작). 이미 멈춰 있으면 그대로. */
+    public void pause(long now) {
+        if (pausedAt < 0) {
+            pausedAt = now;
+        }
+    }
+
+    /** 차감 재개 (응급구조 취소). 멈춰 있지 않으면 그대로. */
+    public void unpause(long now) {
+        if (pausedAt >= 0) {
+            pausedTotal += Math.max(0, now - pausedAt);
+            pausedAt = -1;
+        }
+    }
+
+    public boolean paused() {
+        return pausedAt >= 0;
+    }
+
+    /** 멈춘 시간을 뺀, 실제로 흐른 기절 시간. */
+    private long elapsed(long now) {
+        long paused = pausedTotal + (pausedAt >= 0 ? Math.max(0, now - pausedAt) : 0);
+        return Math.max(0, now - start - paused);
+    }
+
     /** 활동 구급대원이 0명이 됐다 (모두 AFK·퇴근). */
     public void medicsGone(long now) {
         if (reduced || limit != rules.withMedicsMillis()) {
             return;
         }
         reduced = true;
-        long elapsed = Math.max(0, now - start);
+        long elapsed = elapsed(now);
         limit = rules.withoutMedicsMillis();
         if (limit - elapsed < rules.minGraceMillis()) {
             limit = elapsed + rules.minGraceMillis();
@@ -54,7 +81,7 @@ public final class FaintClock {
     }
 
     public long remainingMillis(long now) {
-        return Math.max(0, start + limit - now);
+        return Math.max(0, limit - elapsed(now));
     }
 
     public boolean expired(long now) {

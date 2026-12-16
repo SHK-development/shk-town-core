@@ -7,6 +7,7 @@ import kr.shkworld.shktown.core.health.HealthRules;
 import kr.shkworld.shktown.core.health.HealthRules.FaintBlock;
 import kr.shkworld.shktown.listener.living.LivingWorkEvent;
 import kr.shkworld.shktown.message.Messages;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -37,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -78,6 +80,8 @@ public final class HealthService implements Listener {
     private final Map<UUID, Faint> fainted = new ConcurrentHashMap<>();
     private volatile IntSupplier activeMedics = () -> 0;
     private volatile DeathPenalty penalty = DeathPenalty.NONE;
+    private volatile Consumer<Player> emergencyCall;
+    private volatile Consumer<UUID> faintDeath = id -> {};
     /** 기절 중 표시 "남은밀리초;기절체력" (서버 정지·크래시 뒤 다음 접속에서 기절을 이어 간다). */
     private final NamespacedKey faintMark;
     /** 접속 종료로 사망했다: 다음 접속 때 이 위치("월드,x,y,z,yaw,pitch")에서 부활한다. */
@@ -123,6 +127,52 @@ public final class HealthService implements Listener {
     /** 경제 연결 뒤 사망 페널티를 붙인다 (경제가 꺼져 있으면 페널티 없음). */
     public void deathPenalty(DeathPenalty penalty) {
         this.penalty = Objects.requireNonNull(penalty);
+    }
+
+    /**
+     * 119 직접 신고(의료대원 기획서 사.①): 기절 중 채팅으로 정확히 {@code 119}를 치면 채팅을 내보내지 않고 메인 스레드에서
+     * 이 동작을 부른다. 연결하지 않으면 다른 채팅처럼 막는다.
+     */
+    public void emergencyCall(Consumer<Player> call) {
+        this.emergencyCall = call;
+    }
+
+    /** 기절한 사람이 사망했을 때(시간 끝·기절 중 피해·명령, 접속 종료 사망 제외) 메인 스레드에서 알린다. 119 신고 종료용. */
+    public void faintDeath(Consumer<UUID> listener) {
+        this.faintDeath = Objects.requireNonNull(listener);
+    }
+
+    /** 남은 기절 시간(밀리초). 기절 중이 아니면 -1. */
+    public long faintRemainingMillis(UUID player) {
+        var faint = fainted.get(player);
+        return faint == null ? -1 : faint.clock.remainingMillis(System.currentTimeMillis());
+    }
+
+    /** 응급구조 중 기절 시간 차감 정지·재개 (기획서 3.바 e). 기절 중이 아니면 아무것도 하지 않는다. */
+    public void pauseFaint(UUID player, boolean paused) {
+        var faint = fainted.get(player);
+        if (faint == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (paused) {
+            faint.clock.pause(now);
+        } else {
+            faint.clock.unpause(now);
+        }
+    }
+
+    /**
+     * 응급구조 성공: 기절을 풀고 최대 체력의 {@code percent}%로 회복한다 (기획서 아, 20%). 기절 중이 아니면 false.
+     */
+    public boolean rescue(Player player, double percent) {
+        var id = player.getUniqueId();
+        if (fainted.remove(id) == null) {
+            return false;
+        }
+        mark(player, false);
+        health.set(id, Math.max(1, health.max() * percent / 100.0));
+        return true;
     }
 
     public HealthConfig config() {
@@ -239,6 +289,7 @@ public final class HealthService implements Listener {
     private void die(Player player, String cause) {
         var id = player.getUniqueId();
         fainted.remove(id);
+        notifyFaintDeath(id);
         penalty.apply(player, cause);
         mark(player, false);
         health.set(id, rules.reviveHealth());
@@ -251,6 +302,14 @@ public final class HealthService implements Listener {
         }
         player.sendMessage(messages.get("health.died"));
         plugin.getLogger().info("가상 사망: " + player.getName() + " → " + (target == null ? "이동 없음" : describe(target)));
+    }
+
+    private void notifyFaintDeath(UUID id) {
+        try {
+            faintDeath.accept(id);
+        } catch (RuntimeException e) {
+            plugin.getLogger().log(Level.WARNING, "기절 사망 알림 처리 실패: " + id, e);
+        }
     }
 
     /** 같은 월드의 가장 가까운 병원. 없으면 그 월드의 스폰 [임시]. */
@@ -513,7 +572,19 @@ public final class HealthService implements Listener {
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onChat(AsyncChatEvent event) {
-        if (blocked(event.getPlayer(), FaintBlock.CHAT)) {
+        var call = emergencyCall;
+        var player = event.getPlayer();
+        if (call != null && fainted.containsKey(player.getUniqueId())
+                && "119".equals(PlainTextComponentSerializer.plainText().serialize(event.message()).strip())) {
+            event.setCancelled(true); // 신고 문구는 다른 사람에게 보이지 않는다
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (player.isOnline() && fainted.containsKey(player.getUniqueId())) {
+                    call.accept(player);
+                }
+            });
+            return;
+        }
+        if (blocked(player, FaintBlock.CHAT)) {
             event.setCancelled(true);
             event.getPlayer().sendMessage(messages.get("health.chat-blocked"));
         }

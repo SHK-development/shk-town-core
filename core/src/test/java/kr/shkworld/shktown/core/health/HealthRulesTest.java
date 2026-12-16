@@ -95,4 +95,26 @@ class HealthRulesTest {
         return new HealthRules(100, 5, new HealRule(0.3, -1, 0), perSecond, "hunger", FAINT, 30,
                 EnumSet.of(FaintBlock.CHAT), Map.of("bandage", new HealRule(0.7, 20, 10)));
     }
+    /** 응급구조(AED) 중에는 기절 시간 차감이 멈추고, 멈춘 만큼 끝이 늦춰진다 (의료대원 기획서 3.바 e, 아). */
+    @Test
+    void pausedFaintClockDoesNotCountDown() {
+        var clock = FaintClock.start(FAINT, 0, 1);
+        clock.pause(MIN);
+        assertTrue(clock.paused());
+        assertEquals(9 * MIN, clock.remainingMillis(MIN + 10_000), "멈춘 동안 그대로");
+        clock.unpause(MIN + 10_000);
+        assertEquals(9 * MIN, clock.remainingMillis(MIN + 10_000));
+        assertFalse(clock.expired(10 * MIN + 9_999), "멈춘 10초만큼 늦게 끝난다");
+        assertTrue(clock.expired(10 * MIN + 10_000));
+    }
+
+    /** 구급대원이 모두 사라져 5분으로 줄일 때 멈춘 시간은 흐른 시간에 넣지 않는다. */
+    @Test
+    void pausedTimeIsNotCountedWhenMedicsLeave() {
+        var clock = FaintClock.start(FAINT, 0, 1);
+        clock.pause(0);
+        clock.unpause(2 * MIN);
+        clock.medicsGone(4 * MIN); // 실제로 흐른 시간 2분
+        assertEquals(3 * MIN, clock.remainingMillis(4 * MIN));
+    }
 }
