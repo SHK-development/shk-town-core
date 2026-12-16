@@ -67,8 +67,6 @@ public final class HealthService implements Listener {
     private final Predicate<Player> exempt;
     private final Map<UUID, Faint> fainted = new ConcurrentHashMap<>();
     private volatile IntSupplier activeMedics = () -> 0;
-    /** 병원 이동(가상 사망) 중인 플레이어: 기절 중 텔레포트 차단에서 뺀다. 메인 스레드 전용. */
-    private UUID hospitalTrip;
 
     /** 기절 상태. 메인 스레드만 바꾸고 PlaceholderAPI 스레드는 읽기만 한다. */
     private static final class Faint {
@@ -214,12 +212,7 @@ public final class HealthService implements Listener {
         player.setFallDistance(0);
         var target = hospital(player.getLocation());
         if (target != null) {
-            hospitalTrip = id;
-            try {
-                player.teleport(target);
-            } finally {
-                hospitalTrip = null;
-            }
+            player.teleport(target); // 기절 상태를 먼저 지웠으므로 텔레포트 차단에 걸리지 않는다
         }
         player.sendMessage(messages.get("health.died"));
         plugin.getLogger().info("가상 사망: " + player.getName() + " → " + (target == null ? "이동 없음" : describe(target)));
@@ -349,11 +342,11 @@ public final class HealthService implements Listener {
         event.setTo(kept);
     }
 
-    /** 기절은 그 자리에서 구조를 기다린다: 명령·플러그인·진주 등 모든 텔레포트를 막는다 (병원 이동만 허용, QA). */
+    /** 기절은 그 자리에서 구조를 기다린다: 명령·플러그인·진주·포털 등 모든 텔레포트를 막는다 (QA). */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         var player = event.getPlayer();
-        if (blocked(player, FaintBlock.MOVE) && !player.getUniqueId().equals(hospitalTrip)) {
+        if (blocked(player, FaintBlock.MOVE)) {
             refuse(player, event);
         }
     }
