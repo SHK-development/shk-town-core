@@ -23,7 +23,8 @@ param(
     [int[]]$LoadPlayers = @(10),
     [int]$LoadRounds = 5,
     [string]$Work = (Join-Path $env:TEMP 'runtime-tests-sandbox'),
-    [string]$ServerRepo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\servers\shk-town-server')).Path,
+    # 비우면 이 worktree가 속한 저장소 기준 SHK-TOWN\servers\shk-town-server (아래에서 계산)
+    [string]$ServerRepo = '',
     [string]$ItemsBranch = 'main',
     # 구 SHKShopStock jar. shop-stock-legacy 단계(Core 통합본과의 중복 활성화 방지)에 필요하다.
     [string]$ShopStockJar = '',
@@ -47,6 +48,16 @@ $ErrorActionPreference = 'Continue'
 # -File 실행에서는 "a,b"가 문자열 하나로 들어오므로 쉼표로 나눈다.
 $Phases = @($Phases | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $Core = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $ServerRepo) {
+    # 정션(C:\Users\Public\shk-link-*)에서 불러도 상대 경로가 아니라 git 공통 디렉터리(SHK-TOWN\plugins\shk-town\.git)의 실제
+    # 위치로 찾는다. 상대 경로로 풀면 C:\Users\servers\...가 되어 격리 검사가 -Cleanup까지 막았다 (QA 2026-12-16).
+    $common = git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir 2>$null
+    if ($LASTEXITCODE -eq 0 -and $common) {
+        $candidate = Join-Path (Split-Path (Split-Path $common -Parent) -Parent) '..\servers\shk-town-server'
+        if (Test-Path $candidate) { $ServerRepo = (Resolve-Path $candidate).Path }
+    }
+    if (-not $ServerRepo) { throw '서버 저장소를 찾지 못했습니다. -ServerRepo로 SHK-TOWN\servers\shk-town-server를 지정하세요.' }
+}
 $CoreContainer = 'shk-rt-core-db'
 $EcoContainer = 'shk-rt-eco-db'
 # 이름을 바꾸기 전(S8) 실행기가 만든 컨테이너. -Cleanup이 함께 지운다.
