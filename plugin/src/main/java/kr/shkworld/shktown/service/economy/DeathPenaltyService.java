@@ -20,7 +20,6 @@ import kr.shkworld.shktown.persistence.economy.EconomyTransactionRepository.Begi
 import kr.shkworld.shktown.service.health.DeathInsurance;
 import kr.shkworld.shktown.service.health.DeathPenalty;
 import kr.shkworld.shktown.task.PlayerTasks;
-import net.milkbowl.vault.economy.Economy;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -37,17 +36,18 @@ import java.util.UUID;
  *
  * <p>경제 거래 기록을 쓴다: INTENT(T1) 커밋 → 영수증 출금 → 결과 기록. 출금 확인이면 CONFIRMED, 출금 안 됨이면
  * CANCELLED, 알 수 없으면 보류(관리자 확인). 금액은 사망 시점 잔액의 비율(원 단위 내림)이라 잔액을 넘지 않는다
- * ("부족하면 있는 만큼"). 잔액이 0 이하면 거래를 만들지 않는다. 같은 플레이어의 페널티가 진행 중이면(미완료 거래 중복 키)
- * 두 번째는 건너뛴다. 생명보험 가입자는 면제한다({@link DeathInsurance}, 보험 기능은 아직 없음).
+ * ("부족하면 있는 만큼"). 잔액이 0 이하면 거래를 만들지 않는다. 거래 범위는 사망마다 달라(scope = 거래 ID) 보류된
+ * 거래가 있어도 다음 사망의 페널티는 그대로 적용된다(이중 차감은 거래별 영수증이 막는다, QA). 생명보험 가입자는 면제한다
+ * ({@link DeathInsurance}, 보험 기능은 아직 없음).
  *
- * <p>잔액은 Vault 기본 통화로 읽는다(economy.currency와 같아야 한다, MeowEco 기본 통화).
+ * <p>잔액은 출금과 같은 경로·통화(MeowEco {@code economy.currency}, 동결 제외)로 비동기에서 읽는다 (QA: Vault 기본 통화와
+ * 다를 수 있음). 읽지 못하면 페널티 없이 기록만 남긴다.
  */
 public final class DeathPenaltyService implements DeathPenalty {
     public static final String TX_TYPE = "DEATH_PENALTY";
-    public static final String SCOPE = "death";
     public static final String RECEIPT_UNKNOWN = "receipt-unknown";
 
-    public enum Result { CHARGED, NOT_CHARGED, HELD, DUPLICATE }
+    public enum Result { CHARGED, NOT_CHARGED, HELD, DUPLICATE, NO_BALANCE, NOTHING }
 
     private final JavaPlugin plugin;
     private final EconomyTransactionRepository journal;
@@ -97,26 +97,32 @@ public final class DeathPenaltyService implements DeathPenalty {
             notify(id, "health.penalty-insured", null);
             return;
         }
-        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
-        if (registration == null) {
-            plugin.getLogger().warning("[사망 페널티] 경제 플러그인이 없어 적용하지 못했습니다: " + player.getName());
-            return;
-        }
-        var balance = BigDecimal.valueOf(registration.getProvider().getBalance(player));
-        var amount = amount(balance, percent);
-        if (amount.signum() <= 0) {
-            return;
-        }
         var tx = UUID.randomUUID();
-        plugin.getLogger().info("[사망 페널티] 시작: " + player.getName() + " tx=" + tx + " 잔액 " + balance.toPlainString()
-                + " × " + percent.toPlainString() + "% = " + amount.toPlainString() + " (" + cause + ")");
-        tasks.run(id, connection -> charge(connection, id, tx, amount, balance, cause), result -> {
-            plugin.getLogger().info("[사망 페널티] 결과: " + player.getName() + " tx=" + tx + " " + result);
-            if (result == Result.CHARGED) {
-                notify(id, "health.penalty", amount);
+        var name = player.getName();
+        plugin.getLogger().info("[사망 페널티] 시작: " + name + " tx=" + tx + " " + percent.toPlainString() + "% (" + cause + ")");
+        tasks.run(id, connection -> {
+            var balance = payments.balance(id, currency);
+            if (balance.isEmpty()) {
+                return new Charged(Result.NO_BALANCE, BigDecimal.ZERO);
+            }
+            var amount = amount(balance.get(), percent);
+            if (amount.signum() <= 0) {
+                return new Charged(Result.NOTHING, BigDecimal.ZERO);
+            }
+            return new Charged(charge(connection, id, tx, amount, balance.get(), cause), amount);
+        }, charged -> {
+            plugin.getLogger().info("[사망 페널티] 결과: " + name + " tx=" + tx + " " + charged.result() + " 금액 "
+                    + charged.amount().toPlainString());
+            if (charged.result() == Result.NO_BALANCE) {
+                plugin.getLogger().warning("[사망 페널티] 잔액을 읽지 못해 적용하지 않았습니다: " + name + " (" + currency + ")");
+            }
+            if (charged.result() == Result.CHARGED) {
+                notify(id, "health.penalty", charged.amount());
             }
         }, () -> plugin.getLogger().severe("[사망 페널티] 처리 실패(영수증으로 확인 필요): " + player.getName() + " tx=" + tx));
     }
+
+    private record Charged(Result result, BigDecimal amount) {}
 
     /** [비동기] 거래 시작 → 출금 → 결과 기록. */
     Result charge(Connection connection, UUID player, UUID tx, BigDecimal amount, BigDecimal balance, String cause)
@@ -125,7 +131,7 @@ public final class DeathPenaltyService implements DeathPenalty {
         try {
             var params = "{\"percent\":\"" + percent.toPlainString() + "\",\"balance\":\"" + balance.toPlainString()
                     + "\",\"cause\":\"" + cause.replaceAll("[^a-z-]", "") + "\"}";
-            var transaction = new NewTransaction(tx, TX_TYPE, player, SCOPE, currency, amount, params);
+            var transaction = new NewTransaction(tx, TX_TYPE, player, tx.toString(), currency, amount, params);
             var intent = Event.system("INTENT", Outcome.OK, null, cause);
             var begun = JdbcTransaction.run(connection, c -> journal.begin(c, transaction, intent, clock.instant()));
             if (begun instanceof BeginResult.Duplicate) {
