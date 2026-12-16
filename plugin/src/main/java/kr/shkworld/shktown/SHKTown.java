@@ -18,6 +18,7 @@ import kr.shkworld.shktown.persistence.economy.EconomySchema;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.persistence.license.LifeLicenseSchema;
 import kr.shkworld.shktown.service.SafeShutdown;
+import kr.shkworld.shktown.service.economy.SettlementGrants;
 import kr.shkworld.shktown.service.license.LifeLicenseGrant;
 import kr.shkworld.shktown.service.license.TutorialLicenseGrantService;
 import org.bukkit.command.Command;
@@ -46,6 +47,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.listener.theft.VendingTheft vendingTheft;
     private TutorialLicenseGrantService tutorialGrants;
     private TutorialLicenseGrantSettings tutorialGrantSettings;
+    /** 정착 지원금. DB가 없거나 금액이 0이거나 준비에 실패하면 null(지급 안 함). */
+    private SettlementGrants settlementGrants;
 
     private java.util.Collection<kr.shkworld.shktown.core.license.LicenseType> tutorialGrantTypes() {
         var settings = tutorialGrantSettings;
@@ -59,6 +62,7 @@ public class SHKTown extends JavaPlugin {
     private FishingGuard fishingGuard;
     private FarmingGuard farmingGuard;
     private final ServiceGate gate = new ServiceGate();
+    private kr.shkworld.shktown.service.civil.CivilService civil;
     private MarketBootstrap market;
     private EconomyBootstrap economy;
     /** 시작할 때 한 번만 읽는다 (옛 키 경고가 모듈마다 반복 출력되지 않게). */
@@ -186,6 +190,26 @@ public class SHKTown extends JavaPlugin {
         getLogger().info("사망 페널티: 보유 돈의 " + percent.toPlainString() + "% [임시]");
     }
 
+    /** 공무직 근무 (T-CORE-028). civil-service.yml이 잘못되면 공무직만 끈다. */
+    private void enableCivilService(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
+                                    kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts) {
+        try {
+            var rules = kr.shkworld.shktown.config.civil.CivilConfig.parse(
+                    kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml"));
+            var storage = new kr.shkworld.shktown.persistence.civil.CivilStorage();
+            storage.initialize(licenseDatabase);
+            var tasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
+            civil = new kr.shkworld.shktown.service.civil.CivilService(this, rules, storage, treasury, alerts, tasks, gate,
+                    messages);
+            civil.enable();
+            new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, storage, tasks, messages).enable();
+            getLogger().info("공무직: 기관 " + rules.agencies().size() + "개");
+        } catch (IOException | SQLException | RuntimeException e) {
+            civil = null;
+            getLogger().log(Level.SEVERE, "공무직을 초기화하지 못했습니다 (civil-service.yml·DB 확인).", e);
+        }
+    }
+
     /** config.yml treasury.shop-purchase-percent (확정 정책 10). 0이면 누적하지 않고, 잘못된 값이면 경고하고 끈다. */
     private kr.shkworld.shktown.core.treasury.RevenueShare shopPurchaseShare() {
         var value = getConfig().getString("treasury.shop-purchase-percent", "10");
@@ -223,6 +247,23 @@ public class SHKTown extends JavaPlugin {
         }
     }
 
+    /**
+     * 채집 라이센스 폐지 (POLICIES-POL-090 OPEN-016, 개발자 승인 2026-12-16): 남은 gathering 행을 retired_license_rows에 보관하고
+     * 지운다. 남은 행이 없으면 아무것도 하지 않는다. 실패해도 기동은 계속한다 (코드는 이미 gathering을 쓰지 않는다).
+     */
+    private void retireGathering() {
+        try {
+            int moved = kr.shkworld.shktown.persistence.license.RetiredLicenses.retire(licenseDatabase,
+                    kr.shkworld.shktown.persistence.license.RetiredLicenses.GATHERING,
+                    "POL-090 OPEN-016 채집 라이센스 폐지", System.currentTimeMillis());
+            if (moved > 0) {
+                getLogger().warning("폐지한 채집 라이센스 기록 " + moved + "행을 retired_license_rows에 보관하고 지웠습니다.");
+            }
+        } catch (IOException | SQLException | RuntimeException error) {
+            getLogger().log(java.util.logging.Level.SEVERE, "채집 라이센스 기록 정리 실패 (기록은 그대로 남고 쓰이지 않습니다)", error);
+        }
+    }
+
     private void connectTutorialGrants(TutorialLicenseGrantSettings settings) throws SQLException, IOException {
         String jdbcUrl = getConfig().getString("database.jdbc-url", "").trim();
         if (jdbcUrl.isEmpty()) {
@@ -247,6 +288,7 @@ public class SHKTown extends JavaPlugin {
         licenseDatabase = new HikariDataSource(config);
         market.attachDatabase(licenseDatabase);
         LifeLicenseSchema.initialize(licenseDatabase);
+        retireGathering();
         EconomySchema.initialize(licenseDatabase);
         var treasuryStorage = new kr.shkworld.shktown.persistence.treasury.TreasuryStorage();
         treasuryStorage.initialize(licenseDatabase);
@@ -327,6 +369,7 @@ public class SHKTown extends JavaPlugin {
         var plugins = getServer().getPluginManager();
         var currency = getConfig().getString("economy.currency", "").trim();
         economy.connect(licenseDatabase, licenses, currency);
+        connectSettlementGrants(currency);
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
                 economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts);
         if (plugins.isPluginEnabled("CraftEngine")) {
@@ -374,19 +417,22 @@ public class SHKTown extends JavaPlugin {
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전문 직업·작업대를 초기화하지 못했습니다.", e);
             }
-            // 시청 도움 요청·이동권 (POL-053). 근무 판정(D15)이 정해지기 전에는 권한으로 임시 판정하고 기본 꺼짐.
+            // 시청 도움 요청·이동권 (POL-053). 근무 판정은 권한 노드(기본: 공무직 시청 근무 shktown.civil.cityhall.duty), 기본 꺼짐.
             try {
                 var hall = getConfig().getConfigurationSection("cityhall");
                 var hallSettings = new kr.shkworld.shktown.listener.cityhall.CityHallHelp.Settings(
                         hall != null && hall.getBoolean("enabled", false),
                         hall == null ? "shktown:cityhall_travel_ticket" : hall.getString("ticket-item", "shktown:cityhall_travel_ticket"),
-                        hall == null ? "shktown.cityhall.staff" : hall.getString("staff-permission", "shktown.cityhall.staff"),
-                        hall == null || hall.getBoolean("remove-on-visit", true));
+                        hall == null ? "shktown.civil.cityhall.duty" : hall.getString("staff-permission", "shktown.civil.cityhall.duty"),
+                        hall == null || hall.getBoolean("remove-on-visit", true),
+                        hall == null ? kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX
+                                : hall.getInt("max-requests", kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX));
                 new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages, hallSettings,
                         player -> player.hasPermission(hallSettings.staffPermission())).enable();
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
+            enableCivilService(treasuryStorage, deficitAlerts);
             // 절도 3급 자판기 (절도 기획서 [초안]). 기본 꺼짐(theft.enabled).
             try {
                 var theftSettings = kr.shkworld.shktown.config.theft.TheftSettings.load(
@@ -414,10 +460,15 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (civil != null && licenseDatabase != null) {
+            civil.close(licenseDatabase);
+            civil = null;
+        }
         if (economy != null) {
             economy.recordUnfinishedTransactions();
         }
         tutorialGrants = null;
+        settlementGrants = null;
         if (vendingTheft != null) {
             vendingTheft.disable();
         }
@@ -475,10 +526,12 @@ public class SHKTown extends JavaPlugin {
         }
 
         var logger = getLogger();
-        getServer().getScheduler().runTaskAsynchronously(this, () -> {
+        var settlement = settlementGrants;
+        kr.shkworld.shktown.task.PlayerTasks.background(this, () -> {
             try {
                 var granted = grants.grantInitialLicense(playerId);
                 logger.info("튜토리얼 생활 라이센스 지급 확인: " + playerId + " 새로 지급 " + granted);
+                var settlementTx = beginSettlement(settlement, playerId);
                 getServer().getScheduler().runTask(this, () -> {
                     getServer().getPluginManager().callEvent(new kr.shkworld.shktown.event.TutorialCompletedEvent(playerId));
                     // 지급된 생활 라이센스를 등급 캐시에 바로 반영한다 (CORE-08: 첫 조작에서 "확인 중" 재시도 방지).
@@ -493,12 +546,79 @@ public class SHKTown extends JavaPlugin {
                                 ? messages.get("tutorial.completed-none")
                                 : messages.get("tutorial.completed", "licenses", licenseNames(granted)));
                     }
+                    // 정착 지원금은 완료 안내 뒤에 알린다 (처음 마칠 때 한 번)
+                    settlementTx.ifPresent(tx -> paySettlement(settlement, playerId, tx));
                 });
             } catch (SQLException | RuntimeException e) {
                 logger.log(Level.SEVERE, "튜토리얼 생활 라이센스 지급 실패: " + playerId, e);
             }
         });
         return true;
+    }
+
+    private void connectSettlementGrants(String currency) {
+        var amount = java.math.BigDecimal.valueOf(getConfig().getLong("economy.settlement-grant", 0));
+        try {
+            settlementGrants = economy.settlementGrants(licenseDatabase, currency, amount);
+            getLogger().info(settlementGrants == null ? "정착 지원금: 꺼짐 (economy.settlement-grant 0)"
+                    : "정착 지원금: " + amount.toPlainString() + "원 (튜토리얼 완료 때 1회)");
+        } catch (IOException | SQLException | RuntimeException e) {
+            settlementGrants = null;
+            getLogger().log(Level.SEVERE, "정착 지원금을 준비하지 못해 지급하지 않습니다 (다른 기능은 그대로)", e);
+        }
+    }
+
+    /** 비동기 스레드: 정착 지원금 거래를 연다. 이미 받았거나 꺼져 있거나 기록에 실패하면 빈 값(지급 안 함). */
+    private java.util.Optional<UUID> beginSettlement(SettlementGrants settlement,
+                                                     UUID playerId) {
+        if (settlement == null) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return settlement.begin(playerId);
+        } catch (SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "정착 지원금 기록 실패, 지급하지 않음: " + playerId, e);
+            return java.util.Optional.empty();
+        }
+    }
+
+    /** 메인 스레드: 발행(Vault 입금) 후 결과를 비동기로 기록한다. 기록에 실패하면 거래가 미완료로 남아 점검에 잡힌다. */
+    private void paySettlement(SettlementGrants settlement, UUID playerId, UUID tx) {
+        var amount = settlement.amount();
+        SettlementGrants.Deposit result;
+        var registration = getServer().getServicesManager().getRegistration(net.milkbowl.vault.economy.Economy.class);
+        if (registration == null) {
+            result = SettlementGrants.Deposit.NOT_ATTEMPTED;
+        } else {
+            try {
+                result = registration.getProvider().depositPlayer(getServer().getOfflinePlayer(playerId), amount.doubleValue())
+                        .transactionSuccess() ? SettlementGrants.Deposit.PAID : SettlementGrants.Deposit.REFUSED;
+            } catch (RuntimeException e) {
+                getLogger().log(Level.SEVERE, "정착 지원금 입금 중 오류 (보류): " + playerId + " tx=" + tx, e);
+                result = SettlementGrants.Deposit.FAILED;
+            }
+        }
+        if (result == SettlementGrants.Deposit.PAID) {
+            getLogger().info("정착 지원금 지급: " + playerId + " " + amount.toPlainString() + "원 tx=" + tx);
+        } else {
+            getLogger().severe("정착 지원금 지급 실패(" + result + "): " + playerId + " tx=" + tx
+                    + (result == SettlementGrants.Deposit.NOT_ATTEMPTED ? " — 다음 완료 때 다시 받을 수 있음" : " — /shktx inspect로 확인"));
+        }
+        var online = getServer().getPlayer(playerId);
+        if (online != null) {
+            online.sendMessage(result == SettlementGrants.Deposit.PAID
+                    ? messages.get("tutorial.settlement", "amount", String.format("%,d", amount.longValue()))
+                    : messages.get("tutorial.settlement-failed"));
+        }
+        var recorded = result;
+        kr.shkworld.shktown.task.PlayerTasks.background(this, () -> {
+            try {
+                settlement.finish(playerId, tx, recorded);
+            } catch (SQLException | RuntimeException e) {
+                getLogger().log(Level.SEVERE, "정착 지원금 결과 기록 실패(거래 미완료로 남음): " + playerId + " tx=" + tx
+                        + " 결과=" + recorded, e);
+            }
+        });
     }
 
     /** 안내 문구용 생활 직업 이름 (설정 순서, "·"로 연결). */

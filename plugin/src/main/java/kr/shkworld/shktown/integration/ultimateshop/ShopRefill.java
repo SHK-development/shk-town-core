@@ -22,6 +22,11 @@ public final class ShopRefill {
         return minutes(plugin.getConfig().getInt("store.refill-minutes", DEFAULT_MINUTES), plugin.getLogger()::warning);
     }
 
+    /** 메뉴 문구용 충전 주기(분): 범위를 벗어나면 실제 동작과 같은 기본값 (경고는 {@link #schedule}이 한 번 남긴다). */
+    public static int configuredMinutes(JavaPlugin plugin) {
+        return minutes(plugin.getConfig().getInt("store.refill-minutes", DEFAULT_MINUTES), warning -> { });
+    }
+
     static int minutes(int minutes, java.util.function.Consumer<String> warn) {
         if (minutes < MIN_MINUTES || minutes > MAX_MINUTES) {
             warn.accept("store.refill-minutes는 " + MIN_MINUTES + "~" + MAX_MINUTES + "분이어야 합니다: "

@@ -5,7 +5,6 @@ public enum LicenseType {
     MINING("mining", LicenseCategory.LIFE),
     FISHING("fishing", LicenseCategory.LIFE),
     FARMING("farming", LicenseCategory.LIFE),
-    GATHERING("gathering", LicenseCategory.LIFE),
     SKINNING("skinning", LicenseCategory.LIFE),
     CRAFTING("crafting", 1),
     RECYCLING("recycling", 2),

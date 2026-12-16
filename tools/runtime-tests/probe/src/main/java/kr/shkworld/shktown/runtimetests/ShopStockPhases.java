@@ -103,7 +103,10 @@ final class ShopStockPhases {
             var after = shop(c, p, "stock" + A);
             c.console("shkshopqty " + p.name + " 10");
             var qty = shop(c, p, "qty") + " " + shop(c, p, "owned" + A);
-            c.check("SS-trade", "shkshoptrade·재고 상한 60", sold.startsWith("sold 62 ") && capped.equals("60") && left == 0
+            // 대량 판매는 가격 구간 단위로 나눠 합산한다 (POLICIES-POL-090, OPEN-003): price-mode ALL은 한 개씩 카운터를 올려 계산한다.
+            // 재고 0에서 62개: 0~49번째 8,100원 x 50 + 50~61번째 8,027원 x 12 = 501,324원 (한 가격 x 62였다면 502,200원).
+            // 재고 상한(60)을 넘은 2개도 대금을 그대로 받는다 (OPEN-002, 재고만 상한에서 잘린다).
+            c.check("SS-trade", "shkshoptrade·재고 상한 60·구간 합산", sold.equals("sold 62 501,324원") && capped.equals("60") && left == 0
                             && bought.equals("bought 1 8,919원") && after.equals("59") && c.balance(p) == 11_081
                             && qty.equals("10 1"),
                     "판매=[" + sold + "] 상한 후 재고=" + capped + " 남은 목재=" + left + " 구매=[" + bought + "] 재고=" + after
@@ -225,6 +228,24 @@ final class ShopStockPhases {
             c.check("SS-buyblock1", "수량 1 기준·잔액 변동 즉시 반영", zeroQty.equals("none") && soldOut.equals("stock")
                             && poorNow.equals("money") && richNow.equals("none"),
                     "수량0=[" + zeroQty + "] 재고0=[" + soldOut + "] 잔액0 직후=[" + poorNow + "] 잔액 복구 직후=[" + richNow + "]");
+        });
+
+        // 돈 + 재료 상품(고기 조리 A: 50원 + 생닭고기 1개, price-mode ALL)은 무엇이 모자란지 항목마다 판정한다 (UI/UX·QA L4-5)
+        c.scenario("SS-buyblock-cost", REFS + ", 돈+재료 부족 구분", () -> {
+            String cook = "_shk_slaughter_cooking_A";
+            c.clearInventory(p);
+            c.console("shkshopqty " + p.name + " 1");
+            c.setBalance(p, 100_000);
+            var richNoMeat = shop(c, p, "buyblock1" + cook);
+            c.give(p, "shktown:slaughter_raw_chicken", 1);
+            c.setBalance(p, 10);
+            var poorWithMeat = shop(c, p, "buyblock1" + cook);
+            c.setBalance(p, 100_000);
+            var both = shop(c, p, "buyblock1" + cook);
+            c.clearInventory(p);
+            c.check("SS-buyblock-cost", "돈 충분+재료 0 → cost, 돈 부족+재료 보유 → money, 둘 다 있으면 none",
+                    richNoMeat.equals("cost") && poorWithMeat.equals("money") && both.equals("none"),
+                    "돈충분·재료없음=[" + richNoMeat + "] 돈부족·재료있음=[" + poorWithMeat + "] 둘다있음=[" + both + "]");
         });
 
         c.scenario("SS-blocked", REFS, () -> {

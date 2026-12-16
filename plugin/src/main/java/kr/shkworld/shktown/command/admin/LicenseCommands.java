@@ -61,7 +61,7 @@ public final class LicenseCommands implements CommandExecutor {
             id = cached.getUniqueId();
         }
         String name = args[1];
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             String message;
             try (var connection = source.getConnection()) {
                 var result = grants.grant(connection, id, type);

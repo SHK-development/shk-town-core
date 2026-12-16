@@ -62,7 +62,7 @@ class LivingJobOffersTest {
         assertEquals(Map.of("shktown:mining_coal", 100, "shktown:mining_copper_ore", 32, "shktown:mining_iron_ore", 5),
                 mining.promotions().get(6).materials());
         assertEquals(new LivingJobOffers.Trade("shktown:mining_sulfur", 20, 8_000, null), mining.exchanges().get("유황"), "MINING-REQ-006");
-        org.junit.jupiter.api.Assertions.assertFalse(mining.exchanges().containsKey("자수정"), "자수정→희귀한 채광상자 교환 제거 (D-001)");
+        org.junit.jupiter.api.Assertions.assertFalse(mining.exchanges().containsKey("자수정"), "자수정→희귀한 채광 상자 교환 제거 (D-001)");
         assertEquals(List.of("유황"), List.copyOf(mining.exchanges().keySet()));
         var quests = mining.delivery().orElseThrow().quests();
         assertEquals(List.of("석탄", "구리", "철"), List.copyOf(quests.keySet()), "MINING-REQ-005");

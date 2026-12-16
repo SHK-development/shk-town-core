@@ -11,6 +11,9 @@ economy:
   currency: money
   # 미완료 거래 자동 점검(스윕) 주기(분, 1~1440). 범위 밖이면 경고하고 10분을 쓴다.
   sweep-period-minutes: 10
+  # 정착 지원금(원, POLICIES-POL-090 OPEN-005): 튜토리얼을 처음 마칠 때 플레이어마다 한 번 새로 발행(입금)한다. 0이면 주지 않는다.
+  # 재원(발행)은 확정, 금액은 [임시값, 기획 미정(경제 기본 2.나 d)].
+  settlement-grant: 50000
 
 market:
   history:
@@ -39,6 +42,18 @@ treasury:
   # 위 정산 작업: 기동 뒤 첫 실행(초, 1~3600)과 이후 주기(분, 1~1440). 끝난 주만 정산하므로 주기는 지연에만 영향을 준다.
   shop-settle-delay-seconds: 60
   shop-settle-period-minutes: 60
+
+credit:
+  # 크레딧 카드 (T-CORE-031): 들고 우클릭하면 1개를 소모하고 CD를 지급한다. 값은 「경제/크레딧」 기획서 표 [확정].
+  # 서버 config.yml에 이 항목이 없으면 이 기본값을 쓴다. 빈 맵 {}이면 카드 사용을 끈다.
+  cards:
+    'shktown:sponsor_card_copper': 575
+    'shktown:sponsor_card_iron': 1380
+    'shktown:sponsor_card_gold': 2800
+    'shktown:sponsor_card_amethyst': 4500
+    'shktown:sponsor_card_emerald': 6500
+    'shktown:sponsor_card_diamond': 13500
+    'shktown:sponsor_card_netherite': 25000
 
 shutdown:
   # /shkstop: 신규 요청을 막은 뒤 진행 중인 DB 작업·경제 거래를 기다리는 최대 시간(초, 1~600).
@@ -109,6 +124,8 @@ store:
   price-per-item: 1
   # 편의점 상품(UltimateShop의 shk-refill: true 상품) 재고를 서버 전체 구매 횟수 0으로 되돌리는 주기(분, 1~1440).
   # 서버 기동 시점부터 센다. 범위를 벗어나면 기본 20분으로 동작하고 경고한다. 바꾼 값은 재기동 뒤 적용된다.
+  # 메뉴 안내 문구는 %shkshop_refill_minutes%로 이 값을 읽는다. 문구에 숫자를 직접 적은 메뉴
+  # (tools/ui/gen_fishing_menu.py 생성물)가 있으면 함께 바꾼다.
   refill-minutes: 20
 
 # 잠수 알바 (아르바이트 기획서). 급여는 국고에서 지급하며 기본 10분마다 시급의 1/6이다. 시급은 600원 단위.
@@ -127,14 +144,17 @@ parttime:
     store: {name: '편의점 물류 정리'}
 
 # 시청 도움 요청·이동권 (POLICIES-POL-053). 시민 /시청도움 → 근무 중 직원이 [시청] 이동권 우클릭 → 요청자 머리 좌클릭(POL-081) = 순간이동 + 1장 소모.
-# "근무 중" 판정은 공무직 출퇴근(D15)이 정해질 때까지 staff-permission 권한으로 임시 판정한다. 미확정 정책이라 기본은 꺼짐.
+# "근무 중" 판정은 staff-permission 권한이다. 기본값은 공무직 시청 근무 노드(출근한 시청 직원·시청장, T-CORE-028). 기본은 꺼짐.
 # 이동권의 거래·보관 금지와 퇴근 시 소멸, 국고 구매·시청 창고 배달은 출퇴근과 함께 붙인다(지금 없음).
 cityhall:
   enabled: false
   ticket-item: 'shktown:cityhall_travel_ticket'
-  staff-permission: 'shktown.cityhall.staff'
+  # 근무 판정 권한. 공무직 시청 근무(출근 또는 시청장) 중에 붙는 노드 (T-CORE-028, civil-service.yml)
+  staff-permission: 'shktown.civil.cityhall.duty'
   # 직원이 찾아가면 요청을 목록에서 지운다 (기획서에 명시 없음, 기획 확인 대기)
   remove-on-visit: true
+  # 목록 최대 건수 (POLICIES-POL-090 OPEN-029: 오래된 순, 1인 1건, 최대 50건). 가득 차면 새 요청을 받지 않는다.
+  max-requests: 50
 
 # 전당포 (전당포 시스템 기획서, 확정). 품목·가격·확률표는 pawnshop.yml. NPC가 /shkpawn open <플레이어>로 연다.
 # 지급 재원은 발행(Vault 입금, 개발자 답변 15). 순서는 입금 → 회수(D-005 F). 교환한 현금다발 ID는 Core DB에 기록해

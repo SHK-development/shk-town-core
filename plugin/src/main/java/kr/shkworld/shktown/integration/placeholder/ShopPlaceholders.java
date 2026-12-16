@@ -55,14 +55,17 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
 
     public ShopPlaceholders(SelectedQuantities quantities, TradeResults results,
                             BiFunction<String, String, PriceSeries.View> history,
-                            BooleanSupplier tradable) {
+                            BooleanSupplier tradable, int refillMinutes) {
         this.tradable = tradable;
+        this.refillMinutes = refillMinutes;
         this.quantities = quantities;
         this.results = results;
         this.history = history;
     }
 
     private final BooleanSupplier tradable;
+    /** 편의점 재고 충전 주기(분, config.yml store.refill-minutes). 메뉴 안내 문구가 같은 값을 쓰게 한다 (UI/UX). */
+    private final int refillMinutes;
 
     @Override
     public String getIdentifier() {
@@ -86,6 +89,9 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
 
     @Override
     public String onPlaceholderRequest(Player player, String params) {
+        if (params.equals("refill_minutes")) {
+            return String.valueOf(refillMinutes);
+        }
         if (player == null) {
             return UNKNOWN;
         }
@@ -288,7 +294,7 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
         switch (status.getStatus()) {
             case DONE -> { }
             case NOT_ENOUGH -> {
-                return onlyMoney(status.getTakeResult()) ? "money" : "cost";
+                return shortage(player, item, quantity, status.getTakeResult());
             }
             case PERMISSION, PLAYER_MAX, SERVER_MAX, REQUIRE_CONDITION_NOT_MEET -> {
                 return "limit";
@@ -307,6 +313,44 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
         }
 
         return "none";
+    }
+
+    /**
+     * 무엇이 모자란가: 가격 항목마다 직접 확인한다 (돈 = 보유 금액, 재료 = 보유 개수). 돈이 모자라면 money, 돈은 되는데 재료가
+     * 모자라면 cost. UltimateShop 결과 맵의 항목 종류로 가르면 돈 + 재료(price-mode ALL) 상품에서 돈이 충분해도 money가 나왔다
+     * (UI/UX·QA L4-5 고기 조리, 2026-12-16). 항목별로 판단하지 못하면 예전 방식(결과 맵)으로 가른다.
+     */
+    private static String shortage(Player player, ObjectItem item, int quantity, TakeResult result) {
+        boolean money = false;
+        boolean cost = false;
+        try {
+            var storage = ItemStorage.of(player.getInventory());
+            var amounts = item.getBuyPrice().getAmount(player, ShopHelper.getBuyUseTimes(item, player), quantity);
+            for (var entry : amounts.entrySet()) {
+                var price = entry.getKey();
+                if (price.empty || price.playerHasEnough(storage, player, false, entry.getValue().doubleValue())) {
+                    continue;
+                }
+                if (isMoney(price.type)) {
+                    money = true;
+                } else {
+                    cost = true;
+                }
+            }
+        } catch (RuntimeException error) {
+            return onlyMoney(result) ? "money" : "cost";
+        }
+        if (money) {
+            return "money";
+        }
+        if (cost) {
+            return "cost";
+        }
+        return onlyMoney(result) ? "money" : "cost";
+    }
+
+    private static boolean isMoney(ThingType type) {
+        return type == ThingType.HOOK_ECONOMY || type == ThingType.VANILLA_ECONOMY;
     }
 
     private static boolean onlyMoney(TakeResult price) {

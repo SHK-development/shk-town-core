@@ -1,0 +1,100 @@
+# 공무직 공통 근무 체계 (docs/specs/public/civil-service.md, POLICIES-POL-090, design/공무직 기획서 3종·직급표).
+# [확정] 기획서·정책 값, [임시] 설정 가능한 임시값·해석.
+# 기관을 지우면 그 기관 소속자는 접속해도 권한·근무가 적용되지 않는다(DB 소속 행은 그대로 남는다).
+
+# 활동(이동·시선·채팅·명령·상호작용)이 없으면 AFK로 보는 시간(분). 경찰 기획서 미결정 → [임시] 5 (CIVIL-OPEN-002)
+afk-minutes: 5
+
+agencies:
+  # 시청 (시청 기획서) — 시급 [확정], AFK·접속 종료 즉시 퇴근 [확정], 추가근무 50,000·무승인 [확정](원문 유지), 시청장 강제 퇴근 [임시]
+  cityhall:
+    name: '시청'
+    ranks:
+      mayor:      { name: '시청장',     grade: 0, pay: 175000 }
+      manager:    { name: '시청관리관', grade: 1, pay: 170000 }
+      director:   { name: '시청이사관', grade: 2, pay: 165000 }
+      officer:    { name: '시청사무관', grade: 3, pay: 160000 }
+      chief_clerk: { name: '시청주사',  grade: 4, pay: 155000 }
+      assistant:  { name: '시청주사보', grade: 5, pay: 150000 }
+      clerk:      { name: '시청서기',   grade: 6, pay: 145000 }
+      junior:     { name: '시청서기보', grade: 7, pay: 140000 }
+    duty:
+      fund: { account: 'cityhall', name: '시청 국고' }
+      afk-clocks-out: true
+      disconnect-grace-minutes: 0
+      overtime-approval: false
+      managers: [mayor]
+      approvers: [mayor]
+      afk-notify: []
+      # 택시권·시청복은 아이템이 정의되면 추가한다 (시청 기획서 아.)
+      off-duty-items: ['shktown:cityhall_travel_ticket']
+  # 경찰청 (경찰 기획서) — 시급 [확정](직급표의 같은 급은 같은 시급), AFK 출근 유지·미누적 [확정], 접속 종료 5분 [확정]
+  # 추가근무: 일반 경찰은 청장 승인, 청장 본인은 자동 [해석] (civil-service.md CIVIL-REQ-011)
+  police:
+    name: '경찰청'
+    ranks:
+      commissioner: { name: '치안총감', grade: 0, pay: 185000 }
+      deputy:       { name: '치안정감', grade: 1, pay: 180000 }
+      superintendent_general: { name: '치안감', grade: 2, pay: 175000 }
+      senior_superintendent: { name: '경무관', grade: 3, pay: 170000 }
+      superintendent: { name: '총경', grade: 4, pay: 165000 }
+      chief_inspector: { name: '경정', grade: 5, pay: 160000 }
+      inspector:    { name: '경감',     grade: 6, pay: 155000 }
+      lieutenant:   { name: '경위',     grade: 6, pay: 155000 }
+      sergeant:     { name: '경사',     grade: 7, pay: 150000 }
+      officer:      { name: '순경',     grade: 7, pay: 150000 }
+    duty:
+      fund: { account: 'police', name: '경찰 공금' }
+      afk-clocks-out: false
+      disconnect-grace-minutes: 5
+      overtime-approval: true
+      managers: [commissioner, deputy]
+      approvers: [commissioner]
+      afk-notify: [commissioner, deputy]
+      off-duty-items: []
+  # 의료청 (의료대원 기획서) — 시급 [확정], 접속 종료 5분 유예 [확정], 추가근무 청장·수석교수 승인 [확정], 수석교수 정원 1 [확정]
+  medical:
+    name: '의료청'
+    ranks:
+      chief:     { name: '의료청장', grade: 0, pay: 155000 }
+      senior:    { name: '수석교수', grade: 1, pay: 150000, quota: 1 }
+      professor: { name: '교수',     grade: 2, pay: 145000 }
+      fellow:    { name: '전임의',   grade: 3, pay: 140000 }
+      specialist: { name: '전문의',  grade: 4, pay: 135000 }
+      resident:  { name: '전공의',   grade: 5, pay: 130000 }
+      intern:    { name: '수련의',   grade: 6, pay: 125000 }
+      general:   { name: '일반의',   grade: 7, pay: 120000 }
+    duty:
+      fund: { account: 'medical', name: '119 공금' }
+      afk-clocks-out: false
+      disconnect-grace-minutes: 5
+      overtime-approval: true
+      managers: [chief, senior]
+      approvers: [chief, senior]
+      afk-notify: [chief, senior]
+      off-duty-items: []
+  # 이름·직급·권한만 (POL-090). 직급표의 빈 칸은 두지 않는다. 교육청은 넣지 않는다 (개발자 결정 2026-12-16, 직급표 취소선).
+  culture:
+    name: '문화청'
+    ranks:
+      chief:    { name: '문화청장', grade: 0 }
+      vice:     { name: '차장',     grade: 1 }
+      office:   { name: '실장',     grade: 3 }
+      bureau:   { name: '국장',     grade: 4 }
+      team:     { name: '팀장',     grade: 6 }
+  prosecution:
+    name: '공소청'
+    ranks:
+      chief:    { name: '공소청장', grade: 0 }
+      vice:     { name: '차장검사', grade: 1 }
+      senior:   { name: '부장검사', grade: 3 }
+      regular:  { name: '평검사',   grade: 5 }
+      junior:   { name: '검사시보', grade: 6 }
+
+# 모든 근무 기관 공통 [확정]: 기본근무 3시간, 추가근무 3시간(시급 50,000, 직급 시급 대신 [임시]), 세금 10%, 동시 출근 하한 3
+defaults:
+  basic-hours: 3
+  overtime-hours: 3
+  overtime-pay: 50000
+  tax-percent: 10
+  min-cap: 3

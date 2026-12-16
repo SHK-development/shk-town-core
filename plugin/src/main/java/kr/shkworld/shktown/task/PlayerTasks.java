@@ -79,6 +79,36 @@ public final class PlayerTasks {
         return count == null ? 0 : count.get();
     }
 
+    /**
+     * 플레이어 요청이 아닌 비동기 작업(관리자 명령의 DB 조회·기록, 국고 기록 등)을 안전 종료 대기 수({@link #pendingAll})에
+     * 넣어 실행한다 (T-CORE-022): 플러그인이 꺼지기 전에 작업 안의 DB 트랜잭션이 끝난다. 메인 스레드 후속(안내 문구 등)은
+     * 작업 안에서 직접 예약하며, 종료 중이면 그 안내만 유실될 수 있다. 작업에서 난 예외는 로그로 남긴다.
+     */
+    public static void background(JavaPlugin plugin, Runnable task) {
+        background(plugin, job -> plugin.getServer().getScheduler().runTaskAsynchronously(plugin, job), plugin.getLogger(),
+                task);
+    }
+
+    /** 테스트용: 스레드를 직접 준다. */
+    static void background(Object owner, Executor async, Logger logger, Runnable task) {
+        var count = PENDING_BY_OWNER.computeIfAbsent(owner, ignored -> new AtomicInteger());
+        count.incrementAndGet();
+        try {
+            async.execute(() -> {
+                try {
+                    task.run();
+                } catch (RuntimeException error) {
+                    logger.log(Level.WARNING, "비동기 작업 실패", error);
+                } finally {
+                    count.decrementAndGet();
+                }
+            });
+        } catch (RuntimeException error) {
+            count.decrementAndGet();
+            throw error;
+        }
+    }
+
     static int pendingAllOf(Object owner) {
         var count = PENDING_BY_OWNER.get(owner);
         return count == null ? 0 : count.get();

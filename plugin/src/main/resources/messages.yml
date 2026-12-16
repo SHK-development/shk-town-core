@@ -82,6 +82,10 @@ gift:
 credit:
   balance: '보유 크레딧: <balance> CD'
   unavailable: '크레딧을 지금 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+  # 크레딧 카드 사용 (T-CORE-031). <card>: 카드 이름, <amount>·<balance>: 천 단위 쉼표
+  card-used: '<card>을(를) 사용해 <amount> CD를 받았습니다. 보유 크레딧: <balance> CD'
+  card-busy: '앞서 사용한 카드를 처리하고 있습니다. 잠시 후 다시 사용해 주세요.'
+  card-pending: '카드는 사용되었지만 지급을 확인하지 못했습니다. 운영진이 확인해 드릴 예정이니 문의해 주세요.'
 
 storage:
   title: '<site> 창고'
@@ -169,6 +173,9 @@ tutorial:
   completed: '안내를 마쳤어요. 생활 라이센스(<licenses>)를 받았어요. 직업 NPC에게서 도구를 사서 시작해 보세요.'
   # 다시 완료했을 때처럼 새로 받은 라이센스가 없을 때
   completed-none: '안내를 마쳤어요. 생활 라이센스는 이미 받아서 새로 받은 라이센스는 없어요.'
+  # 정착 지원금 (처음 마칠 때 한 번). <amount>: 천 단위 쉼표
+  settlement: '정착 지원금 <amount>원을 받았어요.'
+  settlement-failed: '정착 지원금을 지급하지 못했어요. 운영진에게 알려 주세요.'
 
 item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'
@@ -497,13 +504,70 @@ workbench:
     error: '오류'
 
 # 시청 도움 요청·이동권 (POLICIES-POL-053)
+# 공무직 근무 (docs/specs/public/civil-service.md, T-CORE-028)
+civil:
+  usage: '/공무 [정보|출근|퇴근|목록] · 기관장: 채용 <이름> <직급>, 직급 <이름> <직급>, 해임 <이름>, 정원 <수> · 관리: 강제퇴근 <이름>, 추가근무 <이름>'
+  not-member: '공무직 소속이 아닙니다.'
+  unavailable: '지금은 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+  info: '[<agency>] <rank> · <state>'
+  # <worked>: 오늘 근무(AFK·미접속 제외), <paid>/<max>: 오늘 지급한 시간/받을 수 있는 시간
+  info-today: '오늘 근무 <worked> · 급여 <paid>/<max>시간 · 추가근무 <overtime><afk>'
+  no-duty: '이 기관은 근무·급여를 운영하지 않습니다.'
+  head-no-clock: '기관장은 출퇴근 없이 접속 중 활동 시간이 근무로 누적됩니다.'
+  already-on-duty: '이미 출근해 있습니다.'
+  not-on-duty: '출근해 있지 않습니다.'
+  full: '동시 출근 한도(<cap>명)가 찼습니다. 자리가 나면 다시 출근해 주세요.'
+  closed: '서버 종료를 준비 중이라 출근할 수 없습니다.'
+  clocked-in: '[<agency>] 출근했습니다. 오늘 근무 <worked>'
+  clocked-out: '퇴근했습니다.'
+  clocked-out-afk: '활동이 없어 자동으로 퇴근 처리되었습니다.'
+  clocked-out-forced: '관리자에 의해 퇴근 처리되었습니다.'
+  clocked-out-removed: '소속이 바뀌어 퇴근 처리되었습니다.'
+  rejoined: '다시 접속해 근무를 이어갑니다.'
+  afk-paused: '활동이 없어 근무 시간 누적을 멈췄습니다. 움직이면 다시 셉니다.'
+  afk-resumed: '근무 시간 누적을 다시 시작합니다.'
+  afk-alert: '[공무직] <rank> <player> 님이 근무 중 활동이 없습니다(AFK).'
+  # <hour>: 오늘 몇 시간째, <net>·<tax>: 천 단위 쉼표
+  paid: '[<agency>] 근무 <hour>시간째 급여 <net>원을 받았습니다. (세금 <tax>원)'
+  pay-failed: '급여를 지급하지 못했습니다. 운영진이 확인해 드릴 예정입니다.'
+  items-removed: '근무용 물품 <count>개가 회수되었습니다.'
+  list-header: '[<agency>] 소속 <count>명 · 출근 <duty>/<cap>'
+  list-line: ' - <rank> <player> (<state>)'
+  head-only: '기관장만 할 수 있습니다.'
+  no-authority: '이 일을 할 권한이 있는 직급이 아닙니다.'
+  target-offline: '<player> 님이 접속해 있지 않습니다.'
+  target-unknown: '<player> 님을 찾을 수 없습니다. 한 번 이상 접속한 플레이어여야 합니다.'
+  bad-rank: '없는 직급입니다: <rank>'
+  bad-agency: '없는 기관입니다: <agency>'
+  already-member: '<player> 님은 이미 다른 공무직 소속입니다.'
+  not-our-member: '<player> 님은 우리 기관 소속이 아닙니다.'
+  not-member-target: '<player> 님은 공무직 소속이 아닙니다.'
+  quota-full: '<rank> 정원이 찼습니다.'
+  hired: '<player> 님을 <agency> <rank>(으)로 임명했습니다.'
+  rank-changed: '<player> 님의 직급을 <rank>(으)로 바꿨습니다.'
+  appointed: '<agency> <rank>(으)로 임명되었습니다. /공무 로 확인하세요.'
+  dismissed: '<player> 님을 해임했습니다.'
+  forced: '<player> 님을 퇴근 처리했습니다.'
+  target-not-on-duty: '<player> 님은 출근해 있지 않습니다.'
+  overtime-approved: '<player> 님의 오늘 추가근무를 승인했습니다.'
+  overtime-granted: '<player> 님이 오늘 추가근무를 승인했습니다.'
+  cap: '출근 <duty>명 · 동시 출근 한도 <cap>명'
+  bad-cap: '동시 출근 한도는 <min>명 이상이어야 합니다.'
+  cap-set: '동시 출근 한도를 <cap>명으로 정했습니다.'
+
 cityhall:
   disabled: '시청 도움 요청은 아직 운영하지 않습니다.'
   help-registered: '시청에 도움을 요청했습니다. 근무 중인 시청 직원이 찾아갈 거예요.'
   help-already: '이미 도움을 요청했습니다. (<minutes>분 전 요청)'
+  # 목록이 가득 찼을 때 (최대 <max>건, POL-090 OPEN-029)
+  help-full: '도움 요청이 밀려 있습니다(최대 <max>건). 잠시 후 다시 요청해 주세요.'
   help-alert: '[시청] <player> 님이 도움을 요청했습니다.'
   staff-only: '근무 중인 시청 직원만 사용할 수 있습니다.'
   menu-title: '시청 도움 요청 목록'
+  page-prev: '이전 쪽'
+  page-next: '다음 쪽'
+  # <page>/<pages>: 지금 쪽/전체 쪽, <count>: 요청 수 (오래된 순)
+  page-info: '<page>/<pages>쪽 · 요청 <count>건 (오래된 순)'
   no-requests: '도움을 요청한 시민이 없습니다.'
   click-guide: '머리를 좌클릭하면 그 시민에게 이동합니다.'
   request-gone: '요청이 끝났거나 시민이 접속해 있지 않습니다.'

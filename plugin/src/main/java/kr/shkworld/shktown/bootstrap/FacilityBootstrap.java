@@ -46,11 +46,38 @@ public final class FacilityBootstrap {
         var credits = new CreditStorage();
         credits.initialize(database);
         new CreditCommands(plugin, database, credits, messages).enable();
+        if (plugin.getServer().getPluginManager().isPluginEnabled("CraftEngine")) {
+            enableCreditCards(plugin, credits, gate, messages);
+        }
         enableStore(plugin, messages, gate);
         var jobs = enablePartTime(plugin, database, treasury, alerts, messages, gate);
         var boxes = new StorageBoxStorage();
         var prices = enableStorage(plugin, database, messages, purchases, currency, gate, boxes, credits);
         enablePlaceholders(plugin, database, credits, boxes, prices, jobs);
+    }
+
+    /** 크레딧 카드 사용 (T-CORE-031). config.yml credit.cards가 잘못되면 카드 사용만 끈다. */
+    private void enableCreditCards(JavaPlugin plugin, CreditStorage credits, ServiceGate gate, Messages messages) {
+        var section = plugin.getConfig().getConfigurationSection("credit.cards");
+        var amounts = new java.util.LinkedHashMap<String, Long>();
+        if (section != null) {
+            for (var key : section.getKeys(false)) {
+                amounts.put(key, section.getLong(key));
+            }
+        }
+        kr.shkworld.shktown.core.credit.CreditCards cards;
+        try {
+            cards = new kr.shkworld.shktown.core.credit.CreditCards(amounts);
+        } catch (IllegalArgumentException e) {
+            plugin.getLogger().log(Level.SEVERE, "config.yml credit.cards가 올바르지 않아 크레딧 카드 사용을 끕니다.", e);
+            return;
+        }
+        if (cards.amounts().isEmpty()) {
+            plugin.getLogger().info("크레딧 카드 사용: 꺼짐 (credit.cards 비어 있음)");
+            return;
+        }
+        new kr.shkworld.shktown.listener.credit.CreditCardListener(plugin, credits, tasks, cards, gate, messages).enable();
+        plugin.getLogger().info("크레딧 카드 사용: " + cards.amounts().size() + "종");
     }
 
     /** @return 가격 설정이 잘못되어 창고를 시작하지 않으면 null */

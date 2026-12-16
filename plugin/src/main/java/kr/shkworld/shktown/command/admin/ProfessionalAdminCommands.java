@@ -129,7 +129,7 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
         if (work == null) {
             return false;
         }
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             String message;
             try {
                 message = work.run();

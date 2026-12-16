@@ -110,7 +110,7 @@ public final class MarketCommands implements CommandExecutor, Listener {
 
     private void async(CommandSender sender, Job job) {
         var scheduler = plugin.getServer().getScheduler();
-        scheduler.runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             List<String> lines;
             try {
                 lines = job.run();
