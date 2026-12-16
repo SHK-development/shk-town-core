@@ -12,9 +12,20 @@ import java.util.List;
  * 폐지한 라이센스 ID의 DB 행을 보관 표({@code retired_license_rows})로 옮기고 지운다. 기동 때마다 부르며 남은 행이 없으면
  * 아무것도 하지 않는다(여러 환경에서 같은 결과). 보관과 삭제는 한 트랜잭션이다.
  *
- * <p>대상: {@code life_deliveries}(있으면), {@code life_license_progress}, {@code player_licenses} (외래 키 순서).
+ * <p>대상은 {@link #STEPS} 순서(외래 키가 player_licenses를 가리키는 표부터). 생활 라이센스는 전문 라이센스 표에 행이 없어야 하지만,
+ * 잘못 들어간 행이 있어도 player_licenses 삭제가 외래 키로 막히지 않게 함께 옮긴다 (QA 2026-12-16).
  */
 public final class RetiredLicenses {
+    /** @param columns 키 밖에 보관할 열 (보관 표와 원래 표의 열 이름이 같다) */
+    private record Step(String table, String columns, boolean optional) {}
+
+    private static final List<Step> STEPS = List.of(
+            new Step("active_professional_licenses", "", true),
+            new Step("professional_license_progress", ", grade_code, experience", true),
+            new Step("life_deliveries", ", tier, day_number", true),
+            new Step("life_license_progress", ", grade, experience", false),
+            new Step("player_licenses", "", false));
+
     /** 채집 라이센스 (POLICIES-POL-090 OPEN-016·017: 만들지 않는다, 개발자 승인 2026-12-16 행 삭제). */
     public static final String GATHERING = "gathering";
 
@@ -28,23 +39,15 @@ public final class RetiredLicenses {
             connection.setAutoCommit(false);
             try {
                 int moved = 0;
-                if (exists(connection, "life_deliveries")) {
-                    moved += copy(connection, """
-                            INSERT INTO retired_license_rows (source_table, player_uuid, license_id, tier, day_number, reason, retired_at)
-                            SELECT 'life_deliveries', player_uuid, license_id, tier, day_number, ?, ? FROM life_deliveries WHERE license_id = ?
-                            """, licenseId, reason, now);
-                    delete(connection, "DELETE FROM life_deliveries WHERE license_id = ?", licenseId);
+                for (var step : STEPS) {
+                    if (step.optional() && !exists(connection, step.table())) {
+                        continue;
+                    }
+                    moved += copy(connection, "INSERT INTO retired_license_rows (source_table, player_uuid, license_id"
+                            + step.columns() + ", reason, retired_at) SELECT '" + step.table() + "', player_uuid, license_id"
+                            + step.columns() + ", ?, ? FROM " + step.table() + " WHERE license_id = ?", licenseId, reason, now);
+                    delete(connection, "DELETE FROM " + step.table() + " WHERE license_id = ?", licenseId);
                 }
-                moved += copy(connection, """
-                        INSERT INTO retired_license_rows (source_table, player_uuid, license_id, grade, experience, reason, retired_at)
-                        SELECT 'life_license_progress', player_uuid, license_id, grade, experience, ?, ? FROM life_license_progress WHERE license_id = ?
-                        """, licenseId, reason, now);
-                delete(connection, "DELETE FROM life_license_progress WHERE license_id = ?", licenseId);
-                moved += copy(connection, """
-                        INSERT INTO retired_license_rows (source_table, player_uuid, license_id, reason, retired_at)
-                        SELECT 'player_licenses', player_uuid, license_id, ?, ? FROM player_licenses WHERE license_id = ?
-                        """, licenseId, reason, now);
-                delete(connection, "DELETE FROM player_licenses WHERE license_id = ?", licenseId);
                 connection.commit();
                 return moved;
             } catch (SQLException | RuntimeException error) {

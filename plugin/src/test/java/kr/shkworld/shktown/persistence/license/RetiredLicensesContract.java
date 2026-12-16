@@ -11,7 +11,10 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** 폐지 라이센스 정리: 해당 ID 행만 보관 후 삭제, 다른 라이센스는 그대로, 두 번째 실행은 아무것도 하지 않는다. H2·MySQL 공통. */
+/**
+ * 폐지 라이센스 정리: 해당 ID 행만 보관 후 삭제, 다른 라이센스는 그대로, 두 번째 실행은 아무것도 하지 않는다. H2·MySQL 공통.
+ * 납품 표·전문 표가 있는 DB와 없는 DB를 모두 다룬다 (exists 분기).
+ */
 abstract class RetiredLicensesContract {
     abstract DataSource newDatabase() throws Exception;
 
@@ -77,6 +80,19 @@ abstract class RetiredLicensesContract {
 
         assertEquals(0, RetiredLicenses.retire(db, "gathering", "시험", 100L), "남은 행이 없으면 아무것도 하지 않는다");
         assertEquals(5, count("SELECT COUNT(*) FROM retired_license_rows"));
+    }
+
+    @Test
+    void strayProfessionalRowsDoNotBlockTheDelete() throws Exception {
+        // 생활 라이센스는 전문 표에 없어야 하지만, 잘못 들어간 행이 외래 키로 player_licenses 삭제를 막지 않아야 한다 (QA)
+        ProfessionalLicenseSchema.initialize(db);
+        license(a, "gathering", 9, 0);
+        sql("INSERT INTO professional_license_progress (player_uuid, license_id, grade_code, experience) VALUES (?, 'gathering', 'grade_3', 5)", a.toString());
+        sql("INSERT INTO active_professional_licenses (player_uuid, license_id) VALUES (?, 'gathering')", a.toString());
+
+        assertEquals(4, RetiredLicenses.retire(db, "gathering", "시험", 1L));
+        assertEquals(0, count("SELECT COUNT(*) FROM player_licenses"));
+        assertEquals(1, count("SELECT COUNT(*) FROM retired_license_rows WHERE source_table = 'professional_license_progress' AND grade_code = 'grade_3' AND experience = 5"));
     }
 
     @Test

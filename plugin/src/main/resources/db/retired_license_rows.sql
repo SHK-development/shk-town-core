@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS retired_license_rows (
     player_uuid  CHAR(36)     NOT NULL,
     license_id   VARCHAR(64)  NOT NULL,
     grade        SMALLINT     NULL,
+    grade_code   VARCHAR(16)  NULL,
     experience   INT          NULL,
     tier         VARCHAR(16)  NULL,
     day_number   BIGINT       NULL,
