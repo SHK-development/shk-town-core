@@ -451,6 +451,12 @@ public final class WorkbenchEngine {
     private long saveCount;
     private long saveTotalMicros;
     private long saveMaxMicros;
+    private long saveSlow;
+
+    /** 주기 저장 통계 "횟수,평균us,최대us,10ms초과" (메인 스레드, 플레이스홀더 shkworkbench_save_stats). */
+    public String saveStats() {
+        return saveCount + "," + (saveCount == 0 ? 0 : saveTotalMicros / saveCount) + "," + saveMaxMicros + "," + saveSlow;
+    }
 
     public void disable() {
         if (ticker != null) {
@@ -458,7 +464,7 @@ public final class WorkbenchEngine {
         }
         if (saveCount > 0) {
             plugin.getLogger().info("[작업대] 주기 저장 " + saveCount + "회, 평균 " + saveTotalMicros / saveCount + "us, 최대 "
-                    + saveMaxMicros + "us");
+                    + saveMaxMicros + "us, 10ms 초과 " + saveSlow + "회");
         }
         closeAll(StopReason.SHUTDOWN);
     }
@@ -553,6 +559,7 @@ public final class WorkbenchEngine {
         saveTotalMicros += saveMicros;
         saveMaxMicros = Math.max(saveMaxMicros, saveMicros);
         if (saveMicros > 10_000) {
+            saveSlow++;
             plugin.getLogger().warning("[작업대] 주기 저장이 느림: player=" + player.getUniqueId() + ", " + saveMicros / 1000 + "ms");
         }
         session.production().completeCycle(success);

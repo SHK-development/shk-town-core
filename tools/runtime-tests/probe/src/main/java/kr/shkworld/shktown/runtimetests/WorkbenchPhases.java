@@ -927,6 +927,15 @@ final class WorkbenchPhases {
         });
 
         RecyclingPhases.run(c);
+        // 주기 저장 통계 (R0-②, QA G-4): 이 단계의 모든 생산 주기에서 saveData에 걸린 시간. 결과 JSON에 남겨 측정한다.
+        c.scenario("WB-save-timing", "R0-② 주기 저장, QA G-4", () -> {
+            String stats = c.main(() -> PlaceholderAPI.setPlaceholders((org.bukkit.OfflinePlayer) null, "%shkworkbench_save_stats%"));
+            String[] v = stats.split(",");
+            boolean recorded = v.length == 4 && Long.parseLong(v[0]) > 0;
+            c.check("WB-save-timing", "R0-② 주기 저장, QA G-4", recorded,
+                    "횟수=" + (v.length > 0 ? v[0] : "?") + " 평균us=" + (v.length > 1 ? v[1] : "?") + " 최대us="
+                            + (v.length > 2 ? v[2] : "?") + " 10ms초과=" + (v.length > 3 ? v[3] : "?") + " (원문 " + stats + ")");
+        });
         // 점검(드레인) 중단은 같은 서버에서 관찰할 수 없어(곧 꺼짐) 여기서 확인하지 않는다. 종료 시 세션 정리는 WorkbenchEngine.disable.
         return "stop";
     }

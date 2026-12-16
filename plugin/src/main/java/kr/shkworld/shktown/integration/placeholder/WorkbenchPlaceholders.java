@@ -45,10 +45,14 @@ public final class WorkbenchPlaceholders extends PlaceholderExpansion {
 
     @Override
     public String onRequest(OfflinePlayer player, String params) {
+        var key = params.toLowerCase(Locale.ROOT);
+        if (key.equals("save_stats")) {
+            // 서버 전체 주기 저장 통계 "횟수,평균us,최대us,10ms초과" (QA G-4 측정용, 플레이어 무관)
+            return engine.saveStats();
+        }
         if (player == null) {
             return "";
         }
-        var key = params.toLowerCase(Locale.ROOT);
         if (key.startsWith("input_") || key.startsWith("output_")) {
             return engine.materials(player.getUniqueId()).value(key);
         }
