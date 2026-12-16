@@ -36,6 +36,10 @@ class CivilRadioConfigTest {
         assertFalse(channels.get("경찰무전").newcomerAlert());
         assertEquals("cityhall", channels.get("시청무전").agency());
         assertTrue(channels.get("시청무전").newcomerAlert());
+        assertEquals("shktown:police_radio", channels.get("경찰무전").item(), "경찰만 무전기를 준다(경찰 3장 나)");
+        assertEquals("", channels.get("시청무전").item());
+        var police = CivilConfig.parse(yaml).agency("police").flatMap(a -> a.duty()).orElseThrow();
+        assertTrue(police.offDutyItems().contains("shktown:police_radio"), "퇴근 때 무전기를 회수한다");
     }
 
     @Test

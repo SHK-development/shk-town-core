@@ -78,6 +78,8 @@ public final class CivilService implements Listener {
     private final Map<String, Integer> caps = new HashMap<>();
     /** 근무가 끝날 때(퇴근·강제 퇴근·AFK 자동 퇴근) 알릴 곳. 무전 끄기 등. */
     private final java.util.List<java.util.function.Consumer<UUID>> dutyEndListeners = new java.util.ArrayList<>();
+    /** 출근했을 때 알릴 곳. 근무용 물품 지급 등. */
+    private final java.util.List<java.util.function.Consumer<Player>> dutyStartListeners = new java.util.ArrayList<>();
     /** 서버가 마지막으로 본 근무일 (자정 소멸 기록 시점). */
     private LocalDate serverDay;
     /** 자정 뒤 앞 날짜 저장이 끝나기를 기다렸다가 소멸분을 기록한다(초). */
@@ -524,6 +526,9 @@ public final class CivilService implements Listener {
         activity.put(player.getUniqueId(), System.currentTimeMillis());
         applyPermissions(session, player);
         plugin.getLogger().info("[공무직] 출근: " + player.getName() + " " + session.agency.id() + " " + session.rank.code());
+        for (var listener : dutyStartListeners) {
+            listener.accept(player);
+        }
         return ClockIn.OK;
     }
 
@@ -569,6 +574,11 @@ public final class CivilService implements Listener {
         for (var listener : dutyEndListeners) {
             listener.accept(session.id);
         }
+    }
+
+    /** 출근했을 때 부를 것을 등록한다 (메인 스레드). */
+    public void onDutyStart(java.util.function.Consumer<Player> listener) {
+        dutyStartListeners.add(listener);
     }
 
     /** 근무가 끝날 때 부를 것을 등록한다 (메인 스레드). */

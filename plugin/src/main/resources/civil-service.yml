@@ -51,7 +51,7 @@ agencies:
       managers: [commissioner, deputy]
       approvers: [commissioner]
       afk-notify: [commissioner, deputy]
-      off-duty-items: []
+      off-duty-items: ['shktown:police_radio']
   # 의료청 (의료대원 기획서) — 시급 [확정], 접속 종료 5분 유예 [확정], 추가근무 청장·수석교수 승인 [확정], 수석교수 정원 1 [확정]
   medical:
     name: '의료청'
@@ -94,8 +94,9 @@ agencies:
 # 기관 무전 (2단계, [초안 기획서 기준] 경찰 3장 라·시청 3장 다). 근무 중(출근 또는 기관장)인 사람만 말하고 듣는다.
 # command는 plugin.yml의 명령 이름과 같아야 한다. newcomer-alert: 처음 접속한 플레이어를 그 기관 무전으로 알린다(시청 3장 다).
 # 의료청 무전은 기획서에 없어 두지 않는다.
+# item: 출근할 때 주는 무전기(CraftEngine ID, 경찰 3장 나). 우클릭하면 명령만 친 것과 같고, 퇴근 때 off-duty-items로 회수한다.
 radio:
-  police:   { command: '경찰무전', newcomer-alert: false }
+  police:   { command: '경찰무전', newcomer-alert: false, item: 'shktown:police_radio' }
   cityhall: { command: '시청무전', newcomer-alert: true }
 
 # 위험 단계 (2단계 ③, [초안 기획서 기준] 경찰 3장 사). 첫 단계가 기본이다. changers: 바꿀 수 있는 직급(기관장은 항상 가능).

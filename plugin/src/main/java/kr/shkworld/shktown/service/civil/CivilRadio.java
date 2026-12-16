@@ -2,6 +2,8 @@ package kr.shkworld.shktown.service.civil;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
 import kr.shkworld.shktown.core.civil.CivilRules;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.service.item.Untradable;
 import kr.shkworld.shktown.message.Messages;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -10,9 +12,12 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -36,8 +41,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 채팅 가로채기만 비동기 스레드에서 일어나며, 켜짐 여부만 보고 취소한 뒤 실제 전달은 메인 스레드에서 한다.
  */
 public final class CivilRadio implements Listener {
-    /** 무전 채널: 기관과 명령 이름, 신규 시민 첫 접속 알림 여부. */
-    public record Channel(String agency, String command, boolean newcomerAlert) {}
+    /** 무전 채널: 기관과 명령 이름, 신규 시민 첫 접속 알림 여부, 출근 때 주는 무전기 아이템(비면 없음). */
+    public record Channel(String agency, String command, boolean newcomerAlert, String item) {}
 
     private final JavaPlugin plugin;
     private final CivilService civil;
@@ -76,7 +81,8 @@ public final class CivilRadio implements Listener {
             if (command.isEmpty()) {
                 throw new IllegalArgumentException("radio." + agency + ".command가 비었습니다");
             }
-            if (result.put(command, new Channel(agency, command, node.getBoolean("newcomer-alert", false))) != null) {
+            var item = node.getString("item", "").trim();
+            if (result.put(command, new Channel(agency, command, node.getBoolean("newcomer-alert", false), item)) != null) {
                 throw new IllegalArgumentException("radio 명령 이름이 겹칩니다: " + command);
             }
         }
@@ -92,6 +98,7 @@ public final class CivilRadio implements Listener {
             command.setTabCompleter(executor);
         }
         civil.onDutyEnd(this::dutyEnded);
+        civil.onDutyStart(this::giveRadio);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
@@ -103,6 +110,68 @@ public final class CivilRadio implements Listener {
             }
         }
         plugin.getLogger().info("[무전] " + agency + ": " + PlainTextComponentSerializer.plainText().serialize(message));
+    }
+
+    /**
+     * 출근하면 그 기관 무전기를 준다(경찰 3장 나, 이미 있으면 주지 않음). 거래 불가로 표시하며, 퇴근 때는
+     * {@code off-duty-items}로 회수한다. 인벤토리가 가득 차면 바닥에 떨어뜨리지 않고 명령으로 쓰라고 알린다.
+     */
+    private void giveRadio(Player player) {
+        for (var channel : channels.values()) {
+            if (channel.item().isEmpty() || !civil.working(player, channel.agency())) {
+                continue;
+            }
+            for (var stack : player.getInventory().getContents()) {
+                if (stack != null && channel.item().equals(CustomItems.id(stack))) {
+                    return;
+                }
+            }
+            ItemStack radio;
+            try {
+                radio = Untradable.mark(CustomItems.create(channel.item(), 1));
+            } catch (RuntimeException e) {
+                plugin.getLogger().warning("[무전] 무전기 아이템을 만들지 못했습니다 (CraftEngine 정의 확인): " + channel.item());
+                return;
+            }
+            if (!player.getInventory().addItem(radio).isEmpty()) {
+                player.sendMessage(messages.get("civil.radio.item-no-space", "command", channel.command()));
+            }
+            return;
+        }
+    }
+
+    /** 무전기 우클릭 = 명령만 입력한 것과 같다(무전 채팅 켜기·끄기). */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onUse(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()) {
+            return;
+        }
+        var id = CustomItems.id(event.getItem());
+        if (id.isEmpty()) {
+            return;
+        }
+        for (var channel : channels.values()) {
+            if (id.equals(channel.item())) {
+                event.setCancelled(true);
+                toggle(event.getPlayer(), channel);
+                return;
+            }
+        }
+    }
+
+    private void toggle(Player player, Channel channel) {
+        var id = player.getUniqueId();
+        if (channel.agency().equals(listening.get(id))) {
+            listening.remove(id);
+            player.sendMessage(messages.get("civil.radio.disabled"));
+            return;
+        }
+        if (!civil.working(player, channel.agency())) {
+            player.sendMessage(messages.get("civil.radio.not-working"));
+            return;
+        }
+        listening.put(id, channel.agency());
+        player.sendMessage(messages.get("civil.radio.enabled", "command", channel.command()));
     }
 
     private void dutyEnded(UUID id) {
@@ -180,18 +249,7 @@ public final class CivilRadio implements Listener {
                 send(player, channel, String.join(" ", args));
                 return true;
             }
-            var id = player.getUniqueId();
-            if (channel.agency().equals(listening.get(id))) {
-                listening.remove(id);
-                player.sendMessage(messages.get("civil.radio.disabled"));
-                return true;
-            }
-            if (!civil.working(player, channel.agency())) {
-                player.sendMessage(messages.get("civil.radio.not-working"));
-                return true;
-            }
-            listening.put(id, channel.agency());
-            player.sendMessage(messages.get("civil.radio.enabled", "command", channel.command()));
+            toggle(player, channel);
             return true;
         }
 

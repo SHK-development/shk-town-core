@@ -529,6 +529,7 @@ civil:
     not-working: '근무 중일 때만 무전을 쓸 수 있어요.'
     players-only: '플레이어만 쓸 수 있어요.'
     newcomer: '<yellow>새 시민 <player> 님이 처음 접속했어요.'
+    item-no-space: '인벤토리가 가득 차 무전기를 받지 못했어요. 무전은 /<command> 로 쓸 수 있어요.'
   # 계급별 정원 (/공무 계급정원)
   rank-quota:
     header: '<agency> 계급별 정원 (인원 / 정원)'
