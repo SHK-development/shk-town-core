@@ -56,6 +56,7 @@ class MessagesTest {
         assertEquals(kr.shkworld.shktown.core.common.ServiceGate.DEFAULT_REFUSAL, plain("common.draining"));
         assertEquals("농사 기능이 준비되지 않았습니다.", plain("living.farming.guard-inactive"));
         assertEquals("낚시 기능이 준비되지 않았습니다.", plain("living.fishing.guard-inactive"));
+        assertEquals("상점 거래가 일시 중단되었습니다. 운영진이 확인 중입니다.", plain("market.refusal-paused"));
     }
 
     @Test

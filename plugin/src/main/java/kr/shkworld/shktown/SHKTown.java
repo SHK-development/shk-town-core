@@ -76,7 +76,7 @@ public class SHKTown extends JavaPlugin {
         enableSafeShutdown();
         // 상점 보호는 다른 초기화보다 먼저, 그와 독립적으로 켠다 (DB·설정 오류와 무관하게 접속 조건·거래 차단 유지).
         market = new MarketBootstrap(this);
-        market.enable(gate);
+        market.enable(gate, messages);
         var dev = new kr.shkworld.shktown.command.admin.DevCommands(this,
                 getConfig().getBoolean("dev-commands.enabled", false), () -> licenseDatabase);
         getCommand("shkdev").setExecutor(dev);

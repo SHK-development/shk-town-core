@@ -49,7 +49,7 @@ public final class MarketBootstrap {
     }
 
     /** UltimateShop이 있으면 보호를 켜고(실패 시 FAILED), 접속 조건·상태 점검·명령·DB 재시도를 항상 등록한다. */
-    public void enable(ServiceGate gate) {
+    public void enable(ServiceGate gate, kr.shkworld.shktown.message.Messages messages) {
         var logger = plugin.getLogger();
         shopBreaker = new ShopBreaker(new TripMarker(plugin.getDataFolder().toPath().resolve("market-breaker.trip")),
                 Clock.systemUTC(), () -> marketProtection.healthy(), UUID::randomUUID, logger);
@@ -65,7 +65,7 @@ public final class MarketBootstrap {
             if (marketProtection.needsGuard()) {
                 // FAILED여도 등록한다: 이때 리스너는 bypass 계정을 포함해 모든 거래를 취소한다 (MARKET-DEC-007).
                 try {
-                    var guard = new UltimateShopGuard(plugin, shopBreaker, marketProtection, gate);
+                    var guard = new UltimateShopGuard(plugin, shopBreaker, marketProtection, gate, messages);
                     guard.enable();
                     shopGuard = guard;
                     if (marketProtection.guarding()) {
