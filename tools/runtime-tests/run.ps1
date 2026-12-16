@@ -666,8 +666,34 @@ function Stop-ServerTree([System.Diagnostics.Process]$Proc) {
     if (-not $Proc.WaitForExit(60000)) { Write-Host "[RT] 경고: 서버 pid $($Proc.Id)가 60초 안에 끝나지 않았습니다. 직접 확인하세요" }
 }
 # 단계 하나를 실행하고 상태를 기록한다. 진행 판단은 프로브 로그([RuntimeProbe] [RT] …)만 쓴다. 서버 자동 저장 같은 일반 로그는 진행이 아니다.
+# 일일 납품은 납품 장소 안에서만 된다 (POL-093 ③). JAR 기본값은 장소가 비어 납품을 받지 않으므로, 샌드박스에서는
+# 기존 납품 검사가 그대로 돌도록 각 직업 설정에 world 전체를 장소로 넣는다. 파일이 아직 없으면(첫 기동 전) JAR의 기본 파일에서 만든다.
+function Set-DeliveryPlaces {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $jar = Join-Path $Server 'plugins\SHKTown.jar'
+    New-Item -ItemType Directory -Force $coreData | Out-Null
+    foreach ($job in @(@('woodcutting', '벌목장'), @('mining', '채광장'), @('fishing', '낚시터'))) {
+        $file = Join-Path $coreData "$($job[0]).yml"
+        if (Test-Path $file) {
+            $text = [System.IO.File]::ReadAllText($file, [System.Text.Encoding]::UTF8)
+        } else {
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($jar)
+            try {
+                $entry = $zip.GetEntry("$($job[0]).yml")
+                if ($null -eq $entry) { continue }
+                $reader = New-Object System.IO.StreamReader($entry.Open(), [System.Text.Encoding]::UTF8)
+                $text = $reader.ReadToEnd(); $reader.Close()
+            } finally { $zip.Dispose() }
+        }
+        $place = "  places:`n    - {name: '$($job[1])', world: world, min: [-30000000, -64, -30000000], max: [30000000, 320, 30000000]}"
+        $updated = $text -replace '(?m)^  places: \[\]\r?$', $place
+        if (-not (Test-Path $file) -or $updated -ne $text) { Write-Text $file $updated }
+    }
+}
+
 function Invoke-Phase([string]$Phase) {
     if ($script:Halt) { Add-PhaseStatus $Phase 'NOT_RUN' "선행 중단($script:Halt)"; return }
+    Set-DeliveryPlaces
     $data = Join-Path $Server 'plugins\RuntimeProbe'
     $json = Join-Path $data "results\$Phase.json"
     $log = Join-Path $Server 'logs\latest.log'
