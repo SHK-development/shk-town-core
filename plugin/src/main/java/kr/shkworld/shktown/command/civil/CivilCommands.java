@@ -416,8 +416,6 @@ public final class CivilCommands {
             }
             if (args.length >= 4 && args[0].equals("임명")) {
                 appoint(sender, args[1], args[2], args[3]);
-            } else if (args.length >= 2 && args[0].equals("추가근무")) {
-                adminApprove(sender, args[1], args.length >= 3 ? args[2] : null);
             } else if (args.length >= 2 && args[0].equals("해임")) {
                 remove(sender, args[1]);
             } else if (args.length >= 2 && args[0].equals("목록")) {
@@ -428,8 +426,7 @@ public final class CivilCommands {
                     adminList(sender, agency.get());
                 }
             } else {
-                sender.sendMessage(Component.text("/shkcivil 임명 <플레이어> <기관> <직급> | 해임 <플레이어> | 목록 <기관> | "
-                        + "추가근무 <플레이어> [yyyy-MM-dd, 7일 이내]  기관: "
+                sender.sendMessage(Component.text("/shkcivil 임명 <플레이어> <기관> <직급> | 해임 <플레이어> | 목록 <기관>  기관: "
                         + String.join(", ", service.rules().agencies().keySet())));
             }
             return true;
@@ -438,7 +435,7 @@ public final class CivilCommands {
         @Override
         public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
             if (args.length == 1) {
-                return Stream.of("임명", "해임", "목록", "추가근무").filter(s -> s.startsWith(args[0])).toList();
+                return Stream.of("임명", "해임", "목록").filter(s -> s.startsWith(args[0])).toList();
             }
             if (args.length == 2 && !args[0].equals("목록")) {
                 return null;
@@ -491,47 +488,6 @@ public final class CivilCommands {
             return null;
         }), refusal -> done(sender, id, refusal, "civil.hired", display, rank.get(), agency.get()),
                 () -> sender.sendMessage(messages.get("civil.unavailable")));
-    }
-
-    /**
-     * 운영진 추가근무 승인 [임시]: 승인 권한자가 그날 접속하지 않았거나 날짜를 넘긴 경우의 보정. 최근 7일 안의 날짜만.
-     */
-    private void adminApprove(CommandSender sender, String name, String dayText) {
-        var target = known(name);
-        if (target.isEmpty()) {
-            sender.sendMessage(messages.get("civil.target-unknown", "player", name));
-            return;
-        }
-        var today = service.rules().day(Instant.now());
-        java.time.LocalDate day;
-        try {
-            day = dayText == null ? today : java.time.LocalDate.parse(dayText);
-        } catch (java.time.format.DateTimeParseException e) {
-            day = null;
-        }
-        if (day == null || day.isAfter(today) || day.isBefore(today.minusDays(7))) {
-            sender.sendMessage(messages.get("civil.bad-day"));
-            return;
-        }
-        var id = target.get().getUniqueId();
-        var date = day;
-        var by = sender instanceof Player p ? "admin:" + p.getUniqueId() : "console";
-        tasks.run(SYSTEM, connection -> JdbcTransaction.run(connection, c -> {
-            var member = storage.member(c, id);
-            if (member.isEmpty()) {
-                return Optional.<Member>empty();
-            }
-            storage.approveOvertime(c, id, date, member.get().agency(), by, System.currentTimeMillis());
-            return member;
-        }), member -> {
-            if (member.isEmpty()) {
-                sender.sendMessage(messages.get("civil.not-member-target", "player", name));
-                return;
-            }
-            service.overtimeApproved(id, date);
-            sender.sendMessage(messages.get("civil.overtime-approved", "player", member.get().name() + " (" + date + ")"));
-            plugin.getLogger().info("[공무직] 운영진 추가근무 승인: " + member.get().name() + " " + date + " by " + sender.getName());
-        }, () -> sender.sendMessage(messages.get("civil.unavailable")));
     }
 
     private void remove(CommandSender sender, String name) {

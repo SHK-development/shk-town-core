@@ -76,6 +76,10 @@ public final class CivilService implements Listener {
     private final Map<UUID, Long> activity = new ConcurrentHashMap<>();
     /** 기관별 동시 출근 한도 (DB 값, 없으면 하한). */
     private final Map<String, Integer> caps = new HashMap<>();
+    /** 서버가 마지막으로 본 근무일 (자정 소멸 기록 시점). */
+    private LocalDate serverDay;
+    /** 자정 뒤 앞 날짜 저장이 끝나기를 기다렸다가 소멸분을 기록한다(초). */
+    private static final long EXPIRE_LOG_DELAY_TICKS = 20L * 90;
 
     private record Graced(Session session, long until) {}
 
@@ -379,6 +383,13 @@ public final class CivilService implements Listener {
     void tick() {
         long now = System.currentTimeMillis();
         var today = rules.day(Instant.ofEpochMilli(now));
+        if (serverDay == null) {
+            serverDay = today;
+        } else if (!serverDay.equals(today)) {
+            var ended = serverDay;
+            serverDay = today;
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> logExpired(ended), EXPIRE_LOG_DELAY_TICKS);
+        }
         var expired = graced.entrySet().stream().filter(e -> e.getValue().until() <= now).map(Map.Entry::getKey).toList();
         for (var id : expired) {
             var g = graced.remove(id);
@@ -420,6 +431,29 @@ public final class CivilService implements Listener {
                 session.record = new WorkDay(record.workedSeconds(), record.paidHours(), record.overtimeApproved());
             }
         }, () -> plugin.getLogger().warning("[공무직] 새 근무일 기록을 읽지 못했습니다: " + id));
+    }
+
+    /**
+     * 날짜가 바뀌면 그날 지급되지 않은 시간(60분 미만 나머지, 승인받지 못한 추가근무)은 사라진다 (개발자 답변 2026-12-16).
+     * 사라진 추가근무 시간을 기록으로 남긴다. 근무 초는 6시간을 넘어도 그대로 남는다(실적·출근 파악).
+     */
+    private void logExpired(LocalDate day) {
+        tasks.run(SYSTEM, c -> storage.days(c, day), rows -> {
+            for (var row : rows) {
+                var duty = rules.agency(row.agency()).flatMap(Agency::duty).orElse(null);
+                if (duty == null) {
+                    continue;
+                }
+                var record = row.record();
+                int allowed = duty.payableHours(record.workedSeconds(), true);
+                int lost = allowed - Math.max(record.paidHours(), duty.payableHours(record.workedSeconds(), record.overtimeApproved()
+                        || !duty.overtimeApproval()));
+                if (lost > 0) {
+                    plugin.getLogger().info("[공무직] 승인 대기 추가근무 소멸: player=" + row.id() + ", " + row.agency() + ", " + day
+                            + ", " + lost + "시간 (근무 " + record.workedSeconds() / 60 + "분, 지급 " + record.paidHours() + "시간)");
+                }
+            }
+        }, () -> plugin.getLogger().warning("[공무직] " + day + " 승인 대기 소멸 기록을 읽지 못했습니다."));
     }
 
     private void afkChanged(Session session, Player player) {
@@ -567,6 +601,11 @@ public final class CivilService implements Listener {
             if (day.equals(session.day)) {
                 session.record = record;
                 payDue(session);
+            } else {
+                // 자정 직전에 채운 시간: 앞 날짜 기록으로 지급한다 (그 날짜의 승인 상태 그대로)
+                var ended = new Session(id, session.member, session.agency, session.rank, day);
+                ended.record = record;
+                payDue(ended);
             }
         }, () -> {
             plugin.getLogger().warning("[공무직] 근무 시간을 저장하지 못해 다시 시도합니다: " + id + " +" + seconds + "s");

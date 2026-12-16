@@ -547,7 +547,6 @@ civil:
   cap: '출근 <duty>명 · 동시 출근 한도 <cap>명'
   bad-cap: '동시 출근 한도는 <min>명 이상이어야 합니다.'
   cap-set: '동시 출근 한도를 <cap>명으로 정했습니다.'
-  bad-day: '날짜는 yyyy-MM-dd 형식으로 오늘부터 7일 전까지만 정할 수 있습니다.'
 
 cityhall:
   disabled: '시청 도움 요청은 아직 운영하지 않습니다.'

@@ -113,6 +113,25 @@ public final class CivilStorage {
         }
     }
 
+    /** 그날의 근무 기록 한 줄 (자정 소멸 기록용). */
+    public record DayRow(UUID id, String agency, WorkDay record) {}
+
+    /** 그날 근무 기록 전체. */
+    public List<DayRow> days(Connection c, LocalDate day) throws SQLException {
+        try (var st = c.prepareStatement("SELECT player_uuid, agency, worked_seconds, paid_hours, overtime_approved "
+                + "FROM civil_work_days WHERE work_day = ?")) {
+            st.setDate(1, Date.valueOf(day));
+            try (var rs = st.executeQuery()) {
+                var list = new ArrayList<DayRow>();
+                while (rs.next()) {
+                    list.add(new DayRow(UUID.fromString(rs.getString(1)), rs.getString(2),
+                            new WorkDay(rs.getLong(3), rs.getInt(4), rs.getBoolean(5))));
+                }
+                return list;
+            }
+        }
+    }
+
     /** 근무 초를 더하고 그날 기록을 돌려준다. 같은 트랜잭션 안에서 부른다. */
     public WorkDay addSeconds(Connection c, UUID id, LocalDate day, String agency, long seconds, long now) throws SQLException {
         if (seconds < 0) {
