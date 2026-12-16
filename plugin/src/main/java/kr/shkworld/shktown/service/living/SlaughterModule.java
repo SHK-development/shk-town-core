@@ -114,6 +114,13 @@ public final class SlaughterModule {
     /** 서버 공통 가상 체력 (POL-048). 도축 피해는 이 값을 깎고 공통 체력 HUD가 보여 준다 (SLAUGHTER-DEC-013·014). */
     private kr.shkworld.shktown.service.health.VirtualHealth health;
 
+    /** 즉사 처리: 서버 공통 사망(페널티·병원 부활). 없으면 퇴장 위치로만 보낸다(공통 체력이 꺼진 경우). */
+    private java.util.function.Consumer<Player> deathHandler;
+
+    public void deathHandler(java.util.function.Consumer<Player> handler) {
+        this.deathHandler = handler;
+    }
+
     public void virtualHealth(kr.shkworld.shktown.service.health.VirtualHealth health) {
         this.health = health;
     }
@@ -753,8 +760,8 @@ public final class SlaughterModule {
     }
 
     /**
-     * 가상 체력 즉사. 세션 종료, 남은 동물 제거, 퇴장 위치 이동. 실제 사망·부활·드롭은 없다.
-     * 공통 사망·기절 시스템(POL-048)이 생기면 이 지점을 그쪽 호출로 바꾼다.
+     * 가상 체력 즉사 (POL-048 ⑤: 기절 없이 즉시 사망). 세션 종료, 남은 동물 제거 뒤 서버 공통 사망 처리
+     * ({@link #deathHandler}: 사망 페널티, 병원 부활)로 보낸다. 실제 Minecraft 사망은 없다. 입장권·입장 횟수는 돌려주지 않는다.
      */
     private void defeated(Active active) {
         end(active, End.DIED);
@@ -959,15 +966,19 @@ public final class SlaughterModule {
         bySession.remove(session.id());
         hudValues.remove(session.player());
         hideHudPopup(session.player());
-        // [임시] 도축에서 잃은 가상 체력은 세션이 끝나면(즉사 포함) 입장 때 값으로 되돌린다. 병원 부활 회복량·일반 회복·
-        // 체력 저장 정책이 미결(POL-048, DEC-014)이라 공통 체력 도입 전과 같은 결과(매 입장 최대 체력)를 유지한다.
-        // 정책이 정해지면 이 줄과 defeated()를 그 규칙으로 바꾼다.
-        health().set(session.player(), active.entryHealth);
         removeAnimals(session);
         pens.release(session.pen(), session.player());
         var world = plugin.getServer().getWorld(session.pen().world());
         var player = plugin.getServer().getPlayer(session.player());
-        if (world != null) {
+        boolean commonDeath = reason == End.DIED && player != null && deathHandler != null;
+        if (commonDeath) {
+            // 서버 공통 사망: 페널티·병원 이동·부활 체력은 공통 체력이 정한다 (「라이센스/도축업」 사망 처리)
+            deathHandler.accept(player);
+        } else {
+            // [임시] 즉사가 아닌 종료는 도축에서 잃은 가상 체력을 입장 때 값으로 되돌린다 (세션 체력은 도축 전용, POL-048·DEC-014)
+            health().set(session.player(), active.entryHealth);
+        }
+        if (world != null && !commonDeath) {
             var exit = location(world, session.pen().exit());
             if (player != null) {
                 player.teleport(exit);

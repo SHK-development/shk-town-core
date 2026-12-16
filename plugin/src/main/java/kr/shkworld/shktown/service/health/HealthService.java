@@ -320,6 +320,15 @@ public final class HealthService implements Listener {
         return (seconds / 60) + ":" + String.format("%02d", seconds % 60);
     }
 
+    /**
+     * 콘텐츠가 직접 사망시킨다 (도축장 즉사, POL-048 ⑤): 기절 없이 공통 사망(페널티·병원 부활 체력)으로 처리한다.
+     *
+     * @param cause 기록용 원인 (예: slaughter)
+     */
+    public void kill(Player player, String cause) {
+        die(player, cause);
+    }
+
     /** 기절 표시를 쓰거나 지우고 바로 저장한다 (서버가 갑자기 꺼져도 다음 접속에서 알 수 있게). */
     private void mark(Player player, boolean faint) {
         var data = player.getPersistentDataContainer();

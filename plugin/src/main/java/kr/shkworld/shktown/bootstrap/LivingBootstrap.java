@@ -312,6 +312,10 @@ public final class LivingBootstrap {
                         presentation);
                 module.preferences(preferences);
                 module.virtualHealth(health);
+                if (healthService != null) {
+                    // 도축장 즉사도 서버 공통 사망(페널티·병원 부활)으로 (「라이센스/도축업」 "서버 공통 사망 시스템에 따른다")
+                    module.deathHandler(player -> healthService.kill(player, "slaughter"));
+                }
                 module.purchases(purchases, currency);
                 module.verifyItems();
                 for (var name : java.util.List.of("도축장", "도축장관리")) {
