@@ -287,6 +287,9 @@ foreach ($m in $merged) {
     Copy-Item $src (Join-Path $Backup "SHKTown\$($m.name)")
     $cfg += @{ name = $m.name; existed = $true }
 }
+# 반영하지 않는 SHKTown yml도 참고용으로 사본을 둔다(rollback 대상 아님). 배포 뒤 수동으로 고친 설정을 되찾을 수 있게 한다
+New-Item -ItemType Directory -Force (Join-Path $Backup 'SHKTown-all') | Out-Null
+Get-ChildItem (Join-Path $Plugins 'SHKTown') -Filter '*.yml' -File | ForEach-Object { Copy-Item $_.FullName (Join-Path $Backup "SHKTown-all\$($_.Name)") }
 $dump = $null
 $dumpSha = $null
 if ($t.db_container -and -not $SkipDbBackup) {
