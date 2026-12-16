@@ -38,6 +38,52 @@ final class HealthPhases {
 
     private HealthPhases() {}
 
+    private static final String STOP_BOT = "hstop";
+    /** 서버 정지 전 기절 상태: 자리(스폰 +20,+20), 기절 체력 15(20에서 피해 1 × 배율 5), 잔액. */
+    private static final double STOP_FAINT_HEALTH = 15;
+    private static final double STOP_MONEY = 100_000;
+
+    /**
+     * 서버 정지 → 재접속 → 기절 재개 (PM 판단 2026-12-16, 결정 ③ 취지 해석). {@code health-stop}: 스폰에서 떨어진 곳에서 기절시키고
+     * 기절 체력을 15로 깎은 뒤 정상 종료. {@code after-health-stop}: 재접속하면 같은 자리에서 기절 중, 기절 체력 15, 남은 시간은
+     * 정지 전 값에서 꺼져 있던 시간을 빼지 않음(> 4분), 사망 페널티 없음(잔액 그대로).
+     * 한계: 크래시(halt)는 서버 자동 저장 시점에 따라 남은 시간이 달라 같은 방식으로 판정하지 않는다(코드 검토).
+     */
+    static String stop(Ctx c) {
+        if (c.phase.equals("health-stop")) {
+            var p = c.join(STOP_BOT, ADMIN);
+            var id = p.id;
+            c.scenario("VH-stop-faint", REFS + " 서버 정지 준비", () -> {
+                c.run(() -> online(id).teleport(online(id).getWorld().getSpawnLocation().clone().add(20, 0, 20)));
+                c.setBalance(p, STOP_MONEY);
+                set(c, p, "health", 5);
+                hit(c, id, 2, null);
+                c.sleep(1_500);
+                hit(c, id, 1, null); // 기절 중 피해 5 → 기절 체력 15
+                var faintHealth = ph(c, id, "health_faint_current");
+                c.check("VH-stop-faint", "정지 전 기절·기절 체력 15", ph(c, id, "health_fainted").equals("true")
+                        && faintHealth.equals("15"), "기절체력=" + faintHealth + " 남은초=" + ph(c, id, "health_faint_seconds"));
+            });
+            return "stop";
+        }
+        var p = c.join(STOP_BOT, ADMIN);
+        var id = p.id;
+        c.scenario("VH-stop-resume", REFS + " 서버 정지 뒤 기절 이어가기", () -> {
+            boolean resumed = c.await(() -> ph(c, id, "health_fainted").equals("true"), 5_000);
+            var faintHealth = ph(c, id, "health_faint_current");
+            var seconds = ph(c, id, "health_faint_seconds");
+            double spot = c.main(() -> online(id).getLocation().distance(
+                    online(id).getWorld().getSpawnLocation().clone().add(20, 0, 20)));
+            c.sleep(2_000);
+            double money = c.balance(p);
+            c.check("VH-stop-resume", "재접속 때 같은 자리에서 기절 재개, 기절 체력 15, 남은 시간 유지(> 4분), 페널티 없음",
+                    resumed && faintHealth.equals("15") && !seconds.isEmpty() && Integer.parseInt(seconds) > 240 && spot < 2
+                            && Math.abs(money - STOP_MONEY) < 0.01,
+                    "기절=" + resumed + " 기절체력=" + faintHealth + " 남은초=" + seconds + " 자리오차=" + spot + " 잔액=" + money);
+        });
+        return "stop";
+    }
+
     static String run(Ctx c) {
         var p = c.join(BOT, ADMIN);
         var deaths = new AtomicInteger();
@@ -78,10 +124,11 @@ final class HealthPhases {
                 }
             });
             double before = balance(c, id);
+            // 기절 중에는 텔레포트가 막히므로 기절 전에 스폰에서 떨어뜨린다 (병원 = 스폰으로 옮겨졌는지 보려고)
+            c.run(() -> online(id).teleport(online(id).getWorld().getSpawnLocation().clone().add(30, 0, 30)));
             set(c, p, "health", 5);
             hit(c, id, 2, null);
             boolean faintedBefore = ph(c, id, "health_fainted").equals("true");
-            c.run(() -> online(id).teleport(online(id).getWorld().getSpawnLocation().clone().add(30, 0, 30)));
             c.run(p::quit);
             c.sleep(2_000);
             c.join(BOT, ADMIN);

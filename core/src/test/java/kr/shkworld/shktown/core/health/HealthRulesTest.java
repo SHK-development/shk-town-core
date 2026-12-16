@@ -17,6 +17,16 @@ class HealthRulesTest {
     private static final FaintRules FAINT = new FaintRules(20, 10 * MIN, 5 * MIN, MIN);
 
     @Test
+    void resumedFaintKeepsSavedRemainingTimeAndIsNotShortenedAgain() {
+        // 서버 정지·크래시 뒤: 남은 3분을 지금부터 다시 센다 (꺼져 있던 시간은 빼지 않는다, PM 판단 2026-12-16)
+        var clock = FaintClock.resume(FAINT, 1_000_000, 3 * MIN);
+        assertEquals(3 * MIN, clock.remainingMillis(1_000_000));
+        clock.medicsGone(1_000_000 + MIN); // 이미 반영된 값이라 다시 줄이지 않는다
+        assertEquals(2 * MIN, clock.remainingMillis(1_000_000 + MIN));
+        assertTrue(FaintClock.resume(FAINT, 0, -5).expired(0), "음수는 0 = 바로 만료");
+    }
+
+    @Test
     void faintTimeDependsOnActiveMedics() {
         assertEquals(10 * MIN, FaintClock.start(FAINT, 0, 1).limitMillis());
         assertEquals(5 * MIN, FaintClock.start(FAINT, 0, 0).limitMillis());
