@@ -30,7 +30,7 @@ powershell -ExecutionPolicy Bypass -File tools\deploy\deploy.ps1 rollback -Deplo
 
 `plan`(서버 파일을 바꾸지 않음)
 1. Core·서버 저장소의 브랜치·커밋·미커밋 변경 확인 (Core는 빌드 입력 `core`·`plugin`·Gradle 파일만 본다)
-2. `gradlew test assemble` (`-SkipTests`, `-SkipBuild` 가능. `-SkipBuild`는 JAR이 빌드 입력의 마지막 커밋보다 오래되면 실패)
+2. `gradlew test assemble --no-daemon` (빌드 뒤 Gradle JVM을 남기지 않는다) (`-SkipTests`, `-SkipBuild` 가능. `-SkipBuild`는 JAR이 빌드 입력의 마지막 커밋보다 오래되면 실패)
 3. 배포 JAR 식별(`plugin/build/libs`에 정확히 1개), sha1, `plugin.yml` 버전
 4. 서버 `plugins`의 다른 Core JAR(중복·구버전) → 실패. 별도 SHKShopStock JAR → 경고
 5. JAR 안의 기본 yml마다 3방향 병합 계획 (아래 규칙)

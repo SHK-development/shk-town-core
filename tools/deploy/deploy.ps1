@@ -195,9 +195,10 @@ if (-not $SkipBuild) {
         if ($jdk) { $env:JAVA_HOME = $jdk.FullName; Say 'INFO' "JAVA_HOME=$($jdk.FullName)" }
     }
     $tasks = if ($SkipTests) { @('assemble') } else { @('test', 'assemble') }
+    # 데몬을 남기지 않는다: 25565·런타임 샌드박스와 메모리를 나눠 쓰므로 빌드가 끝나면 JVM을 내린다 (2026-12-16 메모리 부족 중단)
     Say 'INFO' "gradlew $($tasks -join ' ')"
     Push-Location $Root
-    try { Invoke-Native { & .\gradlew.bat @tasks --console=plain -q 2>&1 | Select-Object -Last 15 | ForEach-Object { Write-Host "  $_" } } } finally { Pop-Location }
+    try { Invoke-Native { & .\gradlew.bat @tasks --no-daemon --console=plain -q 2>&1 | Select-Object -Last 15 | ForEach-Object { Write-Host "  $_" } } } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { Fail "Gradle $($tasks -join ',') 실패 (exit $LASTEXITCODE)" }
 } else { Warn '-SkipBuild: 기존 빌드 JAR을 그대로 쓴다' ; if (-not $SkipTests) { Warn '-SkipBuild는 테스트도 건너뛴다' } }
 
