@@ -1,0 +1,18 @@
+{
+  "dev": {
+    "description": "상설 개발·통합 서버 25565",
+    "kind": "dev",
+    "server": "{workspace}/servers/shk-town-server",
+    "game_port": 25565,
+    "jar_name": "shk-town-0.1.0-SNAPSHOT.jar",
+    "db_container": "shk-playtest-mysql",
+    "db_schema": "shk_playtest",
+    "required_files": [
+      "plugins/BetterHud/fonts/galmuri9.ttf",
+      "plugins/CraftEngine/resources/shktown/resourcepack/assets/minecraft/font/galmuri9.ttf",
+      "plugins/CraftEngine/optional_packs/font_galmuri.zip",
+      "plugins/Glyphwork/fonts/Galmuri14.ttf",
+      "plugins/Glyphwork/fonts/phone-ko.ttf"
+    ]
+  }
+}
