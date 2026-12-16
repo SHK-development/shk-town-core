@@ -155,6 +155,35 @@ class PlayerTasksTest {
     }
 
     @Test
+    void backgroundWorkCountsTowardShutdownWaitUntilItFinishes() throws Exception {
+        // T-CORE-022: 관리자 명령 등 플레이어와 무관한 비동기 작업도 안전 종료 대기 수에 들어간다
+        var owner = new Object();
+        var release = new CountDownLatch(1);
+        var done = new CountDownLatch(1);
+        PlayerTasks.background(owner, async, logger, () -> {
+            await(release);
+            done.countDown();
+        });
+        assertEquals(1, PlayerTasks.pendingAllOf(owner), "끝나기 전에는 대기 수에 있다");
+        release.countDown();
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        long until = System.currentTimeMillis() + 10_000;
+        while (PlayerTasks.pendingAllOf(owner) > 0 && System.currentTimeMillis() < until) {
+            Thread.sleep(10);
+        }
+        assertEquals(0, PlayerTasks.pendingAllOf(owner));
+        PlayerTasks.background(owner, async, logger, () -> {
+            throw new IllegalStateException("실패");
+        });
+        until = System.currentTimeMillis() + 10_000;
+        while (PlayerTasks.pendingAllOf(owner) > 0 && System.currentTimeMillis() < until) {
+            Thread.sleep(10);
+        }
+        assertEquals(0, PlayerTasks.pendingAllOf(owner), "실패해도 대기 수가 남지 않는다");
+        assertTrue(List.copyOf(logs).stream().anyMatch(r -> r.getMessage().contains("비동기 작업 실패")));
+    }
+
+    @Test
     void resultsDroppedDuringShutdownAreLogged() throws Exception {
         var owner = new Object();
         var enabled = new AtomicBoolean(true);

@@ -209,7 +209,7 @@ public final class UltimateShopGuard implements Listener {
                 online.sendMessage("[SHK] 상점 거래 이상 감지로 상점을 차단했습니다. /shkmarket status");
             }
         }
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             try {
                 breaker.sync();
             } catch (SQLException | RuntimeException e) {

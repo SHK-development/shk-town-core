@@ -47,7 +47,7 @@ public final class ShopPurchaseRecorder implements LongConsumer {
     @Override
     public void accept(long amount) {
         long at = System.currentTimeMillis();
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             try {
                 if (!JdbcTransaction.run(database, c -> purchases.add(c, amount, at))) {
                     plugin.getLogger().warning("[국고] 이미 정산된 주라 상점 구매액을 반영하지 못했습니다: " + amount);

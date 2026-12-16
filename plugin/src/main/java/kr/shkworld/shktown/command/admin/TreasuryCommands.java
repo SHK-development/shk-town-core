@@ -122,7 +122,7 @@ public final class TreasuryCommands implements CommandExecutor {
     /** DB 작업은 비동기로, 출력은 메인 스레드에서 한다. */
     private boolean run(CommandSender sender, Job job) {
         var scheduler = plugin.getServer().getScheduler();
-        scheduler.runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             List<String> output;
             try {
                 output = job.run();

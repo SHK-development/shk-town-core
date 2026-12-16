@@ -99,7 +99,7 @@ public final class StorageCommands implements CommandExecutor {
 
     private boolean run(CommandSender sender, Job job, Runnable after) {
         var scheduler = plugin.getServer().getScheduler();
-        scheduler.runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             List<String> output;
             boolean succeeded = true;
             try {
