@@ -168,6 +168,8 @@ public final class CityHallHelp implements Listener {
     private static final class Menu implements InventoryHolder {
         private final List<UUID> slots = new ArrayList<>();
         private Inventory inventory;
+        /** 한 화면에서는 이동을 한 번만 예약한다 (같은 틱 연속 우클릭으로 이동권이 두 장 빠지지 않게, QA R-2) */
+        private boolean used;
 
         @Override
         public Inventory getInventory() {
@@ -197,6 +199,10 @@ public final class CityHallHelp implements Listener {
             staff.sendMessage(messages.get("cityhall.right-click"));
             return;
         }
+        if (menu.used) {
+            return;
+        }
+        menu.used = true;
         var targetId = menu.slots.get(slot);
         // 화면을 닫은 다음 틱에 처리한다 (클릭 처리 중 순간이동·인벤토리 변경을 피한다)
         plugin.getServer().getScheduler().runTask(plugin, () -> {

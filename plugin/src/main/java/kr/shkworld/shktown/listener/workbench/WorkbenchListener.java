@@ -60,6 +60,10 @@ public final class WorkbenchListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onMove(org.bukkit.event.player.PlayerMoveEvent event) {
+        // 순간이동(/spawn·시청 이동권·관리자 tp)은 막지 않는다. 작업대에서 멀어지면 기존 거리 확인이 MOVED_AWAY로 멈춘다 (QA R-1)
+        if (event instanceof org.bukkit.event.player.PlayerTeleportEvent) {
+            return;
+        }
         if (event.hasChangedPosition() && engine.movementLocked(event.getPlayer().getUniqueId())) {
             event.setCancelled(true); // 시선은 돌릴 수 있고 자리만 고정한다
         }

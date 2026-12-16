@@ -395,7 +395,6 @@ public final class WorkbenchEngine {
         }
     }
 
-    /** 승급 뒤 등급을 다시 읽는다 (해금·성공률 반영). */
     /** 생산 중 제자리 이동을 막는 콘텐츠(lock-movement)에서 지금 생산 중인가. */
     public boolean movementLocked(UUID playerId) {
         var session = sessions.get(playerId);
@@ -412,6 +411,7 @@ public final class WorkbenchEngine {
         }
     }
 
+    /** 승급 뒤 등급을 다시 읽는다 (해금·성공률 반영). */
     public void refreshGrade(UUID playerId, LicenseType license) {
         var session = sessions.get(playerId);
         if (session == null || session.profession().license() != license) {
