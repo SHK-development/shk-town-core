@@ -53,7 +53,7 @@ final class PriceRecorder {
     }
 
     void start() {
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             try {
                 storage.initialize();
                 var now = System.currentTimeMillis();
@@ -77,7 +77,7 @@ final class PriceRecorder {
         List<PriceHistoryStorage.Row> rows;
         try {
             rows = collect(System.currentTimeMillis());
-            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> save(rows));
+            kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> save(rows));
         } catch (RuntimeException | LinkageError e) {
             busy.set(false);
             plugin.getLogger().log(Level.WARNING, "상점 시세를 읽지 못해 이번 기록을 건너뜁니다.", e);

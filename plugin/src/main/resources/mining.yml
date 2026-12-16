@@ -53,8 +53,8 @@ promotions:
 exchanges:
   # 항목에 enabled: false를 붙이면 정의는 남기고 교환 목록·명령에서 뺀다(기본 true). 기획 개정으로 쉬는 상자 교환용(POLICIES-OPEN-023)
   '유황': {item: 'shktown:mining_sulfur', amount: 20, money: 8000}
-  # 자수정→희귀한 채광상자 교환은 기획 개정으로 제거 확정 (D-001, POLICIES-OPEN-023 해소 2026-12-16)
-# MINING-REQ-005, 원본 채광 기획서 3-사·3-자: 석탄·구리광석 → 채광상자, 철광석 → 희귀한 채광상자. 상자 구성품·개봉 확률은 미정
+  # 자수정→희귀한 채광 상자 교환은 기획 개정으로 제거 확정 (D-001, POLICIES-OPEN-023 해소 2026-12-16)
+# MINING-REQ-005, 원본 채광 기획서 3-사·3-자: 석탄·구리광석 → 채광 상자, 철광석 → 희귀한 채광 상자. 상자 구성품·개봉 확률은 미정
 delivery:
   timezone: Asia/Seoul
   # 납품 장소 (POLICIES-POL-093 ③, RESOURCE-NODE-REQ-015~017). 이 안에 서 있을 때만 납품한다. 비어 있으면 납품을 받지 않는다.

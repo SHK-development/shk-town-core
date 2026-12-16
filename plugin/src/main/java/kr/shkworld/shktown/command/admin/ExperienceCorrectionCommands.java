@@ -97,7 +97,7 @@ public final class ExperienceCorrectionCommands implements CommandExecutor {
         if (rcon) {
             sender.sendMessage("경험치 상한 " + (apply ? "보정" : "확인") + "을 시작했습니다. 결과는 서버 로그에 남습니다.");
         }
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             try {
                 var result = run(source, life, professionalRepository, apply);
                 var logger = plugin.getLogger();

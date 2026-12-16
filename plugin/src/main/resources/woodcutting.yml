@@ -53,7 +53,7 @@ promotions:
   '6': {xp: 25000, price: 500000, materials: {'shktown:log_e': 100, 'shktown:log_d': 32, 'shktown:log_c': 5}}
 exchanges:
   # 항목에 enabled: false를 붙이면 정의는 남기고 교환 목록·명령에서 뺀다(기본 true). 기획 개정으로 쉬는 상자 교환용(POLICIES-OPEN-023)
-  # 상자 교환(나무열매→벌목상자, 버섯→희귀한 벌목상자)은 기획 개정으로 제거 확정 (D-001, POLICIES-OPEN-023 해소 2026-12-16)
+  # 상자 교환(나무열매→벌목 상자, 버섯→희귀한 벌목 상자)은 기획 개정으로 제거 확정 (D-001, POLICIES-OPEN-023 해소 2026-12-16)
   '묘목': {item: 'shktown:logging_sapling', amount: 10, money: 10000}
 delivery:
   timezone: Asia/Seoul

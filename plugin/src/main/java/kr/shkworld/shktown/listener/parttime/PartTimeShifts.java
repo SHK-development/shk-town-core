@@ -280,6 +280,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     private void pay(UUID id, String ref, String seat) {
         long amount = pay.perPeriod();
         var key = "parttime:" + ref;
+        // 종료 직전이면 국고 차감 커밋 뒤 지갑 입금 콜백이 버려질 수 있다: 시작 로그와 완료 로그("급여:")를 ref로 대조한다 (QA)
+        plugin.getLogger().info("[알바] 급여 처리 시작: player=" + id + ", amount=" + amount + ", " + key);
         tasks.run(id, connection -> JdbcTransaction.run(connection, c -> treasury.withdraw(c, TreasuryTypes.STATE, amount,
                 Kind.WITHDRAW, key, "parttime", seat + " " + id, System.currentTimeMillis())), result -> {
             if (!result.applied()) {

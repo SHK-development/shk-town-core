@@ -93,7 +93,7 @@ public final class CreditCommands implements CommandExecutor {
         }
         var id = player.getUniqueId();
         var scheduler = plugin.getServer().getScheduler();
-        scheduler.runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             net.kyori.adventure.text.Component reply;
             try (var c = database.getConnection()) {
                 reply = messages.get("credit.balance", "balance", storage.balance(c, id));
@@ -122,7 +122,7 @@ public final class CreditCommands implements CommandExecutor {
 
     private boolean run(CommandSender sender, Job job) {
         var scheduler = plugin.getServer().getScheduler();
-        scheduler.runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             List<String> output;
             try {
                 output = job.run();

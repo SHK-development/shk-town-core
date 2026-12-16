@@ -446,7 +446,7 @@ public final class GiftCommands {
         var finalTarget = target;
         var finalMemo = memo;
         var by = sender.getName();
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             try (var c = source().getConnection()) {
                 long id = storage.create(c, finalTarget, itemId, amount, finalMemo, by, now, expires);
                 plugin.getLogger().info("선물 등록: id=" + id + ", target=" + (finalTarget == null ? "ALL" : finalTarget)
@@ -469,7 +469,7 @@ public final class GiftCommands {
     }
 
     private void adminList(CommandSender sender) {
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             var lines = new ArrayList<String>();
             try (var c = source().getConnection()) {
                 for (var gift : storage.recent(c, 10)) {

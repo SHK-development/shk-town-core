@@ -109,7 +109,7 @@ public final class TransactionCommands implements CommandExecutor, Listener {
             return;
         }
         var id = player.getUniqueId();
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             int count;
             try {
                 count = recovery.countPending();
@@ -135,7 +135,7 @@ public final class TransactionCommands implements CommandExecutor, Listener {
 
     private void async(CommandSender sender, Job job) {
         var scheduler = plugin.getServer().getScheduler();
-        scheduler.runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             List<String> lines;
             try {
                 lines = job.run();

@@ -752,32 +752,57 @@ public final class WorkbenchEngine {
         T get() throws Exception;
     }
 
-    /** DB 작업을 비동기로 하고 결과를 메인 스레드에서 받는다. */
+    /**
+     * DB 작업을 비동기로 하고 결과를 메인 스레드에서 받는다. PlayerTasks와 같은 규칙 (T-CORE-022): 대기 수는 결과 콜백이
+     * 끝난 뒤에 줄고(안전 종료가 후속 처리까지 기다린다), 종료 중이라 후속 처리를 하지 못한 결과는 로그로 남긴다.
+     */
     private <T> void async(Query<T> query, java.util.function.Consumer<T> success, Runnable failure) {
         pending.incrementAndGet();
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-            T value = null;
-            Exception error = null;
-            try {
-                value = query.get();
-            } catch (Exception e) {
-                error = e;
-                plugin.getLogger().log(Level.WARNING, "작업대 DB 작업 실패", e);
-            } finally {
-                pending.decrementAndGet();
-            }
-            if (!plugin.isEnabled()) {
-                return;
-            }
-            T result = value;
-            boolean ok = error == null;
-            plugin.getServer().getScheduler().runTask(plugin, () -> {
-                if (ok) {
-                    success.accept(result);
-                } else {
-                    failure.run();
+        try {
+            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+                T value = null;
+                boolean ok;
+                try {
+                    value = query.get();
+                    ok = true;
+                } catch (Exception e) {
+                    ok = false;
+                    plugin.getLogger().log(Level.WARNING, "작업대 DB 작업 실패", e);
+                }
+                T result = value;
+                boolean succeeded = ok;
+                if (!plugin.isEnabled()) {
+                    dropped(succeeded);
+                    pending.decrementAndGet();
+                    return;
+                }
+                try {
+                    plugin.getServer().getScheduler().runTask(plugin, () -> {
+                        try {
+                            if (!plugin.isEnabled()) {
+                                dropped(succeeded);
+                            } else if (succeeded) {
+                                success.accept(result);
+                            } else {
+                                failure.run();
+                            }
+                        } finally {
+                            pending.decrementAndGet();
+                        }
+                    });
+                } catch (RuntimeException e) {
+                    dropped(succeeded); // 그 사이 플러그인이 꺼져 예약이 거부됨
+                    pending.decrementAndGet();
                 }
             });
-        });
+        } catch (RuntimeException e) {
+            pending.decrementAndGet();
+            throw e;
+        }
+    }
+
+    /** DB 작업은 끝났지만 종료 중이라 메인 스레드 후속 처리(안내·재료 반환 등)를 하지 않았다. 운영자가 대조할 수 있게 남긴다. */
+    private void dropped(boolean succeeded) {
+        plugin.getLogger().warning("종료 중이라 작업대 DB 작업 결과의 후속 처리를 하지 않았습니다: 작업 " + (succeeded ? "성공" : "실패"));
     }
 }

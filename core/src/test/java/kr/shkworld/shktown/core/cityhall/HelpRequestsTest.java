@@ -22,6 +22,20 @@ class HelpRequestsTest {
     }
 
     @Test
+    void fullListRefusesNewRequestsButKeepsExistingOnes() {
+        var requests = new HelpRequests(2);
+        requests.register(a, "A", 1_000);
+        requests.register(b, "B", 2_000);
+        var c = UUID.randomUUID();
+        assertEquals(new HelpRequests.Registered.Full(2), requests.register(c, "C", 3_000));
+        assertInstanceOf(HelpRequests.Registered.Already.class, requests.register(a, "A", 4_000), "가득 차도 이미 있는 요청은 그대로");
+        requests.remove(a);
+        assertInstanceOf(HelpRequests.Registered.Added.class, requests.register(c, "C", 5_000), "빠진 자리에 새 요청");
+        assertEquals(50, new HelpRequests().max(), "기본 최대 50건 (POL-090 OPEN-029)");
+        assertThrows(IllegalArgumentException.class, () -> new HelpRequests(0));
+    }
+
+    @Test
     void listIsOldestFirstAndRemoveWorks() {
         var requests = new HelpRequests();
         requests.register(b, "B", 2_000);

@@ -41,27 +41,38 @@ import java.util.function.Predicate;
  * <p>
  * 보류(D15 공무직 출퇴근 미정): "근무 중" 판정은 {@code onDuty}로 받는다. 지금은 설정의 권한 노드로 임시 판정하며 기본값은
  * 기능 전체 꺼짐이다. 이동권의 거래·보관 금지와 퇴근 시 소멸도 출퇴근 구현과 함께 붙인다.
+ * <p>
+ * 목록 (POLICIES-POL-090 OPEN-029): 오래된 요청부터, 1인 1건, 최대 {@code max-requests}(50)건, 한 쪽에 {@link #PAGE}명씩
+ * 쪽을 넘긴다(아래 줄: 이전·쪽 표시·다음).
  */
 public final class CityHallHelp implements Listener {
     private static final int SIZE = 54;
+    /** 한 쪽의 머리 칸 수 (위 다섯 줄). 아래 줄은 쪽 넘김. */
+    static final int PAGE = 45;
+    private static final int PREV = 45;
+    private static final int INFO = 49;
+    private static final int NEXT = 53;
 
     /**
-     * @param ticketItem   [시청] 이동권 CraftEngine ID
+     * @param ticketItem    [시청] 이동권 CraftEngine ID
      * @param removeOnVisit 직원이 찾아가면 요청을 목록에서 지운다
+     * @param maxRequests   목록 최대 건수 (POL-090 OPEN-029: 50)
      */
-    public record Settings(boolean enabled, String ticketItem, String staffPermission, boolean removeOnVisit) {}
+    public record Settings(boolean enabled, String ticketItem, String staffPermission, boolean removeOnVisit,
+                           int maxRequests) {}
 
     private final JavaPlugin plugin;
     private final Messages messages;
     private final Settings settings;
     private final Predicate<Player> onDuty;
-    private final HelpRequests requests = new HelpRequests();
+    private final HelpRequests requests;
 
     public CityHallHelp(JavaPlugin plugin, Messages messages, Settings settings, Predicate<Player> onDuty) {
         this.plugin = plugin;
         this.messages = messages;
         this.settings = settings;
         this.onDuty = onDuty;
+        this.requests = new HelpRequests(settings.maxRequests());
     }
 
     public void enable() {
@@ -93,6 +104,10 @@ public final class CityHallHelp implements Listener {
             if (result instanceof HelpRequests.Registered.Already already) {
                 player.sendMessage(messages.get("cityhall.help-already", "minutes",
                         minutes(already.request().requestedAt())));
+                return true;
+            }
+            if (result instanceof HelpRequests.Registered.Full full) {
+                player.sendMessage(messages.get("cityhall.help-full", "max", full.max()));
                 return true;
             }
             player.sendMessage(messages.get("cityhall.help-registered"));
@@ -164,26 +179,49 @@ public final class CityHallHelp implements Listener {
             player.sendMessage(messages.get("cityhall.staff-only"));
             return;
         }
-        open(player);
+        open(player, 0);
     }
 
-    private void open(Player staff) {
-        var menu = new Menu();
-        menu.inventory = plugin.getServer().createInventory(menu, SIZE, messages.get("cityhall.menu-title"));
+    /** 쪽 수 (요청이 없어도 1). */
+    static int pages(int count) {
+        return Math.max(1, (count + PAGE - 1) / PAGE);
+    }
+
+    private void open(Player staff, int requestedPage) {
         var list = requests.list().stream()
                 .filter(r -> !r.playerId().equals(staff.getUniqueId()) && plugin.getServer().getPlayer(r.playerId()) != null)
-                .limit(SIZE)
                 .toList();
-        for (int slot = 0; slot < list.size(); slot++) {
-            var request = list.get(slot);
-            menu.slots.add(request.playerId());
-            menu.inventory.setItem(slot, head(request));
-        }
         if (list.isEmpty()) {
+            staff.closeInventory();
             staff.sendMessage(messages.get("cityhall.no-requests"));
             return;
         }
+        int pages = pages(list.size());
+        int page = Math.max(0, Math.min(requestedPage, pages - 1)); // 그사이 요청이 줄었으면 마지막 쪽으로
+        var menu = new Menu();
+        menu.page = page;
+        menu.inventory = plugin.getServer().createInventory(menu, SIZE, messages.get("cityhall.menu-title"));
+        var shown = list.subList(page * PAGE, Math.min(list.size(), (page + 1) * PAGE));
+        for (int slot = 0; slot < shown.size(); slot++) {
+            var request = shown.get(slot);
+            menu.slots.add(request.playerId());
+            menu.inventory.setItem(slot, head(request));
+        }
+        if (page > 0) {
+            menu.inventory.setItem(PREV, button(Material.ARROW, messages.get("cityhall.page-prev")));
+        }
+        menu.inventory.setItem(INFO, button(Material.PAPER, messages.get("cityhall.page-info", "page", page + 1,
+                "pages", pages, "count", list.size())));
+        if (page < pages - 1) {
+            menu.inventory.setItem(NEXT, button(Material.ARROW, messages.get("cityhall.page-next")));
+        }
         staff.openInventory(menu.inventory);
+    }
+
+    private static ItemStack button(Material material, Component name) {
+        var item = new ItemStack(material);
+        item.editMeta(meta -> meta.displayName(name.decoration(TextDecoration.ITALIC, false)));
+        return item;
     }
 
     private ItemStack head(HelpRequests.Request request) {
@@ -203,6 +241,7 @@ public final class CityHallHelp implements Listener {
     private static final class Menu implements InventoryHolder {
         private final List<UUID> slots = new ArrayList<>();
         private Inventory inventory;
+        private int page;
         /** 한 화면에서는 이동을 한 번만 예약한다 (같은 틱 연속 우클릭으로 이동권이 두 장 빠지지 않게, QA R-2) */
         private boolean used;
 
@@ -226,7 +265,20 @@ public final class CityHallHelp implements Listener {
         }
         event.setCancelled(true); // 머리를 꺼내거나 가방 아이템을 넣는 조작은 모두 막는다
         int slot = event.getRawSlot();
-        if (!(event.getWhoClicked() instanceof Player staff) || slot < 0 || slot >= menu.slots.size()) {
+        if (!(event.getWhoClicked() instanceof Player staff) || slot < 0) {
+            return;
+        }
+        if ((slot == PREV || slot == NEXT) && event.getCurrentItem() != null && !event.getCurrentItem().isEmpty()) {
+            int page = menu.page + (slot == NEXT ? 1 : -1);
+            // 화면을 바꾸는 일은 다음 틱에 (클릭 처리 중 인벤토리 열기를 피한다)
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (staff.isOnline()) {
+                    open(staff, page);
+                }
+            });
+            return;
+        }
+        if (slot >= menu.slots.size()) {
             return;
         }
         if (event.getClick() != ClickType.LEFT) {

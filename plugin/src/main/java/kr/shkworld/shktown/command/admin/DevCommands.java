@@ -218,7 +218,7 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
             player.sendMessage("Core DB에 연결되어 있지 않습니다.");
             return;
         }
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             String message;
             try {
                 message = work.get();
