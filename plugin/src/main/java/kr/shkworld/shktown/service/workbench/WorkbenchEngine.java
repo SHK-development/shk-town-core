@@ -743,7 +743,8 @@ public final class WorkbenchEngine {
 
     private ItemStack findTool(Player player, String item) {
         for (var stack : player.getInventory().getStorageContents()) {
-            if (item.equals(CustomItems.id(stack))) {
+            // 고장 난(내구도 0) 도구는 쓸 수 없다: 수리를 받아야 다시 쓴다 (REPAIR-REQ-050).
+            if (item.equals(CustomItems.id(stack)) && !kr.shkworld.shktown.service.repair.RepairItems.broken(stack)) {
                 return stack;
             }
         }
@@ -763,13 +764,13 @@ public final class WorkbenchEngine {
             return;
         }
         int damage = meta.getDamage() + tool.durability();
-        if (damage >= max) {
-            stack.setAmount(stack.getAmount() - 1);
-            player.sendMessage(messages.get("workbench.tool-broken"));
-            return;
-        }
-        meta.setDamage(damage);
+        // 내구도가 0이 되면 도구는 사라지지 않고 고장 상태로 남는다 (수리 기획서 REPAIR-REQ-050/051).
+        meta.setDamage(Math.min(damage, max));
         stack.setItemMeta(meta);
+        kr.shkworld.shktown.service.repair.RepairItems.refreshLore(stack);
+        if (damage >= max) {
+            player.sendMessage(messages.get("workbench.tool-broken"));
+        }
     }
 
     private void grantXp(WorkbenchSession session, int xp) {

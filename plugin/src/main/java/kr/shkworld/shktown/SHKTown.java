@@ -79,7 +79,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.notice.Notices notices;
     /** 폰 알바 현황 (프리미엄 전용). 잠수 알바나 프리미엄이 꺼져 있으면 null. */
     private kr.shkworld.shktown.service.parttime.PartTimeBoard partTimeBoard;
-    /** 크레딧 상점 (확장권·생명보험·도축 추가 도전권). 테이블을 만들지 못하면 null. */
+    /** 크레딧 상점 (확장권·의료보험·도축 추가 도전권). 테이블을 만들지 못하면 null. */
     private kr.shkworld.shktown.command.credit.CreditShopCommands creditShop;
     private ProfessionalSlotSettings professionalSlots;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
@@ -87,6 +87,8 @@ public class SHKTown extends JavaPlugin {
     private FarmingGuard farmingGuard;
     private final ServiceGate gate = new ServiceGate();
     private kr.shkworld.shktown.service.civil.CivilService civil;
+    /** 경찰 조회 (시스템 범죄 인원 조건 등). 공무직이 꺼져 있으면 null. */
+    private kr.shkworld.shktown.service.civil.PoliceService police;
     private kr.shkworld.shktown.service.medical.EmergencyDispatch emergency;
     private kr.shkworld.shktown.service.medical.MedicalTreatments treatments;
     private MarketBootstrap market;
@@ -245,8 +247,12 @@ public class SHKTown extends JavaPlugin {
             return;
         }
         var percent = health.config().penaltyPercent();
-        var penalty = economy.deathPenalties(licenseDatabase, currency, percent, messages,
-                kr.shkworld.shktown.service.health.DeathInsurance.NONE);
+        // 의료보험(POL-045): 사망 때 기본 인벤토리의 보험 1개를 쓰고 페널티를 면제한다 (크레딧 기획서 §3.마)
+        kr.shkworld.shktown.service.health.DeathInsurance insurance = id -> {
+            var player = getServer().getPlayer(id);
+            return player != null && kr.shkworld.shktown.service.credit.LifeInsurance.consume(player);
+        };
+        var penalty = economy.deathPenalties(licenseDatabase, currency, percent, messages, insurance);
         if (penalty == null) {
             getLogger().warning("사망 페널티: 꺼짐 (비율 0이거나 영수증 출금을 쓸 수 없음)");
             return;
@@ -321,6 +327,16 @@ public class SHKTown extends JavaPlugin {
             radio.enable();
             var alert = new kr.shkworld.shktown.service.civil.CivilAlert(this, storage, tasks, radio, messages, alertLevels);
             alert.enable();
+            // 경찰 (civil-service.yml police): 전력질주·장비 보관 제한·비상 무기고·시스템 범죄 인원 조건
+            var policeRules = kr.shkworld.shktown.config.civil.CivilConfig.police(yaml);
+            police = new kr.shkworld.shktown.service.civil.PoliceService(civil, policeRules);
+            new kr.shkworld.shktown.listener.civil.PoliceSprintListener(this, civil, policeRules, messages).enable();
+            new kr.shkworld.shktown.listener.civil.PoliceEquipmentListener(this, civil, policeRules, locations, messages)
+                    .enable();
+            var armory = new kr.shkworld.shktown.service.civil.CivilArmory(this, storage, tasks, radio, alert, messages,
+                    policeRules);
+            armory.enable();
+            extensions.put("비상무기고", new kr.shkworld.shktown.command.civil.CivilArmoryCommand(civil, armory, messages));
             new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages,
                     extensions).enable();
             if (livingJobs != null) {
@@ -330,6 +346,7 @@ public class SHKTown extends JavaPlugin {
             getLogger().info("공무직: 기관 " + rules.agencies().size() + "개");
         } catch (IOException | SQLException | RuntimeException e) {
             civil = null;
+            police = null;
             getLogger().log(Level.SEVERE, "공무직을 초기화하지 못했습니다 (civil-service.yml·DB 확인).", e);
         }
     }
@@ -600,6 +617,11 @@ public class SHKTown extends JavaPlugin {
             navigation = null;
         }
         try {
+            enableTransit(currency);
+        } catch (RuntimeException e) {
+            getLogger().log(Level.SEVERE, "교통을 초기화하지 못했습니다.", e);
+        }
+        try {
             phoneContacts = startPhoneContacts();
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "연락처·문자를 초기화하지 못했습니다.", e);
@@ -759,9 +781,28 @@ public class SHKTown extends JavaPlugin {
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전당포를 초기화하지 못했습니다(pawnshop.yml 확인).", e);
             }
+            // 수리 · 수리 스테이션 (수리 기획서). 시설 요금은 repair.yml, 기관 NPC 값은 [임시]. BrokenTools는 CustomItems(CraftEngine)를 호출하므로 CraftEngine이 있을 때만 켠다.
+            if (plugins.isPluginEnabled("CraftEngine")) {
+                try {
+                    var repairSettings = kr.shkworld.shktown.config.repair.RepairSettingsLoader.load(
+                            kr.shkworld.shktown.config.ServerYaml.load(this, "repair.yml"));
+                    new kr.shkworld.shktown.listener.repair.RepairStation(this, messages, gate, repairSettings,
+                            economy.repairPayments(), new kr.shkworld.shktown.service.repair.RepairBudget(treasuryStorage),
+                            deficitAlerts, new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), locations.refs(),
+                            currency).enable();
+                    new kr.shkworld.shktown.listener.repair.BrokenTools(this, messages).enable();
+                } catch (java.io.IOException | RuntimeException e) {
+                    getLogger().log(Level.SEVERE, "수리를 초기화하지 못했습니다(repair.yml 확인).", e);
+                }
+            }
         } else {
             getLogger().info("CraftEngine, Vault가 모두 있어야 생활 직업을 시작합니다.");
         }
+    }
+
+    /** 경찰 조회 (시스템 범죄 인원 조건 등). 공무직이 꺼져 있으면 null. */
+    public kr.shkworld.shktown.service.civil.PoliceService police() {
+        return police;
     }
 
     @Override
@@ -777,6 +818,7 @@ public class SHKTown extends JavaPlugin {
         if (civil != null && licenseDatabase != null) {
             civil.close(licenseDatabase);
             civil = null;
+            police = null;
         }
         if (economy != null) {
             economy.recordUnfinishedTransactions();
@@ -880,6 +922,41 @@ public class SHKTown extends JavaPlugin {
             }
         });
         return true;
+    }
+
+    /**
+     * 교통 공통 계층 (transit.md): 설정·정류장 읽기, 이용 서비스, 운영·시험 명령. 플레이어용 이용 UI는 아직 없다.
+     * 결제 확인(MeowEco 검증)을 쓸 수 없으면 서비스만 만들지 않고 설정·목록 명령은 열어 둔다.
+     */
+    private void enableTransit(String currency) {
+        var settings = new kr.shkworld.shktown.config.transit.TransitSettings(this, locations);
+        settings.reload();
+        var fares = economy.transitFares();
+        kr.shkworld.shktown.service.transit.TripService trips = null;
+        if (fares == null || currency.isEmpty()) {
+            getLogger().warning("교통: 결제 확인(MeowEco 검증·economy.currency)을 쓸 수 없어 이용을 막습니다. 설정·목록만 가능합니다.");
+        } else {
+            trips = new kr.shkworld.shktown.service.transit.TripService(this,
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), fares, settings::get,
+                    this::transitBlockedStates, new kr.shkworld.shktown.service.transit.SafeTeleportMover(this), currency);
+        }
+        new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, messages).enable();
+    }
+
+    /** 이용할 수 없는 상태 (TRANSIT-REQ-006 임시 목록의 현재 값). 체력·도축 기능이 꺼져 있으면 해당 상태는 없다. */
+    private java.util.Set<kr.shkworld.shktown.core.transit.BlockedState> transitBlockedStates(org.bukkit.entity.Player player) {
+        var states = java.util.EnumSet.noneOf(kr.shkworld.shktown.core.transit.BlockedState.class);
+        var living = livingJobs;
+        if (living != null) {
+            var health = living.health();
+            if (health != null && health.isFainted(player.getUniqueId())) {
+                states.add(kr.shkworld.shktown.core.transit.BlockedState.FAINTED);
+            }
+            if (living.inSlaughterSession(player)) {
+                states.add(kr.shkworld.shktown.core.transit.BlockedState.SLAUGHTER_SESSION);
+            }
+        }
+        return states;
     }
 
     private void connectSettlementGrants(String currency) {

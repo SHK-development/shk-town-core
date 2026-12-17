@@ -1,0 +1,30 @@
+package kr.shkworld.shktown.service.civil;
+
+import kr.shkworld.shktown.core.civil.PoliceRules;
+
+/**
+ * 경찰 기능이 다른 콘텐츠에 내주는 조회 (CIVIL-REQ-029). 시스템 범죄처럼 경찰 인원을 조건으로 삼는 기능이 부른다.
+ * 메인 스레드 전용.
+ */
+public final class PoliceService {
+    private final CivilService civil;
+    private final PoliceRules rules;
+
+    public PoliceService(CivilService civil, PoliceRules rules) {
+        this.civil = civil;
+        this.rules = rules;
+    }
+
+    /** 지금 출근 중인 경찰 수 (청장·접속 종료 유예 중인 출근자 포함). */
+    public int onDutyCount() {
+        return civil.onDutyCount(rules.agency());
+    }
+
+    /**
+     * 시스템 범죄를 시작할 수 있는가: 출근 경찰이 {@code police.system-crime.min-on-duty}명 이상이어야 한다. 시작할 때 한 번 확인하고,
+     * 시작한 뒤 인원이 줄어도 진행 중인 범죄에는 쓰지 않는다.
+     */
+    public boolean canStartSystemCrime() {
+        return rules.canStartSystemCrime(onDutyCount());
+    }
+}

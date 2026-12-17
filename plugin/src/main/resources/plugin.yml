@@ -166,6 +166,11 @@ commands:
   내비:
     description: 목적지 안내 시작·취소 (폰 내비 앱)
     usage: /내비 <목적지ID> | /내비 nearest <분류> | /내비 취소
+  shktransit:
+    description: 교통 설정 다시 읽기·목록·이용 시험 (운영진)
+    usage: /shktransit reload | list | ride <bus|train> <출발 id> <도착 id>
+    permission: shktown.transit.admin
+    permission-message: 권한이 없습니다.
   shknav:
     description: 내비 목적지 다시 읽기·목록 (운영진)
     usage: /shknav reload | list
@@ -181,7 +186,7 @@ commands:
     description: 프리미엄 상태 보기, 이용권 구매 (폰 크레딧 앱)
     usage: /프리미엄 [구매 [확인]]
   크레딧상점:
-    description: 크레딧 상점 목록·구매 (확장권·생명보험·도축 추가 도전권, 폰 크레딧 앱)
+    description: 크레딧 상점 목록·구매 (확장권·의료보험·도축 추가 도전권, 폰 크레딧 앱)
     usage: /크레딧상점 [<상품> [확인]]
   shkpremium:
     description: 프리미엄 기간 지급·조회 (운영진, 테스트·보상용)
@@ -218,6 +223,11 @@ commands:
     description: 전당포 화면 열기 (전당포 NPC용, 콘솔·운영진)
     usage: /shkpawn open <플레이어>
     permission: shktown.pawnshop.admin
+    permission-message: 권한이 없습니다.
+  shkrepair:
+    description: 수리 화면 열기 (수리상인·수리 스테이션·기관 수리 NPC용, 콘솔·운영진)
+    usage: /shkrepair open <시설> <플레이어>
+    permission: shktown.repair.admin
     permission-message: 권한이 없습니다.
   shkstore:
     description: 편의점 매입 화면 열기 (편의점 NPC용, 콘솔·운영진)
@@ -275,8 +285,8 @@ commands:
     description: 시청 직원에게 도움 요청 (요청 목록에 등록)
     usage: /시청도움 [취소]
   공무:
-    description: 공무직 근무·인사 (출근·퇴근·정보·목록, 시청 전입 안내, 기관장 채용·직급·해임·정원, 강제퇴근·추가근무)
-    usage: /공무 [정보|출근|퇴근|목록|안내|채용|직급|해임|강제퇴근|추가근무|정원|위험단계|계급정원]
+    description: 공무직 근무·인사 (출근·퇴근·정보·목록, 시청 전입 안내, 기관장 채용·직급·해임·정원, 강제퇴근·추가근무, 경찰 비상 무기고)
+    usage: /공무 [정보|출근|퇴근|목록|안내|채용|직급|해임|강제퇴근|추가근무|정원|위험단계|계급정원|비상무기고]
   경찰무전:
     description: 경찰 무전 (출근 경찰·청장). 입력만 하면 무전 채팅 켜기·끄기, 뒤에 글을 쓰면 그 한 줄만 보냄
     usage: /경찰무전 [메시지]
@@ -346,6 +356,9 @@ permissions:
   shktown.notice.admin:
     description: 공지 파일 다시 읽기 (shknotice)
     default: op
+  shktown.transit.admin:
+    description: 교통 설정 다시 읽기·목록·이용 시험 (shktransit). 요금이 실제로 빠진다
+    default: op
   shktown.nav.admin:
     description: 내비 목적지 다시 읽기·목록 (shknav)
     default: op
@@ -387,6 +400,9 @@ permissions:
     default: op
   shktown.pawnshop.admin:
     description: 전당포 화면 열기 (/shkpawn)
+    default: op
+  shktown.repair.admin:
+    description: 수리 화면 열기 (/shkrepair)
     default: op
   shktown.vitals.admin:
     description: 능력치 조회·설정, 버프 표시 시험 (/shkvitals)

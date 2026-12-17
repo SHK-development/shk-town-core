@@ -155,6 +155,56 @@ pawnshop:
   refused-pay-failed: '대금을 지급하지 못했어요. 물건은 그대로예요.'
   refused-unknown-principal: '원금을 확인할 수 없는 현금다발이에요. 운영진에게 문의해 주세요.'
 
+repair:
+  disabled: '수리 서비스는 아직 운영하지 않아요.'
+  unavailable: '지금은 수리비를 결제할 수 없어요. 돈은 빠지지 않았어요.'
+  busy: '이미 수리를 처리하고 있어요. 잠시만 기다려 주세요.'
+  too-far: '수리 NPC 가까이에서만 이용할 수 있어요.'
+  title-select: '           수리, 장비 선택'
+  title-confirm: '            수리, 확인'
+  agency:
+    police: '경찰'
+    medical: '의료'
+    cityhall: '시청'
+    broadcast: '방송국'
+  tier:
+    green: '<green>초록'
+    yellow: '<yellow>노랑'
+    red: '<red>빨강'
+    black: '<dark_gray>검정 (고장)'
+  select-empty: '<gray>수리할 장비가 없어요'
+  select-guide: '<yellow>클릭: 수리 확인 화면 열기'
+  gear-durability: '<gray>내구도 <white><current> / <max> <gray>(<tier><gray>)'
+  gear-count: '<gray>누적 수리 성공 <white><count>회'
+  gear-fee: '<gray>수리비 <gold><fee>원'
+  refuse-agency-only: '<red>기관 장비는 해당 기관 수리 NPC에서만 고칠 수 있어요.'
+  refuse-wrong-agency: '<red>이 NPC는 <agency> 장비만 고쳐요.'
+  refuse-stack: '<red>겹쳐 있는 장비는 고칠 수 없어요.'
+  odds-success: '<gray>성공 <green><success>% <gray>(내구도가 가득 차고 누적 성공 +1)'
+  odds-preserved: '<gray>실패, 그대로 <white><preserved>%'
+  odds-destroy: '<gray>실패, 파괴 <red><destroy>%'
+  odds-protected: '<gray>실패, 보호권 소모 <aqua><destroy>% <gray>(파괴는 막아요)'
+  payer-self: '<gray>결제 <white>내 지갑'
+  payer-agency: '<gray>결제 <white><agency> 예산'
+  button-confirm: '<green>수리하기 <gray>(<fee>원)'
+  button-back: '<gray>뒤로'
+  protect-on: '<aqua>수리보호권 사용: 켜짐 <gray>(보유 <held>개, 실패 파괴 시 1개 소모)'
+  protect-off: '<gray>수리보호권 사용: 꺼짐 <gray>(보유 <held>개)'
+  protect-guide: '<yellow>클릭: 켜기 · 끄기'
+  no-ticket: '수리보호권이 부족해요. 돈은 빠지지 않았어요.'
+  gear-changed: '장비가 바뀌어 수리를 취소했어요. 화면을 다시 확인해 주세요.'
+  agency-no-account: '이 기관은 지금 수리를 받지 않아요.'
+  agency-failed: '수리를 처리하지 못했어요. 장비는 그대로예요.'
+  result-success: '<green>수리 성공! <item> 내구도가 가득 찼어요. <gray>(수리비 <fee>원)'
+  result-preserved: '<yellow>수리에 실패했지만 <item>은(는) 무사해요. 내구도는 그대로예요. <gray>(수리비 <fee>원)'
+  result-destroyed: '<red>수리에 실패해 <item>이(가) 파괴됐어요. <gray>(수리비 <fee>원)'
+  result-protected: '<aqua>수리에 실패했지만 수리보호권이 <item> 파괴를 막았어요. <gray>(수리비 <fee>원)'
+  cancelled: '<red>수리비 <fee>원을 낼 수 없어 수리하지 않았어요. 돈은 빠지지 않았어요.'
+  refunded: '<yellow>수리 도중 장비 상태가 바뀌어 수리하지 못했어요. 수리비 <fee>원은 돌려드려요.'
+  held: '<red>수리비 결제를 확인하는 중 문제가 생겼어요. 운영진이 확인하니 잠시 기다려 주세요.'
+  record-failed: '<red>수리 기록을 남기지 못했어요. 운영진에게 알려 주세요.'
+  broken-use: '<red><item>은(는) 고장 나서 쓸 수 없어요. 수리를 받아 주세요.'
+
 treasury:
   deficit: '<red>[국고] <account> 공금이 적자 기준에 도달했습니다. 잔액 <balance>원'
 
@@ -500,7 +550,7 @@ workbench:
   favorite-removed: '즐겨찾기에서 해제했어요. (<recipe>)'
   favorite-moved: '<recipe>의 즐겨찾기 순서를 <position>번으로 바꿨어요.'
   favorite-full: '즐겨찾기는 <max>개까지 등록할 수 있어요.'
-  tool-broken: '도구가 부서졌어요.'
+  tool-broken: '도구가 고장 났어요. 수리를 받으면 다시 쓸 수 있어요.'
   menu:
     title: '              <station>'
     list-title: '               전체 레시피'
@@ -698,7 +748,7 @@ medical:
   treatment-refunded: '<yellow>보관한 치료비 <fee>원을 돌려드렸어요.'
   treatment-payout-held: '<red>치료 수당 <share>원 지급을 확인하지 못했어요. 운영진이 확인한 뒤 처리해요.'
 civil:
-  usage: '/공무 [정보|출근|퇴근|목록] · 시청: 안내 <이름> · 기관장: 채용 <이름> <직급>, 직급 <이름> <직급>, 해임 <이름>, 정원 <수> · 관리: 강제퇴근 <이름>, 추가근무 <이름>, 위험단계 [단계], 계급정원 [직급 수]'
+  usage: '/공무 [정보|출근|퇴근|목록] · 시청: 안내 <이름> · 기관장: 채용 <이름> <직급>, 직급 <이름> <직급>, 해임 <이름>, 정원 <수> · 관리: 강제퇴근 <이름>, 추가근무 <이름>, 위험단계 [단계], 계급정원 [직급 수] · 경찰: 비상무기고 [개방|폐쇄|기록]'
   not-member: '공무직 소속이 아니에요.'
   unavailable: '지금은 처리할 수 없어요. 잠시 후 다시 시도해 주세요.'
   info: '[<agency>] <rank> · <state>'
@@ -749,6 +799,28 @@ civil:
     bad-level: '없는 단계예요. 단계: <levels>'
     none: '이 기관에는 위험 단계가 없어요.'
     not-working: '근무 중일 때만 위험 단계를 볼 수 있어요.'
+  # 전력질주 (CIVIL-REQ-025)
+  sprint:
+    start: '<aqua>전력질주! <gray>(<seconds>초)'
+    cooldown: '<gray>전력질주를 다시 쓰려면 <seconds>초 기다려야 해요.'
+  # 경찰 장비 보관 제한 (CIVIL-REQ-027)
+  equipment:
+    kicked: '<red>경찰 장비는 경찰 무기고에만 보관할 수 있어요.'
+    blocked: '<red>경찰 장비는 경찰 무기고에만 보관할 수 있어요.'
+  # 비상 무기고 (/공무 비상무기고, CIVIL-REQ-028)
+  armory:
+    state: '비상 무기고는 지금 <state> 상태예요. (위험 단계: <level>) · /공무 비상무기고 [개방|폐쇄|기록]'
+    opened: '<red>[비상 무기고] <white>개방<red>됐어요. 출근 중인 경찰이 이용할 수 있어요. <gray>(<rank> <player> · 위험 단계: <level>)'
+    closed: '<yellow>[비상 무기고] <white>폐쇄<yellow>됐어요. <gray>(<rank> <player> · 위험 단계: <level>)'
+    not-police: '경찰청 소속만 쓸 수 있어요.'
+    rank: '근무 중인 치안정감 이상만 열고 닫을 수 있어요.'
+    not-emergency: '비상 무기고는 <required> 단계에서만 열 수 있어요.'
+    already-open: '비상 무기고는 이미 열려 있어요.'
+    already-closed: '비상 무기고는 이미 닫혀 있어요.'
+    busy: '이전 요청을 처리하고 있어요. 잠시 후 다시 시도해 주세요.'
+    log-empty: '비상 무기고 기록이 아직 없어요.'
+    log-header: '[비상 무기고 기록] 최근 <count>건'
+    log-line: ' - <time> <player> <action> (위험 단계: <level>)'
   # <hour>: 오늘 몇 시간째, <net>·<tax>: 천 단위 쉼표
   paid: '[<agency>] 근무 <hour>시간째 급여 <net>원을 받았어요. (세금 <tax>원)'
   pay-failed: '급여를 지급하지 못했어요. 운영진이 확인해 드릴 예정이에요.'
@@ -848,7 +920,7 @@ health:
   died-offline: '<gray>기절한 채 접속을 끊어 사망 처리되었습니다. 병원에서 깨어났습니다.'
   # 사망 페널티. <amount>: 잃은 돈(천 단위 쉼표)
   penalty: '<red>사망으로 <amount>원을 잃었습니다.'
-  penalty-insured: '<gray>생명보험으로 사망 페널티가 면제되었습니다.'
+  penalty-insured: '<gray>의료보험 1개를 사용해 사망 페널티가 면제되었습니다.'
 
 vitals:
   empty: '<red><vital>이(가) 바닥나 몸이 무겁습니다. 회복하기 전까지 달리기와 생활 작업을 할 수 없습니다.'
@@ -920,6 +992,8 @@ bank:
     OTHER: '기타 입출금'
     MEDICAL_FEE: '119 응급구조비'
     MEDICAL_SHARE: '119 구조 수당'
+    TRANSIT_FARE: '교통 요금'
+    REPAIR_FEE: '수리비'
 
 # 스마트폰 (smartphone.md)
 phone:
@@ -1029,3 +1103,26 @@ notice:
   title: '<yellow><title></yellow> <gray><date></gray>'
   body: '<body>'
   unread-notice: '<yellow>안 읽은 공지가 <count>개 있어요.</yellow> /공지'
+
+# 교통 (transit.md). [임시] 도착·안내 문구는 UI/UX 확정 전 임시다. 환불·보류는 돈이 어떻게 됐는지 함께 알린다.
+transit:
+  arrived: '<green><station>에 도착했어요.</green> <gray>요금 <fare>원</gray>'
+  # 이용을 거절한 이유 (Refusal 이름의 소문자·하이픈). 모두 요금을 받기 전에 거절하므로 돈은 그대로다
+  refused:
+    mode-unavailable: '지금은 이용할 수 없는 교통수단이에요.'
+    blocked-state: '지금은 이용할 수 없어요. <state>'
+    unknown-station: '그런 정류장은 없어요.'
+    same-station: '지금 있는 정류장이에요. 다른 정류장을 골라 주세요.'
+    no-route: '두 정류장을 잇는 노선이 없어요.'
+    insufficient-funds: '잔액이 부족해요. 요금은 <fare>원이에요.'
+  # 이용할 수 없는 상태 (BlockedState 키)
+  blocked:
+    fainted: '기절한 상태에서는 탈 수 없어요.'
+    slaughter-session: '도축 중에는 탈 수 없어요.'
+  busy: '이전 이동이 처리 중이에요.'
+  pending-earlier: '이 구간에 확인이 끝나지 않은 이전 이동이 있어 탈 수 없어요. 관리자에게 문의해 주세요 (닉네임과 시각을 알려주세요).'
+  unavailable: '지금은 교통을 이용할 수 없어요. 돈은 빠지지 않았어요. 운영진에게 알려 주세요.'
+  no-safe-spot: '도착 지점이 안전하지 않아 이동하지 못했어요. 요금은 돌려드렸어요.'
+  move-failed: '이동하지 못했어요. 요금은 돌려드렸어요.'
+  held: '요금 확인이 필요해 이동이 보류됐어요. 관리자에게 문의해 주세요 (닉네임과 시각을 알려주세요).'
+  record-failed: '이동 기록을 저장하지 못했어요. 문제가 있다면 관리자에게 문의해 주세요.'

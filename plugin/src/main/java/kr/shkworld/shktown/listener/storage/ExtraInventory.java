@@ -35,7 +35,7 @@ import java.util.UUID;
  *   <li>확장권({@code extra-inventory.tickets}: 아이템 ID → 줄 수)을 손에 들고 우클릭하면 1개를 쓰고 줄을 늘린다
  *       (§3.다.c 나 "1개 소모", b 나 "영구적으로 확장"). 합계가 6줄을 넘으면 쓰지 않는다(c 라). 확장권 자체는 거래할 수 있다.</li>
  *   <li>여는 곳: {@code /가방} (폰 버튼이 부른다). 기획서에 정해진 곳이 없어 임시다 (EXTRA-INV-OPEN-001).</li>
- *   <li>[의료]·경찰 장비 등은 넣을 수 없다 (설정 ID 목록, 의료대원 타.③·경찰 장비 보관 제한). 여기 둔 생명보험은 사망 때 쓰이지
+ *   <li>[의료]·경찰 장비 등은 넣을 수 없다 (설정 ID 목록, 의료대원 타.③·경찰 장비 보관 제한). 여기 둔 의료보험은 사망 때 쓰이지
  *       않는다(§3.마.e 나): 보험은 기본 인벤토리만 본다({@code LifeInsurance}).</li>
  * </ul>
  * 값: {@code %shktown_extrainv_rows%}(열린 줄 수), {@code extrainv_max}(6), {@code extrainv_slots}(칸 수).

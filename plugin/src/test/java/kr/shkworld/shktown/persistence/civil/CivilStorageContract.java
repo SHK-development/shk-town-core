@@ -120,6 +120,30 @@ abstract class CivilStorageContract {
     }
 
     @Test
+    void armoryLogKeepsEveryActionNewestFirstPerAgency() throws Exception {
+        var chief = UUID.randomUUID();
+        var deputy = UUID.randomUUID();
+        JdbcTransaction.run(db, c -> {
+            assertTrue(storage.armoryLog(c, "police", 10).isEmpty());
+            storage.recordArmory(c, "police", chief, "총감", true, "emergency", 100);
+            storage.recordArmory(c, "police", deputy, "정감", false, "caution", 200);
+            storage.recordArmory(c, "police", chief, "총감", true, "emergency", 300);
+            storage.recordArmory(c, "medical", chief, "다른기관", true, "emergency", 400);
+            var log = storage.armoryLog(c, "police", 10);
+            assertEquals(3, log.size(), "다른 기관의 기록은 섞이지 않는다");
+            assertEquals(300, log.get(0).at(), "가장 나중 기록이 먼저");
+            assertTrue(log.get(0).open());
+            assertEquals(chief, log.get(0).actor());
+            assertEquals("총감", log.get(0).actorName());
+            assertEquals("emergency", log.get(0).alertLevel());
+            assertFalse(log.get(1).open());
+            assertEquals("caution", log.get(1).alertLevel());
+            assertEquals(2, storage.armoryLog(c, "police", 2).size(), "limit 만큼만");
+            return null;
+        });
+    }
+
+    @Test
     void rankQuotaIsPerAgencyAndRank() throws Exception {
         JdbcTransaction.run(db, c -> {
             assertTrue(storage.rankQuota(c, "medical", "professor").isEmpty());
