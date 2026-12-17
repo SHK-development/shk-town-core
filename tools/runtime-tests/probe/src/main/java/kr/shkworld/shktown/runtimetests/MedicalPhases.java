@@ -102,15 +102,20 @@ final class MedicalPhases {
 
         c.scenario("MED-death-refund", REFS, () -> {
             c.setBalance(reporter, 50_000);
+            long cancelledBefore = count(c, "CANCELLED", reporter.id); // 신고자는 앞 시나리오와 같은 봇
             var target = fainted(c, "mt2", 10_000);
             boolean reported = report(c, reporter, target);
             boolean reporterPaid = c.await(() -> Math.abs(c.balance(reporter) - (50_000 - FEE)) < 0.01, T);
             c.run(target::quit); // 기절 중 접속 종료 = 사망
             boolean refunded = c.await(() -> Math.abs(c.balance(reporter) - 50_000) < 0.01, T);
-            c.check("MED-death-refund", REFS + " 대상 잔액 부족 → 신고자 결제 → 대상 사망 → 신고자 환불",
-                    reported && reporterPaid && refunded && count(c, "CANCELLED", reporter.id) >= 1
+            settle(c); // 이중 환불은 처음 맞는 순간 뒤에 잔액이 더 늘어나는 것으로 드러난다 (QA F5)
+            double after = c.balance(reporter);
+            long cancelled = count(c, "CANCELLED", reporter.id) - cancelledBefore;
+            c.check("MED-death-refund", REFS + " 대상 잔액 부족 → 신고자 결제 → 대상 사망 → 신고자 환불 한 번",
+                    reported && reporterPaid && refunded && Math.abs(after - 50_000) < 0.01 && cancelled == 1
                             && count(c, "INTENT", reporter.id) == 0,
-                    "신고=" + reported + " 신고자결제=" + reporterPaid + " 환불=" + refunded + " 신고자잔액=" + c.balance(reporter));
+                    "신고=" + reported + " 신고자결제=" + reporterPaid + " 환불=" + refunded + " 신고자잔액(뒤)=" + after
+                            + " 새 취소=" + cancelled);
         });
 
         c.scenario("MED-no-medic-refund", REFS, () -> {

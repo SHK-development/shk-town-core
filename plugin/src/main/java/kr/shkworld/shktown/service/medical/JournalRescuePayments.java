@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 
@@ -25,7 +26,8 @@ import java.util.logging.Level;
  * {@link RescuePayments}의 서버 구현: {@link RescuePaymentService}를 비동기 스레드에서 부르고 결과를 메인 스레드로
  * 돌려준다. 열린 신고(대상)마다 보관 중인 선결제({@link Escrow})를 기억한다. 환불·정산 결과는 여기서 알린다.
  *
- * <p>기동 복구({@link #recover})가 끝나기 전에는 {@link #available()}이 false라 신고를 받지 않는다.
+ * <p>기동 복구({@link #recover})가 끝나기 전에는 {@link #available()}이 false라 신고를 받지 않는다. 복구를 하지 못했으면
+ * {@link #available()}이 다시 시작한다.
  */
 public final class JournalRescuePayments implements RescuePayments {
     private final JavaPlugin plugin;
@@ -36,6 +38,8 @@ public final class JournalRescuePayments implements RescuePayments {
     private final String currency;
     private final Map<UUID, Escrow> escrows = new ConcurrentHashMap<>();
     private volatile boolean recovered;
+    private final AtomicBoolean recovering = new AtomicBoolean();
+    private volatile Instant startedAt;
 
     @FunctionalInterface
     private interface Work<T> {
@@ -52,24 +56,53 @@ public final class JournalRescuePayments implements RescuePayments {
         this.currency = currency;
     }
 
+    /**
+     * 기동 복구가 끝났고 Provider를 쓸 수 있으면 true. 복구를 아직 못 했으면(기동 때 Provider가 없었거나 DB 오류) 여기서
+     * 다시 시작하고 이번에는 false다 (QA F3 2026-12-17: 복구 없이 신고를 받으면 이전 회차 선결제가 환불되지 않고 남는다).
+     */
     @Override
     public boolean available() {
-        return recovered && service.available();
+        if (recovered) {
+            return service.available();
+        }
+        if (startedAt != null && service.available()) {
+            startRecovery();
+        }
+        return false;
     }
 
     /** [메인에서 호출] 서버가 꺼진 동안 남은 선결제를 정리한 뒤 신고를 받는다. startedAt은 이 서버의 시작 시각. */
     public void recover(Instant startedAt) {
+        this.startedAt = startedAt;
+        service.onRecoveryFailure((tx, e) ->
+                plugin.getLogger().log(Level.SEVERE, "[119] 기동 복구 중 오류, 이 거래는 미종료로 남김: tx=" + tx, e));
+        startRecovery();
+    }
+
+    private void startRecovery() {
+        if (!recovering.compareAndSet(false, true)) {
+            return;
+        }
         async(c -> service.recover(c, startedAt), report -> {
+            recovering.set(false);
+            if (!report.ran()) {
+                plugin.getLogger().warning("[119] 기동 복구 보류: 결제 Provider를 쓸 수 없음. 쓸 수 있게 되면 신고 때 다시 한다.");
+                return;
+            }
             recovered = true;
             if (report.examined() > 0) {
                 var line = "[119] 기동 복구: " + report;
-                if (report.held() > 0) {
-                    plugin.getLogger().warning(line + " (보류 건은 /shktx pending, 영수증 확인 후 관리자 해소)");
+                if (report.held() > 0 || report.failed() > 0) {
+                    plugin.getLogger().warning(line + " (보류 건은 /shktx pending, 영수증 확인 후 관리자 해소."
+                            + " 오류 건은 다음 기동 때 다시 복구)");
                 } else {
                     plugin.getLogger().info(line);
                 }
             }
-        }, () -> plugin.getLogger().severe("[119] 기동 복구 실패: 신고를 받지 않습니다 (DB 확인 후 재시작)."));
+        }, () -> {
+            recovering.set(false);
+            plugin.getLogger().severe("[119] 기동 복구 실패: 신고를 받지 않습니다. 다음 신고 때 다시 시도합니다 (DB 확인).");
+        });
     }
 
     @Override
