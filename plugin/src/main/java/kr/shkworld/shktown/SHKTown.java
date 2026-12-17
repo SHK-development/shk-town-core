@@ -76,7 +76,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.notice.Notices notices;
     /** 폰 알바 현황 (프리미엄 전용). 잠수 알바나 프리미엄이 꺼져 있으면 null. */
     private kr.shkworld.shktown.service.parttime.PartTimeBoard partTimeBoard;
-    /** 크레딧 상점 (확장권·생명보험·도축 추가 도전권). 테이블을 만들지 못하면 null. */
+    /** 크레딧 상점 (확장권·의료보험·도축 추가 도전권). 테이블을 만들지 못하면 null. */
     private kr.shkworld.shktown.command.credit.CreditShopCommands creditShop;
     private ProfessionalSlotSettings professionalSlots;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */

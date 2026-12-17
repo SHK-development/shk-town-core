@@ -255,14 +255,14 @@ phone:
 # 크레딧 상점 (크레딧 기획서 §3.다·마·사, economy.md). /크레딧상점 <ID>로 산다. 가격 price-cd, 수량 amount.
 # kind ITEM은 item 아이템을 선물함으로 보낸다(최대 64). SLAUGHTER_PASSES는 도축 추가 도전권을 더한다.
 # on-sale: false면 팔지 않고 "준비 중"으로 보인다. 확장권: 추가 인벤토리 런타임 확인 뒤 PM 승인으로 켠다.
-# 생명보험: 사망 처리에 연결되기 전까지 끈다(QA 2026-12-17, 효과 없는 판매 금지).
+# 의료보험(POL-045, 아이템 ID는 옛 이름 life_insurance 유지): 사망 페널티에 연결됨. 보험 사망 경로 L3 확인 뒤 PM이 켠다.
 # 하나라도 잘못되면 아래 기본값 전체를 쓴다. 프리미엄·전문 라이센스 슬롯·창고 확장은 각자의 명령에 있다.
 credit-shop:
   products:
     inventory_expand_1: {name: '인벤토리 1줄 확장권', price-cd: 1600, kind: ITEM, item: 'shktown:service_inventory_expand_1', amount: 1, on-sale: false}
     inventory_expand_2: {name: '인벤토리 2줄 확장권', price-cd: 2700, kind: ITEM, item: 'shktown:service_inventory_expand_2', amount: 1, on-sale: false}
     inventory_expand_4: {name: '인벤토리 4줄 확장권', price-cd: 5200, kind: ITEM, item: 'shktown:service_inventory_expand_4', amount: 1, on-sale: false}
-    life_insurance: {name: '생명보험 10개', price-cd: 300, kind: ITEM, item: 'shktown:service_life_insurance', amount: 10, on-sale: false}
+    life_insurance: {name: '의료보험 10개', price-cd: 300, kind: ITEM, item: 'shktown:service_life_insurance', amount: 10, on-sale: false}
     slaughter_pass_5: {name: '도축 추가 도전권 5장', price-cd: 500, kind: SLAUGHTER_PASSES, amount: 5}
     slaughter_pass_10: {name: '도축 추가 도전권 10장', price-cd: 900, kind: SLAUGHTER_PASSES, amount: 10}
 

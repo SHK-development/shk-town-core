@@ -15,7 +15,7 @@ import java.util.List;
  */
 public record CreditProduct(String key, String name, long price, Kind kind, String itemId, int amount, boolean onSale) {
     public enum Kind {
-        /** 선물함으로 아이템을 보낸다 (확장권·생명보험). */
+        /** 선물함으로 아이템을 보낸다 (확장권·의료보험). */
         ITEM,
         /** 도축 추가 도전권을 더한다 (하루 입장 3회 뒤 자동 사용, SLAUGHTER-DEC-007). */
         SLAUGHTER_PASSES
@@ -43,8 +43,8 @@ public record CreditProduct(String key, String name, long price, Kind kind, Stri
 
     /**
      * 기획서 표의 기본 상품. 설정이 없을 때 쓴다. 이미 있는 상품(슬롯·창고 확장, 프리미엄)은 각자의 명령에 있다.
-     * 확장권은 추가 인벤토리 런타임 확인 뒤 PM 승인으로 켠다. 생명보험은 사망 처리(공통 체력)에 연결되기 전까지 끈다
-     * (QA 2026-12-17: 효과 없이 CD만 빠지는 판매 금지).
+     * 확장권은 추가 인벤토리 런타임 확인 뒤 PM 승인으로 켠다. 의료보험(POL-045, ID는 옛 이름 유지)은 사망 페널티에
+     * 연결됐고, 보험 사망 경로 L3 확인 뒤 PM이 켠다.
      */
     public static List<CreditProduct> defaults() {
         return List.of(
@@ -54,7 +54,7 @@ public record CreditProduct(String key, String name, long price, Kind kind, Stri
                         "shktown:service_inventory_expand_2", 1, false),
                 new CreditProduct("inventory_expand_4", "인벤토리 4줄 확장권", 5_200, Kind.ITEM,
                         "shktown:service_inventory_expand_4", 1, false),
-                new CreditProduct("life_insurance", "생명보험 10개", 300, Kind.ITEM, "shktown:service_life_insurance", 10, false),
+                new CreditProduct("life_insurance", "의료보험 10개", 300, Kind.ITEM, "shktown:service_life_insurance", 10, false),
                 new CreditProduct("slaughter_pass_5", "도축 추가 도전권 5장", 500, Kind.SLAUGHTER_PASSES, "", 5, true),
                 new CreditProduct("slaughter_pass_10", "도축 추가 도전권 10장", 900, Kind.SLAUGHTER_PASSES, "", 10, true));
     }
