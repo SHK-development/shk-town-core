@@ -604,6 +604,11 @@ public class SHKTown extends JavaPlugin {
             navigation = null;
         }
         try {
+            enableTransit(currency);
+        } catch (RuntimeException e) {
+            getLogger().log(Level.SEVERE, "교통을 초기화하지 못했습니다.", e);
+        }
+        try {
             phoneContacts = startPhoneContacts();
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "연락처·문자를 초기화하지 못했습니다.", e);
@@ -884,6 +889,41 @@ public class SHKTown extends JavaPlugin {
             }
         });
         return true;
+    }
+
+    /**
+     * 교통 공통 계층 (transit.md): 설정·정류장 읽기, 이용 서비스, 운영·시험 명령. 플레이어용 이용 UI는 아직 없다.
+     * 결제 확인(MeowEco 검증)을 쓸 수 없으면 서비스만 만들지 않고 설정·목록 명령은 열어 둔다.
+     */
+    private void enableTransit(String currency) {
+        var settings = new kr.shkworld.shktown.config.transit.TransitSettings(this, locations);
+        settings.reload();
+        var fares = economy.transitFares();
+        kr.shkworld.shktown.service.transit.TripService trips = null;
+        if (fares == null || currency.isEmpty()) {
+            getLogger().warning("교통: 결제 확인(MeowEco 검증·economy.currency)을 쓸 수 없어 이용을 막습니다. 설정·목록만 가능합니다.");
+        } else {
+            trips = new kr.shkworld.shktown.service.transit.TripService(this,
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), fares, settings::get,
+                    this::transitBlockedStates, new kr.shkworld.shktown.service.transit.SafeTeleportMover(this), currency);
+        }
+        new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, messages).enable();
+    }
+
+    /** 이용할 수 없는 상태 (TRANSIT-REQ-006 임시 목록의 현재 값). 체력·도축 기능이 꺼져 있으면 해당 상태는 없다. */
+    private java.util.Set<kr.shkworld.shktown.core.transit.BlockedState> transitBlockedStates(org.bukkit.entity.Player player) {
+        var states = java.util.EnumSet.noneOf(kr.shkworld.shktown.core.transit.BlockedState.class);
+        var living = livingJobs;
+        if (living != null) {
+            var health = living.health();
+            if (health != null && health.isFainted(player.getUniqueId())) {
+                states.add(kr.shkworld.shktown.core.transit.BlockedState.FAINTED);
+            }
+            if (living.inSlaughterSession(player)) {
+                states.add(kr.shkworld.shktown.core.transit.BlockedState.SLAUGHTER_SESSION);
+            }
+        }
+        return states;
     }
 
     private void connectSettlementGrants(String currency) {

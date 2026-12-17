@@ -483,6 +483,11 @@ public final class LivingBootstrap {
         return healthService;
     }
 
+    /** 도축 세션 중인가 (교통 이용 불가 상태 등). 도축이 꺼져 있으면 false. */
+    public boolean inSlaughterSession(org.bukkit.entity.Player player) {
+        return slaughter != null && slaughter.inSession(player);
+    }
+
     /** health.yml 설정 (페널티 비율 등). 체력이 꺼져 있으면 null. */
     public kr.shkworld.shktown.config.health.HealthConfig healthConfig() {
         return healthService == null ? null : healthService.config();

@@ -78,7 +78,7 @@ public final class Locations {
     }
 
     /** YAML 섹션을 중첩 맵으로 (core 레지스트리는 Bukkit을 모른다). 섹션이 없으면 빈 맵. */
-    static Map<String, Object> map(ConfigurationSection section) {
+    public static Map<String, Object> map(ConfigurationSection section) {
         var result = new LinkedHashMap<String, Object>();
         if (section == null) {
             return result;

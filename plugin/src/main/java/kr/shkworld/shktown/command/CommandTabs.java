@@ -132,6 +132,8 @@ public final class CommandTabs {
                         "nearest", List.of(List.of("taxi", "bus", "train", "delivery", "shop", "public", "storage",
                                 "parttime"))))),
                 Map.entry("shknav", sub(Map.of("reload", List.of(), "list", List.of()))),
+                // 출발·도착 후보는 실제 정거장 목록이라 TransitCommands가 켜질 때 자기 탭 완성으로 바꿔 건다.
+                Map.entry("shktransit", sub(Map.of("reload", List.of(), "list", List.of(), "ride", List.of(List.of("bus", "train"))))),
                 Map.entry("공지", at()),
                 Map.entry("알바현황", at()),
                 Map.entry("shknotice", sub(Map.of("reload", List.of()))),

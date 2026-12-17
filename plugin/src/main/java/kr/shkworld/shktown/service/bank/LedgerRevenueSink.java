@@ -20,7 +20,8 @@ public final class LedgerRevenueSink implements RevenueSink {
     static final Map<String, LedgerKind> KINDS = Map.of(
             "ITEM_PURCHASE", LedgerKind.ITEM_PURCHASE,
             "LICENSE_PURCHASE", LedgerKind.LICENSE_PURCHASE,
-            "LICENSE_PROMOTION", LedgerKind.LICENSE_PROMOTION);
+            "LICENSE_PROMOTION", LedgerKind.LICENSE_PROMOTION,
+            "TRANSIT_FARE", LedgerKind.TRANSIT_FARE);
 
     private final RevenueSink delegate;
     private final LedgerHook ledger;
