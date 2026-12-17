@@ -227,6 +227,23 @@ public class SHKTown extends JavaPlugin {
         new ServerCommands(this, shutdown).enable();
     }
 
+    /** 공통 체력의 사망 페널티를 경제에 연결한다 (영수증 검증된 MeowEco가 없거나 비율 0이면 페널티 없음). */
+    private void connectDeathPenalty(String currency) {
+        var health = livingJobs == null ? null : livingJobs.health();
+        if (health == null) {
+            return;
+        }
+        var percent = health.config().penaltyPercent();
+        var penalty = economy.deathPenalties(licenseDatabase, currency, percent, messages,
+                kr.shkworld.shktown.service.health.DeathInsurance.NONE);
+        if (penalty == null) {
+            getLogger().warning("사망 페널티: 꺼짐 (비율 0이거나 영수증 출금을 쓸 수 없음)");
+            return;
+        }
+        health.deathPenalty(penalty);
+        getLogger().info("사망 페널티: 보유 돈의 " + percent.toPlainString() + "% [임시]");
+    }
+
     /** 공무직 근무 (T-CORE-028). civil-service.yml이 잘못되면 공무직만 끈다. */
     private void enableCivilService(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
                                     kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts) {
@@ -505,6 +522,7 @@ public class SHKTown extends JavaPlugin {
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu,
                         playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences);
+                connectDeathPenalty(currency);
                 if (playerPreferences != null) {
                     var living = livingJobs;
                     var prefs = playerPreferences;
@@ -589,6 +607,12 @@ public class SHKTown extends JavaPlugin {
                 getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
             enableCivilService(treasuryStorage, deficitAlerts);
+            // 기절 시간: 활동 구급대원(의료청 출근·AFK 아님·접속 종료 유예) 있으면 10분 (의료대원 3.바, vitals.md 6장)
+            var health = livingJobs == null ? null : livingJobs.health();
+            if (health != null && civil != null) {
+                var civilService = civil;
+                health.activeMedics(() -> civilService.active("medical"));
+            }
             // 절도 3급 자판기 (절도 기획서 [초안]). 기본 꺼짐(theft.enabled).
             try {
                 var theftSettings = kr.shkworld.shktown.config.theft.TheftSettings.load(

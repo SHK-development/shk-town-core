@@ -309,6 +309,9 @@ public final class ResourceNodeListener implements Listener {
             return;
         }
         armed.remove(id);
+        if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.NODE)) {
+            return; // 능력치가 0이면 시작하지 않는다 (POL-089, 안내는 능력치 쪽이 띄운다)
+        }
         start(player, looked.node(), rules, tool);
     }
 
@@ -595,12 +598,15 @@ public final class ResourceNodeListener implements Listener {
                     recipient.playSound(location, rules.finishSound(), 0.65f, 1.0f);
                 }
                 effect(recipient, location, rules, "finish");
+                LivingWorkEvent.done(recipient, kr.shkworld.shktown.core.vitals.Work.NODE);
             }
             if (sessions.get(playerId) != session) {
                 return; // 보상 저장 중 작업이 취소되었다: 보상은 이미 지급했고 다음 주기는 시작하지 않는다
             }
             if (left <= 0) {
                 toWaiting(session);
+            } else if (recipient == null || !LivingWorkEvent.start(recipient, kr.shkworld.shktown.core.vitals.Work.NODE)) {
+                cancel(player, false); // 이번 채집으로 능력치가 0이 되면 다음 주기를 시작하지 않는다
             } else {
                 session.start = tick;
                 session.state = State.WORKING;

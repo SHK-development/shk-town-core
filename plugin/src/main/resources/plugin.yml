@@ -209,6 +209,11 @@ commands:
     usage: /shktheft [list|add|remove|void <플레이어>]
     permission: shktown.theft.admin
     permission-message: 권한이 없습니다.
+  shkvitals:
+    description: 능력치(배고픔·목마름) 조회·설정과 버프 표시 시험 (운영진)
+    usage: /shkvitals get <플레이어> | set <플레이어> <능력치> <값> | buff <플레이어> <버프ID> <초> [횟수] | buffs <플레이어>
+    permission: shktown.vitals.admin
+    permission-message: 권한이 없습니다.
   shkpawn:
     description: 전당포 화면 열기 (전당포 NPC용, 콘솔·운영진)
     usage: /shkpawn open <플레이어>
@@ -371,6 +376,9 @@ permissions:
     default: op
   shktown.pawnshop.admin:
     description: 전당포 화면 열기 (/shkpawn)
+    default: op
+  shktown.vitals.admin:
+    description: 능력치 조회·설정, 버프 표시 시험 (/shkvitals)
     default: op
   shktown.theft.admin:
     description: 절도 자판기 관리 (/shktheft)

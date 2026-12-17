@@ -70,6 +70,20 @@ public final class MeowEcoReceiptPayments implements ReceiptPayments {
     }
 
     @Override
+    public java.util.Optional<BigDecimal> balance(UUID player, String currency) {
+        var provider = api();
+        if (provider.isEmpty() || player == null || currency == null) {
+            return java.util.Optional.empty();
+        }
+        try {
+            double available = provider.get().getAvailableBalance(player, currency);
+            return Double.isFinite(available) ? java.util.Optional.of(BigDecimal.valueOf(available)) : java.util.Optional.empty();
+        } catch (RuntimeException | LinkageError e) {
+            return java.util.Optional.empty();
+        }
+    }
+
+    @Override
     public DebitResult debit(UUID player, String currency, BigDecimal amount, ReceiptReference reference) {
         return debit(player, currency, amount, reference, CORE_PAYMENT);
     }

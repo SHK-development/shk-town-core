@@ -163,6 +163,12 @@ public final class FishingListener implements Listener {
             refuse(event, messages.get("living.fishing.checking-license"));
             return;
         }
+        if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.FISHING)) {
+            // 능력치가 0이면 던지지 않는다 (POL-089). 안내는 능력치 쪽이 띄운다
+            event.setCancelled(true);
+            event.getBukkitPlayerFishEvent().setCancelled(true);
+            return;
+        }
         sessions.put(id, new Session(grade, floatMode.enabled(rod)));
     }
 
@@ -301,6 +307,7 @@ public final class FishingListener implements Listener {
             if (xp > 0) {
                 plugin.getServer().getPluginManager().callEvent(new LifeExperienceGainedEvent(id, LicenseType.FISHING, xp));
             }
+            LivingWorkEvent.done(target, kr.shkworld.shktown.core.vitals.Work.FISHING);
         }, () -> {
             var target = plugin.getServer().getPlayer(id);
             if (target != null) {

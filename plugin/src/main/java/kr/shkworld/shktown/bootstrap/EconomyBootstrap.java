@@ -110,6 +110,15 @@ public final class EconomyBootstrap {
     }
 
     /** 아이템 구매용 영수증 결제 서비스. 검증된 MeowEco가 없으면 null (구매를 거절한다, POL-087). */
+    /** 사망 페널티 (영수증 검증된 MeowEco가 있을 때만, 아니면 null = 페널티 없음). */
+    public kr.shkworld.shktown.service.economy.DeathPenaltyService deathPenalties(DataSource database, String currency,
+            java.math.BigDecimal percent, kr.shkworld.shktown.message.Messages messages,
+            kr.shkworld.shktown.service.health.DeathInsurance insurance) {
+        return !verified || percent.signum() == 0 ? null : new kr.shkworld.shktown.service.economy.DeathPenaltyService(plugin,
+                journal, payments, inFlight, new kr.shkworld.shktown.task.PlayerTasks(plugin, database), messages, currency,
+                percent, insurance, Clock.systemUTC());
+    }
+
     public kr.shkworld.shktown.service.economy.ItemPurchaseService itemPurchases() {
         return !verified ? null : new kr.shkworld.shktown.service.economy.ItemPurchaseService(journal, payments,
                 inFlight, Clock.systemUTC(), UUID::randomUUID, revenue);

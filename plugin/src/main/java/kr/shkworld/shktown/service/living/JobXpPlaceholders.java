@@ -49,6 +49,16 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         this.health = health;
     }
 
+    private volatile java.util.function.BiFunction<java.util.UUID, String, String> vitals;
+
+    /**
+     * 능력치·버프를 연결한다 (`%shktown_hunger%`·`_thirst%`·`_buff_*%`, `health_state`·`health_empty`, POL-089).
+     * 이 함수가 null을 돌려주면 다른 값으로 넘어간다.
+     */
+    public void vitals(java.util.function.BiFunction<java.util.UUID, String, String> vitals) {
+        this.vitals = vitals;
+    }
+
     /** 접두어 → 다른 기능이 연결한 값 (params 전체를 넘긴다). */
     private final java.util.Map<String, java.util.function.BiFunction<OfflinePlayer, String, String>> extensions =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -103,6 +113,13 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         if (params.equals("setting_farm")) {
             var lookup = farmProtection;
             return lookup == null ? "" : String.valueOf(lookup.test(player.getUniqueId()));
+        }
+        var vitalLookup = vitals;
+        if (vitalLookup != null) {
+            var value = vitalLookup.apply(player.getUniqueId(), params);
+            if (value != null) {
+                return value;
+            }
         }
         if (params.equals("health") || params.startsWith("health_")) {
             var lookup = health;

@@ -31,7 +31,12 @@ public final class SlaughterListener implements Listener {
         }
         event.getDrops().clear();
         event.setDroppedExp(0);
-        module.killed(entity, entity.getKiller());
+        var killer = entity.getKiller();
+        boolean ownKill = killer != null && module.ownerOf(entity).filter(killer.getUniqueId()::equals).isPresent();
+        module.killed(entity, killer);
+        if (ownKill) {
+            LivingWorkEvent.done(killer, kr.shkworld.shktown.core.vitals.Work.SLAUGHTER);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -53,6 +58,8 @@ public final class SlaughterListener implements Listener {
         module.ownerOf(event.getEntity()).ifPresent(owner -> {
             if (!(attacker instanceof Player player) || !player.getUniqueId().equals(owner)) {
                 event.setCancelled(true);
+            } else if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.SLAUGHTER)) {
+                event.setCancelled(true); // 능력치가 0이면 도축 동물을 칠 수 없다 (POL-089). 안내는 능력치 쪽이 띄운다
             } else if (event.getEntity() instanceof org.bukkit.entity.LivingEntity living
                     && module.blockLethalHit(player, living, event.getFinalDamage())) {
                 event.setCancelled(true);

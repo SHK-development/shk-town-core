@@ -31,6 +31,14 @@ public interface ReceiptPayments {
     /** 영수증 출금 후 같은 API 인스턴스로 영수증 상태를 조회해 판정한다. 판정표는 economy.md 8.5. */
     DebitResult debit(UUID player, String currency, BigDecimal amount, ReceiptReference reference);
 
+    /**
+     * 출금에 쓸 수 있는 잔액(동결 제외)을 출금과 같은 통화로 읽는다. 읽지 못하면 비어 있다. 비율로 금액을 정하는 출금
+     * (사망 페널티)이 다른 통화 잔액을 보지 않게 한다. 기본 구현은 읽지 못함.
+     */
+    default java.util.Optional<BigDecimal> balance(UUID player, String currency) {
+        return java.util.Optional.empty();
+    }
+
     /** 영수증 상태 조회. 알 수 없는 값·예외·Provider 없음은 모두 UNAVAILABLE(조회 불가)이다. */
     ReceiptLookup lookup(UUID player, String currency, ReceiptReference reference);
 
