@@ -61,6 +61,9 @@ public final class CityHallArrivals implements Listener {
     private final Map<UUID, Arrival> waiting = new HashMap<>();
     /** 끝 상태 기록이 진행 중인 시민 (메인 스레드에서만). 같은 시민을 두 번 처리하지 않는다. */
     private final Set<UUID> finishing = new HashSet<>();
+    /** 끝 상태 기록에 실패한 시민의 다음 자동 판정 시각 (메인 스레드에서만). DB 장애 때 매초 다시 쓰고 경고를 쌓지 않는다. */
+    private final Map<UUID, Long> retryAt = new HashMap<>();
+    private static final long RETRY_MILLIS = 30_000L;
 
     public CityHallArrivals(JavaPlugin plugin, Messages messages, Settings settings, ArrivalStorage storage,
                             PlayerTasks tasks, Predicate<Player> onDuty) {
@@ -151,6 +154,7 @@ public final class CityHallArrivals implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         waiting.remove(event.getPlayer().getUniqueId()); // 시작 시각은 DB에 있다. 접속하지 않은 시간도 센다
+        retryAt.remove(event.getPlayer().getUniqueId());
     }
 
     /** [메인] 대기 시민마다 심화 조건(5분 경과·근무 공무원 0명)을 본다. */
@@ -161,7 +165,8 @@ public final class CityHallArrivals implements Listener {
         int staff = staffOnDuty();
         long now = System.currentTimeMillis();
         for (var arrival : List.copyOf(waiting.values())) {
-            if (!finishing.contains(arrival.player()) && arrival.shouldAdvance(staff, now, settings.waitMillis())) {
+            if (!finishing.contains(arrival.player()) && retryAt.getOrDefault(arrival.player(), 0L) <= now
+                    && arrival.shouldAdvance(staff, now, settings.waitMillis())) {
                 finish(arrival.player(), Arrival.Stage.ADVANCED, null, now);
             }
         }
@@ -196,6 +201,7 @@ public final class CityHallArrivals implements Listener {
         tasks.run(id, c -> JdbcTransaction.run(c, x -> storage.finish(x, id, to, staff, now)), changed -> {
             finishing.remove(id);
             waiting.remove(id);
+            retryAt.remove(id);
             if (!changed) {
                 return; // 다른 쪽(안내·심화)이 먼저 끝냈다
             }
@@ -205,15 +211,21 @@ public final class CityHallArrivals implements Listener {
                 deliverAdvanced(id);
             }
         }, () -> {
-            finishing.remove(id); // 대기에 남겨 다음 판정·안내에서 다시 시도
-            plugin.getLogger().warning("[시청 전입] " + to + " 기록 실패: " + id);
+            finishing.remove(id); // 대기에 남겨 30초 뒤 판정이나 다음 안내에서 다시 시도. 경고는 연속 실패의 처음 한 번만
+            if (retryAt.put(id, System.currentTimeMillis() + RETRY_MILLIS) == null) {
+                plugin.getLogger().warning("[시청 전입] " + to + " 기록 실패(30초마다 다시 시도): " + id);
+            }
         });
     }
 
     private void deliverGuided(UUID id, UUID staffId) {
         var player = plugin.getServer().getPlayer(id);
         var staff = staffId == null ? null : plugin.getServer().getPlayer(staffId);
-        String staffName = staff == null ? "" : staff.getName();
+        String staffName = staff != null ? staff.getName()
+                : staffId == null ? null : plugin.getServer().getOfflinePlayer(staffId).getName(); // 안내 직후 나간 공무원
+        if (staffName == null) {
+            staffName = "";
+        }
         String playerName = player == null ? plugin.getServer().getOfflinePlayer(id).getName() : player.getName();
         if (player != null) {
             player.sendMessage(messages.get("cityhall.arrival-guided", "player", staffName));

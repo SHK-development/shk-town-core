@@ -246,7 +246,6 @@ public class SHKTown extends JavaPlugin {
         getLogger().info("사망 페널티: 보유 돈의 " + percent.toPlainString() + "% [임시]");
     }
 
-    /** 공무직 근무 (T-CORE-028). civil-service.yml이 잘못되면 공무직만 끈다. */
     /** 신규 시민 전입 대기·심화 (CITYHALL-REQ-002·003). 켜지면 {@code /공무 안내 <이름>}을 붙인다. 기본 꺼짐. */
     private void enableCityHallArrivals(Map<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension> civil) {
         var section = getConfig().getConfigurationSection("cityhall.arrival");
@@ -263,7 +262,7 @@ public class SHKTown extends JavaPlugin {
             var staffPermission = getConfig().getString("cityhall.staff-permission", "shktown.civil.cityhall.duty");
             var arrivals = new kr.shkworld.shktown.listener.cityhall.CityHallArrivals(this, messages, settings, storage,
                     new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase),
-                    player -> player.hasPermission(staffPermission));
+                    kr.shkworld.shktown.listener.cityhall.CityHallHelp.staffOnDuty(staffPermission));
             arrivals.enable();
             civil.put("안내", new kr.shkworld.shktown.command.civil.CivilCommands.Extension() {
                 @Override
@@ -282,6 +281,7 @@ public class SHKTown extends JavaPlugin {
         }
     }
 
+    /** 공무직 근무 (T-CORE-028). civil-service.yml이 잘못되면 공무직만 끈다. */
     private void enableCivilService(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
                                     kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts,
                                     Map<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension> extensions) {
@@ -674,7 +674,7 @@ public class SHKTown extends JavaPlugin {
                         hall == null ? kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX
                                 : hall.getInt("max-requests", kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX));
                 var cityHall = new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages, hallSettings,
-                        player -> player.hasPermission(hallSettings.staffPermission()));
+                        kr.shkworld.shktown.listener.cityhall.CityHallHelp.staffOnDuty(hallSettings.staffPermission()));
                 cityHall.enable();
                 if (livingJobs != null) {
                     livingJobs.placeholders(cityHall::placeholder, "cityhall_");

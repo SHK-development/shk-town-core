@@ -25,6 +25,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.permissions.Permissible;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
@@ -66,6 +67,15 @@ public final class CityHallHelp implements Listener {
     private final Settings settings;
     private final Predicate<Player> onDuty;
     private final HelpRequests requests;
+
+    /**
+     * 근무 중인 시청 공무원 판정: 권한 노드가 명시적으로 켜진 플레이어만 센다. 이 노드는 plugin.yml에 없어 Bukkit 기본값이 op
+     * 허용이므로, {@code hasPermission}만 보면 공무직이 아닌 op도 근무 공무원으로 세어진다(QA 2026-12-17, CITYHALL AC-003).
+     * 공무직 근무 세션(CivilService)과 LuckPerms 지정은 노드를 명시적으로 설정한다.
+     */
+    public static <T extends Permissible> Predicate<T> staffOnDuty(String node) {
+        return player -> player.isPermissionSet(node) && player.hasPermission(node);
+    }
 
     public CityHallHelp(JavaPlugin plugin, Messages messages, Settings settings, Predicate<Player> onDuty) {
         this.plugin = plugin;
