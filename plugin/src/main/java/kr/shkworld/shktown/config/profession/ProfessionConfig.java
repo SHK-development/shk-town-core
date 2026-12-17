@@ -21,16 +21,25 @@ import java.util.Optional;
  * @param repeat         한 번 끝나면 같은 레시피를 자동 반복한다 (POL-054 화로식, 기본 true). false면 1회만 하고 멈춘다
  *                       (재활용 기획서 "일괄 재활용 불가"의 해석이 정해지면 고른다, T-PM-005)
  * @param lockMovement   생산 중 제자리 이동을 막는다 (재활용 기획서 "작업 중 이동 불가" 해석용, 기본 false = 멀어지면 중단)
+ * @param gradeSeconds   등급별 1회 생산 시간(초). 목록에 없는 등급은 레시피의 seconds (요리 6.5초·6초). 기본은 비어 있다
+ * @param experienceCaps 승급 항목이 없는 등급의 경험치 상한 (요리 2급 20,000). 승급 항목이 있는 등급은 승급 경험치가 상한이다
  */
 public record ProfessionConfig(LicenseType license, String name, String certificateItem, Optional<Purchase> purchase,
                                Map<ProfessionalGrade, Promotion> promotions, Map<ProfessionalGrade, Double> gradeBonus,
-                               List<Recipe> recipes, boolean cancelOnDamage, boolean repeat, boolean lockMovement) {
+                               List<Recipe> recipes, boolean cancelOnDamage, boolean repeat, boolean lockMovement,
+                               Map<ProfessionalGrade, Double> gradeSeconds,
+                               Map<ProfessionalGrade, Integer> experienceCaps) {
     public record Purchase(long price, Map<String, Integer> materials) {}
 
     public record Promotion(int xp, long price, Map<String, Integer> materials) {}
 
     public double bonus(ProfessionalGrade grade) {
         return gradeBonus.getOrDefault(grade, 0.0);
+    }
+
+    /** 이 등급이 레시피를 한 번 만드는 데 걸리는 시간(초). */
+    public double seconds(ProfessionalGrade grade, Recipe recipe) {
+        return gradeSeconds.getOrDefault(grade, recipe.seconds());
     }
 
     public Optional<Recipe> recipe(String id) {
@@ -69,6 +78,28 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                 bonus.put(ProfessionalGrade.ofCode(key), grades.getDouble(key));
             }
         }
+        var gradeSeconds = new EnumMap<ProfessionalGrade, Double>(ProfessionalGrade.class);
+        var seconds = yaml.getConfigurationSection("grade-seconds");
+        if (seconds != null) {
+            for (var key : seconds.getKeys(false)) {
+                double value = seconds.getDouble(key);
+                if (!(value > 0)) {
+                    throw new IllegalArgumentException("grade-seconds." + key + "는 0보다 커야 합니다: " + seconds.get(key));
+                }
+                gradeSeconds.put(ProfessionalGrade.ofCode(key), value);
+            }
+        }
+        var caps = new EnumMap<ProfessionalGrade, Integer>(ProfessionalGrade.class);
+        var capSection = yaml.getConfigurationSection("xp-cap");
+        if (capSection != null) {
+            for (var key : capSection.getKeys(false)) {
+                int cap = kr.shkworld.shktown.config.ConfigInts.optional(capSection, key, -1);
+                if (cap < 1) {
+                    throw new IllegalArgumentException("xp-cap." + key + "는 1 이상의 정수여야 합니다.");
+                }
+                caps.put(ProfessionalGrade.ofCode(key), cap);
+            }
+        }
         var recipes = new ArrayList<Recipe>();
         var section = yaml.getConfigurationSection("recipes");
         if (section != null) {
@@ -78,7 +109,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
         }
         return new ProfessionConfig(license, name, certificate, purchase, Map.copyOf(promotions), Map.copyOf(bonus),
                 List.copyOf(recipes), flag(yaml, "cancel-on-damage", false), flag(yaml, "repeat", true),
-                flag(yaml, "lock-movement", false));
+                flag(yaml, "lock-movement", false), Map.copyOf(gradeSeconds), Map.copyOf(caps));
     }
 
     private static boolean flag(ConfigurationSection yaml, String key, boolean fallback) {

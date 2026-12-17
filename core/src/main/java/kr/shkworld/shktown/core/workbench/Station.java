@@ -37,6 +37,11 @@ public record Station(String id, String name, String profession, int maxUsers, i
 
     /** 이 작업대에서 레시피 한 번에 걸리는 틱 수 (최소 1). */
     public long cycleTicks(Recipe recipe) {
-        return Math.max(1, Math.round(recipe.seconds() * 20 / speed));
+        return cycleTicks(recipe.seconds());
+    }
+
+    /** 이 작업대에서 {@code seconds}초짜리 생산 한 번에 걸리는 틱 수 (최소 1). 등급별 시간처럼 레시피 시간을 바꿔 쓸 때. */
+    public long cycleTicks(double seconds) {
+        return Math.max(1, Math.round(seconds * 20 / speed));
     }
 }

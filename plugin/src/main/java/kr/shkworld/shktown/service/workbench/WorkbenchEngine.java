@@ -162,7 +162,7 @@ public final class WorkbenchEngine {
             quickFirst.stream().filter(session::unlocked).findFirst()
                     .or(() -> session.recipes().stream().filter(session::unlocked).findFirst())
                     .or(() -> quickFirst.stream().findFirst())
-                    .ifPresent(r -> session.production().select(r, placed.station().cycleTicks(r)));
+                    .ifPresent(r -> session.production().select(r, session.cycleTicks(r)));
             publish(session);
             view.open(player, session);
             view.update(player, session, session.status());
@@ -221,7 +221,7 @@ public final class WorkbenchEngine {
                 return false;
             }
             session.production().stop(StopReason.STOPPED);
-            session.production().select(recipe.get(), session.placed().station().cycleTicks(recipe.get()));
+            session.production().select(recipe.get(), session.cycleTicks(recipe.get()));
         }
         if (!unlocked) {
             refuseLocked(player, recipe.get());
