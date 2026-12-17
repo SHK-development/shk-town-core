@@ -854,6 +854,32 @@ cityhall:
   arrival-advanced: '안내할 시청 공무원이 없어 심화 튜토리얼로 이동해요.'
   arrival-not-waiting: '<player> 님은 전입 안내를 기다리는 시민이 아니에요.'
   arrival-guide-usage: '사용법: /공무 안내 <이름>'
+  # 시청 업무 물품 상점 (CITYHALL-REQ-013·014·018·019). 시청 공금(국고)으로 결제하고 시청 창고에 입고한다
+  shop-disabled: '시청 물품 상점은 아직 운영하지 않아요.'
+  shop-orderer-only: '시청 물품은 근무 중이고 주문 권한이 있는 직원만 주문할 수 있어요.'
+  shop-header: '<gold>[시청 물품] <gray>시청 공금으로 결제해 시청 창고(/시청창고)에 들어와요.'
+  shop-line: '<white><name> <gray>(<product>) <gold><price>원<gray>/개'
+  shop-usage: '<gray>주문: /시청주문 <상품> [수량] → 확인: /시청주문 확인'
+  shop-unknown: '모르는 상품이에요: <product>'
+  shop-bad-quantity: '수량은 1~<max>개로 입력해 주세요.'
+  shop-quote: '<yellow><name> <quantity>개 = <gold><total>원<yellow>을 시청 공금에서 결제할까요? <gray>/시청주문 확인 (<seconds>초 안에, 취소: /시청주문 취소)'
+  shop-nothing-pending: '확인할 주문이 없거나 시간이 지났어요. /시청주문 <상품> [수량]으로 다시 주문해 주세요.'
+  shop-cancelled: '주문을 취소했어요.'
+  shop-no-account: '시청 공금 계정을 찾지 못해 주문하지 못했어요. 돈은 나가지 않았어요.'
+  shop-failed: '주문을 처리하지 못했어요. 돈은 나가지 않았어요. 잠시 후 다시 시도해 주세요.'
+  shop-duplicate: '이미 처리된 주문이에요.'
+  shop-ordered: '<name> <quantity>개를 주문했어요. 시청 공금에서 <total>원이 나갔고 물품은 시청 창고에 들어왔어요. (공금 잔액 <balance>원)'
+  # 시청 창고: 직원이 업무 물품을 꺼낸다. 창고에서 꺼낸 물품은 본인 인벤토리에만 둘 수 있고 퇴근하면 없어진다
+  storage-staff-only: '근무 중인 시청 직원만 시청 창고를 열 수 있어요.'
+  storage-title: '               시청 창고'
+  storage-stock: '<gray>재고 <white><count>개'
+  storage-hint: '<yellow>클릭: 1개 · Shift+클릭: <amount>개 꺼내기'
+  storage-notice: '<gray>꺼낸 물품은 근무 중에만 쓸 수 있고 퇴근하면 없어져요.'
+  storage-empty: '이 물품은 재고가 없어요.'
+  storage-no-space: '가방에 자리가 없어요. 자리를 비운 뒤 다시 꺼내 주세요.'
+  storage-taken: '<name> <count>개를 꺼냈어요.'
+  storage-failed: '꺼내지 못했어요. 재고는 그대로예요. 잠시 후 다시 시도해 주세요.'
+  storage-item-missing: '<name> 아이템을 만들지 못했어요. 재고는 그대로예요. 운영진에게 알려 주세요.'
 
 # 절도 (절도 기획서, 3급 자판기). 재생성 안내 문구는 theft.yml regenerating-message(기획서 원문).
 theft:

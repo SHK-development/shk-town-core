@@ -302,6 +302,33 @@ public class SHKTown extends JavaPlugin {
         }
     }
 
+    /**
+     * 시청 업무 물품 상점 (CITYHALL-REQ-013·014·018·019). 공무직이 꺼져 있거나 config.yml cityhall.shop이 공무직 설정과
+     * 맞지 않으면 상점만 끈다. 기본은 꺼짐.
+     */
+    private void enableCityHallShop(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
+                                    kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts) {
+        try {
+            var section = getConfig().getConfigurationSection("cityhall.shop");
+            if (section == null || !section.getBoolean("enabled", false)) {
+                return;
+            }
+            var settings = kr.shkworld.shktown.config.cityhall.CityHallShopSettings.parse(section);
+            if (civil == null) {
+                getLogger().severe("시청 물품 상점은 공무직이 켜져 있어야 합니다 (civil-service.yml 확인).");
+                return;
+            }
+            var stock = new kr.shkworld.shktown.persistence.cityhall.CityHallStockStorage();
+            stock.initialize(licenseDatabase);
+            new kr.shkworld.shktown.listener.cityhall.CityHallShop(this, messages, gate, settings, civil,
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase),
+                    new kr.shkworld.shktown.service.cityhall.CityHallPurchases(treasury, stock), stock, alerts).enable();
+            getLogger().info("시청 물품 상점: 상품 " + settings.catalog().products().size() + "종");
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "시청 물품 상점을 초기화하지 못했습니다 (config.yml cityhall.shop·civil-service.yml·DB 확인).", e);
+        }
+    }
+
     /** 공무직 근무 (T-CORE-028). civil-service.yml이 잘못되면 공무직만 끈다. */
     private void enableCivilService(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
                                     kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts,
@@ -748,6 +775,7 @@ public class SHKTown extends JavaPlugin {
             var civilExtensions = new java.util.HashMap<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension>();
             enableCityHallArrivals(civilExtensions);
             enableCivilService(treasuryStorage, deficitAlerts, civilExtensions);
+            enableCityHallShop(treasuryStorage, deficitAlerts);
             // 기절 시간: 활동 구급대원(의료청 출근·AFK 아님·접속 종료 유예) 있으면 10분 (의료대원 3.바, vitals.md 6장)
             var health = livingJobs == null ? null : livingJobs.health();
             if (health != null && civil != null) {

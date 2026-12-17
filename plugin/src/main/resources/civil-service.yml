@@ -26,8 +26,17 @@ agencies:
       managers: [mayor]
       approvers: [mayor]
       afk-notify: []
-      # 택시권·시청복은 아이템이 정의되면 추가한다 (시청 기획서 아.)
-      off-duty-items: ['shktown:cityhall_travel_ticket']
+      # 시청 업무용 물품 (시청 기획서 아.·CITYHALL-REQ-013·014·018·019): 근무 중에만 쓰고 퇴근하면 없앤다.
+      # 본인 인벤토리·장비 칸에서만 옮길 수 있고(거래·상자·엔더창고 불가) 보관은 시청 창고(/시청창고)뿐이다.
+      # 택시권·시청복 ID는 [임시]이고 시청복은 외형만 있다(능력 없음, MEDICAL-OPEN-003). cityhall.shop 상품은 모두 여기 있어야 한다.
+      off-duty-items:
+        - 'shktown:cityhall_travel_ticket'
+        - 'shktown:cityhall_taxi_ticket'
+        - 'shktown:cityhall_uniform_head'
+        - 'shktown:cityhall_uniform_chest'
+        - 'shktown:cityhall_uniform_legs'
+        - 'shktown:cityhall_uniform_feet'
+      own-inventory-only: true
   # 경찰청 (경찰 기획서) — 시급 [확정](직급표의 같은 급은 같은 시급), AFK 출근 유지·미누적 [확정], 접속 종료 5분 [확정]
   # 추가근무: 일반 경찰은 청장 승인, 청장 본인은 자동 [해석] (civil-service.md CIVIL-REQ-011)
   police:
