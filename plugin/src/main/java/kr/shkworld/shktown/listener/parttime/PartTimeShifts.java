@@ -2,6 +2,7 @@ package kr.shkworld.shktown.listener.parttime;
 
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.parttime.PartTimePay;
+import kr.shkworld.shktown.core.parttime.PartTimeWages;
 import kr.shkworld.shktown.core.treasury.TreasuryTypes;
 import kr.shkworld.shktown.core.treasury.TreasuryTypes.Kind;
 import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
@@ -37,6 +38,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,10 +47,11 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 
 /**
  * 잠수 알바 (아르바이트 기획서): 빈자리에서 근무를 시작하면 캐릭터를 고정하고(인벤토리 정리는 허용) 10분마다 국고에서
- * 급여를 지급한다. 퇴근·접속 종료·사망·순간이동·서버 종료에 근무가 끝나며, 10분을 못 채운 시간은 지급하지 않는다.
+ * 급여를 지급한다. 최대 근무는 일반 3시간·프리미엄 6시간(근무 시작 때 판정), 시급 변경은 {@link PartTimeWages}. 퇴근·접속 종료·사망·순간이동·서버 종료에 근무가 끝나며, 10분을 못 채운 시간은 지급하지 않는다.
  * 자리 점유는 메모리에만 있다 (재시작하면 모든 근무가 끝난다).
  *
  * <p>급여: 국고 장부 차감(참조 = 근무 ID와 회차)을 먼저 확정하고 지갑에 지급한다. 지급에 실패하면 장부를 되돌린다.
@@ -82,12 +85,17 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         private final long startedAt;
         /** 근무를 시작한 자리. 근무 중에는 이 자리에 고정한다. */
         private final org.bukkit.Location anchor;
+        /** 근무를 시작할 때 프리미엄이었는가. 최대 근무 시간(3·6시간)은 시작할 때 정한다. */
+        private final boolean premium;
         private volatile int paid;
+        /** 받은 급여 합계. 근무 중 시급이 바뀌면 회차마다 지급액이 다르다. */
+        private volatile long total;
 
-        private Shift(String seat, long startedAt, org.bukkit.Location anchor) {
+        private Shift(String seat, long startedAt, org.bukkit.Location anchor, boolean premium) {
             this.seat = seat;
             this.startedAt = startedAt;
             this.anchor = anchor;
+            this.premium = premium;
         }
     }
 
@@ -96,6 +104,9 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     private final DeficitAlerts alerts;
     private final PlayerTasks tasks;
     private final PartTimePay pay;
+    private final PartTimeWages wages;
+    /** 시급 변경 시각(월요일 00:01)을 보는 벽시계. 근무 시간은 {@link #millis}(단조 시계)로 잰다. */
+    private final Clock clock = Clock.systemUTC();
     private final Map<String, Seat> seats;
     private final ServiceGate gate;
     private final Messages messages;
@@ -104,15 +115,18 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     private final Map<UUID, Shift> shifts = new ConcurrentHashMap<>();
     /** 알파 플레이 데이터: 근무 시작·종료 기록 (alpha-data.md ADATA-REQ-005). 연결하지 않으면 기록하지 않는다. */
     private volatile PlayEvents events = PlayEvents.NONE;
+    /** 프리미엄 판정 (PREMIUM-REQ-009: 1회 최대 6시간). 연결하지 않으면 모두 일반 유저로 본다. */
+    private volatile Predicate<UUID> premium = player -> false;
 
     public PartTimeShifts(JavaPlugin plugin, TreasuryStorage treasury, DeficitAlerts alerts,
-                          PlayerTasks tasks, PartTimePay pay, Map<String, Seat> seats, ServiceGate gate,
+                          PlayerTasks tasks, PartTimeWages wages, Map<String, Seat> seats, ServiceGate gate,
                           Messages messages) {
         this.plugin = plugin;
         this.treasury = treasury;
         this.alerts = alerts;
         this.tasks = tasks;
-        this.pay = pay;
+        this.pay = wages.pay();
+        this.wages = wages;
         this.seats = new LinkedHashMap<>(seats);
         this.gate = gate;
         this.messages = messages;
@@ -122,6 +136,10 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
 
     public void playEvents(PlayEvents events) {
         this.events = Objects.requireNonNull(events);
+    }
+
+    public void premium(Predicate<UUID> premium) {
+        this.premium = Objects.requireNonNull(premium);
     }
 
     public void enable() {
@@ -194,12 +212,13 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     @Override
     public long earned(UUID player) {
         var shift = shifts.get(player);
-        return shift == null ? 0 : shift.paid * pay.perPeriod();
+        return shift == null ? 0 : shift.total;
     }
 
+    /** 지금 적용 중인 시급의 한 번 지급액. */
     @Override
     public long perPeriod() {
-        return pay.perPeriod();
+        return wages.perPeriodAt(clock.instant());
     }
 
     /** 알바 현황: 빈자리 먼저, 그다음 설정 순서. */
@@ -244,9 +263,10 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             player.sendMessage(messages.get("parttime.not-here"));
             return;
         }
-        shifts.put(player.getUniqueId(), new Shift(seatId, millis.getAsLong(), player.getLocation()));
-        player.sendMessage(messages.get("parttime.started", "seat", seat.name(), "pay", pay.perPeriod(),
-                "minutes", pay.maxMinutes(), "period", pay.periodMinutes()));
+        boolean premium = this.premium.test(player.getUniqueId());
+        shifts.put(player.getUniqueId(), new Shift(seatId, millis.getAsLong(), player.getLocation(), premium));
+        player.sendMessage(messages.get("parttime.started", "seat", seat.name(), "pay", perPeriod(),
+                "minutes", pay.maxMinutes(premium), "period", pay.periodMinutes()));
         player.sendMessage(messages.get("parttime.quit-button").clickEvent(ClickEvent.runCommand(QUIT_COMMAND)));
         events.record(player, "parttime_start", seatId);
     }
@@ -254,7 +274,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     private void end(Player player, String reason) {
         var shift = shifts.remove(player.getUniqueId());
         if (shift != null) {
-            player.sendMessage(messages.get(reason, "total", shift.paid * pay.perPeriod()));
+            player.sendMessage(messages.get(reason, "total", shift.total));
             events.record(player, "parttime_end", reason.substring(reason.indexOf('.') + 1));
         }
     }
@@ -263,7 +283,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         long seconds = (millis.getAsLong() - shift.startedAt) / 1000;
         return messages.get("parttime.status", "time",
                 "%d:%02d:%02d".formatted(seconds / 3600, seconds / 60 % 60, seconds % 60),
-                "total", shift.paid * pay.perPeriod());
+                "total", shift.total);
     }
 
     private void tick() {
@@ -274,10 +294,14 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 shifts.remove(entry.getKey());
                 continue;
             }
-            if (gate.accepting() && pay.due(Duration.ofMillis(millis.getAsLong() - shift.startedAt), shift.paid)) {
+            if (gate.accepting()
+                    && pay.due(Duration.ofMillis(millis.getAsLong() - shift.startedAt), shift.paid, shift.premium)) {
+                // 지급 시각의 시급: 월요일 00:01 뒤 처음 오는 지급부터 바뀐 시급 (기획서 3다 e)
+                long amount = perPeriod();
                 shift.paid++;
-                pay(player.getUniqueId(), shift.id + ":" + shift.paid, shift.seat);
-                if (shift.paid >= pay.maxPeriods()) {
+                shift.total += amount;
+                pay(player.getUniqueId(), shift.id + ":" + shift.paid, shift.seat, amount);
+                if (shift.paid >= pay.maxPeriods(shift.premium)) {
                     end(player, "parttime.finished");
                     continue;
                 }
@@ -286,8 +310,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         }
     }
 
-    private void pay(UUID id, String ref, String seat) {
-        long amount = pay.perPeriod();
+    private void pay(UUID id, String ref, String seat, long amount) {
         var key = "parttime:" + ref;
         // 종료 직전이면 국고 차감 커밋 뒤 지갑 입금 콜백이 버려질 수 있다: 시작 로그와 완료 로그("급여:")를 ref로 대조한다 (QA)
         plugin.getLogger().info("[알바] 급여 처리 시작: player=" + id + ", amount=" + amount + ", " + key);

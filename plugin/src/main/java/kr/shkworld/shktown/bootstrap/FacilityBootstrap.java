@@ -4,7 +4,6 @@ import kr.shkworld.shktown.command.credit.CreditCommands;
 import kr.shkworld.shktown.command.storage.StorageCommands;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.market.MarketProtection;
-import kr.shkworld.shktown.core.parttime.PartTimePay;
 import kr.shkworld.shktown.listener.parttime.PartTimeShifts;
 import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
@@ -158,14 +157,9 @@ public final class FacilityBootstrap {
             return null;
         }
         var config = plugin.getConfig();
-        PartTimePay pay;
+        kr.shkworld.shktown.core.parttime.PartTimeWages wages;
         try {
-            var section = config.getConfigurationSection("parttime");
-            pay = section == null ? new PartTimePay(9_000, 180) : new PartTimePay(
-                    kr.shkworld.shktown.config.ConfigInts.optionalLong(section, "hourly-wage", 9_000),
-                    kr.shkworld.shktown.config.ConfigInts.optional(section, "max-minutes", 180),
-                    kr.shkworld.shktown.config.ConfigInts.optional(section, "pay-period-minutes", PartTimePay.DEFAULT_PERIOD_MINUTES),
-                    kr.shkworld.shktown.config.ConfigInts.optionalLong(section, "wage-unit", PartTimePay.DEFAULT_WAGE_UNIT));
+            wages = kr.shkworld.shktown.config.parttime.PartTimeConfig.wages(config.getConfigurationSection("parttime"));
         } catch (IllegalArgumentException e) {
             plugin.getLogger().log(Level.SEVERE, "config.yml parttime 값이 올바르지 않아 잠수 알바를 시작하지 않습니다.", e);
             return null;
@@ -187,7 +181,7 @@ public final class FacilityBootstrap {
                         section.getString(id + ".job", name)));
             }
         }
-        var shifts = new PartTimeShifts(plugin, treasury, alerts, tasks, pay, seats, gate, messages);
+        var shifts = new PartTimeShifts(plugin, treasury, alerts, tasks, wages, seats, gate, messages);
         shifts.enable();
         return shifts;
     }
