@@ -59,6 +59,7 @@ delivery:
   timezone: Asia/Seoul
   # 납품 장소 (POLICIES-POL-093 ③, RESOURCE-NODE-REQ-015~017). 이 안에 서 있을 때만 납품한다. 비어 있으면 납품을 받지 않는다.
   # 예: - {name: '벌목장', world: world, min: [100, -64, 200], max: [180, 120, 260]}
+  # 좌표 대신 locations.yml 구역을 가리킬 수도 있다: - {name: 납품소, ref: <구역 id>}
   places: []
   ends:
     e: {item: 'shktown:log_e', amount: 30, money: 30000, box: 'shktown:logging_box'}

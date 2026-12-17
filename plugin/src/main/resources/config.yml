@@ -153,6 +153,7 @@ parttime:
   wage-unit: 600
   # 자리마다 동시에 1명. location(world, x, y, z, yaw, pitch)을 넣으면 근무 시작 때 그 위치로 옮기고,
   # 없으면 서 있는 곳에서 근무한다:  location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
+  # 좌표 대신 locations.yml 지점을 가리킬 수도 있다:  location: {ref: <지점 id>}  (없는 ref면 그 자리는 건너뜀)
   # facility(시설)·branch(지점)·job(업무)은 폰 알바 현황(프리미엄)에 보인다. job이 없으면 name.
   seats:
     repair_storage: {name: '수리 스테이션 창고 정리', facility: '수리 스테이션', job: '창고 정리'}
@@ -182,6 +183,7 @@ cityhall:
     # 심화 조건을 보는 주기(틱)
     check-ticks: 20
     # 대기·심화 위치. 비우면 옮기지 않는다:  waiting-location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
+    # locations.yml 지점을 가리킬 수도 있다:  waiting-location: {ref: <지점 id>}  (없는 ref면 경고하고 옮기지 않음)
     waiting-location:
     advanced-location:
     # 심화로 보낼 때 콘솔 명령({player}). 심화 튜토리얼 본편이 생기면 여기에 연결한다
