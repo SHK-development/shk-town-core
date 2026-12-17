@@ -101,7 +101,12 @@ public final class CustomItems {
         return true;
     }
 
-    public static void take(Player player, Map<String, Integer> materials) {
+    /**
+     * 재료를 인벤토리에서 뺀다. 받은 맵은 바꾸지 않는다: 예전에는 남은 수를 받은 맵에 직접 적어 {@code Map.of}를 넘기면
+     * {@code UnsupportedOperationException}이 났다 (수리 보호권·시청 이동권, 2026-12-18).
+     */
+    public static void take(Player player, Map<String, Integer> required) {
+        var materials = new java.util.HashMap<>(required);
         var inventory = player.getInventory();
         var contents = inventory.getStorageContents();
         for (int slot = 0; slot < contents.length; slot++) {
