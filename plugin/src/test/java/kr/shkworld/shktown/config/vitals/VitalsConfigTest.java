@@ -110,8 +110,8 @@ class VitalsConfigTest {
         reserved.set("vitals.xp.max", 100);
         assertThrows(IllegalArgumentException.class, () -> VitalsConfig.load(reserved), "%shktown_xp_*%와 겹친다");
         var work = new YamlConfiguration();
-        work.set("vitals.hunger.decay.mining.per", 1.0);
-        work.set("vitals.hunger.decay.mining.amount", 1);
+        work.set("vitals.hunger.decay.gather.per", 1.0);   // 옛 합산 키: 벌목·채광·낚시로 나뉘었다
+        work.set("vitals.hunger.decay.gather.amount", 1);
         assertThrows(IllegalArgumentException.class, () -> VitalsConfig.load(work));
         var buff = new YamlConfiguration();
         buff.set("buffs.speed_1.label", "x");
