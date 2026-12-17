@@ -133,17 +133,18 @@ public final class EconomyBootstrap {
     }
 
     /**
-     * 119 응급구조 선결제 (medical.md, 개발자 결정 2026-12-17 A안). 영수증 환불을 쓰므로 검증된 MeowEco가 아니면 null
+     * 119 응급구조 선결제·일반 치료비 보관 (medical.md, 개발자 결정 2026-12-17 A안). 영수증 환불을 쓰므로 검증된 MeowEco가 아니면 null
      * (신고를 받지 않는다). 중앙 국고 몫은 거래 ID를 참조 키로 한 번만 입금한다.
      */
     public kr.shkworld.shktown.service.medical.RescuePaymentService rescuePayments(
+            kr.shkworld.shktown.service.medical.RescuePaymentService.Service service,
             kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
             kr.shkworld.shktown.service.bank.LedgerHook ledger) {
         if (!verified) {
             return null;
         }
-        var source = kr.shkworld.shktown.service.medical.RescuePaymentService.TREASURY_SOURCE;
-        return new kr.shkworld.shktown.service.medical.RescuePaymentService(journal, payments, inFlight,
+        var source = service.txType(); // 중앙 국고 입금 출처 = 거래 유형 (MEDICAL_RESCUE·MEDICAL_TREATMENT)
+        return new kr.shkworld.shktown.service.medical.RescuePaymentService(service, journal, payments, inFlight,
                 (c, tx, amount, now) -> {
                     var result = treasury.deposit(c, kr.shkworld.shktown.core.treasury.TreasuryTypes.STATE, amount,
                             kr.shkworld.shktown.core.treasury.TreasuryTypes.Kind.DEPOSIT, "tx:" + tx, "system:" + source,

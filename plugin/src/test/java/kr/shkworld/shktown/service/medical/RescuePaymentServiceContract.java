@@ -127,6 +127,30 @@ abstract class RescuePaymentServiceContract {
     }
 
     @Test
+    void treatmentFeesAreHeldAsTheirOwnTypeBesideAnOpenRescue() throws Exception {
+        payments.balances.put(target, 50_000L);
+        var refs = new CopyOnWriteArrayList<String>();
+        var treatment = new RescuePaymentService(RescuePaymentService.Service.TREATMENT, journal, payments, inFlight,
+                (c, tx, amount, now) -> treasuryDeposits.computeIfAbsent(tx, k -> new AtomicInteger()).addAndGet((int) amount),
+                (c, player, kind, amount, counterpart, ref) -> refs.add(counterpart + " " + ref.substring(0, ref.indexOf(':'))),
+                clock, UUID::randomUUID);
+        var rescue = escrowed();
+
+        Escrow treated;
+        try (var c = db.getConnection()) {
+            treated = assertInstanceOf(Prepay.Paid.class, treatment.prepay(c, target, target, 5_000, MONEY)).escrow();
+        }
+
+        assertEquals(RescuePaymentService.TREATMENT_TX_TYPE, row(treated.txId()).txType());
+        assertEquals(List.of("의료청 치료 treatment"), refs);
+        assertEquals(List.of(target, target), payments.debited, "응급구조와 치료가 따로 출금·보관된다");
+        var report = recover(); // 각 서비스는 자기 유형만 복구한다
+        assertEquals(1, report.examined(), "응급구조 복구는 치료 거래를 보지 않는다: " + report);
+        assertEquals(TransactionState.INTENT, row(treated.txId()).state());
+        assertNotEquals(TransactionState.INTENT, row(rescue.txId()).state());
+    }
+
+    @Test
     void targetPaysFirstAndTheMoneyStaysHeldOpen() throws Exception {
         payments.balances.put(target, 50_000L);
         payments.balances.put(reporter, 50_000L);
@@ -375,6 +399,24 @@ abstract class RescuePaymentServiceContract {
         var third = escrowed();
         assertEquals(Result.REFUNDED, refund(third), "연속 보류도 건너뛴다");
         assertEquals(RescuePaymentService.HOLD_REFUND_FAILED, row(first.txId()).holdReason(), "보류 행은 관리자 해소 대기 그대로");
+    }
+
+    @Test
+    void tooManyHeldPrepaymentsInARowMeanBusy() throws Exception {
+        // QA 권장(0301712): 연속 보류는 MAX_HELD_SKIPS - 1개까지 건너뛰고, 그만큼 쌓이면 관리자 해소가 밀린 것으로 본다
+        payments.balances.put(target, 1_000_000L);
+        for (int held = 0; held < RescuePaymentService.MAX_HELD_SKIPS - 1; held++) {
+            var escrow = escrowed();
+            payments.refundWorks = false;
+            assertEquals(Result.HELD, refund(escrow));
+            payments.refundWorks = true;
+        }
+        var last = escrowed(); // 보류 7개를 건너뛰고 여덟 번째 행
+        payments.refundWorks = false;
+        assertEquals(Result.HELD, refund(last));
+        payments.refundWorks = true;
+
+        assertInstanceOf(Prepay.Busy.class, prepay(), "보류 8개가 이어지면 더 건너뛰지 않는다");
     }
 
     @Test

@@ -46,9 +46,24 @@ public final class CivilCommands {
     private final CivilStorage storage;
     private final PlayerTasks tasks;
     private final Messages messages;
+    /** 다른 기능이 붙이는 하위 명령 (예: 시청 전입 "안내"). 기본 하위 명령과 이름이 겹치면 안 된다. */
+    private final Map<String, Extension> extensions;
+
+    /** 공무직 밖의 기능이 {@code /공무}에 붙이는 하위 명령. 공무직 소속 확인 뒤에 부른다. */
+    public interface Extension {
+        void run(Player player, String[] args);
+
+        /** 두 번째 인자 탭 완성. */
+        List<String> complete(Player player, String prefix);
+    }
 
     public CivilCommands(JavaPlugin plugin, CivilService service, kr.shkworld.shktown.service.civil.CivilAlert alert,
-                         Map<String, Integer> rankQuotaMinGrade, CivilStorage storage, PlayerTasks tasks, Messages messages) {
+                         Map<String, Integer> rankQuotaMinGrade, CivilStorage storage, PlayerTasks tasks, Messages messages,
+                         Map<String, Extension> extensions) {
+        if (extensions.keySet().stream().anyMatch(SUBCOMMANDS::contains)) {
+            throw new IllegalArgumentException("기본 /공무 하위 명령과 겹침: " + extensions.keySet());
+        }
+        this.extensions = Map.copyOf(extensions);
         this.plugin = plugin;
         this.service = service;
         this.alert = alert;
@@ -110,7 +125,14 @@ public final class CivilCommands {
                 case "정원" -> cap(player, me, args);
                 case "위험단계" -> alertLevel(player, me, args);
                 case "계급정원" -> rankQuota(player, me, args);
-                default -> player.sendMessage(messages.get("civil.usage"));
+                default -> {
+                    var extension = extensions.get(sub);
+                    if (extension != null) {
+                        extension.run(player, args);
+                    } else {
+                        player.sendMessage(messages.get("civil.usage"));
+                    }
+                }
             }
             return true;
         }
@@ -118,7 +140,11 @@ public final class CivilCommands {
         @Override
         public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
             if (args.length == 1) {
-                return SUBCOMMANDS.stream().filter(s -> s.startsWith(args[0])).toList();
+                return Stream.concat(SUBCOMMANDS.stream(), extensions.keySet().stream().sorted())
+                        .filter(s -> s.startsWith(args[0])).toList();
+            }
+            if (args.length == 2 && extensions.containsKey(args[0]) && sender instanceof Player player) {
+                return extensions.get(args[0]).complete(player, args[1]);
             }
             if (args.length == 2 && args[0].equals("계급정원") && sender instanceof Player player) {
                 return service.session(player.getUniqueId()).map(s -> quotaRanks(s.agency()).stream().map(Rank::name)
