@@ -72,7 +72,15 @@ agencies:
       managers: [chief, senior]
       approvers: [chief, senior]
       afk-notify: [chief, senior]
-      off-duty-items: []
+      # [의료] 물품 (의료대원 기획서 타.③④): 본인 기본 인벤토리·장비 칸에서만 옮기고(창고·엔더창고·추가 인벤토리·거래 불가),
+      # 퇴근하면 지닌 것을 없앤다(창고로 돌려주지 않음). 청장은 퇴근해도 지닌다. 의료복은 Graphics 모델이 들어오면 쓰인다.
+      own-inventory-only: true
+      head-keeps-items: true
+      off-duty-items: ['shktown:civil_aed', 'shktown:medical_syringe_119', 'shktown:ems_rope',
+                       'shktown:medical_uniform_male_head', 'shktown:medical_uniform_male_chest',
+                       'shktown:medical_uniform_male_legs', 'shktown:medical_uniform_male_feet',
+                       'shktown:medical_uniform_female_head', 'shktown:medical_uniform_female_chest',
+                       'shktown:medical_uniform_female_legs', 'shktown:medical_uniform_female_feet']
   # 이름·직급·권한만 (POL-090). 직급표의 빈 칸은 두지 않는다. 교육청은 넣지 않는다 (개발자 결정 2026-12-16, 직급표 취소선).
   culture:
     name: '문화청'

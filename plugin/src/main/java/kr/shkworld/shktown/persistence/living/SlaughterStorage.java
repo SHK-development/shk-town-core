@@ -11,17 +11,22 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 도축 입장권·추가 도전권 잔액과 일일 구매·입장 횟수 (slaughter.md 4장). 모든 변경은 조건부 UPDATE이며 한 작업은
- * 한 DB 트랜잭션이다: 제한 초과·잔액 부족이면 아무것도 바꾸지 않는다. 메인 스레드에서 호출하지 않는다.
+ * 도축 입장 횟수·구매 횟수와 예전 DB 잔액 (slaughter.md 4장). 모든 변경은 조건부 UPDATE이며 한 작업은 한 DB
+ * 트랜잭션이다: 제한 초과·잔액 부족이면 아무것도 바꾸지 않는다. 메인 스레드에서 호출하지 않는다.
  *
- * <p>입장권은 거래·공유할 수 없도록 아이템이 아닌 DB 잔액이다 (개발자 T3). 만료 없음 (POLICIES-POL-035).
+ * <p>입장권과 추가 도전권은 아이템이다 (POL-069, SLTITEM). 이 클래스의 {@code tickets}·{@code passes} 잔액은 아이템화 전 데이터를
+ * 읽고 쓰는 용도이며, 새로 쌓지 않는다: {@code passes}는 입장할 때 아이템보다 먼저 차감하기만 한다. 만료 없음 (POL-035).
  */
 public final class SlaughterStorage {
     static final String TICKET_BUY = "TICKET_BUY";
     static final String ENTRY = "ENTRY";
 
-    /** 입장 결과. DAILY·PASS만 성공이며 입장권을 이미 차감했다. */
-    public enum Entry { DAILY, PASS, NO_TICKETS, NO_ENTRIES }
+    /**
+     * 입장 결과. DAILY·PASS는 입장 횟수 또는 예전 도전권 잔액을 이미 차감한 성공이다. ITEM은 두 가지를 모두 쓴 뒤라
+     * 가방의 추가 도전권 아이템으로만 입장할 수 있다는 뜻이며 DB는 아무것도 바꾸지 않았다 (아이템 차감은 호출자가
+     * 메인 스레드에서 한다, SLTITEM-REQ-005).
+     */
+    public enum Entry { DAILY, PASS, ITEM, NO_TICKETS }
 
     /** 오늘 기준 잔액과 사용량. */
     public record Wallet(int tickets, int passes, int entriesToday, int basicBoughtToday) {}
@@ -79,8 +84,8 @@ public final class SlaughterStorage {
     }
 
     /**
-     * 입장: 입장권 tickets장을 차감하고, 오늘 입장 횟수가 dailyLimit 미만이면 그 횟수를, 아니면 추가 도전권 1장을
-     * 쓴다 (추가 도전에도 일반 입장권이 필요하다, 개발자 2026-12-09). 실패하면 아무것도 바꾸지 않는다.
+     * 입장: DB 입장권 tickets장을 차감하고 입장 횟수를 정한다 ({@link #enterSlot}과 같은 순서). 추가 도전에도 일반 입장권이
+     * 필요하다 (개발자 2026-12-09). ITEM이면 입장권 차감도 되돌린다. 실패하면 아무것도 바꾸지 않는다.
      */
     public Entry enter(Connection connection, UUID id, long day, int tickets, int dailyLimit) throws SQLException {
         positive(tickets);
@@ -89,15 +94,11 @@ public final class SlaughterStorage {
                     tickets, id.toString(), tickets) != 1) {
                 return Entry.NO_TICKETS;
             }
-            if (reserveDaily(c, id, ENTRY, day, 1, dailyLimit)) {
-                return Entry.DAILY;
+            var slot = claimSlot(c, id, day, dailyLimit);
+            if (slot == Entry.ITEM) {
+                c.rollback();
             }
-            if (update(c, "UPDATE slaughter_wallets SET passes = passes - 1 WHERE player_uuid = ? AND passes >= 1",
-                    id.toString()) == 1) {
-                return Entry.PASS;
-            }
-            c.rollback();
-            return Entry.NO_ENTRIES;
+            return slot;
         });
     }
 
@@ -118,21 +119,30 @@ public final class SlaughterStorage {
         }
     }
 
-    /** 입장 횟수(오늘 한도 또는 추가 도전권 1장)만 쓴다. 입장권 아이템은 호출자가 따로 차감한다. */
+    /**
+     * 입장 횟수만 정한다. 입장권 아이템은 호출자가 따로 차감한다. 순서는 오늘 입장 횟수, 예전 DB 도전권 잔액 1장, 그 다음
+     * 가방의 추가 도전권 아이템이다 (SLTITEM-REQ-002, {@link kr.shkworld.shktown.core.living.slaughter.SlaughterEntryPlan}과 같다).
+     * 앞의 둘이 모두 없으면 {@link Entry#ITEM}을 돌려주며 DB는 바꾸지 않는다.
+     */
     public Entry enterSlot(Connection connection, UUID id, long day, int dailyLimit) throws SQLException {
-        return JdbcTransaction.run(connection, c -> {
-            if (reserveDaily(c, id, ENTRY, day, 1, dailyLimit)) {
-                return Entry.DAILY;
-            }
-            if (update(c, "UPDATE slaughter_wallets SET passes = passes - 1 WHERE player_uuid = ? AND passes >= 1",
-                    id.toString()) == 1) {
-                return Entry.PASS;
-            }
-            return Entry.NO_ENTRIES;
-        });
+        return JdbcTransaction.run(connection, c -> claimSlot(c, id, day, dailyLimit));
     }
 
-    /** 입장 직후(텔레포트·생성 전) 실패를 되돌린다. 세션이 시작된 뒤에는 부르지 않는다 (환불 없음, 기획 §3.라.e). */
+    private static Entry claimSlot(Connection c, UUID id, long day, int dailyLimit) throws SQLException {
+        if (reserveDaily(c, id, ENTRY, day, 1, dailyLimit)) {
+            return Entry.DAILY;
+        }
+        if (update(c, "UPDATE slaughter_wallets SET passes = passes - 1 WHERE player_uuid = ? AND passes >= 1",
+                id.toString()) == 1) {
+            return Entry.PASS;
+        }
+        return Entry.ITEM;
+    }
+
+    /**
+     * 입장 직후(텔레포트·생성 전) 실패를 되돌린다. 세션이 시작된 뒤에는 부르지 않는다 (환불 없음, 기획 §3.라.e).
+     * 추가 도전권 아이템 입장({@link Entry#ITEM})은 DB에 쓴 것이 없어 되돌릴 것이 없다 (아이템 반환은 호출자가 한다).
+     */
     public void cancelEntry(Connection connection, UUID id, long day, int tickets, Entry used) throws SQLException {
         if (used != Entry.DAILY && used != Entry.PASS) {
             throw new IllegalArgumentException("성공한 입장만 되돌릴 수 있습니다: " + used);
@@ -151,7 +161,7 @@ public final class SlaughterStorage {
 
     /**
      * 운영진: 오늘 도축장 입장 사용 횟수만 0으로 되돌린다. 초기화 전 사용 횟수를 돌려준다 (기록 없음 = 0).
-     * 추가 도전권·입장권 잔액과 입장권 구매 횟수는 건드리지 않는다. 이전 날 기록은 어차피 다음 입장 때 새 날로 바뀐다.
+     * 예전 도전권·입장권 잔액과 입장권 구매 횟수는 건드리지 않는다. 이전 날 기록은 어차피 다음 입장 때 새 날로 바뀐다.
      */
     public int resetEntries(Connection connection, UUID id, long day) throws SQLException {
         return JdbcTransaction.run(connection, c -> {
@@ -171,28 +181,6 @@ public final class SlaughterStorage {
                     id.toString(), ENTRY, day);
             return before;
         });
-    }
-
-    /** 운영진 추가 도전권 지급. 지급 후 잔액. */
-    public int addPasses(Connection connection, UUID id, int amount) throws SQLException {
-        return JdbcTransaction.run(connection, c -> addPassesIn(c, id, amount));
-    }
-
-    /**
-     * 추가 도전권 지급을 호출자의 트랜잭션 안에서 한다 (크레딧 상점: CD 차감과 함께 커밋·롤백). 지급 후 잔액.
-     * 테이블은 호출자가 {@link #initialize}로 준비한다.
-     */
-    public int addPassesIn(Connection c, UUID id, int amount) throws SQLException {
-        positive(amount);
-        ensureWallet(c, id);
-        update(c, "UPDATE slaughter_wallets SET passes = passes + ? WHERE player_uuid = ?", amount, id.toString());
-        try (var statement = c.prepareStatement("SELECT passes FROM slaughter_wallets WHERE player_uuid = ?")) {
-            statement.setString(1, id.toString());
-            try (var rows = statement.executeQuery()) {
-                rows.next();
-                return rows.getInt(1);
-            }
-        }
     }
 
     /**
