@@ -4,6 +4,7 @@ import kr.shkworld.shktown.core.civil.CivilRules;
 import kr.shkworld.shktown.core.civil.CivilRules.Agency;
 import kr.shkworld.shktown.core.civil.CivilRules.Duty;
 import kr.shkworld.shktown.core.civil.CivilRules.Rank;
+import kr.shkworld.shktown.core.civil.PoliceRules;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.time.Duration;
@@ -11,7 +12,10 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** {@code civil-service.yml} → {@link CivilRules}. 잘못된 값은 {@link IllegalArgumentException}. */
 public final class CivilConfig {
@@ -23,6 +27,7 @@ public final class CivilConfig {
         int afk = yaml.getInt("afk-minutes", 5);
         var defaults = yaml.getConfigurationSection("defaults");
         var agencies = new LinkedHashMap<String, Agency>();
+        var police = police(yaml);
         var section = yaml.getConfigurationSection("agencies");
         if (section != null) {
             for (var id : section.getKeys(false)) {
@@ -30,13 +35,13 @@ public final class CivilConfig {
                 if (node == null) {
                     throw new IllegalArgumentException("agencies." + id + "가 섹션이 아닙니다");
                 }
-                agencies.put(id, agency(id, node, defaults));
+                agencies.put(id, agency(id, node, defaults, id.equals(police.agency()) ? police.equipment().items() : Set.of()));
             }
         }
         return new CivilRules(agencies, Duration.ofMinutes(afk), ZONE);
     }
 
-    private static Agency agency(String id, ConfigurationSection node, ConfigurationSection defaults) {
+    private static Agency agency(String id, ConfigurationSection node, ConfigurationSection defaults, Set<String> headKeptItems) {
         var ranks = new ArrayList<Rank>();
         var rankSection = node.getConfigurationSection("ranks");
         if (rankSection == null) {
@@ -51,14 +56,17 @@ public final class CivilConfig {
                     rank.getInt("quota", 0)));
         }
         var duty = node.getConfigurationSection("duty");
-        return new Agency(id, node.getString("name", id), ranks, duty == null ? Optional.empty() : Optional.of(duty(id, duty, defaults)));
+        return new Agency(id, node.getString("name", id), ranks, duty == null ? Optional.empty() : Optional.of(duty(id, duty, defaults, headKeptItems)));
     }
 
-    private static Duty duty(String id, ConfigurationSection duty, ConfigurationSection defaults) {
+    private static Duty duty(String id, ConfigurationSection duty, ConfigurationSection defaults, Set<String> headKeptItems) {
         var fund = duty.getConfigurationSection("fund");
         if (fund == null) {
             throw new IllegalArgumentException("agencies." + id + ".duty.fund가 없습니다");
         }
+        // 경찰 장비는 퇴근하면 일반 경찰에게서 회수한다 (CIVIL-REQ-027). 기관장은 무기고 사이에서 운반하므로 지닌다.
+        var offDutyItems = new LinkedHashSet<>(duty.getStringList("off-duty-items"));
+        offDutyItems.addAll(headKeptItems);
         return new Duty(
                 duty.getInt("basic-hours", value(defaults, "basic-hours", 3)),
                 duty.getInt("overtime-hours", value(defaults, "overtime-hours", 3)),
@@ -73,9 +81,37 @@ public final class CivilConfig {
                 new HashSet<>(duty.getStringList("managers")),
                 new HashSet<>(duty.getStringList("approvers")),
                 new HashSet<>(duty.getStringList("afk-notify")),
-                duty.getStringList("off-duty-items"),
+                List.copyOf(offDutyItems),
                 duty.getBoolean("own-inventory-only", false),
-                duty.getBoolean("head-keeps-items", false));
+                duty.getBoolean("head-keeps-items", false),
+                headKeptItems);
+    }
+
+    /** {@code police} 구역 (CIVIL-REQ-025·027·028·029). 구역이나 값이 없으면 {@link PoliceRules#defaults()}와 같다. */
+    public static PoliceRules police(ConfigurationSection yaml) {
+        var base = PoliceRules.defaults();
+        var node = yaml.getConfigurationSection("police");
+        if (node == null) {
+            return base;
+        }
+        var sprint = node.getConfigurationSection("sprint");
+        var equipment = node.getConfigurationSection("equipment");
+        var armory = node.getConfigurationSection("emergency-armory");
+        var crime = node.getConfigurationSection("system-crime");
+        var s = base.sprint();
+        var e = base.equipment();
+        var a = base.emergencyArmory();
+        var c = base.systemCrime();
+        return new PoliceRules(node.getString("agency", base.agency()),
+                sprint == null ? s : new PoliceRules.Sprint(sprint.getString("effect", s.effect()),
+                        sprint.getInt("amplifier", s.amplifier()), sprint.getInt("seconds", s.seconds()),
+                        sprint.getInt("cooldown-seconds", s.cooldownSeconds()), sprint.getInt("taps", s.taps()),
+                        sprint.getLong("tap-window-ms", s.tapWindowMs())),
+                equipment == null ? e : new PoliceRules.Equipment(new LinkedHashSet<>(equipment.getStringList("items")),
+                        equipment.getStringList("armories"), equipment.getBoolean("kick-chief", e.kickChief())),
+                armory == null ? a : new PoliceRules.EmergencyArmory(armory.getString("required-level", a.requiredLevel()),
+                        armory.getInt("max-grade", a.maxGrade())),
+                crime == null ? c : new PoliceRules.SystemCrime(crime.getInt("min-on-duty", c.minOnDuty())));
     }
 
     private static int value(ConfigurationSection defaults, String key, int fallback) {
