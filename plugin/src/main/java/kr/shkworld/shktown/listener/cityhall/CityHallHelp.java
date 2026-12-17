@@ -29,6 +29,7 @@ import org.bukkit.permissions.Permissible;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -326,7 +327,7 @@ public final class CityHallHelp implements Listener {
             staff.sendMessage(messages.get("cityhall.no-ticket"));
             return;
         }
-        CustomItems.take(staff, Map.of(settings.ticketItem(), 1));
+        CustomItems.take(staff, new HashMap<>(Map.of(settings.ticketItem(), 1))); // take는 맵을 고치므로 바꿀 수 없는 Map.of를 직접 넘기지 않는다
         if (!staff.teleport(target.getLocation())) {
             CustomItems.give(staff, CustomItems.create(settings.ticketItem(), 1));
             staff.sendMessage(messages.get("cityhall.teleport-failed"));

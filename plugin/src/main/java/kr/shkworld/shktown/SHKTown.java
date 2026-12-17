@@ -303,6 +303,35 @@ public class SHKTown extends JavaPlugin {
     }
 
     /**
+     * 시청 택시권 사용 (CITYHALL-REQ-016). 목적지는 전입 대기와 같은 cityhall.arrival.waiting-location(위치 레지스트리 ref 지원)이고,
+     * 없으면 택시권은 안내만 한다. 근무 판정은 이동권과 같은 노드. 기본 꺼짐.
+     */
+    private void enableCityHallTaxi() {
+        try {
+            var hall = getConfig().getConfigurationSection("cityhall");
+            var settings = kr.shkworld.shktown.config.cityhall.CityHallTaxiSettings.parse(
+                    hall == null ? null : hall.getConfigurationSection("taxi"));
+            if (!settings.enabled()) {
+                return;
+            }
+            var arrival = hall.getConfigurationSection("arrival");
+            var destination = arrival == null ? null : location(arrival, "waiting-location");
+            if (destination == null) {
+                getLogger().warning("시청 택시권: cityhall.arrival.waiting-location이 없어 택시권은 안내만 합니다.");
+            }
+            var taxi = new kr.shkworld.shktown.listener.cityhall.CityHallTaxi(this, messages, settings,
+                    kr.shkworld.shktown.listener.cityhall.CityHallHelp.staffOnDuty(
+                            hall.getString("staff-permission", "shktown.civil.cityhall.duty")),
+                    new kr.shkworld.shktown.service.transit.SafeTeleportMover(this), destination);
+            taxi.playEvents(alphaData.events());
+            taxi.enable();
+            getLogger().info("시청 택시권: 쿨다운 " + settings.cooldownMillis() / 1000 + "초 [임시]");
+        } catch (RuntimeException e) {
+            getLogger().log(Level.SEVERE, "시청 택시권을 초기화하지 못했습니다 (config.yml cityhall.taxi 확인).", e);
+        }
+    }
+
+    /**
      * 시청 업무 물품 상점 (CITYHALL-REQ-013·014·018·019). 공무직이 꺼져 있거나 config.yml cityhall.shop이 공무직 설정과
      * 맞지 않으면 상점만 끈다. 기본은 꺼짐.
      */
@@ -853,6 +882,7 @@ public class SHKTown extends JavaPlugin {
             }
             var civilExtensions = new java.util.HashMap<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension>();
             enableCityHallArrivals(civilExtensions);
+            enableCityHallTaxi();
             enableCivilService(treasuryStorage, deficitAlerts, civilExtensions);
             enableCityHallShop(treasuryStorage, deficitAlerts);
             enableMedicalStore(treasuryStorage, deficitAlerts);
