@@ -25,8 +25,12 @@ particles:
   start: {type: block, data: STONE, count: 4, spread: 0.3, height: 0.4}
   hit: {type: block, data: STONE, count: 5, spread: 0.3, height: 0.4}      # hit-interval-ticks 마다
   finish: {type: block, data: IRON_ORE, count: 14, spread: 0.4, height: 0.4}
+# 곡괭이 → 작업 시간 감소(틱)·추가 아이템 확률(%p). E·D는 제작 아이템 (crafting.md 2-6: E 추가 +1%p).
+# [임시] D의 +2%p·10틱 감소는 원문 "검토 중"·미정이라 벌목 D 도끼와 같게 둔 시험값이다.
 tools:
   'shktown:mining_pickaxe_basic': {speed-ticks: 0, extra-percent: 0}
+  'shktown:mining_pickaxe_e': {speed-ticks: 0, extra-percent: 1}
+  'shktown:mining_pickaxe_d': {speed-ticks: 10, extra-percent: 2}
 drops:
   ids: ['shktown:mining_coal', 'shktown:mining_copper_ore', 'shktown:mining_iron_ore']
   weights:
