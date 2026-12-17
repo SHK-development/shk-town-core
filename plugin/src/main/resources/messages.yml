@@ -404,7 +404,7 @@ living:
     no-tickets: '입장권이 부족해요. (<tickets>장 필요)'
     reward-no-space: '인벤토리가 가득 차 마지막 공격이 취소됐어요. 공간을 비우세요. (제한시간은 계속 흘러요)'
     no-entries: '오늘 입장 <limit>회를 모두 사용했어요. 추가 도전권이 있어야 더 입장할 수 있어요.'
-    entry-cancelled: '입장하지 못해 사용한 입장권과 입장 횟수, 추가 도전권을 되돌렸어요.'
+    entry-cancelled: '입장하지 못해 사용한 입장권과 입장 기회를 되돌렸어요.'
     entered: '<pen>에 입장했어요. 동물 <count>마리 · 제한시간 <time>'
     hint-attack: ' <yellow>· 좌클릭 · 공격'
     status: '체력 <health>/<max> · 남은 시간 <time> · <killed>/<count>'

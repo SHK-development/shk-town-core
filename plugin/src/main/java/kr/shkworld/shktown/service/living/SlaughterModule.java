@@ -439,6 +439,18 @@ public final class SlaughterModule {
             // 비동기 단계는 입장 횟수·예전 잔액만 정한다. ITEM(둘 다 없음)이면 가방의 도전권 아이템 1장이 더 필요하고,
             // 그 차감은 동물을 만들기 전에 이 메인 스레드 단계에서 한다 (SLTITEM-REQ-005).
             boolean needsExtra = used == Entry.ITEM;
+            if (needsExtra && (!player.isOnline() || SlaughterExtraTickets.owned(player) < 1
+                    || SlaughterTickets.owned(player) < cost)) {
+                // DB에 쓴 것이 없고 아이템도 아직 건드리지 않았다: 확인과 차감이 같은 틱이라 경합 없이 그대로 거절한다.
+                // (입장권을 뺐다가 새로 만들어 돌려주면 옛 입장권의 표식이 사라지고 가방이 차면 발밑에 떨어진다, QA ada2760 D1)
+                pens.release(pen.get(), id);
+                if (player.isOnline()) {
+                    player.sendMessage(SlaughterExtraTickets.owned(player) < 1
+                            ? messages.get("living.slaughter.no-entries", "limit", rules.dailyEntries())
+                            : messages.get("living.slaughter.no-tickets", "tickets", cost));
+                }
+                return;
+            }
             // 입장 횟수를 쓴 뒤 같은 틱에 입장권·도전권 아이템을 차감한다. 그 사이 사라졌으면 입장을 되돌린다 (복제 방지).
             boolean hasTickets = player.isOnline() && SlaughterTickets.take(player, cost);
             boolean tookExtra = hasTickets && needsExtra && SlaughterExtraTickets.take(player, 1);
@@ -462,10 +474,9 @@ public final class SlaughterModule {
                     player.saveData();
                 }
                 if (needsExtra) {
-                    // 도전권 입장은 DB에 쓴 것이 없다: 되돌릴 기록 없이 안내만 한다. 도전권이 없었다면 입장 횟수 소진 안내.
+                    // 도전권 입장은 DB에 쓴 것이 없다: 되돌릴 기록 없이 안내만 한다 (위에서 확인했으므로 동물 생성 실패 등).
                     if (player.isOnline()) {
-                        player.sendMessage(messages.get(hasTickets && extraMissing ? "living.slaughter.no-entries"
-                                : "living.slaughter.entry-cancelled", "limit", rules.dailyEntries()));
+                        player.sendMessage(messages.get("living.slaughter.entry-cancelled"));
                     }
                     return;
                 }
@@ -474,7 +485,8 @@ public final class SlaughterModule {
                     return null;
                 }, ignored -> {
                     if (player.isOnline()) {
-                        player.sendMessage(messages.get("living.slaughter.entry-cancelled"));
+                        player.sendMessage(hasTickets ? messages.get("living.slaughter.entry-cancelled")
+                                : messages.get("living.slaughter.no-tickets", "tickets", cost));
                     }
                 }, () -> plugin.getLogger().severe("도축 입장 취소 기록 실패 (입장권이 차감된 채 남음): player=" + id
                         + ", tickets=" + cost + ", entry=" + used));
