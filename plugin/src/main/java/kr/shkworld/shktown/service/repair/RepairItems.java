@@ -30,7 +30,6 @@ public final class RepairItems {
     private static final Pattern DURABILITY_LINE = Pattern.compile("^내구도 \\d+ / \\d+$");
     private static final Pattern COUNT_LINE = Pattern.compile("^누적 수리 성공 \\d+회$");
     private static final String BROKEN_LINE = "고장 · 수리 필요";
-    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
     private RepairItems() {}
 
@@ -101,7 +100,7 @@ public final class RepairItems {
             var lore = new ArrayList<Component>();
             if (meta.lore() != null) {
                 for (var line : meta.lore()) {
-                    if (!ours(PLAIN.serialize(line))) {
+                    if (!ours(PlainTextComponentSerializer.plainText().serialize(line))) {
                         lore.add(line);
                     }
                 }
