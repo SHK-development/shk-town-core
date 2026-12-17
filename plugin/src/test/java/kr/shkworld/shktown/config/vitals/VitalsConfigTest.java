@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.vitals;
 
+import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.Work;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,11 @@ class VitalsConfigTest {
         assertEquals(hunger.empty(), thirst.empty(), "목마름 0일 때 효과는 배고픔과 같게 (개발자 지시 2026-12-16)");
         assertTrue(hunger.cost(Work.SLAUGHTER) > 0);
         assertEquals(List.of("shk_vitals", "shk_buff"), config.popups(), "UI/UX 2026-12-16: 한 줄 팝업과 버프 칸");
-        assertEquals("wood", config.buffs().get("life_wood_70").icon());
+        var wood = config.buffs().get("extra_wood_60");
+        assertEquals("wood", wood.icon());
+        assertEquals(BuffEffect.EXTRA_WOOD, wood.effect());
+        assertEquals(6, wood.value());
+        assertNull(config.buffs().get("repair_3").effect(), "수리는 표시만 (COOK-REQ-046)");
     }
 
     @Test

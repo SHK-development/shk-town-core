@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.vitals;
 
+import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffKind;
 import kr.shkworld.shktown.core.vitals.VitalRules;
 import kr.shkworld.shktown.core.vitals.Work;
@@ -44,7 +45,16 @@ public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs,
                 if (label == null || icon == null) {
                     throw new IllegalArgumentException("vitals.yml buffs." + key + "에 label·icon이 필요합니다");
                 }
-                buffs.put(key, new BuffKind(key, label, icon));
+                var effectName = buffSection.getString(key + ".effect");
+                BuffEffect effect = null;
+                if (effectName != null) {
+                    try {
+                        effect = BuffEffect.valueOf(effectName.toUpperCase(Locale.ROOT));
+                    } catch (IllegalArgumentException error) {
+                        throw new IllegalArgumentException("vitals.yml buffs." + key + ".effect를 알 수 없습니다: " + effectName);
+                    }
+                }
+                buffs.put(key, new BuffKind(key, label, icon, effect, buffSection.getDouble(key + ".value")));
             }
         }
         var popups = config.isList("hud-popups") ? config.getStringList("hud-popups") : List.of("shk_vitals", "shk_buff");

@@ -1,6 +1,8 @@
 package kr.shkworld.shktown.service.vitals;
 
 import kr.shkworld.shktown.config.vitals.VitalsConfig;
+import kr.shkworld.shktown.core.vitals.BuffEffect;
+import kr.shkworld.shktown.core.vitals.BuffLookup;
 import kr.shkworld.shktown.core.vitals.BuffTimers;
 import kr.shkworld.shktown.core.vitals.VitalEffects;
 import kr.shkworld.shktown.core.vitals.VitalLevel;
@@ -62,7 +64,7 @@ import java.util.logging.Level;
  *
  * <p>값은 메인 스레드가 바꾸고 PlaceholderAPI·BetterHud 스레드는 읽기만 한다(불변 값을 동시 맵에 둔다).
  */
-public final class VitalsService implements Listener {
+public final class VitalsService implements Listener, BuffLookup {
     static final int NORMAL_FOOD_LEVEL = 19;
     static final int BLOCK_SPRINT_FOOD_LEVEL = 6;
     private static final long NOTICE_MILLIS = 3_000;
@@ -183,6 +185,20 @@ public final class VitalsService implements Listener {
         }
         buffs.computeIfAbsent(player, id -> new BuffTimers()).add(buffId, durationMillis, uses, System.currentTimeMillis());
         return true;
+    }
+
+    @Override
+    public double total(UUID player, BuffEffect effect) {
+        var timers = buffs.get(player);
+        return timers == null ? 0 : timers.total(config.buffs()::get, effect, System.currentTimeMillis());
+    }
+
+    @Override
+    public void spendUse(UUID player, BuffEffect effect) {
+        var timers = buffs.get(player);
+        if (timers != null) {
+            timers.spendUses(config.buffs()::get, effect, System.currentTimeMillis());
+        }
     }
 
     public List<BuffTimers.Active> buffs(UUID player) {

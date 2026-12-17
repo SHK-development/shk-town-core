@@ -65,23 +65,43 @@ vitals:
       'shktown:facility_water': 30          # 생수
       'shktown:facility_canned_drink': 20   # 캔음료 (CraftEngine에 마시기 동작이 정의되면 적용된다)
 
-# 버프 종류: 표시용 이름(label)과 HUD 아이콘 키(icon). 효과는 요리 개편(OPEN-025)이 붙인다.
-# 같은 ID를 다시 받으면 남은 시간·횟수를 더하고, ID가 다르면 따로 유지한다 (요리 기획서 3.바).
+# 버프 종류 (요리 명세 COOK-REQ-040~046). label = HUD 이름, icon = HUD 아이콘 키(없는 키는 buff_unknown으로 보인다),
+# effect = 판정 효과(BuffEffect), value = 효과 값(%p·%·이동속도). effect가 없으면 표시만 한다.
+# 같은 ID를 다시 받으면 남은 시간·횟수를 더하고, 같은 효과·다른 수치(다른 ID)는 각자 시간을 유지하며 겹치는 동안 값을 더한다 (COOK-REQ-045).
+# 음식이 어떤 버프를 주는지는 cooking.yml 레시피가 정한다. 수치는 요리 기획서 12-17 수정판 [확정], 파괴 방지 10분은 적용안.
 buffs:
-  life_wood_35: { label: '벌목 +3.5%p', icon: wood }
-  life_wood_70: { label: '벌목 +7%p', icon: wood }
-  life_mine_35: { label: '채광 +3.5%p', icon: mine }
-  life_mine_70: { label: '채광 +7%p', icon: mine }
-  life_fish_35: { label: '낚시 +3.5%p', icon: fish }
-  life_fish_70: { label: '낚시 +7%p', icon: fish }
-  life_slaughter_35: { label: '도축 +3.5%p', icon: slaughter }
-  life_farm_35: { label: '농사 +3.5%p', icon: farm }
-  craft_3: { label: '제작 성공률 +3%p', icon: craft }
-  recycle_1: { label: '재활용 +1%p', icon: recycle }
-  process_3: { label: '가공 추가 +3%p', icon: process }
-  smelt_3: { label: '제련 추가 +3%p', icon: smelt }
+  extra_wood_35: { label: '벌목 추가 획득 +3.5%p', icon: wood, effect: extra_wood, value: 3.5 }
+  extra_wood_60: { label: '벌목 추가 획득 +6%p', icon: wood, effect: extra_wood, value: 6 }
+  extra_mine_35: { label: '채광 추가 획득 +3.5%p', icon: mine, effect: extra_mine, value: 3.5 }
+  extra_mine_60: { label: '채광 추가 획득 +6%p', icon: mine, effect: extra_mine, value: 6 }
+  extra_fish_35: { label: '낚시 추가 획득 +3.5%p', icon: fish, effect: extra_fish, value: 3.5 }
+  extra_fish_60: { label: '낚시 추가 획득 +6%p', icon: fish, effect: extra_fish, value: 6 }
+  extra_farm_35: { label: '농사 추가 획득 +3.5%p', icon: farm, effect: extra_farm, value: 3.5 }
+  extra_farm_60: { label: '농사 추가 획득 +6%p', icon: farm, effect: extra_farm, value: 6 }
+  extra_slaughter_35: { label: '도축 추가 획득 +3.5%p', icon: slaughter, effect: extra_slaughter, value: 3.5 }
+  extra_slaughter_60: { label: '도축 추가 획득 +6%p', icon: slaughter, effect: extra_slaughter, value: 6 }
+  worktime_wood_3: { label: '벌목 시간 −3%', icon: wood, effect: worktime_wood, value: 3 }
+  worktime_wood_5: { label: '벌목 시간 −5%', icon: wood, effect: worktime_wood, value: 5 }
+  worktime_mine_3: { label: '채광 시간 −3%', icon: mine, effect: worktime_mine, value: 3 }
+  worktime_mine_5: { label: '채광 시간 −5%', icon: mine, effect: worktime_mine, value: 5 }
+  fish_wait_3: { label: '낚시 대기 −3%', icon: fish, effect: fish_wait, value: 3 }
+  fish_wait_5: { label: '낚시 대기 −5%', icon: fish, effect: fish_wait, value: 5 }
+  success_craft_2: { label: '제작 성공률 +2%p', icon: craft, effect: success_craft, value: 2 }
+  success_craft_3: { label: '제작 성공률 +3%p', icon: craft, effect: success_craft, value: 3 }
+  success_process_2: { label: '가공 성공률 +2%p', icon: process, effect: success_process, value: 2 }
+  success_process_3: { label: '가공 성공률 +3%p', icon: process, effect: success_process, value: 3 }
+  success_smelt_2: { label: '제련 성공률 +2%p', icon: smelt, effect: success_smelt, value: 2 }
+  success_smelt_3: { label: '제련 성공률 +3%p', icon: smelt, effect: success_smelt, value: 3 }
+  protect_craft_4: { label: '제작 파괴 방지 +4%p', icon: craft, effect: protect_craft, value: 4 }
+  protect_process_3: { label: '가공 파괴 방지 +3%p', icon: process, effect: protect_process, value: 3 }
+  protect_process_5: { label: '가공 파괴 방지 +5%p', icon: process, effect: protect_process, value: 5 }
+  protect_smelt_3: { label: '제련 파괴 방지 +3%p', icon: smelt, effect: protect_smelt, value: 3 }
+  protect_smelt_5: { label: '제련 파괴 방지 +5%p', icon: smelt, effect: protect_smelt, value: 5 }
+  speed_1: { label: '이동속도 +0.001', icon: speed, effect: speed, value: 0.001 }
+  speed_2: { label: '이동속도 +0.002', icon: speed, effect: speed, value: 0.002 }
+  speed_3: { label: '이동속도 +0.003', icon: speed, effect: speed, value: 0.003 }
+  extra_theft_35: { label: '절도 추가 3.5%', icon: theft, effect: extra_theft, value: 3.5 }
+  extra_cooking_5: { label: '요리 추가 5%', icon: cooking, effect: extra_cooking, value: 5 }
+  # 표시만 (수리·재활용 버프 음식은 요리 범위 밖, COOK-REQ-046. repair.yml stat-bonus 주석이 이 ID를 가리킨다)
   repair_3: { label: '수리 성공률 +3%p', icon: repair }
-  speed_1: { label: '이동속도 +0.001', icon: speed }
-  speed_2: { label: '이동속도 +0.002', icon: speed }
-  speed_3: { label: '이동속도 +0.003', icon: speed }
-  theft_35: { label: '절도 추가 3.5%', icon: theft }
+  recycle_1: { label: '재활용 +1%p', icon: recycle }

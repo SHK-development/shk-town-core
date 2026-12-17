@@ -119,4 +119,33 @@ class VitalsTest {
         assertEquals(10, rules.restore("x:food"));
         assertEquals(0, rules.restore("x:stone"));
     }
+
+    @Test
+    void buffTotalsSumOverlappingValuesAndSpendLimitedUses() {
+        var kinds = java.util.Map.of(
+                "farm_35", new BuffKind("farm_35", "a", "farm", BuffEffect.EXTRA_FARM, 3.5),
+                "farm_60", new BuffKind("farm_60", "b", "farm", BuffEffect.EXTRA_FARM, 6),
+                "wood_35", new BuffKind("wood_35", "c", "wood", BuffEffect.EXTRA_WOOD, 3.5),
+                "repair", new BuffKind("repair", "d", "repair"));
+        var buffs = new BuffTimers();
+        buffs.add("farm_35", 600_000, 2, 0);
+        buffs.add("farm_60", 600_000, 1, 0);
+        buffs.add("wood_35", 60_000, null, 0);
+        buffs.add("repair", 60_000, null, 0);
+        assertEquals(9.5, buffs.total(kinds::get, BuffEffect.EXTRA_FARM, 0), 1e-9, "같은 효과·다른 수치는 겹치는 동안 더한다");
+        assertEquals(3.5, buffs.total(kinds::get, BuffEffect.EXTRA_WOOD, 0), 1e-9);
+        assertEquals(0, buffs.total(kinds::get, BuffEffect.SPEED, 0), "없는 효과는 0, 표시 전용 버프는 세지 않는다");
+
+        buffs.spendUses(kinds::get, BuffEffect.EXTRA_FARM, 0);
+        assertEquals(3.5, buffs.total(kinds::get, BuffEffect.EXTRA_FARM, 0), 1e-9, "한도 1칸짜리는 끝나고 2칸짜리는 남는다");
+        assertEquals(3.5, buffs.total(kinds::get, BuffEffect.EXTRA_WOOD, 0), 1e-9, "다른 효과의 버프는 차감하지 않는다");
+        buffs.spendUses(kinds::get, BuffEffect.EXTRA_FARM, 0);
+        assertEquals(0, buffs.total(kinds::get, BuffEffect.EXTRA_FARM, 0));
+        assertEquals(0, buffs.total(kinds::get, BuffEffect.EXTRA_WOOD, 60_000), "시간이 끝나면 빠진다");
+    }
+
+    @Test
+    void effectBuffNeedsPositiveValue() {
+        assertThrows(IllegalArgumentException.class, () -> new BuffKind("x", "x", "x", BuffEffect.SPEED, 0));
+    }
 }
