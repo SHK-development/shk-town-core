@@ -197,6 +197,22 @@ public final class ProfessionalLicenseService {
     /** @param capacity 처리 뒤 칸 수, @param cost 이번 칸 비용(MAXED면 -1), @param balance 처리 뒤(또는 현재) CD 잔액 */
     public record SlotExpansion(Expansion result, int capacity, long cost, long balance) {}
 
+    /** [비동기] 수첩 전문 탭 장비창 (LICENSE-REQ-033). 장착 순서는 라이센스 ID 순이다. */
+    public kr.shkworld.shktown.core.license.ProfessionalSlotBoard slotBoard(UUID playerId) throws SQLException {
+        int extra;
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement(
+                     "SELECT extra_slots FROM professional_license_slots WHERE player_uuid = ?")) {
+            statement.setString(1, playerId.toString());
+            try (var rows = statement.executeQuery()) {
+                extra = rows.next() ? rows.getInt(1) : 0;
+            }
+        }
+        var equipped = getEquippedLicenses(playerId).stream().map(EquippedLicense::licenseId).toList();
+        return kr.shkworld.shktown.core.license.ProfessionalSlotBoard.of(equipped, settings::occupancy,
+                settings.capacity(extra), settings.maximum(), settings.nextExpansionCost(extra));
+    }
+
     /** 확장 확인 화면용: 현재 추가 칸 수, 칸 수, 다음 비용(-1이면 불가), CD 잔액. */
     public record ExpansionQuote(int extraSlots, int capacity, long nextCost, long balance) {}
 

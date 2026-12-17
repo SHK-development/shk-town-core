@@ -58,6 +58,7 @@ public final class SettlementGrants {
     private final Supplier<UUID> ids;
     private final String currency;
     private final BigDecimal amount;
+    private volatile kr.shkworld.shktown.service.bank.LedgerHook ledger = kr.shkworld.shktown.service.bank.LedgerHook.NONE;
 
     public SettlementGrants(DataSource database, EconomyTransactionRepository journal, Clock clock, Supplier<UUID> ids,
                             String currency, BigDecimal amount) {
@@ -77,6 +78,11 @@ public final class SettlementGrants {
 
     public static void initialize(DataSource database) throws IOException, SQLException {
         SqlSchema.run(database, List.of("/db/settlement_grants.sql"));
+    }
+
+    /** 지급 확정과 같은 트랜잭션에서 장부를 쓴다 (BANK-REQ-011). */
+    public void useLedger(kr.shkworld.shktown.service.bank.LedgerHook ledger) {
+        this.ledger = Objects.requireNonNull(ledger);
     }
 
     public BigDecimal amount() {
@@ -120,6 +126,10 @@ public final class SettlementGrants {
             };
             if (!changed) {
                 throw new IllegalStateException("정착 지원금 거래가 예상 상태(INTENT, 순번 1)가 아닙니다: " + txId);
+            }
+            if (result == Deposit.PAID) {
+                ledger.append(c, player, kr.shkworld.shktown.core.bank.LedgerKind.SETTLEMENT_GRANT, amount, null,
+                        "tx:" + txId, null);
             }
             return null;
         });

@@ -321,20 +321,31 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 if (registration == null) {
                     return false;
                 }
-                var response = registration.getProvider().depositPlayer(player, amount);
+                var ticket = kr.shkworld.shktown.service.bank.LedgerHook.of(plugin).begin(player.getUniqueId());
+                net.milkbowl.vault.economy.EconomyResponse response;
+                try {
+                    response = registration.getProvider().depositPlayer(player, amount);
+                } catch (RuntimeException e) {
+                    ticket.abandon();
+                    throw e;
+                }
                 if (!response.transactionSuccess()) {
+                    ticket.abandon();
                     plugin.getLogger().warning("[전당포] 지급 실패(회수하지 않음): player=" + player.getUniqueId() + ", " + what
                             + ", amount=" + amount + ", " + response.errorMessage);
                     return false;
                 }
+                ticket.record(kr.shkworld.shktown.core.bank.LedgerKind.PAWN_SELL, java.math.BigDecimal.valueOf(amount), null, what);
                 return true;
             }
 
             @Override
             public void refund(long amount) {
                 var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
-                var response = registration == null ? null : registration.getProvider().withdrawPlayer(player, amount);
-                if (response == null || !response.transactionSuccess()) {
+                boolean reverted = registration != null && kr.shkworld.shktown.service.bank.LedgerHook.of(plugin).move(player.getUniqueId(),
+                        kr.shkworld.shktown.core.bank.LedgerKind.PAWN_SELL, -amount, null, what + " 취소",
+                        () -> registration.getProvider().withdrawPlayer(player, amount).transactionSuccess());
+                if (!reverted) {
                     plugin.getLogger().severe("[전당포] 회수 실패 뒤 지급 되돌리기 실패(수동 확인 필요): player="
                             + player.getUniqueId() + ", " + what + ", amount=" + amount);
                 } else {

@@ -70,6 +70,32 @@ abstract class CivilStorageContract {
         });
     }
 
+    /** POL-090: 승인 대기는 접속 여부와 무관하게 DB 기록으로 찾는다. 승인됐거나 기본 시간 이하·다른 날짜·다른 기관은 빠진다. */
+    @Test
+    void unapprovedListsTodaysUnapprovedWorkPastBasicHoursOfTheAgency() throws Exception {
+        var b = UUID.randomUUID();
+        var c2 = UUID.randomUUID();
+        var d = UUID.randomUUID();
+        var e = UUID.randomUUID();
+        var rows = JdbcTransaction.run(db, c -> {
+            storage.put(c, new Member(a, "Alice", "police", "officer"), "head", 1);
+            storage.put(c, new Member(b, "Bob", "police", "officer"), "head", 1);
+            storage.put(c, new Member(c2, "Carol", "police", "officer"), "head", 1);
+            storage.put(c, new Member(d, "Dave", "medical", "gp"), "head", 1);
+            storage.put(c, new Member(e, "Eve", "police", "officer"), "head", 1);
+            storage.addSeconds(c, a, DAY, "police", 4 * 3600, 1); // 대기
+            storage.addSeconds(c, b, DAY, "police", 4 * 3600, 1);
+            storage.approveOvertime(c, b, DAY, "police", "head", 2); // 승인됨
+            storage.addSeconds(c, c2, DAY, "police", 3 * 3600, 1); // 기본 시간 이하
+            storage.addSeconds(c, d, DAY, "medical", 5 * 3600, 1); // 다른 기관
+            storage.addSeconds(c, e, DAY.minusDays(1), "police", 5 * 3600, 1); // 어제
+            return storage.unapproved(c, "police", DAY, 3 * 3600);
+        });
+        assertEquals(1, rows.size(), rows.toString());
+        assertEquals(new Member(a, "Alice", "police", "officer"), rows.getFirst().member());
+        assertEquals(new WorkDay(4 * 3600, 0, false), rows.getFirst().record());
+    }
+
     @Test
     void dutyCap() throws Exception {
         JdbcTransaction.run(db, c -> {

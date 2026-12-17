@@ -206,16 +206,27 @@ public final class StoreBuyback implements Listener, CommandExecutor {
             return;
         }
         long price = expected.getAmount() * pricePerItem;
-        var response = registration.getProvider().depositPlayer(player, price);
+        var ledger = kr.shkworld.shktown.service.bank.LedgerHook.of(plugin);
+        var ticket = ledger.begin(player.getUniqueId());
+        net.milkbowl.vault.economy.EconomyResponse response;
+        try {
+            response = registration.getProvider().depositPlayer(player, price);
+        } catch (RuntimeException e) {
+            ticket.abandon();
+            throw e;
+        }
         if (!response.transactionSuccess()) {
+            ticket.abandon();
             player.sendMessage(messages.get("store.pay-failed"));
             plugin.getLogger().warning("[편의점] 매입 대금 지급 실패, 아이템은 그대로: player=" + player.getUniqueId()
                     + ", price=" + price + ", " + response.errorMessage);
             return;
         }
+        ticket.record(kr.shkworld.shktown.core.bank.LedgerKind.STORE_SELL, java.math.BigDecimal.valueOf(price), null, null);
         if (!expected.equals(inventory.getItem(slot))) {
             // 같은 틱이라 일어나지 않아야 한다. 일어나면 입금을 되돌린다
-            if (!registration.getProvider().withdrawPlayer(player, price).transactionSuccess()) {
+            if (!ledger.move(player.getUniqueId(), kr.shkworld.shktown.core.bank.LedgerKind.STORE_SELL, -price, null, "취소",
+                    () -> registration.getProvider().withdrawPlayer(player, price).transactionSuccess())) {
                 plugin.getLogger().severe("[편의점] 회수 실패 뒤 입금 되돌리기 실패(수동 확인 필요): player="
                         + player.getUniqueId() + ", price=" + price);
             }

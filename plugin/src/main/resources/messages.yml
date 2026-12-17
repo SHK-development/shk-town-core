@@ -159,6 +159,12 @@ treasury:
   deficit: '<red>[국고] <account> 공금이 적자 기준에 도달했습니다. 잔액 <balance>원'
 
 parttime:
+  # 폰 알바 현황 (프리미엄 전용): /알바현황
+  board:
+    premium-only: '알바 현황은 프리미엄 이용 중에만 볼 수 있어요. /프리미엄'
+    header: '<yellow>알바 현황</yellow> <gray>(빈자리 <vacant>/<count>)</gray>'
+    line-vacant: '<green>빈자리</green> <facility> <branch> <job>'
+    line-busy: '<gray>근무 중 <facility> <branch> <job></gray>'
   started: '<green><seat> 근무 시작 · <period>분마다 <pay>원 · 최대 <minutes>분'
   quit-button: '<yellow><underlined>[알바 그만두기]</underlined> <gray>또는 /알바 그만두기'
   # 근무 중 액션바 (매초 갱신). 10분 급여는 채팅 없이 이 줄의 받은 급여로만 보인다. 총액은 퇴근할 때 채팅 한 줄.
@@ -248,7 +254,8 @@ living:
     ticket-action-limit: '오늘 기본 입장권을 모두 샀어요 (하루 <limit>장)'
     # 승급 버튼의 조건 목록 (%shktown_status_<라이센스>_promo%)
     promo:
-      step: '<gray>등급 <white><from>급</white> <dark_gray>→</dark_gray> <green><to>급'
+      # <from>·<to>: 등급 이름 (생활 9급, 전문 준2급 등)
+      step: '<gray>등급 <white><from></white> <dark_gray>→</dark_gray> <green><to>'
       xp: '경험치'
       money: '돈'
       won: '<amount>원'
@@ -260,6 +267,16 @@ living:
       blocked: '<red>아직 조건이 부족해요'
       max: '<gold>★ 최고 등급이에요'
       no-license: '<red>✘ 라이센스가 없어요'
+    # 라이센스 수첩 값 (%shktown_status_<라이센스>_promote*%, LICENSE-REQ-032). 서식 없이 쓴다 (UI가 색을 입힌다)
+    promote:
+      ready: '승급 가능'
+      short: '조건 부족'
+      max: '최고 등급'
+      none: '미보유'
+      xp-line: '경험치 <have> / <need>'
+      money-line: '돈 <have> / <need>'
+      material: '<name> <have>/<need>'
+      materials-line: '재료 <materials>'
 
   # 벌목·채광 자원 노드 (액션바)
   resource:
@@ -408,6 +425,12 @@ living:
     admin-granted: '<player>에게 추가 도전권 <amount>장을 지급했습니다. (보유 <balance>장)'
     passes-received: '도축장 추가 도전권 <amount>장을 받았어요.'
     unavailable: '도축장 요청을 처리하지 못했어요. 잠시 후 다시 시도해주세요.'
+
+# 라이센스 수첩 바로가기 /라이센스 (POL-093 ②, LICENSE-REQ-030·031)
+license-notebook:
+  usage: '/<command> 또는 /<command> 승급 <직업>'
+  menu-not-ready: '라이센스 수첩이 아직 준비되지 않았어요. /벌목, /채광, /목공 정보처럼 직업 명령으로 확인해 주세요.'
+  unknown-job: '승급할 수 있는 직업이 아니에요: <jobs>'
 
 # 전문 직업 (S16: 목공·제련). <job>은 직업 이름.
 profession:
@@ -651,7 +674,9 @@ civil:
 cityhall:
   disabled: '시청 도움 요청은 아직 운영하지 않아요.'
   help-registered: '시청에 도움을 요청했어요. 근무 중인 시청 직원이 찾아갈 거예요.'
-  help-already: '이미 도움을 요청했어요. (<minutes>분 전 요청)'
+  help-already: '이미 도움을 요청했어요. (<minutes>분 전 요청, 취소는 /시청도움 취소)'
+  help-cancelled: '도움 요청을 취소했어요.'
+  help-none: '요청한 도움이 없어요.'
   # 목록이 가득 찼을 때 (최대 <max>건, POL-090 OPEN-029)
   help-full: '도움 요청이 밀려 있어요(최대 <max>건). 잠시 후 다시 요청해 주세요.'
   help-alert: '[시청] <player> 님이 도움을 요청했습니다.'
@@ -691,3 +716,164 @@ theft:
   reward-no-space: '인벤토리가 가득 차 절도품을 받지 못했어요. 칸을 비우면 다시 지급해요.'
   reported: '<red>경찰에 신고됐어요'
   police-alert: '<red>[신고] <crime> 발생: <location>'
+
+# 은행 (bank.md). <amount>·<fee>·<need>·<after>·<limit>·<left>·<balance>는 "1,000원" 형식 문구 조각.
+bank:
+  won: '<amount>원'
+  plus: '+<amount>원'
+  minus: '-<amount>원'
+  unavailable: '지금은 은행을 쓸 수 없어요. 잠시 후 다시 시도해 주세요.'
+  transfer:
+    usage: '/<command> <플레이어> <금액> 으로 보내고, /<command> 확인 으로 확정해요.'
+    bad-amount: '보낼 금액은 1원 이상 정수로 적어 주세요.'
+    unknown-player: '<name>님을 찾을 수 없어요. 서버에 접속한 적 있는 이름이어야 해요.'
+    self: '나에게는 보낼 수 없어요.'
+    over-once: '한 번에 <limit>까지 보낼 수 있어요.'
+    over-day: '하루에 <limit>까지 보낼 수 있어요. 오늘 더 보낼 수 있는 금액: <left>'
+    insufficient: '잔액이 부족해요. 필요한 금액: <need>'
+    confirm: '<name>님에게 <amount>을 보낼까요? 수수료 <fee>, 보낸 뒤 잔액 <after>. 30초 안에 /송금 확인 을 입력해 주세요.'
+    no-pending: '확인할 송금이 없어요. 다시 /송금 <플레이어> <금액> 을 입력해 주세요.'
+    busy: '처리 중인 송금이 있어요. 끝난 뒤 다시 보내 주세요.'
+    sent: '<name>님에게 <amount>을 보냈어요 (수수료 <fee>).'
+    received: '<name>님이 <amount>을 보냈어요.'
+    missed: '접속하지 않은 동안 송금 <count>건, 모두 <amount>을 받았어요. /거래내역 으로 확인해 보세요.'
+    not-debited: '송금하지 못했어요. 보낼 수 있는 잔액을 확인해 주세요 (지원금은 보낼 수 없어요). 돈은 빠지지 않았어요.'
+    refunded: '받는 사람에게 입금하지 못해 송금을 취소하고 돈을 돌려드렸어요.'
+    held: '송금 결과를 확인하지 못했어요. 운영진이 확인해 드릴 예정이니 문의해 주세요.'
+  history:
+    title: '거래 내역 (잔액 <balance>)'
+    empty: '아직 기록된 내역이 없어요.'
+    line: '<gray><time></gray> <kind> <amount> <gray><counterpart></gray>'
+  # 장부 종류 표시 이름 (BANK-REQ-013)
+  kind:
+    WAGE_PARTTIME: '알바 급여'
+    WAGE_CIVIL: '공무직 급여'
+    DELIVERY: '일일 납품'
+    EXCHANGE: '교환'
+    SHOP_BUY: '상점 구매'
+    SHOP_SELL: '상점 판매'
+    STORE_SELL: '편의점 매입'
+    PAWN_SELL: '전당포 판매'
+    PAWN_BUY: '전당포 구매'
+    WORKBENCH_FEE: '작업대 이용료'
+    LICENSE_PROMOTION: '라이센스 승급'
+    LICENSE_PURCHASE: '라이센스 구매'
+    ITEM_PURCHASE: '물건 구매'
+    SETTLEMENT_GRANT: '정착 지원금'
+    TRANSFER_OUT: '송금 보냄'
+    TRANSFER_IN: '송금 받음'
+    DEATH_PENALTY: '사망 패널티'
+    ADMIN: '운영 조정'
+    TRADE: '플레이어 거래'
+    VOTE_REWARD: '투표 보상'
+    OTHER: '기타 입출금'
+
+# 스마트폰 (smartphone.md)
+phone:
+  given: '스마트폰을 받았어요. 들고 우클릭하거나 웅크린 채 F를 누르면 열려요.'
+  no-space: '가방에 자리가 없어 스마트폰을 받지 못했어요. 한 칸 비우고 다시 접속하면 받아요.'
+  blocked: '스마트폰은 버리거나 다른 곳에 넣을 수 없어요.'
+  fainted: '기절한 동안에는 스마트폰을 쓸 수 없어요.'
+  menu-not-ready: '스마트폰 화면이 아직 준비되지 않았어요.'
+  unavailable: '지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요.'
+  unknown-player: '<name>님을 찾을 수 없어요.'
+  self: '자기 자신에게는 할 수 없어요.'
+  contacts:
+    usage: '/연락처, /연락처 추가|삭제|차단|차단해제 <플레이어>'
+    header: '<yellow>연락처 (<count>/<max>)</yellow>'
+    empty: '<gray>연락처가 비어 있어요. /연락처 추가 <플레이어></gray>'
+    line: '<gray>- <name></gray>'
+    line-online: '<green>- <name> (접속 중)</green>'
+    blocked-line: '<gray>차단: <names></gray>'
+    added: '<name>님을 연락처에 추가했어요.'
+    already: '<name>님은 이미 연락처에 있어요.'
+    full: '연락처는 <max>명까지 저장할 수 있어요.'
+    is-blocked: '<name>님은 차단돼 있어요. /연락처 차단해제로 먼저 풀어 주세요.'
+    removed: '<name>님을 연락처에서 지웠어요.'
+    not-found: '<name>님은 연락처에 없어요.'
+    blocked: '<name>님을 차단했어요. 이제 문자를 받지 않아요.'
+    already-blocked: '<name>님은 이미 차단돼 있어요.'
+    unblocked: '<name>님 차단을 풀었어요.'
+    not-blocked: '<name>님은 차단돼 있지 않아요.'
+  sms:
+    usage: '/문자 <플레이어> <내용>'
+    too-long: '문자는 1~<max>자로 보내 주세요.'
+    too-fast: '문자는 1분에 <count>개까지 보낼 수 있어요. 잠시 뒤 다시 보내 주세요.'
+    refused: '<name>님에게 문자를 보낼 수 없어요.'
+    sent: '<gray>[문자] <name>님에게: <body></gray>'
+    received: '<yellow>[문자]</yellow> <white><name></white>: <body>'
+    unread-notice: '<yellow>읽지 않은 문자가 <count>개 있어요.</yellow> /문자함'
+    inbox-empty: '받은 문자가 없어요.'
+    inbox-unread: '<yellow>읽지 않은 문자 <count>개</yellow>'
+    inbox-recent: '<yellow>최근 문자 <count>개</yellow>'
+    inbox-line: '<gray><time></gray> <white><name></white>: <body>'
+    inbox-more: '<gray>읽지 않은 문자가 <count>개 더 있어요. /문자함</gray>'
+
+# 프리미엄 (premium.md)
+credit-shop:
+  header: '<white>크레딧 상점</white> <gray>· 잔액 <balance> CD'
+  line: '<gray>- <white><name></white>: <price> CD <dark_gray>(/크레딧상점 <key>)'
+  others: '<gray>프리미엄은 /프리미엄 구매, 전문 라이센스 슬롯은 /전문라이센스 슬롯확장, 창고 확장은 창고지기에서 살 수 있어요.'
+  confirm: '<white><name></white> · <price> CD (잔액 <balance> CD). 사려면 30초 안에 /크레딧상점 <key> 확인을 입력해 주세요.'
+  purchased-item: '구매했어요: <name>. 선물함(/선물함)에서 받아 주세요. 남은 크레딧 <balance> CD'
+  purchased-passes: '구매했어요: <name>. 추가 도전권 <passes>장, 남은 크레딧 <balance> CD'
+  insufficient: '크레딧이 모자라요. 가격 <price> CD, 잔액 <balance> CD'
+  duplicate: '이미 처리한 구매예요. 다시 사려면 /크레딧상점 <key>부터 해 주세요.'
+  expired: '확인 시간이 지났거나 확인할 구매가 없어요. /크레딧상점 <key>로 다시 확인해 주세요.'
+  unknown: '없는 상품이에요. /크레딧상점으로 목록을 확인해 주세요.'
+  line-soon: '<dark_gray>- <name>: <price> CD (준비 중)'
+  not-on-sale: '아직 준비 중인 상품이에요: <name>'
+  unavailable: '지금은 크레딧 상점을 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.'
+extra-inventory:
+  title: '추가 인벤토리'
+  none: '추가 인벤토리가 없어요. 크레딧 상점의 인벤토리 확장권을 쓰면 생겨요.'
+  expanded: '추가 인벤토리를 <add>줄 늘렸어요. 지금 <rows>/<max>줄이에요. /가방으로 열 수 있어요.'
+  too-many: '이 확장권을 쓰면 <max>줄을 넘어서 쓸 수 없어요. (<add>줄 확장권)'
+  unavailable: '지금은 추가 인벤토리를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.'
+  use-failed: '지금은 확장권을 쓸 수 없어요. 확장권은 돌려드렸어요. 잠시 뒤 다시 시도해 주세요.'
+  blocked-item: '이 아이템은 추가 인벤토리에 넣을 수 없어요.'
+premium:
+  granted: '프리미엄이 적용됐어요. 만료: <until>'
+  usage: '/프리미엄 (상태), /프리미엄 구매 (이용권 구매)'
+  status-active: '프리미엄 이용 중이에요. 남은 기간 <remaining> (만료 <until>)'
+  status-inactive: '프리미엄을 이용하고 있지 않아요. /프리미엄 구매로 이용권을 살 수 있어요.'
+  confirm: '프리미엄 이용권 <days>일: <price> CD (보유 <balance> CD). 만료 <until>. 30초 안에 /프리미엄 구매 확인'
+  confirm-extend: '프리미엄 이용권 <days>일을 남은 기간 뒤에 더해요: <price> CD (보유 <balance> CD). 새 만료 <until>. 30초 안에 /프리미엄 구매 확인'
+  purchased: '프리미엄 이용권을 샀어요. 만료 <until>, 남은 크레딧 <balance> CD'
+  insufficient: '크레딧이 부족해요. 필요 <price> CD, 보유 <balance> CD'
+  changed: '프리미엄 기간이 바뀌어 구매하지 않았어요. 다시 /프리미엄 구매로 확인해 주세요.'
+  unavailable: '지금은 프리미엄을 확인할 수 없어요. 잠시 뒤 다시 시도해 주세요.'
+  remaining:
+    days: '<days>일 <hours>시간'
+    hours: '<hours>시간 <minutes>분'
+    minutes: '<minutes>분'
+  ender:
+    title: '프리미엄 엔더창고'
+    not-premium: '프리미엄 이용 중에만 엔더창고를 열 수 있어요. 보관한 물건은 그대로 남아 있어요.'
+    expired: '프리미엄 기간이 끝나 엔더창고를 닫았어요. 보관한 물건은 그대로 남아 있어요.'
+    unavailable: '엔더창고를 지금 열 수 없어요. 잠시 뒤 다시 시도해 주세요.'
+    blocked-item: '이 물건은 엔더창고에 넣을 수 없어요.'
+
+# 내비 (navigation.md). 안내 방식은 UI가 %shktown_nav_*% 값으로 정한다.
+navigation:
+  usage: '/내비 <목적지ID>, /내비 nearest <분류>, /내비 취소'
+  current: '<name>(으)로 안내 중이에요. 남은 거리 <distance>블록'
+  started: '<name>(으)로 안내를 시작해요. 거리 <distance>블록'
+  arrived: '<green><name>에 도착했어요.</green>'
+  cancelled: '안내를 멈췄어요.'
+  none: '안내 중인 목적지가 없어요.'
+  unknown: '<id> 목적지를 찾을 수 없어요.'
+  unknown-category: '분류는 <categories> 중 하나예요.'
+  none-nearby: '이 월드에는 그 분류의 목적지가 없어요.'
+  other-world: '<name>은(는) 다른 월드에 있어 안내할 수 없어요.'
+
+# 공지 (notices.yml)
+notice:
+  empty: '공지가 없어요.'
+  header: '<yellow>공지</yellow> <gray>(안 읽은 공지 <unread>개, /공지 번호로 읽기)</gray>'
+  line: '<gray><number>. <title> <date></gray>'
+  line-unread: '<white><number>. <title></white> <gray><date></gray> <red>새 공지</red>'
+  usage: '/공지 또는 /공지 <1~<count>>'
+  title: '<yellow><title></yellow> <gray><date></gray>'
+  body: '<body>'
+  unread-notice: '<yellow>안 읽은 공지가 <count>개 있어요.</yellow> /공지'

@@ -236,7 +236,7 @@ public final class LivingJobCommands {
             usage(player, profile.name() + "교환", offers.exchanges());
             return true;
         }
-        trade(player, rule, messages.get("living.job.exchanged", "job", profile.name()));
+        trade(player, rule, messages.get("living.job.exchanged", "job", profile.name()), kr.shkworld.shktown.core.bank.LedgerKind.EXCHANGE);
         return true;
     }
 
@@ -317,7 +317,8 @@ public final class LivingJobCommands {
             }
             try {
                 if (player.isOnline() && LocalDate.now(zone).toEpochDay() == day
-                        && trade(player, rule, messages.get("living.job.delivery-done", "job", profile.name()))) {
+                        && trade(player, rule, messages.get("living.job.delivery-done", "job", profile.name()),
+                        kr.shkworld.shktown.core.bank.LedgerKind.DELIVERY)) {
                     status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END);
                     return;
                 }
@@ -342,7 +343,8 @@ public final class LivingJobCommands {
         plugin.getServer().getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.PlayerStatusEvent(id, phase));
     }
 
-    private boolean trade(Player player, LivingJobOffers.Trade rule, Component message) {
+    private boolean trade(Player player, LivingJobOffers.Trade rule, Component message,
+                          kr.shkworld.shktown.core.bank.LedgerKind kind) {
         var materials = rule.materials();
         if (!CustomItems.has(player, materials)) {
             player.sendMessage(messages.get("living.job.materials-missing"));
@@ -357,13 +359,17 @@ public final class LivingJobCommands {
         // 아이템 증발 금지 (개발자 결정 D-005 F, 이전 S13 "재료 먼저 차감·유실을 택함"을 대체): 확인·공간 확인 → 입금 → 재료 회수
         // → 저장을 이 메인 스레드 호출 하나에서 한다. 입금 커밋과 가방 저장 사이에 서버가 죽으면 돈과 재료가 함께 남을 수 있지만
         // (복제, ms 창) 재료만 사라지지는 않는다. 입금이 실패하면 아무것도 회수하지 않는다.
-        if (money > 0 && !economy().depositPlayer(player, money).transactionSuccess()) {
+        var ledger = kr.shkworld.shktown.service.bank.LedgerHook.of(plugin);
+        var id = player.getUniqueId();
+        if (money > 0 && !ledger.move(id, kind, money, profile.name(), null,
+                () -> economy().depositPlayer(player, money).transactionSuccess())) {
             player.sendMessage(messages.get("living.job.reward-failed"));
             return false;
         }
         if (!CustomItems.has(player, materials)) {
             // 같은 틱이라 일어나지 않아야 한다. 일어나면 입금을 되돌린다
-            if (money > 0 && !economy().withdrawPlayer(player, money).transactionSuccess()) {
+            if (money > 0 && !ledger.move(id, kind, -money, profile.name(), "취소",
+                    () -> economy().withdrawPlayer(player, money).transactionSuccess())) {
                 plugin.getLogger().severe("[" + profile.name() + "] 재료 회수 실패 뒤 입금 되돌리기 실패(수동 확인 필요): player="
                         + player.getUniqueId() + ", amount=" + money);
             }

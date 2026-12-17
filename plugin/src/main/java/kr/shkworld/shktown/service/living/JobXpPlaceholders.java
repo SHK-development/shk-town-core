@@ -49,6 +49,21 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         this.health = health;
     }
 
+    /** 접두어 → 다른 기능이 연결한 값 (params 전체를 넘긴다). */
+    private final java.util.Map<String, java.util.function.BiFunction<OfflinePlayer, String, String>> extensions =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * 다른 기능의 값을 연결한다: params가 접두어로 시작하면 그 기능이 답한다 (연결 전이면 빈 값). 예: 은행 앱
+     * {@code bank_}·{@code online_} (BANK-REQ-014), 수첩 전문 탭 {@code pro_slots_} (LICENSE-REQ-033), 프리미엄
+     * {@code premium_} (PREMIUM-REQ-008).
+     */
+    public void extend(java.util.function.BiFunction<OfflinePlayer, String, String> values, String... prefixes) {
+        for (var prefix : prefixes) {
+            extensions.put(prefix, values);
+        }
+    }
+
     public JobXpPlaceholders(JavaPlugin plugin, JobXpHud hud, LivingStatusFeed status) {
         this.plugin = plugin;
         this.hud = hud;
@@ -93,6 +108,14 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
             var lookup = health;
             return lookup == null ? "" : lookup.apply(player.getUniqueId(), params);
         }
+        if (params.equals("badge_notebook")) {
+            return notebookBadge(player.getUniqueId());
+        }
+        for (var extension : extensions.entrySet()) {
+            if (params.startsWith(extension.getKey())) {
+                return extension.getValue().apply(player, params);
+            }
+        }
         if (params.startsWith("slaughter_")) {
             var lookup = slaughter;
             return lookup == null ? "" : lookup.apply(player.getUniqueId(), params);
@@ -104,5 +127,19 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         return params.startsWith(LivingStatusFeed.PREFIX)
                 ? status.text(player.getUniqueId(), params.substring(LivingStatusFeed.PREFIX.length()))
                 : hud.text(player.getUniqueId(), params);
+    }
+
+    /**
+     * 폰 배지 {@code %shktown_badge_notebook%}: 생활 라이센스 중 하나라도 지금 승급할 수 있으면 {@code true}
+     * (수첩 {@code _promote_state}가 ready). 판정은 수첩 값과 같다 (LICENSE-REQ-032).
+     */
+    private String notebookBadge(java.util.UUID player) {
+        for (var license : kr.shkworld.shktown.core.license.LicenseType.values()) {
+            if (license.getCategory() == kr.shkworld.shktown.core.license.LicenseCategory.LIFE
+                    && PromotionChecklist.READY.equals(status.text(player, license.getId() + "_promote_state"))) {
+                return "true";
+            }
+        }
+        return "false";
     }
 }

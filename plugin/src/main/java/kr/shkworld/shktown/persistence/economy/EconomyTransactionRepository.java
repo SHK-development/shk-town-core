@@ -109,8 +109,21 @@ public final class EconomyTransactionRepository {
             if (find(connection, request.txId()).isPresent()) {
                 throw new IllegalStateException("이미 사용된 거래 ID입니다 (영수증 reference 재사용): " + request.txId(), e);
             }
-            var existing = findActiveByDedupeKey(connection, request.dedupeKey());
-            if (existing.isEmpty() && !mentions(e, "uq_economy_tx_dedupe")) {
+            boolean dedupe = mentions(e, "uq_economy_tx_dedupe");
+            Optional<UUID> existing;
+            try {
+                existing = findActiveByDedupeKey(connection, request.dedupeKey());
+            } catch (SQLException lookup) {
+                // 같은 키로 동시에 여러 요청이 오면 중복 키 오류가 건 공유 잠금과 FOR UPDATE가 서로 기다려 MySQL이 교착으로
+                // 끝낸다 (QA T-QA-033, 동시 송금 확정). 중복이라는 사실은 이미 확인했으므로 "중복(상대 거래 모름)"으로 돌려준다.
+                // MySQL은 교착 때 트랜잭션 전체를 되돌린다: 호출자는 Duplicate를 받으면 같은 트랜잭션에서 더 쓰지 않는다
+                // (현재 호출자 모두 바로 돌아가거나 예외로 되돌린다).
+                if (dedupe && isLockConflict(lookup)) {
+                    return new BeginResult.Duplicate(Optional.empty());
+                }
+                throw lookup;
+            }
+            if (existing.isEmpty() && !dedupe) {
                 throw e; // 중복이 아닌 다른 무결성 위반은 숨기지 않는다.
             }
             return new BeginResult.Duplicate(existing);
@@ -390,6 +403,11 @@ public final class EconomyTransactionRepository {
 
     private static boolean isIntegrityViolation(SQLException e) {
         return e.getSQLState() != null && e.getSQLState().startsWith("23");
+    }
+
+    /** 교착(MySQL 1213, SQLState 40001)이나 잠금 대기 시간 초과(1205). */
+    private static boolean isLockConflict(SQLException e) {
+        return "40001".equals(e.getSQLState()) || e.getErrorCode() == 1213 || e.getErrorCode() == 1205;
     }
 
     private static boolean mentions(SQLException e, String constraint) {

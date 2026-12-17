@@ -60,7 +60,20 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     private static final String QUIT_COMMAND = "/알바 그만두기";
 
     /** @param location 근무를 시작할 때 이동할 위치. null이면 서 있는 자리에서 근무한다. */
-    public record Seat(String name, Location location) {}
+    /**
+     * @param name     안내 문구에 쓰는 자리 이름
+     * @param facility 시설 (알바 현황, 없으면 빈 문자열)
+     * @param branch   지점 (알바 현황, 없으면 빈 문자열)
+     * @param job      업무 (알바 현황, 없으면 name)
+     */
+    public record Seat(String name, Location location, String facility, String branch, String job) {
+        public Seat(String name, Location location) {
+            this(name, location, "", "", name);
+        }
+    }
+
+    /** 알바 현황 한 줄 (PM 지시 2026-12-17, 아르바이트 기획서 라). */
+    public record SeatStatus(String id, Seat seat, boolean vacant) {}
 
     private static final class Shift {
         private final UUID id = UUID.randomUUID();
@@ -182,6 +195,14 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         return pay.perPeriod();
     }
 
+    /** 알바 현황: 빈자리 먼저, 그다음 설정 순서. */
+    public java.util.List<SeatStatus> board() {
+        return seats.entrySet().stream()
+                .map(entry -> new SeatStatus(entry.getKey(), entry.getValue(), !occupied(entry.getKey())))
+                .sorted(java.util.Comparator.comparing(status -> !status.vacant()))
+                .toList();
+    }
+
     @Override
     public boolean hasSeat(String seat) {
         return seats.containsKey(seat);
@@ -270,7 +291,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             alerts.changed(TreasuryTypes.STATE, result.balanceAfter(), -amount);
             var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
             var offline = plugin.getServer().getOfflinePlayer(id);
-            if (registration == null || !registration.getProvider().depositPlayer(offline, amount).transactionSuccess()) {
+            if (registration == null || !kr.shkworld.shktown.service.bank.LedgerHook.of(plugin).move(id, kr.shkworld.shktown.core.bank.LedgerKind.WAGE_PARTTIME, amount, null, seat,
+                    () -> registration.getProvider().depositPlayer(offline, amount).transactionSuccess())) {
                 plugin.getLogger().warning("[알바] 급여 지급 실패, 국고 반환: player=" + id + ", " + key);
                 refund(id, key, amount);
                 return;

@@ -179,14 +179,24 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
             return;
         }
         double balance = economy.getBalance(player);
+        var ledger = kr.shkworld.shktown.service.bank.LedgerHook.of(plugin);
+        var id = player.getUniqueId();
+        // 운영 조정도 장부에 남긴다 (bank.md ADMIN). 원 미만은 장부에서 버린다.
         switch (args[1]) {
-            case "add" -> economy.depositPlayer(player, amount);
-            case "take" -> economy.withdrawPlayer(player, Math.min(amount, balance));
+            case "add" -> ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, amount, null, "shkdev",
+                    () -> economy.depositPlayer(player, amount).transactionSuccess());
+            case "take" -> {
+                double take = Math.min(amount, balance);
+                ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, -(long) take, null, "shkdev",
+                        () -> economy.withdrawPlayer(player, take).transactionSuccess());
+            }
             case "set" -> {
                 if (amount >= balance) {
-                    economy.depositPlayer(player, amount - balance);
+                    ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, (long) (amount - balance), null, "shkdev",
+                            () -> economy.depositPlayer(player, amount - balance).transactionSuccess());
                 } else {
-                    economy.withdrawPlayer(player, balance - amount);
+                    ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, -(long) (balance - amount), null, "shkdev",
+                            () -> economy.withdrawPlayer(player, balance - amount).transactionSuccess());
                 }
             }
             default -> {

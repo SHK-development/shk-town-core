@@ -22,6 +22,22 @@ class CivilRulesTest {
     private static final CivilRules.Rank GP = new CivilRules.Rank("gp", "일반의", 7, 120_000, 0);
 
     @Test
+    void pendingOvertimeIsWorkPastBasicHoursUpToTheOvertimeLimitUntilApproved() {
+        assertEquals(0, DUTY.pendingOvertimeSeconds(3 * 3600, false), "기본 시간까지는 대기 없음");
+        assertEquals(90 * 60, DUTY.pendingOvertimeSeconds(4 * 3600 + 30 * 60, false));
+        assertEquals(3 * 3600, DUTY.pendingOvertimeSeconds(9 * 3600, false), "추가근무 한도까지만");
+        assertEquals(0, DUTY.pendingOvertimeSeconds(5 * 3600, true), "승인되면 대기 없음");
+    }
+
+    @Test
+    void paidNetSumsBasicAndOvertimeHoursAfterTax() {
+        assertEquals(0, DUTY.paidNet(0, GP));
+        // 기본 3시간 120,000 - 세금 12,000 = 108,000씩, 추가 1시간 50,000 - 5,000 = 45,000
+        assertEquals(3 * 108_000 + 45_000, DUTY.paidNet(4, GP));
+        assertEquals(3 * 108_000 + 3 * 45_000, DUTY.paidNet(99, GP), "유급 한도를 넘는 값은 한도까지만");
+    }
+
+    @Test
     void payableHoursFollowsBasicAndApprovedOvertime() {
         assertEquals(0, DUTY.payableHours(3599, false), "60분 전에는 지급 없음");
         assertEquals(1, DUTY.payableHours(3600, false));
