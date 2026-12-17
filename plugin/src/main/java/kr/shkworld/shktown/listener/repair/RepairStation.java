@@ -456,14 +456,16 @@ public final class RepairStation implements Listener, CommandExecutor {
         var name = stack.effectiveName();
         var outcome = quote.roll(ThreadLocalRandom.current());
         var resolution = RepairResolution.of(outcome, gear.durability(), gear.max(), gear.count());
+        // 보호권은 장비를 바꾸기 전에 쓴다: 장비를 바꾼 뒤 차감이 실패하면 보호받은 결과만 남는 무료 보호가 된다 (QA 2026-12-18).
+        // 여기서 실패해도 확인 뒤의 실패(보류)로 처리돼 돈을 돌려주지 않는다.
+        if (resolution.tickets() > 0) {
+            CustomItems.take(player, Map.of(settings.protectionItem(), resolution.tickets()));
+        }
         if (resolution.destroyed()) {
             player.getInventory().setItem(menu.target.slot(), null);
         } else {
             RepairItems.apply(stack, resolution);
             player.getInventory().setItem(menu.target.slot(), stack);
-        }
-        if (resolution.tickets() > 0) {
-            CustomItems.take(player, Map.of(settings.protectionItem(), resolution.tickets()));
         }
         player.saveData();
         plugin.getLogger().info("[수리] player=" + player.getUniqueId() + ", facility=" + menu.facility.id() + ", item="
