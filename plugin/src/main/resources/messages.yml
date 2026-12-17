@@ -203,7 +203,7 @@ living:
     tool-purchased: '기본 <job> 도구(<tool>)를 구매했어요.'
     exchanged: '<job> 부산물을 교환했어요.'
     delivery-materials-missing: '납품할 재료(<material>)가 부족해요.'
-    delivery-already-done: '오늘 <job> 납품은 이미 완료했어요. 00:00에 초기화돼요.'
+    delivery-already-done: '<job> 납품은 오늘 이미 완료했어요. 00:00에 초기화돼요.'
     # 일일 납품은 현장에서만 (POL-093 ③). <places>: 설정의 장소 이름들
     delivery-wrong-place: '<job> 납품은 <places>에서 할 수 있어요.'
     delivery-no-place: '<job> 납품 장소가 아직 정해지지 않았어요.'
