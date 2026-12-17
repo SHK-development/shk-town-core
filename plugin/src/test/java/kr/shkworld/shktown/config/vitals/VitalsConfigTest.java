@@ -1,7 +1,8 @@
 package kr.shkworld.shktown.config.vitals;
 
 import kr.shkworld.shktown.core.vitals.BuffEffect;
-import kr.shkworld.shktown.core.vitals.Work;
+import kr.shkworld.shktown.core.vitals.DecayAction;
+import kr.shkworld.shktown.core.vitals.DecayStep;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +34,6 @@ class VitalsConfigTest {
         assertTrue(thirst.restore("shktown:facility_water") > 0, "생수는 목마름을 채운다");
         assertTrue(hunger.empty().blockWork() && hunger.empty().blockSprint() && hunger.empty().speed() < 0);
         assertEquals(hunger.empty(), thirst.empty(), "목마름 0일 때 효과는 배고픔과 같게 (개발자 지시 2026-12-16)");
-        assertTrue(hunger.cost(Work.SLAUGHTER) > 0);
         assertEquals(List.of("shk_vitals", "shk_buff"), config.popups(), "UI/UX 2026-12-16: 한 줄 팝업과 버프 칸");
         var wood = config.buffs().get("extra_wood_60");
         assertEquals("wood", wood.icon());
@@ -42,13 +42,74 @@ class VitalsConfigTest {
         assertNull(config.buffs().get("repair_3").effect(), "수리는 표시만 (COOK-REQ-046)");
     }
 
+    /** VITAL-REQ-008·009: 배고픔·목마름 감소표가 기획서 12-17판 그대로 들어 있다. */
+    @Test
+    void shippedDecayTableFollowsThePlanning() throws IOException {
+        var config = shipped();
+        var hunger = config.vitals().get(0);
+        var thirst = config.vitals().get(1);
+        assertEquals(new DecayStep(60, 1), hunger.step(DecayAction.TIME).orElseThrow(), "60초마다 -1");
+        assertEquals(new DecayStep(45, 1), thirst.step(DecayAction.TIME).orElseThrow(), "45초마다 -1");
+        assertEquals(new DecayStep(100, 1), hunger.step(DecayAction.SPRINT).orElseThrow());
+        assertEquals(new DecayStep(100, 2), thirst.step(DecayAction.SPRINT).orElseThrow());
+        assertEquals(new DecayStep(50, 1), hunger.step(DecayAction.SWIM).orElseThrow());
+        assertEquals(new DecayStep(50, 2), thirst.step(DecayAction.SWIM).orElseThrow());
+        for (var rule : config.vitals()) {
+            assertEquals(new DecayStep(30, 1), rule.step(DecayAction.JUMP).orElseThrow(), rule.id());
+            assertEquals(new DecayStep(10, 1), rule.step(DecayAction.MELEE).orElseThrow(), rule.id());
+            assertEquals(new DecayStep(10, 1), rule.step(DecayAction.GATHER).orElseThrow(), rule.id());
+            assertEquals(new DecayStep(10, 1), rule.step(DecayAction.FARMING).orElseThrow(), rule.id());
+        }
+        assertEquals("shktown.vitals.pause", config.pause().permission(), "[임시] 튜토리얼 정지 훅 대신");
+        assertTrue(config.pause().worlds().isEmpty());
+    }
+
+    /** 8.2-② 충돌: 걷기 속도 -30%와 작업 불가는 각각 설정으로 끌 수 있다 (VITAL-REQ-012). */
+    @Test
+    void zeroEffectsAreSwitchableByConfig() {
+        var yaml = new YamlConfiguration();
+        yaml.set("vitals.hunger.empty.speed", 0);
+        yaml.set("vitals.hunger.empty.block-sprint", true);
+        yaml.set("vitals.hunger.empty.block-work", false);
+        var empty = VitalsConfig.load(yaml).vitals().getFirst().empty();
+        assertEquals(0, empty.speed());
+        assertTrue(empty.blockSprint());
+        assertFalse(empty.blockWork());
+    }
+
+    @Test
+    void pauseCanBeConfiguredAndOldDecayKeysAreRejected() {
+        var yaml = new YamlConfiguration();
+        yaml.set("pause.permission", " ");
+        yaml.set("pause.worlds", List.of("tutorial"));
+        var pause = VitalsConfig.load(yaml).pause();
+        assertEquals("", pause.permission(), "빈 문자열은 사용 안 함");
+        assertEquals(java.util.Set.of("tutorial"), pause.worlds());
+
+        var old = new YamlConfiguration();
+        old.set("vitals.hunger.decay.per-minute", 0.5);
+        assertThrows(IllegalArgumentException.class, () -> VitalsConfig.load(old), "옛 형식을 조용히 무시하지 않는다");
+        var missing = new YamlConfiguration();
+        missing.set("vitals.hunger.decay.time.per", 60);
+        assertThrows(IllegalArgumentException.class, () -> VitalsConfig.load(missing), "amount가 없다");
+        var fraction = new YamlConfiguration();
+        fraction.set("vitals.hunger.decay.time.per", 60);
+        fraction.set("vitals.hunger.decay.time.amount", 0.5);
+        assertThrows(IllegalArgumentException.class, () -> VitalsConfig.load(fraction), "감소량은 정수");
+        var zero = new YamlConfiguration();
+        zero.set("vitals.hunger.decay.time.per", 0);
+        zero.set("vitals.hunger.decay.time.amount", 1);
+        assertThrows(IllegalArgumentException.class, () -> VitalsConfig.load(zero), "단위 0");
+    }
+
     @Test
     void rejectsReservedIdsAndUnknownWork() {
         var reserved = new YamlConfiguration();
         reserved.set("vitals.xp.max", 100);
         assertThrows(IllegalArgumentException.class, () -> VitalsConfig.load(reserved), "%shktown_xp_*%와 겹친다");
         var work = new YamlConfiguration();
-        work.set("vitals.hunger.decay.work.mining", 1.0);
+        work.set("vitals.hunger.decay.mining.per", 1.0);
+        work.set("vitals.hunger.decay.mining.amount", 1);
         assertThrows(IllegalArgumentException.class, () -> VitalsConfig.load(work));
         var buff = new YamlConfiguration();
         buff.set("buffs.speed_1.label", "x");
@@ -59,10 +120,13 @@ class VitalsConfigTest {
     void newVitalCanBeAddedByConfigOnly() {
         var yaml = new YamlConfiguration();
         yaml.set("vitals.stamina.name", "기력");
-        yaml.set("vitals.stamina.decay.per-minute", 1.0);
+        yaml.set("vitals.stamina.decay.time.per", 30);
+        yaml.set("vitals.stamina.decay.time.amount", 1);
         var config = VitalsConfig.load(yaml);
         assertEquals("stamina", config.vitals().getFirst().id());
         assertEquals(100, config.vitals().getFirst().max(), "최대치 기본값 100");
+        assertEquals(new DecayStep(30, 1), config.vitals().getFirst().step(DecayAction.TIME).orElseThrow());
+        assertTrue(config.vitals().getFirst().step(DecayAction.JUMP).isEmpty());
         assertFalse(config.vitals().getFirst().empty().blockWork(), "효과를 적지 않으면 0이어도 막지 않는다");
     }
 }

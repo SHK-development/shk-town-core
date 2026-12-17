@@ -53,7 +53,7 @@ import java.util.logging.Level;
  *       (넉백·피격 효과는 남는다). 도축 세션 피해는 도축이 먼저(HIGH) 0으로 바꾸므로 여기 오지 않는다.</li>
  *   <li>바닐라 체력은 내부용으로 가득 유지한다. 바닐라 회복은 모두 취소한다(자연 회복 포함). 실제 사망이 일어나면(다른 플러그인이
  *       체력을 0으로 만든 경우) 드롭·경험치 손실을 막는 안전망만 둔다.</li>
- *   <li>자연 회복: {@code natural-regen.vital}이 가득일 때만 최대 체력의 {@code cap-ratio}까지 초당 {@code per-second}.</li>
+ *   <li>자연 회복: {@code natural-regen.vitals}가 모두 {@code min-vital} 이상이고 체력이 {@code cap} 미만이면 {@code interval-seconds}마다 {@code amount}씩 {@code cap}까지 (VITAL-REQ-004, 전투 중에도 적용).</li>
  *   <li>0HP → 기절: 별도 기절 체력({@code faint.health})을 주고 제한시간(의료대원 기획서 3.바)을 센다. 기절 중 피해는 기절
  *       체력에서 깎고 0이면 사망한다. 제한시간이 지나도 사망한다. 기절 중 막는 행동은 {@code faint.block}.</li>
  *   <li>사망: 같은 월드에서 가장 가까운 병원(없으면 월드 스폰)으로 옮기고 {@code revive-health}로 되살린다. 사망 페널티
@@ -75,8 +75,10 @@ public final class HealthService implements Listener {
     private final HealthRules rules;
     private final HealthConfig config;
     private final Messages messages;
-    /** 자연 회복 조건 (배고픔 가득). 능력치가 꺼져 있으면 늘 false. */
-    private final Predicate<UUID> regenAllowed;
+    /** 자연 회복 조건의 능력치 값 확인 (VITAL-REQ-004). 능력치가 꺼져 있거나 없는 ID면 늘 false. */
+    private final VitalGate vitalGate;
+    /** 자연 회복 조건이 계속 맞은 초 (메인 스레드만 다룬다). 조건이 끊기거나 회복하면 지운다. */
+    private final Map<UUID, Integer> regenWaited = new java.util.HashMap<>();
     /** 피해를 따로 처리하는 콘텐츠 중인가 (도축 세션: 세션 체력을 도축이 든다). */
     private final Predicate<Player> exempt;
     private final Map<UUID, Faint> fainted = new ConcurrentHashMap<>();
@@ -102,14 +104,20 @@ public final class HealthService implements Listener {
         }
     }
 
+    /** 능력치 값이 기준 이상인가 (화면에 보이는 올림 값 기준). */
+    @FunctionalInterface
+    public interface VitalGate {
+        boolean atLeast(UUID player, String vital, int min);
+    }
+
     public HealthService(JavaPlugin plugin, VirtualHealth health, HealthConfig config, Messages messages,
-                         Predicate<UUID> regenAllowed, Predicate<Player> exempt) {
+                         VitalGate vitalGate, Predicate<Player> exempt) {
         this.plugin = plugin;
         this.health = health;
         this.config = config;
         this.rules = config.rules();
         this.messages = messages;
-        this.regenAllowed = Objects.requireNonNull(regenAllowed);
+        this.vitalGate = Objects.requireNonNull(vitalGate);
         this.exempt = Objects.requireNonNull(exempt);
         this.faintMark = new NamespacedKey(plugin, "faint");
         this.reviveMark = new NamespacedKey(plugin, "revive_at");
@@ -388,6 +396,7 @@ public final class HealthService implements Listener {
                 var id = player.getUniqueId();
                 var faint = fainted.get(id);
                 if (faint != null) {
+                    regenWaited.remove(id);
                     if (medics == 0) {
                         faint.clock.medicsGone(now);
                     }
@@ -401,16 +410,28 @@ public final class HealthService implements Listener {
                     }
                     continue;
                 }
-                if (rules.regenPerSecond() > 0 && !creative(player) && regenAllowed.test(id)) {
-                    double current = health.value(id);
-                    double next = rules.regenerate(current, TICK / 20.0);
-                    if (next != current) {
-                        health.set(id, next);
-                    }
-                }
+                naturalRegen(player);
             } catch (RuntimeException error) {
                 plugin.getLogger().log(Level.WARNING, "체력 처리 실패: " + player.getName(), error);
             }
+        }
+    }
+
+    /** 자연 회복 1초분 (VITAL-REQ-004). 창작·관전은 회복하지 않고 기다린 시간도 비운다. */
+    private void naturalRegen(Player player) {
+        var id = player.getUniqueId();
+        var regen = rules.regen();
+        double current = health.value(id);
+        boolean vitalsOk = !creative(player) && regen.vitals().stream()
+                .allMatch(vital -> vitalGate.atLeast(id, vital, regen.minVital()));
+        var step = regen.step(current, regenWaited.getOrDefault(id, 0), vitalsOk);
+        if (step.waited() == 0) {
+            regenWaited.remove(id);
+        } else {
+            regenWaited.put(id, step.waited());
+        }
+        if (step.health() != current) {
+            health.set(id, step.health());
         }
     }
 
@@ -500,6 +521,7 @@ public final class HealthService implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         var player = event.getPlayer();
         var id = player.getUniqueId();
+        regenWaited.remove(id);
         var faint = fainted.remove(id);
         if (faint == null) {
             return;

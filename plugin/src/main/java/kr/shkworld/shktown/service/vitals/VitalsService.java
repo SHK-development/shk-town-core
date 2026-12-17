@@ -1,12 +1,16 @@
 package kr.shkworld.shktown.service.vitals;
 
+import com.destroystokyo.paper.event.player.PlayerJumpEvent;
 import kr.shkworld.shktown.config.vitals.VitalsConfig;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
 import kr.shkworld.shktown.core.vitals.BuffTimers;
+import kr.shkworld.shktown.core.vitals.DecayAction;
+import kr.shkworld.shktown.core.vitals.DecayCounters;
 import kr.shkworld.shktown.core.vitals.VitalEffects;
 import kr.shkworld.shktown.core.vitals.VitalLevel;
 import kr.shkworld.shktown.core.vitals.VitalRules;
+import kr.shkworld.shktown.core.vitals.Work;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.listener.living.LivingWorkEvent;
 import kr.shkworld.shktown.message.Messages;
@@ -22,10 +26,14 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerToggleSprintEvent;
@@ -48,8 +56,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 /**
- * 능력치 (POLICIES-POL-089: 배고픔·목마름, vitals.yml로 더 늘릴 수 있다). 능력치마다 0~최대치이며 접속 중 시간과 달리기,
- * 생활 작업({@link LivingWorkEvent})으로 줄고 아이템으로 오른다. 0이면 그 능력치의 효과(감속·달리기 불가·생활 작업 불가)가
+ * 능력치 (POLICIES-POL-089: 배고픔·목마름, vitals.yml로 더 늘릴 수 있다). 능력치마다 0~최대치이며 행동(접속 시간·달리기·점프·
+ * 수영·근접 공격·벌목/채광/낚시·농사, VITAL-REQ-008·009)이 횟수·거리로 쌓일 때마다 정수만큼 줄고 아이템으로 오른다
+ * ({@link DecayAction}, 누적 수량은 저장하지 않는다). 0이면 그 능력치의 효과(감속·달리기 불가·생활 작업 불가)가
  * 걸린다({@link VitalEffects}). 체력은 저장·감소 규칙이 미결이라 {@link VirtualHealth}가 맡고 여기서는 표시 이름만 맞춘다.
  *
  * <p><b>바닐라 허기</b>는 쓰지 않는다. 값을 고정해 바닐라 규칙만 빌린다: 평소 {@link #NORMAL_FOOD_LEVEL}(20 미만이라 언제든
@@ -72,6 +81,8 @@ public final class VitalsService implements Listener, BuffLookup {
     /** HUD 버프 칸 수 (UI/UX 2026-12-16). 넘는 수는 buff_more로 알린다. */
     static final int SHOWN_BUFFS = 6;
     private static final long SAVE_PERIOD_TICKS = 20L * 60 * 5;
+    /** 이동 한 번에 이 거리를 넘으면 순간이동 등으로 보고 거리에 넣지 않는다. */
+    private static final double MAX_STEP_BLOCKS = 8;
 
     private final JavaPlugin plugin;
     private final DataSource source;
@@ -87,6 +98,8 @@ public final class VitalsService implements Listener, BuffLookup {
     private final Map<UUID, Map<String, VitalLevel>> levels = new ConcurrentHashMap<>();
     private final Set<UUID> dirty = ConcurrentHashMap.newKeySet();
     private final Map<UUID, BuffTimers> buffs = new ConcurrentHashMap<>();
+    /** 플레이어 → 능력치 ID → 행동별 누적 수량 (VITAL-REQ-008·009). 메인 스레드만 다루며 저장하지 않는다 (접속을 끊으면 한 단위 미만을 잃는다). */
+    private final Map<UUID, Map<String, DecayCounters>> counters = new HashMap<>();
     private final Map<UUID, Long> lastNotice = new HashMap<>();
     /** 저장은 이 스레드 하나에서 순서대로 한다 (주기 저장과 접속 종료 저장이 겹쳐도 나중 값이 마지막에 쓰인다, QA T-CORE-024). */
     private final ExecutorService saver = Executors.newSingleThreadExecutor(task -> {
@@ -171,11 +184,11 @@ public final class VitalsService implements Listener, BuffLookup {
     }
 
     /**
-     * 화면 값이 최대치인가 (자연 회복 조건 "가득", POL-048). 값은 접속 중 계속 조금씩 줄어 소수로는 곧 최대 아래가 되므로
-     * 화면에 보이는 올림 값(예: 99.4 → 100)으로 판정한다. 읽기 전·없는 능력치면 false.
+     * 화면 값이 기준 이상인가 (자연 회복 조건, VITAL-REQ-004). 값은 접속 중 소수로 줄어 들므로 화면에 보이는 올림 값으로
+     * 판정한다. 읽기 전·없는 능력치면 false.
      */
-    public boolean full(UUID player, String vital) {
-        return level(player, vital).map(level -> level.shown() >= level.max()).orElse(false);
+    public boolean atLeast(UUID player, String vital, int min) {
+        return level(player, vital).map(level -> level.shown() >= min).orElse(false);
     }
 
     /** 운영 명령용: 값을 정한다. 읽기 전이거나 모르는 능력치면 false. */
@@ -292,23 +305,48 @@ public final class VitalsService implements Listener, BuffLookup {
         return values == null ? VitalEffects.NONE : VitalEffects.of(rules.values(), values);
     }
 
-    /** 능력치마다 감소량을 빼서 반영한다. 읽기 전이면 아무것도 하지 않는다. */
-    private void spend(Player player, java.util.function.ToDoubleFunction<VitalRules> amount) {
-        var values = levels.get(player.getUniqueId());
-        if (values == null) {
+    /**
+     * 행동 하나가 일어났다 (VITAL-REQ-008·009): 능력치마다 누적 수량을 올리고 단위가 찼으면 정수만큼 뺀다.
+     * 읽기 전이거나 감소를 멈춘 상태({@link #paused})면 세지 않는다.
+     *
+     * @param quantity 이번에 쌓인 수량 (초·블록·번)
+     */
+    private void count(Player player, DecayAction action, double quantity) {
+        var id = player.getUniqueId();
+        var values = levels.get(id);
+        if (values == null || paused(player)) {
             return;
         }
         var changed = new HashMap<String, VitalLevel>();
         for (var rule : rules.values()) {
-            double spent = amount.applyAsDouble(rule);
+            var step = rule.step(action);
             var old = values.get(rule.id());
-            if (old != null && spent > 0 && !old.empty()) {
-                changed.put(rule.id(), old.spend(spent));
+            if (step.isEmpty() || old == null) {
+                continue;
+            }
+            int amount = counters.computeIfAbsent(id, key -> new HashMap<>())
+                    .computeIfAbsent(rule.id(), key -> new DecayCounters()).add(action, step.get(), quantity);
+            if (amount > 0 && !old.empty()) {
+                changed.put(rule.id(), old.change(-amount));
             }
         }
         if (!changed.isEmpty()) {
             update(player, changed);
         }
+    }
+
+    /**
+     * 감소를 멈추는 상태인가 (VITAL-REQ-010). 창작·관전 모드, 설정한 권한({@code pause.permission})이나 월드({@code pause.worlds}).
+     * 잠수 알바·기절·교도소 수감 중에는 멈추지 않는다. 오프라인은 접속 중이 아니라 세지 않는다.
+     */
+    private boolean paused(Player player) {
+        var mode = player.getGameMode();
+        if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
+            return true;
+        }
+        var pause = config.pause();
+        return (!pause.permission().isEmpty() && player.hasPermission(pause.permission()))
+                || pause.worlds().contains(player.getWorld().getName());
     }
 
     /** 값을 바꾸고, 0이 되거나 0에서 벗어난 능력치를 안내하고, 효과가 달라졌으면 다시 건다. */
@@ -373,31 +411,80 @@ public final class VitalsService implements Listener, BuffLookup {
 
     // ---------------------------------------------------------------- 시간·행동
 
-    /** 1초마다: 시간 감소와 달리기 감소. 관전·창작 모드는 줄지 않는다. */
+    /** 1초마다: 버프 속도를 맞추고 접속 시간을 센다. */
     private void tick() {
         for (var player : plugin.getServer().getOnlinePlayers()) {
             syncBuffSpeed(player);
-            var mode = player.getGameMode();
-            if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
-                continue;
-            }
-            boolean sprinting = player.isSprinting();
-            spend(player, rule -> rule.perMinute() / 60.0 + (sprinting ? rule.sprintPerSecond() : 0));
+            count(player, DecayAction.TIME, 1);
         }
     }
 
+    /** 생활 작업을 시작할 때 능력치가 0이면 막는다 (VITAL-REQ-012: 허기·갈증으로 체력이 줄지는 않는다). */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onWork(LivingWorkEvent event) {
-        var player = event.player();
-        if (event.stage() == LivingWorkEvent.Stage.START) {
-            var block = effects(player.getUniqueId()).workBlock();
-            if (block.isPresent()) {
-                event.setCancelled(true);
-                notice(player, messages.get("vitals.work-blocked", "vital", block.get().name()));
-            }
+        if (event.stage() != LivingWorkEvent.Stage.START) {
             return;
         }
-        spend(player, rule -> rule.cost(event.work()));
+        var player = event.player();
+        var block = effects(player.getUniqueId()).workBlock();
+        if (block.isPresent()) {
+            event.setCancelled(true);
+            notice(player, messages.get("vitals.work-blocked", "vital", block.get().name()));
+        }
+    }
+
+    /**
+     * 생활 작업을 센다. 벌목·채광·낚시는 시작(다른 곳에서 막지 않은 것)에서 세어 성공·실패를 가리지 않고, 농사는 심기·수확을
+     * 마칠 때 센다. 도축은 근접 공격으로 이미 세므로 세지 않는다 (이중 차감 없음).
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorkCounted(LivingWorkEvent event) {
+        var action = DecayAction.of(event.work());
+        boolean counted = event.work() == Work.FARMING
+                ? event.stage() == LivingWorkEvent.Stage.DONE
+                : event.stage() == LivingWorkEvent.Stage.START;
+        if (action.isPresent() && counted) {
+            count(event.player(), action.get(), 1);
+        }
+    }
+
+    /** 근접 공격 (도축 공격 포함). 투사체·총·폭발은 세지 않는다. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMelee(EntityDamageByEntityEvent event) {
+        if (event.getDamager() instanceof Player player && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
+                && event.getEntity() instanceof LivingEntity) {
+            count(player, DecayAction.MELEE, 1);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onJump(PlayerJumpEvent event) {
+        count(event.getPlayer(), DecayAction.JUMP, 1);
+    }
+
+    /** 달리기·수영 거리 (수평). 걷기는 세지 않는다. 탈것·활공·비행·순간이동 크기의 이동은 거리로 세지 않는다. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        var player = event.getPlayer();
+        var to = event.getTo();
+        var from = event.getFrom();
+        if (to.getWorld() != from.getWorld() || !event.hasChangedPosition()) {
+            return;
+        }
+        boolean swimming = player.isInWater() && !player.isOnGround();
+        if (!swimming && !player.isSprinting()) {
+            return;
+        }
+        if (player.isInsideVehicle() || player.isGliding() || player.isFlying()) {
+            return;
+        }
+        double dx = to.getX() - from.getX();
+        double dz = to.getZ() - from.getZ();
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        if (distance > MAX_STEP_BLOCKS) {
+            return;
+        }
+        count(player, swimming ? DecayAction.SWIM : DecayAction.SPRINT, distance);
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
@@ -476,6 +563,7 @@ public final class VitalsService implements Listener, BuffLookup {
         removeSlowness(player);
         removeBuffSpeed(player);
         lastNotice.remove(id);
+        counters.remove(id);
         var values = levels.get(id);
         if (values == null) {
             return;

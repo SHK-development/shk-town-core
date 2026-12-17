@@ -365,6 +365,9 @@ permissions:
   shktown.stop:
     description: 안전 종료 명령 (콘솔 전용)
     default: op
+  shktown.vitals.pause:
+    description: "[임시] 배고픔·목마름 감소를 멈춘다 (VITAL-REQ-010 튜토리얼 중 정지 훅이 생기기 전까지, vitals.yml pause.permission). 아무에게도 기본으로 주지 않는다"
+    default: false
   shktown.notice.admin:
     description: 공지 파일 다시 읽기 (shknotice)
     default: op

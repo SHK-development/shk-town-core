@@ -110,9 +110,16 @@ public final class LivingBootstrap {
         this.health = new kr.shkworld.shktown.service.health.VirtualHealth(healthConfig == null
                 ? kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX : healthConfig.rules().max());
         this.healthService = healthConfig == null ? null : new kr.shkworld.shktown.service.health.HealthService(plugin, health,
-                healthConfig, messages, id -> this.vitals != null && this.vitals.full(id, healthConfig.rules().regenVital()),
+                healthConfig, messages, (id, vital, min) -> this.vitals != null && this.vitals.atLeast(id, vital, min),
                 player -> slaughter != null && slaughter.inSession(player));
         this.vitals = enableVitals(source, messages);
+        if (healthConfig != null && vitals != null && healthConfig.rules().regen().enabled()) {
+            var unknown = new java.util.ArrayList<>(healthConfig.rules().regen().vitals());
+            unknown.removeAll(vitals.vitalIds());
+            if (!unknown.isEmpty()) {
+                plugin.getLogger().warning("health.yml natural-regen.vitals에 vitals.yml에 없는 능력치가 있어 자연 회복이 되지 않습니다: " + unknown);
+            }
+        }
         this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, preferences,
                 vitals == null ? kr.shkworld.shktown.service.health.VirtualHealthHud.FALLBACK_POPUPS : vitals.popups());
         if (healthService != null) {

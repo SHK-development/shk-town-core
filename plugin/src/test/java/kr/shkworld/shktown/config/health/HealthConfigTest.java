@@ -25,8 +25,21 @@ class HealthConfigTest {
     void shippedValuesFollowTheSheetsAndMedicPlan() throws IOException {
         var rules = shipped().rules();
         assertEquals(100, rules.max());
-        assertEquals(30, rules.regen().cap(rules.max()), 1e-9, "배고픔 가득일 때 30%까지");
-        assertEquals("hunger", rules.regenVital());
+        var regen = rules.regen();
+        assertEquals(java.util.List.of("hunger", "thirst"), regen.vitals(), "VITAL-REQ-004: 배고픔·목마름 둘 다");
+        assertEquals(80, regen.minVital());
+        assertEquals(30, regen.cap(), 1e-9);
+        assertEquals(1, regen.amount(), 1e-9);
+        assertEquals(10, regen.intervalSeconds());
+        assertEquals(100, rules.reviveHealth(), "VITAL-REQ-002: 병원 부활 체력 100");
+        var weapons = rules.weapons();
+        assertEquals(0.5, weapons.intervalSeconds(), "VITAL-REQ-001: 공격 간격 0.5초");
+        assertEquals(java.util.Map.ofEntries(java.util.Map.entry("fist", 1.0), java.util.Map.entry("axe", 5.0),
+                java.util.Map.entry("sickle", 5.0), java.util.Map.entry("pickaxe", 5.0), java.util.Map.entry("fishing_rod", 5.0),
+                java.util.Map.entry("slaughter_knife", 10.0), java.util.Map.entry("dagger", 20.0), java.util.Map.entry("bow", 10.0),
+                java.util.Map.entry("pistol", 8.0), java.util.Map.entry("heavy_pistol", 15.0), java.util.Map.entry("baton", 25.0),
+                java.util.Map.entry("taser", 0.0)), weapons.damage());
+        assertEquals(5, rules.damageScale(), "damage-scale은 바꾸지 않는다");
         assertEquals(20, rules.faint().health(), "정리표 C5 기절 체력");
         assertEquals(10 * 60_000, rules.faint().withMedicsMillis());
         assertEquals(5 * 60_000, rules.faint().withoutMedicsMillis());
@@ -64,6 +77,12 @@ class HealthConfigTest {
         var hospital = new YamlConfiguration();
         hospital.set("death.hospitals", java.util.List.of("world,1,2"));
         assertThrows(IllegalArgumentException.class, () -> HealthConfig.load(hospital));
+        var oldRegen = new YamlConfiguration();
+        oldRegen.set("natural-regen.per-second", 0.2);
+        assertThrows(IllegalArgumentException.class, () -> HealthConfig.load(oldRegen), "옛 형식을 조용히 무시하지 않는다");
+        var badWeapon = new YamlConfiguration();
+        badWeapon.set("weapon-damage.axe", -1);
+        assertThrows(IllegalArgumentException.class, () -> HealthConfig.load(badWeapon));
         var revive = new YamlConfiguration();
         revive.set("death.revive-health", 0);
         assertThrows(IllegalArgumentException.class, () -> HealthConfig.load(revive));
