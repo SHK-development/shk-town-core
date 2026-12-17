@@ -8,6 +8,7 @@ import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.workbench.BlueprintItems;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.service.workbench.WorkbenchSession;
 import kr.shkworld.shktown.service.workbench.WorkbenchView;
@@ -161,7 +162,10 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                 List.of(say("workbench.menu.recipe-kinds", BODY, "count", session.recipes().size()))));
         if (selected != null) {
             int slot = 0;
-            for (var entry : selected.inputs().entrySet()) {
+            // 제작의 망치도 재료 칸에 함께 보인다 (1개 소모).
+            var needs = new java.util.LinkedHashMap<>(selected.inputs());
+            selected.hammer().ifPresent(hammer -> needs.merge(hammer.item(), 1, Integer::sum));
+            for (var entry : needs.entrySet()) {
                 if (slot >= slots.inputs().size()) {
                     break;
                 }
@@ -198,6 +202,16 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                                     ? say("workbench.menu.reward-bonus", BODY, "bonus", format(session.rewardBonus()))
                                     : say("workbench.menu.success-rate", BODY, "rate", format(status.successRate())),
                             line(stateText(status), HINT))));
+            engine.blueprintStatus(player, session).ifPresent(blueprint -> {
+                fill(contents, slots.blueprint(), button(layout, "blueprint",
+                        name("workbench.blueprint.menu.title", EMPHASIS, "item", displayName(selected.blueprint().orElseThrow())),
+                        blueprintLore(blueprint)));
+                fill(contents, slots.protect(), button(layout, session.protect() ? "protect-on" : "protect-off",
+                        name(session.protect() ? "workbench.blueprint.menu.protect-on" : "workbench.blueprint.menu.protect-off",
+                                session.protect() ? OK : MUTED),
+                        List.of(say("workbench.blueprint.menu.protect-have", BODY, "count", blueprint.tickets()),
+                                say("workbench.blueprint.menu.protect-hint", HINT))));
+            });
             boolean favorite = session.quick().favorite(selected.id());
             var star = button(layout, favorite ? "favorite-on" : "favorite-off",
                     name(favorite ? "workbench.menu.favorite-remove" : "workbench.menu.favorite-add", FAVORITE),
@@ -236,6 +250,15 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             }
         }
         fill(contents, slots.close(), button(layout, "close", name("workbench.menu.close", null), List.of()));
+    }
+
+    /** 도면 상태 칸 설명: 보유 장수와 다음에 쓸 도면의 남은 기회. 도면이 없으면 안내만 한다. */
+    private List<Component> blueprintLore(BlueprintItems.Status status) {
+        if (status.owned() == 0) {
+            return List.of(say("workbench.blueprint.menu.none", BAD));
+        }
+        return List.of(say("workbench.blueprint.menu.owned", BODY, "count", status.owned()),
+                say("workbench.blueprint.menu.next", BODY, "chances", status.next()));
     }
 
     private void drawRecipes(ItemStack[] contents, Holder holder, Player player, WorkbenchSession session) {
@@ -351,6 +374,10 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             show(player, holder, session, Screen.RECIPES);
         } else if (slots.favorite().contains(slot)) {
             session.production().recipe().ifPresent(r -> engine.toggleFavorite(player, r.id()));
+        } else if (slots.protect().contains(slot)) {
+            if (session.production().recipe().filter(r -> r.blueprint().isPresent()).isPresent()) {
+                engine.toggleProtection(player);
+            }
         } else if (slots.start().contains(slot) || slots.stop().contains(slot)) {
             boolean start = slots.start().contains(slot);
             if (start && slots.stop().contains(slot)) {
@@ -473,6 +500,10 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         var lore = new ArrayList<Component>();
         recipe.inputs().forEach((id, n) -> lore.add(say("workbench.menu.recipe-input", BODY,
                 "item", displayName(id), "count", n, "have", count(player, id))));
+        recipe.hammer().ifPresent(hammer -> lore.add(say("workbench.menu.recipe-hammer", BODY,
+                "item", displayName(hammer.item()), "have", count(player, hammer.item()))));
+        recipe.blueprint().ifPresent(id -> lore.add(say("workbench.menu.recipe-blueprint", BODY,
+                "item", displayName(id), "have", count(player, id))));
         recipe.outputs().forEach((id, n) -> lore.add(say("workbench.menu.recipe-output", BODY,
                 "item", displayName(id), "count", n)));
         lore.addAll(chances(session, recipe));

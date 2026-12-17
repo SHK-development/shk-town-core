@@ -610,6 +610,26 @@ workbench:
     click-favorite-add: '우클릭: 즐겨찾기 등록'
     click-favorite-remove: '우클릭: 즐겨찾기 해제'
     click-move: 'Shift+좌클릭/우클릭: 순서 이동'
+    # 제작 레시피 설명줄 (망치·도면)
+    recipe-hammer: '망치 <item> ×1 (보유 <have>)'
+    recipe-blueprint: '도면 <item> (보유 <have>)'
+  # 제작 도면·보호권 ([임시, CRAFT-OPEN-001 개발자 확인 대기]: 슬롯 폐기에 맞춘 인벤토리 자동 탐색 + 보호권 토글)
+  blueprint:
+    lore: '남은 제작 기회 <chances>회'
+    menu:
+      title: '도면 <item>'
+      none: '인벤토리에 이 품목의 도면이 없어요.'
+      owned: '보유 도면 <count>장'
+      next: '이번에 쓸 도면: 남은 기회 <chances>회'
+      protect-on: '도면 보호권 사용 중'
+      protect-off: '도면 보호권 사용 안 함'
+      protect-have: '보호권 보유 <count>개'
+      protect-hint: '클릭해서 바꿔요. 켜면 실패 때 보호권이 기회를 지켜 줘요.'
+    protect-on: '도면 보호권을 쓰도록 했어요. 실패하면 보호권 1개가 도면 기회를 지켜 줘요.'
+    protect-off: '도면 보호권을 쓰지 않아요. 실패하면 도면 기회가 줄어요.'
+    destroyed: '<recipe> 도면의 기회가 모두 사라져 도면이 파괴됐어요.'
+    protected: '도면 보호권으로 <recipe> 도면의 기회를 지켰어요. 남은 기회 <chances>회'
+    lowered: '<recipe> 도면의 남은 기회가 <chances>회로 줄었어요.'
   # 생산이 멈춘 이유 (자동으로 멈췄을 때 채팅 안내)
   stop:
     stopped: '가공을 중단했어요.'
@@ -618,6 +638,9 @@ workbench:
     no-space: '인벤토리 공간이 부족해 가공을 멈췄어요.'
     no-money: '이용료가 부족해 가공을 멈췄어요.'
     no-tool: '도구가 없어 가공을 멈췄어요.'
+    no-hammer: '필요한 망치가 없어 제작을 멈췄어요.'
+    no-blueprint: '필요한 도면이 없어 제작을 멈췄어요.'
+    no-protection: '도면 보호권이 없어 제작을 멈췄어요. 보호권을 구하거나 보호권 사용을 꺼 주세요.'
     no-license: '라이센스가 없어 작업대를 닫았어요.'
     moved-away: '작업대에서 멀어져 작업대를 닫았어요.'
     damaged: '공격을 받아 작업을 취소했어요. 이번 작업의 재료와 이용료는 그대로예요.'
@@ -633,6 +656,9 @@ workbench:
     no-space: '공간 부족'
     no-money: '이용료 부족'
     no-tool: '도구 없음'
+    no-hammer: '망치 없음'
+    no-blueprint: '도면 없음'
+    no-protection: '보호권 없음'
     no-license: '라이센스 없음'
     moved-away: '멀어짐'
     damaged: '피격'

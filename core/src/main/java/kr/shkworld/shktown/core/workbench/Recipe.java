@@ -21,11 +21,15 @@ import java.util.Optional;
  *                   결과와 관계없이 모두 소모한다. 하나라도 얻으면 성공이다 (재활용 기획서 바·자).
  * @param unitDestroy 실패 시 투입 재료 개당 파괴 확률(%). 0보다 크면 {@code failures} 대신 재료 1개마다 독립 판정해 파괴하고
  *                    나머지는 그대로 둔다 (목공·제련 개정 12-16, 결정 D-007: 개당 20% 파괴/80% 반환).
+ * @param hammer     제작의 망치: 한 번 생산할 때 인벤토리에서 1개 소모하며, 실패하면 일정 확률로만 소모한다
+ *                   (제작 기획서 CRAFT-REQ-010). 도구 내구도({@code tool})와 함께 쓸 수 없다.
+ * @param blueprint  필요한 도면 아이템 ID. 있으면 인벤토리에서 이 도면을 찾아 쓴다: 성공하면 소모하고, 실패하면 남은
+ *                   기회를 1 줄인다 (CRAFT-REQ-014·017, {@link Blueprints}). 규칙 수치는 직업 설정이 정한다.
  */
 public record Recipe(String id, String name, String profession, int unlockRank, Map<String, Integer> inputs,
                      Map<String, Integer> outputs, double seconds, double successRate, int successXp, int failureXp,
                      List<FailureRule> failures, long fee, Optional<ToolUse> tool, boolean enabled,
-                     List<Reward> rewards, double unitDestroy) {
+                     List<Reward> rewards, double unitDestroy, Optional<Hammer> hammer, Optional<String> blueprint) {
     public static final int ANY_RANK = Integer.MAX_VALUE;
 
     /** 고정 결과물 레시피 (목공·제련·제작). */
@@ -44,6 +48,15 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
                 tool, enabled, rewards, 0);
     }
 
+    /** 재료 개당 파괴가 있는 레시피 (목공·제련). 망치·도면은 쓰지 않는다. */
+    public Recipe(String id, String name, String profession, int unlockRank, Map<String, Integer> inputs,
+                  Map<String, Integer> outputs, double seconds, double successRate, int successXp, int failureXp,
+                  List<FailureRule> failures, long fee, Optional<ToolUse> tool, boolean enabled, List<Reward> rewards,
+                  double unitDestroy) {
+        this(id, name, profession, unlockRank, inputs, outputs, seconds, successRate, successXp, failureXp, failures, fee,
+                tool, enabled, rewards, unitDestroy, Optional.empty(), Optional.empty());
+    }
+
     public Recipe {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(profession, "profession");
@@ -54,6 +67,17 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
         failures = List.copyOf(failures);
         tool = Objects.requireNonNull(tool, "tool");
         rewards = List.copyOf(rewards);
+        hammer = Objects.requireNonNull(hammer, "hammer");
+        blueprint = Objects.requireNonNull(blueprint, "blueprint");
+        if (blueprint.isPresent() && blueprint.get().isBlank()) {
+            throw new IllegalArgumentException("레시피 " + id + ": 도면 아이템 ID가 비어 있습니다.");
+        }
+        if (hammer.isPresent() && tool.isPresent()) {
+            throw new IllegalArgumentException("레시피 " + id + ": 망치와 도구 내구도(tool)를 함께 쓸 수 없습니다.");
+        }
+        if ((hammer.isPresent() || blueprint.isPresent()) && !rewards.isEmpty()) {
+            throw new IllegalArgumentException("레시피 " + id + ": 보상표 레시피에는 망치·도면을 쓰지 않습니다.");
+        }
         if (inputs.isEmpty() || (outputs.isEmpty() && rewards.isEmpty())) {
             throw new IllegalArgumentException("레시피 " + id + ": 재료와 결과물(또는 보상표)이 필요합니다.");
         }
@@ -137,6 +161,24 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
             }
             if (rolls < 1 || rolls > 64) {
                 throw new IllegalArgumentException("보상 판정 횟수는 1~64여야 합니다: " + item);
+            }
+        }
+    }
+
+    /**
+     * 제작용 망치. 성공하면 1개를 쓰고, 실패하면 {@code failureConsume}% 확률로만 1개를 쓴다 (나머지는 그대로 남는다).
+     *
+     * @param item           망치 아이템 ID (등급이 다른 망치로 대신할 수 없다)
+     * @param failureConsume 실패 시 망치가 소모될 확률(%, 0~100)
+     */
+    public record Hammer(String item, double failureConsume) {
+        public Hammer {
+            Objects.requireNonNull(item, "item");
+            if (item.isBlank()) {
+                throw new IllegalArgumentException("망치 아이템 ID가 비어 있습니다.");
+            }
+            if (!(failureConsume >= 0 && failureConsume <= 100)) {
+                throw new IllegalArgumentException("망치 실패 소모 확률은 0~100이어야 합니다.");
             }
         }
     }

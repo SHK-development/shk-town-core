@@ -31,8 +31,21 @@ public final class FishingModule {
                                         PlayerTasks tasks, ServiceGate gate, Messages messages,
                                         kr.shkworld.shktown.persistence.living.FishingRecords records) {
         var rules = FishingRulesLoader.load(config);
-        // 낚싯대·물고기·낚시찌가 없으면 낚시가 성립하지 않으므로 시작하지 않는다. 추가·희귀 아이템은 지급 때 건너뛴다.
-        rules.rods().forEach(id -> CustomItems.create(id, 1));
+        // 물고기·낚시찌, 그리고 쓸 수 있는 낚싯대가 하나도 없으면 낚시가 성립하지 않으므로 시작하지 않는다.
+        // 낚싯대 일부만 CE에 없으면 경고만 남긴다(배포 순서가 어긋나도 기본 낚싯대 낚시는 유지, QA C-4).
+        // 없는 낚싯대는 아무도 들 수 없으므로 목록에 남아 있어도 영향이 없다. 추가·희귀 아이템은 지급 때 건너뛴다.
+        int usableRods = 0;
+        for (String rod : rules.rods()) {
+            try {
+                CustomItems.create(rod, 1);
+                usableRods++;
+            } catch (IllegalStateException error) {
+                plugin.getLogger().warning("낚싯대가 CraftEngine에 등록되어 있지 않아 쓸 수 없습니다: " + rod);
+            }
+        }
+        if (usableRods == 0) {
+            throw new IllegalStateException("fishing.yml rods 중 CraftEngine에 등록된 낚싯대가 없습니다: " + rules.rods());
+        }
         rules.fish().forEach(id -> CustomItems.create(id, 1));
         CustomItems.create(rules.floatItem(), 1);
         for (String extra : rules.extras().keySet()) {

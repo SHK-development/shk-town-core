@@ -1,0 +1,448 @@
+# 제작 (전문 라이센스). 근거: docs/specs/production/crafting.md (기획서 [라이센스] 제작, 3장 가~하). 경제·밸런스 수치는 모두 여기서 바꾼다.
+# 아이템 ID 대응: docs/specs/core/items.md. "[임시]" 표시는 기획서에 없거나 미정이라 임시로 넣은 값이다.
+# 등급 코드: grade_3(3급) → pre_grade_2(준2급) → grade_2(2급). 준1급 이후는 기획 미정이라 승급 경로를 두지 않는다 (CRAFT-REQ-004).
+name: 제작
+certificate-item: 'shktown:crafting_license'
+
+# CRAFT-REQ-001. 재활용 구매의 선행 조건("제작 3급 해금 이력")은 코드가 확인한다 (LICENSE-REQ-022).
+license-purchase:
+  price: 500000
+  materials:
+    'shktown:woodworking_lumber_e': 50
+    'shktown:woodworking_lumber_d': 15
+    'shktown:smelting_copper_ingot': 15
+
+# CRAFT-REQ-003. 승급하면 경험치는 0부터 (비누적, 초과 경험치 이월 없음).
+promotions:
+  grade_3: {xp: 1500, price: 1000000, materials: {'shktown:woodworking_lumber_d': 30, 'shktown:smelting_copper_ingot': 30}}
+  pre_grade_2: {xp: 3500, price: 2000000, materials: {'shktown:woodworking_lumber_c': 20, 'shktown:smelting_iron_ingot': 30}}
+
+# CRAFT-REQ-004. 2급 → 준1급(10,000 XP)은 비용·재료가 미정이라 승급 경로를 두지 않는다. 2급 경험치는 이 상한까지 쌓인다.
+experience-limit:
+  grade_2: 10000
+
+# CRAFT-REQ-005. 등급별 성공률 보너스(%p, 소수 가능). 최종 성공률 = 품목 기본 + 보유 등급 보너스. 준1급·1급은 기획서 값이나 도달 불가.
+grade-bonus:
+  grade_3: 0
+  pre_grade_2: 2.5
+  grade_2: 5
+  pre_grade_1: 6.5
+  grade_1: 8
+
+# CRAFT-REQ-011. 제작 중 피격되면 작업을 취소한다 (재료·망치·도면·보호권·이용료·경험치 모두 그대로).
+cancel-on-damage: true
+repeat: true
+lock-movement: false
+
+# 도면 규칙 (CRAFT-REQ-014·017).
+#  chances: 최초 제작 기회(기획서 3회). 도면 아이템에 기회가 기록돼 있지 않으면 이 값으로 본다.
+#  pick: 같은 품목 도면이 여러 장일 때 고르는 순서. fewest-first = 남은 기회가 적은 것부터(기본), most-first = 많은 것부터.
+#  protection-item: 도면 보호권 아이템. 화면의 "보호권 사용" 토글을 켠 상태에서만 실패 시 1개 소모하고 기회를 깎지 않는다.
+# [임시, CRAFT-OPEN-001 개발자 확인 대기] 슬롯 폐기(POL-054)에 맞춰 도면을 인벤토리에서 자동으로 찾고 보호권은 토글로 쓴다.
+blueprint:
+  chances: 3
+  pick: fewest-first
+  protection-item: 'shktown:crafting_blueprint_protect'
+
+# 레시피 (공통 작업대 형식, woodworking.yml 주석 참고). 모든 제작은 이용료 100원(국고), 정상 완료 시 경험치 2(성공·실패 같음).
+#  hammer: 한 번 제작할 때 인벤토리에서 1개를 쓰고, 실패하면 failure-consume(%) 확률로만 쓴다. 해금 등급의 망치만 인정(등급 대체 불가).
+#  blueprint: 필요한 도면 아이템 ID. 성공하면 소모, 실패하면 기회 1 차감(0이면 파괴), 보호권 토글이 켜져 있으면 보호권 1개를 쓰고 차감 없음.
+#  failure-unit-destroy: 실패 시 투입 재료 개당 독립 소모 확률(%, 제작은 30).
+#  enabled: false 인 레시피는 확정 전 값이라 열리지 않는다 (CRAFT-AC-007).
+
+recipes:
+  axe_e:
+    name: E급 도끼
+    unlock: grade_3
+    inputs: {'shktown:smelting_copper_ingot': 3, 'shktown:woodworking_lumber_e': 3}
+    outputs: {'shktown:logging_axe_e': 1}
+    seconds: 5
+    success-rate: 60
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+    blueprint: 'shktown:blueprint_axe_e'
+  pickaxe_e:
+    name: E급 곡괭이
+    unlock: grade_3
+    inputs: {'shktown:smelting_copper_ingot': 3, 'shktown:woodworking_lumber_e': 3}
+    outputs: {'shktown:mining_pickaxe_e': 1}
+    seconds: 5
+    success-rate: 60
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+    blueprint: 'shktown:blueprint_pickaxe_e'
+  rod_e:
+    name: E급 낚싯대
+    unlock: grade_3
+    inputs: {'shktown:smelting_copper_ingot': 3, 'shktown:woodworking_lumber_e': 3}
+    outputs: {'shktown:fishing_rod_e': 1}
+    seconds: 5
+    success-rate: 60
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+    blueprint: 'shktown:blueprint_rod_e'
+  sickle_e:
+    name: E급 낫
+    unlock: grade_3
+    inputs: {'shktown:smelting_copper_ingot': 3, 'shktown:woodworking_lumber_e': 3}
+    outputs: {'shktown:farming_sickle_e': 1}
+    seconds: 5
+    success-rate: 60
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+    blueprint: 'shktown:blueprint_sickle_e'
+  hammer_d_a:
+    name: D급 망치 (구리·E급 목재)
+    unlock: grade_3
+    inputs: {'shktown:smelting_copper_ingot': 2, 'shktown:woodworking_lumber_e': 3}
+    outputs: {'shktown:crafting_hammer_d': 2}
+    seconds: 5
+    success-rate: 60
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  hammer_d_b:
+    name: D급 망치 (구리·D급 목재)
+    unlock: grade_3
+    inputs: {'shktown:smelting_copper_ingot': 2, 'shktown:woodworking_lumber_d': 1}
+    outputs: {'shktown:crafting_hammer_d': 2}
+    seconds: 5
+    success-rate: 60
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  rope:
+    name: 밧줄
+    unlock: grade_3
+    inputs: {'shktown:recycling_plant_fiber': 2}
+    outputs: {'shktown:crafting_rope': 1}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  cloth_piece:
+    name: 천조각
+    unlock: grade_3
+    inputs: {'shktown:recycling_plant_fiber': 2}
+    outputs: {'shktown:crafting_cloth_piece': 1}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  cloth:
+    name: 천
+    unlock: grade_3
+    inputs: {'shktown:crafting_cloth_piece': 2}
+    outputs: {'shktown:recycling_cloth': 1}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  fishing_float:
+    name: 낚시 찌
+    unlock: grade_3
+    # 빨간 열매의 획득·명칭이 미정이라 끈다 (CRAFT-OPEN-005)
+    inputs: {'shktown:slaughter_feather': 1, 'shktown:recycling_plant_fiber': 1, 'shktown:logging_red_berry': 1}
+    outputs: {'shktown:fishing_float': 1}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+    enabled: false
+  bandage:
+    name: 붕대
+    unlock: grade_3
+    inputs: {'shktown:crafting_cloth_piece': 2, 'shktown:crafting_rope': 1}
+    outputs: {'shktown:crafting_bandage': 1}
+    seconds: 5
+    success-rate: 55
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  ceramic_bowl:
+    name: 도자기 그릇
+    unlock: grade_3
+    inputs: {'shktown:smelting_refined_clay': 1}
+    outputs: {'shktown:crafting_ceramic_bowl': 3}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  fertilizer_e:
+    name: E급 비료
+    unlock: grade_3
+    inputs: {'shktown:slaughter_mud': 1, 'shktown:recycling_plant_fiber': 2, 'shktown:slaughter_bone_meal': 1}
+    outputs: {'shktown:crafting_fertilizer_e': 3}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  casing_small:
+    name: 소형 탄피
+    unlock: grade_3
+    inputs: {'shktown:smelting_copper_ingot': 1}
+    outputs: {'shktown:crafting_casing_small': 5}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  bone_meal:
+    name: 뼛가루
+    unlock: grade_3
+    # 뼛조각 ID는 CE에 아직 없다(제안값). 정의 전에는 재료가 없어 만들 수 없다
+    inputs: {'shktown:slaughter_bone_fragment': 1}
+    outputs: {'shktown:slaughter_bone_meal': 3}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  arrow:
+    name: 화살
+    unlock: grade_3
+    inputs: {'shktown:woodworking_lumber_e': 1, 'shktown:slaughter_feather': 1, 'shktown:recycling_scrap_metal': 5}
+    outputs: {'shktown:crafting_arrow': 5}
+    seconds: 5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  axe_d:
+    name: D급 도끼
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_iron_ingot': 5, 'shktown:woodworking_lumber_d': 5}
+    outputs: {'shktown:logging_axe_d': 1}
+    seconds: 7.5
+    success-rate: 55
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    blueprint: 'shktown:blueprint_axe_d'
+  pickaxe_d:
+    name: D급 곡괭이
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_iron_ingot': 5, 'shktown:woodworking_lumber_d': 5}
+    outputs: {'shktown:mining_pickaxe_d': 1}
+    seconds: 7.5
+    success-rate: 55
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    blueprint: 'shktown:blueprint_pickaxe_d'
+  rod_d:
+    name: D급 낚싯대
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_iron_ingot': 5, 'shktown:woodworking_lumber_d': 5}
+    outputs: {'shktown:fishing_rod_d': 1}
+    seconds: 7.5
+    success-rate: 55
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    blueprint: 'shktown:blueprint_rod_d'
+  sickle_d:
+    name: D급 낫
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_iron_ingot': 5, 'shktown:woodworking_lumber_d': 5}
+    outputs: {'shktown:farming_sickle_d': 1}
+    seconds: 7.5
+    success-rate: 55
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    blueprint: 'shktown:blueprint_sickle_d'
+  hammer_c_a:
+    name: C급 망치 (철·D급 목재)
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_iron_ingot': 2, 'shktown:woodworking_lumber_d': 2}
+    outputs: {'shktown:crafting_hammer_c': 2}
+    seconds: 7.5
+    success-rate: 60
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+  hammer_c_b:
+    name: C급 망치 (철·C급 목재)
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_iron_ingot': 2, 'shktown:woodworking_lumber_c': 1}
+    outputs: {'shktown:crafting_hammer_c': 2}
+    seconds: 7.5
+    success-rate: 60
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+  gunpowder:
+    name: 화약
+    unlock: pre_grade_2
+    # 기획서 "게임 내 가상 조합"이라 재료가 미정이다 (CRAFT-OPEN-005). 아래 재료는 임시 표기
+    inputs: {'shktown:mining_sulfur': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:crafting_gunpowder': 3}
+    seconds: 7.5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    enabled: false
+  lockpick_old:
+    name: 낡은 락픽
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_copper_ingot': 5, 'shktown:recycling_scrap_metal': 15}
+    outputs: {'shktown:crafting_lockpick_old': 5}
+    seconds: 7.5
+    success-rate: 50
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    blueprint: 'shktown:blueprint_lockpick_old'
+  cutter:
+    name: 절단기
+    unlock: pre_grade_2
+    inputs: {'shktown:woodworking_lumber_d': 3, 'shktown:smelting_iron_ingot': 2}
+    outputs: {'shktown:crafting_cutter': 1}
+    seconds: 7.5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    blueprint: 'shktown:blueprint_cutter'
+  syringe:
+    name: 주사기
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_aluminum': 1, 'shktown:recycling_plastic': 3, 'shktown:logging_mushroom': 1, 'shktown:crafting_alcohol': 1}
+    outputs: {'shktown:crafting_syringe': 1}
+    seconds: 7.5
+    success-rate: 80
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+  fertilizer_d:
+    name: D급 비료
+    unlock: pre_grade_2
+    inputs: {'shktown:crafting_fertilizer_e': 1, 'shktown:soybean': 1, 'shktown:recycling_plant_fiber': 1}
+    outputs: {'shktown:crafting_fertilizer_d': 3}
+    seconds: 7.5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+  casing:
+    name: 탄피
+    unlock: pre_grade_2
+    inputs: {'shktown:crafting_casing_small': 5, 'shktown:smelting_aluminum': 1}
+    outputs: {'shktown:crafting_casing': 5}
+    seconds: 7.5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+  ammo_357:
+    name: .357 매그넘 탄약
+    unlock: pre_grade_2
+    # 원문이 재료 수량을 생략했다 (OPEN-027, CRAFT-OPEN-005). 재료는 임시 표기
+    inputs: {'shktown:crafting_casing': 1}
+    outputs: {'shktown:gunsmith_ammo_357': 5}
+    seconds: 7.5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    enabled: false
+  iron_plate:
+    name: 철판
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_iron_ingot': 2}
+    outputs: {'shktown:crafting_iron_plate': 1}
+    seconds: 7.5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+  aluminum_plate:
+    name: 알루미늄판
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_aluminum': 2}
+    outputs: {'shktown:crafting_aluminum_plate': 1}
+    seconds: 7.5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+  alcohol:
+    name: 알코올
+    unlock: pre_grade_2
+    # 빨간 열매의 획득·명칭이 미정이라 끈다 (CRAFT-OPEN-005)
+    inputs: {'shktown:logging_red_berry': 3, 'shktown:recycling_plastic': 1}
+    outputs: {'shktown:crafting_alcohol': 2}
+    seconds: 7.5
+    success-rate: 70
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    enabled: false
+  bow:
+    name: 활
+    unlock: pre_grade_2
+    inputs: {'shktown:woodworking_lumber_d': 5, 'shktown:crafting_rope': 3, 'shktown:slaughter_leather': 3}
+    outputs: {'shktown:crafting_bow': 1}
+    seconds: 7.5
+    success-rate: 45
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    blueprint: 'shktown:blueprint_bow'
+  dagger:
+    name: 단검
+    unlock: pre_grade_2
+    inputs: {'shktown:smelting_iron_ingot': 15, 'shktown:slaughter_leather': 10}
+    outputs: {'shktown:crafting_dagger': 1}
+    seconds: 7.5
+    success-rate: 45
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
+    blueprint: 'shktown:blueprint_dagger'
