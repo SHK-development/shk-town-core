@@ -682,7 +682,9 @@ public final class WorkbenchEngine {
         if (!CustomItems.has(player, recipe.inputs())) {
             return Optional.of(StopReason.NO_MATERIALS);
         }
-        if (!CustomItems.canReceive(player, roomNeeded(player, session, recipe).toArray(ItemStack[]::new))) {
+        // 성공하면 결과물만, 실패하면 기회가 준 도면 1장만 받으므로 따로 확인한다 (QA C-5 참고).
+        if (!CustomItems.canReceive(player, outputs(recipe).toArray(ItemStack[]::new))
+                || wornBlueprint(player, session, recipe).filter(worn -> !CustomItems.canReceive(player, worn)).isPresent()) {
             return Optional.of(StopReason.NO_SPACE);
         }
         if (recipe.fee() > 0) {
@@ -695,25 +697,25 @@ public final class WorkbenchEngine {
     }
 
     /**
-     * 한 주기에 받을 공간이 필요한 것: 최대 결과물, 그리고 여러 장 쌓인 도면이 기회가 줄면 따로 돌려줄 1장 (QA C-5).
-     * 그 1장은 기회 수가 달라 기존 묶음에 들어가지 않을 수 있어 별도 칸을 확인한다. 공간이 없으면 바닥에 떨어뜨리지 않고 멈춘다.
+     * 여러 장 쌓인 도면이 실패로 기회가 줄면 묶음에서 떼어 따로 돌려줄 1장 (QA C-5). 기회 수가 달라 기존 묶음에 들어가지 않을 수
+     * 있어 별도 칸을 확인한다. 공간이 없으면 바닥에 떨어뜨리지 않고 멈춘다. 떼어 줄 일이 없으면 비어 있다.
      */
-    private List<ItemStack> roomNeeded(Player player, WorkbenchSession session, Recipe recipe) {
-        var needed = new ArrayList<>(outputs(recipe));
-        if (recipe.blueprint().isPresent()) {
-            var rules = session.profession().blueprint().orElseThrow();
-            Blueprints.select(blueprints.candidates(player, recipe.blueprint().get(), rules.chances()), rules.pick())
-                    .filter(picked -> picked.chances() > 1)
-                    .ifPresent(picked -> {
-                        var stack = player.getInventory().getItem(picked.slot());
-                        if (stack != null && stack.getAmount() > 1) {
-                            var worn = blueprints.withChances(stack.clone(), rules.chances(), picked.chances() - 1);
-                            worn.setAmount(1);
-                            needed.add(worn);
-                        }
-                    });
+    private Optional<ItemStack> wornBlueprint(Player player, WorkbenchSession session, Recipe recipe) {
+        if (recipe.blueprint().isEmpty()) {
+            return Optional.empty();
         }
-        return needed;
+        var rules = session.profession().blueprint().orElseThrow();
+        return Blueprints.select(blueprints.candidates(player, recipe.blueprint().get(), rules.chances()), rules.pick())
+                .filter(picked -> picked.chances() > 1)
+                .flatMap(picked -> {
+                    var stack = player.getInventory().getItem(picked.slot());
+                    if (stack == null || stack.getAmount() <= 1) {
+                        return Optional.empty();
+                    }
+                    var worn = blueprints.withChances(stack, rules.chances(), picked.chances() - 1);
+                    worn.setAmount(1);
+                    return Optional.of(worn);
+                });
     }
 
     /** 한 주기에 받을 수 있는 최대 결과물 (보상표면 모든 판정이 성공한 경우). 공간 확인과 고정 결과물 지급에 쓴다. */
