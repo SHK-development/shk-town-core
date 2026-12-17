@@ -9,6 +9,7 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import javax.sql.DataSource;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,13 +20,19 @@ class CreditShopTest {
     private final GiftStorage gifts = new GiftStorage();
     private final SlaughterStorage slaughter = new SlaughterStorage();
     private final UUID player = UUID.randomUUID();
-    private JdbcDataSource db;
+    private DataSource db;
     private CreditShop shop;
+
+    /** 기본은 H2. {@link CreditShopMySqlTest}가 실제 MySQL로 같은 시나리오를 돌린다 (QA 권고 2026-12-17). */
+    DataSource newDatabase() throws Exception {
+        var h2 = new JdbcDataSource();
+        h2.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000");
+        return h2;
+    }
 
     @BeforeEach
     void setUp() throws Exception {
-        db = new JdbcDataSource();
-        db.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000");
+        db = newDatabase();
         credits.initialize(db);
         gifts.initialize(db);
         slaughter.initialize(db);

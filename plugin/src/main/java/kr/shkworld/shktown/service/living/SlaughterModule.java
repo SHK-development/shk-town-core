@@ -528,7 +528,7 @@ public final class SlaughterModule {
         active.expected = rules.animalsPerPen();
         byPlayer.put(player.getUniqueId(), active);
         player.sendMessage(messages.get("living.slaughter.entered", "pen", animal.name(), "count", rules.animalsPerPen(),
-                "seconds", rules.seconds()));
+                "time", clock(rules.seconds())));
         publishHud(player.getUniqueId(), active);
         showHudPopup(player);
         return true;
@@ -904,7 +904,7 @@ public final class SlaughterModule {
             return;
         }
         var status = messages.get("living.slaughter.status", "health", active.session.health(),
-                "max", health().max(), "seconds", active.session.remainingSeconds(System.currentTimeMillis()),
+                "max", health().max(), "time", clock(Math.max(0, active.session.remainingSeconds(System.currentTimeMillis()))),
                 "killed", active.session.killed(), "count", active.expected);
         player.sendActionBar(hint ? status.append(messages.get("living.slaughter.hint-attack")) : status);
     }
@@ -917,6 +917,11 @@ public final class SlaughterModule {
         return health;
     }
 
+    /** 초 → "분:초" (채팅·액션바·HUD가 같은 표기를 쓴다). */
+    static String clock(long seconds) {
+        return (seconds / 60) + ":" + String.format("%02d", seconds % 60);
+    }
+
     /** 세션 상태를 HUD 값으로 내보낸다 (메인 스레드). 숫자는 구분 기호 없는 정수 문자열이다 (UI-07 형식 규칙). */
     private void publishHud(UUID id, Active active) {
         var session = active.session;
@@ -926,7 +931,7 @@ public final class SlaughterModule {
                 "slaughter_count", session.killed() + "/" + active.expected,
                 "slaughter_killed", String.valueOf(session.killed()),
                 "slaughter_total", String.valueOf(active.expected),
-                "slaughter_time", (left / 60) + ":" + String.format("%02d", left % 60),
+                "slaughter_time", clock(left),
                 "slaughter_time_left", String.valueOf(left),
                 "slaughter_time_total", String.valueOf(rules.seconds()))); // 체력은 공통 가상 체력 (DEC-013)
     }
