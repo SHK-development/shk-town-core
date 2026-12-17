@@ -379,8 +379,16 @@ public final class EmergencyDispatch implements Listener {
             }
             send(call.payer(), messages.get("medical.closed-refund", "fee", won(call.fee())));
         }
-        if (closed.reason() != End.RESCUED && closed.reason() != End.TARGET_DIED) {
-            send(call.target(), messages.get("medical.closed-" + closed.reason().name().toLowerCase().replace('_', '-')));
+        String key = switch (closed.reason()) {
+            case REJECTED -> "medical.closed-rejected";
+            case NO_ACTIVE_MEDIC -> "medical.closed-no-active-medic";
+            case RESCUED_BY_OTHER -> "medical.closed-rescued-by-other";
+            case TARGET_LEFT -> "medical.closed-target-left";
+            case SERVER_STOPPED -> "medical.closed-server-stopped";
+            case RESCUED, TARGET_DIED -> null; // 구조·사망은 각자 문구가 있다
+        };
+        if (key != null) {
+            send(call.target(), messages.get(key));
         }
     }
 
