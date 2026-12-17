@@ -1,0 +1,49 @@
+# 교통 (버스·기차·택시) 설정 (transit.md). 운영진이 채운다. 고친 뒤 /shktransit reload
+#
+# 확정: bus.fare 300, train.fare 500 (원문 3.다·마). 택시 값과 blocked-states 기본 목록은 [임시]다.
+#
+# 정류장·승강장·역의 위치는 새로 적지 않는다. locations.yml의 지점 id를 ref로 쓴다 (없는 id는 경고하고 그 항목만 건너뜀).
+# 항목은 지점 id 문자열이거나 {ref: <지점 id>, name: <표시 이름>} 이다. name을 생략하면 지점 id를 보여 준다.
+# 정류장 종류(bus_stop·taxi_stand·train_station)는 아래 어느 섹션에 적었는가로 정한다.
+#
+# 요금이 없거나 1 이상의 정수가 아니면 그 수단은 이용할 수 없다 (다른 요금으로 받지 않는다).
+# 요금 수입은 지금 어디에도 귀속되지 않고 사라진다 (싱크, TRANSIT-REQ-005 임시). 국고로 보내려면 config.yml의
+# treasury.revenue-percent에 TRANSIT_FARE를 더한다.
+
+bus:
+  fare: 300                 # [확정] 1회 탑승
+  # 노선: 정류장은 지나는 순서대로 2개 이상. 버스는 같은 노선에 있는 두 정류장 사이만 이동한다.
+  # 예: routes:
+  #   - id: line1
+  #     name: 1번 순환
+  #     stops: [bus_plaza, bus_hospital, {ref: bus_farm, name: 농장 앞}]
+  routes: []
+
+train:
+  fare: 500                 # [확정] 편도 1회, 반대 방향도 같은 요금
+  # 예: stations:
+  #   - {ref: train_city, name: 도시역, side: city}
+  #   - {ref: train_farm, name: 시골역, side: countryside}
+  # side(city 또는 countryside)는 선택이다.
+  stations: []
+
+taxi:
+  # 택시 이동 흐름은 결정 대기(TRANSIT-DEC-002~004)라 아직 탈 수 없다. 승강장 목록과 아래 임시값은 읽기만 한다.
+  stands: []
+  # [임시] 원문 미정 (TRANSIT-REQ-031). 시험용 값이며 확정 정책이 아니다.
+  provisional:
+    base-fare: 500
+    per-block: 2
+    cross-world-fare: 5000
+    min-fare: 500
+    max-fare: 20000
+
+move:
+  # 도착 좌표에서 위아래로 몇 블록까지 안전한 자리를 찾는가 (0~16). 못 찾으면 이동하지 않고 요금을 돌려준다.
+  search-range: 3
+
+# [임시] 이용할 수 없는 상태 (TRANSIT-REQ-006, 전투·경찰 기획 확정 뒤 갱신). 값: fainted, slaughter-session
+# 빈 목록 []이면 아무것도 막지 않는다.
+blocked-states:
+  - fainted
+  - slaughter-session
