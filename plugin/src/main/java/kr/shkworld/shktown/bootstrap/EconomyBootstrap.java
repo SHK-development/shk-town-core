@@ -124,6 +124,12 @@ public final class EconomyBootstrap {
                 inFlight, Clock.systemUTC(), UUID::randomUUID, revenue);
     }
 
+    /** 교통 요금 서비스 (transit.md). 검증된 MeowEco가 없으면 null (요금을 기록 없이 받지 않는다). */
+    public kr.shkworld.shktown.service.transit.TripFareService transitFares() {
+        return !verified ? null : new kr.shkworld.shktown.service.transit.TripFareService(journal, payments, inFlight,
+                Clock.systemUTC(), UUID::randomUUID, revenue);
+    }
+
     /** 송금 서비스 (bank.md). 검증된 MeowEco가 없으면 null (송금을 막는다, 기록 없는 이동을 만들지 않음). */
     public kr.shkworld.shktown.service.bank.BankTransferService bankTransfers(
             kr.shkworld.shktown.persistence.bank.BankStorage storage, kr.shkworld.shktown.service.bank.MoneyLedger ledger,

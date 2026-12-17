@@ -855,6 +855,7 @@ bank:
     OTHER: '기타 입출금'
     MEDICAL_FEE: '119 응급구조비'
     MEDICAL_SHARE: '119 구조 수당'
+    TRANSIT_FARE: '교통 요금'
 
 # 스마트폰 (smartphone.md)
 phone:
@@ -965,3 +966,25 @@ notice:
   title: '<yellow><title></yellow> <gray><date></gray>'
   body: '<body>'
   unread-notice: '<yellow>안 읽은 공지가 <count>개 있어요.</yellow> /공지'
+
+# 교통 (transit.md). [임시] 도착·안내 문구는 UI/UX 확정 전 임시다. 환불·보류는 돈이 어떻게 됐는지 함께 알린다.
+transit:
+  arrived: '<green><station>에 도착했어요.</green> <gray>요금 <fare>원</gray>'
+  # 이용을 거절한 이유 (Refusal 이름의 소문자·하이픈). 모두 요금을 받기 전에 거절하므로 돈은 그대로다
+  refused:
+    mode-unavailable: '지금은 이용할 수 없는 교통수단이에요.'
+    blocked-state: '지금은 이용할 수 없어요. <state>'
+    unknown-station: '그런 정류장은 없어요.'
+    same-station: '지금 있는 정류장이에요. 다른 정류장을 골라 주세요.'
+    no-route: '두 정류장을 잇는 노선이 없어요.'
+    insufficient-funds: '잔액이 부족해요. 요금은 <fare>원이에요.'
+  # 이용할 수 없는 상태 (BlockedState 키)
+  blocked:
+    fainted: '기절한 상태에서는 탈 수 없어요.'
+    slaughter-session: '도축 중에는 탈 수 없어요.'
+  busy: '이전 이동이 처리 중이에요.'
+  unavailable: '지금은 교통을 이용할 수 없어요. 돈은 빠지지 않았어요. 운영진에게 알려 주세요.'
+  no-safe-spot: '도착 지점이 안전하지 않아 이동하지 못했어요. 요금은 돌려드렸어요.'
+  move-failed: '이동하지 못했어요. 요금은 돌려드렸어요.'
+  held: '요금 확인이 필요해 이동이 보류됐어요. 관리자에게 문의해 주세요 (닉네임과 시각을 알려주세요).'
+  record-failed: '이동 기록을 저장하지 못했어요. 문제가 있다면 관리자에게 문의해 주세요.'
