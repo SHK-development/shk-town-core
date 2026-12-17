@@ -128,7 +128,9 @@ public final class HealingService implements Listener {
             return;
         }
         if (Long.valueOf(tick).equals(entityClicks.get(player.getUniqueId()))) {
-            return; // 같은 틱에 다른 엔티티를 우클릭했다: 119 주사기라면 MedicalTreatments의 처치 제안이다
+            // 같은 틱에 엔티티(사람·동물·액자 등)를 우클릭했다: 그 클릭은 다른 행동이므로 어떤 치료 아이템도 자기 치료를 시작하지 않는다
+            // (119 주사기라면 MedicalTreatments의 처치 제안이다)
+            return;
         }
         var block = event.getClickedBlock();
         if (block != null && block.getType().isInteractable() && !player.isSneaking()) {

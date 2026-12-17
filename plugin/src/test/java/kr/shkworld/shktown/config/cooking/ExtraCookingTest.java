@@ -52,8 +52,18 @@ class ExtraCookingTest {
     @Test
     void bundledConfigClassifiesAtLeastOneFoodAndNoPrepOrMeal() {
         var config = cooking();
-        long extra = config.profession().recipes().stream().filter(r -> config.extraBatch(r).isPresent()).count();
-        assertTrue(extra > 0);
+        var extraByStation = new java.util.TreeMap<String, Integer>();
+        int excluded = 0;
+        for (var recipe : config.profession().recipes()) {
+            if (config.extraBatch(recipe).isPresent()) {
+                extraByStation.merge(config.food(recipe.id()).orElseThrow().station(), 1, Integer::sum);
+            } else {
+                excluded++;
+            }
+        }
+        // 종합표 xlsx 대조 (QA L2 2026-12-18): 추가 60 (팬 24·냄비 22·오븐 14), 제외 57 (정식 15·음료 9·가공 33)
+        assertEquals(Map.of("cooking_oven", 14, "cooking_pan", 24, "cooking_pot", 22), extraByStation);
+        assertEquals(57, excluded);
         assertTrue(config.extra().stations().contains("cooking_pot"));
         assertFalse(config.extra().stations().contains("cooking_stove"), "정식 제외");
         assertFalse(config.extra().stations().contains("cooking_blender"), "음료 제외");
