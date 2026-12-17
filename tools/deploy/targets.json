@@ -10,6 +10,7 @@
     "required_files": [
       "plugins/BetterHud/fonts/galmuri9.ttf",
       "plugins/CraftEngine/resources/shktown/resourcepack/assets/minecraft/font/galmuri9.ttf",
+      "plugins/CraftEngine/resources/shktown/resourcepack/assets/minecraft/font/galmuri7.ttf",
       "plugins/CraftEngine/optional_packs/font_galmuri.zip",
       "plugins/Glyphwork/fonts/Galmuri14.ttf",
       "plugins/Glyphwork/fonts/phone-ko.ttf"

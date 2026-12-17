@@ -17,7 +17,7 @@ common:
   no-permission: '권한이 없어요.'
 
 settings:
-  title: '               개인 설정'
+  title: '                개인 설정'
   empty: '지금 바꿀 수 있는 설정이 없어요.'
   state-on: '<green>현재: 켜짐'
   state-off: '<gray>현재: 꺼짐'
@@ -68,7 +68,7 @@ gift:
   arrived: '새 선물이 도착했어요. /선물함 으로 확인하세요.'
   unavailable: '선물함을 지금 사용할 수 없어요. 잠시 후 다시 시도해 주세요.'
   # 선물함 화면 (POLICIES-POL-060). 아이템을 누르면 그 선물, 상자 버튼은 전부를 받는다. 45개가 넘으면 맨 아래 줄 ◀ ▶로 쪽을 넘긴다
-  menu-title: '<white><bold>        선물함 (<count>개)'
+  menu-title: '<white><bold>         선물함 (<count>개)'
   menu-amount: '<gray>수량 <white><amount>개'
   # 수량이 최대 묶음보다 커서 아이콘 개수가 잘렸을 때 (QA L4-8)
   menu-amount-over: '<gray>수량 <white><amount>개 <gray>(아이콘에는 <max>개까지 보여요)'
@@ -90,8 +90,8 @@ credit:
   card-pending: '카드는 사용됐지만 지급을 확인하지 못했어요. 운영진이 확인해 드릴 예정이니 문의해 주세요.'
 
 storage:
-  title: '           <site> 창고'
-  buy-title: '           <site> 확장'
+  title: '             <site> 창고'
+  buy-title: '             <site> 확장'
   buy-button: '<yellow><site> 창고 <row>열 해금'
   price-money: '<gray>가격: <price>원'
   price-credit: '<gray>가격: <price> CD (보유 <balance> CD)'
@@ -109,7 +109,7 @@ market:
   refusal-paused: '상점 거래가 일시 중단됐어요. 운영진이 확인 중이에요.'
 
 store:
-  sell-title: '              편의점 판매'
+  sell-title: '               편의점 판매'
   sell-guide: '<gray>팔 아이템을 내 인벤토리에서 고르세요'
   # 안내 아이템 툴팁 (매입가, config.yml store.price-per-item)
   sell-price: '<gray>개당 <white><price>원<gray>에 사요'
@@ -123,7 +123,7 @@ pawnshop:
   disabled: '전당포는 아직 운영하지 않아요.'
   title-main: '                 전당포'
   title-sell: '              전당포, 판매'
-  title-cash: '            전당포, 뒷거래'
+  title-cash: '             전당포, 뒷거래'
   title-appraise: '              전당포, 개봉'
   button-sell: '<green>판매 <gray>(정상 도난품 고정가 매입)'
   button-cash: '<gold>뒷거래 <gray>(현금다발 교환)'
@@ -500,8 +500,8 @@ workbench:
   favorite-full: '즐겨찾기는 <max>개까지 등록할 수 있어요.'
   tool-broken: '도구가 부서졌어요.'
   menu:
-    title: '             <station>'
-    list-title: '              전체 레시피'
+    title: '              <station>'
+    list-title: '               전체 레시피'
     # 작업대 GUI 버튼·설명줄 (T-CORE-023, 하드코딩에서 그대로 옮김). 색은 화면 규칙이 정하며, 여기에 MiniMessage 색을 적으면 그 색이 우선한다
     open-list: '전체 레시피'
     recipe-kinds: '<count>종'
@@ -722,7 +722,7 @@ cityhall:
   help-full: '도움 요청이 밀려 있어요(최대 <max>건). 잠시 후 다시 요청해 주세요.'
   help-alert: '[시청] <player> 님이 도움을 요청했습니다.'
   staff-only: '근무 중인 시청 직원만 사용할 수 있어요.'
-  menu-title: '            도움 요청 목록'
+  menu-title: '             도움 요청 목록'
   page-prev: '이전 쪽'
   page-next: '다음 쪽'
   # <page>/<pages>: 지금 쪽/전체 쪽, <count>: 요청 수 (오래된 순)
@@ -747,7 +747,7 @@ theft:
   already-open: '이미 열린 자판기예요.'
   opened: '자판기를 열었어요. <minutes>분 동안 절도할 수 있어요 (남은 기회 <chances>회).'
   no-chances: '이 자판기에는 남은 절도 기회가 없어요.'
-  minigame-title: '              타이밍 클릭'
+  minigame-title: '               타이밍 클릭'
   # 미니게임을 열 때 액션바 (제목에서 옮김, QA L4-9)
   minigame-howto: '<yellow>초록 칸이 빨간 칸에 올 때 클릭하세요'
   minigame-failed: '절도에 실패했어요. 다시 시도할 수 있어요.'
@@ -904,7 +904,7 @@ credit-shop:
   not-on-sale: '아직 준비 중인 상품이에요: <name>'
   unavailable: '지금은 크레딧 상점을 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.'
 extra-inventory:
-  title: '추가 인벤토리'
+  title: '              추가 인벤토리'
   none: '추가 인벤토리가 없어요. 크레딧 상점의 인벤토리 확장권을 쓰면 생겨요.'
   expanded: '추가 인벤토리를 <add>줄 늘렸어요. 지금 <rows>/<max>줄이에요. /가방으로 열 수 있어요.'
   too-many: '이 확장권을 쓰면 <max>줄을 넘어서 쓸 수 없어요. (<add>줄 확장권)'
@@ -927,7 +927,7 @@ premium:
     hours: '<hours>시간 <minutes>분'
     minutes: '<minutes>분'
   ender:
-    title: '프리미엄 엔더창고'
+    title: '            프리미엄 엔더창고'
     not-premium: '프리미엄 이용 중에만 엔더창고를 열 수 있어요. 보관한 물건은 그대로 남아 있어요.'
     expired: '프리미엄 기간이 끝나 엔더창고를 닫았어요. 보관한 물건은 그대로 남아 있어요.'
     unavailable: '엔더창고를 지금 열 수 없어요. 잠시 뒤 다시 시도해 주세요.'
