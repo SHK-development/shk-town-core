@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 /**
@@ -60,6 +61,8 @@ public final class RescuePaymentService {
     public static final String HOLD_REFUND_FAILED = "REFUND_FAILED";
     public static final String HOLD_PAYOUT_FAILED = "PAYOUT_FAILED";
     public static final String HOLD_PAYOUT_UNKNOWN = RescueRecovery.HOLD_PAYOUT_UNKNOWN;
+    /** 선결제 시작 때 건너뛸 수 있는 연속 보류 행 수. 넘으면 Busy(관리자 해소가 밀린 상태). */
+    static final int MAX_HELD_SKIPS = 8;
 
     /** 보관 중인 선결제. seq는 마지막으로 쓴 이벤트 순번(다음 전이의 기대값). */
     public record Escrow(UUID txId, UUID payer, UUID target, UUID reporter, long fee, String currency, int seq) {
@@ -125,7 +128,14 @@ public final class RescuePaymentService {
         Ledger NONE = (c, player, kind, amount, counterpart, ref) -> {};
     }
 
-    public record RecoveryReport(int examined, int refunded, int cancelled, int held, int skipped) {}
+    /**
+     * 기동 복구 결과. ran이 false면 Provider를 쓸 수 없어 아무것도 보지 않았다(나중에 다시 해야 한다). failed는 행별 오류로
+     * 건너뛴 수(그대로 미종료로 남아 다음 복구 때 다시 본다).
+     */
+    public record RecoveryReport(boolean ran, int examined, int refunded, int cancelled, int held, int skipped,
+                                 int failed) {
+        static final RecoveryReport NOT_RUN = new RecoveryReport(false, 0, 0, 0, 0, 0, 0);
+    }
 
     private final EconomyTransactionRepository journal;
     private final ReceiptPayments payments;
@@ -134,6 +144,7 @@ public final class RescuePaymentService {
     private final Ledger ledger;
     private final Clock clock;
     private final Supplier<UUID> ids;
+    private volatile BiConsumer<UUID, Exception> failures = (tx, e) -> {};
 
     public RescuePaymentService(EconomyTransactionRepository journal, ReceiptPayments payments,
                                 InFlightTransactions inFlight, Treasury treasury, Ledger ledger, Clock clock,
@@ -145,6 +156,11 @@ public final class RescuePaymentService {
         this.ledger = ledger;
         this.clock = clock;
         this.ids = ids;
+    }
+
+    /** 기동 복구에서 행별로 실패한 것을 알릴 곳 (로그). */
+    public void onRecoveryFailure(BiConsumer<UUID, Exception> failures) {
+        this.failures = Objects.requireNonNull(failures, "failures");
     }
 
     public boolean available() {
@@ -164,12 +180,7 @@ public final class RescuePaymentService {
         var txId = ids.get();
         inFlight.register(txId);
         try {
-            var transaction = new NewTransaction(txId, TX_TYPE, payer, target.toString(), currency,
-                    BigDecimal.valueOf(fee), params(target, reporter));
-            var intent = new Event("INTENT", ActorType.PLAYER, payer, Outcome.OK, null, null, null, null);
-            boolean begun = JdbcTransaction.run(connection, c ->
-                    journal.begin(c, transaction, intent, clock.instant()) instanceof BeginResult.Started);
-            if (!begun) {
+            if (!begin(connection, txId, payer, target, reporter, fee, currency)) {
                 return new Prepay.Busy();
             }
             inFlight.advance(txId, Stage.DEBITING, Materials.UNTOUCHED, null);
@@ -180,6 +191,42 @@ public final class RescuePaymentService {
         } finally {
             inFlight.release(txId);
         }
+    }
+
+    /**
+     * INTENT 행을 커밋한다. 같은 낸 사람·대상의 미종료 행이 있으면 false(Busy)다. 단 그 행이 <b>보류</b>됐으면 건너뛴다:
+     * 보류는 관리자 해소를 기다리는 동안 계속 미종료(INTENT)라 중복 방지 키를 쥐고 있어, 그대로 두면 그 대상은 해소될 때까지
+     * 119를 부를 수 없고 기절이 사망으로 이어진다 (QA F1 2026-12-17). 보류 행 ID로 이어 붙인 범위 키를 쓰므로, 보류되지 않은
+     * 미종료 행에 대해서는 여전히 한 건만 허용된다. 연속 보류는 체인을 따라간다.
+     */
+    private boolean begin(Connection connection, UUID txId, UUID payer, UUID target, UUID reporter, long fee,
+                          String currency) throws SQLException {
+        var intent = new Event("INTENT", ActorType.PLAYER, payer, Outcome.OK, null, null, null, null);
+        var scope = target.toString();
+        for (int attempt = 0; attempt < MAX_HELD_SKIPS; attempt++) {
+            var transaction = new NewTransaction(txId, TX_TYPE, payer, scope, currency, BigDecimal.valueOf(fee),
+                    params(target, reporter));
+            // 중복이면 MySQL이 트랜잭션을 되돌렸을 수 있어, 시도마다 따로 커밋하고 보류 여부는 새로 읽는다
+            var result = JdbcTransaction.run(connection, c -> journal.begin(c, transaction, intent, clock.instant()));
+            if (result instanceof BeginResult.Started) {
+                return true;
+            }
+            var existing = ((BeginResult.Duplicate) result).existing();
+            if (existing.isEmpty()) {
+                return false;
+            }
+            var row = journal.find(connection, existing.get());
+            if (row.isEmpty() || row.get().holdReason() == null) {
+                return false;
+            }
+            scope = afterHeld(target, existing.get());
+        }
+        return false;
+    }
+
+    /** 보류 행 다음의 범위 키. scope_key(64자)에 맞게 보류 ID 앞 16자리만 쓴다. */
+    static String afterHeld(UUID target, UUID held) {
+        return target + "#" + held.toString().replace("-", "").substring(0, 16);
     }
 
     /** 대상이 먼저, 부족하면 신고자 (사.②). 잔액을 읽지 못하면 그 사람은 건너뛴다. */
@@ -332,23 +379,34 @@ public final class RescuePaymentService {
 
     /**
      * [비동기] 기동 복구: startedAt 이전에 만든 미종료·미보류 선결제를 {@link RescueRecovery} 판정대로 닫는다. 이 서버에서
-     * 진행 중인 거래와 보류된 거래는 건드리지 않는다. Provider를 쓸 수 없으면 아무것도 하지 않는다.
+     * 진행 중인 거래와 보류된 거래는 건드리지 않는다. Provider를 쓸 수 없으면 아무것도 하지 않는다({@code ran=false}).
+     *
+     * <p>행 하나의 오류가 나머지 복구를 멈추지 않게 행별로 격리한다 (QA F2 2026-12-17: 다른 처리가 복구 중인 행을 먼저
+     * 보류하면 결과 기록의 상태 확인이 예외를 낸다). 돈은 seq 확인으로 두 번 움직이지 않는다. 실패한 행은 미종료로 남는다.
      */
     public RecoveryReport recover(Connection connection, Instant startedAt) throws SQLException {
         if (!payments.available()) {
-            return new RecoveryReport(0, 0, 0, 0, 0);
+            return RecoveryReport.NOT_RUN;
         }
         var rows = journal.findOpen(connection, TX_TYPE, startedAt, 500);
-        int refunded = 0, cancelled = 0, held = 0, skipped = 0;
+        int refunded = 0, cancelled = 0, held = 0, skipped = 0, failed = 0;
         for (var row : rows) {
-            switch (recoverOne(connection, row)) {
+            Result result;
+            try {
+                result = recoverOne(connection, row);
+            } catch (SQLException | RuntimeException e) {
+                failures.accept(row.txId(), e);
+                failed++;
+                continue;
+            }
+            switch (result) {
                 case REFUNDED -> refunded++;
                 case CANCELLED -> cancelled++;
                 case HELD -> held++;
                 default -> skipped++;
             }
         }
-        return new RecoveryReport(rows.size(), refunded, cancelled, held, skipped);
+        return new RecoveryReport(true, rows.size(), refunded, cancelled, held, skipped, failed);
     }
 
     private Result recoverOne(Connection connection, TransactionRow row) throws SQLException {

@@ -3,6 +3,7 @@ package kr.shkworld.shktown.service.medical;
 import kr.shkworld.shktown.core.bank.LedgerKind;
 import kr.shkworld.shktown.core.economy.Actor;
 import kr.shkworld.shktown.core.economy.EconomyTypes.ActorType;
+import kr.shkworld.shktown.core.economy.EconomyTypes.Change;
 import kr.shkworld.shktown.core.economy.EconomyTypes.Event;
 import kr.shkworld.shktown.core.economy.EconomyTypes.NewTransaction;
 import kr.shkworld.shktown.core.economy.EconomyTypes.Outcome;
@@ -43,6 +44,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -345,8 +347,70 @@ abstract class RescuePaymentServiceContract {
         var escrow = escrowed();
         payments.up = false;
 
-        assertEquals(0, recover().examined());
+        var report = recover();
+
+        assertFalse(report.ran(), "복구하지 못했다고 알려야 Provider가 돌아온 뒤 다시 한다");
+        assertEquals(0, report.examined());
         assertEquals(TransactionState.INTENT, row(escrow.txId()).state());
+    }
+
+    @Test
+    void aHeldPrepaymentDoesNotBlockTheNextCallForTheSameTarget() throws Exception {
+        // QA F1: 보류 행은 해소될 때까지 미종료라 중복 방지 키를 쥐고 있다. 그동안 같은 대상이 119를 못 부르면 사망으로 이어진다
+        payments.balances.put(target, 100_000L);
+        var first = escrowed();
+        payments.refundWorks = false;
+        assertEquals(Result.HELD, refund(first));
+        payments.refundWorks = true;
+
+        var second = escrowed();
+
+        assertNotEquals(first.txId(), second.txId());
+        assertEquals(RescuePaymentService.afterHeld(target, first.txId()), row(second.txId()).scopeKey());
+        assertInstanceOf(Prepay.Busy.class, prepay(), "보류되지 않은 미종료 선결제는 여전히 한 건만");
+
+        payments.refundWorks = false;
+        assertEquals(Result.HELD, refund(second));
+        payments.refundWorks = true;
+        var third = escrowed();
+        assertEquals(Result.REFUNDED, refund(third), "연속 보류도 건너뛴다");
+        assertEquals(RescuePaymentService.HOLD_REFUND_FAILED, row(first.txId()).holdReason(), "보류 행은 관리자 해소 대기 그대로");
+    }
+
+    @Test
+    void oneFailingRowDoesNotStopStartupRecovery() throws Exception {
+        // QA F2: 다른 처리가 복구 중인 행을 먼저 보류하면 결과 기록이 예외를 낸다. 나머지 행은 계속 복구해야 한다
+        var other = UUID.randomUUID();
+        payments.balances.put(target, 50_000L);
+        payments.balances.put(other, 50_000L);
+        var a = escrowed();
+        Escrow b;
+        try (var c = db.getConnection()) {
+            b = assertInstanceOf(Prepay.Paid.class, service.prepay(c, other, other, FEE, MONEY)).escrow();
+        }
+        var errors = new CopyOnWriteArrayList<UUID>();
+        service.onRecoveryFailure((tx, e) -> errors.add(tx));
+        var heldOnce = new AtomicBoolean();
+        payments.duringRefund = () -> {
+            if (heldOnce.compareAndSet(false, true)) {
+                try (var c = db.getConnection()) {
+                    JdbcTransaction.run(c, x -> journal.transition(x, a.txId(), a.seq(), new Change.Hold("TEST"),
+                            Event.system("HELD", Outcome.UNKNOWN, null, "test"), clock.instant()));
+                } catch (SQLException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        };
+
+        var report = recover();
+
+        assertTrue(report.ran());
+        assertEquals(2, report.examined());
+        assertEquals(1, report.failed());
+        assertEquals(1, report.refunded());
+        assertEquals(List.of(a.txId()), errors);
+        assertEquals(TransactionState.CANCELLED, row(b.txId()).state(), "나머지 행은 계속 복구");
+        assertEquals("TEST", row(a.txId()).holdReason(), "먼저 보류한 쪽을 덮어쓰지 않는다");
     }
 
     @Test
