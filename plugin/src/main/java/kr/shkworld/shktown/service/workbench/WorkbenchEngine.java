@@ -8,6 +8,7 @@ import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.treasury.TreasuryTypes;
 import kr.shkworld.shktown.core.workbench.Blueprints;
+import kr.shkworld.shktown.core.workbench.ClickCounter;
 import kr.shkworld.shktown.core.workbench.CraftRoll;
 import kr.shkworld.shktown.core.workbench.Production;
 import kr.shkworld.shktown.core.workbench.Recipe;
@@ -359,7 +360,92 @@ public final class WorkbenchEngine {
         } else {
             saveQuick(player, session, session.quick().used(recipe.get().id()));
         }
+        if (session.clickCooking()) {
+            beginClicks(player, session, recipe.get());
+        }
         return true;
+    }
+
+    /**
+     * 클릭 조리(도마·믹싱볼, COOK-REQ-010) 시작: 횟수를 0으로 두고 화면을 닫는다 (작업대 블록을 좌클릭해야 하므로). 재료는 여기서
+     * 빼지 않고 판정 순간에 한 번에 차감한다. 그래서 중간에 취소·접속 종료·이동으로 세션이 닫혀도 돌려줄 투입물이 없고,
+     * 새로 시작하면 클릭 수는 0부터다.
+     */
+    private void beginClicks(Player player, WorkbenchSession session, Recipe recipe) {
+        session.clicks().reset();
+        player.sendMessage(messages.get("workbench.click.armed", "recipe", recipe.name(),
+                "clicks", session.clicks().required()));
+        plugin.getServer().getScheduler().runTask(plugin, () -> player.closeInventory());
+        clickStatus(player, session, recipe);
+    }
+
+    /**
+     * 화면이 닫혔다. 클릭 조리 중이면 세션을 유지한다 (작업대를 클릭하려고 화면을 닫은 것이다). 그 밖에는 세션을 닫는다.
+     * 클릭 조리는 작업대를 다시 우클릭해 화면을 열거나 멀어지거나 접속을 끊으면 끝나고, 클릭 수는 이어받지 않는다.
+     */
+    public void screenClosed(UUID playerId) {
+        var session = sessions.get(playerId);
+        if (session != null && session.clickCooking() && session.production().state() == Production.State.RUNNING) {
+            return;
+        }
+        close(playerId, StopReason.CLOSED, false);
+    }
+
+    /**
+     * 클릭 조리 작업대를 좌클릭했다. 재료가 갖춰진 클릭만 세고, 정해진 횟수째에 한 회차를 판정한다 ({@link ClickCounter}).
+     *
+     * @param stationId 클릭한 블록의 작업대 ID. 내 세션의 작업대와 다르면 무시한다
+     * @return 이 클릭을 처리했으면 true (호출자가 이벤트를 취소한다)
+     */
+    public boolean click(Player player, String stationId) {
+        var session = sessions.get(player.getUniqueId());
+        if (session == null || !session.clickCooking() || !session.placed().station().id().equals(stationId)
+                || session.production().state() != Production.State.RUNNING) {
+            return false;
+        }
+        var recipe = session.production().recipe().orElseThrow();
+        if (!gate.accepting()) {
+            halt(player, session, StopReason.SHUTDOWN);
+            return true;
+        }
+        var blocked = blocker(player, session, recipe);
+        switch (session.clicks().click(plugin.getServer().getCurrentTick(), blocked.isEmpty())) {
+            case TOO_FAST -> { }
+            case BLOCKED -> player.sendActionBar(messages.get("workbench.click.blocked",
+                    "reason", messages.get("workbench.stop." + key(blocked.orElseThrow()))));
+            case COUNTED -> clickStatus(player, session, recipe);
+            case COMPLETE -> {
+                int rounds = session.production().produced() + session.production().failed();
+                try {
+                    cycle(player, session);
+                } catch (RuntimeException e) {
+                    plugin.getLogger().log(Level.SEVERE, "작업대 클릭 조리 처리 오류: player=" + session.playerId(), e);
+                    halt(player, session, StopReason.ERROR);
+                    return true;
+                }
+                if (session.production().state() == Production.State.RUNNING) {
+                    clickStatus(player, session, recipe);
+                }
+                if (session.production().produced() + session.production().failed() > rounds) {
+                    boolean success = session.production().lastSuccess().orElse(false);
+                    player.sendMessage(messages.get(success ? "workbench.click.success" : "workbench.click.failure",
+                            "recipe", recipe.name()));
+                }
+            }
+        }
+        return true;
+    }
+
+    /** 진행 재료와 현재 클릭 횟수 (액션바). */
+    private void clickStatus(Player player, WorkbenchSession session, Recipe recipe) {
+        var materials = WorkbenchMaterials.of(recipe, ownedCounts(player), this::look);
+        var text = new StringBuilder();
+        for (var entry : materials.inputs()) {
+            text.append(text.isEmpty() ? "" : ", ").append(entry.look().name()).append(' ').append(entry.owned())
+                    .append('/').append(entry.required());
+        }
+        player.sendActionBar(messages.get("workbench.click.progress", "recipe", recipe.name(), "materials", text.toString(),
+                "count", session.clicks().count(), "clicks", session.clicks().required()));
     }
 
     /**
@@ -521,6 +607,13 @@ public final class WorkbenchEngine {
                 halt(player, session, StopReason.SHUTDOWN);
                 continue;
             }
+            if (session.clickCooking()) {
+                // 시간이 아니라 클릭으로 진행한다. 안내(액션바)만 1초마다 다시 보여 준다.
+                if (session.hudDue(Math.max(1, 20 / config.tickInterval()))) {
+                    clickStatus(player, session, production.recipe().orElseThrow());
+                }
+                continue;
+            }
             if (production.advance(config.tickInterval())) {
                 try {
                     cycle(player, session);
@@ -605,6 +698,9 @@ public final class WorkbenchEngine {
         if (!session.profession().repeat()) {
             halt(player, session, StopReason.COMPLETED);
             return;
+        }
+        if (session.clickCooking()) {
+            return; // 클릭 조리는 다음 클릭에서 재료를 다시 확인한다. 모자라면 클릭이 세어지지 않을 뿐 세션은 유지한다.
         }
         // 다음 주기를 못 하면 기다리게 하지 않고 바로 멈춘다.
         blocker(player, session, recipe).ifPresent(reason -> halt(player, session, reason));
@@ -718,9 +814,12 @@ public final class WorkbenchEngine {
                 });
     }
 
-    /** 한 주기에 받을 수 있는 최대 결과물 (보상표면 모든 판정이 성공한 경우). 공간 확인과 고정 결과물 지급에 쓴다. */
+    /**
+     * 한 주기에 받을 수 있는 최대 결과물 (보상표면 모든 판정이 성공한 경우)과 성공 시 돌려받는 아이템({@link Recipe#returns()},
+     * 스토브 그릇). 공간 확인과 고정 결과물 지급에 쓴다.
+     */
     private static List<ItemStack> outputs(Recipe recipe) {
-        return stacks(recipe.maxOutputs());
+        return stacks(recipe.successItems());
     }
 
     private static List<ItemStack> stacks(Map<String, Integer> items) {
@@ -846,6 +945,10 @@ public final class WorkbenchEngine {
             materials.remove(session.playerId());
             return;
         }
+        materials.put(session.playerId(), WorkbenchMaterials.of(recipe.get(), ownedCounts(player), this::look));
+    }
+
+    private static Map<String, Integer> ownedCounts(Player player) {
         var owned = new HashMap<String, Integer>();
         for (var stack : player.getInventory().getStorageContents()) {
             var id = CustomItems.id(stack);
@@ -853,7 +956,7 @@ public final class WorkbenchEngine {
                 owned.merge(id, stack.getAmount(), Integer::sum);
             }
         }
-        materials.put(session.playerId(), WorkbenchMaterials.of(recipe.get(), owned, this::look));
+        return owned;
     }
 
     private WorkbenchMaterials.Look look(String id) {

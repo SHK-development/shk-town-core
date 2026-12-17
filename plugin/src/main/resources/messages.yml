@@ -630,6 +630,13 @@ workbench:
     destroyed: '<recipe> 도면의 기회가 모두 사라져 도면이 파괴됐어요.'
     protected: '도면 보호권으로 <recipe> 도면의 기회를 지켰어요. 남은 기회 <chances>회'
     lowered: '<recipe> 도면의 남은 기회가 <chances>회로 줄었어요.'
+  # 클릭 조리(도마·믹싱볼, COOK-REQ-010) 안내. 작업대를 좌클릭해 만든다. [임시: UI/UX 시안 대기]
+  click:
+    armed: '[임시] <recipe> 조리를 시작했어요. 조리대를 좌클릭 <clicks>번 하면 만들어져요. 재료는 마지막 클릭에서 쓰여요.'
+    progress: '<recipe>  재료 <materials>  클릭 <count> / <clicks>'
+    blocked: '재료나 공간이 부족해 클릭이 세어지지 않아요. (<reason>)'
+    success: '[임시] <recipe> 조리에 성공했어요.'
+    failure: '[임시] <recipe> 조리에 실패했어요.'
   # 생산이 멈춘 이유 (자동으로 멈췄을 때 채팅 안내)
   stop:
     stopped: '가공을 중단했어요.'

@@ -198,7 +198,8 @@ public record ProfessionConfig(LicenseType license, String name, String certific
             return new Recipe(id, r.getString("name", id), profession, rank, amounts(r.getConfigurationSection("inputs")),
                     amounts(r.getConfigurationSection("outputs")), r.getDouble("seconds", 5), r.getDouble("success-rate", 100),
                     kr.shkworld.shktown.config.ConfigInts.optional(r, "xp.success", 0), kr.shkworld.shktown.config.ConfigInts.optional(r, "xp.failure", 0), failures, kr.shkworld.shktown.config.ConfigInts.optionalLong(r, "fee", 0), tool,
-                    r.getBoolean("enabled", true), rewards, unitDestroy(r), hammer, blueprint);
+                    r.getBoolean("enabled", true), rewards, unitDestroy(r), hammer, blueprint,
+                    amounts(r.getConfigurationSection("returns")));
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("recipes." + id + ": " + e.getMessage(), e);
         }
