@@ -45,7 +45,7 @@ public final class EmergencyCalls {
     public enum Accepted { ACCEPTED, NO_CALL, TAKEN }
 
     /** 신고가 끝난 이유. {@link #RESCUED}만 정산이고 나머지는 전액 환불이다. */
-    public enum End { RESCUED, REJECTED, TARGET_DIED, NO_ACTIVE_MEDIC, RESCUED_BY_OTHER, TARGET_LEFT }
+    public enum End { RESCUED, REJECTED, TARGET_DIED, NO_ACTIVE_MEDIC, RESCUED_BY_OTHER, TARGET_LEFT, SERVER_STOPPED }
 
     /** 끝난 신고와 돈 처리. refund가 true면 payer에게 fee 전액을 돌려준다. */
     public record Closed(Call call, End reason, boolean refund) {}
@@ -99,6 +99,16 @@ public final class EmergencyCalls {
     public List<Call> unassigned() {
         return calls.values().stream().filter(call -> !call.assigned())
                 .sorted(java.util.Comparator.comparingLong(Call::createdAt)).toList();
+    }
+
+    /** 모든 신고 (복사본). */
+    public List<Call> all() {
+        return List.copyOf(calls.values());
+    }
+
+    /** 담당자가 있는 신고 (복사본). */
+    public List<Call> assigned() {
+        return calls.values().stream().filter(Call::assigned).toList();
     }
 
     /** 이 대원이 맡은 신고. */

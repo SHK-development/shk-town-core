@@ -63,6 +63,7 @@ public class SHKTown extends JavaPlugin {
     private FarmingGuard farmingGuard;
     private final ServiceGate gate = new ServiceGate();
     private kr.shkworld.shktown.service.civil.CivilService civil;
+    private kr.shkworld.shktown.service.medical.EmergencyDispatch emergency;
     private MarketBootstrap market;
     private EconomyBootstrap economy;
     /** 시작할 때 한 번만 읽는다 (옛 키 경고가 모듈마다 반복 출력되지 않게). */
@@ -207,6 +208,25 @@ public class SHKTown extends JavaPlugin {
         } catch (IOException | SQLException | RuntimeException e) {
             civil = null;
             getLogger().log(Level.SEVERE, "공무직을 초기화하지 못했습니다 (civil-service.yml·DB 확인).", e);
+        }
+    }
+
+    /**
+     * 의료청 119 (docs/specs/public/medical.md). 선결제 보관·환불이 ⑰ 체인의 영수증 환불을 쓰므로 그 연결 전에는 결제 없음으로
+     * 켜고, 신고하면 "준비 중"으로 안내한다.
+     */
+    private void enableEmergency(kr.shkworld.shktown.service.civil.CivilService civilService,
+                                 kr.shkworld.shktown.service.health.HealthService health) {
+        try {
+            var config = kr.shkworld.shktown.config.medical.MedicalConfig.parse(
+                    kr.shkworld.shktown.config.ServerYaml.load(this, "medical.yml"));
+            emergency = new kr.shkworld.shktown.service.medical.EmergencyDispatch(this, config, civilService, health,
+                    kr.shkworld.shktown.service.medical.RescuePayments.UNAVAILABLE, messages);
+            emergency.enable();
+            new kr.shkworld.shktown.command.medical.EmergencyCommands(this, emergency, messages).enable();
+        } catch (IOException | RuntimeException e) {
+            emergency = null;
+            getLogger().log(Level.SEVERE, "119를 초기화하지 못했습니다 (medical.yml 확인).", e);
         }
     }
 
@@ -438,6 +458,7 @@ public class SHKTown extends JavaPlugin {
             if (health != null && civil != null) {
                 var civilService = civil;
                 health.activeMedics(() -> civilService.active("medical"));
+                enableEmergency(civilService, health);
             }
             // 절도 3급 자판기 (절도 기획서 [초안]). 기본 꺼짐(theft.enabled).
             try {
@@ -466,6 +487,10 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (emergency != null) {
+            emergency.close();
+            emergency = null;
+        }
         if (civil != null && licenseDatabase != null) {
             civil.close(licenseDatabase);
             civil = null;
