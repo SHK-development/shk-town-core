@@ -39,7 +39,7 @@ vitals:
       # [임시값] 편의점 음식: 기획에 회복량이 없다 (POL-089)
       'shktown:facility_hardtack': 10       # 건빵
       'shktown:facility_canned_food': 15    # 통조림 (요리 콩통조림 +15와 같게 둠)
-      'shktown:facility_energy_drink': 5    # 에너지드링크
+      # 에너지드링크는 배고픔·목마름을 회복하지 않고 야간투시만 준다 (POL-094, CraftEngine facility.yml)
       # 요리 기획서 3.다 "기본 고기 구이", 개발자 확인 2026-12-16 (도축 익힌 고기와 같은 음식)
       'shktown:slaughter_cooked_chicken': 12
       'shktown:slaughter_cooked_pork': 15
@@ -64,7 +64,6 @@ vitals:
     restore:                    # [임시, 기획 대기] 음료 회복량. 빈 생수통은 회복하지 않는다
       'shktown:facility_water': 30          # 생수
       'shktown:facility_canned_drink': 20   # 캔음료 (CraftEngine에 마시기 동작이 정의되면 적용된다)
-      'shktown:facility_energy_drink': 15   # 에너지드링크
 
 # 버프 종류: 표시용 이름(label)과 HUD 아이콘 키(icon). 효과는 요리 개편(OPEN-025)이 붙인다.
 # 같은 ID를 다시 받으면 남은 시간·횟수를 더하고, ID가 다르면 따로 유지한다 (요리 기획서 3.바).

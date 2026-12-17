@@ -500,7 +500,9 @@ public final class VitalsService implements Listener {
      * &lt;id&gt; = "80/100", &lt;id&gt;_current = "80", &lt;id&gt;_max = "100", &lt;id&gt;_state = normal·low·empty,
      * &lt;id&gt;_empty = "true"/"false", &lt;id&gt;_warning·_warning2 = 0일 때 경고 두 줄(messages.yml vitals.warning·warning2, 아니면 빈 값). 체력은 health·health_current·health_max를 {@link VirtualHealth}가 그대로 주고,
      * health_state·health_empty만 여기서 더한다(체력 낮음 기준은 미결이라 normal·empty만).
-     * 버프는 buff_count, buff_more(6칸을 넘는 수, 없으면 빈 값), buff_&lt;n&gt;_id·icon·label·time·seconds·uses (n은 1부터, 처음 받은 순서).
+     * 버프는 buff_count, buff_more(6칸을 넘는 수, 없으면 빈 값), buff_more_active, buff_&lt;n&gt;_id·icon·label·time·seconds·uses·active
+     * (n은 1부터, 처음 받은 순서). _active는 "true"/"false"다: BetterHud 조건이 빈 문자열 {@code ''}을 비교하지 못하므로(빈 이름
+     * 플레이스홀더로 읽음) 칸이 찼는지는 이 값으로 본다 (UI/UX 2026-12-18).
      * 이 서비스의 키가 아니면 null (다른 플레이스홀더가 처리한다). 읽기 전이면 최대치로 보인다.
      */
     public String placeholder(UUID player, String key) {
@@ -510,6 +512,9 @@ public final class VitalsService implements Listener {
         if (key.equals("buff_more")) {
             int more = buffs(player).size() - SHOWN_BUFFS;
             return more > 0 ? String.valueOf(more) : "";
+        }
+        if (key.equals("buff_more_active")) {
+            return String.valueOf(buffs(player).size() > SHOWN_BUFFS);
         }
         if (key.startsWith("buff_")) {
             return buffPlaceholder(player, key);
@@ -556,6 +561,9 @@ public final class VitalsService implements Listener {
             return "";
         }
         var active = buffs(player);
+        if (parts[2].equals("active")) {
+            return String.valueOf(index >= 0 && index < active.size());
+        }
         if (index < 0 || index >= active.size()) {
             return "";
         }
