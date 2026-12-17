@@ -1167,7 +1167,7 @@ recipes:
     outputs: {'shktown:cooking_butter_shrimp': 1}
     xp: {success: 1, failure: 1}
   carrot_tomato_concentrate:
-    name: 당근·토마토 농축 베이스
+    name: 당근 토마토 농축 베이스
     station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
     unlock: grade_2
     inputs: {'shktown:cooking_cut_carrot': 2, 'shktown:cooking_cut_tomato': 2}
