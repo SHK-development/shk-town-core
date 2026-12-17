@@ -20,6 +20,8 @@
 
 다시 실행해도 안전하다: 라이센스·전문 라이센스는 이미 있으면 바꾸지 않고, 임명·창고는 같은 값을 다시 쓴다.
 돈과 선물은 실행할 때마다 늘어나므로 보낸 기록(<서버>/_deploy/alpha-setup-sent.json)에 있는 명령은 다시 보내지 않는다.
+이 기록은 보내기 **전에** 남긴다: 전송이 중간에 실패해 실제로 갔는지 모를 때 다시 실행해도 중복 지급되지 않는다.
+그때는 서버 로그(또는 /shkbank 장부·선물함)로 확인하고, 가지 않은 것만 --resend로 다시 보낸다.
 권한 그룹·화이트리스트는 권한 정책이라 --permissions 없이는 만들기만 하고 보내지 않는다.
 """
 from __future__ import annotations
@@ -105,7 +107,7 @@ def build(rows: list[dict], life: set[str], pro: set[str], ranks: dict[str, set[
             cmds.append((f"shkcivil 임명 {name} {agency} {rank}", False))
         for item in split(r.get("storage")):
             site, _, cols = item.rpartition(":")
-            if not site or not cols.isdigit() or not 1 <= int(cols) <= 6:
+            if not re.fullmatch(r"[a-z0-9_-]+", site) or not cols.isdigit() or not 1 <= int(cols) <= 6:
                 errors.append(f"{where}: 창고는 '장소:열 수(1~6)' '{item}'")
             cmds.append((f"shkstorage grant {name} {site} {cols}", False))
         for item in split(r.get("gifts")):
@@ -187,14 +189,16 @@ def main() -> int:
     if not send:
         print("[OK] 보낼 명령이 없다")
         return 0
+    # 돈·선물은 보내기 전에 기록한다 (중간 실패 뒤 재실행해도 중복 지급하지 않게)
+    sent_path.write_text(json.dumps(sorted(set(sent) | {c for c in send if c.startswith(ONCE)}), ensure_ascii=False, indent=1),
+                         encoding="utf-8")
     sender = server / "tools/server/send.ps1"
     done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(sender), *send],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
         print("[FAIL] 콘솔 호스트로 보내지 못했다:", done.stderr.strip()[-400:])
+        print("[CHECK] 돈·선물은 보낸 것으로 기록했다. 서버 로그·장부로 실제 지급을 확인하고, 가지 않은 것만 --resend로 다시 보낸다")
         return 1
-    sent_path.write_text(json.dumps(sorted(set(sent) | {c for c in send if c.startswith(ONCE)}), ensure_ascii=False, indent=1),
-                         encoding="utf-8")
     print(f"[SENT] {len(send)}개. 결과는 서버 콘솔(logs/latest.log)에서 확인: '이미 … 바꾸지 않았습니다', 'target-unknown'(접속 기록 없음)")
     return 0
 

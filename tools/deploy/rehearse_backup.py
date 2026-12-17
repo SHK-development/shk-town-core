@@ -24,6 +24,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import socket
 import sqlite3
 import subprocess
@@ -97,8 +98,9 @@ def checksums(container: str, schema: str, names: list[str]) -> dict[str, str]:
 
 def rehearse_mysql(t: dict, out: Path, scratch: str, strict: bool, keep: bool, report: dict) -> list[str]:
     container, schema = t["db_container"], t["db_schema"]
-    if scratch == schema:
-        raise SystemExit("임시 스키마가 원본과 같다")
+    # 이 스키마는 DROP한다: 이 도구가 만든 이름(shk_restore_ 접두어)만 받는다
+    if scratch == schema or not re.fullmatch(r"shk_restore_[a-z0-9_]{1,40}", scratch):
+        raise SystemExit(f"임시 스키마는 원본과 다른 'shk_restore_…' 이름만 쓴다: {scratch}")
     fails: list[str] = []
     if run(["docker", "inspect", "-f", "{{.State.Running}}", container], check=False).stdout.strip() != "true":
         return [f"DB 컨테이너 {container}가 실행 중이 아니다"]
@@ -206,7 +208,7 @@ def rehearse_sqlite(server: Path, rel: str, out: Path, strict: bool, report: dic
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--target", default="dev")
-    ap.add_argument("--scratch", default="shk_restore_check", help="복구를 시험할 임시 스키마 (원본과 달라야 한다)")
+    ap.add_argument("--scratch", default="shk_restore_check", help="복구를 시험할 임시 스키마 (shk_restore_ 접두어, 끝나면 DROP)")
     ap.add_argument("--keep", action="store_true", help="임시 스키마를 지우지 않는다")
     a = ap.parse_args()
 
