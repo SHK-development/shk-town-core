@@ -7,8 +7,10 @@ import org.bukkit.block.Chest;
 import org.bukkit.block.DoubleChest;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
+import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.inventory.BlockInventoryHolder;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,5 +43,23 @@ final class PoliceStorageRules {
 
     static Verdict noKick(Verdict verdict) {
         return verdict == Verdict.CANCEL_AND_KICK ? Verdict.CANCEL : verdict;
+    }
+
+    /** 커서의 아이템을 클릭한 칸(또는 그 칸의 묶음 주머니)에 넣는 동작. */
+    static boolean placesCursor(InventoryAction action) {
+        return switch (action) {
+            case PLACE_ALL, PLACE_SOME, PLACE_ONE, SWAP_WITH_CURSOR, PLACE_ALL_INTO_BUNDLE, PLACE_SOME_INTO_BUNDLE -> true;
+            default -> false;
+        };
+    }
+
+    /** 핫바 숫자키·보조 손 교체로 핫바 아이템을 클릭한 칸에 넣는 동작. */
+    static boolean swapsHotbar(InventoryAction action) {
+        return action == InventoryAction.HOTBAR_SWAP || action == InventoryAction.HOTBAR_MOVE_AND_READD;
+    }
+
+    /** 묶음 주머니(색깔별 포함). */
+    static boolean isBundle(ItemStack item) {
+        return item != null && item.getType().name().endsWith("BUNDLE");
     }
 }

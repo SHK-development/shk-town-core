@@ -125,6 +125,10 @@ public final class PoliceEquipmentListener implements Listener {
         return false;
     }
 
+    private boolean equipment(ItemStack item) {
+        return item != null && !item.getType().isAir() && rules.equipment().isEquipment(CustomItems.id(item));
+    }
+
     private boolean chief(Player player) {
         return civil.session(player.getUniqueId()).filter(s -> s.agency().id().equals(rules.agency()) && s.head()).isPresent();
     }
@@ -174,17 +178,27 @@ public final class PoliceEquipmentListener implements Listener {
         if (idle() || !(event.getWhoClicked() instanceof Player player) || player.hasPermission(BYPASS)) {
             return;
         }
+        // 묶음 주머니에 넣어 보관 제한·퇴근 회수를 피하지 못하게 한다 (어느 창이든, QA 참고). 옮겨진 것은 없으니 추방하지 않는다.
+        if ((equipment(event.getCursor()) && PoliceStorageRules.isBundle(event.getCurrentItem()))
+                || (equipment(event.getCurrentItem()) && PoliceStorageRules.isBundle(event.getCursor()))) {
+            apply(player, Verdict.CANCEL, event);
+            return;
+        }
         var top = event.getView().getTopInventory();
         boolean clickedTop = event.getRawSlot() >= 0 && event.getRawSlot() < top.getSize();
         Verdict verdict = Verdict.ALLOW;
         if (clickedTop) {
-            // 커서를 올려놓기, 핫바 숫자키·보조 손 교체로 윗 칸에 넣기
-            verdict = verdict(player, top, event.getCursor());
-            if (event.getClick() == ClickType.NUMBER_KEY && event.getHotbarButton() >= 0) {
-                verdict = worse(verdict, verdict(player, top, player.getInventory().getItem(event.getHotbarButton())));
-            }
-            if (event.getClick() == ClickType.SWAP_OFFHAND) {
-                verdict = worse(verdict, verdict(player, top, player.getInventory().getItemInOffHand()));
+            // 실제로 윗 칸에 넣는 동작만 본다: 커서 올려놓기(묶음 주머니 안으로 포함), 핫바 숫자키·보조 손 교체.
+            // Q·휠클릭처럼 아무것도 옮기지 않는 동작은 판정하지 않는다 (QA D-P1 잔여).
+            if (PoliceStorageRules.placesCursor(event.getAction())) {
+                verdict = verdict(player, top, event.getCursor());
+            } else if (PoliceStorageRules.swapsHotbar(event.getAction())) {
+                if (event.getClick() == ClickType.NUMBER_KEY && event.getHotbarButton() >= 0) {
+                    verdict = verdict(player, top, player.getInventory().getItem(event.getHotbarButton()));
+                }
+                if (event.getClick() == ClickType.SWAP_OFFHAND) {
+                    verdict = worse(verdict, verdict(player, top, player.getInventory().getItemInOffHand()));
+                }
             }
             if (!PLAIN.contains(top.getType())) {
                 verdict = PoliceStorageRules.noKick(verdict); // 칸마다 받는 아이템이 정해진 창: 실제로 들어가는지 알 수 없다

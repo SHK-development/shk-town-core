@@ -6,11 +6,13 @@ import org.bukkit.Location;
 import org.bukkit.block.Chest;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.minecart.StorageMinecart;
+import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.inventory.BlockInventoryHolder;
 import org.bukkit.inventory.InventoryHolder;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -49,7 +51,7 @@ class PoliceStorageRulesTest {
     void doubleChestSidesAreChestBlockStates() {
         var left = new Location(null, 1, 64, 1);
         var right = new Location(null, 2, 64, 1);
-        assertEquals(java.util.List.of(left, right), PoliceStorageRules.doubleChestLocations(
+        assertEquals(List.of(left, right), PoliceStorageRules.doubleChestLocations(
                 stub(Chest.class, left), stub(Chest.class, right)));
         assertTrue(PoliceStorageRules.doubleChestLocations(null, null).isEmpty());
     }
@@ -59,5 +61,24 @@ class PoliceStorageRulesTest {
         assertEquals(Verdict.CANCEL, PoliceStorageRules.noKick(Verdict.CANCEL_AND_KICK));
         assertEquals(Verdict.CANCEL, PoliceStorageRules.noKick(Verdict.CANCEL));
         assertEquals(Verdict.ALLOW, PoliceStorageRules.noKick(Verdict.ALLOW));
+    }
+
+    @Test
+    void onlyActionsThatPutSomethingIntoTheClickedSlotAreJudged() {
+        for (var action : List.of(InventoryAction.PLACE_ALL,
+                InventoryAction.PLACE_ONE,
+                InventoryAction.SWAP_WITH_CURSOR,
+                InventoryAction.PLACE_ALL_INTO_BUNDLE)) {
+            assertTrue(PoliceStorageRules.placesCursor(action), action.name());
+        }
+        for (var action : List.of(InventoryAction.NOTHING,
+                InventoryAction.DROP_ALL_CURSOR,
+                InventoryAction.DROP_ONE_SLOT,
+                InventoryAction.CLONE_STACK,
+                InventoryAction.PICKUP_ALL)) {
+            assertFalse(PoliceStorageRules.placesCursor(action), action.name());
+        }
+        assertTrue(PoliceStorageRules.swapsHotbar(InventoryAction.HOTBAR_SWAP));
+        assertFalse(PoliceStorageRules.swapsHotbar(InventoryAction.PLACE_ALL));
     }
 }
