@@ -169,12 +169,12 @@ final class FacilityPhases {
         long ledger = c.coreScalar("SELECT COUNT(*) FROM treasury_entries WHERE account_id = 'treasury' AND ref_key LIKE 'parttime:%'");
         boolean exactlyOnce = c.balance(p) == 1500 && ledger == 1 && c.coreScalar(TREASURY_SQL) == treasuryBefore - 1500;
         // 급여 성공 채팅은 없다 (반복 피드백 축소). 액션바의 받은 급여로만 보인다.
-        boolean message = !p.saw("원을 받았습니다");
+        boolean message = !p.saw("원을 받았");
 
         // 그만두기: 상태 확인 → 퇴근 → 근무 중 아님, 자리 비워짐
-        var quit = c.command(p, "알바 그만두기", "퇴근했습니다", T);
-        var idle = c.command(p, "알바", "근무 중이 아닙니다", T);
-        boolean quitOk = Ctx.has(quit, "퇴근했습니다. 받은 급여") && Ctx.has(idle, "근무 중이 아닙니다");
+        var quit = c.command(p, "알바 그만두기", "퇴근했", T);
+        var idle = c.command(p, "알바", "근무 중이 아", T);
+        boolean quitOk = Ctx.has(quit, "퇴근했어요. 받은 급여") && Ctx.has(idle, "근무 중이 아");
 
         // 순간이동하면 근무가 끝난다, 접속을 끊으면 자리가 비워진다
         c.run(p::take);
@@ -263,7 +263,7 @@ final class FacilityPhases {
         boolean repeatedOk = c.main(() -> map.containsKey(p.id));
         double drift2 = c.main(() -> p.player().getLocation().distance(before));
         // 퇴근 후에는 다시 움직일 수 있다
-        var quit = c.command(p, "알바 그만두기", "퇴근했습니다", T);
+        var quit = c.command(p, "알바 그만두기", "퇴근했", T);
         // 퇴근 문구는 ROUTE-parttime-flow가 검증한다. 여기서는 근무 기록이 실제로 지워졌는지를 본다.
         boolean shiftGone = c.main(() -> !map.containsKey(p.id));
         boolean online = c.main(() -> p.player().isOnline());
@@ -466,14 +466,14 @@ final class FacilityPhases {
         var list = c.command(p, "선물함 목록", "받을 수 있는 선물", T);
         boolean listed = Ctx.has(list, "받을 수 있는 선물 1개");
         // 다른 사람은 받을 수 없다
-        var theirs = c.commandAny(other, "선물함 모두받기", T, "받을 수 있는 선물이 없습니다", "받았습니다");
-        boolean isolated = Ctx.has(theirs, "받을 수 있는 선물이 없습니다") && c.count(other, LOG_E) == 0;
+        var theirs = c.commandAny(other, "선물함 모두받기", T, "받을 수 있는 선물이 없", "받았");
+        boolean isolated = Ctx.has(theirs, "받을 수 있는 선물이 없") && c.count(other, LOG_E) == 0;
         // 정상 수령: 10개, 기록 1건
-        var got = c.command(p, "선물함 모두받기", "받았습니다", T);
-        boolean claimed = Ctx.has(got, "선물 1개를 받았습니다") && c.count(p, LOG_E) == 10;
+        var got = c.command(p, "선물함 모두받기", "받았", T);
+        boolean claimed = Ctx.has(got, "선물 1개를 받았") && c.count(p, LOG_E) == 10;
         long claims = c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", p.id.toString());
         // 이미 받은 선물은 다시 받을 수 없다
-        var again = c.commandAny(p, "선물함 모두받기", T, "받을 수 있는 선물이 없습니다", "이미 받은");
+        var again = c.commandAny(p, "선물함 모두받기", T, "받을 수 있는 선물이 없", "이미 받은");
         boolean noRepeat = c.count(p, LOG_E) == 10 && c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", p.id.toString()) == claims;
 
         // 같은 틱에 두 번 눌러도 한 번만 들어온다
@@ -497,11 +497,11 @@ final class FacilityPhases {
             }
         });
         var full = c.command(p, "선물함 모두받기", "공간이 부족", T);
-        boolean kept = Ctx.has(full, "공간이 부족합니다") && c.count(p, LOG_E) == 0
+        boolean kept = Ctx.has(full, "공간이 부족") && c.count(p, LOG_E) == 0
                 && c.coreScalar("SELECT COUNT(*) FROM gift_claims WHERE player_uuid = ?", p.id.toString()) == claims + 1;
         c.clearInventory(p);
-        var later = c.command(p, "선물함 모두받기", "받았습니다", T);
-        boolean afterRoom = Ctx.has(later, "선물 1개를 받았습니다") && c.count(p, LOG_E) == 7;
+        var later = c.command(p, "선물함 모두받기", "받았", T);
+        boolean afterRoom = Ctx.has(later, "선물 1개를 받았") && c.count(p, LOG_E) == 7;
 
         c.check("ROUTE-gift-flow", REFS, made && listed && isolated && claimed && claims == 1 && noRepeat && doubleOnce && kept && afterRoom,
                 "등록=" + made + " 목록=" + listed + " 다른 계정 수령 불가=" + isolated + " 수령 10개=" + claimed + "(기록 " + claims

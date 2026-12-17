@@ -36,7 +36,7 @@ class PlayerFontNamesTest {
     @Test
     void changedMessageUsesDisplayNameNotInternalId() {
         var message = plain(MESSAGES.get("ui-font.changed", "font", font.displayName("galmuri")));
-        assertEquals("글꼴을 갈무리(으)로 바꿨습니다.", message);
+        assertEquals("글꼴을 바꿨어요: 갈무리", message);
         assertFalse(message.contains("galmuri"));
         assertEquals("기본", plain(font.displayName("vanilla")));
     }

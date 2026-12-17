@@ -33,7 +33,7 @@ public final class CommandTabs {
      * CivilCommands가 직접 등록 — 후보가 civil-service.yml의 기관·직급에서 나온다. 119는 EmergencyCommands가 직접 등록 — 후보가 접속자 이름).
      * 후보는 실제로 입력할 수 있는 값만 둔다. {@code <사유>}처럼 설명용 자리표시 문자열은 후보로 넣지 않는다.
      */
-    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정", "shkdev", "공무", "shkcivil", "119");
+    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정", "shkdev", "공무", "shkcivil", "경찰무전", "시청무전", "119");
 
     static Map<String, TabCompleter> completers() {
         return Map.ofEntries(
@@ -54,6 +54,8 @@ public final class CommandTabs {
                 Map.entry("채광납품", at(List.of("석탄", "구리", "철"))),
                 Map.entry("낚시납품", at(List.of("농어", "잉어", "연어"))),
                 Map.entry("농사보호", at(List.of("켜기", "끄기"))),
+                Map.entry("라이센스", at(List.of("승급"),
+                        kr.shkworld.shktown.command.license.LicenseNotebookCommand.JOBS)),
                 Map.entry("농지", at(List.of("서류구매"), List.of("1", "2"))),
                 Map.entry("농지관리", at(List.of("정보", "회수"))),
                 Map.entry("도축장", sub(Map.of(
@@ -85,7 +87,7 @@ public final class CommandTabs {
                 Map.entry("shkshopqty", at()),
                 Map.entry("shkshoptrade", at()),
                 Map.entry("선물함", at(List.of("목록", "받기", "모두받기"))),
-                Map.entry("시청도움", at()),
+                Map.entry("시청도움", at(List.of("취소"))),
                 Map.entry("shkgift", sub(Map.of(
                         "give", List.of(List.of("all", PLAYER)),
                         "list", List.of()))),
@@ -115,6 +117,32 @@ public final class CommandTabs {
                         "withdraw", List.of(List.of("treasury")),
                         "transfer", List.of(List.of("treasury"), List.of("treasury"))))),
                 Map.entry("크레딧", at()),
+                Map.entry("송금", at(List.of(PLAYER, "확인"))),
+                Map.entry("거래내역", at()),
+                Map.entry("폰", at()),
+                Map.entry("엔더창고", at()),
+                Map.entry("연락처", at(List.of("추가", "삭제", "차단", "차단해제"), List.of(PLAYER))),
+                Map.entry("문자", at(List.of(PLAYER))),
+                Map.entry("문자함", at()),
+                Map.entry("내비", sub(Map.of(
+                        "취소", List.of(),
+                        "nearest", List.of(List.of("taxi", "bus", "train", "delivery", "shop", "public", "storage",
+                                "parttime"))))),
+                Map.entry("shknav", sub(Map.of("reload", List.of(), "list", List.of()))),
+                Map.entry("공지", at()),
+                Map.entry("알바현황", at()),
+                Map.entry("shknotice", sub(Map.of("reload", List.of()))),
+                Map.entry("프리미엄", at(List.of("구매"), List.of("확인"))),
+                Map.entry("가방", at()),
+                Map.entry("크레딧상점", at(kr.shkworld.shktown.core.credit.CreditProduct.defaults().stream()
+                        .map(kr.shkworld.shktown.core.credit.CreditProduct::key).toList(), List.of("확인"))),
+                Map.entry("shkpremium", sub(Map.of(
+                        "give", List.of(List.of(PLAYER), List.of("30")),
+                        "info", List.of(List.of(PLAYER))))),
+                Map.entry("shkbank", sub(Map.of(
+                        "pending", List.of(),
+                        "resolve", List.of(List.of(), List.of("deposited", "refund")),
+                        "reward", List.of(List.of(PLAYER), List.of(), List.of("vote", "admin"))))),
                 Map.entry("shkcredit", sub(Map.of(
                         "status", List.of(List.of(PLAYER)),
                         "give", List.of(List.of(PLAYER)),

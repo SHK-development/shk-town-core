@@ -228,4 +228,52 @@ class LivingJobOffersTest {
                   '묘목': {item: 'shktown:logging_sapling', amount: 10, money: 10000, enabled: 'no'}
                 """));
     }
+
+    @Test
+    void 기본_설정은_납품_장소가_비어_있어_납품을_받지_않는다() throws Exception {
+        for (var file : List.of("woodcutting.yml", "mining.yml", "fishing.yml")) {
+            var delivery = LivingJobOffers.load(resource(file)).delivery().orElseThrow();
+            assertTrue(delivery.places().isEmpty(), file + ": 맵 좌표는 서버 설정으로 넣는다 (POL-093 ③)");
+            assertTrue(!delivery.atPlace("world", 0, 64, 0), file);
+        }
+    }
+
+    @Test
+    void 납품_장소는_양_끝을_포함한_직육면체이고_좌표_순서는_상관없다() throws Exception {
+        var delivery = offers("""
+                delivery:
+                  timezone: Asia/Seoul
+                  ends:
+                    a: {item: 'shktown:x', amount: 1, money: 1}
+                  places:
+                    - {name: '채광장', world: world, min: [10, 60, 10], max: [0, 70, 0]}
+                    - {name: '채광장', world: other, min: [0, 0, 0], max: [1, 1, 1]}
+                """).delivery().orElseThrow();
+        assertEquals(2, delivery.places().size());
+        assertTrue(delivery.atPlace("world", 0, 60, 0));
+        assertTrue(delivery.atPlace("world", 10, 70, 10));
+        assertTrue(!delivery.atPlace("world", 11, 65, 5), "x 밖");
+        assertTrue(!delivery.atPlace("world", 5, 71, 5), "y 밖");
+        assertTrue(!delivery.atPlace("world_nether", 5, 65, 5), "다른 월드");
+        assertTrue(delivery.atPlace("other", 1, 1, 1));
+        assertEquals("채광장", delivery.placeNames(), "같은 이름은 한 번만 안내");
+    }
+
+    @Test
+    void 납품_장소_형식이_잘못되면_시작할_때_거절한다() {
+        for (var bad : List.of(
+                "- {world: world, min: [0, 0, 0], max: [1, 1, 1]}",
+                "- {name: '채광장', min: [0, 0, 0], max: [1, 1, 1]}",
+                "- {name: '채광장', world: world, min: [0, 0], max: [1, 1, 1]}",
+                "- {name: '채광장', world: world, min: [0, 0, 0.5], max: [1, 1, 1]}")) {
+            assertThrows(IllegalArgumentException.class, () -> offers("""
+                    delivery:
+                      timezone: Asia/Seoul
+                      ends:
+                        a: {item: 'shktown:x', amount: 1, money: 1}
+                      places:
+                        %s
+                    """.formatted(bad)), bad);
+        }
+    }
 }
