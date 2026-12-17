@@ -224,6 +224,11 @@ commands:
     usage: /shkpawn open <플레이어>
     permission: shktown.pawnshop.admin
     permission-message: 권한이 없습니다.
+  shkrepair:
+    description: 수리 화면 열기 (수리상인·수리 스테이션·기관 수리 NPC용, 콘솔·운영진)
+    usage: /shkrepair open <시설> <플레이어>
+    permission: shktown.repair.admin
+    permission-message: 권한이 없습니다.
   shkstore:
     description: 편의점 매입 화면 열기 (편의점 NPC용, 콘솔·운영진)
     usage: /shkstore sell <플레이어>
@@ -392,6 +397,9 @@ permissions:
     default: op
   shktown.pawnshop.admin:
     description: 전당포 화면 열기 (/shkpawn)
+    default: op
+  shktown.repair.admin:
+    description: 수리 화면 열기 (/shkrepair)
     default: op
   shktown.vitals.admin:
     description: 능력치 조회·설정, 버프 표시 시험 (/shkvitals)

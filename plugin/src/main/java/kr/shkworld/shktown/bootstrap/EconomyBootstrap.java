@@ -130,6 +130,12 @@ public final class EconomyBootstrap {
                 Clock.systemUTC(), UUID::randomUUID, revenue);
     }
 
+    /** 수리비 결제 (repair.md). 검증된 MeowEco가 없으면 null (수리를 막는다). */
+    public kr.shkworld.shktown.service.repair.RepairPaymentService repairPayments() {
+        return !verified ? null : new kr.shkworld.shktown.service.repair.RepairPaymentService(journal, payments,
+                inFlight, Clock.systemUTC(), UUID::randomUUID, revenue);
+    }
+
     /** 송금 서비스 (bank.md). 검증된 MeowEco가 없으면 null (송금을 막는다, 기록 없는 이동을 만들지 않음). */
     public kr.shkworld.shktown.service.bank.BankTransferService bankTransfers(
             kr.shkworld.shktown.persistence.bank.BankStorage storage, kr.shkworld.shktown.service.bank.MoneyLedger ledger,

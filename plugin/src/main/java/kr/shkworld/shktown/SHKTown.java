@@ -768,6 +768,20 @@ public class SHKTown extends JavaPlugin {
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전당포를 초기화하지 못했습니다(pawnshop.yml 확인).", e);
             }
+            // 수리 · 수리 스테이션 (수리 기획서). 시설 요금은 repair.yml, 기관 NPC 값은 [임시]. BrokenTools는 CustomItems(CraftEngine)를 호출하므로 CraftEngine이 있을 때만 켠다.
+            if (plugins.isPluginEnabled("CraftEngine")) {
+                try {
+                    var repairSettings = kr.shkworld.shktown.config.repair.RepairSettingsLoader.load(
+                            kr.shkworld.shktown.config.ServerYaml.load(this, "repair.yml"));
+                    new kr.shkworld.shktown.listener.repair.RepairStation(this, messages, gate, repairSettings,
+                            economy.repairPayments(), new kr.shkworld.shktown.service.repair.RepairBudget(treasuryStorage),
+                            deficitAlerts, new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), locations.refs(),
+                            currency).enable();
+                    new kr.shkworld.shktown.listener.repair.BrokenTools(this, messages).enable();
+                } catch (java.io.IOException | RuntimeException e) {
+                    getLogger().log(Level.SEVERE, "수리를 초기화하지 못했습니다(repair.yml 확인).", e);
+                }
+            }
         } else {
             getLogger().info("CraftEngine, Vault가 모두 있어야 생활 직업을 시작합니다.");
         }
