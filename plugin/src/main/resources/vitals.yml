@@ -5,9 +5,11 @@
 # 항목 설명
 #   name: 안내 문구에 들어가는 이름
 #   max: 최대치
-#   decay.per-minute: 접속 중 1분마다 줄어드는 양 / decay.sprint-per-second: 달리는 1초마다 더 줄어드는 양
-#   decay.work: 생활 작업 한 번을 마칠 때 줄어드는 양. node = 벌목·채광 한 번 캐기, fishing = 한 마리 낚기,
-#               farming = 심기·수확 한 번, slaughter = 한 마리 처치
+#   decay: 행동별 정수 감소 (VITAL-REQ-008·009). 행동마다 per(수량)만큼 쌓일 때마다 amount를 뺀다. 적지 않은 행동은 줄지 않는다.
+#          걷기·총 발사는 줄이지 않는다. 남은 수량은 이어서 세며 저장하지 않는다 (접속을 끊으면 한 단위 미만을 잃는다).
+#          time = 접속 중 시간 (per는 초) / sprint = 달리기 (per는 블록) / jump = 점프 (per는 번) / swim = 수영 (per는 블록)
+#          melee = 근접 공격 (per는 번, 도축 공격 포함, 이중 차감 없음)
+#          gather = 벌목·채광·낚시 (per는 번, 성공·실패 모두 한 번) / farming = 심기·수확 합산 (per는 번)
 #   low: 이 값 이하이면 HUD "낮음" 구간 (%shktown_vital_<id>_state% = low)
 #   empty: 0일 때 효과. speed = 이동 속도 배율 변화(-0.3 = 30% 느림, 여러 능력치가 0이면 가장 큰 감속 하나만),
 #          block-sprint = 달리기 불가, block-work = 생활 작업 불가
@@ -18,23 +20,33 @@ hud-popups:
   - shk_vitals
   - shk_buff
 
+# 감소를 멈추는 조건 (VITAL-REQ-010). 창작·관전 모드와 오프라인은 늘 멈춘다. 잠수 알바·기절·교도소 수감 중에는 계속 줄어든다.
+# [임시] 튜토리얼 중인지 알려 주는 상태 훅이 아직 없다. 튜토리얼 구간 플레이어에게 아래 권한을 주거나 튜토리얼 월드를 적는다.
+# 튜토리얼 상태가 생기면 이 항목을 그 훅으로 바꾼다 (개발자 확인 대기).
+pause:
+  permission: 'shktown.vitals.pause'   # 이 권한을 가진 플레이어는 줄지 않는다. 빈 문자열이면 사용 안 함
+  worlds: []                           # 이 월드에 있는 동안 줄지 않는다 (예: 튜토리얼 월드 이름)
+
 vitals:
   hunger:
     name: '배고픔'
     max: 100                    # 요리 기획서 3.바
-    decay:
-      per-minute: 0.5           # [임시값] 아무것도 안 해도 약 3시간 20분에 0
-      sprint-per-second: 0.05   # [임시값] 1분 내내 달리면 +3
-      work:                     # [임시값]
-        node: 0.5
-        fishing: 0.5
-        farming: 0.2
-        slaughter: 1.0
+    decay:                      # [확정] 데미지·회복·배고픔·갈증 기획서 12-17판 (VITAL-REQ-008·009)
+      time: {per: 60, amount: 1}      # 60초마다 -1
+      sprint: {per: 100, amount: 1}   # 100블록마다 -1
+      jump: {per: 30, amount: 1}      # 30번마다 -1
+      swim: {per: 50, amount: 1}      # 50블록마다 -1
+      melee: {per: 10, amount: 1}     # 10번마다 -1
+      gather: {per: 10, amount: 1}    # 벌목·채광·낚시 10번마다 -1
+      farming: {per: 10, amount: 1}   # 심기+수확 합산 10번마다 -1
     low: 20                     # [임시값]
-    empty:                      # POL-089: 0이면 이동 속도 감소, 달리기 불가, 생활 작업 불가
-      speed: -0.3               # [임시값] 감속 크기
+    # 0일 때 효과. 달리기 불가는 [확정, VITAL-REQ-012: 하나라도 0이면 달리기 불가]. 허기·갈증으로 체력이 줄거나 기절·사망하지 않는다.
+    # speed(걷기 속도 -30%)와 block-work(생활 작업 불가)는 기획서 8.2-②와 충돌해 [임시]로 켜 둔 값이다 (개발자 확인 대기, D-026).
+    # 각각 speed: 0, block-work: false로 끌 수 있다. 목마름도 같은 값이다.
+    empty:
+      speed: -0.3               # [임시값] 감속 크기. 0이면 감속 없음 (기획서: 걷기 속도 유지)
       block-sprint: true
-      block-work: true
+      block-work: true          # [임시] false면 0이어도 생활 작업이 된다
     restore:
       # [임시값] 편의점 음식: 기획에 회복량이 없다 (POL-089)
       'shktown:facility_hardtack': 10       # 건빵
@@ -48,14 +60,14 @@ vitals:
   thirst:
     name: '목마름'
     max: 100                    # [임시, 기획 대기] 배고픔과 같게
-    decay:
-      per-minute: 0.6           # [임시, 기획 대기] 배고픔보다 조금 빠르게 (약 2시간 45분에 0)
-      sprint-per-second: 0.05   # [임시, 기획 대기]
-      work:                     # [임시, 기획 대기]
-        node: 0.5
-        fishing: 0.3
-        farming: 0.3
-        slaughter: 1.0
+    decay:                      # [확정] 데미지·회복·배고픔·갈증 기획서 12-17판 (VITAL-REQ-008·009)
+      time: {per: 45, amount: 1}      # 45초마다 -1
+      sprint: {per: 100, amount: 2}   # 100블록마다 -2
+      jump: {per: 30, amount: 1}
+      swim: {per: 50, amount: 2}      # 50블록마다 -2
+      melee: {per: 10, amount: 1}
+      gather: {per: 10, amount: 1}
+      farming: {per: 10, amount: 1}
     low: 20                     # [임시, 기획 대기]
     empty:                      # [임시, 기획 대기] 배고픔과 같게 (개발자 지시 2026-12-16)
       speed: -0.3

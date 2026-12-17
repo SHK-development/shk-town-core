@@ -7,13 +7,32 @@ max: 100
 # 바닐라 최종 피해(하트 반 칸 = 1)를 가상 체력 피해로 바꾸는 배율. 예: 낙하 피해 6 → 30 [임시값, POL-048 "기본 피해 5배 환산"]
 damage-scale: 5
 
+# 무기별 1타 피해 표 [확정, VITAL-REQ-001 데미지 기획서 12-17판]. 체력 100·방어 0 기준 기절 타수는 100·20·10·5·10·13·7·4.
+# 무기 아이템 정의가 없는 것(총기·단검·경봉)은 아이템 확정 뒤 연결하므로 지금은 표만 읽는다 (전투에는 아직 쓰지 않는다).
+# 바닐라 피해 환산(damage-scale)은 위 값 그대로다. 테이저건 0은 무력화를 경찰 기획이 맡는다는 뜻.
+attack-interval-seconds: 0.5
+weapon-damage:
+  fist: 1
+  axe: 5
+  sickle: 5
+  pickaxe: 5
+  fishing_rod: 5
+  slaughter_knife: 10
+  dagger: 20
+  bow: 10
+  pistol: 8
+  heavy_pistol: 15
+  baton: 25
+  taser: 0
+
+# 자연 회복 [확정, VITAL-REQ-004]: 아래 능력치가 모두 min-vital 이상이고 체력이 cap 미만이면 interval-seconds마다 amount씩 cap까지.
+# 전투 중에도 적용하고 피격 뒤 대기는 없다. amount 0이면 끈다. 능력치 ID는 vitals.yml의 것이다 (없는 ID면 회복이 되지 않는다).
 natural-regen:
-  # 이 능력치가 가득(최대치)일 때만 회복한다 [확정, 정리표 「체력 회복」 자연 회복]. 능력치가 꺼져 있으면 자연 회복도 없다.
-  vital: hunger
-  # 최대 체력 대비 상한 [확정 0.3 = 30HP]
-  cap-ratio: 0.3
-  # 초당 회복량 [임시값, 기획 미정]. 0이면 자연 회복을 끈다.
-  per-second: 0.2
+  vitals: [hunger, thirst]
+  min-vital: 80
+  cap: 30
+  amount: 1
+  interval-seconds: 10
 
 faint:
   # 0HP가 되면 주는 별도의 기절 체력 [확정 수치, 정리표 C5]. 기절 중 피해는 여기서 깎고 0이 되면 사망 [임시, 개발자 확인 대기]
@@ -31,8 +50,8 @@ faint:
     item-use: true
 
 death:
-  # 병원 부활 체력 [임시값].
-  revive-health: 30
+  # 병원 부활 체력 [확정, VITAL-REQ-002]. 배고픔·목마름은 사망 전 값을 그대로 둔다.
+  revive-health: 100
   # 사망 페널티: 보유 돈의 몇 %를 잃는가 (개발자 결정 2026-12-16: 보유 돈의 일부, 비율 미정 → [임시] 5). 0이면 끔.
   # 원 단위 내림, 잔액을 넘지 않는다. 경제 거래 기록(DEATH_PENALTY)을 남긴다. 의료보험(POL-045) 아이템이 기본 인벤토리에 있으면 1개 소모해 면제한다(0%면 소모 없음).
   # 기절 제한시간 만료·기절 중 피해·기절 중 직접 접속 종료·도축장 즉사 모두 같은 사망이다.

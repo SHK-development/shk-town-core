@@ -134,9 +134,9 @@ class CookingConfigTest {
         assertEquals(ALL_STATIONS, config.activeStations());
         var food = config.food("health_juice").orElseThrow();
         assertEquals("cooking_blender", food.station());
-        assertEquals(10, food.buffMinutes());
-        assertFalse(food.buff().isBlank());
-        assertEquals(24, config.food("carp_braised_beans").orElseThrow().farmLimit());
+        assertEquals(1, food.buffs().size());
+        assertEquals(10, food.buffs().get(0).minutes());
+        assertEquals(24, config.food("carp_braised_beans").orElseThrow().buffs().get(0).uses());
         assertEquals(-5, config.food("grilled_carrot").orElseThrow().thirst());
         assertTrue(recipe(config, "salmon_veggie_set").enabled(), "취사용 스토브 레시피도 켜져 있다 (COOK-REQ-012)");
     }
@@ -210,10 +210,17 @@ class CookingConfigTest {
     void brokenCookingConfigIsRejectedWithThePath() {
         assertBroken("station", yaml -> yaml.set("recipes.a.station", "pot"));
         assertBroken("station", yaml -> yaml.set("recipes.a.station", null));
-        assertBroken("buff", yaml -> {
-            yaml.set("recipes.a.buff", "벌목 +3%p");
-            yaml.set("recipes.a.buff-minutes", 0);
-        });
+        assertBroken("buffs[1].minutes", yaml -> yaml.set("recipes.a.buffs",
+                java.util.List.of(java.util.Map.of("id", "extra_wood_35", "minutes", 0))));
+        assertBroken("buffs[1].id", yaml -> yaml.set("recipes.a.buffs", java.util.List.of(java.util.Map.of("minutes", 5))));
+        assertBroken("알 수 없는 키", yaml -> yaml.set("recipes.a.buffs",
+                java.util.List.of(java.util.Map.of("id", "extra_wood_35", "minute", 5))));
+        assertBroken("uses", yaml -> yaml.set("recipes.a.buffs",
+                java.util.List.of(java.util.Map.of("id", "extra_farm_35", "minutes", 5, "uses", 0))));
+        assertBroken("두 번", yaml -> yaml.set("recipes.a.buffs", java.util.List.of(
+                java.util.Map.of("id", "extra_wood_35", "minutes", 5), java.util.Map.of("id", "extra_wood_35", "minutes", 6))));
+        assertBroken("buff-minutes", yaml -> yaml.set("recipes.a.buff-minutes", 5));
+        assertBroken("eating.bowl-return-percent", yaml -> yaml.set("eating.bowl-return-percent", 101));
         assertBroken("grade-seconds", yaml -> yaml.set("grade-seconds.grade_2", 0));
         assertBroken("experience-limit", yaml -> yaml.set("experience-limit.grade_2", 0));
         assertBroken("hunger", yaml -> yaml.set("recipes.a.hunger", 1.5));

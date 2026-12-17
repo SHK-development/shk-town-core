@@ -110,10 +110,17 @@ public final class LivingBootstrap {
         this.health = new kr.shkworld.shktown.service.health.VirtualHealth(healthConfig == null
                 ? kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX : healthConfig.rules().max());
         this.healthService = healthConfig == null ? null : new kr.shkworld.shktown.service.health.HealthService(plugin, health,
-                healthConfig, messages, id -> this.vitals != null && this.vitals.full(id, healthConfig.rules().regenVital()),
+                healthConfig, messages, (id, vital, min) -> this.vitals != null && this.vitals.atLeast(id, vital, min),
                 player -> slaughter != null && slaughter.inSession(player));
         this.vitals = enableVitals(source, messages);
         this.resourceNodes.buffs(buffs());
+        if (healthConfig != null && vitals != null && healthConfig.rules().regen().enabled()) {
+            var unknown = new java.util.ArrayList<>(healthConfig.rules().regen().vitals());
+            unknown.removeAll(vitals.vitalIds());
+            if (!unknown.isEmpty()) {
+                plugin.getLogger().warning("health.yml natural-regen.vitals에 vitals.yml에 없는 능력치가 있어 자연 회복이 되지 않습니다: " + unknown);
+            }
+        }
         this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, preferences,
                 vitals == null ? kr.shkworld.shktown.service.health.VirtualHealthHud.FALLBACK_POPUPS : vitals.popups());
         if (healthService != null) {
@@ -485,6 +492,11 @@ public final class LivingBootstrap {
     /** 메뉴·라이센스 수첩 상태 값. 전문 직업도 여기에 등록한다 (LICENSE-REQ-032). */
     public kr.shkworld.shktown.service.living.LivingStatus status() {
         return status;
+    }
+
+    /** 능력치(배고픔·목마름·버프). vitals.yml을 읽지 못했으면 null. 요리 섭취가 쓴다. */
+    public kr.shkworld.shktown.service.vitals.VitalsService vitals() {
+        return vitals;
     }
 
     /** 공통 체력 (health.yml을 읽지 못했으면 null). 경제·공무직 연결용. */

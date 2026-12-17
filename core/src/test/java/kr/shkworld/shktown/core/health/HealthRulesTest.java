@@ -4,6 +4,7 @@ import kr.shkworld.shktown.core.health.HealthRules.FaintBlock;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -11,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 공통 체력 규칙: 기절 시간표(의료대원 기획서 3.바 f 예시), 자연 회복 상한(정리표 회복 시트), 피해 환산. */
+/** 공통 체력 규칙: 기절 시간표(의료대원 기획서 3.바 f 예시), 피해 환산, 무기 피해 표. 자연 회복은 NaturalRegenTest. */
 class HealthRulesTest {
     private static final long MIN = 60_000;
     private static final FaintRules FAINT = new FaintRules(20, 10 * MIN, 5 * MIN, MIN);
@@ -55,14 +56,6 @@ class HealthRulesTest {
     }
 
     @Test
-    void naturalRegenStopsAtThirtyPercent() {
-        var rules = rules(0.5);
-        assertEquals(10.5, rules.regenerate(10, 1));
-        assertEquals(30, rules.regenerate(29.8, 1));
-        assertEquals(50, rules.regenerate(50, 1), "상한보다 높으면 깎지 않는다");
-    }
-
-    @Test
     void healItemsStopAtTheirCap() {
         var bandage = new HealRule(0.7, 20, 10);
         assertEquals(70, HealRule.heal(60, 20, bandage.cap(100)));
@@ -72,8 +65,8 @@ class HealthRulesTest {
 
     @Test
     void vanillaDamageIsScaled() {
-        assertEquals(15, rules(0.5).scale(3));
-        assertEquals(0, rules(0.5).scale(-1));
+        assertEquals(15, rules().scale(3));
+        assertEquals(0, rules().scale(-1));
     }
 
     @Test
@@ -81,8 +74,12 @@ class HealthRulesTest {
         assertThrows(IllegalArgumentException.class, () -> new FaintRules(20, MIN, 5 * MIN, MIN));
         assertThrows(IllegalArgumentException.class, () -> new FaintRules(0, 10 * MIN, 5 * MIN, MIN));
         assertThrows(IllegalArgumentException.class, () -> new HealRule(1.5, 20, 10));
-        assertThrows(IllegalArgumentException.class, () -> new HealthRules(100, 5, new HealRule(0.3, -1, 0), 0.5, "hunger",
-                FAINT, 101, EnumSet.noneOf(FaintBlock.class), Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new HealthRules(100, 5, REGEN,
+                FAINT, 101, EnumSet.noneOf(FaintBlock.class), Map.of(), WEAPONS), "부활 체력이 최대보다 크다");
+        assertThrows(IllegalArgumentException.class, () -> new HealthRules(100, 5, new NaturalRegen(List.of(), 80, 101, 1, 10),
+                FAINT, 100, EnumSet.noneOf(FaintBlock.class), Map.of(), WEAPONS), "자연 회복 상한이 최대 체력을 넘는다");
+        assertThrows(IllegalArgumentException.class, () -> new WeaponDamage(Map.of("axe", -1.0), 0.5));
+        assertThrows(IllegalArgumentException.class, () -> new WeaponDamage(Map.of(), 0));
     }
 
     private static long remainingAfterMedicsLeave(long elapsed) {
@@ -91,9 +88,21 @@ class HealthRulesTest {
         return clock.remainingMillis(elapsed);
     }
 
-    private static HealthRules rules(double perSecond) {
-        return new HealthRules(100, 5, new HealRule(0.3, -1, 0), perSecond, "hunger", FAINT, 30,
-                EnumSet.of(FaintBlock.CHAT), Map.of("bandage", new HealRule(0.7, 20, 10)));
+    private static final NaturalRegen REGEN = new NaturalRegen(List.of("hunger", "thirst"), 80, 30, 1, 10);
+    private static final WeaponDamage WEAPONS = new WeaponDamage(Map.of("fist", 1.0, "dagger", 20.0, "taser", 0.0), 0.5);
+
+    private static HealthRules rules() {
+        return new HealthRules(100, 5, REGEN, FAINT, 100,
+                EnumSet.of(FaintBlock.CHAT), Map.of("bandage", new HealRule(0.7, 20, 10)), WEAPONS);
+    }
+
+    @Test
+    void weaponTableIsKeptForLaterWiring() {
+        assertEquals(20, rules().weapons().of("dagger").orElseThrow());
+        assertEquals(0, rules().weapons().of("taser").orElseThrow(), "테이저건 0 (무력화는 경찰 기획)");
+        assertTrue(rules().weapons().of("sword").isEmpty());
+        assertEquals(0.5, rules().weapons().intervalSeconds());
+        assertEquals(100, rules().reviveHealth(), "병원 부활 체력 100 (VITAL-REQ-002)");
     }
     /** 응급구조(AED) 중에는 기절 시간 차감이 멈추고, 멈춘 만큼 끝이 늦춰진다 (의료대원 기획서 3.바 e, 아). */
     @Test

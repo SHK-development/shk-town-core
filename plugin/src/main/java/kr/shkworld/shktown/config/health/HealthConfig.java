@@ -4,6 +4,8 @@ import kr.shkworld.shktown.core.health.FaintRules;
 import kr.shkworld.shktown.core.health.HealRule;
 import kr.shkworld.shktown.core.health.HealthRules;
 import kr.shkworld.shktown.core.health.HealthRules.FaintBlock;
+import kr.shkworld.shktown.core.health.NaturalRegen;
+import kr.shkworld.shktown.core.health.WeaponDamage;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
@@ -70,20 +72,52 @@ public record HealthConfig(HealthRules rules, List<Spot> hospitals, java.math.Bi
                         healSection.getInt(key + ".seconds")));
             }
         }
-        var rules = new HealthRules(max, config.getDouble("damage-scale", 5),
-                new HealRule(config.getDouble("natural-regen.cap-ratio", 0.3), -1, 0),
-                config.getDouble("natural-regen.per-second", 0.2), config.getString("natural-regen.vital", "hunger"),
+        var rules = new HealthRules(max, config.getDouble("damage-scale", 5), naturalRegen(config),
                 new FaintRules(config.getDouble("faint.health", 20),
                         minutes(config.getDouble("faint.minutes-with-medics", 10)),
                         minutes(config.getDouble("faint.minutes-without-medics", 5)),
                         Math.round(config.getDouble("faint.min-grace-seconds", 60) * 1000)),
-                config.getDouble("death.revive-health", 30), blocks, heals);
+                config.getDouble("death.revive-health", 100), blocks, heals, weapons(config));
         var hospitals = new ArrayList<Spot>();
         for (var text : config.getStringList("death.hospitals")) {
             hospitals.add(Spot.parse(text));
         }
         var penalty = new java.math.BigDecimal(config.getString("death.penalty-percent", "5").trim());
         return new HealthConfig(rules, hospitals, penalty);
+    }
+
+    /** 자연 회복 (VITAL-REQ-004). 옛 형식(cap-ratio·per-second·vital)은 조용히 무시하지 않고 알린다. */
+    private static NaturalRegen naturalRegen(ConfigurationSection config) {
+        var section = config.getConfigurationSection("natural-regen");
+        if (section != null) {
+            for (var key : section.getKeys(false)) {
+                if (!REGEN_KEYS.contains(key)) {
+                    throw new IllegalArgumentException("health.yml natural-regen의 알 수 없는 항목: " + key
+                            + " (옛 형식이면 vitals, min-vital, cap, amount, interval-seconds로 바꾸세요)");
+                }
+            }
+        }
+        return new NaturalRegen(config.getStringList("natural-regen.vitals"), config.getInt("natural-regen.min-vital", 80),
+                config.getDouble("natural-regen.cap", 30), config.getDouble("natural-regen.amount", 1),
+                config.getInt("natural-regen.interval-seconds", 10));
+    }
+
+    private static final java.util.Set<String> REGEN_KEYS =
+            java.util.Set.of("vitals", "min-vital", "cap", "amount", "interval-seconds");
+
+    /** 무기별 1타 피해 표 (VITAL-REQ-001). 전투 연결은 아이템이 확정된 뒤다. */
+    private static WeaponDamage weapons(ConfigurationSection config) {
+        var table = new LinkedHashMap<String, Double>();
+        var section = config.getConfigurationSection("weapon-damage");
+        if (section != null) {
+            for (var key : section.getKeys(false)) {
+                if (!section.isDouble(key) && !section.isInt(key)) {
+                    throw new IllegalArgumentException("health.yml weapon-damage." + key + "는 숫자여야 합니다");
+                }
+                table.put(key, section.getDouble(key));
+            }
+        }
+        return new WeaponDamage(table, config.getDouble("attack-interval-seconds", 0.5));
     }
 
     private static long minutes(double value) {
