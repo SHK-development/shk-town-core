@@ -944,7 +944,7 @@ medical-store:
   storage-item-missing: '<name> 아이템을 만들지 못했어요. 재고는 그대로예요. 운영진에게 알려 주세요.'
   return-not-accepted: '119 창고에 등록된 [의료] 물품만 되돌려 넣을 수 있어요.'
   return-done: '<name> <count>개를 119 창고에 되돌려 넣었어요.'
-  return-failed: '되돌려 넣지 못했어요. 물품은 가방으로 돌려드렸어요. 잠시 후 다시 시도해 주세요.'
+  return-failed: '창고에 바로 반영하지 못했어요. 물품은 창고로 다시 넣어 처리할게요.'
 
 # 절도 (절도 기획서, 3급 자판기). 재생성 안내 문구는 theft.yml regenerating-message(기획서 원문).
 theft:

@@ -4,7 +4,7 @@ import kr.shkworld.shktown.config.shop.ShopSettings;
 import kr.shkworld.shktown.core.civil.CivilRules;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.shop.ShopCatalog;
-import kr.shkworld.shktown.core.shop.UndeliveredItems;
+import kr.shkworld.shktown.core.shop.PendingReturns;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
 import kr.shkworld.shktown.message.Messages;
@@ -25,7 +25,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -53,11 +52,12 @@ import java.util.UUID;
  * 화면을 닫을 때 사라지거나 복제되는 길이 없고, [의료] 물품의 다른 창고 차단({@code ItemSafetyListener} ③)은 그대로다.
  *
  * <p><b>반환의 증발·복제 방지</b> (MEDICAL-REQ-013): 순서는 <i>① 메인 스레드에서 인벤토리의 물품을 뺀다 → ② DB 재고를 늘린다(한
- * 트랜잭션) → ③ 실패하면 그 물품을 플레이어에게 다시 준다</i>다. 반대로 DB를 먼저 늘리면 인벤토리에서 빼지 못했을 때 재고만
- * 늘어난 복제 물품이 생기고, 그것을 되돌리려 해도 이미 누가 꺼갔으면 되돌릴 수 없다. 이 순서에서는 실패해도 물품은 플레이어에게
- * 돌아오고(롤백 허용), ②가 끝나기 전까지 물품은 아무 데도 두 곳에 있지 않다. 남는 한계: ②의 커밋 응답이 유실돼 예외가 났지만 실제로는
- * 커밋된 경우 물품이 두 곳에 있게 된다 (연결 단절이 커밋 직후 일어나는 극히 드문 경우). 실패 때 접속 중이 아니면
- * {@link UndeliveredItems}에 두었다가 접속할 때 지급하고, 서버가 그 사이 꺼지는 경우를 위해 SEVERE 로그에도 남긴다.
+ * 트랜잭션) → ③ 실패하면 그 물품을 {@link PendingReturns}에 두고 다음 창고 열기·반환 트랜잭션에서 다시 재고에 더한다</i>다.
+ * 반대로 DB를 먼저 늘리면 인벤토리에서 빼지 못했을 때 재고만 늘어난 복제 물품이 생기고, 그것을 되돌리려 해도 이미 누가 꺼갔으면
+ * 되돌릴 수 없다. ③에서 플레이어에게 되돌려 주지 않는 이유 (QA L2 D2, 2026-12-18): 가방이 차 있으면 발밑에 떨어져 다른 사람이 주울 수
+ * 있고(REQ-014), 접속할 때 주면 퇴근 상태로 [의료] 물품을 갖게 된다. 본인은 반환하려던 것이므로 창고로 들어가는 것이 뜻에 맞다.
+ * 남는 한계: ②의 커밋 응답이 유실돼 예외가 났지만 실제로는 커밋된 경우 재고가 두 번 늘어난다 (연결 단절이 커밋 직후 일어나는 극히 드문
+ * 경우). {@link PendingReturns}는 메모리에만 있어 반영 전에 서버가 꺼지면 사라지므로 SEVERE 로그에도 남긴다.
  */
 public final class AgencyShop implements Listener {
     /**
@@ -90,7 +90,7 @@ public final class AgencyShop implements Listener {
     private final DeficitAlerts alerts;
     private final String fundAccount;
     private final Map<UUID, Pending> pending = new HashMap<>();
-    private final UndeliveredItems undelivered = new UndeliveredItems();
+    private final PendingReturns pendingReturns = new PendingReturns();
 
     /** 확인을 기다리는 주문. 한 번 확인되거나 취소되면 사라진다. */
     private record Pending(ShopCatalog.Quote quote, String name, long expiresAt) {}
@@ -150,15 +150,6 @@ public final class AgencyShop implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         pending.remove(event.getPlayer().getUniqueId());
-    }
-
-    /** 반환에 실패했을 때 접속해 있지 않았던 사람에게 접속할 때 물품을 돌려준다. */
-    @EventHandler
-    public void onJoin(PlayerJoinEvent event) {
-        var player = event.getPlayer();
-        for (var entry : undelivered.drain(player.getUniqueId())) {
-            giveBack(player, entry.itemId(), entry.count());
-        }
     }
 
     private boolean mayOrder(Player player) {
@@ -316,17 +307,25 @@ public final class AgencyShop implements Listener {
                 player.sendMessage(messages.get("common.busy"));
                 return true;
             }
-            tasks.run(player, stock::all, quantities -> {
+            var retry = pendingReturns.drain();
+            tasks.run(player, connection -> JdbcTransaction.run(connection, c -> {
+                addPendingReturns(c, retry);
+                return stock.all(c);
+            }), quantities -> {
+                logPendingReturnsAdded(retry);
                 if (player.isOnline() && mayUse(player)) {
                     open(player, quantities);
                 }
-            }, () -> tell(player, "storage-failed"));
+            }, () -> {
+                pendingReturns.restore(retry);
+                tell(player, "storage-failed");
+            });
             return true;
         }
     }
 
     private void open(Player player, Map<String, Long> quantities) {
-        var menu = new Menu();
+        var menu = new Menu(this);
         var itemIds = new ArrayList<>(settings.catalog().itemIds());
         menu.items = itemIds;
         int size = Math.max(9, (itemIds.size() + 8) / 9 * 9);
@@ -362,9 +361,19 @@ public final class AgencyShop implements Listener {
         return item;
     }
 
+    /**
+     * 창고 화면. 시청과 119가 이 클래스를 같이 쓰므로 어느 상점의 화면인지({@code owner})로 클릭을 나눈다: 나누지 않으면 두 상점의
+     * 리스너가 모두 같은 화면을 처리해 다른 기관의 판정으로 창이 닫힌다 (QA L2 D1, 2026-12-18).
+     */
     private static final class Menu implements InventoryHolder {
+        private final AgencyShop owner;
         private List<String> items = List.of();
         private Inventory inventory;
+
+        private Menu(AgencyShop owner) {
+            this.owner = owner;
+        }
+
 
         @Override
         public Inventory getInventory() {
@@ -374,7 +383,7 @@ public final class AgencyShop implements Listener {
 
     @EventHandler
     public void onDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof Menu) {
+        if (event.getView().getTopInventory().getHolder() instanceof Menu menu && menu.owner == this) {
             event.setCancelled(true);
         }
     }
@@ -382,7 +391,7 @@ public final class AgencyShop implements Listener {
     @EventHandler
     public void onClick(InventoryClickEvent event) {
         var top = event.getView().getTopInventory();
-        if (!(top.getHolder() instanceof Menu menu)) {
+        if (!(top.getHolder() instanceof Menu menu) || menu.owner != this) {
             return;
         }
         event.setCancelled(true); // 화면에 있는 것은 표시용이다. 모든 조작은 아래에서 직접 처리하고 바닐라 이동은 하지 않는다
@@ -523,11 +532,14 @@ public final class AgencyShop implements Listener {
         removeFromPlayer.run(); // ① 먼저 뺀다: 이 순간부터 이 물품은 이 메서드의 값 {itemId, count}로만 존재한다
         plugin.getLogger().info(profile.logTag() + " " + player.getName() + " 님이 " + itemId + " x" + count
                 + "을(를) 창고로 반환합니다.");
+        var retry = pendingReturns.drain();
         tasks.run(player, connection -> JdbcTransaction.run(connection, c -> {
+                    addPendingReturns(c, retry);
                     stock.add(c, itemId, count, System.currentTimeMillis()); // ② 재고 증가 (한 트랜잭션)
                     return stock.quantity(c, itemId);
                 }),
                 total -> {
+                    logPendingReturnsAdded(retry);
                     plugin.getLogger().info(profile.logTag() + " " + player.getName() + " 님의 반환을 반영했습니다: " + itemId
                             + " x" + count + " (재고 " + total + ").");
                     if (player.isOnline()) {
@@ -538,27 +550,28 @@ public final class AgencyShop implements Listener {
                         }
                     }
                 },
-                () -> { // ③ 실패: 재고는 롤백됐다. 뺀 물품을 되돌려 준다
-                    plugin.getLogger().warning(profile.logTag() + " 반환 처리 실패(롤백됨), 물품을 돌려줍니다: "
-                            + player.getName() + " " + itemId + " x" + count);
-                    if (player.isOnline()) {
-                        giveBack(player, itemId, count);
-                        player.sendMessage(text("return-failed"));
-                    } else {
-                        undelivered.add(player.getUniqueId(), itemId, count);
-                        plugin.getLogger().severe(profile.logTag() + " 반환 실패 때 접속 중이 아니라 접속할 때 돌려줍니다 "
-                                + "(서버가 먼저 꺼지면 수동 복구 필요): " + player.getUniqueId() + " " + itemId + " x" + count);
-                    }
+                () -> { // ③ 실패: 재고는 롤백됐다. 뺀 물품은 다음 창고 트랜잭션에서 다시 넣는다
+                    pendingReturns.restore(retry);
+                    pendingReturns.add(player.getUniqueId(), itemId, count);
+                    plugin.getLogger().severe(profile.logTag() + " 반환 처리 실패(롤백됨), 다음 창고 열기·반환 때 재고에 다시 넣습니다 "
+                            + "(그 전에 서버가 꺼지면 수동 복구 필요): " + player.getName() + " (" + player.getUniqueId() + ") "
+                            + itemId + " x" + count);
+                    tell(player, "return-failed");
                 });
     }
 
-    /** 물품을 만들어 준다. 가방이 가득 차면 발밑에 떨어진다 (시스템 드롭: 증발하지 않는다). 만들지 못하면 수동 복구용으로 남긴다. */
-    private void giveBack(Player player, String itemId, int count) {
-        try {
-            CustomItems.give(player, CustomItems.create(itemId, count));
-        } catch (RuntimeException unregistered) {
-            plugin.getLogger().severe(profile.logTag() + " 돌려줄 아이템을 만들지 못했습니다 - 수동 복구 필요: "
-                    + player.getName() + " (" + player.getUniqueId() + ") " + itemId + " x" + count);
+    /** 반영하지 못했던 반환 물품을 이 트랜잭션에서 재고에 더한다 ({@link PendingReturns}). */
+    private void addPendingReturns(java.sql.Connection connection, List<PendingReturns.Entry> retry) throws java.sql.SQLException {
+        long now = System.currentTimeMillis();
+        for (var entry : retry) {
+            stock.add(connection, entry.itemId(), entry.count(), now);
+        }
+    }
+
+    private void logPendingReturnsAdded(List<PendingReturns.Entry> retry) {
+        for (var entry : retry) {
+            plugin.getLogger().info(profile.logTag() + " 지난번 반영하지 못한 반환을 재고에 넣었습니다: " + entry.player() + " "
+                    + entry.itemId() + " x" + entry.count());
         }
     }
 }
