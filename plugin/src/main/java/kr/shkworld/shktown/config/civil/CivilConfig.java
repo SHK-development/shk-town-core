@@ -73,7 +73,9 @@ public final class CivilConfig {
                 new HashSet<>(duty.getStringList("managers")),
                 new HashSet<>(duty.getStringList("approvers")),
                 new HashSet<>(duty.getStringList("afk-notify")),
-                duty.getStringList("off-duty-items"));
+                duty.getStringList("off-duty-items"),
+                duty.getBoolean("own-inventory-only", false),
+                duty.getBoolean("head-keeps-items", false));
     }
 
     private static int value(ConfigurationSection defaults, String key, int fallback) {

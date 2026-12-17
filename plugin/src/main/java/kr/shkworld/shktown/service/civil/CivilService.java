@@ -381,6 +381,7 @@ public final class CivilService implements Listener {
         if (loaded != null && rank == null) {
             plugin.getLogger().warning("[공무직] 설정에 없는 기관·직급이라 적용하지 않습니다: " + id + " " + loaded.member());
         }
+        removeFormerAgencyItems(player, rank == null ? null : agency.id());
         if (rank == null) {
             if (previous != null) {
                 if (previous.onDuty) {
@@ -399,7 +400,7 @@ public final class CivilService implements Listener {
             flush(previous); // 새 세션의 기록은 다음 저장 결과(그날 합계)로 맞춰진다
             clearPermissions(previous);
             if (previous.onDuty && !keep) {
-                removeItems(player, previous.agency);
+                removeItems(player, previous.agency, rank.head() && previous.agency.id().equals(agency.id()));
             }
         }
         session.onDuty = keep;
@@ -410,7 +411,7 @@ public final class CivilService implements Listener {
             player.sendMessage(messages.get("civil.rejoined"));
         }
         if (!session.onDuty) {
-            removeItems(player, agency); // 접속 종료 중 퇴근했으면 다음 접속에 회수 (경찰 기획서)
+            removeItems(player, agency, rank.head()); // 접속 종료 중 퇴근했으면 다음 접속에 회수 (경찰 기획서)
         }
     }
 
@@ -431,7 +432,7 @@ public final class CivilService implements Listener {
         var duty = session.agency.duty().orElseThrow();
         if (duty.disconnectGrace().isZero()) {
             session.onDuty = false;
-            removeItems(player, session.agency);
+            removeItems(player, session.agency, session.head());
             plugin.getLogger().info("[공무직] 접속 종료 즉시 퇴근: " + player.getName() + " " + session.agency.id());
         } else {
             graced.put(id, new Graced(session, System.currentTimeMillis() + duty.disconnectGrace().toMillis()));
@@ -640,7 +641,7 @@ public final class CivilService implements Listener {
         flush(session);
         session.onDuty = false;
         applyPermissions(session, player);
-        removeItems(player, session.agency);
+        removeItems(player, session.agency, session.head());
         if (messageKey != null && player.isOnline()) {
             player.sendMessage(messages.get(messageKey));
         }
@@ -831,13 +832,41 @@ public final class CivilService implements Listener {
         }
     }
 
-    /** 기관 전용 물품을 인벤토리(장비·보조 손 포함)에서 없앤다 (시청 기획서: 퇴근 시 소지·착용분 소멸). */
-    private void removeItems(Player player, Agency agency) {
-        var items = agency.duty().map(Duty::offDutyItems).orElse(List.of());
+    /**
+     * 기관 전용 물품을 인벤토리(장비·보조 손 포함)에서 없앤다 (시청 기획서: 퇴근 시 소지·착용분 소멸). 기관 창고로 돌려주지
+     * 않는다(의료대원 타.④). {@code head}는 지금 그 기관의 기관장인지: 기관이 {@code head-keeps-items}면 없애지 않는다.
+     */
+    private void removeItems(Player player, Agency agency, boolean head) {
+        removeItems(player, agency.duty().map(duty -> duty.itemsToRemove(head)).orElse(List.of()));
+    }
+
+    /** 해임·기관 이동(접속 종료 중 포함) 뒤 옛 기관 물품 회수: 기관장이라 근무 밖에서도 가지고 있던 물품까지 (QA 16e6701). */
+    private void removeFormerAgencyItems(Player player, String currentAgency) {
+        removeItems(player, rules.formerAgencyItems(currentAgency));
+    }
+
+    private void removeItems(Player player, java.util.Collection<String> items) {
         if (items.isEmpty()) {
             return;
         }
-        var inventory = player.getInventory();
+        int removed = 0;
+        var cursor = player.getItemOnCursor();
+        if (!cursor.isEmpty() && items.contains(CustomItems.id(cursor))) {
+            removed += cursor.getAmount();
+            player.setItemOnCursor(null);
+        }
+        var top = player.getOpenInventory().getTopInventory();
+        if (top.getType() == org.bukkit.event.inventory.InventoryType.CRAFTING) { // 인벤토리 화면의 2x2 제작칸
+            removed += removeFrom(top, items);
+        }
+        removed += removeFrom(player.getInventory(), items);
+        if (removed > 0) {
+            player.sendMessage(messages.get("civil.items-removed", "count", removed));
+            plugin.getLogger().info("[공무직] 퇴근 물품 회수: " + player.getName() + " " + removed + "개");
+        }
+    }
+
+    private static int removeFrom(org.bukkit.inventory.Inventory inventory, java.util.Collection<String> items) {
         var contents = inventory.getContents();
         int removed = 0;
         for (int slot = 0; slot < contents.length; slot++) {
@@ -847,9 +876,6 @@ public final class CivilService implements Listener {
                 inventory.setItem(slot, null);
             }
         }
-        if (removed > 0) {
-            player.sendMessage(messages.get("civil.items-removed", "count", removed));
-            plugin.getLogger().info("[공무직] 퇴근 물품 회수: " + player.getName() + " " + removed + "개");
-        }
+        return removed;
     }
 }

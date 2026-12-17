@@ -30,12 +30,20 @@ import java.util.logging.Level;
  * {@link #available()}이 다시 시작한다.
  */
 public final class JournalRescuePayments implements RescuePayments {
+    /** 로그 머리말과 안내 문구 키. 응급구조와 일반 치료가 같은 구현을 쓴다. */
+    public record Texts(String tag, String refundedKey, String payoutHeldKey) {
+        public static final Texts RESCUE = new Texts("[119]", "medical.closed-refund", "medical.payout-held");
+        public static final Texts TREATMENT =
+                new Texts("[치료]", "medical.treatment-refunded", "medical.treatment-payout-held");
+    }
+
     private final JavaPlugin plugin;
     private final DataSource database;
     private final RescuePaymentService service;
     private final MoneyLedger ledger;
     private final Messages messages;
     private final String currency;
+    private final Texts texts;
     private final Map<UUID, Escrow> escrows = new ConcurrentHashMap<>();
     private volatile boolean recovered;
     private final AtomicBoolean recovering = new AtomicBoolean();
@@ -48,6 +56,12 @@ public final class JournalRescuePayments implements RescuePayments {
 
     public JournalRescuePayments(JavaPlugin plugin, DataSource database, RescuePaymentService service,
                                  MoneyLedger ledger, Messages messages, String currency) {
+        this(plugin, database, service, ledger, messages, currency, Texts.RESCUE);
+    }
+
+    public JournalRescuePayments(JavaPlugin plugin, DataSource database, RescuePaymentService service,
+                                 MoneyLedger ledger, Messages messages, String currency, Texts texts) {
+        this.texts = java.util.Objects.requireNonNull(texts, "texts");
         this.plugin = plugin;
         this.database = database;
         this.service = service;
@@ -75,7 +89,7 @@ public final class JournalRescuePayments implements RescuePayments {
     public void recover(Instant startedAt) {
         this.startedAt = startedAt;
         service.onRecoveryFailure((tx, e) ->
-                plugin.getLogger().log(Level.SEVERE, "[119] 기동 복구 중 오류, 이 거래는 미종료로 남김: tx=" + tx, e));
+                plugin.getLogger().log(Level.SEVERE, texts.tag() + " 기동 복구 중 오류, 이 거래는 미종료로 남김: tx=" + tx, e));
         startRecovery();
     }
 
@@ -86,12 +100,12 @@ public final class JournalRescuePayments implements RescuePayments {
         async(c -> service.recover(c, startedAt), report -> {
             recovering.set(false);
             if (!report.ran()) {
-                plugin.getLogger().warning("[119] 기동 복구 보류: 결제 Provider를 쓸 수 없음. 쓸 수 있게 되면 신고 때 다시 한다.");
+                plugin.getLogger().warning(texts.tag() + " 기동 복구 보류: 결제 Provider를 쓸 수 없음. 쓸 수 있게 되면 신고 때 다시 한다.");
                 return;
             }
             recovered = true;
             if (report.examined() > 0) {
-                var line = "[119] 기동 복구: " + report;
+                var line = texts.tag() + " 기동 복구: " + report;
                 if (report.held() > 0 || report.failed() > 0) {
                     plugin.getLogger().warning(line + " (보류 건은 /shktx pending, 영수증 확인 후 관리자 해소."
                             + " 오류 건은 다음 기동 때 다시 복구)");
@@ -101,7 +115,7 @@ public final class JournalRescuePayments implements RescuePayments {
             }
         }, () -> {
             recovering.set(false);
-            plugin.getLogger().severe("[119] 기동 복구 실패: 신고를 받지 않습니다. 다음 신고 때 다시 시도합니다 (DB 확인).");
+            plugin.getLogger().severe(texts.tag() + " 기동 복구 실패: 신고를 받지 않습니다. 다음 신고 때 다시 시도합니다 (DB 확인).");
         });
     }
 
@@ -124,7 +138,7 @@ public final class JournalRescuePayments implements RescuePayments {
                 case Prepay.Insufficient ignored -> new Prepaid.Insufficient();
                 case Prepay.Busy ignored -> new Prepaid.Failed("같은 대상의 미종료 선결제가 있음");
                 case Prepay.Unknown unknown -> {
-                    plugin.getLogger().severe("[119] 선결제 출금 결과 모름, 보류: tx=" + unknown.txId());
+                    plugin.getLogger().severe(texts.tag() + " 선결제 출금 결과 모름, 보류: tx=" + unknown.txId());
                     yield new Prepaid.Failed("출금 결과 모름 tx=" + unknown.txId());
                 }
             });
@@ -138,7 +152,7 @@ public final class JournalRescuePayments implements RescuePayments {
     public void refund(Call call) {
         var escrow = escrows.remove(call.target());
         if (escrow == null) {
-            plugin.getLogger().severe("[119] 환불할 선결제를 찾지 못했습니다(관리자 확인): " + call);
+            plugin.getLogger().severe(texts.tag() + " 환불할 선결제를 찾지 못했습니다(관리자 확인): " + call);
             return;
         }
         var work = ledger.begin(escrow.payer());
@@ -147,17 +161,17 @@ public final class JournalRescuePayments implements RescuePayments {
             switch (result) {
                 case REFUNDED -> {
                     ledger.committed(escrow.payer());
-                    send(escrow.payer(), messages.get("medical.closed-refund", "fee", won(escrow.fee())));
+                    send(escrow.payer(), messages.get(texts.refundedKey(), "fee", won(escrow.fee())));
                 }
                 case HELD -> {
-                    plugin.getLogger().severe("[119] 환불 확인 안 됨, 보류: tx=" + escrow.txId());
+                    plugin.getLogger().severe(texts.tag() + " 환불 확인 안 됨, 보류: tx=" + escrow.txId());
                     send(escrow.payer(), messages.get("medical.refund-held", "fee", won(escrow.fee())));
                 }
-                default -> plugin.getLogger().warning("[119] 환불하지 않음(" + result + "): tx=" + escrow.txId());
+                default -> plugin.getLogger().warning(texts.tag() + " 환불하지 않음(" + result + "): tx=" + escrow.txId());
             }
         }, () -> {
             work.close();
-            plugin.getLogger().severe("[119] 환불 기록 실패, 거래가 INTENT로 남음(다음 기동 때 복구): tx=" + escrow.txId());
+            plugin.getLogger().severe(texts.tag() + " 환불 기록 실패, 거래가 INTENT로 남음(다음 기동 때 복구): tx=" + escrow.txId());
             send(escrow.payer(), messages.get("medical.refund-held", "fee", won(escrow.fee())));
         });
     }
@@ -166,14 +180,14 @@ public final class JournalRescuePayments implements RescuePayments {
     public void settle(Call call, UUID medic, Split split) {
         var escrow = escrows.remove(call.target());
         if (escrow == null) {
-            plugin.getLogger().severe("[119] 정산할 선결제를 찾지 못했습니다(관리자 확인): " + call);
+            plugin.getLogger().severe(texts.tag() + " 정산할 선결제를 찾지 못했습니다(관리자 확인): " + call);
             return;
         }
         var work = ledger.begin(medic);
         async(c -> service.beginPayout(c, escrow, medic), begun -> {
             if (begun.isEmpty()) {
                 work.close();
-                plugin.getLogger().severe("[119] 정산 시작 실패(이미 닫힘): tx=" + escrow.txId());
+                plugin.getLogger().severe(texts.tag() + " 정산 시작 실패(이미 닫힘): tx=" + escrow.txId());
                 return;
             }
             var paying = begun.get();
@@ -183,16 +197,16 @@ public final class JournalRescuePayments implements RescuePayments {
                 if (recorded == Result.CONFIRMED) {
                     ledger.committed(medic);
                 } else {
-                    plugin.getLogger().severe("[119] 구급대원 지급 " + result + ", 보류: tx=" + escrow.txId());
-                    send(medic, messages.get("medical.payout-held", "share", won(split.medic())));
+                    plugin.getLogger().severe(texts.tag() + " 구급대원 지급 " + result + ", 보류: tx=" + escrow.txId());
+                    send(medic, messages.get(texts.payoutHeldKey(), "share", won(split.medic())));
                 }
             }, () -> {
                 work.close();
-                plugin.getLogger().severe("[119] 정산 기록 실패(관리자 확인): tx=" + escrow.txId() + " " + result);
+                plugin.getLogger().severe(texts.tag() + " 정산 기록 실패(관리자 확인): tx=" + escrow.txId() + " " + result);
             });
         }, () -> {
             work.close();
-            plugin.getLogger().severe("[119] 정산 시작 기록 실패, 거래가 INTENT로 남음(다음 기동 때 환불): tx="
+            plugin.getLogger().severe(texts.tag() + " 정산 시작 기록 실패, 거래가 INTENT로 남음(다음 기동 때 환불): tx="
                     + escrow.txId());
         });
     }
@@ -213,7 +227,7 @@ public final class JournalRescuePayments implements RescuePayments {
             try (var connection = database.getConnection()) {
                 result = work.run(connection);
             } catch (SQLException | RuntimeException e) {
-                plugin.getLogger().log(Level.SEVERE, "[119] 결제 작업 실패", e);
+                plugin.getLogger().log(Level.SEVERE, texts.tag() + " 결제 작업 실패", e);
                 runMain(failed);
                 return;
             }

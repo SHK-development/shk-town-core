@@ -27,3 +27,17 @@ rescue:
   max-distance: 3
   # [의료] AED 아이템 (Graphics 2026-12-17: 기존 civil_aed 재사용)
   aed-item: 'shktown:civil_aed'
+
+treatment:
+  # 일반 치료 제안 유효 시간과 치료 시간(초) — 기획서 자
+  offer-seconds: 10
+  seconds: 5
+  # 제안·수락·치료 중 구급대원과 환자 사이 최대 거리(블록) [임시]
+  max-distance: 4
+  # 치료 중 구급대원이 시작 위치에서 이 거리(블록)보다 움직이면 취소 [임시]
+  move-tolerance: 0.5
+  # [의료] 주사기 아이템 (Graphics 2026-12-17: 일반 crafting_syringe와 별개)
+  syringe-item: 'shktown:medical_syringe_119'
+  # 제안 때 콘솔로 실행할 명령({player}=환자). 치료 제안 화면(UI shk-ems-offer)을 여는 훅, 기본 없음 [임시]
+  # 예: - 'shkui open shk-ems-offer {player}'
+  offer-commands: []

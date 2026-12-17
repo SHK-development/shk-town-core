@@ -441,7 +441,8 @@ public final class EmergencyDispatch implements Listener {
 
     // ---------------------------------------------------------------- 도움
 
-    private boolean activeMedic(Player player) {
+    /** 출근한 구급대원인가 (일반 치료 제안도 같은 조건). */
+    public boolean activeMedic(Player player) {
         return civil.session(player.getUniqueId())
                 .filter(session -> session.agency().id().equals(config.agency()) && session.working() && !session.afk())
                 .isPresent();
