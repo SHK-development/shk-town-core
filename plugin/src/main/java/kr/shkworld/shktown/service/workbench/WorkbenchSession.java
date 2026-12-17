@@ -94,6 +94,11 @@ public final class WorkbenchSession {
         return placed.station().usableBy(grade.number()) && recipe.unlockedFor(grade.number());
     }
 
+    /** 이 레시피 1회 생산 틱 수. 현재 등급의 직업별 시간(요리 6.5초·6초)과 작업대 속도를 반영한다. */
+    public long cycleTicks(Recipe recipe) {
+        return placed.station().cycleTicks(profession.seconds(grade, recipe));
+    }
+
     /** 보상표 판정에 더하는 %p (등급 보너스 + 작업대 보너스, 누적·중복 없음). */
     public double rewardBonus() {
         return profession.bonus(grade) + placed.station().successBonus();

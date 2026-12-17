@@ -44,6 +44,29 @@ stations:
     profession: recycling
     max-users: 1
     blocks: []
+  # 요리 조리대 (요리 기획서 COOK-REQ-010~012). 어느 레시피를 만드는지는 cooking.yml 레시피의 station 키가 정한다.
+  # max-users는 같은 ID 조리대 전체의 동시 이용 인원이라 0(제한 없음). 조리대 한 대에 한 명은 위치별 점유가 필요해 아직 없다.
+  # 도마·믹싱볼·취사용 스토브(2단계)는 조리 방식이 달라 아직 정의하지 않는다 (cooking.yml의 그 레시피는 꺼져 있다).
+  cooking_oven:
+    name: 오븐
+    profession: cooking
+    max-users: 0
+    blocks: []
+  cooking_pan:
+    name: 프라이팬
+    profession: cooking
+    max-users: 0
+    blocks: []
+  cooking_pot:
+    name: 냄비
+    profession: cooking
+    max-users: 0
+    blocks: []
+  cooking_blender:
+    name: 믹서기
+    profession: cooking
+    max-users: 0
+    blocks: []
 
 # Core 작업대 화면의 칸 배치. 직업(profession)별로 지정하고, 지정하지 않은 항목은 코드 기본값을 쓴다.
 # 표시 설정일 뿐 생산 로직에는 영향이 없다. 기본값은 UI 시안을 옮긴 임시 배치이며 확정된 디자인이 아니다.

@@ -1,0 +1,1200 @@
+# 요리 (전문 라이센스). 근거: docs/specs/production/cooking.md (COOK-REQ-001~051), 기획서 [라이센스] 요리 12-17 수정판과 SHK_TOWN_요리_레시피_종합표.
+# 이 파일의 레시피(음식 75·음료 9·손질/가공 33)는 종합표 01·02·03 시트를 옮긴 것이다 (COOK-REQ-050). 생수는 편의점 판매라 레시피가 아니다.
+# 표시: [확정] = 기획서·종합표 확정값, [임시] = 종합표 "추천/적용안"이거나 기획이 비어 Core가 정한 설정 임시값. 밸런스·경제 수치는 모두 여기서 바꾼다.
+# 등급 코드: grade_3(3급) → pre_grade_2(준2급) → grade_2(2급)
+#
+# 레시피 한 개 (공통 작업대 형식은 woodworking.yml 주석 참고. 요리에서 더하는 키는 아래).
+#  station: 조리대 ID (workbench.yml stations 키). 그 조리대에서만 이 레시피를 만든다
+#  hunger / thirst: 먹었을 때 허기·갈증 변화 [임시, 종합표 추천값]. 회복 적용은 vitals.yml restore가 읽는다 (아래 "섭취" 주석)
+#  buff / buff-minutes / farm-limit: 버프 설명 문구·지속(분)·농사 한도(칸). 효과 적용은 버프 시스템 연동 단계에서 이 값을 읽는다
+#  enabled: false = 그 조리대(도마·믹싱볼·취사용 스토브)가 아직 없어 꺼 둔 2단계 레시피
+#  inputs의 shktown:cooking_bowl(빈 그릇)·shktown:mining_coal(석탄)은 종합표의 빈 그릇·석탄 열이다. 산출 개수만큼 들어가며 실패 시 낱개별로 파괴 판정을 받는다
+name: 요리
+certificate-item: 'shktown:cooking_license'   # 이미 CraftEngine items/cooking.yml에 있다
+
+# [확정] COOK-REQ-001: C급 목재 50 + 철주괴 50 + 10,000,000원
+license-purchase:
+  price: 10000000
+  materials:
+    'shktown:woodworking_lumber_c': 50
+    'shktown:smelting_iron_ingot': 50
+
+# [확정] COOK-REQ-002: 3급→준2급 4,000 XP, 준2급→2급 10,000 XP, 각 10,000,000원. 승급하면 경험치는 0부터.
+# 승급 재료는 기획에 없다. 2급 이후 승급은 미정이라 grade_2 항목이 없다.
+promotions:
+  grade_3: {xp: 4000, price: 10000000}
+  pre_grade_2: {xp: 10000, price: 10000000}
+
+# [확정] 2급 경험치통 20,000 (COOK-REQ-002). 승급 항목이 없는 등급의 경험치 상한.
+experience-limit:
+  grade_2: 20000
+
+# 성공률 보너스(%p). 요리는 등급별 성공률 차이가 없다 (성공 70% 고정, COOK-REQ-020).
+grade-bonus:
+  grade_3: 0
+  pre_grade_2: 0
+  grade_2: 0
+
+# [확정] COOK-REQ-011: 조리 1회 시간(초). 목록에 없는 등급은 레시피의 seconds(기본 7초)를 쓴다.
+grade-seconds:
+  pre_grade_2: 6.5
+  grade_2: 6
+
+# 모든 레시피에 들어가는 기본값. 레시피에 같은 키가 있으면 레시피 값이 우선한다.
+recipe-defaults:
+  seconds: 7               # [확정] 기본 7초
+  success-rate: 70         # [확정] 성공 70%, 실패 30%
+  failure-unit-destroy: 20 # [확정] 실패 시 투입 재료(석탄·그릇 포함) 낱개별 20% 파괴, 80% 반환
+
+# 경험치는 레시피마다 xp.success / xp.failure. [확정] COOK-REQ-022: 중간 가공 성공 1, 완성 음식 성공 2, 실패 1, 취소 0.
+# 밥·빵은 종합표 01 음식 시트에 있어 완성 음식(2)으로 뒀다 [임시 해석].
+
+recipes:
+
+  # ---- 음식 ----
+  steamed_corn:
+    name: 찐옥수수
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:cooking_corn_kernels': 3, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_steamed_corn': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 12
+    thirst: 0
+  steamed_potato:
+    name: 찐감자
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:farming_potato': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_steamed_potato': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 14
+    thirst: 0
+  steamed_sweet_potato:
+    name: 찐고구마
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:farming_sweet_potato': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_steamed_sweet_potato': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 14
+    thirst: 0
+  steamed_pumpkin:
+    name: 찐호박
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:farming_pumpkin': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_steamed_pumpkin': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 14
+    thirst: 0
+  grilled_soybean:
+    name: 구운 콩
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:soybean': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_grilled_soybean': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 6
+    thirst: -5
+  grilled_carrot:
+    name: 구운 당근
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:farming_carrot': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_grilled_carrot': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 9
+    thirst: -5
+  grilled_tomato:
+    name: 구운 토마토
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:farming_tomato': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_grilled_tomato': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 9
+    thirst: 0
+  grilled_chicken:
+    name: 구운 닭고기
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:slaughter_raw_chicken': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:slaughter_cooked_chicken': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 16
+    thirst: -8
+  grilled_pork:
+    name: 구운 돼지고기
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:slaughter_raw_pork': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:slaughter_cooked_pork': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 19
+    thirst: -8
+  grilled_beef:
+    name: 구운 소고기
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:slaughter_raw_beef': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:slaughter_cooked_beef': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 22
+    thirst: -8
+  grilled_perch:
+    name: 농어구이
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:fishing_perch': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_grilled_perch': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 10
+    thirst: -5
+  grilled_carp:
+    name: 잉어구이
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:fishing_carp': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_grilled_carp': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 14
+    thirst: -5
+  grilled_salmon:
+    name: 연어구이
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:fishing_salmon': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_grilled_salmon': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 17
+    thirst: -5
+  grilled_clam:
+    name: 조개구이
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:fishing_clam': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_grilled_clam': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 7
+    thirst: -5
+  grilled_shrimp:
+    name: 새우구이
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:fishing_shrimp': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_grilled_shrimp': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 9
+    thirst: -5
+  fried_egg:
+    name: 달걀프라이
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:slaughter_egg': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_fried_egg': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 8
+    thirst: -5
+  rice:
+    name: 밥
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:farming_rice': 1, 'shktown:facility_water': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_rice': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 14
+    thirst: 0
+  bread:
+    name: 빵
+    station: cooking_oven
+    unlock: grade_3
+    inputs: {'shktown:cooking_wheat_dough': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_bread': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 14
+    thirst: -5
+  canned_beans:
+    name: 콩통조림
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:soybean': 5, 'shktown:facility_water': 1, 'shktown:recycling_empty_can': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_canned_beans': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 18
+    thirst: 0
+  bean_porridge:
+    name: 콩죽
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:soybean': 4, 'shktown:facility_water': 2, 'shktown:cooking_bowl': 3, 'shktown:mining_coal': 3}
+    outputs: {'shktown:cooking_bean_porridge': 3}
+    xp: {success: 2, failure: 1}
+    hunger: 17
+    thirst: 10
+  tomato_soup:
+    name: 토마토수프
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:farming_tomato': 4, 'shktown:facility_water': 2, 'shktown:cooking_bowl': 3, 'shktown:mining_coal': 3}
+    outputs: {'shktown:cooking_tomato_soup': 3}
+    xp: {success: 2, failure: 1}
+    hunger: 18
+    thirst: 15
+  carrot_tomato_soup:
+    name: 당근 토마토수프
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:farming_carrot': 2, 'shktown:farming_tomato': 2, 'shktown:facility_water': 2, 'shktown:cooking_bowl': 3, 'shktown:mining_coal': 3}
+    outputs: {'shktown:cooking_carrot_tomato_soup': 3}
+    xp: {success: 2, failure: 1}
+    hunger: 20
+    thirst: 15
+  potato_soup:
+    name: 감자수프
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:farming_potato': 2, 'shktown:facility_water': 1, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_potato_soup': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 22
+    thirst: 15
+  egg_soup:
+    name: 달걀수프
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:slaughter_egg': 2, 'shktown:facility_water': 1, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_egg_soup': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 20
+    thirst: 20
+  corn_porridge:
+    name: 옥수수죽
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:cooking_steamed_corn_kernels': 2, 'shktown:farming_rice': 2, 'shktown:facility_water': 1, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_corn_porridge': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 25
+    thirst: 15
+  pumpkin_porridge:
+    name: 호박죽
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:farming_pumpkin': 2, 'shktown:farming_rice': 2, 'shktown:facility_water': 1, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_pumpkin_porridge': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 26
+    thirst: 15
+  egg_veggie_fried_rice:
+    name: 달걀 채소볶음밥
+    station: cooking_pan
+    unlock: grade_3
+    inputs: {'shktown:cooking_rice': 2, 'shktown:slaughter_egg': 2, 'shktown:cooking_grilled_carrot': 1, 'shktown:cooking_steamed_potato': 1, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_egg_veggie_fried_rice': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 36
+    thirst: 0
+  perch_with_veggies:
+    name: 채소 곁들인 농어구이
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:fishing_perch': 1, 'shktown:cooking_cut_carrot': 1, 'shktown:cooking_cut_potato': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_perch_with_veggies': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 21
+    thirst: -8
+    buff: '도축 기본 고기 추가 획득 +3.5%p'
+    buff-minutes: 3
+  carp_with_veggies:
+    name: 채소 곁들인 잉어구이
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:fishing_carp': 1, 'shktown:cooking_cut_carrot': 1, 'shktown:cooking_cut_potato': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_carp_with_veggies': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 27
+    thirst: -8
+    buff: '도축 기본 고기 추가 획득 +3.5%p'
+    buff-minutes: 5
+  salmon_with_veggies:
+    name: 채소 곁들인 연어구이
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:fishing_salmon': 1, 'shktown:cooking_cut_carrot': 1, 'shktown:cooking_cut_potato': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_salmon_with_veggies': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 31
+    thirst: -8
+    buff: '도축 기본 고기 추가 획득 +3.5%p'
+    buff-minutes: 10
+  perch_braised_beans:
+    name: 농어 콩조림
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:fishing_perch': 1, 'shktown:soybean': 2, 'shktown:facility_water': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_perch_braised_beans': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 21
+    thirst: 10
+    buff: '농작물 추가 획득 +3.5%p'
+    buff-minutes: 10
+    farm-limit: 8
+  carp_braised_beans:
+    name: 잉어 콩조림
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:fishing_carp': 1, 'shktown:soybean': 2, 'shktown:facility_water': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_carp_braised_beans': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 27
+    thirst: 10
+    buff: '농작물 추가 획득 +3.5%p'
+    buff-minutes: 10
+    farm-limit: 24
+  salmon_braised_beans:
+    name: 연어 콩조림
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:fishing_salmon': 1, 'shktown:soybean': 2, 'shktown:facility_water': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_salmon_braised_beans': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 31
+    thirst: 10
+    buff: '농작물 추가 획득 +3.5%p'
+    buff-minutes: 10
+    farm-limit: 48
+  chicken_veggie_grill:
+    name: 닭고기 채소구이
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_raw_chicken': 2, 'shktown:cooking_cut_carrot': 1, 'shktown:cooking_cut_potato': 1, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_chicken_veggie_grill': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 21
+    thirst: -8
+    buff: '벌목 기본 목재 추가 획득 +3.5%p'
+    buff-minutes: 5
+  pork_veggie_grill:
+    name: 돼지고기 채소구이
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_raw_pork': 2, 'shktown:cooking_cut_carrot': 1, 'shktown:cooking_cut_potato': 1, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_pork_veggie_grill': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 27
+    thirst: -8
+    buff: '벌목 기본 목재 추가 획득 +3.5%p'
+    buff-minutes: 25
+  steak_with_veggies:
+    name: 채소 곁들인 스테이크
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_raw_beef': 2, 'shktown:cooking_cut_carrot': 1, 'shktown:cooking_cut_potato': 1, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_steak_with_veggies': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 31
+    thirst: -8
+    buff: '벌목 기본 목재 추가 획득 +3.5%p'
+    buff-minutes: 60
+  chicken_rice_bowl:
+    name: 닭고기 덮밥
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_cut_chicken': 2, 'shktown:cooking_rice': 2, 'shktown:cooking_cut_carrot': 1, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_chicken_rice_bowl': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 26
+    thirst: 0
+    buff: '채광 기본 산출물 추가 획득 +3.5%p'
+    buff-minutes: 5
+  pork_rice_bowl:
+    name: 돼지고기 덮밥
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_cut_pork': 2, 'shktown:cooking_rice': 2, 'shktown:cooking_cut_carrot': 1, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_pork_rice_bowl': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 32
+    thirst: 0
+    buff: '채광 기본 산출물 추가 획득 +3.5%p'
+    buff-minutes: 25
+  beef_rice_bowl:
+    name: 소고기 덮밥
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_cut_beef': 2, 'shktown:cooking_rice': 2, 'shktown:cooking_cut_carrot': 1, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_beef_rice_bowl': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 36
+    thirst: 0
+    buff: '채광 기본 산출물 추가 획득 +3.5%p'
+    buff-minutes: 60
+  chicken_corn_soup:
+    name: 닭고기 옥수수 수프
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_cut_chicken': 2, 'shktown:cooking_steamed_corn_kernels': 1, 'shktown:slaughter_milk': 2, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_chicken_corn_soup': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 21
+    thirst: 12
+    buff: '낚시 기본 물고기 추가 획득 +3.5%p'
+    buff-minutes: 5
+  pork_corn_soup:
+    name: 돼지고기 옥수수 수프
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_cut_pork': 2, 'shktown:cooking_steamed_corn_kernels': 1, 'shktown:slaughter_milk': 2, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_pork_corn_soup': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 27
+    thirst: 12
+    buff: '낚시 기본 물고기 추가 획득 +3.5%p'
+    buff-minutes: 25
+  beef_corn_soup:
+    name: 소고기 옥수수 수프
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_cut_beef': 2, 'shktown:cooking_steamed_corn_kernels': 1, 'shktown:slaughter_milk': 2, 'shktown:cooking_bowl': 2, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_beef_corn_soup': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 31
+    thirst: 12
+    buff: '낚시 기본 물고기 추가 획득 +3.5%p'
+    buff-minutes: 60
+  pork_bean_stir_fry:
+    name: 돼지고기 콩볶음
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_cooked_pork': 1, 'shktown:cooking_grilled_soybean': 1, 'shktown:cooking_cut_tomato': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_pork_bean_stir_fry': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 25
+    thirst: -5
+    buff: '제작 성공률 +2%p'
+    buff-minutes: 10
+  sweet_potato_egg_steam:
+    name: 고구마 달걀찜
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_steamed_sweet_potato': 1, 'shktown:slaughter_egg': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_sweet_potato_egg_steam': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 20
+    thirst: 0
+    buff: '가공 성공률 +2%p'
+    buff-minutes: 10
+  beef_pumpkin_stir_fry:
+    name: 소고기 호박볶음
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_cooked_beef': 1, 'shktown:cooking_steamed_pumpkin': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_beef_pumpkin_stir_fry': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 29
+    thirst: -5
+    buff: '제련 성공률 +2%p'
+    buff-minutes: 10
+  sweet_potato_egg_toast:
+    name: 고구마 달걀 토스트
+    station: cooking_oven
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_bread': 1, 'shktown:cooking_mashed_sweet_potato': 1, 'shktown:cooking_fried_egg': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_sweet_potato_egg_toast': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 27
+    thirst: -5
+    buff: '가공 파괴 방지 +3%p'
+    buff-minutes: 10
+  roasted_veggie_soup:
+    name: 구운 채소 수프
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_grilled_tomato': 1, 'shktown:cooking_grilled_carrot': 1, 'shktown:facility_water': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_roasted_veggie_soup': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 23
+    thirst: 15
+    buff: '제련 파괴 방지 +3%p'
+    buff-minutes: 10
+  chicken_veggie_grill_set:
+    name: 닭고기 채소구이 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_chicken_veggie_grill': 1, 'shktown:cooking_steamed_corn': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_chicken_veggie_grill_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 31
+    thirst: -10
+    buff: '벌목 기본 목재 추가 획득 +6%p'
+    buff-minutes: 5
+    enabled: false
+  pork_veggie_grill_set:
+    name: 돼지고기 채소구이 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_pork_veggie_grill': 1, 'shktown:cooking_steamed_corn': 1, 'shktown:cooking_grilled_tomato': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_pork_veggie_grill_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 38
+    thirst: -10
+    buff: '벌목 기본 목재 추가 획득 +6%p'
+    buff-minutes: 25
+    enabled: false
+  steak_platter_set:
+    name: 스테이크 모둠 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_steak_with_veggies': 1, 'shktown:cooking_steamed_corn': 1, 'shktown:cooking_grilled_tomato': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_steak_platter_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 42
+    thirst: -10
+    buff: '벌목 기본 목재 추가 획득 +6%p'
+    buff-minutes: 60
+    enabled: false
+  chicken_rice_bowl_set:
+    name: 닭고기 덮밥 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_chicken_rice_bowl': 1, 'shktown:cooking_steamed_pumpkin': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_chicken_rice_bowl_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 37
+    thirst: 0
+    buff: '채광 기본 산출물 추가 획득 +6%p'
+    buff-minutes: 5
+    enabled: false
+  pork_rice_bowl_set:
+    name: 돼지고기 덮밥 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_pork_rice_bowl': 1, 'shktown:cooking_steamed_pumpkin': 1, 'shktown:cooking_grilled_carrot': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_pork_rice_bowl_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 45
+    thirst: 0
+    buff: '채광 기본 산출물 추가 획득 +6%p'
+    buff-minutes: 25
+    enabled: false
+  beef_rice_bowl_set:
+    name: 소고기 덮밥 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_beef_rice_bowl': 1, 'shktown:cooking_steamed_pumpkin': 1, 'shktown:cooking_grilled_carrot': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_beef_rice_bowl_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 50
+    thirst: 0
+    buff: '채광 기본 산출물 추가 획득 +6%p'
+    buff-minutes: 60
+    enabled: false
+  chicken_corn_soup_set:
+    name: 닭고기 옥수수 수프 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_chicken_corn_soup': 1, 'shktown:cooking_bread': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_chicken_corn_soup_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 31
+    thirst: 12
+    buff: '낚시 기본 물고기 추가 획득 +6%p'
+    buff-minutes: 5
+    enabled: false
+  pork_corn_soup_set:
+    name: 돼지고기 옥수수 수프 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_pork_corn_soup': 1, 'shktown:cooking_bread': 1, 'shktown:cooking_grilled_tomato': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_pork_corn_soup_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 38
+    thirst: 12
+    buff: '낚시 기본 물고기 추가 획득 +6%p'
+    buff-minutes: 25
+    enabled: false
+  beef_corn_soup_set:
+    name: 소고기 옥수수 수프 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_beef_corn_soup': 1, 'shktown:cooking_bread': 1, 'shktown:cooking_grilled_tomato': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_beef_corn_soup_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 42
+    thirst: 12
+    buff: '낚시 기본 물고기 추가 획득 +6%p'
+    buff-minutes: 60
+    enabled: false
+  pork_bean_casserole:
+    name: 돼지고기 콩 캐서롤
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:slaughter_cooked_pork': 1, 'shktown:cooking_bean_sauce': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_pork_bean_casserole': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 38
+    thirst: -10
+    buff: '제작 성공률 +3%p'
+    buff-minutes: 10
+  sweet_potato_egg_pie:
+    name: 고구마 달걀 파이
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:cooking_wheat_dough': 1, 'shktown:cooking_sweet_potato_egg_filling': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_sweet_potato_egg_pie': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 31
+    thirst: -10
+    buff: '가공 성공률 +3%p'
+    buff-minutes: 10
+  beef_pumpkin_gratin:
+    name: 소고기 호박 크림 그라탱
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:slaughter_cooked_beef': 1, 'shktown:cooking_pumpkin_cream_sauce': 1, 'shktown:cooking_steamed_corn_kernels': 1, 'shktown:cooking_butter': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_beef_pumpkin_gratin': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 42
+    thirst: 0
+    buff: '제련 성공률 +3%p'
+    buff-minutes: 10
+  perch_sweet_potato_cream:
+    name: 농어 고구마 크림구이
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:cooking_grilled_perch': 1, 'shktown:cooking_sweet_potato_cream_puree': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_perch_sweet_potato_cream': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 31
+    thirst: 0
+    buff: '이동속도 증가 +0.001'
+    buff-minutes: 5
+  carp_potato_gratin:
+    name: 잉어 감자 크림 그라탱
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:cooking_grilled_carp': 1, 'shktown:cooking_potato_cream_sauce': 1, 'shktown:cooking_bread': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_carp_potato_gratin': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 38
+    thirst: 0
+    buff: '이동속도 증가 +0.002'
+    buff-minutes: 5
+  salmon_shrimp_pie:
+    name: 연어 새우 크림파이
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:cooking_wheat_dough': 1, 'shktown:cooking_salmon_cream_sauce': 1, 'shktown:cooking_butter_shrimp': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_salmon_shrimp_pie': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 42
+    thirst: 0
+    buff: '이동속도 증가 +0.003'
+    buff-minutes: 5
+  chicken_pumpkin_pie:
+    name: 닭고기 호박 파이
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:cooking_wheat_dough': 1, 'shktown:cooking_pumpkin_cream_sauce': 1, 'shktown:cooking_prepared_grilled_chicken': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_chicken_pumpkin_pie': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 31
+    thirst: -10
+    buff: '절도 보상 1개 추가 3.5%'
+    buff-minutes: 5
+  pork_pumpkin_pie:
+    name: 돼지고기 호박 파이
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:cooking_wheat_dough': 1, 'shktown:cooking_pumpkin_cream_sauce': 1, 'shktown:cooking_prepared_grilled_pork': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_pork_pumpkin_pie': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 38
+    thirst: -10
+    buff: '절도 보상 1개 추가 3.5%'
+    buff-minutes: 20
+  beef_pumpkin_pie:
+    name: 소고기 호박 파이
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:cooking_wheat_dough': 1, 'shktown:cooking_pumpkin_cream_sauce': 1, 'shktown:cooking_prepared_grilled_beef': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_beef_pumpkin_pie': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 42
+    thirst: -10
+    buff: '절도 보상 1개 추가 3.5%'
+    buff-minutes: 50
+  perch_braised_beans_set:
+    name: 농어 콩조림 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_perch_braised_beans': 1, 'shktown:cooking_rice': 1, 'shktown:cooking_steamed_pumpkin': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_perch_braised_beans_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 31
+    thirst: 10
+    buff: '농작물 추가 획득 +6%p'
+    buff-minutes: 10
+    farm-limit: 8
+    enabled: false
+  perch_veggie_set:
+    name: 농어 채소구이 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_perch_with_veggies': 1, 'shktown:cooking_tomato_soup': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_perch_veggie_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 29
+    thirst: 0
+    buff: '도축 기본 고기 추가 획득 +6%p'
+    buff-minutes: 3
+    enabled: false
+  carp_braised_beans_set:
+    name: 잉어 콩조림 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_carp_braised_beans': 1, 'shktown:cooking_rice': 1, 'shktown:cooking_steamed_potato': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_carp_braised_beans_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 36
+    thirst: 10
+    buff: '농작물 추가 획득 +6%p'
+    buff-minutes: 10
+    farm-limit: 24
+    enabled: false
+  carp_veggie_set:
+    name: 잉어 채소구이 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_carp_with_veggies': 1, 'shktown:cooking_potato_soup': 1, 'shktown:cooking_grilled_tomato': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_carp_veggie_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 35
+    thirst: 10
+    buff: '도축 기본 고기 추가 획득 +6%p'
+    buff-minutes: 5
+    enabled: false
+  salmon_braised_beans_set:
+    name: 연어 콩조림 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_salmon_braised_beans': 1, 'shktown:cooking_rice': 1, 'shktown:cooking_mashed_sweet_potato': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_salmon_braised_beans_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 41
+    thirst: 10
+    buff: '농작물 추가 획득 +6%p'
+    buff-minutes: 10
+    farm-limit: 48
+    enabled: false
+  salmon_veggie_set:
+    name: 연어 채소구이 정식
+    station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_salmon_with_veggies': 1, 'shktown:cooking_potato_soup': 1, 'shktown:cooking_mashed_sweet_potato': 1, 'shktown:cooking_bowl': 1}
+    outputs: {'shktown:cooking_salmon_veggie_set': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 41
+    thirst: 10
+    buff: '도축 기본 고기 추가 획득 +6%p'
+    buff-minutes: 10
+    enabled: false
+  carp_potato_croquette:
+    name: 잉어 감자 크로켓
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:cooking_grilled_carp': 1, 'shktown:cooking_steamed_potato': 1, 'shktown:cooking_breadcrumbs': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_carp_potato_croquette': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 35
+    thirst: -8
+    buff: '가공 파괴 방지 +5%p'
+    buff-minutes: 10
+  pumpkin_bean_gratin:
+    name: 호박 콩 그라탱
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:cooking_steamed_pumpkin': 1, 'shktown:cooking_grilled_soybean': 1, 'shktown:cooking_breadcrumbs': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_pumpkin_bean_gratin': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 32
+    thirst: 0
+    buff: '제련 파괴 방지 +5%p'
+    buff-minutes: 10
+  pork_bean_meat_pie:
+    name: 돼지고기 콩 미트파이
+    station: cooking_oven
+    unlock: grade_2
+    inputs: {'shktown:slaughter_cooked_pork': 1, 'shktown:cooking_bean_sauce': 1, 'shktown:cooking_wheat_dough': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_pork_bean_meat_pie': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 42
+    thirst: -10
+    buff: '제작 파괴 방지 +4%p'
+    buff-minutes: 10
+  salmon_potato_cream_soup:
+    name: 연어 감자 크림수프
+    station: cooking_pot
+    unlock: grade_2
+    inputs: {'shktown:cooking_grilled_salmon': 1, 'shktown:cooking_steamed_potato': 1, 'shktown:slaughter_milk': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_salmon_potato_cream_soup': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 38
+    thirst: 15
+    buff: '요리 성공 시 완성 음식 1개 추가 5%'
+    buff-minutes: 20
+
+  # ---- 음료 ----
+  tomato_juice:
+    name: 토마토 주스
+    station: cooking_blender
+    unlock: grade_3
+    inputs: {'shktown:farming_tomato': 2, 'shktown:facility_water': 1}
+    outputs: {'shktown:cooking_tomato_juice': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 3
+    thirst: 45
+  carrot_juice:
+    name: 당근 주스
+    station: cooking_blender
+    unlock: grade_3
+    inputs: {'shktown:farming_carrot': 2, 'shktown:facility_water': 1}
+    outputs: {'shktown:cooking_carrot_juice': 1}
+    xp: {success: 2, failure: 1}
+    hunger: 4
+    thirst: 45
+  soymilk:
+    name: 두유
+    station: cooking_blender
+    unlock: pre_grade_2
+    inputs: {'shktown:soybean': 2, 'shktown:facility_water': 1}
+    outputs: {'shktown:cooking_soymilk': 2}
+    xp: {success: 2, failure: 1}
+    hunger: 5
+    thirst: 50
+  health_juice:
+    name: 건강주스
+    station: cooking_blender
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_cut_carrot': 1, 'shktown:cooking_cut_tomato': 1, 'shktown:facility_water': 1}
+    outputs: {'shktown:cooking_health_juice': 3}
+    xp: {success: 2, failure: 1}
+    hunger: 5
+    thirst: 45
+    buff: '벌목 작업 시간 −3%'
+    buff-minutes: 10
+  sweet_potato_smoothie:
+    name: 고구마 스무디
+    station: cooking_blender
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_mashed_sweet_potato': 1, 'shktown:slaughter_milk': 1}
+    outputs: {'shktown:cooking_sweet_potato_smoothie': 3}
+    xp: {success: 2, failure: 1}
+    hunger: 6
+    thirst: 50
+    buff: '채광 작업 시간 −3%'
+    buff-minutes: 10
+  corn_juice:
+    name: 옥수수 주스
+    station: cooking_blender
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_steamed_corn_kernels': 2, 'shktown:facility_water': 1}
+    outputs: {'shktown:cooking_corn_juice': 3}
+    xp: {success: 2, failure: 1}
+    hunger: 5
+    thirst: 45
+    buff: '낚시 미니게임 등장 대기 −3%'
+    buff-minutes: 10
+  health_soymilk_shake:
+    name: 건강 두유 셰이크
+    station: cooking_blender
+    unlock: grade_2
+    inputs: {'shktown:cooking_soymilk': 1, 'shktown:cooking_carrot_tomato_concentrate': 1}
+    outputs: {'shktown:cooking_health_soymilk_shake': 3}
+    xp: {success: 2, failure: 1}
+    hunger: 8
+    thirst: 60
+    buff: '벌목 작업 시간 −5%'
+    buff-minutes: 10
+  sweet_potato_cream_soymilk:
+    name: 고구마 크림 두유
+    station: cooking_blender
+    unlock: grade_2
+    inputs: {'shktown:cooking_soymilk': 1, 'shktown:cooking_sweet_potato_cream_base': 1}
+    outputs: {'shktown:cooking_sweet_potato_cream_soymilk': 3}
+    xp: {success: 2, failure: 1}
+    hunger: 10
+    thirst: 60
+    buff: '채광 작업 시간 −5%'
+    buff-minutes: 10
+  corn_cream_soymilk:
+    name: 옥수수 크림 두유
+    station: cooking_blender
+    unlock: grade_2
+    inputs: {'shktown:cooking_soymilk': 1, 'shktown:cooking_corn_cream_base': 1}
+    outputs: {'shktown:cooking_corn_cream_soymilk': 3}
+    xp: {success: 2, failure: 1}
+    hunger: 8
+    thirst: 60
+    buff: '낚시 미니게임 등장 대기 −5%'
+    buff-minutes: 10
+
+  # ---- 손질·가공 ----
+  cut_carrot:
+    name: 잘린 당근
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:farming_carrot': 1}
+    outputs: {'shktown:cooking_cut_carrot': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  cut_potato:
+    name: 잘린 감자
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:farming_potato': 1}
+    outputs: {'shktown:cooking_cut_potato': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  cut_tomato:
+    name: 잘린 토마토
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:farming_tomato': 1}
+    outputs: {'shktown:cooking_cut_tomato': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  corn_kernels:
+    name: 생옥수수 알갱이
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:farming_corn': 1}
+    outputs: {'shktown:cooking_corn_kernels': 3}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  steamed_corn_kernels:
+    name: 찐옥수수 알갱이
+    station: cooking_pot
+    unlock: grade_3
+    inputs: {'shktown:cooking_corn_kernels': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_steamed_corn_kernels': 1}
+    xp: {success: 1, failure: 1}
+  cut_chicken:
+    name: 잘린 닭고기
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_raw_chicken': 1}
+    outputs: {'shktown:cooking_cut_chicken': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  prepared_grilled_chicken:
+    name: 손질한 구운 닭고기
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_cooked_chicken': 1}
+    outputs: {'shktown:cooking_prepared_grilled_chicken': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  cut_pork:
+    name: 잘린 돼지고기
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_raw_pork': 1}
+    outputs: {'shktown:cooking_cut_pork': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  prepared_grilled_pork:
+    name: 손질한 구운 돼지고기
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_cooked_pork': 1}
+    outputs: {'shktown:cooking_prepared_grilled_pork': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  cut_beef:
+    name: 잘린 소고기
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_raw_beef': 1}
+    outputs: {'shktown:cooking_cut_beef': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  prepared_grilled_beef:
+    name: 손질한 구운 소고기
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_cooked_beef': 1}
+    outputs: {'shktown:cooking_prepared_grilled_beef': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  prepared_perch:
+    name: 손질한 농어
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:fishing_perch': 1}
+    outputs: {'shktown:cooking_prepared_perch': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  prepared_carp:
+    name: 손질한 잉어
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:fishing_carp': 1}
+    outputs: {'shktown:cooking_prepared_carp': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  prepared_salmon:
+    name: 손질한 연어
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:fishing_salmon': 1}
+    outputs: {'shktown:cooking_prepared_salmon': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  prepared_shrimp:
+    name: 손질한 새우
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:fishing_shrimp': 1}
+    outputs: {'shktown:cooking_prepared_shrimp': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  wheat_dough:
+    name: 밀 반죽
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:farming_wheat': 1, 'shktown:facility_water': 1}
+    outputs: {'shktown:cooking_wheat_dough': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  butter:
+    name: 버터
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:slaughter_milk': 1}
+    outputs: {'shktown:cooking_butter': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  mashed_sweet_potato:
+    name: 으깬 고구마
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_steamed_sweet_potato': 1}
+    outputs: {'shktown:cooking_mashed_sweet_potato': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  mashed_potato:
+    name: 매시드포테이토
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_steamed_potato': 1, 'shktown:slaughter_milk': 1, 'shktown:cooking_butter': 1}
+    outputs: {'shktown:cooking_mashed_potato': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  butter_corn:
+    name: 버터옥수수
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_steamed_corn_kernels': 2, 'shktown:cooking_butter': 1, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_butter_corn': 2}
+    xp: {success: 1, failure: 1}
+  pumpkin_cream_soup:
+    name: 호박 크림수프
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_steamed_pumpkin': 1, 'shktown:slaughter_milk': 1, 'shktown:cooking_bowl': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_pumpkin_cream_soup': 1}
+    xp: {success: 1, failure: 1}
+  bean_sauce:
+    name: 콩소스
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_canned_beans': 1, 'shktown:cooking_cut_tomato': 1, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_bean_sauce': 2}
+    xp: {success: 1, failure: 1}
+  sweet_potato_egg_filling:
+    name: 고구마 달걀 파이 속
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_steamed_sweet_potato': 1, 'shktown:slaughter_milk': 1, 'shktown:slaughter_egg': 1}
+    outputs: {'shktown:cooking_sweet_potato_egg_filling': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  pumpkin_cream_base:
+    name: 호박 크림 베이스
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_steamed_pumpkin': 1, 'shktown:slaughter_milk': 1}
+    outputs: {'shktown:cooking_pumpkin_cream_base': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  pumpkin_cream_sauce:
+    name: 호박 크림소스
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_pumpkin_cream_base': 1, 'shktown:mining_coal': 2}
+    outputs: {'shktown:cooking_pumpkin_cream_sauce': 2}
+    xp: {success: 1, failure: 1}
+  sweet_potato_cream_puree:
+    name: 고구마 크림 퓌레
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_mashed_sweet_potato': 1, 'shktown:slaughter_milk': 1, 'shktown:cooking_butter': 1}
+    outputs: {'shktown:cooking_sweet_potato_cream_puree': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  potato_cream_sauce:
+    name: 감자 크림소
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_steamed_potato': 1, 'shktown:slaughter_milk': 1, 'shktown:cooking_butter': 1}
+    outputs: {'shktown:cooking_potato_cream_sauce': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  salmon_cream_sauce:
+    name: 연어 크림소
+    station: cooking_pot
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_prepared_salmon': 1, 'shktown:slaughter_milk': 1, 'shktown:cooking_butter': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_salmon_cream_sauce': 1}
+    xp: {success: 1, failure: 1}
+  butter_shrimp:
+    name: 새우버터구이
+    station: cooking_pan
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_prepared_shrimp': 2, 'shktown:cooking_butter': 1, 'shktown:mining_coal': 1}
+    outputs: {'shktown:cooking_butter_shrimp': 1}
+    xp: {success: 1, failure: 1}
+  carrot_tomato_concentrate:
+    name: 당근 토마토 농축 베이스
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_cut_carrot': 2, 'shktown:cooking_cut_tomato': 2}
+    outputs: {'shktown:cooking_carrot_tomato_concentrate': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  sweet_potato_cream_base:
+    name: 고구마 크림 베이스
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_mashed_sweet_potato': 2, 'shktown:slaughter_milk': 1}
+    outputs: {'shktown:cooking_sweet_potato_cream_base': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  corn_cream_base:
+    name: 옥수수 크림 베이스
+    station: cooking_mixing_bowl   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: grade_2
+    inputs: {'shktown:cooking_steamed_corn_kernels': 3, 'shktown:slaughter_milk': 1}
+    outputs: {'shktown:cooking_corn_cream_base': 1}
+    xp: {success: 1, failure: 1}
+    enabled: false
+  breadcrumbs:
+    name: 빵가루
+    station: cooking_cutting_board   # 2단계 조리대(미구현)라 꺼 둔다
+    unlock: pre_grade_2
+    inputs: {'shktown:cooking_bread': 1}
+    outputs: {'shktown:cooking_breadcrumbs': 2}
+    xp: {success: 1, failure: 1}
+    enabled: false

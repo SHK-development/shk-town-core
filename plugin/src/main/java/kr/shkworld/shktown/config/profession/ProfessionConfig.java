@@ -22,14 +22,15 @@ import java.util.Optional;
  * @param repeat         한 번 끝나면 같은 레시피를 자동 반복한다 (POL-054 화로식, 기본 true). false면 1회만 하고 멈춘다
  *                       (재활용 기획서 "일괄 재활용 불가"의 해석이 정해지면 고른다, T-PM-005)
  * @param lockMovement   생산 중 제자리 이동을 막는다 (재활용 기획서 "작업 중 이동 불가" 해석용, 기본 false = 멀어지면 중단)
+ * @param gradeSeconds   등급별 1회 생산 시간(초). 목록에 없는 등급은 레시피의 seconds (요리 6.5초·6초). 기본은 비어 있다
  * @param blueprint      도면 규칙(제작). 도면이 필요한 레시피가 있는 직업만 설정한다 ({@link Blueprints})
- * @param experienceLimit 승급 경로가 없는 등급의 경험치 상한 (예: 제작 2급 10,000, 상한까지 쌓이고 승급은 없다). 승급 경로가
- *                       있는 등급의 상한은 {@code promotions}의 xp라 여기에 쓰지 않는다
+ * @param experienceLimit 승급 경로가 없는 등급의 경험치 상한 (예: 제작 2급 10,000, 요리 2급 20,000. 상한까지 쌓이고 승급은
+ *                       없다). 승급 경로가 있는 등급의 상한은 {@code promotions}의 xp라 여기에 쓰지 않는다
  */
 public record ProfessionConfig(LicenseType license, String name, String certificateItem, Optional<Purchase> purchase,
                                Map<ProfessionalGrade, Promotion> promotions, Map<ProfessionalGrade, Double> gradeBonus,
                                List<Recipe> recipes, boolean cancelOnDamage, boolean repeat, boolean lockMovement,
-                               Optional<Blueprints.Rules> blueprint,
+                               Map<ProfessionalGrade, Double> gradeSeconds, Optional<Blueprints.Rules> blueprint,
                                Map<ProfessionalGrade, Integer> experienceLimit) {
     public record Purchase(long price, Map<String, Integer> materials) {}
 
@@ -37,6 +38,11 @@ public record ProfessionConfig(LicenseType license, String name, String certific
 
     public double bonus(ProfessionalGrade grade) {
         return gradeBonus.getOrDefault(grade, 0.0);
+    }
+
+    /** 이 등급이 레시피를 한 번 만드는 데 걸리는 시간(초). */
+    public double seconds(ProfessionalGrade grade, Recipe recipe) {
+        return gradeSeconds.getOrDefault(grade, recipe.seconds());
     }
 
     public Optional<Recipe> recipe(String id) {
@@ -75,6 +81,17 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                 bonus.put(ProfessionalGrade.ofCode(key), grades.getDouble(key));
             }
         }
+        var gradeSeconds = new EnumMap<ProfessionalGrade, Double>(ProfessionalGrade.class);
+        var seconds = yaml.getConfigurationSection("grade-seconds");
+        if (seconds != null) {
+            for (var key : seconds.getKeys(false)) {
+                double value = seconds.getDouble(key);
+                if (!(value > 0)) {
+                    throw new IllegalArgumentException("grade-seconds." + key + "는 0보다 커야 합니다: " + seconds.get(key));
+                }
+                gradeSeconds.put(ProfessionalGrade.ofCode(key), value);
+            }
+        }
         var recipes = new ArrayList<Recipe>();
         var section = yaml.getConfigurationSection("recipes");
         if (section != null) {
@@ -106,7 +123,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
         }
         return new ProfessionConfig(license, name, certificate, purchase, Map.copyOf(promotions), Map.copyOf(bonus),
                 List.copyOf(recipes), flag(yaml, "cancel-on-damage", false), flag(yaml, "repeat", true),
-                flag(yaml, "lock-movement", false), blueprint, Map.copyOf(limits));
+                flag(yaml, "lock-movement", false), Map.copyOf(gradeSeconds), blueprint, Map.copyOf(limits));
     }
 
     /** blueprint: {chances: 기본 기회, pick: fewest-first|most-first, protection-item: 도면 보호권 아이템 ID} */

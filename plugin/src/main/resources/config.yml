@@ -117,6 +117,7 @@ license:
       woodworking: 1
       smelting: 1
       crafting: 1
+      cooking: 1   # [임시] 요리 라이센스 슬롯 수는 기획 미정 (COOK 기획서 §5)
       recycling: 2
       theft: 1
 

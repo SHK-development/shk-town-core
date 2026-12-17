@@ -4,6 +4,7 @@ import kr.shkworld.shktown.command.admin.ProfessionalAdminCommands;
 import kr.shkworld.shktown.command.profession.ProfessionCommands;
 import kr.shkworld.shktown.command.profession.ProfessionalLicenseCommands;
 import kr.shkworld.shktown.command.workbench.WorkbenchCommands;
+import kr.shkworld.shktown.config.cooking.CookingConfig;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.common.ServiceGate;
@@ -46,7 +47,7 @@ public final class ProfessionBootstrap {
     /** S16에서 여는 전문 직업. 설정 파일은 {@code <라이센스ID>.yml}, 명령은 이름. */
     private static final Map<LicenseType, String> COMMANDS = Map.of(LicenseType.WOODWORKING, "목공",
             LicenseType.SMELTING, "제련", LicenseType.CRAFTING, "제작", LicenseType.RECYCLING, "재활용",
-            LicenseType.THEFT, "절도");
+            LicenseType.THEFT, "절도", LicenseType.COOKING, "요리");
 
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
@@ -100,10 +101,17 @@ public final class ProfessionBootstrap {
         this.progress = progress;
         var licenses = new ProfessionalLicenseService(database, slots);
 
+        CookingConfig cooking = null;
         for (var license : new LicenseType[]{LicenseType.WOODWORKING, LicenseType.SMELTING, LicenseType.CRAFTING,
-                LicenseType.RECYCLING, LicenseType.THEFT}) {
+                LicenseType.RECYCLING, LicenseType.THEFT, LicenseType.COOKING}) {
             try {
-                professions.put(license.getId(), ProfessionConfig.load(license, load(license.getId() + ".yml")));
+                var yaml = load(license.getId() + ".yml");
+                if (license == LicenseType.COOKING) {
+                    cooking = CookingConfig.load(yaml);
+                    professions.put(license.getId(), cooking.profession());
+                } else {
+                    professions.put(license.getId(), ProfessionConfig.load(license, yaml));
+                }
             } catch (IOException | InvalidConfigurationException | IllegalArgumentException e) {
                 plugin.getLogger().log(Level.SEVERE, license.getId() + ".yml 설정 오류로 " + COMMANDS.get(license)
                         + "을(를) 끕니다: " + e.getMessage(), e instanceof IllegalArgumentException ? null : e);
@@ -115,6 +123,15 @@ public final class ProfessionBootstrap {
         } catch (InvalidConfigurationException | IllegalArgumentException e) {
             plugin.getLogger().severe("workbench.yml 설정 오류로 작업대를 작업대 없이 시작합니다: " + e.getMessage());
             workbenchConfig = new WorkbenchConfig(2, 8, "treasury", Map.of());
+        }
+        if (cooking != null) {
+            // 요리 레시피는 cooking.yml의 station 키로 조리대에 나뉜다 (오븐·프라이팬·냄비·믹서기)
+            workbenchConfig = workbenchConfig.withRecipes(LicenseType.COOKING.getId(), cooking.stationRecipes());
+            for (var station : cooking.activeStations()) {
+                if (workbenchConfig.station(station).isEmpty()) {
+                    plugin.getLogger().warning("workbench.yml에 요리 조리대 " + station + "이(가) 없어 이 조리대의 요리를 만들 수 없습니다.");
+                }
+            }
         }
         workbenchConfig.warnings().forEach(warning -> plugin.getLogger().warning("workbench.yml " + warning));
 
@@ -183,13 +200,18 @@ public final class ProfessionBootstrap {
             return;
         }
         CustomItems.afterItemsLoaded(plugin, ids.iterator().next(), () -> {
+            var missing = new java.util.ArrayList<String>();
             for (var id : ids) {
                 try {
                     CustomItems.create(id, 1);
                 } catch (RuntimeException e) {
-                    plugin.getLogger().warning("전문 직업 설정의 CraftEngine 아이템이 없습니다: " + id
-                            + " (이 아이템을 쓰는 구매·승급·레시피는 동작하지 않습니다)");
+                    missing.add(id);
                 }
+            }
+            if (!missing.isEmpty()) {
+                // 요리처럼 아이템이 많은 직업도 로그 한 줄로 (아이템이 하나씩 추가되는 개발 중에 로그가 묻히지 않게)
+                plugin.getLogger().warning("전문 직업 설정의 CraftEngine 아이템 " + missing.size() + "개가 없습니다 (이 아이템을 쓰는 구매·승급·레시피는 동작하지 않습니다): "
+                        + String.join(", ", missing));
             }
         });
     }

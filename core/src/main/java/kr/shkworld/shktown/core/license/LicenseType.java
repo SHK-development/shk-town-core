@@ -10,6 +10,7 @@ public enum LicenseType {
     RECYCLING("recycling", 2),
     WOODWORKING("woodworking", 1),
     SMELTING("smelting", 1),
+    COOKING("cooking", 1),
     THEFT("theft", 1);
 
     private final String id;

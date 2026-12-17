@@ -42,6 +42,31 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
         return stations.values().stream().filter(p -> p.blocks().contains(blockKey)).findFirst();
     }
 
+    /**
+     * 직업 설정 파일이 정한 "조리대별 레시피"를 작업대에 채운 설정. workbench.yml에 {@code recipes}를 직접 쓴 작업대는 그대로 둔다
+     * (그쪽이 우선). 레시피가 하나도 없는 작업대는 직업의 모든 레시피를 내므로 경고한다.
+     */
+    public WorkbenchConfig withRecipes(String profession, Map<String, java.util.Set<String>> byStation) {
+        var result = new LinkedHashMap<String, Placed>();
+        var notes = new ArrayList<>(warnings);
+        stations.forEach((id, placed) -> {
+            var station = placed.station();
+            if (!station.profession().equals(profession) || !station.recipes().isEmpty()) {
+                result.put(id, placed);
+                return;
+            }
+            var recipes = byStation.get(id);
+            if (recipes == null || recipes.isEmpty()) {
+                notes.add("stations." + id + ": 이 작업대에서 만드는 " + profession + " 레시피가 없어 모든 레시피를 냅니다.");
+                result.put(id, placed);
+                return;
+            }
+            result.put(id, new Placed(new Station(id, station.name(), station.profession(), station.maxUsers(),
+                    station.minRank(), station.successBonus(), station.speed(), recipes), placed.blocks()));
+        });
+        return new WorkbenchConfig(tickInterval, maxDistance, feeAccount, Map.copyOf(result), layouts, List.copyOf(notes));
+    }
+
     public static String blockKey(String world, int x, int y, int z) {
         return world + "," + x + "," + y + "," + z;
     }
