@@ -503,7 +503,10 @@ public final class AgencyShop implements Listener {
         }
     }
 
-    /** 꺼냈지만 지급하지 못한 수량을 창고에 되돌린다. 되돌리기까지 실패하면 수량을 로그에 남긴다 (수동 복구용). */
+    /**
+     * 꺼냈지만 지급하지 못한 수량을 창고에 되돌린다. 되돌리기까지 실패하면 반환 실패와 같이 {@link PendingReturns}에 두고
+     * 다음 창고 열기·반환 트랜잭션에서 다시 더한다 (그 전에 서버가 꺼지면 SEVERE 로그로 수동 복구).
+     */
     private void restore(UUID who, String itemId, int count, String name) {
         tasks.run(who,
                 connection -> {
@@ -512,8 +515,11 @@ public final class AgencyShop implements Listener {
                 },
                 restored -> plugin.getLogger().info(profile.logTag() + " " + name + " 님에게 지급하지 못해 재고를 되돌렸습니다: "
                         + itemId + " x" + restored),
-                () -> plugin.getLogger().severe(profile.logTag() + " 재고 복구 실패 - 수동 복구 필요: " + itemId + " x" + count
-                        + " (" + name + " 님에게 지급하지 못함)"));
+                () -> {
+                    pendingReturns.add(who, itemId, count);
+                    plugin.getLogger().severe(profile.logTag() + " 재고 복구 실패, 다음 창고 열기·반환 때 재고에 다시 넣습니다 "
+                            + "(그 전에 서버가 꺼지면 수동 복구 필요): " + itemId + " x" + count + " (" + name + " 님에게 지급하지 못함)");
+                });
     }
 
     // ---- 반환 (본인 인벤토리 → 창고) ----
