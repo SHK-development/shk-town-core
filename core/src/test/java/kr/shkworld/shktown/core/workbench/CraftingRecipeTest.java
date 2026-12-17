@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,7 +16,11 @@ import static org.junit.jupiter.api.Assertions.*;
 /** 제작 레시피 옵션: 망치(CRAFT-REQ-010), 실패 시 재료 개당 30% 파괴(CRAFT-REQ-009), 도면 필드 검증. */
 class CraftingRecipeTest {
     private static Recipe axe(Optional<Recipe.Hammer> hammer, Optional<String> blueprint, double unitDestroy) {
-        return new Recipe("axe_e", "E급 도끼", "crafting", 5, Map.of("lumber", 4, "iron", 3), Map.of("axe", 1), 7.5, 80,
+        // 재료 순서가 난수 배정 순서다. Map.of는 실행마다 순서가 달라 LinkedHashMap으로 고정한다 (QA C-6).
+        var inputs = new LinkedHashMap<String, Integer>();
+        inputs.put("lumber", 4);
+        inputs.put("iron", 3);
+        return new Recipe("axe_e", "E급 도끼", "crafting", 5, inputs, Map.of("axe", 1), 7.5, 80,
                 3, 0, List.of(), 0, Optional.empty(), true, List.of(), unitDestroy, hammer, blueprint);
     }
 
