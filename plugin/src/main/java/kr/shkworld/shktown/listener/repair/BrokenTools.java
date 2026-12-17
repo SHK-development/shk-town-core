@@ -13,6 +13,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.player.PlayerFishEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -28,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 고장 난 장비(내구도 0)를 쓰지 못하게 막는다 (repair.md 1.5, REPAIR-REQ-050/051). 기획서가 "고장 난 장비는 사라지지 않고 쓸 수만
  * 없다"고 정했으므로, CraftEngine 장비는 바닐라 파괴 대신 내구도 0 상태로 남는다. 바닐라 장비는 예전처럼 부서진다.
  *
- * <p>막는 행동은 블록 부수기, 공격, 우클릭 사용, 낚시 던지기, 활 쏘기다. 방어구·장착 장비의 능력 감소(REPAIR-REQ-052~054)는
+ * <p>막는 행동은 블록 부수기, 공격, 우클릭 사용, 엔티티에 쓰기, 낚시 던지기, 활 쏘기다. 방어구·장착 장비의 능력 감소(REPAIR-REQ-052~054)는
  * 장비 효과 시스템이 아직 없어 이 클래스에 없다.
  */
 public final class BrokenTools implements Listener {
@@ -82,6 +83,15 @@ public final class BrokenTools implements Listener {
         }
         if (blocked(event.getPlayer(), event.getItem())) {
             event.setUseItemInHand(Event.Result.DENY);
+        }
+    }
+
+    /** 가위로 양털 깎기처럼 엔티티에 도구를 쓰는 행동. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onUseOnEntity(PlayerInteractEntityEvent event) {
+        var held = event.getPlayer().getInventory().getItem(event.getHand());
+        if (blocked(event.getPlayer(), held)) {
+            event.setCancelled(true);
         }
     }
 

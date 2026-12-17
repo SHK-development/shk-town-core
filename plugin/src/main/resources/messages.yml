@@ -200,6 +200,7 @@ repair:
   result-destroyed: '<red>수리에 실패해 <item>이(가) 파괴됐어요. <gray>(수리비 <fee>원)'
   result-protected: '<aqua>수리에 실패했지만 수리보호권이 <item> 파괴를 막았어요. <gray>(수리비 <fee>원)'
   cancelled: '<red>수리비 <fee>원을 낼 수 없어 수리하지 않았어요. 돈은 빠지지 않았어요.'
+  refunded: '<yellow>수리 도중 장비 상태가 바뀌어 수리하지 못했어요. 수리비 <fee>원은 돌려드려요.'
   held: '<red>수리비 결제를 확인하는 중 문제가 생겼어요. 운영진이 확인하니 잠시 기다려 주세요.'
   record-failed: '<red>수리 기록을 남기지 못했어요. 운영진에게 알려 주세요.'
   broken-use: '<red><item>은(는) 고장 나서 쓸 수 없어요. 수리를 받아 주세요.'

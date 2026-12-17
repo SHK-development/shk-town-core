@@ -15,6 +15,7 @@ import kr.shkworld.shktown.service.repair.RepairBudget;
 import kr.shkworld.shktown.service.repair.RepairItems;
 import kr.shkworld.shktown.service.repair.RepairItems.Gear;
 import kr.shkworld.shktown.service.repair.RepairPaymentService;
+import kr.shkworld.shktown.service.repair.RepairPaymentService.ItemUntouchedException;
 import kr.shkworld.shktown.service.repair.RepairPaymentService.Settlement;
 import kr.shkworld.shktown.service.repair.RepairPaymentService.Start;
 import kr.shkworld.shktown.task.PlayerTasks;
@@ -28,7 +29,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -41,7 +45,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -108,8 +111,11 @@ public final class RepairStation implements Listener, CommandExecutor {
     private final PlayerTasks tasks;
     private final LocationRefs locations;
     private final String currency;
-    /** 확정을 처리하는 중인 플레이어 (결제가 끝날 때까지 두 번째 확정을 받지 않는다). */
-    private final Set<UUID> processing = ConcurrentHashMap.newKeySet();
+    /**
+     * 확정을 처리하는 중인 플레이어와 그 화면. 결제가 끝날 때까지 두 번째 확정을 받지 않고, 화면을 닫으면 다시 열며,
+     * 장비를 버리거나 보조 손으로 옮기는 것을 막는다. 그래도 바뀐 장비(피격으로 줄어든 내구도 등)는 반영 직전 검증이 환불로 처리한다.
+     */
+    private final Map<UUID, Menu> processing = new ConcurrentHashMap<>();
 
     public RepairStation(JavaPlugin plugin, Messages messages, ServiceGate gate, RepairSettings settings,
                          RepairPaymentService payments, RepairBudget budget, DeficitAlerts alerts, PlayerTasks tasks,
@@ -317,7 +323,7 @@ public final class RepairStation implements Listener, CommandExecutor {
         // 화면이 열려 있는 동안 소지품도 옮길 수 없다: 확인한 장비와 확정할 장비가 같게 유지된다.
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player) || event.getClickedInventory() != menu.inventory
-                || processing.contains(player.getUniqueId())) {
+                || processing.containsKey(player.getUniqueId())) {
             return;
         }
         int slot = event.getRawSlot();
@@ -340,6 +346,38 @@ public final class RepairStation implements Listener, CommandExecutor {
         }
     }
 
+    /**
+     * 결제가 진행 중인데 화면을 닫으면 다음 틱에 같은 화면을 다시 연다 (결제가 끝나면 {@link #afterFinish}가 처리한다).
+     * 닫힌 채 장비를 옮기면 반영 직전 검증에서 어긋나 환불·취소되므로 돈이 새지는 않지만, 그 번거로움을 줄인다.
+     */
+    @EventHandler
+    public void onClose(InventoryCloseEvent event) {
+        if (!(event.getInventory().getHolder() instanceof Menu menu) || event.getReason() != InventoryCloseEvent.Reason.PLAYER
+                || !(event.getPlayer() instanceof Player player) || processing.get(player.getUniqueId()) != menu) {
+            return;
+        }
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (player.isOnline() && processing.get(player.getUniqueId()) == menu
+                    && player.getOpenInventory().getTopInventory().getHolder() != menu) {
+                player.openInventory(menu.inventory);
+            }
+        });
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDrop(PlayerDropItemEvent event) {
+        if (processing.containsKey(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onSwapHands(PlayerSwapHandItemsEvent event) {
+        if (processing.containsKey(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
     // ---------------------------------------------------------------- 확정
 
     private void confirm(Player player, Menu menu) {
@@ -352,7 +390,7 @@ public final class RepairStation implements Listener, CommandExecutor {
             player.sendMessage(gate.refusal());
             return;
         }
-        if (!processing.add(id)) {
+        if (processing.putIfAbsent(id, menu) != null) {
             player.sendMessage(messages.get("repair.busy"));
             return;
         }
@@ -401,15 +439,19 @@ public final class RepairStation implements Listener, CommandExecutor {
         return quote;
     }
 
-    /** 결과 반영: 장비·보호권을 다시 확인하고 난수를 한 번 굴려 적용한다. 메인 스레드. 어긋나면 아무것도 바꾸지 않고 예외. */
+    /**
+     * 결과 반영: 장비·보호권을 다시 확인하고 난수를 한 번 굴려 적용한다. 메인 스레드.
+     * 확인에서 어긋나면 아무것도 바꾸지 않고 {@link ItemUntouchedException}(환불 대상)을 던진다. 장비를 바꾼 뒤의 실패는 다른
+     * 예외이며 돈을 돌려주지 않는다 (보류).
+     */
     private Applied applyNow(Player player, Menu menu, RepairQuote quote) {
         var stack = player.getInventory().getItem(menu.target.slot());
         var gear = RepairItems.read(stack, settings.equipment()).orElse(null);
         if (gear == null || !menu.target.matches(gear) || stack.getAmount() != 1) {
-            throw new IllegalStateException("장비가 확인 때와 다릅니다");
+            throw new ItemUntouchedException("장비가 확인 때와 다릅니다");
         }
         if (quote.ticketsRequired() > 0 && CustomItems.count(player, settings.protectionItem()) < quote.ticketsRequired()) {
-            throw new IllegalStateException("수리보호권이 부족합니다");
+            throw new ItemUntouchedException("수리보호권이 부족합니다");
         }
         var name = stack.effectiveName();
         var outcome = quote.roll(ThreadLocalRandom.current());
@@ -493,6 +535,11 @@ public final class RepairStation implements Listener, CommandExecutor {
         switch (settlement) {
             case Settlement.Applied ignored -> report(player, applied.get(), quote.fee());
             case Settlement.Cancel ignored -> player.sendMessage(messages.get("repair.cancelled", "fee", quote.fee()));
+            case Settlement.Refund refund -> {
+                player.sendMessage(messages.get("repair.refunded", "fee", quote.fee()));
+                plugin.getLogger().warning("[수리] 장비를 바꾸지 못해 수리비를 환불합니다: player=" + id + ", tx=" + started.txId()
+                        + ", reason=" + refund.reason());
+            }
             case Settlement.Hold hold -> {
                 player.sendMessage(messages.get("repair.held"));
                 plugin.getLogger().severe("[수리] 결제 보류(운영진 확인 필요): player=" + id + ", tx=" + started.txId() + ", reason="
@@ -526,16 +573,21 @@ public final class RepairStation implements Listener, CommandExecutor {
                     alerts.changed(account, charged.balanceAfter(), -fee);
                     try {
                         if (!player.isOnline()) {
-                            throw new IllegalStateException("플레이어가 나갔습니다");
+                            throw new ItemUntouchedException("플레이어가 나갔습니다");
                         }
                         report(player, applyNow(player, menu, quote), fee);
-                        afterFinish(player, menu);
-                    } catch (RuntimeException e) {
-                        plugin.getLogger().warning("[수리] 기관 수리 반영 실패, 예산을 되돌립니다: " + refKey + " " + e.getMessage());
+                    } catch (ItemUntouchedException e) {
+                        // 장비를 바꾸기 전이라 예산을 되돌려도 안전하다.
+                        plugin.getLogger().warning("[수리] 기관 수리 반영 안 됨, 예산을 되돌립니다: " + refKey + " " + e.getMessage());
                         player.sendMessage(messages.get("repair.agency-failed"));
                         undo(id, account, fee, refKey, note);
-                        afterFinish(player, menu);
+                    } catch (RuntimeException e) {
+                        // 장비를 바꾼 뒤의 실패: 되돌리면 공짜 수리가 되므로 예산은 두고 운영진이 확인한다.
+                        plugin.getLogger().log(java.util.logging.Level.SEVERE, "[수리] 기관 수리 반영 중 실패(장비 상태 확인 필요, 예산 미반환): "
+                                + refKey + " player=" + id + " fee=" + fee, e);
+                        player.sendMessage(messages.get("repair.record-failed"));
                     }
+                    afterFinish(player, menu);
                 }, () -> {
                     plugin.getLogger().severe("[수리] 기관 예산 차감 결과를 확인하지 못했습니다(장부 확인 필요): " + refKey);
                     player.sendMessage(messages.get("repair.agency-failed"));

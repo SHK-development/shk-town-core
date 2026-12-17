@@ -154,29 +154,80 @@ abstract class RepairPaymentServiceContract {
     }
 
     @Test
-    void playerLeftAfterDebitIsHeldForAdmin() throws Exception {
+    void playerLeftAfterDebitIsRefundedAndCancelled() throws Exception {
         payments.next = DebitOutcome.DEBITED;
+        var delivery = new CountingDelivery();
+        delivery.online = false;
+        var started = start();
+
+        assertEquals(Result.REFUNDED, finish(started, delivery));
+
+        assertEquals(0, delivery.applies.get(), "나간 플레이어의 장비는 건드리지 않는다");
+        assertEquals(TransactionState.CANCELLED, state(started.txId()));
+        assertEquals(started.txId().toString(), payments.refunds.get(0).value(), "출금과 같은 영수증을 환불한다");
+        assertEquals(1, payments.refunds.size());
+        start();
+    }
+
+    @Test
+    void itemChangedBeforeApplyIsRefundedAndCancelled() throws Exception {
+        // 목적: 결제 도중 장비가 옮겨지거나 내구도가 바뀌어도 "돈만 빠지는" 경로가 남지 않는다 (REQ-035).
+        service = serviceWith(Map.of(RepairPaymentService.TX_TYPE, new BigDecimal("10")));
+        payments.next = DebitOutcome.DEBITED;
+        var delivery = new CountingDelivery();
+        delivery.failure = new RepairPaymentService.ItemUntouchedException("장비가 확인 때와 다릅니다");
+        var started = start();
+
+        assertEquals(Result.REFUNDED, finish(started, delivery));
+
+        assertEquals(1, delivery.applies.get());
+        assertEquals(TransactionState.CANCELLED, state(started.txId()));
+        assertEquals(1, payments.refunds.size());
+        assertEquals(0, treasuryBalance(), "환불된 거래의 돈은 국고에 들어가지 않는다");
+        start();
+    }
+
+    @Test
+    void refundNotConfirmedIsHeldAsRefundFailed() throws Exception {
+        payments.next = DebitOutcome.DEBITED;
+        payments.refundConfirmed = false;
+        var delivery = new CountingDelivery();
+        delivery.failure = new RepairPaymentService.ItemUntouchedException("장비가 확인 때와 다릅니다");
+        var started = start();
+
+        assertEquals(Result.HELD, finish(started, delivery));
+
+        assertEquals(TransactionState.INTENT, state(started.txId()));
+        assertEquals(RepairPaymentService.REFUND_FAILED, holdReason(started.txId()));
+        assertEquals(1, payments.refunds.size(), "환불 요청은 한 번만 하고 자동으로 재시도하지 않는다");
+    }
+
+    @Test
+    void refundExceptionIsHeldAsRefundFailed() throws Exception {
+        payments.next = DebitOutcome.DEBITED;
+        payments.refundThrows = true;
         var delivery = new CountingDelivery();
         delivery.online = false;
         var started = start();
 
         assertEquals(Result.HELD, finish(started, delivery));
 
-        assertEquals(0, delivery.applies.get());
-        assertEquals(RepairPaymentService.PLAYER_OFFLINE_AFTER_DEBIT, holdReason(started.txId()));
+        assertEquals(RepairPaymentService.REFUND_FAILED, holdReason(started.txId()));
     }
 
     @Test
-    void applyFailureAfterDebitIsHeldNotRetried() throws Exception {
+    void applyFailureAfterTheItemChangedIsHeldAndNeverRefunded() throws Exception {
+        // 목적: 장비를 바꾼 뒤의 실패를 환불하면 수리가 공짜가 된다. 환불하지 않고 구분되는 사유로 보류한다.
         payments.next = DebitOutcome.DEBITED;
         var delivery = new CountingDelivery();
-        delivery.failure = new IllegalStateException("장비가 바뀌었다");
+        delivery.failure = new IllegalStateException("저장 실패");
         var started = start();
 
         assertEquals(Result.HELD, finish(started, delivery));
 
         assertEquals(1, delivery.applies.get(), "실패해도 다시 굴리거나 반영하지 않는다");
         assertEquals(RepairPaymentService.APPLY_FAILED, holdReason(started.txId()));
+        assertEquals(0, payments.refunds.size());
     }
 
     @Test
@@ -235,6 +286,9 @@ abstract class RepairPaymentServiceContract {
     private static final class FakePayments implements ReceiptPayments {
         volatile DebitOutcome next = DebitOutcome.DEBITED;
         final CopyOnWriteArrayList<ReceiptReference> debits = new CopyOnWriteArrayList<>();
+        final CopyOnWriteArrayList<ReceiptReference> refunds = new CopyOnWriteArrayList<>();
+        volatile boolean refundConfirmed = true;
+        volatile boolean refundThrows;
 
         @Override
         public boolean available() {
@@ -250,8 +304,18 @@ abstract class RepairPaymentServiceContract {
         }
 
         @Override
+        public boolean refund(UUID player, String currency, ReceiptReference reference) {
+            refunds.add(reference);
+            if (refundThrows) {
+                throw new IllegalStateException("provider down");
+            }
+            return refundConfirmed;
+        }
+
+        @Override
         public ReceiptLookup lookup(UUID player, String currency, ReceiptReference reference) {
-            return new ReceiptLookup(ReceiptState.UNAVAILABLE, null);
+            return new ReceiptLookup(refunds.contains(reference) && refundConfirmed ? ReceiptState.REFUNDED
+                    : ReceiptState.UNAVAILABLE, null);
         }
     }
 }

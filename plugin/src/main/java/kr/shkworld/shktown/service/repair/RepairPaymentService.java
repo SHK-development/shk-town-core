@@ -6,6 +6,7 @@ import kr.shkworld.shktown.core.economy.EconomyTypes.Change;
 import kr.shkworld.shktown.core.economy.EconomyTypes.Event;
 import kr.shkworld.shktown.core.economy.EconomyTypes.NewTransaction;
 import kr.shkworld.shktown.core.economy.EconomyTypes.Outcome;
+import kr.shkworld.shktown.core.economy.EconomyTypes.ReceiptState;
 import kr.shkworld.shktown.core.economy.EconomyTypes.TransactionState;
 import kr.shkworld.shktown.core.economy.InFlightTransactions;
 import kr.shkworld.shktown.core.economy.InFlightTransactions.Materials;
@@ -39,6 +40,9 @@ import java.util.function.Supplier;
  * </ol>
  *
  * <p>출금이 반영보다 먼저이므로 비정상 종료는 "돈만 빠지는" 방향이고 장비가 복제되거나 공짜로 고쳐지는 경로는 없다.
+ * 출금이 확인됐지만 장비를 바꾸기 <b>전에</b> 어긋남이 드러나면(장비 이동·내구도 변화, 플레이어 퇴장) 수리비를 환불하고 취소한다
+ * ({@link Settlement.Refund}, TripFareService와 같은 방식: 환불 요청 → 영수증 REFUNDED 확인 → 닫기, 확인하지 못하면 보류).
+ * 장비를 바꾼 <b>뒤</b>의 실패는 환불하면 수리가 공짜가 되므로 {@link #APPLY_FAILED}로 보류한다.
  * 같은 플레이어의 진행 중인 수리는 하나뿐이다 (scopeKey). 수리비는 성공·보존·파괴 모두 차감하며 국고로 귀속하지 않는다:
  * 귀속 비율 {@code treasury.revenue-percent.REPAIR_FEE}를 정하기 전까지 없다. 자동 환불·재시도는 하지 않는다 (운영진 확인).
  */
@@ -47,9 +51,13 @@ public final class RepairPaymentService {
 
     /** 보류 사유 (hold_reason). */
     public static final String RECEIPT_UNKNOWN = "RECEIPT_UNKNOWN";
-    public static final String PLAYER_OFFLINE_AFTER_DEBIT = "PLAYER_OFFLINE_AFTER_DEBIT";
-    /** 출금 뒤 장비·보호권이 달라졌거나 반영에 실패했다. 돈은 빠졌고 장비는 바뀌지 않았을 수 있다. */
+    /**
+     * 장비를 바꾸기 시작한 뒤 반영이 실패했다. 돈은 빠졌고 장비는 이미 바뀌었을 수 있다. <b>운영진이 장비 상태를 확인하기 전에
+     * 환불하면 안 된다</b> (공짜 수리가 된다).
+     */
     public static final String APPLY_FAILED = "APPLY_FAILED";
+    /** 장비는 바뀌지 않았고 수리비를 돌려주려 했으나 환불을 확인하지 못했다. 운영진이 수리비를 돌려주면 된다. */
+    public static final String REFUND_FAILED = "REFUND_FAILED";
 
     private static final Gson GSON = new Gson();
 
@@ -85,22 +93,39 @@ public final class RepairPaymentService {
 
         /**
          * 장비를 다시 확인하고 난수를 한 번 굴려 결과를 반영한다. 장비가 달라졌으면(옮김·교체·내구도 변화) 아무것도
-         * 바꾸지 않고 예외를 던진다. @return 기록용 결과 요약
+         * 바꾸지 않고 {@link ItemUntouchedException}을 던진다. 장비를 바꾼 뒤의 실패는 다른 예외로 던져야 한다.
+         * @return 기록용 결과 요약
          */
         String apply();
+    }
+
+    /** 장비를 바꾸기 전에 반영을 포기했음을 나타낸다. 수리비를 환불해도 안전하다. */
+    public static final class ItemUntouchedException extends RuntimeException {
+        public ItemUntouchedException(String message) {
+            super(message);
+        }
     }
 
     public sealed interface Settlement {
         /** 출금이 일어나지 않았음이 관측됨 → 취소. 장비는 그대로다. */
         record Cancel() implements Settlement {}
 
-        /** 출금은 됐을 수 있으나 반영하지 못함 → 보류. */
+        /** 출금 여부를 알 수 없거나 장비를 바꾼 뒤 실패함 → 보류. */
         record Hold(String reason, String note) implements Settlement {}
+
+        /** 출금은 확인됐으나 장비는 바뀌지 않음(장비 변경·퇴장 등) → 환불 후 취소. */
+        record Refund(String reason) implements Settlement {}
 
         record Applied(String summary) implements Settlement {}
     }
 
-    public enum Result { CONFIRMED, CANCELLED, HELD }
+    public enum Result {
+        CONFIRMED,
+        CANCELLED,
+        /** 장비를 바꾸지 못해 수리비를 돌려주고 닫았다 (영수증 REFUNDED 확인). */
+        REFUNDED,
+        HELD
+    }
 
     private final EconomyTransactionRepository journal;
     private final ReceiptPayments payments;
@@ -163,12 +188,14 @@ public final class RepairPaymentService {
             return new Settlement.Hold(RECEIPT_UNKNOWN, null);
         }
         if (!delivery.online()) {
-            return new Settlement.Hold(PLAYER_OFFLINE_AFTER_DEBIT, null);
+            return new Settlement.Refund("플레이어가 나갔습니다");
         }
         // 반영을 시작하면 끝날 때까지 장비 상태는 불확실하다 (도중 예외·종료 대비).
         inFlight.advance(started.txId(), Stage.SETTLING, Materials.UNCERTAIN, started.debit().outcome().name());
         try {
             return new Settlement.Applied(delivery.apply());
+        } catch (ItemUntouchedException e) {
+            return new Settlement.Refund(summary(e));
         } catch (RuntimeException e) {
             return new Settlement.Hold(APPLY_FAILED, summary(e));
         }
@@ -187,9 +214,12 @@ public final class RepairPaymentService {
 
     private Result recordOnce(Connection connection, Start.Started started, Settlement settlement) throws SQLException {
         var tx = started.txId();
+        var debitEvent = debitEvent(started.debit());
+        if (settlement instanceof Settlement.Refund refund) {
+            return refund(connection, started, debitEvent, refund.reason());
+        }
         return JdbcTransaction.run(connection, c -> {
             var now = clock.instant();
-            var debitEvent = debitEvent(started.debit());
             switch (settlement) {
                 case Settlement.Cancel ignored -> {
                     require(journal.transition(c, tx, 1, new Change.Close(TransactionState.CANCELLED), debitEvent, now), tx);
@@ -209,14 +239,53 @@ public final class RepairPaymentService {
                     revenue.credit(c, tx, TX_TYPE, started.request().fee(), now);
                     return Result.CONFIRMED;
                 }
+                case Settlement.Refund ignored -> throw new IllegalStateException("환불은 따로 처리합니다");
             }
         });
+    }
+
+    /**
+     * 반영하지 못함 기록 → 환불·영수증 확인 → 닫기. 환불을 확인하기 전에는 닫지 않는다: 기록 뒤 환불 전에 멈추면 INTENT에
+     * 결과 이벤트가 남아 점검이 보류한다. 환불을 확인하지 못하면 REFUND_FAILED로 보류한다 (장비는 그대로이므로 운영진 환불이 안전).
+     */
+    private Result refund(Connection connection, Start.Started started, Event debitEvent, String reason)
+            throws SQLException {
+        var tx = started.txId();
+        JdbcTransaction.run(connection, c -> {
+            require(journal.transition(c, tx, 1, new Change.Append(), debitEvent, clock.instant()), tx);
+            require(journal.transition(c, tx, 2, new Change.Append(),
+                    Event.system("NOT_APPLIED", Outcome.FAILED, null, truncate(reason)), clock.instant()), tx);
+            return null;
+        });
+        var state = refundAndLookup(started);
+        return JdbcTransaction.run(connection, c -> {
+            if (state == ReceiptState.REFUNDED) {
+                require(journal.transition(c, tx, 3, new Change.Close(TransactionState.CANCELLED),
+                        Event.system("REFUNDED", Outcome.OK, state, truncate(reason)), clock.instant()), tx);
+                return Result.REFUNDED;
+            }
+            require(journal.transition(c, tx, 3, new Change.Hold(REFUND_FAILED),
+                    Event.system("HELD", Outcome.UNKNOWN, state, truncate("환불 확인 안 됨: " + reason)), clock.instant()), tx);
+            return Result.HELD;
+        });
+    }
+
+    private ReceiptState refundAndLookup(Start.Started started) {
+        var request = started.request();
+        var reference = ReceiptReference.of(started.txId());
+        try {
+            payments.refund(request.playerId(), request.currency(), reference);
+            return payments.lookup(request.playerId(), request.currency(), reference).state();
+        } catch (RuntimeException e) {
+            return ReceiptState.UNAVAILABLE;
+        }
     }
 
     /** 반영을 시도한 정산만 UNCERTAIN/TAKEN, 나머지는 UNTOUCHED (진행 중 거래 표시용). */
     static Materials materialsOf(Settlement settlement) {
         return switch (settlement) {
             case Settlement.Cancel ignored -> Materials.UNTOUCHED;
+            case Settlement.Refund ignored -> Materials.UNTOUCHED;
             case Settlement.Hold hold -> hold.reason().equals(APPLY_FAILED) ? Materials.UNCERTAIN : Materials.UNTOUCHED;
             case Settlement.Applied ignored -> Materials.TAKEN;
         };
