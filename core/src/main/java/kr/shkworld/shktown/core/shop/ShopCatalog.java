@@ -1,4 +1,4 @@
-package kr.shkworld.shktown.core.cityhall;
+package kr.shkworld.shktown.core.shop;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -9,12 +9,13 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 시청 업무용 물품 상점의 상품 목록과 주문 금액 계산 (CITYHALL-REQ-013·014). 상품은 단품(아이템 하나, 단가)과 묶음(단품 여러 개,
- * 가격은 단품 가격의 합)이다. 묶음 가격을 따로 적지 않으므로 단품 가격을 바꾸면 묶음도 따라간다 (시청복 4부위 = 세트).
+ * 기관 업무용 물품 상점의 상품 목록과 주문 금액 계산 (시청 CITYHALL-REQ-013·014, 119 MEDICAL-REQ-013·016). 시청과 119가 같이
+ * 쓴다. 상품은 단품(아이템 하나, 단가)과 묶음(단품 여러 개, 가격은 단품 가격의 합)이다. 묶음 가격을 따로 적지 않으므로 단품
+ * 가격을 바꾸면 묶음도 따라간다 (시청복·근무복 4부위 = 세트).
  *
  * <p>값 타입만 쓰는 순수 클래스다. 설정 읽기·DB·플레이어 상호작용은 플러그인 쪽이 맡는다.
  */
-public final class CityHallCatalog {
+public final class ShopCatalog {
     /** 주문 한 번에 받는 상품 하나의 아이템 한 종류와 개수. */
     public record Part(String itemId, int count) {
         public Part {
@@ -56,7 +57,7 @@ public final class CityHallCatalog {
     private final List<Product> singles;
     private final int maxQuantity;
 
-    private CityHallCatalog(Map<String, Product> products, List<Product> singles, int maxQuantity) {
+    private ShopCatalog(Map<String, Product> products, List<Product> singles, int maxQuantity) {
         this.products = products;
         this.singles = singles;
         this.maxQuantity = maxQuantity;
@@ -68,7 +69,7 @@ public final class CityHallCatalog {
      * @param maxQuantity 한 번에 주문할 수 있는 최대 수량 (오타로 큰 금액이 나가지 않게 한다)
      * @throws IllegalArgumentException 키 중복, 없는 단품 참조, 가격·수량 오류
      */
-    public static CityHallCatalog of(Collection<Product> singles, Collection<BundleDef> bundles, int maxQuantity) {
+    public static ShopCatalog of(Collection<Product> singles, Collection<BundleDef> bundles, int maxQuantity) {
         if (maxQuantity < 1) {
             throw new IllegalArgumentException("최대 주문 수량은 1 이상이어야 합니다: " + maxQuantity);
         }
@@ -98,7 +99,7 @@ public final class CityHallCatalog {
                 throw new IllegalArgumentException("상품 이름이 겹칩니다: " + bundle.key());
             }
         }
-        return new CityHallCatalog(java.util.Collections.unmodifiableMap(all), List.copyOf(singles), maxQuantity);
+        return new ShopCatalog(java.util.Collections.unmodifiableMap(all), List.copyOf(singles), maxQuantity);
     }
 
     private static List<Part> merge(List<Part> parts) {
@@ -135,6 +136,11 @@ public final class CityHallCatalog {
         return itemIds().stream().filter(id -> !covered.contains(id)).toList();
     }
 
+    /** 이 상점이 파는(창고에 등록된) 아이템인가. 119 창고의 반환은 이 아이템만 받는다. */
+    public boolean sells(String itemId) {
+        return itemId != null && itemIds().contains(itemId);
+    }
+
     public java.util.Optional<Product> find(String key) {
         return java.util.Optional.ofNullable(products.get(key));
     }
@@ -153,11 +159,20 @@ public final class CityHallCatalog {
     }
 
     /**
-     * 주문할 수 있는 사람인가: 시청 근무자(출근 또는 시청장)이고 직급이 {@code orderers}에 있다.
-     * 직급은 civil-service.yml의 직급 코드다 (예: mayor).
+     * 주문할 수 있는 사람인가: 상점 기관의 근무자(출근 또는 기관장)이고 직급이 {@code orderers}에 있다.
+     * 직급은 civil-service.yml의 직급 코드다 (예: mayor, chief).
      */
     public static boolean mayOrder(String agency, boolean working, String rankCode, String shopAgency,
                                    Set<String> orderers) {
         return working && shopAgency.equals(agency) && orderers.contains(rankCode);
+    }
+
+    /**
+     * 창고를 열고 꺼내고 반환할 수 있는 사람인가: 상점 기관의 근무자(출근 또는 기관장)다. {@code requireActive}이면 AFK인 일반 직원은
+     * 제외한다 (119: 출근한 구급대원은 AFK가 아니어야 하고, 청장은 AFK여도 쓴다). 시청은 AFK를 따지지 않는다.
+     */
+    public static boolean mayUse(String agency, boolean working, boolean head, boolean afk, String shopAgency,
+                                 boolean requireActive) {
+        return working && shopAgency.equals(agency) && !(requireActive && afk && !head);
     }
 }

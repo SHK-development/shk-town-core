@@ -1,7 +1,7 @@
-package kr.shkworld.shktown.config.cityhall;
+package kr.shkworld.shktown.config.shop;
 
 import kr.shkworld.shktown.config.civil.CivilConfig;
-import kr.shkworld.shktown.core.cityhall.CityHallCatalog;
+import kr.shkworld.shktown.core.shop.ShopCatalog;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -14,19 +14,19 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** config.yml cityhall.shop (CITYHALL-REQ-013·014·018·019): 확정 가격, 기본값, 공무직 설정과의 정합, 잘못된 설정 거절. */
-class CityHallShopSettingsTest {
+class ShopSettingsTest {
     private static YamlConfiguration load(String name) throws Exception {
-        try (var in = Objects.requireNonNull(CityHallShopSettingsTest.class.getClassLoader().getResourceAsStream(name))) {
+        try (var in = Objects.requireNonNull(ShopSettingsTest.class.getClassLoader().getResourceAsStream(name))) {
             return YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
     }
 
-    private static CityHallShopSettings shipped() throws Exception {
-        return CityHallShopSettings.parse(load("config.yml").getConfigurationSection("cityhall.shop"));
+    private static ShopSettings shipped() throws Exception {
+        return ShopSettings.parse(load("config.yml").getConfigurationSection("cityhall.shop"));
     }
 
-    private static long total(CityHallShopSettings settings, String product, int quantity) {
-        return ((CityHallCatalog.Result.Quoted) settings.catalog().quote(product, quantity)).quote().total();
+    private static long total(ShopSettings settings, String product, int quantity) {
+        return ((ShopCatalog.Result.Quoted) settings.catalog().quote(product, quantity)).quote().total();
     }
 
     @Test
@@ -79,10 +79,10 @@ class CityHallShopSettingsTest {
         var rules = CivilConfig.parse(load("civil-service.yml"));
         var yaml = load("config.yml");
         yaml.set("cityhall.shop.orderers", List.of("mayor", "ghost"));
-        assertEquals(1, CityHallShopSettings.parse(yaml.getConfigurationSection("cityhall.shop")).problems(rules).size());
+        assertEquals(1, ShopSettings.parse(yaml.getConfigurationSection("cityhall.shop")).problems(rules).size());
         yaml.set("cityhall.shop.orderers", List.of("mayor"));
         yaml.set("cityhall.shop.agency", "nowhere");
-        assertEquals(1, CityHallShopSettings.parse(yaml.getConfigurationSection("cityhall.shop")).problems(rules).size());
+        assertEquals(1, ShopSettings.parse(yaml.getConfigurationSection("cityhall.shop")).problems(rules).size());
     }
 
     @Test
@@ -92,16 +92,16 @@ class CityHallShopSettingsTest {
         yaml.set("cityhall.shop.products.택시권.price", 7_500);
         yaml.set("cityhall.shop.max-quantity", 5);
         yaml.set("cityhall.shop.orderers", List.of("mayor", "manager"));
-        var settings = CityHallShopSettings.parse(yaml.getConfigurationSection("cityhall.shop"));
+        var settings = ShopSettings.parse(yaml.getConfigurationSection("cityhall.shop"));
         assertTrue(settings.enabled());
         assertEquals(7_500 * 2, total(settings, "택시권", 2));
-        assertEquals(new CityHallCatalog.Result.BadQuantity(5), settings.catalog().quote("택시권", 6));
+        assertEquals(new ShopCatalog.Result.BadQuantity(5), settings.catalog().quote("택시권", 6));
         assertEquals(Set.of("mayor", "manager"), settings.orderers());
     }
 
     @Test
     void invalidSettingsAreRejected() throws Exception {
-        assertThrows(IllegalArgumentException.class, () -> CityHallShopSettings.parse(null));
+        assertThrows(IllegalArgumentException.class, () -> ShopSettings.parse(null));
         for (var change : List.<java.util.function.Consumer<YamlConfiguration>>of(
                 y -> y.set("cityhall.shop.products.택시권.price", 0),
                 y -> y.set("cityhall.shop.products.택시권.price", -5),
@@ -115,7 +115,7 @@ class CityHallShopSettingsTest {
             var yaml = load("config.yml");
             change.accept(yaml);
             assertThrows(IllegalArgumentException.class,
-                    () -> CityHallShopSettings.parse(yaml.getConfigurationSection("cityhall.shop")));
+                    () -> ShopSettings.parse(yaml.getConfigurationSection("cityhall.shop")));
         }
     }
 }
