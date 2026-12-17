@@ -9,7 +9,7 @@
 #          걷기·총 발사는 줄이지 않는다. 남은 수량은 이어서 세며 저장하지 않는다 (접속을 끊으면 한 단위 미만을 잃는다).
 #          time = 접속 중 시간 (per는 초) / sprint = 달리기 (per는 블록) / jump = 점프 (per는 번) / swim = 수영 (per는 블록)
 #          melee = 근접 공격 (per는 번, 도축 공격 포함, 이중 차감 없음)
-#          gather = 벌목·채광·낚시 (per는 번, 성공·실패 모두 한 번) / farming = 심기·수확 합산 (per는 번)
+#          woodcutting·mining·fishing = 벌목·채광·낚시 각각 (per는 번, 성공·실패 모두 한 번) / farming = 심기·수확 합산 (per는 번)
 #   low: 이 값 이하이면 HUD "낮음" 구간 (%shktown_vital_<id>_state% = low)
 #   empty: 0일 때 효과. speed = 이동 속도 배율 변화(-0.3 = 30% 느림, 여러 능력치가 0이면 가장 큰 감속 하나만),
 #          block-sprint = 달리기 불가, block-work = 생활 작업 불가
@@ -37,7 +37,9 @@ vitals:
       jump: {per: 30, amount: 1}      # 30번마다 -1
       swim: {per: 50, amount: 1}      # 50블록마다 -1
       melee: {per: 10, amount: 1}     # 10번마다 -1
-      gather: {per: 10, amount: 1}    # 벌목·채광·낚시 10번마다 -1
+      woodcutting: {per: 10, amount: 1}  # 벌목 10번마다 -1 (채광·낚시와 따로 센다)
+      mining: {per: 10, amount: 1}       # 채광 10번마다 -1
+      fishing: {per: 10, amount: 1}      # 낚시 10번마다 -1
       farming: {per: 10, amount: 1}   # 심기+수확 합산 10번마다 -1
     low: 20                     # [임시값]
     # 0일 때 효과. 달리기 불가는 [확정, VITAL-REQ-012: 하나라도 0이면 달리기 불가]. 허기·갈증으로 체력이 줄거나 기절·사망하지 않는다.
@@ -50,7 +52,7 @@ vitals:
     restore:
       # [임시값] 편의점 음식: 기획에 회복량이 없다 (POL-089)
       'shktown:facility_hardtack': 10       # 건빵
-      'shktown:facility_canned_food': 15    # 통조림 (요리 콩통조림 +15와 같게 둠)
+      'shktown:facility_canned_food': 18    # 통조림: 요리 콩통조림(cooking.yml canned_beans, 종합표 이관값 18)과 같게 둠 (PM 2026-12-18)
       # 에너지드링크는 배고픔·목마름을 회복하지 않고 야간투시만 준다 (POL-094, CraftEngine facility.yml)
       # 요리 기획서 3.다 "기본 고기 구이", 개발자 확인 2026-12-16 (도축 익힌 고기와 같은 음식)
       'shktown:slaughter_cooked_chicken': 12
@@ -66,7 +68,9 @@ vitals:
       jump: {per: 30, amount: 1}
       swim: {per: 50, amount: 2}      # 50블록마다 -2
       melee: {per: 10, amount: 1}
-      gather: {per: 10, amount: 1}
+      woodcutting: {per: 10, amount: 1}
+      mining: {per: 10, amount: 1}
+      fishing: {per: 10, amount: 1}
       farming: {per: 10, amount: 1}
     low: 20                     # [임시, 기획 대기]
     empty:                      # [임시, 기획 대기] 배고픔과 같게 (개발자 지시 2026-12-16)

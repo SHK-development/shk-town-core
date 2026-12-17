@@ -227,6 +227,12 @@ public final class ResourceNodeListener implements Listener {
         return null;
     }
 
+    /** 능력치가 세는 작업 종류 (벌목·채광을 따로 센다, VITAL-REQ-009). */
+    private static kr.shkworld.shktown.core.vitals.Work work(ResourceNodeRules rules) {
+        return rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING
+                ? kr.shkworld.shktown.core.vitals.Work.MINING : kr.shkworld.shktown.core.vitals.Work.WOODCUTTING;
+    }
+
     private static String key(String base, ResourceNodeRules rules) {
         return String.join(".", "living", "resource", base) + (rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING
                 ? "-mining" : "-woodcutting");
@@ -318,7 +324,7 @@ public final class ResourceNodeListener implements Listener {
             return;
         }
         armed.remove(id);
-        if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.NODE)) {
+        if (!LivingWorkEvent.start(player, work(rules))) {
             return; // 능력치가 0이면 시작하지 않는다 (POL-089, 안내는 능력치 쪽이 띄운다)
         }
         start(player, looked.node(), rules, tool);
@@ -621,14 +627,14 @@ public final class ResourceNodeListener implements Listener {
                     recipient.playSound(location, rules.finishSound(), 0.65f, 1.0f);
                 }
                 effect(recipient, location, rules, "finish");
-                LivingWorkEvent.done(recipient, kr.shkworld.shktown.core.vitals.Work.NODE);
+                LivingWorkEvent.done(recipient, work(rules));
             }
             if (sessions.get(playerId) != session) {
                 return; // 보상 저장 중 작업이 취소되었다: 보상은 이미 지급했고 다음 주기는 시작하지 않는다
             }
             if (left <= 0) {
                 toWaiting(session);
-            } else if (recipient == null || !LivingWorkEvent.start(recipient, kr.shkworld.shktown.core.vitals.Work.NODE)) {
+            } else if (recipient == null || !LivingWorkEvent.start(recipient, work(rules))) {
                 cancel(player, false); // 이번 채집으로 능력치가 0이 되면 다음 주기를 시작하지 않는다
             } else {
                 session.duration = workTicks(player, session);

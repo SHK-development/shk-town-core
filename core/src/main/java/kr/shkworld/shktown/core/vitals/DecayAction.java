@@ -18,8 +18,12 @@ public enum DecayAction {
     SWIM("블록"),
     /** 근접 공격 (도축 공격 포함, 이중 차감 없음). 수량 단위는 번. */
     MELEE("번"),
-    /** 벌목·채광·낚시 (성공·실패 모두 한 번으로 센다). 수량 단위는 번. */
-    GATHER("번"),
+    /** 벌목 (성공·실패 모두 한 번으로 센다). 수량 단위는 번. 벌목·채광·낚시는 기획서 표대로 각각 센다 (PM 2026-12-18). */
+    WOODCUTTING("번"),
+    /** 채광 (성공·실패 모두 한 번으로 센다). 수량 단위는 번. */
+    MINING("번"),
+    /** 낚시 (성공·실패 모두 한 번으로 센다). 수량 단위는 번. */
+    FISHING("번"),
     /** 농사 (심기·수확 합산). 수량 단위는 번. */
     FARMING("번");
 
@@ -50,7 +54,9 @@ public enum DecayAction {
     /** 생활 작업 한 번이 어느 행동으로 세어지는지. 도축은 근접 공격으로 이미 세므로 없다 (이중 차감 방지). */
     public static Optional<DecayAction> of(Work work) {
         return switch (work) {
-            case NODE, FISHING -> Optional.of(GATHER);
+            case WOODCUTTING -> Optional.of(WOODCUTTING);
+            case MINING -> Optional.of(MINING);
+            case FISHING -> Optional.of(FISHING);
             case FARMING -> Optional.of(FARMING);
             case SLAUGHTER -> Optional.empty();
         };

@@ -11,7 +11,7 @@ class VitalsTest {
     private static final long MIN = 60_000;
 
     private static VitalRules rule(String id, double speed, boolean sprint, boolean work) {
-        return new VitalRules(id, id + "이름", 100, Map.of(DecayAction.GATHER, new DecayStep(10, 1)), 20,
+        return new VitalRules(id, id + "이름", 100, Map.of(DecayAction.MINING, new DecayStep(10, 1)), 20,
                 new VitalRules.Empty(speed, sprint, work), Map.of("x:food", 10));
     }
 
@@ -152,7 +152,7 @@ class VitalsTest {
                 () -> new VitalRules("hunger_x", "x", 100, Map.of(), 20, empty, Map.of()),
                 "밑줄은 플레이스홀더 구분자 (hunger_current와 겹친다)");
         var rules = rule("hunger", -0.3, true, true);
-        assertEquals(new DecayStep(10, 1), rules.step(DecayAction.GATHER).orElseThrow());
+        assertEquals(new DecayStep(10, 1), rules.step(DecayAction.MINING).orElseThrow());
         assertTrue(rules.step(DecayAction.JUMP).isEmpty(), "적지 않은 행동은 줄지 않는다");
         assertEquals(10, rules.restore("x:food"));
         assertEquals(0, rules.restore("x:stone"));

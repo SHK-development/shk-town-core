@@ -57,7 +57,9 @@ class VitalsConfigTest {
         for (var rule : config.vitals()) {
             assertEquals(new DecayStep(30, 1), rule.step(DecayAction.JUMP).orElseThrow(), rule.id());
             assertEquals(new DecayStep(10, 1), rule.step(DecayAction.MELEE).orElseThrow(), rule.id());
-            assertEquals(new DecayStep(10, 1), rule.step(DecayAction.GATHER).orElseThrow(), rule.id());
+            assertEquals(new DecayStep(10, 1), rule.step(DecayAction.WOODCUTTING).orElseThrow(), rule.id());
+            assertEquals(new DecayStep(10, 1), rule.step(DecayAction.MINING).orElseThrow(), rule.id());
+            assertEquals(new DecayStep(10, 1), rule.step(DecayAction.FISHING).orElseThrow(), rule.id());
             assertEquals(new DecayStep(10, 1), rule.step(DecayAction.FARMING).orElseThrow(), rule.id());
         }
         assertEquals("shktown.vitals.pause", config.pause().permission(), "[임시] 튜토리얼 정지 훅 대신");

@@ -69,9 +69,21 @@ class DecayCountersTest {
 
     @Test
     void workActionsMapToCountersWithoutDoubleCountingSlaughter() {
-        assertEquals(DecayAction.GATHER, DecayAction.of(Work.NODE).orElseThrow());
-        assertEquals(DecayAction.GATHER, DecayAction.of(Work.FISHING).orElseThrow());
+        // 벌목·채광·낚시는 기획서 표대로 각각 센다: 벌목 9번과 채광 1번은 10번이 아니다
+        assertEquals(DecayAction.WOODCUTTING, DecayAction.of(Work.WOODCUTTING).orElseThrow());
+        assertEquals(DecayAction.MINING, DecayAction.of(Work.MINING).orElseThrow());
+        assertEquals(DecayAction.FISHING, DecayAction.of(Work.FISHING).orElseThrow());
         assertEquals(DecayAction.FARMING, DecayAction.of(Work.FARMING).orElseThrow());
         assertEquals(java.util.Optional.empty(), DecayAction.of(Work.SLAUGHTER), "도축은 근접 공격으로 이미 센다");
+    }
+
+    @Test
+    void woodcuttingAndMiningCountSeparately() {
+        var counters = new DecayCounters();
+        var step = new DecayStep(10, 1);
+        assertEquals(0, counters.add(DecayAction.WOODCUTTING, step, 9));
+        assertEquals(0, counters.add(DecayAction.MINING, step, 1), "벌목 9번 + 채광 1번은 10번이 아니다");
+        assertEquals(1, counters.add(DecayAction.WOODCUTTING, step, 1), "벌목 10번째에 -1");
+        assertEquals(1.0, counters.pending(DecayAction.MINING));
     }
 }
