@@ -80,15 +80,14 @@ class CraftingConfigTest {
 
     @Test
     void thereAre34RecipesAndTheUndecidedOnesAreDisabled() {
-        // 목적: 16 + 18 = 34 레시피가 모두 있고, 확정 전 값(CRAFT-AC-007)과 CE 정의 전 결과물만 꺼져 있다.
+        // 목적: 16 + 18 = 34 레시피가 모두 있고, 확정 전 값(CRAFT-AC-007)만 꺼져 있다. CE 아이템이 정의된 도구·판은 켜져 있다.
         var config = crafting();
         assertEquals(34, config.recipes().size());
         assertEquals(16, config.recipes().stream().filter(r -> r.unlockRank() == ProfessionalGrade.GRADE_3.number()).count());
         assertEquals(18, config.recipes().stream().filter(r -> r.unlockRank() == ProfessionalGrade.PRE_GRADE_2.number()).count());
         var disabled = config.recipes().stream().filter(r -> !r.enabled()).map(Recipe::id).collect(Collectors.toSet());
-        // 미확정 재료: 낚시 찌·알코올(빨간 열매), 화약, .357 (CRAFT-OPEN-005). 아이템 정의 대기: 곡괭이·낚싯대 4종, 철판·알루미늄판.
-        assertEquals(Set.of("fishing_float", "alcohol", "gunpowder", "ammo_357", "pickaxe_e", "rod_e", "pickaxe_d", "rod_d",
-                "iron_plate", "aluminum_plate"), disabled);
+        // 미확정 재료: 낚시 찌·알코올(빨간 열매), 화약, .357 (CRAFT-OPEN-005).
+        assertEquals(Set.of("fishing_float", "alcohol", "gunpowder", "ammo_357"), disabled);
     }
 
     @Test

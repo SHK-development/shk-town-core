@@ -66,7 +66,6 @@ recipes:
   pickaxe_e:
     name: E급 곡괭이
     unlock: grade_3
-    # CE 아이템 정의 대기(Graphics): 결과물 ID가 CraftEngine에 아직 없어 끈다. 정의되면 enabled를 켠다
     inputs: {'shktown:smelting_copper_ingot': 3, 'shktown:woodworking_lumber_e': 3}
     outputs: {'shktown:mining_pickaxe_e': 1}
     seconds: 5
@@ -76,11 +75,9 @@ recipes:
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
     blueprint: 'shktown:blueprint_pickaxe_e'
-    enabled: false
   rod_e:
     name: E급 낚싯대
     unlock: grade_3
-    # CE 아이템 정의 대기(Graphics): 결과물 ID가 CraftEngine에 아직 없어 끈다. 정의되면 enabled를 켠다
     inputs: {'shktown:smelting_copper_ingot': 3, 'shktown:woodworking_lumber_e': 3}
     outputs: {'shktown:fishing_rod_e': 1}
     seconds: 5
@@ -90,7 +87,6 @@ recipes:
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
     blueprint: 'shktown:blueprint_rod_e'
-    enabled: false
   sickle_e:
     name: E급 낫
     unlock: grade_3
@@ -253,7 +249,6 @@ recipes:
   pickaxe_d:
     name: D급 곡괭이
     unlock: pre_grade_2
-    # CE 아이템 정의 대기(Graphics): 결과물 ID가 CraftEngine에 아직 없어 끈다. 정의되면 enabled를 켠다
     inputs: {'shktown:smelting_iron_ingot': 5, 'shktown:woodworking_lumber_d': 5}
     outputs: {'shktown:mining_pickaxe_d': 1}
     seconds: 7.5
@@ -263,11 +258,9 @@ recipes:
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
     blueprint: 'shktown:blueprint_pickaxe_d'
-    enabled: false
   rod_d:
     name: D급 낚싯대
     unlock: pre_grade_2
-    # CE 아이템 정의 대기(Graphics): 결과물 ID가 CraftEngine에 아직 없어 끈다. 정의되면 enabled를 켠다
     inputs: {'shktown:smelting_iron_ingot': 5, 'shktown:woodworking_lumber_d': 5}
     outputs: {'shktown:fishing_rod_d': 1}
     seconds: 7.5
@@ -277,7 +270,6 @@ recipes:
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
     blueprint: 'shktown:blueprint_rod_d'
-    enabled: false
   sickle_d:
     name: D급 낫
     unlock: pre_grade_2
@@ -399,7 +391,6 @@ recipes:
   iron_plate:
     name: 철판
     unlock: pre_grade_2
-    # 철판 아이템이 items.md·CE에 없다. ID는 제안값이며 Graphics 정의 뒤에 켠다
     inputs: {'shktown:smelting_iron_ingot': 2}
     outputs: {'shktown:crafting_iron_plate': 1}
     seconds: 7.5
@@ -408,11 +399,9 @@ recipes:
     failure-unit-destroy: 30
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
-    enabled: false
   aluminum_plate:
     name: 알루미늄판
     unlock: pre_grade_2
-    # 알루미늄판 아이템이 items.md·CE에 없다. ID는 제안값이며 Graphics 정의 뒤에 켠다
     inputs: {'shktown:smelting_aluminum': 2}
     outputs: {'shktown:crafting_aluminum_plate': 1}
     seconds: 7.5
@@ -421,7 +410,6 @@ recipes:
     failure-unit-destroy: 30
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
-    enabled: false
   alcohol:
     name: 알코올
     unlock: pre_grade_2
