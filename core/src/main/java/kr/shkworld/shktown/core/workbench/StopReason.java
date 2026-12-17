@@ -10,6 +10,12 @@ public enum StopReason {
     NO_SPACE,
     NO_MONEY,
     NO_TOOL,
+    /** 제작 망치가 인벤토리에 없다 (제작 기획서 CRAFT-REQ-010) */
+    NO_HAMMER,
+    /** 레시피가 요구하는 도면이 인벤토리에 없거나 기회가 다했다 (CRAFT-REQ-014) */
+    NO_BLUEPRINT,
+    /** 도면 보호권 토글이 켜져 있는데 보호권이 없다. 몰래 도면 기회를 잃지 않도록 멈춘다 ([임시, CRAFT-OPEN-001]) */
+    NO_PROTECTION,
     /** 라이선스 해제·등급 부족 */
     NO_LICENSE,
     MOVED_AWAY,
