@@ -101,11 +101,15 @@ public final class ArrivalStorage {
         }
     }
 
-    /** 남은 옛 대기(전입 표만 수동으로 지운 경우 등)가 있어도 PK 중복으로 심화 기록 전체가 롤백되지 않게 지우고 넣는다 (QA 참고①). */
+    /**
+     * 남은 옛 대기(전입 표만 수동으로 지운 경우 등)가 있어도 PK 중복으로 심화 기록 전체가 롤백되지 않게 덮어쓴다.
+     * 지우고 넣기(DELETE+INSERT)는 MySQL REPEATABLE READ에서 없는 키 DELETE가 간격 잠금을 잡아, 여러 시민이 한 틱에
+     * 심화될 때 교착으로 롤백된다(QA L2 D1, 2026-12-18). 같은 시민끼리는 cityhall_arrivals 행 잠금으로 이미 직렬화된다.
+     */
     private void addPending(Connection connection, UUID player, long now) throws SQLException {
-        clearPending(connection, player);
         try (var statement = connection.prepareStatement("INSERT INTO cityhall_arrival_pending"
-                + " (player_uuid, stage, created_at) VALUES (?, 'ADVANCED', ?)")) {
+                + " (player_uuid, stage, created_at) VALUES (?, 'ADVANCED', ?)"
+                + " ON DUPLICATE KEY UPDATE stage = VALUES(stage), created_at = VALUES(created_at)")) {
             statement.setString(1, player.toString());
             statement.setLong(2, now);
             statement.executeUpdate();
