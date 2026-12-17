@@ -85,6 +85,7 @@ public class SHKTown extends JavaPlugin {
     private final ServiceGate gate = new ServiceGate();
     private kr.shkworld.shktown.service.civil.CivilService civil;
     private kr.shkworld.shktown.service.medical.EmergencyDispatch emergency;
+    private kr.shkworld.shktown.service.medical.MedicalTreatments treatments;
     private MarketBootstrap market;
     private EconomyBootstrap economy;
     /** 시작할 때 한 번만 읽는다 (옛 키 경고가 모듈마다 반복 출력되지 않게). */
@@ -321,36 +322,50 @@ public class SHKTown extends JavaPlugin {
      * 의료청 119 (docs/specs/public/medical.md). 선결제 보관·환불이 ⑰ 체인의 영수증 환불을 쓰므로 그 연결 전에는 결제 없음으로
      * 켜고, 신고하면 "준비 중"으로 안내한다.
      */
-    /** 119 선결제 (검증된 MeowEco·은행 장부가 있을 때). 없으면 신고를 받지 않는다("준비 중"). */
-    private kr.shkworld.shktown.service.medical.RescuePayments rescuePayments(
+    /**
+     * 119 선결제·일반 치료비 보관 (검증된 MeowEco·은행 장부가 있을 때). 없으면 신고·치료를 받지 않는다("준비 중").
+     * 응급구조와 치료는 거래 유형이 달라 보관분·기동 복구가 따로다.
+     */
+    private kr.shkworld.shktown.service.medical.RescuePayments medicalPayments(
+            kr.shkworld.shktown.service.medical.RescuePaymentService.Service kind,
+            kr.shkworld.shktown.service.medical.JournalRescuePayments.Texts texts,
             kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury, String currency) {
-        var service = bank == null || currency.isEmpty() ? null : economy.rescuePayments(treasury, bank.ledger());
+        var service = bank == null || currency.isEmpty() ? null : economy.rescuePayments(kind, treasury, bank.ledger());
         if (service == null) {
-            getLogger().warning("[119] 검증된 MeowEco 영수증 결제·은행 장부가 없어 119 신고를 막습니다.");
+            getLogger().warning(texts.tag() + " 검증된 MeowEco 영수증 결제·은행 장부가 없어 막습니다.");
             return kr.shkworld.shktown.service.medical.RescuePayments.UNAVAILABLE;
         }
         var payments = new kr.shkworld.shktown.service.medical.JournalRescuePayments(this, licenseDatabase, service,
-                bank.ledger(), messages, currency);
+                bank.ledger(), messages, currency, texts);
         payments.recover(java.time.Instant.now());
         return payments;
     }
 
     private void enableEmergency(kr.shkworld.shktown.service.civil.CivilService civilService,
                                  kr.shkworld.shktown.service.health.HealthService health,
-                                 kr.shkworld.shktown.service.medical.RescuePayments payments) {
+                                 kr.shkworld.shktown.service.medical.RescuePayments payments,
+                                 kr.shkworld.shktown.service.medical.RescuePayments treatmentPayments) {
         try {
             var config = kr.shkworld.shktown.config.medical.MedicalConfig.parse(
                     kr.shkworld.shktown.config.ServerYaml.load(this, "medical.yml"));
             emergency = new kr.shkworld.shktown.service.medical.EmergencyDispatch(this, config, civilService, health,
                     payments, messages);
             emergency.enable();
+            var dispatch = emergency;
+            treatments = new kr.shkworld.shktown.service.medical.MedicalTreatments(this, config, health,
+                    treatmentPayments, messages, dispatch::activeMedic);
+            treatments.enable();
             if (livingJobs != null) {
-                var dispatch = emergency;
-                livingJobs.placeholders((player, key) -> dispatch.placeholder(player.getUniqueId(), key), "ems_");
+                var treating = treatments;
+                livingJobs.placeholders((player, key) -> key.startsWith("ems_offer_")
+                        ? treating.placeholder(player.getUniqueId(), key)
+                        : dispatch.placeholder(player.getUniqueId(), key), "ems_");
             }
             new kr.shkworld.shktown.command.medical.EmergencyCommands(this, emergency, messages).enable();
+            new kr.shkworld.shktown.command.medical.TreatmentCommands(this, treatments, messages).enable();
         } catch (IOException | RuntimeException e) {
             emergency = null;
+            treatments = null;
             getLogger().log(Level.SEVERE, "119를 초기화하지 못했습니다 (medical.yml 확인).", e);
         }
     }
@@ -690,7 +705,13 @@ public class SHKTown extends JavaPlugin {
             if (health != null && civil != null) {
                 var civilService = civil;
                 health.activeMedics(() -> civilService.active("medical"));
-                enableEmergency(civilService, health, rescuePayments(treasuryStorage, currency));
+                enableEmergency(civilService, health,
+                        medicalPayments(kr.shkworld.shktown.service.medical.RescuePaymentService.Service.RESCUE,
+                                kr.shkworld.shktown.service.medical.JournalRescuePayments.Texts.RESCUE,
+                                treasuryStorage, currency),
+                        medicalPayments(kr.shkworld.shktown.service.medical.RescuePaymentService.Service.TREATMENT,
+                                kr.shkworld.shktown.service.medical.JournalRescuePayments.Texts.TREATMENT,
+                                treasuryStorage, currency));
             }
             // 절도 3급 자판기 (절도 기획서 [초안]). 기본 꺼짐(theft.enabled).
             try {
@@ -719,6 +740,10 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (treatments != null) {
+            treatments.close();
+            treatments = null;
+        }
         if (emergency != null) {
             emergency.close();
             emergency = null;
