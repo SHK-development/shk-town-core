@@ -112,6 +112,11 @@ public final class LivingJobCommands {
         if (profile.trades() && offers.delivery().isEmpty()) {
             off.add("일일 납품");
         }
+        if (deliveries && offers.delivery().filter(d -> d.places().isEmpty()).isPresent()) {
+            // 일일 납품은 현장에서만 한다 (POL-093 ③). 장소가 없으면 납품을 받지 않으므로 운영진이 알아야 한다.
+            plugin.getLogger().warning(profile.name() + " 납품 장소(delivery.places)가 없어 일일 납품을 받지 않습니다 (서버의 "
+                    + profile.license().getId() + ".yml에 장소를 넣으세요)");
+        }
         if (!off.isEmpty()) {
             // 기획에 없어 일부러 비운 기능(예: 낚시 교환)도 있으므로 경고가 아니라 안내로 남긴다 (25565 배포 문의, 12-16)
             plugin.getLogger().info(profile.name() + " 설정에 없어 쓰지 않는 기능: " + String.join(", ", off)
@@ -231,8 +236,23 @@ public final class LivingJobCommands {
             usage(player, profile.name() + "교환", offers.exchanges());
             return true;
         }
-        trade(player, rule, messages.get("living.job.exchanged", "job", profile.name()));
+        trade(player, rule, messages.get("living.job.exchanged", "job", profile.name()), kr.shkworld.shktown.core.bank.LedgerKind.EXCHANGE);
         return true;
+    }
+
+    /** 납품 장소 안인가. 아니면 안내한다 (POL-093 ③, RESOURCE-NODE-REQ-015·017). 메인 스레드. */
+    private boolean atDeliveryPlace(Player player, LivingJobOffers.Delivery delivery) {
+        if (delivery.places().isEmpty()) {
+            player.sendMessage(messages.get("living.job.delivery-no-place", "job", profile.name()));
+            return false;
+        }
+        var at = player.getLocation();
+        if (delivery.atPlace(at.getWorld().getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ())) {
+            return true;
+        }
+        player.sendMessage(messages.get("living.job.delivery-wrong-place", "job", profile.name(), "places",
+                delivery.placeNames()));
+        return false;
     }
 
     private boolean delivery(Player player, String[] args) {
@@ -248,12 +268,19 @@ public final class LivingJobCommands {
             usage(player, profile.name() + "납품", quests);
             return true;
         }
+        if (!atDeliveryPlace(player, delivery.get())) {
+            return true;
+        }
         var id = player.getUniqueId();
         var old = storage.legacyFor(profile.license(), id);
         var zone = delivery.get().zone();
         long day = LocalDate.now(zone).toEpochDay();
         // 오늘 이미 완료했으면 재료 확인보다 먼저 "완료"를 안내한다.
         tasks.run(player, connection -> storage.doneToday(connection, id, profile.license(), tier, day), done -> {
+            if (!atDeliveryPlace(player, delivery.get())) {
+                // DB 확인 사이에 장소를 벗어났다: 납품권을 예약하지 않는다
+                return;
+            }
             if (done) {
                 player.sendMessage(messages.get("living.job.delivery-already-done"));
             } else if (!CustomItems.has(player, rule.materials())) {
@@ -290,7 +317,8 @@ public final class LivingJobCommands {
             }
             try {
                 if (player.isOnline() && LocalDate.now(zone).toEpochDay() == day
-                        && trade(player, rule, messages.get("living.job.delivery-done", "job", profile.name()))) {
+                        && trade(player, rule, messages.get("living.job.delivery-done", "job", profile.name()),
+                        kr.shkworld.shktown.core.bank.LedgerKind.DELIVERY)) {
                     status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END);
                     return;
                 }
@@ -315,7 +343,8 @@ public final class LivingJobCommands {
         plugin.getServer().getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.PlayerStatusEvent(id, phase));
     }
 
-    private boolean trade(Player player, LivingJobOffers.Trade rule, Component message) {
+    private boolean trade(Player player, LivingJobOffers.Trade rule, Component message,
+                          kr.shkworld.shktown.core.bank.LedgerKind kind) {
         var materials = rule.materials();
         if (!CustomItems.has(player, materials)) {
             player.sendMessage(messages.get("living.job.materials-missing"));
@@ -330,13 +359,17 @@ public final class LivingJobCommands {
         // 아이템 증발 금지 (개발자 결정 D-005 F, 이전 S13 "재료 먼저 차감·유실을 택함"을 대체): 확인·공간 확인 → 입금 → 재료 회수
         // → 저장을 이 메인 스레드 호출 하나에서 한다. 입금 커밋과 가방 저장 사이에 서버가 죽으면 돈과 재료가 함께 남을 수 있지만
         // (복제, ms 창) 재료만 사라지지는 않는다. 입금이 실패하면 아무것도 회수하지 않는다.
-        if (money > 0 && !economy().depositPlayer(player, money).transactionSuccess()) {
+        var ledger = kr.shkworld.shktown.service.bank.LedgerHook.of(plugin);
+        var id = player.getUniqueId();
+        if (money > 0 && !ledger.move(id, kind, money, profile.name(), null,
+                () -> economy().depositPlayer(player, money).transactionSuccess())) {
             player.sendMessage(messages.get("living.job.reward-failed"));
             return false;
         }
         if (!CustomItems.has(player, materials)) {
             // 같은 틱이라 일어나지 않아야 한다. 일어나면 입금을 되돌린다
-            if (money > 0 && !economy().withdrawPlayer(player, money).transactionSuccess()) {
+            if (money > 0 && !ledger.move(id, kind, -money, profile.name(), "취소",
+                    () -> economy().withdrawPlayer(player, money).transactionSuccess())) {
                 plugin.getLogger().severe("[" + profile.name() + "] 재료 회수 실패 뒤 입금 되돌리기 실패(수동 확인 필요): player="
                         + player.getUniqueId() + ", amount=" + money);
             }

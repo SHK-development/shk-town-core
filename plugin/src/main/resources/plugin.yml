@@ -45,6 +45,11 @@ commands:
     usage: /농사 [낫구매|라이센스구매]
   농사승급:
     usage: /농사승급
+  라이센스:
+    description: 라이센스 수첩 (전 직업 등급·경험치·승급 조건, 스마트폰 앱 바로가기)
+    usage: |-
+      /라이센스
+      /라이센스 승급 <벌목|채광|낚시|농사|도축|목공|제련>
   농지:
     description: 내 농지 확인, 농지 구매 서류 구매
     usage: |-
@@ -127,6 +132,70 @@ commands:
       /shkcredit give|take <플레이어> <금액> <사유...>
     permission: shktown.credit.admin
     permission-message: 권한이 없습니다.
+  폰:
+    description: 스마트폰 열기 (폰을 들고 우클릭, 웅크린 채 F와 같음)
+    usage: /폰
+  송금:
+    description: 은행 송금 (받는 사람과 금액을 확인한 뒤 /송금 확인)
+    usage: |-
+      /송금 <플레이어> <금액>
+      /송금 확인
+  거래내역:
+    description: 내 돈이 들어오고 나간 내역
+    usage: /거래내역
+  연락처:
+    description: 폰 연락처 보기·추가·삭제·차단
+    usage: /연락처 [추가|삭제|차단|차단해제 <플레이어>]
+  문자:
+    description: 폰 문자 보내기
+    usage: /문자 <플레이어> <내용>
+  문자함:
+    description: 받은 문자 읽기
+    usage: /문자함
+  알바현황:
+    description: 잠수 알바 자리 현황 (폰 알바 현황 앱, 프리미엄)
+    usage: /알바현황
+  공지:
+    description: 공지 목록·읽기 (폰 공지 앱)
+    usage: /공지 [번호]
+  shknotice:
+    description: 공지 파일 다시 읽기 (운영진)
+    usage: /shknotice reload
+    permission: shktown.notice.admin
+    permission-message: 권한이 없습니다.
+  내비:
+    description: 목적지 안내 시작·취소 (폰 내비 앱)
+    usage: /내비 <목적지ID> | /내비 nearest <분류> | /내비 취소
+  shknav:
+    description: 내비 목적지 다시 읽기·목록 (운영진)
+    usage: /shknav reload | list
+    permission: shktown.nav.admin
+    permission-message: 권한이 없습니다.
+  엔더창고:
+    description: 프리미엄 전용 엔더창고 열기 (폰 프리미엄 앱)
+    usage: /엔더창고
+  가방:
+    description: 추가 인벤토리 열기 (확장권으로 늘린 본인 전용 공간, 폰 버튼)
+    usage: /가방
+  프리미엄:
+    description: 프리미엄 상태 보기, 이용권 구매 (폰 크레딧 앱)
+    usage: /프리미엄 [구매 [확인]]
+  크레딧상점:
+    description: 크레딧 상점 목록·구매 (확장권·생명보험·도축 추가 도전권, 폰 크레딧 앱)
+    usage: /크레딧상점 [<상품> [확인]]
+  shkpremium:
+    description: 프리미엄 기간 지급·조회 (운영진, 테스트·보상용)
+    usage: /shkpremium give <플레이어> <일> | info <플레이어>
+    permission: shktown.premium.admin
+    permission-message: 권한이 없습니다.
+  shkbank:
+    description: 송금 보류 확인·해소, 장부에 남는 지급 (운영진)
+    usage: |-
+      /shkbank pending
+      /shkbank resolve <거래ID> deposited|refund <사유...>
+      /shkbank reward <플레이어> <금액> vote|admin [메모...]
+    permission: shktown.bank.admin
+    permission-message: 권한이 없습니다.
   shkjob:
     description: 잠수 알바 근무 시작·종료·자리 확인 (시설 NPC용, 콘솔·운영진)
     usage: /shkjob seats | start <플레이어> <자리> | stop <플레이어>
@@ -199,10 +268,16 @@ commands:
     usage: /절도 [정보|라이센스구매|승급]
   시청도움:
     description: 시청 직원에게 도움 요청 (요청 목록에 등록)
-    usage: /시청도움
+    usage: /시청도움 [취소]
   공무:
     description: 공무직 근무·인사 (출근·퇴근·정보·목록, 기관장 채용·직급·해임·정원, 강제퇴근·추가근무)
-    usage: /공무 [정보|출근|퇴근|목록|채용|직급|해임|강제퇴근|추가근무|정원]
+    usage: /공무 [정보|출근|퇴근|목록|채용|직급|해임|강제퇴근|추가근무|정원|위험단계|계급정원]
+  경찰무전:
+    description: 경찰 무전 (출근 경찰·청장). 입력만 하면 무전 채팅 켜기·끄기, 뒤에 글을 쓰면 그 한 줄만 보냄
+    usage: /경찰무전 [메시지]
+  시청무전:
+    description: 시청 무전 (출근 직원·시청장). 입력만 하면 무전 채팅 켜기·끄기, 뒤에 글을 쓰면 그 한 줄만 보냄
+    usage: /시청무전 [메시지]
   shkcivil:
     description: 공무직 운영진 명령 (기관장 임명·해임·목록)
     usage: /shkcivil 임명 <플레이어> <기관> <직급> | 해임 <플레이어> | 목록 <기관>
@@ -256,6 +331,18 @@ permissions:
     default: op
   shktown.stop:
     description: 안전 종료 명령 (콘솔 전용)
+    default: op
+  shktown.notice.admin:
+    description: 공지 파일 다시 읽기 (shknotice)
+    default: op
+  shktown.nav.admin:
+    description: 내비 목적지 다시 읽기·목록 (shknav)
+    default: op
+  shktown.premium.admin:
+    description: 프리미엄 기간 지급·조회 (shkpremium)
+    default: op
+  shktown.bank.admin:
+    description: 송금 보류 해소와 장부에 남는 지급 (shkbank)
     default: op
   shkui.admin:
     description: 글꼴별 UI 메뉴 열기 명령 (shkui)

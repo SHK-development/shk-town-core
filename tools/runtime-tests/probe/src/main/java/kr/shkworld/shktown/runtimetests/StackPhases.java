@@ -93,7 +93,7 @@ final class StackPhases {
             c.clearInventory(p);
             c.console("shkgift give " + p.name + " " + LOG_E + " 45 0 stack");
             c.sleep(1_500);
-            var said = c.commandAny(p, "선물함 모두받기", T, "받았습니다", "없습니다", "부족");
+            var said = c.commandAny(p, "선물함 모두받기", T, "받았", "없어요", "부족");
             c.await(() -> Ctx.count(p.player(), LOG_E) >= 45, T);
             var stacks = stacks(c, p, LOG_E);
             c.check("ST-gift", "선물함 1~64개 지급", sum(stacks) == 45 && max(stacks) <= 20,
@@ -136,12 +136,12 @@ final class StackPhases {
             c.console("shklicense give " + p.name + " woodcutting");
             c.sleep(1_000);
             c.give(p, APPLE, 10);
-            var old = c.commandAny(p, "벌목교환 사과", T, "교환했습니다", "부족", "없", "사용법");
-            var now = c.commandAny(p, "벌목교환 나무열매", T, "교환했습니다", "부족", "없", "사용법");
+            var old = c.commandAny(p, "벌목교환 사과", T, "교환했", "부족", "없", "사용법");
+            var now = c.commandAny(p, "벌목교환 나무열매", T, "교환했", "부족", "없", "사용법");
             int apples = c.count(p, APPLE), boxes = c.count(p, BOX);
             String name = c.main(() -> net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                     .serialize(Ctx.item(APPLE, 1).effectiveName()));
-            c.check("ST-exchange", "상자 교환 제거, 표시 이름", !Ctx.has(old, "교환했습니다") && !Ctx.has(now, "교환했습니다")
+            c.check("ST-exchange", "상자 교환 제거, 표시 이름", !Ctx.has(old, "교환했") && !Ctx.has(now, "교환했")
                             && apples == 10 && boxes == 0 && name.equals("나무 열매"),
                     "사과=" + old + " 나무열매=" + now + " 남은 열매=" + apples + " 상자=" + boxes + " 이름=" + name);
             c.clearInventory(p);
@@ -184,6 +184,7 @@ final class StackPhases {
         });
         FontPhases.run(c);
         PrefPhases.run(c);
+        HudPlaceholderPhases.run(c);
         return "stop";
     }
 

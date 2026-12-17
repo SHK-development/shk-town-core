@@ -57,6 +57,9 @@ exchanges:
 # MINING-REQ-005, 원본 채광 기획서 3-사·3-자: 석탄·구리광석 → 채광 상자, 철광석 → 희귀한 채광 상자. 상자 구성품·개봉 확률은 미정
 delivery:
   timezone: Asia/Seoul
+  # 납품 장소 (POLICIES-POL-093 ③, RESOURCE-NODE-REQ-015~017). 이 안에 서 있을 때만 납품한다. 비어 있으면 납품을 받지 않는다.
+  # 예: - {name: '채광장', world: world, min: [100, -64, 200], max: [180, 120, 260]}
+  places: []
   ends:
     '석탄': {item: 'shktown:mining_coal', amount: 30, money: 30000, box: 'shktown:mining_box'}
     '구리': {item: 'shktown:mining_copper_ore', amount: 10, money: 30000, box: 'shktown:mining_box'}

@@ -29,8 +29,8 @@ final class FontPhases {
         });
 
         c.scenario("UI-font-set", REFS, () -> {
-            var text = c.command(p, "글꼴 galmuri", "바꿨습니다", T);
-            c.check("UI-font-set", "글꼴 변경", font(c, p).equals("galmuri") && Ctx.has(text, "바꿨습니다"),
+            var text = c.command(p, "글꼴 galmuri", "바꿨", T);
+            c.check("UI-font-set", "글꼴 변경", font(c, p).equals("galmuri") && Ctx.has(text, "바꿨"),
                     "placeholder=" + font(c, p) + " 안내=" + text);
         });
 
@@ -47,7 +47,7 @@ final class FontPhases {
             var again = c.join("font_bot");
             boolean back = c.await(() -> font(c, again).equals("galmuri"), 10_000);
             c.check("UI-font-rejoin", "재접속 후 저장값 복원", back, "placeholder=" + font(c, again));
-            c.command(again, "글꼴 vanilla", "바꿨습니다", T);
+            c.command(again, "글꼴 vanilla", "바꿨", T);
         });
     }
 }

@@ -25,6 +25,19 @@ market:
   # 상점 차단기 DB 동기화 주기(초, 10~3600). 동기화에 실패하면 상점 거래는 차단 상태로 남고 다음 주기에 다시 시도한다.
   sync-period-seconds: 60
 
+# 은행 송금 (bank.md). 모두 임시값(BANK-OPEN-001)이다. 금액은 원 단위 정수.
+bank:
+  transfer:
+    # 1회 최대 송금액
+    max-per-transfer: 1000000
+    # 하루(Asia/Seoul) 보낸 합계 최대. 진행 중·보류 송금도 센다. 1회 최대 이상이어야 한다.
+    max-per-day: 5000000
+    # 수수료율(%, 0~100). 보내는 사람이 낸다. 0이면 수수료 없음.
+    fee-percent: 0
+    # 수수료 최소·최대(원). 최대 0은 상한 없음. 수수료율이 0이면 쓰지 않는다.
+    fee-min: 0
+    fee-max: 0
+
 treasury:
   # 국고·기관 공금은 적자를 제한 없이 허용한다. 잔액이 이 값 이하로 처음 내려가면 shktown.treasury.alert 보유자에게 알린다.
   # 기관은 기획서 값(-10,000,000). 국고 기준은 기획서에 없어 같은 값을 쓴다.
@@ -36,6 +49,8 @@ treasury:
     ITEM_PURCHASE: 0
     LICENSE_PURCHASE: 0
     LICENSE_PROMOTION: 0
+    # 송금 수수료 중 국고로 가는 몫. 나머지는 소멸한다. 수수료 행방은 미정(BANK-OPEN-002), 지금 수수료는 0%.
+    TRANSFER_FEE: 100
   # 재고 상점(UltimateShop shk-stock 상품)에서 유저가 살 때 낸 금액 중 국고에 넣는 %. 확정 정책: 10.
   # 월요일 00:00(KST) 기준 주 단위로 누적해 끝난 주를 정산한다. 판매는 대상이 아니다. 0이면 끈다.
   shop-purchase-percent: 10
@@ -138,10 +153,11 @@ parttime:
   wage-unit: 600
   # 자리마다 동시에 1명. location(world, x, y, z, yaw, pitch)을 넣으면 근무 시작 때 그 위치로 옮기고,
   # 없으면 서 있는 곳에서 근무한다:  location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
+  # facility(시설)·branch(지점)·job(업무)은 폰 알바 현황(프리미엄)에 보인다. job이 없으면 name.
   seats:
-    repair_storage: {name: '수리 스테이션 창고 정리'}
-    repair_counter: {name: '수리 스테이션 카운터'}
-    store: {name: '편의점 물류 정리'}
+    repair_storage: {name: '수리 스테이션 창고 정리', facility: '수리 스테이션', job: '창고 정리'}
+    repair_counter: {name: '수리 스테이션 카운터', facility: '수리 스테이션', job: '카운터'}
+    store: {name: '편의점 물류 정리', facility: '편의점', job: '물류 정리'}
 
 # 시청 도움 요청·이동권 (POLICIES-POL-053). 시민 /시청도움 → 근무 중 직원이 [시청] 이동권 우클릭 → 요청자 머리 좌클릭(POL-081) = 순간이동 + 1장 소모.
 # "근무 중" 판정은 staff-permission 권한이다. 기본값은 공무직 시청 근무 노드(출근한 시청 직원·시청장, T-CORE-028). 기본은 꺼짐.
@@ -167,10 +183,11 @@ pawnshop:
 ui:
   fonts: [vanilla, galmuri]
   default-font: vanilla
-  # 글꼴 변경에 성공했을 때 콘솔로 실행할 명령 ({player}, {font} 치환). 글꼴별로 지정한다. 비어 있으면 실행하지 않는다.
-  #   vanilla: ['ce feature pack-preference {player} disable font_galmuri']
-  #   galmuri: ['ce feature pack-preference {player} enable font_galmuri']
-  font-hooks: {}
+  # 글꼴 변경에 성공했을 때 콘솔로 실행할 명령 ({player}, {font} 치환). 글꼴별로 지정한다. 비우면({}) 실행하지 않는다.
+  # 기본은 CraftEngine 팩 선호로 갈무리 글꼴 팩(font_galmuri)을 켜고 끈다 (QA L4-10). 서버에 그 팩이 등록되어 있어야 한다.
+  font-hooks:
+    vanilla: ['ce feature pack-preference {player} disable font_galmuri']
+    galmuri: ['ce feature pack-preference {player} enable font_galmuri']
   # true면 접속 때 저장된 글꼴로 훅을 다시 실행한다 (CraftEngine이 선호를 기억하지 않을 때)
   hooks-on-join: false
   # /shkui open <기본이름> <플레이어>가 실행할 명령. {menu}는 글꼴에 맞게 고른 메뉴 이름
@@ -178,6 +195,10 @@ ui:
   # /설정(인자 없음)이 여는 Glyphwork 설정 화면의 기본 이름 (/shkui open으로 글꼴에 맞게 고른다). 비우면 상자 메뉴.
   # 상자 메뉴는 /설정 상자로 항상 열린다. UI 세션이 설정 화면을 넘겨주면 'shk-settings'로 채운다.
   settings-menu: ''
+  # /라이센스가 여는 라이센스 수첩(스마트폰 앱) 기본 이름 (/shkui open으로 글꼴에 맞게 고른다, LICENSE-REQ-030). 비우면 안내 문구만.
+  license-menu: 'license_notebook'
+  # 스마트폰(우클릭·Shift+F·/폰)이 여는 폰 메뉴 기본 이름 (SMARTPHONE-REQ-004). UI/UX 지정(SMARTPHONE-OPEN-001 해소). 비우면 안내 문구만.
+  phone-menu: 'shk-phone'
   # HUD 설정을 끄거나 켤 때 콘솔로 실행할 명령 ({player} 치환). Core가 띄우는 직업 경험치 팝업은 이 훅 없이도 막힌다.
   # BetterHud 상시 HUD(default-hud 'hud')를 플레이어별로 가린다. 형식 `hud hud <add|remove> <플레이어> <HUD>`는
   # BetterHud 2.2.0 명령 정의로 확인했고 콘솔 실행은 인게임 확인 전이다. 실패해도 설정 저장·다른 동작에는 영향이 없다.
@@ -197,3 +218,55 @@ dev-commands:
 # 신규 범죄 콘텐츠라 기본은 꺼짐. 꺼져 있어도 /절도 라이센스 구매·승급과 /shktheft 등록은 동작한다.
 theft:
   enabled: false
+
+# 스마트폰 아이템 (smartphone.md). 접속·리스폰 때 없으면 지급하고, 거래·버리기·보관을 막는다.
+phone:
+  enabled: true
+  item-id: 'shktown:service_smartphone'
+  # 연락처·문자 (contacts.md, 기획서 없는 임시안이라 모두 임시값)
+  contacts:
+    max: 50
+  sms:
+    # 받는 사람별 보관 수 (넘으면 오래된 것부터 지움)와 보관 기간
+    max-stored: 100
+    keep-days: 14
+    # 최대 200 (DB 칸 크기)
+    max-length: 200
+    # 도배 방지: 한 사람이 1분에 보낼 수 있는 수
+    per-minute: 10
+
+# 크레딧 상점 (크레딧 기획서 §3.다·마·사, economy.md). /크레딧상점 <ID>로 산다. 가격 price-cd, 수량 amount.
+# kind ITEM은 item 아이템을 선물함으로 보낸다(최대 64). SLAUGHTER_PASSES는 도축 추가 도전권을 더한다.
+# on-sale: false면 팔지 않고 "준비 중"으로 보인다. 확장권: 추가 인벤토리 런타임 확인 뒤 PM 승인으로 켠다.
+# 생명보험: 사망 처리에 연결되기 전까지 끈다(QA 2026-12-17, 효과 없는 판매 금지).
+# 하나라도 잘못되면 아래 기본값 전체를 쓴다. 프리미엄·전문 라이센스 슬롯·창고 확장은 각자의 명령에 있다.
+credit-shop:
+  products:
+    inventory_expand_1: {name: '인벤토리 1줄 확장권', price-cd: 1600, kind: ITEM, item: 'shktown:service_inventory_expand_1', amount: 1, on-sale: false}
+    inventory_expand_2: {name: '인벤토리 2줄 확장권', price-cd: 2700, kind: ITEM, item: 'shktown:service_inventory_expand_2', amount: 1, on-sale: false}
+    inventory_expand_4: {name: '인벤토리 4줄 확장권', price-cd: 5200, kind: ITEM, item: 'shktown:service_inventory_expand_4', amount: 1, on-sale: false}
+    life_insurance: {name: '생명보험 10개', price-cd: 300, kind: ITEM, item: 'shktown:service_life_insurance', amount: 10, on-sale: false}
+    slaughter_pass_5: {name: '도축 추가 도전권 5장', price-cd: 500, kind: SLAUGHTER_PASSES, amount: 5}
+    slaughter_pass_10: {name: '도축 추가 도전권 10장', price-cd: 900, kind: SLAUGHTER_PASSES, amount: 10}
+
+# 추가 인벤토리 (크레딧 기획서 §3.다, economy.md 7.11). /가방으로 연다. 확장권을 들고 우클릭하면 1개를 쓰고 줄이 영구로 는다(최대 6줄).
+extra-inventory:
+  # 확장권 아이템 ID: 늘리는 줄 수
+  tickets:
+    'shktown:service_inventory_expand_1': 1
+    'shktown:service_inventory_expand_2': 2
+    'shktown:service_inventory_expand_4': 4
+
+# 본인 전용 보관 공간(추가 인벤토리·프리미엄 엔더창고)에 넣을 수 없는 CraftEngine 아이템 ID.
+# [의료] 아이템(의료대원 기획서 타.③)·경찰 장비 표식이 정해지기 전 임시 설정 (PREMIUM-OPEN-003). 예: ['shktown:bandage']
+personal-storage:
+  blocked-items: []
+
+# 프리미엄 (premium.md)
+premium:
+  # 이용권 (크레딧 기획서 §3.바: 30일 1,250 CD). 폰 크레딧 앱 CD 상점이 /프리미엄 구매를 부른다.
+  # 프리미엄 중 재구매는 남은 기간 뒤에 더한다 (개발자 결정, POLICIES 추가 8).
+  pass:
+    price-cd: 1250
+    days: 30
+  # 엔더창고에 넣을 수 없는 아이템은 personal-storage.blocked-items (추가 인벤토리와 같이 쓴다, PREMIUM-REQ-005)

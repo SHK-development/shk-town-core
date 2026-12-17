@@ -206,7 +206,7 @@ final class FarmingPhases {
     /** 서류를 사서 밭 i에 등록한다. 반환: 등록 성공. */
     static boolean claim(Ctx c, Bot p, int slot, int plot) {
         c.setBalance(p, slot == 1 ? 10_000 : 500_000);
-        c.command(p, "농지 서류구매 " + slot, "샀습니다", T);
+        c.command(p, "농지 서류구매 " + slot, "샀어요", T);
         hold(c, p, c.main(() -> firstDeed(p.player())));
         useDeed(c, p, crop(plot, 0, 0));
         return c.await(() -> owned(c, "P" + plot) == 1 && c.count(p, slot == 1 ? DEED_1 : DEED_2) == 0, T);
@@ -234,13 +234,13 @@ final class FarmingPhases {
 
     static String farming(Ctx c) throws Exception {
         // 농사는 CraftEngine 아이템 로드 뒤에 켜진다 (CustomItems.afterItemsLoaded).
-        c.await(() -> c.serverLog().contains("농사를 켰습니다") || c.serverLog().contains("농사를 켜지 못했습니다"), 90_000);
+        c.await(() -> c.serverLog().contains("농사를 켰") || c.serverLog().contains("농사를 켜지 못했"), 90_000);
         prepareLand(c);
         c.scenario("FARM-A1-startup", REFS + " 3.1", () -> {
             var log = c.serverLog();
             boolean cc = c.main(() -> Bukkit.getPluginManager().isPluginEnabled("CustomCrops"));
             c.check("FARM-A1-startup", REFS + " 3.1", cc && log.contains("농사를 켰습니다. 농지 16개")
-                            && !log.contains("농사를 켜지 못했습니다") && !log.contains("미등록 CraftEngine 아이템"),
+                            && !log.contains("농사를 켜지 못했") && !log.contains("미등록 CraftEngine 아이템"),
                     "CustomCrops=" + cc + ", 농사 켬 로그(밭 16개)");
         });
 
@@ -270,7 +270,7 @@ final class FarmingPhases {
                     "재지급 후 등급=" + Phases.grade(c, p, "farming") + " XP=" + xp(c, p) + " (진행도 유지)");
             c.setBalance(p, 100);
             var overview = c.command(p, "농사", "급 · ", T);
-            var buy = c.command(p, "농사 낫구매", "구매했습니다", T);
+            var buy = c.command(p, "농사 낫구매", "구매했", T);
             c.check("FARM-B2-sickle", "FARMING-DEC-006", Ctx.has(overview, "9급 · ") && c.count(p, SICKLE) == 1
                     && c.balance(p) == 50, "/농사=" + overview + " 구매=" + buy + " 잔액=" + c.balance(p));
         });
@@ -283,23 +283,23 @@ final class FarmingPhases {
             c.give(p, "shktown:mining_coal", 29);
             c.setBalance(p, 100_000);
             // 부족 안내는 84fdf79(CORE-15)부터 항목별 보유/필요 수량이다
-            var lack = c.commandAny(p, "농사 라이센스구매", T, "부족합니다", "구매했습니다");
+            var lack = c.commandAny(p, "농사 라이센스구매", T, "부족", "구매했");
             var rows = c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
                     p.id.toString());
             c.check("FARM-B3-buy-refused", "POLICIES-POL-052", Ctx.has(lack, "석탄 29/30") && rows == 0
                     && c.balance(p) == 100_000 && c.count(p, "shktown:log_e") == 30 && c.count(p, "shktown:mining_coal") == 29,
                     "석탄 29개: " + lack + " 행=" + rows + " 잔액=" + c.balance(p));
             c.give(p, "shktown:mining_coal", 1);
-            var ok = c.commandAny(p, "농사 라이센스구매", T, "구매했습니다", "부족합니다");
+            var ok = c.commandAny(p, "농사 라이센스구매", T, "구매했", "부족");
             c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
                     p.id.toString()) == 1, T);
-            c.check("FARM-B3-buy", "POLICIES-POL-052", Ctx.has(ok, "구매했습니다") && Phases.grade(c, p, "farming") == 9
+            c.check("FARM-B3-buy", "POLICIES-POL-052", Ctx.has(ok, "구매했") && Phases.grade(c, p, "farming") == 9
                     && xp(c, p) == 0 && c.balance(p) == 0 && c.count(p, "shktown:log_e") == 0 && c.count(p, "shktown:mining_coal") == 0,
                     ok + " 등급=" + Phases.grade(c, p, "farming") + " 잔액=" + c.balance(p));
             c.give(p, "shktown:log_e", 30);
             c.give(p, "shktown:mining_coal", 30);
             c.setBalance(p, 100_000);
-            var again = c.commandAny(p, "농사 라이센스구매", T, "이미", "구매했습니다");
+            var again = c.commandAny(p, "농사 라이센스구매", T, "이미", "구매했");
             c.check("FARM-B3-buy-owned", "POLICIES-POL-052", Ctx.has(again, "이미") && c.balance(p) == 100_000
                     && c.count(p, "shktown:log_e") == 30 && c.count(p, "shktown:mining_coal") == 30,
                     "보유 중 재구매: " + again + " 잔액=" + c.balance(p));
@@ -308,12 +308,12 @@ final class FarmingPhases {
         c.scenario("FARM-C1-deed-purchase", "FARMING-DEC-004", () -> {
             var none = c.join("s8fm_nolic" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
             c.setBalance(none, 10_000);
-            var refused = c.commandAny(none, "농지 서류구매 1", T, "라이센스가 필요", "샀습니다");
+            var refused = c.commandAny(none, "농지 서류구매 1", T, "라이센스가 필요", "샀어요");
             var p = farmer(c, "s8fm_deed", 9, 0);
             c.setBalance(p, 20_000);
-            var first = c.command(p, "농지 서류구매 1", "샀습니다", T);
-            var dup = c.commandAny(p, "농지 서류구매 1", T, "이미 1번째 농지 구매 서류", "샀습니다");
-            var second = c.commandAny(p, "농지 서류구매 2", T, "5급 이상", "샀습니다");
+            var first = c.command(p, "농지 서류구매 1", "샀어요", T);
+            var dup = c.commandAny(p, "농지 서류구매 1", T, "이미 1번째 농지 구매 서류", "샀어요");
+            var second = c.commandAny(p, "농지 서류구매 2", T, "5급 이상", "샀어요");
             c.check("FARM-C1-deed-purchase", "FARMING-DEC-004", Ctx.has(refused, "라이센스가 필요") && c.balance(none) == 10_000
                             && c.count(p, DEED_1) == 1 && c.balance(p) == 10_000 && Ctx.has(dup, "이미 1번째")
                             && Ctx.has(second, "5급 이상") && c.count(p, DEED_2) == 0,
@@ -332,7 +332,7 @@ final class FarmingPhases {
         var owner = farmer(c, "s8fm_own", 9, 0);
         c.scenario("FARM-C3-deed-use", "FARMING-REQ-002", () -> {
             c.setBalance(owner, 10_000);
-            c.command(owner, "농지 서류구매 1", "샀습니다", T);
+            c.command(owner, "농지 서류구매 1", "샀어요", T);
             hold(c, owner, c.main(() -> firstDeed(owner.player())));
             boolean outside = useDeed(c, owner, new Location(world(), 1095, Y + 1, 1095));
             c.ticks(20);
@@ -341,7 +341,7 @@ final class FarmingPhases {
             c.await(() -> owned(c, "P0") == 1, T);
             c.ticks(20);
             var info = c.command(owner, "농지", "2번째 농지", T);
-            var again = c.commandAny(owner, "농지 서류구매 1", T, "이미 1번째 농지를 가지고", "샀습니다");
+            var again = c.commandAny(owner, "농지 서류구매 1", T, "이미 1번째 농지를 가지고", "샀어요");
             c.check("FARM-C3-deed-use", "FARMING-REQ-002, DEC-004", outside && keptOutside == 1 && owned(c, "P0") == 1
                             && c.count(owner, DEED_1) == 0 && Ctx.has(info, "1번째 농지: P0") && Ctx.has(again, "이미 1번째"),
                     "밖 사용 취소=" + outside + " 유지=" + keptOutside + " 소유=" + owned(c, "P0") + " /농지=" + info
@@ -354,7 +354,7 @@ final class FarmingPhases {
             var b = farmer(c, "s8fm_rb", 9, 0);
             for (var p : new Bot[]{a, b}) {
                 c.setBalance(p, 10_000);
-                c.command(p, "농지 서류구매 1", "샀습니다", T);
+                c.command(p, "농지 서류구매 1", "샀어요", T);
                 hold(c, p, c.main(() -> firstDeed(p.player())));
             }
             // 같은 틱에 같은 밭(P2)에 사용: 캐시 확인은 둘 다 통과하고 DB(PK)가 하나만 받는다.
@@ -482,12 +482,12 @@ final class FarmingPhases {
             c.ticks(10);
             harvest(c, owner, at);
             boolean keptOn = point(c, at) >= 0;
-            var offText = c.command(owner, "농사보호 끄기", "껐습니다", T);
+            var offText = c.command(owner, "농사보호 끄기", "껐어요", T);
             boolean saved = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_settings WHERE player_uuid = ?"
                     + " AND setting_key = 'farming.protect-unripe' AND setting_value = 'false'", owner.id.toString()) == 1, T);
             harvest(c, owner, at);
             boolean removedOff = point(c, at) < 0;
-            var onText = c.command(owner, "농사보호 켜기", "켰습니다", T);
+            var onText = c.command(owner, "농사보호 켜기", "켰어요", T);
             boolean back = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_settings WHERE player_uuid = ?"
                     + " AND setting_key = 'farming.protect-unripe' AND setting_value = 'true'", owner.id.toString()) == 1, T);
             hold(c, owner, Ctx.item(SOY_SEED, 2));
@@ -507,7 +507,7 @@ final class FarmingPhases {
             c.give(p, SOY, 30);
             c.setBalance(p, 150_000);
             c.run(() -> p.player().saveData());
-            var lines = c.commandAny(p, "농사승급", 60_000, "승급했습니다", "보류", "처리하지 못했습니다", "부족");
+            var lines = c.commandAny(p, "농사승급", 60_000, "승급했", "보류", "처리하지 못했", "부족");
             c.check("FARM-G1-promotion", "FARMING-REQ-008", Phases.grade(c, p, "farming") == 8 && c.count(p, SOY) == 0
                     && c.balance(p) == 50_000, "등급=" + Phases.grade(c, p, "farming") + " 콩=" + c.count(p, SOY) + " 잔액="
                     + c.balance(p) + " " + lines);
@@ -543,10 +543,10 @@ final class FarmingPhases {
             c.give(p, "shktown:log_e", 30);
             c.give(p, "shktown:mining_coal", 30);
             c.setBalance(p, 110_050);
-            var license = c.commandAny(p, "농사 라이센스구매", T, "구매했습니다", "충족하지 못했습니다");
+            var license = c.commandAny(p, "농사 라이센스구매", T, "구매했", "충족하지 못했");
             c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'farming'",
                     p.id.toString()) == 1, T);
-            var sickle = c.commandAny(p, "농사 낫구매", T, "구매했습니다", "부족");
+            var sickle = c.commandAny(p, "농사 낫구매", T, "구매했", "부족");
             boolean deed = claim(c, p, 1, 9);
             boolean paid = c.balance(p) == 0;
             c.give(p, SOY_SEED, 2);
@@ -563,7 +563,7 @@ final class FarmingPhases {
             double before = c.balance(p);
             var sold = c.main(() -> sell(p.player(), "A"));
             double after = c.balance(p);
-            c.check("ROUTE-farming-flow", "시연 경로 농사", Ctx.has(license, "구매했습니다") && Ctx.has(sickle, "구매했습니다") && deed && paid
+            c.check("ROUTE-farming-flow", "시연 경로 농사", Ctx.has(license, "구매했") && Ctx.has(sickle, "구매했") && deed && paid
                             && planted && ripe && soy >= 1 && xp(c, p) == 5 && sold.equals("DONE") && after > before
                             && c.count(p, SOY) == soy - 1,
                     "라이센스=" + license + " 낫=" + sickle + " 서류 등록=" + deed + " 잔액 0=" + paid + " 심기=" + planted
@@ -587,15 +587,15 @@ final class FarmingPhases {
             var admin = c.join("s8fm_admin" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)),
                     "shktown.farming.admin");
             var info = c.command(admin, "농지관리 정보 P1", "재배 기록", T);
-            var lines = c.command(admin, "농지관리 회수 P1 S8 회수 검증", "회수했습니다", T);
+            var lines = c.command(admin, "농지관리 회수 P1 S8 회수 검증", "회수했", T);
             c.ticks(20);
             boolean cropsGone = point(c, crop(1, 0, 0)) == -1 && point(c, crop(1, 1, 1)) == -1 && point(c, crop(1, 4, 0)) == -1;
             hold(c, p, Ctx.item(SOY_SEED, 1));
             boolean replant = plant(c, p, crop(1, 2, 2), "soybean");
             c.setBalance(p, 10_000);
-            var rebuy = c.commandAny(p, "농지 서류구매 1", T, "샀습니다", "이미");
+            var rebuy = c.commandAny(p, "농지 서류구매 1", T, "샀어요", "이미");
             c.check("FARM-I1-revoke", "FARMING-DEC-013", claimed && owned(c, "P1") == 0 && records(c, "P1") == 0 && cropsGone
-                            && !replant && Ctx.has(rebuy, "샀습니다"),
+                            && !replant && Ctx.has(rebuy, "샀어요"),
                     "정보=" + info + " 회수=" + lines + " 소유=" + owned(c, "P1") + " 기록=" + records(c, "P1") + " 작물 제거="
                             + cropsGone + " 회수 후 심기=" + replant + " 재구매=" + rebuy);
         });
@@ -641,7 +641,7 @@ final class FarmingPhases {
     // ---------- after-farming ----------
 
     static String after(Ctx c) throws Exception {
-        c.await(() -> c.serverLog().contains("농사를 켰습니다") || c.serverLog().contains("농사를 켜지 못했습니다"), 90_000);
+        c.await(() -> c.serverLog().contains("농사를 켰") || c.serverLog().contains("농사를 켜지 못했"), 90_000);
         prepareLand(c);
         var name = Files.readString(c.plugin.getDataFolder().toPath().resolve(RESTART_FILE), StandardCharsets.UTF_8).trim();
         var p = c.join(name);
@@ -664,7 +664,7 @@ final class FarmingPhases {
     // ---------- farming-bad ----------
 
     static String bad(Ctx c) throws Exception {
-        c.await(() -> c.serverLog().contains("농사를 켰습니다") || c.serverLog().contains("농사를 켜지 못했습니다"), 60_000);
+        c.await(() -> c.serverLog().contains("농사를 켰") || c.serverLog().contains("농사를 켜지 못했"), 60_000);
         var p = c.join("s8_farm_bad");
         c.console("shktown-tutorial-complete " + p.id);
         c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", p.id.toString()) >= 3, T);
@@ -675,12 +675,12 @@ final class FarmingPhases {
             Bukkit.getPluginManager().callEvent(event);
             return event.isCancelled();
         });
-        var wood = c.commandAny(p, "벌목", T, "급 ·", "라이센스", "활성화되어 있지 않습니다", "처리하지 못했습니다");
-        var farming = c.commandAny(p, "농사", 5_000, "급 ·", "활성화되어 있지 않습니다", "처리하지 못했습니다");
+        var wood = c.commandAny(p, "벌목", T, "급 ·", "라이센스", "활성화되어 있지 않", "처리하지 못했");
+        var farming = c.commandAny(p, "농사", 5_000, "급 ·", "활성화되어 있지 않", "처리하지 못했");
         var log = c.serverLog();
         c.check("FARM-BAD-guard", "FARMING-REQ-012", cancelled, "모듈 실패 시 CC 심기 차단: 취소=" + cancelled);
         c.check("FARM-BAD-isolation", "FARMING-REQ-012, S9 M2", Ctx.has(wood, "급 ·") && !Ctx.has(farming, "급 ·")
-                        && log.contains("농사를 켜지 못했습니다"),
+                        && log.contains("농사를 켜지 못했"),
                 "벌목=" + wood + " 농사=" + farming);
         return "stop";
     }

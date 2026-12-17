@@ -27,7 +27,8 @@ public final class CivilStorage {
     }
 
     public void initialize(DataSource source) throws IOException, SQLException {
-        SqlSchema.run(source, List.of("/db/civil_members.sql", "/db/civil_work_days.sql", "/db/civil_agency_settings.sql"));
+        SqlSchema.run(source, List.of("/db/civil_members.sql", "/db/civil_work_days.sql", "/db/civil_agency_settings.sql",
+                "/db/civil_alert_levels.sql", "/db/civil_rank_quotas.sql"));
     }
 
     public Optional<Member> member(Connection c, UUID id) throws SQLException {
@@ -61,6 +62,24 @@ public final class CivilStorage {
                     list.add(member(rs));
                 }
                 return list;
+            }
+        }
+    }
+
+    /**
+     * 그 직급 인원을 세면서 해당 행을 잠근다. 정원 검사 뒤 넣기·바꾸기를 할 때 쓴다: 같은 직급을 동시에 채우면
+     * 뒤 트랜잭션이 앞 트랜잭션 커밋을 기다리거나(행이 있을 때) 교착으로 되돌려져(빈 범위일 때) 정원을 넘지 않는다.
+     */
+    public int countForUpdate(Connection c, String agency, String rank) throws SQLException {
+        try (var st = c.prepareStatement("SELECT player_uuid FROM civil_members WHERE agency = ? AND rank_code = ? FOR UPDATE")) {
+            st.setString(1, agency);
+            st.setString(2, rank);
+            try (var rs = st.executeQuery()) {
+                int count = 0;
+                while (rs.next()) {
+                    count++;
+                }
+                return count;
             }
         }
     }
@@ -126,6 +145,30 @@ public final class CivilStorage {
                 while (rs.next()) {
                     list.add(new DayRow(UUID.fromString(rs.getString(1)), rs.getString(2),
                             new WorkDay(rs.getLong(3), rs.getInt(4), rs.getBoolean(5))));
+                }
+                return list;
+            }
+        }
+    }
+
+    /** 승인 대기 후보: 소속과 그날 근무 기록. */
+    public record Unapproved(Member member, WorkDay record) {}
+
+    /**
+     * 그날 그 기관 소속 직원 중 추가근무가 승인되지 않았고 {@code overSeconds}보다 많이 일한 기록 (승인 대기 목록, POL-090:
+     * 퇴근·접속 종료 뒤에도 남고 날짜가 바뀌면 사라진다).
+     */
+    public List<Unapproved> unapproved(Connection c, String agency, LocalDate day, long overSeconds) throws SQLException {
+        try (var st = c.prepareStatement("SELECT m.player_uuid, m.player_name, m.agency, m.rank_code, d.worked_seconds, "
+                + "d.paid_hours, d.overtime_approved FROM civil_work_days d JOIN civil_members m ON m.player_uuid = d.player_uuid "
+                + "WHERE d.work_day = ? AND m.agency = ? AND d.overtime_approved = FALSE AND d.worked_seconds > ?")) {
+            st.setDate(1, Date.valueOf(day));
+            st.setString(2, agency);
+            st.setLong(3, overSeconds);
+            try (var rs = st.executeQuery()) {
+                var list = new ArrayList<Unapproved>();
+                while (rs.next()) {
+                    list.add(new Unapproved(member(rs), new WorkDay(rs.getLong(5), rs.getInt(6), rs.getBoolean(7))));
                 }
                 return list;
             }
@@ -207,6 +250,62 @@ public final class CivilStorage {
             st.setInt(5, cap);
             st.setString(6, by);
             st.setLong(7, now);
+            st.executeUpdate();
+        }
+    }
+
+    /** 기관 위험 단계 코드 (경찰 위험 단계, 2단계 ③). 기록이 없으면 비어 있다(설정의 첫 단계). */
+    /** 저장된 위험 단계와 바꾼 시각. */
+    public record AlertLevel(String level, long updatedAt) {}
+
+    /** 위험 단계 행을 잠그고 읽는다 (같은 기관 변경을 트랜잭션 순서로 세운다). */
+    public Optional<AlertLevel> lockAlertLevel(Connection c, String agency) throws SQLException {
+        try (var st = c.prepareStatement("SELECT level, updated_at FROM civil_alert_levels WHERE agency = ? FOR UPDATE")) {
+            st.setString(1, agency);
+            try (var rs = st.executeQuery()) {
+                return rs.next() ? Optional.of(new AlertLevel(rs.getString(1), rs.getLong(2))) : Optional.empty();
+            }
+        }
+    }
+
+    public void setAlertLevel(Connection c, String agency, String level, String by, long now) throws SQLException {
+        try (var st = c.prepareStatement("""
+                INSERT INTO civil_alert_levels (agency, level, updated_by, updated_at) VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE level = ?, updated_by = ?, updated_at = ?""")) {
+            st.setString(1, agency);
+            st.setString(2, level);
+            st.setString(3, by);
+            st.setLong(4, now);
+            st.setString(5, level);
+            st.setString(6, by);
+            st.setLong(7, now);
+            st.executeUpdate();
+        }
+    }
+
+    /** 기관장이 정한 직급 정원 (의료청 계급별 정원, 2단계 ①). 없으면 설정값을 쓴다. 0은 제한 없음. */
+    public OptionalInt rankQuota(Connection c, String agency, String rank) throws SQLException {
+        try (var st = c.prepareStatement("SELECT quota FROM civil_rank_quotas WHERE agency = ? AND rank_code = ?")) {
+            st.setString(1, agency);
+            st.setString(2, rank);
+            try (var rs = st.executeQuery()) {
+                return rs.next() ? OptionalInt.of(rs.getInt(1)) : OptionalInt.empty();
+            }
+        }
+    }
+
+    public void setRankQuota(Connection c, String agency, String rank, int quota, String by, long now) throws SQLException {
+        try (var st = c.prepareStatement("""
+                INSERT INTO civil_rank_quotas (agency, rank_code, quota, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE quota = ?, updated_by = ?, updated_at = ?""")) {
+            st.setString(1, agency);
+            st.setString(2, rank);
+            st.setInt(3, quota);
+            st.setString(4, by);
+            st.setLong(5, now);
+            st.setInt(6, quota);
+            st.setString(7, by);
+            st.setLong(8, now);
             st.executeUpdate();
         }
     }

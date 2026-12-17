@@ -350,6 +350,47 @@ public final class SlaughterModule {
         });
     }
 
+    /** 입장 화면 상태 값 (메인 스레드). */
+    public static final String ENTRY_READY = "ready";
+
+    /**
+     * 도축장 입장 화면(입장 전용 NPC)의 동물별 상태 (메인 스레드). 실제 입장({@code /도축장 입장})이 다시 판정하므로 표시 전용이다.
+     * 값: {@code ready}, {@code no_license}, {@code in_session}(이미 입장 중), {@code full}(빈 우리 없음),
+     * {@code no_tickets}(입장권 부족), {@code no_entries}(오늘 입장 횟수와 추가 도전권을 모두 씀). 모르는 동물이면 null.
+     *
+     * @param licensed    도축 라이센스 보유 (상태 캐시)
+     * @param entriesLeft 오늘 남은 기본 입장 횟수 (상태 캐시)
+     * @param passes      추가 도전권 수 (상태 캐시)
+     */
+    public String entryState(Player player, String animalKey, boolean licensed, int entriesLeft, int passes) {
+        var animal = rules.animals().get(animalKey);
+        if (animal == null) {
+            return null;
+        }
+        if (!licensed) {
+            return "no_license";
+        }
+        if (byPlayer.containsKey(player.getUniqueId())) {
+            return "in_session";
+        }
+        if (pens.free(animal.key()) <= 0) {
+            return "full";
+        }
+        if (SlaughterTickets.owned(player) < animal.tickets()) {
+            return "no_tickets";
+        }
+        if (entriesLeft <= 0 && passes <= 0) {
+            return "no_entries";
+        }
+        return ENTRY_READY;
+    }
+
+    /** 동물별 입장권 수. 모르는 동물이면 -1. */
+    public int entryCost(String animalKey) {
+        var animal = rules.animals().get(animalKey);
+        return animal == null ? -1 : animal.tickets();
+    }
+
     private void enter(Player player, String name) {
         var animal = rules.animals().values().stream()
                 .filter(candidate -> candidate.key().equalsIgnoreCase(name) || candidate.name().equals(name)

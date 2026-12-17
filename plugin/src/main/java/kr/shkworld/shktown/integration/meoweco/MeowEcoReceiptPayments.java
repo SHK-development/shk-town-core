@@ -25,8 +25,12 @@ public final class MeowEcoReceiptPayments implements ReceiptPayments {
         return SUPPORTED_VERSION.equals(version);
     }
 
-    /** 승급 결제 등 Core 결제는 플레이어 간 거래가 아니다. MeowEco 고유 개념이라 인터페이스에 노출하지 않는다. */
-    private static final boolean PLAYER_TRADE = false;
+    /**
+     * MeowEco의 playerTrade 표시: 승급 결제 등 Core 결제는 플레이어 간 거래가 아니고(false), 송금만 플레이어 간
+     * 거래다(true, 송금할 수 없는 자금을 뺀다). MeowEco 고유 개념이라 인터페이스에는 메서드 이름으로만 드러낸다.
+     */
+    private static final boolean CORE_PAYMENT = false;
+    private static final boolean PLAYER_TRADE = true;
 
     private final Supplier<MeowEcoAPI> api;
 
@@ -81,6 +85,31 @@ public final class MeowEcoReceiptPayments implements ReceiptPayments {
 
     @Override
     public DebitResult debit(UUID player, String currency, BigDecimal amount, ReceiptReference reference) {
+        return debit(player, currency, amount, reference, CORE_PAYMENT);
+    }
+
+    @Override
+    public DebitResult debitTransfer(UUID player, String currency, BigDecimal amount, ReceiptReference reference) {
+        return debit(player, currency, amount, reference, PLAYER_TRADE);
+    }
+
+    /** MeowEco {@code refundReceipt}: 영수증이 DEBITED일 때 한 번만 환불한다 (economy.md 2장, ECONOMY-AC-003). */
+    @Override
+    public boolean refund(UUID player, String currency, ReceiptReference reference) {
+        requireInput(player, currency, reference);
+        var provider = api();
+        if (provider.isEmpty()) {
+            return false;
+        }
+        try {
+            return provider.get().refundReceipt(player, currency, reference.value());
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
+    private DebitResult debit(UUID player, String currency, BigDecimal amount, ReceiptReference reference,
+                              boolean playerTrade) {
         requireInput(player, currency, reference);
         double value = exactDouble(amount);
         // 출금과 직후 조회는 반드시 같은 인스턴스로 한다 (중간에 Provider가 재로드되어 다른 대상을 보지 않도록).
@@ -91,7 +120,7 @@ public final class MeowEcoReceiptPayments implements ReceiptPayments {
         var meowEco = provider.get();
         boolean debited;
         try {
-            debited = meowEco.debitWithReceipt(player, currency, value, reference.value(), PLAYER_TRADE);
+            debited = meowEco.debitWithReceipt(player, currency, value, reference.value(), playerTrade);
         } catch (RuntimeException | LinkageError e) {
             // 실행 여부 불명. 이후 조회가 MISSING이어도 낙관하지 않으므로 조회하지 않는다.
             return new DebitResult(DebitOutcome.UNKNOWN, null, "출금 중 예외: " + summary(e));

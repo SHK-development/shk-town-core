@@ -41,6 +41,9 @@ public final class UltimateShopGuard implements Listener {
     private static final long NOTICE_INTERVAL_MILLIS = 3_000;
 
     private final JavaPlugin plugin;
+    /** 사전 이벤트에서 연 장부 진행 표시 (완료 이벤트에서 기록). */
+    private final java.util.Map<java.util.UUID, kr.shkworld.shktown.service.bank.LedgerHook.Ticket> tickets =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private final ShopBreaker breaker;
     private final MarketProtection protection;
     private final TradeMonitor monitor = new TradeMonitor();
@@ -118,6 +121,11 @@ public final class UltimateShopGuard implements Listener {
             }
             monitor.before(player.getUniqueId(), key(event.getItem()), event.isBuyOrSell(), vaultMoney(event),
                     economy().getBalance(player));
+            // 장부: 완료 이벤트에서 실제로 움직인 금액을 남긴다. 짝 없는 사전 기록은 다음 거래·퇴장 때 닫는다.
+            var previous = tickets.put(player.getUniqueId(), kr.shkworld.shktown.service.bank.LedgerHook.of(plugin).begin(player.getUniqueId()));
+            if (previous != null) {
+                previous.abandon();
+            }
         } catch (RuntimeException | LinkageError e) {
             event.setCancelled(true);
             plugin.getLogger().log(Level.SEVERE, "상점 거래 사전 판정 오류", e);
@@ -136,6 +144,16 @@ public final class UltimateShopGuard implements Listener {
             }
             var verdict = monitor.after(player.getUniqueId(), key(event.getItem()), event.isBuyOrSell(),
                     economy.getBalance(player));
+            var ticket = tickets.remove(player.getUniqueId());
+            if (ticket != null) {
+                if (verdict instanceof TradeMonitor.Ok ok) {
+                    long moved = (long) Math.floor(ok.moved() + TradeMonitor.EPSILON);
+                    ticket.record(event.isBuyOrSell() ? kr.shkworld.shktown.core.bank.LedgerKind.SHOP_BUY : kr.shkworld.shktown.core.bank.LedgerKind.SHOP_SELL,
+                            java.math.BigDecimal.valueOf(event.isBuyOrSell() ? -moved : moved), null, key(event.getItem()));
+                } else {
+                    ticket.abandon();
+                }
+            }
             if (verdict instanceof TradeMonitor.Ok ok && event.isBuyOrSell()) {
                 recordPurchase(event.getItem(), ok.moved());
             }
@@ -170,6 +188,10 @@ public final class UltimateShopGuard implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         monitor.forget(event.getPlayer().getUniqueId());
         lastNotice.remove(event.getPlayer().getUniqueId());
+        var ticket = tickets.remove(event.getPlayer().getUniqueId());
+        if (ticket != null) {
+            ticket.abandon();
+        }
     }
 
     /** 지금 거래를 시도하면 사전 확인을 통과하는가. */

@@ -57,6 +57,26 @@ public class SHKTown extends JavaPlugin {
     private LivingBootstrap livingJobs;
     private kr.shkworld.shktown.bootstrap.FacilityBootstrap facilities;
     private kr.shkworld.shktown.bootstrap.ProfessionBootstrap professions;
+    /** 스마트폰 아이템. CraftEngine이 없거나 꺼져 있으면 null. 기절 판정은 공통 체력 병합 뒤 연결한다. */
+    private kr.shkworld.shktown.listener.phone.Smartphone smartphone;
+    /** 은행 (장부·송금). DB가 없거나 초기화에 실패하면 null. */
+    private kr.shkworld.shktown.bootstrap.BankBootstrap bank;
+    /** 프리미엄 상태·전용 엔더창고. 초기화에 실패하면 null. */
+    private kr.shkworld.shktown.bootstrap.PremiumBootstrap premium;
+    /** 추가 인벤토리 (크레딧 §3.다). 테이블을 만들지 못하면 null. */
+    private kr.shkworld.shktown.listener.storage.ExtraInventory extraInventory;
+    /** 폰 연락처·문자. 초기화에 실패하면 null. */
+    private kr.shkworld.shktown.service.phone.PhoneContacts phoneContacts;
+    /** 내비 (navigation.yml). */
+    private kr.shkworld.shktown.service.navigation.Navigation navigation;
+    /** 폰 배지: 받을 수 있는 선물 수. 선물함이 꺼져 있으면 null. */
+    private kr.shkworld.shktown.service.gift.GiftBadge giftBadge;
+    /** 폰 공지 (notices.yml). */
+    private kr.shkworld.shktown.service.notice.Notices notices;
+    /** 폰 알바 현황 (프리미엄 전용). 잠수 알바나 프리미엄이 꺼져 있으면 null. */
+    private kr.shkworld.shktown.service.parttime.PartTimeBoard partTimeBoard;
+    /** 크레딧 상점 (확장권·생명보험·도축 추가 도전권). 테이블을 만들지 못하면 null. */
+    private kr.shkworld.shktown.command.credit.CreditShopCommands creditShop;
     private ProfessionalSlotSettings professionalSlots;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
     private FishingGuard fishingGuard;
@@ -92,8 +112,21 @@ public class SHKTown extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.item.ItemSafetyListener(
                 messages, getConfig().getBoolean("item-safety.block-player-drop", true),
                 getConfig().getBoolean("item-safety.block-container-transfer", true)), this);
+        // 스마트폰 (smartphone.md). CraftEngine 아이템이므로 CraftEngine이 있을 때만 켠다.
+        if (getServer().getPluginManager().isPluginEnabled("CraftEngine") && getConfig().getBoolean("phone.enabled", true)) {
+            try {
+                smartphone = new kr.shkworld.shktown.listener.phone.Smartphone(this, messages,
+                        getConfig().getString("phone.item-id", "shktown:service_smartphone"),
+                        getConfig().getString("ui.phone-menu", ""));
+                smartphone.enable();
+            } catch (RuntimeException e) {
+                getLogger().log(Level.SEVERE, "스마트폰을 초기화하지 못했습니다.", e);
+                smartphone = null;
+            }
+        }
         if (getServer().getPluginManager().isPluginEnabled("AxTrade")) {
             kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, messages);
+            kr.shkworld.shktown.listener.item.AxTradeLedger.register(this);
         }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
@@ -146,6 +179,25 @@ public class SHKTown extends JavaPlugin {
                 + " 상점 차단기 DB 상태: " + (market.breaker().snapshot().loaded() ? "확인됨" : "미확인(상점 거래 차단)"));
     }
 
+    /** 폰 연락처·문자 (contacts.md). 설정값은 모두 임시값이다. */
+    private kr.shkworld.shktown.service.phone.PhoneContacts startPhoneContacts() throws IOException, SQLException {
+        var storage = new kr.shkworld.shktown.persistence.phone.PhoneStorage();
+        storage.initialize(licenseDatabase);
+        var config = getConfig();
+        // 내용 칸이 VARCHAR(200)이라 길이 설정은 200을 넘을 수 없다.
+        var settings = new kr.shkworld.shktown.service.phone.PhoneContacts.Settings(
+                Math.max(1, config.getInt("phone.contacts.max", 50)),
+                Math.max(1, config.getInt("phone.sms.max-stored", 100)),
+                Duration.ofDays(Math.max(1, config.getInt("phone.sms.keep-days", 14))),
+                Math.min(200, Math.max(1, config.getInt("phone.sms.max-length", 200))),
+                Math.max(1, config.getInt("phone.sms.per-minute", 10)));
+        var contacts = new kr.shkworld.shktown.service.phone.PhoneContacts(this, licenseDatabase,
+                new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), storage, messages, settings,
+                kr.shkworld.shktown.bootstrap.BankBootstrap.ZONE);
+        contacts.enable();
+        return contacts;
+    }
+
     /** /shkstop과 신규 접속 차단. 대기 조건은 플레이어 DB 작업과 진행 중 거래 (operations.md). */
     private void enableSafeShutdown() {
         int seconds = getConfig().getInt("shutdown.drain-timeout-seconds", DEFAULT_DRAIN_TIMEOUT_SECONDS);
@@ -161,6 +213,8 @@ public class SHKTown extends JavaPlugin {
                         // PlayerTasks는 만들 때 자동으로 합산된다 (R1-⑦). 그 밖의 비동기 기록만 더한다.
                         return kr.shkworld.shktown.task.PlayerTasks.pendingAll(SHKTown.this)
                                 + (facilities == null ? 0 : facilities.unsavedStorage())
+                                + (premium == null ? 0 : premium.unsaved())
+                                + (extraInventory == null ? 0 : extraInventory.unsaved())
                                 + (professions == null ? 0 : professions.workbenchPending());
                     }
 
@@ -194,15 +248,30 @@ public class SHKTown extends JavaPlugin {
     private void enableCivilService(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
                                     kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts) {
         try {
-            var rules = kr.shkworld.shktown.config.civil.CivilConfig.parse(
-                    kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml"));
+            var yaml = kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml", "radio", "alert-levels",
+                    "rank-quotas");
+            var rules = kr.shkworld.shktown.config.civil.CivilConfig.parse(yaml);
+            var channels = kr.shkworld.shktown.service.civil.CivilRadio.parse(yaml.getConfigurationSection("radio"), rules);
+            var alertLevels = kr.shkworld.shktown.service.civil.CivilAlert.parse(yaml.getConfigurationSection("alert-levels"),
+                    rules);
+            var rankQuotas = kr.shkworld.shktown.command.civil.CivilCommands.parseRankQuotas(
+                    yaml.getConfigurationSection("rank-quotas"), rules);
             var storage = new kr.shkworld.shktown.persistence.civil.CivilStorage();
             storage.initialize(licenseDatabase);
             var tasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
             civil = new kr.shkworld.shktown.service.civil.CivilService(this, rules, storage, treasury, alerts, tasks, gate,
                     messages);
             civil.enable();
-            new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, storage, tasks, messages).enable();
+            var radio = new kr.shkworld.shktown.service.civil.CivilRadio(this, civil, messages, channels);
+            radio.enable();
+            var alert = new kr.shkworld.shktown.service.civil.CivilAlert(this, storage, tasks, radio, messages, alertLevels);
+            alert.enable();
+            new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages)
+                    .enable();
+            if (livingJobs != null) {
+                // 폰 공무직 앱 값 (근무 시간·급여·추가근무 대기·승인 목록)
+                livingJobs.placeholders(new kr.shkworld.shktown.service.civil.CivilPlaceholders(civil)::placeholder, "civil_");
+            }
             getLogger().info("공무직: 기관 " + rules.agencies().size() + "개");
         } catch (IOException | SQLException | RuntimeException e) {
             civil = null;
@@ -369,16 +438,79 @@ public class SHKTown extends JavaPlugin {
         var plugins = getServer().getPluginManager();
         var currency = getConfig().getString("economy.currency", "").trim();
         economy.connect(licenseDatabase, licenses, currency);
+        // 은행을 먼저 연다: 정착 지원금·물건 구매·승급 서비스가 만들어질 때 장부 훅을 받는다.
+        try {
+            bank = kr.shkworld.shktown.bootstrap.BankBootstrap.start(this, licenseDatabase, economy, messages, currency);
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "은행(장부·송금)을 초기화하지 못했습니다. 송금과 거래 내역을 막습니다.", e);
+        }
         connectSettlementGrants(currency);
+        try {
+            premium = kr.shkworld.shktown.bootstrap.PremiumBootstrap.start(this, licenseDatabase, messages, gate);
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "프리미엄을 초기화하지 못했습니다. 프리미엄 엔더창고를 막습니다.", e);
+        }
+        try {
+            creditShop = kr.shkworld.shktown.command.credit.CreditShopCommands.start(this, licenseDatabase, messages);
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "크레딧 상점을 초기화하지 못했습니다. /크레딧상점을 막습니다.", e);
+        }
+        try {
+            extraInventory = kr.shkworld.shktown.bootstrap.ExtraInventoryBootstrap.start(this, licenseDatabase, messages, gate);
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "추가 인벤토리를 초기화하지 못했습니다. /가방과 확장권 사용을 막습니다.", e);
+        }
+        try {
+            notices = new kr.shkworld.shktown.service.notice.Notices(this, licenseDatabase,
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages);
+            notices.enable();
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "공지를 초기화하지 못했습니다.", e);
+            notices = null;
+        }
+        try {
+            navigation = new kr.shkworld.shktown.service.navigation.Navigation(this, messages);
+            navigation.enable();
+            if (playerPreferences != null) {
+                var prefs = playerPreferences;
+                var nav = navigation;
+                nav.hud(id -> prefs.enabled(id, kr.shkworld.shktown.core.common.Preference.HUD));
+                prefs.onChange((player, preference) -> {
+                    if (preference == kr.shkworld.shktown.core.common.Preference.HUD) {
+                        if (prefs.enabled(player.getUniqueId(), preference)) {
+                            nav.showHud(player);
+                        } else {
+                            nav.hideHud(player);
+                        }
+                    }
+                });
+            }
+        } catch (RuntimeException e) {
+            getLogger().log(Level.SEVERE, "내비를 초기화하지 못했습니다.", e);
+            navigation = null;
+        }
+        try {
+            phoneContacts = startPhoneContacts();
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "연락처·문자를 초기화하지 못했습니다.", e);
+        }
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
                 economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts);
+        // 알바 현황 (프리미엄 앱): 시설(알바 자리)이 만들어진 뒤에 연결한다.
+        if (premium != null && facilities.partTime() != null) {
+            partTimeBoard = new kr.shkworld.shktown.service.parttime.PartTimeBoard(this, facilities.partTime(),
+                    premium.status()::isPremium, messages);
+            partTimeBoard.enable();
+        }
         if (plugins.isPluginEnabled("CraftEngine")) {
             try {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
                 gifts.initialize(licenseDatabase);
-                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts,
-                        new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages)
+                var giftTasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
+                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages)
                         .source(licenseDatabase).enable();
+                giftBadge = new kr.shkworld.shktown.service.gift.GiftBadge(this, gifts, giftTasks);
+                giftBadge.enable();
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "선물함을 초기화하지 못했습니다.", e);
             }
@@ -407,6 +539,33 @@ public class SHKTown extends JavaPlugin {
                 if (playerFont != null) {
                     livingJobs.fonts(playerFont::font);
                 }
+                if (bank != null && bank.transfers() != null) {
+                    livingJobs.placeholders(bank.transfers()::placeholder, "bank_", "online_");
+                }
+                if (premium != null) {
+                    livingJobs.placeholders(premium.status()::placeholder, "premium_");
+                }
+                if (extraInventory != null) {
+                    livingJobs.placeholders(extraInventory::placeholder, "extrainv_");
+                }
+                if (creditShop != null) {
+                    livingJobs.placeholders(creditShop::placeholder, "creditshop_");
+                }
+                if (phoneContacts != null) {
+                    livingJobs.placeholders(phoneContacts::placeholder, "phone_", "badge_sms");
+                }
+                if (navigation != null) {
+                    livingJobs.placeholders(navigation::placeholder, "nav_");
+                }
+                if (notices != null) {
+                    livingJobs.placeholders(notices::placeholder, "notice_", "badge_notice");
+                }
+                if (giftBadge != null) {
+                    livingJobs.placeholders(giftBadge::placeholder, "badge_gifts");
+                }
+                if (partTimeBoard != null) {
+                    livingJobs.placeholders(partTimeBoard::placeholder, "parttime_");
+                }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
             }
@@ -414,8 +573,19 @@ public class SHKTown extends JavaPlugin {
             try {
                 professions = new kr.shkworld.shktown.bootstrap.ProfessionBootstrap(this, licenseDatabase,
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots);
+                if (livingJobs != null) {
+                    professions.registerStatus(livingJobs.status());
+                    livingJobs.placeholders(professions.slotsFeed()::value, "pro_slots_");
+                }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전문 직업·작업대를 초기화하지 못했습니다.", e);
+            }
+            // 라이센스 수첩 바로가기 (POL-093 ②). 승급은 켜진 직업 명령으로 넘긴다.
+            try {
+                new kr.shkworld.shktown.command.license.LicenseNotebookCommand(this, messages,
+                        getConfig().getString("ui.license-menu", "")).enable();
+            } catch (RuntimeException e) {
+                getLogger().log(Level.SEVERE, "라이센스 수첩 명령을 켜지 못했습니다.", e);
             }
             // 시청 도움 요청·이동권 (POL-053). 근무 판정은 권한 노드(기본: 공무직 시청 근무 shktown.civil.cityhall.duty), 기본 꺼짐.
             try {
@@ -427,8 +597,12 @@ public class SHKTown extends JavaPlugin {
                         hall == null || hall.getBoolean("remove-on-visit", true),
                         hall == null ? kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX
                                 : hall.getInt("max-requests", kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX));
-                new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages, hallSettings,
-                        player -> player.hasPermission(hallSettings.staffPermission())).enable();
+                var cityHall = new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages, hallSettings,
+                        player -> player.hasPermission(hallSettings.staffPermission()));
+                cityHall.enable();
+                if (livingJobs != null) {
+                    livingJobs.placeholders(cityHall::placeholder, "cityhall_");
+                }
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
@@ -485,6 +659,14 @@ public class SHKTown extends JavaPlugin {
         if (facilities != null) {
             facilities.close();
             facilities = null;
+        }
+        if (extraInventory != null) {
+            extraInventory.close();
+            extraInventory = null;
+        }
+        if (premium != null) {
+            premium.close();
+            premium = null;
         }
         if (livingJobs != null) {
             livingJobs.close();

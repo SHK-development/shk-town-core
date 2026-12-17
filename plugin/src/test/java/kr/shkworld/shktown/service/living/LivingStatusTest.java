@@ -22,6 +22,36 @@ class LivingStatusTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 10);
 
+    /** 전문 직업도 생활 직업과 같은 키를 채운다 (라이센스 수첩, LICENSE-REQ-032). */
+    @Test
+    void professionsFillTheSameKeysWithProfessionalGradeNames() throws Exception {
+        var status = new LivingStatus(null, (key, pairs) -> pairs.length == 0 ? key : key + java.util.Arrays.toString(pairs));
+        var owner = UUID.randomUUID();
+        status.registerProfession(LicenseType.WOODWORKING, java.util.Map.of(
+                        5, new LivingStatus.Rule(1000, 800_000, java.util.Map.of()),
+                        4, new LivingStatus.Rule(3500, 1_200_000, java.util.Map.of())),
+                (connection, player) -> player.equals(owner) ? java.util.Optional.of(new LivingStatus.Progress(4, 700))
+                        : java.util.Optional.empty());
+        status.registerProfession(LicenseType.SMELTING, java.util.Map.of(),
+                (connection, player) -> java.util.Optional.of(new LivingStatus.Progress(1, 99)));
+
+        var values = status.read(null, owner, zone -> TODAY);
+
+        assertEquals("living.status.owned", values.get("woodworking_owned"));
+        assertEquals("준2급", values.get("woodworking_grade"));
+        assertEquals("4", values.get("woodworking_grade_raw"));
+        assertEquals("700", values.get("woodworking_xp_raw"));
+        assertEquals("3500", values.get("woodworking_xp_next_raw"));
+        assertEquals("living.xp.detail[xp, 700, need, 3,500]", values.get("woodworking_xp"), "표시용 값은 천 단위 쉼표 (L4-19)");
+        assertEquals("1급", values.get("smelting_grade"));
+        assertEquals("", values.get("smelting_xp_next_raw"), "최고 등급이면 다음 승급 경험치가 비어 있다");
+        assertEquals("living.xp.max", values.get("smelting_xp"));
+
+        var stranger = status.read(null, UUID.randomUUID(), zone -> TODAY);
+        assertEquals("living.status.not-owned", stranger.get("woodworking_owned"), "내려놓았거나 없는 전문 라이센스");
+        assertEquals("-", stranger.get("woodworking_grade"));
+    }
+
     @Test
     void readsLicenseDeliveryAndSlaughterEntries() throws Exception {
         var db = new JdbcDataSource();
@@ -63,6 +93,8 @@ class LivingStatusTest {
             assertEquals("living.status.owned", values.get("woodcutting_owned"));
             assertEquals("living.status.grade[grade, 9]", values.get("woodcutting_grade"));
             assertEquals("living.xp.detail[xp, 120, need, 500]", values.get("woodcutting_xp"));
+            assertEquals("9", values.get("woodcutting_grade_raw"));
+            assertEquals("500", values.get("woodcutting_xp_next_raw"), "수첩: 다음 승급 경험치 (LICENSE-REQ-032)");
             assertEquals("living.status.delivery-done", values.get("woodcutting_delivery_e"));
             assertEquals("living.status.delivery-open", values.get("woodcutting_delivery_d"));
             // D2: 메뉴 조건용 원시 값과 버튼 안내 (완료한 납품을 "클릭하면 납품합니다"로 보이지 않게)

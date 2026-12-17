@@ -16,8 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MessagesTest {
-    /** 코드의 문구 키 리터럴. 키는 common.* 또는 living.*로 시작한다. */
-    private static final Pattern KEY = Pattern.compile("\"((?:common|living)\\.[a-z][a-z.-]*)\"");
+    /** 코드의 문구 키 리터럴. common.*, living.*, 작업대 화면 문구 workbench.menu.*. */
+    private static final Pattern KEY = Pattern.compile(
+            "\"((?:common|living)\\.[a-z][a-z.-]*|workbench\\.menu\\.[a-z][a-z-]*)\"");
     private static final Messages DEFAULTS = Messages.defaults();
 
     /** 테스트 클래스패스의 Adventure 버전이 섞여 있어 PlainTextComponentSerializer 대신 직접 이어 붙인다. */
@@ -55,7 +56,7 @@ class MessagesTest {
         // POLICIES-POL-087 (D-021 A): 차단될 때 플레이어에게 이유와 돈이 빠지지 않았음을 안내한다.
         var text = plain("common.purchase-unavailable");
         assertTrue(text.contains("결제 확인 기능을 쓸 수 없어"), text);
-        assertTrue(text.contains("돈은 빠지지 않았습니다"), text);
+        assertTrue(text.contains("돈은 빠지지 않았어요"), text);
         assertFalse(kr.shkworld.shktown.service.economy.ItemPurchases.usable(null));
     }
 
@@ -63,9 +64,25 @@ class MessagesTest {
     void 하드코딩에서_옮긴_문구가_있고_기본_거절_문구와_같다() {
         // ServiceGate는 Core(JDK 전용)라 문구 파일을 못 읽어 기본값을 따로 갖는다. 기본값과 문구 파일이 어긋나지 않게 한다.
         assertEquals(kr.shkworld.shktown.core.common.ServiceGate.DEFAULT_REFUSAL, plain("common.draining"));
-        assertEquals("농사 기능이 준비되지 않았습니다.", plain("living.farming.guard-inactive"));
-        assertEquals("낚시 기능이 준비되지 않았습니다.", plain("living.fishing.guard-inactive"));
-        assertEquals("상점 거래가 일시 중단되었습니다. 운영진이 확인 중입니다.", plain("market.refusal-paused"));
+        assertEquals("농사 기능이 준비되지 않았어요.", plain("living.farming.guard-inactive"));
+        assertEquals("낚시 기능이 준비되지 않았어요.", plain("living.fishing.guard-inactive"));
+        assertEquals("상점 거래가 일시 중단됐어요. 운영진이 확인 중이에요.", plain("market.refusal-paused"));
+    }
+
+    @Test
+    void 작업대_화면에서_옮긴_조합_문구가_예전_글자와_같다() {
+        // T-CORE-023: 하드코딩 조합 문구를 자리표시자로 옮겼다. 보이는 글자는 그대로여야 한다.
+        assertEquals("재료 참나무 원목 ×2 (보유 5)",
+                plain("workbench.menu.recipe-input", "item", "참나무 원목", "count", 2, "have", 5));
+        assertEquals("보상 철 주괴 12.5% × 3회",
+                plain("workbench.menu.reward-rolls", "item", "철 주괴", "chance", "12.5", "rolls", 3));
+        assertEquals("1.5 / 10.0초", plain("workbench.menu.progress", "elapsed", "1.5", "cycle", "10.0"));
+        assertEquals("확률 보너스 +2%p", plain("workbench.menu.reward-bonus", "bonus", "2"));
+        assertEquals("이용료 1000원", plain("workbench.menu.recipe-fee", "fee", 1000L));
+        assertEquals("[잠김] 의자", plain("workbench.menu.recipe-locked", "recipe", "의자"));
+        assertEquals("★ ", plain("workbench.menu.favorite-mark"));
+        assertEquals("Shift+좌클릭/우클릭: 순서 이동", plain("workbench.menu.click-move"));
+        assertEquals("2 / 3", plain("workbench.menu.page", "page", 2, "pages", 3));
     }
 
     @Test

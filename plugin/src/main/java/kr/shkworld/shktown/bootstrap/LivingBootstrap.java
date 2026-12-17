@@ -136,7 +136,7 @@ public final class LivingBootstrap {
             plugin.getLogger().severe("MythicMobs가 없어 도축을 켜지 않습니다.");
         }
         if (fishingGuard != null) {
-            enableFishing(promotions, currency, deliveries, fishingGuard);
+            enableFishing(source, promotions, currency, deliveries, fishingGuard);
         } else {
             plugin.getLogger().info("CustomFishing이 없어 낚시를 켜지 않습니다.");
         }
@@ -150,8 +150,10 @@ public final class LivingBootstrap {
         enableMelee();
         server.getPluginManager().registerEvents(xpHud, plugin);
         if (server.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
-            xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud,
-                    kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages));
+            var feed = kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages);
+            // 도축 모듈은 아이템 로드 뒤 콜백에서 생긴다: 입장 화면 값은 읽을 때 지금 모듈을 가져온다.
+            feed.slaughter(() -> slaughter);
+            xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud, feed);
             xpPlaceholders.preferences(preferences);
             xpPlaceholders.health(healthService != null ? healthService::placeholder : health::placeholder);
             if (vitals != null) {
@@ -191,6 +193,14 @@ public final class LivingBootstrap {
         }
     }
 
+    /** 다른 기능의 `%shktown_<접두어>...%` 값을 연결한다. PlaceholderAPI가 없으면 아무것도 하지 않는다. */
+    public void placeholders(java.util.function.BiFunction<org.bukkit.OfflinePlayer, String, String> values,
+                             String... prefixes) {
+        if (xpPlaceholders != null) {
+            xpPlaceholders.extend(values, prefixes);
+        }
+    }
+
     /** `%shktown_ui_font%`를 연결한다. PlaceholderAPI가 없으면 아무것도 하지 않는다. */
     public void fonts(java.util.function.Function<java.util.UUID, String> fonts) {
         if (xpPlaceholders != null) {
@@ -199,7 +209,8 @@ public final class LivingBootstrap {
     }
 
     /** 낚시는 노드가 없다: 명령·승급·납품은 {@link LivingJobCommands}를 그대로 쓰고, 낚시 흐름은 {@link FishingModule}이 맡는다. */
-    private void enableFishing(PromotionService promotions, String currency, boolean deliveries, FishingGuard guard) {
+    private void enableFishing(DataSource source, PromotionService promotions, String currency, boolean deliveries,
+                               FishingGuard guard) {
         var profile = LivingJobCommands.Profile.FISHING;
         var file = profile.license().getId() + ".yml";
         YamlConfiguration yaml;
@@ -216,10 +227,21 @@ public final class LivingBootstrap {
             fishingFailed(file, error);
             return;
         }
+        // 도감 기록 테이블. 만들지 못해도 낚시는 켠다 (기록만 빠진다).
+        var records = new kr.shkworld.shktown.persistence.living.FishingRecords();
+        boolean recording;
+        try {
+            records.initialize(source);
+            recording = true;
+        } catch (IOException | SQLException error) {
+            plugin.getLogger().log(Level.WARNING, "낚시 도감 기록 테이블을 만들지 못해 기록 없이 낚시를 켭니다.", error);
+            recording = false;
+        }
+        var fishingRecords = recording ? records : null;
         // 아이템 검증·명령 연결·가드 활성화는 CraftEngine 아이템 로드 뒤 (CustomItems.afterItemsLoaded).
         CustomItems.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
             try {
-                var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate, messages);
+                var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate, messages, fishingRecords);
                 module.preferences(preferences);
                 new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate,
                         messages).enable();
@@ -334,6 +356,10 @@ public final class LivingBootstrap {
                 plugin.getServer().getPluginManager().registerEvents(new SlaughterListener(module), plugin);
                 module.start();
                 slaughter = module;
+                // 아이템 로드 뒤에 만들어지므로 PAPI 연결(위 enable)보다 늦다. 농사처럼 여기서 연결한다 (QA L4-16)
+                if (xpPlaceholders != null) {
+                    xpPlaceholders.slaughter(module::hudValue);
+                }
                 plugin.getLogger().info("도축을 켰습니다. 우리 " + rules.pens().size() + "개.");
             } catch (RuntimeException error) {
                 slaughterFailed(file, error);
@@ -443,6 +469,10 @@ public final class LivingBootstrap {
         licenses.limitExperience(profile.license(), maximum);
     }
 
+    /** 메뉴·라이센스 수첩 상태 값. 전문 직업도 여기에 등록한다 (LICENSE-REQ-032). */
+    public kr.shkworld.shktown.service.living.LivingStatus status() {
+        return status;
+    }
 
     /** 공통 체력 (health.yml을 읽지 못했으면 null). 경제·공무직 연결용. */
     public kr.shkworld.shktown.service.health.HealthService health() {
