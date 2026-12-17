@@ -127,6 +127,30 @@ abstract class RescuePaymentServiceContract {
     }
 
     @Test
+    void treatmentFeesAreHeldAsTheirOwnTypeBesideAnOpenRescue() throws Exception {
+        payments.balances.put(target, 50_000L);
+        var refs = new CopyOnWriteArrayList<String>();
+        var treatment = new RescuePaymentService(RescuePaymentService.Service.TREATMENT, journal, payments, inFlight,
+                (c, tx, amount, now) -> treasuryDeposits.computeIfAbsent(tx, k -> new AtomicInteger()).addAndGet((int) amount),
+                (c, player, kind, amount, counterpart, ref) -> refs.add(counterpart + " " + ref.substring(0, ref.indexOf(':'))),
+                clock, UUID::randomUUID);
+        var rescue = escrowed();
+
+        Escrow treated;
+        try (var c = db.getConnection()) {
+            treated = assertInstanceOf(Prepay.Paid.class, treatment.prepay(c, target, target, 5_000, MONEY)).escrow();
+        }
+
+        assertEquals(RescuePaymentService.TREATMENT_TX_TYPE, row(treated.txId()).txType());
+        assertEquals(List.of("의료청 치료 treatment"), refs);
+        assertEquals(List.of(target, target), payments.debited, "응급구조와 치료가 따로 출금·보관된다");
+        var report = recover(); // 각 서비스는 자기 유형만 복구한다
+        assertEquals(1, report.examined(), "응급구조 복구는 치료 거래를 보지 않는다: " + report);
+        assertEquals(TransactionState.INTENT, row(treated.txId()).state());
+        assertNotEquals(TransactionState.INTENT, row(rescue.txId()).state());
+    }
+
+    @Test
     void targetPaysFirstAndTheMoneyStaysHeldOpen() throws Exception {
         payments.balances.put(target, 50_000L);
         payments.balances.put(reporter, 50_000L);

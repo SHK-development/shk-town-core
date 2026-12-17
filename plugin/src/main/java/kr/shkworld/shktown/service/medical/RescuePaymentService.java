@@ -34,10 +34,11 @@ import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 /**
- * 119 응급구조 선결제의 돈 처리 (medical.md MEDICAL-REQ-001·002·006~008·011, 개발자 결정 2026-12-17 A안). Bukkit에
+ * 119 응급구조 선결제·일반 치료비의 돈 처리 (medical.md MEDICAL-REQ-001·002·006~008·010·011, 개발자 결정 2026-12-17
+ * A안, 치료는 {@link Service#TREATMENT}로 같은 방식). Bukkit에
  * 의존하지 않으며, 입금({@link Payout})을 뺀 모든 메서드는 DB·Provider I/O를 하므로 <b>비동기 스레드</b>에서 부른다.
  *
- * <p>거래 하나({@value #TX_TYPE})가 신고 하나다. 상태는 송금과 같은 영수증 방식이다.
+ * <p>거래 하나({@link Service#txType()})가 신고(치료) 하나다. 상태는 송금과 같은 영수증 방식이다.
  * <ol>
  *   <li>{@link #prepay}: 낼 사람(대상 → 부족하면 신고자)을 고르고, 거래 행(INTENT)을 커밋한 뒤 영수증 출금. 출금되면
  *       {@value RescueRecovery#DEBIT_RESULT} 이벤트를 더하고 INTENT로 둔다(= 보관 중).</li>
@@ -54,8 +55,24 @@ import java.util.function.Supplier;
  */
 public final class RescuePaymentService {
     public static final String TX_TYPE = "MEDICAL_RESCUE";
-    /** 중앙 국고 입금 출처·actor 이름. */
-    public static final String TREASURY_SOURCE = "MEDICAL_RESCUE";
+    public static final String TREATMENT_TX_TYPE = "MEDICAL_TREATMENT";
+
+    /**
+     * 같은 보관·정산·환불 방식을 쓰는 의료 서비스 종류. txType은 거래 유형이자 중앙 국고 입금 출처, counterpart는 장부 상대,
+     * ref는 장부 참조 접두어다.
+     */
+    public record Service(String txType, String counterpart, String ref) {
+        /** 119 응급구조 (MEDICAL-REQ-001·002·006~008). */
+        public static final Service RESCUE = new Service(TX_TYPE, "119", "rescue");
+        /** 일반 치료 (MEDICAL-REQ-010·011). 낼 사람은 치료받는 사람뿐이다(target == reporter). */
+        public static final Service TREATMENT = new Service(TREATMENT_TX_TYPE, "의료청 치료", "treatment");
+
+        public Service {
+            Objects.requireNonNull(txType, "txType");
+            Objects.requireNonNull(counterpart, "counterpart");
+            Objects.requireNonNull(ref, "ref");
+        }
+    }
 
     public static final String HOLD_RECEIPT_UNKNOWN = "RECEIPT_UNKNOWN";
     public static final String HOLD_REFUND_FAILED = "REFUND_FAILED";
@@ -137,6 +154,7 @@ public final class RescuePaymentService {
         static final RecoveryReport NOT_RUN = new RecoveryReport(false, 0, 0, 0, 0, 0, 0);
     }
 
+    private final Service service;
     private final EconomyTransactionRepository journal;
     private final ReceiptPayments payments;
     private final InFlightTransactions inFlight;
@@ -149,6 +167,13 @@ public final class RescuePaymentService {
     public RescuePaymentService(EconomyTransactionRepository journal, ReceiptPayments payments,
                                 InFlightTransactions inFlight, Treasury treasury, Ledger ledger, Clock clock,
                                 Supplier<UUID> ids) {
+        this(Service.RESCUE, journal, payments, inFlight, treasury, ledger, clock, ids);
+    }
+
+    public RescuePaymentService(Service service, EconomyTransactionRepository journal, ReceiptPayments payments,
+                                InFlightTransactions inFlight, Treasury treasury, Ledger ledger, Clock clock,
+                                Supplier<UUID> ids) {
+        this.service = Objects.requireNonNull(service, "service");
         this.journal = journal;
         this.payments = payments;
         this.inFlight = inFlight;
@@ -163,6 +188,10 @@ public final class RescuePaymentService {
         this.failures = Objects.requireNonNull(failures, "failures");
     }
 
+    public Service service() {
+        return service;
+    }
+
     public boolean available() {
         return payments.available();
     }
@@ -171,7 +200,7 @@ public final class RescuePaymentService {
     public Prepay prepay(Connection connection, UUID target, UUID reporter, long fee, String currency)
             throws SQLException {
         if (fee <= 0) {
-            throw new IllegalArgumentException("응급구조 비용은 0보다 커야 합니다: " + fee);
+            throw new IllegalArgumentException("의료 비용은 0보다 커야 합니다: " + fee);
         }
         var payer = choosePayer(target, reporter, fee, currency);
         if (payer == null) {
@@ -204,7 +233,7 @@ public final class RescuePaymentService {
         var intent = new Event("INTENT", ActorType.PLAYER, payer, Outcome.OK, null, null, null, null);
         var scope = target.toString();
         for (int attempt = 0; attempt < MAX_HELD_SKIPS; attempt++) {
-            var transaction = new NewTransaction(txId, TX_TYPE, payer, scope, currency, BigDecimal.valueOf(fee),
+            var transaction = new NewTransaction(txId, service.txType(), payer, scope, currency, BigDecimal.valueOf(fee),
                     params(target, reporter));
             // 중복이면 MySQL이 트랜잭션을 되돌렸을 수 있어, 시도마다 따로 커밋하고 보류 여부는 새로 읽는다
             var result = JdbcTransaction.run(connection, c -> journal.begin(c, transaction, intent, clock.instant()));
@@ -249,8 +278,8 @@ public final class RescuePaymentService {
         if (debit.outcome() == DebitOutcome.DEBITED) {
             require(journal.transition(c, tx, escrow.seq(), new Change.Append(), event, now), tx);
             // 장부는 지갑과 같은 순간에 맞춘다: 보관 중인 동안 이 출금이 기타 입출금으로 잡히지 않게 (bank.md BANK-REQ-012)
-            ledger.append(c, escrow.payer(), LedgerKind.MEDICAL_FEE, BigDecimal.valueOf(-escrow.fee()), "119",
-                    "rescue:" + tx + ":fee");
+            ledger.append(c, escrow.payer(), LedgerKind.MEDICAL_FEE, BigDecimal.valueOf(-escrow.fee()), service.counterpart(),
+                    service.ref() + ":" + tx + ":fee");
             return new Prepay.Paid(escrow.next());
         }
         if (debit.outcome() == DebitOutcome.NOT_DEBITED || debit.outcome() == DebitOutcome.NOT_ATTEMPTED) {
@@ -292,8 +321,8 @@ public final class RescuePaymentService {
             require(journal.transition(c, tx, seq, new Change.Close(TransactionState.CANCELLED),
                     Event.system("REFUNDED", Outcome.OK, state, truncate(why)), now), tx);
             if (feeRecorded) {
-                ledger.append(c, payer, LedgerKind.MEDICAL_FEE, BigDecimal.valueOf(fee), "119 환불",
-                        "rescue:" + tx + ":refund");
+                ledger.append(c, payer, LedgerKind.MEDICAL_FEE, BigDecimal.valueOf(fee),
+                        service.counterpart() + " 환불", service.ref() + ":" + tx + ":refund");
             }
             return Result.REFUNDED;
         }
@@ -355,7 +384,7 @@ public final class RescuePaymentService {
                         }
                         if (split.medic() > 0) {
                             ledger.append(c, medic, LedgerKind.MEDICAL_SHARE, BigDecimal.valueOf(split.medic()),
-                                    "119", "rescue:" + tx + ":medic");
+                                    service.counterpart(), service.ref() + ":" + tx + ":medic");
                         }
                         return Result.CONFIRMED;
                     }
@@ -388,7 +417,7 @@ public final class RescuePaymentService {
         if (!payments.available()) {
             return RecoveryReport.NOT_RUN;
         }
-        var rows = journal.findOpen(connection, TX_TYPE, startedAt, 500);
+        var rows = journal.findOpen(connection, service.txType(), startedAt, 500);
         int refunded = 0, cancelled = 0, held = 0, skipped = 0, failed = 0;
         for (var row : rows) {
             Result result;

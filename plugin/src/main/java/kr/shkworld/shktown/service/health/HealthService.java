@@ -175,6 +175,20 @@ public final class HealthService implements Listener {
         return true;
     }
 
+    /** 현재 체력의 최대 체력 대비 % (0~100). 일반 치료비 판정에 쓴다 (의료대원 기획서 자). */
+    public double percent(UUID player) {
+        return health.value(player) * 100.0 / health.max();
+    }
+
+    /** 일반 치료: 최대 체력으로 채운다. 기절 중이면 false(치료가 아니라 응급구조 대상). */
+    public boolean healFully(Player player) {
+        if (fainted.containsKey(player.getUniqueId())) {
+            return false;
+        }
+        health.set(player.getUniqueId(), health.max());
+        return true;
+    }
+
     public HealthConfig config() {
         return config;
     }
