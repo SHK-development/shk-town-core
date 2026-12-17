@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.core.living.resource;
 
+import kr.shkworld.shktown.core.vitals.BuffMath;
 import kr.shkworld.shktown.core.license.LicenseType;
 
 import java.util.List;
@@ -50,11 +51,20 @@ public record ResourceNodeRules(LicenseType license, String mob, String tag, int
         return roll < tool.extraPercent() ? 2 : 1;
     }
 
+    /**
+     * 버프를 더한 추가 획득 판정 (COOK-REQ-040). roll은 0 이상 만분율 눈금({@link BuffMath#SCALE}) 미만이고, 도구 확률에
+     * 버프 %p를 더한 하나의 확률로 한 번 판정한다 (추가는 최대 1개).
+     */
+    public int quantity(int roll, Tool tool, double buffPercent) {
+        return roll < BuffMath.addBasisPoints(tool.extraPercent() * (BuffMath.SCALE / 100), buffPercent) ? 2 : 1;
+    }
+
     /** 자원 노드 수확 1회의 경험치. 추가 획득으로 늘지 않는다 (POLICIES-POL-032). */
     public int experience() {
         return xp;
     }
 
+    /** 작업 시간(틱). 버프로 줄인 시간은 {@link BuffMath#shortenedTicks}를 거쳐 쓴다 (COOK-REQ-041). */
     public int duration(int grade, Tool tool) {
         return ticks - (9 - Math.max(5, grade)) * rankSpeed - tool.speed();
     }

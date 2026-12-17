@@ -52,6 +52,9 @@ public final class ProfessionBootstrap {
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
     private WorkbenchEngine engine;
+    /** 요리 추가 획득 분류 (COOK-REQ-044). cooking.yml을 읽지 못했으면 null. */
+    private CookingConfig cookingConfig;
+    private boolean buffProtection;
     private ProfessionalProgressRepository progress;
     /** 켜진 전문 직업 (라이센스 ID → 설정). */
     private final Map<String, ProfessionConfig> professions = new LinkedHashMap<>();
@@ -83,6 +86,20 @@ public final class ProfessionBootstrap {
     /** 수첩 전문 탭 값 (`%shktown_pro_slots_*%`, LICENSE-REQ-033). */
     public kr.shkworld.shktown.service.license.ProfessionalSlotsFeed slotsFeed() {
         return slotsFeed;
+    }
+
+    /**
+     * 요리 버프 연동 (COOK-REQ-042·044). 제작·가공·제련 성공률·파괴 방지와 요리 추가 획득이 판정하는 순간 값을 읽는다.
+     * 버프가 없는 환경(null)이면 버프 없이 동작한다.
+     */
+    public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
+        if (engine == null) {
+            return;
+        }
+        java.util.function.Function<kr.shkworld.shktown.core.workbench.Recipe,
+                java.util.Optional<kr.shkworld.shktown.config.cooking.ExtraCooking.Batch>> extra =
+                cookingConfig == null ? recipe -> java.util.Optional.empty() : cookingConfig::extraBatch;
+        engine.buffs(buffs, buffProtection, extra);
     }
 
     public ProfessionalProgressRepository progress() {
@@ -117,9 +134,13 @@ public final class ProfessionBootstrap {
                         + "을(를) 끕니다: " + e.getMessage(), e instanceof IllegalArgumentException ? null : e);
             }
         }
+        this.cookingConfig = cooking;
         WorkbenchConfig workbenchConfig;
         try {
-            workbenchConfig = WorkbenchConfig.load(load("workbench.yml"));
+            var workbenchYaml = load("workbench.yml");
+            workbenchConfig = WorkbenchConfig.load(workbenchYaml);
+            // 제작·가공·제련 파괴 방지 버프 반영 여부 (COOK-REQ-042 적용안이라 기본 꺼짐)
+            buffProtection = workbenchYaml.getBoolean("buff-protection", false);
         } catch (InvalidConfigurationException | IllegalArgumentException e) {
             plugin.getLogger().severe("workbench.yml 설정 오류로 작업대를 작업대 없이 시작합니다: " + e.getMessage());
             workbenchConfig = new WorkbenchConfig(2, 8, "treasury", Map.of());

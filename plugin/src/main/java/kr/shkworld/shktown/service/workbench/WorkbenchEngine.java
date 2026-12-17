@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.workbench;
 
+import kr.shkworld.shktown.config.cooking.ExtraCooking;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.common.QuickAccess;
@@ -7,6 +8,9 @@ import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.treasury.TreasuryTypes;
+import kr.shkworld.shktown.core.vitals.BuffEffect;
+import kr.shkworld.shktown.core.vitals.BuffLookup;
+import kr.shkworld.shktown.core.vitals.BuffMath;
 import kr.shkworld.shktown.core.workbench.Blueprints;
 import kr.shkworld.shktown.core.workbench.ClickCounter;
 import kr.shkworld.shktown.core.workbench.CraftRoll;
@@ -40,6 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.logging.Level;
 
 /**
@@ -73,6 +78,12 @@ public final class WorkbenchEngine {
     private final Map<String, WorkbenchMaterials.Look> looks = new HashMap<>();
     private final AtomicInteger pending = new AtomicInteger();
     private BukkitTask ticker;
+    /** 버프 값을 읽는 창구 (능력치 기능이 꺼졌으면 NONE). 판정하는 순간 읽는다 (COOK-REQ-042·044). */
+    private BuffLookup buffs = BuffLookup.NONE;
+    /** 제작·가공·제련 파괴 방지 버프를 반영할지 (COOK-REQ-042 적용안이라 설정 스위치, 기본 꺼짐). */
+    private boolean buffProtection;
+    /** 요리 추가 획득 대상이면 추가 1회분 (COOK-REQ-044). 요리가 꺼졌으면 항상 비어 있다. */
+    private Function<Recipe, Optional<ExtraCooking.Batch>> extraCooking = recipe -> Optional.empty();
 
     public WorkbenchEngine(JavaPlugin plugin, WorkbenchConfig config, Map<String, ProfessionConfig> professions,
                            DataSource database, ProfessionalProgressRepository progress, TreasuryStorage treasury,
@@ -87,6 +98,13 @@ public final class WorkbenchEngine {
         this.gate = gate;
         this.messages = messages;
         this.blueprints = new BlueprintItems(messages);
+    }
+
+    /** 버프 연동 (COOK-REQ-042·044). 시작할 때 한 번 연결한다. */
+    public void buffs(BuffLookup buffs, boolean buffProtection, Function<Recipe, Optional<ExtraCooking.Batch>> extraCooking) {
+        this.buffs = buffs == null ? BuffLookup.NONE : buffs;
+        this.buffProtection = buffProtection;
+        this.extraCooking = extraCooking;
     }
 
     public void enable() {
@@ -657,8 +675,8 @@ public final class WorkbenchEngine {
             if (!success) {
                 player.sendMessage(messages.get("workbench.reward-failed"));
             }
-        } else if (CraftRoll.roll(recipe, session.successRate(recipe), ThreadLocalRandom.current())
-                instanceof CraftRoll.Outcome.Failure failure) {
+        } else if (CraftRoll.roll(recipe, buffedSuccessRate(player, session, recipe), buffedProtection(player, session),
+                ThreadLocalRandom.current()) instanceof CraftRoll.Outcome.Failure failure) {
             success = false;
             if (!failure.destroy().isEmpty()) {
                 CustomItems.take(player, new HashMap<>(failure.destroy()));
@@ -669,6 +687,7 @@ public final class WorkbenchEngine {
             for (var stack : outputs(recipe)) {
                 CustomItems.give(player, stack);
             }
+            giveExtraCooking(player, recipe);
         }
         recipe.tool().ifPresent(tool -> wearTool(player, tool));
         if (CraftRoll.hammerConsumed(recipe, success, ThreadLocalRandom.current())) {
@@ -704,6 +723,51 @@ public final class WorkbenchEngine {
         }
         // 다음 주기를 못 하면 기다리게 하지 않고 바로 멈춘다.
         blocker(player, session, recipe).ifPresent(reason -> halt(player, session, reason));
+    }
+
+    /** 성공률 버프 (COOK-REQ-042): 레시피·등급·작업대 성공률에 이 직업의 성공률 버프 %p를 더한다. 판정하는 순간 읽는다. */
+    private double buffedSuccessRate(Player player, WorkbenchSession session, Recipe recipe) {
+        double rate = session.successRate(recipe);
+        var effect = switch (session.profession().license()) {
+            case CRAFTING -> BuffEffect.SUCCESS_CRAFT;
+            case WOODWORKING -> BuffEffect.SUCCESS_PROCESS;
+            case SMELTING -> BuffEffect.SUCCESS_SMELT;
+            default -> null;
+        };
+        return effect == null ? rate : BuffMath.successRate(rate, buffs.total(player.getUniqueId(), effect));
+    }
+
+    /** 파괴 방지 버프 %p (COOK-REQ-042). 설정 스위치가 꺼져 있거나 해당 직업이 아니면 0. */
+    private double buffedProtection(Player player, WorkbenchSession session) {
+        if (!buffProtection) {
+            return 0;
+        }
+        var effect = switch (session.profession().license()) {
+            case CRAFTING -> BuffEffect.PROTECT_CRAFT;
+            case WOODWORKING -> BuffEffect.PROTECT_PROCESS;
+            case SMELTING -> BuffEffect.PROTECT_SMELT;
+            default -> null;
+        };
+        return effect == null ? 0 : buffs.total(player.getUniqueId(), effect);
+    }
+
+    /**
+     * 요리 추가 획득 (COOK-REQ-044): 완성 음식 성공 회차마다 EXTRA_COOKING% 확률로 같은 음식 1개를 더 준다. 추가분은 석탄·
+     * 그릇을 1개씩 더 쓰고, 재료가 없거나 받을 자리가 없으면 기본 산출만 한다. 경험치는 다시 주지 않는다.
+     */
+    private void giveExtraCooking(Player player, Recipe recipe) {
+        var batch = extraCooking.apply(recipe);
+        if (batch.isEmpty() || !BuffMath.chance(buffs.total(player.getUniqueId(), BuffEffect.EXTRA_COOKING),
+                ThreadLocalRandom.current())) {
+            return;
+        }
+        var extra = batch.get();
+        var stacks = stacks(extra.outputs());
+        if (!CustomItems.has(player, extra.inputs()) || !CustomItems.canReceive(player, stacks.toArray(ItemStack[]::new))) {
+            return;
+        }
+        CustomItems.take(player, new HashMap<>(extra.inputs()));
+        stacks.forEach(stack -> CustomItems.give(player, stack));
     }
 
     /**

@@ -113,6 +113,7 @@ public final class LivingBootstrap {
                 healthConfig, messages, id -> this.vitals != null && this.vitals.full(id, healthConfig.rules().regenVital()),
                 player -> slaughter != null && slaughter.inSession(player));
         this.vitals = enableVitals(source, messages);
+        this.resourceNodes.buffs(buffs());
         this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, preferences,
                 vitals == null ? kr.shkworld.shktown.service.health.VirtualHealthHud.FALLBACK_POPUPS : vitals.popups());
         if (healthService != null) {
@@ -247,6 +248,7 @@ public final class LivingBootstrap {
             try {
                 var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate, messages, fishingRecords);
                 module.preferences(preferences);
+                module.buffs(buffs());
                 new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate,
                         messages).enable();
                 module.start(guard);
@@ -290,6 +292,7 @@ public final class LivingBootstrap {
                 var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate, messages, visuals,
                         playerSettings);
                 module.preferences(preferences);
+                module.buffs(buffs());
                 module.purchases(purchases, currency);
                 module.settings(settingsMenu);
                 if (xpPlaceholders != null) {
@@ -337,6 +340,7 @@ public final class LivingBootstrap {
                 var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages, visuals,
                         presentation);
                 module.preferences(preferences);
+                module.buffs(buffs());
                 module.virtualHealth(health);
                 if (healthService != null) {
                     // 도축장 즉사도 서버 공통 사망(페널티·병원 부활)으로 (「라이센스/도축업」 "서버 공통 사망 시스템에 따른다")
@@ -409,6 +413,11 @@ public final class LivingBootstrap {
             plugin.getLogger().log(Level.SEVERE, "기존 벌목 납품 기록을 복사하지 못해 일일 납품을 비활성화합니다.", error);
             return false;
         }
+    }
+
+    /** 요리 버프 값을 읽는 창구. 능력치 기능을 켜지 못했으면 버프 없음(NONE). */
+    public kr.shkworld.shktown.core.vitals.BuffLookup buffs() {
+        return vitals == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : vitals;
     }
 
     /**

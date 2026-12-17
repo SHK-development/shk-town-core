@@ -8,6 +8,8 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.vitals.BuffEffect;
+import kr.shkworld.shktown.core.vitals.BuffMath;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
@@ -80,6 +82,13 @@ public final class FishingListener implements Listener {
     }
 
     private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
+    /** 버프 값을 읽는 창구 (COOK-REQ-040~041). 능력치 기능이 꺼졌으면 NONE. 판정하는 순간 읽는다. */
+    private kr.shkworld.shktown.core.vitals.BuffLookup buffs = kr.shkworld.shktown.core.vitals.BuffLookup.NONE;
+
+    /** 버프 연동. 지정하지 않으면 버프 없음. */
+    public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
+        this.buffs = buffs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : buffs;
+    }
 
     /** 개인 설정(효과음)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
     public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
@@ -193,6 +202,13 @@ public final class FishingListener implements Listener {
         }
         var effect = event.getEffect();
         effect.waitTimeAdder(effect.waitTimeAdder() + rules.waitAdder(session.grade));
+        // 낚시 대기 시간 단축 버프 (COOK-REQ-041): 미니게임이 뜨기까지의 대기(기본 + 등급 가감)만 줄이고, 미니게임 제한 시간
+        // (gameTime)은 건드리지 않는다. CustomFishing 2.3.28 VanillaMechanic은 대기를 max(100, 기본×배율 + 가산)틱으로 정한다.
+        double factor = BuffMath.timeFactor(buffs.total(player.getUniqueId(), BuffEffect.FISH_WAIT));
+        if (factor < 1) {
+            effect.waitTimeMultiplier(effect.waitTimeMultiplier() * factor);
+            effect.waitTimeAdder(effect.waitTimeAdder() * factor);
+        }
         if (session.wantsFloat && !session.floatChecked) {
             session.floatChecked = true;
             // CustomFishing 2.3.28은 이 이벤트를 메인 스레드 반복 작업(sync().runRepeating)에서 보낸다 (jar 확인).
@@ -282,7 +298,7 @@ public final class FishingListener implements Listener {
                 return;
             }
             grades.put(id, grade);
-            var rewards = rules.roll(grade, withFloat, ThreadLocalRandom.current());
+            var rewards = rules.roll(grade, withFloat, buffs.total(id, BuffEffect.EXTRA_FISH), ThreadLocalRandom.current());
             int given = 0;
             var caught = new java.util.HashMap<String, Integer>();
             for (var item : rewards) {

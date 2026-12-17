@@ -20,8 +20,9 @@ import java.util.regex.Pattern;
  *
  * @param profession 라이센스·승급·레시피 (공통 작업대 엔진이 쓴다)
  * @param foods      레시피 ID → 조리대와 섭취 효과
+ * @param extra      요리 추가 획득(COOK-REQ-044) 대상 분류
  */
-public record CookingConfig(ProfessionConfig profession, Map<String, Food> foods) {
+public record CookingConfig(ProfessionConfig profession, Map<String, Food> foods, ExtraCooking extra) {
     private static final Pattern STATION_ID = Pattern.compile("cooking_[a-z][a-z0-9_]*");
 
     /**
@@ -35,6 +36,11 @@ public record CookingConfig(ProfessionConfig profession, Map<String, Food> foods
      * @param farmLimit   농사 한도(칸), 없으면 0
      */
     public record Food(String station, int hunger, int thirst, String buff, int buffMinutes, int farmLimit) {}
+
+    /** 이 레시피가 완성 음식이면 요리 추가 획득 1회분 (COOK-REQ-044). 정식·음료·가공이면 비어 있다. */
+    public Optional<ExtraCooking.Batch> extraBatch(kr.shkworld.shktown.core.workbench.Recipe recipe) {
+        return food(recipe.id()).flatMap(food -> extra.batch(recipe, food.station()));
+    }
 
     public Optional<Food> food(String recipeId) {
         return Optional.ofNullable(foods.get(recipeId));
@@ -72,7 +78,7 @@ public record CookingConfig(ProfessionConfig profession, Map<String, Food> foods
                 }
             }
         }
-        return new CookingConfig(profession, Map.copyOf(foods));
+        return new CookingConfig(profession, Map.copyOf(foods), ExtraCooking.load(yaml.getConfigurationSection("extra-cooking")));
     }
 
     private static Food food(ConfigurationSection r) {

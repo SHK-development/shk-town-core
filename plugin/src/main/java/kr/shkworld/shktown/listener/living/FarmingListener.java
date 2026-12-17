@@ -12,6 +12,7 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
@@ -409,7 +410,10 @@ public final class FarmingListener implements Listener {
                 return;
             }
             grades.put(online.getUniqueId(), grade);
-            int amount = rules.amount(grade, sickle, ThreadLocalRandom.current());
+            // 기본 산출물 추가 버프(COOK-REQ-040)는 낫 추가 획득 확률에 더해 한 번 판정한다. 한도 칸은 성공 여부와 관계없이 칸마다 차감한다.
+            var playerId = online.getUniqueId();
+            int amount = rules.amount(grade, sickle, buffs.total(playerId, BuffEffect.EXTRA_FARM), ThreadLocalRandom.current());
+            buffs.spendUse(playerId, BuffEffect.EXTRA_FARM);
             int dropped = CustomItems.give(online, CustomItems.create(crop.item(), amount));
             if (dropped > 0) {
                 plugin.getLogger().warning("농사 수확물 지급 중 공간 부족 (초과분 드롭): player=" + record.player() + ", dropped=" + dropped);
@@ -651,6 +655,13 @@ public final class FarmingListener implements Listener {
     private final Set<UUID> hinted = new HashSet<>();
     private HintDisplay hintImages;
     private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
+    /** 버프 값을 읽는 창구 (COOK-REQ-040~041). 능력치 기능이 꺼졌으면 NONE. 판정하는 순간 읽는다. */
+    private kr.shkworld.shktown.core.vitals.BuffLookup buffs = kr.shkworld.shktown.core.vitals.BuffLookup.NONE;
+
+    /** 버프 연동. 지정하지 않으면 버프 없음. */
+    public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
+        this.buffs = buffs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : buffs;
+    }
 
     /** 개인 설정(힌트)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
     public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
