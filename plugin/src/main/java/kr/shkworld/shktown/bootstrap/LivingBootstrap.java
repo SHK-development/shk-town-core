@@ -235,14 +235,18 @@ public final class LivingBootstrap {
 
     /**
      * 생활 도감 기록 테이블(낚시 기존 테이블 포함)을 만들고 기록 창구를 연다. 만들지 못해도 생활 직업은 켠다 (기록·값만 빠진다).
+     * 도감 표만 못 만들면 낚시 기록은 그대로 켠다.
      */
     private void prepareDex(DataSource source) {
         var records = new kr.shkworld.shktown.persistence.living.LifeRecords();
         try {
             records.initialize(source);
         } catch (IOException | SQLException error) {
-            plugin.getLogger().log(Level.WARNING, "생활 도감 기록 테이블을 만들지 못해 기록 없이 생활 직업을 켭니다.", error);
-            return;
+            if (!records.fishingReady()) {
+                plugin.getLogger().log(Level.WARNING, "생활 도감 기록 테이블을 만들지 못해 기록 없이 생활 직업을 켭니다.", error);
+                return;
+            }
+            plugin.getLogger().log(Level.WARNING, "생활 도감 표(dex_stats·dex_catches)를 만들지 못해 낚시 기록만 켭니다.", error);
         }
         lifeRecords = records;
         dex = kr.shkworld.shktown.service.living.AsyncDexRecorder.forPlugin(plugin, source, records);

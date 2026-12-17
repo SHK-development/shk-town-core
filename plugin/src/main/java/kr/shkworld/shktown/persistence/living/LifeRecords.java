@@ -31,12 +31,35 @@ public final class LifeRecords {
         }
     }
 
-    private final FishingRecords fishing = new FishingRecords();
+    static final List<String> DEX_SCHEMA = List.of("/db/dex_stats.sql", "/db/dex_catches.sql");
 
-    /** 표를 만든다 (이미 있으면 그대로). 낚시 표도 함께 만든다. */
+    private final FishingRecords fishing = new FishingRecords();
+    private final List<String> dexSchema;
+    private volatile boolean fishingTables;
+    private volatile boolean dexTables;
+
+    public LifeRecords() {
+        this(DEX_SCHEMA);
+    }
+
+    LifeRecords(List<String> dexSchema) {
+        this.dexSchema = List.copyOf(dexSchema);
+    }
+
+    /**
+     * 표를 만든다 (이미 있으면 그대로). 이미 배포된 낚시 표를 먼저 만들어, 도감 표를 만들지 못해도 낚시 기록은 계속된다
+     * ({@link #fishingReady()}). 도감 표가 없으면 낚시 외 콘텐츠의 기록은 건너뛰고 조회는 빈 기록이다.
+     */
     public void initialize(DataSource source) throws IOException, SQLException {
-        SqlSchema.run(source, List.of("/db/dex_stats.sql", "/db/dex_catches.sql"));
         fishing.initialize(source);
+        fishingTables = true;
+        SqlSchema.run(source, dexSchema);
+        dexTables = true;
+    }
+
+    /** 낚시 표가 준비됐다 ({@link #initialize}가 도감 표에서 실패했어도 낚시는 쓸 수 있다). */
+    public boolean fishingReady() {
+        return fishingTables;
     }
 
     /** 시도 1회를 더한다. {@code success}면 성공 수도 1 더한다. */
@@ -44,6 +67,9 @@ public final class LifeRecords {
         Objects.requireNonNull(content, "content");
         if (content == DexContent.FISHING) {
             fishing.attempt(c, player, success);
+            return;
+        }
+        if (!dexTables) {
             return;
         }
         try (var statement = c.prepareStatement("""
@@ -75,6 +101,9 @@ public final class LifeRecords {
             fishing.caught(c, player, positive);
             return;
         }
+        if (!dexTables) {
+            return;
+        }
         try (var statement = c.prepareStatement("""
                 INSERT INTO dex_catches (player_uuid, content, item_id, amount) VALUES (?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE amount = dex_catches.amount + ?""")) {
@@ -95,6 +124,9 @@ public final class LifeRecords {
         if (content == DexContent.FISHING) {
             var legacy = fishing.stats(c, player);
             return new Stats(legacy.attempts(), legacy.successes(), legacy.catches());
+        }
+        if (!dexTables) {
+            return Stats.EMPTY;
         }
         long attempts = 0;
         long successes = 0;
