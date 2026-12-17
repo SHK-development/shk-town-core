@@ -1,0 +1,71 @@
+# 수리 · 수리 스테이션 (docs/specs/production/repair.md, REPAIR-REQ-*). 모든 숫자는 이 파일에서 바꾼다.
+# 서버 파일(plugins/SHKTown/repair.yml)이 없으면 이 파일이 복사된다. 확정 값은 기획서 원문 표, [임시]는 원문 미정이라 설정한 값이다.
+# 위치는 여기에 쓰지 않는다. 수리상인·스테이션·기관 NPC는 Citizens NPC가 콘솔 명령(/shkrepair open <시설> <플레이어>)을 실행하고,
+# 좌표는 locations.yml 레지스트리 지점 ID(refs)로 참조한다. 배치 장소는 운영진이 정한다 (기획 공백 G-1).
+
+# 수리 화면을 열 수 있는가. false면 명령이 안내만 하고 열지 않는다.
+enabled: true
+
+# 남은 내구도 비율 구간 경계(%). 현재/최대의 반올림 전 비율로 정한다.
+# 초록: green-min 이상 100 미만, 노랑: yellow-min 이상 green-min 미만, 빨강: 0 초과 yellow-min 미만, 검정: 0 (고장)
+tiers:
+  green-min: 67
+  yellow-min: 34
+
+# 결과 판정 (일반 시설 공통). 먼저 성공/실패를 정하고, 실패했을 때만 파괴 판정을 한다.
+# 실패 시 파괴 확률(%) = min(100, 시설 destroy-multiplier x (destroy-base-percent + floor(누적 성공 횟수 / destroy-step)))
+success-percent: 50
+destroy-base-percent: 1
+destroy-step: 10
+
+# NPC에서 이 거리(블록) 안에 있어야 연다. refs가 비어 있으면 거리를 보지 않는다 (명령 실행자가 NPC이므로).
+open-distance: 12
+
+# 일반 시설. fees는 구간별 수리비(원), 성공·보존·파괴 모두 차감한다 (싱크, 국고로 가지 않는다).
+# refs: locations.yml 지점 ID 목록 (선택). 적으면 그 지점 근처에서만 열린다.
+facilities:
+  station:
+    fees: { green: 1000, yellow: 2500, red: 5000, black: 5000 }
+    destroy-multiplier: 1
+    refs: []
+  merchant:
+    fees: { green: 2000, yellow: 5000, red: 10000, black: 10000 }
+    destroy-multiplier: 2
+    refs: []
+
+# 수리보호권 (REPAIR-REQ-040~045). 도입은 2단계이므로 기본 꺼짐이다. 획득처·가격은 미정이라 만들지 않았다 (획득 경로 없음).
+# item은 임시 아이템 ID이며 디자인이 끝나도 ID는 유지한다.
+protection:
+  enabled: false
+  item: 'shktown:repair_protection'
+
+# vitals.yml의 repair_3 ("수리 성공률 +3%p") 효과를 수리 성공률에 더할지 (REPAIR-REQ-036, 원문 공백 G-6).
+# [미결정] 기획자 결정 전까지 켜지 않는다. 지금은 이 값을 true로 해도 적용하지 않고 경고만 남긴다.
+stat-bonus:
+  enabled: false
+
+# 기관 장비 판정 (REPAIR-REQ-003/004/064). 아이템 이름이 아니라 CraftEngine 아이템 ID로 가른다.
+# 끝이 *이면 접두 일치. 아이템에 PDC shktown:agency(기관 ID 문자열)가 있으면 그 값이 먼저 쓰인다.
+# [임시] 경찰·방송국 등 기관 장비 목록은 기획 확정 뒤 이 목록에 채운다. 일반 시설은 여기 있는 장비를 모두 거절한다.
+equipment:
+  agencies:
+    police: ['shktown:police_*', 'shktown:civil_police_uniform']
+    medical: ['shktown:medical_*', 'shktown:ems_*', 'shktown:civil_aed']
+    cityhall: []
+    broadcast: []
+
+# [임시] 원문이 "미정"인 기관 수리 NPC (REPAIR-REQ-060~063, 기획서 5장 R-1~R-6). 확정 정책이 아니다.
+provisional:
+  agency:
+    # R-1: 수리 스테이션 요금과 같다. R-2: 성공 50%, 파괴는 스테이션 식. R-3: 보호권 적용 안 함.
+    fees: { green: 1000, yellow: 2500, red: 5000, black: 5000 }
+    success-percent: 50
+    destroy-multiplier: 1
+    protection: false
+    # R-4: 예산이 모자라도 차감한다(적자 허용, treasury.alert-threshold 알림만). R-5: 소속과 무관하게 그 기관 장비를 가진 사람.
+    # account는 core/treasury 기관 예산 계정 ID다. 계정이 없으면(방송국 등) 그 기관 NPC는 수리를 받지 않는다.
+    institutions:
+      police: { account: 'police', refs: [] }
+      medical: { account: 'medical', refs: [] }
+      cityhall: { account: 'cityhall', refs: [] }
+      broadcast: { account: 'broadcast', refs: [] }

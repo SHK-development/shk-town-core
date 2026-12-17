@@ -19,6 +19,7 @@ import java.util.UUID;
 public final class LedgerRevenueSink implements RevenueSink {
     static final Map<String, LedgerKind> KINDS = Map.of(
             "ITEM_PURCHASE", LedgerKind.ITEM_PURCHASE,
+            "REPAIR_FEE", LedgerKind.REPAIR_FEE,
             "LICENSE_PURCHASE", LedgerKind.LICENSE_PURCHASE,
             "LICENSE_PROMOTION", LedgerKind.LICENSE_PROMOTION);
 

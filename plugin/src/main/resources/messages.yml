@@ -855,6 +855,7 @@ bank:
     OTHER: '기타 입출금'
     MEDICAL_FEE: '119 응급구조비'
     MEDICAL_SHARE: '119 구조 수당'
+    REPAIR_FEE: '수리비'
 
 # 스마트폰 (smartphone.md)
 phone:
