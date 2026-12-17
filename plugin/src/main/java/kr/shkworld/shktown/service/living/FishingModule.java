@@ -33,7 +33,7 @@ public final class FishingModule {
 
     public static FishingModule prepare(JavaPlugin plugin, ConfigurationSection config, LifeLicenseRepository licenses,
                                         PlayerTasks tasks, ServiceGate gate, Messages messages,
-                                        kr.shkworld.shktown.persistence.living.FishingRecords records) {
+                                        kr.shkworld.shktown.persistence.living.LifeRecords records) {
         var rules = FishingRulesLoader.load(config);
         // 물고기·낚시찌, 그리고 쓸 수 있는 낚싯대가 하나도 없으면 낚시가 성립하지 않으므로 시작하지 않는다.
         // 낚싯대 일부만 CE에 없으면 경고만 남긴다(배포 순서가 어긋나도 기본 낚싯대 낚시는 유지, QA C-4).

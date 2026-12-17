@@ -7,6 +7,7 @@ import kr.shkworld.shktown.core.vitals.BuffMath;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
+import kr.shkworld.shktown.persistence.living.DexContent;
 import kr.shkworld.shktown.persistence.living.LivingDeliveryStorage;
 import kr.shkworld.shktown.service.living.ResourceNodeRespawns;
 import kr.shkworld.shktown.task.PlayerTasks;
@@ -84,6 +85,7 @@ public final class ResourceNodeListener implements Listener {
     private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
     /** 버프 값을 읽는 창구 (COOK-REQ-040~041). 능력치 기능이 꺼졌으면 NONE. 판정하는 순간 읽는다. */
     private kr.shkworld.shktown.core.vitals.BuffLookup buffs = kr.shkworld.shktown.core.vitals.BuffLookup.NONE;
+    private kr.shkworld.shktown.service.living.DexRecorder dex = kr.shkworld.shktown.service.living.DexRecorder.NONE;
 
     public ResourceNodeListener(JavaPlugin plugin, LifeLicenseRepository licenses, LivingDeliveryStorage storage,
                                 PlayerTasks tasks, ResourceNodeRespawns respawns, ServiceGate gate, Messages messages) {
@@ -106,6 +108,11 @@ public final class ResourceNodeListener implements Listener {
     /** 개인 설정(효과음·힌트)을 읽을 곳. 지정하지 않으면 모두 기본값(켜짐). */
     public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
         this.preferences = preferences;
+    }
+
+    /** 생활 도감 기록 창구 (core/life-dex.md). 지정하지 않으면 기록하지 않는다. */
+    public void dex(kr.shkworld.shktown.service.living.DexRecorder dex) {
+        this.dex = dex == null ? kr.shkworld.shktown.service.living.DexRecorder.NONE : dex;
     }
 
     private boolean wants(Player player, kr.shkworld.shktown.core.common.Preference preference) {
@@ -623,6 +630,9 @@ public final class ResourceNodeListener implements Listener {
                 rewards.forEach(item -> location.getWorld().dropItemNaturally(location, item));
             } else {
                 rewards.forEach(item -> CustomItems.give(recipient, item));
+                // 도감: 채집 1회가 곧 성공이다 (실패 개념이 없다). 지급한 아이템만 센다
+                dex.record(playerId, mining(session) ? DexContent.MINING : DexContent.WOODCUTTING, true,
+                        kr.shkworld.shktown.service.living.DexRecorder.amounts(rewards));
                 if (wants(recipient, kr.shkworld.shktown.core.common.Preference.SFX)) {
                     recipient.playSound(location, rules.finishSound(), 0.65f, 1.0f);
                 }

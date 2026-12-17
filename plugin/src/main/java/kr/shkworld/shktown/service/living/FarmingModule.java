@@ -91,6 +91,10 @@ public final class FarmingModule {
         listener.preferences(preferences);
     }
 
+    public void dex(DexRecorder dex) {
+        listener.dex(dex);
+    }
+
     public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
         listener.buffs(buffs);
     }

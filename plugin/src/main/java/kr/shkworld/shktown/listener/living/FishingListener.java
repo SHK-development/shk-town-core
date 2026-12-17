@@ -58,7 +58,8 @@ public final class FishingListener implements Listener {
     /** 성공 연출 효과음 (A안, fishing.yml catch.sound). 비어 있으면 소리 없이 제목만 보여 준다. */
     private final String catchSound;
     /** 도감 기록. 테이블을 만들지 못했으면 null (낚시는 그대로 한다). */
-    private final kr.shkworld.shktown.persistence.living.FishingRecords records;
+    private final kr.shkworld.shktown.persistence.living.LifeRecords records;
+    private static final kr.shkworld.shktown.persistence.living.DexContent DEX = kr.shkworld.shktown.persistence.living.DexContent.FISHING;
     private final Map<UUID, Session> sessions = new HashMap<>();
     /** 낚시 등급 캐시 (대기시간용). 확률 판정은 보상 시점의 DB 등급을 쓴다. 라이선스 없음은 캐시하지 않는다. */
     private final Map<UUID, Integer> grades = new HashMap<>();
@@ -97,7 +98,7 @@ public final class FishingListener implements Listener {
 
     public FishingListener(JavaPlugin plugin, FishingRules rules, LifeLicenseRepository licenses, PlayerTasks tasks,
                     ServiceGate gate, Messages messages, String catchSound,
-                    kr.shkworld.shktown.persistence.living.FishingRecords records) {
+                    kr.shkworld.shktown.persistence.living.LifeRecords records) {
         this.catchSound = catchSound;
         this.records = records;
         this.plugin = plugin;
@@ -253,7 +254,7 @@ public final class FishingListener implements Listener {
             player.sendActionBar(messages.get(session.floatUsed ? "living.fishing.missed-float" : "living.fishing.missed"));
             if (records != null) {
                 tasks.run(id, connection -> {
-                    records.attempt(connection, id, false);
+                    records.attempt(connection, id, DEX, false);
                     return null;
                 }, ignored -> { }, () -> plugin.getLogger().warning("낚시 기록 저장 실패: " + id));
             }
@@ -272,7 +273,7 @@ public final class FishingListener implements Listener {
             if (records != null) {
                 // 도감 기록: 경험치와 같은 시점에 남긴다 (기록 실패가 보상을 막지 않도록 따로 잡는다)
                 try {
-                    records.attempt(connection, id, true);
+                    records.attempt(connection, id, DEX, true);
                 } catch (java.sql.SQLException e) {
                     plugin.getLogger().warning("낚시 기록 저장 실패: " + id + " " + e);
                 }
@@ -309,7 +310,7 @@ public final class FishingListener implements Listener {
             }
             if (records != null && !caught.isEmpty()) {
                 tasks.run(id, connection -> {
-                    records.caught(connection, id, caught);
+                    records.caught(connection, id, DEX, caught);
                     return null;
                 }, ignored -> { }, () -> plugin.getLogger().warning("낚시 획득 기록 저장 실패: " + id + " " + caught));
             }

@@ -58,6 +58,9 @@ public final class LivingBootstrap {
 
     private FishingModule fishing;
     private SlaughterModule slaughter;
+    /** 생활 도감 기록 (core/life-dex.md). 테이블을 만들지 못했으면 null이고 기록·값은 비활성이다. */
+    private kr.shkworld.shktown.persistence.living.LifeRecords lifeRecords;
+    private kr.shkworld.shktown.service.living.DexRecorder dex = kr.shkworld.shktown.service.living.DexRecorder.NONE;
     private final kr.shkworld.shktown.core.common.Preferences preferences;
     /** 위치 레지스트리: 납품 장소·농사 구역·도축 우리의 {@code ref:}를 푼다 (locations.md). */
     private final kr.shkworld.shktown.config.location.Locations locations;
@@ -131,6 +134,8 @@ public final class LivingBootstrap {
         }
 
         storage.initialize(source);
+        prepareDex(source);
+        this.resourceNodes.dex(dex);
         boolean deliveries = prepareDeliveries(source);
         if (nodeJobs) {
             for (var profile : List.of(LivingJobCommands.Profile.WOODCUTTING, LivingJobCommands.Profile.MINING)) {
@@ -176,6 +181,11 @@ public final class LivingBootstrap {
             }
             if (slaughter != null) {
                 xpPlaceholders.slaughter(slaughter::hudValue);
+            }
+            if (lifeRecords != null) {
+                var dexValues = kr.shkworld.shktown.service.living.DexPlaceholders.enable(plugin, source, lifeRecords, dexTotals(),
+                        CustomItems::displayName);
+                xpPlaceholders.extend(dexValues::placeholder, "dex_");
             }
             xpPlaceholders.register();
             healthHud.enable(); // 값(PlaceholderAPI)이 있을 때만 HUD를 띄운다
@@ -223,6 +233,46 @@ public final class LivingBootstrap {
         }
     }
 
+    /**
+     * 생활 도감 기록 테이블(낚시 기존 테이블 포함)을 만들고 기록 창구를 연다. 만들지 못해도 생활 직업은 켠다 (기록·값만 빠진다).
+     */
+    private void prepareDex(DataSource source) {
+        var records = new kr.shkworld.shktown.persistence.living.LifeRecords();
+        try {
+            records.initialize(source);
+        } catch (IOException | SQLException error) {
+            plugin.getLogger().log(Level.WARNING, "생활 도감 기록 테이블을 만들지 못해 기록 없이 생활 직업을 켭니다.", error);
+            return;
+        }
+        lifeRecords = records;
+        dex = kr.shkworld.shktown.service.living.AsyncDexRecorder.forPlugin(plugin, source, records);
+    }
+
+    /** config.yml {@code dex.totals.<콘텐츠>}: 도감의 전체 종류 수. 0이나 없는 값은 정해지지 않음. */
+    private java.util.Map<kr.shkworld.shktown.persistence.living.DexContent, Integer> dexTotals() {
+        var totals = new java.util.EnumMap<kr.shkworld.shktown.persistence.living.DexContent, Integer>(
+                kr.shkworld.shktown.persistence.living.DexContent.class);
+        var section = plugin.getConfig().getConfigurationSection("dex.totals");
+        if (section == null) {
+            return totals;
+        }
+        for (var key : section.getKeys(false)) {
+            var content = kr.shkworld.shktown.persistence.living.DexContent.byKey(key);
+            int value = section.getInt(key, 0);
+            if (content.isEmpty()) {
+                plugin.getLogger().warning("config.yml dex.totals에 알 수 없는 콘텐츠가 있어 무시합니다: " + key);
+            } else if (value > 0) {
+                totals.put(content.get(), value);
+            }
+        }
+        return totals;
+    }
+
+    /** 생활 도감 기록 창구. 기록을 켜지 못했으면 아무것도 하지 않는 창구(NONE). 요리 등 다른 콘텐츠가 같은 창구로 기록한다. */
+    public kr.shkworld.shktown.service.living.DexRecorder dex() {
+        return dex;
+    }
+
     /** 낚시는 노드가 없다: 명령·승급·납품은 {@link LivingJobCommands}를 그대로 쓰고, 낚시 흐름은 {@link FishingModule}이 맡는다. */
     private void enableFishing(DataSource source, PromotionService promotions, String currency, boolean deliveries,
                                FishingGuard guard) {
@@ -242,17 +292,8 @@ public final class LivingBootstrap {
             fishingFailed(file, error);
             return;
         }
-        // 도감 기록 테이블. 만들지 못해도 낚시는 켠다 (기록만 빠진다).
-        var records = new kr.shkworld.shktown.persistence.living.FishingRecords();
-        boolean recording;
-        try {
-            records.initialize(source);
-            recording = true;
-        } catch (IOException | SQLException error) {
-            plugin.getLogger().log(Level.WARNING, "낚시 도감 기록 테이블을 만들지 못해 기록 없이 낚시를 켭니다.", error);
-            recording = false;
-        }
-        var fishingRecords = recording ? records : null;
+        // 도감 기록(낚시 기존 테이블 포함)은 prepareDex가 만들었다. 못 만들었으면 null이고 낚시는 기록 없이 켠다.
+        var fishingRecords = lifeRecords;
         // 아이템 검증·명령 연결·가드 활성화는 CraftEngine 아이템 로드 뒤 (CustomItems.afterItemsLoaded).
         CustomItems.afterItemsLoaded(plugin, yaml.getStringList("rods").getFirst(), () -> {
             try {
@@ -303,6 +344,7 @@ public final class LivingBootstrap {
                         playerSettings);
                 module.preferences(preferences);
                 module.buffs(buffs());
+                module.dex(dex);
                 module.purchases(purchases, currency);
                 module.settings(settingsMenu);
                 if (xpPlaceholders != null) {
@@ -351,6 +393,7 @@ public final class LivingBootstrap {
                         presentation);
                 module.preferences(preferences);
                 module.buffs(buffs());
+                module.dex(dex);
                 module.virtualHealth(health);
                 if (healthService != null) {
                     // 도축장 즉사도 서버 공통 사망(페널티·병원 부활)으로 (「라이센스/도축업」 "서버 공통 사망 시스템에 따른다")
