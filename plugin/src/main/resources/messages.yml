@@ -748,7 +748,7 @@ vitals:
   admin-offline: '<red><player> 님은 접속 중이 아닙니다.'
   admin-not-loaded: '<red><player>의 능력치를 아직 읽지 못했거나 모르는 능력치입니다.'
   admin-values: '<player> 능력치: <list>'
-  admin-set: '<player> <vital>을(를) <current>(으)로 정했습니다.'
+  admin-set: '<player>의 <vital> 값을 정했어요: <current>'
   admin-buff-unknown: '<red>vitals.yml buffs에 없는 버프입니다: <buff>'
   admin-buff-added: '<player>에게 <buff> <seconds>초를 더했습니다.'
   admin-buffs: '<player> 버프: <list>'
