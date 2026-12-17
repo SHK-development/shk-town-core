@@ -7,6 +7,7 @@
     "jar_name": "shk-town-0.1.0-SNAPSHOT.jar",
     "db_container": "shk-playtest-mysql",
     "db_schema": "shk_playtest",
+    "sqlite": ["plugins/MeowEco/database.db"],
     "required_files": [
       "plugins/BetterHud/fonts/galmuri9.ttf",
       "plugins/CraftEngine/resources/shktown/resourcepack/assets/minecraft/font/galmuri9.ttf",

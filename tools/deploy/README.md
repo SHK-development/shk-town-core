@@ -8,6 +8,8 @@ Core JAR과 SHKTown 설정을 **개발 서버**에 반영한다. 운영 서버(`
 | `deploy.ps1` | 진입점. `plan`(기본)·`apply`·`rollback`·`status`·`verify` |
 | `config_merge.py` | SHKTown yml 3방향 병합 (표준 라이브러리만) |
 | `test_config_merge.py` | 병합 규칙 테스트: `python -I tools/deploy/test_config_merge.py` |
+| `rehearse_backup.py` | 백업·복구 리허설: 덤프를 임시 스키마에 복구해 비교, SQLite 사본 무결성 (docs DEPLOY_CHECKLIST 2.1) |
+| `alpha_setup.py` | 알파 참가자 표(CSV) → 라이센스·공무직·창고·선물·시작 자금 콘솔 명령, 기본 미리보기 (DEPLOY_CHECKLIST 2.2) |
 | `targets.json` | 대상 서버. 지금은 `dev`(25565) 하나. 경로의 `{workspace}`는 SHK-TOWN 작업 공간 |
 
 ## 실행
