@@ -85,8 +85,11 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         private final long startedAt;
         /** 근무를 시작한 자리. 근무 중에는 이 자리에 고정한다. */
         private final org.bukkit.Location anchor;
-        /** 근무를 시작할 때 프리미엄이었는가. 최대 근무 시간(3·6시간)은 시작할 때 정한다. */
-        private final boolean premium;
+        /**
+         * 6시간 근무인가. 시작할 때 프리미엄이면 true, 아니면 일반 한도(3시간)에 닿을 때 한 번 더 확인한다
+         * (근무 중 구매·접속 직후 캐시 로딩 전 시작 보정, PM 2026-12-18). 한번 true면 근무 중 만료돼도 유지한다.
+         */
+        private volatile boolean premium;
         private volatile int paid;
         /** 받은 급여 합계. 근무 중 시급이 바뀌면 회차마다 지급액이 다르다. */
         private volatile long total;
@@ -301,6 +304,10 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 shift.paid++;
                 shift.total += amount;
                 pay(player.getUniqueId(), shift.id + ":" + shift.paid, shift.seat, amount);
+                if (!shift.premium && shift.paid >= pay.maxPeriods(false) && premium.test(player.getUniqueId())) {
+                    shift.premium = true;
+                    player.sendMessage(messages.get("parttime.extended", "minutes", pay.maxMinutes(true)));
+                }
                 if (shift.paid >= pay.maxPeriods(shift.premium)) {
                     end(player, "parttime.finished");
                     continue;

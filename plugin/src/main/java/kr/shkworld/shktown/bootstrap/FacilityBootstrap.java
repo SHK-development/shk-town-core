@@ -159,7 +159,8 @@ public final class FacilityBootstrap {
         var config = plugin.getConfig();
         kr.shkworld.shktown.core.parttime.PartTimeWages wages;
         try {
-            wages = kr.shkworld.shktown.config.parttime.PartTimeConfig.wages(config.getConfigurationSection("parttime"));
+            wages = kr.shkworld.shktown.config.parttime.PartTimeConfig.wages(config.getConfigurationSection("parttime"),
+                    plugin.getLogger()::warning);
         } catch (IllegalArgumentException e) {
             plugin.getLogger().log(Level.SEVERE, "config.yml parttime 값이 올바르지 않아 잠수 알바를 시작하지 않습니다.", e);
             return null;
