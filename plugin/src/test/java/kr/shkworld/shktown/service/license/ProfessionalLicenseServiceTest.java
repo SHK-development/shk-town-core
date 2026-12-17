@@ -92,6 +92,8 @@ class ProfessionalLicenseServiceTest {
             var professional = LicenseCategory.PROFESSIONAL;
 
             assertEquals(NOT_PROFESSIONAL, service.activate(player, LicenseType.WOODCUTTING));
+            assertEquals(NOT_PROFESSIONAL, service.relinquish(player, LicenseType.WOODCUTTING),
+                    "생활 라이선스는 포기할 수 없다 (POL-094)");
             assertEquals(NOT_OWNED, service.change(player, "test_a", professional, true));
 
             for (var id : List.of("test_a", "test_b", "test_c")) {
