@@ -536,7 +536,7 @@ public final class RepairStation implements Listener, CommandExecutor {
             case Settlement.Applied ignored -> report(player, applied.get(), quote.fee());
             case Settlement.Cancel ignored -> player.sendMessage(messages.get("repair.cancelled", "fee", quote.fee()));
             case Settlement.Refund refund -> {
-                player.sendMessage(messages.get("repair.refunded", "fee", quote.fee()));
+                // 안내는 환불 결과를 본 뒤에 한다 (QA D-R3: 환불 미확인이면 보류).
                 plugin.getLogger().warning("[수리] 장비를 바꾸지 못해 수리비를 환불합니다: player=" + id + ", tx=" + started.txId()
                         + ", reason=" + refund.reason());
             }
@@ -546,7 +546,13 @@ public final class RepairStation implements Listener, CommandExecutor {
                         + hold.reason() + ", fee=" + quote.fee() + ", note=" + hold.note());
             }
         }
-        tasks.run(id, connection -> payments.record(connection, started, settlement), result -> afterFinish(player, menu), () -> {
+        tasks.run(id, connection -> payments.record(connection, started, settlement), result -> {
+            if (settlement instanceof Settlement.Refund) {
+                player.sendMessage(result == RepairPaymentService.Result.REFUNDED
+                        ? messages.get("repair.refunded", "fee", quote.fee()) : messages.get("repair.held"));
+            }
+            afterFinish(player, menu);
+        }, () -> {
             plugin.getLogger().severe("[수리] 결과 기록 실패(거래 점검 필요): player=" + id + ", tx=" + started.txId()
                     + ", settlement=" + settlement);
             player.sendMessage(messages.get("repair.record-failed"));
