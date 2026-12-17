@@ -1,0 +1,316 @@
+package kr.shkworld.shktown.core.transit;
+
+import kr.shkworld.shktown.core.location.LocationRegistry;
+import kr.shkworld.shktown.core.location.Point;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * {@code transit.yml}을 읽은 결과 (TRANSIT-REQ-004·007·012·022). 잘못된 항목은 경고를 남기고 그 항목만 건너뛴다
+ * (NAV-REQ-002와 같은 규칙). 요금이 올바르지 않으면 그 수단은 이용할 수 없게 하고(다른 요금으로 조용히 받지 않는다),
+ * 좌표는 {@code ref: <locations.yml 지점 id>}로만 받는다 (좌표를 새로 입력하지 않는다).
+ *
+ * <p>locations.yml의 지점에는 kind가 없으므로 정류장 종류(bus_stop·taxi_stand·train_station)는 transit.yml의 어느
+ * 섹션에 적었는가로 정한다.
+ */
+public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, TaxiProvisional taxi, int searchRange,
+                            Set<BlockedState> blocked, TransitNetwork network, List<String> warnings) {
+    /** 도착 좌표에서 위아래로 안전한 자리를 찾는 범위(블록) 기본값. */
+    public static final int DEFAULT_SEARCH_RANGE = 3;
+    static final int MAX_SEARCH_RANGE = 16;
+
+    /** 택시 임시값 (TRANSIT-REQ-031, 원문 미정). 이동 흐름이 아직 없어 읽기만 한다 (TRANSIT-DEC-002·003). */
+    public record TaxiProvisional(long baseFare, BigDecimal perBlock, long crossWorldFare, long minFare, long maxFare) {
+        static final TaxiProvisional DEFAULT = new TaxiProvisional(500, BigDecimal.valueOf(2), 5000, 500, 20000);
+    }
+
+    /** 요금 키가 아예 없을 때와 올바르지 않을 때 모두 이 수단을 이용할 수 없게 한다. */
+    public static TransitConfig empty() {
+        return new TransitConfig(Optional.empty(), Optional.empty(), TaxiProvisional.DEFAULT, DEFAULT_SEARCH_RANGE, EnumSet.noneOf(BlockedState.class),
+                TransitNetwork.empty(), List.of());
+    }
+
+    public TransitConfig {
+        blocked = Set.copyOf(blocked);
+        warnings = List.copyOf(warnings);
+    }
+
+    public Optional<Long> fare(TransitMode mode) {
+        return switch (mode) {
+            case BUS -> busFare;
+            case TRAIN -> trainFare;
+            case TAXI -> Optional.empty(); // 택시 흐름은 결정 대기 (TRANSIT-DEC-002·003)
+        };
+    }
+
+    public static TransitConfig parse(Map<?, ?> root, LocationRegistry registry) {
+        var warnings = new ArrayList<String>();
+        var bus = section(root, "bus", warnings);
+        var train = section(root, "train", warnings);
+        var taxi = section(root, "taxi", warnings);
+        var stations = new ArrayList<Station>();
+        var routes = parseRoutes(bus, registry, stations, warnings);
+        parseStations(train, "stations", TransitMode.TRAIN, registry, stations, warnings);
+        parseStations(taxi, "stands", TransitMode.TAXI, registry, stations, warnings);
+        return new TransitConfig(fare(bus, "bus.fare", warnings), fare(train, "train.fare", warnings),
+                taxi(taxi, warnings), searchRange(section(root, "move", warnings), warnings), blocked(root, warnings),
+                new TransitNetwork(stations, routes), warnings);
+    }
+
+    // --- 요금 ---
+
+    private static Optional<Long> fare(Map<?, ?> section, String where, List<String> warnings) {
+        var value = section.get("fare");
+        if (value == null) {
+            warnings.add(where + ": 요금이 없어 이 수단을 이용할 수 없습니다");
+            return Optional.empty();
+        }
+        var parsed = wholeNumber(value);
+        if (parsed == null || parsed < 1) {
+            warnings.add(where + ": 요금은 1 이상의 정수여야 합니다 (" + value + "), 이 수단을 이용할 수 없습니다");
+            return Optional.empty();
+        }
+        return Optional.of(parsed);
+    }
+
+    private static TaxiProvisional taxi(Map<?, ?> taxi, List<String> warnings) {
+        var provisional = section(taxi, "provisional", warnings);
+        var d = TaxiProvisional.DEFAULT;
+        var base = money(provisional, "base-fare", d.baseFare(), warnings);
+        var cross = money(provisional, "cross-world-fare", d.crossWorldFare(), warnings);
+        var min = money(provisional, "min-fare", d.minFare(), warnings);
+        var max = money(provisional, "max-fare", d.maxFare(), warnings);
+        var perBlock = d.perBlock();
+        var raw = provisional.get("per-block");
+        if (raw != null) {
+            try {
+                var parsed = new BigDecimal(String.valueOf(raw).trim());
+                if (parsed.signum() < 0) {
+                    throw new NumberFormatException("음수");
+                }
+                perBlock = parsed;
+            } catch (NumberFormatException e) {
+                warnings.add("taxi.provisional.per-block: 0 이상의 숫자여야 합니다 (" + raw + "), 임시 기본값 " + d.perBlock() + " 사용");
+            }
+        }
+        if (min > max) {
+            warnings.add("taxi.provisional: min-fare가 max-fare보다 큽니다 (" + min + " > " + max + "), 임시 기본값 사용");
+            min = d.minFare();
+            max = d.maxFare();
+        }
+        return new TaxiProvisional(base, perBlock, cross, min, max);
+    }
+
+    private static long money(Map<?, ?> section, String key, long fallback, List<String> warnings) {
+        var value = section.get(key);
+        if (value == null) {
+            return fallback;
+        }
+        var parsed = wholeNumber(value);
+        if (parsed == null || parsed < 0) {
+            warnings.add("taxi.provisional." + key + ": 0 이상의 정수여야 합니다 (" + value + "), 임시 기본값 " + fallback + " 사용");
+            return fallback;
+        }
+        return parsed;
+    }
+
+    private static int searchRange(Map<?, ?> move, List<String> warnings) {
+        var value = move.get("search-range");
+        if (value == null) {
+            return DEFAULT_SEARCH_RANGE;
+        }
+        var parsed = wholeNumber(value);
+        if (parsed == null || parsed < 0 || parsed > MAX_SEARCH_RANGE) {
+            warnings.add("move.search-range: 0~" + MAX_SEARCH_RANGE + "의 정수여야 합니다 (" + value + "), 기본값 "
+                    + DEFAULT_SEARCH_RANGE + " 사용");
+            return DEFAULT_SEARCH_RANGE;
+        }
+        return parsed.intValue();
+    }
+
+    // --- 이용 불가 상태 ---
+
+    private static Set<BlockedState> blocked(Map<?, ?> root, List<String> warnings) {
+        var value = root.get("blocked-states");
+        if (value == null) {
+            return EnumSet.allOf(BlockedState.class); // 키가 없으면 임시 기본 목록 (REQ-006)
+        }
+        if (!(value instanceof List<?> list)) {
+            warnings.add("blocked-states: 목록이어야 합니다, 임시 기본 목록 사용");
+            return EnumSet.allOf(BlockedState.class);
+        }
+        var result = EnumSet.noneOf(BlockedState.class);
+        for (var item : list) {
+            var state = BlockedState.of(String.valueOf(item));
+            if (state.isPresent()) {
+                result.add(state.get());
+            } else {
+                warnings.add("blocked-states: 모르는 상태 " + item + " (건너뜀)");
+            }
+        }
+        return result;
+    }
+
+    // --- 정류장·노선 ---
+
+    private static List<BusRoute> parseRoutes(Map<?, ?> bus, LocationRegistry registry, List<Station> stations,
+                                              List<String> warnings) {
+        var routes = new ArrayList<BusRoute>();
+        var routeIds = new LinkedHashSet<String>();
+        var entries = list(bus, "routes", "bus.routes", warnings);
+        int index = 0;
+        for (var entry : entries) {
+            index++;
+            var where = "bus.routes[" + index + "]";
+            if (!(entry instanceof Map<?, ?> map)) {
+                warnings.add(where + ": 항목 형식이 맞지 않습니다 (id, name, stops 필요)");
+                continue;
+            }
+            var id = text(map.get("id"));
+            if (!LocationRegistry.validId(id)) {
+                warnings.add(where + ": id는 영문 소문자·숫자·_·- 1~48자여야 합니다 (" + id + ")");
+                continue;
+            }
+            if (!routeIds.add(TransitNetwork.key(id))) {
+                warnings.add(where + ": 중복 노선 id " + id);
+                continue;
+            }
+            var name = text(map.get("name"));
+            var stops = new ArrayList<String>();
+            if (!(map.get("stops") instanceof List<?> stopEntries)) {
+                warnings.add(where + " " + id + ": stops 목록이 필요합니다");
+                continue;
+            }
+            int stopIndex = 0;
+            for (var stopEntry : stopEntries) {
+                stopIndex++;
+                var station = station(stopEntry, TransitMode.BUS, where + " " + id + " stops[" + stopIndex + "]", registry,
+                        warnings);
+                if (station.isEmpty()) {
+                    continue;
+                }
+                if (stops.contains(station.get().id())) {
+                    warnings.add(where + " " + id + " stops[" + stopIndex + "]: 같은 노선에 중복 정류장 " + station.get().id());
+                    continue;
+                }
+                stops.add(station.get().id());
+                if (stations.stream().noneMatch(s -> s.mode() == TransitMode.BUS && s.id().equals(station.get().id()))) {
+                    stations.add(station.get());
+                }
+            }
+            if (stops.size() < 2) {
+                warnings.add(where + " " + id + ": 정류장이 2개 이상이어야 합니다 (노선 건너뜀)");
+                continue;
+            }
+            routes.add(new BusRoute(TransitNetwork.key(id), name.isEmpty() ? id : name, stops));
+        }
+        return routes;
+    }
+
+    private static void parseStations(Map<?, ?> section, String key, TransitMode mode, LocationRegistry registry,
+                                      List<Station> stations, List<String> warnings) {
+        var seen = new LinkedHashSet<String>();
+        int index = 0;
+        for (var entry : list(section, key, mode.key() + "." + key, warnings)) {
+            index++;
+            var where = mode.key() + "." + key + "[" + index + "]";
+            var station = station(entry, mode, where, registry, warnings);
+            if (station.isEmpty()) {
+                continue;
+            }
+            if (!seen.add(station.get().id())) {
+                warnings.add(where + ": 중복 항목 " + station.get().id());
+                continue;
+            }
+            stations.add(station.get());
+        }
+    }
+
+    /** 항목은 지점 ID 문자열이거나 {@code {ref, name, side}} 맵이다. 풀 수 없으면 경고하고 비어 있다. */
+    private static Optional<Station> station(Object entry, TransitMode mode, String where, LocationRegistry registry,
+                                             List<String> warnings) {
+        String ref;
+        String name = "";
+        String sideText = "";
+        if (entry instanceof Map<?, ?> map) {
+            ref = text(map.get("ref"));
+            name = text(map.get("name"));
+            sideText = text(map.get("side"));
+            if (ref.isEmpty()) {
+                warnings.add(where + ": ref(locations.yml 지점 id)가 필요합니다");
+                return Optional.empty();
+            }
+        } else {
+            ref = text(entry);
+            if (ref.isEmpty()) {
+                warnings.add(where + ": 지점 id가 비어 있습니다");
+                return Optional.empty();
+            }
+        }
+        Optional<Point> point = registry.point(ref);
+        if (point.isEmpty()) {
+            warnings.add(where + ": " + registry.refProblem(ref, true));
+            return Optional.empty();
+        }
+        Optional<Station.Side> side = Optional.empty();
+        if (!sideText.isEmpty()) {
+            side = Station.Side.of(sideText);
+            if (side.isEmpty() || mode != TransitMode.TRAIN) {
+                warnings.add(where + ": side는 기차역(train)에만 city 또는 countryside로 적습니다 (" + sideText + ")");
+                return Optional.empty();
+            }
+        }
+        var p = point.get();
+        var id = TransitNetwork.key(p.id());
+        return Optional.of(new Station(id, mode, name.isEmpty() ? id : name, p.world(), p.x(), p.y(), p.z(), p.yaw(),
+                p.pitch(), side));
+    }
+
+    // --- 값 읽기 ---
+
+    private static Map<?, ?> section(Map<?, ?> parent, String key, List<String> warnings) {
+        var value = parent.get(key);
+        if (value == null) {
+            return Map.of();
+        }
+        if (value instanceof Map<?, ?> map) {
+            return map;
+        }
+        warnings.add(key + ": 섹션 형식이 아닙니다 (무시)");
+        return Map.of();
+    }
+
+    private static List<?> list(Map<?, ?> section, String key, String where, List<String> warnings) {
+        var value = section.get(key);
+        if (value == null) {
+            return List.of();
+        }
+        if (value instanceof List<?> list) {
+            return list;
+        }
+        warnings.add(where + ": 목록이어야 합니다 (무시)");
+        return List.of();
+    }
+
+    private static String text(Object value) {
+        return value == null ? "" : String.valueOf(value).trim();
+    }
+
+    private static Long wholeNumber(Object value) {
+        if (value instanceof Integer || value instanceof Long || value instanceof Short || value instanceof Byte) {
+            return ((Number) value).longValue();
+        }
+        try {
+            return new BigDecimal(String.valueOf(value).trim()).longValueExact();
+        } catch (NumberFormatException | ArithmeticException e) {
+            return null;
+        }
+    }
+}
