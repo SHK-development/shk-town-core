@@ -28,7 +28,7 @@ public final class CivilStorage {
 
     public void initialize(DataSource source) throws IOException, SQLException {
         SqlSchema.run(source, List.of("/db/civil_members.sql", "/db/civil_work_days.sql", "/db/civil_agency_settings.sql",
-                "/db/civil_alert_levels.sql", "/db/civil_rank_quotas.sql"));
+                "/db/civil_alert_levels.sql", "/db/civil_rank_quotas.sql", "/db/civil_armory_log.sql"));
     }
 
     public Optional<Member> member(Connection c, UUID id) throws SQLException {
@@ -280,6 +280,46 @@ public final class CivilStorage {
             st.setString(6, by);
             st.setLong(7, now);
             st.executeUpdate();
+        }
+    }
+
+    /**
+     * 비상 무기고 개방·폐쇄 기록 한 건 (CIVIL-REQ-028).
+     *
+     * @param open       true = 개방, false = 폐쇄
+     * @param alertLevel 그때의 위험 단계 코드
+     */
+    public record ArmoryEntry(long id, String agency, UUID actor, String actorName, boolean open, String alertLevel, long at) {}
+
+    /** 비상 무기고 개방·폐쇄를 남긴다. 가장 나중 기록이 지금 상태다. */
+    public void recordArmory(Connection c, String agency, UUID actor, String actorName, boolean open, String alertLevel,
+                             long now) throws SQLException {
+        try (var st = c.prepareStatement("INSERT INTO civil_armory_log (agency, actor_uuid, actor_name, action, alert_level, "
+                + "created_at) VALUES (?, ?, ?, ?, ?, ?)")) {
+            st.setString(1, agency);
+            st.setString(2, actor.toString());
+            st.setString(3, actorName);
+            st.setString(4, open ? "OPEN" : "CLOSE");
+            st.setString(5, alertLevel);
+            st.setLong(6, now);
+            st.executeUpdate();
+        }
+    }
+
+    /** 가장 나중 기록부터 {@code limit}건. */
+    public List<ArmoryEntry> armoryLog(Connection c, String agency, int limit) throws SQLException {
+        try (var st = c.prepareStatement("SELECT log_id, actor_uuid, actor_name, action, alert_level, created_at "
+                + "FROM civil_armory_log WHERE agency = ? ORDER BY log_id DESC LIMIT ?")) {
+            st.setString(1, agency);
+            st.setInt(2, limit);
+            try (var rs = st.executeQuery()) {
+                var entries = new ArrayList<ArmoryEntry>();
+                while (rs.next()) {
+                    entries.add(new ArmoryEntry(rs.getLong(1), agency, UUID.fromString(rs.getString(2)), rs.getString(3),
+                            "OPEN".equals(rs.getString(4)), rs.getString(5), rs.getLong(6)));
+                }
+                return entries;
+            }
         }
     }
 
