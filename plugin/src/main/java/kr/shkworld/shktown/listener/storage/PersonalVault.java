@@ -15,7 +15,6 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -57,7 +56,7 @@ public abstract class PersonalVault implements Listener {
      */
     public record Access(boolean allowed, int size, Optional<Box> box) {}
 
-    private final class Session implements InventoryHolder {
+    private final class Session implements VirtualStorage {
         private final UUID player;
         private Inventory inventory;
         private long revision;
