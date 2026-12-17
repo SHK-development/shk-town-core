@@ -86,6 +86,7 @@ public final class HealthService implements Listener {
     private volatile DeathPenalty penalty = DeathPenalty.NONE;
     private volatile Consumer<Player> emergencyCall;
     private volatile Consumer<UUID> faintDeath = id -> {};
+    private volatile Consumer<Player> downed = player -> {};
     /** 알파 플레이 데이터 (alpha-data.md ADATA-REQ-004): 기절·구조·사망 기록. 연결하지 않으면 기록하지 않는다. */
     private volatile PlayEvents events = PlayEvents.NONE;
     /** 기절 중 표시 "남은밀리초;기절체력" (서버 정지·크래시 뒤 다음 접속에서 기절을 이어 간다). */
@@ -157,6 +158,11 @@ public final class HealthService implements Listener {
     /** 기절한 사람이 사망했을 때(시간 끝·기절 중 피해·명령, 접속 종료 사망 제외) 메인 스레드에서 알린다. 119 신고 종료용. */
     public void faintDeath(Consumer<UUID> listener) {
         this.faintDeath = Objects.requireNonNull(listener);
+    }
+
+    /** 기절하거나 사망(가상)해 몸을 쓸 수 없게 된 순간 메인 스레드에서 알린다. 치료 사용·지속 회복 정리용 (VITAL-REQ-006). */
+    public void downed(Consumer<Player> listener) {
+        this.downed = Objects.requireNonNull(listener);
     }
 
     /** 남은 기절 시간(밀리초). 기절 중이 아니면 -1. */
@@ -333,6 +339,7 @@ public final class HealthService implements Listener {
         player.sendMessage(messages.get("health.fainted", "minutes", Math.round(clock.limitMillis() / 60_000.0)));
         plugin.getLogger().info("기절: " + player.getName() + " 제한 " + clock.limitMillis() / 1000 + "초");
         events.record(player, "faint", cause);
+        downed.accept(player);
     }
 
     private void die(Player player, String cause) {
@@ -351,6 +358,7 @@ public final class HealthService implements Listener {
         if (target != null) {
             player.teleport(target); // 기절 상태를 먼저 지웠으므로 텔레포트 차단에 걸리지 않는다
         }
+        downed.accept(player);
         player.sendMessage(messages.get("health.died"));
         plugin.getLogger().info("가상 사망: " + player.getName() + " → " + (target == null ? "이동 없음" : describe(target)));
     }
