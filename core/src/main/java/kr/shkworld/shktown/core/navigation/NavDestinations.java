@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.core.navigation;
 
+import kr.shkworld.shktown.core.location.LocationRegistry;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -11,7 +13,8 @@ import java.util.regex.Pattern;
 
 /**
  * navigation.yml의 {@code destinations} 목록을 읽는다 (navigation.md NAV-REQ-001·002). 잘못된 항목(ID 형식, 중복 ID,
- * 모르는 분류·월드, 좌표 누락)은 경고를 남기고 그 항목만 건너뛴다.
+ * 모르는 분류·월드, 좌표 누락)은 경고를 남기고 그 항목만 건너뛴다. 좌표 대신 {@code ref: <지점 id>}를 쓰면 locations.yml
+ * 지점의 월드·좌표를 쓴다 (locations.md LOC-REQ-005·006).
  */
 public final class NavDestinations {
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,32}");
@@ -33,6 +36,14 @@ public final class NavDestinations {
      * @param knownWorld 서버에 있는 월드인가
      */
     public static NavDestinations parse(List<? extends Map<?, ?>> entries, Predicate<String> knownWorld) {
+        return parse(entries, knownWorld, LocationRegistry.empty());
+    }
+
+    /**
+     * @param locations {@code ref}를 풀 레지스트리. ref가 있는 항목은 world·x·y·z 대신 그 지점을 쓴다.
+     */
+    public static NavDestinations parse(List<? extends Map<?, ?>> entries, Predicate<String> knownWorld,
+                                        LocationRegistry locations) {
         var byId = new LinkedHashMap<String, NavDestination>();
         var warnings = new ArrayList<String>();
         int index = 0;
@@ -58,17 +69,34 @@ public final class NavDestinations {
                 warnings.add(where + " " + id + ": 모르는 category " + text(entry, "category"));
                 continue;
             }
-            var world = text(entry, "world");
-            if (!knownWorld.test(world)) {
-                warnings.add(where + " " + id + ": 모르는 world " + world);
-                continue;
-            }
-            Double x = number(entry, "x");
-            Double y = number(entry, "y");
-            Double z = number(entry, "z");
-            if (x == null || y == null || z == null) {
-                warnings.add(where + " " + id + ": x·y·z 좌표가 필요합니다");
-                continue;
+            String world;
+            Double x;
+            Double y;
+            Double z;
+            var ref = text(entry, "ref");
+            if (entry.containsKey("ref")) {
+                var point = locations.point(ref);
+                if (point.isEmpty()) {
+                    warnings.add(where + " " + id + ": " + locations.refProblem(ref, true));
+                    continue;
+                }
+                world = point.get().world();
+                x = point.get().x();
+                y = point.get().y();
+                z = point.get().z();
+            } else {
+                world = text(entry, "world");
+                if (!knownWorld.test(world)) {
+                    warnings.add(where + " " + id + ": 모르는 world " + world);
+                    continue;
+                }
+                x = number(entry, "x");
+                y = number(entry, "y");
+                z = number(entry, "z");
+                if (x == null || y == null || z == null) {
+                    warnings.add(where + " " + id + ": x·y·z 좌표가 필요합니다");
+                    continue;
+                }
             }
             byId.put(id.toLowerCase(java.util.Locale.ROOT),
                     new NavDestination(id, name, category.get(), text(entry, "sub"), world, x, y, z));

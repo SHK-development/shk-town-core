@@ -1,5 +1,8 @@
 package kr.shkworld.shktown.core.mapsetup;
 
+import kr.shkworld.shktown.core.location.LocationRegistry;
+
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -9,6 +12,7 @@ import java.util.regex.Pattern;
  */
 public final class MapSnippets {
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,31}");
+    private static final Pattern KIND = Pattern.compile("[a-z0-9_-]{1,32}");
     private static final Pattern WORLD = Pattern.compile("[A-Za-z0-9_. -]{1,64}");
     /** 도축 동물 ID는 skinning.yml의 animal 값과 같아야 한다. */
     private static final Set<String> ANIMALS = Set.of("chicken", "pig", "cow");
@@ -53,6 +57,46 @@ public final class MapSnippets {
         }
         return "- {id: " + id + ", animal: " + animal + ", world: " + world + ", spawn: [" + spawn.x() + ", " + spawn.y()
                 + ", " + spawn.z() + "], spread: " + spread + ", entry: " + spot(entry) + ", exit: " + spot(exit) + "}";
+    }
+
+    /** locations.yml {@code points:} 항목 (LOC-REQ-008). world는 논리 월드 이름, yaw·pitch는 정수로 반올림해 낸다. */
+    public static String locationPoint(String id, String world, double x, double y, double z, float yaw, float pitch) {
+        requireLocationId(id);
+        requireWorld(world);
+        return "# locations.yml의 points: 아래에 붙여 넣으세요\n  " + id + ": {world: " + world + ", x: " + number(x) + ", y: "
+                + number(y) + ", z: " + number(z) + ", yaw: " + Math.round(yaw) + ", pitch: " + Math.round(pitch) + "}";
+    }
+
+    /** locations.yml {@code zones:} 항목 (LOC-REQ-008). 두 모서리를 정규화(min ≤ max)해 출력한다. */
+    public static String locationZone(String id, String kind, String world, Block a, Block b) {
+        requireLocationId(id);
+        requireWorld(world);
+        if (!validKind(kind)) {
+            throw new IllegalArgumentException("kind는 소문자·숫자·_·- 1~32자여야 합니다: " + kind);
+        }
+        return "# locations.yml의 zones: 아래에 붙여 넣으세요\n  " + id + ": {kind: " + kind + ", world: " + world + ", min: ["
+                + Math.min(a.x(), b.x()) + ", " + Math.min(a.y(), b.y()) + ", " + Math.min(a.z(), b.z()) + "], max: ["
+                + Math.max(a.x(), b.x()) + ", " + Math.max(a.y(), b.y()) + ", " + Math.max(a.z(), b.z()) + "]}";
+    }
+
+    public static boolean validLocationId(String id) {
+        return LocationRegistry.validId(id);
+    }
+
+    public static boolean validKind(String kind) {
+        return kind != null && KIND.matcher(kind).matches();
+    }
+
+    /** 소수 둘째 자리까지, 불필요한 0 없이 (12.50 → 12.5, 64.0 → 64). */
+    private static String number(double value) {
+        var text = String.format(Locale.ROOT, "%.2f", value);
+        return text.contains(".") ? text.replaceAll("0+$", "").replaceAll("\\.$", "") : text;
+    }
+
+    private static void requireLocationId(String id) {
+        if (!validLocationId(id)) {
+            throw new IllegalArgumentException("ID는 소문자·숫자·_·- 1~48자여야 합니다: " + id);
+        }
     }
 
     private static String spot(Spot s) {

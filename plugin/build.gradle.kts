@@ -18,6 +18,10 @@ repositories {
         forRepository { maven("https://mvn.lumine.io/repository/maven-public/") }
         filter { includeGroup("io.lumine") }
     }
+    exclusiveContent {
+        forRepository { maven("https://repo.citizensnpcs.co/") }
+        filter { includeGroup("net.citizensnpcs") }
+    }
 }
 
 dependencies {
@@ -41,6 +45,9 @@ dependencies {
     compileOnly(rootProject.files("libs/CustomCrops-3.6.58.jar"))
     // 서버 MythicMobsPremium 5.14.0과 같은 버전의 공개 API. 도축 동물 생성만 쓴다 (slaughter.md, 생성한 몹을 정확히 식별).
     compileOnly("io.lumine:Mythic-Dist:5.14.0") { isTransitive = false }
+    // 서버 Citizens 2.0.44와 같은 줄의 공개 API (citizens-main jar에 api 패키지가 들어 있다). 위치 레지스트리의
+    // NPC 위치 점검(읽기 전용)만 쓴다 (locations.md LOC-REQ-007). 스냅샷 저장소라 같은 버전이어도 빌드 번호가 바뀔 수 있다.
+    compileOnly("net.citizensnpcs:citizens-main:2.0.44-SNAPSHOT") { isTransitive = false }
     // 서버에 설치된 PlaceholderAPI 2.12.3 jar를 복사해 쓴다 (git 제외, sha1 c8ff2d014f159757b0c978a2f49ba7e56c5df467).
     // 직업 경험치 HUD의 `%shktown_xp_*%` 확장만 쓴다 (JobXpPlaceholders).
     compileOnly(rootProject.files("libs/PlaceholderAPI-2.12.3.jar"))

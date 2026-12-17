@@ -40,7 +40,7 @@ deeds:
   '2': {item: 'shktown:farming_plot_deed_2', price: 500000, grade: 5}
 
 # 농사 구역 (FARMING-DEC-002). 이 안에서만 심을 수 있고 블록이 보호된다. world가 비어 있으면 농사 구역 없음.
-# 맵이 정해지면 채운다 (FARMING-OPEN).
+# 맵이 정해지면 채운다 (FARMING-OPEN). 좌표 대신 locations.yml 구역을 가리킬 수도 있다:  zone: {ref: <구역 id>}
 zone:
   world: ''
   min: [0, 0, 0]

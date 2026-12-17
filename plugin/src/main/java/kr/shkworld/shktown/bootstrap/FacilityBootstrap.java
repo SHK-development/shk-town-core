@@ -40,7 +40,8 @@ public final class FacilityBootstrap {
 
     /** @param purchases 검증된 MeowEco가 없으면 null (게임머니 결제만 막는다) */
     public FacilityBootstrap(JavaPlugin plugin, DataSource database, Messages messages, ItemPurchaseService purchases,
-                             String currency, ServiceGate gate, TreasuryStorage treasury, DeficitAlerts alerts)
+                             String currency, ServiceGate gate, TreasuryStorage treasury, DeficitAlerts alerts,
+                             kr.shkworld.shktown.config.location.Locations locations)
             throws IOException, SQLException {
         tasks = new PlayerTasks(plugin, database);
         var credits = new CreditStorage();
@@ -50,7 +51,7 @@ public final class FacilityBootstrap {
             enableCreditCards(plugin, credits, gate, messages);
         }
         enableStore(plugin, messages, gate);
-        var jobs = enablePartTime(plugin, database, treasury, alerts, messages, gate);
+        var jobs = enablePartTime(plugin, database, treasury, alerts, messages, gate, locations.refs());
         partTime = jobs;
         var boxes = new StorageBoxStorage();
         var prices = enableStorage(plugin, database, messages, purchases, currency, gate, boxes, credits);
@@ -152,7 +153,7 @@ public final class FacilityBootstrap {
     }
 
     private PartTimeShifts enablePartTime(JavaPlugin plugin, DataSource database, TreasuryStorage treasury, DeficitAlerts alerts,
-                                Messages messages, ServiceGate gate) {
+                                Messages messages, ServiceGate gate, kr.shkworld.shktown.config.location.LocationRefs refs) {
         if (!plugin.getServer().getPluginManager().isPluginEnabled("Vault")) {
             return null;
         }
@@ -176,7 +177,12 @@ public final class FacilityBootstrap {
         if (section != null) {
             for (var id : section.getKeys(false)) {
                 var name = section.getString(id + ".name", id);
-                seats.put(id, new PartTimeShifts.Seat(name, section.getLocation(id + ".location"),
+                // location은 인라인 위치 또는 {ref: <지점 id>} (locations.md). ref를 풀 수 없으면 그 자리만 건너뛴다.
+                var location = refs.location(section, id + ".location", "config.yml parttime.seats." + id + ".location");
+                if (location.isEmpty() && kr.shkworld.shktown.config.location.LocationRefs.refAt(section, id + ".location") != null) {
+                    continue;
+                }
+                seats.put(id, new PartTimeShifts.Seat(name, location.orElse(null),
                         section.getString(id + ".facility", ""), section.getString(id + ".branch", ""),
                         section.getString(id + ".job", name)));
             }

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.admin;
 
+import kr.shkworld.shktown.config.location.Locations;
 import kr.shkworld.shktown.core.mapsetup.MapSnippets;
 import kr.shkworld.shktown.core.mapsetup.MapSnippets.Block;
 import kr.shkworld.shktown.core.mapsetup.MapSnippets.Spot;
@@ -22,6 +23,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code /shkmap} (S14): 맵이 확정되면 운영진이 좌표를 찍어 농사 구역·밭·도축 우리 설정 조각을 얻는다. 읽기 전용이다:
  * 설정 파일과 월드를 바꾸지 않고 채팅·콘솔에 YAML 조각만 출력한다 (farming.yml·skinning.yml에 직접 붙여 넣는다).
  * 찍은 위치는 메모리에만 있고 접속을 끊으면 사라진다.
+ *
+ * <p>{@code /shkmap point <id>}·{@code /shkmap zone <id> <kind>}는 locations.yml(위치 레지스트리)에 붙여 넣을 조각을 낸다
+ * (LOC-REQ-008). 월드는 레지스트리의 논리 월드 이름으로 낸다.
  */
 public final class MapSetupCommands implements CommandExecutor, Listener {
     public static final String PERMISSION = "shktown.mapsetup";
@@ -34,10 +38,12 @@ public final class MapSetupCommands implements CommandExecutor, Listener {
     }
 
     private final JavaPlugin plugin;
+    private final Locations locations;
     private final Map<UUID, Marks> marks = new ConcurrentHashMap<>();
 
-    public MapSetupCommands(JavaPlugin plugin) {
+    public MapSetupCommands(JavaPlugin plugin, Locations locations) {
         this.plugin = plugin;
+        this.locations = locations;
     }
 
     public void enable() {
@@ -92,7 +98,20 @@ public final class MapSetupCommands implements CommandExecutor, Listener {
                 player.sendMessage(sub + " = " + spot.x() + ", " + spot.y() + ", " + spot.z() + ", " + spot.yaw()
                         + " (서 있는 위치·방향)");
             }
+            case "point" -> {
+                if (args.length != 2 || !MapSnippets.validLocationId(args[1])) {
+                    player.sendMessage("/shkmap point <ID>  (ID는 소문자·숫자·_·- 1~48자, 서 있는 위치·방향을 locations.yml 지점으로 냅니다)");
+                    return true;
+                }
+                var here = player.getLocation();
+                emit(player, MapSnippets.locationPoint(args[1], locations.registry().logicalWorld(world), here.getX(),
+                        here.getY(), here.getZ(), here.getYaw(), here.getPitch()));
+            }
             case "zone" -> {
+                if (args.length == 3) {
+                    zoneForLocations(player, args[1], args[2], current, world);
+                    return true;
+                }
                 if (args.length != 1 || current.pos1() == null || current.pos2() == null) {
                     player.sendMessage("먼저 /shkmap pos1, pos2로 두 모서리를 찍으세요 (아래·위 모서리).");
                     return true;
@@ -139,6 +158,20 @@ public final class MapSetupCommands implements CommandExecutor, Listener {
             }
         }
         return true;
+    }
+
+    /** {@code /shkmap zone <id> <kind>}: pos1·pos2를 locations.yml 구역으로 낸다. */
+    private void zoneForLocations(Player player, String id, String kind, Marks current, String world) {
+        if (!MapSnippets.validLocationId(id) || !MapSnippets.validKind(kind)) {
+            player.sendMessage("/shkmap zone <ID> <kind>  (ID는 소문자·숫자·_·- 1~48자, kind는 소문자 단어: fishing·mining·woodcutting·farming·slaughter·cityhall 등)");
+            return;
+        }
+        if (current.pos1() == null || current.pos2() == null) {
+            player.sendMessage("먼저 /shkmap pos1, pos2로 두 모서리를 찍으세요 (아래·위 모서리).");
+            return;
+        }
+        emit(player, MapSnippets.locationZone(id, kind, locations.registry().logicalWorld(world), current.pos1(),
+                current.pos2()));
     }
 
     private static Block target(Player player) {

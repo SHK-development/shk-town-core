@@ -32,6 +32,7 @@ public final class Navigation implements Listener {
 
     private final JavaPlugin plugin;
     private final Messages messages;
+    private final kr.shkworld.shktown.config.location.Locations locations;
     private final File file;
     private volatile NavDestinations destinations = NavDestinations.empty();
     private volatile double arrivalRadius = 5;
@@ -45,9 +46,10 @@ public final class Navigation implements Listener {
     /** HUD 개인 설정(ui.hud). 설정 기능이 없으면 모두 켜짐. */
     private java.util.function.Predicate<UUID> hudEnabled = id -> true;
 
-    public Navigation(JavaPlugin plugin, Messages messages) {
+    public Navigation(JavaPlugin plugin, Messages messages, kr.shkworld.shktown.config.location.Locations locations) {
         this.plugin = plugin;
         this.messages = messages;
+        this.locations = locations;
         this.file = new File(plugin.getDataFolder(), "navigation.yml");
     }
 
@@ -72,8 +74,12 @@ public final class Navigation implements Listener {
                 });
     }
 
-    /** 파일을 다시 읽는다. 진행 중인 안내는 같은 ID가 남아 있으면 새 좌표로, 없어졌으면 끝낸다. */
+    /**
+     * 파일을 다시 읽는다. {@code ref:} 목적지가 최신 locations.yml을 쓰도록 위치 레지스트리도 다시 읽는다 (LOC-REQ-009).
+     * 진행 중인 안내는 같은 ID가 남아 있으면 새 좌표로, 없어졌으면 끝낸다.
+     */
     private void reload(CommandSender sender) {
+        locations.reload();
         var yaml = YamlConfiguration.loadConfiguration(file);
         double radius = yaml.getDouble("arrival-radius", 5);
         if (radius <= 0) {
@@ -81,7 +87,7 @@ public final class Navigation implements Listener {
             radius = 5;
         }
         var loaded = NavDestinations.parse(yaml.getMapList("destinations"),
-                world -> plugin.getServer().getWorld(world) != null);
+                world -> plugin.getServer().getWorld(world) != null, locations.registry());
         loaded.warnings().forEach(warning -> plugin.getLogger().warning("navigation.yml " + warning));
         arrivalRadius = radius;
         destinations = loaded;
