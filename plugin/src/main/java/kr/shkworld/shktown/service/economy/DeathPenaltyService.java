@@ -86,13 +86,25 @@ public final class DeathPenaltyService implements DeathPenalty {
         return balance.multiply(percent).divide(BigDecimal.valueOf(100), 0, RoundingMode.FLOOR);
     }
 
+    /** 사망 한 번의 처리 단계: 페널티 없음(비율 0, 보험도 쓰지 않음), 보험 면제(1개 소모됨), 출금 진행. */
+    enum Step { NONE, INSURED, CHARGE }
+
+    /** 비율이 0이면 보험을 묻지도 않는다(소모 없음). 보험이 면제하면 출금하지 않는다. 잔액은 보지 않는다(크레딧 §3.마 c.사). */
+    static Step decide(BigDecimal percent, DeathInsurance insurance, UUID player) {
+        if (percent.signum() == 0) {
+            return Step.NONE;
+        }
+        return insurance.covers(player) ? Step.INSURED : Step.CHARGE;
+    }
+
     @Override
     public void apply(Player player, String cause) {
         var id = player.getUniqueId();
-        if (percent.signum() == 0) {
+        var step = decide(percent, insurance, id);
+        if (step == Step.NONE) {
             return;
         }
-        if (insurance.covers(id)) {
+        if (step == Step.INSURED) {
             plugin.getLogger().info("[사망 페널티] 보험 면제: " + player.getName() + " (" + cause + ")");
             notify(id, "health.penalty-insured", null);
             return;

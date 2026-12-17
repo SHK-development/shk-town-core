@@ -33,7 +33,7 @@ class CreditShopTest {
         db = newDatabase();
         credits.initialize(db);
         gifts.initialize(db);
-        // 판매 중 상품으로 시험한다 (기본값은 생명보험이 연결 전이라 꺼져 있다).
+        // 판매 중 상품으로 시험한다 (기본값은 의료보험이 L3 확인 전이라 꺼져 있다).
         shop = new CreditShop(db, credits, gifts, CreditProduct.defaults().stream()
                 .map(p -> p.key().equals("life_insurance") ? new CreditProduct(p.key(), p.name(), p.price(),
                         p.itemId(), p.amount(), true) : p)

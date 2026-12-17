@@ -79,7 +79,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.notice.Notices notices;
     /** 폰 알바 현황 (프리미엄 전용). 잠수 알바나 프리미엄이 꺼져 있으면 null. */
     private kr.shkworld.shktown.service.parttime.PartTimeBoard partTimeBoard;
-    /** 크레딧 상점 (확장권·생명보험·도축 추가 도전권). 테이블을 만들지 못하면 null. */
+    /** 크레딧 상점 (확장권·의료보험·도축 추가 도전권). 테이블을 만들지 못하면 null. */
     private kr.shkworld.shktown.command.credit.CreditShopCommands creditShop;
     private ProfessionalSlotSettings professionalSlots;
     /** CustomFishing이 있으면 Core 시작 초기에 등록하는 낚시 보상 차단기 (FISHING-REQ-012). 없으면 null. */
@@ -245,8 +245,12 @@ public class SHKTown extends JavaPlugin {
             return;
         }
         var percent = health.config().penaltyPercent();
-        var penalty = economy.deathPenalties(licenseDatabase, currency, percent, messages,
-                kr.shkworld.shktown.service.health.DeathInsurance.NONE);
+        // 의료보험(POL-045): 사망 때 기본 인벤토리의 보험 1개를 쓰고 페널티를 면제한다 (크레딧 기획서 §3.마)
+        kr.shkworld.shktown.service.health.DeathInsurance insurance = id -> {
+            var player = getServer().getPlayer(id);
+            return player != null && kr.shkworld.shktown.service.credit.LifeInsurance.consume(player);
+        };
+        var penalty = economy.deathPenalties(licenseDatabase, currency, percent, messages, insurance);
         if (penalty == null) {
             getLogger().warning("사망 페널티: 꺼짐 (비율 0이거나 영수증 출금을 쓸 수 없음)");
             return;
