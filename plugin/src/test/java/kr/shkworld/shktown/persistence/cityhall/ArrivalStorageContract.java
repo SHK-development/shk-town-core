@@ -74,4 +74,48 @@ abstract class ArrivalStorageContract {
         assertThrows(IllegalArgumentException.class,
                 () -> JdbcTransaction.<Boolean>run(db, c -> storage.finish(c, player, Stage.WAITING, null, 2_000)));
     }
+
+    /** 심화 전달 대기: 심화 기록과 같은 트랜잭션에 남고, 재기동 뒤에도 보이며, 지우면 한 번만 지워진다 (QA 권장 2026-12-17). */
+    @Test
+    void advancingLeavesADeliveryPendingUntilCleared() throws Exception {
+        var guided = UUID.randomUUID();
+        var direct = UUID.randomUUID();
+        JdbcTransaction.<Boolean>run(db, c -> storage.insert(c, Arrival.start(player, 1, 1_000), 1_000));
+        JdbcTransaction.<Boolean>run(db, c -> storage.insert(c, Arrival.start(guided, 1, 1_000), 1_000));
+        assertTrue(JdbcTransaction.<Boolean>run(db, c -> storage.insert(c, Arrival.start(direct, 0, 1_000), 1_000)));
+        try (var c = db.getConnection()) {
+            assertFalse(storage.pendingAdvanced(c, player), "대기 중에는 전달할 것이 없다");
+            assertTrue(storage.pendingAdvanced(c, direct), "튜토리얼 종료 때 바로 심화");
+        }
+
+        assertTrue(JdbcTransaction.<Boolean>run(db, c -> storage.finish(c, player, Stage.ADVANCED, null, 2_000)));
+        assertTrue(JdbcTransaction.<Boolean>run(db, c -> storage.finish(c, guided, Stage.GUIDED, UUID.randomUUID(), 2_000)));
+        var restarted = new ArrivalStorage();
+        restarted.initialize(db);
+        try (var c = db.getConnection()) {
+            assertTrue(restarted.pendingAdvanced(c, player), "재기동 뒤에도 전달 대기");
+            assertFalse(restarted.pendingAdvanced(c, guided), "안내 완료는 전달 대기를 두지 않는다");
+        }
+
+        assertTrue(JdbcTransaction.<Boolean>run(db, c -> storage.clearPending(c, player)));
+        assertFalse(JdbcTransaction.<Boolean>run(db, c -> storage.clearPending(c, player)), "두 번째 삭제는 없음");
+        try (var c = db.getConnection()) {
+            assertFalse(storage.pendingAdvanced(c, player));
+            assertTrue(storage.pendingAdvanced(c, direct), "다른 시민의 대기는 그대로");
+        }
+    }
+
+    /** 심화 기록이 롤백되면 전달 대기도 남지 않는다 (같은 트랜잭션). */
+    @Test
+    void aRolledBackAdvanceLeavesNoDeliveryPending() throws Exception {
+        JdbcTransaction.<Boolean>run(db, c -> storage.insert(c, Arrival.start(player, 1, 1_000), 1_000));
+        assertThrows(java.sql.SQLException.class, () -> JdbcTransaction.<Boolean>run(db, c -> {
+            storage.finish(c, player, Stage.ADVANCED, null, 2_000);
+            throw new java.sql.SQLException("기록 뒤 장애");
+        }));
+        try (var c = db.getConnection()) {
+            assertEquals(Stage.WAITING, storage.find(c, player).orElseThrow().stage());
+            assertFalse(storage.pendingAdvanced(c, player));
+        }
+    }
 }

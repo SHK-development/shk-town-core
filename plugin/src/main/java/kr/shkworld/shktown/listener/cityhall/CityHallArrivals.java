@@ -32,7 +32,9 @@ import java.util.function.Predicate;
  * DB의 조건부 UPDATE가 한 번만 성공시키므로 안내와 심화가 겹쳐도 하나만 일어난다.
  *
  * <p>심화 튜토리얼 본편은 아직 없다(개발자 결정 대기, 임시값): 심화 위치로 옮기고 안내 문구와 {@code advanced-commands}를
- * 실행하는 데까지만 한다. 한계: 끝 상태를 기록한 직후 메인 스레드 후속 처리 전에 시민이 나가면 이동·안내는 다시 하지 않는다.
+ * 실행하는 데까지만 한다. 심화 전달(이동·안내·훅)은 DB "전달 대기"로 남겨, 기록 직후 시민이 나가거나 서버가 꺼져도 다음 접속 때
+ * 한다(QA 권장 2026-12-17). 전달한 뒤 대기를 지우기 전에 서버가 꺼지면 다음 접속 때 한 번 더 전달될 수 있다(최소 한 번).
+ * 안내 완료의 후속 명령은 오프라인이어도 이름으로 바로 실행하므로 전달 대기를 두지 않는다.
  */
 public final class CityHallArrivals implements Listener {
     /**
@@ -64,6 +66,8 @@ public final class CityHallArrivals implements Listener {
     private final Set<UUID> finishing = new HashSet<>();
     /** 끝 상태 기록에 실패한 시민의 다음 자동 판정 시각 (메인 스레드에서만). DB 장애 때 매초 다시 쓰고 경고를 쌓지 않는다. */
     private final Map<UUID, Long> retryAt = new HashMap<>();
+    /** 이번 기동에서 심화를 전달한 시민 (메인 스레드에서만). 전달 대기 삭제와 접속 확인이 엇갈려도 두 번 전달하지 않는다. */
+    private final Set<UUID> delivered = new HashSet<>();
     /** 알파 플레이 데이터: 전입 단계 진입 기록 (alpha-data.md ADATA-REQ-005). 연결하지 않으면 기록하지 않는다. */
     private PlayEvents events = PlayEvents.NONE;
     private static final long RETRY_MILLIS = 30_000L;
@@ -143,20 +147,27 @@ public final class CityHallArrivals implements Listener {
         load(event.getPlayer());
     }
 
+    private record Loaded(java.util.Optional<Arrival> arrival, boolean pendingAdvanced) {}
+
     private void load(Player player) {
         var id = player.getUniqueId();
-        tasks.run(id, c -> storage.find(c, id), found -> found.filter(a -> a.stage() == Arrival.Stage.WAITING)
-                .ifPresent(arrival -> {
-                    var online = plugin.getServer().getPlayer(id);
-                    if (online == null || finishing.contains(id)) {
-                        return;
-                    }
-                    waiting.put(id, arrival);
-                    long left = arrival.remainingMillis(System.currentTimeMillis(), settings.waitMillis());
-                    if (left > 0) {
-                        online.sendMessage(messages.get("cityhall.arrival-resume", "minutes", minutes(left)));
-                    } // 이미 지났으면 다음 판정에서 바로 심화 (AC-004)
-                }), () -> plugin.getLogger().warning("[시청 전입] 상태 읽기 실패: " + id));
+        tasks.run(id, c -> new Loaded(storage.find(c, id), storage.pendingAdvanced(c, id)), loaded -> {
+            if (loaded.pendingAdvanced()) {
+                deliverAdvanced(id); // 지난번에 전달하지 못한 심화
+                return;
+            }
+            loaded.arrival().filter(a -> a.stage() == Arrival.Stage.WAITING).ifPresent(arrival -> {
+                var online = plugin.getServer().getPlayer(id);
+                if (online == null || finishing.contains(id)) {
+                    return;
+                }
+                waiting.put(id, arrival);
+                long left = arrival.remainingMillis(System.currentTimeMillis(), settings.waitMillis());
+                if (left > 0) {
+                    online.sendMessage(messages.get("cityhall.arrival-resume", "minutes", minutes(left)));
+                } // 이미 지났으면 다음 판정에서 바로 심화 (AC-004)
+            });
+        }, () -> plugin.getLogger().warning("[시청 전입] 상태 읽기 실패: " + id));
     }
 
     @EventHandler
@@ -245,11 +256,14 @@ public final class CityHallArrivals implements Listener {
         run(settings.guidedCommands(), playerName, staffName);
     }
 
+    /** [메인] 심화 전달. 접속해 있지 않으면 전달 대기를 남겨 두고 다음 접속 때 한다. */
     private void deliverAdvanced(UUID id) {
         var player = plugin.getServer().getPlayer(id);
-        if (player == null) {
+        if (player == null || !delivered.add(id)) {
             return;
         }
+        tasks.run(id, c -> JdbcTransaction.run(c, x -> storage.clearPending(x, id)), cleared -> {},
+                () -> plugin.getLogger().warning("[시청 전입] 심화 전달 대기를 지우지 못했습니다(다음 기동 뒤 접속 때 다시 전달될 수 있음): " + id));
         if (settings.advancedLocation() != null) {
             player.teleport(settings.advancedLocation());
         }
