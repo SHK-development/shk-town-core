@@ -8,11 +8,7 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.civil.CivilService;
 import org.bukkit.Location;
-import kr.shkworld.shktown.listener.storage.VirtualStorage;
-import org.bukkit.block.Chest;
 import org.bukkit.block.DoubleChest;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -22,13 +18,10 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.inventory.BlockInventoryHolder;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -38,7 +31,7 @@ import java.util.Set;
  * 플레이어를 서버에서 내보낸다. 판정은 {@link PoliceRules.Equipment#check}가 하고, 여기서는 이벤트를 "어떤 아이템이 어떤
  * 인벤토리로 가는가"로 바꾼다. 장비 ID 목록({@code police.equipment.items})이 비어 있으면 아무것도 하지 않는다 (장비·무기고 기획 전).
  *
- * <p>보관 공간은 블록·큰 상자·엔티티(상자 수레 등)의 인벤토리, 엔더 상자, 가상 보관함({@link VirtualStorage})이다. 메뉴 GUI
+ * <p>보관 공간은 블록·큰 상자·엔티티(상자 수레 등)의 인벤토리, 엔더 상자, 가상 보관함({@code VirtualStorage})이다. 메뉴 GUI
  * (설정·휴대폰·상점 등, 홀더가 이 중 무엇도 아닌 창)는 넣은 아이템이 남지 않으므로 판정하지 않는다. 칸 구성이 정해진 창(화로 등)이나
  * 받을 자리가 없는 Shift+클릭처럼 실제로 옮겨지는지 알 수 없는 조작은 취소만 하고 퇴장시키지 않는다 (QA D-P1).
  *
@@ -106,37 +99,19 @@ public final class PoliceEquipmentListener implements Listener {
         if (inventory.getType() == InventoryType.ENDER_CHEST) {
             return true;
         }
-        return isStorageHolder(inventory.getHolder());
-    }
-
-    /** 플레이어를 홀더로 둔 창은 다른 플러그인의 메뉴일 수 있어 엔티티에서 뺀다 (엔더 상자는 종류로 따로 본다). */
-    static boolean isStorageHolder(InventoryHolder holder) {
-        return holder instanceof BlockInventoryHolder || holder instanceof DoubleChest || holder instanceof VirtualStorage
-                || (holder instanceof Entity && !(holder instanceof HumanEntity));
+        return PoliceStorageRules.isStorageHolder(inventory.getHolder());
     }
 
     /** 큰 상자는 두 칸의 위치를 모두 본다 (인벤토리 위치가 두 칸의 가운데라 어느 쪽 블록도 아닐 수 있다). */
     private static List<Location> locations(Inventory inventory) {
         if (inventory.getHolder() instanceof DoubleChest chest) {
-            var result = doubleChestLocations(chest.getLeftSide(), chest.getRightSide());
+            var result = PoliceStorageRules.doubleChestLocations(chest.getLeftSide(), chest.getRightSide());
             if (result.isEmpty()) {
                 result.add(chest.getLocation());
             }
             return result;
         }
         return java.util.Collections.singletonList(inventory.getLocation());
-    }
-
-    /** {@code DoubleChest.getLeftSide()/getRightSide()}는 인벤토리가 아니라 상자 블록 상태({@link Chest}) 홀더를 돌려준다 (QA D-P2). */
-    static List<Location> doubleChestLocations(InventoryHolder left, InventoryHolder right) {
-        var result = new ArrayList<Location>(2);
-        if (left instanceof Chest chest) {
-            result.add(chest.getLocation());
-        }
-        if (right instanceof Chest chest) {
-            result.add(chest.getLocation());
-        }
-        return result;
     }
 
     /** {@code item}을 Shift+클릭으로 보낼 때 {@code inventory}에 받을 자리가 있는가. */
@@ -212,14 +187,14 @@ public final class PoliceEquipmentListener implements Listener {
                 verdict = worse(verdict, verdict(player, top, player.getInventory().getItemInOffHand()));
             }
             if (!PLAIN.contains(top.getType())) {
-                verdict = noKick(verdict); // 칸마다 받는 아이템이 정해진 창: 실제로 들어가는지 알 수 없다
+                verdict = PoliceStorageRules.noKick(verdict); // 칸마다 받는 아이템이 정해진 창: 실제로 들어가는지 알 수 없다
             }
         } else if (event.isShiftClick()) {
             var item = event.getCurrentItem(); // 아래 칸에서 Shift+클릭으로 윗 칸에 보냄
             if (item != null && !item.getType().isAir()) {
                 verdict = verdict(player, top, item);
                 if (!PLAIN.contains(top.getType())) {
-                    verdict = noKick(verdict);
+                    verdict = PoliceStorageRules.noKick(verdict);
                 } else if (!hasRoom(top, item)) {
                     verdict = Verdict.ALLOW; // 받을 자리가 없으면 아무것도 옮겨지지 않는다
                 }
@@ -236,7 +211,7 @@ public final class PoliceEquipmentListener implements Listener {
         var top = event.getView().getTopInventory();
         if (event.getRawSlots().stream().anyMatch(slot -> slot < top.getSize())) {
             var verdict = verdict(player, top, event.getOldCursor());
-            apply(player, PLAIN.contains(top.getType()) ? verdict : noKick(verdict), event);
+            apply(player, PLAIN.contains(top.getType()) ? verdict : PoliceStorageRules.noKick(verdict), event);
         }
     }
 
@@ -250,10 +225,6 @@ public final class PoliceEquipmentListener implements Listener {
         if (place != null && rules.equipment().check(CustomItems.id(event.getItem()), place, false) != Verdict.ALLOW) {
             event.setCancelled(true);
         }
-    }
-
-    static Verdict noKick(Verdict verdict) {
-        return verdict == Verdict.CANCEL_AND_KICK ? Verdict.CANCEL : verdict;
     }
 
     private static Verdict worse(Verdict a, Verdict b) {
