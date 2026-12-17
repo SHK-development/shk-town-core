@@ -67,6 +67,8 @@ public final class LivingBootstrap {
     private final kr.shkworld.shktown.service.health.HealthService healthService;
     /** 능력치(배고픔·목마름, POL-089). vitals.yml을 읽지 못하면 null. 체력 서비스의 자연 회복 조건이 생성 뒤에 읽어 final이 아니다 */
     private kr.shkworld.shktown.service.vitals.VitalsService vitals;
+    /** 치료 아이템 사용 (VITAL-REQ-005~007). health.yml·healing.yml 중 하나라도 읽지 못하면 null */
+    private kr.shkworld.shktown.service.health.HealingService healing;
 
     /**
      * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
@@ -110,13 +112,22 @@ public final class LivingBootstrap {
         this.health = new kr.shkworld.shktown.service.health.VirtualHealth(healthConfig == null
                 ? kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX : healthConfig.rules().max());
         this.healthService = healthConfig == null ? null : new kr.shkworld.shktown.service.health.HealthService(plugin, health,
-                healthConfig, messages, id -> this.vitals != null && this.vitals.full(id, healthConfig.rules().regenVital()),
+                healthConfig, messages, (id, vital, min) -> this.vitals != null && this.vitals.atLeast(id, vital, min),
                 player -> slaughter != null && slaughter.inSession(player));
         this.vitals = enableVitals(source, messages);
+        this.resourceNodes.buffs(buffs());
+        if (healthConfig != null && vitals != null && healthConfig.rules().regen().enabled()) {
+            var unknown = new java.util.ArrayList<>(healthConfig.rules().regen().vitals());
+            unknown.removeAll(vitals.vitalIds());
+            if (!unknown.isEmpty()) {
+                plugin.getLogger().warning("health.yml natural-regen.vitals에 vitals.yml에 없는 능력치가 있어 자연 회복이 되지 않습니다: " + unknown);
+            }
+        }
         this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, preferences,
                 vitals == null ? kr.shkworld.shktown.service.health.VirtualHealthHud.FALLBACK_POPUPS : vitals.popups());
         if (healthService != null) {
             healthService.enable();
+            this.healing = enableHealing(healthConfig, messages);
         }
 
         storage.initialize(source);
@@ -247,6 +258,7 @@ public final class LivingBootstrap {
             try {
                 var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate, messages, fishingRecords);
                 module.preferences(preferences);
+                module.buffs(buffs());
                 new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate,
                         messages).enable();
                 module.start(guard);
@@ -290,6 +302,7 @@ public final class LivingBootstrap {
                 var module = FarmingModule.prepare(plugin, rules, farmStorage, licenses, tasks, gate, messages, visuals,
                         playerSettings);
                 module.preferences(preferences);
+                module.buffs(buffs());
                 module.purchases(purchases, currency);
                 module.settings(settingsMenu);
                 if (xpPlaceholders != null) {
@@ -337,6 +350,7 @@ public final class LivingBootstrap {
                 var module = new SlaughterModule(plugin, rules, slaughterStorage, licenses, tasks, gate, messages, visuals,
                         presentation);
                 module.preferences(preferences);
+                module.buffs(buffs());
                 module.virtualHealth(health);
                 if (healthService != null) {
                     // 도축장 즉사도 서버 공통 사망(페널티·병원 부활)으로 (「라이센스/도축업」 "서버 공통 사망 시스템에 따른다")
@@ -411,6 +425,11 @@ public final class LivingBootstrap {
         }
     }
 
+    /** 요리 버프 값을 읽는 창구. 능력치 기능을 켜지 못했으면 버프 없음(NONE). */
+    public kr.shkworld.shktown.core.vitals.BuffLookup buffs() {
+        return vitals == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : vitals;
+    }
+
     /**
      * 능력치를 켠다 (POL-089). 설정·DB 준비에 실패하면 능력치만 끄고 생활 직업은 그대로 둔다: 능력치가 없으면 줄지도 막지도 않는다.
      */
@@ -439,6 +458,23 @@ public final class LivingBootstrap {
         } catch (IOException | RuntimeException error) {
             plugin.getLogger().log(Level.SEVERE, "공통 체력 규칙(health.yml)을 읽지 못해 바닐라 피해·회복을 가상 체력으로 옮기지 "
                     + "않습니다. 다른 기능은 그대로 동작합니다.", error);
+            return null;
+        }
+    }
+
+    /** healing.yml (VITAL-REQ-005~007). 읽지 못하면 null: 치료 아이템 사용만 꺼지고 체력은 그대로 동작한다. */
+    private kr.shkworld.shktown.service.health.HealingService enableHealing(
+            kr.shkworld.shktown.config.health.HealthConfig healthConfig, Messages messages) {
+        try {
+            var config = kr.shkworld.shktown.config.health.HealingConfig.load(
+                    kr.shkworld.shktown.config.ServerYaml.load(plugin, "healing.yml"),
+                    healthConfig.rules().heals(), healthConfig.rules().max());
+            var service = new kr.shkworld.shktown.service.health.HealingService(plugin, health, healthService, config, messages);
+            service.enable();
+            return service;
+        } catch (IOException | RuntimeException error) {
+            plugin.getLogger().log(Level.SEVERE, "치료 아이템 규칙(healing.yml)을 읽지 못해 치료 아이템 사용을 켜지 않습니다. "
+                    + "다른 기능은 그대로 동작합니다.", error);
             return null;
         }
     }
@@ -478,9 +514,19 @@ public final class LivingBootstrap {
         return status;
     }
 
+    /** 능력치(배고픔·목마름·버프). vitals.yml을 읽지 못했으면 null. 요리 섭취가 쓴다. */
+    public kr.shkworld.shktown.service.vitals.VitalsService vitals() {
+        return vitals;
+    }
+
     /** 공통 체력 (health.yml을 읽지 못했으면 null). 경제·공무직 연결용. */
     public kr.shkworld.shktown.service.health.HealthService health() {
         return healthService;
+    }
+
+    /** 치료 진행 읽기 값 (HUD 연결용). 치료 아이템이 꺼져 있으면 null. */
+    public kr.shkworld.shktown.service.health.HealingService healing() {
+        return healing;
     }
 
     /** 도축 세션 중인가 (교통 이용 불가 상태 등). 도축이 꺼져 있으면 false. */
@@ -496,6 +542,9 @@ public final class LivingBootstrap {
     public void close() {
         if (slaughter != null) {
             slaughter.close();
+        }
+        if (healing != null) {
+            healing.close();
         }
         if (healthService != null) {
             healthService.close(); // 기절 중인 플레이어는 사망 대신 남은 시간을 저장 (서버 정지)

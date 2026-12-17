@@ -62,7 +62,8 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
                 return;
             }
             result.put(id, new Placed(new Station(id, station.name(), station.profession(), station.maxUsers(),
-                    station.minRank(), station.successBonus(), station.speed(), recipes), placed.blocks()));
+                    station.minRank(), station.successBonus(), station.speed(), recipes, station.activeClicks(),
+                    station.clickGapTicks()), placed.blocks()));
         });
         return new WorkbenchConfig(tickInterval, maxDistance, feeAccount, Map.copyOf(result), layouts, List.copyOf(notes));
     }
@@ -86,7 +87,9 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
                     int rank = "any".equalsIgnoreCase(minGrade) ? Recipe.ANY_RANK : ProfessionalGrade.ofCode(minGrade).number();
                     var station = new Station(id, s.getString("name", id), s.getString("profession", ""),
                             kr.shkworld.shktown.config.ConfigInts.optional(s, "max-users", 0), rank, s.getDouble("success-bonus", 0), s.getDouble("speed", 1),
-                            new HashSet<>(s.getStringList("recipes")));
+                            new HashSet<>(s.getStringList("recipes")),
+                            kr.shkworld.shktown.config.ConfigInts.optional(s, "clicks", 0),
+                            kr.shkworld.shktown.config.ConfigInts.optional(s, "click-gap-ticks", 0));
                     if (station.profession().isBlank()) {
                         throw new IllegalArgumentException("profession이 필요합니다.");
                     }

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.core.living.slaughter;
 
+import kr.shkworld.shktown.core.vitals.BuffMath;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -117,9 +118,14 @@ public record SlaughterRules(Map<String, Animal> animals, Map<Integer, Integer> 
      * 같은 아이템은 합친다. 순서는 고기 → 부산물 (설정 순서).
      */
     public Map<String, Integer> rewards(Animal animal, int grade, RandomGenerator random) {
+        return rewards(animal, grade, 0, random);
+    }
+
+    /** 버프 %p를 고기 추가 확률에 더한 보상 (COOK-REQ-040). 부산물 판정은 그대로다. */
+    public Map<String, Integer> rewards(Animal animal, int grade, double buffPercent, RandomGenerator random) {
         var result = new LinkedHashMap<String, Integer>();
-        int meat = 1 + (random.nextInt(SCALE) < extraMeat.getOrDefault(clamp(grade), 0) ? 1 : 0);
-        result.merge(animal.meat(), meat, Integer::sum);
+        int extraChance = BuffMath.addBasisPoints(extraMeat.getOrDefault(clamp(grade), 0), buffPercent);
+        result.merge(animal.meat(), 1 + (random.nextInt(SCALE) < extraChance ? 1 : 0), Integer::sum);
         for (var byProduct : animal.byProducts()) {
             if (random.nextInt(SCALE) < byProduct.chance()) {
                 result.merge(byProduct.item(), 1, Integer::sum);

@@ -27,6 +27,10 @@ public final class FishingModule {
         listener.preferences(preferences);
     }
 
+    public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
+        listener.buffs(buffs);
+    }
+
     public static FishingModule prepare(JavaPlugin plugin, ConfigurationSection config, LifeLicenseRepository licenses,
                                         PlayerTasks tasks, ServiceGate gate, Messages messages,
                                         kr.shkworld.shktown.persistence.living.FishingRecords records) {

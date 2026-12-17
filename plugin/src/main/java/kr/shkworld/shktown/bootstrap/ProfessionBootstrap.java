@@ -52,6 +52,9 @@ public final class ProfessionBootstrap {
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
     private WorkbenchEngine engine;
+    /** 요리 설정: 조리대·섭취 효과·추가 획득 분류 (cooking.yml을 읽지 못했으면 null) */
+    private CookingConfig cooking;
+    private boolean buffProtection;
     private ProfessionalProgressRepository progress;
     /** 켜진 전문 직업 (라이센스 ID → 설정). */
     private final Map<String, ProfessionConfig> professions = new LinkedHashMap<>();
@@ -85,6 +88,20 @@ public final class ProfessionBootstrap {
         return slotsFeed;
     }
 
+    /**
+     * 요리 버프 연동 (COOK-REQ-042·044). 제작·가공·제련 성공률·파괴 방지와 요리 추가 획득이 판정하는 순간 값을 읽는다.
+     * 버프가 없는 환경(null)이면 버프 없이 동작한다.
+     */
+    public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
+        if (engine == null) {
+            return;
+        }
+        java.util.function.Function<kr.shkworld.shktown.core.workbench.Recipe,
+                java.util.Optional<kr.shkworld.shktown.config.cooking.ExtraCooking.Batch>> extra =
+                this.cooking == null ? recipe -> java.util.Optional.empty() : this.cooking::extraBatch;
+        engine.buffs(buffs, buffProtection, extra);
+    }
+
     public ProfessionalProgressRepository progress() {
         return progress;
     }
@@ -107,7 +124,11 @@ public final class ProfessionBootstrap {
             try {
                 var yaml = load(license.getId() + ".yml");
                 if (license == LicenseType.COOKING) {
-                    cooking = CookingConfig.load(yaml);
+                    var loaded = CookingConfig.load(yaml);
+                    // 버프 ID는 vitals.yml에 있어야 한다. 없으면 요리를 켜지 않는다 (COOK-REQ-040~045)
+                    loaded.validateBuffs(kr.shkworld.shktown.config.vitals.VitalsConfig.load(load("vitals.yml")).buffs().keySet());
+                    loaded.meals(); // 같은 음식 아이템을 두 레시피가 만드는 오류를 시작할 때 찾는다
+                    cooking = loaded;
                     professions.put(license.getId(), cooking.profession());
                 } else {
                     professions.put(license.getId(), ProfessionConfig.load(license, yaml));
@@ -119,11 +140,15 @@ public final class ProfessionBootstrap {
         }
         WorkbenchConfig workbenchConfig;
         try {
-            workbenchConfig = WorkbenchConfig.load(load("workbench.yml"));
+            var workbenchYaml = load("workbench.yml");
+            workbenchConfig = WorkbenchConfig.load(workbenchYaml);
+            // 제작·가공·제련 파괴 방지 버프 반영 여부 (COOK-REQ-042 적용안이라 기본 꺼짐)
+            buffProtection = workbenchYaml.getBoolean("buff-protection", false);
         } catch (InvalidConfigurationException | IllegalArgumentException e) {
             plugin.getLogger().severe("workbench.yml 설정 오류로 작업대를 작업대 없이 시작합니다: " + e.getMessage());
             workbenchConfig = new WorkbenchConfig(2, 8, "treasury", Map.of());
         }
+        this.cooking = cooking;
         if (cooking != null) {
             // 요리 레시피는 cooking.yml의 station 키로 조리대에 나뉜다 (오븐·프라이팬·냄비·믹서기)
             workbenchConfig = workbenchConfig.withRecipes(LicenseType.COOKING.getId(), cooking.stationRecipes());
@@ -219,6 +244,21 @@ public final class ProfessionBootstrap {
     /** 서버 파일을 읽고 JAR의 새 기본 키를 점검한다 (QA N3, {@link kr.shkworld.shktown.config.ServerYaml}). */
     private YamlConfiguration load(String name) throws IOException, InvalidConfigurationException {
         return kr.shkworld.shktown.config.ServerYaml.load(plugin, name);
+    }
+
+    /**
+     * 요리 섭취 효과를 켠다 (허기·갈증·버프·그릇 반환). 능력치가 꺼져 있거나 요리가 꺼져 있으면 켜지 않는다.
+     * 능력치 서비스가 생활 직업 쪽에서 만들어지므로 둘이 준비된 뒤 SHKTown이 부른다.
+     */
+    public void enableEating(kr.shkworld.shktown.service.vitals.VitalsService vitals, Messages messages) {
+        if (cooking == null || vitals == null) {
+            plugin.getLogger().warning("요리 섭취 효과를 켜지 않습니다: " + (cooking == null ? "요리 설정이 꺼져 있음" : "능력치가 꺼져 있음"));
+            return;
+        }
+        var meals = cooking.mealsExcept(vitals.restoreItems());
+        plugin.getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.cooking.CookingEatListener(
+                plugin, cooking.eating(), meals, vitals, messages, new java.util.Random()), plugin);
+        plugin.getLogger().info("요리 섭취 효과 시작: 음식 " + meals.size() + "종");
     }
 
     /** 안전 종료 대기 조건 중 작업대의 비동기 기록 수. PlayerTasks 작업은 {@code PlayerTasks.pendingAll}이 센다. */

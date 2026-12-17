@@ -11,8 +11,22 @@ class VitalsTest {
     private static final long MIN = 60_000;
 
     private static VitalRules rule(String id, double speed, boolean sprint, boolean work) {
-        return new VitalRules(id, id + "이름", 100, 0.5, 0.05, Map.of(Work.NODE, 0.5), 20,
+        return new VitalRules(id, id + "이름", 100, Map.of(DecayAction.MINING, new DecayStep(10, 1)), 20,
                 new VitalRules.Empty(speed, sprint, work), Map.of("x:food", 10));
+    }
+
+    @Test
+    void changeCanLowerAndStaysWithinZeroAndMax() {
+        // COOK-REQ-030: 음식의 갈증 변화는 -5 이하(감소)일 수 있다. 0 하한·100 상한
+        var level = new VitalLevel(50, 100);
+        assertEquals(45, level.change(-5).shown());
+        assertEquals(0, new VitalLevel(3, 100).change(-8).shown(), "0 아래로 내려가지 않는다");
+        assertEquals(100, new VitalLevel(95, 100).change(45).shown(), "넘치는 양은 버린다");
+        assertSame(level, level.change(0));
+        assertEquals(50, level.restore(-5).shown(), "restore는 양수만 받는다 (음수는 change)");
+        var rules = new VitalRules("thirst", "목마름", 100, Map.of(), 20,
+                new VitalRules.Empty(0, false, false), Map.of("x:salty", -10));
+        assertEquals(-10, rules.restore("x:salty"), "설정 회복량도 음수(감소)를 받는다");
     }
 
     @Test
@@ -49,6 +63,30 @@ class VitalsTest {
         assertEquals(-0.5, both.speed(), "두 능력치가 0이어도 가장 큰 감속 하나만 (두 배로 느려지지 않는다)");
         assertEquals("hunger", both.workBlock().orElseThrow().id(), "설정 순서가 앞선 능력치 이름으로 안내한다");
         assertEquals("hunger", both.sprintBlock().orElseThrow().id());
+    }
+
+    /** VITAL-REQ-012 L2: 배고픔 0·목마름 100이면 달릴 수 없다. 걷기 속도 감소와 작업 불가는 설정으로 각각 끌 수 있다. */
+    @Test
+    void zeroEffectsKeepSprintBlockAndCanSwitchSlownessAndWorkBlockOffOneByOne() {
+        var full = VitalLevel.full(100);
+        var zero = new VitalLevel(0, 100);
+        var levels = Map.of("hunger", zero, "thirst", full);
+        var defaults = VitalEffects.of(List.of(rule("hunger", -0.3, true, true), rule("thirst", -0.3, true, true)), levels);
+        assertEquals(-0.3, defaults.speed());
+        assertTrue(defaults.sprintBlock().isPresent() && defaults.workBlock().isPresent(), "기본은 모두 켠다 [임시]");
+
+        var slowOff = VitalEffects.of(List.of(rule("hunger", 0, true, true), rule("thirst", 0, true, true)), levels);
+        assertEquals(0, slowOff.speed(), "speed 0이면 걷기 속도를 그대로 둔다");
+        assertEquals("hunger", slowOff.sprintBlock().orElseThrow().id(), "달리기 불가는 남는다");
+        assertTrue(slowOff.workBlock().isPresent());
+
+        var workOff = VitalEffects.of(List.of(rule("hunger", -0.3, true, false), rule("thirst", -0.3, true, false)), levels);
+        assertTrue(workOff.workBlock().isEmpty(), "block-work false면 0이어도 작업이 된다");
+        assertEquals(-0.3, workOff.speed());
+
+        // 둘 다 1 이상이면 달릴 수 있다. 체력에 영향을 주는 효과는 VitalEffects에 없다 (HP 감소·기절·사망 없음)
+        var one = Map.of("hunger", new VitalLevel(1, 100), "thirst", new VitalLevel(1, 100));
+        assertEquals(VitalEffects.NONE, VitalEffects.of(List.of(rule("hunger", -0.3, true, true), rule("thirst", -0.3, true, true)), one));
     }
 
     @Test
@@ -101,22 +139,51 @@ class VitalsTest {
     @Test
     void rulesRejectBadValues() {
         var empty = new VitalRules.Empty(-0.3, true, true);
-        assertThrows(IllegalArgumentException.class,
-                () -> new VitalRules("hunger", "배고픔", 100, -1, 0, Map.of(), 20, empty, Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> new DecayStep(0, 1), "단위가 0이면 나눌 수 없다");
+        assertThrows(IllegalArgumentException.class, () -> new DecayStep(10, 0), "감소량은 1 이상 정수");
         assertThrows(IllegalArgumentException.class, () -> new VitalRules.Empty(-1, true, true), "속도 0 이하로 멈추게 하지 않는다");
         assertThrows(IllegalArgumentException.class,
-                () -> new VitalRules("hunger", "배고픔", 100, 0.5, 0, Map.of(), 20, empty, Map.of("x", 101)));
+                () -> new VitalRules("hunger", "배고픔", 100, Map.of(), 20, empty, Map.of("x", 101)));
         assertThrows(IllegalArgumentException.class,
-                () -> new VitalRules("health", "체력", 100, 0.5, 0, Map.of(), 20, empty, Map.of()), "체력은 VirtualHealth");
+                () -> new VitalRules("health", "체력", 100, Map.of(), 20, empty, Map.of()), "체력은 VirtualHealth");
         assertThrows(IllegalArgumentException.class,
-                () -> new VitalRules("Bad-Id", "x", 100, 0.5, 0, Map.of(), 20, empty, Map.of()));
+                () -> new VitalRules("Bad-Id", "x", 100, Map.of(), 20, empty, Map.of()));
         assertThrows(IllegalArgumentException.class,
-                () -> new VitalRules("hunger_x", "x", 100, 0.5, 0, Map.of(), 20, empty, Map.of()),
+                () -> new VitalRules("hunger_x", "x", 100, Map.of(), 20, empty, Map.of()),
                 "밑줄은 플레이스홀더 구분자 (hunger_current와 겹친다)");
         var rules = rule("hunger", -0.3, true, true);
-        assertEquals(0.5, rules.cost(Work.NODE));
-        assertEquals(0, rules.cost(Work.FISHING));
+        assertEquals(new DecayStep(10, 1), rules.step(DecayAction.MINING).orElseThrow());
+        assertTrue(rules.step(DecayAction.JUMP).isEmpty(), "적지 않은 행동은 줄지 않는다");
         assertEquals(10, rules.restore("x:food"));
         assertEquals(0, rules.restore("x:stone"));
+    }
+
+    @Test
+    void buffTotalsSumOverlappingValuesAndSpendLimitedUses() {
+        var kinds = java.util.Map.of(
+                "farm_35", new BuffKind("farm_35", "a", "farm", BuffEffect.EXTRA_FARM, 3.5),
+                "farm_60", new BuffKind("farm_60", "b", "farm", BuffEffect.EXTRA_FARM, 6),
+                "wood_35", new BuffKind("wood_35", "c", "wood", BuffEffect.EXTRA_WOOD, 3.5),
+                "repair", new BuffKind("repair", "d", "repair"));
+        var buffs = new BuffTimers();
+        buffs.add("farm_35", 600_000, 2, 0);
+        buffs.add("farm_60", 600_000, 1, 0);
+        buffs.add("wood_35", 60_000, null, 0);
+        buffs.add("repair", 60_000, null, 0);
+        assertEquals(9.5, buffs.total(kinds::get, BuffEffect.EXTRA_FARM, 0), 1e-9, "같은 효과·다른 수치는 겹치는 동안 더한다");
+        assertEquals(3.5, buffs.total(kinds::get, BuffEffect.EXTRA_WOOD, 0), 1e-9);
+        assertEquals(0, buffs.total(kinds::get, BuffEffect.SPEED, 0), "없는 효과는 0, 표시 전용 버프는 세지 않는다");
+
+        buffs.spendUses(kinds::get, BuffEffect.EXTRA_FARM, 0);
+        assertEquals(3.5, buffs.total(kinds::get, BuffEffect.EXTRA_FARM, 0), 1e-9, "한도 1칸짜리는 끝나고 2칸짜리는 남는다");
+        assertEquals(3.5, buffs.total(kinds::get, BuffEffect.EXTRA_WOOD, 0), 1e-9, "다른 효과의 버프는 차감하지 않는다");
+        buffs.spendUses(kinds::get, BuffEffect.EXTRA_FARM, 0);
+        assertEquals(0, buffs.total(kinds::get, BuffEffect.EXTRA_FARM, 0));
+        assertEquals(0, buffs.total(kinds::get, BuffEffect.EXTRA_WOOD, 60_000), "시간이 끝나면 빠진다");
+    }
+
+    @Test
+    void effectBuffNeedsPositiveValue() {
+        assertThrows(IllegalArgumentException.class, () -> new BuffKind("x", "x", "x", BuffEffect.SPEED, 0));
     }
 }

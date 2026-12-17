@@ -1,0 +1,25 @@
+# 치료 아이템 사용 (VITAL-REQ-005~007, vitals.md 6장).
+# 회복량·상한(70%)·지속 시간은 health.yml의 heals:에 있다. 여기에는 아이템 연결과 사용 시간만 둔다.
+# 이 파일이 없거나 잘못되면 치료 아이템 사용만 꺼지고 다른 기능은 그대로 동작한다.
+
+# 사용 중 이동속도 감소 비율 (0.7 = 70% 느려짐). 사용 중에는 달리기·점프·공격도 못 한다.
+use-slow: 0.7
+
+# <health.yml heals: 키>:
+#   item:        CraftEngine 아이템 ID (손에 들고 우클릭)
+#   use-seconds: 사용 시간(초). 붕대 4·구급상자 8·주사기 4·119 주사기 4 (기획서 표 확정값)
+#   medic-only:  true면 의료청에 출근한(AFK 아님) 구급대원만 쓴다. 기본 false
+items:
+  bandage:
+    item: 'shktown:crafting_bandage'
+    use-seconds: 4
+  first_aid_kit:
+    item: 'shktown:medical_first_aid_kit'
+    use-seconds: 8
+  syringe:
+    item: 'shktown:crafting_syringe'
+    use-seconds: 4
+  ems_syringe:
+    item: 'shktown:medical_syringe_119'
+    use-seconds: 4
+    medic-only: true

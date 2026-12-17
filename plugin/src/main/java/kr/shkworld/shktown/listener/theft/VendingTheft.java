@@ -1,6 +1,9 @@
 package kr.shkworld.shktown.listener.theft;
 
 import kr.shkworld.shktown.config.theft.TheftSettings;
+import kr.shkworld.shktown.core.vitals.BuffEffect;
+import kr.shkworld.shktown.core.vitals.BuffLookup;
+import kr.shkworld.shktown.core.vitals.BuffMath;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.theft.Facility;
@@ -88,6 +91,8 @@ public final class VendingTheft implements Listener {
     private final PendingRewards rewards = new PendingRewards();
     private final Map<UUID, Picking> picking = new HashMap<>();
     private BukkitTask ticker;
+    /** 버프 값을 읽는 창구 (COOK-REQ-043). 능력치 기능이 꺼졌으면 NONE. */
+    private BuffLookup buffs = BuffLookup.NONE;
 
     private record Picking(String site, Location start, BukkitTask task) {}
 
@@ -102,6 +107,11 @@ public final class VendingTheft implements Listener {
         this.progress = progress;
         this.tasks = new PlayerTasks(plugin, database);
         this.enabled = enabled;
+    }
+
+    /** 버프 연동. 지정하지 않으면 버프 없음. */
+    public void buffs(BuffLookup buffs) {
+        this.buffs = buffs == null ? BuffLookup.NONE : buffs;
     }
 
     public void enable() {
@@ -284,7 +294,9 @@ public final class VendingTheft implements Listener {
         boolean stolen = settings.odds().roll(grade, random);
         grantXp(id, stolen ? vending.xpSuccess() : vending.xpFailure());
         if (stolen) {
-            rewards.add(id, vending.rewardItem(), vending.rewardAmount(), now + vending.rewardDelayMillis());
+            // 절도 추가 획득 버프 (COOK-REQ-043): 성공했을 때만 판정하며, 실패에는 영향이 없다. 같은 보상에 1개를 더한다.
+            int extra = BuffMath.chance(buffs.total(id, BuffEffect.EXTRA_THEFT), random) ? 1 : 0;
+            rewards.add(id, vending.rewardItem(), vending.rewardAmount() + extra, now + vending.rewardDelayMillis());
             plugin.getLogger().info("[절도] 자판기 절도 성공: player=" + id + ", site=" + key);
             player.sendMessage(messages.get("theft.stolen", "minutes", vending.rewardDelayMillis() / 60_000));
         } else {

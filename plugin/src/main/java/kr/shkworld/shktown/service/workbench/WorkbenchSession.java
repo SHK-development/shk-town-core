@@ -4,6 +4,7 @@ import kr.shkworld.shktown.core.common.QuickAccess;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
+import kr.shkworld.shktown.core.workbench.ClickCounter;
 import kr.shkworld.shktown.core.workbench.CraftRoll;
 import kr.shkworld.shktown.core.workbench.Production;
 import kr.shkworld.shktown.core.workbench.Recipe;
@@ -27,6 +28,9 @@ public final class WorkbenchSession {
     private QuickAccess quick = QuickAccess.EMPTY;
     private long cycles;
     private boolean protect;
+    /** 클릭 조리 작업대(도마·믹싱볼)의 클릭 상태. 시간제 작업대면 null. 세션이 사라지면 함께 사라져 이어받지 않는다. */
+    private final ClickCounter clicks;
+    private long hudClock;
 
     WorkbenchSession(UUID playerId, WorkbenchConfig.Placed placed, ProfessionConfig profession, Location anchor,
                      WorkbenchView view, ProfessionalGrade grade) {
@@ -36,6 +40,8 @@ public final class WorkbenchSession {
         this.anchor = anchor;
         this.view = view;
         this.grade = grade;
+        var station = placed.station();
+        this.clicks = station.clickCooking() ? new ClickCounter(station.activeClicks(), station.clickGapTicks()) : null;
     }
 
     public UUID playerId() {
@@ -56,6 +62,21 @@ public final class WorkbenchSession {
 
     public WorkbenchView view() {
         return view;
+    }
+
+    /** 이 작업대가 시간 대신 클릭 횟수로 조리하는가 (도마·믹싱볼). */
+    public boolean clickCooking() {
+        return clicks != null;
+    }
+
+    /** 클릭 상태. {@link #clickCooking()}일 때만 쓴다. */
+    public ClickCounter clicks() {
+        return clicks;
+    }
+
+    /** 클릭 조리 안내(액션바)를 다시 보낼 때가 되었는가: 호출할 때마다 세어 {@code every}번째마다 true. */
+    boolean hudDue(int every) {
+        return ++hudClock % every == 0;
     }
 
     public Production production() {

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.core.living.fishing;
 
+import kr.shkworld.shktown.core.vitals.BuffMath;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -67,9 +68,18 @@ public record FishingRules(Set<String> rods, int baseWait, Map<Integer, Integer>
      * (다른 획득량 증가 효과는 아직 없음) → 낚시찌가 있으면 모든 수량 × floatFactor. 판정 확률은 낚시찌와 무관하다.
      */
     public List<Reward> roll(int grade, boolean withFloat, RandomGenerator random) {
+        return roll(grade, withFloat, 0, random);
+    }
+
+    /**
+     * 버프를 더한 보상 (COOK-REQ-040). 기본 물고기에는 확률이 없으므로 {@code extraBuffPercent}%로 같은 물고기를 1개 더
+     * 판정하고(희귀 아이템 판정보다 앞, 낚시찌 배수보다 먼저), 나머지 계산은 {@link #roll(int, boolean, RandomGenerator)}와 같다.
+     */
+    public List<Reward> roll(int grade, boolean withFloat, double extraBuffPercent, RandomGenerator random) {
         int factor = withFloat ? floatFactor : 1;
         var rewards = new ArrayList<Reward>();
-        rewards.add(new Reward(fish(grade, random.nextInt(100)), factor));
+        int base = 1 + (BuffMath.chance(extraBuffPercent, random) ? 1 : 0);
+        rewards.add(new Reward(fish(grade, random.nextInt(100)), base * factor));
         for (var extra : extras.entrySet()) {
             if (random.nextInt(EXTRA_SCALE) < extra.getValue()) {
                 rewards.add(new Reward(extra.getKey(), factor));

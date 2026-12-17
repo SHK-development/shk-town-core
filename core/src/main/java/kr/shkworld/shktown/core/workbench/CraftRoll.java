@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.core.workbench;
 
+import kr.shkworld.shktown.core.vitals.BuffMath;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.random.RandomGenerator;
@@ -52,15 +54,27 @@ public final class CraftRoll {
      * 레시피는 실패 시 재료 1개마다 독립으로 뽑아, 파괴된 개수만 돌려준다 (나머지는 그대로 남는다).
      */
     public static Outcome roll(Recipe recipe, double rate, RandomGenerator random) {
+        return roll(recipe, rate, 0, random);
+    }
+
+    /**
+     * 파괴 방지 버프를 반영한 판정 (COOK-REQ-042): 재료 개당 파괴 확률에서 {@code protectPercent}%p를 빼고(하한 0%) 낱개로
+     * 판정한다. 파괴 확률이 0이 되면 개수만큼 난수를 뽑지 않는다. 낱개 파괴가 없는 레시피(실패표)는 영향이 없다.
+     */
+    public static Outcome roll(Recipe recipe, double rate, double protectPercent, RandomGenerator random) {
         if (random.nextDouble() * 100 < rate) {
             return new Outcome.Success();
         }
+        double unitDestroy = BuffMath.protectedDestroy(recipe.unitDestroy(), protectPercent);
         if (recipe.unitDestroy() > 0) {
+            if (unitDestroy <= 0) {
+                return new Outcome.Failure(Map.of());
+            }
             var destroy = new LinkedHashMap<String, Integer>();
             recipe.inputs().forEach((item, amount) -> {
                 int lost = 0;
                 for (int i = 0; i < amount; i++) {
-                    if (random.nextDouble() * 100 < recipe.unitDestroy()) {
+                    if (random.nextDouble() * 100 < unitDestroy) {
                         lost++;
                     }
                 }

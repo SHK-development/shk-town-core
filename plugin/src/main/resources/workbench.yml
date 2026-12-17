@@ -9,6 +9,10 @@ max-distance: 8
 # 이용료를 넣을 국고·기관 계정 ID (/shktreasury). treasury = 국고.
 fee-account: treasury
 
+# 제작·가공·제련 "파괴 방지" 버프(요리, COOK-REQ-042)를 실패 시 낱개 파괴 확률에서 차감할지.
+# 파괴 방지 수치는 요리 기획서가 "적용안"이라 확정 전까지 꺼 둔다 (성공률 버프는 확정이라 항상 반영한다).
+buff-protection: false
+
 stations:
   # max-users: 동시 이용 인원 (0 = 제한 없음. 목공·제련은 제한 없음)
   # min-grade: 이용 최소 등급 (any = 제한 없음), success-bonus: 성공률 보너스(%p), speed: 속도 배율
@@ -46,7 +50,9 @@ stations:
     blocks: []
   # 요리 조리대 (요리 기획서 COOK-REQ-010~012). 어느 레시피를 만드는지는 cooking.yml 레시피의 station 키가 정한다.
   # max-users는 같은 ID 조리대 전체의 동시 이용 인원이라 0(제한 없음). 조리대 한 대에 한 명은 위치별 점유가 필요해 아직 없다.
-  # 도마·믹싱볼·취사용 스토브(2단계)는 조리 방식이 달라 아직 정의하지 않는다 (cooking.yml의 그 레시피는 꺼져 있다).
+  # 도마·믹싱볼(클릭 조리, COOK-REQ-010)은 clicks: 시간 대신 작업대를 그 횟수만큼 좌클릭해야 한 번 판정한다. click-gap-ticks보다
+  # 빠른 클릭은 세지 않는다. 취사용 스토브(COOK-REQ-012)는 시간제라 다른 조리대와 같다. 두 클릭 조리대는 준2급부터 레시피가 열린다.
+  # blocks는 맵 확정 뒤 건축팀 좌표를 받아 채운다 (그 전에는 이 조리대들을 쓸 수 없다).
   cooking_oven:
     name: 오븐
     profession: cooking
@@ -64,6 +70,25 @@ stations:
     blocks: []
   cooking_blender:
     name: 믹서기
+    profession: cooking
+    max-users: 0
+    blocks: []
+  cooking_cutting_board:
+    name: 도마
+    profession: cooking
+    max-users: 0
+    clicks: 5            # [확정] 좌클릭 5번째에 성공·실패를 한 번 판정한다
+    click-gap-ticks: 2   # [임시] 이 틱보다 빠른 클릭은 세지 않는다 (클릭 중복·연타기 방지)
+    blocks: []
+  cooking_mixing_bowl:
+    name: 믹싱볼
+    profession: cooking
+    max-users: 0
+    clicks: 5
+    click-gap-ticks: 2
+    blocks: []
+  cooking_stove:
+    name: 취사용 스토브
     profession: cooking
     max-users: 0
     blocks: []

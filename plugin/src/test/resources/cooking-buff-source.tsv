@@ -1,0 +1,55 @@
+# 레시피 ID	기존 buff 설명문	buff-minutes	farm-limit (구조화 전 cooking.yml 12-17 1단계, 종합표 54행)
+perch_with_veggies	도축 기본 고기 추가 획득 +3.5%p	3	0
+carp_with_veggies	도축 기본 고기 추가 획득 +3.5%p	5	0
+salmon_with_veggies	도축 기본 고기 추가 획득 +3.5%p	10	0
+perch_braised_beans	농작물 추가 획득 +3.5%p	10	8
+carp_braised_beans	농작물 추가 획득 +3.5%p	10	24
+salmon_braised_beans	농작물 추가 획득 +3.5%p	10	48
+chicken_veggie_grill	벌목 기본 목재 추가 획득 +3.5%p	5	0
+pork_veggie_grill	벌목 기본 목재 추가 획득 +3.5%p	25	0
+steak_with_veggies	벌목 기본 목재 추가 획득 +3.5%p	60	0
+chicken_rice_bowl	채광 기본 산출물 추가 획득 +3.5%p	5	0
+pork_rice_bowl	채광 기본 산출물 추가 획득 +3.5%p	25	0
+beef_rice_bowl	채광 기본 산출물 추가 획득 +3.5%p	60	0
+chicken_corn_soup	낚시 기본 물고기 추가 획득 +3.5%p	5	0
+pork_corn_soup	낚시 기본 물고기 추가 획득 +3.5%p	25	0
+beef_corn_soup	낚시 기본 물고기 추가 획득 +3.5%p	60	0
+pork_bean_stir_fry	제작 성공률 +2%p	10	0
+sweet_potato_egg_steam	가공 성공률 +2%p	10	0
+beef_pumpkin_stir_fry	제련 성공률 +2%p	10	0
+sweet_potato_egg_toast	가공 파괴 방지 +3%p	10	0
+roasted_veggie_soup	제련 파괴 방지 +3%p	10	0
+chicken_veggie_grill_set	벌목 기본 목재 추가 획득 +6%p	5	0
+pork_veggie_grill_set	벌목 기본 목재 추가 획득 +6%p	25	0
+steak_platter_set	벌목 기본 목재 추가 획득 +6%p	60	0
+chicken_rice_bowl_set	채광 기본 산출물 추가 획득 +6%p	5	0
+pork_rice_bowl_set	채광 기본 산출물 추가 획득 +6%p	25	0
+beef_rice_bowl_set	채광 기본 산출물 추가 획득 +6%p	60	0
+chicken_corn_soup_set	낚시 기본 물고기 추가 획득 +6%p	5	0
+pork_corn_soup_set	낚시 기본 물고기 추가 획득 +6%p	25	0
+beef_corn_soup_set	낚시 기본 물고기 추가 획득 +6%p	60	0
+pork_bean_casserole	제작 성공률 +3%p	10	0
+sweet_potato_egg_pie	가공 성공률 +3%p	10	0
+beef_pumpkin_gratin	제련 성공률 +3%p	10	0
+perch_sweet_potato_cream	이동속도 증가 +0.001	5	0
+carp_potato_gratin	이동속도 증가 +0.002	5	0
+salmon_shrimp_pie	이동속도 증가 +0.003	5	0
+chicken_pumpkin_pie	절도 보상 1개 추가 3.5%	5	0
+pork_pumpkin_pie	절도 보상 1개 추가 3.5%	20	0
+beef_pumpkin_pie	절도 보상 1개 추가 3.5%	50	0
+perch_braised_beans_set	농작물 추가 획득 +6%p	10	8
+perch_veggie_set	도축 기본 고기 추가 획득 +6%p	3	0
+carp_braised_beans_set	농작물 추가 획득 +6%p	10	24
+carp_veggie_set	도축 기본 고기 추가 획득 +6%p	5	0
+salmon_braised_beans_set	농작물 추가 획득 +6%p	10	48
+salmon_veggie_set	도축 기본 고기 추가 획득 +6%p	10	0
+carp_potato_croquette	가공 파괴 방지 +5%p	10	0
+pumpkin_bean_gratin	제련 파괴 방지 +5%p	10	0
+pork_bean_meat_pie	제작 파괴 방지 +4%p	10	0
+salmon_potato_cream_soup	요리 성공 시 완성 음식 1개 추가 5%	20	0
+health_juice	벌목 작업 시간 −3%	10	0
+sweet_potato_smoothie	채광 작업 시간 −3%	10	0
+corn_juice	낚시 미니게임 등장 대기 −3%	10	0
+health_soymilk_shake	벌목 작업 시간 −5%	10	0
+sweet_potato_cream_soymilk	채광 작업 시간 −5%	10	0
+corn_cream_soymilk	낚시 미니게임 등장 대기 −5%	10	0

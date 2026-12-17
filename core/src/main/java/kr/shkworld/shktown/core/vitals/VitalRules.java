@@ -5,6 +5,7 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -14,14 +15,12 @@ import java.util.regex.Pattern;
  * @param id              설정·저장·PlaceholderAPI 키 (소문자·숫자. 밑줄이 없어 hunger와 hunger_x처럼 키가 겹치지 않는다)
  * @param name            안내 문구에 들어가는 이름 (예: 배고픔)
  * @param max             최대치 (기획 100)
- * @param perMinute       접속 중 1분마다 줄어드는 양
- * @param sprintPerSecond 달리는 1초마다 더 줄어드는 양
- * @param workCost        생활 작업을 한 번 마칠 때마다 줄어드는 양. 없는 작업은 0
+ * @param decay           행동별 감소 규칙 (VITAL-REQ-008·009, 횟수·거리마다 정수 차감). 없는 행동은 줄지 않는다
  * @param low             이 값 이하이면 HUD "낮음" 구간
  * @param empty           0일 때 효과
- * @param restore         아이템 ID(CraftEngine 또는 minecraft:) → 회복량. 없는 아이템은 회복 0
+ * @param restore         아이템 ID(CraftEngine 또는 minecraft:) → 변화량(양수 회복, 음수 감소). 없는 아이템은 0
  */
-public record VitalRules(String id, String name, int max, double perMinute, double sprintPerSecond, Map<Work, Double> workCost,
+public record VitalRules(String id, String name, int max, Map<DecayAction, DecayStep> decay,
                          int low, Empty empty, Map<String, Integer> restore) {
     private static final Pattern ID = Pattern.compile("[a-z][a-z0-9]{0,31}");
 
@@ -53,36 +52,29 @@ public record VitalRules(String id, String name, int max, double perMinute, doub
         if (max < 1) {
             throw new IllegalArgumentException(id + " 최대치는 1 이상이어야 합니다: " + max);
         }
-        if (perMinute < 0 || sprintPerSecond < 0) {
-            throw new IllegalArgumentException(id + " 감소량은 0 이상이어야 합니다");
-        }
         if (low < 0 || low > max) {
             throw new IllegalArgumentException(id + " 낮음 기준은 0~" + max + "이어야 합니다: " + low);
         }
-        var costs = new EnumMap<Work, Double>(Work.class);
-        workCost.forEach((work, cost) -> {
-            if (cost < 0) {
-                throw new IllegalArgumentException(id + " 작업 소모는 0 이상이어야 합니다: " + work + " = " + cost);
-            }
-            costs.put(work, cost);
-        });
-        workCost = Collections.unmodifiableMap(costs);
+        var steps = new EnumMap<DecayAction, DecayStep>(DecayAction.class);
+        decay.forEach((action, step) -> steps.put(Objects.requireNonNull(action), Objects.requireNonNull(step)));
+        decay = Collections.unmodifiableMap(steps);
         var items = new LinkedHashMap<String, Integer>();
         int limit = max;
         restore.forEach((item, amount) -> {
-            if (amount < 0 || amount > limit) {
-                throw new IllegalArgumentException(id + " 회복량은 0~" + limit + "이어야 합니다: " + item + " = " + amount);
+            if (amount < -limit || amount > limit) {
+                throw new IllegalArgumentException(id + " 회복량은 " + -limit + "~" + limit + "이어야 합니다 (음수는 감소): " + item + " = " + amount);
             }
             items.put(Objects.requireNonNull(item), amount);
         });
         restore = Collections.unmodifiableMap(items);
     }
 
-    public double cost(Work work) {
-        return workCost.getOrDefault(work, 0.0);
+    /** 이 행동의 감소 규칙. 줄지 않는 행동이면 비어 있다. */
+    public Optional<DecayStep> step(DecayAction action) {
+        return Optional.ofNullable(decay.get(action));
     }
 
-    /** 아이템을 먹거나 마셨을 때 회복량. 목록에 없으면 0. */
+    /** 아이템을 먹거나 마셨을 때 변화량(음수는 감소). 목록에 없으면 0. */
     public int restore(String item) {
         return restore.getOrDefault(item, 0);
     }

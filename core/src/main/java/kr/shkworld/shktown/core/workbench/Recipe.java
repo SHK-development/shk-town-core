@@ -23,14 +23,26 @@ import java.util.Optional;
  *                    나머지는 그대로 둔다 (목공·제련 개정 12-16, 결정 D-007: 개당 20% 파괴/80% 반환).
  * @param hammer     제작의 망치: 한 번 생산할 때 인벤토리에서 1개 소모하며, 실패하면 일정 확률로만 소모한다
  *                   (제작 기획서 CRAFT-REQ-010). 도구 내구도({@code tool})와 함께 쓸 수 없다.
+ * @param returns    성공했을 때 결과물에 더해 돌려주는 아이템 (취사용 스토브가 메인·곁들임에 붙은 그릇을 돌려줄 때, COOK-REQ-012).
+ *                   재료로 소모되지 않고 따로 지급하며, 실패하면 주지 않는다. 결과물과 같은 아이템이면 합쳐 준다.
  * @param blueprint  필요한 도면 아이템 ID. 있으면 인벤토리에서 이 도면을 찾아 쓴다: 성공하면 소모하고, 실패하면 남은
  *                   기회를 1 줄인다 (CRAFT-REQ-014·017, {@link Blueprints}). 규칙 수치는 직업 설정이 정한다.
  */
 public record Recipe(String id, String name, String profession, int unlockRank, Map<String, Integer> inputs,
                      Map<String, Integer> outputs, double seconds, double successRate, int successXp, int failureXp,
                      List<FailureRule> failures, long fee, Optional<ToolUse> tool, boolean enabled,
-                     List<Reward> rewards, double unitDestroy, Optional<Hammer> hammer, Optional<String> blueprint) {
+                     List<Reward> rewards, double unitDestroy, Optional<Hammer> hammer, Optional<String> blueprint,
+                     Map<String, Integer> returns) {
     public static final int ANY_RANK = Integer.MAX_VALUE;
+
+    /** 성공 시 따로 돌려주는 아이템이 없는 레시피. */
+    public Recipe(String id, String name, String profession, int unlockRank, Map<String, Integer> inputs,
+                  Map<String, Integer> outputs, double seconds, double successRate, int successXp, int failureXp,
+                  List<FailureRule> failures, long fee, Optional<ToolUse> tool, boolean enabled, List<Reward> rewards,
+                  double unitDestroy, Optional<Hammer> hammer, Optional<String> blueprint) {
+        this(id, name, profession, unlockRank, inputs, outputs, seconds, successRate, successXp, failureXp, failures, fee,
+                tool, enabled, rewards, unitDestroy, hammer, blueprint, Map.of());
+    }
 
     /** 고정 결과물 레시피 (목공·제련·제작). */
     public Recipe(String id, String name, String profession, int unlockRank, Map<String, Integer> inputs,
@@ -64,6 +76,7 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
         // 화면의 재료 칸 순서가 설정 순서와 같도록 순서를 보존한다 (Map.copyOf는 실행마다 순서가 바뀐다).
         inputs = Collections.unmodifiableMap(new LinkedHashMap<>(inputs));
         outputs = Collections.unmodifiableMap(new LinkedHashMap<>(outputs));
+        returns = Collections.unmodifiableMap(new LinkedHashMap<>(returns));
         failures = List.copyOf(failures);
         tool = Objects.requireNonNull(tool, "tool");
         rewards = List.copyOf(rewards);
@@ -90,7 +103,8 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
         if (unitDestroy > 0 && (!failures.isEmpty() || !rewards.isEmpty())) {
             throw new IllegalArgumentException("레시피 " + id + ": failure-unit-destroy는 failure 목록·보상표와 함께 쓸 수 없습니다.");
         }
-        if (inputs.values().stream().anyMatch(n -> n < 1) || outputs.values().stream().anyMatch(n -> n < 1)) {
+        if (inputs.values().stream().anyMatch(n -> n < 1) || outputs.values().stream().anyMatch(n -> n < 1)
+                || returns.values().stream().anyMatch(n -> n < 1)) {
             throw new IllegalArgumentException("레시피 " + id + ": 수량은 1 이상이어야 합니다.");
         }
         if (!(seconds > 0) || seconds > 3600) {
@@ -133,6 +147,19 @@ public record Recipe(String id, String name, String profession, int unlockRank, 
         var max = new LinkedHashMap<String, Integer>();
         rewards.forEach(r -> max.merge(r.item(), r.rolls(), Integer::sum));
         return Collections.unmodifiableMap(max);
+    }
+
+    /**
+     * 성공했을 때 지급하는 모든 아이템: 결과물({@link #maxOutputs()})에 {@link #returns}를 더한 것. 공간 확인과 지급이 같은 값을
+     * 쓰게 한다. 같은 아이템은 합친다.
+     */
+    public Map<String, Integer> successItems() {
+        if (returns.isEmpty()) {
+            return maxOutputs();
+        }
+        var all = new LinkedHashMap<>(maxOutputs());
+        returns.forEach((item, amount) -> all.merge(item, amount, Integer::sum));
+        return Collections.unmodifiableMap(all);
     }
 
     public boolean unlockedFor(int rank) {

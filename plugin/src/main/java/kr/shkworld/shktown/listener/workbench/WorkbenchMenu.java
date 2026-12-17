@@ -459,7 +459,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         var id = event.getPlayer().getUniqueId();
         if (open.get(id) == holder) {
             open.remove(id);
-            engine.close(id, StopReason.CLOSED, false);
+            engine.screenClosed(id);
         }
     }
 
