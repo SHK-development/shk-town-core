@@ -216,6 +216,7 @@ parttime:
     line-vacant: '<green>빈자리</green> <facility> <branch> <job>'
     line-busy: '<gray>근무 중 <facility> <branch> <job></gray>'
   started: '<green><seat> 근무 시작 · <period>분마다 <pay>원 · 최대 <minutes>분'
+  extended: '<green>프리미엄 근무 · 최대 <minutes>분까지 이어서 일해요'
   quit-button: '<yellow><underlined>[알바 그만두기]</underlined> <gray>또는 /알바 그만두기'
   # 근무 중 액션바 (매초 갱신). 10분 급여는 채팅 없이 이 줄의 받은 급여로만 보인다. 총액은 퇴근할 때 채팅 한 줄.
   status: '근무 <time> · 받은 급여 <total>원'

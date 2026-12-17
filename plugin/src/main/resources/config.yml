@@ -164,19 +164,40 @@ store:
 # 잠수 알바 (아르바이트 기획서). 급여는 국고에서 지급하며 기본 10분마다 시급의 1/6이다. 시급은 600원 단위.
 # 프리미엄 6시간 근무·현황 앱은 S25에서 다룬다. 택배회사 자리는 업무·수 미정이라 두지 않았다.
 parttime:
+  # 기본 시급(원, wage-unit 단위). 일반·프리미엄 같은 시급
   hourly-wage: 9000
+  # 1회 최대 연속 근무(분): 일반 3시간, 프리미엄 6시간 (PREMIUM-REQ-009). 프리미엄 여부는 근무 시작 때 본다.
   max-minutes: 180
+  premium-max-minutes: 360
   # 급여 주기(분, 60을 나누는 값)와 시급 단위(원). 기획서 기본 10분·600원. 시급×주기/60이 원 단위로 떨어져야 한다.
   pay-period-minutes: 10
   wage-unit: 600
+  # 시급 변경 [임시 구조]: 대통령이 시급을 바꾸는 절차(대통령 기획서)가 오기 전까지 운영진이 여기에 적는다.
+  # from은 월요일 날짜이며, 그날 00:01(timezone)부터 처음 오는 급여 지급에 새 시급을 쓴다 (기획서 3다 e). 근무 중인 사람도 같다.
+  # 예:  wage-changes:
+  #        - {from: '2026-12-28', hourly-wage: 9600}
+  timezone: Asia/Seoul
+  wage-changes: []
   # 자리마다 동시에 1명. location(world, x, y, z, yaw, pitch)을 넣으면 근무 시작 때 그 위치로 옮기고,
   # 없으면 서 있는 곳에서 근무한다:  location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
   # 좌표 대신 locations.yml 지점을 가리킬 수도 있다:  location: {ref: <지점 id>}  (없는 ref면 그 자리는 건너뜀)
   # facility(시설)·branch(지점)·job(업무)은 폰 알바 현황(프리미엄)에 보인다. job이 없으면 name.
+  # 기획서 3가: 수리 스테이션 업무별 1명(2자리), 편의점 지점마다 물류 정리 1명, 오픈 초기 약 10~15자리.
+  # 편의점 지점 수·지점 이름은 [임시] (편의시설 기획서에 오픈 지점 미정). 택배회사는 업무·자리 수 미정이라 없다.
+  # 자리 ID는 근무 시작 NPC 명령(shkjob start <p> <자리>)이 쓴다: 바꾸면 NPC 명령도 바꾼다.
   seats:
     repair_storage: {name: '수리 스테이션 창고 정리', facility: '수리 스테이션', job: '창고 정리'}
     repair_counter: {name: '수리 스테이션 카운터', facility: '수리 스테이션', job: '카운터'}
-    store: {name: '편의점 물류 정리', facility: '편의점', job: '물류 정리'}
+    store: {name: '편의점 1호점 물류 정리', facility: '편의점', branch: '1호점', job: '물류 정리'}
+    store_2: {name: '편의점 2호점 물류 정리', facility: '편의점', branch: '2호점', job: '물류 정리'}
+    store_3: {name: '편의점 3호점 물류 정리', facility: '편의점', branch: '3호점', job: '물류 정리'}
+    store_4: {name: '편의점 4호점 물류 정리', facility: '편의점', branch: '4호점', job: '물류 정리'}
+    store_5: {name: '편의점 5호점 물류 정리', facility: '편의점', branch: '5호점', job: '물류 정리'}
+    store_6: {name: '편의점 6호점 물류 정리', facility: '편의점', branch: '6호점', job: '물류 정리'}
+    store_7: {name: '편의점 7호점 물류 정리', facility: '편의점', branch: '7호점', job: '물류 정리'}
+    store_8: {name: '편의점 8호점 물류 정리', facility: '편의점', branch: '8호점', job: '물류 정리'}
+    store_9: {name: '편의점 9호점 물류 정리', facility: '편의점', branch: '9호점', job: '물류 정리'}
+    store_10: {name: '편의점 10호점 물류 정리', facility: '편의점', branch: '10호점', job: '물류 정리'}
 
 # 시청 도움 요청·이동권 (POLICIES-POL-053). 시민 /시청도움 → 근무 중 직원이 [시청] 이동권 우클릭 → 요청자 머리 좌클릭(POL-081) = 순간이동 + 1장 소모.
 # "근무 중" 판정은 staff-permission 권한이다. 기본값은 공무직 시청 근무 노드(출근한 시청 직원·시청장, T-CORE-028). 기본은 꺼짐.

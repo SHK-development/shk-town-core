@@ -704,6 +704,8 @@ public class SHKTown extends JavaPlugin {
             facilities.partTime().playEvents(alphaData.events());
         }
         if (premium != null && facilities.partTime() != null) {
+            // 프리미엄 1회 최대 6시간 (PREMIUM-REQ-009)
+            facilities.partTime().premium(premium.status()::isPremium);
             partTimeBoard = new kr.shkworld.shktown.service.parttime.PartTimeBoard(this, facilities.partTime(),
                     premium.status()::isPremium, messages);
             partTimeBoard.enable();
