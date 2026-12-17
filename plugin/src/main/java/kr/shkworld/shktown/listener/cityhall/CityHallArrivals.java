@@ -5,6 +5,7 @@ import kr.shkworld.shktown.event.TutorialCompletedEvent;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.cityhall.ArrivalStorage;
+import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -63,6 +64,8 @@ public final class CityHallArrivals implements Listener {
     private final Set<UUID> finishing = new HashSet<>();
     /** 끝 상태 기록에 실패한 시민의 다음 자동 판정 시각 (메인 스레드에서만). DB 장애 때 매초 다시 쓰고 경고를 쌓지 않는다. */
     private final Map<UUID, Long> retryAt = new HashMap<>();
+    /** 알파 플레이 데이터: 전입 단계 진입 기록 (alpha-data.md ADATA-REQ-005). 연결하지 않으면 기록하지 않는다. */
+    private PlayEvents events = PlayEvents.NONE;
     private static final long RETRY_MILLIS = 30_000L;
 
     public CityHallArrivals(JavaPlugin plugin, Messages messages, Settings settings, ArrivalStorage storage,
@@ -73,6 +76,10 @@ public final class CityHallArrivals implements Listener {
         this.storage = storage;
         this.tasks = tasks;
         this.onDuty = onDuty;
+    }
+
+    public void playEvents(PlayEvents events) {
+        this.events = java.util.Objects.requireNonNull(events);
     }
 
     public void enable() {
@@ -118,6 +125,7 @@ public final class CityHallArrivals implements Listener {
             return; // 다음 접속 때 load가 이어 받는다
         }
         waiting.put(arrival.player(), arrival);
+        events.record(player, "arrival", "waiting");
         if (settings.waitingLocation() != null) {
             player.teleport(settings.waitingLocation());
         }
@@ -229,6 +237,7 @@ public final class CityHallArrivals implements Listener {
         String playerName = player == null ? plugin.getServer().getOfflinePlayer(id).getName() : player.getName();
         if (player != null) {
             player.sendMessage(messages.get("cityhall.arrival-guided", "player", staffName));
+            events.record(player, "arrival", "guided");
         }
         if (staff != null) {
             staff.sendMessage(messages.get("cityhall.arrival-guide-done", "player", playerName == null ? "" : playerName));
@@ -245,6 +254,7 @@ public final class CityHallArrivals implements Listener {
             player.teleport(settings.advancedLocation());
         }
         player.sendMessage(messages.get("cityhall.arrival-advanced"));
+        events.record(player, "arrival", "advanced");
         run(settings.advancedCommands(), player.getName(), "");
     }
 

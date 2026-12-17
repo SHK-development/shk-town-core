@@ -7,6 +7,7 @@ import kr.shkworld.shktown.core.health.HealthRules;
 import kr.shkworld.shktown.core.health.HealthRules.FaintBlock;
 import kr.shkworld.shktown.listener.living.LivingWorkEvent;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.alpha.PlayEvents;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -34,6 +35,7 @@ import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -82,6 +84,8 @@ public final class HealthService implements Listener {
     private volatile DeathPenalty penalty = DeathPenalty.NONE;
     private volatile Consumer<Player> emergencyCall;
     private volatile Consumer<UUID> faintDeath = id -> {};
+    /** 알파 플레이 데이터 (alpha-data.md ADATA-REQ-004): 기절·구조·사망 기록. 연결하지 않으면 기록하지 않는다. */
+    private volatile PlayEvents events = PlayEvents.NONE;
     /** 기절 중 표시 "남은밀리초;기절체력" (서버 정지·크래시 뒤 다음 접속에서 기절을 이어 간다). */
     private final NamespacedKey faintMark;
     /** 접속 종료로 사망했다: 다음 접속 때 이 위치("월드,x,y,z,yaw,pitch")에서 부활한다. */
@@ -122,6 +126,11 @@ public final class HealthService implements Listener {
     /** 공무직(의료) 작업이 활동 구급대원 수를 연결한다. */
     public void activeMedics(IntSupplier count) {
         this.activeMedics = Objects.requireNonNull(count);
+    }
+
+    /** 기절(faint)·구조(revive)·사망(death)·실제 사망(vanilla_death)을 알파 데이터로 기록한다. */
+    public void playEvents(PlayEvents events) {
+        this.events = Objects.requireNonNull(events);
     }
 
     /** 경제 연결 뒤 사망 페널티를 붙인다 (경제가 꺼져 있으면 페널티 없음). */
@@ -172,6 +181,7 @@ public final class HealthService implements Listener {
         }
         mark(player, false);
         health.set(id, Math.max(1, health.max() * percent / 100.0));
+        events.record(player, "revive", "rescue");
         return true;
     }
 
@@ -193,13 +203,14 @@ public final class HealthService implements Listener {
         if (value > 0) {
             if (fainted.remove(id) != null) {
                 mark(player, false);
+                events.record(player, "revive", "set");
             }
             health.set(id, value);
             return;
         }
         health.set(id, 0);
         if (!fainted.containsKey(id)) {
-            faint(player);
+            faint(player, "set");
         }
     }
 
@@ -220,7 +231,7 @@ public final class HealthService implements Listener {
         if (exempt.test(player)) {
             return; // 도축 세션: 세션 체력은 도축이 든다. 세션 중 다른 피해는 무시한다 [임시]
         }
-        hurt(player, rules.scale(vanilla));
+        hurt(player, rules.scale(vanilla), event.getCause().name().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -242,8 +253,8 @@ public final class HealthService implements Listener {
         return event.isApplicable(modifier) ? event.getDamage(modifier) : 0; // 흡수 수정치는 0 이하
     }
 
-    /** 가상 피해. 기절 중이면 기절 체력에서 깎는다. */
-    public void hurt(Player player, double amount) {
+    /** 가상 피해. 기절 중이면 기절 체력에서 깎는다. {@code cause}는 기록용 원인 (예: fall). */
+    public void hurt(Player player, double amount, String cause) {
         if (!(amount > 0)) {
             return;
         }
@@ -261,7 +272,7 @@ public final class HealthService implements Listener {
         double left = health.value(id) - amount;
         health.set(id, left);
         if (left <= 0) {
-            faint(player);
+            faint(player, cause);
         }
     }
 
@@ -276,8 +287,10 @@ public final class HealthService implements Listener {
     /** 안전망: 다른 경로로 실제 사망이 일어나도 아이템·경험치를 잃지 않게 한다 (POL-048 ③). */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDeath(PlayerDeathEvent event) {
+        var damage = event.getPlayer().getLastDamageCause();
         plugin.getLogger().warning("실제 Minecraft 사망 발생(가상 체력 밖 경로): " + event.getPlayer().getName()
-                + " 원인=" + (event.getPlayer().getLastDamageCause() == null ? "?" : event.getPlayer().getLastDamageCause().getCause()));
+                + " 원인=" + (damage == null ? "?" : damage.getCause()));
+        events.record(event.getPlayer(), "vanilla_death", damage == null ? "unknown" : damage.getCause().name().toLowerCase(Locale.ROOT));
         event.setKeepInventory(true);
         event.getDrops().clear();
         event.setKeepLevel(true);
@@ -286,7 +299,7 @@ public final class HealthService implements Listener {
 
     // ---------------------------------------------------------------- 기절·사망
 
-    private void faint(Player player) {
+    private void faint(Player player, String cause) {
         var clock = FaintClock.start(rules.faint(), System.currentTimeMillis(), activeMedics.getAsInt());
         var faint = new Faint(clock, rules.faint().health());
         fainted.put(player.getUniqueId(), faint);
@@ -297,6 +310,7 @@ public final class HealthService implements Listener {
         }
         player.sendMessage(messages.get("health.fainted", "minutes", Math.round(clock.limitMillis() / 60_000.0)));
         plugin.getLogger().info("기절: " + player.getName() + " 제한 " + clock.limitMillis() / 1000 + "초");
+        events.record(player, "faint", cause);
     }
 
     private void die(Player player, String cause) {
@@ -304,6 +318,7 @@ public final class HealthService implements Listener {
         if (fainted.remove(id) != null) {
             notifyFaintDeath(id); // 기절 아닌 즉사(kill, 도축장 등)는 알리지 않는다 (QA)
         }
+        events.record(player, "death", cause);
         penalty.apply(player, cause);
         mark(player, false);
         health.set(id, rules.reviveHealth());
@@ -481,6 +496,7 @@ public final class HealthService implements Listener {
             plugin.getLogger().info("서버 정지 중 기절 보존: " + player.getName());
             return;
         }
+        events.record(player, "death", "quit-while-fainted");
         penalty.apply(player, "quit-while-fainted");
         health.set(id, rules.reviveHealth());
         var data = player.getPersistentDataContainer();
