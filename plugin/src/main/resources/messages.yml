@@ -633,7 +633,7 @@ medical:
   closed-target-left: '<yellow>신고 대상이 접속을 종료해 신고가 끝났어요.'
   closed-server-stopped: '<yellow>서버 정지로 신고가 끝났어요.'
 civil:
-  usage: '/공무 [정보|출근|퇴근|목록] · 기관장: 채용 <이름> <직급>, 직급 <이름> <직급>, 해임 <이름>, 정원 <수> · 관리: 강제퇴근 <이름>, 추가근무 <이름>, 위험단계 [단계], 계급정원 [직급 수]'
+  usage: '/공무 [정보|출근|퇴근|목록] · 시청: 안내 <이름> · 기관장: 채용 <이름> <직급>, 직급 <이름> <직급>, 해임 <이름>, 정원 <수> · 관리: 강제퇴근 <이름>, 추가근무 <이름>, 위험단계 [단계], 계급정원 [직급 수]'
   not-member: '공무직 소속이 아니에요.'
   unavailable: '지금은 처리할 수 없어요. 잠시 후 다시 시도해 주세요.'
   info: '[<agency>] <rank> · <state>'
@@ -734,6 +734,15 @@ cityhall:
   teleport-failed: '이동하지 못했어요. 이동권은 돌려드렸어요.'
   visited: '<player> 님에게 이동했어요. 이동권 1장을 사용했어요.'
   staff-arrived: '시청 직원 <player> 님이 도착했어요.'
+  # 신규 시민 전입 (CITYHALL-REQ-002). <minutes>: 남은 대기 분
+  arrival-waiting: '시청에 도착했어요. 근무 중인 시청 공무원이 전입을 안내해 드릴 거예요. (최대 <minutes>분)'
+  arrival-resume: '시청 공무원의 전입 안내를 기다리고 있어요. (남은 시간 약 <minutes>분)'
+  arrival-staff-alert: '[시청] 새 시민 <player> 님이 전입 안내를 기다립니다. (/공무 안내 <player>)'
+  arrival-guided: '<player> 님의 안내로 전입을 마쳤어요. SHK TOWN에 오신 걸 환영해요!'
+  arrival-guide-done: '<player> 님의 전입 안내를 마쳤어요.'
+  arrival-advanced: '안내할 시청 공무원이 없어 심화 튜토리얼로 이동해요.'
+  arrival-not-waiting: '<player> 님은 전입 안내를 기다리는 시민이 아니에요.'
+  arrival-guide-usage: '사용법: /공무 안내 <이름>'
 
 # 절도 (절도 기획서, 3급 자판기). 재생성 안내 문구는 theft.yml regenerating-message(기획서 원문).
 theft:

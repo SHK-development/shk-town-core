@@ -1,0 +1,252 @@
+package kr.shkworld.shktown.listener.cityhall;
+
+import kr.shkworld.shktown.core.cityhall.Arrival;
+import kr.shkworld.shktown.event.TutorialCompletedEvent;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.JdbcTransaction;
+import kr.shkworld.shktown.persistence.cityhall.ArrivalStorage;
+import kr.shkworld.shktown.task.PlayerTasks;
+import org.bukkit.Location;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Predicate;
+
+/**
+ * 신규 시민 전입 (cityhall.md CITYHALL-REQ-002·003, AC-002~004, POLICIES-POL-023·081). 튜토리얼을 마치면 시청 대기 위치로
+ * 옮겨 "대기"가 되고, 근무 중인 시청 공무원이 {@code /공무 안내 <이름>}으로 풀어 준다. 대기 5분이 지나거나(접속하지 않은
+ * 시간 포함) 근무 중인 시청 공무원이 0명이 되면 "심화"로 보낸다. 판정은 접속 중인 대기 시민마다 {@code check-ticks}마다 한다.
+ *
+ * <p>상태와 시작 시각은 DB(cityhall_arrivals)에 있고, 여기 메모리에는 접속 중인 대기 시민만 둔다. 대기 → 끝 상태 전환은
+ * DB의 조건부 UPDATE가 한 번만 성공시키므로 안내와 심화가 겹쳐도 하나만 일어난다.
+ *
+ * <p>심화 튜토리얼 본편은 아직 없다(개발자 결정 대기, 임시값): 심화 위치로 옮기고 안내 문구와 {@code advanced-commands}를
+ * 실행하는 데까지만 한다. 한계: 끝 상태를 기록한 직후 메인 스레드 후속 처리 전에 시민이 나가면 이동·안내는 다시 하지 않는다.
+ */
+public final class CityHallArrivals implements Listener {
+    /**
+     * @param waitingLocation 대기 위치(시청). null이면 옮기지 않고 안내만 한다
+     * @param advancedLocation 심화 위치. null이면 옮기지 않는다
+     * @param advancedCommands 심화로 보낼 때 콘솔로 실행할 명령({player} 치환). 심화 튜토리얼 연결 훅
+     * @param guidedCommands 안내를 마쳤을 때 콘솔로 실행할 명령({player}, {staff} 치환)
+     */
+    public record Settings(boolean enabled, long waitMillis, long checkTicks, Location waitingLocation,
+                           Location advancedLocation, List<String> advancedCommands, List<String> guidedCommands) {
+        public Settings {
+            advancedCommands = List.copyOf(advancedCommands);
+            guidedCommands = List.copyOf(guidedCommands);
+            if (waitMillis <= 0 || checkTicks <= 0) {
+                throw new IllegalArgumentException("wait-seconds와 check-ticks는 양수여야 합니다");
+            }
+        }
+    }
+
+    private final JavaPlugin plugin;
+    private final Messages messages;
+    private final Settings settings;
+    private final ArrivalStorage storage;
+    private final PlayerTasks tasks;
+    private final Predicate<Player> onDuty;
+    /** 접속 중인 대기 시민 (메인 스레드에서만). */
+    private final Map<UUID, Arrival> waiting = new HashMap<>();
+    /** 끝 상태 기록이 진행 중인 시민 (메인 스레드에서만). 같은 시민을 두 번 처리하지 않는다. */
+    private final Set<UUID> finishing = new HashSet<>();
+
+    public CityHallArrivals(JavaPlugin plugin, Messages messages, Settings settings, ArrivalStorage storage,
+                            PlayerTasks tasks, Predicate<Player> onDuty) {
+        this.plugin = plugin;
+        this.messages = messages;
+        this.settings = settings;
+        this.storage = storage;
+        this.tasks = tasks;
+        this.onDuty = onDuty;
+    }
+
+    public void enable() {
+        if (!settings.enabled()) {
+            return;
+        }
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::check, settings.checkTicks(), settings.checkTicks());
+        plugin.getServer().getOnlinePlayers().forEach(this::load); // /reload 등으로 이미 접속해 있는 시민
+    }
+
+    int staffOnDuty() {
+        int count = 0;
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            if (onDuty.test(player)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @EventHandler
+    public void onTutorialCompleted(TutorialCompletedEvent event) {
+        var id = event.player();
+        long now = System.currentTimeMillis();
+        var arrival = Arrival.start(id, staffOnDuty(), now);
+        // 같은 플레이어에게 여러 번 올 수 있다: 처음 한 번만 기록되고, 이미 있으면 아무것도 하지 않는다
+        tasks.run(id, c -> JdbcTransaction.run(c, x -> storage.insert(x, arrival, now)), inserted -> {
+            if (!inserted) {
+                return;
+            }
+            if (arrival.stage() == Arrival.Stage.WAITING) {
+                startWaiting(arrival);
+            } else {
+                deliverAdvanced(id);
+            }
+        }, () -> plugin.getLogger().warning("[시청 전입] 대기 기록 실패: " + id));
+    }
+
+    private void startWaiting(Arrival arrival) {
+        var player = plugin.getServer().getPlayer(arrival.player());
+        if (player == null) {
+            return; // 다음 접속 때 load가 이어 받는다
+        }
+        waiting.put(arrival.player(), arrival);
+        if (settings.waitingLocation() != null) {
+            player.teleport(settings.waitingLocation());
+        }
+        player.sendMessage(messages.get("cityhall.arrival-waiting", "minutes", minutes(settings.waitMillis())));
+        var alert = messages.get("cityhall.arrival-staff-alert", "player", player.getName());
+        for (var staff : plugin.getServer().getOnlinePlayers()) {
+            if (onDuty.test(staff)) {
+                staff.sendMessage(alert);
+            }
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        load(event.getPlayer());
+    }
+
+    private void load(Player player) {
+        var id = player.getUniqueId();
+        tasks.run(id, c -> storage.find(c, id), found -> found.filter(a -> a.stage() == Arrival.Stage.WAITING)
+                .ifPresent(arrival -> {
+                    var online = plugin.getServer().getPlayer(id);
+                    if (online == null || finishing.contains(id)) {
+                        return;
+                    }
+                    waiting.put(id, arrival);
+                    long left = arrival.remainingMillis(System.currentTimeMillis(), settings.waitMillis());
+                    if (left > 0) {
+                        online.sendMessage(messages.get("cityhall.arrival-resume", "minutes", minutes(left)));
+                    } // 이미 지났으면 다음 판정에서 바로 심화 (AC-004)
+                }), () -> plugin.getLogger().warning("[시청 전입] 상태 읽기 실패: " + id));
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        waiting.remove(event.getPlayer().getUniqueId()); // 시작 시각은 DB에 있다. 접속하지 않은 시간도 센다
+    }
+
+    /** [메인] 대기 시민마다 심화 조건(5분 경과·근무 공무원 0명)을 본다. */
+    void check() {
+        if (waiting.isEmpty()) {
+            return;
+        }
+        int staff = staffOnDuty();
+        long now = System.currentTimeMillis();
+        for (var arrival : List.copyOf(waiting.values())) {
+            if (!finishing.contains(arrival.player()) && arrival.shouldAdvance(staff, now, settings.waitMillis())) {
+                finish(arrival.player(), Arrival.Stage.ADVANCED, null, now);
+            }
+        }
+    }
+
+    /** [메인] {@code /공무 안내 <이름>}: 근무 중인 시청 공무원이 대기 시민의 전입을 마친다. */
+    public void guide(Player staff, String[] args) {
+        if (!onDuty.test(staff)) {
+            staff.sendMessage(messages.get("cityhall.staff-only"));
+            return;
+        }
+        if (args.length < 2) {
+            staff.sendMessage(messages.get("cityhall.arrival-guide-usage"));
+            return;
+        }
+        var target = plugin.getServer().getPlayerExact(args[1]);
+        if (target == null || !waiting.containsKey(target.getUniqueId()) || finishing.contains(target.getUniqueId())) {
+            staff.sendMessage(messages.get("cityhall.arrival-not-waiting", "player", args[1]));
+            return;
+        }
+        finish(target.getUniqueId(), Arrival.Stage.GUIDED, staff.getUniqueId(), System.currentTimeMillis());
+    }
+
+    /** 안내 탭 완성: 접속 중인 대기 시민 이름. */
+    public List<String> waitingNames(String prefix) {
+        return waiting.keySet().stream().map(plugin.getServer()::getPlayer).filter(p -> p != null)
+                .map(Player::getName).filter(n -> n.startsWith(prefix)).sorted().toList();
+    }
+
+    private void finish(UUID id, Arrival.Stage to, UUID staff, long now) {
+        finishing.add(id);
+        tasks.run(id, c -> JdbcTransaction.run(c, x -> storage.finish(x, id, to, staff, now)), changed -> {
+            finishing.remove(id);
+            waiting.remove(id);
+            if (!changed) {
+                return; // 다른 쪽(안내·심화)이 먼저 끝냈다
+            }
+            if (to == Arrival.Stage.GUIDED) {
+                deliverGuided(id, staff);
+            } else {
+                deliverAdvanced(id);
+            }
+        }, () -> {
+            finishing.remove(id); // 대기에 남겨 다음 판정·안내에서 다시 시도
+            plugin.getLogger().warning("[시청 전입] " + to + " 기록 실패: " + id);
+        });
+    }
+
+    private void deliverGuided(UUID id, UUID staffId) {
+        var player = plugin.getServer().getPlayer(id);
+        var staff = staffId == null ? null : plugin.getServer().getPlayer(staffId);
+        String staffName = staff == null ? "" : staff.getName();
+        String playerName = player == null ? plugin.getServer().getOfflinePlayer(id).getName() : player.getName();
+        if (player != null) {
+            player.sendMessage(messages.get("cityhall.arrival-guided", "player", staffName));
+        }
+        if (staff != null) {
+            staff.sendMessage(messages.get("cityhall.arrival-guide-done", "player", playerName == null ? "" : playerName));
+        }
+        run(settings.guidedCommands(), playerName, staffName);
+    }
+
+    private void deliverAdvanced(UUID id) {
+        var player = plugin.getServer().getPlayer(id);
+        if (player == null) {
+            return;
+        }
+        if (settings.advancedLocation() != null) {
+            player.teleport(settings.advancedLocation());
+        }
+        player.sendMessage(messages.get("cityhall.arrival-advanced"));
+        run(settings.advancedCommands(), player.getName(), "");
+    }
+
+    private void run(List<String> commands, String player, String staff) {
+        if (player == null) {
+            return;
+        }
+        var server = plugin.getServer();
+        for (var command : commands) {
+            server.dispatchCommand(server.getConsoleSender(), command.replace("{player}", player).replace("{staff}", staff));
+        }
+    }
+
+    private static long minutes(long millis) {
+        return Math.max(1, (millis + 59_999) / 60_000);
+    }
+}

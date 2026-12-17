@@ -32,6 +32,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -246,8 +247,44 @@ public class SHKTown extends JavaPlugin {
     }
 
     /** 공무직 근무 (T-CORE-028). civil-service.yml이 잘못되면 공무직만 끈다. */
+    /** 신규 시민 전입 대기·심화 (CITYHALL-REQ-002·003). 켜지면 {@code /공무 안내 <이름>}을 붙인다. 기본 꺼짐. */
+    private void enableCityHallArrivals(Map<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension> civil) {
+        var section = getConfig().getConfigurationSection("cityhall.arrival");
+        if (section == null || !section.getBoolean("enabled", false)) {
+            return;
+        }
+        try {
+            var settings = new kr.shkworld.shktown.listener.cityhall.CityHallArrivals.Settings(true,
+                    section.getLong("wait-seconds", 300) * 1000L, section.getLong("check-ticks", 20),
+                    section.getLocation("waiting-location"), section.getLocation("advanced-location"),
+                    section.getStringList("advanced-commands"), section.getStringList("guided-commands"));
+            var storage = new kr.shkworld.shktown.persistence.cityhall.ArrivalStorage();
+            storage.initialize(licenseDatabase);
+            var staffPermission = getConfig().getString("cityhall.staff-permission", "shktown.civil.cityhall.duty");
+            var arrivals = new kr.shkworld.shktown.listener.cityhall.CityHallArrivals(this, messages, settings, storage,
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase),
+                    player -> player.hasPermission(staffPermission));
+            arrivals.enable();
+            civil.put("안내", new kr.shkworld.shktown.command.civil.CivilCommands.Extension() {
+                @Override
+                public void run(org.bukkit.entity.Player player, String[] args) {
+                    arrivals.guide(player, args);
+                }
+
+                @Override
+                public List<String> complete(org.bukkit.entity.Player player, String prefix) {
+                    return arrivals.waitingNames(prefix);
+                }
+            });
+            getLogger().info("시청 전입: 대기 " + settings.waitMillis() / 1000 + "초");
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "시청 전입을 초기화하지 못했습니다 (cityhall.arrival·DB 확인).", e);
+        }
+    }
+
     private void enableCivilService(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
-                                    kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts) {
+                                    kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts,
+                                    Map<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension> extensions) {
         try {
             var yaml = kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml", "radio", "alert-levels",
                     "rank-quotas");
@@ -267,8 +304,8 @@ public class SHKTown extends JavaPlugin {
             radio.enable();
             var alert = new kr.shkworld.shktown.service.civil.CivilAlert(this, storage, tasks, radio, messages, alertLevels);
             alert.enable();
-            new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages)
-                    .enable();
+            new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages,
+                    extensions).enable();
             if (livingJobs != null) {
                 // 폰 공무직 앱 값 (근무 시간·급여·추가근무 대기·승인 목록)
                 livingJobs.placeholders(new kr.shkworld.shktown.service.civil.CivilPlaceholders(civil)::placeholder, "civil_");
@@ -645,7 +682,9 @@ public class SHKTown extends JavaPlugin {
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
-            enableCivilService(treasuryStorage, deficitAlerts);
+            var civilExtensions = new java.util.HashMap<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension>();
+            enableCityHallArrivals(civilExtensions);
+            enableCivilService(treasuryStorage, deficitAlerts, civilExtensions);
             // 기절 시간: 활동 구급대원(의료청 출근·AFK 아님·접속 종료 유예) 있으면 10분 (의료대원 3.바, vitals.md 6장)
             var health = livingJobs == null ? null : livingJobs.health();
             if (health != null && civil != null) {
