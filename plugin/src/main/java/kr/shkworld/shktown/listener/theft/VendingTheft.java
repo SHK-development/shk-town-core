@@ -12,6 +12,7 @@ import kr.shkworld.shktown.core.theft.PendingRewards;
 import kr.shkworld.shktown.core.theft.ReportCountdown;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
 import kr.shkworld.shktown.task.PlayerTasks;
@@ -93,6 +94,8 @@ public final class VendingTheft implements Listener {
     private BukkitTask ticker;
     /** 버프 값을 읽는 창구 (COOK-REQ-043). 능력치 기능이 꺼졌으면 NONE. */
     private BuffLookup buffs = BuffLookup.NONE;
+    /** 알파 플레이 기록 (alpha-data.md): 락픽·미니게임·절도 판정 결과. */
+    private PlayEvents events = PlayEvents.NONE;
 
     private record Picking(String site, Location start, BukkitTask task) {}
 
@@ -107,6 +110,11 @@ public final class VendingTheft implements Listener {
         this.progress = progress;
         this.tasks = new PlayerTasks(plugin, database);
         this.enabled = enabled;
+    }
+
+    /** 알파 플레이 기록 창구를 연결한다 (alpha-data.md). */
+    public void playEvents(PlayEvents events) {
+        this.events = java.util.Objects.requireNonNull(events);
     }
 
     /** 버프 연동. 지정하지 않으면 버프 없음. */
@@ -221,10 +229,12 @@ public final class VendingTheft implements Listener {
         player.saveData();
         var grade = grades.getOrDefault(id, kr.shkworld.shktown.core.license.ProfessionalGrade.GRADE_3);
         if (!settings.odds().roll(grade, ThreadLocalRandom.current())) {
+            events.record(player, "theft", "lockpick_fail");
             player.sendMessage(messages.get("theft.lockpick-failed"));
             return;
         }
         site.open(id, now);
+        events.record(player, "theft", "opened");
         crime(player, now);
         reports.computeIfAbsent(id, k -> new HashMap<>()).put(key, new ReportCountdown(vending.reportMillis(), now));
         plugin.getLogger().info("[절도] 자판기 개방: player=" + id + ", site=" + key);
@@ -273,6 +283,7 @@ public final class VendingTheft implements Listener {
             if (countdown != null) {
                 countdown.reduce(vending.reduceOnFail());
             }
+            events.record(player, "theft", "minigame_fail");
             player.sendMessage(messages.get("theft.minigame-failed"));
             return;
         }
@@ -292,6 +303,7 @@ public final class VendingTheft implements Listener {
         }
         var grade = grades.getOrDefault(id, kr.shkworld.shktown.core.license.ProfessionalGrade.GRADE_3);
         boolean stolen = settings.odds().roll(grade, random);
+        events.record(player, "theft", stolen ? "stolen" : "steal_fail");
         grantXp(id, stolen ? vending.xpSuccess() : vending.xpFailure());
         if (stolen) {
             // 절도 추가 획득 버프 (COOK-REQ-043): 성공했을 때만 판정하며, 실패에는 영향이 없다. 같은 보상에 1개를 더한다.

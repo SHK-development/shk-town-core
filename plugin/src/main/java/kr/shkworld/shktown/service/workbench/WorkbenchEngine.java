@@ -20,6 +20,7 @@ import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.QuickAccessStorage;
 import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
@@ -80,6 +81,8 @@ public final class WorkbenchEngine {
     private BukkitTask ticker;
     /** 버프 값을 읽는 창구 (능력치 기능이 꺼졌으면 NONE). 판정하는 순간 읽는다 (COOK-REQ-042·044). */
     private BuffLookup buffs = BuffLookup.NONE;
+    /** 알파 플레이 기록 (alpha-data.md): 생산 결과·멈춘 이유. 꺼져 있으면 NONE. */
+    private volatile PlayEvents events = PlayEvents.NONE;
     /** 제작·가공·제련 파괴 방지 버프를 반영할지 (COOK-REQ-042 적용안이라 설정 스위치, 기본 꺼짐). */
     private boolean buffProtection;
     /** 요리 추가 획득 대상이면 추가 1회분 (COOK-REQ-044). 요리가 꺼졌으면 항상 비어 있다. */
@@ -98,6 +101,11 @@ public final class WorkbenchEngine {
         this.gate = gate;
         this.messages = messages;
         this.blueprints = new BlueprintItems(messages);
+    }
+
+    /** 알파 플레이 기록 창구를 연결한다 (alpha-data.md). */
+    public void playEvents(PlayEvents events) {
+        this.events = java.util.Objects.requireNonNull(events);
     }
 
     /** 버프 연동 (COOK-REQ-042·044). 시작할 때 한 번 연결한다. */
@@ -710,6 +718,7 @@ public final class WorkbenchEngine {
             plugin.getLogger().warning("[작업대] 주기 저장이 느림: player=" + player.getUniqueId() + ", " + saveMicros / 1000 + "ms");
         }
         session.production().completeCycle(success);
+        events.record(player, success ? "craft_ok" : "craft_fail", recipe.id());
         int xp = success ? recipe.successXp() : recipe.failureXp();
         if (xp > 0) {
             grantXp(session, xp);
@@ -974,9 +983,17 @@ public final class WorkbenchEngine {
     }
 
     private void halt(Player player, WorkbenchSession session, StopReason reason) {
+        // 어디서 막히는지 (재료·돈·공간·도구 등): 레시피와 이유를 함께 남긴다 (alpha-data.md)
+        session.production().recipe().ifPresent(recipe -> events.record(player, "craft_stop",
+                stopDetail(recipe.id(), reason)));
         session.production().stop(reason);
         notify(player.getUniqueId(), reason);
         refresh(player, session);
+    }
+
+    /** 알파 기록 {@code craft_stop}의 세부: {@code <레시피 ID>:<멈춘 이유 소문자>} (조회 SQL이 ':'로 나눈다). */
+    static String stopDetail(String recipeId, StopReason reason) {
+        return recipeId + ":" + reason.name().toLowerCase(java.util.Locale.ROOT);
     }
 
     private void notify(UUID playerId, StopReason reason) {

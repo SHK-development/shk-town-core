@@ -4,6 +4,7 @@ import kr.shkworld.shktown.config.cooking.CookingConfig;
 import kr.shkworld.shktown.core.cooking.ReturnRoll;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.service.vitals.VitalsService;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
@@ -35,15 +36,17 @@ public final class CookingEatListener implements Listener {
     private final VitalsService vitals;
     private final Messages messages;
     private final RandomGenerator random;
+    private final PlayEvents events;
 
     public CookingEatListener(JavaPlugin plugin, CookingConfig.Eating eating, Map<String, CookingConfig.Meal> meals,
-                              VitalsService vitals, Messages messages, RandomGenerator random) {
+                              VitalsService vitals, Messages messages, RandomGenerator random, PlayEvents events) {
         this.plugin = plugin;
         this.eating = eating;
         this.meals = meals;
         this.vitals = vitals;
         this.messages = messages;
         this.random = random;
+        this.events = events;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -57,6 +60,7 @@ public final class CookingEatListener implements Listener {
         deltas.put("hunger", meal.hunger());
         deltas.put("thirst", meal.thirst());
         vitals.change(player, deltas);
+        events.record(player, "eat", meal.recipeId());
         UUID id = player.getUniqueId();
         for (var buff : meal.buffs()) {
             if (!vitals.addBuff(id, buff.id(), buff.millis(), buff.uses())) {

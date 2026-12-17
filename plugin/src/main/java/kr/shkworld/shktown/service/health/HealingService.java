@@ -6,6 +6,7 @@ import kr.shkworld.shktown.config.health.HealingConfig;
 import kr.shkworld.shktown.core.health.HealingSession;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.alpha.PlayEvents;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
@@ -67,6 +68,8 @@ public final class HealingService implements Listener {
     private final Map<UUID, Long> entityClicks = new ConcurrentHashMap<>();
     /** 출근한 구급대원인지 ({@code medic-only} 아이템). 공무직이 연결되기 전에는 아무도 쓸 수 없다. */
     private volatile Predicate<Player> activeMedic = player -> false;
+    /** 알파 플레이 기록 (alpha-data.md): 치료 아이템 사용 완료. */
+    private volatile PlayEvents events = PlayEvents.NONE;
     private long tick;
 
     /** 지금 쓰는 아이템: 시작한 손 칸과 아이템 ID. 이 칸에서 아이템이 바뀌면 사용을 끊는다. */
@@ -85,6 +88,11 @@ public final class HealingService implements Listener {
     /** 구급대원 판정을 연결한다. 119 신고·의료 처치({@code MedicalTreatments})와 같은 검사를 쓴다. */
     public void activeMedic(Predicate<Player> activeMedic) {
         this.activeMedic = Objects.requireNonNull(activeMedic);
+    }
+
+    /** 알파 플레이 기록 창구를 연결한다 (alpha-data.md). */
+    public void playEvents(PlayEvents events) {
+        this.events = Objects.requireNonNull(events);
     }
 
     public void enable() {
@@ -357,6 +365,7 @@ public final class HealingService implements Listener {
         rest.setAmount(hand.getAmount() - 1);
         inventory.setItem(use.slot(), rest.getAmount() <= 0 ? null : rest);
         var kind = config.rules().kind(completed.kind()).orElseThrow();
+        events.record(player, "heal_use", completed.kind());
         if (kind.overTime()) {
             player.sendActionBar(messages.get("healing.over-time"));
         } else {
