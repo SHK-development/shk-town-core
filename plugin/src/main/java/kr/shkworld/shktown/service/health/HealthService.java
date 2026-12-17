@@ -288,8 +288,9 @@ public final class HealthService implements Listener {
 
     private void die(Player player, String cause) {
         var id = player.getUniqueId();
-        fainted.remove(id);
-        notifyFaintDeath(id);
+        if (fainted.remove(id) != null) {
+            notifyFaintDeath(id); // 기절 아닌 즉사(kill, 도축장 등)는 알리지 않는다 (QA)
+        }
         penalty.apply(player, cause);
         mark(player, false);
         health.set(id, rules.reviveHealth());

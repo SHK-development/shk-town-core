@@ -68,12 +68,18 @@ public final class EmergencyDispatch implements Listener {
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, TICKS, TICKS);
     }
 
-    /** 서버 정지: 남은 신고는 모두 환불한다 (다음 기동까지 보관하지 않는다). */
+    /**
+     * 서버 정지: 메모리의 신고만 버린다. 보관 중인 선결제는 여기서 돌려주지 않는다 — 정지 중 비동기 환불은 끝나지 않을 수 있어,
+     * 결제 쪽이 미종료 거래로 남겨 두고 다음 기동 때 환불한다 (QA L1 2026-12-17, 크래시와 같은 경로).
+     */
     public void close() {
         for (var rescue : List.copyOf(rescues.keySet())) {
             cancelRescue(rescue, null);
         }
-        calls.closeAll(End.SERVER_STOPPED).forEach(this::finish);
+        int left = calls.closeAll(End.SERVER_STOPPED).size();
+        if (left > 0) {
+            plugin.getLogger().info("[119] 서버 정지: 남은 신고 " + left + "건은 다음 기동 때 환불");
+        }
     }
 
     // ---------------------------------------------------------------- 신고
@@ -353,6 +359,9 @@ public final class EmergencyDispatch implements Listener {
 
     @EventHandler(priority = EventPriority.LOW)
     public void onQuit(PlayerQuitEvent event) {
+        if (plugin.getServer().isStopping()) {
+            return; // 서버 정지는 사망이 아니다. 남은 신고는 close()와 기동 복구가 맡는다
+        }
         var id = event.getPlayer().getUniqueId();
         cancelRescue(id, "medical.rescue-cancelled");
         targetDied(id); // 기절 중 접속 종료는 사망 (vitals 결정 ③). 신고가 없으면 아무것도 하지 않는다
