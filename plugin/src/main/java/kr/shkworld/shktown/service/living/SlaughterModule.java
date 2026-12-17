@@ -3,6 +3,7 @@ package kr.shkworld.shktown.service.living;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.living.slaughter.PenPool;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterEntryPlan;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession.End;
@@ -171,6 +172,7 @@ public final class SlaughterModule {
             CustomItems.create(animal.meat(), 1);
             animal.byProducts().forEach(product -> CustomItems.create(product.item(), 1));
         }
+        SlaughterExtraTickets.create(1);
         for (var pen : rules.pens()) {
             if (plugin.getServer().getWorld(pen.world()) == null) {
                 throw new IllegalStateException("도축 우리의 월드가 없습니다: " + pen.id() + " → " + pen.world());
@@ -228,7 +230,8 @@ public final class SlaughterModule {
         var id = player.getUniqueId();
         long day = today();
         tasks.run(player, connection -> storage.wallet(connection, id, day), wallet -> {
-            player.sendMessage(messages.get("living.slaughter.info", "tickets", SlaughterTickets.owned(player), "passes", wallet.passes(),
+            player.sendMessage(messages.get("living.slaughter.info", "tickets", SlaughterTickets.owned(player),
+                    "passes", SlaughterEntryPlan.displayedPasses(wallet.passes(), SlaughterExtraTickets.owned(player)),
                     "entries", wallet.entriesToday(), "entry-limit", rules.dailyEntries(),
                     "bought", wallet.basicBoughtToday(), "buy-limit", rules.tickets().basicDaily()));
             for (var animal : rules.animals().values()) {
@@ -356,13 +359,13 @@ public final class SlaughterModule {
     /**
      * 도축장 입장 화면(입장 전용 NPC)의 동물별 상태 (메인 스레드). 실제 입장({@code /도축장 입장})이 다시 판정하므로 표시 전용이다.
      * 값: {@code ready}, {@code no_license}, {@code in_session}(이미 입장 중), {@code full}(빈 우리 없음),
-     * {@code no_tickets}(입장권 부족), {@code no_entries}(오늘 입장 횟수와 추가 도전권을 모두 씀). 모르는 동물이면 null.
+     * {@code no_tickets}(입장권 부족), {@code no_entries}(오늘 입장 횟수와 도전권을 모두 씀). 모르는 동물이면 null.
      *
      * @param licensed    도축 라이센스 보유 (상태 캐시)
      * @param entriesLeft 오늘 남은 기본 입장 횟수 (상태 캐시)
-     * @param passes      추가 도전권 수 (상태 캐시)
+     * @param legacyPasses 예전 DB 도전권 잔액 (상태 캐시). 가방의 도전권 아이템은 여기서 지금 센다
      */
-    public String entryState(Player player, String animalKey, boolean licensed, int entriesLeft, int passes) {
+    public String entryState(Player player, String animalKey, boolean licensed, int entriesLeft, int legacyPasses) {
         var animal = rules.animals().get(animalKey);
         if (animal == null) {
             return null;
@@ -376,13 +379,12 @@ public final class SlaughterModule {
         if (pens.free(animal.key()) <= 0) {
             return "full";
         }
-        if (SlaughterTickets.owned(player) < animal.tickets()) {
-            return "no_tickets";
-        }
-        if (entriesLeft <= 0 && passes <= 0) {
-            return "no_entries";
-        }
-        return ENTRY_READY;
+        var decision = SlaughterEntryPlan.decide(animal.tickets(), SlaughterTickets.owned(player), entriesLeft,
+                legacyPasses, SlaughterExtraTickets.owned(player));
+        return decision.refusal().map(refusal -> switch (refusal) {
+            case NO_TICKETS -> "no_tickets";
+            case NO_ENTRIES -> "no_entries";
+        }).orElse(ENTRY_READY);
     }
 
     /** 동물별 입장권 수. 모르는 동물이면 -1. */
@@ -418,11 +420,12 @@ public final class SlaughterModule {
             player.sendMessage(messages.get("living.slaughter.no-tickets", "tickets", cost));
             return;
         }
+        // entry는 라이센스가 없으면 null (입장 횟수를 건드리지 않았다)
         record Admission(Optional<Integer> grade, Entry entry) {}
         tasks.run(player, connection -> {
             var progress = licenses.findProgress(connection, id, LicenseType.SKINNING);
             if (progress.isEmpty()) {
-                return new Admission(Optional.empty(), Entry.NO_TICKETS);
+                return new Admission(Optional.empty(), null);
             }
             return new Admission(Optional.of(progress.get().grade()),
                     storage.enterSlot(connection, id, day, rules.dailyEntries()));
@@ -432,41 +435,58 @@ public final class SlaughterModule {
                 player.sendMessage(messages.get("living.job.license-required", "job", "도축"));
                 return;
             }
-            switch (admission.entry()) {
-                case NO_TICKETS -> {
-                    pens.release(pen.get(), id);
-                    return;
-                }
-                case NO_ENTRIES -> {
-                    pens.release(pen.get(), id);
-                    player.sendMessage(messages.get("living.slaughter.no-entries", "limit", rules.dailyEntries()));
-                    return;
-                }
-                default -> {
-                }
-            }
-            // 입장 횟수를 쓴 뒤 같은 틱에 입장권 아이템을 차감한다. 그 사이 사라졌으면 입장을 되돌린다.
-            boolean hasTickets = player.isOnline() && SlaughterTickets.take(player, cost);
-            if (hasTickets) {
-                // 차감 직후 저장: 입장 처리 중 비정상 종료로 입장권이 되돌아오는 구간을 줄인다 (원자성은 보장하지 않는다).
-                player.saveData();
-            }
-            if (!hasTickets || !begin(player, animal.get(), pen.get(), admission.grade().get())) {
+            var used = admission.entry();
+            // 비동기 단계는 입장 횟수·예전 잔액만 정한다. ITEM(둘 다 없음)이면 가방의 도전권 아이템 1장이 더 필요하고,
+            // 그 차감은 동물을 만들기 전에 이 메인 스레드 단계에서 한다 (SLTITEM-REQ-005).
+            boolean needsExtra = used == Entry.ITEM;
+            if (needsExtra && (!player.isOnline() || SlaughterExtraTickets.owned(player) < 1
+                    || SlaughterTickets.owned(player) < cost)) {
+                // DB에 쓴 것이 없고 아이템도 아직 건드리지 않았다: 확인과 차감이 같은 틱이라 경합 없이 그대로 거절한다.
+                // (입장권을 뺐다가 새로 만들어 돌려주면 옛 입장권의 표식이 사라지고 가방이 차면 발밑에 떨어진다, QA ada2760 D1)
                 pens.release(pen.get(), id);
-                var used = admission.entry();
+                if (player.isOnline()) {
+                    player.sendMessage(SlaughterExtraTickets.owned(player) < 1
+                            ? messages.get("living.slaughter.no-entries", "limit", rules.dailyEntries())
+                            : messages.get("living.slaughter.no-tickets", "tickets", cost));
+                }
+                return;
+            }
+            // 입장 횟수를 쓴 뒤 같은 틱에 입장권·도전권 아이템을 차감한다. 그 사이 사라졌으면 입장을 되돌린다 (복제 방지).
+            boolean hasTickets = player.isOnline() && SlaughterTickets.take(player, cost);
+            boolean tookExtra = hasTickets && needsExtra && SlaughterExtraTickets.take(player, 1);
+            if (hasTickets) {
+                // 차감 직후 저장: 입장 처리 중 비정상 종료로 아이템이 되돌아오는 구간을 줄인다 (원자성은 보장하지 않는다).
+                player.saveData();
+                if (tookExtra) {
+                    plugin.getLogger().info("도축 추가 도전권 사용: player=" + id + ", animal=" + animal.get().key());
+                }
+            }
+            boolean extraMissing = needsExtra && !tookExtra;
+            if (extraMissing || !hasTickets || !begin(player, animal.get(), pen.get(), admission.grade().get())) {
+                pens.release(pen.get(), id);
                 if (hasTickets) {
-                    int overflow = SlaughterTickets.give(player, cost);
-                    if (overflow > 0) {
-                        plugin.getLogger().warning("도축 입장권 반환 중 공간 부족 (초과분 드롭): player=" + id + ", dropped=" + overflow);
-                    }
+                    giveBack(player, SlaughterTickets.give(player, cost), "도축 입장권", cost);
+                }
+                if (tookExtra) {
+                    giveBack(player, SlaughterExtraTickets.give(player, 1), "도축 추가 도전권", 1);
+                }
+                if (hasTickets) {
                     player.saveData();
+                }
+                if (needsExtra) {
+                    // 도전권 입장은 DB에 쓴 것이 없다: 되돌릴 기록 없이 안내만 한다 (위에서 확인했으므로 동물 생성 실패 등).
+                    if (player.isOnline()) {
+                        player.sendMessage(messages.get("living.slaughter.entry-cancelled"));
+                    }
+                    return;
                 }
                 tasks.run(id, connection -> {
                     storage.cancelEntry(connection, id, day, 0, used);
                     return null;
                 }, ignored -> {
                     if (player.isOnline()) {
-                        player.sendMessage(messages.get("living.slaughter.entry-cancelled"));
+                        player.sendMessage(hasTickets ? messages.get("living.slaughter.entry-cancelled")
+                                : messages.get("living.slaughter.no-tickets", "tickets", cost));
                     }
                 }, () -> plugin.getLogger().severe("도축 입장 취소 기록 실패 (입장권이 차감된 채 남음): player=" + id
                         + ", tickets=" + cost + ", entry=" + used));
@@ -475,6 +495,14 @@ public final class SlaughterModule {
             pens.release(pen.get(), id);
             unavailable(player);
         });
+    }
+
+    /** 돌려준 아이템 중 가방에 못 들어가 발밑에 떨어진 양을 기록한다. */
+    private void giveBack(Player player, int overflow, String what, int count) {
+        if (overflow > 0) {
+            plugin.getLogger().warning(what + " 반환 중 공간 부족 (초과분 드롭): player=" + player.getUniqueId()
+                    + ", amount=" + count + ", dropped=" + overflow);
+        }
     }
 
     /** [메인] 텔레포트·동물 생성. 세션을 시작하지 못하면 false (호출자가 입장을 되돌린다). */
@@ -1053,7 +1081,8 @@ public final class SlaughterModule {
     // ---------- 관리 ----------
 
     /**
-     * /도축장관리 도전권지급 <플레이어> <수량> (크레딧 상점 연동 전 운영 경로, 개발자 2026-12-09),
+     * /도축장관리 도전권지급 <플레이어> <수량> (추가 도전권 아이템을 가방에 직접 지급한다, SLTITEM-REQ-007·009.
+     * 접속 중인 플레이어만 받고, 가방 공간이 모자라면 지급하지 않고 알린다. 지급·거절 모두 로그를 남긴다),
      * /도축장관리 입장초기화 <플레이어> (오늘 입장 사용 횟수만 0으로. 검수·운영 보정용, 개발자 2026-12-09).
      */
     public void admin(CommandSender sender, String[] args) {
@@ -1090,17 +1119,24 @@ public final class SlaughterModule {
             return;
         }
         var id = target.getUniqueId();
-        int count = amount;
-        tasks.run(id, connection -> storage.addPasses(connection, id, count), balance -> {
-            plugin.getLogger().info("도축 추가 도전권 지급: by=" + sender.getName() + ", player=" + id + ", amount=" + count
-                    + ", balance=" + balance);
-            sender.sendMessage(messages.get("living.slaughter.admin-granted", "player", args[1], "amount", count,
-                    "balance", balance));
-            var online = target.getPlayer();
-            if (online != null) {
-                online.sendMessage(messages.get("living.slaughter.passes-received", "amount", count));
-            }
-        }, () -> sender.sendMessage(messages.get("living.slaughter.unavailable")));
+        var online = target.getPlayer();
+        if (online == null) {
+            sender.sendMessage(messages.get("living.slaughter.admin-offline", "player", args[1]));
+            return;
+        }
+        if (!SlaughterExtraTickets.hasRoom(online, amount)) {
+            plugin.getLogger().warning("도축 추가 도전권 지급 거절(공간 부족): by=" + sender.getName() + ", player=" + id
+                    + ", amount=" + amount);
+            sender.sendMessage(messages.get("living.slaughter.admin-no-space", "player", args[1], "amount", amount));
+            return;
+        }
+        int dropped = SlaughterExtraTickets.give(online, amount);
+        online.saveData();
+        plugin.getLogger().info("도축 추가 도전권 지급: by=" + sender.getName() + ", player=" + id + ", amount=" + amount
+                + (dropped > 0 ? ", dropped=" + dropped : ""));
+        sender.sendMessage(messages.get("living.slaughter.admin-granted", "player", args[1], "amount", amount,
+                "have", SlaughterExtraTickets.owned(online)));
+        online.sendMessage(messages.get("living.slaughter.passes-received", "amount", amount));
     }
 
     private void resetEntries(CommandSender sender, org.bukkit.OfflinePlayer target) {

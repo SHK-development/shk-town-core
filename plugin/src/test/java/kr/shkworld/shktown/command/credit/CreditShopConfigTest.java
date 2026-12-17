@@ -21,11 +21,25 @@ class CreditShopConfigTest {
     }
 
     @Test
+    void legacyPassesKindIsReadAsTheExtraTicketItem() {
+        // 아이템화 전 설정(kind: SLAUGHTER_PASSES, item 없음)을 쓰는 서버도 도전권 아이템 상품으로 읽는다 (SLTITEM-REQ-006)
+        var yaml = new YamlConfiguration();
+        yaml.set("p.slaughter_pass_5.name", "도축 추가 도전권 5장");
+        yaml.set("p.slaughter_pass_5.price-cd", 500);
+        yaml.set("p.slaughter_pass_5.kind", "slaughter_passes");
+        yaml.set("p.slaughter_pass_5.amount", 5);
+        var products = CreditShopCommands.parse(yaml.getConfigurationSection("p"));
+        assertEquals(new CreditProduct("slaughter_pass_5", "도축 추가 도전권 5장", 500,
+                "shktown:slaughter_ticket_extra", 5, true), products.getFirst());
+    }
+
+    @Test
     void invalidProductIsRejected() {
         var yaml = new YamlConfiguration();
         yaml.set("p.bad.name", "x");
         yaml.set("p.bad.price-cd", 0);
-        yaml.set("p.bad.kind", "SLAUGHTER_PASSES");
+        yaml.set("p.bad.kind", "ITEM");
+        yaml.set("p.bad.item", "shktown:a");
         yaml.set("p.bad.amount", 1);
         assertThrows(IllegalArgumentException.class, () -> CreditShopCommands.parse(yaml.getConfigurationSection("p")));
         yaml.set("p.bad.price-cd", 10);
