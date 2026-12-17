@@ -1185,8 +1185,8 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        { $_ -in 'health', 'health-stop', 'after-health-stop' } {
-            # 공통 체력(T-CORE-030): %shktown_health_*% 확인에 PlaceholderAPI만 이 단계에서 넣는다. health.yml은 JAR 기본값.
+        { $_ -in 'health', 'health-stop', 'after-health-stop', 'medical', 'medical-crash', 'after-medical-crash' } {
+            # 공통 체력(T-CORE-030)·119(medical.md): %shktown_health_*% 확인에 PlaceholderAPI만 이 단계에서 넣는다. 설정은 JAR 기본값.
             $papi = Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar'
             Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') $papi -Force
             try { Invoke-Phase $phase } finally {

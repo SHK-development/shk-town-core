@@ -34,7 +34,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 final class HealthPhases {
     static final String REFS = "vitals.md 6장 (POL-048, T-CORE-030)";
     private static final String BOT = "hbot";
-    private static final String ADMIN = "shktown.vitals.admin";
+    static final String ADMIN = "shktown.vitals.admin";
 
     private HealthPhases() {}
 
@@ -89,7 +89,7 @@ final class HealthPhases {
      * 접속 직후 바닐라 무적 시간(ServerPlayer.spawnInvulnerableTime 60틱 = 3초) 동안에는 피해 이벤트가 생기지 않는다.
      * 피해를 넣는 시나리오는 그 뒤에 시작한다 (2026-12-17 Core: 접속 1초 뒤 피해가 모두 무시돼 VH-damage 등이 FAIL).
      */
-    private static void settle(Ctx c) {
+    static void settle(Ctx c) {
         c.sleep(3_500);
     }
 
@@ -158,21 +158,21 @@ final class HealthPhases {
         });
     }
 
-    private static Player online(UUID id) {
+    static Player online(UUID id) {
         return Bukkit.getPlayer(id);
     }
 
-    private static String ph(Ctx c, UUID id, String key) {
+    static String ph(Ctx c, UUID id, String key) {
         return c.main(() -> PlaceholderAPI.setPlaceholders(Bukkit.getOfflinePlayer(id), "%shktown_" + key + "%"));
     }
 
     /** 능력치를 읽을 때까지 값을 정해 본다. */
-    private static boolean set(Ctx c, Bot bot, String vital, double value) {
+    static boolean set(Ctx c, Bot bot, String vital, double value) {
         return c.await(() -> Ctx.has(c.command(bot, "shkvitals set " + bot.name + " " + vital + " " + value, vital, 3_000), "정했어요"), T);
     }
 
     /** 무적 시간 없이 피해 한 번. */
-    private static void hit(Ctx c, UUID id, double amount, DamageSource source) {
+    static void hit(Ctx c, UUID id, double amount, DamageSource source) {
         c.run(() -> {
             var player = online(id);
             player.setNoDamageTicks(0);
