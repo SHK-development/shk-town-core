@@ -42,6 +42,13 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         this.slaughter = slaughter;
     }
 
+    private volatile java.util.function.BiFunction<java.util.UUID, String, String> ems;
+
+    /** 119 폰 앱 값을 연결한다 (`%shktown_ems_*%`, medical.md). 연결 전에는 빈 값. */
+    public void ems(java.util.function.BiFunction<java.util.UUID, String, String> ems) {
+        this.ems = ems;
+    }
+
     private volatile java.util.function.BiFunction<java.util.UUID, String, String> health;
 
     /** 공통 가상 체력을 연결한다 (`%shktown_health%`·`_current`·`_max`, POL-048·058). 접속 중이면 늘 값이 있다. */
@@ -108,6 +115,10 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         }
         if (params.equals("health") || params.startsWith("health_")) {
             var lookup = health;
+            return lookup == null ? "" : lookup.apply(player.getUniqueId(), params);
+        }
+        if (params.startsWith("ems_")) {
+            var lookup = ems;
             return lookup == null ? "" : lookup.apply(player.getUniqueId(), params);
         }
         if (params.startsWith("slaughter_")) {

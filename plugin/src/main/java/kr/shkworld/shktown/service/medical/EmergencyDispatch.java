@@ -384,6 +384,55 @@ public final class EmergencyDispatch implements Listener {
         }
     }
 
+    // ---------------------------------------------------------------- 폰 119 앱 값
+
+    private static final int NEARBY = 3;
+
+    /**
+     * {@code %shktown_ems_*%} (UI/UX 폰 119 화면 제안 이름 그대로): {@code ems_nearby_count}(0~3),
+     * {@code ems_nearby_<1..3>_name|_distance}(같은 월드 활동 구급대원, 가까운 순, 거리는 칸), {@code ems_cost}(쉼표),
+     * {@code ems_cost_raw}. 메인 스레드 전용 상태를 읽으므로 비동기 호출에는 빈 값.
+     */
+    public String placeholder(UUID viewer, String key) {
+        if (!plugin.getServer().isPrimaryThread()) {
+            return "";
+        }
+        if (key.equals("ems_cost")) {
+            return won(config.fees().rescueFee());
+        }
+        if (key.equals("ems_cost_raw")) {
+            return String.valueOf(config.fees().rescueFee());
+        }
+        var player = plugin.getServer().getPlayer(viewer);
+        if (!key.startsWith("ems_nearby_") || player == null) {
+            return "";
+        }
+        var at = player.getLocation();
+        var nearby = medics().stream().filter(m -> m.getWorld().equals(at.getWorld()))
+                .sorted(java.util.Comparator.comparingDouble(m -> m.getLocation().distanceSquared(at)))
+                .limit(NEARBY).toList();
+        var rest = key.substring("ems_nearby_".length());
+        if (rest.equals("count")) {
+            return String.valueOf(nearby.size());
+        }
+        var parts = rest.split("_", 2);
+        int index;
+        try {
+            index = Integer.parseInt(parts[0]);
+        } catch (NumberFormatException e) {
+            return "";
+        }
+        if (parts.length != 2 || index < 1 || index > nearby.size()) {
+            return "";
+        }
+        var medic = nearby.get(index - 1);
+        return switch (parts[1]) {
+            case "name" -> medic.getName();
+            case "distance" -> String.valueOf((int) medic.getLocation().distance(at));
+            default -> "";
+        };
+    }
+
     // ---------------------------------------------------------------- 도움
 
     private boolean activeMedic(Player player) {

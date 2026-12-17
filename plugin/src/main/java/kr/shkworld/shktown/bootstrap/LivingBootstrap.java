@@ -445,6 +445,11 @@ public final class LivingBootstrap {
 
 
     /** 공통 체력 (health.yml을 읽지 못했으면 null). 경제·공무직 연결용. */
+    /** 다른 기능이 값을 붙이는 공통 PAPI 확장 (PlaceholderAPI가 없으면 null). */
+    public kr.shkworld.shktown.service.living.JobXpPlaceholders placeholders() {
+        return xpPlaceholders;
+    }
+
     public kr.shkworld.shktown.service.health.HealthService health() {
         return healthService;
     }

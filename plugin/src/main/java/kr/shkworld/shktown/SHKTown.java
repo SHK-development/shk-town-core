@@ -223,6 +223,10 @@ public class SHKTown extends JavaPlugin {
             emergency = new kr.shkworld.shktown.service.medical.EmergencyDispatch(this, config, civilService, health,
                     kr.shkworld.shktown.service.medical.RescuePayments.UNAVAILABLE, messages);
             emergency.enable();
+            var placeholders = livingJobs == null ? null : livingJobs.placeholders();
+            if (placeholders != null) {
+                placeholders.ems(emergency::placeholder);
+            }
             new kr.shkworld.shktown.command.medical.EmergencyCommands(this, emergency, messages).enable();
         } catch (IOException | RuntimeException e) {
             emergency = null;
