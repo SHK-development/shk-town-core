@@ -28,6 +28,33 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
         return Optional.ofNullable(agencies.get(id));
     }
 
+    /** 본인 인벤토리에서만 옮길 수 있는 기관 전용 물품 ID: {@code own-inventory-only} 기관의 {@code off-duty-items}. */
+    public java.util.Set<String> ownInventoryOnlyItems() {
+        var ids = new java.util.LinkedHashSet<String>();
+        for (var agency : agencies.values()) {
+            agency.duty().filter(Duty::ownInventoryOnly).ifPresent(duty -> ids.addAll(duty.offDutyItems()));
+        }
+        return java.util.Collections.unmodifiableSet(ids);
+    }
+
+    /**
+     * 접속·소속 변경 때 없앨 다른 기관 물품: {@code head-keeps-items} 기관의 물품은 기관장이 근무 밖에서도 가지고 있으므로,
+     * 해임되거나 다른 기관으로 옮기면(접속 종료 중 변경 포함) 근무 여부와 관계없이 회수한다 (medical.md MEDICAL-REQ-015).
+     * 지금 기관({@code currentAgency}, 소속이 없으면 null)의 물품은 근무 규칙대로 따로 다루므로 빼고, 지금 기관도 쓰는 ID도 뺀다.
+     */
+    public java.util.Set<String> formerAgencyItems(String currentAgency) {
+        var current = currentAgency == null ? java.util.List.<String>of()
+                : agency(currentAgency).flatMap(Agency::duty).map(Duty::offDutyItems).orElse(java.util.List.of());
+        var ids = new java.util.LinkedHashSet<String>();
+        for (var agency : agencies.values()) {
+            if (!agency.id().equals(currentAgency)) {
+                agency.duty().filter(Duty::headKeepsItems).ifPresent(duty -> ids.addAll(duty.offDutyItems()));
+            }
+        }
+        current.forEach(ids::remove);
+        return java.util.Collections.unmodifiableSet(ids);
+    }
+
     public LocalDate day(Instant now) {
         return LocalDate.ofInstant(now, zone);
     }
@@ -107,10 +134,13 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
      * @param approvers        추가근무 승인 직급 (기관장 포함)
      * @param afkNotify        직원 AFK를 알릴 직급
      * @param offDutyItems     퇴근할 때 없앨 기관 전용 물품 ID
+     * @param ownInventoryOnly 기관 전용 물품을 본인 기본 인벤토리·장비 칸(과 기관 창고)에서만 옮길 수 있다 (의료청 [의료], 의료대원 타.③)
+     * @param headKeepsItems   기관장은 퇴근해도 기관 전용 물품을 지니고 있다 (의료대원 타.④ "청장 제외")
      */
     public record Duty(int basicHours, int overtimeHours, long overtimePay, int taxPercent, boolean afkClocksOut,
                        Duration disconnectGrace, boolean overtimeApproval, int minCap, String fundAccount, String fundName,
-                       Set<String> managers, Set<String> approvers, Set<String> afkNotify, List<String> offDutyItems) {
+                       Set<String> managers, Set<String> approvers, Set<String> afkNotify, List<String> offDutyItems,
+                       boolean ownInventoryOnly, boolean headKeepsItems) {
         public Duty {
             if (basicHours < 0 || overtimeHours < 0 || basicHours + overtimeHours > 24) {
                 throw new IllegalArgumentException("기본·추가 근무시간이 올바르지 않습니다: " + basicHours + ", " + overtimeHours);
@@ -125,6 +155,11 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
             approvers = Set.copyOf(approvers);
             afkNotify = Set.copyOf(afkNotify);
             offDutyItems = List.copyOf(offDutyItems);
+        }
+
+        /** 퇴근(또는 근무 끝) 때 없앨 물품. 기관장은 {@code headKeepsItems}면 없애지 않는다. */
+        public List<String> itemsToRemove(boolean head) {
+            return head && headKeepsItems ? List.of() : offDutyItems;
         }
 
         Set<String> allRoles() {

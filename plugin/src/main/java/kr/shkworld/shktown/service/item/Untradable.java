@@ -3,6 +3,7 @@ package kr.shkworld.shktown.service.item;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -10,6 +11,7 @@ import org.bukkit.persistence.PersistentDataType;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 
@@ -22,6 +24,8 @@ public final class Untradable {
     private static final NamespacedKey KEY = new NamespacedKey("shktown", "untradable");
     /** 본인 전용 창고·추가 인벤토리 같은 "보관은 허용하는" 인벤토리 판정. 해당 콘텐츠가 개발될 때 등록한다. */
     private static final List<Predicate<Inventory>> SAFE_STORAGE = new CopyOnWriteArrayList<>();
+    /** 본인 기본 인벤토리·장비 칸에만 둘 수 있는 CraftEngine 아이템 ID (공무직 {@code own-inventory-only} 기관의 전용 물품). */
+    private static volatile Set<String> ownInventoryOnly = Set.of();
 
     public static final Component LORE = Component.text("거래 불가", NamedTextColor.RED)
             .decoration(TextDecoration.ITALIC, false);
@@ -48,11 +52,31 @@ public final class Untradable {
     private static final List<NamespacedKey> RELEASED = List.of(new NamespacedKey("shktown", "ticket_owner"));
 
     public static boolean is(ItemStack item) {
-        if (item == null || item.isEmpty() || !item.hasItemMeta()) {
+        if (item == null || item.isEmpty()) {
+            return false;
+        }
+        if (ownInventoryOnly(item)) {
+            return true; // 본인 인벤토리 전용은 당연히 거래할 수 없다
+        }
+        if (!item.hasItemMeta()) {
             return false;
         }
         var data = item.getItemMeta().getPersistentDataContainer();
         return data.has(KEY, PersistentDataType.BYTE) && RELEASED.stream().noneMatch(data::has);
+    }
+
+    /**
+     * 본인 기본 인벤토리·장비 칸에만 둘 수 있는가 (의료대원 타.③ [의료] 아이템). 거래 불가보다 엄격해서 본인 전용 창고·
+     * 추가 인벤토리·엔더창고에도 넣을 수 없다. 표식이 아니라 아이템 ID로 판정하므로 이미 나눠 준 물품에도 바로 적용된다.
+     */
+    public static boolean ownInventoryOnly(ItemStack item) {
+        var ids = ownInventoryOnly;
+        return !ids.isEmpty() && item != null && !item.isEmpty() && ids.contains(CustomItems.id(item));
+    }
+
+    /** 본인 인벤토리 전용 아이템 ID를 바꾼다 (공무직 설정을 읽을 때). */
+    public static void ownInventoryOnly(Set<String> itemIds) {
+        ownInventoryOnly = Set.copyOf(itemIds);
     }
 
     /** 이 인벤토리에 거래 불가 아이템을 둘 수 있는가 (본인 전용 보관 공간으로 등록된 곳만). */
