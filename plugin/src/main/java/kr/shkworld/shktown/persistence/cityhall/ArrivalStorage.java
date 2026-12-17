@@ -101,7 +101,9 @@ public final class ArrivalStorage {
         }
     }
 
+    /** 남은 옛 대기(전입 표만 수동으로 지운 경우 등)가 있어도 PK 중복으로 심화 기록 전체가 롤백되지 않게 지우고 넣는다 (QA 참고①). */
     private void addPending(Connection connection, UUID player, long now) throws SQLException {
+        clearPending(connection, player);
         try (var statement = connection.prepareStatement("INSERT INTO cityhall_arrival_pending"
                 + " (player_uuid, stage, created_at) VALUES (?, 'ADVANCED', ?)")) {
             statement.setString(1, player.toString());

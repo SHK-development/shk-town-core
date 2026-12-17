@@ -226,6 +226,7 @@ cityhall:
     waiting-location:
     advanced-location:
     # 심화로 보낼 때 콘솔 명령({player}). 심화 튜토리얼 본편이 생기면 여기에 연결한다
+    # 최소 한 번 실행이라 드물게(전달 직후 재기동) 두 번 실행될 수 있다: 보상 지급처럼 두 번 하면 안 되는 명령은 넣지 않는다
     advanced-commands: []
     # 안내를 마쳤을 때 콘솔 명령({player}, {staff})
     guided-commands: []

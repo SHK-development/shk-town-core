@@ -105,6 +105,20 @@ abstract class ArrivalStorageContract {
         }
     }
 
+    /** 전입 표만 지우고 옛 전달 대기가 남아 있어도 다음 심화 기록이 막히지 않는다 (QA 참고①). */
+    @Test
+    void aLeftoverPendingDoesNotBlockTheNextAdvance() throws Exception {
+        JdbcTransaction.<Boolean>run(db, c -> storage.insert(c, Arrival.start(player, 0, 1_000), 1_000));
+        try (var c = db.getConnection(); var s = c.createStatement()) {
+            s.executeUpdate("DELETE FROM cityhall_arrivals");
+        }
+        assertTrue(JdbcTransaction.<Boolean>run(db, c -> storage.insert(c, Arrival.start(player, 0, 5_000), 5_000)));
+        try (var c = db.getConnection()) {
+            assertEquals(new Arrival(player, Stage.ADVANCED, 5_000), storage.find(c, player).orElseThrow());
+            assertTrue(storage.pendingAdvanced(c, player));
+        }
+    }
+
     /** 심화 기록이 롤백되면 전달 대기도 남지 않는다 (같은 트랜잭션). */
     @Test
     void aRolledBackAdvanceLeavesNoDeliveryPending() throws Exception {
