@@ -24,7 +24,9 @@ import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.QuickAccessStorage;
 import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
+import kr.shkworld.shktown.persistence.living.DexContent;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
+import kr.shkworld.shktown.service.living.DexRecorder;
 import net.milkbowl.vault.economy.Economy;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
@@ -89,6 +91,12 @@ public final class WorkbenchEngine {
     private boolean buffProtection;
     /** 요리 추가 획득 대상이면 추가 1회분 (COOK-REQ-044). 요리가 꺼졌으면 항상 비어 있다. */
     private Function<Recipe, Optional<ExtraCooking.Batch>> extraCooking = recipe -> Optional.empty();
+    /** 생활 도감 기록 창구 (core/life-dex.md). 지정하지 않으면 기록하지 않는다. */
+    private DexRecorder dex = DexRecorder.NONE;
+
+    public void dex(DexRecorder dex) {
+        this.dex = dex == null ? DexRecorder.NONE : dex;
+    }
 
     public WorkbenchEngine(JavaPlugin plugin, WorkbenchConfig config, Map<String, ProfessionConfig> professions,
                            DataSource database, ProfessionalProgressRepository progress, TreasuryStorage treasury,
@@ -683,6 +691,7 @@ public final class WorkbenchEngine {
             return;
         }
         boolean success;
+        var produced = new java.util.TreeMap<String, Integer>(); // 도감에 남길, 실제로 지급한 산출물
         if (recipe.rewardTable()) {
             // 보상표(재활용): 대상·망치는 결과와 관계없이 소모하고, 보상마다 독립 판정한 것만 준다. 하나라도 얻으면 성공.
             var got = CraftRoll.rollRewards(recipe, session.rewardBonus(), ThreadLocalRandom.current());
@@ -706,7 +715,8 @@ public final class WorkbenchEngine {
             for (var stack : outputs(recipe)) {
                 CustomItems.give(player, stack);
             }
-            giveExtraCooking(player, recipe);
+            recipe.successItems().forEach((id, amount) -> produced.merge(id, amount, Integer::sum));
+            giveExtraCooking(player, recipe).forEach((id, amount) -> produced.merge(id, amount, Integer::sum));
         }
         recipe.tool().ifPresent(tool -> wearTool(player, tool));
         if (CraftRoll.hammerConsumed(recipe, success, ThreadLocalRandom.current())) {
@@ -734,6 +744,9 @@ public final class WorkbenchEngine {
         if (xp > 0) {
             grantXp(session, xp);
         }
+        // 도감: 한 주기가 시도 1회다 (대상 콘텐츠는 DexContent.of: 지금은 요리). 지급이 끝난 뒤 한 번만 기록한다
+        DexContent.of(session.profession().license())
+                .ifPresent(content -> dex.record(player.getUniqueId(), content, success, produced));
         if (!session.profession().repeat()) {
             halt(player, session, StopReason.COMPLETED);
             return;
@@ -774,20 +787,23 @@ public final class WorkbenchEngine {
     /**
      * 요리 추가 획득 (COOK-REQ-044): 완성 음식 성공 회차마다 EXTRA_COOKING% 확률로 같은 음식 1개를 더 준다. 추가분은 석탄·
      * 그릇을 1개씩 더 쓰고, 재료가 없거나 받을 자리가 없으면 기본 산출만 한다. 경험치는 다시 주지 않는다.
+     *
+     * @return 추가로 지급한 산출물 (지급하지 않았으면 빈 맵)
      */
-    private void giveExtraCooking(Player player, Recipe recipe) {
+    private Map<String, Integer> giveExtraCooking(Player player, Recipe recipe) {
         var batch = extraCooking.apply(recipe);
         if (batch.isEmpty() || !BuffMath.chance(buffs.total(player.getUniqueId(), BuffEffect.EXTRA_COOKING),
                 ThreadLocalRandom.current())) {
-            return;
+            return Map.of();
         }
         var extra = batch.get();
         var stacks = stacks(extra.outputs());
         if (!CustomItems.has(player, extra.inputs()) || !CustomItems.canReceive(player, stacks.toArray(ItemStack[]::new))) {
-            return;
+            return Map.of();
         }
         CustomItems.take(player, new HashMap<>(extra.inputs()));
         stacks.forEach(stack -> CustomItems.give(player, stack));
+        return extra.outputs();
     }
 
     /**

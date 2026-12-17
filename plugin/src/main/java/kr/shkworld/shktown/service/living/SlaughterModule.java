@@ -807,16 +807,27 @@ public final class SlaughterModule {
         });
         var rolled = active.rolled.remove(deadAnimal);
         var rewards = rolled != null ? rolled : rollRewards(animal, active.grade, owner.getUniqueId());
+        var given = new java.util.TreeMap<String, Integer>();
         for (var reward : rewards.entrySet()) {
             try {
                 int dropped = CustomItems.give(owner, CustomItems.create(reward.getKey(), reward.getValue()));
                 if (dropped > 0) {
                     plugin.getLogger().warning("도축 보상 지급 중 공간 부족 (초과분 드롭): player=" + id + ", item=" + reward.getKey() + ", dropped=" + dropped);
                 }
+                given.merge(reward.getKey(), reward.getValue(), Integer::sum);
             } catch (IllegalStateException error) {
                 plugin.getLogger().log(Level.SEVERE, "도축 보상 아이템 지급 실패: " + reward.getKey(), error);
             }
         }
+        // 도감: 처치 1마리가 곧 성공이다 (실패 개념이 없다). 지급한 아이템만 센다
+        dex.record(id, kr.shkworld.shktown.persistence.living.DexContent.SKINNING, true, given);
+    }
+
+    private DexRecorder dex = DexRecorder.NONE;
+
+    /** 생활 도감 기록 창구 (core/life-dex.md). 지정하지 않으면 기록하지 않는다. */
+    public void dex(DexRecorder dex) {
+        this.dex = dex == null ? DexRecorder.NONE : dex;
     }
 
     /** 세션 동물이 세션 플레이어를 공격했다. 바닐라 피해는 호출자가 0으로 한다. 즉사 조건이면 플레이어를 죽인다. */

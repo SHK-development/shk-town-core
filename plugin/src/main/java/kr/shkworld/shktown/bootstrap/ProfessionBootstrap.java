@@ -104,6 +104,13 @@ public final class ProfessionBootstrap {
         engine.buffs(buffs, buffProtection, extra);
     }
 
+    /** 생활 도감 기록 창구 (core/life-dex.md): 요리 작업대 조리 결과를 기록한다. */
+    public void dex(kr.shkworld.shktown.service.living.DexRecorder dex) {
+        if (engine != null) {
+            engine.dex(dex);
+        }
+    }
+
     public ProfessionalProgressRepository progress() {
         return progress;
     }

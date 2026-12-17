@@ -853,6 +853,7 @@ public class SHKTown extends JavaPlugin {
                 if (livingJobs != null) {
                     professions.registerStatus(livingJobs.status());
                     professions.enableEating(livingJobs.vitals(), messages);
+                    professions.dex(livingJobs.dex());
                     livingJobs.placeholders(professions.slotsFeed()::value, "pro_slots_");
                 }
             } catch (IOException | SQLException | RuntimeException e) {

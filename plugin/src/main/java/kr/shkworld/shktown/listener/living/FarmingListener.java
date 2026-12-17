@@ -418,6 +418,9 @@ public final class FarmingListener implements Listener {
             if (dropped > 0) {
                 plugin.getLogger().warning("농사 수확물 지급 중 공간 부족 (초과분 드롭): player=" + record.player() + ", dropped=" + dropped);
             }
+            // 도감: 수확 1회가 곧 성공이다 (자라던 작물을 부순 것은 수확이 아니라 세지 않는다)
+            dex.record(playerId, kr.shkworld.shktown.persistence.living.DexContent.FARMING, true,
+                    java.util.Map.of(crop.item(), amount));
             int granted = harvest.get().granted(); // 승급 기준에 닿아 0이면 획득 표시를 하지 않는다
             if (granted > 0) {
                 plugin.getServer().getPluginManager().callEvent(
@@ -666,6 +669,13 @@ public final class FarmingListener implements Listener {
     /** 개인 설정(힌트)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
     public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
         this.preferences = preferences;
+    }
+
+    private kr.shkworld.shktown.service.living.DexRecorder dex = kr.shkworld.shktown.service.living.DexRecorder.NONE;
+
+    /** 생활 도감 기록 창구 (core/life-dex.md). 지정하지 않으면 기록하지 않는다. */
+    public void dex(kr.shkworld.shktown.service.living.DexRecorder dex) {
+        this.dex = dex == null ? kr.shkworld.shktown.service.living.DexRecorder.NONE : dex;
     }
 
     /** model이 있으면 이미지(+ caption), 없으면 text를 액션바에 보여 준다. */

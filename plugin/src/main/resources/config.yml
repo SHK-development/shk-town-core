@@ -377,3 +377,15 @@ premium:
     price-cd: 1250
     days: 30
   # 엔더창고에 넣을 수 없는 아이템은 personal-storage.blocked-items (추가 인벤토리와 같이 쓴다, PREMIUM-REQ-005)
+
+# 생활 도감 (core/life-dex.md). 폰 도감 앱이 읽는 %shktown_dex_<콘텐츠>_total% (도감에 있는 전체 종류 수).
+# [임시] 도감 항목(종류 목록)이 정해지기 전에는 0(정해지지 않음)으로 두고, 값은 빈 글자로 나간다.
+# 콘텐츠: fishing, woodcutting, mining, farming, skinning, cooking
+dex:
+  totals:
+    fishing: 0
+    woodcutting: 0
+    mining: 0
+    farming: 0
+    skinning: 0
+    cooking: 0
