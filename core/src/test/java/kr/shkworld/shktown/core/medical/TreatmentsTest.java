@@ -56,6 +56,14 @@ class TreatmentsTest {
     }
 
     @Test
+    void holdingRightClickDoesNotRenewTheSameOffer() {
+        assertEquals(Treatments.Offered.OFFERED, treatments.offer(medic, target, 0));
+        assertEquals(Treatments.Offered.ALREADY_OFFERED, treatments.offer(medic, target, 200));
+        assertEquals(0, treatments.offerFor(target, 0).orElseThrow().createdAt(), "유효 시간을 늘리지 않는다");
+        assertEquals(Treatments.Offered.OFFERED, treatments.offer(medic, target, 10_000), "만료 뒤에는 다시 제안할 수 있다");
+    }
+
+    @Test
     void aNewerOfferReplacesTheOlderOne() {
         treatments.offer(medic, target, 0);
         treatments.offer(other, target, 5_000);

@@ -29,7 +29,8 @@ public final class Treatments {
     /** 진행 중인 치료. split은 수락 때 정한 치료비와 분배다. */
     public record Treatment(UUID medic, UUID target, MedicalFees.Split split, long startedAt) {}
 
-    public enum Offered { OFFERED, MEDIC_BUSY, TARGET_BUSY }
+    /** {@code ALREADY_OFFERED}: 같은 구급대원이 같은 환자에게 낸 제안이 아직 유효하다 (우클릭 유지로 다시 보내지 않는다). */
+    public enum Offered { OFFERED, ALREADY_OFFERED, MEDIC_BUSY, TARGET_BUSY }
 
     private final long offerMillis;
     private final Map<UUID, Offer> offers = new HashMap<>();
@@ -55,6 +56,9 @@ public final class Treatments {
         }
         if (busy(target)) {
             return Offered.TARGET_BUSY;
+        }
+        if (offerFor(target, now).filter(offer -> offer.medic().equals(medic)).isPresent()) {
+            return Offered.ALREADY_OFFERED;
         }
         offers.put(target, new Offer(medic, target, now));
         return Offered.OFFERED;

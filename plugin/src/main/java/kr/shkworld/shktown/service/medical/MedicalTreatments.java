@@ -20,6 +20,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -106,12 +107,20 @@ public final class MedicalTreatments implements Listener {
             medic.sendActionBar(messages.get("medical.treatment-unavailable"));
             return;
         }
-        var offered = treatments.offer(medic.getUniqueId(), target.getUniqueId(), System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        var previous = treatments.offerFor(target.getUniqueId(), now);
+        var offered = treatments.offer(medic.getUniqueId(), target.getUniqueId(), now);
         switch (offered) {
+            case ALREADY_OFFERED -> { } // 우클릭을 누르고 있으면 몇 틱마다 다시 들어온다: 제안·화면을 다시 보내지 않는다
             case MEDIC_BUSY -> medic.sendActionBar(messages.get("medical.treatment-medic-busy"));
             case TARGET_BUSY -> medic.sendActionBar(messages.get("medical.treatment-target-busy",
                     "target", target.getName()));
-            case OFFERED -> sendOffer(medic, target);
+            case OFFERED -> {
+                previous.filter(offer -> !offer.medic().equals(medic.getUniqueId()))
+                        .ifPresent(offer -> send(offer.medic(), messages.get("medical.treatment-offer-replaced",
+                                "target", target.getName())));
+                sendOffer(medic, target);
+            }
         }
     }
 
@@ -152,12 +161,18 @@ public final class MedicalTreatments implements Listener {
             target.sendMessage(messages.get(problem));
             return;
         }
+        if (health.percent(id) >= 100) { // 제안 뒤 다른 방법으로 회복했다
+            treatments.withdraw(id);
+            target.sendMessage(messages.get("medical.treatment-full-now"));
+            send(offer.get().medic(), messages.get("medical.treatment-full", "target", target.getName()));
+            return;
+        }
         if (!payments.available()) {
             target.sendMessage(messages.get("medical.treatment-unavailable"));
             return;
         }
         if (treatments.accept(id, now).isEmpty()) {
-            target.sendMessage(messages.get("medical.treatment-medic-gone")); // 그사이 다른 치료를 시작했다
+            target.sendMessage(messages.get("medical.treatment-medic-busy-now")); // 그사이 다른 치료를 시작했다
             return;
         }
         var split = fees.treatment(health.percent(id)); // 수락 때 다시 판정한다 (REQ-020)
@@ -211,7 +226,7 @@ public final class MedicalTreatments implements Listener {
 
     /** 치료를 할 수 없는 이유의 문구 키. 할 수 있으면 null. */
     private String problem(Player medic, Player target) {
-        if (medic == null || !activeMedic.test(medic)) {
+        if (medic == null || !activeMedic.test(medic) || health.isFainted(medic.getUniqueId())) {
             return "medical.treatment-medic-gone";
         }
         if (health.isFainted(target.getUniqueId())) {
@@ -320,6 +335,25 @@ public final class MedicalTreatments implements Listener {
             held.setYaw(to.getYaw());
             held.setPitch(to.getPitch());
             event.setTo(held);
+        }
+    }
+
+    /**
+     * 치료 중 순간이동: 환자는 제자리(onMove가 돌려놓는 자리) 밖으로, 구급대원은 허용 거리 밖으로 옮겨지면 취소·환불한다.
+     * 순간이동 이벤트는 이동 이벤트와 따로 오므로 onMove로는 막지 못한다. 실제로 옮겨질 때만 본다(MONITOR).
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        var id = event.getPlayer().getUniqueId();
+        var anchor = anchors.get(id);
+        var treatment = treatments.treatment(id);
+        if (anchor == null || treatment.isEmpty()) {
+            return;
+        }
+        double allowed = treatment.get().medic().equals(id) ? config.moveTolerance() : 0.01;
+        var to = event.getTo();
+        if (!anchor.getWorld().equals(to.getWorld()) || anchor.distanceSquared(to) > allowed * allowed) {
+            cancel(treatment.get(), "medical.treatment-cancelled-teleport");
         }
     }
 
