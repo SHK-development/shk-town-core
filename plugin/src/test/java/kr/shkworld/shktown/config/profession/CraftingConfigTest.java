@@ -205,11 +205,12 @@ class CraftingConfigTest {
 
     @Test
     void existingProfessionsKeepWorkingWithoutNewKeys() {
-        // 목적: 망치·도면·경험치 상한이 없는 목공·제련·재활용은 그대로 읽히고 새 기능이 꺼져 있다.
+        // 목적: 도면·경험치 상한이 없는 목공·제련은 그대로 읽히고 새 기능이 꺼져 있다. 재활용은 도면 없이 2급 상한만 있다.
         for (var license : List.of(LicenseType.WOODWORKING, LicenseType.SMELTING, LicenseType.RECYCLING)) {
             var config = ProfessionConfig.load(license, bundled(license.getId() + ".yml"));
             assertTrue(config.blueprint().isEmpty(), license.getId());
-            assertTrue(config.experienceLimit().isEmpty(), license.getId());
+            assertEquals(license == LicenseType.RECYCLING ? Map.of(ProfessionalGrade.GRADE_2, 11_000) : Map.of(),
+                    config.experienceLimit(), license.getId());
             assertTrue(config.recipes().stream().allMatch(r -> r.hammer().isEmpty() && r.blueprint().isEmpty()), license.getId());
         }
     }

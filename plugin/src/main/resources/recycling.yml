@@ -17,6 +17,10 @@ promotions:
   grade_3: {xp: 1500, price: 2000000, materials: {'shktown:recycling_scrap_metal': 10, 'shktown:recycling_plastic': 10, 'shktown:recycling_plant_fiber': 10}}
   pre_grade_2: {xp: 4000, price: 3000000, materials: {'shktown:recycling_scrap_metal': 30, 'shktown:recycling_plastic': 30, 'shktown:recycling_plant_fiber': 30}}
 
+# RECY-REQ-007. 2급 → 준1급(11,000 XP)은 비용·재료가 미정이라 승급 경로를 두지 않는다. 2급 경험치는 이 상한까지 쌓인다.
+experience-limit:
+  grade_2: 11000
+
 # 등급별 확률 보너스(%p): 모든 개별 판정에 더한다. 누적하지 않고, 최종 확률은 100% 상한.
 grade-bonus:
   grade_3: 0
