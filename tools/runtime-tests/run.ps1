@@ -10,6 +10,7 @@ RuntimeProbe 단계를 순서대로 실행한다. 운영 서버·운영 DB·serv
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Phases main,after-halt -SkipBuild
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql      # 경제 저장소 변경 시에만
   powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Cleanup
+  powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Phases hold -Overlay <폴더> -SkipBuild   # 수동 확인용 대기
 실행은 이전 실행이 남긴 샌드박스·DB를 지우고 새로 시작한다. 이어 쓰려면 -Reuse (-SetupOnly 뒤, 단계를 나눠 이어 돌릴 때).
 결과: 단계마다 PASS / FAIL(제품 결함) / ENV_BLOCKED(환경) / STALLED(무진행) / NOT_RUN(미실시) 중 하나 (docs/RUNTIME_TESTS.md 3장).
   결과 JSON은 모두, 로그는 PASS가 아닌 단계만 <StateDir>\results\<실행ID>\<Eco>\에 남기고(비밀번호 제거),
@@ -45,7 +46,12 @@ param(
     # 이전 실행이 남긴 샌드박스 서버·DB 컨테이너를 지우지 않고 이어 쓴다 (-SetupOnly 뒤 실행, 단계를 나눠 이어 돌릴 때만).
     # 없으면 남은 것을 지우고 새로 시작한다. 이어 썼는지는 history.jsonl sandboxReused에 남는다.
     [switch]$Reuse,
-    [switch]$Cleanup
+    [switch]$Cleanup,
+    # 샌드박스 서버 루트 기준 상대 경로 트리. 단계를 시작하기 전에 서버 폴더 위에 복사하고, 실행이 끝나면(정상·오류·Ctrl+C)
+    # 원래대로 돌린다: 바꾼 파일은 백업으로 되돌리고 원래 없던 파일·폴더는 지운다. 단계 준비가 같은 파일을 다시 쓰면 그쪽이 이긴다.
+    [string]$Overlay = '',
+    # hold 단계(검증 없이 서버를 띄워 두는 수동 확인용)의 상한(분). <StateDir>\hold.stop 파일을 만들면 그 전에 정상 종료한다.
+    [int]$HoldMinutes = 60
 )
 # 네이티브 명령(docker, git)의 stderr 경고가 PowerShell 5.1에서 종료 오류가 되지 않도록 Continue로 두고, 종료 코드를 직접 확인한다.
 $ErrorActionPreference = 'Continue'
@@ -476,6 +482,65 @@ Copy-Item (Join-Path $ServerRepo 'plugins\PlaceholderAPI-2.12.3.jar') (Join-Path
 # 지정하지 않으면 이전 실행이 남긴 구 플러그인을 지운다 (workbench 단계는 Core의 재고 상점을 확인해야 한다).
 if ($ShopStockJar) { Copy-Item $ShopStockJar (Join-Path $Server 'plugins-extra\SHKShopStock.jar') -Force }
 else { Remove-RtPath (Join-Path $Server 'plugins-extra\SHKShopStock.jar') }
+# ---------- 오버레이 (-Overlay) ----------
+# 기록은 샌드박스 안($Work\overlay-state)에 남긴다. 실행기가 강제로 끝나 원복하지 못했으면 다음 -Reuse 실행이 먼저 원복한다.
+$OverlayState = Join-Path $Work 'overlay-state'
+function Restore-Overlay {
+    $manifest = Join-Path $OverlayState 'manifest.json'
+    if (-not [System.IO.File]::Exists($manifest)) { return }
+    $m = [System.IO.File]::ReadAllText($manifest, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    foreach ($rel in @($m.replaced)) {
+        if ($rel) { [System.IO.File]::Copy((Join-Path $OverlayState "backup\$rel"), (Join-Path $Server $rel), $true) }
+    }
+    foreach ($rel in @($m.created)) { if ($rel) { Remove-RtPath (Join-Path $Server $rel) } }
+    # 오버레이가 만든 폴더는 비었을 때만 지운다 (안쪽부터)
+    foreach ($rel in @(@($m.createdDirs) | Where-Object { $_ } | Sort-Object Length -Descending)) {
+        $dir = Join-Path $Server $rel
+        if ([System.IO.Directory]::Exists($dir) -and [System.IO.Directory]::GetFileSystemEntries($dir).Count -eq 0) { Remove-RtPath $dir }
+    }
+    Remove-RtPath $OverlayState -Recurse
+    Write-Host "[RT] 오버레이 원복: 되돌린 파일 $(@($m.replaced | Where-Object { $_ }).Count)개, 지운 새 파일 $(@($m.created | Where-Object { $_ }).Count)개"
+}
+function Add-Overlay {
+    if (-not [System.IO.Directory]::Exists($Overlay)) { throw "-Overlay 폴더가 없습니다: $Overlay" }
+    $root = [System.IO.Path]::GetFullPath($Overlay).TrimEnd('\')
+    $serverRoot = [System.IO.Path]::GetFullPath($Server).TrimEnd('\')
+    if (($root + '\').StartsWith($serverRoot + '\', [System.StringComparison]::OrdinalIgnoreCase) -or
+        ($serverRoot + '\').StartsWith($root + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "-Overlay 폴더는 샌드박스 서버 폴더와 겹칠 수 없습니다: $Overlay"
+    }
+    $replaced = New-Object System.Collections.Generic.List[string]
+    $created = New-Object System.Collections.Generic.List[string]
+    $createdDirs = New-Object System.Collections.Generic.List[string]
+    $files = [System.IO.Directory]::GetFiles($root, '*', [System.IO.SearchOption]::AllDirectories)
+    # 먼저 원본을 백업하고 기록을 쓴 뒤 복사한다 (복사 도중 끊겨도 원복할 수 있게)
+    foreach ($file in $files) {
+        $rel = $file.Substring($root.Length + 1)
+        $target = Join-Path $serverRoot $rel
+        if ([System.IO.File]::Exists($target)) {
+            $saved = Join-Path $OverlayState "backup\$rel"
+            [void][System.IO.Directory]::CreateDirectory((Split-Path $saved))
+            [System.IO.File]::Copy($target, $saved, $true)
+            $replaced.Add($rel)
+        } else {
+            $created.Add($rel)
+            $dir = Split-Path $rel
+            while ($dir -and -not [System.IO.Directory]::Exists((Join-Path $serverRoot $dir))) {
+                if (-not $createdDirs.Contains($dir)) { $createdDirs.Add($dir) }
+                $dir = Split-Path $dir
+            }
+        }
+    }
+    $record = [ordered]@{ overlay = $root; replaced = @($replaced); created = @($created); createdDirs = @($createdDirs) }
+    Write-Text (Join-Path $OverlayState 'manifest.json') ($record | ConvertTo-Json -Depth 3)
+    foreach ($file in $files) {
+        $target = Join-Path $serverRoot $file.Substring($root.Length + 1)
+        [void][System.IO.Directory]::CreateDirectory((Split-Path $target))
+        [System.IO.File]::Copy($file, $target, $true)
+    }
+    Write-Host "[RT] 오버레이 적용: $root (바꾼 파일 $($replaced.Count)개, 새 파일 $($created.Count)개)"
+}
+
 function Write-FromRepo([string]$RepoPath, [string]$Target) {
     $text = git -C $ServerRepo show "${ItemsBranch}:$RepoPath" | Out-String
     if ($LASTEXITCODE -ne 0) { throw "서버 저장소 $ItemsBranch 에 없음: $RepoPath" }
@@ -721,6 +786,12 @@ function Invoke-Phase([string]$Phase) {
     $bootDone = $null; $probeEnabled = $false; $probeFailed = $null; $productFailed = $null; $envHint = $null
     $resultCount = 0; $lastProgress = $null; $ended = $null; $nextBeat = $started.AddMinutes(2)
     $kill = $null; $killReason = ''
+    # hold: 검증 없이 서버를 띄워 둔다. 명령은 hold-commands.txt에 한 줄씩(실행기가 콘솔로 보냄), 끄려면 hold.stop을 만든다.
+    $isHold = $Phase -eq 'hold'
+    $holdStop = Join-Path $StateDir 'hold.stop'
+    $holdCommands = Join-Path $StateDir 'hold-commands.txt'
+    $holdAnnounced = $false; $stopSent = $null
+    if ($isHold) { Remove-RtPath @($holdStop, $holdCommands) }
     while (-not $process.WaitForExit(3000)) {
         foreach ($line in (Read-NewLogLines $log)) {
             if ($line -match '\[RuntimeProbe\] \[RT\] ') {
@@ -746,7 +817,34 @@ function Invoke-Phase([string]$Phase) {
             } elseif (-not $bootDone -and $line -match '\]: Done \(') { $bootDone = Get-Date }
         }
         $now = Get-Date
-        if (-not $kill) {
+        if ($isHold) {
+            if (-not $kill) {
+                if ($productFailed) { $kill = 'FAIL'; $killReason = "SHKTown 로드 실패: $productFailed" }
+                elseif (-not $bootDone -and $now -gt $started.AddMinutes($BootMinutes)) {
+                    $kill = 'STALLED'; $killReason = "서버가 ${BootMinutes}분 안에 기동하지 않음$(if ($envHint) { ": $envHint" })"
+                } elseif ($stopSent -and $now -gt $stopSent.AddMinutes(2)) {
+                    $kill = 'STALLED'; $killReason = 'hold 종료 요청 뒤 2분 동안 서버가 끝나지 않음'
+                }
+            }
+            if ($bootDone -and -not $holdAnnounced) {
+                Write-Host "[RT] hold: 서버 대기 중 (localhost:25599). 콘솔 명령은 $holdCommands 에 한 줄씩, 끄려면 $holdStop 생성 (상한 ${HoldMinutes}분). 로그: $log"
+                $holdAnnounced = $true
+            }
+            if (-not $kill -and [System.IO.File]::Exists($holdCommands)) {
+                $lines = [System.IO.File]::ReadAllLines($holdCommands, [System.Text.Encoding]::UTF8)
+                Remove-RtPath $holdCommands
+                foreach ($command in $lines) {
+                    $command = $command.Trim().TrimStart('/')
+                    if ($command) { Write-Host "[RT] hold 명령: $command"; $process.StandardInput.WriteLine($command) }
+                }
+            }
+            if (-not $kill -and -not $stopSent -and ([System.IO.File]::Exists($holdStop) -or $now -gt $started.AddMinutes($HoldMinutes))) {
+                Remove-RtPath $holdStop
+                Write-Host '[RT] hold: 서버 정상 종료(stop) 요청'
+                $process.StandardInput.WriteLine('stop')
+                $stopSent = $now
+            }
+        } elseif (-not $kill) {
             if ($probeFailed -or ($bootDone -and -not $probeEnabled)) {
                 if ($productFailed) { $kill = 'FAIL'; $killReason = "SHKTown 로드 실패로 프로브 미실행: $productFailed" }
                 else { $kill = 'ENV_BLOCKED'; $killReason = "프로브가 로드되지 않음: $(@($probeFailed, $envHint, '서버 로그 확인') | Where-Object { $_ } | Select-Object -First 1)" }
@@ -777,7 +875,10 @@ function Invoke-Phase([string]$Phase) {
 
     $status = $null; $reason = $killReason; $counts = ''
     New-Item -ItemType Directory -Force $Results | Out-Null
-    if (Test-Path $json) {
+    if ($isHold) {
+        # 검증 결과가 없는 단계다. PASS로 세지 않고 HOLD로 남긴다.
+        if ($kill) { $status = $kill } else { $status = 'HOLD'; $reason = '검증 없는 대기 단계 (수동 확인용)' }
+    } elseif (Test-Path $json) {
         # PowerShell 5.1의 ConvertFrom-Json은 배열을 객체 하나로 내보내므로 @()로 감싸지 않는다 (파이프라인에서 펼쳐짐).
         $rows = Get-Content $json -Raw -Encoding UTF8 | ConvertFrom-Json
         $counts = ($rows | Group-Object status | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ', '
@@ -1024,7 +1125,19 @@ function Invoke-PhaseStep([string]$phase) {
             $meatText = $meatText -replace "(?m)^\s+buy-limits:\r?\n\s+global:[^\r\n]*\r?\n", ''
             $meatText = $meatText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
             Write-Text $meatShop $meatText
-            try { Invoke-Phase $phase } finally { Remove-RtPath @($skinningYml, $meatShop, $meatMenu) }
+            # 도축 HUD 값(%shktown_slaughter_*%)이 PlaceholderAPI로 실제 나오는지 확인한다 (QA L4-16: 아이템 로드 뒤 연결 누락)
+            $extras = @('PlaceholderAPI-2.12.3.jar')
+            foreach ($jar in $extras) { Copy-Item (Join-Path $Server "plugins-extra\$jar") (Join-Path $Server "plugins\$jar") -Force }
+            try { Invoke-Phase $phase } finally {
+                Remove-RtPath @($skinningYml, $meatShop, $meatMenu)
+                foreach ($jar in $extras) {
+                    $path = Join-Path $Server "plugins\$jar"
+                    for ($i = 0; $i -lt 30 -and (Test-Path $path); $i++) {
+                        Remove-RtPath $path
+                        if (Test-Path $path) { Start-Sleep -Seconds 2 }
+                    }
+                }
+            }
         }
         { $_ -in 'shop-stock', 'shop-stock-legacy', 'load' } {
             # Core에 통합한 재고 상점·시세 이력. 실제 가격식을 쓰고 재고 상한만 60으로 줄인다. 이력 주기 1분.
@@ -1124,6 +1237,11 @@ function Invoke-PhaseStep([string]$phase) {
         default { Invoke-Phase $phase }
     }
 }
+if ([System.IO.Directory]::Exists($OverlayState)) {
+    # 앞 실행이 원복하지 못한 오버레이. 이어 쓰는 샌드박스면 되돌리고, 새로 만든 샌드박스면 기록만 버린다.
+    if ($Reuse) { Restore-Overlay } else { Remove-RtPath $OverlayState -Recurse }
+}
+if ($Overlay) { Add-Overlay }
 foreach ($phase in $Phases) {
     if ($Halt) { Invoke-Phase $phase; continue }
     try { Invoke-PhaseStep $phase }
@@ -1143,10 +1261,13 @@ foreach ($phase in $Phases) {
         Write-Host "[RT] 실행기 종료: 이 실행이 띄운 서버 pid $($CurrentProcess.Id) 종료"
         Stop-ServerTree $CurrentProcess
     }
+    if ($Overlay) {
+        try { Restore-Overlay } catch { Write-Host "[RT] 오버레이 원복 실패 (다음 -Reuse 실행이 다시 시도): $($_.Exception.Message)" }
+    }
     Remove-RunnerLock
 }
 Write-Summary
 $statuses = @($PhaseStatus | ForEach-Object { $_.status })
 if ($statuses -contains 'FAIL') { exit 1 }
-if (@($statuses | Where-Object { $_ -ne 'PASS' }).Count -gt 0) { exit 2 }
+if (@($statuses | Where-Object { $_ -notin 'PASS', 'HOLD' }).Count -gt 0) { exit 2 }
 Write-Host '[RT] 완료: 모든 단계 PASS (UNVERIFIED·DEVELOPER 항목은 위 단계 요약 참고)'

@@ -336,6 +336,10 @@ public final class LivingBootstrap {
                 plugin.getServer().getPluginManager().registerEvents(new SlaughterListener(module), plugin);
                 module.start();
                 slaughter = module;
+                // 아이템 로드 뒤에 만들어지므로 PAPI 연결(위 enable)보다 늦다. 농사처럼 여기서 연결한다 (QA L4-16)
+                if (xpPlaceholders != null) {
+                    xpPlaceholders.slaughter(module::hudValue);
+                }
                 plugin.getLogger().info("도축을 켰습니다. 우리 " + rules.pens().size() + "개.");
             } catch (RuntimeException error) {
                 slaughterFailed(file, error);

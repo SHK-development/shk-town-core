@@ -38,6 +38,11 @@ public final class RuntimeProbe extends JavaPlugin {
             getLogger().severe("프로브 설정을 읽지 못했습니다: " + e);
             return;
         }
+        if (phase.equals("hold")) {
+            // 실행기의 수동 확인용 대기 단계: 검증도 종료도 하지 않는다 (실행기가 stop을 보낸다).
+            getLogger().info("[RT] 대기 단계(hold): 검증 없이 서버를 유지합니다.");
+            return;
+        }
         // 서버 시작이 끝난 뒤(첫 틱) 시작한다.
         Bukkit.getScheduler().runTaskLater(this, () -> start(phase, cfg), 40L);
     }
