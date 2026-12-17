@@ -67,7 +67,7 @@ public final class SafeTeleportMover implements TripMover {
                 once.fail(NO_SAFE_SPOT);
                 return;
             }
-            var target = new Location(world, to.x(), spot.get().y(), to.z(), (float) to.yaw(), (float) to.pitch());
+            var target = new Location(world, spot.get().x() + 0.5, spot.get().y(), spot.get().z() + 0.5, (float) to.yaw(), (float) to.pitch());
             player.teleportAsync(target).whenComplete((moved, error) ->
                     plugin.getServer().getScheduler().runTask(plugin, () -> {
                         if (error == null && Boolean.TRUE.equals(moved)) {

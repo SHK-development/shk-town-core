@@ -16,6 +16,7 @@ public final class TripMessages {
                     "fare", String.format("%,d", arrived.fare()));
             case TripOutcome.Refused refused -> refused(messages, refused);
             case TripOutcome.Busy ignored -> messages.get("transit.busy");
+            case TripOutcome.PendingEarlier ignored -> messages.get("transit.pending-earlier");
             case TripOutcome.Unavailable ignored -> messages.get("transit.unavailable");
             case TripOutcome.Refunded refunded -> refunded.reason().equals(SafeTeleportMover.NO_SAFE_SPOT)
                     ? messages.get("transit.no-safe-spot") : messages.get("transit.move-failed");

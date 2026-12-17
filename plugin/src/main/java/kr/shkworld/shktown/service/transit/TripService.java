@@ -47,6 +47,9 @@ public final class TripService {
         this.currency = currency;
     }
 
+    /** 결제 뒤 이동 직전에 이용 불가 상태가 확인되어 이동하지 않은 사유. */
+    static final String BLOCKED_AFTER_CHARGE = "blocked-after-charge";
+
     /** 메인 스레드에서 부른다. {@code done}도 메인 스레드에서 한 번 불린다. */
     public void ride(Player player, TransitMode mode, String fromStationId, String toStationId, Consumer<TripOutcome> done) {
         var id = player.getUniqueId();
@@ -78,7 +81,7 @@ public final class TripService {
             switch (start) {
                 case TripFareService.Start.Insufficient ignored -> finish.accept(new TripOutcome.Refused(
                         kr.shkworld.shktown.core.transit.Refusal.INSUFFICIENT_FUNDS, null, accepted.fare()));
-                case TripFareService.Start.Duplicate ignored -> finish.accept(new TripOutcome.Busy());
+                case TripFareService.Start.Duplicate duplicate -> finish.accept(new TripOutcome.PendingEarlier(duplicate.existing()));
                 case TripFareService.Start.Started started -> afterCharge(player, accepted, started, current.searchRange(),
                         finish);
             }
@@ -90,6 +93,12 @@ public final class TripService {
         var early = fares.beforeMove(started);
         if (early.isPresent()) {
             record(player, accepted, started, early.get(), finish);
+            return;
+        }
+        // 결제하는 동안 기절·도축 세션에 들어갔을 수 있다. 이동 직전에 메인 스레드에서 다시 확인하고, 막혔으면 이동 실패와 같이 환불한다.
+        if (activeStates.apply(player).stream().anyMatch(config.get().blocked()::contains)) {
+            record(player, accepted, started, fares.afterMove(started, new TripFareService.Move.Failed(BLOCKED_AFTER_CHARGE)),
+                    finish);
             return;
         }
         try {

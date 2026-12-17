@@ -56,8 +56,10 @@ public final class TripFareService {
     public static final String REFUND_FAILED = "REFUND_FAILED";
 
     private static final Gson GSON = new Gson();
+    /** economy_transactions.scope_key 열 길이. */
+    static final int SCOPE_KEY_MAX = 64;
 
-    /** scopeKey는 {@code mode:from:to}라 같은 구간의 진행 중 거래 하나만 허용한다. */
+    /** scopeKey는 같은 구간(mode, from, to)을 가리켜 같은 구간의 진행 중 거래 하나만 허용한다. */
     public record Request(UUID playerId, TransitMode mode, String from, String to, long fare, String currency) {
         public Request {
             Objects.requireNonNull(playerId, "playerId");
@@ -70,8 +72,23 @@ public final class TripFareService {
             }
         }
 
+        /**
+         * 짧으면 읽기 좋은 {@code mode:from:to}. economy_transactions.scope_key가 64자라 넘으면
+         * {@code mode#해시}로 줄인다 ('#'은 레지스트리 id에 쓸 수 없어 두 형태가 겹치지 않는다).
+         * 읽을 수 있는 구간 정보는 INTENT params에 그대로 남는다.
+         */
         String scopeKey() {
-            return mode.key() + ":" + from + ":" + to;
+            var readable = mode.key() + ":" + from + ":" + to;
+            if (readable.length() <= SCOPE_KEY_MAX) {
+                return readable;
+            }
+            try {
+                var digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest((from + ":" + to).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                return mode.key() + "#" + java.util.HexFormat.of().formatHex(digest, 0, 20);
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 

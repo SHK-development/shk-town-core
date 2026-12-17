@@ -208,6 +208,32 @@ abstract class TripFareServiceContract {
     }
 
     @Test
+    void longStationIdsStillFitTheScopeKeyAndKeepTheDuplicateGuard() throws Exception {
+        // 레지스트리 id는 48자까지라 mode:from:to가 64자를 넘는다. 넘으면 해시로 줄여 INSERT가 실패하지 않아야 한다.
+        var from = "a".repeat(48);
+        var to = "b".repeat(48);
+        var longRequest = new Request(player, TransitMode.BUS, from, to, 300, "money");
+        assertTrue(longRequest.scopeKey().length() <= 64, longRequest.scopeKey());
+        assertNotEquals(longRequest.scopeKey(),
+                new Request(player, TransitMode.BUS, from, "c".repeat(48), 300, "money").scopeKey());
+        try (var c = db.getConnection()) {
+            var first = assertInstanceOf(Start.Started.class, service.start(c, longRequest));
+            assertInstanceOf(Start.Duplicate.class, service.start(c, longRequest));
+            assertEquals(from, paramsOf(c, first.txId()).get("from"));
+        }
+    }
+
+    private static java.util.Map<?, ?> paramsOf(java.sql.Connection c, UUID tx) throws SQLException {
+        try (var st = c.prepareStatement("SELECT params FROM economy_transactions WHERE tx_id = ?")) {
+            st.setString(1, tx.toString());
+            try (var rs = st.executeQuery()) {
+                assertTrue(rs.next());
+                return new com.google.gson.Gson().fromJson(rs.getString(1), java.util.Map.class);
+            }
+        }
+    }
+
+    @Test
     void differentSegmentOfTheSamePlayerIsNotBlockedByTheScope() throws Exception {
         start();
         try (var c = db.getConnection()) {

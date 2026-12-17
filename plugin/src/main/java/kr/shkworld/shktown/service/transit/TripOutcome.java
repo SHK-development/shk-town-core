@@ -12,8 +12,14 @@ public sealed interface TripOutcome {
     /** 요금을 받기 전에 거절했다 (이용 불가 상태·잘못된 구간·잔액 부족). 돈·위치 변화 없음. */
     record Refused(Refusal reason, BlockedState state, long fare) implements TripOutcome {}
 
-    /** 같은 플레이어의 이전 요청이 아직 처리 중이거나 같은 구간의 미완료 거래가 있다. 아무것도 하지 않았다. */
+    /** 같은 플레이어의 이전 요청이 아직 처리 중이다. 아무것도 하지 않았다. */
     record Busy() implements TripOutcome {}
+
+    /**
+     * 같은 구간에 끝나지 않은 이전 거래(보류 포함)가 있어 운영진이 풀기 전에는 탈 수 없다. 아무것도 하지 않았다.
+     * 진행 중 요청은 {@link Busy}가 먼저 막으므로 여기 오는 것은 보류·점검 대기 거래다.
+     */
+    record PendingEarlier(java.util.Optional<java.util.UUID> existing) implements TripOutcome {}
 
     /** 결제 확인을 쓸 수 없거나 의도 기록에 실패했다. 출금하지 않았다. 돈·위치 변화 없음. */
     record Unavailable() implements TripOutcome {}

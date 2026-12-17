@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.transit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
@@ -58,6 +59,9 @@ class TransitMessagesTest {
         assertTrue(plain(new TripOutcome.Refunded(SafeTeleportMover.NO_SAFE_SPOT, 300)).contains("요금은 돌려드렸어요"));
         assertTrue(plain(new TripOutcome.Refunded(SafeTeleportMover.TELEPORT_REFUSED, 300)).contains("요금은 돌려드렸어요"));
         assertTrue(plain(new TripOutcome.Held(UUID.randomUUID())).contains("관리자에게 문의"));
+        var pending = plain(new TripOutcome.PendingEarlier(java.util.Optional.empty()));
+        assertTrue(pending.contains("관리자에게 문의"), pending);
+        assertNotEquals(plain(new TripOutcome.Busy()), pending, "처리 중과 확인 대기는 다른 안내여야 한다");
     }
 
     @Test
