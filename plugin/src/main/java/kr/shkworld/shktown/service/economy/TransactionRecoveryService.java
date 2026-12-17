@@ -53,6 +53,12 @@ public final class TransactionRecoveryService {
     public static final String STALE_DEPOSIT = "STALE_DEPOSIT";
     /** 출금 영수증이 없는 입금형 거래 유형. 영수증이 늘 MISSING이므로 점검이 자동 취소하지 않고 보류한다. */
     public static final java.util.Set<String> DEPOSIT_TYPES = java.util.Set.of(SettlementGrants.TX_TYPE);
+    /**
+     * 자기 복구를 하는 유형. 미종료 상태로 오래 보관되는 것이 정상이라(119 선결제는 구조가 끝날 때까지) 자동 점검이
+     * 건드리지 않고, 관리자 해소는 보류된 것만 받는다. 서버가 꺼진 뒤의 정리는 각 기능의 기동 복구가 한다.
+     */
+    public static final java.util.Set<String> SELF_RECOVERED_TYPES =
+            java.util.Set.of(kr.shkworld.shktown.service.medical.RescuePaymentService.TX_TYPE);
     public static final String UNVERIFIED = "검증되지 않은 MeowEco 버전이라 거래 상태를 바꾸지 않습니다 (조회만 가능).";
 
     /** 해소 요청의 결과. 거부는 상태·이벤트를 바꾸지 않았다는 뜻이다. */
@@ -193,6 +199,9 @@ public final class TransactionRecoveryService {
         if (row.state() != TransactionState.INTENT) {
             return new Check.Refused("이미 종료된 거래입니다: " + row.state());
         }
+        if (row.holdReason() == null && SELF_RECOVERED_TYPES.contains(row.txType())) {
+            return new Check.Refused("진행 중일 수 있는 " + row.txType() + " 거래입니다. 보류된 것만 해소합니다 (서버 기동 때 자동 정리).");
+        }
         if (row.holdReason() == null && !stale(row)) {
             return new Check.Refused("보류되지 않았고 마지막 갱신 후 " + STALE_AFTER.toMinutes()
                     + "분이 지나지 않은 거래입니다. 진행 중일 수 있습니다.");
@@ -258,7 +267,7 @@ public final class TransactionRecoveryService {
         }
         int cancelled = 0, held = 0, running = 0, raced = 0;
         for (var row : candidates) {
-            if (inFlight.contains(row.txId())) {
+            if (inFlight.contains(row.txId()) || SELF_RECOVERED_TYPES.contains(row.txType())) {
                 running++;
                 continue;
             }

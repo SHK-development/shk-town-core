@@ -254,6 +254,28 @@ public final class EconomyTransactionRepository {
         }
     }
 
+    /** 유형별 미종료(INTENT) 거래 중 createdBefore 이전에 만든 것, 오래된 순 (보류 포함, 기동 복구용). */
+    public List<TransactionRow> findOpen(Connection connection, String txType, Instant createdBefore, int limit)
+            throws SQLException {
+        String sql = SELECT_TRANSACTION + """
+                 WHERE state = 'INTENT' AND tx_type = ? AND created_at < ?
+                ORDER BY created_at
+                LIMIT ?
+                """;
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, txType);
+            statement.setObject(2, utc(createdBefore));
+            statement.setInt(3, limit);
+            try (var rows = statement.executeQuery()) {
+                var result = new ArrayList<TransactionRow>();
+                while (rows.next()) {
+                    result.add(transaction(rows));
+                }
+                return result;
+            }
+        }
+    }
+
     /** 자동 점검(T5) 후보: 보류 아님, staleBefore 이전부터 갱신 없음, 영수증 흐름(통화 있음)인 INTENT. */
     public List<TransactionRow> findStale(Connection connection, Instant staleBefore, int limit) throws SQLException {
         String sql = SELECT_TRANSACTION + """
