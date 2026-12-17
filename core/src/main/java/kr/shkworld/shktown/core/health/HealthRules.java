@@ -32,6 +32,25 @@ public record HealthRules(int max, double damageScale, HealRule regen, double re
     }
 
     /** 바닐라 최종 피해를 가상 체력 피해로. */
+    /** 서버 난이도 (Bukkit Difficulty와 같은 이름). */
+    public enum Difficulty { PEACEFUL, EASY, NORMAL, HARD }
+
+    /**
+     * 난이도 보정을 받은 바닐라 피해를 보통 난이도 값으로 되돌린다. 가상 체력 피해는 서버 난이도와 무관하다(개발자 결정
+     * 2026-12-17, 보통 기준). 바닐라(Player 피해 처리)는 난이도 영향 피해에 easy {@code min(d/2+1, d)}, hard {@code d×1.5}를
+     * 적용한 뒤 피해 이벤트를 부른다. 평화로움은 피해가 0이 되어 되돌릴 수 없으므로 그대로 둔다.
+     */
+    public static double normalDifficulty(double scaled, Difficulty difficulty) {
+        if (!(scaled > 0)) {
+            return Math.max(0, scaled);
+        }
+        return switch (difficulty) {
+            case EASY -> scaled < 2 ? scaled : (scaled - 1) * 2; // d<2면 min이 d 그대로, 아니면 d/2+1
+            case HARD -> scaled / 1.5;
+            case NORMAL, PEACEFUL -> scaled;
+        };
+    }
+
     public double scale(double vanillaDamage) {
         return Math.max(0, vanillaDamage) * damageScale;
     }

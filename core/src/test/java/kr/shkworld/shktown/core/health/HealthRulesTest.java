@@ -95,4 +95,15 @@ class HealthRulesTest {
         return new HealthRules(100, 5, new HealRule(0.3, -1, 0), perSecond, "hunger", FAINT, 30,
                 EnumSet.of(FaintBlock.CHAT), Map.of("bandage", new HealRule(0.7, 20, 10)));
     }
+    /** 난이도 보정 피해를 보통 기준으로 되돌린다: 몹 피해 3은 어느 난이도에서도 3 → 가상 15 (개발자 결정 2026-12-17). */
+    @Test
+    void difficultyScaledDamageIsNormalized() {
+        for (double d : new double[]{0.5, 1, 2, 3, 6, 10.5}) {
+            double easy = Math.min(d / 2 + 1, d);
+            assertEquals(d, HealthRules.normalDifficulty(easy, HealthRules.Difficulty.EASY), 1e-9, "easy " + d);
+            assertEquals(d, HealthRules.normalDifficulty(d * 1.5, HealthRules.Difficulty.HARD), 1e-9, "hard " + d);
+            assertEquals(d, HealthRules.normalDifficulty(d, HealthRules.Difficulty.NORMAL), 1e-9);
+        }
+        assertEquals(0, HealthRules.normalDifficulty(0, HealthRules.Difficulty.PEACEFUL));
+    }
 }

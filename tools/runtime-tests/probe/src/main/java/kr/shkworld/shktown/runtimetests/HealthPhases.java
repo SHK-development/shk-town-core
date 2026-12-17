@@ -168,7 +168,7 @@ final class HealthPhases {
 
     /** 능력치를 읽을 때까지 값을 정해 본다. */
     private static boolean set(Ctx c, Bot bot, String vital, double value) {
-        return c.await(() -> Ctx.has(c.command(bot, "shkvitals set " + BOT + " " + vital + " " + value, vital, 3_000), "정했습니다"), T);
+        return c.await(() -> Ctx.has(c.command(bot, "shkvitals set " + bot.name + " " + vital + " " + value, vital, 3_000), "정했습니다"), T);
     }
 
     /** 무적 시간 없이 피해 한 번. */

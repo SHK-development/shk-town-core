@@ -162,7 +162,7 @@ public final class HealthService implements Listener {
         }
         // 흡수(황금사과 등)는 바닐라 피해를 0으로 하면 소모되지 않아 매번 피해를 덜어 준다. 그래서 흡수만 되돌려 더한다.
         // 갑옷·저항 등 다른 감소는 그대로 둔다 (QA 2026-12-16).
-        double vanilla = event.getFinalDamage() - absorption(event);
+        double vanilla = (event.getFinalDamage() - absorption(event)) * difficultyRatio(event);
         if (!(vanilla > 0)) {
             return;
         }
@@ -171,6 +171,19 @@ public final class HealthService implements Listener {
             return; // 도축 세션: 세션 체력은 도축이 든다. 세션 중 다른 피해는 무시한다 [임시]
         }
         hurt(player, rules.scale(vanilla));
+    }
+
+    /**
+     * 서버 난이도와 무관하게 보통 난이도 기준 피해로 맞추는 비율 (개발자 결정 2026-12-17). 바닐라는 난이도 영향 피해를
+     * 이벤트 전에 보정하므로 기본 피해를 보통 값으로 되돌린 비율을 최종 피해(갑옷 등 반영)에 곱한다.
+     */
+    private static double difficultyRatio(EntityDamageEvent event) {
+        double base = event.getDamage();
+        if (!(base > 0) || !event.getDamageSource().scalesWithDifficulty()) {
+            return 1;
+        }
+        var difficulty = HealthRules.Difficulty.valueOf(event.getEntity().getWorld().getDifficulty().name());
+        return HealthRules.normalDifficulty(base, difficulty) / base;
     }
 
     @SuppressWarnings("deprecation") // DamageModifier: 흡수 수정치를 읽을 다른 API가 없다 (Paper 1.21)
