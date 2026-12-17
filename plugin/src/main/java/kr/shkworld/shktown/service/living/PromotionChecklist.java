@@ -129,7 +129,12 @@ final class PromotionChecklist {
         String state = evaluation == null ? NONE : evaluation.rule() == null ? MAX : evaluation.ready() ? READY : SHORT;
         switch (field) {
             case "promote":
-                return line("living.status.promote." + state);
+                return line(switch (state) { // 키를 그대로 적어 MessagesTest가 누락을 잡게 한다 (QA T-QA-033)
+                    case READY -> "living.status.promote.ready";
+                    case SHORT -> "living.status.promote.short";
+                    case MAX -> "living.status.promote.max";
+                    default -> "living.status.promote.none";
+                });
             case "promote_state":
                 return state;
             default:

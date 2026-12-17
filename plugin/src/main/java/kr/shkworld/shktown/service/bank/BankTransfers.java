@@ -47,7 +47,8 @@ public final class BankTransfers implements Listener {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm");
 
     /** 확인 대기 중인 송금. */
-    record Pending(UUID receiver, String receiverName, long amount, long fee, long expiresAt) {}
+    /** @param balanceAfter 확인 단계를 열 때의 잔액에서 금액·수수료를 뺀 값 (폰 확인 화면 "보낸 뒤 잔액") */
+    record Pending(UUID receiver, String receiverName, long amount, long fee, long balanceAfter, long expiresAt) {}
 
     /** 폰 앱 값 캐시 (DB에서 읽은 것). */
     record View(List<BankStorage.Entry> recent, long sentToday, List<String> recentReceivers) {
@@ -89,6 +90,8 @@ public final class BankTransfers implements Listener {
 
     /** {@code /송금 <플레이어> <금액>}: 검사 후 확인 단계를 연다. 메인 스레드. */
     public void request(Player sender, String targetName, String amountText) {
+        // 새 요청은 이전 확인 단계를 지운다. 거절돼도 이전 금액이 확인 화면에 남지 않게 (QA 2026-12-17)
+        pending.remove(sender.getUniqueId());
         if (!service.available()) {
             sender.sendMessage(text("bank.unavailable"));
             return;
@@ -125,7 +128,7 @@ public final class BankTransfers implements Listener {
         }
         var name = Optional.ofNullable(target.get().getName()).orElse(targetName);
         pending.put(sender.getUniqueId(), new Pending(target.get().getUniqueId(), name, amount.get(), fee,
-                System.currentTimeMillis() + CONFIRM_MILLIS));
+                (long) Math.floor(balance) - amount.get() - fee, System.currentTimeMillis() + CONFIRM_MILLIS));
         sender.sendMessage(text("bank.transfer.confirm", "name", name, "amount", won(amount.get()), "fee", won(fee),
                 "after", won((long) Math.floor(balance) - amount.get() - fee)));
     }
@@ -341,13 +344,27 @@ public final class BankTransfers implements Listener {
                 return rules.feePercent().stripTrailingZeros().toPlainString();
             case "bank_pending_to":
             case "bank_pending_amount_raw":
-            case "bank_pending_fee_raw": {
+            case "bank_pending_fee_raw":
+            case "bank_pending_amount":
+            case "bank_pending_fee":
+            case "bank_pending_total":
+            case "bank_pending_after":
+            case "bank_pending_after_raw": {
                 var request = pending.get(id);
                 if (request == null || request.expiresAt() < System.currentTimeMillis()) {
                     return "";
                 }
-                return key.equals("bank_pending_to") ? request.receiverName()
-                        : String.valueOf(key.equals("bank_pending_amount_raw") ? request.amount() : request.fee());
+                // 확인 화면 표시용은 천 단위 쉼표 (L4-19와 같은 won 포맷), _raw는 숫자 그대로
+                return switch (key) {
+                    case "bank_pending_to" -> request.receiverName();
+                    case "bank_pending_amount_raw" -> String.valueOf(request.amount());
+                    case "bank_pending_fee_raw" -> String.valueOf(request.fee());
+                    case "bank_pending_amount" -> legacy(won(request.amount()));
+                    case "bank_pending_fee" -> legacy(won(request.fee()));
+                    case "bank_pending_total" -> legacy(won(request.amount() + request.fee()));
+                    case "bank_pending_after_raw" -> String.valueOf(request.balanceAfter());
+                    default -> legacy(won(request.balanceAfter()));
+                };
             }
             default:
                 break;

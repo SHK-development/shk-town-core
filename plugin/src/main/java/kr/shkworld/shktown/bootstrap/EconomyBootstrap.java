@@ -136,7 +136,7 @@ public final class EconomyBootstrap {
         kr.shkworld.shktown.service.economy.SettlementGrants.initialize(database);
         var grants = new kr.shkworld.shktown.service.economy.SettlementGrants(database, journal, Clock.systemUTC(),
                 UUID::randomUUID, currency, amount);
-        grants.useLedger(ledger);
+        grants.useLedger(moneyLedger);
         return grants;
     }
 

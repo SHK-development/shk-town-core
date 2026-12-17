@@ -34,9 +34,9 @@ class PremiumPurchaseTest {
     }
 
     private void grant(long amount) throws Exception {
-        try (var c = db.getConnection()) {
-            credits.grant(c, player, amount, CreditTypes.Kind.GRANT, "test:" + UUID.randomUUID(), "test", "", 0);
-        }
+        // CreditStorage.apply는 트랜잭션 안에서만 쓴다 (QA T-QA-033: autocommit 연결이면 가드에 걸려 단언까지 가지 못했다)
+        kr.shkworld.shktown.persistence.JdbcTransaction.run(db, c -> credits.grant(c, player, amount,
+                CreditTypes.Kind.GRANT, "test:" + UUID.randomUUID(), "test", "", 0));
     }
 
     @Test

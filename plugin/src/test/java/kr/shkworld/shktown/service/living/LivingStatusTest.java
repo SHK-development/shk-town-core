@@ -42,7 +42,7 @@ class LivingStatusTest {
         assertEquals("4", values.get("woodworking_grade_raw"));
         assertEquals("700", values.get("woodworking_xp_raw"));
         assertEquals("3500", values.get("woodworking_xp_next_raw"));
-        assertEquals("living.xp.detail[xp, 700, need, 3500]", values.get("woodworking_xp"));
+        assertEquals("living.xp.detail[xp, 700, need, 3,500]", values.get("woodworking_xp"), "표시용 값은 천 단위 쉼표 (L4-19)");
         assertEquals("1급", values.get("smelting_grade"));
         assertEquals("", values.get("smelting_xp_next_raw"), "최고 등급이면 다음 승급 경험치가 비어 있다");
         assertEquals("living.xp.max", values.get("smelting_xp"));
