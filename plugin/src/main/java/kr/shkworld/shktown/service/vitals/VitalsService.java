@@ -60,7 +60,8 @@ import java.util.logging.Level;
  * 저장 전용 스레드 하나에서 차례로 저장하고(늦게 만든 값이 먼저 쓰인 값에 덮이지 않게), 플러그인 종료 때 남은 값을 동기로 저장한다. 경제 자산이 아니라 강제 종료 때 마지막 저장 이후 변화는 잃는다.
  * 읽기에 실패한 플레이어는 이번 접속 동안 능력치를 적용하지 않는다(최대치로 덮어써 저장하지 않기 위해).
  *
- * <p><b>버프</b>: 표시용 데이터({@link BuffTimers})만 든다. 효과는 요리 개편(OPEN-025)이 붙인다. 서버를 다시 켜면 사라진다.
+ * <p><b>버프</b>: 켜진 버프와 남은 시간({@link BuffTimers})을 든다. 생활·제작 판정은 {@link BuffLookup#total}로 읽고, 이동속도(SPEED)는
+ * 여기서 매초 속성에 맞춘다. 서버를 다시 켜면 사라진다.
  *
  * <p>값은 메인 스레드가 바꾸고 PlaceholderAPI·BetterHud 스레드는 읽기만 한다(불변 값을 동시 맵에 둔다).
  */
@@ -80,6 +81,8 @@ public final class VitalsService implements Listener, BuffLookup {
     private final Messages messages;
     private final VirtualHealth health;
     private final NamespacedKey speedKey;
+    /** 이동속도 버프(speed_*)용 수정치 키. 배고픔 0 감속({@link #speedKey})과 따로 둬서 서로 지우지 않는다 */
+    private final NamespacedKey buffSpeedKey;
     /** 플레이어 → (능력치 ID → 값). 안쪽 맵은 바꾸지 않고 통째로 갈아 끼운다. */
     private final Map<UUID, Map<String, VitalLevel>> levels = new ConcurrentHashMap<>();
     private final Set<UUID> dirty = ConcurrentHashMap.newKeySet();
@@ -103,6 +106,7 @@ public final class VitalsService implements Listener, BuffLookup {
         this.messages = messages;
         this.health = health;
         this.speedKey = new NamespacedKey(plugin, "vitals_empty");
+        this.buffSpeedKey = new NamespacedKey(plugin, "buff_speed");
     }
 
     public void enable() {
@@ -123,6 +127,7 @@ public final class VitalsService implements Listener, BuffLookup {
     public void close() {
         for (var player : plugin.getServer().getOnlinePlayers()) {
             removeSlowness(player);
+            removeBuffSpeed(player);
         }
         saver.shutdown();
         try {
@@ -150,6 +155,13 @@ public final class VitalsService implements Listener, BuffLookup {
 
     public Set<String> vitalIds() {
         return rules.keySet();
+    }
+
+    /** vitals.yml restore에 회복량이 적힌 아이템 ID (요리 섭취와 같은 아이템을 두 번 적용하지 않으려고 쓴다). */
+    public Set<String> restoreItems() {
+        var items = new java.util.HashSet<String>();
+        rules.values().forEach(rule -> items.addAll(rule.restore().keySet()));
+        return items;
     }
 
     /** 읽기 전이거나 읽기에 실패했거나 모르는 능력치면 비어 있다. */
@@ -185,6 +197,75 @@ public final class VitalsService implements Listener, BuffLookup {
         }
         buffs.computeIfAbsent(player, id -> new BuffTimers()).add(buffId, durationMillis, uses, System.currentTimeMillis());
         return true;
+    }
+
+    /**
+     * 먹거나 마셔서 능력치가 바뀐다 (COOK-REQ-030). 값은 능력치 ID → 변화량이고 양수는 회복, 음수는 감소다. 0~최대치로 자르며
+     * 가득 차 있어도 적용된다. 읽기 전이거나 바뀐 능력치가 없으면 false.
+     */
+    public boolean change(Player player, Map<String, Integer> deltas) {
+        var values = levels.get(player.getUniqueId());
+        if (values == null) {
+            return false;
+        }
+        var changed = new LinkedHashMap<String, VitalLevel>();
+        Component notice = null;
+        for (var rule : rules.values()) {
+            int delta = deltas.getOrDefault(rule.id(), 0);
+            var old = values.get(rule.id());
+            if (delta == 0 || old == null) {
+                continue;
+            }
+            var next = old.change(delta);
+            changed.put(rule.id(), next);
+            var line = messages.get(delta > 0 ? "vitals.restored" : "vitals.reduced", "vital", rule.name(),
+                    "amount", Math.abs(delta), "current", next.shown(), "max", rule.max());
+            notice = notice == null ? line : notice.append(Component.text("  ")).append(line);
+        }
+        if (changed.isEmpty()) {
+            return false;
+        }
+        update(player, changed);
+        player.sendActionBar(notice);
+        return true;
+    }
+
+    /** 버프가 바뀐 직후 이동속도 등 속성 효과를 바로 맞춘다 (평소에는 {@link #tick}이 매초 맞춘다). */
+    public void refreshBuffs(Player player) {
+        syncBuffSpeed(player);
+    }
+
+    /**
+     * 켜진 이동속도 버프(speed_*) 합을 이동속도 속성에 더한다 (COOK-REQ-043). 합이 0이면 수정치를 걷는다.
+     * 저장되지 않는 수정치라 접속 종료·서버 종료 뒤 남지 않고, 리스폰·월드 이동으로 지워져도 매초 다시 맞춘다.
+     */
+    private void syncBuffSpeed(Player player) {
+        var speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
+        if (speed == null) {
+            return;
+        }
+        double wanted = total(player.getUniqueId(), BuffEffect.SPEED);
+        var current = speed.getModifier(buffSpeedKey);
+        if (wanted <= 0) {
+            if (current != null) {
+                speed.removeModifier(buffSpeedKey);
+            }
+            return;
+        }
+        if (current != null) {
+            if (Math.abs(current.getAmount() - wanted) < 1e-9) {
+                return;
+            }
+            speed.removeModifier(buffSpeedKey);
+        }
+        speed.addTransientModifier(new AttributeModifier(buffSpeedKey, wanted, AttributeModifier.Operation.ADD_NUMBER));
+    }
+
+    private void removeBuffSpeed(Player player) {
+        var speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
+        if (speed != null) {
+            speed.removeModifier(buffSpeedKey);
+        }
     }
 
     @Override
@@ -295,6 +376,7 @@ public final class VitalsService implements Listener, BuffLookup {
     /** 1초마다: 시간 감소와 달리기 감소. 관전·창작 모드는 줄지 않는다. */
     private void tick() {
         for (var player : plugin.getServer().getOnlinePlayers()) {
+            syncBuffSpeed(player);
             var mode = player.getGameMode();
             if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
                 continue;
@@ -343,8 +425,7 @@ public final class VitalsService implements Listener, BuffLookup {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onConsume(PlayerItemConsumeEvent event) {
         var player = event.getPlayer();
-        var values = levels.get(player.getUniqueId());
-        if (values == null) {
+        if (!levels.containsKey(player.getUniqueId())) {
             return;
         }
         var item = event.getItem();
@@ -352,24 +433,11 @@ public final class VitalsService implements Listener, BuffLookup {
         if (id.isEmpty()) {
             id = item.getType().getKey().toString();
         }
-        var changed = new LinkedHashMap<String, VitalLevel>();
-        Component notice = null;
+        var deltas = new HashMap<String, Integer>();
         for (var rule : rules.values()) {
-            int amount = rule.restore(id);
-            var old = values.get(rule.id());
-            if (amount <= 0 || old == null) {
-                continue;
-            }
-            var next = old.restore(amount);
-            changed.put(rule.id(), next);
-            var line = messages.get("vitals.restored", "vital", rule.name(), "amount", amount, "current", next.shown(),
-                    "max", rule.max());
-            notice = notice == null ? line : notice.append(Component.text("  ")).append(line);
+            deltas.put(rule.id(), rule.restore(id));
         }
-        if (!changed.isEmpty()) {
-            update(player, changed);
-            player.sendActionBar(notice);
-        }
+        change(player, deltas);
     }
 
     // ---------------------------------------------------------------- 접속·저장
@@ -396,6 +464,7 @@ public final class VitalsService implements Listener, BuffLookup {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
                 apply(online, effects(id)); // 읽기 전이면 효과 없음: 평소 허기 고정값만 넣는다
+                syncBuffSpeed(online);
             }
         });
     }
@@ -405,6 +474,7 @@ public final class VitalsService implements Listener, BuffLookup {
         var player = event.getPlayer();
         var id = player.getUniqueId();
         removeSlowness(player);
+        removeBuffSpeed(player);
         lastNotice.remove(id);
         var values = levels.get(id);
         if (values == null) {

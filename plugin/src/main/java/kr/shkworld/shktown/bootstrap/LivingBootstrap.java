@@ -478,6 +478,11 @@ public final class LivingBootstrap {
         return status;
     }
 
+    /** 능력치(배고픔·목마름·버프). vitals.yml을 읽지 못했으면 null. 요리 섭취가 쓴다. */
+    public kr.shkworld.shktown.service.vitals.VitalsService vitals() {
+        return vitals;
+    }
+
     /** 공통 체력 (health.yml을 읽지 못했으면 null). 경제·공무직 연결용. */
     public kr.shkworld.shktown.service.health.HealthService health() {
         return healthService;

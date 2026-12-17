@@ -5,8 +5,9 @@
 #
 # 레시피 한 개 (공통 작업대 형식은 woodworking.yml 주석 참고. 요리에서 더하는 키는 아래).
 #  station: 조리대 ID (workbench.yml stations 키). 그 조리대에서만 이 레시피를 만든다
-#  hunger / thirst: 먹었을 때 허기·갈증 변화 [임시, 종합표 추천값]. 회복 적용은 vitals.yml restore가 읽는다 (아래 "섭취" 주석)
-#  buff / buff-minutes / farm-limit: 버프 설명 문구·지속(분)·농사 한도(칸). 효과 적용은 버프 시스템 연동 단계에서 이 값을 읽는다
+#  hunger / thirst: 먹었을 때 허기·갈증 변화 [임시, 종합표 추천값]. 음수는 감소(예: 갈증 -5). 0~100으로 자른다. 요리 음식은 이 값이 단일 출처다 (vitals.yml restore에 넣지 않는다, COOK-REQ-030)
+#  buffs: 먹었을 때 얻는 버프 목록. id = vitals.yml buffs의 버프 ID(없으면 기동 오류), minutes = 지속(분), uses = 횟수 한도(농사 칸, 생략하면 없음).
+#         한 음식이 버프를 여러 개 줄 수 있다. 같은 ID를 다시 먹으면 시간(농사는 칸도) 합산 (COOK-REQ-045, BuffTimers)
 #  enabled: false = 그 조리대(도마·믹싱볼·취사용 스토브)가 아직 없어 꺼 둔 2단계 레시피
 #  inputs의 shktown:cooking_bowl(빈 그릇)·shktown:mining_coal(석탄)은 종합표의 빈 그릇·석탄 열이다. 산출 개수만큼 들어가며 실패 시 낱개별로 파괴 판정을 받는다
 name: 요리
@@ -39,6 +40,15 @@ grade-bonus:
 grade-seconds:
   pre_grade_2: 6.5
   grade_2: 6
+
+# 섭취 (COOK-REQ-031·032). 음식을 끝까지 먹으면 허기·갈증·버프가 적용되고 반환 아이템 판정을 한다.
+# 그릇: 레시피 inputs에 bowl-item이 있는 음식은 먹은 뒤 인벤토리에 빈 칸이나 합칠 그릇 묶음 여유가 있으면 bowl-return-percent% 반환, 아니면 100% 파괴 (바닥 드롭 없음).
+eating:
+  bowl-item: 'shktown:cooking_bowl'
+  bowl-return-percent: 90   # [확정] COOK-REQ-031 반환 90% / 파괴 10%
+  # 그릇 말고 따로 돌려주는 아이템. 음식 아이템 → {item, amount, percent}. 칸 여유가 없으면 그릇처럼 파괴된다
+  returns:
+    'shktown:cooking_canned_beans': {item: 'shktown:recycling_empty_tin', amount: 1, percent: 100}   # [확정] COOK-REQ-032 빈 통조림 캔 1개. 반환 확률 100%는 [임시]
 
 # 모든 레시피에 들어가는 기본값. 레시피에 같은 키가 있으면 레시피 값이 우선한다.
 recipe-defaults:
@@ -304,8 +314,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 21
     thirst: -8
-    buff: '도축 기본 고기 추가 획득 +3.5%p'
-    buff-minutes: 3
+    buffs: [{id: extra_slaughter_35, minutes: 3}]
   carp_with_veggies:
     name: 채소 곁들인 잉어구이
     station: cooking_pan
@@ -315,8 +324,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 27
     thirst: -8
-    buff: '도축 기본 고기 추가 획득 +3.5%p'
-    buff-minutes: 5
+    buffs: [{id: extra_slaughter_35, minutes: 5}]
   salmon_with_veggies:
     name: 채소 곁들인 연어구이
     station: cooking_pan
@@ -326,8 +334,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 31
     thirst: -8
-    buff: '도축 기본 고기 추가 획득 +3.5%p'
-    buff-minutes: 10
+    buffs: [{id: extra_slaughter_35, minutes: 10}]
   perch_braised_beans:
     name: 농어 콩조림
     station: cooking_pot
@@ -337,9 +344,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 21
     thirst: 10
-    buff: '농작물 추가 획득 +3.5%p'
-    buff-minutes: 10
-    farm-limit: 8
+    buffs: [{id: extra_farm_35, minutes: 10, uses: 8}]
   carp_braised_beans:
     name: 잉어 콩조림
     station: cooking_pot
@@ -349,9 +354,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 27
     thirst: 10
-    buff: '농작물 추가 획득 +3.5%p'
-    buff-minutes: 10
-    farm-limit: 24
+    buffs: [{id: extra_farm_35, minutes: 10, uses: 24}]
   salmon_braised_beans:
     name: 연어 콩조림
     station: cooking_pot
@@ -361,9 +364,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 31
     thirst: 10
-    buff: '농작물 추가 획득 +3.5%p'
-    buff-minutes: 10
-    farm-limit: 48
+    buffs: [{id: extra_farm_35, minutes: 10, uses: 48}]
   chicken_veggie_grill:
     name: 닭고기 채소구이
     station: cooking_pan
@@ -373,8 +374,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 21
     thirst: -8
-    buff: '벌목 기본 목재 추가 획득 +3.5%p'
-    buff-minutes: 5
+    buffs: [{id: extra_wood_35, minutes: 5}]
   pork_veggie_grill:
     name: 돼지고기 채소구이
     station: cooking_pan
@@ -384,8 +384,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 27
     thirst: -8
-    buff: '벌목 기본 목재 추가 획득 +3.5%p'
-    buff-minutes: 25
+    buffs: [{id: extra_wood_35, minutes: 25}]
   steak_with_veggies:
     name: 채소 곁들인 스테이크
     station: cooking_pan
@@ -395,8 +394,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 31
     thirst: -8
-    buff: '벌목 기본 목재 추가 획득 +3.5%p'
-    buff-minutes: 60
+    buffs: [{id: extra_wood_35, minutes: 60}]
   chicken_rice_bowl:
     name: 닭고기 덮밥
     station: cooking_pan
@@ -406,8 +404,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 26
     thirst: 0
-    buff: '채광 기본 산출물 추가 획득 +3.5%p'
-    buff-minutes: 5
+    buffs: [{id: extra_mine_35, minutes: 5}]
   pork_rice_bowl:
     name: 돼지고기 덮밥
     station: cooking_pan
@@ -417,8 +414,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 32
     thirst: 0
-    buff: '채광 기본 산출물 추가 획득 +3.5%p'
-    buff-minutes: 25
+    buffs: [{id: extra_mine_35, minutes: 25}]
   beef_rice_bowl:
     name: 소고기 덮밥
     station: cooking_pan
@@ -428,8 +424,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 36
     thirst: 0
-    buff: '채광 기본 산출물 추가 획득 +3.5%p'
-    buff-minutes: 60
+    buffs: [{id: extra_mine_35, minutes: 60}]
   chicken_corn_soup:
     name: 닭고기 옥수수 수프
     station: cooking_pot
@@ -439,8 +434,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 21
     thirst: 12
-    buff: '낚시 기본 물고기 추가 획득 +3.5%p'
-    buff-minutes: 5
+    buffs: [{id: extra_fish_35, minutes: 5}]
   pork_corn_soup:
     name: 돼지고기 옥수수 수프
     station: cooking_pot
@@ -450,8 +444,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 27
     thirst: 12
-    buff: '낚시 기본 물고기 추가 획득 +3.5%p'
-    buff-minutes: 25
+    buffs: [{id: extra_fish_35, minutes: 25}]
   beef_corn_soup:
     name: 소고기 옥수수 수프
     station: cooking_pot
@@ -461,8 +454,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 31
     thirst: 12
-    buff: '낚시 기본 물고기 추가 획득 +3.5%p'
-    buff-minutes: 60
+    buffs: [{id: extra_fish_35, minutes: 60}]
   pork_bean_stir_fry:
     name: 돼지고기 콩볶음
     station: cooking_pan
@@ -472,8 +464,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 25
     thirst: -5
-    buff: '제작 성공률 +2%p'
-    buff-minutes: 10
+    buffs: [{id: success_craft_2, minutes: 10}]
   sweet_potato_egg_steam:
     name: 고구마 달걀찜
     station: cooking_pot
@@ -483,8 +474,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 20
     thirst: 0
-    buff: '가공 성공률 +2%p'
-    buff-minutes: 10
+    buffs: [{id: success_process_2, minutes: 10}]
   beef_pumpkin_stir_fry:
     name: 소고기 호박볶음
     station: cooking_pan
@@ -494,8 +484,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 29
     thirst: -5
-    buff: '제련 성공률 +2%p'
-    buff-minutes: 10
+    buffs: [{id: success_smelt_2, minutes: 10}]
   sweet_potato_egg_toast:
     name: 고구마 달걀 토스트
     station: cooking_oven
@@ -505,8 +494,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 27
     thirst: -5
-    buff: '가공 파괴 방지 +3%p'
-    buff-minutes: 10
+    buffs: [{id: protect_process_3, minutes: 10}]   # [적용안] 파괴 방지 지속 10분 (COOK-REQ-042)
   roasted_veggie_soup:
     name: 구운 채소 수프
     station: cooking_pot
@@ -516,8 +504,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 23
     thirst: 15
-    buff: '제련 파괴 방지 +3%p'
-    buff-minutes: 10
+    buffs: [{id: protect_smelt_3, minutes: 10}]   # [적용안] 파괴 방지 지속 10분 (COOK-REQ-042)
   chicken_veggie_grill_set:
     name: 닭고기 채소구이 정식
     station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
@@ -527,8 +514,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 31
     thirst: -10
-    buff: '벌목 기본 목재 추가 획득 +6%p'
-    buff-minutes: 5
+    buffs: [{id: extra_wood_60, minutes: 5}]
     enabled: false
   pork_veggie_grill_set:
     name: 돼지고기 채소구이 정식
@@ -539,8 +525,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 38
     thirst: -10
-    buff: '벌목 기본 목재 추가 획득 +6%p'
-    buff-minutes: 25
+    buffs: [{id: extra_wood_60, minutes: 25}]
     enabled: false
   steak_platter_set:
     name: 스테이크 모둠 정식
@@ -551,8 +536,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 42
     thirst: -10
-    buff: '벌목 기본 목재 추가 획득 +6%p'
-    buff-minutes: 60
+    buffs: [{id: extra_wood_60, minutes: 60}]
     enabled: false
   chicken_rice_bowl_set:
     name: 닭고기 덮밥 정식
@@ -563,8 +547,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 37
     thirst: 0
-    buff: '채광 기본 산출물 추가 획득 +6%p'
-    buff-minutes: 5
+    buffs: [{id: extra_mine_60, minutes: 5}]
     enabled: false
   pork_rice_bowl_set:
     name: 돼지고기 덮밥 정식
@@ -575,8 +558,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 45
     thirst: 0
-    buff: '채광 기본 산출물 추가 획득 +6%p'
-    buff-minutes: 25
+    buffs: [{id: extra_mine_60, minutes: 25}]
     enabled: false
   beef_rice_bowl_set:
     name: 소고기 덮밥 정식
@@ -587,8 +569,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 50
     thirst: 0
-    buff: '채광 기본 산출물 추가 획득 +6%p'
-    buff-minutes: 60
+    buffs: [{id: extra_mine_60, minutes: 60}]
     enabled: false
   chicken_corn_soup_set:
     name: 닭고기 옥수수 수프 정식
@@ -599,8 +580,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 31
     thirst: 12
-    buff: '낚시 기본 물고기 추가 획득 +6%p'
-    buff-minutes: 5
+    buffs: [{id: extra_fish_60, minutes: 5}]
     enabled: false
   pork_corn_soup_set:
     name: 돼지고기 옥수수 수프 정식
@@ -611,8 +591,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 38
     thirst: 12
-    buff: '낚시 기본 물고기 추가 획득 +6%p'
-    buff-minutes: 25
+    buffs: [{id: extra_fish_60, minutes: 25}]
     enabled: false
   beef_corn_soup_set:
     name: 소고기 옥수수 수프 정식
@@ -623,8 +602,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 42
     thirst: 12
-    buff: '낚시 기본 물고기 추가 획득 +6%p'
-    buff-minutes: 60
+    buffs: [{id: extra_fish_60, minutes: 60}]
     enabled: false
   pork_bean_casserole:
     name: 돼지고기 콩 캐서롤
@@ -635,8 +613,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 38
     thirst: -10
-    buff: '제작 성공률 +3%p'
-    buff-minutes: 10
+    buffs: [{id: success_craft_3, minutes: 10}]
   sweet_potato_egg_pie:
     name: 고구마 달걀 파이
     station: cooking_oven
@@ -646,8 +623,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 31
     thirst: -10
-    buff: '가공 성공률 +3%p'
-    buff-minutes: 10
+    buffs: [{id: success_process_3, minutes: 10}]
   beef_pumpkin_gratin:
     name: 소고기 호박 크림 그라탱
     station: cooking_oven
@@ -657,8 +633,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 42
     thirst: 0
-    buff: '제련 성공률 +3%p'
-    buff-minutes: 10
+    buffs: [{id: success_smelt_3, minutes: 10}]
   perch_sweet_potato_cream:
     name: 농어 고구마 크림구이
     station: cooking_oven
@@ -668,8 +643,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 31
     thirst: 0
-    buff: '이동속도 증가 +0.001'
-    buff-minutes: 5
+    buffs: [{id: speed_1, minutes: 5}]
   carp_potato_gratin:
     name: 잉어 감자 크림 그라탱
     station: cooking_oven
@@ -679,8 +653,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 38
     thirst: 0
-    buff: '이동속도 증가 +0.002'
-    buff-minutes: 5
+    buffs: [{id: speed_2, minutes: 5}]
   salmon_shrimp_pie:
     name: 연어 새우 크림파이
     station: cooking_oven
@@ -690,8 +663,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 42
     thirst: 0
-    buff: '이동속도 증가 +0.003'
-    buff-minutes: 5
+    buffs: [{id: speed_3, minutes: 5}]
   chicken_pumpkin_pie:
     name: 닭고기 호박 파이
     station: cooking_oven
@@ -701,8 +673,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 31
     thirst: -10
-    buff: '절도 보상 1개 추가 3.5%'
-    buff-minutes: 5
+    buffs: [{id: extra_theft_35, minutes: 5}]
   pork_pumpkin_pie:
     name: 돼지고기 호박 파이
     station: cooking_oven
@@ -712,8 +683,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 38
     thirst: -10
-    buff: '절도 보상 1개 추가 3.5%'
-    buff-minutes: 20
+    buffs: [{id: extra_theft_35, minutes: 20}]
   beef_pumpkin_pie:
     name: 소고기 호박 파이
     station: cooking_oven
@@ -723,8 +693,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 42
     thirst: -10
-    buff: '절도 보상 1개 추가 3.5%'
-    buff-minutes: 50
+    buffs: [{id: extra_theft_35, minutes: 50}]
   perch_braised_beans_set:
     name: 농어 콩조림 정식
     station: cooking_stove   # 2단계 조리대(미구현)라 꺼 둔다
@@ -734,9 +703,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 31
     thirst: 10
-    buff: '농작물 추가 획득 +6%p'
-    buff-minutes: 10
-    farm-limit: 8
+    buffs: [{id: extra_farm_60, minutes: 10, uses: 8}]
     enabled: false
   perch_veggie_set:
     name: 농어 채소구이 정식
@@ -747,8 +714,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 29
     thirst: 0
-    buff: '도축 기본 고기 추가 획득 +6%p'
-    buff-minutes: 3
+    buffs: [{id: extra_slaughter_60, minutes: 3}]
     enabled: false
   carp_braised_beans_set:
     name: 잉어 콩조림 정식
@@ -759,9 +725,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 36
     thirst: 10
-    buff: '농작물 추가 획득 +6%p'
-    buff-minutes: 10
-    farm-limit: 24
+    buffs: [{id: extra_farm_60, minutes: 10, uses: 24}]
     enabled: false
   carp_veggie_set:
     name: 잉어 채소구이 정식
@@ -772,8 +736,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 35
     thirst: 10
-    buff: '도축 기본 고기 추가 획득 +6%p'
-    buff-minutes: 5
+    buffs: [{id: extra_slaughter_60, minutes: 5}]
     enabled: false
   salmon_braised_beans_set:
     name: 연어 콩조림 정식
@@ -784,9 +747,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 41
     thirst: 10
-    buff: '농작물 추가 획득 +6%p'
-    buff-minutes: 10
-    farm-limit: 48
+    buffs: [{id: extra_farm_60, minutes: 10, uses: 48}]
     enabled: false
   salmon_veggie_set:
     name: 연어 채소구이 정식
@@ -797,8 +758,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 41
     thirst: 10
-    buff: '도축 기본 고기 추가 획득 +6%p'
-    buff-minutes: 10
+    buffs: [{id: extra_slaughter_60, minutes: 10}]
     enabled: false
   carp_potato_croquette:
     name: 잉어 감자 크로켓
@@ -809,8 +769,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 35
     thirst: -8
-    buff: '가공 파괴 방지 +5%p'
-    buff-minutes: 10
+    buffs: [{id: protect_process_5, minutes: 10}]   # [적용안] 파괴 방지 지속 10분 (COOK-REQ-042)
   pumpkin_bean_gratin:
     name: 호박 콩 그라탱
     station: cooking_oven
@@ -820,8 +779,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 32
     thirst: 0
-    buff: '제련 파괴 방지 +5%p'
-    buff-minutes: 10
+    buffs: [{id: protect_smelt_5, minutes: 10}]   # [적용안] 파괴 방지 지속 10분 (COOK-REQ-042)
   pork_bean_meat_pie:
     name: 돼지고기 콩 미트파이
     station: cooking_oven
@@ -831,8 +789,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 42
     thirst: -10
-    buff: '제작 파괴 방지 +4%p'
-    buff-minutes: 10
+    buffs: [{id: protect_craft_4, minutes: 10}]   # [적용안] 파괴 방지 지속 10분 (COOK-REQ-042)
   salmon_potato_cream_soup:
     name: 연어 감자 크림수프
     station: cooking_pot
@@ -842,8 +799,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 38
     thirst: 15
-    buff: '요리 성공 시 완성 음식 1개 추가 5%'
-    buff-minutes: 20
+    buffs: [{id: extra_cooking_5, minutes: 20}]
 
   # ---- 음료 ----
   tomato_juice:
@@ -882,8 +838,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 5
     thirst: 45
-    buff: '벌목 작업 시간 −3%'
-    buff-minutes: 10
+    buffs: [{id: worktime_wood_3, minutes: 10}]
   sweet_potato_smoothie:
     name: 고구마 스무디
     station: cooking_blender
@@ -893,8 +848,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 6
     thirst: 50
-    buff: '채광 작업 시간 −3%'
-    buff-minutes: 10
+    buffs: [{id: worktime_mine_3, minutes: 10}]
   corn_juice:
     name: 옥수수 주스
     station: cooking_blender
@@ -904,8 +858,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 5
     thirst: 45
-    buff: '낚시 미니게임 등장 대기 −3%'
-    buff-minutes: 10
+    buffs: [{id: fish_wait_3, minutes: 10}]
   health_soymilk_shake:
     name: 건강 두유 셰이크
     station: cooking_blender
@@ -915,8 +868,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 8
     thirst: 60
-    buff: '벌목 작업 시간 −5%'
-    buff-minutes: 10
+    buffs: [{id: worktime_wood_5, minutes: 10}]
   sweet_potato_cream_soymilk:
     name: 고구마 크림 두유
     station: cooking_blender
@@ -926,8 +878,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 10
     thirst: 60
-    buff: '채광 작업 시간 −5%'
-    buff-minutes: 10
+    buffs: [{id: worktime_mine_5, minutes: 10}]
   corn_cream_soymilk:
     name: 옥수수 크림 두유
     station: cooking_blender
@@ -937,8 +888,7 @@ recipes:
     xp: {success: 2, failure: 1}
     hunger: 8
     thirst: 60
-    buff: '낚시 미니게임 등장 대기 −5%'
-    buff-minutes: 10
+    buffs: [{id: fish_wait_5, minutes: 10}]
 
   # ---- 손질·가공 ----
   cut_carrot:

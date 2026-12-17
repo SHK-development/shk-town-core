@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * @param workCost        생활 작업을 한 번 마칠 때마다 줄어드는 양. 없는 작업은 0
  * @param low             이 값 이하이면 HUD "낮음" 구간
  * @param empty           0일 때 효과
- * @param restore         아이템 ID(CraftEngine 또는 minecraft:) → 회복량. 없는 아이템은 회복 0
+ * @param restore         아이템 ID(CraftEngine 또는 minecraft:) → 변화량(양수 회복, 음수 감소). 없는 아이템은 0
  */
 public record VitalRules(String id, String name, int max, double perMinute, double sprintPerSecond, Map<Work, Double> workCost,
                          int low, Empty empty, Map<String, Integer> restore) {
@@ -70,8 +70,8 @@ public record VitalRules(String id, String name, int max, double perMinute, doub
         var items = new LinkedHashMap<String, Integer>();
         int limit = max;
         restore.forEach((item, amount) -> {
-            if (amount < 0 || amount > limit) {
-                throw new IllegalArgumentException(id + " 회복량은 0~" + limit + "이어야 합니다: " + item + " = " + amount);
+            if (amount < -limit || amount > limit) {
+                throw new IllegalArgumentException(id + " 회복량은 " + -limit + "~" + limit + "이어야 합니다 (음수는 감소): " + item + " = " + amount);
             }
             items.put(Objects.requireNonNull(item), amount);
         });
@@ -82,7 +82,7 @@ public record VitalRules(String id, String name, int max, double perMinute, doub
         return workCost.getOrDefault(work, 0.0);
     }
 
-    /** 아이템을 먹거나 마셨을 때 회복량. 목록에 없으면 0. */
+    /** 아이템을 먹거나 마셨을 때 변화량(음수는 감소). 목록에 없으면 0. */
     public int restore(String item) {
         return restore.getOrDefault(item, 0);
     }

@@ -26,9 +26,17 @@ public record VitalLevel(double value, int max) {
         return amount <= 0 ? this : new VitalLevel(value - amount, max);
     }
 
-    /** 회복. 가득 차 있어도 먹고 마실 수 있다 (요리 기획 3.바). 넘치는 양은 버린다. */
+    /**
+     * 먹거나 마셔서 바뀐다 (COOK-REQ-030). 양수는 회복, 음수는 감소(예: 구운 음식의 갈증 -5)이고 결과는 0~최대치로 자른다.
+     * 가득 차 있어도 먹고 마실 수 있고(요리 기획 3.바) 넘치는 양은 버린다.
+     */
+    public VitalLevel change(int delta) {
+        return delta == 0 ? this : new VitalLevel(value + delta, max);
+    }
+
+    /** 회복(양수 변화). 음수·0은 그대로 둔다. 감소까지 다루려면 {@link #change}. */
     public VitalLevel restore(int amount) {
-        return amount <= 0 ? this : new VitalLevel(value + amount, max);
+        return amount <= 0 ? this : change(amount);
     }
 
     public int shown() {

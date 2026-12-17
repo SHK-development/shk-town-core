@@ -954,6 +954,8 @@ vitals:
   work-blocked: '<red><vital>이(가) 바닥나 작업할 수 없습니다. 먼저 회복하세요.'
   sprint-blocked: '<red><vital>이(가) 바닥나 달릴 수 없습니다.'
   restored: '<green><vital> +<amount> <gray>(<current>/<max>)'
+  # 먹어서 줄어든 경우 (COOK-REQ-030). <amount>는 줄어든 양(양수)
+  reduced: '<red><vital> -<amount> <gray>(<current>/<max>)'
   # HUD 경고 두 줄 (%shktown_<능력치>_warning%·_warning2%, 0일 때만). 칸이 좁아 짧게, 해요체. 색은 UI가 입힌다
   warning: '<vital> 0: 느려지고 달릴 수 없어요'
   warning2: '생활 작업을 할 수 없어요'
@@ -965,6 +967,11 @@ vitals:
   admin-buff-unknown: '<red>vitals.yml buffs에 없는 버프입니다: <buff>'
   admin-buff-added: '<player>에게 <buff> <seconds>초를 더했습니다.'
   admin-buffs: '<player> 버프: <list>'
+
+# 요리 섭취 (COOK-REQ-031·032). <item>은 아이템 이름
+cooking:
+  return-broken: '<gray><item>이(가) 깨졌어요.'
+  return-no-space: '<red>인벤토리에 자리가 없어 <item>이(가) 사라졌어요.'
 
 # 은행 (bank.md). <amount>·<fee>·<need>·<after>·<limit>·<left>·<balance>는 "1,000원" 형식 문구 조각.
 bank:

@@ -780,6 +780,7 @@ public class SHKTown extends JavaPlugin {
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots);
                 if (livingJobs != null) {
                     professions.registerStatus(livingJobs.status());
+                    professions.enableEating(livingJobs.vitals(), messages);
                     livingJobs.placeholders(professions.slotsFeed()::value, "pro_slots_");
                 }
             } catch (IOException | SQLException | RuntimeException e) {

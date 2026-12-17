@@ -16,6 +16,20 @@ class VitalsTest {
     }
 
     @Test
+    void changeCanLowerAndStaysWithinZeroAndMax() {
+        // COOK-REQ-030: 음식의 갈증 변화는 -5 이하(감소)일 수 있다. 0 하한·100 상한
+        var level = new VitalLevel(50, 100);
+        assertEquals(45, level.change(-5).shown());
+        assertEquals(0, new VitalLevel(3, 100).change(-8).shown(), "0 아래로 내려가지 않는다");
+        assertEquals(100, new VitalLevel(95, 100).change(45).shown(), "넘치는 양은 버린다");
+        assertSame(level, level.change(0));
+        assertEquals(50, level.restore(-5).shown(), "restore는 양수만 받는다 (음수는 change)");
+        var rules = new VitalRules("thirst", "목마름", 100, 0.5, 0, Map.of(), 20,
+                new VitalRules.Empty(0, false, false), Map.of("x:salty", -10));
+        assertEquals(-10, rules.restore("x:salty"), "설정 회복량도 음수(감소)를 받는다");
+    }
+
+    @Test
     void levelStaysWithinZeroAndMaxAndShowsRoundedUp() {
         var level = VitalLevel.full(100);
         assertEquals(100, level.shown());
