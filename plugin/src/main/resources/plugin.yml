@@ -362,6 +362,9 @@ permissions:
   shktown.cityhall.staff:
     description: 시청 이동권 사용 (예전 임시 근무 판정. 기본은 공무직 시청 근무 노드 shktown.civil.cityhall.duty)
     default: op
+  shktown.civil.cityhall.duty:
+    description: 시청 근무 중 (출근 또는 시청장). 공무직 출근 때 CivilService가 자동으로 붙이고 퇴근 때 뗀다. 그룹에 주지 않는다
+    default: false
   shktown.civil.admin:
     description: 공무직 운영진 명령 (/shkcivil, 기관장 임명)
     default: op

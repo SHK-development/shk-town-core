@@ -643,6 +643,11 @@ public class SHKTown extends JavaPlugin {
             playerFont = null;
             getLogger().log(Level.SEVERE, "플레이어 글꼴 설정을 켜지 못했습니다 (config.yml ui 확인).", e);
         }
+        // [임시] 첫 접속 환영 화면 (ui.welcome-menu, 기본 꺼짐)
+        kr.shkworld.shktown.listener.onboarding.FirstJoinWelcome.Settings.parse(getConfig().getConfigurationSection("ui"),
+                        warning -> getLogger().warning(warning))
+                .ifPresent(welcome -> getServer().getPluginManager().registerEvents(
+                        new kr.shkworld.shktown.listener.onboarding.FirstJoinWelcome(this, welcome), this));
         // 플레이어별 HUD·BGM·효과음·힌트 설정 (player_settings 키 ui.hud 등). 실패하면 모두 기본값(켜짐)으로 동작한다.
         kr.shkworld.shktown.service.settings.PlayerPreferences playerPreferences = null;
         try {
