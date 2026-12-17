@@ -37,6 +37,24 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
         return java.util.Collections.unmodifiableSet(ids);
     }
 
+    /**
+     * 접속·소속 변경 때 없앨 다른 기관 물품: {@code head-keeps-items} 기관의 물품은 기관장이 근무 밖에서도 가지고 있으므로,
+     * 해임되거나 다른 기관으로 옮기면(접속 종료 중 변경 포함) 근무 여부와 관계없이 회수한다 (medical.md MEDICAL-REQ-015).
+     * 지금 기관({@code currentAgency}, 소속이 없으면 null)의 물품은 근무 규칙대로 따로 다루므로 빼고, 지금 기관도 쓰는 ID도 뺀다.
+     */
+    public java.util.Set<String> formerAgencyItems(String currentAgency) {
+        var current = currentAgency == null ? java.util.List.<String>of()
+                : agency(currentAgency).flatMap(Agency::duty).map(Duty::offDutyItems).orElse(java.util.List.of());
+        var ids = new java.util.LinkedHashSet<String>();
+        for (var agency : agencies.values()) {
+            if (!agency.id().equals(currentAgency)) {
+                agency.duty().filter(Duty::headKeepsItems).ifPresent(duty -> ids.addAll(duty.offDutyItems()));
+            }
+        }
+        current.forEach(ids::remove);
+        return java.util.Collections.unmodifiableSet(ids);
+    }
+
     public LocalDate day(Instant now) {
         return LocalDate.ofInstant(now, zone);
     }

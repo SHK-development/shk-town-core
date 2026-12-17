@@ -109,4 +109,24 @@ class CivilRulesTest {
 
         assertEquals(Set.of("shktown:civil_aed"), rules.ownInventoryOnlyItems(), "경찰 무전기는 거래 규칙만 따른다");
     }
+
+    @Test
+    void aFormerHeadLosesTheItemsTheyKeptOffDuty() {
+        var chief = new CivilRules.Rank("chief", "청장", 0, 155_000, 0);
+        var medical = new CivilRules.Duty(3, 3, 0, 10, false, Duration.ZERO, true, 3, "medical", "119 공금",
+                Set.of(), Set.of(), Set.of(), List.of("shktown:civil_aed", "shktown:shared_badge"), true, true);
+        var police = new CivilRules.Duty(3, 3, 0, 10, false, Duration.ZERO, true, 3, "police", "경찰 공금",
+                Set.of(), Set.of(), Set.of(), List.of("shktown:police_radio", "shktown:shared_badge"), false, false);
+        var rules = new CivilRules(Map.of(
+                "medical", new CivilRules.Agency("medical", "의료청", List.of(chief), Optional.of(medical)),
+                "police", new CivilRules.Agency("police", "경찰청", List.of(chief), Optional.of(police))),
+                Duration.ofMinutes(5), ZoneId.of("Asia/Seoul"));
+
+        assertEquals(Set.of("shktown:civil_aed", "shktown:shared_badge"), rules.formerAgencyItems(null),
+                "해임(소속 없음): 기관장이 근무 밖에서 가지고 있던 물품을 모두 회수");
+        assertEquals(Set.of("shktown:civil_aed"), rules.formerAgencyItems("police"),
+                "경찰로 옮김: 옛 기관 물품은 회수하되 새 기관도 쓰는 ID는 남긴다");
+        assertEquals(Set.of(), rules.formerAgencyItems("medical"),
+                "같은 기관 소속은 근무 규칙(퇴근 회수·기관장 예외)이 다룬다");
+    }
 }
