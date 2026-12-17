@@ -4,7 +4,6 @@ import kr.shkworld.shktown.core.credit.CreditProduct;
 import kr.shkworld.shktown.core.credit.CreditTypes;
 import kr.shkworld.shktown.persistence.credit.CreditStorage;
 import kr.shkworld.shktown.persistence.gift.GiftStorage;
-import kr.shkworld.shktown.persistence.living.SlaughterStorage;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class CreditShopTest {
     private final CreditStorage credits = new CreditStorage();
     private final GiftStorage gifts = new GiftStorage();
-    private final SlaughterStorage slaughter = new SlaughterStorage();
     private final UUID player = UUID.randomUUID();
     private DataSource db;
     private CreditShop shop;
@@ -35,10 +33,9 @@ class CreditShopTest {
         db = newDatabase();
         credits.initialize(db);
         gifts.initialize(db);
-        slaughter.initialize(db);
         // 판매 중 상품으로 시험한다 (기본값은 생명보험이 연결 전이라 꺼져 있다).
-        shop = new CreditShop(db, credits, gifts, slaughter, CreditProduct.defaults().stream()
-                .map(p -> p.key().equals("life_insurance") ? new CreditProduct(p.key(), p.name(), p.price(), p.kind(),
+        shop = new CreditShop(db, credits, gifts, CreditProduct.defaults().stream()
+                .map(p -> p.key().equals("life_insurance") ? new CreditProduct(p.key(), p.name(), p.price(),
                         p.itemId(), p.amount(), true) : p)
                 .toList());
     }
@@ -59,7 +56,7 @@ class CreditShopTest {
 
         var outcome = shop.buy(player, product("life_insurance"), "a1", 10);
 
-        assertEquals(new CreditShop.Outcome(CreditShop.Result.PURCHASED, 1_700, -1), outcome);
+        assertEquals(new CreditShop.Outcome(CreditShop.Result.PURCHASED, 1_700), outcome);
         try (var c = db.getConnection()) {
             var list = gifts.claimable(c, player, 20, 0);
             assertEquals(1, list.size());
@@ -72,16 +69,34 @@ class CreditShopTest {
     }
 
     @Test
-    void passProductAddsSlaughterPassesInTheSameTransaction() throws Exception {
+    void slaughterExtraTicketIsAnItemGiftInTheSameTransaction() throws Exception {
+        // SLTITEM-AC-006: 도전권 상품도 CD 차감과 선물함 아이템 한 건이 함께 처리된다
         grant(1_000);
 
         var outcome = shop.buy(player, product("slaughter_pass_5"), "b1", 10);
 
-        assertEquals(new CreditShop.Outcome(CreditShop.Result.PURCHASED, 500, 5), outcome);
+        assertEquals(new CreditShop.Outcome(CreditShop.Result.PURCHASED, 500), outcome);
         try (var c = db.getConnection()) {
-            assertEquals(5, slaughter.wallet(c, player, 0).passes());
-            assertTrue(gifts.claimable(c, player, 20, 0).isEmpty(), "도전권은 선물함으로 가지 않는다");
+            var list = gifts.claimable(c, player, 20, 0);
+            assertEquals(1, list.size());
+            assertEquals("shktown:slaughter_ticket_extra", list.getFirst().itemId());
+            assertEquals(5, list.getFirst().amount());
+            assertEquals(player.toString(), list.getFirst().targetUuid());
         }
+    }
+
+    @Test
+    void giftFailureRollsTheChargeBack() throws Exception {
+        // SLTITEM-AC-006: 선물함 기록이 실패하면 CD도 빠지지 않는다 (같은 트랜잭션)
+        grant(1_000);
+        try (var c = db.getConnection(); var statement = c.createStatement()) {
+            statement.execute("DROP TABLE gift_claims");
+            statement.execute("DROP TABLE gift_boxes");
+        }
+
+        assertThrows(java.sql.SQLException.class, () -> shop.buy(player, product("slaughter_pass_10"), "f1", 10));
+
+        assertEquals(1_000, shop.balance(player), "차감이 롤백된다");
     }
 
     @Test
@@ -93,7 +108,6 @@ class CreditShopTest {
         assertEquals(CreditShop.Result.INSUFFICIENT, outcome.result());
         assertEquals(499, outcome.balance());
         try (var c = db.getConnection()) {
-            assertEquals(0, slaughter.wallet(c, player, 0).passes());
             assertTrue(gifts.claimable(c, player, 20, 0).isEmpty());
         }
     }
@@ -137,10 +151,10 @@ class CreditShopTest {
     @Test
     void productValidation() {
         assertThrows(IllegalArgumentException.class,
-                () -> new CreditProduct("bad key", "x", 1, CreditProduct.Kind.SLAUGHTER_PASSES, "", 1, true));
+                () -> new CreditProduct("bad key", "x", 1, "shktown:a", 1, true));
         assertThrows(IllegalArgumentException.class,
-                () -> new CreditProduct("x", "x", 1, CreditProduct.Kind.ITEM, "shktown:a", 65, true), "선물함 한 건 최대 64");
-        assertThrows(IllegalArgumentException.class, () -> new CreditShop(db, credits, gifts, slaughter,
+                () -> new CreditProduct("x", "x", 1, "shktown:a", 65, true), "선물함 한 건 최대 64");
+        assertThrows(IllegalArgumentException.class, () -> new CreditShop(db, credits, gifts,
                 java.util.List.of(CreditProduct.defaults().getFirst(), CreditProduct.defaults().getFirst())));
     }
 }
