@@ -85,6 +85,8 @@ public class SHKTown extends JavaPlugin {
     private FarmingGuard farmingGuard;
     private final ServiceGate gate = new ServiceGate();
     private kr.shkworld.shktown.service.civil.CivilService civil;
+    /** 경찰 조회 (시스템 범죄 인원 조건 등). 공무직이 꺼져 있으면 null. */
+    private kr.shkworld.shktown.service.civil.PoliceService police;
     private kr.shkworld.shktown.service.medical.EmergencyDispatch emergency;
     private kr.shkworld.shktown.service.medical.MedicalTreatments treatments;
     private MarketBootstrap market;
@@ -318,6 +320,16 @@ public class SHKTown extends JavaPlugin {
             radio.enable();
             var alert = new kr.shkworld.shktown.service.civil.CivilAlert(this, storage, tasks, radio, messages, alertLevels);
             alert.enable();
+            // 경찰 (civil-service.yml police): 전력질주·장비 보관 제한·비상 무기고·시스템 범죄 인원 조건
+            var policeRules = kr.shkworld.shktown.config.civil.CivilConfig.police(yaml);
+            police = new kr.shkworld.shktown.service.civil.PoliceService(civil, policeRules);
+            new kr.shkworld.shktown.listener.civil.PoliceSprintListener(this, civil, policeRules, messages).enable();
+            new kr.shkworld.shktown.listener.civil.PoliceEquipmentListener(this, civil, policeRules, locations, messages)
+                    .enable();
+            var armory = new kr.shkworld.shktown.service.civil.CivilArmory(this, storage, tasks, radio, alert, messages,
+                    policeRules);
+            armory.enable();
+            extensions.put("비상무기고", new kr.shkworld.shktown.command.civil.CivilArmoryCommand(civil, armory, messages));
             new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages,
                     extensions).enable();
             if (livingJobs != null) {
@@ -327,6 +339,7 @@ public class SHKTown extends JavaPlugin {
             getLogger().info("공무직: 기관 " + rules.agencies().size() + "개");
         } catch (IOException | SQLException | RuntimeException e) {
             civil = null;
+            police = null;
             getLogger().log(Level.SEVERE, "공무직을 초기화하지 못했습니다 (civil-service.yml·DB 확인).", e);
         }
     }
@@ -752,6 +765,11 @@ public class SHKTown extends JavaPlugin {
         }
     }
 
+    /** 경찰 조회 (시스템 범죄 인원 조건 등). 공무직이 꺼져 있으면 null. */
+    public kr.shkworld.shktown.service.civil.PoliceService police() {
+        return police;
+    }
+
     @Override
     public void onDisable() {
         if (treatments != null) {
@@ -765,6 +783,7 @@ public class SHKTown extends JavaPlugin {
         if (civil != null && licenseDatabase != null) {
             civil.close(licenseDatabase);
             civil = null;
+            police = null;
         }
         if (economy != null) {
             economy.recordUnfinishedTransactions();

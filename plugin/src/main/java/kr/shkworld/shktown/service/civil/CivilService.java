@@ -336,6 +336,25 @@ public final class CivilService implements Listener {
         return count;
     }
 
+    /**
+     * 출근 중인 사람 수: 출근한 직원과 기관장(접속 중), 접속 종료 유예 중인 출근자. AFK도 센다: AFK는 출근을 풀지 않는 기관이 있고
+     * (경찰·의료청), 시청처럼 풀리는 기관은 이미 출근이 아니다. 시스템 범죄 인원 조건(CIVIL-REQ-029)이 쓴다.
+     */
+    public int onDutyCount(String agency) {
+        int count = 0;
+        for (var session : sessions.values()) {
+            if (session.agency.id().equals(agency) && session.working()) {
+                count++;
+            }
+        }
+        for (var g : graced.values()) {
+            if (g.session().agency.id().equals(agency)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public int cap(String agency) {
         return caps.getOrDefault(agency, rules.agency(agency).flatMap(Agency::duty).map(Duty::minCap).orElse(0));
     }
