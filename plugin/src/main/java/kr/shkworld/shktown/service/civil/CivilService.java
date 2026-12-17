@@ -399,7 +399,7 @@ public final class CivilService implements Listener {
             flush(previous); // 새 세션의 기록은 다음 저장 결과(그날 합계)로 맞춰진다
             clearPermissions(previous);
             if (previous.onDuty && !keep) {
-                removeItems(player, previous.agency);
+                removeItems(player, previous.agency, rank.head() && previous.agency.id().equals(agency.id()));
             }
         }
         session.onDuty = keep;
@@ -410,7 +410,7 @@ public final class CivilService implements Listener {
             player.sendMessage(messages.get("civil.rejoined"));
         }
         if (!session.onDuty) {
-            removeItems(player, agency); // 접속 종료 중 퇴근했으면 다음 접속에 회수 (경찰 기획서)
+            removeItems(player, agency, rank.head()); // 접속 종료 중 퇴근했으면 다음 접속에 회수 (경찰 기획서)
         }
     }
 
@@ -431,7 +431,7 @@ public final class CivilService implements Listener {
         var duty = session.agency.duty().orElseThrow();
         if (duty.disconnectGrace().isZero()) {
             session.onDuty = false;
-            removeItems(player, session.agency);
+            removeItems(player, session.agency, session.head());
             plugin.getLogger().info("[공무직] 접속 종료 즉시 퇴근: " + player.getName() + " " + session.agency.id());
         } else {
             graced.put(id, new Graced(session, System.currentTimeMillis() + duty.disconnectGrace().toMillis()));
@@ -640,7 +640,7 @@ public final class CivilService implements Listener {
         flush(session);
         session.onDuty = false;
         applyPermissions(session, player);
-        removeItems(player, session.agency);
+        removeItems(player, session.agency, session.head());
         if (messageKey != null && player.isOnline()) {
             player.sendMessage(messages.get(messageKey));
         }
@@ -831,9 +831,12 @@ public final class CivilService implements Listener {
         }
     }
 
-    /** 기관 전용 물품을 인벤토리(장비·보조 손 포함)에서 없앤다 (시청 기획서: 퇴근 시 소지·착용분 소멸). */
-    private void removeItems(Player player, Agency agency) {
-        var items = agency.duty().map(Duty::offDutyItems).orElse(List.of());
+    /**
+     * 기관 전용 물품을 인벤토리(장비·보조 손 포함)에서 없앤다 (시청 기획서: 퇴근 시 소지·착용분 소멸). 기관 창고로 돌려주지
+     * 않는다(의료대원 타.④). {@code head}는 지금 그 기관의 기관장인지: 기관이 {@code head-keeps-items}면 없애지 않는다.
+     */
+    private void removeItems(Player player, Agency agency, boolean head) {
+        var items = agency.duty().map(duty -> duty.itemsToRemove(head)).orElse(List.of());
         if (items.isEmpty()) {
             return;
         }

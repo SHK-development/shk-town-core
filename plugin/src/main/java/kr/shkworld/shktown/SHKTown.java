@@ -252,6 +252,8 @@ public class SHKTown extends JavaPlugin {
             var yaml = kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml", "radio", "alert-levels",
                     "rank-quotas");
             var rules = kr.shkworld.shktown.config.civil.CivilConfig.parse(yaml);
+            // 의료청 [의료] 물품은 본인 기본 인벤토리·장비 칸에서만 옮긴다 (MEDICAL-REQ-014)
+            kr.shkworld.shktown.service.item.Untradable.ownInventoryOnly(rules.ownInventoryOnlyItems());
             var channels = kr.shkworld.shktown.service.civil.CivilRadio.parse(yaml.getConfigurationSection("radio"), rules);
             var alertLevels = kr.shkworld.shktown.service.civil.CivilAlert.parse(yaml.getConfigurationSection("alert-levels"),
                     rules);

@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /** 공무직 급여 규칙 (civil-service.md CIVIL-REQ-009·010·013, 의료청 기획서 표). */
 class CivilRulesTest {
     private static final CivilRules.Duty DUTY = new CivilRules.Duty(3, 3, 50_000, 10, false, Duration.ofMinutes(5), true, 3,
-            "medical", "119 공금", Set.of("chief", "senior"), Set.of("chief", "senior"), Set.of(), List.of());
+            "medical", "119 공금", Set.of("chief", "senior"), Set.of("chief", "senior"), Set.of(), List.of(), false, false);
     private static final CivilRules.Rank CHIEF = new CivilRules.Rank("chief", "의료청장", 0, 155_000, 0);
     private static final CivilRules.Rank GP = new CivilRules.Rank("gp", "일반의", 7, 120_000, 0);
 
@@ -69,7 +69,7 @@ class CivilRulesTest {
                 List.of(CHIEF, GP, new CivilRules.Rank("gp", "x", 6, 1, 0)), Optional.empty()), "직급 코드 중복 거부");
         assertThrows(IllegalArgumentException.class, () -> new CivilRules.Agency("medical", "의료청", List.of(CHIEF, GP),
                 Optional.of(new CivilRules.Duty(3, 3, 50_000, 10, false, Duration.ZERO, true, 3, "medical", "공금",
-                        Set.of("nobody"), Set.of(), Set.of(), List.of()))), "규칙에 없는 직급 거부");
+                        Set.of("nobody"), Set.of(), Set.of(), List.of(), false, false))), "규칙에 없는 직급 거부");
         var culture = new CivilRules.Agency("culture", "문화청", List.of(new CivilRules.Rank("chief", "문화청장", 0, 0, 0)),
                 Optional.empty());
         assertEquals(1, culture.head().quota(), "기관장급 정원은 언제나 1");
@@ -80,5 +80,33 @@ class CivilRulesTest {
         var rules = new CivilRules(Map.of(), Duration.ofMinutes(5), ZoneId.of("Asia/Seoul"));
         assertEquals(LocalDate.of(2026, 12, 17), rules.day(Instant.parse("2026-12-16T15:00:00Z")));
         assertEquals(LocalDate.of(2026, 12, 16), rules.day(Instant.parse("2026-12-16T14:59:59Z")));
+    }
+
+    @Test
+    void onlyAHeadKeepsDutyItemsWhenTheAgencySaysSo() {
+        var items = List.of("shktown:civil_aed", "shktown:medical_syringe_119");
+        var medical = new CivilRules.Duty(3, 3, 50_000, 10, false, Duration.ofMinutes(5), true, 3,
+                "medical", "119 공금", Set.of("chief"), Set.of("chief"), Set.of(), items, true, true);
+        var police = new CivilRules.Duty(3, 3, 50_000, 10, false, Duration.ofMinutes(5), true, 3,
+                "police", "경찰 공금", Set.of("chief"), Set.of("chief"), Set.of(), items, true, false);
+
+        assertEquals(List.of(), medical.itemsToRemove(true), "의료청장은 퇴근해도 [의료] 물품을 지닌다 (타.④)");
+        assertEquals(items, medical.itemsToRemove(false));
+        assertEquals(items, police.itemsToRemove(true), "설정하지 않은 기관은 기관장도 회수");
+    }
+
+    @Test
+    void ownInventoryOnlyItemsComeFromAgenciesThatAskForIt() {
+        var chief = new CivilRules.Rank("chief", "청장", 0, 155_000, 0);
+        var medical = new CivilRules.Duty(3, 3, 0, 10, false, Duration.ZERO, true, 3, "medical", "119 공금",
+                Set.of(), Set.of(), Set.of(), List.of("shktown:civil_aed"), true, true);
+        var police = new CivilRules.Duty(3, 3, 0, 10, false, Duration.ZERO, true, 3, "police", "경찰 공금",
+                Set.of(), Set.of(), Set.of(), List.of("shktown:police_radio"), false, false);
+        var rules = new CivilRules(Map.of(
+                "medical", new CivilRules.Agency("medical", "의료청", List.of(chief), Optional.of(medical)),
+                "police", new CivilRules.Agency("police", "경찰청", List.of(chief), Optional.of(police))),
+                Duration.ofMinutes(5), ZoneId.of("Asia/Seoul"));
+
+        assertEquals(Set.of("shktown:civil_aed"), rules.ownInventoryOnlyItems(), "경찰 무전기는 거래 규칙만 따른다");
     }
 }
