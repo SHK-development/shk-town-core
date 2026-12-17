@@ -81,6 +81,15 @@ function Write-Text([string]$Path, [string]$Text) {
     [System.IO.File]::WriteAllText($Path, $Text, $Utf8)
 }
 
+# 직업 설정의 레시피 하나(recipes 아래 2칸 들여쓴 ID)에서 처음 나오는 "<Key>: 값"(기본은 숫자)을 바꾼다. 다음 레시피로 넘어가지
+# 않으며, 바꾸지 못하면 멈춘다 (샌드박스 확률·해금 고정용).
+function Set-RecipeValue([string]$Text, [string]$Recipe, [string]$Key, [string]$Value, [string]$Pattern = '[0-9.]+') {
+    $block = "(?s)(\n  ${Recipe}:(?:(?!\n  \S).)*?\b${Key}: )"
+    $out = ([regex]($block + $Pattern)).Replace($Text, '${1}' + $Value, 1)
+    if ($out -notmatch ($block + [regex]::Escape($Value) + '(?![0-9.])')) { throw "레시피 $Recipe $Key 치환 실패" }
+    return $out
+}
+
 # 파일 삭제·이동은 .NET API로 한다. Windows PowerShell 5.1의 Remove-Item·Move-Item은 8.3 짧은 경로
 # (예: 한글 사용자 이름의 %TEMP% = C:\Users\6DD9~1\...)를 찾지 못해 오류를 내며, try 안이면 단계가 조용히 건너뛰어졌다 (2026-12-11).
 # 실패(잠긴 jar 등)는 조용히 넘기고 호출한 쪽이 Test-Path로 재시도한다.
@@ -1037,7 +1046,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash', 'stack', 'load-workbench' } {
+        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash', 'stack', 'load-workbench', 'crafting' } {
             # S16: PlaceholderAPI·SHKShopStock·목재 상점을 이 단계에서만 넣는다. 생산 주기 1초, 목재 가공대 블록 world,3,-60,3.
             # stack(최대 스택 20 검증)은 같은 설정을 쓰되 재고 플러그인 없이 다량 구매한다.
             $extras = @('PlaceholderAPI-2.12.3.jar')
@@ -1055,6 +1064,24 @@ function Invoke-PhaseStep([string]$phase) {
                     if ($text -notmatch '(?s)\n  lumber_e:.*?\n    fee: 100\b') { throw 'woodworking.yml lumber_e 이용료 치환 실패' }
                 }
                 Write-Text (Join-Path $coreData $f) $text
+            }
+            # crafting(제작 CraftingPhases): 생산 1초, 확률을 결정적으로 바꾼다. 제작 브랜치(crafting.yml 있음)에서만 돈다.
+            if ($phase -eq 'crafting') {
+                $craftYml = Join-Path $res 'crafting.yml'
+                if (-not (Test-Path $craftYml)) { throw 'crafting.yml이 없습니다: 제작 기능이 있는 브랜치에서 실행하세요.' }
+                $text = [System.IO.File]::ReadAllText($craftYml, [System.Text.Encoding]::UTF8)
+                $text = $text -replace '(?m)^(\s+seconds: )\d+(\.\d+)?\b', '${1}1'
+                foreach ($set in @(
+                        @('axe_e', 'success-rate', '100'),
+                        @('pickaxe_e', 'success-rate', '0'), @('pickaxe_e', 'failure-unit-destroy', '0'), @('pickaxe_e', 'failure-consume', '0'),
+                        @('rod_e', 'success-rate', '0'), @('rod_e', 'failure-unit-destroy', '0'), @('rod_e', 'failure-consume', '0'),
+                        @('sickle_e', 'success-rate', '0'), @('sickle_e', 'failure-unit-destroy', '0'), @('sickle_e', 'failure-consume', '100'),
+                        # 쌓인 도면 공간 확인(CR-split-space): 결과물이 여러 개 쌓이는 유일한 도면 레시피. 준2급 승급 대신 3급 해금으로 연다.
+                        @('lockpick_old', 'unlock', 'grade_3', '[a-z_0-9]+'), @('lockpick_old', 'success-rate', '0'),
+                        @('lockpick_old', 'failure-unit-destroy', '0'), @('lockpick_old', 'failure-consume', '0'))) {
+                    $text = if ($set.Count -gt 3) { Set-RecipeValue $text $set[0] $set[1] $set[2] $set[3] } else { Set-RecipeValue $text $set[0] $set[1] $set[2] }
+                }
+                Write-Text (Join-Path $coreData 'crafting.yml') $text
             }
             $bench = [System.IO.File]::ReadAllText((Join-Path $res 'workbench.yml'), [System.Text.Encoding]::UTF8)
             $bench = $bench -replace '(?s)(woodworking_basic:.*?blocks: )\[\]', '${1}["world,3,-60,3"]'
@@ -1089,7 +1116,7 @@ function Invoke-PhaseStep([string]$phase) {
             }
             try { Invoke-Phase $phase } finally {
                 Remove-RtPath $uses
-                foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml', 'workbench.yml')) {
+                foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml', 'workbench.yml', 'crafting.yml')) {
                     Remove-RtPath (Join-Path $coreData $f)
                 }
                 Remove-RtPath @($shop, $shopMenu, $smeltShop, $smeltMenu)
