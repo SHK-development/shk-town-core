@@ -355,7 +355,6 @@ recipes:
   fertilizer_d:
     name: D급 비료
     unlock: pre_grade_2
-    # 콩 ID는 CE에 아직 없다(items.md 표기). 정의 전에는 재료가 없어 만들 수 없다
     inputs: {'shktown:crafting_fertilizer_e': 1, 'shktown:soybean': 1, 'shktown:recycling_plant_fiber': 1}
     outputs: {'shktown:crafting_fertilizer_d': 3}
     seconds: 7.5
