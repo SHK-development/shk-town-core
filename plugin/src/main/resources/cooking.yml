@@ -49,6 +49,15 @@ recipe-defaults:
 # 경험치는 레시피마다 xp.success / xp.failure. [확정] COOK-REQ-022: 중간 가공 성공 1, 완성 음식 성공 2, 실패 1, 취소 0.
 # 밥·빵은 종합표 01 음식 시트에 있어 완성 음식(2)으로 뒀다 [임시 해석].
 
+# [확정] COOK-REQ-044: 요리 추가 획득(연어 감자 크림수프 섭취 20분, 성공 회차마다 5%)의 대상 분류.
+# 완성 음식만 대상이다: stations의 조리대에서 만들고 성공 경험치가 min-success-xp 이상인 레시피
+# (정식=스토브, 음료=믹서기, 중간 가공=도마·믹싱볼과 성공 XP 1인 냄비·프라이팬 레시피는 제외).
+# extra-inputs: 추가분에 1개씩 더 쓰는 재료 (석탄·빈 그릇). 없으면 기본 산출만 한다.
+extra-cooking:
+  stations: [cooking_oven, cooking_pan, cooking_pot]
+  min-success-xp: 2
+  extra-inputs: ['shktown:mining_coal', 'shktown:cooking_bowl']
+
 recipes:
 
   # ---- 음식 ----

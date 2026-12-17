@@ -778,6 +778,7 @@ public class SHKTown extends JavaPlugin {
             try {
                 professions = new kr.shkworld.shktown.bootstrap.ProfessionBootstrap(this, licenseDatabase,
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots);
+                professions.buffs(livingJobs == null ? null : livingJobs.buffs());
                 if (livingJobs != null) {
                     professions.registerStatus(livingJobs.status());
                     livingJobs.placeholders(professions.slotsFeed()::value, "pro_slots_");
@@ -835,6 +836,7 @@ public class SHKTown extends JavaPlugin {
                 vendingTheft = new kr.shkworld.shktown.listener.theft.VendingTheft(this, messages, gate, theftSettings,
                         licenseDatabase, () -> professions == null ? null : professions.progress(),
                         getConfig().getBoolean("theft.enabled", false));
+                vendingTheft.buffs(livingJobs == null ? null : livingJobs.buffs());
                 vendingTheft.enable();
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "절도를 초기화하지 못했습니다(theft.yml 확인).", e);

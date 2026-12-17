@@ -2,6 +2,8 @@ package kr.shkworld.shktown.listener.living;
 
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
+import kr.shkworld.shktown.core.vitals.BuffEffect;
+import kr.shkworld.shktown.core.vitals.BuffMath;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
@@ -80,6 +82,8 @@ public final class ResourceNodeListener implements Listener {
     private final Messages messages;
     private int tick;
     private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
+    /** 버프 값을 읽는 창구 (COOK-REQ-040~041). 능력치 기능이 꺼졌으면 NONE. 판정하는 순간 읽는다. */
+    private kr.shkworld.shktown.core.vitals.BuffLookup buffs = kr.shkworld.shktown.core.vitals.BuffLookup.NONE;
 
     public ResourceNodeListener(JavaPlugin plugin, LifeLicenseRepository licenses, LivingDeliveryStorage storage,
                                 PlayerTasks tasks, ResourceNodeRespawns respawns, ServiceGate gate, Messages messages) {
@@ -92,6 +96,11 @@ public final class ResourceNodeListener implements Listener {
         this.messages = messages;
         this.remaining = new NamespacedKey(plugin, "gathering_remaining");
         this.hints = new HintDisplay(plugin);
+    }
+
+    /** 버프 연동. 지정하지 않으면 버프 없음. */
+    public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
+        this.buffs = buffs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : buffs;
     }
 
     /** 개인 설정(효과음·힌트)을 읽을 곳. 지정하지 않으면 모두 기본값(켜짐). */
@@ -371,11 +380,23 @@ public final class ResourceNodeListener implements Listener {
         return false;
     }
 
+    private boolean mining(Session session) {
+        return session.rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING;
+    }
+
+    /** 이번 주기의 작업 시간(틱). 시작하는 순간의 작업 시간 단축 버프를 반영한다 (COOK-REQ-041). */
+    private int workTicks(Player player, Session session) {
+        int ticks = session.rules.duration(session.grade, session.rules.tools().get(session.tool));
+        double reduce = buffs.total(player.getUniqueId(),
+                mining(session) ? BuffEffect.WORKTIME_MINE : BuffEffect.WORKTIME_WOOD);
+        return BuffMath.shortenedTicks(ticks, reduce);
+    }
+
     /** 새 작업 주기를 시작한다 (최초 시작과 재생성 뒤 재개 공통). */
     private void begin(Player player, Session session, Entity node, int grade) {
         session.node = node;
         session.grade = grade;
-        session.duration = session.rules.duration(grade, session.rules.tools().get(session.tool));
+        session.duration = workTicks(player, session);
         session.start = tick;
         session.state = State.WORKING;
         if (session.display == null && session.rules.progressPrefix() != null) {
@@ -536,7 +557,9 @@ public final class ResourceNodeListener implements Listener {
     private void complete(Player player, Entity node, ResourceNodeRules rules, Session session) {
         var playerId = player.getUniqueId();
         var random = ThreadLocalRandom.current();
-        int quantity = rules.quantity(random.nextInt(100), rules.tools().get(session.tool));
+        // 도구 추가 획득 확률에 기본 산출물 추가 버프를 더해 한 번 판정한다 (COOK-REQ-040, 최대 +1개)
+        double extraBuff = buffs.total(playerId, mining(session) ? BuffEffect.EXTRA_MINE : BuffEffect.EXTRA_WOOD);
+        int quantity = rules.quantity(random.nextInt(BuffMath.SCALE), rules.tools().get(session.tool), extraBuff);
         var rewards = new ArrayList<ItemStack>();
         try {
             rewards.add(CustomItems.create(rules.drop(session.grade, random.nextInt(100)), quantity));
@@ -608,6 +631,7 @@ public final class ResourceNodeListener implements Listener {
             } else if (recipient == null || !LivingWorkEvent.start(recipient, kr.shkworld.shktown.core.vitals.Work.NODE)) {
                 cancel(player, false); // 이번 채집으로 능력치가 0이 되면 다음 주기를 시작하지 않는다
             } else {
+                session.duration = workTicks(player, session);
                 session.start = tick;
                 session.state = State.WORKING;
             }

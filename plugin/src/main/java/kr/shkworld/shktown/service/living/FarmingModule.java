@@ -91,6 +91,10 @@ public final class FarmingModule {
         listener.preferences(preferences);
     }
 
+    public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
+        listener.buffs(buffs);
+    }
+
     /** 미성숙 작물 보호 상태(메모리만 읽는다). PlaceholderAPI `%shktown_setting_farm%`이 쓴다. */
     public boolean protectsUnripe(java.util.UUID player) {
         return listener.protectsUnripe(player);

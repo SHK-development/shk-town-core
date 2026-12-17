@@ -71,6 +71,8 @@ public final class SlaughterModule {
     private final ServiceGate gate;
     private final Messages messages;
     private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
+    /** 버프 값을 읽는 창구 (COOK-REQ-040~041). 능력치 기능이 꺼졌으면 NONE. 판정하는 순간 읽는다. */
+    private kr.shkworld.shktown.core.vitals.BuffLookup buffs = kr.shkworld.shktown.core.vitals.BuffLookup.NONE;
     /** 영수증 결제를 쓸 수 없으면 null (기존 출금 경로). */
     private kr.shkworld.shktown.service.economy.ItemPurchases purchases;
     private String currency = "";
@@ -141,6 +143,18 @@ public final class SlaughterModule {
     /** HUD 값 하나. 세션이 없거나 모르는 키면 빈 문자열. 어느 스레드에서 불러도 된다. */
     public String hudValue(UUID player, String key) {
         return hudValues.getOrDefault(player, Map.of()).getOrDefault(key, "");
+    }
+
+    /** 버프 연동. 지정하지 않으면 버프 없음. */
+    public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
+        this.buffs = buffs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : buffs;
+    }
+
+    /** 처치 보상 판정. 고기 추가 확률에 기본 산출물 추가 버프를 더해 판정하는 순간의 값으로 한 번 굴린다 (COOK-REQ-040). */
+    private Map<String, Integer> rollRewards(SlaughterRules.Animal animal, int grade,
+                                             UUID player) {
+        return rules.rewards(animal, grade, buffs.total(player,
+                kr.shkworld.shktown.core.vitals.BuffEffect.EXTRA_SLAUGHTER), ThreadLocalRandom.current());
     }
 
     /** 개인 설정(효과음·힌트)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
@@ -681,7 +695,7 @@ public final class SlaughterModule {
         }
         var active = found.get();
         var rewards = active.rolled.computeIfAbsent(animal.getUniqueId(),
-                key -> rules.rewards(active.session.animal(), active.grade, ThreadLocalRandom.current()));
+                key -> rollRewards(active.session.animal(), active.grade, attacker.getUniqueId()));
         try {
             var items = rewards.entrySet().stream().map(reward -> CustomItems.create(reward.getKey(), reward.getValue()))
                     .toArray(ItemStack[]::new);
@@ -792,7 +806,7 @@ public final class SlaughterModule {
             plugin.getLogger().severe("도축 경험치 기록 실패: player=" + id + ", xp=" + animal.xp());
         });
         var rolled = active.rolled.remove(deadAnimal);
-        var rewards = rolled != null ? rolled : rules.rewards(animal, active.grade, ThreadLocalRandom.current());
+        var rewards = rolled != null ? rolled : rollRewards(animal, active.grade, owner.getUniqueId());
         for (var reward : rewards.entrySet()) {
             try {
                 int dropped = CustomItems.give(owner, CustomItems.create(reward.getKey(), reward.getValue()));

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.core.living.farming;
 
+import kr.shkworld.shktown.core.vitals.BuffMath;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -109,7 +110,12 @@ public record FarmingRules(Map<String, Crop> crops, Map<Integer, Integer> chance
     }
 
     public int amount(int grade, String sickle, RandomGenerator random) {
-        boolean extra = random.nextInt(SCALE) < sickles.getOrDefault(sickle, 0);
+        return amount(grade, sickle, 0, random);
+    }
+
+    /** 버프 %p를 낫 추가 획득 확률에 더한 수확 수량 (COOK-REQ-040). 낫 추가 판정 하나에 합쳐 최대 +1개이고, 등급 2배 수확은 그대로다. */
+    public int amount(int grade, String sickle, double buffPercent, RandomGenerator random) {
+        boolean extra = random.nextInt(SCALE) < BuffMath.addBasisPoints(sickles.getOrDefault(sickle, 0), buffPercent);
         boolean doubled = random.nextInt(SCALE) < chances.get(clamp(grade));
         return amount(extra, doubled);
     }
