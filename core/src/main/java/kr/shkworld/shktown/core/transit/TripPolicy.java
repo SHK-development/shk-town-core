@@ -14,11 +14,10 @@ public final class TripPolicy {
     private final TransitConfig config;
     private final Function<Set<String>, List<Station>> taxiExtras;
 
-    public TripPolicy(TransitConfig config) {
-        this(config, categories -> List.of());
-    }
-
-    /** @param taxiExtras 택시 목적지 중 transit.yml에 없는 분류(공공기관 등)를 가져오는 함수 ({@link TransitOptions#destinations}) */
+    /**
+     * @param taxiExtras 택시 목적지 중 transit.yml에 없는 분류(공공기관 등)를 가져오는 함수 ({@link TransitOptions#destinations}).
+     *                   목록·판정·결제가 같은 목적지를 보도록 모든 호출자가 같은 함수를 넘긴다 (인자 없는 생성자를 두지 않는 이유)
+     */
     public TripPolicy(TransitConfig config, Function<Set<String>, List<Station>> taxiExtras) {
         this.config = config;
         this.taxiExtras = taxiExtras;

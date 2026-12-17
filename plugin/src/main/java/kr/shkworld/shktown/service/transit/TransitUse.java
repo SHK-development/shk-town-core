@@ -1,7 +1,6 @@
 package kr.shkworld.shktown.service.transit;
 
 import kr.shkworld.shktown.core.transit.BlockedState;
-import kr.shkworld.shktown.core.transit.NavStations;
 import kr.shkworld.shktown.core.transit.Refusal;
 import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TaxiWait;
@@ -10,7 +9,6 @@ import kr.shkworld.shktown.core.transit.TransitMode;
 import kr.shkworld.shktown.core.transit.TransitOptions;
 import kr.shkworld.shktown.core.transit.TripDecision;
 import kr.shkworld.shktown.core.transit.TripPolicy;
-import kr.shkworld.shktown.core.navigation.NavDestinations;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.alpha.PlayEvents;
 import org.bukkit.entity.Player;
@@ -49,7 +47,8 @@ public final class TransitUse implements Listener {
     private final JavaPlugin plugin;
     private final Messages messages;
     private final Supplier<TransitConfig> config;
-    private final Supplier<NavDestinations> navigation;
+    /** 택시 목적지 중 내비 분류에서 가져오는 것 (TripService와 같은 함수). */
+    private final Function<Set<String>, List<Station>> taxiExtras;
     private final Function<Player, Set<BlockedState>> activeStates;
     private final TripFareService fares;
     private final String currency;
@@ -69,12 +68,12 @@ public final class TransitUse implements Listener {
      * @param fares 같은 이유로 null일 수 있다 (잔액을 읽지 못한 것으로 본다)
      */
     public TransitUse(JavaPlugin plugin, Messages messages, Supplier<TransitConfig> config,
-                      Supplier<NavDestinations> navigation, Function<Player, Set<BlockedState>> activeStates,
+                      Function<Set<String>, List<Station>> taxiExtras, Function<Player, Set<BlockedState>> activeStates,
                       TripService trips, TripFareService fares, String currency, PlayEvents events) {
         this.plugin = plugin;
         this.messages = messages;
         this.config = config;
-        this.navigation = navigation;
+        this.taxiExtras = taxiExtras;
         this.activeStates = activeStates;
         this.trips = trips;
         this.fares = fares;
@@ -97,7 +96,7 @@ public final class TransitUse implements Listener {
     }
 
     public List<TransitOptions.Option> options(TransitConfig current, Optional<TransitOptions.Here> here) {
-        return here.map(h -> TransitOptions.destinations(current, h.station(), this::extras)).orElse(List.of());
+        return here.map(h -> TransitOptions.destinations(current, h.station(), taxiExtras)).orElse(List.of());
     }
 
     /** 잔액이 이 목적지의 요금 이상인가. 요금이 없거나 잔액을 읽지 못하면 아니다. */
@@ -111,11 +110,6 @@ public final class TransitUse implements Listener {
 
     public TransitConfig config() {
         return config.get();
-    }
-
-    /** 택시 목적지 중 내비 분류에서 가져오는 것 (내비 목적지를 다시 읽어도 바로 따라간다). */
-    private List<Station> extras(Set<String> categories) {
-        return NavStations.of(navigation.get(), categories);
     }
 
     // --- 이용 ---
@@ -138,7 +132,7 @@ public final class TransitUse implements Listener {
             return;
         }
         var from = here.get().station();
-        var decision = new TripPolicy(current, this::extras).decide(from.mode(), from.id(), destinationId,
+        var decision = new TripPolicy(current, taxiExtras).decide(from.mode(), from.id(), destinationId,
                 activeStates.apply(player));
         if (decision instanceof TripDecision.Refused refused) {
             refuse(player, from.mode(), new TripOutcome.Refused(refused.reason(), refused.state(),

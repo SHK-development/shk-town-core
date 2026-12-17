@@ -1018,18 +1018,23 @@ public class SHKTown extends JavaPlugin {
         var settings = new kr.shkworld.shktown.config.transit.TransitSettings(this, locations);
         settings.reload();
         var fares = economy.transitFares();
+        // 택시 목적지 중 내비 분류(공공기관 등). 내비 목적지를 다시 읽어도 바로 따라가고, 목록·판정·결제가 모두 이 함수를 쓴다
+        java.util.function.Function<java.util.Set<String>, java.util.List<kr.shkworld.shktown.core.transit.Station>> taxiExtras =
+                categories -> kr.shkworld.shktown.core.transit.NavStations.of(
+                        navigation == null ? kr.shkworld.shktown.core.navigation.NavDestinations.empty() : navigation.destinations(),
+                        categories);
         kr.shkworld.shktown.service.transit.TripService trips = null;
         if (fares == null || currency.isEmpty()) {
             getLogger().warning("교통: 결제 확인(MeowEco 검증·economy.currency)을 쓸 수 없어 이용을 막습니다. 설정·목록만 가능합니다.");
         } else {
             trips = new kr.shkworld.shktown.service.transit.TripService(this,
                     new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), fares, settings::get,
-                    this::transitBlockedStates, new kr.shkworld.shktown.service.transit.SafeTeleportMover(this), currency);
+                    this::transitBlockedStates, taxiExtras, new kr.shkworld.shktown.service.transit.SafeTeleportMover(this),
+                    currency);
         }
         new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, messages).enable();
         // 플레이어 이용 흐름 (/교통, 이용 메뉴 값, 택시 대기). 결제 확인을 쓸 수 없으면 이용만 막고 목록·값은 보여 준다.
-        transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get,
-                () -> navigation == null ? kr.shkworld.shktown.core.navigation.NavDestinations.empty() : navigation.destinations(),
+        transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get, taxiExtras,
                 this::transitBlockedStates, trips, fares, currency, alphaData.events());
         getServer().getPluginManager().registerEvents(transitUse, this);
         new kr.shkworld.shktown.command.TransitCommand(this, transitUse, messages).enable();

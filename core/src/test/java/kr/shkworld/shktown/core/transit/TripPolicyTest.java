@@ -30,7 +30,7 @@ class TripPolicyTest {
                 Map.of("ref", "t1", "side", "city"), Map.of("ref", "t2", "side", "countryside"))));
         root.put("taxi", Map.of("stands", List.of("a", "b")));
         root.putAll(extra);
-        return new TripPolicy(TransitConfig.parse(root, REGISTRY));
+        return new TripPolicy(TransitConfig.parse(root, REGISTRY), categories -> List.of());
     }
 
     private static Refusal refusal(TripDecision decision) {
