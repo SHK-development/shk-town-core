@@ -26,6 +26,8 @@ worlds:
 #   navigation.yml  destinations: - {id: bus_plaza, name: 광장 버스 정류장, category: bus, ref: bus_plaza}
 #   config.yml      parttime.seats.<자리>.location: {ref: store_counter}
 #                   cityhall.arrival.waiting-location: {ref: cityhall_wait}   (advanced-location도 같음)
+#   civil-service.yml police.teleport.facilities: - {ref: police_hq, name: 경찰청 본부, kind: hq}
+#                   (본부·경찰서·파출소 위치. 지점이면 그 위치 반경 안, 구역이면 구역 안이 그 시설이다)
 #   skinning.yml    pens: - {id: chicken-1, animal: chicken, spawn: {ref: chicken_spawn}, entry: {ref: chicken_entry}, exit: {ref: chicken_exit}}
 #                   (world를 생략하면 ref 지점의 월드를 쓴다)
 points: {}

@@ -337,6 +337,7 @@ public class SHKTown extends JavaPlugin {
                     policeRules);
             armory.enable();
             extensions.put("비상무기고", new kr.shkworld.shktown.command.civil.CivilArmoryCommand(civil, armory, messages));
+            enablePoliceTeleport(yaml, policeRules, tasks);
             new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages,
                     extensions).enable();
             if (livingJobs != null) {
@@ -349,6 +350,44 @@ public class SHKTown extends JavaPlugin {
             police = null;
             getLogger().log(Level.SEVERE, "공무직을 초기화하지 못했습니다 (civil-service.yml·DB 확인).", e);
         }
+    }
+
+    /**
+     * 경찰 이동 (civil-service.yml police.teleport, CIVIL-REQ-024·026). 시설 목록이 비어 있으면 기능은 쉬고(명령은 안내만),
+     * 결제 확인(MeowEco 검증·economy.currency)을 쓸 수 없으면 이동을 막는다. 설정 오류는 그 항목만 건너뛰고 경고한다.
+     */
+    private void enablePoliceTeleport(org.bukkit.configuration.ConfigurationSection yaml,
+                                      kr.shkworld.shktown.core.civil.PoliceRules policeRules,
+                                      kr.shkworld.shktown.task.PlayerTasks tasks) {
+        var warnings = new java.util.ArrayList<String>();
+        var config = kr.shkworld.shktown.config.civil.CivilConfig.policeTeleport(yaml, warnings);
+        warnings.forEach(warning -> getLogger().warning("경찰 이동 설정: " + warning));
+        var resolved = kr.shkworld.shktown.core.civil.PoliceTeleport.resolve(config, locations.registry());
+        resolved.warnings().forEach(warning -> getLogger().warning("경찰 이동 설정: " + warning));
+        var currency = getConfig().getString("economy.currency", "").trim();
+        var fares = economy.policeTeleportFees();
+        if (fares == null || currency.isEmpty()) {
+            getLogger().warning("경찰 이동: 결제 확인(MeowEco 검증·economy.currency)을 쓸 수 없어 이동을 막습니다.");
+            var command = getCommand(kr.shkworld.shktown.command.civil.PoliceTeleportCommand.NAME);
+            if (command != null) {
+                command.setExecutor((sender, cmd, label, args) -> {
+                    sender.sendMessage(messages.get("police-tp.unavailable"));
+                    return true;
+                });
+            }
+            return;
+        }
+        var service = new kr.shkworld.shktown.service.civil.PoliceTeleportService(this, tasks, fares, () -> config,
+                () -> kr.shkworld.shktown.core.civil.PoliceTeleport.resolve(config, locations.registry()),
+                player -> civil.working(player, policeRules.agency()), this::transitBlockedStates,
+                new kr.shkworld.shktown.service.transit.SafeTeleportMover(this), currency);
+        new kr.shkworld.shktown.command.civil.PoliceTeleportCommand(this, service, messages).enable();
+        if (livingJobs != null) {
+            livingJobs.placeholders(new kr.shkworld.shktown.service.civil.PoliceTeleportPlaceholders(service)::placeholder,
+                    kr.shkworld.shktown.service.civil.PoliceTeleportPlaceholders.PREFIX);
+        }
+        getLogger().info(config.entries().isEmpty() ? "경찰 이동: 시설 목록이 비어 있어 쉽니다 (police.teleport.facilities)"
+                : "경찰 이동: 시설 " + resolved.places().size() + "곳, 이용료 " + config.fee() + "원");
     }
 
     /**

@@ -148,6 +148,29 @@ police:
   emergency-armory:
     required-level: emergency
     max-grade: 1
+  # 경찰 이동 (CIVIL-REQ-024·026): /경찰이동 <목적지 ID>. 출근 중인 경찰만 쓰고 확인 화면 없이 바로 이동한다. 메뉴(shk-police-tp)는
+  # 같은 명령을 실행하고 %shktown_police_tp_...% 값을 읽는다. 이용료는 플레이어 지갑에서 빠지며 경찰 공금·국고 수입이 아니다.
+  # 출발은 본부(hq)·경찰서(office)의 지점·구역 안에서만 하고, 파출소(post)에서는 못 한다 (복귀는 다른 이동 수단).
+  # 시설 좌표는 여기에 쓰지 않는다. facilities의 ref는 locations.yml의 지점 또는 구역 ID다 (예: police_hq, police_office).
+  # 없는 ref는 기동 때 경고하고 그 시설만 건너뛴다. facilities가 비어 있으면(기본) 이 기능은 쉰다 [맵·시설 확정 전].
+  # 메뉴에는 설정 순서대로 앞의 5곳만 나온다.
+  teleport:
+    # 이용료(원) [확정] 500. 행방은 소멸이다: 별도 계정으로 받을지는 미정(CIVIL-OPEN-004)이라 config.yml
+    # treasury.revenue-percent.POLICE_TELEPORT_FEE(기본 0)가 0이면 사라지는 돈으로 장부(경찰 이동 이용료)에만 남는다 [임시].
+    fee: 500
+    # 지점 시설에서 "그 시설에 있음"으로 보는 거리(블록, 1~128). 구역 시설은 구역 안이면 있음이다 [임시] 8.
+    departure-radius: 8
+    # 도착 지점에서 서 있을 안전한 자리를 찾는 위아래 범위(블록, 0~16). 안전한 자리가 없으면 이동하지 않고 이용료를 돌려준다 [임시] 3.
+    search-range: 3
+    # 이용할 수 없는 상태: fainted(기절), slaughter-session(도축 중). 이동 직전에 다시 확인하고 막히면 이용료를 돌려준다 [임시].
+    blocked-states: [fainted, slaughter-session]
+    # 시설 목록. ref(locations.yml ID), name(메뉴·안내에 보이는 이름, 생략하면 ref), kind(hq|office|post),
+    # 선택 radius(이 시설만 거리를 따로 정할 때).
+    # 예:
+    #   - { ref: police_hq,     name: 경찰청 본부, kind: hq }
+    #   - { ref: police_office, name: 중앙 경찰서, kind: office }
+    #   - { ref: police_post_a, name: A 파출소,    kind: post }
+    facilities: []
   # 시스템 범죄 시작 조건 (CIVIL-REQ-029): 출근 중인 경찰(청장 포함)이 이 인원 이상일 때만 시작한다. 시스템 범죄 기능이 호출한다 [확정] 3.
   system-crime:
     min-on-duty: 3

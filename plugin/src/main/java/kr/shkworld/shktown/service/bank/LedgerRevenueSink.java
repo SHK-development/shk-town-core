@@ -22,7 +22,8 @@ public final class LedgerRevenueSink implements RevenueSink {
             "REPAIR_FEE", LedgerKind.REPAIR_FEE,
             "LICENSE_PURCHASE", LedgerKind.LICENSE_PURCHASE,
             "LICENSE_PROMOTION", LedgerKind.LICENSE_PROMOTION,
-            "TRANSIT_FARE", LedgerKind.TRANSIT_FARE);
+            "TRANSIT_FARE", LedgerKind.TRANSIT_FARE,
+            "POLICE_TELEPORT_FEE", LedgerKind.POLICE_TELEPORT_FEE);
 
     private final RevenueSink delegate;
     private final LedgerHook ledger;

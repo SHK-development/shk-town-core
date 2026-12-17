@@ -88,6 +88,14 @@ public final class CivilConfig {
     }
 
     /** {@code police} 구역 (CIVIL-REQ-025·027·028·029). 구역이나 값이 없으면 {@link PoliceRules#defaults()}와 같다. */
+    /** {@code police.teleport} (CIVIL-REQ-024·026). 잘못된 값의 경고를 {@code warnings}에 모은다. */
+    public static kr.shkworld.shktown.core.civil.PoliceTeleport.Config policeTeleport(ConfigurationSection yaml,
+                                                                                    java.util.List<String> warnings) {
+        var node = yaml.getConfigurationSection("police.teleport");
+        return kr.shkworld.shktown.core.civil.PoliceTeleport.parse(node == null ? java.util.Map.of() : node.getValues(false),
+                warnings);
+    }
+
     public static PoliceRules police(ConfigurationSection yaml) {
         var base = PoliceRules.defaults();
         var node = yaml.getConfigurationSection("police");
