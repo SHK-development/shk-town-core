@@ -625,6 +625,8 @@ medical:
   rescued: '<green><medic> 님이 응급구조로 깨워 주었어요.'
   rescued-medic: '<green><target> 님을 구조했어요. 구급대원 몫 <share>원을 받아요.'
   closed-refund: '<yellow>119 신고가 끝나 보관한 비용 <fee>원을 돌려드렸어요.'
+  refund-held: '<red>보관한 비용 <fee>원을 돌려드리지 못했어요. 운영진이 확인한 뒤 처리해요.'
+  payout-held: '<red>구조 수당 <share>원 지급을 확인하지 못했어요. 운영진이 확인한 뒤 처리해요.'
   closed-rejected: '<yellow>구급대원이 신고를 거절했어요.'
   closed-no-active-medic: '<yellow>활동 중인 구급대원이 없어 신고가 끝났어요.'
   closed-rescued-by-other: '<yellow>다른 구조로 깨어나 신고가 끝났어요.'
@@ -842,6 +844,8 @@ bank:
     TRADE: '플레이어 거래'
     VOTE_REWARD: '투표 보상'
     OTHER: '기타 입출금'
+    MEDICAL_FEE: '119 응급구조비'
+    MEDICAL_SHARE: '119 구조 수당'
 
 # 스마트폰 (smartphone.md)
 phone:

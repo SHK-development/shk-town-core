@@ -284,13 +284,28 @@ public class SHKTown extends JavaPlugin {
      * 의료청 119 (docs/specs/public/medical.md). 선결제 보관·환불이 ⑰ 체인의 영수증 환불을 쓰므로 그 연결 전에는 결제 없음으로
      * 켜고, 신고하면 "준비 중"으로 안내한다.
      */
+    /** 119 선결제 (검증된 MeowEco·은행 장부가 있을 때). 없으면 신고를 받지 않는다("준비 중"). */
+    private kr.shkworld.shktown.service.medical.RescuePayments rescuePayments(
+            kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury, String currency) {
+        var service = bank == null || currency.isEmpty() ? null : economy.rescuePayments(treasury, bank.ledger());
+        if (service == null) {
+            getLogger().warning("[119] 검증된 MeowEco 영수증 결제·은행 장부가 없어 119 신고를 막습니다.");
+            return kr.shkworld.shktown.service.medical.RescuePayments.UNAVAILABLE;
+        }
+        var payments = new kr.shkworld.shktown.service.medical.JournalRescuePayments(this, licenseDatabase, service,
+                bank.ledger(), messages, currency);
+        payments.recover(java.time.Instant.now());
+        return payments;
+    }
+
     private void enableEmergency(kr.shkworld.shktown.service.civil.CivilService civilService,
-                                 kr.shkworld.shktown.service.health.HealthService health) {
+                                 kr.shkworld.shktown.service.health.HealthService health,
+                                 kr.shkworld.shktown.service.medical.RescuePayments payments) {
         try {
             var config = kr.shkworld.shktown.config.medical.MedicalConfig.parse(
                     kr.shkworld.shktown.config.ServerYaml.load(this, "medical.yml"));
             emergency = new kr.shkworld.shktown.service.medical.EmergencyDispatch(this, config, civilService, health,
-                    kr.shkworld.shktown.service.medical.RescuePayments.UNAVAILABLE, messages);
+                    payments, messages);
             emergency.enable();
             if (livingJobs != null) {
                 var dispatch = emergency;
@@ -636,7 +651,7 @@ public class SHKTown extends JavaPlugin {
             if (health != null && civil != null) {
                 var civilService = civil;
                 health.activeMedics(() -> civilService.active("medical"));
-                enableEmergency(civilService, health);
+                enableEmergency(civilService, health, rescuePayments(treasuryStorage, currency));
             }
             // 절도 3급 자판기 (절도 기획서 [초안]). 기본 꺼짐(theft.enabled).
             try {

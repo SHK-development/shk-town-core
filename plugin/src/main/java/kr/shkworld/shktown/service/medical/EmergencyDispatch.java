@@ -138,8 +138,7 @@ public final class EmergencyDispatch implements Listener {
         boolean open = player != null && health.isFainted(target) && civil.active(config.agency()) > 0
                 && calls.open(target, reporter, payer, fee, now) == EmergencyCalls.Opened.OPENED;
         if (!open) {
-            payments.refund(new Call(target, reporter, payer, fee, now, null));
-            send(payer, messages.get("medical.closed-refund", "fee", won(fee)));
+            payments.refund(new Call(target, reporter, payer, fee, now, null)); // 결과 안내는 결제 계층이 한다
             return;
         }
         plugin.getLogger().info("[119] 신고: " + player.getName() + " 신고자 " + reporter + " 낸 사람 " + payer);
@@ -367,7 +366,7 @@ public final class EmergencyDispatch implements Listener {
         targetDied(id); // 기절 중 접속 종료는 사망 (vitals 결정 ③). 신고가 없으면 아무것도 하지 않는다
     }
 
-    /** 신고 종료 처리: 환불이면 낸 사람에게 돌려주고 알린다. */
+    /** 신고 종료 처리: 환불이면 낸 사람에게 돌려준다 (환불 결과 안내는 결제 계층이 한다). */
     private void finish(Closed closed) {
         var call = closed.call();
         plugin.getLogger().info("[119] 종료: " + call.target() + " " + closed.reason() + (closed.refund() ? " 환불" : ""));
@@ -377,7 +376,6 @@ public final class EmergencyDispatch implements Listener {
             } catch (RuntimeException e) {
                 plugin.getLogger().log(Level.SEVERE, "[119] 환불 실패(관리자 확인): " + call, e);
             }
-            send(call.payer(), messages.get("medical.closed-refund", "fee", won(call.fee())));
         }
         String key = switch (closed.reason()) {
             case REJECTED -> "medical.closed-rejected";

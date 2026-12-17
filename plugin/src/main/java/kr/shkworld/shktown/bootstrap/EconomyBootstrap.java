@@ -133,6 +133,30 @@ public final class EconomyBootstrap {
     }
 
     /**
+     * 119 응급구조 선결제 (medical.md, 개발자 결정 2026-12-17 A안). 영수증 환불을 쓰므로 검증된 MeowEco가 아니면 null
+     * (신고를 받지 않는다). 중앙 국고 몫은 거래 ID를 참조 키로 한 번만 입금한다.
+     */
+    public kr.shkworld.shktown.service.medical.RescuePaymentService rescuePayments(
+            kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
+            kr.shkworld.shktown.service.bank.LedgerHook ledger) {
+        if (!verified) {
+            return null;
+        }
+        var source = kr.shkworld.shktown.service.medical.RescuePaymentService.TREASURY_SOURCE;
+        return new kr.shkworld.shktown.service.medical.RescuePaymentService(journal, payments, inFlight,
+                (c, tx, amount, now) -> {
+                    var result = treasury.deposit(c, kr.shkworld.shktown.core.treasury.TreasuryTypes.STATE, amount,
+                            kr.shkworld.shktown.core.treasury.TreasuryTypes.Kind.DEPOSIT, "tx:" + tx, "system:" + source,
+                            source, now.toEpochMilli());
+                    if (result.outcome() == kr.shkworld.shktown.core.treasury.TreasuryTypes.Outcome.NO_ACCOUNT) {
+                        throw new IllegalStateException("국고 계정이 없습니다"); // 확정을 막아 조용히 새지 않게 한다
+                    }
+                },
+                (c, player, kind, amount, counterpart, ref) -> ledger.append(c, player, kind, amount, counterpart, ref, null),
+                Clock.systemUTC(), UUID::randomUUID);
+    }
+
+    /**
      * 정착 지원금 (POL-090 OPEN-005). 입금(Vault)만 쓰므로 영수증 검증 여부와 관계없이 연다. 금액이 0 이하이면 null(지급 안 함).
      * {@link #connect} 뒤에 부른다.
      */

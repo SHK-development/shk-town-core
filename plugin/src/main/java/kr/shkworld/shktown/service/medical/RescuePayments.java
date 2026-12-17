@@ -10,8 +10,9 @@ import java.util.function.Consumer;
  * 119 응급구조 비용의 돈 처리 (medical.md MEDICAL-REQ-001·002·006~008·011). 선결제는 구조가 끝날 때까지 보관했다가
  * 구조 성공이면 구급대원 몫·중앙 국고로 나누고, 그 밖의 종료는 실제로 낸 사람에게 전액 돌려준다.
  *
- * <p>구현은 경제 거래 기록(영수증 출금·영수증 환불)을 쓴다. 영수증 환불은 ⑰ 체인(송금)에 있어, 그것이 main에 들어오기
- * 전에는 {@link #UNAVAILABLE}로 두고 신고를 받지 않는다. 결과 콜백은 메인 스레드에서 부른다.
+ * <p>서버 구현은 {@link JournalRescuePayments}(경제 거래 기록의 영수증 출금·환불, {@link RescuePaymentService})다.
+ * 검증된 MeowEco가 없으면 {@link #UNAVAILABLE}로 두고 신고를 받지 않는다. 모든 메서드는 메인 스레드에서 부르고,
+ * 결과 콜백도 메인 스레드에서 불린다. 환불·정산 결과 안내는 구현이 한다.
  */
 public interface RescuePayments {
     /** 선결제 결과. 성공이면 실제로 낸 사람. */
