@@ -1,7 +1,7 @@
-package kr.shkworld.shktown.config.cityhall;
+package kr.shkworld.shktown.config.shop;
 
 import kr.shkworld.shktown.core.civil.CivilRules;
-import kr.shkworld.shktown.core.cityhall.CityHallCatalog;
+import kr.shkworld.shktown.core.shop.ShopCatalog;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
@@ -12,20 +12,21 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * config.yml {@code cityhall.shop}: 시청 업무용 물품 상점 (CITYHALL-REQ-013·014·018·019). 잘못된 값은
- * IllegalArgumentException으로 거절한다 (상점만 끄고 서버는 계속 켠다).
+ * 기관 업무용 물품 상점 설정: config.yml {@code cityhall.shop} (시청 CITYHALL-REQ-013·014·018·019), medical.yml
+ * {@code store} (119 MEDICAL-REQ-013·016). 잘못된 값은 IllegalArgumentException으로 거절한다 (상점만 끄고 서버는 계속 켠다).
  *
  * @param agency         지출·창고를 쓰는 공무직 기관 (공금 계정은 그 기관의 {@code duty.fund})
  * @param orderers       주문할 수 있는 직급 코드 ([임시]: 기획서가 주문자를 정하지 않음)
  * @param confirmSeconds 주문 확인을 기다리는 시간
  * @param takeAmount     창고에서 Shift+클릭으로 꺼내는 수량
  * @param icons          창고 화면의 아이템 ID별 바닐라 아이콘 (CraftEngine 아이템을 화면에 올리지 않는다)
+ * @param allowReturn    창고에 등록된 물품을 본인 인벤토리에서 창고로 돌려넣을 수 있는가 (119는 켬, 시청은 끔)
  */
-public record CityHallShopSettings(boolean enabled, String agency, Set<String> orderers, int confirmSeconds,
-                                   int takeAmount, CityHallCatalog catalog, Map<String, String> icons) {
+public record ShopSettings(boolean enabled, String agency, Set<String> orderers, int confirmSeconds,
+                           int takeAmount, ShopCatalog catalog, Map<String, String> icons, boolean allowReturn) {
     public static final String DEFAULT_ICON = "PAPER";
 
-    public CityHallShopSettings {
+    public ShopSettings {
         orderers = Set.copyOf(orderers);
         icons = Map.copyOf(icons);
     }
@@ -63,13 +64,19 @@ public record CityHallShopSettings(boolean enabled, String agency, Set<String> o
         return problems;
     }
 
-    public static CityHallShopSettings parse(ConfigurationSection shop) {
+    /** 시청 상점 ({@code cityhall.shop}). */
+    public static ShopSettings parse(ConfigurationSection shop) {
+        return parse(shop, "cityhall");
+    }
+
+    /** @param defaultAgency {@code agency}가 없을 때 쓰는 기관 (시청 {@code cityhall}, 119 {@code medical}) */
+    public static ShopSettings parse(ConfigurationSection shop, String defaultAgency) {
         if (shop == null) {
-            throw new IllegalArgumentException("cityhall.shop 설정이 없습니다");
+            throw new IllegalArgumentException("상점 설정이 없습니다");
         }
-        var agency = shop.getString("agency", "cityhall");
+        var agency = shop.getString("agency", defaultAgency);
         if (agency.isBlank()) {
-            throw new IllegalArgumentException("cityhall.shop.agency가 비었습니다");
+            throw new IllegalArgumentException("상점 agency가 비었습니다");
         }
         int confirm = shop.getInt("confirm-seconds", 30);
         int take = shop.getInt("take-amount", 16);
@@ -78,9 +85,9 @@ public record CityHallShopSettings(boolean enabled, String agency, Set<String> o
         }
         var products = shop.getConfigurationSection("products");
         if (products == null || products.getKeys(false).isEmpty()) {
-            throw new IllegalArgumentException("cityhall.shop.products가 비었습니다");
+            throw new IllegalArgumentException("상점 products가 비었습니다");
         }
-        var singles = new ArrayList<CityHallCatalog.Product>();
+        var singles = new ArrayList<ShopCatalog.Product>();
         var icons = new LinkedHashMap<String, String>();
         for (var key : products.getKeys(false)) {
             var node = products.getConfigurationSection(key);
@@ -91,11 +98,11 @@ public record CityHallShopSettings(boolean enabled, String agency, Set<String> o
             if (!item.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
                 throw new IllegalArgumentException("상품 " + key + "의 item이 CraftEngine ID가 아닙니다: " + item);
             }
-            singles.add(new CityHallCatalog.Product(key, node.getString("name", key), node.getLong("price", 0),
-                    List.of(new CityHallCatalog.Part(item, 1))));
+            singles.add(new ShopCatalog.Product(key, node.getString("name", key), node.getLong("price", 0),
+                    List.of(new ShopCatalog.Part(item, 1))));
             icons.put(item, node.getString("icon", DEFAULT_ICON));
         }
-        var bundles = new ArrayList<CityHallCatalog.BundleDef>();
+        var bundles = new ArrayList<ShopCatalog.BundleDef>();
         var bundleNode = shop.getConfigurationSection("bundles");
         if (bundleNode != null) {
             for (var key : bundleNode.getKeys(false)) {
@@ -103,11 +110,12 @@ public record CityHallShopSettings(boolean enabled, String agency, Set<String> o
                 if (node == null) {
                     throw new IllegalArgumentException("묶음 " + key + " 설정이 올바르지 않습니다");
                 }
-                bundles.add(new CityHallCatalog.BundleDef(key, node.getString("name", key), node.getStringList("items")));
+                bundles.add(new ShopCatalog.BundleDef(key, node.getString("name", key), node.getStringList("items")));
             }
         }
-        var catalog = CityHallCatalog.of(singles, bundles, shop.getInt("max-quantity", 100));
-        return new CityHallShopSettings(shop.getBoolean("enabled", false), agency,
-                new LinkedHashSet<>(shop.getStringList("orderers")), confirm, take, catalog, icons);
+        var catalog = ShopCatalog.of(singles, bundles, shop.getInt("max-quantity", 100));
+        return new ShopSettings(shop.getBoolean("enabled", false), agency,
+                new LinkedHashSet<>(shop.getStringList("orderers")), confirm, take, catalog, icons,
+                shop.getBoolean("allow-return", false));
     }
 }

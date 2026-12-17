@@ -1,11 +1,11 @@
-package kr.shkworld.shktown.persistence.cityhall;
+package kr.shkworld.shktown.persistence.shop;
 
-import kr.shkworld.shktown.core.cityhall.CityHallCatalog.Part;
-import kr.shkworld.shktown.core.cityhall.CityHallCatalog.Quote;
+import kr.shkworld.shktown.core.shop.ShopCatalog.Part;
+import kr.shkworld.shktown.core.shop.ShopCatalog.Quote;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
-import kr.shkworld.shktown.service.cityhall.CityHallPurchases;
-import kr.shkworld.shktown.service.cityhall.CityHallPurchases.Status;
+import kr.shkworld.shktown.service.shop.ShopPurchases;
+import kr.shkworld.shktown.service.shop.ShopPurchases.Status;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,27 +22,43 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 시청 물품 주문 결제와 창고 재고 (CITYHALL-REQ-013·014·019). 공금 차감과 입고가 한 트랜잭션인지, 같은 주문이 한 번만 반영되는지,
- * 재고가 음수가 되거나 동시에 꺼내도 넘치지 않는지, 재기동 뒤에도 재고가 남는지를 H2(MySQL 모드)와 실제 MySQL에서 같게 확인한다.
+ * 기관 물품 주문 결제와 창고 재고 (시청 CITYHALL-REQ-013·014·019, 119 MEDICAL-REQ-013). 공금 차감과 입고가 한 트랜잭션인지,
+ * 같은 주문이 한 번만 반영되는지, 재고가 음수가 되거나 동시에 꺼내도 넘치지 않는지, 반환(재고 증가)이 꺼내기와 동시에 일어나도
+ * 수량이 보존되는지, 재기동 뒤에도 재고가 남는지를 H2(MySQL 모드)와 실제 MySQL에서, 시청·119 두 창고 테이블에 같게 확인한다.
  */
-abstract class CityHallStockContract {
+abstract class ShopStockContract {
     abstract DataSource newDatabase() throws Exception;
 
-    private static final String ACCOUNT = "cityhall";
-    private static final String TAXI = "shktown:cityhall_taxi_ticket";
+    /** 이 계약이 검증하는 기관의 창고 (시청 또는 119). */
+    abstract AgencyStockStorage newStock();
+
+    abstract String account();
+
+    abstract String refPrefix();
+
+    abstract String taxi();
+
+    abstract String uniform();
+
+    private String ACCOUNT;
+    private String TAXI;
     private DataSource db;
     private final TreasuryStorage treasury = new TreasuryStorage();
-    private final CityHallStockStorage stock = new CityHallStockStorage();
-    private final CityHallPurchases purchases = new CityHallPurchases(treasury, stock);
+    private AgencyStockStorage stock;
+    private ShopPurchases purchases;
     private final UUID orderer = UUID.randomUUID();
 
     @BeforeEach
     void setUp() throws Exception {
+        ACCOUNT = account();
+        TAXI = taxi();
         db = newDatabase();
+        stock = newStock();
+        purchases = new ShopPurchases(treasury, stock, refPrefix());
         treasury.initialize(db);
         stock.initialize(db);
         try (var c = db.getConnection()) {
-            treasury.ensureAccount(c, ACCOUNT, "시청 국고", 1);
+            treasury.ensureAccount(c, ACCOUNT, "테스트 국고", 1);
         }
     }
 
@@ -50,7 +66,7 @@ abstract class CityHallStockContract {
         return new Quote("k", 1, List.of(lines), total);
     }
 
-    private CityHallPurchases.Purchase buy(UUID orderId, Quote quote) throws Exception {
+    private ShopPurchases.Purchase buy(UUID orderId, Quote quote) throws Exception {
         try (var c = db.getConnection()) {
             return purchases.purchase(c, ACCOUNT, orderer, orderId, quote, "테스트 주문", 1_000);
         }
@@ -178,13 +194,13 @@ abstract class CityHallStockContract {
 
     @Test
     void stockSurvivesARestart() throws Exception {
-        buy(UUID.randomUUID(), quote(40_000, new Part("shktown:cityhall_uniform_head", 2), new Part(TAXI, 2)));
+        buy(UUID.randomUUID(), quote(40_000, new Part(uniform(), 2), new Part(TAXI, 2)));
 
-        var restarted = new CityHallStockStorage();
+        var restarted = newStock();
         restarted.initialize(db);
         try (var c = db.getConnection()) {
             var all = restarted.all(c);
-            assertEquals(2L, all.get("shktown:cityhall_uniform_head"));
+            assertEquals(2L, all.get(uniform()));
             assertEquals(2L, all.get(TAXI));
         }
     }
@@ -199,5 +215,76 @@ abstract class CityHallStockContract {
             stock.add(c, TAXI, 3, 3);
             assertEquals(4, stock.quantity(c, TAXI));
         }
+    }
+
+    @Test
+    void aReturnIncreasesTheStockAndASecondTakeSeesIt() throws Exception {
+        // 목적: 인벤토리에서 창고로 반환한 물품이 재고에 더해지고 다시 꺼낼 수 있다 (MEDICAL-REQ-013 반환).
+        try (var c = db.getConnection()) {
+            assertEquals(0, stock.quantity(c, TAXI));
+            JdbcTransaction.run(c, tx -> {
+                stock.add(tx, TAXI, 2, 1);
+                return null;
+            });
+            assertEquals(2, stock.quantity(c, TAXI));
+            assertTrue(stock.take(c, TAXI, 2, 2));
+            assertEquals(0, stock.quantity(c, TAXI));
+        }
+    }
+
+    @Test
+    void aFailedReturnTransactionLeavesNoPartialStock() throws Exception {
+        // 목적: 반환 중 DB 오류가 나면 재고가 늘지 않는다 (호출자는 뺀 물품을 플레이어에게 돌려준다: 증발 없음, 복제 없음).
+        var tooLong = "shktown:" + "x".repeat(80);
+        try (var c = db.getConnection()) {
+            stock.add(c, TAXI, 3, 1);
+            assertThrows(Exception.class, () -> JdbcTransaction.run(c, tx -> {
+                stock.add(tx, TAXI, 1, 2);
+                stock.add(tx, tooLong, 1, 2);
+                return null;
+            }));
+            assertEquals(3, stock.quantity(c, TAXI), "앞서 더한 1개도 롤백된다");
+        }
+    }
+
+    @Test
+    void concurrentReturnsAndTakesConserveTheQuantity() throws Exception {
+        // 목적: 반환과 꺼내기가 동시에 일어나도 (시작 재고 + 반환 합 - 꺼낸 합) = 최종 재고이고 음수가 되지 않는다.
+        try (var c = db.getConnection()) {
+            stock.add(c, TAXI, 5, 1);
+        }
+        int workers = 8;
+        var returned = new AtomicInteger();
+        var taken = new AtomicInteger();
+        var start = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(workers);
+        try {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < workers; i++) {
+                boolean giver = i % 2 == 0;
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    try (var c = db.getConnection()) {
+                        for (int n = 0; n < 5; n++) {
+                            if (giver) {
+                                stock.add(c, TAXI, 2, 2);
+                                returned.addAndGet(2);
+                            } else if (stock.take(c, TAXI, 3, 2)) {
+                                taken.addAndGet(3);
+                            }
+                        }
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (var future : futures) {
+                future.get();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(5 + returned.get() - taken.get(), stockOf(TAXI));
+        assertTrue(stockOf(TAXI) >= 0);
     }
 }

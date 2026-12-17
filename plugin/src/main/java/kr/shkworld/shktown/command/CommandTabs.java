@@ -96,6 +96,8 @@ public final class CommandTabs {
                 Map.entry("시청도움", at(List.of("취소"))),
                 Map.entry("시청주문", at(List.of("확인", "취소"))),
                 Map.entry("시청창고", at()),
+                Map.entry("119주문", at(List.of("확인", "취소"))),
+                Map.entry("119창고", at()),
                 Map.entry("shkgift", sub(Map.of(
                         "give", List.of(List.of("all", PLAYER)),
                         "list", List.of()))),

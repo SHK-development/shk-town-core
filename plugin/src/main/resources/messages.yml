@@ -915,6 +915,37 @@ cityhall:
   storage-failed: '꺼내지 못했어요. 재고는 그대로예요. 잠시 후 다시 시도해 주세요.'
   storage-item-missing: '<name> 아이템을 만들지 못했어요. 재고는 그대로예요. 운영진에게 알려 주세요.'
 
+# 119 창고 (MEDICAL-REQ-013·014·016). 119 공금(의료청)으로 결제하고 119 창고에 입고하며, 창고에 등록된 [의료] 물품은 되돌려 넣을 수 있다
+medical-store:
+  shop-disabled: '119 창고는 아직 운영하지 않아요.'
+  shop-orderer-only: '119 물품은 근무 중인 의료청장만 주문할 수 있어요.'
+  shop-header: '<gold>[119 창고] <gray>119 공금으로 결제해 119 창고(/119창고)에 들어와요.'
+  shop-line: '<white><name> <gray>(<product>) <gold><price>원<gray>/개'
+  shop-usage: '<gray>주문: /119주문 <상품> [수량] → 확인: /119주문 확인'
+  shop-unknown: '모르는 상품이에요: <product>'
+  shop-bad-quantity: '수량은 1~<max>개로 입력해 주세요.'
+  shop-quote: '<yellow><name> <quantity>개 = <gold><total>원<yellow>을 119 공금에서 결제할까요? <gray>/119주문 확인 (<seconds>초 안에, 취소: /119주문 취소)'
+  shop-nothing-pending: '확인할 주문이 없거나 시간이 지났어요. /119주문 <상품> [수량]으로 다시 주문해 주세요.'
+  shop-cancelled: '주문을 취소했어요.'
+  shop-no-account: '119 공금 계정을 찾지 못해 주문하지 못했어요. 돈은 나가지 않았어요.'
+  shop-failed: '주문을 처리하지 못했어요. 돈은 나가지 않았어요. 잠시 후 다시 시도해 주세요.'
+  shop-duplicate: '이미 처리된 주문이에요.'
+  shop-ordered: '<name> <quantity>개를 주문했어요. 119 공금에서 <total>원이 나갔고 물품은 119 창고에 들어왔어요. (공금 잔액 <balance>원)'
+  storage-staff-only: '출근해서 활동 중인 구급대원과 의료청장만 119 창고를 열 수 있어요.'
+  storage-title: '               119 창고'
+  storage-stock: '<gray>재고 <white><count>개'
+  storage-hint: '<yellow>클릭: 1개 · Shift+클릭: <amount>개 꺼내기'
+  storage-return-hint: '<aqua>내 인벤토리의 같은 물품을 Shift+클릭하거나 들고 이 창을 클릭하면 되돌려 넣어요.'
+  storage-notice: '<gray>꺼낸 물품은 근무 중에만 쓸 수 있고 퇴근하면 없어져요. 쓰지 않는 물품은 창고에 되돌려 넣을 수 있어요.'
+  storage-empty: '이 물품은 재고가 없어요.'
+  storage-no-space: '가방에 자리가 없어요. 자리를 비운 뒤 다시 꺼내 주세요.'
+  storage-taken: '<name> <count>개를 꺼냈어요.'
+  storage-failed: '처리하지 못했어요. 재고는 그대로예요. 잠시 후 다시 시도해 주세요.'
+  storage-item-missing: '<name> 아이템을 만들지 못했어요. 재고는 그대로예요. 운영진에게 알려 주세요.'
+  return-not-accepted: '119 창고에 등록된 [의료] 물품만 되돌려 넣을 수 있어요.'
+  return-done: '<name> <count>개를 119 창고에 되돌려 넣었어요.'
+  return-failed: '되돌려 넣지 못했어요. 물품은 가방으로 돌려드렸어요. 잠시 후 다시 시도해 주세요.'
+
 # 절도 (절도 기획서, 3급 자판기). 재생성 안내 문구는 theft.yml regenerating-message(기획서 원문).
 theft:
   need-lockpick: '손에 <item> 아이템을 들고 자판기를 우클릭하세요.'

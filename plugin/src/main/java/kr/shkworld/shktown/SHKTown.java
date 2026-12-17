@@ -313,20 +313,51 @@ public class SHKTown extends JavaPlugin {
             if (section == null || !section.getBoolean("enabled", false)) {
                 return;
             }
-            var settings = kr.shkworld.shktown.config.cityhall.CityHallShopSettings.parse(section);
-            if (civil == null) {
-                getLogger().severe("시청 물품 상점은 공무직이 켜져 있어야 합니다 (civil-service.yml 확인).");
-                return;
-            }
-            var stock = new kr.shkworld.shktown.persistence.cityhall.CityHallStockStorage();
-            stock.initialize(licenseDatabase);
-            new kr.shkworld.shktown.listener.cityhall.CityHallShop(this, messages, gate, settings, civil,
-                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase),
-                    new kr.shkworld.shktown.service.cityhall.CityHallPurchases(treasury, stock), stock, alerts).enable();
-            getLogger().info("시청 물품 상점: 상품 " + settings.catalog().products().size() + "종");
+            var settings = kr.shkworld.shktown.config.shop.ShopSettings.parse(section);
+            enableAgencyShop(treasury, alerts, settings, kr.shkworld.shktown.persistence.shop.AgencyStockStorage.cityHall(),
+                    kr.shkworld.shktown.service.shop.ShopPurchases.CITYHALL_REF_PREFIX,
+                    kr.shkworld.shktown.listener.shop.AgencyShop.Profile.CITY_HALL);
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "시청 물품 상점을 초기화하지 못했습니다 (config.yml cityhall.shop·civil-service.yml·DB 확인).", e);
         }
+    }
+
+    /**
+     * 119 창고 (MEDICAL-REQ-013·014·016). medical.yml {@code store}가 없거나 꺼져 있으면(기본) 만들지 않고, 공무직 설정과
+     * 맞지 않으면 119 창고만 끈다.
+     */
+    private void enableMedicalStore(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
+                                    kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts) {
+        try {
+            var section = kr.shkworld.shktown.config.ServerYaml.load(this, "medical.yml").getConfigurationSection("store");
+            if (section == null || !section.getBoolean("enabled", false)) {
+                return;
+            }
+            var settings = kr.shkworld.shktown.config.shop.ShopSettings.parse(section, "medical");
+            enableAgencyShop(treasury, alerts, settings, kr.shkworld.shktown.persistence.shop.AgencyStockStorage.medical(),
+                    kr.shkworld.shktown.service.shop.ShopPurchases.MEDICAL_REF_PREFIX,
+                    kr.shkworld.shktown.listener.shop.AgencyShop.Profile.MEDICAL);
+        } catch (IOException | SQLException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "119 창고를 초기화하지 못했습니다 (medical.yml store·civil-service.yml·DB 확인).", e);
+        }
+    }
+
+    /** 기관 물품 상점 공통 연결: 재고 테이블 준비와 주문·창고 명령 등록. */
+    private void enableAgencyShop(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
+                                  kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts,
+                                  kr.shkworld.shktown.config.shop.ShopSettings settings,
+                                  kr.shkworld.shktown.persistence.shop.AgencyStockStorage stock, String refPrefix,
+                                  kr.shkworld.shktown.listener.shop.AgencyShop.Profile profile)
+            throws IOException, SQLException {
+        if (civil == null) {
+            getLogger().severe(profile.logTag() + " 상점은 공무직이 켜져 있어야 합니다 (civil-service.yml 확인).");
+            return;
+        }
+        stock.initialize(licenseDatabase);
+        new kr.shkworld.shktown.listener.shop.AgencyShop(this, messages, gate, profile, settings, civil,
+                new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase),
+                new kr.shkworld.shktown.service.shop.ShopPurchases(treasury, stock, refPrefix), stock, alerts).enable();
+        getLogger().info(profile.logTag() + " 상품 " + settings.catalog().products().size() + "종");
     }
 
     /** 공무직 근무 (T-CORE-028). civil-service.yml이 잘못되면 공무직만 끈다. */
@@ -824,6 +855,7 @@ public class SHKTown extends JavaPlugin {
             enableCityHallArrivals(civilExtensions);
             enableCivilService(treasuryStorage, deficitAlerts, civilExtensions);
             enableCityHallShop(treasuryStorage, deficitAlerts);
+            enableMedicalStore(treasuryStorage, deficitAlerts);
             // 기절 시간: 활동 구급대원(의료청 출근·AFK 아님·접속 종료 유예) 있으면 10분 (의료대원 3.바, vitals.md 6장)
             var health = livingJobs == null ? null : livingJobs.health();
             if (health != null && civil != null) {
