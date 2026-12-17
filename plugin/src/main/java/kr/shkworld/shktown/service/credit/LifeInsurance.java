@@ -8,9 +8,8 @@ import org.bukkit.entity.Player;
  * 1개를 쓰고 사망 패널티를 면제한다. 기절만으로는 쓰지 않는다. 엔더창고·프리미엄 엔더창고·추가 인벤토리에 든 보험은 보지
  * 않는다(§3.마.e 나·다, PREMIUM-REQ-006).
  *
- * <p>연결: feat/hunger의 {@code DeathInsurance} 훅(사망 페널티 직전, 메인 스레드)에
- * {@code id -> { var p = server.getPlayer(id); return p != null && LifeInsurance.consume(p); }}로 넘긴다. 훅이 병합되기 전에는
- * 쓰이지 않는다.
+ * <p>연결: {@code SHKTown.connectDeathPenalty}가 {@code DeathInsurance} 훅(사망 페널티 직전, 메인 스레드)으로 넘긴다.
+ * 사망 페널티 비율이 0이면 훅을 부르지 않아 보험도 쓰지 않는다.
  */
 public final class LifeInsurance {
     /** 크레딧 상점 기본 상품과 같은 ID (items.md 140). */

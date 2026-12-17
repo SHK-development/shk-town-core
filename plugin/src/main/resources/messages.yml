@@ -820,7 +820,7 @@ health:
   died-offline: '<gray>기절한 채 접속을 끊어 사망 처리되었습니다. 병원에서 깨어났습니다.'
   # 사망 페널티. <amount>: 잃은 돈(천 단위 쉼표)
   penalty: '<red>사망으로 <amount>원을 잃었습니다.'
-  penalty-insured: '<gray>생명보험으로 사망 페널티가 면제되었습니다.'
+  penalty-insured: '<gray>의료보험 1개를 사용해 사망 페널티가 면제되었습니다.'
 
 vitals:
   empty: '<red><vital>이(가) 바닥나 몸이 무겁습니다. 회복하기 전까지 달리기와 생활 작업을 할 수 없습니다.'

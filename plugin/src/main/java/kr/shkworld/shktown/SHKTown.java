@@ -237,8 +237,12 @@ public class SHKTown extends JavaPlugin {
             return;
         }
         var percent = health.config().penaltyPercent();
-        var penalty = economy.deathPenalties(licenseDatabase, currency, percent, messages,
-                kr.shkworld.shktown.service.health.DeathInsurance.NONE);
+        // 의료보험(POL-045): 사망 때 기본 인벤토리의 보험 1개를 쓰고 페널티를 면제한다 (크레딧 기획서 §3.마)
+        kr.shkworld.shktown.service.health.DeathInsurance insurance = id -> {
+            var player = getServer().getPlayer(id);
+            return player != null && kr.shkworld.shktown.service.credit.LifeInsurance.consume(player);
+        };
+        var penalty = economy.deathPenalties(licenseDatabase, currency, percent, messages, insurance);
         if (penalty == null) {
             getLogger().warning("사망 페널티: 꺼짐 (비율 0이거나 영수증 출금을 쓸 수 없음)");
             return;
