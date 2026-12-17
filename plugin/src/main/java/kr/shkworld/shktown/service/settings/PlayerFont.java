@@ -4,6 +4,7 @@ import kr.shkworld.shktown.command.settings.SettingsMenu;
 import kr.shkworld.shktown.core.common.FontChoices;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.PlayerSettingsStorage;
+import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -100,6 +101,13 @@ public final class PlayerFont implements Listener, TabExecutor {
 
     public void onSaveFailed(java.util.function.Consumer<Player> action) {
         saveFailed = action;
+    }
+
+    /** 알파 데이터: 글꼴 메뉴({@code /shkui open})로 연 Glyphwork 메뉴를 기록한다 (alpha-data.md ADATA-REQ-003). */
+    private volatile PlayEvents events = PlayEvents.NONE;
+
+    public void playEvents(PlayEvents events) {
+        this.events = Objects.requireNonNull(events);
     }
 
     public void enable(SettingsMenu settingsMenu) {
@@ -286,6 +294,7 @@ public final class PlayerFont implements Listener, TabExecutor {
             sender.sendMessage(messages.get("ui-font.open-bad-menu", "menu", args[1]));
             return true;
         }
+        events.record(target, "gui_open", args[1]);
         var run = menuCommand.replace("{menu}", menu).replace("{player}", target.getName());
         plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), run);
         return true;
