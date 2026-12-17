@@ -223,12 +223,25 @@ cityhall:
     check-ticks: 20
     # 대기·심화 위치. 비우면 옮기지 않는다:  waiting-location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
     # locations.yml 지점을 가리킬 수도 있다:  waiting-location: {ref: <지점 id>}  (없는 ref면 경고하고 옮기지 않음)
+    # 이 waiting-location이 시청 대기구역이다: 시청 택시권(아래 taxi)도 같은 지점으로 이동한다 (한 곳에만 적는다).
     waiting-location:
     advanced-location:
     # 심화로 보낼 때 콘솔 명령({player}). 심화 튜토리얼 본편이 생기면 여기에 연결한다
     advanced-commands: []
     # 안내를 마쳤을 때 콘솔 명령({player}, {staff})
     guided-commands: []
+
+  # 시청 택시권 (CITYHALL-REQ-016). 근무 중인 시청 공무원이 [시청] 택시권을 우클릭하면 1장을 쓰고 시청 대기구역
+  # (위 arrival.waiting-location)으로 안전하게 이동하고, 전체 채팅에 이동을 알린다 (문구는 messages.yml cityhall.taxi-announce).
+  # 대기구역이 없거나 안전한 자리가 없으면 택시권을 쓰지 않는다. 근무 판정은 위 staff-permission(이동권과 같음). 기본 꺼짐.
+  taxi:
+    enabled: false
+    # cityhall.shop 택시권 상품과 같은 CraftEngine ID [임시]
+    ticket-item: 'shktown:cityhall_taxi_ticket'
+    # 한 번 쓴 뒤 다시 쓸 수 있을 때까지(초) [임시]. 이동에 실패해도 풀리지 않는다 (연타로 청크를 계속 불러오지 않게)
+    cooldown-seconds: 5
+    # 대기구역 지점 둘레에서 서 있을 안전한 자리를 찾는 반경(블록) [임시]
+    search-range: 3
 
   # 시청 업무용 물품 상점 (CITYHALL-REQ-013·014·018·019). 시청 공금(국고)으로 주문하고, 물품은 시청 창고에 쌓이며,
   # 근무 중인 시청 직원이 /시청창고에서 꺼내 쓴다. 직원 지갑에서는 돈이 나가지 않는다. 공금은 적자를 허용하고,
@@ -251,7 +264,7 @@ cityhall:
     take-amount: 16
     # 단품: price는 1개 가격, item은 CraftEngine ID, icon은 창고 화면의 바닐라 아이콘.
     # 가격 [확정]: 택시권 5,000 / 이동권 10,000 / 시청복 부위당 10,000 (CITYHALL-REQ-013·014·018)
-    # 택시권·시청복 아이템 ID는 [임시] (CITYHALL-REQ-016 택시권 사용 흐름은 보류: 여기서는 구매·보관만 한다)
+    # 택시권·시청복 아이템 ID는 [임시] (택시권 사용은 위 cityhall.taxi, 여기서는 구매·보관만 한다)
     products:
       이동권: { name: '[시청] 이동권', price: 10000, item: 'shktown:cityhall_travel_ticket', icon: PAPER }
       택시권:     { name: '[시청] 택시권', price: 5000, item: 'shktown:cityhall_taxi_ticket', icon: PAPER }
