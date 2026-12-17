@@ -5,6 +5,7 @@ import java.util.UUID;
 import java.util.logging.Level;
 import javax.sql.DataSource;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterEntryPlan;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -26,6 +27,8 @@ public final class LivingStatusFeed implements Listener {
     private static final String PROMOTE = "_promote";
     /** 가방에 있는 도축 입장권 수 (구매자 무관, POL-069) (`%shktown_status_skinning_tickets%`). */
     private static final String TICKETS = "skinning_tickets";
+    /** 표시용 추가 도전권 수: 예전 DB 잔액 + 가방의 도전권 아이템 (`%shktown_status_skinning_passes%`, SLTITEM-REQ-008). */
+    private static final String PASSES = "skinning_passes";
     /** 도축장 입장 화면 (`%shktown_status_skinning_enter_<동물>_state%`, `_cost`). */
     private static final String ENTER = "skinning_enter_";
 
@@ -101,6 +104,10 @@ public final class LivingStatusFeed implements Listener {
                 return online == null ? StatusCache.UNKNOWN : String.valueOf(SlaughterTickets.owned(online));
             });
         }
+        if (key.equals(PASSES)) {
+            // 캐시는 예전 DB 잔액만 안다. 가방의 도전권 아이템은 메인 스레드에서 지금 값으로 더한다.
+            return promotions.text(player, key, () -> passes(player));
+        }
         // 거래 진행 중: 원시 상태는 pending, 안내 문구는 "처리 중" (그 밖의 값은 거래 전 값 유지)
         if (cache.busy(player)) {
             if (key.endsWith(LivingStatus.STATE)) {
@@ -111,6 +118,16 @@ public final class LivingStatusFeed implements Listener {
             }
         }
         return cache.text(player, key);
+    }
+
+    /** 표시용 추가 도전권 수 (메인 스레드에서 실행). 캐시 값이 아직 없거나 알 수 없으면 그대로 돌려준다. */
+    private String passes(UUID id) {
+        var legacy = cache.text(id, PASSES);
+        var player = plugin.getServer().getPlayer(id);
+        if (legacy.equals(StatusCache.LOADING) || legacy.equals(StatusCache.UNKNOWN) || player == null) {
+            return legacy;
+        }
+        return String.valueOf(SlaughterEntryPlan.displayedPasses(parse(legacy), SlaughterExtraTickets.owned(player)));
     }
 
     /** 도축장 입장 화면 값 (메인 스레드에서 실행). 라이센스·남은 입장·도전권은 캐시에서, 입장권·우리는 지금 상태로. */
@@ -128,7 +145,7 @@ public final class LivingStatusFeed implements Listener {
         var player = plugin.getServer().getPlayer(id);
         var grade = cache.text(id, "skinning_grade_raw");
         var left = cache.text(id, "skinning_entries_left");
-        var passes = cache.text(id, "skinning_passes");
+        var passes = cache.text(id, PASSES); // 예전 DB 잔액만. 가방의 도전권은 entryState가 직접 센다
         if (player == null || grade.equals(StatusCache.LOADING) || left.equals(StatusCache.LOADING)) {
             return StatusCache.LOADING;
         }
