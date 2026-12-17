@@ -14,7 +14,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
-/** 작업대 블록 우클릭으로 열기, 퇴장·사망·월드 이동 시 닫기, 피격 시 멈춤(설정한 직업만), 승급 시 등급 갱신. */
+/** 작업대 블록 우클릭으로 열기, 클릭 조리 작업대 좌클릭 세기, 퇴장·사망·월드 이동 시 닫기, 피격 시 멈춤(설정한 직업만), 승급 시 등급 갱신. */
 public final class WorkbenchListener implements Listener {
     private final WorkbenchEngine engine;
     private final WorkbenchMenu menu;
@@ -26,6 +26,22 @@ public final class WorkbenchListener implements Listener {
         this.engine = engine;
         this.menu = menu;
         this.handledElsewhere = handledElsewhere;
+    }
+
+    /** 클릭 조리 작업대(도마·믹싱볼)의 좌클릭: 진행 중이면 클릭 횟수로 센다 (COOK-REQ-010). 블록을 부수려는 동작은 막는다. */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onLeftClick(PlayerInteractEvent event) {
+        if (event.getAction() != Action.LEFT_CLICK_BLOCK || event.getHand() != EquipmentSlot.HAND
+                || event.getClickedBlock() == null) {
+            return;
+        }
+        var block = event.getClickedBlock();
+        var key = WorkbenchConfig.blockKey(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+        engine.config().at(key).ifPresent(placed -> {
+            if (engine.click(event.getPlayer(), placed.station().id())) {
+                event.setCancelled(true);
+            }
+        });
     }
 
     @EventHandler(priority = EventPriority.HIGH)

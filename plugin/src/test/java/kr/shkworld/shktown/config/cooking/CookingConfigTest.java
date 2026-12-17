@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class CookingConfigTest {
     private static final String COAL = "shktown:mining_coal";
     private static final String BOWL = "shktown:cooking_bowl";
+    private static final Set<String> ALL_STATIONS = Set.of("cooking_oven", "cooking_pan", "cooking_pot", "cooking_blender",
+            "cooking_cutting_board", "cooking_mixing_bowl", "cooking_stove");
     private static final Set<String> STAGE_ONE = Set.of("cooking_oven", "cooking_pan", "cooking_pot", "cooking_blender");
 
     private static YamlConfiguration bundled(String name) {
@@ -73,7 +75,7 @@ class CookingConfigTest {
         var recipes = cooking().profession().recipes();
         // 종합표 01 음식 75 + 02 음료 9(생수 제외) + 03 손질·가공 33
         assertEquals(117, recipes.size());
-        assertEquals(76, recipes.stream().filter(Recipe::enabled).count(), "1단계 조리대 레시피만 켜져 있다");
+        assertEquals(117, recipes.stream().filter(Recipe::enabled).count(), "2단계 조리대 레시피까지 모두 켜져 있다");
         recipes.forEach(r -> {
             assertEquals(70, r.successRate(), r.id() + " 성공률 (COOK-REQ-020)");
             assertEquals(20, r.unitDestroy(), r.id() + " 실패 시 낱개별 파괴 (COOK-REQ-020)");
@@ -129,15 +131,14 @@ class CookingConfigTest {
         assertEquals(ProfessionalGrade.GRADE_3.number(), recipe(config, "steamed_potato").unlockRank());
         assertEquals(ProfessionalGrade.PRE_GRADE_2.number(), recipe(config, "soymilk").unlockRank());
         assertEquals(ProfessionalGrade.GRADE_2.number(), recipe(config, "health_soymilk_shake").unlockRank());
-        assertEquals(Set.of("cooking_oven", "cooking_pan", "cooking_pot", "cooking_blender"), config.activeStations());
+        assertEquals(ALL_STATIONS, config.activeStations());
         var food = config.food("health_juice").orElseThrow();
         assertEquals("cooking_blender", food.station());
         assertEquals(10, food.buffMinutes());
         assertFalse(food.buff().isBlank());
         assertEquals(24, config.food("carp_braised_beans").orElseThrow().farmLimit());
         assertEquals(-5, config.food("grilled_carrot").orElseThrow().thirst());
-        assertFalse(recipe(config, "salmon_veggie_set").enabled(),
-                "취사용 스토브 레시피는 2단계라 꺼져 있다");
+        assertTrue(recipe(config, "salmon_veggie_set").enabled(), "취사용 스토브 레시피도 켜져 있다 (COOK-REQ-012)");
     }
 
     @Test
