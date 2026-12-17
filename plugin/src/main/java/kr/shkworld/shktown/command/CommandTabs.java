@@ -25,6 +25,9 @@ public final class CommandTabs {
     /** 인자를 받지 않는 명령. 등록하지 않으면 서버가 접속 중인 플레이어 이름을 후보로 보여 준다. */
     private static final List<String> NO_ARGUMENTS = List.of();
 
+    /** locations.yml 구역 kind 후보 (/shkmap zone <id> <kind>). 다른 kind도 직접 쓸 수 있다. */
+    private static final List<String> ZONE_KINDS = List.of("fishing", "mining", "woodcutting", "farming", "slaughter",
+            "cityhall");
     private static final List<String> PROFESSIONS = List.of("woodworking", "smelting");
 
     /**
@@ -164,9 +167,9 @@ public final class CommandTabs {
                         "status", List.of(List.of(PLAYER)),
                         "grant", List.of(List.of(PLAYER), SITES, List.of("1", "6"))))),
                 Map.entry("shkmap", sub(Map.of(
-                        "pos1", List.of(), "pos2", List.of(), "zone", List.of(), "spawn", List.of(),
+                        "pos1", List.of(), "pos2", List.of(), "zone", List.of(List.of(), ZONE_KINDS), "spawn", List.of(),
                         "entry", List.of(), "exit", List.of(), "clear", List.of(),
-                        "plot", List.of(),
+                        "plot", List.of(), "point", List.of(),
                         "pen", List.of(List.of(), List.of("chicken", "pig", "cow"), List.of("3", "4"))))),
                 Map.entry("shkstop", at(List.of("cancel", "status"))),
                 // 서버 콘솔 전용이므로 사람이 칠 일이 없다. 플레이어 이름도 후보로 보이지 않는다.

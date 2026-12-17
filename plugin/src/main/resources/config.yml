@@ -6,6 +6,19 @@ database:
   # 동시에 쓰는 DB 연결 수 상한(1~50, 기본 10). 작업 하나는 연결을 하나만 쓰므로 1이어도 멈추지 않고 순서대로 처리된다.
   maximum-pool-size: 10
 
+# 알파 플레이 데이터 수집 (alpha-data.md). 접속 세션(player_sessions)과 플레이 이벤트(play_events)를 DB에 남긴다.
+# 플레이어 UUID만 저장한다 (IP·채팅·닉네임·클라이언트 정보·명령 인자는 저장하지 않는다). 조회용 SQL은 db/alpha-data-queries.sql.
+# 보존 기간은 정하지 않았다 (알파 뒤 개발자 결정).
+alpha-data:
+  # false면 아무것도 기록하지 않는다.
+  enabled: true
+  # 열린 세션의 마지막 생존 시각을 갱신하는 주기(분, 1~60). 서버가 비정상 종료되면 이 시각으로 세션을 닫는다.
+  heartbeat-minutes: 5
+  # 쌓인 플레이 이벤트를 DB에 쓰는 주기(초, 1~300).
+  flush-seconds: 10
+  # 서버를 끌 때 남은 기록을 쓰려고 기다리는 최대 시간(초, 1~60).
+  shutdown-flush-seconds: 5
+
 economy:
   # 영수증 출금(라이선스 승급 등)에 쓰는 MeowEco 통화 ID. MeowEco config.yml의 currencies 키와 같아야 한다.
   currency: money
@@ -153,6 +166,7 @@ parttime:
   wage-unit: 600
   # 자리마다 동시에 1명. location(world, x, y, z, yaw, pitch)을 넣으면 근무 시작 때 그 위치로 옮기고,
   # 없으면 서 있는 곳에서 근무한다:  location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
+  # 좌표 대신 locations.yml 지점을 가리킬 수도 있다:  location: {ref: <지점 id>}  (없는 ref면 그 자리는 건너뜀)
   # facility(시설)·branch(지점)·job(업무)은 폰 알바 현황(프리미엄)에 보인다. job이 없으면 name.
   seats:
     repair_storage: {name: '수리 스테이션 창고 정리', facility: '수리 스테이션', job: '창고 정리'}
@@ -182,6 +196,7 @@ cityhall:
     # 심화 조건을 보는 주기(틱)
     check-ticks: 20
     # 대기·심화 위치. 비우면 옮기지 않는다:  waiting-location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
+    # locations.yml 지점을 가리킬 수도 있다:  waiting-location: {ref: <지점 id>}  (없는 ref면 경고하고 옮기지 않음)
     waiting-location:
     advanced-location:
     # 심화로 보낼 때 콘솔 명령({player}). 심화 튜토리얼 본편이 생기면 여기에 연결한다
@@ -253,7 +268,8 @@ phone:
     per-minute: 10
 
 # 크레딧 상점 (크레딧 기획서 §3.다·마·사, economy.md). /크레딧상점 <ID>로 산다. 가격 price-cd, 수량 amount.
-# kind ITEM은 item 아이템을 선물함으로 보낸다(최대 64). SLAUGHTER_PASSES는 도축 추가 도전권을 더한다.
+# 모든 상품은 item 아이템을 선물함으로 보낸다(최대 64). 도축 추가 도전권도 아이템(shktown:slaughter_ticket_extra)이다.
+# 예전 설정의 kind: SLAUGHTER_PASSES는 같은 도전권 아이템 상품으로 읽는다.
 # on-sale: false면 팔지 않고 "준비 중"으로 보인다. 확장권: 추가 인벤토리 런타임 확인 뒤 PM 승인으로 켠다.
 # 의료보험(POL-045, 아이템 ID는 옛 이름 life_insurance 유지): 사망 페널티에 연결됨. 보험 사망 경로 L3 확인 뒤 PM이 켠다.
 # 하나라도 잘못되면 아래 기본값 전체를 쓴다. 프리미엄·전문 라이센스 슬롯·창고 확장은 각자의 명령에 있다.
@@ -263,8 +279,8 @@ credit-shop:
     inventory_expand_2: {name: '인벤토리 2줄 확장권', price-cd: 2700, kind: ITEM, item: 'shktown:service_inventory_expand_2', amount: 1, on-sale: false}
     inventory_expand_4: {name: '인벤토리 4줄 확장권', price-cd: 5200, kind: ITEM, item: 'shktown:service_inventory_expand_4', amount: 1, on-sale: false}
     life_insurance: {name: '의료보험 10개', price-cd: 300, kind: ITEM, item: 'shktown:service_life_insurance', amount: 10, on-sale: false}
-    slaughter_pass_5: {name: '도축 추가 도전권 5장', price-cd: 500, kind: SLAUGHTER_PASSES, amount: 5}
-    slaughter_pass_10: {name: '도축 추가 도전권 10장', price-cd: 900, kind: SLAUGHTER_PASSES, amount: 10}
+    slaughter_pass_5: {name: '도축 추가 도전권 5장', price-cd: 500, kind: ITEM, item: 'shktown:slaughter_ticket_extra', amount: 5}
+    slaughter_pass_10: {name: '도축 추가 도전권 10장', price-cd: 900, kind: ITEM, item: 'shktown:slaughter_ticket_extra', amount: 10}
 
 # 추가 인벤토리 (크레딧 기획서 §3.다, economy.md 7.11). /가방으로 연다. 확장권을 들고 우클릭하면 1개를 쓰고 줄이 영구로 는다(최대 6줄).
 extra-inventory:

@@ -8,6 +8,7 @@ import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
+import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.service.facility.FacilityStatus;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -101,6 +102,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     private final LongSupplier millis;
     // 메뉴 placeholder가 다른 스레드에서 읽는다. 바꾸는 것은 메인 스레드뿐이다.
     private final Map<UUID, Shift> shifts = new ConcurrentHashMap<>();
+    /** 알파 플레이 데이터: 근무 시작·종료 기록 (alpha-data.md ADATA-REQ-005). 연결하지 않으면 기록하지 않는다. */
+    private volatile PlayEvents events = PlayEvents.NONE;
 
     public PartTimeShifts(JavaPlugin plugin, TreasuryStorage treasury, DeficitAlerts alerts,
                           PlayerTasks tasks, PartTimePay pay, Map<String, Seat> seats, ServiceGate gate,
@@ -115,6 +118,10 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         this.messages = messages;
         // 벽시계가 바뀌어도 근무 시간이 흔들리지 않게 단조 시계를 쓴다.
         this.millis = () -> System.nanoTime() / 1_000_000;
+    }
+
+    public void playEvents(PlayEvents events) {
+        this.events = Objects.requireNonNull(events);
     }
 
     public void enable() {
@@ -241,12 +248,14 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         player.sendMessage(messages.get("parttime.started", "seat", seat.name(), "pay", pay.perPeriod(),
                 "minutes", pay.maxMinutes(), "period", pay.periodMinutes()));
         player.sendMessage(messages.get("parttime.quit-button").clickEvent(ClickEvent.runCommand(QUIT_COMMAND)));
+        events.record(player, "parttime_start", seatId);
     }
 
     private void end(Player player, String reason) {
         var shift = shifts.remove(player.getUniqueId());
         if (shift != null) {
             player.sendMessage(messages.get(reason, "total", shift.paid * pay.perPeriod()));
+            events.record(player, "parttime_end", reason.substring(reason.indexOf('.') + 1));
         }
     }
 
@@ -420,6 +429,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        shifts.remove(event.getPlayer().getUniqueId());
+        if (shifts.remove(event.getPlayer().getUniqueId()) != null) {
+            events.record(event.getPlayer(), "parttime_end", "disconnect");
+        }
     }
 }

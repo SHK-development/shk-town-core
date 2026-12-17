@@ -2,6 +2,7 @@ package kr.shkworld.shktown.config.living;
 
 import static kr.shkworld.shktown.core.living.farming.FarmingRules.*;
 
+import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.core.living.farming.FarmingRules;
 import org.bukkit.configuration.ConfigurationSection;
 import java.util.ArrayList;
@@ -16,7 +17,13 @@ import java.util.Map;
 public final class FarmingRulesLoader {
     private FarmingRulesLoader() {}
 
+    /** 위치 레지스트리 없이 읽는다: {@code zone: {ref: ...}}는 풀리지 않는다 (인라인 좌표만). */
     public static FarmingRules load(ConfigurationSection config) {
+        return load(config, LocationRefs.none());
+    }
+
+    /** @param refs {@code zone: {ref: <구역 id>}}를 푸는 위치 레지스트리. 풀 수 없으면 경고하고 zone 없이 읽는다 (plots가 있으면 예외). */
+    public static FarmingRules load(ConfigurationSection config, LocationRefs refs) {
         var crops = new LinkedHashMap<String, Crop>();
         var seeds = new HashSet<String>();
         var section = require(config, "crops");
@@ -73,7 +80,11 @@ public final class FarmingRulesLoader {
         Zone zone = null;
         var zoneSection = config.getConfigurationSection("zone");
         String zoneWorld = zoneSection == null ? "" : zoneSection.getString("world", "");
-        if (!zoneWorld.isBlank()) {
+        String zoneRef = zoneSection == null ? null : zoneSection.getString("ref");
+        if (zoneRef != null) {
+            zone = refs.zone(zoneRef, "zone", "farming").map(found -> new Zone(found.world(), found.minX(), found.minY(),
+                    found.minZ(), found.maxX(), found.maxY(), found.maxZ())).orElse(null);
+        } else if (!zoneWorld.isBlank()) {
             var min = zoneSection.getIntegerList("min");
             var max = zoneSection.getIntegerList("max");
             if (min.size() != 3 || max.size() != 3) {

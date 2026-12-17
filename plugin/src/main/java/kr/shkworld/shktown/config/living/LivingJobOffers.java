@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.living;
 
+import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.core.license.LicenseType;
 import org.bukkit.configuration.ConfigurationSection;
 
@@ -64,9 +65,18 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
         }
     }
 
+    /** 위치 레지스트리 없이 읽는다: 납품 장소의 {@code ref:}는 풀리지 않는다 (인라인 좌표만). */
     public static LivingJobOffers load(ConfigurationSection config) {
+        return load(config, LocationRefs.none(), "");
+    }
+
+    /**
+     * @param refs 납품 장소 {@code ref:}를 푸는 위치 레지스트리
+     * @param kind 납품 장소 구역에 기대하는 locations.yml kind (다르면 경고만, 빈 문자열이면 검사 안 함)
+     */
+    public static LivingJobOffers load(ConfigurationSection config, LocationRefs refs, String kind) {
         return new LivingJobOffers(tool(config), promotions(config), trades(config.getConfigurationSection("exchanges"), false),
-                delivery(config), purchase(config));
+                delivery(config, refs, kind), purchase(config));
     }
 
     /** {@code basic-axe}는 이미 배포된 벌목 설정 파일을 위한 이전 키다 (새 키가 없을 때만 읽음, 파일은 수정하지 않음). */
@@ -137,7 +147,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
                 section.contains("materials") ? materials(section) : Map.of()));
     }
 
-    private static Optional<Delivery> delivery(ConfigurationSection config) {
+    private static Optional<Delivery> delivery(ConfigurationSection config, LocationRefs refs, String kind) {
         var section = config.getConfigurationSection("delivery");
         if (section == null) {
             return Optional.empty();
@@ -147,17 +157,29 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
         if (quests.isEmpty()) {
             throw new IllegalArgumentException("납품 퀘스트가 비어 있습니다: " + path(section, "ends"));
         }
-        return Optional.of(new Delivery(zone, quests, places(section)));
+        return Optional.of(new Delivery(zone, quests, places(section, refs, kind)));
     }
 
-    /** {@code places: [{name, world, min: [x,y,z], max: [x,y,z]}, ...]}. 없으면 빈 목록 (납품 받지 않음). */
-    private static List<Place> places(ConfigurationSection section) {
+    /**
+     * {@code places: [{name, world, min: [x,y,z], max: [x,y,z]}, ...]}. 좌표 대신 {@code {name, ref: <구역 id>}}도 쓴다
+     * (locations.md). 풀 수 없는 ref는 경고하고 그 장소만 건너뛴다. 없으면 빈 목록 (납품 받지 않음).
+     */
+    private static List<Place> places(ConfigurationSection section, LocationRefs refs, String kind) {
         var result = new ArrayList<Place>();
         var list = section.getMapList("places");
         for (int i = 0; i < list.size(); i++) {
             var entry = list.get(i);
             var where = path(section, "places") + "[" + i + "]";
             var name = String.valueOf(entry.get("name")).trim();
+            if (entry.containsKey("ref")) {
+                if (!entry.containsKey("name") || name.isEmpty()) {
+                    throw new IllegalArgumentException(where + ": name이 있어야 합니다");
+                }
+                refs.zone(String.valueOf(entry.get("ref")).trim(), where, kind).ifPresent(zone -> result.add(
+                        new Place(name, zone.world(), zone.minX(), zone.minY(), zone.minZ(), zone.maxX(), zone.maxY(),
+                                zone.maxZ())));
+                continue;
+            }
             var world = String.valueOf(entry.get("world")).trim();
             if (!entry.containsKey("name") || name.isEmpty() || !entry.containsKey("world") || world.isEmpty()) {
                 throw new IllegalArgumentException(where + ": name과 world가 있어야 합니다");

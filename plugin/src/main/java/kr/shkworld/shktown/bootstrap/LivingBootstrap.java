@@ -59,6 +59,8 @@ public final class LivingBootstrap {
     private FishingModule fishing;
     private SlaughterModule slaughter;
     private final kr.shkworld.shktown.core.common.Preferences preferences;
+    /** 위치 레지스트리: 납품 장소·농사 구역·도축 우리의 {@code ref:}를 푼다 (locations.md). */
+    private final kr.shkworld.shktown.config.location.Locations locations;
     private final kr.shkworld.shktown.service.health.VirtualHealth health;
     private final kr.shkworld.shktown.service.health.VirtualHealthHud healthHud;
     /** 공통 체력의 피해·회복·기절 (POL-048). health.yml을 읽지 못하면 null (체력은 도축만 바꾼다) */
@@ -77,9 +79,11 @@ public final class LivingBootstrap {
                            String currency, ServiceGate gate, boolean nodeJobs,
                            FishingGuard fishingGuard, FarmingGuard farmingGuard, Messages messages,
                            kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu,
-                           kr.shkworld.shktown.core.common.Preferences preferences)
+                           kr.shkworld.shktown.core.common.Preferences preferences,
+                           kr.shkworld.shktown.config.location.Locations locations)
             throws IOException, SQLException {
         this.plugin = plugin;
+        this.locations = locations;
         this.preferences = preferences;
         this.gate = gate;
         this.messages = messages;
@@ -218,7 +222,7 @@ public final class LivingBootstrap {
         try {
             // 설정 오류는 시작 시점에 바로 알린다.
             yaml = load(file);
-            offers = LivingJobOffers.load(yaml);
+            offers = LivingJobOffers.load(yaml, locations.refs(), "fishing");
             FishingRulesLoader.load(yaml);
             xpHud.register(profile, offers);
             limitExperience(profile, offers);
@@ -269,10 +273,10 @@ public final class LivingBootstrap {
         var playerSettings = new kr.shkworld.shktown.persistence.PlayerSettingsStorage();
         try {
             var yaml = load(file);
-            offers = LivingJobOffers.load(yaml);
+            offers = LivingJobOffers.load(yaml, locations.refs(), "farming");
             xpHud.register(profile, offers);
             limitExperience(profile, offers);
-            rules = FarmingRulesLoader.load(yaml);
+            rules = FarmingRulesLoader.load(yaml, locations.refs());
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             farmStorage.initialize(source);
             playerSettings.initialize(source);
@@ -313,10 +317,10 @@ public final class LivingBootstrap {
         var slaughterStorage = new SlaughterStorage();
         try {
             var yaml = load(file);
-            offers = LivingJobOffers.load(yaml);
+            offers = LivingJobOffers.load(yaml, locations.refs(), "slaughter");
             xpHud.register(profile, offers);
             limitExperience(profile, offers);
-            rules = SlaughterRulesLoader.load(yaml);
+            rules = SlaughterRulesLoader.load(yaml, locations.refs());
             // 승급이 없는 최고 등급(5급)은 experience-cap에서 멈춘다 (개발자 2026-12-09)
             licenses.limitExperienceAtOrBelow(kr.shkworld.shktown.core.license.LicenseType.SKINNING, SlaughterRules.MIN_GRADE, rules.experienceCap());
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
@@ -448,7 +452,7 @@ public final class LivingBootstrap {
     private void enableJob(LivingJobCommands.Profile profile, YamlConfiguration yaml, PromotionService promotions,
                            String currency, boolean deliveries, ServiceGate gate) {
         var rules = ResourceNodeRulesLoader.load(profile.license(), yaml);
-        var offers = LivingJobOffers.load(yaml);
+        var offers = LivingJobOffers.load(yaml, locations.refs(), profile.license().getId());
         xpHud.register(profile, offers);
         limitExperience(profile, offers);
         status.register(profile.license(), offers);

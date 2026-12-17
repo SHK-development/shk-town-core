@@ -2,7 +2,7 @@ name: SHKTown
 version: '0.1.0-SNAPSHOT'
 main: kr.shkworld.shktown.SHKTown
 api-version: '26.3'
-softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops, PlaceholderAPI, BetterHud, AxTrade]
+softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops, PlaceholderAPI, BetterHud, AxTrade, Citizens]
 libraries:
   - com.zaxxer:HikariCP:7.1.0
   - com.mysql:mysql-connector-j:26.10.0
@@ -237,6 +237,8 @@ commands:
     usage: |-
       /shkmap pos1|pos2   (바라보는 블록)
       /shkmap zone
+      /shkmap point <ID>   (locations.yml 지점)
+      /shkmap zone <ID> <kind>   (locations.yml 구역, pos1·pos2 필요)
       /shkmap plot <ID>
       /shkmap spawn|entry|exit
       /shkmap pen <ID> <chicken|pig|cow> [spread]

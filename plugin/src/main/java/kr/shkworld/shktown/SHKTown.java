@@ -45,6 +45,8 @@ public class SHKTown extends JavaPlugin {
     private static final int DEFAULT_POOL_SIZE = 10;
     private static final int MAX_DRAIN_TIMEOUT_SECONDS = 600;
     private HikariDataSource licenseDatabase;
+    /** 알파 플레이 데이터 수집. DB 연결을 닫기 전에 먼저 닫는다. */
+    private kr.shkworld.shktown.bootstrap.AlphaDataBootstrap alphaData;
     private kr.shkworld.shktown.listener.theft.VendingTheft vendingTheft;
     private TutorialLicenseGrantService tutorialGrants;
     private TutorialLicenseGrantSettings tutorialGrantSettings;
@@ -55,6 +57,7 @@ public class SHKTown extends JavaPlugin {
         var settings = tutorialGrantSettings;
         return settings == null ? java.util.List.of() : settings.types();
     }
+    private kr.shkworld.shktown.config.location.Locations locations;
     private LivingBootstrap livingJobs;
     private kr.shkworld.shktown.bootstrap.FacilityBootstrap facilities;
     private kr.shkworld.shktown.bootstrap.ProfessionBootstrap professions;
@@ -95,6 +98,11 @@ public class SHKTown extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         messages = Messages.load(this);
+        // 위치 레지스트리(locations.yml): 좌표를 쓰는 콘텐츠가 ref를 풀 수 있도록 다른 설정보다 먼저 읽는다.
+        locations = new kr.shkworld.shktown.config.location.Locations(this);
+        locations.reload();
+        // NPC 위치 점검은 Citizens가 NPC를 불러온 뒤(기동이 끝난 다음 틱)에 한다.
+        getServer().getScheduler().runTask(this, locations::checkNpcs);
         // 안전 종료 거절 문구 (채팅·액션바·상점 거절 사유가 모두 문자열로 쓴다)
         gate.refusal(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                 .serialize(messages.get("common.draining")));
@@ -251,6 +259,11 @@ public class SHKTown extends JavaPlugin {
         getLogger().info("사망 페널티: 보유 돈의 " + percent.toPlainString() + "% [임시]");
     }
 
+    /** 시청 전입 위치: 인라인 위치 또는 {ref: <지점 id>}. 없거나 ref를 풀 수 없으면 null (옮기지 않음, 풀 수 없으면 경고). */
+    private org.bukkit.Location location(org.bukkit.configuration.ConfigurationSection section, String key) {
+        return locations.refs().location(section, key, "config.yml cityhall.arrival." + key).orElse(null);
+    }
+
     /** 신규 시민 전입 대기·심화 (CITYHALL-REQ-002·003). 켜지면 {@code /공무 안내 <이름>}을 붙인다. 기본 꺼짐. */
     private void enableCityHallArrivals(Map<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension> civil) {
         var section = getConfig().getConfigurationSection("cityhall.arrival");
@@ -260,7 +273,7 @@ public class SHKTown extends JavaPlugin {
         try {
             var settings = new kr.shkworld.shktown.listener.cityhall.CityHallArrivals.Settings(true,
                     section.getLong("wait-seconds", 300) * 1000L, section.getLong("check-ticks", 20),
-                    section.getLocation("waiting-location"), section.getLocation("advanced-location"),
+                    location(section, "waiting-location"), location(section, "advanced-location"),
                     section.getStringList("advanced-commands"), section.getStringList("guided-commands"));
             var storage = new kr.shkworld.shktown.persistence.cityhall.ArrivalStorage();
             storage.initialize(licenseDatabase);
@@ -268,6 +281,7 @@ public class SHKTown extends JavaPlugin {
             var arrivals = new kr.shkworld.shktown.listener.cityhall.CityHallArrivals(this, messages, settings, storage,
                     new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase),
                     kr.shkworld.shktown.listener.cityhall.CityHallHelp.staffOnDuty(staffPermission));
+            arrivals.playEvents(alphaData.events());
             arrivals.enable();
             civil.put("안내", new kr.shkworld.shktown.command.civil.CivilCommands.Extension() {
                 @Override
@@ -294,6 +308,8 @@ public class SHKTown extends JavaPlugin {
             var yaml = kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml", "radio", "alert-levels",
                     "rank-quotas");
             var rules = kr.shkworld.shktown.config.civil.CivilConfig.parse(yaml);
+            // 의료청 [의료] 물품은 본인 기본 인벤토리·장비 칸에서만 옮긴다 (MEDICAL-REQ-014)
+            kr.shkworld.shktown.service.item.Untradable.ownInventoryOnly(rules.ownInventoryOnlyItems());
             var channels = kr.shkworld.shktown.service.civil.CivilRadio.parse(yaml.getConfigurationSection("radio"), rules);
             var alertLevels = kr.shkworld.shktown.service.civil.CivilAlert.parse(yaml.getConfigurationSection("alert-levels"),
                     rules);
@@ -456,7 +472,9 @@ public class SHKTown extends JavaPlugin {
         EconomySchema.initialize(licenseDatabase);
         var treasuryStorage = new kr.shkworld.shktown.persistence.treasury.TreasuryStorage();
         treasuryStorage.initialize(licenseDatabase);
-        new kr.shkworld.shktown.command.admin.MapSetupCommands(this).enable();
+        // 알파 플레이 데이터 수집 (alpha-data.md). 실패해도 다른 기능은 그대로 시작한다.
+        alphaData = kr.shkworld.shktown.bootstrap.AlphaDataBootstrap.start(this, licenseDatabase);
+        new kr.shkworld.shktown.command.admin.MapSetupCommands(this, locations).enable();
         var settingsMenu = new kr.shkworld.shktown.command.settings.SettingsMenu(this, messages);
         settingsMenu.enable();
         // 플레이어별 UI 글꼴 (player_settings 키 ui.font). 실패해도 다른 기능은 그대로 시작한다.
@@ -468,6 +486,7 @@ public class SHKTown extends JavaPlugin {
                     new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), fontSettings, messages,
                     getConfig().getConfigurationSection("ui"));
             playerFont.enable(settingsMenu);
+            playerFont.playEvents(alphaData.events());
             // /설정을 Glyphwork 설정 화면으로 연다 (ui.settings-menu 기본 이름, 비우면 상자 메뉴). 상자 메뉴는 /설정 상자.
             var settingsBase = getConfig().getString("ui.settings-menu", "").trim();
             if (!settingsBase.isEmpty()) {
@@ -564,7 +583,7 @@ public class SHKTown extends JavaPlugin {
             notices = null;
         }
         try {
-            navigation = new kr.shkworld.shktown.service.navigation.Navigation(this, messages);
+            navigation = new kr.shkworld.shktown.service.navigation.Navigation(this, messages, locations);
             navigation.enable();
             if (playerPreferences != null) {
                 var prefs = playerPreferences;
@@ -590,8 +609,11 @@ public class SHKTown extends JavaPlugin {
             getLogger().log(Level.SEVERE, "연락처·문자를 초기화하지 못했습니다.", e);
         }
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
-                economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts);
+                economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts, locations);
         // 알바 현황 (프리미엄 앱): 시설(알바 자리)이 만들어진 뒤에 연결한다.
+        if (facilities.partTime() != null) {
+            facilities.partTime().playEvents(alphaData.events());
+        }
         if (premium != null && facilities.partTime() != null) {
             partTimeBoard = new kr.shkworld.shktown.service.parttime.PartTimeBoard(this, facilities.partTime(),
                     premium.status()::isPremium, messages);
@@ -616,8 +638,12 @@ public class SHKTown extends JavaPlugin {
                 var promotions = economy.promotions(licenses);
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu,
-                        playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences);
+                        playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences,
+                        locations);
                 connectDeathPenalty(currency);
+                if (livingJobs.health() != null) {
+                    livingJobs.health().playEvents(alphaData.events());
+                }
                 if (playerPreferences != null) {
                     var living = livingJobs;
                     var prefs = playerPreferences;
@@ -783,6 +809,10 @@ public class SHKTown extends JavaPlugin {
         if (livingJobs != null) {
             livingJobs.close();
             livingJobs = null;
+        }
+        if (alphaData != null) {
+            alphaData.close();
+            alphaData = null;
         }
         if (licenseDatabase != null) {
             licenseDatabase.close();

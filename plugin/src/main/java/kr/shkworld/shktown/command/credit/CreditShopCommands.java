@@ -4,7 +4,6 @@ import kr.shkworld.shktown.core.credit.CreditProduct;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.credit.CreditStorage;
 import kr.shkworld.shktown.persistence.gift.GiftStorage;
-import kr.shkworld.shktown.persistence.living.SlaughterStorage;
 import kr.shkworld.shktown.service.credit.CreditShop;
 import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.OfflinePlayer;
@@ -39,6 +38,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class CreditShopCommands implements CommandExecutor {
     private static final long CONFIRM_MILLIS = 30_000;
+    /** 아이템화 전 설정이 쓰던 종류 이름. 도전권 아이템 상품으로 읽는다. */
+    private static final String LEGACY_PASSES_KIND = "SLAUGHTER_PASSES";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private record Pending(String key, String token, long until) {}
@@ -63,9 +64,7 @@ public final class CreditShopCommands implements CommandExecutor {
         credits.initialize(database);
         var gifts = new GiftStorage();
         gifts.initialize(database);
-        var slaughter = new SlaughterStorage();
-        slaughter.initialize(database);
-        var shop = new CreditShop(database, credits, gifts, slaughter, products(plugin));
+        var shop = new CreditShop(database, credits, gifts, products(plugin));
         var commands = new CreditShopCommands(plugin, new PlayerTasks(plugin, database), shop, messages);
         Objects.requireNonNull(plugin.getCommand("크레딧상점"), "plugin.yml에 없는 명령: 크레딧상점").setExecutor(commands);
         return commands;
@@ -92,9 +91,16 @@ public final class CreditShopCommands implements CommandExecutor {
             if (product == null) {
                 throw new IllegalArgumentException("상품 설정이 아닙니다: " + key);
             }
-            var kind = CreditProduct.Kind.valueOf(product.getString("kind", "ITEM").toUpperCase(Locale.ROOT));
-            list.add(new CreditProduct(key, product.getString("name", ""), product.getLong("price-cd", 0), kind,
-                    product.getString("item", ""), product.getInt("amount", 0), product.getBoolean("on-sale", true)));
+            var kind = product.getString("kind", "ITEM").toUpperCase(Locale.ROOT);
+            var item = product.getString("item", "");
+            if (kind.equals(LEGACY_PASSES_KIND)) {
+                // 아이템화 전 설정 호환 (SLTITEM-REQ-006): 도전권 상품은 같은 아이템을 선물함으로 보낸다
+                item = CreditProduct.SLAUGHTER_EXTRA_TICKET;
+            } else if (!kind.equals("ITEM")) {
+                throw new IllegalArgumentException("알 수 없는 상품 종류 " + kind + ": " + key);
+            }
+            list.add(new CreditProduct(key, product.getString("name", ""), product.getLong("price-cd", 0), item,
+                    product.getInt("amount", 0), product.getBoolean("on-sale", true)));
         }
         if (list.isEmpty()) {
             throw new IllegalArgumentException("상품이 없습니다");
@@ -173,13 +179,8 @@ public final class CreditShopCommands implements CommandExecutor {
                 case PURCHASED -> {
                     plugin.getLogger().info("크레딧 상점 구매: " + id + " " + product.key() + " -" + product.price()
                             + "CD (ref shop:" + product.key() + ":" + quoted.token() + ")");
-                    if (product.kind() == CreditProduct.Kind.ITEM) {
-                        player.sendMessage(messages.get("credit-shop.purchased-item", "name", product.name(),
-                                "balance", number(outcome.balance())));
-                    } else {
-                        player.sendMessage(messages.get("credit-shop.purchased-passes", "name", product.name(),
-                                "passes", outcome.passes(), "balance", number(outcome.balance())));
-                    }
+                    player.sendMessage(messages.get("credit-shop.purchased-item", "name", product.name(),
+                            "balance", number(outcome.balance())));
                 }
                 case INSUFFICIENT -> player.sendMessage(messages.get("credit-shop.insufficient",
                         "price", number(product.price()), "balance", number(outcome.balance())));

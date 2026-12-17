@@ -1,0 +1,45 @@
+# 위치 레지스트리 (locations.md). 건축팀이 맵을 바꿀 때 콘텐츠 설정(navigation.yml, config.yml, fishing.yml 등)과 코드를
+# 고치지 않고 이 파일 한 곳에서 지점(points)과 구역(zones)을 바꾼다. 콘텐츠 설정은 좌표 대신 ref: <id>로 여기를 가리킨다.
+# 기존 인라인 좌표도 그대로 읽는다. 이 파일은 기동 때 읽는다 (/shknav reload도 다시 읽는다).
+#
+# 검증: 잘못된 항목(ID 형식·중복, 모르는 월드, 좌표 누락·숫자 아님, kind 누락)은 기동 로그에 경고하고 그 항목만 건너뛴다.
+# ID는 지점과 구역이 함께 쓴다 (소문자·숫자·_·- 1~48자, 겹치면 안 됨).
+#
+# 좌표 찍기: 게임 안에서 /shkmap point <id>, /shkmap pos1·pos2 후 /shkmap zone <id> <kind> 를 치면 아래에 붙여 넣을
+# 조각이 나온다 (파일은 바뀌지 않는다).
+
+# 논리 월드 이름 → 실제 Bukkit 월드 이름. 지점·구역의 world에는 논리 이름을 쓴다 (여기에 없으면 실제 월드 이름으로 받는다).
+# 맵이 확정되면 논리 월드 목록을 건축팀과 정한다 [임시].
+worlds:
+  city: world
+
+# 지점: world, x, y, z, 선택 yaw·pitch, 선택 npc(Citizens NPC ID), 선택 note.
+# npc가 있으면 기동 뒤 Citizens NPC 위치와 비교해 월드가 다르거나 2블록을 넘게 어긋나면 경고한다 (읽기 전용, NPC·지점은 안 바꿈).
+#
+# 예:
+# points:
+#   bank_teller:
+#     {world: city, x: 120.5, y: 64, z: -35.5, yaw: 90, pitch: 0, npc: 17, note: 은행 창구 NPC}
+#   bus_plaza: {world: city, x: 100.5, y: 64, z: 20.5}
+#
+# 이 지점을 쓰는 곳 (좌표 대신 ref):
+#   navigation.yml  destinations: - {id: bus_plaza, name: 광장 버스 정류장, category: bus, ref: bus_plaza}
+#   config.yml      parttime.seats.<자리>.location: {ref: store_counter}
+#                   cityhall.arrival.waiting-location: {ref: cityhall_wait}   (advanced-location도 같음)
+#   skinning.yml    pens: - {id: chicken-1, animal: chicken, spawn: {ref: chicken_spawn}, entry: {ref: chicken_entry}, exit: {ref: chicken_exit}}
+#                   (world를 생략하면 ref 지점의 월드를 쓴다)
+points: {}
+
+# 구역: kind(용도, 소문자 단어: fishing·mining·woodcutting·farming·slaughter·cityhall 등), world,
+# min: [x, y, z], max: [x, y, z] (정수 블록 좌표, 양 끝 포함, 어느 쪽이 커도 된다), 선택 note.
+# 콘텐츠가 기대한 kind와 다르면 경고만 하고 그대로 쓴다.
+#
+# 예:
+# zones:
+#   lake_delivery: {kind: fishing, world: city, min: [100, 60, 200], max: [110, 70, 210], note: 낚시 납품 장소}
+#   farm_area: {kind: farming, world: city, min: [300, 60, 300], max: [380, 80, 380]}
+#
+# 이 구역을 쓰는 곳 (좌표 대신 ref):
+#   fishing.yml·mining.yml·woodcutting.yml  delivery.places: - {name: 낚시 납품소, ref: lake_delivery}
+#   farming.yml     zone: {ref: farm_area}
+zones: {}

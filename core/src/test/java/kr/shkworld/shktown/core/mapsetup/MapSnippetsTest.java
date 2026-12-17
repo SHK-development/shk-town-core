@@ -34,4 +34,22 @@ class MapSnippetsTest {
         assertThrows(IllegalArgumentException.class,
                 () -> MapSnippets.pen("p", "pig", "world", b, 17, new Spot(0, 0, 0, 0), new Spot(0, 0, 0, 0)));
     }
+
+    @Test
+    void locationSnippetsMatchTheLocationsYamlFormat() {
+        assertEquals("# locations.yml의 points: 아래에 붙여 넣으세요\n  bank_teller: {world: city, x: 12.5, y: 64, z: -3.25, yaw: 90, pitch: -10}",
+                MapSnippets.locationPoint("bank_teller", "city", 12.5, 64.0, -3.25, 90f, -10.4f));
+        assertEquals("# locations.yml의 zones: 아래에 붙여 넣으세요\n  lake: {kind: fishing, world: city, min: [-3, 64, -5], max: [10, 70, 20]}",
+                MapSnippets.locationZone("lake", "fishing", "city", new Block(10, 70, -5), new Block(-3, 64, 20)));
+    }
+
+    @Test
+    void locationSnippetsRejectBadIdsAndKinds() {
+        var b = new Block(0, 0, 0);
+        assertThrows(IllegalArgumentException.class, () -> MapSnippets.locationPoint("Bank", "city", 0, 0, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> MapSnippets.locationPoint("a}\nx", "city", 0, 0, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> MapSnippets.locationPoint("a", "ci'ty", 0, 0, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> MapSnippets.locationZone("a", "Fishing", "city", b, b));
+        assertThrows(IllegalArgumentException.class, () -> MapSnippets.locationZone("a", "x\ny", "city", b, b));
+    }
 }

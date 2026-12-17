@@ -58,6 +58,19 @@ abstract class SlaughterStorageContract {
         }
     }
 
+    /**
+     * 아이템화 전에 쌓인 DB 도전권 잔액을 만든다. 새 도전권은 DB에 쓰지 않으므로 코드에는 지급 메서드가 없고,
+     * 시험에서만 지갑 줄을 직접 고친다 (지갑은 먼저 grant로 만들어 둔다).
+     */
+    void seedLegacyPasses(int amount) throws SQLException {
+        try (var c = db.getConnection(); var statement = c.prepareStatement(
+                "UPDATE slaughter_wallets SET passes = passes + ? WHERE player_uuid = ?")) {
+            statement.setInt(1, amount);
+            statement.setString(2, player.toString());
+            assertEquals(1, statement.executeUpdate(), "지갑이 먼저 있어야 한다");
+        }
+    }
+
     Wallet wallet(long day) throws SQLException {
         try (var c = db.getConnection()) {
             return storage.wallet(c, player, day);
@@ -68,9 +81,7 @@ abstract class SlaughterStorageContract {
     void resetEntriesClearsOnlyTodaysEntryCountAndKeepsTicketsAndPasses() throws SQLException {
         assertTrue(grant(2, true, DAY));
         assertTrue(grant(10, false, DAY));
-        try (var c = db.getConnection()) {
-            storage.addPasses(c, player, 2);
-        }
+        seedLegacyPasses(2);
         assertEquals(Entry.DAILY, enter(1, DAY));
         assertEquals(Entry.DAILY, enter(1, DAY));
         Wallet before = wallet(DAY);
@@ -127,15 +138,43 @@ abstract class SlaughterStorageContract {
         assertEquals(Entry.DAILY, enter(3, DAY));
         assertEquals(Entry.DAILY, enter(1, DAY));
         assertEquals(Entry.DAILY, enter(2, DAY));
-        assertEquals(Entry.NO_ENTRIES, enter(1, DAY), "하루 3회, 도전권 없음");
-        assertEquals(new Wallet(14, 0, 3, 0), wallet(DAY), "실패한 입장은 입장권을 차감하지 않는다");
+        assertEquals(Entry.ITEM, enter(1, DAY), "하루 3회와 예전 도전권을 다 썼으면 가방의 도전권 아이템이 필요하다");
+        assertEquals(new Wallet(14, 0, 3, 0), wallet(DAY),
+                "ITEM 판정은 DB를 바꾸지 않는다: 입장권을 차감하지 않고 입장 횟수 3도 늘지 않는다 (SLTITEM-REQ-004)");
 
-        try (var c = db.getConnection()) {
-            assertEquals(1, storage.addPasses(c, player, 1));
-        }
+        seedLegacyPasses(1);
         assertEquals(Entry.PASS, enter(3, DAY), "추가 도전에도 일반 입장권이 필요하다");
         assertEquals(new Wallet(11, 0, 3, 0), wallet(DAY));
+        assertEquals(Entry.ITEM, enter(1, DAY), "예전 잔액이 없어진 뒤에야 아이템");
         assertEquals(Entry.DAILY, enter(1, DAY + 1), "다음 날 다시 3회");
+    }
+
+    @Test
+    void legacyPassesAreSpentBeforeTheItemAndOnlyAfterDailyEntries() throws SQLException {
+        // AC-005: 예전 DB 잔액 -> 아이템 순서, 일일 입장 3회가 먼저
+        assertTrue(grant(10, false, DAY));
+        seedLegacyPasses(2);
+        for (int i = 0; i < ENTRY_LIMIT; i++) {
+            assertEquals(Entry.DAILY, enter(1, DAY), "입장 3회 이내에는 도전권 잔액을 건드리지 않는다 (AC-003)");
+        }
+        assertEquals(2, wallet(DAY).passes());
+        assertEquals(Entry.PASS, enter(1, DAY));
+        assertEquals(Entry.PASS, enter(1, DAY));
+        assertEquals(Entry.ITEM, enter(1, DAY));
+        assertEquals(0, wallet(DAY).passes(), "잔액은 음수가 되지 않는다");
+    }
+
+    @Test
+    void enterSlotIsItemWithoutTouchingTheDatabaseWhenNothingIsLeft() throws SQLException {
+        // 지갑 줄이 없어도 오류 없이 ITEM (새 플레이어가 도전권 아이템만 들고 있는 경우는 입장권 단계에서 걸러진다)
+        try (var c = db.getConnection()) {
+            for (int i = 0; i < ENTRY_LIMIT; i++) {
+                assertEquals(Entry.DAILY, storage.enterSlot(c, player, DAY, ENTRY_LIMIT));
+            }
+            assertEquals(Entry.ITEM, storage.enterSlot(c, player, DAY, ENTRY_LIMIT));
+            assertEquals(Entry.ITEM, storage.enterSlot(c, player, DAY, ENTRY_LIMIT), "몇 번을 물어도 DB는 그대로");
+        }
+        assertEquals(ENTRY_LIMIT, wallet(DAY).entriesToday());
     }
 
     @Test
@@ -148,9 +187,7 @@ abstract class SlaughterStorageContract {
     @Test
     void cancelEntryRestoresTicketsAndTheUsedEntry() throws SQLException {
         assertTrue(grant(10, false, DAY));
-        try (var c = db.getConnection()) {
-            storage.addPasses(c, player, 1);
-        }
+        seedLegacyPasses(1);
         for (int i = 0; i < ENTRY_LIMIT; i++) {
             enter(1, DAY);
         }
@@ -159,6 +196,8 @@ abstract class SlaughterStorageContract {
             storage.cancelEntry(c, player, DAY, 2, Entry.PASS);
             storage.cancelEntry(c, player, DAY, 1, Entry.DAILY);
             assertThrows(IllegalArgumentException.class, () -> storage.cancelEntry(c, player, DAY, 1, Entry.NO_TICKETS));
+            assertThrows(IllegalArgumentException.class, () -> storage.cancelEntry(c, player, DAY, 1, Entry.ITEM),
+                    "ITEM 입장은 DB에 쓴 것이 없다: 아이템 반환은 호출자가 한다");
         }
         assertEquals(new Wallet(8, 1, 2, 0), wallet(DAY), "입장 3장·도전 2장 중 되돌린 2장·1장만 복구");
     }

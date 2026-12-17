@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.living;
 
+import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules.Animal;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules.ByProduct;
@@ -25,7 +26,13 @@ import static kr.shkworld.shktown.core.living.slaughter.SlaughterRules.basisPoin
 public final class SlaughterRulesLoader {
     private SlaughterRulesLoader() {}
 
+    /** 위치 레지스트리 없이 읽는다: 우리의 {@code ref:}는 풀리지 않는다 (인라인 좌표만). */
     public static SlaughterRules load(ConfigurationSection config) {
+        return load(config, LocationRefs.none());
+    }
+
+    /** @param refs 우리 spawn·entry·exit의 {@code {ref: <지점 id>}}를 푸는 위치 레지스트리 */
+    public static SlaughterRules load(ConfigurationSection config, LocationRefs refs) {
         var animals = new LinkedHashMap<String, Animal>();
         var tags = new HashSet<String>();
         var section = require(config, "animals");
@@ -67,7 +74,7 @@ public final class SlaughterRulesLoader {
             throw new IllegalArgumentException("도축 health.fatal은 max보다 작아야 합니다.");
         }
         var zone = ZoneId.of(text(config, "timezone"));
-        var pens = pens(config, animals);
+        var pens = pens(config, animals, refs);
         return new SlaughterRules(animals, extra, tickets, positive(session, "daily-entries"),
                 positive(session, "animals"), positive(session, "seconds"), health, positive(config, "experience-cap"),
                 zone, pens);
@@ -75,8 +82,14 @@ public final class SlaughterRulesLoader {
 
     private static final double DEFAULT_SPREAD = 3;
 
-    /** 우리 목록은 비어 있을 수 있다 (맵 제작 전: 입장 명령만 "준비 중"). id는 겹치면 안 된다. */
-    private static List<Pen> pens(ConfigurationSection config, Map<String, Animal> animals) {
+    private static final List<String> PEN_POINTS = List.of("spawn", "entry", "exit");
+
+    /**
+     * 우리 목록은 비어 있을 수 있다 (맵 제작 전: 입장 명령만 "준비 중"). id는 겹치면 안 된다. spawn·entry·exit는
+     * 좌표 목록 대신 {@code {ref: <지점 id>}}를 쓸 수 있다 (locations.md). 이때 world는 생략할 수 있고(첫 ref 지점의 월드),
+     * 있으면 모든 ref 지점이 그 월드여야 한다. 풀 수 없거나 월드가 다른 우리는 경고하고 그 우리만 건너뛴다.
+     */
+    private static List<Pen> pens(ConfigurationSection config, Map<String, Animal> animals, LocationRefs refs) {
         var result = new ArrayList<Pen>();
         var ids = new HashSet<String>();
         for (var raw : config.getMapList("pens")) {
@@ -85,15 +98,52 @@ public final class SlaughterRulesLoader {
             String id = String.valueOf(map.getOrDefault("id", ""));
             String animal = String.valueOf(map.getOrDefault("animal", ""));
             String world = String.valueOf(map.getOrDefault("world", ""));
+            var refPoints = refPoints(refs, id, map);
+            if (refPoints == null) {
+                continue;
+            }
+            if (world.isBlank() && !refPoints.isEmpty()) {
+                world = refPoints.values().iterator().next().world();
+            }
             if (id.isBlank() || world.isBlank() || !animals.containsKey(animal)) {
                 throw new IllegalArgumentException("도축 우리 설정이 잘못되었습니다 (id·world 필요, animal은 animals의 키): " + map);
             }
             if (!ids.add(id)) {
                 throw new IllegalArgumentException("중복된 도축 우리 id: " + id);
             }
-            result.add(new Pen(id, animal, world, point(id, map, "spawn"), spread(id, map), point(id, map, "entry"), point(id, map, "exit")));
+            var penWorld = world;
+            if (refPoints.values().stream().anyMatch(found -> !found.world().equals(penWorld))) {
+                refs.warn("skinning.yml pens[" + id + "]: ref 지점의 월드가 우리 world(" + world + ")와 다릅니다. 이 우리를 건너뜁니다.");
+                continue;
+            }
+            result.add(new Pen(id, animal, world, penPoint(id, map, "spawn", refPoints), spread(id, map),
+                    penPoint(id, map, "entry", refPoints), penPoint(id, map, "exit", refPoints)));
         }
         return result;
+    }
+
+    /** 우리의 {@code {ref: ...}} 지점을 푼다. 하나라도 풀 수 없으면(경고를 남김) null, ref가 없으면 빈 맵. */
+    private static Map<String, kr.shkworld.shktown.core.location.Point> refPoints(LocationRefs refs, String pen,
+                                                                                  Map<String, Object> map) {
+        var found = new LinkedHashMap<String, kr.shkworld.shktown.core.location.Point>();
+        boolean failed = false;
+        for (var key : PEN_POINTS) {
+            if (map.get(key) instanceof Map<?, ?> value && value.containsKey("ref")) {
+                var point = refs.point(String.valueOf(value.get("ref")).trim(), "skinning.yml pens[" + pen + "]." + key);
+                if (point.isPresent()) {
+                    found.put(key, point.get());
+                } else {
+                    failed = true;
+                }
+            }
+        }
+        return failed ? null : found;
+    }
+
+    private static Point penPoint(String pen, Map<String, Object> map, String key,
+                                  Map<String, kr.shkworld.shktown.core.location.Point> refPoints) {
+        var ref = refPoints.get(key);
+        return ref == null ? point(pen, map, key) : new Point(ref.x(), ref.y(), ref.z(), ref.yaw());
     }
 
     /** spread는 선택이다 (기본 {@value #DEFAULT_SPREAD}블록). 0이면 spawn 한 점에 생성한다. */

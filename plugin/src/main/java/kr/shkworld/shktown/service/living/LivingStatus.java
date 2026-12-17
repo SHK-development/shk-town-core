@@ -119,8 +119,9 @@ public final class LivingStatus {
             var wallet = slaughter.wallet(connection, player, today.apply(daily.zone()).toEpochDay());
             var key = LicenseType.SKINNING.getId();
             values.put(key + "_entries", wallet.entriesToday() + " / " + daily.limit());
+            // 예전 DB 잔액만이다. 표시 값은 LivingStatusFeed가 가방의 추가 도전권 아이템을 더해 만든다.
             values.put(key + "_passes", String.valueOf(wallet.passes()));
-            // 입장 화면(입장 전용 NPC)용 원시 값: 오늘 남은 기본 입장 횟수. 다 쓰면 추가 도전권(passes)이 자동으로 쓰인다.
+            // 입장 화면(입장 전용 NPC)용 원시 값: 오늘 남은 기본 입장 횟수. 다 쓰면 예전 도전권 잔액, 그다음 가방의 추가 도전권 아이템이 쓰인다.
             values.put(key + "_entries_left", String.valueOf(Math.max(0, daily.limit() - wallet.entriesToday())));
             // 기본 입장권: 오늘 구매 수와 한도, 구매 가능 여부 (D5). 추가 입장권은 한도가 없다.
             boolean full = wallet.basicBoughtToday() >= daily.basicDaily();

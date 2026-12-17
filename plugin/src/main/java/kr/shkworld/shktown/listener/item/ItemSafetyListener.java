@@ -28,6 +28,8 @@ import java.util.Set;
  * ① 플레이어의 자발적 투척(Q·Ctrl+Q·창 밖 클릭)은 전면 금지한다. 시스템 드롭(Core 초과분, 몹 드롭 등)은 이벤트를 거치지 않아 허용된다.
  * ② 거래 불가 아이템은 일반 상자·통·호퍼 등 플레이어 간 전달이 가능한 곳에 넣을 수 없다. 본인 전용 보관 공간은
  *    {@link Untradable#registerSafeStorage}로 등록하면 허용한다. 우회 권한 shktown.item.bypass는 운영진 점검용이다.
+ * ③ 본인 인벤토리 전용 아이템({@link Untradable#ownInventoryOnly}, 의료청 [의료])은 본인 전용 창고·엔더창고·작업대 등
+ *    어떤 위쪽 창에도 넣을 수 없고 본인 기본 인벤토리·장비 칸에서만 옮긴다.
  */
 public final class ItemSafetyListener implements Listener {
     /** 본인 전용이거나 임시 조작 창이라 다른 플레이어에게 전달되지 않는 인벤토리 종류. */
@@ -35,6 +37,9 @@ public final class ItemSafetyListener implements Listener {
             InventoryType.ENDER_CHEST, InventoryType.WORKBENCH, InventoryType.ANVIL, InventoryType.SMITHING,
             InventoryType.STONECUTTER, InventoryType.GRINDSTONE, InventoryType.ENCHANTING, InventoryType.LOOM,
             InventoryType.CARTOGRAPHY, InventoryType.CREATIVE);
+    /** 본인 인벤토리 전용 아이템이 들어갈 수 있는 위쪽 창: 플레이어 자신의 인벤토리 화면뿐이다. */
+    private static final Set<InventoryType> OWN = EnumSet.of(InventoryType.CRAFTING, InventoryType.PLAYER,
+            InventoryType.CREATIVE);
     private static final String BYPASS = "shktown.item.bypass";
 
     private final Messages messages;
@@ -87,6 +92,17 @@ public final class ItemSafetyListener implements Listener {
         return inventory != null && !PERSONAL.contains(inventory.getType()) && !Untradable.allowsStorage(inventory);
     }
 
+    /** {@code item}을 {@code inventory}에 넣으면 안 되는가. */
+    static boolean refuses(Inventory inventory, ItemStack item) {
+        if (inventory == null) {
+            return false;
+        }
+        if (Untradable.ownInventoryOnly(item)) {
+            return !OWN.contains(inventory.getType());
+        }
+        return Untradable.is(item) && foreign(inventory);
+    }
+
     private static boolean isBundle(ItemStack item) {
         return item != null && item.getType().name().endsWith("BUNDLE");
     }
@@ -108,22 +124,19 @@ public final class ItemSafetyListener implements Listener {
             return;
         }
         var top = event.getView().getTopInventory();
-        if (!foreign(top)) {
-            return;
-        }
         boolean clickedTop = event.getRawSlot() >= 0 && event.getRawSlot() < top.getSize();
         boolean moves = false;
         if (clickedTop) {
             // 커서를 올려놓기, 핫바 숫자키·보조 손 교체로 윗 칸에 넣기
-            moves = Untradable.is(event.getCursor());
+            moves = refuses(top, event.getCursor());
             if (event.getClick() == ClickType.NUMBER_KEY && event.getHotbarButton() >= 0) {
-                moves |= Untradable.is(player.getInventory().getItem(event.getHotbarButton()));
+                moves |= refuses(top, player.getInventory().getItem(event.getHotbarButton()));
             }
             if (event.getClick() == ClickType.SWAP_OFFHAND) {
-                moves |= Untradable.is(player.getInventory().getItemInOffHand());
+                moves |= refuses(top, player.getInventory().getItemInOffHand());
             }
         } else if (event.isShiftClick()) {
-            moves = Untradable.is(event.getCurrentItem()); // 아래 칸에서 Shift+클릭으로 윗 칸에 보냄
+            moves = refuses(top, event.getCurrentItem()); // 아래 칸에서 Shift+클릭으로 윗 칸에 보냄
         }
         if (moves) {
             event.setCancelled(true);
@@ -137,7 +150,7 @@ public final class ItemSafetyListener implements Listener {
             return;
         }
         var top = event.getView().getTopInventory();
-        if (foreign(top) && Untradable.is(event.getOldCursor())
+        if (refuses(top, event.getOldCursor())
                 && event.getRawSlots().stream().anyMatch(slot -> slot < top.getSize())) {
             event.setCancelled(true);
             deny(player);
@@ -147,14 +160,14 @@ public final class ItemSafetyListener implements Listener {
     /** 호퍼·드로퍼·상자 수레 등 자동 이동. 거래 불가 아이템은 허용된 보관 공간 밖으로는 옮겨지지 않는다. */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onMove(InventoryMoveItemEvent event) {
-        if (blockTransfer && Untradable.is(event.getItem()) && foreign(event.getDestination())) {
+        if (blockTransfer && refuses(event.getDestination(), event.getItem())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onHopperPickup(InventoryPickupItemEvent event) {
-        if (blockTransfer && Untradable.is(event.getItem().getItemStack()) && foreign(event.getInventory())) {
+        if (blockTransfer && refuses(event.getInventory(), event.getItem().getItemStack())) {
             event.setCancelled(true);
         }
     }
