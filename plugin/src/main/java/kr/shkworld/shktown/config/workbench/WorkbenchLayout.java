@@ -37,12 +37,14 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
      * @param bar         진행 막대 칸. 진행률만큼 앞 칸부터 채운다
      * @param favorite    선택한 레시피의 즐겨찾기 등록·해제 버튼
      * @param start       시작 버튼. {@code stop}과 겹치면 겹친 칸은 대기 중에는 시작, 생산 중에는 중단이다
+     * @param blueprint   도면이 필요한 레시피(제작)를 골랐을 때만 그리는 도면 상태 칸 (남은 기회)
+     * @param protect     도면 보호권 토글 칸 (도면이 필요한 레시피를 골랐을 때만 그린다)
      * @param titleGlyph  제목 앞에 붙일 배경 글리프 문자열. 비면 기본 제목
      */
     public record ProductionScreen(List<Integer> quick, List<Integer> openList, List<Integer> inputs,
                                    List<Integer> output, List<Integer> progress, List<Integer> bar, List<Integer> info,
                                    List<Integer> favorite, List<Integer> start, List<Integer> stop, List<Integer> close,
-                                   String titleGlyph) {}
+                                   List<Integer> blueprint, List<Integer> protect, String titleGlyph) {}
 
     /**
      * 전체 레시피 화면. 레시피가 {@code recipes} 칸보다 많으면 페이지를 나눈다.
@@ -68,7 +70,9 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
             icon("filter-craftable", "crafting_table"), icon("empty", "barrier"),
             // 선택된 필터 버튼 (기본은 선택 안 된 버튼과 같은 아이템 + 반짝임, UI가 모델을 따로 지정할 수 있다)
             icon("filter-all-active", "chest"), icon("filter-favorites-active", "nether_star"),
-            icon("filter-craftable-active", "crafting_table"));
+            icon("filter-craftable-active", "crafting_table"),
+            // 도면 상태·보호권 토글 (제작 [임시, CRAFT-OPEN-001 개발자 확인 대기]: 도면은 인벤토리에서 자동으로 고른다)
+            icon("blueprint", "paper"), icon("protect-on", "totem_of_undying"), icon("protect-off", "gray_dye"));
 
     private static Map.Entry<String, Icon> icon(String key, String item) {
         return Map.entry(key, new Icon(item, ""));
@@ -76,7 +80,8 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
 
     public static final WorkbenchLayout DEFAULT = new WorkbenchLayout(6,
             new ProductionScreen(range(0, 6), range(7, 8), List.of(18, 19, 20, 21, 22, 27, 28, 29, 30, 31), List.of(25),
-                    List.of(23), range(36, 44), List.of(), List.of(45), range(47, 51), range(47, 51), List.of(53), ""),
+                    List.of(23), range(36, 44), List.of(), List.of(45), range(47, 51), range(47, 51), List.of(53), List.of(24),
+                    List.of(26), ""),
             new RecipeScreen(range(45, 46), range(9, 44), List.of(51), List.of(52), List.of(53), range(0, 2), range(3, 5),
                     range(6, 8), ""),
             DEFAULT_ICONS, "", "", "", List.of());
@@ -101,7 +106,7 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
         var startStop = new LinkedHashSet<>(p.start());
         startStop.addAll(p.stop());
         unique("production", rows * 9, List.of(p.quick(), p.openList(), p.inputs(), p.output(), p.progress(), p.bar(),
-                p.info(), p.favorite(), List.copyOf(startStop), p.close()));
+                p.info(), p.favorite(), List.copyOf(startStop), p.close(), p.blueprint(), p.protect()));
         unique("list", rows * 9, List.of(list.back(), list.recipes(), list.prev(), list.page(), list.next(), list.filterAll(),
                 list.filterFavorites(), list.filterCraftable()));
     }
@@ -146,6 +151,7 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
                 slots(p, "inputs", dp.inputs()), slots(p, "output", dp.output()), slots(p, "progress", dp.progress()),
                 slots(p, "bar", dp.bar()), slots(p, "info", dp.info()), slots(p, "favorite", dp.favorite()),
                 slots(p, "start", dp.start()), slots(p, "stop", dp.stop()), slots(p, "close", dp.close()),
+                slots(p, "blueprint", dp.blueprint()), slots(p, "protect", dp.protect()),
                 p == null ? "" : p.getString("title-glyph", ""));
         var list = new RecipeScreen(slots(l, "back", dl.back()), slots(l, "recipes", dl.recipes()),
                 slots(l, "prev", dl.prev()), slots(l, "page", dl.page()), slots(l, "next", dl.next()),

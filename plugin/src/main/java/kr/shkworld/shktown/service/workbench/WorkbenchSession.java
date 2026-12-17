@@ -26,6 +26,7 @@ public final class WorkbenchSession {
     private ProfessionalGrade grade;
     private QuickAccess quick = QuickAccess.EMPTY;
     private long cycles;
+    private boolean protect;
 
     WorkbenchSession(UUID playerId, WorkbenchConfig.Placed placed, ProfessionConfig profession, Location anchor,
                      WorkbenchView view, ProfessionalGrade grade) {
@@ -67,6 +68,16 @@ public final class WorkbenchSession {
 
     void grade(ProfessionalGrade grade) {
         this.grade = grade;
+    }
+
+    /** 도면 보호권 사용 토글 ([임시, CRAFT-OPEN-001 개발자 확인 대기]). 작업대를 닫으면 꺼진 상태로 돌아간다. */
+    public boolean protect() {
+        return protect;
+    }
+
+    boolean toggleProtect() {
+        protect = !protect;
+        return protect;
     }
 
     long nextCycle() {
