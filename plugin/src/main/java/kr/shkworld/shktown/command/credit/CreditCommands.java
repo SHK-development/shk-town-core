@@ -96,7 +96,8 @@ public final class CreditCommands implements CommandExecutor {
         kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             net.kyori.adventure.text.Component reply;
             try (var c = database.getConnection()) {
-                reply = messages.get("credit.balance", "balance", storage.balance(c, id));
+                // 카드 사용 문구와 같은 천 단위 쉼표 (L4-19)
+                reply = messages.get("credit.balance", "balance", String.format("%,d", storage.balance(c, id)));
             } catch (SQLException | RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "크레딧 조회 실패: " + id, e);
                 reply = messages.get("credit.unavailable");
