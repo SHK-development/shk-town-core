@@ -35,6 +35,8 @@ class HealingConfigTest {
         assertEquals(4, config.rules().kind("bandage").orElseThrow().useSeconds());
         assertEquals(8, config.rules().kind("first_aid_kit").orElseThrow().useSeconds());
         assertEquals(4, config.rules().kind("syringe").orElseThrow().useSeconds());
+        assertEquals(4, config.rules().kind("ems_syringe").orElseThrow().useSeconds(), "기획서 4장 확정값");
+        assertEquals(java.util.Set.of("ems_syringe"), config.medicOnly(), "119 주사기는 구급대원 전용 (PM 2026-12-18)");
         assertEquals(0.7, config.slow(), 1e-9);
         assertEquals("bandage", config.kindOf("shktown:crafting_bandage").orElseThrow());
         assertEquals("first_aid_kit", config.kindOf("shktown:medical_first_aid_kit").orElseThrow());

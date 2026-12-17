@@ -6,9 +6,11 @@ import kr.shkworld.shktown.core.health.HealingRules;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * healing.yml: 치료 아이템 연결과 사용 시간 (VITAL-REQ-005~007). 회복량·상한은 health.yml {@code heals:}의 {@link HealRule}을
@@ -16,11 +18,13 @@ import java.util.Optional;
  *
  * @param rules   치료 규칙 (기본 최대 체력·종류)
  * @param itemIds 종류 이름 → CraftEngine 아이템 ID
- * @param slow    사용 중 이동속도 감소 비율 (0 초과 1 미만)
+ * @param slow      사용 중 이동속도 감소 비율 (0 초과 1 미만)
+ * @param medicOnly 출근한 구급대원만 쓸 수 있는 종류 이름 ({@code medic-only: true})
  */
-public record HealingConfig(HealingRules rules, Map<String, String> itemIds, double slow) {
+public record HealingConfig(HealingRules rules, Map<String, String> itemIds, double slow, Set<String> medicOnly) {
     public HealingConfig {
         itemIds = Map.copyOf(itemIds);
+        medicOnly = Set.copyOf(medicOnly);
     }
 
     /** 손에 든 아이템 ID에 해당하는 치료 종류. 치료 아이템이 아니면 비어 있다. */
@@ -49,6 +53,7 @@ public record HealingConfig(HealingRules rules, Map<String, String> itemIds, dou
         var kinds = new LinkedHashMap<String, HealingKind>();
         var itemIds = new LinkedHashMap<String, String>();
         var owners = new HashMap<String, String>();
+        var medicOnly = new HashSet<String>();
         for (var name : section.getKeys(false)) {
             var rule = heals.get(name);
             if (rule == null) {
@@ -68,7 +73,10 @@ public record HealingConfig(HealingRules rules, Map<String, String> itemIds, dou
             }
             kinds.put(name, new HealingKind(name, rule, seconds));
             itemIds.put(name, itemId);
+            if (section.getBoolean(name + ".medic-only", false)) {
+                medicOnly.add(name);
+            }
         }
-        return new HealingConfig(new HealingRules(baseMax, kinds), itemIds, slow);
+        return new HealingConfig(new HealingRules(baseMax, kinds), itemIds, slow, medicOnly);
     }
 }

@@ -454,6 +454,11 @@ public class SHKTown extends JavaPlugin {
             treatments = new kr.shkworld.shktown.service.medical.MedicalTreatments(this, config, health,
                     treatmentPayments, messages, dispatch::activeMedic);
             treatments.enable();
+            // 119 전용 주사기 자기 사용도 같은 구급대원 검사를 쓴다 (PM 2026-12-18)
+            var healing = livingJobs == null ? null : livingJobs.healing();
+            if (healing != null) {
+                healing.activeMedic(dispatch::activeMedic);
+            }
             if (livingJobs != null) {
                 var treating = treatments;
                 livingJobs.placeholders((player, key) -> key.startsWith("ems_offer_")

@@ -7,7 +7,8 @@ use-slow: 0.7
 
 # <health.yml heals: 키>:
 #   item:        CraftEngine 아이템 ID (손에 들고 우클릭)
-#   use-seconds: 사용 시간(초) [임시: 붕대 4·구급상자 8·주사기 4는 기획서 값, 119 주사기 4는 일반 주사기와 같게 둔 임시값]
+#   use-seconds: 사용 시간(초). 붕대 4·구급상자 8·주사기 4·119 주사기 4 (기획서 표 확정값)
+#   medic-only:  true면 의료청에 출근한(AFK 아님) 구급대원만 쓴다. 기본 false
 items:
   bandage:
     item: 'shktown:crafting_bandage'
@@ -21,3 +22,4 @@ items:
   ems_syringe:
     item: 'shktown:medical_syringe_119'
     use-seconds: 4
+    medic-only: true

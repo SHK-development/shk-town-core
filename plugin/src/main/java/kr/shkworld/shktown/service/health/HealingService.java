@@ -21,6 +21,7 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
@@ -31,9 +32,11 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * 치료 아이템 사용 (VITAL-REQ-005~007): 붕대·구급상자·주사기를 손에 들고 우클릭하면 사용 시간 동안 이동속도가 줄고 달리기·점프·
@@ -43,7 +46,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>사용 시간은 서버 틱으로 센다. 사용을 끊는 조건: 손에 든 아이템 바꿈·이동·버림, 인벤토리·다른 창 열기·클릭·닫기, 아이템이 손에서
  * 사라짐, (아이템에 {@code consumable} 컴포넌트가 있을 때) 우클릭을 뗌. <b>ESC·플레이어 자신의 인벤토리 열기는 서버가 알 수 없다</b>:
  * 아이템이 {@code consumable}이 아니면 클라이언트가 사용 중이라고 보지 않아 놓음 신호가 오지 않는다. 피격은 사용·지속 회복을 끊지 않는다.
- * 기절·사망은 {@link #downed}로 모두 지우고, 접속 종료도 지운다 [임시: 지속 회복은 접속을 끊으면 사라진다].
+ * 기절·사망은 {@link #downed}로 모두 지우고, 접속 종료도 지운다 (지속 회복은 접속을 끊으면 사라진다, PM 2026-12-18).
+ *
+ * <p>{@code medic-only} 아이템(119 주사기)은 출근한 구급대원만 쓴다. 판정은 {@link #activeMedic(Predicate)}로 받은 공무직 검사다.
  *
  * <p>치료 진행·남은 시간 표시(HUD)는 UI/UX와 합의하기 전까지 만들지 않고 {@link #status}만 제공한다.
  */
@@ -58,6 +63,10 @@ public final class HealingService implements Listener {
     private final NamespacedKey slowKey;
     private final Map<UUID, HealingSession> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, Use> uses = new ConcurrentHashMap<>();
+    /** 다른 엔티티를 우클릭한 서버 틱. 같은 틱에 따라오는 아이템 사용 신호는 자기 치료로 보지 않는다. */
+    private final Map<UUID, Long> entityClicks = new ConcurrentHashMap<>();
+    /** 출근한 구급대원인지 ({@code medic-only} 아이템). 공무직이 연결되기 전에는 아무도 쓸 수 없다. */
+    private volatile Predicate<Player> activeMedic = player -> false;
     private long tick;
 
     /** 지금 쓰는 아이템: 시작한 손 칸과 아이템 ID. 이 칸에서 아이템이 바뀌면 사용을 끊는다. */
@@ -71,6 +80,11 @@ public final class HealingService implements Listener {
         this.config = config;
         this.messages = messages;
         this.slowKey = new NamespacedKey(plugin, "healing_use");
+    }
+
+    /** 구급대원 판정을 연결한다. 119 신고·의료 처치({@code MedicalTreatments})와 같은 검사를 쓴다. */
+    public void activeMedic(Predicate<Player> activeMedic) {
+        this.activeMedic = Objects.requireNonNull(activeMedic);
     }
 
     public void enable() {
@@ -113,11 +127,18 @@ public final class HealingService implements Listener {
         if (kind.isEmpty() || healthService.isFainted(player.getUniqueId())) {
             return;
         }
+        if (Long.valueOf(tick).equals(entityClicks.get(player.getUniqueId()))) {
+            return; // 같은 틱에 다른 엔티티를 우클릭했다: 119 주사기라면 MedicalTreatments의 처치 제안이다
+        }
         var block = event.getClickedBlock();
         if (block != null && block.getType().isInteractable() && !player.isSneaking()) {
             return; // 상자·작업대 등을 여는 클릭은 치료로 보지 않는다
         }
         event.setCancelled(true);
+        if (config.medicOnly().contains(kind.get()) && !activeMedic.test(player)) {
+            player.sendActionBar(messages.get("medical.not-medic"));
+            return;
+        }
         var id = player.getUniqueId();
         var session = sessions.computeIfAbsent(id, key -> new HealingSession(config.rules()));
         var result = session.start(kind.get(), health.value(id), health.max(), tick);
@@ -217,9 +238,16 @@ public final class HealingService implements Listener {
         cancelUse(event.getPlayer());
     }
 
+    /** 엔티티 우클릭 뒤 클라이언트가 같은 틱에 보내는 아이템 사용 신호를 자기 치료와 구분한다 ({@link #onInteract}). */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntityClick(PlayerInteractEntityEvent event) {
+        entityClicks.put(event.getPlayer().getUniqueId(), tick);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         var id = event.getPlayer().getUniqueId();
+        entityClicks.remove(id);
         uses.remove(id);
         sessions.remove(id);
         removeSlow(event.getPlayer());
