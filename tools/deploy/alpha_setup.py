@@ -21,7 +21,8 @@
 다시 실행해도 안전하다: 라이센스·전문 라이센스는 이미 있으면 바꾸지 않고, 임명·창고는 같은 값을 다시 쓴다.
 돈과 선물은 실행할 때마다 늘어나므로 보낸 기록(<서버>/_deploy/alpha-setup-sent.json)에 있는 명령은 다시 보내지 않는다.
 이 기록은 보내기 **전에** 남긴다: 전송이 중간에 실패해 실제로 갔는지 모를 때 다시 실행해도 중복 지급되지 않는다.
-그때는 서버 로그(또는 /shkbank 장부·선물함)로 확인하고, 가지 않은 것만 --resend로 다시 보낸다.
+그때는 서버 로그(또는 /shkbank 장부·선물함)로 확인하고, 받지 못한 사람의 행만 남긴 CSV로 --resend를 실행한다
+(--resend는 CSV에 있는 행의 기록된 돈·선물을 모두 다시 보내므로 전체 CSV로 실행하면 중복 지급된다).
 권한 그룹·화이트리스트는 권한 정책이라 --permissions 없이는 만들기만 하고 보내지 않는다.
 """
 from __future__ import annotations
@@ -143,7 +144,7 @@ def main() -> int:
     ap.add_argument("--target", default="dev")
     ap.add_argument("--send", action="store_true", help="콘솔 호스트로 보낸다 (기본은 미리보기)")
     ap.add_argument("--permissions", action="store_true", help="권한 그룹·화이트리스트도 보낸다 (승인된 경우만)")
-    ap.add_argument("--resend", action="store_true", help="보낸 기록에 있는 돈·선물 지급도 다시 보낸다")
+    ap.add_argument("--resend", action="store_true", help="CSV 행의 기록된 돈·선물 지급도 모두 다시 보낸다 (받지 못한 사람만 남긴 CSV로)")
     a = ap.parse_args()
 
     t = json.loads((HERE / "targets.json").read_text(encoding="utf-8"))[a.target]
@@ -197,7 +198,8 @@ def main() -> int:
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
         print("[FAIL] 콘솔 호스트로 보내지 못했다:", done.stderr.strip()[-400:])
-        print("[CHECK] 돈·선물은 보낸 것으로 기록했다. 서버 로그·장부로 실제 지급을 확인하고, 가지 않은 것만 --resend로 다시 보낸다")
+        print("[CHECK] 돈·선물은 보낸 것으로 기록했다. 서버 로그·장부로 실제 지급을 확인하고, 받지 못한 사람의 행만 남긴 CSV로 --resend "
+              "(전체 CSV로 --resend하면 이미 받은 사람에게 다시 지급된다)")
         return 1
     print(f"[SENT] {len(send)}개. 결과는 서버 콘솔(logs/latest.log)에서 확인: '이미 … 바꾸지 않았습니다', 'target-unknown'(접속 기록 없음)")
     return 0
