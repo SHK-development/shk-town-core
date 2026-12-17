@@ -1,8 +1,12 @@
 package kr.shkworld.shktown.command;
 
+import kr.shkworld.shktown.service.civil.CivilService;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.permissions.PermissionDefault;
+import org.bukkit.plugin.InvalidDescriptionException;
+import org.bukkit.plugin.PluginDescriptionFile;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -17,6 +21,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -78,6 +83,22 @@ class CommandDeclarationsTest {
         }
         assertTrue(undeclared.isEmpty(), "permissions에 선언되지 않은 권한: " + undeclared);
         assertTrue(missing.isEmpty(), "permission이 없는 관리자 명령: " + missing);
+    }
+
+    @Test
+    void theCityHallDutyNodeIsOffForEveryoneIncludingOps() throws IOException, InvalidDescriptionException {
+        // 목적: 근무 노드가 선언되지 않거나 default가 op이면 출근하지 않은 OP도 근무 중으로 판정된다 (QA 12회차 L2 프로브).
+        // CivilService는 출근 때 shktown.civil.<기관>.duty를 붙이고, 시청 기능은 cityhall.staff-permission으로 그것을 본다.
+        var config = YamlConfiguration.loadConfiguration(Files.newBufferedReader(
+                Path.of("src/main/resources/config.yml"), StandardCharsets.UTF_8));
+        var node = config.getString("cityhall.staff-permission");
+        assertEquals(CivilService.NODE + "cityhall.duty", node, "근무 판정 노드와 출근 때 붙이는 노드가 다름");
+        try (var reader = Files.newBufferedReader(Path.of("src/main/resources/plugin.yml"), StandardCharsets.UTF_8)) {
+            var duty = new PluginDescriptionFile(reader).getPermissions().stream()
+                    .filter(permission -> permission.getName().equals(node)).findFirst().orElseThrow();
+            assertEquals(PermissionDefault.FALSE, duty.getDefault());
+            assertFalse(duty.getDefault().getValue(true), "OP도 출근 전에는 근무 중이 아니어야 함");
+        }
     }
 
     @Test
