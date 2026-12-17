@@ -75,3 +75,39 @@ FROM play_events
 WHERE kind IN ('arrival', 'parttime_start', 'parttime_end')
 GROUP BY kind, detail
 ORDER BY kind, events DESC;
+
+-- 9. 작업대 생산 (레시피별 성공·실패 횟수와 이용 인원). 레시피 ID 앞부분이 직업을 가리킨다 (cooking_·smelting_ 등)
+SELECT detail                                  AS recipe,
+       SUM(kind = 'craft_ok')                  AS succeeded,
+       SUM(kind = 'craft_fail')                AS failed,
+       COUNT(DISTINCT player_uuid)             AS players
+FROM play_events
+WHERE kind IN ('craft_ok', 'craft_fail')
+GROUP BY detail
+ORDER BY succeeded + failed DESC;
+
+-- 10. 작업대에서 막힌 곳 (시작·클릭이 거절된 이유: locked 잠긴 레시피, no_materials 재료, no_money 이용료, no_space 칸, no_tool 도구 등.
+--     생산 중 멈춤 craft_stop은 반복 생산이 재료를 다 써서 끝난 정상 종료(no_materials)가 대부분이라 여기서 보지 않는다)
+SELECT SUBSTRING_INDEX(detail, ':', -1)         AS reason,
+       SUBSTRING_INDEX(detail, ':', 1)          AS recipe,
+       COUNT(*)                                 AS refusals,
+       COUNT(DISTINCT player_uuid)              AS players
+FROM play_events
+WHERE kind = 'craft_refuse'
+GROUP BY reason, recipe
+ORDER BY refusals DESC
+LIMIT 50;
+
+-- 11. 음식 섭취·치료 아이템 사용 순위 (kind: eat 요리 레시피 ID, heal_use bandage·first_aid_kit·syringe·ems_syringe)
+SELECT kind, detail, COUNT(*) AS uses, COUNT(DISTINCT player_uuid) AS players
+FROM play_events
+WHERE kind IN ('eat', 'heal_use')
+GROUP BY kind, detail
+ORDER BY kind, uses DESC;
+
+-- 12. 자판기 절도 흐름 (opened 락픽 성공 → minigame_fail 또는 stolen·steal_fail, lockpick_fail 락픽 실패)
+SELECT detail AS step, COUNT(*) AS events, COUNT(DISTINCT player_uuid) AS players
+FROM play_events
+WHERE kind = 'theft'
+GROUP BY detail
+ORDER BY events DESC;

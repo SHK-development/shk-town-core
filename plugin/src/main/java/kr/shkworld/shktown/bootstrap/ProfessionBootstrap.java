@@ -54,6 +54,8 @@ public final class ProfessionBootstrap {
     private WorkbenchEngine engine;
     /** 요리 설정: 조리대·섭취 효과·추가 획득 분류 (cooking.yml을 읽지 못했으면 null) */
     private CookingConfig cooking;
+    /** 알파 플레이 기록 (alpha-data.md). 섭취 효과를 켜기 전에 연결한다. */
+    private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
     private boolean buffProtection;
     private ProfessionalProgressRepository progress;
     /** 켜진 전문 직업 (라이센스 ID → 설정). */
@@ -246,6 +248,12 @@ public final class ProfessionBootstrap {
         return kr.shkworld.shktown.config.ServerYaml.load(plugin, name);
     }
 
+    /** 알파 플레이 기록 창구를 연결한다: 작업대 생산과 요리 섭취 (alpha-data.md). {@link #enableEating}보다 먼저 부른다. */
+    public void playEvents(kr.shkworld.shktown.service.alpha.PlayEvents events) {
+        this.events = java.util.Objects.requireNonNull(events);
+        engine.playEvents(events);
+    }
+
     /**
      * 요리 섭취 효과를 켠다 (허기·갈증·버프·그릇 반환). 능력치가 꺼져 있거나 요리가 꺼져 있으면 켜지 않는다.
      * 능력치 서비스가 생활 직업 쪽에서 만들어지므로 둘이 준비된 뒤 SHKTown이 부른다.
@@ -257,7 +265,7 @@ public final class ProfessionBootstrap {
         }
         var meals = cooking.mealsExcept(vitals.restoreItems());
         plugin.getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.cooking.CookingEatListener(
-                plugin, cooking.eating(), meals, vitals, messages, new java.util.Random()), plugin);
+                plugin, cooking.eating(), meals, vitals, messages, new java.util.Random(), events), plugin);
         plugin.getLogger().info("요리 섭취 효과 시작: 음식 " + meals.size() + "종");
     }
 

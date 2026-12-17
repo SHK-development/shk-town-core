@@ -795,6 +795,9 @@ public class SHKTown extends JavaPlugin {
                 if (livingJobs.health() != null) {
                     livingJobs.health().playEvents(alphaData.events());
                 }
+                if (livingJobs.healing() != null) {
+                    livingJobs.healing().playEvents(alphaData.events());
+                }
                 if (playerPreferences != null) {
                     var living = livingJobs;
                     var prefs = playerPreferences;
@@ -846,6 +849,7 @@ public class SHKTown extends JavaPlugin {
                 professions = new kr.shkworld.shktown.bootstrap.ProfessionBootstrap(this, licenseDatabase,
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots);
                 professions.buffs(livingJobs == null ? null : livingJobs.buffs());
+                professions.playEvents(alphaData.events());
                 if (livingJobs != null) {
                     professions.registerStatus(livingJobs.status());
                     professions.enableEating(livingJobs.vitals(), messages);
@@ -907,6 +911,7 @@ public class SHKTown extends JavaPlugin {
                         licenseDatabase, () -> professions == null ? null : professions.progress(),
                         getConfig().getBoolean("theft.enabled", false));
                 vendingTheft.buffs(livingJobs == null ? null : livingJobs.buffs());
+                vendingTheft.playEvents(alphaData.events());
                 vendingTheft.enable();
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "절도를 초기화하지 못했습니다(theft.yml 확인).", e);
