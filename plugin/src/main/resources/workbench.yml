@@ -32,6 +32,12 @@ stations:
     profession: smelting
     max-users: 0
     blocks: []
+  # 공용 제작대: 1대당 1명 (제작 기획서 다, CRAFT-REQ-007). 무적존 위치는 건축팀 좌표를 받은 뒤 blocks에 넣는다.
+  crafting_public:
+    name: 공용 제작대
+    profession: crafting
+    max-users: 1
+    blocks: []
   # 재활용센터 작업대: 1대당 1명 (재활용 기획서 라). 설치 위치는 맵 확정 뒤 blocks에 넣는다.
   recycling_bench:
     name: 재활용 작업대
