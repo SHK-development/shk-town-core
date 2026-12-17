@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.runtimetests;
 
 import java.util.List;
+import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -407,8 +408,11 @@ final class SlaughterPhases {
             boolean bought = c.await(() -> c.count(giver, TICKET) == 1, WAIT);
             var untradable = new NamespacedKey("shktown", "untradable");
             boolean noMark = c.main(() -> {
+                // 입장권만 본다. 접속 때 받는 스마트폰(거래 불가가 맞음, ⑰ 병합 뒤)은 대상이 아니다 (2026-12-17 Core)
                 for (var stack : giver.player().getInventory().getContents()) {
                     if (stack != null && !stack.isEmpty() && stack.hasItemMeta()
+                            && CraftEngineItems.getCustomItemId(stack) != null
+                            && CraftEngineItems.getCustomItemId(stack).toString().equals(TICKET)
                             && stack.getItemMeta().getPersistentDataContainer().has(untradable)) {
                         return false;
                     }
