@@ -1,8 +1,10 @@
 package kr.shkworld.shktown.core.transit;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * 탑승 판정 (TRANSIT-REQ-001~003·006·011·012·021). Bukkit과 돈에 의존하지 않는다. 판정 순서는 이용 불가 상태 → 수단 →
@@ -10,9 +12,16 @@ import java.util.Set;
  */
 public final class TripPolicy {
     private final TransitConfig config;
+    private final Function<Set<String>, List<Station>> taxiExtras;
 
     public TripPolicy(TransitConfig config) {
+        this(config, categories -> List.of());
+    }
+
+    /** @param taxiExtras 택시 목적지 중 transit.yml에 없는 분류(공공기관 등)를 가져오는 함수 ({@link TransitOptions#destinations}) */
+    public TripPolicy(TransitConfig config, Function<Set<String>, List<Station>> taxiExtras) {
         this.config = config;
+        this.taxiExtras = taxiExtras;
     }
 
     /** @param active 지금 플레이어가 놓인 상태 (이 중 설정이 막는 상태가 있으면 거절) */
@@ -21,6 +30,9 @@ public final class TripPolicy {
             if (config.blocked().contains(state)) {
                 return new TripDecision.Refused(Refusal.BLOCKED_STATE, state);
             }
+        }
+        if (mode == TransitMode.TAXI) {
+            return decideTaxi(fromId, toId);
         }
         var fare = config.fare(mode);
         if (fare.isEmpty()) {
@@ -39,6 +51,24 @@ public final class TripPolicy {
             return new TripDecision.Refused(Refusal.NO_ROUTE);
         }
         return new TripDecision.Accepted(mode, fare.get(), from.get(), to.get());
+    }
+
+    /** 택시: 출발은 승강장, 도착은 승강장·정류장·역·설정한 분류의 목적지이고, 요금은 구간 거리로 계산한다. */
+    private TripDecision decideTaxi(String fromId, String toId) {
+        var from = config.network().station(TransitMode.TAXI, fromId);
+        if (from.isEmpty()) {
+            return new TripDecision.Refused(Refusal.UNKNOWN_STATION);
+        }
+        if (from.get().id().equals(TransitNetwork.key(toId))) {
+            return new TripDecision.Refused(Refusal.SAME_STATION);
+        }
+        var key = TransitNetwork.key(toId);
+        for (var option : TransitOptions.destinations(config, from.get(), taxiExtras)) {
+            if (TransitNetwork.key(option.station().id()).equals(key)) {
+                return new TripDecision.Accepted(TransitMode.TAXI, option.fare().orElseThrow(), from.get(), option.station());
+            }
+        }
+        return new TripDecision.Refused(Refusal.UNKNOWN_STATION);
     }
 
     /**

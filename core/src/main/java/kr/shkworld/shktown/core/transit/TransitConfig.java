@@ -20,20 +20,44 @@ import java.util.Set;
  * <p>locations.yml의 지점에는 kind가 없으므로 정류장 종류(bus_stop·taxi_stand·train_station)는 transit.yml의 어느
  * 섹션에 적었는가로 정한다.
  */
-public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, TaxiProvisional taxi, int searchRange,
-                            Set<BlockedState> blocked, TransitNetwork network, List<String> warnings) {
+public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, TaxiProvisional taxi, TaxiRide taxiRide,
+                            double boardRadius, String menu, int searchRange, Set<BlockedState> blocked, TransitNetwork network,
+                            List<String> warnings) {
     /** 도착 좌표에서 위아래로 안전한 자리를 찾는 범위(블록) 기본값. */
     public static final int DEFAULT_SEARCH_RANGE = 3;
     static final int MAX_SEARCH_RANGE = 16;
 
-    /** 택시 임시값 (TRANSIT-REQ-031, 원문 미정). 이동 흐름이 아직 없어 읽기만 한다 (TRANSIT-DEC-002·003). */
+    /** 정류장·역·승강장 근처로 보는 반경(블록) 기본값 [임시]. */
+    public static final double DEFAULT_BOARD_RADIUS = 6;
+    static final double MAX_BOARD_RADIUS = 64;
+    /** 이용 메뉴(UI Glyphwork) 기본 이름 [임시]. 비우면 메뉴 없이 글로 안내한다. */
+    public static final String DEFAULT_MENU = "shk-transit";
+    static final int MAX_WAIT_SECONDS = 60;
+    static final double MAX_MOVE_TOLERANCE = 8;
+
+    /**
+     * 택시 탑승 흐름의 [임시] 값 (TRANSIT-DEC-002·004). {@code waitSeconds}는 목적지를 고른 뒤 이동까지의 대기(0이면 바로
+     * 이동), {@code moveTolerance}는 대기 중 제자리로 보는 허용 거리(블록), {@code categories}는 목적지로 보여 줄 내비 분류다.
+     * 정류장·역·승강장은 transit.yml에서, 그 밖의 분류(공공기관·납품처 등)는 navigation.yml 목적지에서 가져온다.
+     */
+    public record TaxiRide(int waitSeconds, double moveTolerance, boolean cancelOnDamage, Set<String> categories) {
+        static final TaxiRide DEFAULT = new TaxiRide(3, 1.5, true,
+                java.util.Collections.unmodifiableSet(new LinkedHashSet<>(List.of("taxi", "bus", "train", "public", "delivery"))));
+
+        public TaxiRide {
+            categories = java.util.Collections.unmodifiableSet(new LinkedHashSet<>(categories));
+        }
+    }
+
+    /** 택시 요금 임시값 (TRANSIT-REQ-031, 원문 미정; TRANSIT-DEC-003 임시 결정 2026-12-18). */
     public record TaxiProvisional(long baseFare, BigDecimal perBlock, long crossWorldFare, long minFare, long maxFare) {
         static final TaxiProvisional DEFAULT = new TaxiProvisional(500, BigDecimal.valueOf(2), 5000, 500, 20000);
     }
 
     /** 요금 키가 아예 없을 때와 올바르지 않을 때 모두 이 수단을 이용할 수 없게 한다. */
     public static TransitConfig empty() {
-        return new TransitConfig(Optional.empty(), Optional.empty(), TaxiProvisional.DEFAULT, DEFAULT_SEARCH_RANGE, EnumSet.noneOf(BlockedState.class),
+        return new TransitConfig(Optional.empty(), Optional.empty(), TaxiProvisional.DEFAULT, TaxiRide.DEFAULT, DEFAULT_BOARD_RADIUS,
+                DEFAULT_MENU, DEFAULT_SEARCH_RANGE, EnumSet.noneOf(BlockedState.class),
                 TransitNetwork.empty(), List.of());
     }
 
@@ -46,7 +70,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         return switch (mode) {
             case BUS -> busFare;
             case TRAIN -> trainFare;
-            case TAXI -> Optional.empty(); // 택시 흐름은 결정 대기 (TRANSIT-DEC-002·003)
+            case TAXI -> Optional.empty(); // 택시는 정액이 없고 구간마다 거리로 계산한다 (TaxiFare)
         };
     }
 
@@ -60,7 +84,9 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         parseStations(train, "stations", TransitMode.TRAIN, registry, stations, warnings);
         parseStations(taxi, "stands", TransitMode.TAXI, registry, stations, warnings);
         return new TransitConfig(fare(bus, "bus.fare", warnings), fare(train, "train.fare", warnings),
-                taxi(taxi, warnings), searchRange(section(root, "move", warnings), warnings), blocked(root, warnings),
+                taxi(taxi, warnings), taxiRide(taxi, warnings), boardRadius(root, warnings),
+                menu(root, warnings),
+                searchRange(section(root, "move", warnings), warnings), blocked(root, warnings),
                 new TransitNetwork(stations, routes), warnings);
     }
 
@@ -106,6 +132,88 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
             max = d.maxFare();
         }
         return new TaxiProvisional(base, perBlock, cross, min, max);
+    }
+
+    private static TaxiRide taxiRide(Map<?, ?> taxi, List<String> warnings) {
+        var d = TaxiRide.DEFAULT;
+        var wait = section(taxi, "wait", warnings);
+        int seconds = d.waitSeconds();
+        var rawSeconds = wait.get("seconds");
+        if (rawSeconds != null) {
+            var parsed = wholeNumber(rawSeconds);
+            if (parsed == null || parsed < 0 || parsed > MAX_WAIT_SECONDS) {
+                warnings.add("taxi.wait.seconds: 0~" + MAX_WAIT_SECONDS + "의 정수여야 합니다 (" + rawSeconds + "), 임시 기본값 "
+                        + d.waitSeconds() + " 사용");
+            } else {
+                seconds = parsed.intValue();
+            }
+        }
+        double tolerance = d.moveTolerance();
+        var rawTolerance = wait.get("move-tolerance");
+        if (rawTolerance != null) {
+            var parsed = decimal(rawTolerance);
+            if (parsed == null || parsed < 0 || parsed > MAX_MOVE_TOLERANCE) {
+                warnings.add("taxi.wait.move-tolerance: 0~" + MAX_MOVE_TOLERANCE + "의 숫자여야 합니다 (" + rawTolerance
+                        + "), 임시 기본값 " + d.moveTolerance() + " 사용");
+            } else {
+                tolerance = parsed;
+            }
+        }
+        boolean cancelOnDamage = d.cancelOnDamage();
+        var rawDamage = wait.get("cancel-on-damage");
+        if (rawDamage != null) {
+            if (rawDamage instanceof Boolean flag) {
+                cancelOnDamage = flag;
+            } else {
+                warnings.add("taxi.wait.cancel-on-damage: true 또는 false여야 합니다 (" + rawDamage + "), 임시 기본값 사용");
+            }
+        }
+        var categories = d.categories();
+        var rawCategories = taxi.get("destination-categories");
+        if (rawCategories != null) {
+            if (rawCategories instanceof List<?> list) {
+                var parsed = new LinkedHashSet<String>();
+                for (var item : list) {
+                    var category = kr.shkworld.shktown.core.navigation.NavCategory.parse(text(item));
+                    if (category.isPresent()) {
+                        parsed.add(category.get().id());
+                    } else {
+                        warnings.add("taxi.destination-categories: 모르는 분류 " + item + " (건너뜀)");
+                    }
+                }
+                categories = parsed;
+            } else {
+                warnings.add("taxi.destination-categories: 목록이어야 합니다, 임시 기본 목록 사용");
+            }
+        }
+        return new TaxiRide(seconds, tolerance, cancelOnDamage, categories);
+    }
+
+    /** 메뉴 이름은 콘솔 명령 {@code shkui open <이름> <플레이어>}에 들어가므로 영문·숫자·_·-만 받는다. 빈 값은 메뉴를 쓰지 않는다. */
+    private static String menu(Map<?, ?> root, List<String> warnings) {
+        if (!root.containsKey("menu")) {
+            return DEFAULT_MENU;
+        }
+        var name = text(root.get("menu"));
+        if (!name.isEmpty() && !name.matches("[A-Za-z0-9_-]{1,48}")) {
+            warnings.add("menu: 영문·숫자·_·- 1~48자여야 합니다 (" + name + "), 임시 기본값 " + DEFAULT_MENU + " 사용");
+            return DEFAULT_MENU;
+        }
+        return name;
+    }
+
+    private static double boardRadius(Map<?, ?> root, List<String> warnings) {
+        var value = root.get("board-radius");
+        if (value == null) {
+            return DEFAULT_BOARD_RADIUS;
+        }
+        var parsed = decimal(value);
+        if (parsed == null || parsed <= 0 || parsed > MAX_BOARD_RADIUS) {
+            warnings.add("board-radius: 0 초과 " + MAX_BOARD_RADIUS + " 이하의 숫자여야 합니다 (" + value + "), 임시 기본값 "
+                    + DEFAULT_BOARD_RADIUS + " 사용");
+            return DEFAULT_BOARD_RADIUS;
+        }
+        return parsed;
     }
 
     private static long money(Map<?, ?> section, String key, long fallback, List<String> warnings) {
@@ -301,6 +409,15 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
 
     private static String text(Object value) {
         return value == null ? "" : String.valueOf(value).trim();
+    }
+
+    private static Double decimal(Object value) {
+        try {
+            var parsed = new BigDecimal(String.valueOf(value).trim()).doubleValue();
+            return Double.isFinite(parsed) ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static Long wholeNumber(Object value) {
