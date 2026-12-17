@@ -78,7 +78,7 @@ public final class RescuePaymentService {
     public static final String HOLD_REFUND_FAILED = "REFUND_FAILED";
     public static final String HOLD_PAYOUT_FAILED = "PAYOUT_FAILED";
     public static final String HOLD_PAYOUT_UNKNOWN = RescueRecovery.HOLD_PAYOUT_UNKNOWN;
-    /** 선결제 시작 때 건너뛸 수 있는 연속 보류 행 수. 넘으면 Busy(관리자 해소가 밀린 상태). */
+    /** 선결제 시작 시도 횟수. 연속 보류 행은 이보다 하나 적게(7개) 건너뛰고, 8번째 보류를 만나면 Busy(관리자 해소가 밀린 상태). */
     static final int MAX_HELD_SKIPS = 8;
 
     /** 보관 중인 선결제. seq는 마지막으로 쓴 이벤트 순번(다음 전이의 기대값). */

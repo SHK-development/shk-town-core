@@ -402,6 +402,24 @@ abstract class RescuePaymentServiceContract {
     }
 
     @Test
+    void tooManyHeldPrepaymentsInARowMeanBusy() throws Exception {
+        // QA 권장(0301712): 연속 보류는 MAX_HELD_SKIPS - 1개까지 건너뛰고, 그만큼 쌓이면 관리자 해소가 밀린 것으로 본다
+        payments.balances.put(target, 1_000_000L);
+        for (int held = 0; held < RescuePaymentService.MAX_HELD_SKIPS - 1; held++) {
+            var escrow = escrowed();
+            payments.refundWorks = false;
+            assertEquals(Result.HELD, refund(escrow));
+            payments.refundWorks = true;
+        }
+        var last = escrowed(); // 보류 7개를 건너뛰고 여덟 번째 행
+        payments.refundWorks = false;
+        assertEquals(Result.HELD, refund(last));
+        payments.refundWorks = true;
+
+        assertInstanceOf(Prepay.Busy.class, prepay(), "보류 8개가 이어지면 더 건너뛰지 않는다");
+    }
+
+    @Test
     void oneFailingRowDoesNotStopStartupRecovery() throws Exception {
         // QA F2: 다른 처리가 복구 중인 행을 먼저 보류하면 결과 기록이 예외를 낸다. 나머지 행은 계속 복구해야 한다
         var other = UUID.randomUUID();
