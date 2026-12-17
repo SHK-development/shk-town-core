@@ -194,7 +194,8 @@ abstract class CityHallStockContract {
         // 목적: 꺼냈지만 지급하지 못해 되돌린 경우 재고가 원래대로다.
         try (var c = db.getConnection()) {
             stock.add(c, TAXI, 4, 1);
-            assertTrue(JdbcTransaction.run(c, tx -> stock.take(tx, TAXI, 3, 2)));
+            boolean taken = JdbcTransaction.run(c, tx -> stock.take(tx, TAXI, 3, 2));
+            assertTrue(taken);
             stock.add(c, TAXI, 3, 3);
             assertEquals(4, stock.quantity(c, TAXI));
         }
