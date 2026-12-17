@@ -45,7 +45,8 @@ import java.util.logging.Level;
 public final class ProfessionBootstrap {
     /** S16에서 여는 전문 직업. 설정 파일은 {@code <라이센스ID>.yml}, 명령은 이름. */
     private static final Map<LicenseType, String> COMMANDS = Map.of(LicenseType.WOODWORKING, "목공",
-            LicenseType.SMELTING, "제련", LicenseType.RECYCLING, "재활용", LicenseType.THEFT, "절도");
+            LicenseType.SMELTING, "제련", LicenseType.CRAFTING, "제작", LicenseType.RECYCLING, "재활용",
+            LicenseType.THEFT, "절도");
 
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
@@ -99,8 +100,8 @@ public final class ProfessionBootstrap {
         this.progress = progress;
         var licenses = new ProfessionalLicenseService(database, slots);
 
-        for (var license : new LicenseType[]{LicenseType.WOODWORKING, LicenseType.SMELTING, LicenseType.RECYCLING,
-                LicenseType.THEFT}) {
+        for (var license : new LicenseType[]{LicenseType.WOODWORKING, LicenseType.SMELTING, LicenseType.CRAFTING,
+                LicenseType.RECYCLING, LicenseType.THEFT}) {
             try {
                 professions.put(license.getId(), ProfessionConfig.load(license, load(license.getId() + ".yml")));
             } catch (IOException | InvalidConfigurationException | IllegalArgumentException e) {
@@ -122,6 +123,7 @@ public final class ProfessionBootstrap {
             var maximum = new java.util.EnumMap<kr.shkworld.shktown.core.license.ProfessionalGrade, Integer>(
                     kr.shkworld.shktown.core.license.ProfessionalGrade.class);
             profession.promotions().forEach((grade, rule) -> maximum.put(grade, rule.xp()));
+            maximum.putAll(profession.experienceLimit());
             progress.limitExperience(profession.license(), maximum);
         }
         var byItem = new HashMap<String, ProfessionConfig>();
@@ -165,11 +167,17 @@ public final class ProfessionBootstrap {
             p.purchase().ifPresent(rule -> ids.addAll(rule.materials().keySet()));
             p.promotions().values().forEach(rule -> ids.addAll(rule.materials().keySet()));
             for (var r : p.recipes()) {
+                if (!r.enabled()) {
+                    continue;
+                }
                 ids.addAll(r.inputs().keySet());
                 ids.addAll(r.outputs().keySet());
                 r.rewards().forEach(reward -> ids.add(reward.item()));
                 r.tool().ifPresent(t -> ids.add(t.item()));
+                r.hammer().ifPresent(h -> ids.add(h.item()));
+                r.blueprint().ifPresent(ids::add);
             }
+            p.blueprint().ifPresent(rules -> ids.add(rules.protectionItem()));
         }
         if (ids.isEmpty()) {
             return;
