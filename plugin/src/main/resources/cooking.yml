@@ -26,7 +26,7 @@ promotions:
   pre_grade_2: {xp: 10000, price: 10000000}
 
 # [확정] 2급 경험치통 20,000 (COOK-REQ-002). 승급 항목이 없는 등급의 경험치 상한.
-xp-cap:
+experience-limit:
   grade_2: 20000
 
 # 성공률 보너스(%p). 요리는 등급별 성공률 차이가 없다 (성공 70% 고정, COOK-REQ-020).

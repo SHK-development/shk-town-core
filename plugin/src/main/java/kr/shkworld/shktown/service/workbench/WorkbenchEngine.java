@@ -7,6 +7,7 @@ import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.treasury.TreasuryTypes;
+import kr.shkworld.shktown.core.workbench.Blueprints;
 import kr.shkworld.shktown.core.workbench.CraftRoll;
 import kr.shkworld.shktown.core.workbench.Production;
 import kr.shkworld.shktown.core.workbench.Recipe;
@@ -64,6 +65,7 @@ public final class WorkbenchEngine {
     private final Object quickWrite = new Object();
     private final ServiceGate gate;
     private final Messages messages;
+    private final BlueprintItems blueprints;
     private final Map<UUID, WorkbenchSession> sessions = new HashMap<>();
     private final Map<UUID, WorkbenchStatus> statuses = new ConcurrentHashMap<>();
     private final Map<UUID, WorkbenchMaterials> materials = new ConcurrentHashMap<>();
@@ -83,6 +85,7 @@ public final class WorkbenchEngine {
         this.quickStorage = quickStorage;
         this.gate = gate;
         this.messages = messages;
+        this.blueprints = new BlueprintItems(messages);
     }
 
     public void enable() {
@@ -342,7 +345,7 @@ public final class WorkbenchEngine {
             refuseLocked(player, recipe.get());
             return false;
         }
-        var blocked = blocker(player, recipe.get());
+        var blocked = blocker(player, session, recipe.get());
         if (blocked.isPresent()) {
             player.sendMessage(messages.get("workbench.stop." + key(blocked.get())));
             session.production().refuse(blocked.get());
@@ -357,6 +360,32 @@ public final class WorkbenchEngine {
             saveQuick(player, session, session.quick().used(recipe.get().id()));
         }
         return true;
+    }
+
+    /**
+     * 도면 보호권 사용을 켜고 끈다 ([임시, CRAFT-OPEN-001 개발자 확인 대기]). 켜 두면 실패할 때 도면 기회를 지키려고 보호권을
+     * 1개 쓴다. 보호권이 없으면 도면 기회를 잃기 전에 생산이 멈춘다.
+     */
+    public boolean toggleProtection(Player player) {
+        var session = sessions.get(player.getUniqueId());
+        if (session == null) {
+            player.sendMessage(messages.get("workbench.not-open"));
+            return false;
+        }
+        boolean on = session.toggleProtect();
+        player.sendMessage(messages.get(on ? "workbench.blueprint.protect-on" : "workbench.blueprint.protect-off"));
+        refresh(player, session);
+        return on;
+    }
+
+    /** 선택한 레시피가 도면을 쓰면 인벤토리의 도면·보호권 현황 (화면 표시용, 메인 스레드). */
+    public Optional<BlueprintItems.Status> blueprintStatus(Player player, WorkbenchSession session) {
+        var recipe = session.production().recipe();
+        var rules = session.profession().blueprint();
+        if (recipe.isEmpty() || recipe.get().blueprint().isEmpty() || rules.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(blueprints.status(player, recipe.get().blueprint().get(), rules.get()));
     }
 
     public void stop(Player player) {
@@ -513,7 +542,7 @@ public final class WorkbenchEngine {
     /** 한 주기: 확인 → 이용료 → 판정 → 차감 → 지급. 모두 이 호출 안에서 끝난다. */
     private void cycle(Player player, WorkbenchSession session) {
         var recipe = session.production().recipe().orElseThrow();
-        var blocked = blocker(player, recipe);
+        var blocked = blocker(player, session, recipe);
         if (blocked.isPresent()) {
             halt(player, session, blocked.get());
             return;
@@ -549,6 +578,12 @@ public final class WorkbenchEngine {
             }
         }
         recipe.tool().ifPresent(tool -> wearTool(player, tool));
+        if (CraftRoll.hammerConsumed(recipe, success, ThreadLocalRandom.current())) {
+            CustomItems.take(player, new HashMap<>(Map.of(recipe.hammer().orElseThrow().item(), 1)));
+        }
+        if (recipe.blueprint().isPresent()) {
+            useBlueprint(player, session, recipe, success);
+        }
         // 재료 소모·결과물 지급·도구 마모를 바로 저장한다 (DEC-008, 코드 리뷰 R0-②): 이용료 출금·국고·경험치는 DB에 바로
         // 남으므로, 다음 자동 저장 전에 서버가 죽으면 결과물만 사라지는 일을 막는다. 주기(수 초)마다 한 번이라 부담은 작다.
         // 시간을 모아 종료 때 요약하고, 10ms를 넘으면 바로 경고한다 (QA G-4 측정).
@@ -572,18 +607,84 @@ public final class WorkbenchEngine {
             return;
         }
         // 다음 주기를 못 하면 기다리게 하지 않고 바로 멈춘다.
-        blocker(player, recipe).ifPresent(reason -> halt(player, session, reason));
+        blocker(player, session, recipe).ifPresent(reason -> halt(player, session, reason));
+    }
+
+    /**
+     * 제작 결과에 따라 도면을 처리한다 (CRAFT-REQ-014·017, {@link Blueprints#apply}). 쓸 도면은 인벤토리에서 자동으로 고른다
+     * ([임시, CRAFT-OPEN-001 개발자 확인 대기]). 한 칸에 여러 장이면 한 장만 처리하고 기회가 줄어든 도면은 따로 돌려준다.
+     */
+    private void useBlueprint(Player player, WorkbenchSession session, Recipe recipe, boolean success) {
+        var rules = session.profession().blueprint().orElseThrow();
+        var itemId = recipe.blueprint().orElseThrow();
+        var found = Blueprints.select(blueprints.candidates(player, itemId, rules.chances()), rules.pick());
+        if (found.isEmpty()) {
+            return; // 시작 전에 확인했으므로 거의 없다. 도면 없이 성공/실패가 이미 났으니 더 처리할 것이 없다.
+        }
+        var picked = found.get();
+        boolean protect = session.protect() && CustomItems.has(player, Map.of(rules.protectionItem(), 1));
+        var use = Blueprints.apply(picked.chances(), success, protect);
+        var inventory = player.getInventory();
+        var stack = inventory.getItem(picked.slot());
+        switch (use) {
+            case Blueprints.Use.Consumed ignored -> removeOne(inventory, picked.slot(), stack);
+            case Blueprints.Use.Destroyed ignored -> {
+                removeOne(inventory, picked.slot(), stack);
+                player.sendMessage(messages.get("workbench.blueprint.destroyed", "recipe", recipe.name()));
+            }
+            case Blueprints.Use.Protected ignored -> {
+                CustomItems.take(player, new HashMap<>(Map.of(rules.protectionItem(), 1)));
+                player.sendMessage(messages.get("workbench.blueprint.protected", "recipe", recipe.name(),
+                        "chances", picked.chances()));
+            }
+            case Blueprints.Use.Lowered lowered -> {
+                var worn = blueprints.withChances(stack, rules.chances(), lowered.remaining());
+                if (stack.getAmount() > 1) {
+                    removeOne(inventory, picked.slot(), stack);
+                    worn.setAmount(1);
+                    CustomItems.give(player, worn);
+                } else {
+                    inventory.setItem(picked.slot(), worn);
+                }
+                player.sendMessage(messages.get("workbench.blueprint.lowered", "recipe", recipe.name(),
+                        "chances", lowered.remaining()));
+            }
+        }
+    }
+
+    private static void removeOne(org.bukkit.inventory.PlayerInventory inventory, int slot, ItemStack stack) {
+        if (stack.getAmount() > 1) {
+            stack.setAmount(stack.getAmount() - 1);
+            inventory.setItem(slot, stack);
+        } else {
+            inventory.clear(slot);
+        }
     }
 
     /** 지금 한 주기를 할 수 없는 이유. 이용료는 잔액만 본다 (실제 출금은 주기에서). */
-    private Optional<StopReason> blocker(Player player, Recipe recipe) {
+    private Optional<StopReason> blocker(Player player, WorkbenchSession session, Recipe recipe) {
         if (recipe.tool().isPresent() && findTool(player, recipe.tool().get().item()) == null) {
             return Optional.of(StopReason.NO_TOOL);
+        }
+        if (recipe.hammer().isPresent() && !CustomItems.has(player, Map.of(recipe.hammer().get().item(), 1))) {
+            return Optional.of(StopReason.NO_HAMMER);
+        }
+        if (recipe.blueprint().isPresent()) {
+            var rules = session.profession().blueprint().orElseThrow();
+            if (blueprints.candidates(player, recipe.blueprint().get(), rules.chances()).isEmpty()) {
+                return Optional.of(StopReason.NO_BLUEPRINT);
+            }
+            // 보호권을 켜 두고 보호권이 없으면, 모르는 사이 도면 기회를 잃지 않도록 멈춘다.
+            if (session.protect() && !CustomItems.has(player, Map.of(rules.protectionItem(), 1))) {
+                return Optional.of(StopReason.NO_PROTECTION);
+            }
         }
         if (!CustomItems.has(player, recipe.inputs())) {
             return Optional.of(StopReason.NO_MATERIALS);
         }
-        if (!CustomItems.canReceive(player, outputs(recipe).toArray(ItemStack[]::new))) {
+        // 성공하면 결과물만, 실패하면 기회가 준 도면 1장만 받으므로 따로 확인한다 (QA C-5 참고).
+        if (!CustomItems.canReceive(player, outputs(recipe).toArray(ItemStack[]::new))
+                || wornBlueprint(player, session, recipe).filter(worn -> !CustomItems.canReceive(player, worn)).isPresent()) {
             return Optional.of(StopReason.NO_SPACE);
         }
         if (recipe.fee() > 0) {
@@ -593,6 +694,28 @@ public final class WorkbenchEngine {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * 여러 장 쌓인 도면이 실패로 기회가 줄면 묶음에서 떼어 따로 돌려줄 1장 (QA C-5). 기회 수가 달라 기존 묶음에 들어가지 않을 수
+     * 있어 별도 칸을 확인한다. 공간이 없으면 바닥에 떨어뜨리지 않고 멈춘다. 떼어 줄 일이 없으면 비어 있다.
+     */
+    private Optional<ItemStack> wornBlueprint(Player player, WorkbenchSession session, Recipe recipe) {
+        if (recipe.blueprint().isEmpty()) {
+            return Optional.empty();
+        }
+        var rules = session.profession().blueprint().orElseThrow();
+        return Blueprints.select(blueprints.candidates(player, recipe.blueprint().get(), rules.chances()), rules.pick())
+                .filter(picked -> picked.chances() > 1)
+                .flatMap(picked -> {
+                    var stack = player.getInventory().getItem(picked.slot());
+                    if (stack == null || stack.getAmount() <= 1) {
+                        return Optional.empty();
+                    }
+                    var worn = blueprints.withChances(stack, rules.chances(), picked.chances() - 1);
+                    worn.setAmount(1);
+                    return Optional.of(worn);
+                });
     }
 
     /** 한 주기에 받을 수 있는 최대 결과물 (보상표면 모든 판정이 성공한 경우). 공간 확인과 고정 결과물 지급에 쓴다. */

@@ -37,6 +37,17 @@ public final class CraftRoll {
     }
 
     /**
+     * 제작 망치를 이번 판정에서 쓰는가 (CRAFT-REQ-010): 성공하면 항상 1개, 실패하면 {@code failureConsume}% 확률로만 1개.
+     * 망치 판정은 재료·성공 판정과 독립이다. 망치가 없는 레시피는 false.
+     */
+    public static boolean hammerConsumed(Recipe recipe, boolean success, RandomGenerator random) {
+        if (recipe.hammer().isEmpty()) {
+            return false;
+        }
+        return success || random.nextDouble() * 100 < recipe.hammer().get().failureConsume();
+    }
+
+    /**
      * random은 [0,1) 균등 난수원. 성공 판정 한 번, 실패면 결과 판정 한 번을 뽑는다. 재료 개당 파괴({@link Recipe#unitDestroy()})
      * 레시피는 실패 시 재료 1개마다 독립으로 뽑아, 파괴된 개수만 돌려준다 (나머지는 그대로 남는다).
      */

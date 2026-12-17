@@ -51,7 +51,7 @@ class CookingConfigTest {
         assertEquals(10_000, profession.promotions().get(ProfessionalGrade.PRE_GRADE_2).xp());
         assertEquals(10_000_000, profession.promotions().get(ProfessionalGrade.PRE_GRADE_2).price());
         assertNull(profession.promotions().get(ProfessionalGrade.GRADE_2), "2급 이후 승급은 기획 미정");
-        assertEquals(20_000, profession.experienceCaps().get(ProfessionalGrade.GRADE_2));
+        assertEquals(20_000, profession.experienceLimit().get(ProfessionalGrade.GRADE_2));
     }
 
     @Test
@@ -214,7 +214,7 @@ class CookingConfigTest {
             yaml.set("recipes.a.buff-minutes", 0);
         });
         assertBroken("grade-seconds", yaml -> yaml.set("grade-seconds.grade_2", 0));
-        assertBroken("xp-cap", yaml -> yaml.set("xp-cap.grade_2", 0));
+        assertBroken("experience-limit", yaml -> yaml.set("experience-limit.grade_2", 0));
         assertBroken("hunger", yaml -> yaml.set("recipes.a.hunger", 1.5));
     }
 

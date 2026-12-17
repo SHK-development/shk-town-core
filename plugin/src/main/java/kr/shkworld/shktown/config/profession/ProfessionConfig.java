@@ -2,6 +2,7 @@ package kr.shkworld.shktown.config.profession;
 
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
+import kr.shkworld.shktown.core.workbench.Blueprints;
 import kr.shkworld.shktown.core.workbench.Recipe;
 import org.bukkit.configuration.ConfigurationSection;
 
@@ -22,13 +23,15 @@ import java.util.Optional;
  *                       (재활용 기획서 "일괄 재활용 불가"의 해석이 정해지면 고른다, T-PM-005)
  * @param lockMovement   생산 중 제자리 이동을 막는다 (재활용 기획서 "작업 중 이동 불가" 해석용, 기본 false = 멀어지면 중단)
  * @param gradeSeconds   등급별 1회 생산 시간(초). 목록에 없는 등급은 레시피의 seconds (요리 6.5초·6초). 기본은 비어 있다
- * @param experienceCaps 승급 항목이 없는 등급의 경험치 상한 (요리 2급 20,000). 승급 항목이 있는 등급은 승급 경험치가 상한이다
+ * @param blueprint      도면 규칙(제작). 도면이 필요한 레시피가 있는 직업만 설정한다 ({@link Blueprints})
+ * @param experienceLimit 승급 경로가 없는 등급의 경험치 상한 (예: 제작 2급 10,000, 요리 2급 20,000. 상한까지 쌓이고 승급은
+ *                       없다). 승급 경로가 있는 등급의 상한은 {@code promotions}의 xp라 여기에 쓰지 않는다
  */
 public record ProfessionConfig(LicenseType license, String name, String certificateItem, Optional<Purchase> purchase,
                                Map<ProfessionalGrade, Promotion> promotions, Map<ProfessionalGrade, Double> gradeBonus,
                                List<Recipe> recipes, boolean cancelOnDamage, boolean repeat, boolean lockMovement,
-                               Map<ProfessionalGrade, Double> gradeSeconds,
-                               Map<ProfessionalGrade, Integer> experienceCaps) {
+                               Map<ProfessionalGrade, Double> gradeSeconds, Optional<Blueprints.Rules> blueprint,
+                               Map<ProfessionalGrade, Integer> experienceLimit) {
     public record Purchase(long price, Map<String, Integer> materials) {}
 
     public record Promotion(int xp, long price, Map<String, Integer> materials) {}
@@ -89,17 +92,6 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                 gradeSeconds.put(ProfessionalGrade.ofCode(key), value);
             }
         }
-        var caps = new EnumMap<ProfessionalGrade, Integer>(ProfessionalGrade.class);
-        var capSection = yaml.getConfigurationSection("xp-cap");
-        if (capSection != null) {
-            for (var key : capSection.getKeys(false)) {
-                int cap = kr.shkworld.shktown.config.ConfigInts.optional(capSection, key, -1);
-                if (cap < 1) {
-                    throw new IllegalArgumentException("xp-cap." + key + "는 1 이상의 정수여야 합니다.");
-                }
-                caps.put(ProfessionalGrade.ofCode(key), cap);
-            }
-        }
         var recipes = new ArrayList<Recipe>();
         var section = yaml.getConfigurationSection("recipes");
         if (section != null) {
@@ -107,9 +99,41 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                 recipes.add(recipe(license.getId(), id, section.getConfigurationSection(id)));
             }
         }
+        var limits = new EnumMap<ProfessionalGrade, Integer>(ProfessionalGrade.class);
+        var limitSection = yaml.getConfigurationSection("experience-limit");
+        if (limitSection != null) {
+            for (var key : limitSection.getKeys(false)) {
+                var grade = ProfessionalGrade.ofCode(key);
+                if (promotions.containsKey(grade)) {
+                    throw new IllegalArgumentException("experience-limit." + key + ": 승급 경로가 있는 등급의 상한은 promotions의 xp입니다.");
+                }
+                int limit = kr.shkworld.shktown.config.ConfigInts.optional(limitSection, key, -1);
+                if (limit < 1) {
+                    throw new IllegalArgumentException("experience-limit." + key + "는 1 이상의 경험치여야 합니다.");
+                }
+                limits.put(grade, limit);
+            }
+        }
+        var blueprint = blueprintRules(yaml.getConfigurationSection("blueprint"));
+        for (var recipe : recipes) {
+            if (recipe.blueprint().isPresent() && blueprint.isEmpty()) {
+                throw new IllegalArgumentException("recipes." + recipe.id() + ": 도면이 필요한 레시피는 blueprint 설정(chances, pick, "
+                        + "protection-item)이 있어야 합니다.");
+            }
+        }
         return new ProfessionConfig(license, name, certificate, purchase, Map.copyOf(promotions), Map.copyOf(bonus),
                 List.copyOf(recipes), flag(yaml, "cancel-on-damage", false), flag(yaml, "repeat", true),
-                flag(yaml, "lock-movement", false), Map.copyOf(gradeSeconds), Map.copyOf(caps));
+                flag(yaml, "lock-movement", false), Map.copyOf(gradeSeconds), blueprint, Map.copyOf(limits));
+    }
+
+    /** blueprint: {chances: 기본 기회, pick: fewest-first|most-first, protection-item: 도면 보호권 아이템 ID} */
+    private static Optional<Blueprints.Rules> blueprintRules(ConfigurationSection section) {
+        if (section == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Blueprints.Rules(kr.shkworld.shktown.config.ConfigInts.optional(section, "chances", 3),
+                Blueprints.Pick.ofCode(section.getString("pick", Blueprints.Pick.FEWEST_FIRST.code())),
+                require(section, "protection-item")));
     }
 
     private static boolean flag(ConfigurationSection yaml, String key, boolean fallback) {
@@ -154,12 +178,27 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                 }
                 rewards.add(new Recipe.Reward(text, chance.doubleValue(), count));
             }
+            Optional<Recipe.Hammer> hammer = Optional.empty();
+            var hammerSection = r.getConfigurationSection("hammer");
+            if (hammerSection != null) {
+                if (!hammerSection.contains("failure-consume") || !(hammerSection.get("failure-consume") instanceof Number consume)) {
+                    throw new IllegalArgumentException("hammer.failure-consume(실패 시 망치가 소모될 확률 %)는 숫자여야 합니다.");
+                }
+                hammer = Optional.of(new Recipe.Hammer(require(hammerSection, "item"), consume.doubleValue()));
+            }
+            Optional<String> blueprint = Optional.empty();
+            if (r.contains("blueprint")) {
+                if (!(r.get("blueprint") instanceof String blueprintId) || blueprintId.isBlank()) {
+                    throw new IllegalArgumentException("blueprint는 도면 아이템 ID여야 합니다.");
+                }
+                blueprint = Optional.of(blueprintId);
+            }
             String unlock = r.getString("unlock", "any");
             int rank = "any".equalsIgnoreCase(unlock) ? Recipe.ANY_RANK : ProfessionalGrade.ofCode(unlock).number();
             return new Recipe(id, r.getString("name", id), profession, rank, amounts(r.getConfigurationSection("inputs")),
                     amounts(r.getConfigurationSection("outputs")), r.getDouble("seconds", 5), r.getDouble("success-rate", 100),
                     kr.shkworld.shktown.config.ConfigInts.optional(r, "xp.success", 0), kr.shkworld.shktown.config.ConfigInts.optional(r, "xp.failure", 0), failures, kr.shkworld.shktown.config.ConfigInts.optionalLong(r, "fee", 0), tool,
-                    r.getBoolean("enabled", true), rewards, unitDestroy(r));
+                    r.getBoolean("enabled", true), rewards, unitDestroy(r), hammer, blueprint);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("recipes." + id + ": " + e.getMessage(), e);
         }

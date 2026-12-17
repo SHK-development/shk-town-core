@@ -2,7 +2,8 @@
 # CustomFishing은 대기·입질·미니게임만 맡고, 보상·경험치·라이선스는 Core가 정한다 (FISHING-DEC-001).
 
 # 낚시를 허용하는 CraftEngine 낚싯대 (FISHING-DEC-006, 개발자 결정 D3)
-rods: ['shktown:fishing_rod_basic']
+# E·D 낚싯대는 제작 아이템 (crafting.md 2-6). 낚시를 허용만 하고, 원문의 추가 획득 효과(+1%p 등)는 아직 낚시 규칙에 없다.
+rods: ['shktown:fishing_rod_basic', 'shktown:fishing_rod_e', 'shktown:fishing_rod_d']
 
 # FISHING-REQ-004. base-ticks는 서버 CustomFishing config.yml의 fishing-wait-time.min/max와 같아야 한다.
 # 등급 보정(ticks - base-ticks)은 대기 효과에 더한다. final-min-wait-time은 가장 짧은 값(160) 이하여야 한다.
