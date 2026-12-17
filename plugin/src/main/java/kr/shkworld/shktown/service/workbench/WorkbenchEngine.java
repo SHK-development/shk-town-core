@@ -83,6 +83,8 @@ public final class WorkbenchEngine {
     private BuffLookup buffs = BuffLookup.NONE;
     /** 알파 플레이 기록 (alpha-data.md): 생산 결과·멈춘 이유. 꺼져 있으면 NONE. */
     private volatile PlayEvents events = PlayEvents.NONE;
+    /** 클릭 조리 중 재료 부족 등으로 클릭이 막힌 것을 이번 생산에서 이미 기록한 플레이어 (메인 스레드). 클릭마다 남기지 않는다. */
+    private final java.util.Set<UUID> clickBlockNoted = new java.util.HashSet<>();
     /** 제작·가공·제련 파괴 방지 버프를 반영할지 (COOK-REQ-042 적용안이라 설정 스위치, 기본 꺼짐). */
     private boolean buffProtection;
     /** 요리 추가 획득 대상이면 추가 1회분 (COOK-REQ-044). 요리가 꺼졌으면 항상 비어 있다. */
@@ -370,10 +372,12 @@ public final class WorkbenchEngine {
         }
         if (!session.unlocked(recipe.get())) {
             refuseLocked(player, recipe.get());
+            events.record(player, "craft_refuse", detail(recipe.get().id(), LOCKED));
             return false;
         }
         var blocked = blocker(player, session, recipe.get());
         if (blocked.isPresent()) {
+            events.record(player, "craft_refuse", stopDetail(recipe.get().id(), blocked.get()));
             player.sendMessage(messages.get("workbench.stop." + key(blocked.get())));
             session.production().refuse(blocked.get());
             refresh(player, session);
@@ -398,6 +402,7 @@ public final class WorkbenchEngine {
      * 새로 시작하면 클릭 수는 0부터다.
      */
     private void beginClicks(Player player, WorkbenchSession session, Recipe recipe) {
+        clickBlockNoted.remove(player.getUniqueId());
         session.clicks().reset();
         player.sendMessage(messages.get("workbench.click.armed", "recipe", recipe.name(),
                 "clicks", session.clicks().required()));
@@ -437,8 +442,13 @@ public final class WorkbenchEngine {
         var blocked = blocker(player, session, recipe);
         switch (session.clicks().click(plugin.getServer().getCurrentTick(), blocked.isEmpty())) {
             case TOO_FAST -> { }
-            case BLOCKED -> player.sendActionBar(messages.get("workbench.click.blocked",
-                    "reason", messages.get("workbench.stop." + key(blocked.orElseThrow()))));
+            case BLOCKED -> {
+                if (clickBlockNoted.add(player.getUniqueId())) {
+                    events.record(player, "craft_refuse", stopDetail(recipe.id(), blocked.orElseThrow()));
+                }
+                player.sendActionBar(messages.get("workbench.click.blocked",
+                        "reason", messages.get("workbench.stop." + key(blocked.orElseThrow()))));
+            }
             case COUNTED -> clickStatus(player, session, recipe);
             case COMPLETE -> {
                 int rounds = session.production().produced() + session.production().failed();
@@ -515,6 +525,7 @@ public final class WorkbenchEngine {
      */
     public void close(UUID playerId, StopReason reason, boolean notifyView) {
         var session = sessions.remove(playerId);
+        clickBlockNoted.remove(playerId);
         statuses.remove(playerId);
         materials.remove(playerId);
         if (session == null) {
@@ -991,9 +1002,16 @@ public final class WorkbenchEngine {
         refresh(player, session);
     }
 
-    /** 알파 기록 {@code craft_stop}의 세부: {@code <레시피 ID>:<멈춘 이유 소문자>} (조회 SQL이 ':'로 나눈다). */
+    /** 알파 기록 {@code craft_refuse}의 잠긴 레시피 이유. */
+    static final String LOCKED = "locked";
+
+    /** 알파 기록 {@code craft_stop}·{@code craft_refuse}의 세부: {@code <레시피 ID>:<이유 소문자>} (조회 SQL이 ':'로 나눈다). */
     static String stopDetail(String recipeId, StopReason reason) {
-        return recipeId + ":" + reason.name().toLowerCase(java.util.Locale.ROOT);
+        return detail(recipeId, reason.name().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    static String detail(String recipeId, String reason) {
+        return recipeId + ":" + reason;
     }
 
     private void notify(UUID playerId, StopReason reason) {

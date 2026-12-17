@@ -86,15 +86,16 @@ WHERE kind IN ('craft_ok', 'craft_fail')
 GROUP BY detail
 ORDER BY succeeded + failed DESC;
 
--- 10. 작업대에서 막힌 곳 (생산이 멈춘 이유: no_materials 재료, no_money 이용료, no_space 칸, no_tool 도구 등. 플레이어가 멈추거나 떠난 경우는 기록하지 않는다)
+-- 10. 작업대에서 막힌 곳 (시작·클릭이 거절된 이유: locked 잠긴 레시피, no_materials 재료, no_money 이용료, no_space 칸, no_tool 도구 등.
+--     생산 중 멈춤 craft_stop은 반복 생산이 재료를 다 써서 끝난 정상 종료(no_materials)가 대부분이라 여기서 보지 않는다)
 SELECT SUBSTRING_INDEX(detail, ':', -1)         AS reason,
        SUBSTRING_INDEX(detail, ':', 1)          AS recipe,
-       COUNT(*)                                 AS stops,
+       COUNT(*)                                 AS refusals,
        COUNT(DISTINCT player_uuid)              AS players
 FROM play_events
-WHERE kind = 'craft_stop'
+WHERE kind = 'craft_refuse'
 GROUP BY reason, recipe
-ORDER BY stops DESC
+ORDER BY refusals DESC
 LIMIT 50;
 
 -- 11. 음식 섭취·치료 아이템 사용 순위 (kind: eat 요리 레시피 ID, heal_use bandage·first_aid_kit·syringe·ems_syringe)

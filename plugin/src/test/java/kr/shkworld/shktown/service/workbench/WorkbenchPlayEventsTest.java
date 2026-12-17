@@ -24,11 +24,13 @@ class WorkbenchPlayEventsTest {
     void stopDetailIsRecipeAndLowercaseReason() {
         assertEquals("cooking_bread:no_materials", WorkbenchEngine.stopDetail("cooking_bread", StopReason.NO_MATERIALS));
         assertEquals("aluminum_plate:no_money", WorkbenchEngine.stopDetail("aluminum_plate", StopReason.NO_MONEY));
+        assertEquals("cooking_bread:locked", WorkbenchEngine.detail("cooking_bread", WorkbenchEngine.LOCKED));
     }
 
     @Test
     void everyShippedRecipeFitsWithTheLongestReason() throws IOException {
         var longest = Arrays.stream(StopReason.values()).max((a, b) -> a.name().length() - b.name().length()).orElseThrow();
+        assertTrue(longest.name().length() >= WorkbenchEngine.LOCKED.length(), "잠김(locked)보다 긴 이유로 검사한다");
         int recipes = 0;
         for (var profession : PROFESSIONS) {
             var yaml = YamlConfiguration.loadConfiguration(Files.newBufferedReader(
