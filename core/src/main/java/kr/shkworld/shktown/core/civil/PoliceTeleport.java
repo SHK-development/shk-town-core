@@ -63,13 +63,12 @@ public final class PoliceTeleport {
 
     /**
      * @param fee        이용료(원, 1 이상) [확정] 500
-     * @param feeAccount 이용료를 넣을 별도 국고 계정 ID. 빈 문자열이면 소멸(경제 소멸 항목) [임시] (CIVIL-OPEN-004)
      * @param radius     지점 시설에서 "그 시설에 있음"으로 보는 거리(블록) [임시]
      * @param searchRange 도착 지점에서 안전한 자리를 찾는 위아래 범위(블록) [임시]
      * @param blocked    이용할 수 없는 플레이어 상태 [임시]
      * @param entries    시설 목록 (비어 있으면 기능은 쉰다)
      */
-    public record Config(long fee, String feeAccount, int radius, int searchRange, Set<BlockedState> blocked,
+    public record Config(long fee, int radius, int searchRange, Set<BlockedState> blocked,
                          List<Entry> entries) {
         public Config {
             blocked = Set.copyOf(blocked);
@@ -85,7 +84,7 @@ public final class PoliceTeleport {
 
     /** 설정이 없을 때 쓰는 값. 기본 파일(civil-service.yml)과 같다: 시설이 없어 기능이 쉰다. */
     public static Config defaults() {
-        return new Config(DEFAULT_FEE, "", DEFAULT_RADIUS, DEFAULT_SEARCH_RANGE, EnumSet.allOf(BlockedState.class),
+        return new Config(DEFAULT_FEE, DEFAULT_RADIUS, DEFAULT_SEARCH_RANGE, EnumSet.allOf(BlockedState.class),
                 List.of());
     }
 
@@ -97,7 +96,7 @@ public final class PoliceTeleport {
      */
     public static Config parse(Map<?, ?> node, List<String> warnings) {
         var base = defaults();
-        return new Config(fee(node, warnings), account(node, warnings),
+        return new Config(fee(node, warnings),
                 bounded(node, "departure-radius", 1, MAX_RADIUS, base.radius(), warnings),
                 bounded(node, "search-range", 0, MAX_SEARCH_RANGE, base.searchRange(), warnings),
                 blocked(node, warnings), entries(node, warnings));
@@ -114,16 +113,6 @@ public final class PoliceTeleport {
             return DEFAULT_FEE;
         }
         return parsed;
-    }
-
-    private static String account(Map<?, ?> node, List<String> warnings) {
-        var value = node.get("fee-account");
-        var text = value == null ? "" : String.valueOf(value).trim();
-        if (!text.isEmpty() && !text.matches("[a-z0-9][a-z0-9_-]{0,31}")) {
-            warnings.add("teleport.fee-account: 소문자·숫자·_·- 1~32자여야 합니다 (" + text + "), 소멸로 처리");
-            return "";
-        }
-        return text;
     }
 
     private static int bounded(Map<?, ?> node, String key, int min, int max, int fallback, List<String> warnings) {

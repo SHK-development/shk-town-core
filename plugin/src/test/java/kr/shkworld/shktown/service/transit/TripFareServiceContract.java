@@ -308,6 +308,95 @@ abstract class TripFareServiceContract {
         }
     }
 
+    // --- 경찰 이동 이용료: 같은 결제 절차를 거래 유형 POLICE_TELEPORT_FEE로 쓴다 (CIVIL-REQ-026) ---
+
+    private final TripFareService policeFee = new TripFareService(
+            kr.shkworld.shktown.service.civil.PoliceTeleportService.TX_TYPE, journal, payments, inFlight, clock,
+            UUID::randomUUID, revenue);
+
+    private Request policeRequest() {
+        return new Request(player, "police-tp", "police_hq", "police_post", 500, "money");
+    }
+
+    private Start.Started policeStart() throws SQLException {
+        try (var c = db.getConnection()) {
+            return assertInstanceOf(Start.Started.class, policeFee.start(c, policeRequest()));
+        }
+    }
+
+    private Result policeRide(Start.Started started, Move move) throws SQLException {
+        var settlement = policeFee.beforeMove(started).orElseGet(() -> policeFee.afterMove(started, move));
+        try (var c = db.getConnection()) {
+            return policeFee.record(c, started, settlement);
+        }
+    }
+
+    @Test
+    void policeFeeIsOwnTransactionTypeDebitedOnceAndSunkOnConfirm() throws Exception {
+        var started = policeStart();
+
+        assertEquals(Result.CONFIRMED, policeRide(started, new Move.Moved()));
+
+        try (var c = db.getConnection()) {
+            var row = journal.find(c, started.txId()).orElseThrow();
+            assertEquals("POLICE_TELEPORT_FEE", row.txType());
+            assertEquals(player, row.playerId(), "이용료는 플레이어 지갑에서만 빠진다");
+            assertEquals(TransactionState.CONFIRMED, row.state());
+        }
+        assertEquals(1, payments.debits.size(), "이용료는 정확히 한 번 출금");
+        assertEquals(List.of("POLICE_TELEPORT_FEE:500:" + started.txId()), revenue.credits,
+                "수입 훅은 장부 종류·귀속 비율을 고르는 출처 이름으로 불린다");
+        assertEquals(List.of("INTENT", "DEBIT_RESULT", "MOVED"), eventTypes(started.txId()));
+    }
+
+    @Test
+    void policeFeeIsRefundedWhenTheTeleportFailsAndIsNotRevenue() throws Exception {
+        var started = policeStart();
+
+        assertEquals(Result.REFUNDED, policeRide(started, new Move.Failed("no-safe-spot")));
+
+        assertEquals(TransactionState.CANCELLED, state(started.txId()));
+        assertEquals(1, payments.refunds.size());
+        assertEquals(List.of(), revenue.credits, "환불된 이용료는 수입(장부 지출)이 아니다");
+    }
+
+    @Test
+    void policeFeeBelowBalanceIsRefusedWithoutRecordOrDebit() throws Exception {
+        payments.balance = Optional.of(new BigDecimal("499"));
+
+        try (var c = db.getConnection()) {
+            assertInstanceOf(Start.Insufficient.class, policeFee.start(c, policeRequest()));
+            assertEquals(0, count(c));
+        }
+        assertEquals(0, payments.debits.size());
+    }
+
+    @Test
+    void policeFeeUnknownDebitIsHeldAndSameSegmentIsNotChargedTwice() throws Exception {
+        var first = policeStart();
+        try (var c = db.getConnection()) {
+            var second = assertInstanceOf(Start.Duplicate.class, policeFee.start(c, policeRequest()));
+            assertEquals(Optional.of(first.txId()), second.existing());
+        }
+        assertEquals(1, payments.debits.size(), "처리 중 같은 구간 재요청은 출금하지 않는다");
+        assertEquals(Result.CONFIRMED, policeRide(first, new Move.Moved()));
+
+        payments.next = DebitOutcome.UNKNOWN;
+        var held = policeStart();
+        assertEquals(Result.HELD, policeRide(held, new Move.Moved()), "출금 여부를 모르면 이동하지 않고 보류");
+        assertEquals(TransactionState.INTENT, state(held.txId()));
+        assertEquals(TripFareService.RECEIPT_UNKNOWN, holdReason(held.txId()));
+    }
+
+    @Test
+    void policeAndTransitFaresOfTheSamePlayerDoNotShareAScope() throws Exception {
+        var transit = start();
+        var police = policeStart();
+
+        assertNotEquals(transit.txId(), police.txId());
+        assertEquals(2, payments.debits.size());
+    }
+
     private static int count(java.sql.Connection c) throws SQLException {
         try (var statement = c.createStatement(); var rs = statement.executeQuery("SELECT COUNT(*) FROM economy_transactions")) {
             rs.next();

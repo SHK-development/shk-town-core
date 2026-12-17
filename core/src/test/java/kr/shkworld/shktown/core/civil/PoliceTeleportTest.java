@@ -57,7 +57,6 @@ class PoliceTeleportTest {
 
         assertEquals(List.of(), warnings);
         assertEquals(500, config.fee(), "[확정] 500원");
-        assertEquals("", config.feeAccount(), "[임시] 기본은 소멸");
         assertEquals(List.of(), config.entries(), "시설이 없으면 기능은 쉰다");
         assertEquals(EnumSet.allOf(BlockedState.class), config.blocked());
     }
@@ -65,16 +64,15 @@ class PoliceTeleportTest {
     @Test
     void badValuesWarnAndFallBack() {
         var warnings = new ArrayList<String>();
-        var node = Map.<String, Object>of("fee", 0, "fee-account", "Bad Name", "departure-radius", 0, "search-range", 99,
+        var node = Map.<String, Object>of("fee", 0, "departure-radius", 0, "search-range", 99,
                 "blocked-states", List.of("fainted", "nope"));
         var config = PoliceTeleport.parse(node, warnings);
 
         assertEquals(500, config.fee());
-        assertEquals("", config.feeAccount());
         assertEquals(PoliceTeleport.DEFAULT_RADIUS, config.radius());
         assertEquals(PoliceTeleport.DEFAULT_SEARCH_RANGE, config.searchRange());
         assertEquals(EnumSet.of(BlockedState.FAINTED), config.blocked());
-        assertEquals(5, warnings.size(), warnings.toString());
+        assertEquals(4, warnings.size(), warnings.toString());
     }
 
     @Test
