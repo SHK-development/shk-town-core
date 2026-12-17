@@ -118,6 +118,9 @@ final class MedicalPhases {
             var target = fainted(c, "mt3", 50_000);
             boolean reported = report(c, reporter, target);
             boolean paid = c.await(() -> Math.abs(c.balance(target) - (50_000 - FEE)) < 0.01, T);
+            // 접속한 의료청장도 활동 대원으로 센다(근무 기관장, CivilService.active). 해임해 유일한 대원만 남긴다.
+            c.console("shkcivil 해임 " + CHIEF);
+            c.ticks(20);
             var out = c.commandAny(medic, "공무 퇴근", 5_000, "퇴근");
             boolean refunded = c.await(() -> Math.abs(c.balance(target) - 50_000) < 0.01, T);
             var back = c.commandAny(medic, "공무 출근", 5_000, "출근", "이미");
