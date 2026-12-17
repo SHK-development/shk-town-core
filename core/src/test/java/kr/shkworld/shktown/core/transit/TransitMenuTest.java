@@ -1,0 +1,81 @@
+package kr.shkworld.shktown.core.transit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.util.ArrayList;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalLong;
+import org.junit.jupiter.api.Test;
+
+class TransitMenuTest {
+    private static final Station STAND = new Station("stand_a", TransitMode.TAXI, "광장 승강장", "world", 0, 64, 0, 0, 0, Optional.empty());
+
+    private static TransitOptions.Option option(int n, boolean fare, boolean distance) {
+        var station = new Station("dest" + n, TransitMode.TAXI, "목적지" + n, "world", n, 64, 0, 0, 0, Optional.empty());
+        return new TransitOptions.Option(station, fare ? OptionalLong.of(500 + n) : OptionalLong.empty(),
+                distance ? OptionalDouble.of(n + 0.6) : OptionalDouble.empty());
+    }
+
+    private static String value(String key, int count) {
+        var options = new ArrayList<TransitOptions.Option>();
+        for (int i = 1; i <= count; i++) {
+            options.add(option(i, i != 2, i != 3));
+        }
+        return TransitMenu.value(key, Optional.of(new TransitOptions.Here(STAND, 1)), options, index -> index % 2 == 0);
+    }
+
+    @Test
+    void notNearAnyStationEverythingIsEmptyButKeysAreStillKnown() {
+        for (var key : new String[]{"kind", "here_id", "here_name", "1_id", "1_name", "1_fare", "1_distance"}) {
+            assertEquals("", TransitMenu.value(key, Optional.empty(), java.util.List.of(), i -> true), key);
+        }
+        assertEquals("0", TransitMenu.value("count", Optional.empty(), java.util.List.of(), i -> true));
+        assertEquals("0", TransitMenu.value("pages", Optional.empty(), java.util.List.of(), i -> true));
+        assertEquals("no", TransitMenu.value("enough_1", Optional.empty(), java.util.List.of(), i -> true));
+    }
+
+    @Test
+    void hereAndSlotValuesFollowTheMenuContract() {
+        assertEquals("taxi", value("kind", 3));
+        assertEquals("stand_a", value("here_id", 3));
+        assertEquals("광장 승강장", value("here_name", 3));
+        assertEquals("3", value("count", 3));
+        assertEquals("dest1", value("1_id", 3));
+        assertEquals("목적지1", value("1_name", 3));
+        assertEquals("501", value("1_fare", 3));
+        assertEquals("2", value("1_distance", 3), "1.6m는 반올림해 2");
+        assertEquals("", value("2_fare", 3), "요금 미정은 빈 값");
+        assertEquals("", value("3_distance", 3), "거리 없음(버스·기차·다른 월드)은 빈 값");
+        assertEquals("", value("4_id", 3), "목적지보다 많은 칸은 빈 값");
+        assertEquals("", value("5_name", 3));
+    }
+
+    @Test
+    void enoughIsAskedPerSlotAndEmptySlotsAreNeverEnough() {
+        assertEquals("yes", value("enough_1", 3));
+        assertEquals("no", value("enough_2", 3));
+        assertEquals("yes", value("enough_3", 3));
+        assertEquals("no", value("enough_4", 3), "목적지가 없는 칸");
+    }
+
+    @Test
+    void pagesAreFiveSlotsEach() {
+        assertEquals("1", value("pages", 5));
+        assertEquals("2", value("pages", 6));
+        assertEquals("dest6", value("p2_1_id", 7));
+        assertEquals("dest7", value("p2_2_id", 7));
+        assertEquals("", value("p2_3_id", 7));
+        assertEquals("no", value("p2_enough_1", 7), "6번째 목적지는 순번 5 (테스트 규칙: 짝수 순번만 충분)");
+        assertEquals("yes", value("p2_enough_2", 7));
+        assertEquals("", value("p3_1_id", 7));
+    }
+
+    @Test
+    void unknownKeysReturnNull() {
+        for (var key : new String[]{"bogus", "1_bogus", "x_id", "_id", "p_1_id", "pz_1_id", "enough_x", "p2_bogus"}) {
+            assertNull(value(key, 3), key);
+        }
+    }
+}

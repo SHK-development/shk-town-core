@@ -1235,6 +1235,24 @@ transit:
   held: '요금 확인이 필요해 이동이 보류됐어요. 관리자에게 문의해 주세요 (닉네임과 시각을 알려주세요).'
   record-failed: '이동 기록을 저장하지 못했어요. 문제가 있다면 관리자에게 문의해 주세요.'
 
+# 교통 이용 흐름 (/교통, 이용 메뉴, 택시 대기). [임시] 명령·문구는 UI/UX 확정 전 임시다.
+transit-use:
+  players-only: '플레이어만 쓸 수 있는 명령이에요.'
+  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기</gray>'
+  not-here: '정류장·역·택시 승강장 근처에서만 이용할 수 있어요.'
+  in-use: '이미 이용 중이에요. 잠시만 기다려 주세요.'
+  taxi-wait: '<yellow>택시를 불렀어요.</yellow> <gray><station>까지 요금 <fare>원, <seconds>초 뒤 출발해요. 움직이거나 피해를 입으면 취소돼요.</gray>'
+  taxi-countdown: '<yellow>택시 출발까지 <seconds>초</yellow>'
+  taxi-cancel:
+    moved: '<red>움직여서 택시 이용을 취소했어요.</red> <gray>요금은 받지 않았어요.</gray>'
+    damaged: '<red>피해를 입어 택시 이용을 취소했어요.</red> <gray>요금은 받지 않았어요.</gray>'
+    blocked: '<red>지금은 택시를 탈 수 없는 상태라 취소했어요.</red> <gray>요금은 받지 않았어요.</gray>'
+    offline: '택시 이용을 취소했어요.'
+  list-header: '<gold><station></gold> <gray>에서 갈 수 있는 곳 <count>곳</gray>'
+  list-line: '<gray>-</gray> <white><name></white> <gray>(<id>)</gray> <yellow><fare>원</yellow>'
+  list-line-undecided: '<gray>-</gray> <white><name></white> <gray>(<id>) 요금 미정</gray>'
+  list-more: '<gray>... 외 <count>곳 (이용 메뉴에서 확인하세요)</gray>'
+
 # 치료 아이템 사용 (VITAL-REQ-005~007, healing.yml). 액션바 문구는 모두 [임시]: 치료 진행 표시는 UI/UX와 합의 뒤에 바꾼다.
 healing:
   started: '<gray>치료 중... 움직이거나 손에 든 아이템을 바꾸면 멈춥니다.'

@@ -53,6 +53,11 @@ public final class Navigation implements Listener {
         this.file = new File(plugin.getDataFolder(), "navigation.yml");
     }
 
+    /** 지금 읽어 둔 내비 목적지 (교통 택시 목적지가 쓴다). 다시 읽으면 새 값을 돌려준다. */
+    public NavDestinations destinations() {
+        return destinations;
+    }
+
     public void enable() {
         if (!file.exists()) {
             plugin.saveResource("navigation.yml", false);

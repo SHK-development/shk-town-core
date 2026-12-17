@@ -50,7 +50,7 @@ class TransitConfigTest {
                 "min-fare", 600, "max-fare", 9000));
         var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), taxi), REGISTRY);
 
-        assertEquals(Optional.empty(), config.fare(TransitMode.TAXI), "택시 이동 흐름은 결정 대기");
+        assertEquals(Optional.empty(), config.fare(TransitMode.TAXI), "택시는 정액이 없고 거리로 계산한다 (TaxiFare)");
         assertEquals(700, config.taxi().baseFare());
         assertEquals("1.5", config.taxi().perBlock().toPlainString());
         assertEquals(9000, config.taxi().maxFare());

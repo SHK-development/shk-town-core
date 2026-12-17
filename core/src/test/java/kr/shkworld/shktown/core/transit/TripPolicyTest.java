@@ -30,7 +30,7 @@ class TripPolicyTest {
                 Map.of("ref", "t1", "side", "city"), Map.of("ref", "t2", "side", "countryside"))));
         root.put("taxi", Map.of("stands", List.of("a", "b")));
         root.putAll(extra);
-        return new TripPolicy(TransitConfig.parse(root, REGISTRY));
+        return new TripPolicy(TransitConfig.parse(root, REGISTRY), categories -> List.of());
     }
 
     private static Refusal refusal(TripDecision decision) {
@@ -80,8 +80,10 @@ class TripPolicyTest {
     }
 
     @Test
-    void taxiHasNoRideFlowYet() {
-        assertEquals(Refusal.MODE_UNAVAILABLE, refusal(policy(Map.of()).decide(TransitMode.TAXI, "a", "b", Set.of())));
+    void taxiHasNoFlatFareSoItIsPricedByDistance() {
+        // 정액이 없으므로 MODE_UNAVAILABLE이 아니라 구간 거리로 요금을 계산해 받아들인다 (상세는 TripPolicyTaxiTest)
+        var accepted = assertInstanceOf(TripDecision.Accepted.class, policy(Map.of()).decide(TransitMode.TAXI, "a", "b", Set.of()));
+        assertEquals(502, accepted.fare(), "500 + 2 * 1블록");
     }
 
     @Test

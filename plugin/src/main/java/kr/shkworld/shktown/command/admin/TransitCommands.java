@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.admin;
 
+import kr.shkworld.shktown.command.TransitCommand;
 import kr.shkworld.shktown.config.transit.TransitSettings;
 import kr.shkworld.shktown.core.transit.TransitMode;
 import kr.shkworld.shktown.message.Messages;
@@ -17,8 +18,8 @@ import java.util.Locale;
 import java.util.Objects;
 
 /**
- * 교통 운영·시험 명령 (관리자 전용, shktown.transit.admin). 플레이어용 이용 UI(NPC·메뉴)는 UI 기획 확정 전이라 아직 없으며,
- * {@code ride}는 그 진입점({@link TripService#ride})을 시험하기 위한 것이다. 요금이 실제로 빠지고 이동한다.
+ * 교통 운영·시험 명령 (관리자 전용, shktown.transit.admin). 플레이어가 쓰는 흐름은 {@link TransitCommand}(/교통)이고,
+ * {@code ride}는 위치 조건 없이 {@link TripService#ride}를 시험하기 위한 것이다. 요금이 실제로 빠지고 이동한다.
  * <ul>
  *   <li>{@code reload}: transit.yml(과 locations.yml)을 다시 읽는다.</li>
  *   <li>{@code list}: 읽은 정류장·노선을 보여 준다.</li>
@@ -70,7 +71,10 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
             sender.sendMessage(mode.key() + " " + stations.size() + "곳: "
                     + String.join(", ", stations.stream().map(station -> station.id()).toList()));
         }
-        sender.sendMessage("택시 이동은 아직 열려 있지 않습니다 (결정 대기).");
+        var ride = config.taxiRide();
+        sender.sendMessage("택시 [임시]: 대기 " + ride.waitSeconds() + "초, 허용 이동 " + ride.moveTolerance() + "블록, 피해 취소 "
+                + ride.cancelOnDamage() + ", 목적지 분류 " + String.join(",", ride.categories()) + " / 이용 반경 "
+                + config.boardRadius() + "블록, 메뉴 " + (config.menu().isEmpty() ? "(없음)" : config.menu()));
     }
 
     private void ride(CommandSender sender, String[] args) {

@@ -166,6 +166,10 @@ commands:
   내비:
     description: 목적지 안내 시작·취소 (폰 내비 앱)
     usage: /내비 <목적지ID> | /내비 nearest <분류> | /내비 취소
+  교통:
+    description: 버스·기차·택시 이용 (정류장·역·택시 승강장 근처에서). 목적지 ID를 고르면 요금을 내고 이동
+    usage: /교통 이용 <목적지 ID> | /교통 목록 | /교통 열기
+    aliases: [버스, 기차, 택시]
   shktransit:
     description: 교통 설정 다시 읽기·목록·이용 시험 (운영진)
     usage: /shktransit reload | list | ride <bus|train> <출발 id> <도착 id>
