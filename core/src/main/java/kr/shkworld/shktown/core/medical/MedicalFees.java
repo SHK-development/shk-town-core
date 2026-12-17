@@ -10,12 +10,12 @@ package kr.shkworld.shktown.core.medical;
  * @param highHealthFee      치료비: 체력이 기준 초과 (5,000)
  * @param highHealthShare    그중 구급대원 몫 (1,000)
  * @param thresholdPercent   기준 체력 비율 (50)
- * @param thresholdIsLow     체력이 정확히 기준일 때 낮은 쪽 비용을 받는가. 기획서 안에서 충돌(MEDICAL-OPEN-005): 자.e는 true,
- *                           자.d 표·자.f 예시는 false. 임시로 true
+ * @param thresholdIsLow     체력이 정확히 기준일 때 낮은 체력 쪽 비용(10,000)을 받는가. 개발자 결정 2026-12-17
+ *                           (MEDICAL-OPEN-005): 아니다 — 자.d 표·자.f 예시대로 정확히 50%는 5,000원, false
  */
 public record MedicalFees(long rescueFee, long rescueMedicShare, long lowHealthFee, long lowHealthShare,
                           long highHealthFee, long highHealthShare, double thresholdPercent, boolean thresholdIsLow) {
-    public static final MedicalFees DRAFT = new MedicalFees(30_000, 5_000, 10_000, 2_000, 5_000, 1_000, 50, true);
+    public static final MedicalFees DRAFT = new MedicalFees(30_000, 5_000, 10_000, 2_000, 5_000, 1_000, 50, false);
 
     /** 구급대원 몫과 중앙 국고 몫. 세금은 없다 (기획서 차.c). */
     public record Split(long total, long medic, long treasury) {}

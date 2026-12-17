@@ -24,10 +24,11 @@ class MedicalFeesTest {
     }
 
     @Test
-    void exactlyThresholdIsConfigurableBecauseTheDesignConflicts() {
-        assertEquals(10_000, fees.treatment(50).total(), "임시: 기획서 자.e (MEDICAL-OPEN-005)");
-        var other = new MedicalFees(30_000, 5_000, 10_000, 2_000, 5_000, 1_000, 50, false);
-        assertEquals(5_000, other.treatment(50).total(), "자.d 표·자.f 예시");
+    void exactlyThresholdCostsTheLowerFee() {
+        assertEquals(5_000, fees.treatment(50).total(), "개발자 결정 2026-12-17: 정확히 50%는 5,000원 (MEDICAL-OPEN-005)");
+        assertEquals(10_000, fees.treatment(49.999).total(), "50% 바로 아래는 10,000원");
+        var other = new MedicalFees(30_000, 5_000, 10_000, 2_000, 5_000, 1_000, 50, true);
+        assertEquals(10_000, other.treatment(50).total(), "설정으로 바꿀 수는 있다");
     }
 
     @Test

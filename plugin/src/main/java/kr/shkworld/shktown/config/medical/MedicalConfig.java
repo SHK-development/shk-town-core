@@ -35,7 +35,7 @@ public record MedicalConfig(String agency, MedicalFees fees, long rejectCooldown
                 yaml.getLong("fees.rescue", 30_000), yaml.getLong("fees.rescue-medic-share", 5_000),
                 yaml.getLong("fees.treatment-low", 10_000), yaml.getLong("fees.treatment-low-medic-share", 2_000),
                 yaml.getLong("fees.treatment-high", 5_000), yaml.getLong("fees.treatment-high-medic-share", 1_000),
-                yaml.getDouble("fees.threshold-percent", 50), yaml.getBoolean("fees.threshold-is-low", true));
+                yaml.getDouble("fees.threshold-percent", 50), yaml.getBoolean("fees.threshold-is-low", false));
         return new MedicalConfig(yaml.getString("agency", "medical"), fees,
                 yaml.getLong("reject-cooldown-seconds", 30) * 1000,
                 yaml.getLong("rescue.seconds", 10) * 1000,
