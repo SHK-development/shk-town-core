@@ -920,6 +920,7 @@ cityhall:
   taxi-busy: '이미 이동하고 있어요. 잠시만 기다려 주세요.'
   taxi-cooldown: '택시권은 <seconds>초 뒤에 다시 쓸 수 있어요. 택시권은 그대로예요.'
   taxi-no-safe-spot: '시청 대기구역에 서 있을 안전한 자리가 없어 이동하지 못했어요. 택시권은 돌려드렸어요.'
+  taxi-refund-full: '가방이 가득 차 택시권을 돌려드리지 못했어요. 시청 운영진에게 알려 주세요.'
   taxi-failed: '이동하지 못했어요. 택시권은 그대로이거나 돌려드렸어요. 잠시 후 다시 시도해 주세요.'
 
 # 절도 (절도 기획서, 3급 자판기). 재생성 안내 문구는 theft.yml regenerating-message(기획서 원문).

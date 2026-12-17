@@ -138,9 +138,20 @@ public final class CityHallTaxi implements Listener {
         events.record(player, EVENT_KIND, "moved");
     }
 
+    /**
+     * 택시권을 가방에 돌려준다. 가방이 차 있으면 떨어뜨리지 않는다: 바닥의 택시권은 퇴근·재접속 회수가 닿지 않아 누구나 주울 수 있다
+     * (CITYHALL-REQ-019 거래 불가·퇴근 시 소멸, QA T1). 그때는 운영진이 대조해 수동 지급하도록 남긴다.
+     */
     private void refund(Player player) {
         try {
-            CustomItems.give(player, CustomItems.create(settings.ticketItem(), 1));
+            var ticket = CustomItems.create(settings.ticketItem(), 1);
+            if (!CustomItems.canReceive(player, ticket)) {
+                plugin.getLogger().severe("[시청 택시권] 가방이 차 있어 택시권을 돌려주지 못했습니다, 수동 지급 필요: "
+                        + player.getName() + " (" + player.getUniqueId() + ") " + settings.ticketItem());
+                player.sendMessage(messages.get("cityhall.taxi-refund-full"));
+                return;
+            }
+            CustomItems.give(player, ticket);
         } catch (RuntimeException e) {
             // 택시권 정의가 없어졌거나 인벤토리를 쓸 수 없다. 운영진이 대조할 수 있게 남긴다.
             plugin.getLogger().log(Level.SEVERE, "[시청 택시권] 택시권을 돌려주지 못했습니다, 수동 지급 필요: "
