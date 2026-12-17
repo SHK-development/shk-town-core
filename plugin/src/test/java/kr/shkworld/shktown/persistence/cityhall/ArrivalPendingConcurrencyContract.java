@@ -64,13 +64,12 @@ abstract class ArrivalPendingConcurrencyContract {
         assertEquals(1, count(db, "cityhall_arrival_pending"));
     }
 
-    /** 근무 공무원이 0명이 되면 check()가 대기 시민 모두를 같은 틱에 finish → 비동기 트랜잭션이 동시에 돈다. */
-    @Test
-    void manyCitizensAdvancingAtOnceAreAllRecorded() throws Exception {
+    /** 한 라운드에서 시민 8명이 동시에 심화된다. kinds[i]가 true면 튜토리얼 완료(공무원 0명 → insert가 바로 심화), false면 대기 → 공무원 0명 판정(finish). */
+    private List<String> concurrentAdvances(String label, boolean[] kinds) throws Exception {
         var db = newDatabase();
         var storage = new ArrivalStorage();
         storage.initialize(db);
-        int threads = 8;
+        int threads = kinds.length;
         var pool = Executors.newFixedThreadPool(threads);
         var failures = new ArrayList<String>();
         try {
@@ -79,31 +78,38 @@ abstract class ArrivalPendingConcurrencyContract {
                 for (int i = 0; i < threads; i++) {
                     var p = UUID.randomUUID();
                     players.add(p);
-                    JdbcTransaction.<Boolean>run(db, c -> storage.insert(c, Arrival.start(p, 1, 1_000), 1_000));
+                    if (!kinds[i]) {
+                        JdbcTransaction.<Boolean>run(db, c -> storage.insert(c, Arrival.start(p, 1, 1_000), 1_000));
+                    }
                 }
                 var start = new CountDownLatch(1);
                 var results = new ArrayList<Future<Boolean>>();
-                for (var p : players) {
+                for (int i = 0; i < threads; i++) {
+                    var p = players.get(i);
+                    boolean tutorial = kinds[i];
                     results.add(pool.submit(() -> {
                         start.await();
-                        return JdbcTransaction.<Boolean>run(db, c -> storage.finish(c, p, Stage.ADVANCED, null, 2_000));
+                        return tutorial
+                                ? JdbcTransaction.<Boolean>run(db, c -> storage.insert(c, Arrival.start(p, 0, 2_000), 2_000))
+                                : JdbcTransaction.<Boolean>run(db, c -> storage.finish(c, p, Stage.ADVANCED, null, 2_000));
                     }));
                 }
                 start.countDown();
                 for (int i = 0; i < threads; i++) {
                     try {
                         if (!results.get(i).get(60, TimeUnit.SECONDS)) {
-                            failures.add("round " + round + " #" + i + ": false");
+                            failures.add(label + " round " + round + " #" + i + ": false");
                         }
                     } catch (ExecutionException e) {
-                        failures.add("round " + round + " #" + i + ": " + e.getCause());
+                        failures.add(label + " round " + round + " #" + i + (kinds[i] ? " tutorial: " : " finish: ") + e.getCause());
                     }
                 }
                 try (var c = db.getConnection()) {
                     for (var p : players) {
-                        var stage = storage.find(c, p).orElseThrow().stage();
-                        if (stage != Stage.ADVANCED || !storage.pendingAdvanced(c, p)) {
-                            failures.add("round " + round + " " + p + ": stage=" + stage + " pending=" + storage.pendingAdvanced(c, p));
+                        var found = storage.find(c, p);
+                        if (found.isEmpty() || found.get().stage() != Stage.ADVANCED || !storage.pendingAdvanced(c, p)) {
+                            failures.add(label + " round " + round + " " + p + ": " + found.map(a -> a.stage().name()).orElse("없음")
+                                    + " pending=" + storage.pendingAdvanced(c, p));
                         }
                     }
                 }
@@ -111,7 +117,28 @@ abstract class ArrivalPendingConcurrencyContract {
         } finally {
             pool.shutdownNow();
         }
-        assertEquals(List.of(), failures, "동시 심화 " + failures.size() + "건 실패");
+        return failures;
+    }
+
+    /** 근무 공무원이 0명이 되면 check()가 대기 시민 모두를 같은 틱에 finish → 비동기 트랜잭션이 동시에 돈다. 8명 × 5회 = 40건. */
+    @Test
+    void manyCitizensAdvancingAtOnceAreAllRecorded() throws Exception {
+        var failures = concurrentAdvances("finish", new boolean[] {false, false, false, false, false, false, false, false});
+        assertEquals(List.of(), failures, "동시 심화(공무원 0명 판정) " + failures.size() + "건 실패");
+    }
+
+    /** 공무원이 없을 때 튜토리얼을 동시에 마친 시민들: insert가 바로 심화하고 전달 대기를 남긴다. 8명 × 5회 = 40건. */
+    @Test
+    void manyCitizensFinishingTheTutorialWithNoStaffAreAllRecorded() throws Exception {
+        var failures = concurrentAdvances("tutorial", new boolean[] {true, true, true, true, true, true, true, true});
+        assertEquals(List.of(), failures, "동시 튜토리얼 완료 심화 " + failures.size() + "건 실패");
+    }
+
+    /** 두 경로가 같은 순간에 섞인다: 4명은 튜토리얼 완료, 4명은 대기 판정. 8명 × 5회 = 40건. */
+    @Test
+    void tutorialAndStaffZeroAdvancesTogetherAreAllRecorded() throws Exception {
+        var failures = concurrentAdvances("mixed", new boolean[] {true, false, true, false, true, false, true, false});
+        assertEquals(List.of(), failures, "두 경로 섞인 동시 심화 " + failures.size() + "건 실패");
     }
 
     @Test
