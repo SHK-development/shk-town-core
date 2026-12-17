@@ -45,6 +45,9 @@ import java.util.function.Supplier;
  * (scopeKey). 요금은 이동이 끝난 뒤에만 확정(CONFIRMED)되며 그때 수입 훅({@link RevenueSink})이 불린다. 환불·취소 건은 수입도
  * 장부도 남지 않는다.
  *
+ * <p>경찰 이동 이용료({@code POLICE_TELEPORT_FEE})도 {@link #TripFareService(String, EconomyTransactionRepository, ReceiptPayments,
+ * InFlightTransactions, Clock, Supplier, RevenueSink)}로 같은 절차를 쓴다: 거래 유형과 수입 훅만 다르다.
+ *
  * <p>출금 뒤 기록 전에 서버가 멈추면 거래는 INTENT로 남는다 (REQ-041의 복구 기록). 원래 점검({@code TransactionRecoveryService})이
  * 보류하고, 운영진이 params의 구간과 영수증을 보고 환불 또는 보정 후 닫는다. 이동 여부를 자동으로 알 수 없어 자동 환불하지 않는다.
  */
@@ -59,11 +62,18 @@ public final class TripFareService {
     /** economy_transactions.scope_key 열 길이. */
     static final int SCOPE_KEY_MAX = 64;
 
-    /** scopeKey는 같은 구간(mode, from, to)을 가리켜 같은 구간의 진행 중 거래 하나만 허용한다. */
-    public record Request(UUID playerId, TransitMode mode, String from, String to, long fare, String currency) {
+    /**
+     * scopeKey는 같은 구간({@code kind}, from, to)을 가리켜 같은 구간의 진행 중 거래 하나만 허용한다.
+     * {@code kind}는 이동 수단의 키(교통은 {@link TransitMode#key}, 경찰 이동은 {@code police-tp})다.
+     */
+    public record Request(UUID playerId, String kind, String from, String to, long fare, String currency) {
+        public Request(UUID playerId, TransitMode mode, String from, String to, long fare, String currency) {
+            this(playerId, mode.key(), from, to, fare, currency);
+        }
+
         public Request {
             Objects.requireNonNull(playerId, "playerId");
-            Objects.requireNonNull(mode, "mode");
+            Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(from, "from");
             Objects.requireNonNull(to, "to");
             Objects.requireNonNull(currency, "currency");
@@ -73,19 +83,19 @@ public final class TripFareService {
         }
 
         /**
-         * 짧으면 읽기 좋은 {@code mode:from:to}. economy_transactions.scope_key가 64자라 넘으면
-         * {@code mode#해시}로 줄인다 ('#'은 레지스트리 id에 쓸 수 없어 두 형태가 겹치지 않는다).
+         * 짧으면 읽기 좋은 {@code kind:from:to}. economy_transactions.scope_key가 64자라 넘으면
+         * {@code kind#해시}로 줄인다 ('#'은 레지스트리 id에 쓸 수 없어 두 형태가 겹치지 않는다).
          * 읽을 수 있는 구간 정보는 INTENT params에 그대로 남는다.
          */
         String scopeKey() {
-            var readable = mode.key() + ":" + from + ":" + to;
+            var readable = kind + ":" + from + ":" + to;
             if (readable.length() <= SCOPE_KEY_MAX) {
                 return readable;
             }
             try {
                 var digest = java.security.MessageDigest.getInstance("SHA-256")
                         .digest((from + ":" + to).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                return mode.key() + "#" + java.util.HexFormat.of().formatHex(digest, 0, 20);
+                return kind + "#" + java.util.HexFormat.of().formatHex(digest, 0, 20);
             } catch (java.security.NoSuchAlgorithmException e) {
                 throw new IllegalStateException(e);
             }
@@ -134,6 +144,7 @@ public final class TripFareService {
         HELD
     }
 
+    private final String txType;
     private final EconomyTransactionRepository journal;
     private final ReceiptPayments payments;
     private final InFlightTransactions inFlight;
@@ -143,6 +154,16 @@ public final class TripFareService {
 
     public TripFareService(EconomyTransactionRepository journal, ReceiptPayments payments, InFlightTransactions inFlight,
                            Clock clock, Supplier<UUID> ids, RevenueSink revenue) {
+        this(TX_TYPE, journal, payments, inFlight, clock, ids, revenue);
+    }
+
+    /**
+     * 같은 결제 절차를 다른 이동 요금에 쓴다 (경찰 이동 등). {@code txType}은 economy_transactions의 거래 유형이자
+     * 확정할 때 수입 훅({@link RevenueSink})에 넘기는 수입원 이름이다.
+     */
+    public TripFareService(String txType, EconomyTransactionRepository journal, ReceiptPayments payments,
+                           InFlightTransactions inFlight, Clock clock, Supplier<UUID> ids, RevenueSink revenue) {
+        this.txType = Objects.requireNonNull(txType, "txType");
         this.journal = journal;
         this.payments = payments;
         this.inFlight = inFlight;
@@ -155,6 +176,11 @@ public final class TripFareService {
         return payments.available();
     }
 
+    /** 지금 쓸 수 있는 잔액. 읽지 못하면 비어 있다 (메인 스레드에서 안내용으로 읽을 수 있다). */
+    public Optional<BigDecimal> balance(UUID playerId, String currency) {
+        return payments.balance(playerId, currency);
+    }
+
     /** ① [비동기] 잔액 확인 → T1 커밋 → 출금. T1이 실패하면 예외이며 출금하지 않는다 (fail-closed). */
     public Start start(Connection connection, Request request) throws SQLException {
         var balance = payments.balance(request.playerId(), request.currency());
@@ -165,7 +191,7 @@ public final class TripFareService {
         inFlight.register(txId);
         try {
             var price = BigDecimal.valueOf(request.fare());
-            var transaction = new NewTransaction(txId, TX_TYPE, request.playerId(), request.scopeKey(),
+            var transaction = new NewTransaction(txId, txType, request.playerId(), request.scopeKey(),
                     request.currency(), price, params(request));
             var intent = new Event("INTENT", ActorType.PLAYER, request.playerId(), Outcome.OK, null, null, null, null);
             var begun = JdbcTransaction.run(connection, c -> journal.begin(c, transaction, intent, clock.instant()));
@@ -243,7 +269,7 @@ public final class TripFareService {
                 require(journal.transition(c, tx, 1, new Change.Append(), debitEvent, now()), tx);
                 require(journal.transition(c, tx, 2, new Change.Close(TransactionState.CONFIRMED),
                         system("MOVED", Outcome.OK, null, null), now()), tx);
-                revenue.credit(c, tx, TX_TYPE, BigDecimal.valueOf(started.request().fare()), now());
+                revenue.credit(c, tx, txType, BigDecimal.valueOf(started.request().fare()), now());
                 return Result.CONFIRMED;
             });
             case Settlement.MoveFailed failed -> refund(connection, started, debitEvent, failed.reason());
@@ -313,7 +339,7 @@ public final class TripFareService {
 
     static String params(Request request) {
         var params = new LinkedHashMap<String, Object>();
-        params.put("mode", request.mode().key());
+        params.put("mode", request.kind());
         params.put("from", request.from());
         params.put("to", request.to());
         params.put("fare", request.fare());

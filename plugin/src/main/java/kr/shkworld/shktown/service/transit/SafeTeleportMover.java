@@ -26,8 +26,17 @@ public final class SafeTeleportMover implements TripMover {
         this.plugin = plugin;
     }
 
+    /** 도착 위치. 정류장({@link Station})과 경찰 시설 등 어느 쪽에서든 이 모양으로 넘긴다. */
+    public record Target(String id, String world, double x, double y, double z, float yaw, float pitch) {}
+
     @Override
     public void move(Player player, Station to, int searchRange, Consumer<TripFareService.Move> done) {
+        moveTo(player, new Target(to.id(), to.world(), to.x(), to.y(), to.z(), to.yaw(), to.pitch()),
+                searchRange, done);
+    }
+
+    /** {@code to} 근처의 안전한 자리로 옮긴다. {@code done}은 메인 스레드에서 정확히 한 번 불린다. */
+    public void moveTo(Player player, Target to, int searchRange, Consumer<TripFareService.Move> done) {
         var once = new Once(done);
         try {
             if (!player.isOnline()) {
@@ -55,7 +64,7 @@ public final class SafeTeleportMover implements TripMover {
         }
     }
 
-    private void arrive(Player player, Station to, int range, BukkitTerrain terrain, org.bukkit.World world, Once once) {
+    private void arrive(Player player, Target to, int range, BukkitTerrain terrain, org.bukkit.World world, Once once) {
         try {
             if (!player.isOnline()) {
                 once.fail(PLAYER_OFFLINE);
@@ -67,7 +76,7 @@ public final class SafeTeleportMover implements TripMover {
                 once.fail(NO_SAFE_SPOT);
                 return;
             }
-            var target = new Location(world, spot.get().x() + 0.5, spot.get().y(), spot.get().z() + 0.5, (float) to.yaw(), (float) to.pitch());
+            var target = new Location(world, spot.get().x() + 0.5, spot.get().y(), spot.get().z() + 0.5, to.yaw(), to.pitch());
             player.teleportAsync(target).whenComplete((moved, error) ->
                     plugin.getServer().getScheduler().runTask(plugin, () -> {
                         if (error == null && Boolean.TRUE.equals(moved)) {

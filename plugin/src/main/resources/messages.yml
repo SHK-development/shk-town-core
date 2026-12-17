@@ -968,6 +968,7 @@ bank:
     MEDICAL_SHARE: '119 구조 수당'
     TRANSIT_FARE: '교통 요금'
     REPAIR_FEE: '수리비'
+    POLICE_TELEPORT_FEE: '경찰 이동 이용료'
 
 # 스마트폰 (smartphone.md)
 phone:

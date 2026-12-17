@@ -12,4 +12,10 @@ class LedgerRevenueSinkKindsTest {
         assertEquals(LedgerKind.TRANSIT_FARE, LedgerRevenueSink.KINDS.get(TripFareService.TX_TYPE),
                 "교통 요금이 확정되면 플레이어 장부에 남는다 (BANK-REQ-011)");
     }
+
+    @Test
+    void policeTeleportFeeConfirmationIsWrittenToTheLedger() {
+        assertEquals(LedgerKind.POLICE_TELEPORT_FEE, LedgerRevenueSink.KINDS.get("POLICE_TELEPORT_FEE"),
+                "경찰 이동 이용료는 장부에 소멸(지출)로 남는다 (CIVIL-REQ-026)");
+    }
 }
