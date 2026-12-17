@@ -203,7 +203,7 @@ living:
     tool-purchased: '기본 <job> 도구(<tool>)를 구매했어요.'
     exchanged: '<job> 부산물을 교환했어요.'
     delivery-materials-missing: '납품할 재료(<material>)가 부족해요.'
-    delivery-already-done: '이 납품은 오늘 이미 완료했어요. 00:00에 초기화돼요.'
+    delivery-already-done: '오늘 <job> 납품은 이미 완료했어요. 00:00에 초기화돼요.'
     # 일일 납품은 현장에서만 (POL-093 ③). <places>: 설정의 장소 이름들
     delivery-wrong-place: '<job> 납품은 <places>에서 할 수 있어요.'
     delivery-no-place: '<job> 납품 장소가 아직 정해지지 않았어요.'
@@ -383,7 +383,7 @@ living:
     admin-info: '농지 <plot> · <world> <x>, <y>, <z> · 소유자 <owner> (<slot>번째) · 재배 기록 <count>개'
     admin-info-unowned: '농지 <plot> · <world> <x>, <y>, <z> · 소유자 없음 · 재배 기록 <count>개'
     admin-unowned: '주인이 없는 농지입니다: <plot>'
-    admin-revoked: '농지 <plot>을(를) 회수했습니다. 그 농지의 작물과 재배 기록도 지웠습니다.'
+    admin-revoked: '<plot> 농지를 회수했어요. 그 농지의 작물과 재배 기록도 지웠어요.'
     admin-revoke-failed: '농지 회수를 처리하지 못했습니다. 아무것도 바뀌지 않았습니다.'
 
   # 도축장 (/도축장, /도축장관리, 액션바)
@@ -405,9 +405,9 @@ living:
     reward-no-space: '인벤토리가 가득 차 마지막 공격이 취소됐어요. 공간을 비우세요. (제한시간은 계속 흘러요)'
     no-entries: '오늘 입장 <limit>회를 모두 사용했어요. 추가 도전권이 있어야 더 입장할 수 있어요.'
     entry-cancelled: '입장하지 못해 사용한 입장권과 입장 횟수를 되돌렸어요.'
-    entered: '<pen>에 입장했어요. 동물 <count>마리 · 제한시간 <seconds>초'
+    entered: '<pen>에 입장했어요. 동물 <count>마리 · 제한시간 <time>'
     hint-attack: ' <yellow>· 좌클릭 · 공격'
-    status: '체력 <health>/<max> · 남은 시간 <seconds>초 · <killed>/<count>'
+    status: '체력 <health>/<max> · 남은 시간 <time> · <killed>/<count>'
     # 도축 팝업(shk_slaughter)·공통 체력 HUD(shk_health)가 떠 있으면 액션바에는 시선 안내만 쓴다 (SLAUGHTER-DEC-013)
     hint-attack-only: '<yellow>좌클릭 · 공격'
     complete:
@@ -696,7 +696,7 @@ cityhall:
 
 # 절도 (절도 기획서, 3급 자판기). 재생성 안내 문구는 theft.yml regenerating-message(기획서 원문).
 theft:
-  need-lockpick: '<item>을(를) 손에 들고 자판기를 우클릭하세요.'
+  need-lockpick: '손에 <item> 아이템을 들고 자판기를 우클릭하세요.'
   no-license: '절도 라이센스를 장착해야 해요.'
   grade-low: '절도 라이센스 <grade> 이상이어야 해요.'
   unavailable: '지금은 절도할 수 없어요. 잠시 후 다시 시도해 주세요.'
@@ -857,15 +857,15 @@ premium:
 # 내비 (navigation.md). 안내 방식은 UI가 %shktown_nav_*% 값으로 정한다.
 navigation:
   usage: '/내비 <목적지ID>, /내비 nearest <분류>, /내비 취소'
-  current: '<name>(으)로 안내 중이에요. 남은 거리 <distance>블록'
-  started: '<name>(으)로 안내를 시작해요. 거리 <distance>블록'
+  current: '<name>까지 안내 중이에요. 남은 거리 <distance>블록'
+  started: '<name>까지 안내를 시작해요. 거리 <distance>블록'
   arrived: '<green><name>에 도착했어요.</green>'
   cancelled: '안내를 멈췄어요.'
   none: '안내 중인 목적지가 없어요.'
   unknown: '<id> 목적지를 찾을 수 없어요.'
   unknown-category: '분류는 <categories> 중 하나예요.'
   none-nearby: '이 월드에는 그 분류의 목적지가 없어요.'
-  other-world: '<name>은(는) 다른 월드에 있어 안내할 수 없어요.'
+  other-world: '<name> 위치가 다른 월드라 안내할 수 없어요.'
 
 # 공지 (notices.yml)
 notice:
