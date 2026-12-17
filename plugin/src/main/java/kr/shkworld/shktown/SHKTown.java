@@ -73,6 +73,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.phone.PhoneContacts phoneContacts;
     /** 내비 (navigation.yml). */
     private kr.shkworld.shktown.service.navigation.Navigation navigation;
+    private kr.shkworld.shktown.service.transit.TransitUse transitUse;
     /** 폰 배지: 받을 수 있는 선물 수. 선물함이 꺼져 있으면 null. */
     private kr.shkworld.shktown.service.gift.GiftBadge giftBadge;
     /** 폰 공지 (notices.yml). */
@@ -769,6 +770,10 @@ public class SHKTown extends JavaPlugin {
                 if (navigation != null) {
                     livingJobs.placeholders(navigation::placeholder, "nav_");
                 }
+                if (transitUse != null) {
+                    livingJobs.placeholders(new kr.shkworld.shktown.service.transit.TransitPlaceholders(transitUse)::placeholder,
+                            kr.shkworld.shktown.service.transit.TransitPlaceholders.PREFIX);
+                }
                 if (notices != null) {
                     livingJobs.placeholders(notices::placeholder, "notice_", "badge_notice");
                 }
@@ -925,6 +930,10 @@ public class SHKTown extends JavaPlugin {
             livingJobs.close();
             livingJobs = null;
         }
+        if (transitUse != null) {
+            transitUse.shutdown();
+            transitUse = null;
+        }
         if (alphaData != null) {
             alphaData.close();
             alphaData = null;
@@ -1018,6 +1027,12 @@ public class SHKTown extends JavaPlugin {
                     this::transitBlockedStates, new kr.shkworld.shktown.service.transit.SafeTeleportMover(this), currency);
         }
         new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, messages).enable();
+        // 플레이어 이용 흐름 (/교통, 이용 메뉴 값, 택시 대기). 결제 확인을 쓸 수 없으면 이용만 막고 목록·값은 보여 준다.
+        transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get,
+                () -> navigation == null ? kr.shkworld.shktown.core.navigation.NavDestinations.empty() : navigation.destinations(),
+                this::transitBlockedStates, trips, fares, currency, alphaData.events());
+        getServer().getPluginManager().registerEvents(transitUse, this);
+        new kr.shkworld.shktown.command.TransitCommand(this, transitUse, messages).enable();
     }
 
     /** 이용할 수 없는 상태 (TRANSIT-REQ-006 임시 목록의 현재 값). 체력·도축 기능이 꺼져 있으면 해당 상태는 없다. */

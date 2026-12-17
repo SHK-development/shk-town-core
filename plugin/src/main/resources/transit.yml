@@ -1,6 +1,12 @@
 # 교통 (버스·기차·택시) 설정 (transit.md). 운영진이 채운다. 고친 뒤 /shktransit reload
 #
-# 확정: bus.fare 300, train.fare 500 (원문 3.다·마). 택시 값과 blocked-states 기본 목록은 [임시]다.
+# 확정: bus.fare 300, train.fare 500 (원문 3.다·마). 택시 값, 이용 반경·메뉴, blocked-states 기본 목록은 [임시]다
+# (PM 임시 결정 2026-12-18, 개발자 확정 전. 확정되면 이 파일의 값만 바꾼다).
+#
+# 이용 방법: 정류장·역·승강장 반경(board-radius) 안에서 이용 메뉴(NPC)나 /교통 이용 <목적지 id>를 쓴다.
+#  - 버스: 같은 노선의 다른 정류장 중에서 고른다. 안내 없이 바로 이동, 요금 bus.fare.
+#  - 기차: 다른 역 어디든 고른다. 바로 이동, 편도 요금 train.fare (side는 안내용이며 이동을 막지 않는다).
+#  - 택시: 승강장에서 목적지를 고르면 taxi.wait.seconds초 기다린 뒤 이동한다. 요금은 거리 비례(taxi.provisional).
 #
 # 정류장·승강장·역의 위치는 새로 적지 않는다. locations.yml의 지점 id를 ref로 쓴다 (없는 id는 경고하고 그 항목만 건너뜀).
 # 항목은 지점 id 문자열이거나 {ref: <지점 id>, name: <표시 이름>} 이다. name을 생략하면 지점 id를 보여 준다.
@@ -9,6 +15,12 @@
 # 요금이 없거나 1 이상의 정수가 아니면 그 수단은 이용할 수 없다 (다른 요금으로 받지 않는다).
 # 요금 수입은 지금 어디에도 귀속되지 않고 사라진다 (싱크, TRANSIT-REQ-005 임시). 국고로 보내려면 config.yml의
 # treasury.revenue-percent에 TRANSIT_FARE를 더한다.
+
+# 정류장·역·승강장 근처로 보는 반경(블록, 0 초과 64 이하) [임시]. 이 안에서 가장 가까운 곳이 지금 있는 곳이다.
+board-radius: 6
+# 이용 메뉴(UI Glyphwork) 이름 [임시]. NPC가 shkui open <이름>으로 여는 화면이며 /교통(인자 없음)도 이 메뉴를 연다.
+# 비우면 메뉴 대신 글로 안내한다.
+menu: shk-transit
 
 bus:
   fare: 300                 # [확정] 1회 탑승
@@ -28,9 +40,18 @@ train:
   stations: []
 
 taxi:
-  # 택시 이동 흐름은 결정 대기(TRANSIT-DEC-002~004)라 아직 탈 수 없다. 승강장 목록과 아래 임시값은 읽기만 한다.
+  # 승강장(택시 NPC 자리): locations.yml 지점 id. 비어 있으면 택시를 탈 수 없다.
   stands: []
-  # [임시] 원문 미정 (TRANSIT-REQ-031). 시험용 값이며 확정 정책이 아니다.
+  # 목적지로 보여 줄 분류 [임시] (TRANSIT-DEC-004). taxi·bus·train은 이 파일의 승강장·정류장·역이고, 나머지(public, delivery,
+  # shop, storage, parttime)는 navigation.yml의 목적지다. 개인 상점(shop)은 기본 목록에서 뺐다.
+  destination-categories: [taxi, bus, train, public, delivery]
+  # 목적지를 고른 뒤 이동까지의 대기 [임시] (TRANSIT-DEC-002). 요금은 대기가 끝나 이동할 때만 받으므로 취소해도 돈은 그대로다.
+  wait:
+    seconds: 3              # 0이면 기다리지 않고 바로 이동 (최대 60)
+    move-tolerance: 1.5     # 이만큼(블록)보다 멀리 움직이면 취소. 제자리 점프는 허용
+    cancel-on-damage: true  # 피해를 입으면 취소. 기절·도축 세션 같은 이용 불가 상태(blocked-states)나 접속 종료도 취소
+  # [임시] 거리 비례 요금 (TRANSIT-DEC-003, 원문 미정 TRANSIT-REQ-031). 시험용 값이며 확정 정책이 아니다.
+  # 같은 월드: base-fare + per-block x 직선 거리(블록)를 올림해 min-fare~max-fare로 맞춘다. 월드가 다르면 cross-world-fare 고정.
   provisional:
     base-fare: 500
     per-block: 2
@@ -47,3 +68,8 @@ move:
 blocked-states:
   - fainted
   - slaughter-session
+
+# 시험용 배치 예 (실제 좌표는 locations.yml 지점으로만 정한다. 이 예는 playtest 임시 배치이며 확정이 아니다):
+#   bus.routes:   [{id: line1, name: 1번, stops: [bus_plaza, bus_hospital, bus_farm]}]
+#   train.stations: [{ref: train_city, name: 도시역, side: city}, {ref: train_farm, name: 시골역, side: countryside}]
+#   taxi.stands:  [taxi_plaza, taxi_farm]
