@@ -93,6 +93,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.civil.PoliceService police;
     private kr.shkworld.shktown.service.medical.EmergencyDispatch emergency;
     private kr.shkworld.shktown.service.medical.MedicalTreatments treatments;
+    private kr.shkworld.shktown.service.medical.UniformSpeedService uniformSpeed;
     private MarketBootstrap market;
     private EconomyBootstrap economy;
     /** 시작할 때 한 번만 읽는다 (옛 키 경고가 모듈마다 반복 출력되지 않게). */
@@ -531,6 +532,8 @@ public class SHKTown extends JavaPlugin {
             treatments = new kr.shkworld.shktown.service.medical.MedicalTreatments(this, config, health,
                     treatmentPayments, messages, dispatch::activeMedic);
             treatments.enable();
+            uniformSpeed = new kr.shkworld.shktown.service.medical.UniformSpeedService(this, config.uniform());
+            uniformSpeed.enable();
             // 119 전용 주사기 자기 사용도 같은 구급대원 검사를 쓴다 (PM 2026-12-18)
             var healing = livingJobs == null ? null : livingJobs.healing();
             if (healing != null) {
@@ -998,6 +1001,10 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (uniformSpeed != null) {
+            uniformSpeed.disable();
+            uniformSpeed = null;
+        }
         if (treatments != null) {
             treatments.close();
             treatments = null;
