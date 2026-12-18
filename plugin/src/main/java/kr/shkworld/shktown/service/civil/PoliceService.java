@@ -15,9 +15,9 @@ public final class PoliceService {
         this.rules = rules;
     }
 
-    /** 지금 출근 중인 경찰 수 (청장·접속 종료 유예 중인 출근자 포함). */
+    /** 실제 출근 경찰 수: 청장·접속 종료 유예 중인 출근자는 넣고 AFK 중인 경찰은 뺀다 (CIVIL-REQ-029, POL-097 D-022). */
     public int onDutyCount() {
-        return civil.onDutyCount(rules.agency());
+        return civil.active(rules.agency());
     }
 
     /**

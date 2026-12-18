@@ -123,7 +123,7 @@ license:
       smelting: 1
       crafting: 1
       cooking: 2   # [임시] 요리 기획서 12-18판(상태 검토 중) 2칸 (POL-096, COOK-REQ-004)
-      recycling: 2 # 확정 POL-021. 12-18 개정안 1칸은 개발자 결정 D-027 대기 (결정되면 이 값만 1로)
+      recycling: 1 # 확정 12-18 개정안 (D-027=A, POL-097). POL-021 2칸 대체
       theft: 1
       appraisal: 1 # [임시] 감정 기획서 12-18판(상태 검토 중) 1칸 (POL-096)
 
