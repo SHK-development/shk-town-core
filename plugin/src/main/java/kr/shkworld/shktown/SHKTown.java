@@ -538,6 +538,12 @@ public class SHKTown extends JavaPlugin {
                 alphaData.events());
         var settingsMenu = playerSettings.menu();
         var playerFont = playerSettings.font();
+        if (playerFont != null) {
+            // 설정의 Glyphwork 메뉴 이름이 실제 메뉴 파일을 가리키는지 기동 때 확인한다 (L4 D1: 없는 메뉴라 /라이센스가 안 열렸다)
+            for (var key : List.of("ui.settings-menu", "ui.license-menu", "ui.phone-menu", "ui.welcome-menu")) {
+                playerFont.warnMissingMenus(key, getConfig().getString(key, ""));
+            }
+        }
         var playerPreferences = playerSettings.preferences();
         var shopPurchases = new kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage();
         shopPurchases.initialize(licenseDatabase);
@@ -743,11 +749,8 @@ public class SHKTown extends JavaPlugin {
             }
             // 라이센스 수첩 바로가기 (POL-093 ②). 승급은 켜진 직업 명령으로 넘긴다.
             try {
-                var licenseMenu = getConfig().getString("ui.license-menu", "");
-                new kr.shkworld.shktown.command.license.LicenseNotebookCommand(this, messages, licenseMenu).enable();
-                if (playerFont != null) {
-                    playerFont.warnMissingMenus("ui.license-menu", licenseMenu);
-                }
+                new kr.shkworld.shktown.command.license.LicenseNotebookCommand(this, messages,
+                        getConfig().getString("ui.license-menu", "")).enable();
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "라이센스 수첩 명령을 켜지 못했습니다.", e);
             }
