@@ -132,7 +132,11 @@ class CreditShopTest {
     void productNotOnSaleIsRefusedWithoutCharge() throws Exception {
         grant(5_000);
 
-        var outcome = shop.buy(player, product("inventory_expand_1"), "e1", 10);
+        // 기본값에서 의료보험은 판매 전이다 (확장권은 2026-12-18 판매로 바뀌었다).
+        var defaultsShop = new CreditShop(db, credits, gifts, CreditProduct.defaults());
+        var notOnSale = defaultsShop.product("life_insurance").orElseThrow();
+        assertFalse(notOnSale.onSale());
+        var outcome = defaultsShop.buy(player, notOnSale, "e1", 10);
 
         assertEquals(CreditShop.Result.NOT_ON_SALE, outcome.result());
         assertEquals(5_000, shop.balance(player));
