@@ -1,12 +1,13 @@
 package kr.shkworld.shktown.service.civil;
 
 import kr.shkworld.shktown.core.civil.PoliceRules;
+import kr.shkworld.shktown.core.civil.SystemCrimeGate;
 
 /**
  * 경찰 기능이 다른 콘텐츠에 내주는 조회 (CIVIL-REQ-029). 시스템 범죄처럼 경찰 인원을 조건으로 삼는 기능이 부른다.
  * 메인 스레드 전용.
  */
-public final class PoliceService {
+public final class PoliceService implements SystemCrimeGate {
     private final CivilService civil;
     private final PoliceRules rules;
 
@@ -26,5 +27,15 @@ public final class PoliceService {
      */
     public boolean canStartSystemCrime() {
         return rules.canStartSystemCrime(onDutyCount());
+    }
+
+    @Override
+    public boolean canStart() {
+        return canStartSystemCrime();
+    }
+
+    @Override
+    public int required() {
+        return rules.systemCrime().minOnDuty();
     }
 }

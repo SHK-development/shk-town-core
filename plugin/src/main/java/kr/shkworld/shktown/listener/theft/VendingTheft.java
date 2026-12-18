@@ -12,6 +12,7 @@ import kr.shkworld.shktown.core.theft.PendingRewards;
 import kr.shkworld.shktown.core.theft.ReportCountdown;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.core.civil.SystemCrimeGate;
 import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
@@ -96,6 +97,10 @@ public final class VendingTheft implements Listener {
     private BuffLookup buffs = BuffLookup.NONE;
     /** 알파 플레이 기록 (alpha-data.md): 락픽·미니게임·절도 판정 결과. */
     private PlayEvents events = PlayEvents.NONE;
+    /**
+     * 시스템 범죄 인원 조건 (CIVIL-REQ-029, POL-099 D-030). 경찰 기능이 꺼져 연결되지 않으면 출근 경찰이 0명인 것과 같아 막는다.
+     */
+    private SystemCrimeGate police = SystemCrimeGate.CLOSED;
 
     private record Picking(String site, Location start, BukkitTask task) {}
 
@@ -115,6 +120,11 @@ public final class VendingTheft implements Listener {
     /** 알파 플레이 기록 창구를 연결한다 (alpha-data.md). */
     public void playEvents(PlayEvents events) {
         this.events = java.util.Objects.requireNonNull(events);
+    }
+
+    /** 경찰 인원 조건 연동. 지정하지 않거나 null이면 늘 막는다. */
+    public void police(SystemCrimeGate police) {
+        this.police = police == null ? SystemCrimeGate.CLOSED : police;
     }
 
     /** 버프 연동. 지정하지 않으면 버프 없음. */
@@ -167,7 +177,14 @@ public final class VendingTheft implements Listener {
                     player.sendMessage(messages.get("theft.need-lockpick", "item", CustomItems.displayName(vending.lockpickItem())));
                     return;
                 }
-                withLicense(player, () -> startLockpick(player, key));
+                withLicense(player, () -> {
+                    // 시스템 범죄 인원 조건: 새로 털기 시작할 때만 본다. 이미 열린 자판기(OPEN)와 진행 중인 락픽은 인원이 줄어도 계속한다.
+                    if (!police.canStart()) {
+                        player.sendMessage(messages.get("theft.police-short", "count", police.required()));
+                        return;
+                    }
+                    startLockpick(player, key);
+                });
             }
             case OPEN -> withLicense(player, () -> attempt(player, key));
         }
