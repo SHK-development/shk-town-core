@@ -100,6 +100,8 @@ public final class ItemPurchaseService {
     private final Supplier<UUID> ids;
 
     private final kr.shkworld.shktown.service.treasury.RevenueSink revenue;
+    /** 거래 유형 (거래 기록·국고 수입 출처). 기본 {@value #TX_TYPE}, 전당포 돋보기는 PAWN_MAGNIFIER. */
+    private final String txType;
 
     public ItemPurchaseService(EconomyTransactionRepository journal, ReceiptPayments payments,
                                InFlightTransactions inFlight, Clock clock, Supplier<UUID> ids) {
@@ -109,6 +111,13 @@ public final class ItemPurchaseService {
     public ItemPurchaseService(EconomyTransactionRepository journal, ReceiptPayments payments,
                                InFlightTransactions inFlight, Clock clock, Supplier<UUID> ids,
                                kr.shkworld.shktown.service.treasury.RevenueSink revenue) {
+        this(TX_TYPE, journal, payments, inFlight, clock, ids, revenue);
+    }
+
+    public ItemPurchaseService(String txType, EconomyTransactionRepository journal, ReceiptPayments payments,
+                               InFlightTransactions inFlight, Clock clock, Supplier<UUID> ids,
+                               kr.shkworld.shktown.service.treasury.RevenueSink revenue) {
+        this.txType = java.util.Objects.requireNonNull(txType, "txType");
         this.revenue = revenue;
         this.journal = journal;
         this.payments = payments;
@@ -126,7 +135,7 @@ public final class ItemPurchaseService {
         var txId = ids.get();
         inFlight.register(txId);
         try {
-            var transaction = new NewTransaction(txId, TX_TYPE, request.playerId(), request.scopeKey(),
+            var transaction = new NewTransaction(txId, txType, request.playerId(), request.scopeKey(),
                     request.currency(), request.price(), params(request));
             var intent = new Event("INTENT", ActorType.PLAYER, request.playerId(), Outcome.OK, null, null, null, null);
             var begun = JdbcTransaction.run(connection, c -> journal.begin(c, transaction, intent, clock.instant()));
@@ -219,7 +228,7 @@ public final class ItemPurchaseService {
                     require(journal.transition(c, tx, 1, new Change.Append(), debitEvent, now), tx);
                     require(journal.transition(c, tx, 2, new Change.Close(TransactionState.CONFIRMED),
                             system("ITEM_GRANTED", Outcome.OK, null), now), tx);
-                    revenue.credit(c, tx, TX_TYPE, started.request().price(), now);
+                    revenue.credit(c, tx, txType, started.request().price(), now);
                     grant.grant(c);
                     return Result.CONFIRMED;
                 }

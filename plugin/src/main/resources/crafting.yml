@@ -178,10 +178,11 @@ recipes:
     failure-unit-destroy: 30
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
+  # 12-18 아이템 리스트(ITEM_050 도자기그릇): 벽돌 1개 → 3개. 요리 그릇(옛 빈 그릇 ITEM_214)과 같은 아이템 (POL-096).
   ceramic_bowl:
-    name: 도자기 그릇
+    name: 도자기그릇
     unlock: grade_3
-    inputs: {'shktown:smelting_refined_clay': 1}
+    inputs: {'shktown:crafting_brick': 1}
     outputs: {'shktown:crafting_ceramic_bowl': 3}
     seconds: 5
     success-rate: 70
@@ -446,3 +447,16 @@ recipes:
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
     blueprint: 'shktown:blueprint_dagger'
+  # 감정용 돋보기 (전당포 기획서 12-18 확정 3.마, 감정 기획서 3.나): 3급, 도면 없음, 렌즈 1·플라스틱 20, 7초, 85%, 50개.
+  # 실패 시 일반 제작 규칙(재료 낱개·망치 각 30% 파괴), 경험치 성공·실패 2. 이용료는 모든 제작과 같은 100원.
+  magnifier:
+    name: 감정용 돋보기
+    unlock: grade_3
+    inputs: {'shktown:recycling_lens': 1, 'shktown:recycling_plastic': 20}
+    outputs: {'shktown:crafting_magnifier': 50}
+    seconds: 7
+    success-rate: 85
+    xp: {success: 2, failure: 2}
+    failure-unit-destroy: 30
+    fee: 100
+    hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}

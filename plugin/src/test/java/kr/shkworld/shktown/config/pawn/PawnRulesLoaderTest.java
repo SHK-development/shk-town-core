@@ -50,6 +50,31 @@ class PawnRulesLoaderTest {
     }
 
     @Test
+    void bundledAppraisalMatchesTheDesign() throws Exception {
+        // 전당포 기획서 12-18 3.라·마 (확정): 대리 500원, 3초, 돋보기 5개 1,000원, 대상별 성공·파괴율
+        var yaml = bundled();
+        var appraisal = PawnRulesLoader.loadAppraisal(yaml, PawnRulesLoader.load(yaml));
+        assertEquals("shktown:crafting_magnifier", appraisal.magnifierItem());
+        assertEquals(500, appraisal.proxyFee());
+        assertEquals(3, appraisal.seconds(), 1e-9);
+        assertEquals(1, appraisal.failureXp());
+        assertEquals(new kr.shkworld.shktown.core.pawn.AppraisalRules.Bundle(5, 1000), appraisal.shop());
+        assertEquals(new kr.shkworld.shktown.core.pawn.AppraisalRules.Odds(70, 10, 30, 2),
+                appraisal.odds().get("shktown:theft_vinyl_bag"));
+        assertEquals(new kr.shkworld.shktown.core.pawn.AppraisalRules.Odds(65, 15, 35, 3),
+                appraisal.odds().get("shktown:theft_small_goods"));
+        assertEquals(new kr.shkworld.shktown.core.pawn.AppraisalRules.Odds(60, 20, 40, 4),
+                appraisal.odds().get("shktown:theft_medium_goods"));
+
+        var missing = bundled();
+        missing.set("appraisal.targets.shktown:theft_vinyl_bag", null);
+        assertThrows(IllegalArgumentException.class, () -> PawnRulesLoader.loadAppraisal(missing, PawnRulesLoader.load(missing)));
+        var over = bundled();
+        over.set("appraisal.targets.shktown:theft_small_goods.success", 120);
+        assertThrows(IllegalArgumentException.class, () -> PawnRulesLoader.loadAppraisal(over, PawnRulesLoader.load(over)));
+    }
+
+    @Test
     void malformedValuesAreRejected() throws Exception {
         var price = bundled();
         price.set("prices.shktown:recycling_usb", "3만");

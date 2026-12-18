@@ -7,11 +7,12 @@ public enum LicenseType {
     FARMING("farming", LicenseCategory.LIFE),
     SKINNING("skinning", LicenseCategory.LIFE),
     CRAFTING("crafting", 1),
-    RECYCLING("recycling", 2),
+    RECYCLING("recycling", 1),
     WOODWORKING("woodworking", 1),
     SMELTING("smelting", 1),
-    COOKING("cooking", 1),
-    THEFT("theft", 1);
+    COOKING("cooking", 2),
+    THEFT("theft", 1),
+    APPRAISAL("appraisal", 1);
 
     private final String id;
     private final LicenseCategory category;

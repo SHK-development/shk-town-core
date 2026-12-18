@@ -140,6 +140,20 @@ public final class EconomyBootstrap {
                 Clock.systemUTC(), UUID::randomUUID, revenue);
     }
 
+    /** 전당포 대리 감정료 (pawnshop.md, 거래 유형 PAWN_APPRAISAL). 검증된 MeowEco가 없으면 null (대리 감정을 막는다). */
+    public kr.shkworld.shktown.service.transit.TripFareService pawnAppraisalFees() {
+        return !verified ? null : new kr.shkworld.shktown.service.transit.TripFareService(
+                kr.shkworld.shktown.listener.pawn.AppraisalSessions.TX_TYPE, journal, payments, inFlight,
+                Clock.systemUTC(), UUID::randomUUID, revenue);
+    }
+
+    /** 전당포 돋보기 판매 (pawnshop.md, 거래 유형 PAWN_MAGNIFIER). 검증된 MeowEco가 없으면 null (판매를 막는다). */
+    public kr.shkworld.shktown.service.economy.ItemPurchaseService pawnPurchases() {
+        return !verified ? null : new kr.shkworld.shktown.service.economy.ItemPurchaseService(
+                kr.shkworld.shktown.listener.pawn.Pawnshop.MAGNIFIER_TX_TYPE, journal, payments, inFlight,
+                Clock.systemUTC(), UUID::randomUUID, revenue);
+    }
+
     /** 수리비 결제 (repair.md). 검증된 MeowEco가 없으면 null (수리를 막는다). */
     public kr.shkworld.shktown.service.repair.RepairPaymentService repairPayments() {
         return !verified ? null : new kr.shkworld.shktown.service.repair.RepairPaymentService(journal, payments,

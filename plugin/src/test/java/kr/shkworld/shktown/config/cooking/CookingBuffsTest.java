@@ -143,7 +143,7 @@ class CookingBuffsTest {
         var meals = cooking.meals();
         // 정식(세트)은 그릇이 들어가고 음료·통조림 가공품은 그릇이 없다
         assertTrue(meals.get("shktown:cooking_perch_braised_beans_set").bowl());
-        assertEquals(cooking.eating().bowlItem(), "shktown:cooking_bowl");
+        assertEquals(cooking.eating().bowlItem(), "shktown:crafting_ceramic_bowl");
         assertEquals(90, cooking.eating().bowlReturnPercent());
         assertEquals("shktown:recycling_empty_tin", cooking.eating().returns().get("shktown:cooking_canned_beans").item());
         long bowlFoods = meals.values().stream().filter(CookingConfig.Meal::bowl).count();

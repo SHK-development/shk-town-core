@@ -75,8 +75,9 @@ public final class CommandTabs {
                 Map.entry("재활용", at(List.of("정보", "라이센스구매", "승급"))),
                 Map.entry("요리", at(List.of("정보", "라이센스구매", "승급"))),
                 Map.entry("절도", at(List.of("정보", "라이센스구매", "승급"))),
+                Map.entry("감정", at(List.of("정보", "라이센스구매", "승급"))),
                 Map.entry("전문라이센스", at(List.of("해제", "슬롯확장"),
-                        List.of("목공", "제련", "제작", "재활용", "요리", "절도", "확인"),
+                        List.of("목공", "제련", "제작", "재활용", "요리", "절도", "감정", "확인"),
                         List.of("확인"))),
                 Map.entry("작업대", at(List.of("상태", "레시피", "즐겨찾기", "시작", "중단", "닫기"))),
                 Map.entry("shkworkbench", sub(Map.of(

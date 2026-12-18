@@ -213,9 +213,9 @@ public record CookingConfig(ProfessionConfig profession, Map<String, Food> foods
 
     private static Eating eating(ConfigurationSection section) {
         if (section == null) {
-            return new Eating("shktown:cooking_bowl", 90, Map.of());
+            return new Eating("shktown:crafting_ceramic_bowl", 90, Map.of());
         }
-        var bowl = section.getString("bowl-item", "shktown:cooking_bowl");
+        var bowl = section.getString("bowl-item", "shktown:crafting_ceramic_bowl");
         int percent = ConfigInts.optional(section, "bowl-return-percent", 90);
         if (percent < 0 || percent > 100) {
             throw new IllegalArgumentException("eating.bowl-return-percent는 0~100이어야 합니다: " + percent);

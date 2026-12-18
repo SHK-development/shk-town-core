@@ -4,7 +4,7 @@
 name: 재활용
 certificate-item: 'shktown:recycling_license'
 
-# 선행 조건(제작 3급 해금 이력)은 코드가 확인한다 (LICENSE-REQ-022). 슬롯 2칸은 config.yml license.professional.occupancy.
+# 선행 조건(제작 3급 해금 이력)은 코드가 확인한다 (LICENSE-REQ-022). 슬롯 1칸(12-18 개정, POL-096)은 config.yml license.professional.occupancy.
 license-purchase:
   price: 3000000
   materials:

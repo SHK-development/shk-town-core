@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** 2단계 조리대(도마·믹싱볼 클릭 조리 COOK-REQ-010, 취사용 스토브 COOK-REQ-012)의 배포 설정. */
 class CookingActiveStationsTest {
-    private static final String BOWL = "shktown:cooking_bowl";
+    private static final String BOWL = "shktown:crafting_ceramic_bowl"; // 도자기그릇 (ITEM_050, 12-18 빈 그릇 통합)
     private static final String COAL = "shktown:mining_coal";
 
     private static YamlConfiguration bundled(String name) {
@@ -63,7 +63,7 @@ class CookingActiveStationsTest {
         assertEquals(15, recipes.size());
         for (var r : recipes) {
             assertEquals(ProfessionalGrade.GRADE_2.number(), r.unlockRank(), r.id() + " 2급부터");
-            assertEquals(1, r.inputs().get(BOWL), r.id() + " 새 빈 그릇 1개");
+            assertEquals(1, r.inputs().get(BOWL), r.id() + " 새 도자기그릇 1개");
             assertFalse(r.inputs().containsKey(COAL), r.id() + " 석탄 없음");
             assertEquals(1, r.outputs().size(), r.id());
             assertEquals(1, r.outputs().values().iterator().next(), r.id() + " 산출은 항상 1");

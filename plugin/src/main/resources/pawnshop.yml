@@ -1,6 +1,6 @@
-# 전당포 (전당포 시스템 기획서 2026.12.02~03, 상태 확정). 켜기·끄기는 config.yml pawnshop.enabled (기본 false).
-# 판매·뒷거래·개봉은 절도 라이선스 없이 누구나 쓴다. 전당포에서 사는 기능은 없다.
-# 아이템 ID가 CraftEngine에 없으면: 판매 품목은 빼고, 개봉은 그 아이템만 끈다(기동 로그).
+# 전당포 (전당포 시스템 기획서 2026.12.02~03, 12.18 개정, 상태 확정). 켜기·끄기는 config.yml pawnshop.enabled (기본 false).
+# 메뉴: 판매·뒷거래·대리 감정·구매. 절도 라이선스 없이 누구나 쓴다 (POL-096: 12-18 무료 개봉을 대리 감정+구매로 교체).
+# 아이템 ID가 CraftEngine에 없으면: 판매 품목은 빼고, 감정은 그 대상만 끈다(기동 로그).
 
 # 가. 판매: 정상 상태의 일반 도난품 개당 고정 매입가(최종 지급액, 재고·시세와 무관). 고장품은 대상이 아니다.
 # 참고(PM 12-16): 정상 무전기·카메라는 절도 보상표에 없어 지금은 공급처가 없다(기획서 값 그대로 둔다).
@@ -50,8 +50,9 @@ cash:
       - {amount: 450000, percent: 4}
       - {amount: 500000, percent: 3}
 
-# 라. 무료 개봉(절도 보상, D-015: 전당포에서만 연다. 키 이름 appraisals는 옛 이름). independent: 구성품마다 rolls번 각각 percent% 확률로 amount개(기본 1).
-# draws: 합 100%인 table에서 draws번 독립 추첨(item: none은 꽝). 개봉으로 얻은 일반 아이템에 도난품 표시는 하지 않는다.
+# 바. 감정 성공 시 개봉 보상 (절도 보상표). 감정에 성공했을 때만 추첨한다 (확률은 아래 appraisal.targets).
+# independent: 구성품마다 rolls번 각각 percent% 확률로 amount개(기본 1).
+# draws: 합 100%인 table에서 draws번 독립 추첨(item: none은 꽝, 꽝도 감정 성공이다). 얻은 일반 아이템에 도난품 표시는 하지 않는다.
 appraisals:
   'shktown:theft_vinyl_bag':     # 절도된 비닐봉지 (자판기 절도 보상)
     independent:
@@ -113,3 +114,26 @@ appraisals:
       - {item: 'shktown:theft_cash_small', percent: 5.5}  # 작은 현금다발
       - {item: 'shktown:theft_cash_medium', percent: 1.5}  # 중형 현금다발
       - {item: 'shktown:recycling_tire', percent: 1}  # 타이어
+
+# 라·마. 감정 (전당포 기획서 12-18 확정 3.라·마, 감정 라이센스 기획서 12-18 검토 중).
+# 성공 여부를 한 번 판정하고, 성공하면 대상·돋보기를 1개씩 쓰고 위 보상표를 적용한다. 실패하면 보상 없이 대상과 돋보기를
+# 각각 destroy-target / destroy-magnifier % 확률로 파괴하고 남은 쪽은 돌려준다.
+#  대리 감정(전당포 메뉴): 누구나, proxy-fee원 + 돋보기 1개, 기본 success%만(등급 보너스·버프 제외), 경험치 없음.
+#    감정료의 국고 몫은 config.yml treasury.revenue-percent.PAWN_APPRAISAL (확정: 500원 중 300원 = 60%, 나머지 소멸).
+#    취소(화면 닫기·접속 종료·사망·기절·순간이동)·시작 실패는 전액 환불, 국고 정산 없음.
+#  직접 감정(돋보기 우클릭): 감정 라이센스(appraisal.yml) 보유·장착자, 이용료 없음, success% + 등급 보너스(appraisal.yml grade-bonus),
+#    경험치 성공 xp / 실패 failure-xp. [임시] 감정 라이센스 기획서가 검토 중이라 직접 감정 수치는 기획서 값을 임시로 쓴다.
+#  진행: [감정하기] 후 seconds초 동안 이동 불가(피격으로는 멈추지 않음). 한 번에 1건, 자동 반복 없음.
+appraisal:
+  magnifier-item: 'shktown:crafting_magnifier'   # 감정용 돋보기 (ITEM_340, 일회용·거래 가능)
+  proxy-fee: 500
+  seconds: 3
+  failure-xp: 1          # [임시] 직접 감정 실패 경험치
+  # 돋보기 판매 묶음. 확정 전당포 기획서: 5개 1,000원(국고 500 = revenue-percent.PAWN_MAGNIFIER 50%).
+  # 감정 라이센스 기획서(검토 중)는 5개 3,000원(국고 1,500)으로 적혀 있어 확정 문서 값을 쓴다 (PM 확인 요청).
+  magnifier-shop: {amount: 5, price: 1000}
+  # 대상별 기본 성공률·실패 시 파괴율(%)·직접 감정 성공 경험치. 키는 위 appraisals와 같아야 한다 (다르면 전당포를 켜지 않는다).
+  targets:
+    'shktown:theft_vinyl_bag':    {success: 70, destroy-target: 10, destroy-magnifier: 30, xp: 2}
+    'shktown:theft_small_goods':  {success: 65, destroy-target: 15, destroy-magnifier: 35, xp: 3}
+    'shktown:theft_medium_goods': {success: 60, destroy-target: 20, destroy-magnifier: 40, xp: 4}
