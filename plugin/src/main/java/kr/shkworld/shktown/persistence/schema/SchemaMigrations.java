@@ -42,8 +42,13 @@ public final class SchemaMigrations {
         }
     }
 
+    /** @throws SchemaMigrationException 잠금을 얻지 못했거나 이전 목록·이전 한 건이 잘못됐거나 실패했다 */
     public static Result migrate(DataSource source, List<Migration> migrations, long now) throws SQLException, IOException {
-        validate(migrations);
+        try {
+            validate(migrations);
+        } catch (IllegalArgumentException error) {
+            throw new SchemaMigrationException(error.getMessage(), error);
+        }
         try (var connection = source.getConnection()) {
             boolean auto = connection.getAutoCommit();
             connection.setAutoCommit(true);
@@ -62,7 +67,7 @@ public final class SchemaMigrations {
                         }
                         continue;
                     }
-                    migration.step().apply(change);
+                    apply(migration, change);
                     record(connection, migration, now);
                     applied.add(migration.version());
                 }
@@ -75,6 +80,15 @@ public final class SchemaMigrations {
                 }
                 connection.setAutoCommit(auto);
             }
+        }
+    }
+
+    private static void apply(Migration migration, SchemaChange change) throws SchemaMigrationException {
+        try {
+            migration.step().apply(change);
+        } catch (SQLException | RuntimeException error) {
+            throw new SchemaMigrationException("스키마 이전 v" + migration.version() + " (" + migration.description()
+                    + ") 실패: " + error.getMessage(), error);
         }
     }
 
@@ -119,19 +133,18 @@ public final class SchemaMigrations {
                 rows.next();
                 int result = rows.getInt(1);
                 if (rows.wasNull()) {
-                    throw new SQLException("스키마 이전 잠금을 확인하지 못했습니다 (GET_LOCK이 NULL)");
+                    throw new SchemaMigrationException("스키마 이전 잠금을 확인하지 못했습니다 (GET_LOCK이 NULL)");
                 }
                 if (result == 1) {
                     return true;
                 }
             }
+        } catch (SchemaMigrationException error) {
+            throw error;
         } catch (SQLException error) {
-            if (error.getMessage() != null && error.getMessage().startsWith("스키마 이전 잠금")) {
-                throw error;
-            }
             return false; // H2 등 GET_LOCK이 없는 DB
         }
-        throw new SQLException("다른 서버가 스키마 이전을 " + LOCK_WAIT_SECONDS + "초 넘게 붙잡고 있습니다");
+        throw new SchemaMigrationException("다른 서버가 스키마 이전을 " + LOCK_WAIT_SECONDS + "초 넘게 붙잡고 있습니다");
     }
 
     /** MySQL 잠금 이름은 64자까지다. */

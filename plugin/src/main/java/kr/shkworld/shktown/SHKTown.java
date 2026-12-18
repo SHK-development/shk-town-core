@@ -187,6 +187,10 @@ public class SHKTown extends JavaPlugin {
                     expansionCredits(slotSection, slotBase, slotMaximum));
 
             connectTutorialGrants(tutorialSettings);
+        } catch (kr.shkworld.shktown.persistence.schema.SchemaMigrationException e) {
+            getLogger().log(Level.SEVERE, "[DB] 스키마 이전을 끝내지 못해 DB 기능을 시작하지 않습니다 (DB 행은 바뀌지 않았고 다음 기동에 다시 시도): "
+                    + e.getMessage(), e);
+            disableUnlessGuardingShop();
         } catch (IllegalArgumentException e) {
             getLogger().severe("config.yml 설정 오류: " + e.getMessage());
             disableUnlessGuardingShop();
