@@ -180,7 +180,10 @@ public final class VendingTheft implements Listener {
                 withLicense(player, () -> {
                     // 시스템 범죄 인원 조건: 새로 털기 시작할 때만 본다. 이미 열린 자판기(OPEN)와 진행 중인 락픽은 인원이 줄어도 계속한다.
                     if (!police.canStart()) {
-                        player.sendMessage(messages.get("theft.police-short", "count", police.required()));
+                        // 경찰 기능이 꺼져 연결되지 않았으면 인원 안내("0명 이상") 대신 일시 불가 안내를 쓴다.
+                        player.sendMessage(police == SystemCrimeGate.CLOSED
+                                ? messages.get("theft.unavailable")
+                                : messages.get("theft.police-short", "count", police.required()));
                         return;
                     }
                     startLockpick(player, key);
