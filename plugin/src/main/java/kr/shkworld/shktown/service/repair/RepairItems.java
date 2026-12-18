@@ -71,6 +71,18 @@ public final class RepairItems {
         return max > 0 && meta.getDamage() >= max;
     }
 
+    /**
+     * 쓰다 닳은 장비인가: 내구도가 줄었거나 수리한 적이 있다(최대 내구도·누적 횟수가 새것과 다르다). 기관 창고가 이런 물품은 개수가
+     * 아니라 아이템째 보관한다 (개발자 결정 ⑨, 2026-12-18).
+     */
+    public static boolean worn(ItemStack item) {
+        if (item == null || item.isEmpty() || !(item.getItemMeta() instanceof Damageable meta) || meta.isUnbreakable()
+                || maxOf(item, meta) <= 0) {
+            return false;
+        }
+        return meta.getDamage() > 0 || meta.getPersistentDataContainer().getOrDefault(COUNT, PersistentDataType.LONG, 0L) > 0;
+    }
+
     private static long maxOf(ItemStack item, Damageable meta) {
         return meta.hasMaxDamage() ? meta.getMaxDamage() : item.getType().getMaxDurability();
     }

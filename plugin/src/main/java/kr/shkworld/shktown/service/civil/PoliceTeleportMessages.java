@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.civil;
 
+import kr.shkworld.shktown.core.common.Won;
 import kr.shkworld.shktown.core.civil.PoliceTeleport;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.transit.SafeTeleportMover;
@@ -39,6 +40,6 @@ public final class PoliceTeleportMessages {
     }
 
     private static String money(long amount) {
-        return String.format("%,d", amount);
+        return Won.format(amount);
     }
 }

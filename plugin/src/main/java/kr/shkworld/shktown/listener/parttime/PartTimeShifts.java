@@ -87,7 +87,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         private final org.bukkit.Location anchor;
         /**
          * 6시간 근무인가. 시작할 때 프리미엄이면 true, 아니면 일반 한도(3시간)에 닿을 때 한 번 더 확인한다
-         * (근무 중 구매·접속 직후 캐시 로딩 전 시작 보정, PM 2026-12-18). 한번 true면 근무 중 만료돼도 유지한다.
+         * (근무 중 구매·접속 직후 캐시 로딩 전 시작 보정, PM 2026-12-18). 근무 중 만료되면 그 시점에 반영한다
+         * ({@link PartTimePay#endsWhenPremiumLapses}, 개발자 결정 2026-12-18).
          */
         private volatile boolean premium;
         private volatile int paid;
@@ -296,6 +297,15 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             if (player == null) {
                 shifts.remove(entry.getKey());
                 continue;
+            }
+            if (shift.premium && !premium.test(player.getUniqueId())) {
+                // 근무 중 프리미엄 만료: 그 시점에 바로 반영한다 (개발자 결정 2026-12-18, 근무 중 구매·만료 악용 방지)
+                if (pay.endsWhenPremiumLapses(shift.paid)) {
+                    end(player, "parttime.premium-ended");
+                    continue;
+                }
+                shift.premium = false;
+                player.sendMessage(messages.get("parttime.premium-lapsed", "minutes", pay.maxMinutes(false)));
             }
             if (gate.accepting()
                     && pay.due(Duration.ofMillis(millis.getAsLong() - shift.startedAt), shift.paid, shift.premium)) {

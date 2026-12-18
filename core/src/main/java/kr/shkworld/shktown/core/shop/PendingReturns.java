@@ -13,19 +13,32 @@ import java.util.UUID;
  * 같은 내용을 로그(SEVERE)에도 남긴다 (수동 복구용). 메인 스레드에서만 쓴다.
  */
 public final class PendingReturns {
-    /** 누가 돌려넣던 물품인지(로그·복구용)와 아이템 ID, 개수. */
-    public record Entry(UUID player, String itemId, int count) {
+    /**
+     * 누가 돌려넣던 물품인지(로그·복구용)와 아이템 ID, 개수. {@code worn}이 있으면 닳은 물품 하나를 직렬화한 바이트이고
+     * (개발자 결정 ⑨: 닳은 물품은 상태째 보관), 그때 개수는 1이다.
+     */
+    public record Entry(UUID player, String itemId, int count, byte[] worn) {
         public Entry {
-            if (player == null || itemId == null || itemId.isBlank() || count < 1) {
+            if (player == null || itemId == null || itemId.isBlank() || count < 1
+                    || (worn != null && (count != 1 || worn.length == 0))) {
                 throw new IllegalArgumentException("반환 물품이 올바르지 않습니다: " + player + " " + itemId + " x" + count);
             }
+        }
+
+        public boolean isWorn() {
+            return worn != null;
         }
     }
 
     private final List<Entry> entries = new ArrayList<>();
 
     public void add(UUID player, String itemId, int count) {
-        entries.add(new Entry(player, itemId, count));
+        entries.add(new Entry(player, itemId, count, null));
+    }
+
+    /** 닳은 물품 하나를 다시 넣을 몫으로 둔다. */
+    public void addWorn(UUID player, String itemId, byte[] item) {
+        entries.add(new Entry(player, itemId, 1, item));
     }
 
     /** 다시 넣을 물품을 모두 꺼낸다. 꺼낸 뒤 반영에 실패하면 {@link #restore}로 되돌린다 (그 사이 두 번 꺼내지 않는다). */

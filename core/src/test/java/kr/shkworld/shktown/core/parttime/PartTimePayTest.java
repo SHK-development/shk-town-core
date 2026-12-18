@@ -29,6 +29,18 @@ class PartTimePayTest {
     }
 
     @Test
+    void aLapsedPremiumEndsTheShiftOnlyPastTheNormalLimit() {
+        // 개발자 결정 2026-12-18: 근무 중 프리미엄이 만료되면 그 시점에 반영한다.
+        assertFalse(pay.endsWhenPremiumLapses(6), "1시간째 만료: 일반 근무(3시간)로 이어 간다");
+        assertFalse(pay.endsWhenPremiumLapses(17), "일반 한도 직전 만료: 마지막 일반 급여까지 일한다");
+        assertTrue(pay.endsWhenPremiumLapses(18), "3시간을 채운 뒤 만료: 그 자리에서 퇴근");
+        assertTrue(pay.endsWhenPremiumLapses(30), "5시간째 만료: 6시간까지 잇지 않는다");
+        // 일반 근무로 바뀐 뒤 17번 받은 근무는 18번째(3시간)까지만 받는다
+        assertTrue(pay.due(Duration.ofHours(3), 17, false));
+        assertFalse(pay.due(Duration.ofMinutes(190), 18, false));
+    }
+
+    @Test
     void incompleteTenMinutesIsNotPaid() {
         assertFalse(pay.due(Duration.ofSeconds(599), 0, false));
         assertTrue(pay.due(Duration.ofMinutes(10), 0, false));

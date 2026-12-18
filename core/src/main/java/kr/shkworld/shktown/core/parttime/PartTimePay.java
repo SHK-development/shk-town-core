@@ -75,6 +75,15 @@ public record PartTimePay(long hourlyWage, int maxMinutes, int premiumMaxMinutes
         return maxMinutes(premium) / periodMinutes;
     }
 
+    /**
+     * 6시간(프리미엄) 근무 중 프리미엄이 만료됐을 때 그 근무를 끝내야 하는지 (개발자 결정 2026-12-18 ⑥: 만료 시점에 바로 반영).
+     * 이미 일반 한도만큼 급여를 받았으면(일반 한도를 넘겨 일하는 중) 끝낸다. 아니면 일반 근무로 바꿔 일반 한도까지 잇는다
+     * [구현 판단]. 끝낼 때 정산은 조기 종료와 같다: 받은 급여는 유지하고 주기를 못 채운 시간은 버린다.
+     */
+    public boolean endsWhenPremiumLapses(int paid) {
+        return paid >= maxPeriods(false);
+    }
+
     /** {@code paid}번 지급한 근무가 {@code elapsed}만큼 지났을 때 다음 급여를 줄 차례인지. */
     public boolean due(Duration elapsed, int paid, boolean premium) {
         return paid < maxPeriods(premium) && elapsed.compareTo(period().multipliedBy(paid + 1L)) >= 0;

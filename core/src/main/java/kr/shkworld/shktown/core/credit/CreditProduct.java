@@ -37,17 +37,17 @@ public record CreditProduct(String key, String name, long price, String itemId, 
 
     /**
      * 기획서 표의 기본 상품. 설정이 없을 때 쓴다. 이미 있는 상품(슬롯·창고 확장, 프리미엄)은 각자의 명령에 있다.
-     * 확장권은 추가 인벤토리 런타임 확인 뒤 PM 승인으로 켠다. 의료보험(POL-045, ID는 옛 이름 유지)은 사망 페널티에
+     * 확장권은 판매한다(개발자 결정 2026-12-18, POL-095 ②). 의료보험(POL-045, ID는 옛 이름 유지)은 사망 페널티에
      * 연결됐고, 보험 사망 경로 L3 확인 뒤 PM이 켠다.
      */
     public static List<CreditProduct> defaults() {
         return List.of(
                 new CreditProduct("inventory_expand_1", "인벤토리 1줄 확장권", 1_600,
-                        "shktown:service_inventory_expand_1", 1, false),
+                        "shktown:service_inventory_expand_1", 1, true),
                 new CreditProduct("inventory_expand_2", "인벤토리 2줄 확장권", 2_700,
-                        "shktown:service_inventory_expand_2", 1, false),
+                        "shktown:service_inventory_expand_2", 1, true),
                 new CreditProduct("inventory_expand_4", "인벤토리 4줄 확장권", 5_200,
-                        "shktown:service_inventory_expand_4", 1, false),
+                        "shktown:service_inventory_expand_4", 1, true),
                 new CreditProduct("life_insurance", "의료보험 10개", 300, "shktown:service_life_insurance", 10, false),
                 new CreditProduct("slaughter_pass_5", "도축 추가 도전권 5장", 500, SLAUGHTER_EXTRA_TICKET, 5, true),
                 new CreditProduct("slaughter_pass_10", "도축 추가 도전권 10장", 900, SLAUGHTER_EXTRA_TICKET, 10, true));

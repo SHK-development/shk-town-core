@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.medical;
 
 import kr.shkworld.shktown.config.medical.MedicalConfig;
+import kr.shkworld.shktown.core.common.Won;
 import kr.shkworld.shktown.core.medical.EmergencyCalls.Call;
 import kr.shkworld.shktown.core.medical.MedicalFees;
 import kr.shkworld.shktown.core.medical.Treatments;
@@ -435,6 +436,6 @@ public final class MedicalTreatments implements Listener {
     }
 
     private static String won(long amount) {
-        return String.format("%,d", amount);
+        return Won.format(amount);
     }
 }

@@ -40,4 +40,17 @@ class PendingReturnsTest {
         assertThrows(IllegalArgumentException.class, () -> pending.add(UUID.randomUUID(), " ", 1));
         assertThrows(IllegalArgumentException.class, () -> pending.add(null, "shktown:civil_aed", 1));
     }
+
+    @Test
+    void wornItemsKeepTheirOwnDataOneEntryEach() {
+        // 목적: 닳은 물품(결정 ⑨)은 상태 바이트를 그대로 들고 있다가 돌려준다. 빈 데이터는 받지 않는다.
+        var pending = new PendingReturns();
+        var data = new byte[] {1, 2, 3};
+        pending.addWorn(UUID.randomUUID(), "shktown:civil_aed", data);
+        var drained = pending.drain();
+        assertEquals(1, drained.size());
+        assertTrue(drained.get(0).isWorn());
+        assertArrayEquals(data, drained.get(0).worn());
+        assertThrows(IllegalArgumentException.class, () -> pending.addWorn(UUID.randomUUID(), "shktown:civil_aed", new byte[0]));
+    }
 }

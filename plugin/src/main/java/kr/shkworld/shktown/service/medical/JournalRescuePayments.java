@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.medical;
 
+import kr.shkworld.shktown.core.common.Won;
 import kr.shkworld.shktown.core.medical.EmergencyCalls.Call;
 import kr.shkworld.shktown.core.medical.MedicalFees.Split;
 import kr.shkworld.shktown.message.Messages;
@@ -249,6 +250,6 @@ public final class JournalRescuePayments implements RescuePayments {
     }
 
     private static String won(long amount) {
-        return String.format("%,d", amount);
+        return Won.format(amount);
     }
 }
