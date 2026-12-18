@@ -1012,6 +1012,8 @@ theft:
   no-license: '절도 라이센스를 장착해야 해요.'
   grade-low: '절도 라이센스 <grade> 이상이어야 해요.'
   unavailable: '지금은 절도할 수 없어요. 잠시 후 다시 시도해 주세요.'
+  # 시스템 범죄 인원 조건 (CIVIL-REQ-029, POL-099). <count>는 civil-service.yml police.system-crime.min-on-duty
+  police-short: '출근한 경찰이 <count>명 이상일 때만 자판기를 털 수 있어요.'
   lockpicking: '<yellow>락픽 사용 중... 움직이지 마세요'
   lockpick-cancelled: '<red>락픽 사용이 취소됐어요'
   lockpick-failed: '자판기를 여는 데 실패했어요. 락픽 1개가 소모됐어요.'
