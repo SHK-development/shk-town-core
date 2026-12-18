@@ -743,8 +743,11 @@ public class SHKTown extends JavaPlugin {
             }
             // 라이센스 수첩 바로가기 (POL-093 ②). 승급은 켜진 직업 명령으로 넘긴다.
             try {
-                new kr.shkworld.shktown.command.license.LicenseNotebookCommand(this, messages,
-                        getConfig().getString("ui.license-menu", "")).enable();
+                var licenseMenu = getConfig().getString("ui.license-menu", "");
+                new kr.shkworld.shktown.command.license.LicenseNotebookCommand(this, messages, licenseMenu).enable();
+                if (playerFont != null) {
+                    playerFont.warnMissingMenus("ui.license-menu", licenseMenu);
+                }
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "라이센스 수첩 명령을 켜지 못했습니다.", e);
             }

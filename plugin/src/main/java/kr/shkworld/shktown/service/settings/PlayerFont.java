@@ -91,6 +91,36 @@ public final class PlayerFont implements Listener, TabExecutor {
         return choices;
     }
 
+    /**
+     * 설정에 적힌 메뉴 기본 이름이 Glyphwork 메뉴 파일로 있는지 기동 때 확인하고, 없는 글꼴 변형을 경고한다 (L4 D1 재발 방지).
+     * 메뉴 명령이 Glyphwork가 아니거나 Glyphwork 메뉴 폴더가 없으면 확인하지 않는다.
+     *
+     * @param key 경고에 적을 설정 키 (예: {@code ui.license-menu})
+     */
+    public void warnMissingMenus(String key, String base) {
+        if (base == null || base.isBlank() || !menuCommand.startsWith("glyphwork ")) {
+            return;
+        }
+        var menus = plugin.getDataFolder().toPath().resolveSibling("Glyphwork").resolve("menus");
+        if (!java.nio.file.Files.isDirectory(menus)) {
+            return;
+        }
+        var missing = missingMenuFiles(menus, choices, base.trim());
+        if (!missing.isEmpty()) {
+            plugin.getLogger().warning(key + " '" + base.trim() + "': Glyphwork 메뉴가 없습니다 " + missing
+                    + " (plugins/Glyphwork/menus 확인). 이 메뉴는 열리지 않습니다.");
+        }
+    }
+
+    /** 글꼴별 메뉴 이름 중 {@code <menus>/<이름>.yml}이 없는 것. 메뉴 이름 형식이 아니면 기본 이름 하나를 돌려준다. */
+    static List<String> missingMenuFiles(java.nio.file.Path menus, FontChoices choices, String base) {
+        var names = choices.menuNames(base);
+        if (names.isEmpty()) {
+            return List.of(base);
+        }
+        return names.stream().filter(name -> !java.nio.file.Files.isRegularFile(menus.resolve(name + ".yml"))).toList();
+    }
+
     /** 현재 글꼴 ID. 메인 스레드·PlaceholderAPI 어디서든 메모리만 읽는다. */
     public String font(UUID player) {
         return cache.getOrDefault(player, choices.defaultFont());

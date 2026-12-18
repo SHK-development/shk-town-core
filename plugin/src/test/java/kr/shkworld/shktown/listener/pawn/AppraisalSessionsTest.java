@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.listener.pawn;
 
 import org.bukkit.Location;
+import org.bukkit.event.block.Action;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,5 +26,15 @@ class AppraisalSessionsTest {
         assertFalse(AppraisalSessions.returnsToAnchor(new Location(null, 10.5, 66, -3.5), ANCHOR));
         assertFalse(AppraisalSessions.returnsToAnchor(new Location(null, 10.5, 64, -3.5), null));
         assertFalse(AppraisalSessions.returnsToAnchor(null, ANCHOR));
+    }
+
+    @Test
+    void 돋보기는_쓰는_블록을_웅크리지_않고_누르면_블록에_넘긴다() {
+        assertTrue(AppraisalSessions.opensAppraisal(Action.RIGHT_CLICK_AIR, false, false));
+        assertFalse(AppraisalSessions.opensAppraisal(Action.RIGHT_CLICK_BLOCK, true, false)); // 상자 열기
+        assertTrue(AppraisalSessions.opensAppraisal(Action.RIGHT_CLICK_BLOCK, true, true)); // 웅크려 상자: 감정
+        assertTrue(AppraisalSessions.opensAppraisal(Action.RIGHT_CLICK_BLOCK, false, false)); // 돌 등: 감정
+        assertFalse(AppraisalSessions.opensAppraisal(Action.LEFT_CLICK_AIR, false, false));
+        assertFalse(AppraisalSessions.opensAppraisal(Action.PHYSICAL, true, true));
     }
 }
