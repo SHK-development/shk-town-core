@@ -21,6 +21,41 @@ class MedicalConfigTest {
         assertEquals("shktown:civil_aed", config.aedItem(), "Graphics: 기존 AED 재사용");
     }
 
+    /** 근무복 이동속도 대상은 119 창고에서 파는 근무복 8종과 같다 (기획서 다.⑤, 수치 [임시]). */
+    @Test
+    void uniformSpeedCoversTheEightStoreUniforms() {
+        var yaml = YamlConfiguration.loadConfiguration(new File("src/main/resources/medical.yml"));
+        var uniform = MedicalConfig.parse(yaml).uniform();
+        var sold = new java.util.HashSet<String>();
+        var products = yaml.getConfigurationSection("store.products");
+        for (var key : products.getKeys(false)) {
+            var item = products.getString(key + ".item");
+            if (item.startsWith("shktown:medical_uniform_")) {
+                sold.add(item);
+            }
+        }
+        assertEquals(8, sold.size());
+        assertEquals(sold, uniform.items());
+        assertTrue(uniform.active());
+        assertEquals(0.0, uniform.bonus(0), "안 입으면 효과 없음");
+        assertTrue(uniform.bonus(4) > uniform.bonus(1), "많이 입을수록 빠르다");
+    }
+
+    @Test
+    void allZeroSpeedsTurnUniformOff() {
+        // 운영자가 효과를 끄는 방법: 서버 파일은 JAR 기본값을 물려받아 절을 지워도 켜지므로 값을 0으로 둔다.
+        var yaml = YamlConfiguration.loadConfiguration(new File("src/main/resources/medical.yml"));
+        yaml.set("uniform.speed-by-pieces", java.util.List.of(0.0, 0.0, 0.0, 0.0, 0.0));
+        assertFalse(MedicalConfig.parse(yaml).uniform().active());
+    }
+
+    @Test
+    void missingUniformSectionWithoutDefaultsMeansNoEffect() {
+        var yaml = YamlConfiguration.loadConfiguration(new File("src/main/resources/medical.yml"));
+        yaml.set("uniform", null);
+        assertFalse(MedicalConfig.parse(yaml).uniform().active());
+    }
+
     @Test
     void invalidValuesAreRejected() {
         var yaml = new YamlConfiguration();

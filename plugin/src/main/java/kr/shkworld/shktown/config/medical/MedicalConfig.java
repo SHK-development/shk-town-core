@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.config.medical;
 
 import kr.shkworld.shktown.core.medical.MedicalFees;
+import kr.shkworld.shktown.core.medical.UniformSpeed;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.Objects;
@@ -17,10 +18,12 @@ import java.util.Objects;
  * @param rescueMaxDistance    구조 중 대원이 대상에서 이만큼 멀어지면 취소 (블록)
  * @param aedItem              [의료] AED 아이템 ID (Graphics: 기존 {@code shktown:civil_aed} 재사용)
  * @param treatment            일반 치료 (MEDICAL-REQ-010)
+ * @param uniform              119 근무복 이동속도 (기획서 다.⑤, 수치 [임시]). 서버 파일은 JAR 기본값을 물려받으므로
+ *                             절을 지워도 기본 수치로 켜진다. 끄려면 {@code speed-by-pieces} 값을 모두 0으로 둔다
  */
 public record MedicalConfig(String agency, MedicalFees fees, long rejectCooldownMillis, long rescueMillis,
                             double rescueHealthPercent, double rescueMaxDistance, String aedItem,
-                            Treatment treatment) {
+                            Treatment treatment, UniformSpeed uniform) {
     /**
      * 일반 치료 설정 (기획서 자).
      *
@@ -45,6 +48,7 @@ public record MedicalConfig(String agency, MedicalFees fees, long rejectCooldown
     public MedicalConfig {
         Objects.requireNonNull(fees, "fees");
         Objects.requireNonNull(treatment, "treatment");
+        Objects.requireNonNull(uniform, "uniform");
         if (agency == null || agency.isBlank() || aedItem == null || aedItem.isBlank()) {
             throw new IllegalArgumentException("agency·rescue.aed-item이 비어 있습니다");
         }
@@ -71,6 +75,10 @@ public record MedicalConfig(String agency, MedicalFees fees, long rejectCooldown
                         yaml.getDouble("treatment.max-distance", 4),
                         yaml.getDouble("treatment.move-tolerance", 0.5),
                         yaml.getString("treatment.syringe-item", "shktown:medical_syringe_119"),
-                        yaml.getStringList("treatment.offer-commands")));
+                        yaml.getStringList("treatment.offer-commands")),
+                yaml.isConfigurationSection("uniform")
+                        ? new UniformSpeed(new java.util.LinkedHashSet<>(yaml.getStringList("uniform.items")),
+                                yaml.getDoubleList("uniform.speed-by-pieces"))
+                        : UniformSpeed.NONE);
     }
 }
