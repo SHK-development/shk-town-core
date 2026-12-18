@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.store;
 
+import kr.shkworld.shktown.core.common.Won;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.item.Untradable;
@@ -107,7 +108,7 @@ public final class StoreBuyback implements Listener, CommandExecutor {
     /** 안내 아이템. 매입가는 제목에서 옮겨 툴팁에 보인다 (QA L4-9, 제목 띠 폭). */
     private ItemStack guide() {
         var item = button(Material.PAPER, "store.sell-guide");
-        item.editMeta(meta -> meta.lore(java.util.List.of(messages.get("store.sell-price", "price", pricePerItem)
+        item.editMeta(meta -> meta.lore(java.util.List.of(messages.get("store.sell-price", "price", Won.format(pricePerItem))
                 .decoration(TextDecoration.ITALIC, false))));
         return item;
     }
@@ -172,7 +173,7 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         menu.slot = slot;
         menu.selected = item.clone();
         var icon = button(Material.EMERALD, "store.sell-confirm", "count", item.getAmount(),
-                "price", item.getAmount() * pricePerItem);
+                "price", Won.format(item.getAmount() * pricePerItem));
         icon.editMeta(meta -> meta.lore(List.of(
                 menu.selected.effectiveName().decoration(TextDecoration.ITALIC, false))));
         menu.inventory.setItem(CONFIRM_SLOT, icon);
@@ -237,6 +238,6 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         player.saveData();
         plugin.getLogger().info("[편의점] 매입: player=" + player.getUniqueId() + ", type=" + expected.getType()
                 + ", id=" + customId.apply(expected) + ", count=" + expected.getAmount() + ", price=" + price);
-        player.sendMessage(messages.get("store.sold", "count", expected.getAmount(), "price", price));
+        player.sendMessage(messages.get("store.sold", "count", expected.getAmount(), "price", Won.format(price)));
     }
 }

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.pawn;
 
+import kr.shkworld.shktown.core.common.Won;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.pawn.PawnDesk;
 import kr.shkworld.shktown.core.pawn.PawnDesk.Result;
@@ -185,8 +186,8 @@ public final class Pawnshop implements Listener, CommandExecutor {
             }
             int held = CustomItems.count(player, entry.getKey());
             var icon = icon(entry.getKey(), List.of(
-                    messages.get("pawnshop.sell-price", "price", entry.getValue()),
-                    messages.get("pawnshop.sell-held", "count", held, "total", held * entry.getValue()),
+                    messages.get("pawnshop.sell-price", "price", Won.format(entry.getValue())),
+                    messages.get("pawnshop.sell-held", "count", held, "total", Won.format(held * entry.getValue())),
                     messages.get("pawnshop.sell-guide")));
             menu.inventory.setItem(slot, icon);
             menu.actions.put(slot++, new Action(entry.getKey(), -1, null));

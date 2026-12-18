@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.listener.shop;
 
 import kr.shkworld.shktown.config.shop.ShopSettings;
+import kr.shkworld.shktown.core.common.Won;
 import kr.shkworld.shktown.core.civil.CivilRules;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.shop.ShopCatalog;
@@ -219,7 +220,7 @@ public final class AgencyShop implements Listener {
     private void list(Player player) {
         player.sendMessage(text("shop-header"));
         for (var product : settings.catalog().products()) {
-            player.sendMessage(text("shop-line", "name", product.name(), "product", product.key(), "price", product.price()));
+            player.sendMessage(text("shop-line", "name", product.name(), "product", product.key(), "price", Won.format(product.price())));
         }
         player.sendMessage(text("shop-usage"));
     }
@@ -242,7 +243,7 @@ public final class AgencyShop implements Listener {
                 pending.put(player.getUniqueId(), new Pending(quoted.quote(), name,
                         System.currentTimeMillis() + settings.confirmSeconds() * 1000L));
                 player.sendMessage(text("shop-quote", "name", name, "quantity", quoted.quote().quantity(),
-                        "total", quoted.quote().total(), "seconds", settings.confirmSeconds()));
+                        "total", Won.format(quoted.quote().total()), "seconds", settings.confirmSeconds()));
             }
         }
     }
@@ -274,8 +275,8 @@ public final class AgencyShop implements Listener {
                                     + ", 공금 잔액 " + result.balanceAfter());
                             if (player.isOnline()) {
                                 player.sendMessage(text("shop-ordered", "name", order.name(),
-                                        "quantity", order.quote().quantity(), "total", total,
-                                        "balance", result.balanceAfter()));
+                                        "quantity", order.quote().quantity(), "total", Won.format(total),
+                                        "balance", Won.format(result.balanceAfter())));
                             }
                         }
                         case NO_ACCOUNT -> tell(player, "shop-no-account");
