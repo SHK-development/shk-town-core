@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -286,5 +287,108 @@ abstract class ShopStockContract {
         }
         assertEquals(5 + returned.get() - taken.get(), stockOf(TAXI));
         assertTrue(stockOf(TAXI) >= 0);
+    }
+
+    // ---- 닳은 물품 (개발자 결정 ⑨, 2026-12-18) ----
+
+    private static byte[] wornItem(int marker) {
+        return new byte[] {7, 7, (byte) marker};
+    }
+
+    @Test
+    void wornItemsComeBackWithTheirOwnDataOldestFirstAndCountInTheTotal() throws Exception {
+        // 목적: 돌려넣은 닳은 물품은 바이트 그대로 보관되고, 먼저 들어온 것부터 나간다. 화면 재고(total)는 새 물품 + 닳은 물품이다.
+        // 잡는 버그: 닳은 물품이 수량으로만 더해져 새것으로 나가는 것, 꺼낸 뒤에도 줄이 남아 두 번 나가는 것.
+        try (var c = db.getConnection()) {
+            stock.add(c, TAXI, 2, 1);
+            stock.addWorn(c, TAXI, wornItem(1), 2);
+            stock.addWorn(c, TAXI, wornItem(2), 3);
+            stock.addWorn(c, uniform(), wornItem(9), 4);
+            assertEquals(2, stock.quantity(c, TAXI), "새 물품 수량은 닳은 물품을 세지 않는다");
+            assertEquals(4, stock.total(c, TAXI));
+            assertEquals(1, stock.totals(c).get(uniform()));
+
+            var first = JdbcTransaction.run(c, tx -> stock.takeWorn(tx, TAXI, 1));
+            assertEquals(1, first.size());
+            assertArrayEquals(wornItem(1), first.get(0));
+            var rest = JdbcTransaction.run(c, tx -> stock.takeWorn(tx, TAXI, 5));
+            assertEquals(1, rest.size(), "있는 만큼만 나간다");
+            assertArrayEquals(wornItem(2), rest.get(0));
+            assertTrue(JdbcTransaction.run(c, tx -> stock.takeWorn(tx, TAXI, 1)).isEmpty());
+            assertEquals(2, stock.total(c, TAXI));
+            assertEquals(1, stock.total(c, uniform()), "다른 아이템의 닳은 물품은 그대로다");
+        }
+    }
+
+    @Test
+    void aFailedTransactionKeepsWornItemsInStock() throws Exception {
+        // 목적: 꺼내기 트랜잭션이 실패하면 지운 닳은 물품 줄도 되살아난다 (지급하지 못한 물품이 사라지지 않는다).
+        try (var c = db.getConnection()) {
+            stock.addWorn(c, TAXI, wornItem(1), 1);
+            assertThrows(Exception.class, () -> JdbcTransaction.run(c, tx -> {
+                stock.takeWorn(tx, TAXI, 1);
+                stock.take(tx, TAXI, 0, 2); // 수량 오류로 실패
+                return null;
+            }));
+            assertEquals(1, stock.total(c, TAXI));
+        }
+    }
+
+    @Test
+    void lockQuantityReadsTheFreshStock() throws Exception {
+        try (var c = db.getConnection()) {
+            assertEquals(0L, (long) JdbcTransaction.run(c, tx -> stock.lockQuantity(tx, TAXI)));
+            stock.add(c, TAXI, 3, 1);
+            assertEquals(3L, (long) JdbcTransaction.run(c, tx -> stock.lockQuantity(tx, TAXI)));
+        }
+    }
+
+    @Test
+    void concurrentWornTakesNeverHandOutTheSameItemTwice() throws Exception {
+        // 목적: 여러 직원이 동시에 꺼내도 닳은 물품 한 줄은 한 번만 나간다 (복제 방지). 꺼낸 합 = 넣은 수.
+        int items = 12;
+        try (var c = db.getConnection()) {
+            for (int i = 0; i < items; i++) {
+                stock.addWorn(c, TAXI, wornItem(i), i);
+            }
+        }
+        int workers = 6;
+        var seen = java.util.concurrent.ConcurrentHashMap.<Integer>newKeySet();
+        var duplicates = new AtomicInteger();
+        var start = new CountDownLatch(1);
+        var pool = Executors.newFixedThreadPool(workers);
+        try {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int w = 0; w < workers; w++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    try (var c = db.getConnection()) {
+                        for (int n = 0; n < 10; n++) {
+                            try {
+                                for (var item : JdbcTransaction.run(c, tx -> stock.takeWorn(tx, TAXI, 1))) {
+                                    if (!seen.add((int) item[2])) {
+                                        duplicates.incrementAndGet();
+                                    }
+                                }
+                            } catch (java.sql.SQLException lockConflict) {
+                                // 잠금 대기 초과·교착으로 롤백된 시도: 지운 줄도 되살아나므로 다시 시도하면 된다
+                            }
+                        }
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (var future : futures) {
+                future.get();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(0, duplicates.get());
+        assertEquals(items, seen.size(), "6명 x 10회 시도로 12개가 모두 한 번씩 나간다");
+        try (var c = db.getConnection()) {
+            assertEquals(0, stock.total(c, TAXI));
+        }
     }
 }
