@@ -18,7 +18,8 @@ import java.util.Objects;
  * @param rescueMaxDistance    구조 중 대원이 대상에서 이만큼 멀어지면 취소 (블록)
  * @param aedItem              [의료] AED 아이템 ID (Graphics: 기존 {@code shktown:civil_aed} 재사용)
  * @param treatment            일반 치료 (MEDICAL-REQ-010)
- * @param uniform              119 근무복 이동속도 (기획서 다.⑤, 수치 [임시]). {@code uniform} 절이 없으면 효과 없음
+ * @param uniform              119 근무복 이동속도 (기획서 다.⑤, 수치 [임시]). 서버 파일은 JAR 기본값을 물려받으므로
+ *                             절을 지워도 기본 수치로 켜진다. 끄려면 {@code speed-by-pieces} 값을 모두 0으로 둔다
  */
 public record MedicalConfig(String agency, MedicalFees fees, long rejectCooldownMillis, long rescueMillis,
                             double rescueHealthPercent, double rescueMaxDistance, String aedItem,

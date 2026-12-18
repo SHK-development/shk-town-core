@@ -42,7 +42,15 @@ class MedicalConfigTest {
     }
 
     @Test
-    void missingUniformSectionMeansNoEffect() {
+    void allZeroSpeedsTurnUniformOff() {
+        // 운영자가 효과를 끄는 방법: 서버 파일은 JAR 기본값을 물려받아 절을 지워도 켜지므로 값을 0으로 둔다.
+        var yaml = YamlConfiguration.loadConfiguration(new File("src/main/resources/medical.yml"));
+        yaml.set("uniform.speed-by-pieces", java.util.List.of(0.0, 0.0, 0.0, 0.0, 0.0));
+        assertFalse(MedicalConfig.parse(yaml).uniform().active());
+    }
+
+    @Test
+    void missingUniformSectionWithoutDefaultsMeansNoEffect() {
         var yaml = YamlConfiguration.loadConfiguration(new File("src/main/resources/medical.yml"));
         yaml.set("uniform", null);
         assertFalse(MedicalConfig.parse(yaml).uniform().active());
