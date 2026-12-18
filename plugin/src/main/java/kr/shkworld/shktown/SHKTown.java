@@ -284,134 +284,6 @@ public class SHKTown extends JavaPlugin {
         getLogger().info("사망 페널티: 보유 돈의 " + percent.toPlainString() + "% [임시]");
     }
 
-    /** 시청 전입 위치: 인라인 위치 또는 {ref: <지점 id>}. 없거나 ref를 풀 수 없으면 null (옮기지 않음, 풀 수 없으면 경고). */
-    private org.bukkit.Location location(org.bukkit.configuration.ConfigurationSection section, String key) {
-        return locations.refs().location(section, key, "config.yml cityhall.arrival." + key).orElse(null);
-    }
-
-    /** 신규 시민 전입 대기·심화 (CITYHALL-REQ-002·003). 켜지면 {@code /공무 안내 <이름>}을 붙인다. 기본 꺼짐. */
-    private void enableCityHallArrivals(Map<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension> civil) {
-        var section = getConfig().getConfigurationSection("cityhall.arrival");
-        if (section == null || !section.getBoolean("enabled", false)) {
-            return;
-        }
-        try {
-            var settings = new kr.shkworld.shktown.listener.cityhall.CityHallArrivals.Settings(true,
-                    section.getLong("wait-seconds", 300) * 1000L, section.getLong("check-ticks", 20),
-                    location(section, "waiting-location"), location(section, "advanced-location"),
-                    section.getStringList("advanced-commands"), section.getStringList("guided-commands"));
-            var storage = new kr.shkworld.shktown.persistence.cityhall.ArrivalStorage();
-            storage.initialize(licenseDatabase);
-            var staffPermission = getConfig().getString("cityhall.staff-permission", "shktown.civil.cityhall.duty");
-            var arrivals = new kr.shkworld.shktown.listener.cityhall.CityHallArrivals(this, messages, settings, storage,
-                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase),
-                    kr.shkworld.shktown.listener.cityhall.CityHallHelp.staffOnDuty(staffPermission));
-            arrivals.playEvents(alphaData.events());
-            arrivals.enable();
-            civil.put("안내", new kr.shkworld.shktown.command.civil.CivilCommands.Extension() {
-                @Override
-                public void run(org.bukkit.entity.Player player, String[] args) {
-                    arrivals.guide(player, args);
-                }
-
-                @Override
-                public List<String> complete(org.bukkit.entity.Player player, String prefix) {
-                    return arrivals.waitingNames(prefix);
-                }
-            });
-            getLogger().info("시청 전입: 대기 " + settings.waitMillis() / 1000 + "초");
-        } catch (IOException | SQLException | RuntimeException e) {
-            getLogger().log(Level.SEVERE, "시청 전입을 초기화하지 못했습니다 (cityhall.arrival·DB 확인).", e);
-        }
-    }
-
-    /**
-     * 시청 택시권 사용 (CITYHALL-REQ-016). 목적지는 전입 대기와 같은 cityhall.arrival.waiting-location(위치 레지스트리 ref 지원)이고,
-     * 없으면 택시권은 안내만 한다. 근무 판정은 이동권과 같은 노드. 기본 꺼짐.
-     */
-    private void enableCityHallTaxi() {
-        try {
-            var hall = getConfig().getConfigurationSection("cityhall");
-            var settings = kr.shkworld.shktown.config.cityhall.CityHallTaxiSettings.parse(
-                    hall == null ? null : hall.getConfigurationSection("taxi"));
-            if (!settings.enabled()) {
-                return;
-            }
-            var arrival = hall.getConfigurationSection("arrival");
-            var destination = arrival == null ? null : location(arrival, "waiting-location");
-            if (destination == null) {
-                getLogger().warning("시청 택시권: cityhall.arrival.waiting-location이 없어 택시권은 안내만 합니다.");
-            }
-            var taxi = new kr.shkworld.shktown.listener.cityhall.CityHallTaxi(this, messages, settings,
-                    kr.shkworld.shktown.listener.cityhall.CityHallHelp.staffOnDuty(
-                            hall.getString("staff-permission", "shktown.civil.cityhall.duty")),
-                    new kr.shkworld.shktown.service.transit.SafeTeleportMover(this), destination);
-            taxi.playEvents(alphaData.events());
-            taxi.enable();
-            getLogger().info("시청 택시권: 쿨다운 " + settings.cooldownMillis() / 1000 + "초 [임시]");
-        } catch (RuntimeException e) {
-            getLogger().log(Level.SEVERE, "시청 택시권을 초기화하지 못했습니다 (config.yml cityhall.taxi 확인).", e);
-        }
-    }
-
-    /**
-     * 시청 업무 물품 상점 (CITYHALL-REQ-013·014·018·019). 공무직이 꺼져 있거나 config.yml cityhall.shop이 공무직 설정과
-     * 맞지 않으면 상점만 끈다. 기본은 꺼짐.
-     */
-    private void enableCityHallShop(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
-                                    kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts) {
-        try {
-            var section = getConfig().getConfigurationSection("cityhall.shop");
-            if (section == null || !section.getBoolean("enabled", false)) {
-                return;
-            }
-            var settings = kr.shkworld.shktown.config.shop.ShopSettings.parse(section);
-            enableAgencyShop(treasury, alerts, settings, kr.shkworld.shktown.persistence.shop.AgencyStockStorage.cityHall(),
-                    kr.shkworld.shktown.service.shop.ShopPurchases.CITYHALL_REF_PREFIX,
-                    kr.shkworld.shktown.listener.shop.AgencyShop.Profile.CITY_HALL);
-        } catch (IOException | SQLException | RuntimeException e) {
-            getLogger().log(Level.SEVERE, "시청 물품 상점을 초기화하지 못했습니다 (config.yml cityhall.shop·civil-service.yml·DB 확인).", e);
-        }
-    }
-
-    /**
-     * 119 창고 (MEDICAL-REQ-013·014·016). medical.yml {@code store}가 없거나 꺼져 있으면(기본) 만들지 않고, 공무직 설정과
-     * 맞지 않으면 119 창고만 끈다.
-     */
-    private void enableMedicalStore(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
-                                    kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts) {
-        try {
-            var section = kr.shkworld.shktown.config.ServerYaml.load(this, "medical.yml").getConfigurationSection("store");
-            if (section == null || !section.getBoolean("enabled", false)) {
-                return;
-            }
-            var settings = kr.shkworld.shktown.config.shop.ShopSettings.parse(section, "medical");
-            enableAgencyShop(treasury, alerts, settings, kr.shkworld.shktown.persistence.shop.AgencyStockStorage.medical(),
-                    kr.shkworld.shktown.service.shop.ShopPurchases.MEDICAL_REF_PREFIX,
-                    kr.shkworld.shktown.listener.shop.AgencyShop.Profile.MEDICAL);
-        } catch (IOException | SQLException | RuntimeException e) {
-            getLogger().log(Level.SEVERE, "119 창고를 초기화하지 못했습니다 (medical.yml store·civil-service.yml·DB 확인).", e);
-        }
-    }
-
-    /** 기관 물품 상점 공통 연결: 재고 테이블 준비와 주문·창고 명령 등록. */
-    private void enableAgencyShop(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
-                                  kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts,
-                                  kr.shkworld.shktown.config.shop.ShopSettings settings,
-                                  kr.shkworld.shktown.persistence.shop.AgencyStockStorage stock, String refPrefix,
-                                  kr.shkworld.shktown.listener.shop.AgencyShop.Profile profile)
-            throws IOException, SQLException {
-        if (civil == null) {
-            getLogger().severe(profile.logTag() + " 상점은 공무직이 켜져 있어야 합니다 (civil-service.yml 확인).");
-            return;
-        }
-        stock.initialize(licenseDatabase);
-        new kr.shkworld.shktown.listener.shop.AgencyShop(this, messages, gate, profile, settings, civil,
-                new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase),
-                new kr.shkworld.shktown.service.shop.ShopPurchases(treasury, stock, refPrefix), stock, alerts).enable();
-        getLogger().info(profile.logTag() + " 상품 " + settings.catalog().products().size() + "종");
-    }
-
     /** 공무직 근무 (T-CORE-028). civil-service.yml이 잘못되면 공무직만 끈다. */
     private void enableCivilService(kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
                                     kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts,
@@ -938,11 +810,13 @@ public class SHKTown extends JavaPlugin {
                 getLogger().log(Level.SEVERE, "시청 도움 요청을 초기화하지 못했습니다.", e);
             }
             var civilExtensions = new java.util.HashMap<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension>();
-            enableCityHallArrivals(civilExtensions);
-            enableCityHallTaxi();
+            var cityHallFeatures = new kr.shkworld.shktown.bootstrap.CityHallBootstrap(this, licenseDatabase, messages,
+                    locations, alphaData.events());
+            cityHallFeatures.arrivals(civilExtensions);
+            cityHallFeatures.taxi();
             enableCivilService(treasuryStorage, deficitAlerts, civilExtensions);
-            enableCityHallShop(treasuryStorage, deficitAlerts);
-            enableMedicalStore(treasuryStorage, deficitAlerts);
+            cityHallFeatures.shop(treasuryStorage, deficitAlerts, civil, gate);
+            cityHallFeatures.medicalStore(treasuryStorage, deficitAlerts, civil, gate);
             // 기절 시간: 활동 구급대원(의료청 출근·AFK 아님·접속 종료 유예) 있으면 10분 (의료대원 3.바, vitals.md 6장)
             var health = livingJobs == null ? null : livingJobs.health();
             if (health != null && civil != null) {
