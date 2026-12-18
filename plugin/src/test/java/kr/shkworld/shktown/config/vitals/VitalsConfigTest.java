@@ -3,6 +3,7 @@ package kr.shkworld.shktown.config.vitals;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.DecayAction;
 import kr.shkworld.shktown.core.vitals.DecayStep;
+import kr.shkworld.shktown.core.vitals.VitalRules;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +33,8 @@ class VitalsConfigTest {
         assertEquals(18, hunger.restore("shktown:slaughter_cooked_beef"));
         assertEquals(0, hunger.restore("shktown:facility_water"), "생수는 배고픔을 채우지 않는다");
         assertTrue(thirst.restore("shktown:facility_water") > 0, "생수는 목마름을 채운다");
-        assertTrue(hunger.empty().blockWork() && hunger.empty().blockSprint() && hunger.empty().speed() < 0);
+        // D-026(개발자 결정 2026-12-18): 0이면 달리기만 막고 걷기 속도·생활 작업은 그대로
+        assertEquals(new VitalRules.Empty(0, true, false), hunger.empty());
         assertEquals(hunger.empty(), thirst.empty(), "목마름 0일 때 효과는 배고픔과 같게 (개발자 지시 2026-12-16)");
         assertEquals(List.of("shk_vitals", "shk_buff"), config.popups(), "UI/UX 2026-12-16: 한 줄 팝업과 버프 칸");
         var wood = config.buffs().get("extra_wood_60");

@@ -977,7 +977,7 @@ theft:
   reported: '<red>경찰에 신고됐어요'
   police-alert: '<red>[신고] <crime> 발생: <location>'
 
-# 능력치 (POLICIES-POL-089: 배고픔·목마름, vitals.yml). <vital>은 능력치 이름. 0이면 이동이 느려지고 달리기·생활 작업(채집·낚시·농사·도축)을 할 수 없다
+# 능력치 (POLICIES-POL-089: 배고픔·목마름, vitals.yml). <vital>은 능력치 이름. 0이면 달릴 수 없다(D-026, 걷기 속도·생활 작업은 그대로)
 # 공통 체력 (POL-048, health.yml). 기절 규칙은 의료대원 기획서 3.바
 health:
   # <minutes>: 기절 제한시간(분)
@@ -996,7 +996,8 @@ health:
   penalty-insured: '<gray>의료보험 1개를 사용해 사망 페널티가 면제되었습니다.'
 
 vitals:
-  empty: '<red><vital>이(가) 바닥나 몸이 무겁습니다. 회복하기 전까지 달리기와 생활 작업을 할 수 없습니다.'
+  # 0일 때 효과 문구는 vitals.yml empty 기본값(D-026: 달리기만 막음)에 맞춘다. 감속·작업 차단을 다시 켜면 문구도 고친다
+  empty: '<red><vital>이(가) 바닥났습니다. 회복하기 전까지 달릴 수 없습니다.'
   recovered: '<green><vital>이(가) 조금 회복되었습니다.'
   work-blocked: '<red><vital>이(가) 바닥나 작업할 수 없습니다. 먼저 회복하세요.'
   sprint-blocked: '<red><vital>이(가) 바닥나 달릴 수 없습니다.'
@@ -1004,8 +1005,8 @@ vitals:
   # 먹어서 줄어든 경우 (COOK-REQ-030). <amount>는 줄어든 양(양수)
   reduced: '<red><vital> -<amount> <gray>(<current>/<max>)'
   # HUD 경고 두 줄 (%shktown_<능력치>_warning%·_warning2%, 0일 때만). 칸이 좁아 짧게, 해요체. 색은 UI가 입힌다
-  warning: '<vital> 0: 느려지고 달릴 수 없어요'
-  warning2: '생활 작업을 할 수 없어요'
+  warning: '<vital> 0: 달릴 수 없어요'
+  warning2: '먹거나 마셔서 회복하세요'
   admin-usage: '/shkvitals get <플레이어> | set <플레이어> <능력치> <값> | buff <플레이어> <버프ID> <초> [횟수] | buffs <플레이어>'
   admin-offline: '<red><player> 님은 접속 중이 아닙니다.'
   admin-not-loaded: '<red><player>의 능력치를 아직 읽지 못했거나 모르는 능력치입니다.'

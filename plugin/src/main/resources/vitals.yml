@@ -11,7 +11,7 @@
 #          melee = 근접 공격 (per는 번, 도축 공격 포함, 이중 차감 없음)
 #          woodcutting·mining·fishing = 벌목·채광·낚시 각각 (per는 번, 성공·실패 모두 한 번) / farming = 심기·수확 합산 (per는 번)
 #   low: 이 값 이하이면 HUD "낮음" 구간 (%shktown_vital_<id>_state% = low)
-#   empty: 0일 때 효과. speed = 이동 속도 배율 변화(-0.3 = 30% 느림, 여러 능력치가 0이면 가장 큰 감속 하나만),
+#   empty: 0일 때 효과. speed = 이동 속도 배율 변화(0 = 감속 없음, -0.3 = 30% 느림, 여러 능력치가 0이면 가장 큰 감속 하나만),
 #          block-sprint = 달리기 불가, block-work = 생활 작업 불가
 #   restore: 먹거나 마셨을 때 회복량. 아이템 ID는 CraftEngine ID(shktown:…) 또는 바닐라 ID(minecraft:…)
 # Core가 접속 때 띄우고 50분마다 갱신하는 BetterHud 팝업 (UI/UX 2026-12-16: 체력·배고픔·목마름 한 줄 = shk_vitals, 버프 칸 = shk_buff).
@@ -42,13 +42,13 @@ vitals:
       fishing: {per: 10, amount: 1}      # 낚시 10번마다 -1
       farming: {per: 10, amount: 1}   # 심기+수확 합산 10번마다 -1
     low: 20                     # [임시값]
-    # 0일 때 효과. 달리기 불가는 [확정, VITAL-REQ-012: 하나라도 0이면 달리기 불가]. 허기·갈증으로 체력이 줄거나 기절·사망하지 않는다.
-    # speed(걷기 속도 -30%)와 block-work(생활 작업 불가)는 기획서 8.2-②와 충돌해 [임시]로 켜 둔 값이다 (개발자 확인 대기, D-026).
-    # 각각 speed: 0, block-work: false로 끌 수 있다. 목마름도 같은 값이다.
+    # 0일 때 효과 [확정, D-026 개발자 결정 2026-12-18, 기획서 12-17판 VITAL-REQ-012]: 달리기만 막는다.
+    # 걷기 속도는 그대로이고 생활 작업도 된다. 허기·갈증으로 체력이 줄거나 기절·사망하지 않는다. 목마름도 같은 값이다.
+    # speed(이동 속도 배율 변화, 예: -0.3)·block-work는 기획이 바뀔 때만 쓰는 운영 스위치다.
     empty:
-      speed: -0.3               # [임시값] 감속 크기. 0이면 감속 없음 (기획서: 걷기 속도 유지)
+      speed: 0                  # 감속 없음 (걷기 속도 유지)
       block-sprint: true
-      block-work: true          # [임시] false면 0이어도 생활 작업이 된다
+      block-work: false         # 0이어도 생활 작업이 된다
     restore:
       # [임시값] 편의점 음식: 기획에 회복량이 없다 (POL-089)
       'shktown:facility_hardtack': 10       # 건빵
@@ -73,10 +73,10 @@ vitals:
       fishing: {per: 10, amount: 1}
       farming: {per: 10, amount: 1}
     low: 20                     # [임시, 기획 대기]
-    empty:                      # [임시, 기획 대기] 배고픔과 같게 (개발자 지시 2026-12-16)
-      speed: -0.3
+    empty:                      # 배고픔과 같게 (개발자 지시 2026-12-16, D-026 2026-12-18)
+      speed: 0
       block-sprint: true
-      block-work: true
+      block-work: false
     restore:                    # [임시, 기획 대기] 음료 회복량. 빈 생수통은 회복하지 않는다
       'shktown:facility_water': 30          # 생수
       'shktown:facility_canned_drink': 20   # 캔음료 (CraftEngine에 마시기 동작이 정의되면 적용된다)
