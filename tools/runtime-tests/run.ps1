@@ -783,12 +783,14 @@ function Invoke-Phase([string]$Phase) {
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
-    $process = [System.Diagnostics.Process]::Start($info)
+    # Process.Start는 표준 입력을 Console.InputEncoding으로 열고 AutoFlush를 켜는 순간 preamble을 보낸다. 코드페이지 65001이면
+    # BOM이 첫 명령 앞에 붙어 서버가 그 명령(stop 등)을 거절했다(QA 발견 12-19). 시작하는 동안만 BOM 없는 UTF-8로 바꾼다.
+    if ($info.PSObject.Properties['StandardInputEncoding']) { $info.StandardInputEncoding = $Utf8 }
+    $savedInput = $null
+    try { $savedInput = [Console]::InputEncoding; [Console]::InputEncoding = $Utf8 } catch { Write-Host "[RT] 경고: 콘솔 입력 인코딩을 바꾸지 못해 첫 콘솔 명령이 거절될 수 있습니다: $($_.Exception.Message)" }
+    try { $process = [System.Diagnostics.Process]::Start($info) }
+    finally { if ($savedInput) { try { [Console]::InputEncoding = $savedInput } catch { } } }
     $script:CurrentProcess = $process
-    # Process.StandardInput은 Console.InputEncoding(코드페이지 65001이면 BOM 있는 UTF-8)을 써서 첫 명령 앞에 BOM이 붙고
-    # 서버가 그 명령을 모르는 명령으로 거절한다(2026-12-19 hold stop 실패). BOM 없는 UTF-8로 직접 쓴다.
-    $stdin = New-Object System.IO.StreamWriter($process.StandardInput.BaseStream, $Utf8)
-    $stdin.AutoFlush = $true
     $process.BeginOutputReadLine()
     $process.BeginErrorReadLine()
     Write-RunnerLock $process.Id
@@ -848,13 +850,13 @@ function Invoke-Phase([string]$Phase) {
                 Remove-RtPath $holdCommands
                 foreach ($command in $lines) {
                     $command = $command.Trim().TrimStart('/')
-                    if ($command) { Write-Host "[RT] hold 명령: $command"; $stdin.WriteLine($command) }
+                    if ($command) { Write-Host "[RT] hold 명령: $command"; $process.StandardInput.WriteLine($command) }
                 }
             }
             if (-not $kill -and -not $stopSent -and ([System.IO.File]::Exists($holdStop) -or $now -gt $started.AddMinutes($HoldMinutes))) {
                 Remove-RtPath $holdStop
                 Write-Host '[RT] hold: 서버 정상 종료(stop) 요청'
-                $stdin.WriteLine('stop')
+                $process.StandardInput.WriteLine('stop')
                 $stopSent = $now
             }
         } elseif (-not $kill) {
