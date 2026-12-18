@@ -9,6 +9,7 @@ import kr.shkworld.shktown.config.living.SlaughterRulesLoader;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.listener.living.SlaughterListener;
 import kr.shkworld.shktown.persistence.living.SlaughterStorage;
+import kr.shkworld.shktown.service.living.SlaughterAdmin;
 import kr.shkworld.shktown.service.living.SlaughterModule;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.farming.FarmingRules;
@@ -414,8 +415,9 @@ public final class LivingBootstrap {
                     module.command(sender, args);
                     return true;
                 });
+                var admin = new SlaughterAdmin(plugin, rules, slaughterStorage, tasks, gate, messages);
                 plugin.getCommand("도축장관리").setExecutor((sender, command, label, args) -> {
-                    module.admin(sender, args);
+                    admin.command(sender, args);
                     return true;
                 });
                 plugin.getServer().getPluginManager().registerEvents(new SlaughterListener(module), plugin);

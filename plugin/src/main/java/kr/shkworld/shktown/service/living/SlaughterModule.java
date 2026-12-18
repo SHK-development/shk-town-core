@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.service.living;
 
+import kr.shkworld.shktown.core.common.Preference;
+import kr.shkworld.shktown.core.common.Preferences;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.living.slaughter.PenPool;
@@ -7,26 +9,35 @@ import kr.shkworld.shktown.core.living.slaughter.SlaughterEntryPlan;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession.End;
+import kr.shkworld.shktown.core.vitals.BuffEffect;
+import kr.shkworld.shktown.core.vitals.BuffLookup;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.integration.mythicmobs.MythicSpawner;
+import kr.shkworld.shktown.listener.living.LifeExperienceGainedEvent;
+import kr.shkworld.shktown.listener.living.Visuals;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
+import kr.shkworld.shktown.persistence.living.DexContent;
 import kr.shkworld.shktown.persistence.living.SlaughterStorage;
 import kr.shkworld.shktown.persistence.living.SlaughterStorage.Entry;
+import kr.shkworld.shktown.service.economy.ItemPurchases;
+import kr.shkworld.shktown.service.health.VirtualHealth;
 import kr.shkworld.shktown.task.PlayerTasks;
-import net.milkbowl.vault.economy.Economy;
-import kr.shkworld.shktown.listener.living.Visuals;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
+import org.bukkit.SoundCategory;
+import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -36,16 +47,16 @@ import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
 import java.time.Duration;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import org.bukkit.inventory.ItemStack;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 
 /**
@@ -58,10 +69,6 @@ public final class SlaughterModule {
     static final double LEAVE_DISTANCE = 48;
     /** 생성 전 남은 동물을 치우는 반경. */
     static final double CLEANUP_RADIUS = 24;
-    /** 운영진 도전권 지급 한 번의 최대 수량 (오타 방지). */
-    static final int MAX_GRANT = 100;
-    /** 추가 입장권 한 번의 최대 구매 수량 (오타 방지). */
-    static final int MAX_EXTRA = 64;
 
     private final JavaPlugin plugin;
     private final SlaughterRules rules;
@@ -70,16 +77,13 @@ public final class SlaughterModule {
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     private final Messages messages;
-    private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
+    private Preferences preferences = Preferences.DEFAULTS;
     /** 버프 값을 읽는 창구 (COOK-REQ-040~041). 능력치 기능이 꺼졌으면 NONE. 판정하는 순간 읽는다. */
-    private kr.shkworld.shktown.core.vitals.BuffLookup buffs = kr.shkworld.shktown.core.vitals.BuffLookup.NONE;
-    /** 영수증 결제를 쓸 수 없으면 null (기존 출금 경로). */
-    private kr.shkworld.shktown.service.economy.ItemPurchases purchases;
-    private String currency = "";
+    private BuffLookup buffs = BuffLookup.NONE;
 
-    public void purchases(kr.shkworld.shktown.service.economy.ItemPurchases purchases, String currency) {
-        this.purchases = purchases;
-        this.currency = currency;
+    /** 입장권 구매에 쓸 영수증 결제. 쓸 수 없으면 null (판매하지 않는다). */
+    public void purchases(ItemPurchases purchases, String currency) {
+        ticketSales.purchases(purchases, currency);
     }
     private final Visuals visuals;
     private final SlaughterPresentation look;
@@ -91,6 +95,8 @@ public final class SlaughterModule {
     private final Map<UUID, Active> bySession = new HashMap<>();
     private final NamespacedKey sessionKey;
     private final NamespacedKey ownerKey;
+    private final SlaughterHud hud;
+    private final SlaughterTicketSales ticketSales;
 
     private static final class Active {
         final SlaughterSession session;
@@ -103,7 +109,7 @@ public final class SlaughterModule {
         int pendingRewards;
         BukkitTask countdown;
         /** 마지막 공격 전에 미리 굴려 공간을 검증한 처치 보상 (동물 UUID → 보상). 확정 시 같은 값을 지급한다. */
-        final java.util.Map<UUID, java.util.Map<String, Integer>> rolled = new java.util.HashMap<>();
+        final Map<UUID, Map<String, Integer>> rolled = new HashMap<>();
         /** 입장할 때의 공통 가상 체력. 세션이 끝나면 이 값으로 되돌린다(임시, 아래 end 참고). */
         final double entryHealth;
 
@@ -115,51 +121,35 @@ public final class SlaughterModule {
     }
 
     /** 서버 공통 가상 체력 (POL-048). 도축 피해는 이 값을 깎고 공통 체력 HUD가 보여 준다 (SLAUGHTER-DEC-013·014). */
-    private kr.shkworld.shktown.service.health.VirtualHealth health;
+    private VirtualHealth health;
 
     /** 즉사 처리: 서버 공통 사망(페널티·병원 부활). 없으면 퇴장 위치로만 보낸다(공통 체력이 꺼진 경우). */
-    private java.util.function.Consumer<Player> deathHandler;
+    private Consumer<Player> deathHandler;
 
-    public void deathHandler(java.util.function.Consumer<Player> handler) {
+    public void deathHandler(Consumer<Player> handler) {
         this.deathHandler = handler;
     }
 
-    public void virtualHealth(kr.shkworld.shktown.service.health.VirtualHealth health) {
+    public void virtualHealth(VirtualHealth health) {
         this.health = health;
     }
 
-    /** BetterHud 도축 전용 팝업 (UI-23, 서버 tools/ui/gen_slaughter_hud.py). 남은 시간·처치 수를 보여 준다. */
-    static final String HUD_POPUP = "shk_slaughter";
-
-    /**
-     * 도축 HUD 값 (`%shktown_slaughter_*%`). 메인 스레드가 세션 상태가 바뀔 때마다 불변 Map으로 바꿔 넣고
-     * BetterHud·PlaceholderAPI 스레드는 읽기만 한다. 세션이 없으면 비어 있다(값 없음 = 빈 문자열).
-     * 체력은 공통 가상 체력(`%shktown_health_*%`, {@link kr.shkworld.shktown.service.health.VirtualHealth})이 맡는다.
-     */
-    private final Map<UUID, Map<String, String>> hudValues = new java.util.concurrent.ConcurrentHashMap<>();
-    /** 도축 팝업을 띄운 플레이어 (메인 스레드). 이들은 액션바에 진행 상태를 중복 표시하지 않는다. */
-    private final java.util.Set<UUID> hudShown = new java.util.HashSet<>();
-
-    /** HUD 값 하나. 세션이 없거나 모르는 키면 빈 문자열. 어느 스레드에서 불러도 된다. */
-    public String hudValue(UUID player, String key) {
-        return hudValues.getOrDefault(player, Map.of()).getOrDefault(key, "");
-    }
-
     /** 버프 연동. 지정하지 않으면 버프 없음. */
-    public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
-        this.buffs = buffs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : buffs;
+    public void buffs(BuffLookup buffs) {
+        this.buffs = buffs == null ? BuffLookup.NONE : buffs;
     }
 
     /** 처치 보상 판정. 고기 추가 확률에 기본 산출물 추가 버프를 더해 판정하는 순간의 값으로 한 번 굴린다 (COOK-REQ-040). */
     private Map<String, Integer> rollRewards(SlaughterRules.Animal animal, int grade,
                                              UUID player) {
         return rules.rewards(animal, grade, buffs.total(player,
-                kr.shkworld.shktown.core.vitals.BuffEffect.EXTRA_SLAUGHTER), ThreadLocalRandom.current());
+                BuffEffect.EXTRA_SLAUGHTER), ThreadLocalRandom.current());
     }
 
     /** 개인 설정(효과음·힌트)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
-    public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
+    public void preferences(Preferences preferences) {
         this.preferences = preferences;
+        hud.preferences(preferences);
     }
 
     public SlaughterModule(JavaPlugin plugin, SlaughterRules rules, SlaughterStorage storage, LifeLicenseRepository licenses,
@@ -177,6 +167,8 @@ public final class SlaughterModule {
         this.pens = new PenPool(rules.pens());
         this.sessionKey = new NamespacedKey(plugin, "slaughter_session");
         this.ownerKey = new NamespacedKey(plugin, "slaughter_owner");
+        this.hud = new SlaughterHud(plugin);
+        this.ticketSales = new SlaughterTicketSales(plugin, rules, storage, tasks, messages);
         rules.animals().values().forEach(animal -> tags.add(animal.tag()));
     }
 
@@ -232,7 +224,7 @@ public final class SlaughterModule {
         if (args.length == 0 || (args.length == 1 && args[0].equals("정보"))) {
             info(player);
         } else if (args[0].equals("입장권구매") && (args.length == 2 || args.length == 3)) {
-            buyTickets(player, args[1], args.length == 3 ? args[2] : "1");
+            ticketSales.buy(player, args[1], args.length == 3 ? args[2] : "1");
         } else if (args[0].equals("입장") && args.length == 2) {
             enter(player, args[1]);
         } else {
@@ -242,7 +234,7 @@ public final class SlaughterModule {
 
     private void info(Player player) {
         var id = player.getUniqueId();
-        long day = today();
+        long day = rules.today();
         tasks.run(player, connection -> storage.wallet(connection, id, day), wallet -> {
             player.sendMessage(messages.get("living.slaughter.info", "tickets", SlaughterTickets.owned(player),
                     "passes", SlaughterEntryPlan.displayedPasses(wallet.passes(), SlaughterExtraTickets.owned(player)),
@@ -253,118 +245,6 @@ public final class SlaughterModule {
                         "tickets", animal.tickets(), "free", pens.free(animal.key())));
             }
         }, () -> unavailable(player));
-    }
-
-    private void buyTickets(Player player, String kind, String amountText) {
-        boolean basic;
-        if (kind.equals("기본")) {
-            basic = true;
-        } else if (kind.equals("추가")) {
-            basic = false;
-        } else {
-            player.sendMessage(messages.get("living.slaughter.usage"));
-            return;
-        }
-        int amount;
-        try {
-            amount = Integer.parseInt(amountText);
-        } catch (NumberFormatException error) {
-            amount = 0;
-        }
-        int max = basic ? rules.tickets().basicDaily() : MAX_EXTRA;
-        if (amount < 1 || amount > max) {
-            player.sendMessage(messages.get("living.slaughter.ticket-amount", "max", max));
-            return;
-        }
-        if (!SlaughterTickets.hasRoom(player, amount)) {
-            player.sendMessage(messages.get("living.slaughter.ticket-no-space"));
-            return;
-        }
-        long price = (long) amount * (basic ? rules.tickets().basicPrice() : rules.tickets().extraPrice());
-        Economy economy;
-        try {
-            economy = economy();
-        } catch (IllegalStateException error) {
-            player.sendMessage(error.getMessage());
-            return;
-        }
-        if (!economy.has(player, price)) {
-            player.sendMessage(messages.get("living.slaughter.ticket-no-money", "price", price));
-            return;
-        }
-        // POL-087 (D-021 A): 영수증 결제를 쓸 수 없으면 기록 없는 직접 출금으로 팔지 않는다 (일일 구매 기록 전에 거절).
-        if (!kr.shkworld.shktown.service.economy.ItemPurchases.usable(purchases)) {
-            player.sendMessage(messages.get("common.purchase-unavailable"));
-            return;
-        }
-        var id = player.getUniqueId();
-        long day = today();
-        int count = amount;
-        // ① 일일 구매량을 먼저 기록하고 ② 같은 틱에 출금 후 입장권 아이템을 지급, 출금 실패 시 ③ 기록을 되돌린다.
-        // 기록부터 지급·되돌림까지 메뉴는 구매 전 상태를 유지하고 끝나면 바로 다시 읽는다 (D2·D5). END는 모든 끝에서 한 번.
-        Runnable finished = () -> plugin.getServer().getPluginManager().callEvent(
-                new kr.shkworld.shktown.listener.living.PlayerStatusEvent(id,
-                        kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END));
-        plugin.getServer().getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.PlayerStatusEvent(id,
-                kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.BEGIN));
-        tasks.run(player, connection -> storage.recordPurchase(connection, id, count, basic, day,
-                rules.tickets().basicDaily()), granted -> {
-            if (!granted) {
-                finished.run();
-                player.sendMessage(messages.get("living.slaughter.ticket-daily-limit", "limit", rules.tickets().basicDaily()));
-                return;
-            }
-            Runnable release = () -> tasks.run(id, connection -> {
-                storage.releasePurchase(connection, id, count, basic, day);
-                return null;
-            }, ignored -> finished.run(), () -> {
-                finished.run();
-                plugin.getLogger().severe("도축 입장권 구매 기록 되돌리기 실패 (오늘 구매 한도가 더 소모됨): player=" + id
-                        + ", amount=" + count + ", basic=" + basic);
-            });
-            // S13: 영수증 결제 + 작업 기록. 보류·기록 실패는 돈이 빠졌을 수 있으므로 일일 구매 기록을 되돌리지 않는다.
-            if (!player.isOnline() || !SlaughterTickets.hasRoom(player, count)) {
-                player.sendMessage(messages.get("living.slaughter.ticket-no-space"));
-                release.run();
-                return;
-            }
-            var request = new kr.shkworld.shktown.service.economy.ItemPurchaseService.Request(id,
-                    "ticket:" + (basic ? "basic" : "extra"), "shktown:slaughter_ticket", count,
-                    java.math.BigDecimal.valueOf(price), currency);
-            purchases.buy(player, request, () -> {
-                int overflow = SlaughterTickets.give(player, count);
-                if (overflow > 0) {
-                    plugin.getLogger().warning("도축 입장권 지급 중 공간 부족 (초과분 드롭): player=" + id + ", dropped=" + overflow);
-                }
-                player.saveData();
-            }, outcome -> {
-                switch (outcome) {
-                    case CONFIRMED -> {
-                        finished.run();
-                        player.sendMessage(messages.get("living.slaughter.ticket-bought", "amount", count, "price", price));
-                    }
-                    case CANCELLED, UNAVAILABLE -> {
-                        player.sendMessage(messages.get("living.slaughter.ticket-no-money", "price", price));
-                        release.run();
-                    }
-                    case DUPLICATE -> {
-                        player.sendMessage(messages.get("common.busy"));
-                        release.run();
-                    }
-                    case HELD -> {
-                        finished.run();
-                        player.sendMessage(messages.get("common.purchase-held"));
-                    }
-                    case RECORD_FAILED -> {
-                        finished.run();
-                        player.sendMessage(messages.get("common.purchase-record-failed"));
-                    }
-                }
-            });
-        }, () -> {
-            finished.run();
-            unavailable(player);
-        });
     }
 
     /** 입장 화면 상태 값 (메인 스레드). */
@@ -427,7 +307,7 @@ public final class SlaughterModule {
             player.sendMessage(messages.get("living.slaughter.full", "pen", animal.get().name()));
             return;
         }
-        long day = today();
+        long day = rules.today();
         int cost = animal.get().tickets();
         if (SlaughterTickets.owned(player) < cost) {
             pens.release(pen.get(), id);
@@ -572,7 +452,7 @@ public final class SlaughterModule {
         player.sendMessage(messages.get("living.slaughter.entered", "pen", animal.name(), "count", rules.animalsPerPen(),
                 "time", clock(rules.seconds())));
         publishHud(player.getUniqueId(), active);
-        showHudPopup(player);
+        hud.show(player);
         return true;
     }
 
@@ -687,7 +567,7 @@ public final class SlaughterModule {
      * 세션 주인의 공격이 동물을 처치하게 될 때, 보상을 받을 인벤토리 공간이 없으면 그 공격을 취소해야 하는가 (S13 확정 정책:
      * 마지막 공격 취소, 제한시간 유지). 보상은 여기서 미리 굴려 두고 처치 확정 때 같은 값을 지급한다.
      */
-    public boolean blockLethalHit(Player attacker, org.bukkit.entity.LivingEntity animal, double damage) {
+    public boolean blockLethalHit(Player attacker, LivingEntity animal, double damage) {
         var found = activeOf(animal);
         if (found.isEmpty() || !found.get().session.player().equals(attacker.getUniqueId())
                 || animal.getHealth() - damage > 0) {
@@ -746,8 +626,8 @@ public final class SlaughterModule {
         int delay = look.completeDelaySeconds();
         var player = plugin.getServer().getPlayer(id);
         if (player != null) {
-            if (!look.completeSound().isEmpty() && preferences.enabled(id, kr.shkworld.shktown.core.common.Preference.SFX)) {
-                player.playSound(player.getLocation(), look.completeSound(), org.bukkit.SoundCategory.MASTER, 1f, 1f);
+            if (!look.completeSound().isEmpty() && preferences.enabled(id, Preference.SFX)) {
+                player.playSound(player.getLocation(), look.completeSound(), SoundCategory.MASTER, 1f, 1f);
             }
             player.showTitle(Title.title(messages.get("living.slaughter.complete.title"), Component.empty(),
                     Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(delay), Duration.ofMillis(500))));
@@ -798,7 +678,7 @@ public final class SlaughterModule {
                 return;
             }
             if (granted > 0) {
-                plugin.getServer().getPluginManager().callEvent(new kr.shkworld.shktown.listener.living.LifeExperienceGainedEvent(
+                plugin.getServer().getPluginManager().callEvent(new LifeExperienceGainedEvent(
                         id, LicenseType.SKINNING, granted));
             }
         }, () -> {
@@ -807,7 +687,7 @@ public final class SlaughterModule {
         });
         var rolled = active.rolled.remove(deadAnimal);
         var rewards = rolled != null ? rolled : rollRewards(animal, active.grade, owner.getUniqueId());
-        var given = new java.util.TreeMap<String, Integer>();
+        var given = new TreeMap<String, Integer>();
         for (var reward : rewards.entrySet()) {
             try {
                 int dropped = CustomItems.give(owner, CustomItems.create(reward.getKey(), reward.getValue()));
@@ -820,7 +700,7 @@ public final class SlaughterModule {
             }
         }
         // 도감: 처치 1마리가 곧 성공이다 (실패 개념이 없다). 지급한 아이템만 센다
-        dex.record(id, kr.shkworld.shktown.persistence.living.DexContent.SKINNING, true, given);
+        dex.record(id, DexContent.SKINNING, true, given);
     }
 
     private DexRecorder dex = DexRecorder.NONE;
@@ -947,12 +827,12 @@ public final class SlaughterModule {
      */
     private void showHealth(Player player, Active active, boolean looking, boolean hintEnded) {
         publishHud(player.getUniqueId(), active);
-        boolean hint = looking && preferences.enabled(player.getUniqueId(), kr.shkworld.shktown.core.common.Preference.HINTS);
-        if (hudShown.contains(player.getUniqueId())) {
+        boolean hint = looking && preferences.enabled(player.getUniqueId(), Preference.HINTS);
+        if (hud.shown(player.getUniqueId())) {
             if (hint) {
                 player.sendActionBar(messages.get("living.slaughter.hint-attack-only"));
             } else if (hintEnded) {
-                player.sendActionBar(net.kyori.adventure.text.Component.empty());
+                player.sendActionBar(Component.empty());
             }
             return;
         }
@@ -962,10 +842,10 @@ public final class SlaughterModule {
         player.sendActionBar(hint ? status.append(messages.get("living.slaughter.hint-attack")) : status);
     }
 
-    private kr.shkworld.shktown.service.health.VirtualHealth health() {
+    private VirtualHealth health() {
         if (health == null) {
-            health = new kr.shkworld.shktown.service.health.VirtualHealth(
-                    kr.shkworld.shktown.service.health.VirtualHealth.DEFAULT_MAX);
+            health = new VirtualHealth(
+                    VirtualHealth.DEFAULT_MAX);
         }
         return health;
     }
@@ -975,61 +855,28 @@ public final class SlaughterModule {
         return (seconds / 60) + ":" + String.format("%02d", seconds % 60);
     }
 
-    /** 세션 상태를 HUD 값으로 내보낸다 (메인 스레드). 숫자는 구분 기호 없는 정수 문자열이다 (UI-07 형식 규칙). */
-    private void publishHud(UUID id, Active active) {
-        var session = active.session;
-        long left = Math.max(0, session.remainingSeconds(System.currentTimeMillis()));
-        hudValues.put(id, Map.of(
-                "slaughter_title", session.animal().name(),
-                "slaughter_count", session.killed() + "/" + active.expected,
-                "slaughter_killed", String.valueOf(session.killed()),
-                "slaughter_total", String.valueOf(active.expected),
-                "slaughter_time", clock(left),
-                "slaughter_time_left", String.valueOf(left),
-                "slaughter_time_total", String.valueOf(rules.seconds()))); // 체력은 공통 가상 체력 (DEC-013)
-    }
-
-    /** BetterHud가 있고 HUD 설정이 켜져 있으면 도축 팝업을 띄운다. */
-    private void showHudPopup(Player player) {
-        var server = plugin.getServer();
-        if (!server.getPluginManager().isPluginEnabled("BetterHud")
-                || !preferences.enabled(player.getUniqueId(), kr.shkworld.shktown.core.common.Preference.HUD)) {
-            return;
-        }
-        try {
-            if (server.dispatchCommand(server.getConsoleSender(), "hud popup show " + player.getName() + " " + HUD_POPUP)) {
-                hudShown.add(player.getUniqueId());
-            }
-        } catch (RuntimeException error) {
-            plugin.getLogger().log(Level.WARNING, "도축 HUD 팝업을 띄우지 못했습니다 (액션바로 표시): " + player.getName(), error);
-        }
-    }
-
     /** HUD 설정을 끄면 도축 팝업을 걷는다. 이후 진행 상태는 액션바로 돌아간다. */
     public void hideHud(Player player) {
-        hideHudPopup(player.getUniqueId());
+        hud.hide(player.getUniqueId());
     }
 
     /** 도축 중에 HUD 설정을 다시 켜면 팝업을 다시 띄운다 (QA 지적 2026-12-16). 값은 이미 게시되어 있다. */
     public void showHud(Player player) {
-        if (byPlayer.containsKey(player.getUniqueId()) && !hudShown.contains(player.getUniqueId())) {
-            showHudPopup(player);
+        if (byPlayer.containsKey(player.getUniqueId()) && !hud.shown(player.getUniqueId())) {
+            hud.show(player);
         }
     }
 
-    private void hideHudPopup(UUID id) {
-        if (!hudShown.remove(id)) {
-            return;
-        }
-        var server = plugin.getServer();
-        var player = server.getPlayer(id);
-        if (player != null && server.getPluginManager().isPluginEnabled("BetterHud")) {
-            try {
-                server.dispatchCommand(server.getConsoleSender(), "hud popup hide " + player.getName() + " " + HUD_POPUP);
-            } catch (RuntimeException error) {
-                plugin.getLogger().log(Level.WARNING, "도축 HUD 팝업을 닫지 못했습니다: " + player.getName(), error);
-            }
-        }
+    /** HUD 값 하나 (`%shktown_slaughter_*%`). 세션이 없거나 모르는 키면 빈 문자열. 어느 스레드에서 불러도 된다. */
+    public String hudValue(UUID player, String key) {
+        return hud.value(player, key);
+    }
+
+    /** 세션 상태를 HUD 값으로 내보낸다 (메인 스레드). */
+    private void publishHud(UUID id, Active active) {
+        var session = active.session;
+        hud.publish(id, session.animal().name(), session.killed(), active.expected,
+                Math.max(0, session.remainingSeconds(System.currentTimeMillis())), rules.seconds());
     }
 
     /** 시선 안내: 내 세션의 공격 가능한 동물을 바라보면 액션바로 행동을 안내하고, 시선이 벗어나면 안내를 지운다. 동물 위 힌트 이미지는 없다. */
@@ -1063,8 +910,7 @@ public final class SlaughterModule {
         }
         byPlayer.remove(session.player());
         bySession.remove(session.id());
-        hudValues.remove(session.player());
-        hideHudPopup(session.player());
+        hud.clear(session.player());
         removeAnimals(session);
         pens.release(session.pen(), session.player());
         var world = plugin.getServer().getWorld(session.pen().world());
@@ -1105,82 +951,8 @@ public final class SlaughterModule {
 
     // ---------- 관리 ----------
 
-    /**
-     * /도축장관리 도전권지급 <플레이어> <수량> (추가 도전권 아이템을 가방에 직접 지급한다, SLTITEM-REQ-007·009.
-     * 접속 중인 플레이어만 받고, 가방 공간이 모자라면 지급하지 않고 알린다. 지급·거절 모두 로그를 남긴다),
-     * /도축장관리 입장초기화 <플레이어> (오늘 입장 사용 횟수만 0으로. 검수·운영 보정용, 개발자 2026-12-09).
-     */
-    public void admin(CommandSender sender, String[] args) {
-        if (!sender.hasPermission("shktown.slaughter.admin")) {
-            sender.sendMessage(messages.get("common.no-permission"));
-            return;
-        }
-        if (!gate.accepting()) {
-            sender.sendMessage(gate.refusal());
-            return;
-        }
-        boolean reset = args.length == 2 && args[0].equals("입장초기화");
-        if (!reset && (args.length != 3 || !args[0].equals("도전권지급"))) {
-            sender.sendMessage(messages.get("living.slaughter.admin-usage"));
-            return;
-        }
-        var target = plugin.getServer().getOfflinePlayerIfCached(args[1]);
-        if (target == null) {
-            sender.sendMessage(messages.get("living.slaughter.admin-unknown-player", "player", args[1]));
-            return;
-        }
-        if (reset) {
-            resetEntries(sender, target);
-            return;
-        }
-        int amount;
-        try {
-            amount = Integer.parseInt(args[2]);
-        } catch (NumberFormatException error) {
-            amount = 0;
-        }
-        if (amount < 1 || amount > MAX_GRANT) {
-            sender.sendMessage(messages.get("living.slaughter.ticket-amount", "max", MAX_GRANT));
-            return;
-        }
-        var id = target.getUniqueId();
-        var online = target.getPlayer();
-        if (online == null) {
-            sender.sendMessage(messages.get("living.slaughter.admin-offline", "player", args[1]));
-            return;
-        }
-        if (!SlaughterExtraTickets.hasRoom(online, amount)) {
-            plugin.getLogger().warning("도축 추가 도전권 지급 거절(공간 부족): by=" + sender.getName() + ", player=" + id
-                    + ", amount=" + amount);
-            sender.sendMessage(messages.get("living.slaughter.admin-no-space", "player", args[1], "amount", amount));
-            return;
-        }
-        int dropped = SlaughterExtraTickets.give(online, amount);
-        online.saveData();
-        plugin.getLogger().info("도축 추가 도전권 지급: by=" + sender.getName() + ", player=" + id + ", amount=" + amount
-                + (dropped > 0 ? ", dropped=" + dropped : ""));
-        sender.sendMessage(messages.get("living.slaughter.admin-granted", "player", args[1], "amount", amount,
-                "have", SlaughterExtraTickets.owned(online)));
-        online.sendMessage(messages.get("living.slaughter.passes-received", "amount", amount));
-    }
-
-    private void resetEntries(CommandSender sender, org.bukkit.OfflinePlayer target) {
-        var id = target.getUniqueId();
-        String name = target.getName() != null ? target.getName() : id.toString();
-        long day = today();
-        tasks.run(id, connection -> storage.resetEntries(connection, id, day), before -> {
-            plugin.getLogger().info("도축 입장 횟수 초기화: by=" + sender.getName() + ", player=" + name + "(" + id
-                    + "), at=" + java.time.Instant.now() + ", day=" + LocalDate.ofEpochDay(day) + ", used=" + before + "->0");
-            sender.sendMessage(messages.get("living.slaughter.admin-entries-reset", "player", name, "before", before));
-        }, () -> sender.sendMessage(messages.get("living.slaughter.unavailable")));
-    }
-
-    private long today() {
-        return LocalDate.now(rules.zone()).toEpochDay();
-    }
-
     /** 우리 안의 무작위 생성 지점. 발·머리 칸이 비어 있는 곳만 쓰고, 못 찾으면 생성 중심을 쓴다 (한 점에 겹쳐도 입장은 된다). */
-    private static Location scatter(org.bukkit.World world, SlaughterRules.Pen pen) {
+    private static Location scatter(World world, SlaughterRules.Pen pen) {
         var random = ThreadLocalRandom.current();
         for (int attempt = 0; attempt < 8; attempt++) {
             var candidate = location(world, pen.scatter(random));
@@ -1191,16 +963,8 @@ public final class SlaughterModule {
         return location(world, pen.spawn());
     }
 
-    private static Location location(org.bukkit.World world, SlaughterRules.Point point) {
+    private static Location location(World world, SlaughterRules.Point point) {
         return new Location(world, point.x(), point.y(), point.z(), point.yaw(), 0);
-    }
-
-    private Economy economy() {
-        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
-        if (registration == null) {
-            throw new IllegalStateException("Vault 경제 시스템에 연결되어 있지 않습니다.");
-        }
-        return registration.getProvider();
     }
 
     private void unavailable(CommandSender sender) {
