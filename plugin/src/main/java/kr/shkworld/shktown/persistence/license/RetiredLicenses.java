@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.persistence.license;
 
 import kr.shkworld.shktown.persistence.SqlSchema;
+import kr.shkworld.shktown.persistence.schema.SchemaChange;
 
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -40,7 +41,7 @@ public final class RetiredLicenses {
             try {
                 int moved = 0;
                 for (var step : STEPS) {
-                    if (step.optional() && !exists(connection, step.table())) {
+                    if (step.optional() && !SchemaChange.tableExists(connection, step.table())) {
                         continue;
                     }
                     moved += copy(connection, "INSERT INTO retired_license_rows (source_table, player_uuid, license_id"
@@ -73,17 +74,5 @@ public final class RetiredLicenses {
             statement.setString(1, licenseId);
             statement.executeUpdate();
         }
-    }
-
-    private static boolean exists(Connection connection, String table) throws SQLException {
-        var meta = connection.getMetaData();
-        for (var name : List.of(table, table.toUpperCase(java.util.Locale.ROOT))) {
-            try (var rows = meta.getTables(connection.getCatalog(), null, name, new String[]{"TABLE"})) {
-                if (rows.next()) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 }

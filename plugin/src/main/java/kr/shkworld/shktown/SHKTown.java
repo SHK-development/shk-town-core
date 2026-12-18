@@ -608,6 +608,23 @@ public class SHKTown extends JavaPlugin {
         }
     }
 
+    /** 기존 표의 모양을 버전 순서로 맞춘다. 실패하면 예외가 나가 DB 기능을 시작하지 않는다(T-CORE-019). */
+    private void migrateSchema() throws SQLException, IOException {
+        var result = kr.shkworld.shktown.persistence.schema.SchemaMigrations.migrate(licenseDatabase,
+                kr.shkworld.shktown.persistence.schema.SchemaHistory.MIGRATIONS, System.currentTimeMillis());
+        if (!result.applied().isEmpty()) {
+            getLogger().info("[DB] 스키마 이전 적용 " + result.applied() + ", 현재 v" + result.current());
+        }
+        if (!result.unknown().isEmpty()) {
+            getLogger().warning("[DB] 이 JAR보다 새 스키마 버전이 기록돼 있습니다 " + result.unknown()
+                    + ". 더 새 JAR에서 되돌렸다면 그 버전의 변경이 이 코드와 맞는지 확인하세요.");
+        }
+        if (!result.renamed().isEmpty()) {
+            getLogger().warning("[DB] 같은 번호에 설명이 다른 스키마 이전이 기록돼 있습니다 " + result.renamed()
+                    + ". 다른 브랜치가 같은 번호를 썼는지 확인하세요.");
+        }
+    }
+
     private void connectTutorialGrants(TutorialLicenseGrantSettings settings) throws SQLException, IOException {
         String jdbcUrl = getConfig().getString("database.jdbc-url", "").trim();
         if (jdbcUrl.isEmpty()) {
@@ -630,6 +647,7 @@ public class SHKTown extends JavaPlugin {
         config.addDataSourceProperty("socketTimeout", 10_000);
 
         licenseDatabase = new HikariDataSource(config);
+        migrateSchema();
         market.attachDatabase(licenseDatabase);
         LifeLicenseSchema.initialize(licenseDatabase);
         retireGathering();
