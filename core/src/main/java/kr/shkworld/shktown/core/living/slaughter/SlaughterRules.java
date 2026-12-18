@@ -36,6 +36,11 @@ public record SlaughterRules(Map<String, Animal> animals, Map<Integer, Integer> 
         pens = List.copyOf(pens);
     }
 
+    /** 일일 제한의 오늘 ({@link #zone} 기준 epoch day). */
+    public long today() {
+        return java.time.LocalDate.now(zone).toEpochDay();
+    }
+
     /**
      * @param mob     MythicMobs 몹 ID ({@code mm mobs spawn}으로 생성)
      * @param tag     MythicMobs가 붙이는 스코어보드 태그 (도축 동물 식별)
