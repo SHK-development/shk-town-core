@@ -298,14 +298,17 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 shifts.remove(entry.getKey());
                 continue;
             }
-            if (shift.premium && !premium.test(player.getUniqueId())) {
-                // 근무 중 프리미엄 만료: 그 시점에 바로 반영한다 (개발자 결정 2026-12-18, 근무 중 구매·만료 악용 방지)
-                if (pay.endsWhenPremiumLapses(shift.paid)) {
+            // 근무 중 프리미엄 만료: 그 시점에 바로 반영한다 (개발자 결정 2026-12-18, 근무 중 구매·만료 악용 방지)
+            switch (pay.premiumChange(shift.premium, premium.test(player.getUniqueId()), shift.paid)) {
+                case END -> {
                     end(player, "parttime.premium-ended");
                     continue;
                 }
-                shift.premium = false;
-                player.sendMessage(messages.get("parttime.premium-lapsed", "minutes", pay.maxMinutes(false)));
+                case TO_REGULAR -> {
+                    shift.premium = false;
+                    player.sendMessage(messages.get("parttime.premium-lapsed", "minutes", pay.maxMinutes(false)));
+                }
+                case NONE, EXTEND -> { } // 늘리기는 급여를 준 직후에만 본다
             }
             if (gate.accepting()
                     && pay.due(Duration.ofMillis(millis.getAsLong() - shift.startedAt), shift.paid, shift.premium)) {
@@ -314,7 +317,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 shift.paid++;
                 shift.total += amount;
                 pay(player.getUniqueId(), shift.id + ":" + shift.paid, shift.seat, amount);
-                if (!shift.premium && shift.paid >= pay.maxPeriods(false) && premium.test(player.getUniqueId())) {
+                if (pay.premiumChange(shift.premium, premium.test(player.getUniqueId()), shift.paid)
+                        == PartTimePay.PremiumChange.EXTEND) {
                     shift.premium = true;
                     player.sendMessage(messages.get("parttime.extended", "minutes", pay.maxMinutes(true)));
                 }

@@ -506,18 +506,24 @@ public final class AgencyShop implements Listener {
             plugin.getLogger().warning(profile.logTag() + " CraftEngine 아이템을 만들지 못했습니다: " + itemId);
             made = false;
         }
+        var readable = new ArrayList<byte[]>();
+        var unreadable = new ArrayList<byte[]>();
         for (var data : taken.worn()) {
             try {
                 goods.add(ItemStack.deserializeBytes(data));
-            } catch (RuntimeException unreadable) {
-                plugin.getLogger().severe(profile.logTag() + " 보관한 닳은 물품을 읽지 못했습니다 (창고에 되돌림): " + itemId
-                        + " - " + unreadable);
+                readable.add(data);
+            } catch (RuntimeException broken) {
+                plugin.getLogger().severe(profile.logTag() + " 보관한 닳은 물품을 읽지 못해 격리합니다 (item_id "
+                        + AgencyStockStorage.quarantineId(itemId) + "): " + itemId + " - " + broken);
+                unreadable.add(data);
                 made = false;
             }
         }
-        // 그사이 퇴근·접속 종료·AFK·가방 변화가 있으면 지급하지 않고 되돌린다 (퇴근한 사람에게 업무 물품이 남지 않게)
+        // 그사이 퇴근·접속 종료·AFK·가방 변화가 있으면 지급하지 않고 되돌린다 (퇴근한 사람에게 업무 물품이 남지 않게).
+        // 읽지 못한 행은 원래 품목으로 되돌리지 않고 격리한다: 되돌리면 같은 품목을 꺼낼 때마다 다시 잡혀 새 물품까지 막는다.
         if (!made || !player.isOnline() || !mayUse(player) || !CustomItems.canReceive(player, goods.toArray(ItemStack[]::new))) {
-            restore(player.getUniqueId(), itemId, taken, player.getName());
+            restore(player.getUniqueId(), itemId, new Taken(taken.fresh(), readable, taken.remaining()), unreadable,
+                    player.getName());
             if (player.isOnline()) {
                 player.sendMessage(text(made ? "storage-no-space" : "storage-item-missing", "name", name));
                 refresh(player, menu, slot, itemId, taken.remaining() + taken.count());
@@ -544,15 +550,18 @@ public final class AgencyShop implements Listener {
      * 꺼냈지만 지급하지 못한 물품을 창고에 되돌린다. 되돌리기까지 실패하면 반환 실패와 같이 {@link PendingReturns}에 두고
      * 다음 창고 열기·반환 트랜잭션에서 다시 더한다 (그 전에 서버가 꺼지면 SEVERE 로그로 수동 복구).
      */
-    private void restore(UUID who, String itemId, Taken taken, String name) {
+    private void restore(UUID who, String itemId, Taken taken, List<byte[]> unreadable, String name) {
         var entries = taken.asReturns(who, itemId);
+        for (var data : unreadable) {
+            entries.add(new PendingReturns.Entry(who, AgencyStockStorage.quarantineId(itemId), 1, data));
+        }
         tasks.run(who,
                 connection -> JdbcTransaction.run(connection, c -> {
                     deposit(c, entries);
                     return taken.count();
                 }),
                 restored -> plugin.getLogger().info(profile.logTag() + " " + name + " 님에게 지급하지 못해 재고를 되돌렸습니다: "
-                        + itemId + " x" + restored),
+                        + itemId + " x" + restored + (unreadable.isEmpty() ? "" : " (읽지 못한 " + unreadable.size() + "개는 격리)")),
                 () -> {
                     pendingReturns.restore(entries);
                     plugin.getLogger().severe(profile.logTag() + " 재고 복구 실패, 다음 창고 열기·반환 때 재고에 다시 넣습니다 "

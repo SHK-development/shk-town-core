@@ -45,6 +45,8 @@ public final class AgencyStockStorage {
     private final String wornSelect;
     private final String wornDelete;
     private final String wornCounts;
+    static final String QUARANTINE_PREFIX = "unreadable:";
+    private static final int ITEM_ID_MAX = 64; // *_stock_worn.item_id VARCHAR(64)
 
     /** @param table 테이블 이름 (SQL에 붙으므로 소문자·밑줄만 받는다. 사용자 입력이 아니라 위의 고정 값만 쓴다) */
     AgencyStockStorage(String table, String schemaResource, String wornSchemaResource) {
@@ -132,16 +134,28 @@ public final class AgencyStockStorage {
         }
     }
 
-    /** 아이템별 전체 재고: 새 물품 수량과 닳은 물품 개수의 합. */
+    /** 아이템별 전체 재고: 새 물품 수량과 닳은 물품 개수의 합. 격리한 행({@link #quarantineId})은 세지 않는다. */
     public Map<String, Long> totals(Connection connection) throws SQLException {
         var totals = all(connection);
         try (var statement = connection.prepareStatement(wornCounts);
              var rows = statement.executeQuery()) {
             while (rows.next()) {
-                totals.merge(rows.getString(1), rows.getLong(2), Long::sum);
+                var itemId = rows.getString(1);
+                if (!itemId.startsWith(QUARANTINE_PREFIX)) {
+                    totals.merge(itemId, rows.getLong(2), Long::sum);
+                }
             }
         }
         return totals;
+    }
+
+    /**
+     * 읽지 못한(역직렬화 실패) 닳은 물품을 격리해 둘 item_id. 원래 품목에서 빼서 그 품목 꺼내기가 계속 막히지 않게 하고,
+     * 바이트는 지우지 않고 남겨 관리자가 DB에서 확인·복구할 수 있게 한다. 화면 재고와 꺼내기에는 나오지 않는다.
+     */
+    public static String quarantineId(String itemId) {
+        var id = QUARANTINE_PREFIX + itemId;
+        return id.length() <= ITEM_ID_MAX ? id : id.substring(0, ITEM_ID_MAX);
     }
 
     /** 한 아이템의 전체 재고 (새 물품 + 닳은 물품). */

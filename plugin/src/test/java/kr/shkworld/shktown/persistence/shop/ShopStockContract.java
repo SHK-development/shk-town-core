@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -318,6 +319,20 @@ abstract class ShopStockContract {
             assertEquals(2, stock.total(c, TAXI));
             assertEquals(1, stock.total(c, uniform()), "다른 아이템의 닳은 물품은 그대로다");
         }
+    }
+
+    @Test
+    void quarantinedWornItemsNeitherCountNorBlockTheOriginalItem() throws Exception {
+        // 목적: 읽지 못한 닳은 물품은 격리 item_id로 보관되어 원래 품목의 재고·꺼내기에 끼지 않는다 (QA L2 권장 1, 2026-12-18).
+        // 잡는 버그: 격리 행이 원래 품목으로 돌아가 꺼낼 때마다 먼저 잡혀 새 물품까지 막는 것, 화면 재고에 섞이는 것.
+        try (var c = db.getConnection()) {
+            stock.add(c, TAXI, 1, 1);
+            stock.addWorn(c, AgencyStockStorage.quarantineId(TAXI), wornItem(5), 2);
+            assertEquals(1, stock.total(c, TAXI));
+            assertNull(stock.totals(c).get(AgencyStockStorage.quarantineId(TAXI)), "격리 행은 화면 재고에 나오지 않는다");
+            assertTrue(JdbcTransaction.run(c, tx -> stock.takeWorn(tx, TAXI, 1)).isEmpty());
+        }
+        assertTrue(AgencyStockStorage.quarantineId("x".repeat(80)).length() <= 64, "item_id 열 길이를 넘지 않는다");
     }
 
     @Test
