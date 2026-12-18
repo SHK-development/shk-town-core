@@ -18,4 +18,12 @@ class LedgerRevenueSinkKindsTest {
         assertEquals(LedgerKind.POLICE_TELEPORT_FEE, LedgerRevenueSink.KINDS.get("POLICE_TELEPORT_FEE"),
                 "경찰 이동 이용료는 장부에 소멸(지출)로 남는다 (CIVIL-REQ-026)");
     }
+
+    @Test
+    void pawnshopPaymentsAreWrittenToTheLedger() {
+        assertEquals(LedgerKind.PAWN_APPRAISAL, LedgerRevenueSink.KINDS.get(
+                kr.shkworld.shktown.listener.pawn.AppraisalSessions.TX_TYPE), "대리 감정료 (전당포 기획서 12-18)");
+        assertEquals(LedgerKind.PAWN_BUY, LedgerRevenueSink.KINDS.get(
+                kr.shkworld.shktown.listener.pawn.Pawnshop.MAGNIFIER_TX_TYPE), "돋보기 구매는 전당포 구매로 남는다");
+    }
 }

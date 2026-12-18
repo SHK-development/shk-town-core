@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.pawn;
 
+import kr.shkworld.shktown.core.pawn.AppraisalRules;
 import kr.shkworld.shktown.core.pawn.PawnRules;
 import kr.shkworld.shktown.core.pawn.PawnRules.Appraisal;
 import kr.shkworld.shktown.core.pawn.PawnRules.CashKind;
@@ -72,6 +73,49 @@ public final class PawnRulesLoader {
         return new PawnRules(prices, cash, appraisals);
     }
 
+    /**
+     * pawnshop.yml {@code appraisal} → {@link AppraisalRules}. 감정 대상은 보상표({@code appraisals})와 같아야 한다.
+     * 형식이 틀리면 {@link IllegalArgumentException} (전당포를 켜지 않는다).
+     */
+    public static AppraisalRules loadAppraisal(ConfigurationSection yaml, PawnRules rules) {
+        var section = yaml.getConfigurationSection("appraisal");
+        if (section == null) {
+            throw new IllegalArgumentException("appraisal 설정이 없습니다.");
+        }
+        var magnifier = text(section.get("magnifier-item"));
+        if (magnifier == null || magnifier.isBlank()) {
+            throw new IllegalArgumentException("appraisal.magnifier-item이 필요합니다.");
+        }
+        var shop = section.getConfigurationSection("magnifier-shop");
+        if (shop == null) {
+            throw new IllegalArgumentException("appraisal.magnifier-shop이 필요합니다.");
+        }
+        var bundle = at("appraisal.magnifier-shop", () -> new AppraisalRules.Bundle(
+                (int) wholeNumber(shop.get("amount"), "appraisal.magnifier-shop.amount"),
+                wholeNumber(shop.get("price"), "appraisal.magnifier-shop.price")));
+        var odds = new LinkedHashMap<String, AppraisalRules.Odds>();
+        var targets = section.getConfigurationSection("targets");
+        if (targets != null) {
+            for (var item : targets.getKeys(false)) {
+                var row = targets.getConfigurationSection(item);
+                String path = "appraisal.targets." + item;
+                if (row == null) {
+                    throw new IllegalArgumentException(path + " 형식이 올바르지 않습니다.");
+                }
+                odds.put(item, at(path, () -> new AppraisalRules.Odds(percent(row.get("success"), path + ".success"),
+                        percent(row.get("destroy-target"), path + ".destroy-target"),
+                        percent(row.get("destroy-magnifier"), path + ".destroy-magnifier"),
+                        (int) wholeNumber(row.get("xp"), path + ".xp"))));
+            }
+        }
+        var appraisal = at("appraisal", () -> new AppraisalRules(magnifier,
+                wholeNumber(section.get("proxy-fee"), "appraisal.proxy-fee"),
+                number(section.get("seconds"), "appraisal.seconds"),
+                (int) wholeNumber(section.get("failure-xp"), "appraisal.failure-xp"), bundle, odds));
+        appraisal.requireSameTargets(rules.appraisals());
+        return appraisal;
+    }
+
     private static List<Map<?, ?>> rows(List<Map<?, ?>> rows, String path) {
         if (rows.isEmpty()) {
             throw new IllegalArgumentException(path + " 가 비어 있습니다.");
@@ -97,6 +141,13 @@ public final class PawnRulesLoader {
             return ((Number) value).longValue();
         }
         throw new IllegalArgumentException("정수가 필요합니다: " + path + " = " + value);
+    }
+
+    private static double number(Object value, String path) {
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        throw new IllegalArgumentException("숫자가 필요합니다: " + path + " = " + value);
     }
 
     static double percent(Object value, String path) {

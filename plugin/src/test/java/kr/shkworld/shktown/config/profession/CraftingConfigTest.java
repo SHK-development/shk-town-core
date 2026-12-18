@@ -79,11 +79,12 @@ class CraftingConfigTest {
     }
 
     @Test
-    void thereAre34RecipesAndTheUndecidedOnesAreDisabled() {
-        // 목적: 16 + 18 = 34 레시피가 모두 있고, 확정 전 값(CRAFT-AC-007)만 꺼져 있다. CE 아이템이 정의된 도구·판은 켜져 있다.
+    void thereAre35RecipesAndTheUndecidedOnesAreDisabled() {
+        // 목적: 16 + 18 = 34 레시피 + 감정용 돋보기(3급, 전당포 기획서 12-18) = 35가 모두 있고, 확정 전 값(CRAFT-AC-007)만
+        // 꺼져 있다. CE 아이템이 정의된 도구·판은 켜져 있다.
         var config = crafting();
-        assertEquals(34, config.recipes().size());
-        assertEquals(16, config.recipes().stream().filter(r -> r.unlockRank() == ProfessionalGrade.GRADE_3.number()).count());
+        assertEquals(35, config.recipes().size());
+        assertEquals(17, config.recipes().stream().filter(r -> r.unlockRank() == ProfessionalGrade.GRADE_3.number()).count());
         assertEquals(18, config.recipes().stream().filter(r -> r.unlockRank() == ProfessionalGrade.PRE_GRADE_2.number()).count());
         var disabled = config.recipes().stream().filter(r -> !r.enabled()).map(Recipe::id).collect(Collectors.toSet());
         // 미확정 재료: 낚시 찌·알코올(빨간 열매), 화약, .357 (CRAFT-OPEN-005).
@@ -100,7 +101,8 @@ class CraftingConfigTest {
             assertEquals(2, recipe.failureXp(), recipe.id());
             assertEquals(30, recipe.unitDestroy(), recipe.id());
             assertTrue(recipe.failures().isEmpty(), recipe.id());
-            assertEquals(grade3 ? 5.0 : 7.5, recipe.seconds(), recipe.id());
+            // 감정용 돋보기만 3급이면서 7초다 (전당포 기획서 12-18 3.마).
+            assertEquals(recipe.id().equals("magnifier") ? 7.0 : grade3 ? 5.0 : 7.5, recipe.seconds(), recipe.id());
             var hammer = recipe.hammer().orElseThrow();
             assertEquals(grade3 ? "shktown:crafting_hammer_e" : "shktown:crafting_hammer_d", hammer.item(), recipe.id());
             assertEquals(30, hammer.failureConsume(), recipe.id());

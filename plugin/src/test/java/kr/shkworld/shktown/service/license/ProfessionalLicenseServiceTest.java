@@ -50,7 +50,7 @@ class ProfessionalLicenseServiceTest {
     }
 
     @Test
-    void craftingHistorySurvivesRelinquishmentAndRecyclingUsesTwoSlots() throws Exception {
+    void craftingHistorySurvivesRelinquishmentAndCookingUsesTwoSlots() throws Exception {
         try (var connection = openDatabase()) {
             var service = new ProfessionalLicenseService(db, new ProfessionalSlotSettings(3, 9));
             var ownership = new PlayerLicenseRepository();
@@ -67,21 +67,25 @@ class ProfessionalLicenseServiceTest {
 
             service.acquireProfessional(player, "test_a");
             assertEquals(ACTIVATED, service.change(player, "test_a", LicenseCategory.PROFESSIONAL, true));
-            service.acquire(player, LicenseType.RECYCLING);
-            assertEquals(SLOTS_FULL, service.activate(player, LicenseType.RECYCLING));
-            assertTrue(ownership.owns(connection, player, LicenseType.RECYCLING));
+            // 요리는 2칸 (12-18 기획, [임시]): 1 + 1 + 2 > 3
+            service.acquire(player, LicenseType.COOKING);
+            assertEquals(SLOTS_FULL, service.activate(player, LicenseType.COOKING));
+            assertTrue(ownership.owns(connection, player, LicenseType.COOKING));
             assertEquals(new ProfessionalLicenseService.SlotUsage(2, 3), service.getSlotUsage(player));
 
             assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.CRAFTING));
             assertTrue(service.hasEverAcquired(player, LicenseType.CRAFTING));
             assertFalse(ownership.owns(connection, player, LicenseType.CRAFTING));
             assertFalse(ownership.meetsLicenseRequirement(connection, player, LicenseType.CRAFTING));
-            assertEquals(ACTIVATED, service.activate(player, LicenseType.RECYCLING));
+            assertEquals(ACTIVATED, service.activate(player, LicenseType.COOKING));
             assertEquals(new ProfessionalLicenseService.SlotUsage(3, 3), service.getSlotUsage(player));
-            assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.RECYCLING));
+            // 제작을 포기해도 해금 이력이 남아 재활용(2칸, POL-021)을 살 수 있다. 칸이 가득 차 장착은 안 된다.
             service.acquire(player, LicenseType.RECYCLING);
             assertTrue(ownership.owns(connection, player, LicenseType.RECYCLING));
-            assertEquals(new ProfessionalLicenseService.SlotUsage(1, 3), service.getSlotUsage(player));
+            assertEquals(SLOTS_FULL, service.activate(player, LicenseType.RECYCLING));
+            assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.COOKING));
+            assertEquals(ACTIVATED, service.activate(player, LicenseType.RECYCLING));
+            assertEquals(new ProfessionalLicenseService.SlotUsage(3, 3), service.getSlotUsage(player));
         }
     }
 

@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** 배포되는 cooking.yml이 읽히고 요리 기획서(COOK-REQ)·종합표 수치와 맞는지. 설정 오타로 요리가 꺼지는 것을 막는다. */
 class CookingConfigTest {
     private static final String COAL = "shktown:mining_coal";
-    private static final String BOWL = "shktown:cooking_bowl";
+    private static final String BOWL = "shktown:crafting_ceramic_bowl"; // 도자기그릇 (ITEM_050, 12-18 빈 그릇 통합)
     private static final Set<String> ALL_STATIONS = Set.of("cooking_oven", "cooking_pan", "cooking_pot", "cooking_blender",
             "cooking_cutting_board", "cooking_mixing_bowl", "cooking_stove");
     private static final Set<String> STAGE_ONE = Set.of("cooking_oven", "cooking_pan", "cooking_pot", "cooking_blender");

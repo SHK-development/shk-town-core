@@ -47,7 +47,7 @@ public final class ProfessionBootstrap {
     /** S16에서 여는 전문 직업. 설정 파일은 {@code <라이센스ID>.yml}, 명령은 이름. */
     private static final Map<LicenseType, String> COMMANDS = Map.of(LicenseType.WOODWORKING, "목공",
             LicenseType.SMELTING, "제련", LicenseType.CRAFTING, "제작", LicenseType.RECYCLING, "재활용",
-            LicenseType.THEFT, "절도", LicenseType.COOKING, "요리");
+            LicenseType.THEFT, "절도", LicenseType.COOKING, "요리", LicenseType.APPRAISAL, "감정");
 
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
@@ -115,6 +115,11 @@ public final class ProfessionBootstrap {
         return progress;
     }
 
+    /** 켜진 전문 직업의 설정. 설정 오류로 꺼졌으면 비어 있다. */
+    public java.util.Optional<ProfessionConfig> profession(LicenseType license) {
+        return java.util.Optional.ofNullable(professions.get(license.getId()));
+    }
+
     public ProfessionBootstrap(JavaPlugin plugin, DataSource database, PromotionService promotions, String currency,
                                ServiceGate gate, Messages messages, TreasuryStorage treasury,
                                ProfessionalSlotSettings slots) throws IOException, SQLException {
@@ -129,7 +134,7 @@ public final class ProfessionBootstrap {
 
         CookingConfig cooking = null;
         for (var license : new LicenseType[]{LicenseType.WOODWORKING, LicenseType.SMELTING, LicenseType.CRAFTING,
-                LicenseType.RECYCLING, LicenseType.THEFT, LicenseType.COOKING}) {
+                LicenseType.RECYCLING, LicenseType.THEFT, LicenseType.COOKING, LicenseType.APPRAISAL}) {
             try {
                 var yaml = load(license.getId() + ".yml");
                 if (license == LicenseType.COOKING) {

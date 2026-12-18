@@ -4,7 +4,11 @@ import kr.shkworld.shktown.core.common.Won;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.pawn.PawnDesk;
 import kr.shkworld.shktown.core.pawn.PawnDesk.Result;
+import kr.shkworld.shktown.config.profession.ProfessionConfig;
+import kr.shkworld.shktown.core.pawn.AppraisalRules;
 import kr.shkworld.shktown.core.pawn.PawnRules;
+import kr.shkworld.shktown.service.economy.ItemPurchaseService;
+import kr.shkworld.shktown.service.economy.ItemPurchases;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import net.kyori.adventure.text.Component;
@@ -37,7 +41,8 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * 전당포 NPC 화면 (전당포 시스템 기획서, 확정): 판매(정상 도난품 고정가)·뒷거래(현금다발 80%)·감정(무료 개봉).
+ * 전당포 NPC 화면 (전당포 시스템 기획서 12-18 개정, 확정): 판매(정상 도난품 고정가)·뒷거래(현금다발 80%)·대리 감정
+ * ({@link AppraisalSessions})·구매(감정용 돋보기 묶음, 감정 라이센스 [임시]). 12-18 개정 전의 무료 개봉은 대리 감정으로 대체됐다.
  * {@code /shkpawn open <플레이어>}는 콘솔·운영진 전용이다 (전당포 NPC가 실행). {@code pawnshop.enabled}가 false면 열지 않는다.
  *
  * <p>모든 거래는 메인 스레드에서 클릭 한 번에 끝난다: 회수 → 지급, 지급 실패 시 복원 ({@link PawnDesk}). 지급 재원(발행/국고)이
@@ -45,8 +50,28 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public final class Pawnshop implements Listener, CommandExecutor {
     public static final String ADMIN = "shktown.pawnshop.admin";
+    /** 돋보기 묶음 구매의 거래 유형 = 국고 수입원 이름 (장부 종류는 PAWN_BUY). */
+    public static final String MAGNIFIER_TX_TYPE = "PAWN_MAGNIFIER";
+    /** 감정 라이센스 구매 명령 (전문 라이센스 공통 절차). */
+    private static final String LICENSE_COMMAND = "감정 라이센스구매";
 
-    private enum Page { MAIN, SELL, CASH, APPRAISE }
+    private enum Page { MAIN, SELL, CASH, BUY }
+
+    /**
+     * 감정·구매에 필요한 것. {@code appraisal}이 null이면(설정 오류) 대리 감정·구매를 끈다.
+     *
+     * @param purchases 돋보기 구매 (없으면 구매 불가). 감정 라이센스·자격증 아이템은 {@code sessions.license()}(appraisal.yml)
+     */
+    public record Appraising(AppraisalRules appraisal, AppraisalSessions.Services sessions, ItemPurchaseService purchases) {
+        public static final Appraising NONE = new Appraising(null, AppraisalSessions.Services.NONE, null);
+    }
+
+    private static final int SLOT_SELL = 10;
+    private static final int SLOT_CASH = 12;
+    private static final int SLOT_APPRAISE = 14;
+    private static final int SLOT_BUY = 16;
+    private static final int SLOT_MAGNIFIER = 11;
+    private static final int SLOT_LICENSE = 15;
 
     private record Action(String item, int slot, String bundleId) {}
 
@@ -80,9 +105,13 @@ public final class Pawnshop implements Listener, CommandExecutor {
             new kr.shkworld.shktown.persistence.pawn.PawnExchangeStorage();
     private kr.shkworld.shktown.task.PlayerTasks tasks;
     private volatile boolean exchangesLoaded;
+    private final Appraising appraising;
+    private AppraisalSessions sessions;
+    private ItemPurchases purchases;
 
     public Pawnshop(JavaPlugin plugin, Messages messages, ServiceGate gate, boolean enabled, PawnRules rules,
-                    javax.sql.DataSource database) {
+                    javax.sql.DataSource database, Appraising appraising) {
+        this.appraising = appraising;
         this.database = database;
         this.plugin = plugin;
         this.messages = messages;
@@ -104,6 +133,9 @@ public final class Pawnshop implements Listener, CommandExecutor {
             ids.add(item);
             ids.addAll(appraisal.items());
         });
+        if (appraising.appraisal() != null) {
+            ids.add(appraising.appraisal().magnifierItem());
+        }
         if (database != null) {
             try {
                 exchanges.initialize(database);
@@ -117,9 +149,21 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 plugin.getLogger().log(java.util.logging.Level.SEVERE, "[전당포] 교환 기록 테이블을 준비하지 못해 뒷거래를 막습니다.", e);
             }
         } else {
-            plugin.getLogger().warning("[전당포] database 설정이 없어 뒷거래(현금다발 교환)를 막습니다.");
+            plugin.getLogger().warning("[전당포] database 설정이 없어 뒷거래(현금다발 교환)·대리 감정·구매를 막습니다.");
+        }
+        if (appraising.appraisal() != null) {
+            sessions = new AppraisalSessions(plugin, messages, gate, enabled, rules, appraising.appraisal(),
+                    id -> !missing.contains(id), this::give, tasks, appraising.sessions(), player -> open(player, Page.MAIN));
+            sessions.enable();
+            if (tasks != null && appraising.purchases() != null) {
+                purchases = new ItemPurchases(plugin, tasks, appraising.purchases());
+            }
+        } else {
+            plugin.getLogger().warning("[전당포] 감정 설정(pawnshop.yml appraisal)이 없어 대리 감정·구매를 막습니다.");
         }
         CustomItems.afterItemsLoaded(plugin, ids.iterator().next(), () -> {
+            // 감정 라이센스 설정은 직업 초기화 뒤에 생기므로 아이템 로드 시점에 더한다
+            appraising.sessions().license().get().ifPresent(config -> ids.add(config.certificateItem()));
             for (var id : ids) {
                 try {
                     CustomItems.create(id, 1);
@@ -134,6 +178,13 @@ public final class Pawnshop implements Listener, CommandExecutor {
         });
         plugin.getLogger().info("[전당포] " + (enabled ? "켜짐" : "꺼짐(pawnshop.enabled: false)") + ", 판매 "
                 + rules.prices().size() + "종, 현금다발 " + rules.cash().size() + "종, 감정 " + rules.appraisals().size() + "종");
+    }
+
+    /** 서버 종료: 진행 중 감정을 취소한다. */
+    public void close() {
+        if (sessions != null) {
+            sessions.close();
+        }
     }
 
     @Override
@@ -164,13 +215,16 @@ public final class Pawnshop implements Listener, CommandExecutor {
         menu.inventory = plugin.getServer().createInventory(menu, page == Page.CASH ? 54 : 27, title);
         switch (page) {
             case MAIN -> {
-                menu.inventory.setItem(11, button(Material.EMERALD, "pawnshop.button-sell"));
-                menu.inventory.setItem(13, button(Material.GOLD_INGOT, "pawnshop.button-cash"));
-                menu.inventory.setItem(15, button(Material.SPYGLASS, "pawnshop.button-appraise"));
+                menu.inventory.setItem(SLOT_SELL, button(Material.EMERALD, "pawnshop.button-sell"));
+                menu.inventory.setItem(SLOT_CASH, button(Material.GOLD_INGOT, "pawnshop.button-cash"));
+                menu.inventory.setItem(SLOT_APPRAISE, lored(button(Material.SPYGLASS, "pawnshop.button-appraise"),
+                        appraising.appraisal() == null ? List.of() : List.of(messages.get("pawnshop.appraise-lore",
+                                "fee", Won.format(appraising.appraisal().proxyFee())))));
+                menu.inventory.setItem(SLOT_BUY, button(Material.CHEST, "pawnshop.button-buy"));
             }
             case SELL -> fillSell(player, menu);
             case CASH -> fillCash(player, menu);
-            case APPRAISE -> fillAppraise(player, menu);
+            case BUY -> fillBuy(menu);
         }
         if (page != Page.MAIN) {
             menu.inventory.setItem(menu.inventory.getSize() - 1, button(Material.ARROW, "pawnshop.button-back"));
@@ -222,30 +276,44 @@ public final class Pawnshop implements Listener, CommandExecutor {
         }
     }
 
-    private void fillAppraise(Player player, Menu menu) {
-        int slot = 0;
-        for (var entry : desk.rules().appraisals().entrySet()) {
-            String item = entry.getKey();
-            if (slot >= 26 || missing.contains(item)) {
-                continue;
-            }
-            int held = CustomItems.count(player, item);
-            if (held == 0) {
-                continue;
-            }
-            menu.inventory.setItem(slot, icon(item, List.of(messages.get("pawnshop.appraise-held", "count", held),
-                    messages.get("pawnshop.appraise-guide", "slots", entry.getValue().maxKinds()))));
-            menu.actions.put(slot++, new Action(item, -1, null));
+    private void fillBuy(Menu menu) {
+        var rules = appraising.appraisal();
+        if (rules == null || missing.contains(rules.magnifierItem())) {
+            menu.inventory.setItem(SLOT_MAGNIFIER, button(Material.BARRIER, "pawnshop.buy-unavailable"));
+        } else {
+            var shop = rules.shop();
+            menu.inventory.setItem(SLOT_MAGNIFIER, icon(rules.magnifierItem(), shop.amount(), List.of(
+                    messages.get("pawnshop.buy-magnifier", "count", shop.amount(), "price", Won.format(shop.price())),
+                    messages.get("pawnshop.buy-guide"))));
+            menu.actions.put(SLOT_MAGNIFIER, new Action(rules.magnifierItem(), -1, null));
         }
-        if (slot == 0) {
-            menu.inventory.setItem(13, button(Material.BARRIER, "pawnshop.appraise-none"));
+        var config = appraising.sessions().license().get();
+        var license = config.map(ProfessionConfig::certificateItem).orElse(null);
+        var offer = config.flatMap(ProfessionConfig::purchase);
+        if (license == null || missing.contains(license) || offer.isEmpty()) {
+            menu.inventory.setItem(SLOT_LICENSE, button(Material.BARRIER, "pawnshop.buy-license-unavailable"));
+            return;
         }
+        var purchase = offer.get();
+        var materials = new ArrayList<String>();
+        purchase.materials().forEach((id, count) -> materials.add(CustomItems.displayName(id) + " " + count + "개"));
+        menu.inventory.setItem(SLOT_LICENSE, icon(license, 1, List.of(
+                messages.get("pawnshop.buy-license-price", "price", Won.format(purchase.price())),
+                messages.get("pawnshop.buy-license-materials", "materials", String.join(", ", materials)),
+                messages.get("pawnshop.buy-license-terms"),
+                messages.get("pawnshop.buy-license-slots"),
+                messages.get("pawnshop.buy-license-guide"))));
+        menu.actions.put(SLOT_LICENSE, new Action(license, -1, null));
     }
 
     private ItemStack icon(String id, List<Component> lore) {
+        return icon(id, 1, lore);
+    }
+
+    private ItemStack icon(String id, int amount, List<Component> lore) {
         ItemStack item;
         try {
-            item = CustomItems.create(id, 1);
+            item = CustomItems.create(id, amount);
         } catch (RuntimeException e) {
             item = new ItemStack(Material.PAPER);
         }
@@ -256,6 +324,11 @@ public final class Pawnshop implements Listener, CommandExecutor {
     private ItemStack button(Material material, String key, Object... values) {
         var item = new ItemStack(material);
         item.editMeta(meta -> meta.displayName(messages.get(key, values).decoration(TextDecoration.ITALIC, false)));
+        return item;
+    }
+
+    private static ItemStack lored(ItemStack item, List<Component> lore) {
+        item.editMeta(meta -> meta.lore(lore.stream().map(line -> line.decoration(TextDecoration.ITALIC, false)).toList()));
         return item;
     }
 
@@ -282,9 +355,16 @@ public final class Pawnshop implements Listener, CommandExecutor {
         }
         if (menu.page == Page.MAIN) {
             switch (slot) {
-                case 11 -> open(player, Page.SELL);
-                case 13 -> open(player, Page.CASH);
-                case 15 -> open(player, Page.APPRAISE);
+                case SLOT_SELL -> open(player, Page.SELL);
+                case SLOT_CASH -> open(player, Page.CASH);
+                case SLOT_APPRAISE -> {
+                    if (sessions == null) {
+                        player.sendMessage(messages.get("appraisal.unavailable"));
+                    } else {
+                        sessions.openProxy(player);
+                    }
+                }
+                case SLOT_BUY -> open(player, Page.BUY);
                 default -> { }
             }
             return;
@@ -304,7 +384,16 @@ public final class Pawnshop implements Listener, CommandExecutor {
         switch (menu.page) {
             case SELL -> sell(player, action.item(), event.isShiftClick());
             case CASH -> exchange(player, action);
-            case APPRAISE -> appraise(player, action.item());
+            case BUY -> {
+                if (slot == SLOT_LICENSE) {
+                    // 전문 라이센스 공통 구매 절차 (슬롯·재료·결제 확인). 결과는 명령이 알린다.
+                    player.closeInventory();
+                    player.performCommand(LICENSE_COMMAND);
+                } else {
+                    buyMagnifier(player);
+                }
+                return;
+            }
             default -> { }
         }
         // 결과를 반영한 화면으로 다시 그린다 (같은 칸을 연달아 눌러도 지난 화면 기준으로 처리하지 않는다)
@@ -468,31 +557,13 @@ public final class Pawnshop implements Listener, CommandExecutor {
     }
 
     /**
-     * 절도 보상(비닐봉지·소형·중형 절도품)의 무료 개봉 (개발자 결정 D-015, 12-16: 플레이어 직접 개봉 없이 전당포에서 연다).
-     * 코드·설정 이름의 "appraise"는 옛 이름이고, 별도의 "감정" 시스템은 후순위 기획이다. 아이템 → 아이템이라 돈 지급이 없고,
-     * 회수·지급·저장이 메인 스레드 한 호출에서 끝난다. 나온 현금다발은 고유 ID·원금을 찍어 교환 경로의 복제 방지를 받는다.
+     * 감정 성공 보상 지급 (감정 진행이 부른다). 나온 현금다발은 얻을 때 원금을 한 번 정해 기록한다 (전당포 기획서 다):
+     * 고유 ID가 있어 뒷거래의 복제 방지를 받는다. 지급한 것의 표시 목록을 돌려준다. 저장은 호출자가 한다.
      */
-    private void appraise(Player player, String item) {
-        var appraisal = desk.rules().appraisals().get(item);
-        if (appraisal == null || missing.contains(item) || appraisal.items().stream().anyMatch(missing::contains)) {
-            player.sendMessage(messages.get("pawnshop.appraise-unavailable"));
-            return;
-        }
-        long empty = java.util.Arrays.stream(player.getInventory().getStorageContents())
-                .filter(stack -> stack == null || stack.isEmpty()).count();
-        if (empty < appraisal.maxKinds()) {
-            player.sendMessage(messages.get("pawnshop.appraise-space", "slots", appraisal.maxKinds()));
-            return;
-        }
-        if (!holdings(player).take(item, 1)) {
-            refused(player, Result.Refused.NOT_ENOUGH);
-            return;
-        }
-        var contents = appraisal.roll(ThreadLocalRandom.current());
+    List<String> give(Player player, Map<String, Integer> contents) {
         var got = new ArrayList<String>();
         contents.forEach((id, count) -> {
             if (desk.rules().cash().containsKey(id)) {
-                // 현금다발은 얻을 때 원금을 한 번 정해 기록한다 (전당포 기획서 다)
                 for (int i = 0; i < count; i++) {
                     CustomItems.give(player, stampedCash(id));
                 }
@@ -501,10 +572,45 @@ public final class Pawnshop implements Listener, CommandExecutor {
             }
             got.add(CustomItems.displayName(id) + " " + count + "개");
         });
-        player.saveData();
-        plugin.getLogger().info("[전당포] 감정: player=" + player.getUniqueId() + ", item=" + item + ", got=" + contents);
-        player.sendMessage(got.isEmpty() ? messages.get("pawnshop.appraised-nothing", "item", CustomItems.displayName(item))
-                : messages.get("pawnshop.appraised", "item", CustomItems.displayName(item), "contents", String.join(", ", got)));
+        return got;
+    }
+
+    /** 감정용 돋보기 묶음 구매 (전당포 기획서 12-18 3.마). 영수증 결제: 출금 → 지급 → 확정, 지급 실패면 환불. */
+    private void buyMagnifier(Player player) {
+        var rules = appraising.appraisal();
+        if (rules == null || missing.contains(rules.magnifierItem()) || !ItemPurchases.usable(purchases)) {
+            player.sendMessage(messages.get("common.purchase-unavailable"));
+            return;
+        }
+        var shop = rules.shop();
+        var item = rules.magnifierItem();
+        if (!CustomItems.canReceive(player, CustomItems.create(item, shop.amount()))) {
+            player.sendMessage(messages.get("pawnshop.buy-no-space"));
+            return;
+        }
+        var request = new ItemPurchaseService.Request(player.getUniqueId(), "pawn:magnifier", item, shop.amount(),
+                java.math.BigDecimal.valueOf(shop.price()), appraising.sessions().currency());
+        purchases.buy(player, request, () -> {
+            CustomItems.give(player, CustomItems.create(item, shop.amount()));
+            player.saveData();
+        }, outcome -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            switch (outcome) {
+                case CONFIRMED -> {
+                    plugin.getLogger().info("[전당포] 돋보기 구매: player=" + player.getUniqueId() + ", count=" + shop.amount()
+                            + ", price=" + shop.price());
+                    player.sendMessage(messages.get("pawnshop.bought", "item", CustomItems.displayName(item),
+                            "count", shop.amount(), "price", Won.format(shop.price())));
+                }
+                case CANCELLED -> player.sendMessage(messages.get("pawnshop.buy-insufficient", "price", Won.format(shop.price())));
+                case HELD -> player.sendMessage(messages.get("common.purchase-held"));
+                case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
+                case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
+                case UNAVAILABLE -> player.sendMessage(messages.get("common.purchase-unavailable"));
+            }
+        });
     }
 
     /** 원금을 추첨해 기록한 현금다발 1개. 고유 ID가 있어 서로 겹치지 않는다. */

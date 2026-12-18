@@ -48,6 +48,7 @@ public class SHKTown extends JavaPlugin {
     /** 알파 플레이 데이터 수집. DB 연결을 닫기 전에 먼저 닫는다. */
     private kr.shkworld.shktown.bootstrap.AlphaDataBootstrap alphaData;
     private kr.shkworld.shktown.listener.theft.VendingTheft vendingTheft;
+    private kr.shkworld.shktown.listener.pawn.Pawnshop pawnshop;
     private TutorialLicenseGrantService tutorialGrants;
     private TutorialLicenseGrantSettings tutorialGrantSettings;
     /** 정착 지원금. DB가 없거나 금액이 0이거나 준비에 실패하면 null(지급 안 함). */
@@ -927,12 +928,31 @@ public class SHKTown extends JavaPlugin {
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "절도를 초기화하지 못했습니다(theft.yml 확인).", e);
             }
-            // 전당포 (전당포 시스템 기획서). 지급 재원 미정이라 기본 꺼짐(pawnshop.enabled).
+            // 전당포 (전당포 시스템 기획서 12-18 개정). 기본 꺼짐(pawnshop.enabled). 대리 감정·돋보기 구매는 영수증 결제,
+            // 직접 감정(돋보기 우클릭)은 감정 라이센스 [임시]. 감정 설정이 잘못되면 판매·뒷거래만 연다.
             try {
-                var pawnRules = kr.shkworld.shktown.config.pawn.PawnRulesLoader.load(
-                        kr.shkworld.shktown.config.ServerYaml.load(this, "pawnshop.yml"));
-                new kr.shkworld.shktown.listener.pawn.Pawnshop(this, messages, gate,
-                        getConfig().getBoolean("pawnshop.enabled", false), pawnRules, licenseDatabase).enable();
+                var pawnYaml = kr.shkworld.shktown.config.ServerYaml.load(this, "pawnshop.yml");
+                var pawnRules = kr.shkworld.shktown.config.pawn.PawnRulesLoader.load(pawnYaml);
+                kr.shkworld.shktown.core.pawn.AppraisalRules appraisalRules = null;
+                try {
+                    appraisalRules = kr.shkworld.shktown.config.pawn.PawnRulesLoader.loadAppraisal(pawnYaml, pawnRules);
+                } catch (RuntimeException e) {
+                    getLogger().log(Level.SEVERE, "감정 설정(pawnshop.yml appraisal)이 잘못되어 대리 감정·구매를 막습니다.", e);
+                }
+                var appraisalLicense = kr.shkworld.shktown.core.license.LicenseType.APPRAISAL;
+                var appraisalServices = new kr.shkworld.shktown.listener.pawn.AppraisalSessions.Services(
+                        economy.pawnAppraisalFees(), () -> professions == null ? null : professions.progress(),
+                        () -> professions == null ? java.util.Optional.empty() : professions.profession(appraisalLicense),
+                        id -> {
+                            var living = livingJobs;
+                            var vitals = living == null ? null : living.health();
+                            return vitals != null && vitals.isFainted(id);
+                        }, currency);
+                pawnshop = new kr.shkworld.shktown.listener.pawn.Pawnshop(this, messages, gate,
+                        getConfig().getBoolean("pawnshop.enabled", false), pawnRules, licenseDatabase,
+                        new kr.shkworld.shktown.listener.pawn.Pawnshop.Appraising(appraisalRules, appraisalServices,
+                                economy.pawnPurchases()));
+                pawnshop.enable();
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전당포를 초기화하지 못했습니다(pawnshop.yml 확인).", e);
             }
@@ -980,6 +1000,15 @@ public class SHKTown extends JavaPlugin {
         }
         tutorialGrants = null;
         settlementGrants = null;
+        if (pawnshop != null) {
+            try {
+                pawnshop.close();
+            } catch (RuntimeException e) {
+                // 뒤따르는 종료(기절 보존·라이센스 DB 등)를 막지 않는다
+                getLogger().log(Level.SEVERE, "전당포 감정 정리 실패", e);
+            }
+            pawnshop = null;
+        }
         if (vendingTheft != null) {
             vendingTheft.disable();
         }
