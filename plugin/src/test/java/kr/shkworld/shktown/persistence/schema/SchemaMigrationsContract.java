@@ -90,8 +90,9 @@ abstract class SchemaMigrationsContract {
                 new Migration(2, "boom", change -> { throw new SQLException("실패 주입"); }),
                 new Migration(3, "three", change -> ran.add(3)));
 
-        assertThrows(SQLException.class, () -> SchemaMigrations.migrate(db, history, NOW));
+        var error = assertThrows(SchemaMigrationException.class, () -> SchemaMigrations.migrate(db, history, NOW));
 
+        assertTrue(error.getMessage().startsWith("스키마 이전 v2 (boom) 실패: 실패 주입"), error.getMessage());
         assertEquals(List.of(1), ran, "실패 뒤 이전은 실행하지 않는다");
         assertEquals(List.of("1"), rows("SELECT version FROM schema_versions"), "실패한 버전은 기록하지 않아 다음 기동에 다시 시도한다");
     }
@@ -135,7 +136,8 @@ abstract class SchemaMigrationsContract {
         sample();
         var history = List.of(new Migration(1, "bad", change -> change.addColumn("sample", "note", "INT NOT NULL")));
 
-        assertThrows(IllegalArgumentException.class, () -> SchemaMigrations.migrate(db, history, NOW));
+        var error = assertThrows(SchemaMigrationException.class, () -> SchemaMigrations.migrate(db, history, NOW));
+        assertInstanceOf(IllegalArgumentException.class, error.getCause());
         assertEquals(List.of(), rows("SELECT version FROM schema_versions"));
     }
 
@@ -184,7 +186,7 @@ abstract class SchemaMigrationsContract {
         sql("ALTER TABLE sample ADD CONSTRAINT uk_sample_name UNIQUE (name)");
         sql("CREATE TABLE other (id INT NOT NULL, PRIMARY KEY (id))");
 
-        assertThrows(IllegalArgumentException.class, () -> SchemaMigrations.migrate(db,
+        assertThrows(SchemaMigrationException.class, () -> SchemaMigrations.migrate(db,
                 List.of(new Migration(1, "bad", change -> change.dropCheck("sample", "uk_sample_name"))), NOW));
         var elsewhere = new ArrayList<Boolean>();
         SchemaMigrations.migrate(db, List.of(new Migration(1, "other table",

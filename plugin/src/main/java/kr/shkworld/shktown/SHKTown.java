@@ -17,6 +17,7 @@ import kr.shkworld.shktown.integration.customfishing.FishingGuard;
 import kr.shkworld.shktown.persistence.economy.EconomySchema;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.persistence.license.LifeLicenseSchema;
+import kr.shkworld.shktown.persistence.schema.SchemaMigrationException;
 import kr.shkworld.shktown.service.SafeShutdown;
 import kr.shkworld.shktown.service.economy.SettlementGrants;
 import kr.shkworld.shktown.service.license.LifeLicenseGrant;
@@ -187,6 +188,10 @@ public class SHKTown extends JavaPlugin {
                     expansionCredits(slotSection, slotBase, slotMaximum));
 
             connectTutorialGrants(tutorialSettings);
+        } catch (SchemaMigrationException e) {
+            getLogger().log(Level.SEVERE, "[DB] 스키마 이전을 끝내지 못해 DB 기능을 시작하지 않습니다 (실패한 이전은 기록하지 않아 다음 기동에 다시 시도): "
+                    + e.getMessage(), e);
+            disableUnlessGuardingShop();
         } catch (IllegalArgumentException e) {
             getLogger().severe("config.yml 설정 오류: " + e.getMessage());
             disableUnlessGuardingShop();
