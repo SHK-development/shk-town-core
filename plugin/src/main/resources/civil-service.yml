@@ -180,7 +180,7 @@ police:
     #   - { ref: police_office, name: 중앙 경찰서, kind: office }
     #   - { ref: police_post_a, name: A 파출소,    kind: post }
     facilities: []
-  # 시스템 범죄 시작 조건 (CIVIL-REQ-029): 출근 중인 경찰(청장 포함)이 이 인원 이상일 때만 시작한다. 시스템 범죄 기능이 호출한다 [확정] 3.
+  # 시스템 범죄 시작 조건 (CIVIL-REQ-029): 실제 출근 경찰(청장·접속 종료 유예 포함, AFK 제외, POL-097)이 이 인원 이상일 때만 시작한다. 시스템 범죄 기능이 호출한다 [확정] 3.
   system-crime:
     min-on-duty: 3
 

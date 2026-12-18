@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.civil;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
+import kr.shkworld.shktown.core.civil.ActiveHeadcount;
 import kr.shkworld.shktown.core.civil.CivilRules;
 import kr.shkworld.shktown.core.civil.CivilRules.Agency;
 import kr.shkworld.shktown.core.civil.CivilRules.Duty;
@@ -302,18 +303,18 @@ public final class CivilService implements Listener {
     }
 
     /**
-     * 활동 중인 근무자 수: 접속 중이고 AFK가 아닌 근무자와 접속 종료 유예 중인 출근자 (의료대원 기획서: 유예 중에도 활동 인원).
-     * 기절 시간 판정의 "활동 구급대원" 등에 쓴다.
+     * 활동 중인 근무자 수 ({@link ActiveHeadcount}): 접속 중이고 AFK가 아닌 근무자(기관장 포함)와 접속 종료 유예 중인 출근자.
+     * 기절 시간 판정의 "활동 구급대원"(의료대원 기획서), 경찰 시스템 범죄 인원(CIVIL-REQ-029, POL-097)에 쓴다.
      */
     public int active(String agency) {
         int count = 0;
         for (var session : sessions.values()) {
-            if (session.agency.id().equals(agency) && session.working() && !session.afk) {
+            if (session.agency.id().equals(agency) && ActiveHeadcount.counts(session.working(), session.afk, false)) {
                 count++;
             }
         }
         for (var g : graced.values()) {
-            if (g.session().agency.id().equals(agency)) {
+            if (g.session().agency.id().equals(agency) && ActiveHeadcount.counts(true, g.session().afk, true)) {
                 count++;
             }
         }
@@ -325,25 +326,6 @@ public final class CivilService implements Listener {
         int count = 0;
         for (var session : sessions.values()) {
             if (session.agency.id().equals(agency) && session.onDuty) {
-                count++;
-            }
-        }
-        for (var g : graced.values()) {
-            if (g.session().agency.id().equals(agency)) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    /**
-     * 출근 중인 사람 수: 출근한 직원과 기관장(접속 중), 접속 종료 유예 중인 출근자. AFK도 센다: AFK는 출근을 풀지 않는 기관이 있고
-     * (경찰·의료청), 시청처럼 풀리는 기관은 이미 출근이 아니다. 시스템 범죄 인원 조건(CIVIL-REQ-029)이 쓴다.
-     */
-    public int onDutyCount(String agency) {
-        int count = 0;
-        for (var session : sessions.values()) {
-            if (session.agency.id().equals(agency) && session.working()) {
                 count++;
             }
         }
