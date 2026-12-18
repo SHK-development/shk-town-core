@@ -67,11 +67,14 @@ public final class SchemaChange {
         return true;
     }
 
-    /** CHECK 제약을 없앤다 (제약을 푸는 쪽이라 기존 행에 영향이 없다). */
+    /**
+     * CHECK 제약을 없앤다 (제약을 푸는 쪽이라 기존 행에 영향이 없다). 같은 이름이 CHECK가 아닌 제약(UNIQUE·FOREIGN KEY 등)이면
+     * 거부한다: MySQL의 DROP CONSTRAINT는 종류를 가리지 않고 지우기 때문이다.
+     */
     public boolean dropCheck(String table, String constraint) throws SQLException {
         name(table);
         name(constraint);
-        if (!checkExists(constraint)) {
+        if (!checkExists(table, constraint)) {
             return false;
         }
         execute("ALTER TABLE " + table + " DROP CONSTRAINT " + constraint);
@@ -119,13 +122,23 @@ public final class SchemaChange {
         return false;
     }
 
-    private boolean checkExists(String constraint) throws SQLException {
+    /** 표의 제약 중 이 이름이 있으면 true. 있는데 CHECK가 아니면 IllegalArgumentException. */
+    private boolean checkExists(String table, String constraint) throws SQLException {
         try (var statement = connection.prepareStatement("""
-                SELECT 1 FROM information_schema.table_constraints
-                WHERE UPPER(constraint_schema) = UPPER(SCHEMA()) AND UPPER(constraint_name) = ?""")) {
-            statement.setString(1, constraint.toUpperCase(Locale.ROOT));
+                SELECT constraint_type FROM information_schema.table_constraints
+                WHERE UPPER(constraint_schema) = UPPER(SCHEMA()) AND UPPER(table_name) = ?
+                  AND UPPER(constraint_name) = ?""")) {
+            statement.setString(1, table.toUpperCase(Locale.ROOT));
+            statement.setString(2, constraint.toUpperCase(Locale.ROOT));
             try (var rows = statement.executeQuery()) {
-                return rows.next();
+                if (!rows.next()) {
+                    return false;
+                }
+                var type = rows.getString(1);
+                if (!"CHECK".equalsIgnoreCase(type)) {
+                    throw new IllegalArgumentException("CHECK 제약이 아니라 지우지 않습니다: " + table + "." + constraint + " (" + type + ")");
+                }
+                return true;
             }
         }
     }

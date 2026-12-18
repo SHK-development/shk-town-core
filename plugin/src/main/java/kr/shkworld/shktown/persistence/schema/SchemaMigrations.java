@@ -22,7 +22,8 @@ import java.util.TreeMap;
  * </ul>
  */
 public final class SchemaMigrations {
-    static final String LOCK = "shktown_schema";
+    /** 잠금 이름 앞부분. 뒤에 스키마 이름을 붙여 같은 MySQL의 다른 스키마끼리는 기다리지 않게 한다. */
+    static final String LOCK = "shktown_schema:";
     private static final int LOCK_WAIT_SECONDS = 30;
 
     private SchemaMigrations() {}
@@ -112,22 +113,36 @@ public final class SchemaMigrations {
     /** MySQL 이름 잠금. H2처럼 지원하지 않으면 잠금 없이 진행한다(이전이 멱등이라 안전). */
     private static boolean lock(Connection connection) throws SQLException {
         try (var statement = connection.prepareStatement("SELECT GET_LOCK(?, ?)")) {
-            statement.setString(1, LOCK);
+            statement.setString(1, lockName(connection));
             statement.setInt(2, LOCK_WAIT_SECONDS);
             try (var rows = statement.executeQuery()) {
-                if (rows.next() && rows.getInt(1) == 1) {
+                rows.next();
+                int result = rows.getInt(1);
+                if (rows.wasNull()) {
+                    throw new SQLException("스키마 이전 잠금을 확인하지 못했습니다 (GET_LOCK이 NULL)");
+                }
+                if (result == 1) {
                     return true;
                 }
             }
-        } catch (SQLException unsupported) {
-            return false;
+        } catch (SQLException error) {
+            if (error.getMessage() != null && error.getMessage().startsWith("스키마 이전 잠금")) {
+                throw error;
+            }
+            return false; // H2 등 GET_LOCK이 없는 DB
         }
         throw new SQLException("다른 서버가 스키마 이전을 " + LOCK_WAIT_SECONDS + "초 넘게 붙잡고 있습니다");
     }
 
+    /** MySQL 잠금 이름은 64자까지다. */
+    static String lockName(Connection connection) throws SQLException {
+        var name = LOCK + connection.getCatalog();
+        return name.length() <= 64 ? name : name.substring(0, 64);
+    }
+
     private static void unlock(Connection connection) {
         try (var statement = connection.prepareStatement("SELECT RELEASE_LOCK(?)")) {
-            statement.setString(1, LOCK);
+            statement.setString(1, lockName(connection));
             statement.executeQuery().close();
         } catch (SQLException ignored) {
             // 연결을 닫으면 잠금도 풀린다.

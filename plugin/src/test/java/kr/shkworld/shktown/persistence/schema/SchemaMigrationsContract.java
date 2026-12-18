@@ -179,6 +179,22 @@ abstract class SchemaMigrationsContract {
     }
 
     @Test
+    void dropCheckRefusesNonCheckConstraintAndIgnoresOtherTables() throws Exception {
+        sample();
+        sql("ALTER TABLE sample ADD CONSTRAINT uk_sample_name UNIQUE (name)");
+        sql("CREATE TABLE other (id INT NOT NULL, PRIMARY KEY (id))");
+
+        assertThrows(IllegalArgumentException.class, () -> SchemaMigrations.migrate(db,
+                List.of(new Migration(1, "bad", change -> change.dropCheck("sample", "uk_sample_name"))), NOW));
+        var elsewhere = new ArrayList<Boolean>();
+        SchemaMigrations.migrate(db, List.of(new Migration(1, "other table",
+                change -> elsewhere.add(change.dropCheck("other", "uk_sample_name")))), NOW);
+
+        assertEquals(List.of(false), elsewhere, "다른 표의 같은 이름 제약은 건드리지 않는다");
+        assertThrows(SQLException.class, () -> sql("INSERT INTO sample (id, name) VALUES (3, 'a')"), "고유 제약은 남아 있다");
+    }
+
+    @Test
     void realHistoryOnFreshDatabaseOnlyRecordsVersions() throws Exception {
         var result = SchemaMigrations.migrate(db, SchemaHistory.MIGRATIONS, NOW);
 
