@@ -90,12 +90,14 @@ abstract class TreasuryStorageContract {
     }
 
     @Test
-    void initializeDropsOldNonNegativeConstraint() throws Exception {
+    void schemaMigrationDropsOldNonNegativeConstraint() throws Exception {
         try (var c = db.getConnection(); var statement = c.createStatement()) {
             statement.execute("ALTER TABLE treasury_accounts ADD CONSTRAINT chk_treasury_balance CHECK (balance >= 0)");
         }
 
-        storage.initialize(db);
+        // 기동 순서와 같게: 스키마 이전 → 저장소 초기화 (v1이 S14 제약을 없앤다, T-CORE-019)
+        kr.shkworld.shktown.persistence.schema.SchemaMigrations.migrate(db,
+                kr.shkworld.shktown.persistence.schema.SchemaHistory.MIGRATIONS, NOW);
         storage.initialize(db);
 
         assertEquals(Outcome.APPLIED,

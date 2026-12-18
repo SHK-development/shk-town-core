@@ -29,24 +29,7 @@ public final class TreasuryStorage {
     public void initialize(DataSource source) throws IOException, SQLException {
         SqlSchema.run(source, List.of("/db/treasury_accounts.sql", "/db/treasury_entries.sql"));
         try (var connection = source.getConnection()) {
-            allowDeficit(connection);
             ensureAccount(connection, TreasuryTypes.STATE, "국고", System.currentTimeMillis());
-        }
-    }
-
-    /** S14 스키마의 {@code balance >= 0} 제약을 없앤다 (적자 허용). 제약이 없으면 아무것도 하지 않는다. */
-    private static void allowDeficit(Connection c) throws SQLException {
-        try (var statement = c.createStatement()) {
-            boolean constrained;
-            try (var rows = statement.executeQuery("""
-                    SELECT 1 FROM information_schema.table_constraints
-                    WHERE UPPER(constraint_schema) = UPPER(SCHEMA())
-                      AND UPPER(constraint_name) = 'CHK_TREASURY_BALANCE'""")) {
-                constrained = rows.next();
-            }
-            if (constrained) {
-                statement.execute("ALTER TABLE treasury_accounts DROP CONSTRAINT chk_treasury_balance");
-            }
         }
     }
 
