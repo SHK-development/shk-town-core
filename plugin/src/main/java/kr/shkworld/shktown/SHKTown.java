@@ -1001,7 +1001,12 @@ public class SHKTown extends JavaPlugin {
         tutorialGrants = null;
         settlementGrants = null;
         if (pawnshop != null) {
-            pawnshop.close();
+            try {
+                pawnshop.close();
+            } catch (RuntimeException e) {
+                // 뒤따르는 종료(기절 보존·라이센스 DB 등)를 막지 않는다
+                getLogger().log(Level.SEVERE, "전당포 감정 정리 실패", e);
+            }
             pawnshop = null;
         }
         if (vendingTheft != null) {

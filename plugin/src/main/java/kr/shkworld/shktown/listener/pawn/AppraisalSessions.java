@@ -16,6 +16,7 @@ import kr.shkworld.shktown.service.transit.TripFareService;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -109,8 +110,12 @@ public final class AppraisalSessions implements Listener {
         private final Screen screen;
         private final String target;
         private Phase phase = Phase.STARTING;
+        /** 비동기 결과(결제·라이센스 확인)를 기다리는 중. 이때의 취소는 결과 콜백이 마무리한다. */
+        private boolean awaiting = true;
         private boolean cancelled;
         private String cancelReason;
+        /** 진행을 시작한 자리. 이동 잠금이 되돌리는 순간이동을 실제 이동과 구분한다. */
+        private Location anchor;
         private TripFareService.Start.Started payment;
         private double bonus;
         private ProfessionalGrade grade;
@@ -160,10 +165,27 @@ public final class AppraisalSessions implements Listener {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
-    /** 서버 종료: 진행 중 감정을 모두 취소한다 (대리 감정료 환불 기록은 비동기 작업이 끝낸다). */
+    /**
+     * 서버 종료: 진행 중 감정을 정리한다. 물품은 건드리지 않는다. 종료 중에는 비동기 작업을 예약할 수 없으므로 대리 감정료를
+     * 여기서 환불하지 않는다. 직전에 {@code EconomyBootstrap.recordUnfinishedTransactions()}가 끝나지 않은 거래를 종료 기록에
+     * 남기고, 다음 시작 때 보류(HELD)로 반영되어 관리자가 {@code /shktx}로 처리한다.
+     */
     public void close() {
-        for (var id : new ArrayList<>(sessions.keySet())) {
-            cancel(id, "shutdown");
+        for (var entry : new ArrayList<>(sessions.entrySet())) {
+            var id = entry.getKey();
+            var session = entry.getValue();
+            sessions.remove(id);
+            if (session.timer != null) {
+                session.timer.cancel();
+            }
+            if (session.payment != null) {
+                plugin.getLogger().info("[감정] 종료 중 진행 중이던 대리 감정, 감정료는 종료 기록으로 넘김: tx="
+                        + session.payment.txId() + ", player=" + id);
+            }
+            var player = plugin.getServer().getPlayer(id);
+            if (player != null && player.getOpenInventory().getTopInventory().getHolder() == session.screen) {
+                player.closeInventory();
+            }
         }
     }
 
@@ -364,12 +386,13 @@ public final class AppraisalSessions implements Listener {
                     services.currency());
             tasks.run(id, connection -> fees.start(connection, request), result -> charged(player, session, result),
                     () -> {
-                        sessions.remove(id);
+                        sessions.remove(id, session);
                         tell(player, messages.get("appraisal.unavailable"));
                     });
         } else {
             sessions.put(id, session);
             withLicense(player, (grade, bonus) -> {
+                session.awaiting = false;
                 if (sessions.get(id) != session) {
                     return;
                 }
@@ -407,6 +430,7 @@ public final class AppraisalSessions implements Listener {
     /** 대리 감정료 출금 결과 (메인 스레드). */
     private void charged(Player player, Session session, TripFareService.Start result) {
         var id = player.getUniqueId();
+        session.awaiting = false;
         switch (result) {
             case TripFareService.Start.Insufficient ignored -> {
                 sessions.remove(id, session);
@@ -445,6 +469,7 @@ public final class AppraisalSessions implements Listener {
             return;
         }
         session.phase = Phase.RUNNING;
+        session.anchor = player.getLocation();
         session.timer = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> tick(player, session),
                 TICK_PERIOD, TICK_PERIOD);
         draw(player, session.screen, session);
@@ -575,7 +600,7 @@ public final class AppraisalSessions implements Listener {
         if (session == null) {
             return;
         }
-        if (session.phase == Phase.STARTING && session.payment == null) {
+        if (session.awaiting) {
             // 결제·라이센스 확인 결과를 기다리는 중: 결과가 오면 환불·정리한다 (charged / start)
             session.cancelled = true;
             session.cancelReason = reason;
@@ -639,14 +664,30 @@ public final class AppraisalSessions implements Listener {
         cancel(event.getEntity().getUniqueId(), "death");
     }
 
-    /** 순간이동(체포 이송 등)은 취소. 체포 시스템이 생기면 체포 이벤트로 바꾼다. */
+    /**
+     * 순간이동(체포 이송 등)은 취소. 체포 시스템이 생기면 체포 이벤트로 바꾼다. 이동 잠금({@link #onMove})이 넉백·밀림을
+     * 되돌릴 때 생기는 순간이동은 시작 자리로 가므로 취소하지 않는다 (피격은 취소 사유가 아니다, 알바 CORE-17과 같은 문제).
+     */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         var session = sessions.get(event.getPlayer().getUniqueId());
-        if (session != null && session.phase == Phase.RUNNING) {
+        if (session != null && session.phase == Phase.RUNNING && !returnsToAnchor(event.getTo(), session.anchor)) {
             cancel(event.getPlayer().getUniqueId(), "teleport");
             event.getPlayer().closeInventory();
         }
+    }
+
+    /**
+     * 시작 자리로 되돌리는 순간이동인가: 같은 월드, 수평 0.5블록 안, 시작 높이보다 0.5블록 넘게 높지 않음.
+     * 이동 잠금은 수평 이동과 상승만 막고 낙하는 허용하므로 높이는 아래쪽으로만 너그럽게 본다.
+     */
+    static boolean returnsToAnchor(Location to, Location anchor) {
+        if (to == null || anchor == null || to.getWorld() != anchor.getWorld()) {
+            return false;
+        }
+        double dx = to.getX() - anchor.getX();
+        double dz = to.getZ() - anchor.getZ();
+        return dx * dx + dz * dz < 0.25 && to.getY() <= anchor.getY() + 0.5;
     }
 
     /** 진행 중에는 제자리에서만 (시선·낙하는 허용). */

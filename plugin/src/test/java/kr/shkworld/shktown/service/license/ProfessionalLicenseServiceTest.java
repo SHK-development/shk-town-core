@@ -79,13 +79,13 @@ class ProfessionalLicenseServiceTest {
             assertFalse(ownership.meetsLicenseRequirement(connection, player, LicenseType.CRAFTING));
             assertEquals(ACTIVATED, service.activate(player, LicenseType.COOKING));
             assertEquals(new ProfessionalLicenseService.SlotUsage(3, 3), service.getSlotUsage(player));
-            // 제작을 포기해도 해금 이력이 남아 재활용(1칸, 12-18 초안)을 살 수 있다. 칸이 가득 차 장착은 안 된다.
+            // 제작을 포기해도 해금 이력이 남아 재활용(2칸, POL-021)을 살 수 있다. 칸이 가득 차 장착은 안 된다.
             service.acquire(player, LicenseType.RECYCLING);
             assertTrue(ownership.owns(connection, player, LicenseType.RECYCLING));
             assertEquals(SLOTS_FULL, service.activate(player, LicenseType.RECYCLING));
             assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.COOKING));
             assertEquals(ACTIVATED, service.activate(player, LicenseType.RECYCLING));
-            assertEquals(new ProfessionalLicenseService.SlotUsage(2, 3), service.getSlotUsage(player));
+            assertEquals(new ProfessionalLicenseService.SlotUsage(3, 3), service.getSlotUsage(player));
         }
     }
 

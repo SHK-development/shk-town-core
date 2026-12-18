@@ -7,7 +7,7 @@ public enum LicenseType {
     FARMING("farming", LicenseCategory.LIFE),
     SKINNING("skinning", LicenseCategory.LIFE),
     CRAFTING("crafting", 1),
-    RECYCLING("recycling", 1),
+    RECYCLING("recycling", 2),
     WOODWORKING("woodworking", 1),
     SMELTING("smelting", 1),
     COOKING("cooking", 2),
