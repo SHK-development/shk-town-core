@@ -533,53 +533,12 @@ public class SHKTown extends JavaPlugin {
         // 알파 플레이 데이터 수집 (alpha-data.md). 실패해도 다른 기능은 그대로 시작한다.
         alphaData = kr.shkworld.shktown.bootstrap.AlphaDataBootstrap.start(this, licenseDatabase);
         new kr.shkworld.shktown.command.admin.MapSetupCommands(this, locations).enable();
-        var settingsMenu = new kr.shkworld.shktown.command.settings.SettingsMenu(this, messages);
-        settingsMenu.enable();
-        // 플레이어별 UI 글꼴 (player_settings 키 ui.font). 실패해도 다른 기능은 그대로 시작한다.
-        kr.shkworld.shktown.service.settings.PlayerFont playerFont = null;
-        try {
-            var fontSettings = new kr.shkworld.shktown.persistence.PlayerSettingsStorage();
-            fontSettings.initialize(licenseDatabase);
-            playerFont = kr.shkworld.shktown.service.settings.PlayerFont.create(this,
-                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), fontSettings, messages,
-                    getConfig().getConfigurationSection("ui"));
-            playerFont.enable(settingsMenu);
-            playerFont.playEvents(alphaData.events());
-            // /설정을 Glyphwork 설정 화면으로 연다 (ui.settings-menu 기본 이름, 비우면 상자 메뉴). 상자 메뉴는 /설정 상자.
-            var settingsBase = getConfig().getString("ui.settings-menu", "").trim();
-            if (!settingsBase.isEmpty()) {
-                settingsMenu.externalMenu(player -> getServer().dispatchCommand(getServer().getConsoleSender(),
-                        "shkui open " + settingsBase + " " + player.getName()));
-                playerFont.onSaveFailed(player -> getServer().dispatchCommand(getServer().getConsoleSender(),
-                        "shkui open " + settingsBase + " " + player.getName()));
-            }
-        } catch (IOException | SQLException | RuntimeException e) {
-            playerFont = null;
-            getLogger().log(Level.SEVERE, "플레이어 글꼴 설정을 켜지 못했습니다 (config.yml ui 확인).", e);
-        }
-        // [임시] 첫 접속 환영 화면 (ui.welcome-menu, 기본 꺼짐)
-        kr.shkworld.shktown.listener.onboarding.FirstJoinWelcome.Settings.parse(getConfig().getConfigurationSection("ui"),
-                        warning -> getLogger().warning(warning))
-                .ifPresent(welcome -> getServer().getPluginManager().registerEvents(
-                        new kr.shkworld.shktown.listener.onboarding.FirstJoinWelcome(this, welcome), this));
-        // 플레이어별 HUD·BGM·효과음·힌트 설정 (player_settings 키 ui.hud 등). 실패하면 모두 기본값(켜짐)으로 동작한다.
-        kr.shkworld.shktown.service.settings.PlayerPreferences playerPreferences = null;
-        try {
-            var preferenceStorage = new kr.shkworld.shktown.persistence.PlayerSettingsStorage();
-            preferenceStorage.initialize(licenseDatabase);
-            playerPreferences = kr.shkworld.shktown.service.settings.PlayerPreferences.create(this,
-                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), preferenceStorage, messages,
-                    getConfig().getConfigurationSection("ui"));
-            playerPreferences.enable(settingsMenu);
-            var settingsScreen = getConfig().getString("ui.settings-menu", "").trim();
-            if (!settingsScreen.isEmpty()) {
-                playerPreferences.onSaveFailed(player -> getServer().dispatchCommand(getServer().getConsoleSender(),
-                        "shkui open " + settingsScreen + " " + player.getName()));
-            }
-        } catch (IOException | SQLException | RuntimeException e) {
-            playerPreferences = null;
-            getLogger().log(Level.SEVERE, "플레이어 개인 설정(HUD·BGM·효과음·힌트)을 켜지 못했습니다.", e);
-        }
+        // 설정 메뉴·글꼴·환영 화면·개인 설정. 글꼴·개인 설정은 실패해도 다른 기능은 그대로 시작한다.
+        var playerSettings = kr.shkworld.shktown.bootstrap.PlayerSettingsBootstrap.start(this, licenseDatabase, messages,
+                alphaData.events());
+        var settingsMenu = playerSettings.menu();
+        var playerFont = playerSettings.font();
+        var playerPreferences = playerSettings.preferences();
         var shopPurchases = new kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage();
         shopPurchases.initialize(licenseDatabase);
         var shopShare = shopPurchaseShare();
