@@ -149,6 +149,11 @@ item-safety:
   # 거래 불가 아이템을 일반 상자·통·호퍼 등에 넣는 것을 막는다.
   block-container-transfer: true
 
+# 폐기된 아이템 ID → 새 ID. 접속·보관함 열기·창 닫기 때 같은 수량으로 바꾼다 (LegacyItems). 새 아이템이 없으면 그 줄은 쓰지 않는다.
+legacy-items:
+  # 요리 빈 그릇을 제작 도자기그릇으로 통일 (POL-096, PM 14회차 이행 지시 2026-12-18)
+  'shktown:cooking_bowl': 'shktown:crafting_ceramic_bowl'
+
 # 개인 창고 (편의시설 기획서). 장소마다 따로 낸다. 1열(9칸)은 게임머니, 2~6열은 크레딧(CD).
 storage:
   first-row-price: 30000
