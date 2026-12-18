@@ -35,6 +35,21 @@ class ProfessionalSlotBoardTest {
     }
 
     @Test
+    void grandfatheredOverCapacityIsDrawnWithoutError() {
+        // 목적: 요리 점유가 1 → 2칸으로 늘어 기존 장착(요리+재활용+목공 = 2+2+1)이 열린 3칸을 넘는 경우(PM 14회차: 장착 유지).
+        // 예외 없이 앞에서부터 그리고, 넘친 칸은 잠긴 칸 자리에 라이센스로 보인다. 쓴 칸은 실제 합계(5)를 보여 준다.
+        var board = ProfessionalSlotBoard.of(List.of("cooking", "recycling", "woodworking"),
+                id -> Map.of("cooking", 2, "recycling", 2).getOrDefault(id, 1), 3, 9, 1500);
+
+        assertEquals("5", board.value("used"));
+        assertEquals("3", board.value("open"));
+        assertEquals("recycling", board.value("slot_3"));
+        assertEquals("recycling", board.value("slot_4"));
+        assertEquals("woodworking", board.value("slot_5"));
+        assertEquals("locked", board.value("slot_6"));
+    }
+
+    @Test
     void maxedBoardHasEmptyNextCostAndUnknownKeysAreNull() {
         var board = board(List.of(), 9, -1);
 

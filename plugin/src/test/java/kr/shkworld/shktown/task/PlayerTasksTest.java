@@ -151,6 +151,11 @@ class PlayerTasksTest {
         assertEquals(1, first.pending());
         release.countDown();
         assertTrue(done.await(10, TimeUnit.SECONDS));
+        // 성공 콜백이 작업 스레드에서 감소(finally)보다 먼저 돌므로 0이 될 때까지 기다린다 (불안정 테스트 수정, QA 12-18)
+        long until = System.currentTimeMillis() + 10_000;
+        while (PlayerTasks.pendingAllOf(owner) > 0 && System.currentTimeMillis() < until) {
+            Thread.sleep(10);
+        }
         assertEquals(0, PlayerTasks.pendingAllOf(owner));
     }
 

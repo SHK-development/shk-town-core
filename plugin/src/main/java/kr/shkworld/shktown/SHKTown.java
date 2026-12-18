@@ -127,6 +127,21 @@ public class SHKTown extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.item.ItemSafetyListener(
                 messages, getConfig().getBoolean("item-safety.block-player-drop", true),
                 getConfig().getBoolean("item-safety.block-container-transfer", true)), this);
+        // 폐기된 아이템 ID 바꾸기 (config.yml legacy-items). CraftEngine 아이템이라 CraftEngine이 있을 때만.
+        if (getServer().getPluginManager().isPluginEnabled("CraftEngine")) {
+            try {
+                var legacy = new java.util.LinkedHashMap<String, String>();
+                var section = getConfig().getConfigurationSection("legacy-items");
+                if (section != null) {
+                    for (var key : section.getKeys(false)) {
+                        legacy.put(key, section.getString(key));
+                    }
+                }
+                kr.shkworld.shktown.listener.item.LegacyItems.enable(this, legacy);
+            } catch (IllegalArgumentException e) {
+                getLogger().severe("설정 오류: " + e.getMessage());
+            }
+        }
         // 스마트폰 (smartphone.md). CraftEngine 아이템이므로 CraftEngine이 있을 때만 켠다.
         if (getServer().getPluginManager().isPluginEnabled("CraftEngine") && getConfig().getBoolean("phone.enabled", true)) {
             try {
