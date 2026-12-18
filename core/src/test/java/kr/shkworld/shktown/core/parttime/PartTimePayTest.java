@@ -41,6 +41,46 @@ class PartTimePayTest {
     }
 
     @Test
+    void premiumChangeDuringAShift() {
+        // 목적: 근무 틱의 프리미엄 판정 (⑥ 만료 즉시 반영, 일반 한도에서 늘리기). PartTimeShifts.tick이 이 판정만 따른다.
+        // 잡는 버그: 만료를 무시하고 6시간까지 받는 것, 3시간 전에 만료됐는데 바로 퇴근시키는 것, 한도 전에 6시간으로 늘리는 것.
+        assertEquals(PartTimePay.PremiumChange.TO_REGULAR, pay.premiumChange(true, false, 0), "첫 지급 전 만료");
+        assertEquals(PartTimePay.PremiumChange.TO_REGULAR, pay.premiumChange(true, false, 17));
+        assertEquals(PartTimePay.PremiumChange.END, pay.premiumChange(true, false, 18), "3시간을 채운 뒤 만료");
+        assertEquals(PartTimePay.PremiumChange.NONE, pay.premiumChange(true, true, 25), "프리미엄 유지");
+        assertEquals(PartTimePay.PremiumChange.NONE, pay.premiumChange(false, true, 17), "한도 전에는 늘리지 않는다");
+        assertEquals(PartTimePay.PremiumChange.EXTEND, pay.premiumChange(false, true, 18), "한도에서 프리미엄이면 늘린다");
+        assertEquals(PartTimePay.PremiumChange.NONE, pay.premiumChange(false, false, 18), "일반 근무는 한도에서 끝난다");
+    }
+
+    @Test
+    void lapsedPremiumShiftFollowsTheRegularLimitAndARepurchaseExtendsAgain() {
+        // 목적: 1시간째 만료 → 일반 근무로 3시간에 끝나는 흐름, 그 사이 다시 구매하면 3시간에서 6시간으로 늘어나는 흐름을 틱 순서대로 본다.
+        int paid = 0;
+        boolean shiftPremium = true;
+        for (int minute = 1; minute <= 400; minute++) {
+            boolean premiumNow = minute < 60 || minute >= 150; // 59분까지 프리미엄, 60~149분 만료, 150분에 재구매
+            var change = pay.premiumChange(shiftPremium, premiumNow, paid);
+            if (change == PartTimePay.PremiumChange.END) {
+                break;
+            }
+            if (change == PartTimePay.PremiumChange.TO_REGULAR) {
+                shiftPremium = false;
+            }
+            if (pay.due(Duration.ofMinutes(minute), paid, shiftPremium)) {
+                paid++;
+                if (pay.premiumChange(shiftPremium, premiumNow, paid) == PartTimePay.PremiumChange.EXTEND) {
+                    shiftPremium = true;
+                }
+                if (paid >= pay.maxPeriods(shiftPremium)) {
+                    break;
+                }
+            }
+        }
+        assertEquals(36, paid, "재구매로 일반 한도(18회)에서 늘어나 6시간(36회)까지 받는다");
+    }
+
+    @Test
     void incompleteTenMinutesIsNotPaid() {
         assertFalse(pay.due(Duration.ofSeconds(599), 0, false));
         assertTrue(pay.due(Duration.ofMinutes(10), 0, false));

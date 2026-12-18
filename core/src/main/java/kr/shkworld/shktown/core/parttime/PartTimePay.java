@@ -84,6 +84,32 @@ public record PartTimePay(long hourlyWage, int maxMinutes, int premiumMaxMinutes
         return paid >= maxPeriods(false);
     }
 
+    /** 근무 중 프리미엄 상태가 바뀔 때 할 일 ({@link #premiumChange}). */
+    public enum PremiumChange {
+        /** 그대로 둔다. */
+        NONE,
+        /** 프리미엄 근무를 일반 근무로 바꿔 일반 한도까지 잇는다. */
+        TO_REGULAR,
+        /** 프리미엄이 만료됐고 일반 한도를 이미 채웠으니 그 자리에서 끝낸다. */
+        END,
+        /** 일반 한도에 닿았을 때 프리미엄이면 6시간 근무로 늘린다 (근무 중 구매·접속 직후 캐시 로딩 전 시작 보정). */
+        EXTEND
+    }
+
+    /**
+     * 근무의 프리미엄 여부({@code shiftPremium})와 지금의 프리미엄 여부({@code premiumNow}), 받은 횟수로 할 일을 정한다.
+     * 근무 틱마다 한 번, 급여를 준 직후 한 번 부른다. 만료는 언제든 바로 반영하고(⑥), 늘리기는 일반 한도에 닿았을 때만 한다.
+     */
+    public PremiumChange premiumChange(boolean shiftPremium, boolean premiumNow, int paid) {
+        if (shiftPremium && !premiumNow) {
+            return endsWhenPremiumLapses(paid) ? PremiumChange.END : PremiumChange.TO_REGULAR;
+        }
+        if (!shiftPremium && premiumNow && paid >= maxPeriods(false)) {
+            return PremiumChange.EXTEND;
+        }
+        return PremiumChange.NONE;
+    }
+
     /** {@code paid}번 지급한 근무가 {@code elapsed}만큼 지났을 때 다음 급여를 줄 차례인지. */
     public boolean due(Duration elapsed, int paid, boolean premium) {
         return paid < maxPeriods(premium) && elapsed.compareTo(period().multipliedBy(paid + 1L)) >= 0;
