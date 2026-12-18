@@ -11,7 +11,6 @@ import kr.shkworld.shktown.core.treasury.TreasuryTypes;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
 import kr.shkworld.shktown.core.vitals.BuffMath;
-import kr.shkworld.shktown.core.workbench.Blueprints;
 import kr.shkworld.shktown.core.workbench.ClickCounter;
 import kr.shkworld.shktown.core.workbench.CraftRoll;
 import kr.shkworld.shktown.core.workbench.Production;
@@ -33,20 +32,17 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import javax.sql.DataSource;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.logging.Level;
 
@@ -69,17 +65,16 @@ public final class WorkbenchEngine {
     private final DataSource database;
     private final ProfessionalProgressRepository progress;
     private final TreasuryStorage treasury;
-    private final QuickAccessStorage quickStorage;
-    private final Map<String, QuickAccess> quickCache = new ConcurrentHashMap<>();
-    private final Object quickWrite = new Object();
+    private final WorkbenchQuickStore quick;
     private final ServiceGate gate;
     private final Messages messages;
     private final BlueprintItems blueprints;
+    private final WorkbenchItems items;
+    private final WorkbenchTasks tasks;
     private final Map<UUID, WorkbenchSession> sessions = new HashMap<>();
     private final Map<UUID, WorkbenchStatus> statuses = new ConcurrentHashMap<>();
     private final Map<UUID, WorkbenchMaterials> materials = new ConcurrentHashMap<>();
     private final Map<String, WorkbenchMaterials.Look> looks = new HashMap<>();
-    private final AtomicInteger pending = new AtomicInteger();
     private BukkitTask ticker;
     /** 버프 값을 읽는 창구 (능력치 기능이 꺼졌으면 NONE). 판정하는 순간 읽는다 (COOK-REQ-042·044). */
     private BuffLookup buffs = BuffLookup.NONE;
@@ -107,10 +102,12 @@ public final class WorkbenchEngine {
         this.database = database;
         this.progress = progress;
         this.treasury = treasury;
-        this.quickStorage = quickStorage;
         this.gate = gate;
         this.messages = messages;
         this.blueprints = new BlueprintItems(messages);
+        this.items = new WorkbenchItems(messages, blueprints);
+        this.tasks = new WorkbenchTasks(plugin);
+        this.quick = new WorkbenchQuickStore(plugin, database, quickStorage, tasks);
     }
 
     /** 알파 플레이 기록 창구를 연결한다 (alpha-data.md). */
@@ -136,7 +133,7 @@ public final class WorkbenchEngine {
 
     /** 진행 중인 비동기 기록 수 (안전 종료 대기용). */
     public int pendingTasks() {
-        return pending.get();
+        return tasks.pending();
     }
 
     /** placeholder용 읽기 전용 상태. 아무 스레드에서나 부를 수 있다. */
@@ -172,17 +169,12 @@ public final class WorkbenchEngine {
         }
         close(player.getUniqueId(), StopReason.CLOSED, true);
         var id = player.getUniqueId();
-        var key = quickKey(id, stationId);
-        async(() -> {
+        tasks.async(() -> {
             try (var c = database.getConnection()) {
                 var found = progress.find(c, id, profession.license());
                 // 읽기에 실패하면 빈 목록을 보관하지 않고 열기를 거절한다 (저장된 즐겨찾기를 덮어쓰지 않게).
-                var quick = quickCache.get(key);
-                if (quick == null) {
-                    var loaded = quickStorage.load(c, id, scope(stationId));
-                    quick = Optional.ofNullable(quickCache.putIfAbsent(key, loaded)).orElse(loaded);
-                }
-                return new Opening(found.filter(p -> p.active()).map(p -> p.grade()).orElse(null), quick);
+                var access = quick.load(c, id, stationId);
+                return new Opening(found.filter(p -> p.active()).map(p -> p.grade()).orElse(null), access);
             }
         }, opening -> {
             if (!player.isOnline()) {
@@ -334,31 +326,9 @@ public final class WorkbenchEngine {
         return true;
     }
 
-    private static String scope(String stationId) {
-        return "workbench:" + stationId;
-    }
-
-    private static String quickKey(UUID playerId, String stationId) {
-        return playerId + "/" + stationId;
-    }
-
-    /** 메모리에 먼저 반영하고 비동기로 저장한다. 저장은 한 번에 하나씩, 항상 최신 값을 써서 순서가 뒤바뀌지 않는다. */
+    /** 메모리에 먼저 반영하고 비동기로 저장한 뒤 화면을 갱신한다. */
     private void saveQuick(Player player, WorkbenchSession session, QuickAccess access) {
-        var id = session.playerId();
-        var stationId = session.placed().station().id();
-        var key = quickKey(id, stationId);
-        session.quick(access);
-        quickCache.put(key, access);
-        async(() -> {
-            synchronized (quickWrite) {
-                var latest = quickCache.get(key);
-                return JdbcTransaction.run(database, c -> {
-                    quickStorage.save(c, id, scope(stationId), latest);
-                    return null;
-                });
-            }
-        }, ignored -> {}, () -> plugin.getLogger().warning("작업대 즐겨찾기·최근 사용 저장 실패: player=" + id
-                + ", station=" + stationId));
+        quick.save(session, access);
         refresh(player, session);
     }
 
@@ -482,7 +452,7 @@ public final class WorkbenchEngine {
 
     /** 진행 재료와 현재 클릭 횟수 (액션바). */
     private void clickStatus(Player player, WorkbenchSession session, Recipe recipe) {
-        var materials = WorkbenchMaterials.of(recipe, ownedCounts(player), this::look);
+        var materials = WorkbenchMaterials.of(recipe, WorkbenchItems.ownedCounts(player), this::look);
         var text = new StringBuilder();
         for (var entry : materials.inputs()) {
             text.append(text.isEmpty() ? "" : ", ").append(entry.look().name()).append(' ').append(entry.owned())
@@ -577,7 +547,7 @@ public final class WorkbenchEngine {
         if (session == null || session.profession().license() != license) {
             return;
         }
-        async(() -> {
+        tasks.async(() -> {
             try (var c = database.getConnection()) {
                 return progress.find(c, playerId, license);
             }
@@ -696,7 +666,7 @@ public final class WorkbenchEngine {
             // 보상표(재활용): 대상·망치는 결과와 관계없이 소모하고, 보상마다 독립 판정한 것만 준다. 하나라도 얻으면 성공.
             var got = CraftRoll.rollRewards(recipe, session.rewardBonus(), ThreadLocalRandom.current());
             CustomItems.take(player, new HashMap<>(recipe.inputs()));
-            for (var stack : stacks(got)) {
+            for (var stack : WorkbenchItems.stacks(got)) {
                 CustomItems.give(player, stack);
             }
             success = !got.isEmpty();
@@ -712,18 +682,18 @@ public final class WorkbenchEngine {
         } else {
             success = true;
             CustomItems.take(player, new HashMap<>(recipe.inputs()));
-            for (var stack : outputs(recipe)) {
+            for (var stack : WorkbenchItems.outputs(recipe)) {
                 CustomItems.give(player, stack);
             }
             recipe.successItems().forEach((id, amount) -> produced.merge(id, amount, Integer::sum));
             giveExtraCooking(player, recipe).forEach((id, amount) -> produced.merge(id, amount, Integer::sum));
         }
-        recipe.tool().ifPresent(tool -> wearTool(player, tool));
+        recipe.tool().ifPresent(tool -> items.wearTool(player, tool));
         if (CraftRoll.hammerConsumed(recipe, success, ThreadLocalRandom.current())) {
             CustomItems.take(player, new HashMap<>(Map.of(recipe.hammer().orElseThrow().item(), 1)));
         }
         if (recipe.blueprint().isPresent()) {
-            useBlueprint(player, session, recipe, success);
+            items.useBlueprint(player, session, recipe, success);
         }
         // 재료 소모·결과물 지급·도구 마모를 바로 저장한다 (DEC-008, 코드 리뷰 R0-②): 이용료 출금·국고·경험치는 DB에 바로
         // 남으므로, 다음 자동 저장 전에 서버가 죽으면 결과물만 사라지는 일을 막는다. 주기(수 초)마다 한 번이라 부담은 작다.
@@ -797,7 +767,7 @@ public final class WorkbenchEngine {
             return Map.of();
         }
         var extra = batch.get();
-        var stacks = stacks(extra.outputs());
+        var stacks = WorkbenchItems.stacks(extra.outputs());
         if (!CustomItems.has(player, extra.inputs()) || !CustomItems.canReceive(player, stacks.toArray(ItemStack[]::new))) {
             return Map.of();
         }
@@ -806,60 +776,9 @@ public final class WorkbenchEngine {
         return extra.outputs();
     }
 
-    /**
-     * 제작 결과에 따라 도면을 처리한다 (CRAFT-REQ-014·017, {@link Blueprints#apply}). 쓸 도면은 인벤토리에서 자동으로 고른다
-     * ([임시, CRAFT-OPEN-001 개발자 확인 대기]). 한 칸에 여러 장이면 한 장만 처리하고 기회가 줄어든 도면은 따로 돌려준다.
-     */
-    private void useBlueprint(Player player, WorkbenchSession session, Recipe recipe, boolean success) {
-        var rules = session.profession().blueprint().orElseThrow();
-        var itemId = recipe.blueprint().orElseThrow();
-        var found = Blueprints.select(blueprints.candidates(player, itemId, rules.chances()), rules.pick());
-        if (found.isEmpty()) {
-            return; // 시작 전에 확인했으므로 거의 없다. 도면 없이 성공/실패가 이미 났으니 더 처리할 것이 없다.
-        }
-        var picked = found.get();
-        boolean protect = session.protect() && CustomItems.has(player, Map.of(rules.protectionItem(), 1));
-        var use = Blueprints.apply(picked.chances(), success, protect);
-        var inventory = player.getInventory();
-        var stack = inventory.getItem(picked.slot());
-        switch (use) {
-            case Blueprints.Use.Consumed ignored -> removeOne(inventory, picked.slot(), stack);
-            case Blueprints.Use.Destroyed ignored -> {
-                removeOne(inventory, picked.slot(), stack);
-                player.sendMessage(messages.get("workbench.blueprint.destroyed", "recipe", recipe.name()));
-            }
-            case Blueprints.Use.Protected ignored -> {
-                CustomItems.take(player, new HashMap<>(Map.of(rules.protectionItem(), 1)));
-                player.sendMessage(messages.get("workbench.blueprint.protected", "recipe", recipe.name(),
-                        "chances", picked.chances()));
-            }
-            case Blueprints.Use.Lowered lowered -> {
-                var worn = blueprints.withChances(stack, rules.chances(), lowered.remaining());
-                if (stack.getAmount() > 1) {
-                    removeOne(inventory, picked.slot(), stack);
-                    worn.setAmount(1);
-                    CustomItems.give(player, worn);
-                } else {
-                    inventory.setItem(picked.slot(), worn);
-                }
-                player.sendMessage(messages.get("workbench.blueprint.lowered", "recipe", recipe.name(),
-                        "chances", lowered.remaining()));
-            }
-        }
-    }
-
-    private static void removeOne(org.bukkit.inventory.PlayerInventory inventory, int slot, ItemStack stack) {
-        if (stack.getAmount() > 1) {
-            stack.setAmount(stack.getAmount() - 1);
-            inventory.setItem(slot, stack);
-        } else {
-            inventory.clear(slot);
-        }
-    }
-
     /** 지금 한 주기를 할 수 없는 이유. 이용료는 잔액만 본다 (실제 출금은 주기에서). */
     private Optional<StopReason> blocker(Player player, WorkbenchSession session, Recipe recipe) {
-        if (recipe.tool().isPresent() && findTool(player, recipe.tool().get().item()) == null) {
+        if (recipe.tool().isPresent() && items.findTool(player, recipe.tool().get().item()) == null) {
             return Optional.of(StopReason.NO_TOOL);
         }
         if (recipe.hammer().isPresent() && !CustomItems.has(player, Map.of(recipe.hammer().get().item(), 1))) {
@@ -879,8 +798,8 @@ public final class WorkbenchEngine {
             return Optional.of(StopReason.NO_MATERIALS);
         }
         // 성공하면 결과물만, 실패하면 기회가 준 도면 1장만 받으므로 따로 확인한다 (QA C-5 참고).
-        if (!CustomItems.canReceive(player, outputs(recipe).toArray(ItemStack[]::new))
-                || wornBlueprint(player, session, recipe).filter(worn -> !CustomItems.canReceive(player, worn)).isPresent()) {
+        if (!CustomItems.canReceive(player, WorkbenchItems.outputs(recipe).toArray(ItemStack[]::new))
+                || items.wornBlueprint(player, session, recipe).filter(worn -> !CustomItems.canReceive(player, worn)).isPresent()) {
             return Optional.of(StopReason.NO_SPACE);
         }
         if (recipe.fee() > 0) {
@@ -890,50 +809,6 @@ public final class WorkbenchEngine {
             }
         }
         return Optional.empty();
-    }
-
-    /**
-     * 여러 장 쌓인 도면이 실패로 기회가 줄면 묶음에서 떼어 따로 돌려줄 1장 (QA C-5). 기회 수가 달라 기존 묶음에 들어가지 않을 수
-     * 있어 별도 칸을 확인한다. 공간이 없으면 바닥에 떨어뜨리지 않고 멈춘다. 떼어 줄 일이 없으면 비어 있다.
-     */
-    private Optional<ItemStack> wornBlueprint(Player player, WorkbenchSession session, Recipe recipe) {
-        if (recipe.blueprint().isEmpty()) {
-            return Optional.empty();
-        }
-        var rules = session.profession().blueprint().orElseThrow();
-        return Blueprints.select(blueprints.candidates(player, recipe.blueprint().get(), rules.chances()), rules.pick())
-                .filter(picked -> picked.chances() > 1)
-                .flatMap(picked -> {
-                    var stack = player.getInventory().getItem(picked.slot());
-                    if (stack == null || stack.getAmount() <= 1) {
-                        return Optional.empty();
-                    }
-                    var worn = blueprints.withChances(stack, rules.chances(), picked.chances() - 1);
-                    worn.setAmount(1);
-                    return Optional.of(worn);
-                });
-    }
-
-    /**
-     * 한 주기에 받을 수 있는 최대 결과물 (보상표면 모든 판정이 성공한 경우)과 성공 시 돌려받는 아이템({@link Recipe#returns()},
-     * 스토브 그릇). 공간 확인과 고정 결과물 지급에 쓴다.
-     */
-    private static List<ItemStack> outputs(Recipe recipe) {
-        return stacks(recipe.successItems());
-    }
-
-    private static List<ItemStack> stacks(Map<String, Integer> items) {
-        var stacks = new ArrayList<ItemStack>();
-        items.forEach((id, amount) -> {
-            var sample = CustomItems.create(id, 1);
-            int left = amount;
-            while (left > 0) {
-                int n = Math.min(left, sample.getMaxStackSize());
-                stacks.add(CustomItems.create(id, n));
-                left -= n;
-            }
-        });
-        return stacks;
     }
 
     private boolean chargeFee(Player player, Recipe recipe, long cycleId) {
@@ -952,7 +827,7 @@ public final class WorkbenchEngine {
         var ref = "workbench:" + player.getUniqueId() + ":" + System.currentTimeMillis() + ":" + cycleId;
         var account = config.feeAccount();
         long fee = recipe.fee();
-        async(() -> JdbcTransaction.run(database, c -> treasury.deposit(c, account, fee, TreasuryTypes.Kind.DEPOSIT, ref,
+        tasks.async(() -> JdbcTransaction.run(database, c -> treasury.deposit(c, account, fee, TreasuryTypes.Kind.DEPOSIT, ref,
                 "workbench", recipe.profession() + " " + recipe.id(), System.currentTimeMillis())), ignored -> {},
                 () -> plugin.getLogger().severe("작업대 이용료 국고 기록 실패(플레이어 출금은 완료): ref=" + ref
                         + ", account=" + account + ", amount=" + fee));
@@ -964,43 +839,11 @@ public final class WorkbenchEngine {
         return registration == null ? null : registration.getProvider();
     }
 
-    private ItemStack findTool(Player player, String item) {
-        for (var stack : player.getInventory().getStorageContents()) {
-            // 고장 난(내구도 0) 도구는 쓸 수 없다: 수리를 받아야 다시 쓴다 (REPAIR-REQ-050).
-            if (item.equals(CustomItems.id(stack)) && !kr.shkworld.shktown.service.repair.RepairItems.broken(stack)) {
-                return stack;
-            }
-        }
-        return null;
-    }
-
-    private void wearTool(Player player, Recipe.ToolUse tool) {
-        if (tool.durability() == 0) {
-            return;
-        }
-        var stack = findTool(player, tool.item());
-        if (stack == null || !(stack.getItemMeta() instanceof Damageable meta)) {
-            return;
-        }
-        int max = meta.hasMaxDamage() ? meta.getMaxDamage() : stack.getType().getMaxDurability();
-        if (max <= 0) {
-            return;
-        }
-        int damage = meta.getDamage() + tool.durability();
-        // 내구도가 0이 되면 도구는 사라지지 않고 고장 상태로 남는다 (수리 기획서 REPAIR-REQ-050/051).
-        meta.setDamage(Math.min(damage, max));
-        stack.setItemMeta(meta);
-        kr.shkworld.shktown.service.repair.RepairItems.refreshLore(stack);
-        if (damage >= max) {
-            player.sendMessage(messages.get("workbench.tool-broken"));
-        }
-    }
-
     private void grantXp(WorkbenchSession session, int xp) {
         var id = session.playerId();
         var license = session.profession().license();
         // 현재 등급의 승급 기준까지만 쌓인다(ProfessionBootstrap에서 상한 등록). 장착 해제면 false
-        async(() -> JdbcTransaction.run(database, c -> progress.addExperience(c, id, license, xp)), added -> {
+        tasks.async(() -> JdbcTransaction.run(database, c -> progress.addExperience(c, id, license, xp)), added -> {
             if (!added) {
                 // 그 사이 라이선스를 해제했다: 더 생산하지 않는다.
                 closeProfession(id, license.getId(), StopReason.NO_LICENSE);
@@ -1060,18 +903,7 @@ public final class WorkbenchEngine {
             materials.remove(session.playerId());
             return;
         }
-        materials.put(session.playerId(), WorkbenchMaterials.of(recipe.get(), ownedCounts(player), this::look));
-    }
-
-    private static Map<String, Integer> ownedCounts(Player player) {
-        var owned = new HashMap<String, Integer>();
-        for (var stack : player.getInventory().getStorageContents()) {
-            var id = CustomItems.id(stack);
-            if (!id.isEmpty()) {
-                owned.merge(id, stack.getAmount(), Integer::sum);
-            }
-        }
-        return owned;
+        materials.put(session.playerId(), WorkbenchMaterials.of(recipe.get(), WorkbenchItems.ownedCounts(player), this::look));
     }
 
     private WorkbenchMaterials.Look look(String id) {
@@ -1088,63 +920,5 @@ public final class WorkbenchEngine {
         } catch (RuntimeException e) {
             return new WorkbenchMaterials.Look(Material.PAPER.name(), id);
         }
-    }
-
-    private interface Query<T> {
-        T get() throws Exception;
-    }
-
-    /**
-     * DB 작업을 비동기로 하고 결과를 메인 스레드에서 받는다. PlayerTasks와 같은 규칙 (T-CORE-022): 대기 수는 결과 콜백이
-     * 끝난 뒤에 줄고(안전 종료가 후속 처리까지 기다린다), 종료 중이라 후속 처리를 하지 못한 결과는 로그로 남긴다.
-     */
-    private <T> void async(Query<T> query, java.util.function.Consumer<T> success, Runnable failure) {
-        pending.incrementAndGet();
-        try {
-            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-                T value = null;
-                boolean ok;
-                try {
-                    value = query.get();
-                    ok = true;
-                } catch (Exception e) {
-                    ok = false;
-                    plugin.getLogger().log(Level.WARNING, "작업대 DB 작업 실패", e);
-                }
-                T result = value;
-                boolean succeeded = ok;
-                if (!plugin.isEnabled()) {
-                    dropped(succeeded);
-                    pending.decrementAndGet();
-                    return;
-                }
-                try {
-                    plugin.getServer().getScheduler().runTask(plugin, () -> {
-                        try {
-                            if (!plugin.isEnabled()) {
-                                dropped(succeeded);
-                            } else if (succeeded) {
-                                success.accept(result);
-                            } else {
-                                failure.run();
-                            }
-                        } finally {
-                            pending.decrementAndGet();
-                        }
-                    });
-                } catch (RuntimeException e) {
-                    dropped(succeeded); // 그 사이 플러그인이 꺼져 예약이 거부됨
-                    pending.decrementAndGet();
-                }
-            });
-        } catch (RuntimeException e) {
-            pending.decrementAndGet();
-            throw e;
-        }
-    }
-
-    /** DB 작업은 끝났지만 종료 중이라 메인 스레드 후속 처리(안내·재료 반환 등)를 하지 않았다. 운영자가 대조할 수 있게 남긴다. */
-    private void dropped(boolean succeeded) {
-        plugin.getLogger().warning("종료 중이라 작업대 DB 작업 결과의 후속 처리를 하지 않았습니다: 작업 " + (succeeded ? "성공" : "실패"));
     }
 }
