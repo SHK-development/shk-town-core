@@ -785,6 +785,10 @@ function Invoke-Phase([string]$Phase) {
     $info.RedirectStandardError = $true
     $process = [System.Diagnostics.Process]::Start($info)
     $script:CurrentProcess = $process
+    # Process.StandardInput은 Console.InputEncoding(코드페이지 65001이면 BOM 있는 UTF-8)을 써서 첫 명령 앞에 BOM이 붙고
+    # 서버가 그 명령을 모르는 명령으로 거절한다(2026-12-19 hold stop 실패). BOM 없는 UTF-8로 직접 쓴다.
+    $stdin = New-Object System.IO.StreamWriter($process.StandardInput.BaseStream, $Utf8)
+    $stdin.AutoFlush = $true
     $process.BeginOutputReadLine()
     $process.BeginErrorReadLine()
     Write-RunnerLock $process.Id
@@ -844,13 +848,13 @@ function Invoke-Phase([string]$Phase) {
                 Remove-RtPath $holdCommands
                 foreach ($command in $lines) {
                     $command = $command.Trim().TrimStart('/')
-                    if ($command) { Write-Host "[RT] hold 명령: $command"; $process.StandardInput.WriteLine($command) }
+                    if ($command) { Write-Host "[RT] hold 명령: $command"; $stdin.WriteLine($command) }
                 }
             }
             if (-not $kill -and -not $stopSent -and ([System.IO.File]::Exists($holdStop) -or $now -gt $started.AddMinutes($HoldMinutes))) {
                 Remove-RtPath $holdStop
                 Write-Host '[RT] hold: 서버 정상 종료(stop) 요청'
-                $process.StandardInput.WriteLine('stop')
+                $stdin.WriteLine('stop')
                 $stopSent = $now
             }
         } elseif (-not $kill) {
