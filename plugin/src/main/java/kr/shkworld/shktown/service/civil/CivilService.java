@@ -159,7 +159,7 @@ public final class CivilService implements Listener {
         }
 
         public boolean overtimeAllowed() {
-            return head() || agency.duty().map(d -> !d.overtimeApproval()).orElse(false) || record.overtimeApproved();
+            return agency.duty().map(d -> !d.needsApproval(rank)).orElse(head()) || record.overtimeApproved();
         }
     }
 
@@ -259,7 +259,7 @@ public final class CivilService implements Listener {
             for (var row : queue.rows()) {
                 var member = row.member();
                 var rank = agency.rank(member.rank()).orElse(null);
-                if (rank == null || rank.head() || sessions.containsKey(member.id())) {
+                if (rank == null || !duty.needsApproval(rank) || sessions.containsKey(member.id())) {
                     continue;
                 }
                 long pending = duty.pendingOvertimeSeconds(row.record().workedSeconds(), row.record().overtimeApproved());

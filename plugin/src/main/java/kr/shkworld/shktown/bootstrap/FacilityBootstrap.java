@@ -177,9 +177,11 @@ public final class FacilityBootstrap {
                 if (location.isEmpty() && kr.shkworld.shktown.config.location.LocationRefs.refAt(section, id + ".location") != null) {
                     continue;
                 }
+                // 자동 퇴근 위치(선택, T-CORE-045). 풀 수 없는 ref면 경고만 하고 옮기지 않는다.
+                var leave = refs.location(section, id + ".leave-location", "config.yml parttime.seats." + id + ".leave-location");
                 seats.put(id, new PartTimeShifts.Seat(name, location.orElse(null),
                         section.getString(id + ".facility", ""), section.getString(id + ".branch", ""),
-                        section.getString(id + ".job", name)));
+                        section.getString(id + ".job", name), leave.orElse(null)));
             }
         }
         var shifts = new PartTimeShifts(plugin, treasury, alerts, tasks, wages, seats, gate, messages);

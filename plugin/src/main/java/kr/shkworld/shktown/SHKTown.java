@@ -646,6 +646,9 @@ public class SHKTown extends JavaPlugin {
         // 알바 현황 (프리미엄 앱): 시설(알바 자리)이 만들어진 뒤에 연결한다.
         if (facilities.partTime() != null) {
             facilities.partTime().playEvents(alphaData.events());
+            if (navigation != null) {
+                navigation.extra(facilities.partTime()::navEntries); // 근무 장소를 내비 목적지로 (T-CORE-045)
+            }
         }
         if (premium != null && facilities.partTime() != null) {
             // 프리미엄 1회 최대 6시간 (PREMIUM-REQ-009)

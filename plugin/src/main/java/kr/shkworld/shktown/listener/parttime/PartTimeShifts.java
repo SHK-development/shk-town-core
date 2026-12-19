@@ -40,6 +40,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,17 +64,48 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     public static final String ADMIN = "shktown.parttime.admin";
     private static final String QUIT_COMMAND = "/알바 그만두기";
 
-    /** @param location 근무를 시작할 때 이동할 위치. null이면 서 있는 자리에서 근무한다. */
     /**
      * @param name     안내 문구에 쓰는 자리 이름
+     * @param location 근무를 시작할 때 이동할 위치. null이면 서 있는 자리에서 근무하고, 내비 목적지에도 넣지 않는다
      * @param facility 시설 (알바 현황, 없으면 빈 문자열)
      * @param branch   지점 (알바 현황, 없으면 빈 문자열)
      * @param job      업무 (알바 현황, 없으면 name)
+     * @param leave    자동 퇴근(근무 한도·프리미엄 만료) 때 옮길 자리 바로 앞 위치. null이면 옮기지 않는다
+     *                 (개발자 주석 "바로 앞자리로 tp", T-CORE-045)
      */
-    public record Seat(String name, Location location, String facility, String branch, String job) {
+    public record Seat(String name, Location location, String facility, String branch, String job, Location leave) {
+        public Seat(String name, Location location, String facility, String branch, String job) {
+            this(name, location, facility, branch, job, null);
+        }
+
         public Seat(String name, Location location) {
             this(name, location, "", "", name);
         }
+    }
+
+    /** 내비 목적지 ID 앞머리. navigation.yml의 같은 ID가 먼저 읽혀 이긴다. */
+    static final String NAV_PREFIX = "parttime_";
+
+    /**
+     * 위치가 있는 자리를 내비 목적지(분류 parttime, 세부 분류 = 시설)로 (개발자 주석 "근무 장소 → 내비게이션에 넣기",
+     * T-CORE-045). 형식은 navigation.yml {@code destinations} 항목과 같다.
+     */
+    static List<Map<String, Object>> navEntries(Map<String, Seat> seats, java.util.function.Function<Location, String> world) {
+        var out = new ArrayList<Map<String, Object>>();
+        seats.forEach((id, seat) -> {
+            var at = seat.location();
+            if (at == null) {
+                return;
+            }
+            out.add(Map.of("id", NAV_PREFIX + id, "name", seat.name(), "category", "parttime", "sub", seat.facility(),
+                    "world", world.apply(at), "x", at.getX(), "y", at.getY(), "z", at.getZ()));
+        });
+        return out;
+    }
+
+    /** 내비에 넣을 알바 자리 (메인 스레드, 내비를 다시 읽을 때). */
+    public List<Map<String, Object>> navEntries() {
+        return navEntries(seats, at -> at.getWorld() == null ? "" : at.getWorld().getName());
     }
 
     /** 알바 현황 한 줄 (PM 지시 2026-12-17, 아르바이트 기획서 라). */
@@ -276,10 +308,19 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     }
 
     private void end(Player player, String reason) {
+        end(player, reason, false);
+    }
+
+    /** @param auto 자동 퇴근이면 자리의 {@code leave} 위치로 옮긴다 (근무를 먼저 끝내 이동이 근무 종료로 다시 잡히지 않는다) */
+    private void end(Player player, String reason, boolean auto) {
         var shift = shifts.remove(player.getUniqueId());
         if (shift != null) {
             player.sendMessage(messages.get(reason, "total", shift.total));
             events.record(player, "parttime_end", reason.substring(reason.indexOf('.') + 1));
+            var seat = seats.get(shift.seat);
+            if (auto && seat != null && seat.leave() != null && !player.teleport(seat.leave())) {
+                plugin.getLogger().warning("[알바] 자동 퇴근 위치로 옮기지 못했습니다: " + player.getName() + ", 자리 " + shift.seat);
+            }
         }
     }
 
@@ -301,7 +342,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             // 근무 중 프리미엄 만료: 그 시점에 바로 반영한다 (개발자 결정 2026-12-18, 근무 중 구매·만료 악용 방지)
             switch (pay.premiumChange(shift.premium, premium.test(player.getUniqueId()), shift.paid)) {
                 case END -> {
-                    end(player, "parttime.premium-ended");
+                    end(player, "parttime.premium-ended", true);
                     continue;
                 }
                 case TO_REGULAR -> {
@@ -323,7 +364,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                     player.sendMessage(messages.get("parttime.extended", "minutes", pay.maxMinutes(true)));
                 }
                 if (shift.paid >= pay.maxPeriods(shift.premium)) {
-                    end(player, "parttime.finished");
+                    end(player, "parttime.finished", true);
                     continue;
                 }
             }

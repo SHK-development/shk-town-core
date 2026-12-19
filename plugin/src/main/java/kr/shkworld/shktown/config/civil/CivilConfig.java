@@ -84,7 +84,8 @@ public final class CivilConfig {
                 List.copyOf(offDutyItems),
                 duty.getBoolean("own-inventory-only", false),
                 duty.getBoolean("head-keeps-items", false),
-                headKeptItems);
+                headKeptItems,
+                duty.getInt("overtime-approval-free-grade", 0));
     }
 
     /** {@code police} 구역 (CIVIL-REQ-025·027·028·029). 구역이나 값이 없으면 {@link PoliceRules#defaults()}와 같다. */

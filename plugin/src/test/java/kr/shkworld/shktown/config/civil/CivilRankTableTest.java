@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -82,5 +83,25 @@ class CivilRankTableTest {
         assertEquals(Set.of("chief", "senior"), medical.managers());
         assertEquals(Set.of("chief", "senior"), medical.approvers());
         assertEquals(true, medical.overtimeApproval(), "의료 추가근무는 승인이 필요하다");
+    }
+
+    /** 경찰 경정 이상·청장은 추가근무 승인이 필요 없다 (경찰 기획서 주석, T-CORE-045). 의료청은 청장만. */
+    @Test
+    void policeFromChiefInspectorUpNeedNoOvertimeApproval() throws Exception {
+        var rules = shipped();
+        var police = rules.agency("police").orElseThrow();
+        var duty = police.duty().orElseThrow();
+        for (var code : List.of("commissioner", "deputy", "superintendent_general", "senior_superintendent", "superintendent",
+                "chief_inspector")) {
+            assertFalse(duty.needsApproval(police.rank(code).orElseThrow()), code);
+        }
+        for (var code : List.of("inspector", "lieutenant", "sergeant", "officer")) {
+            assertTrue(duty.needsApproval(police.rank(code).orElseThrow()), code + "(경감 이하)");
+        }
+        var medical = rules.agency("medical").orElseThrow();
+        assertFalse(medical.duty().orElseThrow().needsApproval(medical.head()));
+        assertTrue(medical.duty().orElseThrow().needsApproval(medical.rank("senior").orElseThrow()), "수석교수도 승인 대상");
+        var cityhall = rules.agency("cityhall").orElseThrow();
+        assertFalse(cityhall.duty().orElseThrow().needsApproval(cityhall.rank("manager").orElseThrow()), "시청은 승인 없음");
     }
 }

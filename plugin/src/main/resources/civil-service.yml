@@ -57,6 +57,8 @@ agencies:
       afk-clocks-out: false
       disconnect-grace-minutes: 5
       overtime-approval: true
+      # 이 급 이상(경정 grade 5 ~ 청장 0)은 추가근무 승인 없이 지급 (경찰 기획서 주석 "경정 이상 승인 불필요? → yes"). 0이면 청장만
+      overtime-approval-free-grade: 5
       managers: [commissioner, deputy]
       approvers: [commissioner]
       afk-notify: [commissioner, deputy]

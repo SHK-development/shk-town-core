@@ -309,7 +309,7 @@ public final class CityHallHelp implements Listener {
         });
     }
 
-    /** 확인 → 이동권 1장 차감 → 순간이동. 이동이 실패하면 차감한 이동권을 돌려준다. */
+    /** 확인 → 이동권 1장 차감 → 순간이동 → 전체 채팅 알림. 이동이 실패하면 차감한 이동권을 돌려준다. */
     void visit(Player staff, UUID targetId) {
         if (!settings.enabled() || !staff.isOnline()) {
             return;
@@ -338,5 +338,6 @@ public final class CityHallHelp implements Listener {
         }
         staff.sendMessage(messages.get("cityhall.visited", "player", target.getName()));
         target.sendMessage(messages.get("cityhall.staff-arrived", "player", staff.getName()));
+        plugin.getServer().broadcast(messages.get("cityhall.visit-announce", "player", target.getName(), "staff", staff.getName()));
     }
 }
