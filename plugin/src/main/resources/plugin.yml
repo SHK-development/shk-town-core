@@ -90,7 +90,7 @@ commands:
   shkgift:
     description: 선물함 지급·조회 (관리자)
     usage: |-
-      /shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수(예 7일)] <사유...>
+      /shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수(예 7일)] <사유...> [-- 메모]
       /shkgift list
     permission: shktown.gift.admin
     permission-message: 권한이 없습니다.
