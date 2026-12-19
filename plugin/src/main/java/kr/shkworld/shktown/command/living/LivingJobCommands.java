@@ -282,7 +282,8 @@ public final class LivingJobCommands {
                 return;
             }
             if (done) {
-                player.sendMessage(messages.get("living.job.delivery-already-done", "job", profile.name()));
+                player.sendMessage(messages.get("living.job.delivery-already-done", "job", profile.name(),
+                        "reset", TimeSettings.dailyQuest().resetText(java.time.Instant.now(), zone)));
             } else if (!CustomItems.has(player, rule.materials())) {
                 player.sendMessage(messages.get("living.job.delivery-materials-missing", "material", profile.material()));
             } else {
@@ -317,7 +318,8 @@ public final class LivingJobCommands {
         }, reserved -> {
             if (!reserved) {
                 status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END);
-                player.sendMessage(messages.get("living.job.delivery-already-done", "job", profile.name()));
+                player.sendMessage(messages.get("living.job.delivery-already-done", "job", profile.name(),
+                        "reset", TimeSettings.dailyQuest().resetText(java.time.Instant.now(), zone)));
                 return;
             }
             try {

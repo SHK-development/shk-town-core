@@ -24,6 +24,7 @@ public final class TimeSettings {
 
     private static volatile TimeScale scale = TimeScale.NONE;
     private static volatile ResetPeriod dailyQuest = ResetPeriod.DAILY;
+    private static volatile ResetPeriod slaughter = ResetPeriod.DAILY;
 
     private TimeSettings() {}
 
@@ -48,6 +49,21 @@ public final class TimeSettings {
         return dailyQuest.periodStart(now, zone);
     }
 
+    /** 일일 납품 리셋 주기 (안내 문구에 다음 리셋 시각·주기 길이를 보일 때). */
+    public static ResetPeriod dailyQuest() {
+        return dailyQuest;
+    }
+
+    /** 도축 입장권 기본 구매·하루 입장 횟수의 이번 기간 번호 (기간이 시작된 epoch 초). 저장·비교는 이 값으로 한다. */
+    public static long slaughterPeriod(Instant now, ZoneId zone) {
+        return slaughter.periodStart(now, zone);
+    }
+
+    /** 도축 리셋 주기 (안내 문구에 다음 리셋 시각·주기 길이를 보일 때). */
+    public static ResetPeriod slaughter() {
+        return slaughter;
+    }
+
     /** time.yml을 읽어 적용한다. 파일이 없으면 기본 파일을 만든다. 읽었으면 true, 못 읽으면 이전 값을 두고 false. */
     public static boolean reload(JavaPlugin plugin) {
         try {
@@ -60,24 +76,31 @@ public final class TimeSettings {
             var section = yaml.getConfigurationSection("scale");
             var parsed = TimeScale.parse(section == null ? null : section.getValues(false));
             parsed.warnings().forEach(warning -> plugin.getLogger().warning(FILE + " " + warning));
-            var period = ResetPeriod.DAILY;
-            var text = yaml.getString("reset.daily-quest");
-            if (text == null) {
-                plugin.getLogger().warning(FILE + " reset.daily-quest가 없어 24h로 씁니다.");
-            } else {
-                try {
-                    period = ResetPeriod.parse(text);
-                } catch (IllegalArgumentException | ArithmeticException error) {
-                    plugin.getLogger().warning(FILE + " reset.daily-quest를 읽을 수 없어 24h로 씁니다: " + error.getMessage());
-                }
-            }
+            var period = period(plugin, yaml.getString("reset.daily-quest"), "reset.daily-quest");
+            var slaughterPeriod = period(plugin, yaml.getString("reset.slaughter"), "reset.slaughter");
             scale = parsed.scale();
             dailyQuest = period;
-            plugin.getLogger().info("시간 설정: 배율 " + describe(parsed.scale()) + ", 일일 납품 리셋 " + period.duration());
+            slaughter = slaughterPeriod;
+            plugin.getLogger().info("시간 설정: 배율 " + describe(parsed.scale()) + ", 일일 납품 리셋 " + period.duration()
+                    + ", 도축 리셋 " + slaughterPeriod.duration());
             return true;
         } catch (IOException | InvalidConfigurationException | RuntimeException error) {
             plugin.getLogger().log(Level.WARNING, FILE + "을 읽지 못했습니다. 이전 값을 씁니다.", error);
             return false;
+        }
+    }
+
+    /** 주기 문자열을 읽는다. 없거나 잘못되면 경고하고 24h다. */
+    private static ResetPeriod period(JavaPlugin plugin, String text, String key) {
+        if (text == null) {
+            plugin.getLogger().warning(FILE + " " + key + "가 없어 24h로 씁니다.");
+            return ResetPeriod.DAILY;
+        }
+        try {
+            return ResetPeriod.parse(text);
+        } catch (IllegalArgumentException | ArithmeticException error) {
+            plugin.getLogger().warning(FILE + " " + key + "를 읽을 수 없어 24h로 씁니다: " + error.getMessage());
+            return ResetPeriod.DAILY;
         }
     }
 

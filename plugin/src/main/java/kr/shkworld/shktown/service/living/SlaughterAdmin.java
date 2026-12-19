@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.living;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.message.Messages;
@@ -11,7 +12,6 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.time.LocalDate;
 
 /** 도축장 운영 명령 ({@code /도축장관리}). 세션 상태와 무관하므로 {@link SlaughterModule}과 따로 둔다. */
 public final class SlaughterAdmin {
@@ -106,10 +106,11 @@ public final class SlaughterAdmin {
     private void resetEntries(CommandSender sender, OfflinePlayer target, AdminAudit.Request request) {
         var id = target.getUniqueId();
         String name = target.getName() != null ? target.getName() : id.toString();
-        long day = rules.today();
+        long day = TimeSettings.slaughterPeriod(java.time.Instant.now(), rules.zone());
         tasks.run(id, connection -> JdbcTransaction.run(connection, c -> {
             int before = storage.resetEntries(c, id, day);
-            audit.record(c, request.done(id, name, LocalDate.ofEpochDay(day) + " 입장 횟수 초기화", before + "회", "0회"));
+            audit.record(c, request.done(id, name, java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond(day), rules.zone())
+                    + " 기간 입장 횟수 초기화", before + "회", "0회"));
             return before;
         }), before -> {
             sender.sendMessage(messages.get("living.slaughter.admin-entries-reset", "player", name, "before", before));

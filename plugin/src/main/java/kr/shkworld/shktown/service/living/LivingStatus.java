@@ -5,7 +5,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.text.NumberFormat;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Locale;
@@ -117,7 +116,9 @@ public final class LivingStatus {
         }
         var daily = entries;
         if (daily != null) {
-            var wallet = slaughter.wallet(connection, player, LocalDate.ofInstant(now, daily.zone()).toEpochDay());
+            var wallet = slaughter.wallet(connection, player, TimeSettings.slaughterPeriod(now, daily.zone()));
+            var reset = TimeSettings.slaughter().resetText(now, daily.zone());
+            values.put(key + "_reset", reset);
             var key = LicenseType.SKINNING.getId();
             values.put(key + "_entries", wallet.entriesToday() + " / " + daily.limit());
             // 예전 DB 잔액만이다. 표시 값은 LivingStatusFeed가 가방의 추가 도전권 아이템을 더해 만든다.
@@ -128,7 +129,8 @@ public final class LivingStatus {
             boolean full = wallet.basicBoughtToday() >= daily.basicDaily();
             values.put(key + "_basic_bought", wallet.basicBoughtToday() + " / " + daily.basicDaily());
             values.put(key + "_basic" + STATE, full ? LIMIT : OPEN);
-            values.put(key + "_basic" + ACTION, full ? plain("living.status.ticket-action-limit", "limit", daily.basicDaily())
+            values.put(key + "_basic" + ACTION, full ? plain("living.status.ticket-action-limit", "limit", daily.basicDaily(),
+                    "period", TimeSettings.slaughter().lengthText(), "reset", reset)
                     : plain("living.status.buy-action-open"));
         }
         return values;
@@ -166,8 +168,10 @@ public final class LivingStatus {
                 values.put(base, plain(done ? "living.status.delivery-done" : "living.status.delivery-open"));
                 // 메뉴 조건(클릭 가능 여부)용 원시 값과, 버튼 안내 문구 (D2: 완료한 납품이 다시 가능해 보이지 않게)
                 values.put(base + STATE, done ? DONE : OPEN);
-                values.put(base + ACTION, plain(done ? "living.status.delivery-action-done"
-                        : "living.status.delivery-action-open"));
+                var reset = TimeSettings.dailyQuest().resetText(now, delivery.get().zone());
+                values.put(base + "_reset", reset);
+                values.put(base + ACTION, done ? plain("living.status.delivery-action-done", "reset", reset)
+                        : plain("living.status.delivery-action-open"));
             }
         }
     }

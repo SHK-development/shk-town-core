@@ -56,7 +56,7 @@ health: {max: 100, fatal: 0}
 # 5급 경험치는 이 값에서 멈춘다 (개발자 2026-12-09)
 experience-cap: 15000
 
-# 일일 구매·입장 제한 초기화 기준 (00:00)
+# 일일 구매·입장 제한 초기화의 시간대. 초기화 주기는 time.yml reset.slaughter (정식 24h는 이 시간대의 00:00)
 timezone: Asia/Seoul
 
 # 도축용 칼 (기획 §3.바). 공격력·내구도는 CraftEngine 아이템 정의에서 관리한다 (S12.5 밸런싱)

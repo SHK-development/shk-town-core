@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.persistence.living;
 
 import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.core.time.ResetPeriod;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.persistence.license.LifeLicenseSchema;
 import kr.shkworld.shktown.testsupport.SwitchableDataSource;
@@ -9,6 +10,8 @@ import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
@@ -85,6 +88,89 @@ abstract class LivingDeliveryStorageContract {
         assertFalse(reserve(player, MINING, "구리", DAY));
         assertEquals(3, count("SELECT COUNT(*) FROM life_deliveries WHERE license_id = 'mining'"));
         assertEquals(1, count("SELECT COUNT(*) FROM life_deliveries WHERE tier = '구리'"), "저장된 키가 그대로 조회됨");
+    }
+
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
+    private static long periodAt(String period, int day, int hour, int minute, int second) {
+        var at = LocalDateTime.of(2026, 12, day, hour, minute, second).atZone(SEOUL).toInstant();
+        return ResetPeriod.parse(period).periodStart(at, SEOUL);
+    }
+
+    private boolean done(UUID id, LicenseType type, String tier, long period) throws SQLException {
+        try (var connection = db.getConnection()) {
+            return storage.doneToday(connection, id, type, tier, period);
+        }
+    }
+
+    @Test
+    void twoHourBoundaryReopensTheDeliveryButNeverTwiceInOnePeriod() throws Exception {
+        long before = periodAt("2h", 20, 1, 59, 59);
+        long after = periodAt("2h", 20, 2, 0, 0);
+        assertTrue(reserve(player, WOODCUTTING, "e", before));
+        assertFalse(reserve(player, WOODCUTTING, "e", periodAt("2h", 20, 0, 0, 0)), "같은 기간(00:00~01:59:59) 중복 납품 불가");
+        assertTrue(done(player, WOODCUTTING, "e", before));
+        assertFalse(done(player, WOODCUTTING, "e", after), "02:00:00부터는 새 기간이라 완료가 아니다");
+
+        assertTrue(reserve(player, WOODCUTTING, "e", after), "경계 뒤 다시 납품할 수 있다");
+        assertFalse(reserve(player, WOODCUTTING, "e", periodAt("2h", 20, 3, 59, 59)));
+        assertFalse(reserve(player, WOODCUTTING, "e", before), "경계 뒤에 이전 기간으로 되돌려 다시 받지 않는다");
+        assertTrue(reserve(player, WOODCUTTING, "e", periodAt("2h", 20, 4, 0, 0)));
+    }
+
+    @Test
+    void recordsComeOnlyFromTheStoredPeriodStartSoARestartKeepsTheState() throws Exception {
+        long period = periodAt("2h", 20, 5, 0, 0);
+        assertTrue(reserve(player, MINING, "철", period));
+        storage = new LivingDeliveryStorage(null, new LifeLicenseRepository()); // 재기동: 메모리 상태 없음
+        assertFalse(reserve(player, MINING, "철", period));
+        assertTrue(done(player, MINING, "철", period));
+        assertTrue(reserve(player, MINING, "철", periodAt("2h", 20, 6, 0, 0)));
+    }
+
+    @Test
+    void changingThePeriodLengthNeverReopensAnEarlierPeriodAndOldEpochDaysAreEarlier() throws Exception {
+        assertTrue(reserve(player, MINING, "구리", DAY), "예전 epochDay 기록");
+        long daily = periodAt("24h", 20, 10, 30, 0);
+        assertTrue(reserve(player, MINING, "구리", daily), "옛 epochDay(2만)는 어떤 기간 번호보다 작다");
+        // 24h -> 2h: 자정 기록 뒤 10:00 기간은 새 기간
+        assertTrue(reserve(player, MINING, "구리", periodAt("2h", 20, 10, 30, 0)));
+        // 2h -> 1h: 같은 10:00 시작이면 같은 기간
+        assertFalse(reserve(player, MINING, "구리", periodAt("1h", 20, 10, 59, 0)));
+        assertTrue(reserve(player, MINING, "구리", periodAt("1h", 20, 11, 0, 0)));
+        // 1h -> 24h로 돌려도 11:00 기록이 자정보다 늦어 같은 날에는 다시 열리지 않는다 (안전한 쪽)
+        assertFalse(reserve(player, MINING, "구리", daily));
+        assertTrue(reserve(player, MINING, "구리", periodAt("24h", 21, 0, 0, 0)), "다음 자정에는 열린다");
+    }
+
+    @Test
+    void concurrentReservationsAroundTheBoundaryNeverPayTwiceInOnePeriod() throws Exception {
+        long before = periodAt("2h", 20, 1, 59, 59);
+        long after = periodAt("2h", 20, 2, 0, 0);
+        int threads = 10;
+        var pool = Executors.newFixedThreadPool(threads);
+        try {
+            var start = new CountDownLatch(1);
+            var results = new ArrayList<Future<Boolean>>();
+            for (int i = 0; i < threads; i++) {
+                long period = i % 2 == 0 ? before : after;
+                Callable<Boolean> task = () -> {
+                    start.await();
+                    return reserve(player, MINING, "금", period);
+                };
+                results.add(pool.submit(task));
+            }
+            start.countDown();
+            int succeeded = 0;
+            for (var result : results) {
+                succeeded += result.get() ? 1 : 0;
+            }
+            // 이전 기간 1번, 새 기간 1번이 최대이고 (새 기간이 먼저 기록되면 이전 기간은 거절된다), 기간당 두 번은 없다
+            assertTrue(succeeded == 1 || succeeded == 2, "성공 " + succeeded);
+            assertTrue(done(player, MINING, "금", after));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

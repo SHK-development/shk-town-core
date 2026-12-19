@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.persistence.living;
 
 import kr.shkworld.shktown.core.license.LicenseType;
+import kr.shkworld.shktown.core.time.ResetPeriod;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.persistence.license.LifeLicenseSchema;
@@ -12,6 +13,8 @@ import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -20,6 +23,7 @@ import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -200,6 +204,118 @@ abstract class SlaughterStorageContract {
                     "ITEM 입장은 DB에 쓴 것이 없다: 아이템 반환은 호출자가 한다");
         }
         assertEquals(new Wallet(8, 1, 2, 0), wallet(DAY), "입장 3장·도전 2장 중 되돌린 2장·1장만 복구");
+    }
+
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
+    /** 서울 12/20 시각의 기간 번호 (time.yml reset.slaughter가 period일 때). */
+    private static long periodAt(String period, int hour, int minute, int second) {
+        var at = LocalDateTime.of(2026, 12, 20, hour, minute, second).atZone(SEOUL).toInstant();
+        return ResetPeriod.parse(period).periodStart(at, SEOUL);
+    }
+
+    private void useAllEntries(long period, Entry fourth) throws SQLException {
+        for (int i = 0; i < ENTRY_LIMIT; i++) {
+            assertEquals(Entry.DAILY, enter(1, period));
+        }
+        assertEquals(fourth, enter(1, period), "같은 기간에 한도를 넘는 입장은 없다");
+    }
+
+    @Test
+    void twoHourBoundaryReopensThreePurchasesAndThreeEntriesButNotWithinThePeriod() throws SQLException {
+        long before = periodAt("2h", 1, 59, 59);
+        long after = periodAt("2h", 2, 0, 0);
+        assertNotEquals(before, after, "02:00:00에 기간이 바뀐다");
+        assertEquals(before, periodAt("2h", 0, 0, 0));
+        assertEquals(after, periodAt("2h", 3, 59, 59));
+        assertTrue(grant(3, true, before));
+        assertFalse(grant(1, true, before), "같은 기간 중복 구매 불가");
+        assertTrue(grant(20, false, before));
+        useAllEntries(before, Entry.ITEM);
+
+        // 경계 뒤: 구매 3장·입장 3회가 다시 열린다
+        assertEquals(new Wallet(23 - ENTRY_LIMIT, 0, 0, 0), wallet(after));
+        assertTrue(grant(3, true, after));
+        assertFalse(grant(1, true, after));
+        useAllEntries(after, Entry.ITEM);
+        assertEquals(ENTRY_LIMIT, wallet(after).entriesToday());
+        assertEquals(BASIC_LIMIT, wallet(after).basicBoughtToday());
+    }
+
+    @Test
+    void stateAfterARestartComesOnlyFromTheStoredPeriodStart() throws SQLException {
+        long first = periodAt("2h", 3, 0, 0);
+        assertTrue(grant(3, true, first));
+        assertTrue(grant(20, false, first));
+        useAllEntries(first, Entry.ITEM);
+
+        // 재기동: 새 저장소 객체와 새 연결. 메모리에는 아무것도 남지 않는다
+        storage = new SlaughterStorage();
+        assertEquals(ENTRY_LIMIT, wallet(first).entriesToday(), "같은 기간이면 사용량이 그대로");
+        assertEquals(Entry.ITEM, enter(1, first));
+        assertEquals(0, wallet(periodAt("2h", 4, 0, 0)).entriesToday(), "다음 기간이면 새로 센다");
+        assertEquals(Entry.DAILY, enter(1, periodAt("2h", 4, 0, 0)));
+    }
+
+    @Test
+    void oldEpochDayRecordsAreReadAsAnEarlierPeriod() throws SQLException {
+        assertTrue(grant(30, false, DAY));
+        useAllEntries(DAY, Entry.ITEM);
+        // 예전 기록(epochDay 20,000)은 어떤 기간 시작 epoch 초보다 작아 새 기간으로 본다
+        long period = periodAt("24h", 10, 0, 0);
+        assertTrue(period > DAY);
+        assertEquals(Entry.DAILY, enter(1, period));
+        assertTrue(grant(3, true, period));
+    }
+
+    @Test
+    void switchingBetweenOneTwoAndTwentyFourHoursNeverGivesAnEarlierPeriodAnExtraEntry() throws SQLException {
+        assertTrue(grant(100, false, DAY));
+        long day = periodAt("24h", 10, 30, 0);          // 00:00
+        long twoHour = periodAt("2h", 10, 30, 0);        // 10:00
+        long oneHour = periodAt("1h", 10, 30, 0);        // 10:00
+        assertEquals(twoHour, oneHour, "1h와 2h는 같은 시각을 시작으로 볼 수 있다");
+        useAllEntries(day, Entry.ITEM);
+
+        // 24h -> 2h: 자정 기록은 10:00 기간보다 앞이라 새 기간으로 열린다
+        useAllEntries(twoHour, Entry.ITEM);
+        // 2h -> 24h: 이미 10:00 기록이 있어 자정 기간으로 되돌아가도 다시 열리지 않는다 (안전한 쪽)
+        assertEquals(Entry.ITEM, enter(1, day), "이미 더 늦은 기간 기록이 있으면 이전 기간으로 되돌려 열지 않는다");
+        assertEquals(ENTRY_LIMIT, wallet(twoHour).entriesToday());
+        // 다음 날 자정에는 24h도 열린다
+        long nextDay = ResetPeriod.parse("24h").periodStart(
+                LocalDateTime.of(2026, 12, 21, 0, 0, 0).atZone(SEOUL).toInstant(), SEOUL);
+        assertEquals(Entry.DAILY, enter(1, nextDay));
+    }
+
+    @Test
+    void concurrentEntriesAcrossTheBoundaryStayWithinOneLimitPerPeriod() throws Exception {
+        long before = periodAt("2h", 1, 59, 59);
+        long after = periodAt("2h", 2, 0, 0);
+        assertTrue(grant(100, false, before));
+        var pool = Executors.newFixedThreadPool(12);
+        var start = new CountDownLatch(1);
+        var futures = new ArrayList<java.util.concurrent.Future<Entry>>();
+        for (int i = 0; i < 12; i++) {
+            long period = i % 2 == 0 ? before : after;
+            Callable<Entry> task = () -> {
+                start.await();
+                return enter(1, period);
+            };
+            futures.add(pool.submit(task));
+        }
+        start.countDown();
+        int daily = 0;
+        for (var future : futures) {
+            if (future.get() == Entry.DAILY) {
+                daily++;
+            }
+        }
+        pool.shutdown();
+        // 경계에서 겹쳐도 새 기간이 먼저 기록되면 이전 기간은 거절된다: 두 기간 합쳐 최대 6회, 기간별 3회를 넘지 않는다
+        assertTrue(daily >= ENTRY_LIMIT && daily <= 2 * ENTRY_LIMIT, "성공 " + daily);
+        assertTrue(wallet(after).entriesToday() <= ENTRY_LIMIT);
+        assertTrue(wallet(after).entriesToday() >= 1);
     }
 
     @Test

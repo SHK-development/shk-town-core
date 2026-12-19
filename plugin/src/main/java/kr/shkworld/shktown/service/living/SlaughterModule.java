@@ -235,12 +235,13 @@ public final class SlaughterModule {
 
     private void info(Player player) {
         var id = player.getUniqueId();
-        long day = rules.today();
+        long day = TimeSettings.slaughterPeriod(java.time.Instant.now(), rules.zone());
         tasks.run(player, connection -> storage.wallet(connection, id, day), wallet -> {
             player.sendMessage(messages.get("living.slaughter.info", "tickets", SlaughterTickets.owned(player),
                     "passes", SlaughterEntryPlan.displayedPasses(wallet.passes(), SlaughterExtraTickets.owned(player)),
                     "entries", wallet.entriesToday(), "entry-limit", rules.dailyEntries(),
-                    "bought", wallet.basicBoughtToday(), "buy-limit", rules.tickets().basicDaily()));
+                    "bought", wallet.basicBoughtToday(), "buy-limit", rules.tickets().basicDaily(),
+                    "reset", TimeSettings.slaughter().resetText(java.time.Instant.now(), rules.zone())));
             for (var animal : rules.animals().values()) {
                 player.sendMessage(messages.get("living.slaughter.info-pen", "pen", animal.name(),
                         "tickets", animal.tickets(), "free", pens.free(animal.key())));
@@ -308,7 +309,7 @@ public final class SlaughterModule {
             player.sendMessage(messages.get("living.slaughter.full", "pen", animal.get().name()));
             return;
         }
-        long day = rules.today();
+        long day = TimeSettings.slaughterPeriod(java.time.Instant.now(), rules.zone());
         int cost = animal.get().tickets();
         if (SlaughterTickets.owned(player) < cost) {
             pens.release(pen.get(), id);
@@ -341,7 +342,8 @@ public final class SlaughterModule {
                 pens.release(pen.get(), id);
                 if (player.isOnline()) {
                     player.sendMessage(SlaughterExtraTickets.owned(player) < 1
-                            ? messages.get("living.slaughter.no-entries", "limit", rules.dailyEntries())
+                            ? messages.get("living.slaughter.no-entries", "limit", rules.dailyEntries(),
+                                    "reset", TimeSettings.slaughter().resetText(java.time.Instant.now(), rules.zone()))
                             : messages.get("living.slaughter.no-tickets", "tickets", cost));
                 }
                 return;

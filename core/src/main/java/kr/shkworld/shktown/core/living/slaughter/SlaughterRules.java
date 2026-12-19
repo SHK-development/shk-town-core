@@ -20,7 +20,7 @@ import java.util.random.RandomGenerator;
  * @param seconds       제한시간 (300초)
  * @param health        도축장 안에서만 쓰는 최소 가상 체력 (SLAUGHTER-DEC-004)
  * @param experienceCap 최고 등급(5급)의 경험치 상한 (15,000에서 정지)
- * @param zone          일일 제한 기준 시간대 (Asia/Seoul)
+ * @param zone          일일 제한 기준 시간대 (Asia/Seoul). 리셋 주기는 time.yml reset.slaughter
  * @param pens          사전 제작 우리 목록 (YML 관리)
  */
 public record SlaughterRules(Map<String, Animal> animals, Map<Integer, Integer> extraMeat, Tickets tickets,
@@ -34,11 +34,6 @@ public record SlaughterRules(Map<String, Animal> animals, Map<Integer, Integer> 
         animals = Map.copyOf(animals);
         extraMeat = Map.copyOf(extraMeat);
         pens = List.copyOf(pens);
-    }
-
-    /** 일일 제한의 오늘 ({@link #zone} 기준 epoch day). */
-    public long today() {
-        return java.time.LocalDate.now(zone).toEpochDay();
     }
 
     /**

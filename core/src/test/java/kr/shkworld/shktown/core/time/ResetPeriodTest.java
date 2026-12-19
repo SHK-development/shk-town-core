@@ -102,6 +102,62 @@ class ResetPeriodTest {
     }
 
     @Test
+    void twoHourBoundaryIsExactlyAtTheEvenHourInSeoul() {
+        var twoHours = ResetPeriod.parse("2h");
+
+        long before = twoHours.periodStart(seoul(12, 20, 1, 59, 59), SEOUL);
+        long after = twoHours.periodStart(seoul(12, 20, 2, 0, 0), SEOUL);
+
+        assertNotEquals(before, after);
+        assertEquals(seoul(12, 20, 0, 0, 0).getEpochSecond(), before);
+        assertEquals(seoul(12, 20, 2, 0, 0).getEpochSecond(), after);
+        assertEquals(before, twoHours.periodStart(seoul(12, 20, 0, 0, 0), SEOUL));
+        assertEquals(after, twoHours.periodStart(seoul(12, 20, 3, 59, 59), SEOUL));
+        // 하루 12번, 자정에도 짝수 시각에 맞물린다
+        assertEquals(seoul(12, 21, 0, 0, 0).getEpochSecond(), twoHours.periodStart(seoul(12, 21, 0, 0, 1), SEOUL));
+        assertEquals(seoul(12, 20, 22, 0, 0).getEpochSecond(), twoHours.periodStart(seoul(12, 20, 23, 59, 59), SEOUL));
+    }
+
+    @Test
+    void sameInstantAlwaysGivesTheSamePeriodSoARestartChangesNothing() {
+        var twoHours = ResetPeriod.parse("2h");
+        var at = seoul(12, 20, 5, 17, 3);
+        // 메모리 상태 없이 시각만으로 정해진다: 새 객체로 다시 만들어도 같다
+        assertEquals(twoHours.periodStart(at, SEOUL), ResetPeriod.parse("2h").periodStart(at, SEOUL));
+        assertEquals(twoHours.nextStart(at, SEOUL), ResetPeriod.parse("2h").nextStart(at, SEOUL));
+    }
+
+    @Test
+    void nextStartIsTheExclusiveEndOfThePeriod() {
+        var twoHours = ResetPeriod.parse("2h");
+        assertEquals(seoul(12, 20, 2, 0, 0), twoHours.nextStart(seoul(12, 20, 1, 59, 59), SEOUL));
+        assertEquals(seoul(12, 20, 4, 0, 0), twoHours.nextStart(seoul(12, 20, 2, 0, 0), SEOUL));
+        assertEquals(seoul(12, 21, 0, 0, 0), ResetPeriod.parse("24h").nextStart(seoul(12, 20, 12, 0, 0), SEOUL));
+        assertEquals(seoul(12, 22, 0, 0, 0), ResetPeriod.parse("48h").nextStart(seoul(12, 20, 12, 0, 0), SEOUL));
+        assertEquals(seoul(12, 20, 11, 0, 0), ResetPeriod.parse("1h").nextStart(seoul(12, 20, 10, 59, 59), SEOUL));
+    }
+
+    @Test
+    void resetTextReadsNaturallyAtEveryPeriod() {
+        var noon = seoul(12, 20, 12, 0, 0);
+        assertEquals("00:00", ResetPeriod.parse("24h").resetText(noon, SEOUL), "24h는 자정");
+        assertEquals("14:00", ResetPeriod.parse("2h").resetText(noon, SEOUL));
+        assertEquals("13:00", ResetPeriod.parse("1h").resetText(noon, SEOUL));
+        assertEquals("12:30", ResetPeriod.parse("30m").resetText(seoul(12, 20, 12, 15, 0), SEOUL));
+        assertEquals("12/22 00:00", ResetPeriod.parse("48h").resetText(noon, SEOUL), "24시간보다 멀면 날짜도 보인다");
+    }
+
+    @Test
+    void lengthTextNamesThePeriod() {
+        assertEquals("하루", ResetPeriod.parse("24h").lengthText());
+        assertEquals("2일", ResetPeriod.parse("48h").lengthText());
+        assertEquals("2시간", ResetPeriod.parse("2h").lengthText());
+        assertEquals("1시간", ResetPeriod.parse("1h").lengthText());
+        assertEquals("30분", ResetPeriod.parse("30m").lengthText());
+        assertEquals("1시간 30분", ResetPeriod.parse("90m").lengthText());
+    }
+
+    @Test
     void rejectsPeriodsThatWouldNotLandOnMidnightOrTheHour() {
         assertThrows(IllegalArgumentException.class, () -> ResetPeriod.parse("5h"));
         assertThrows(IllegalArgumentException.class, () -> ResetPeriod.parse("36h"));

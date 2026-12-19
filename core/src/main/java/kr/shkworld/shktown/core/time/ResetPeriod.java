@@ -6,7 +6,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 
 /**
- * 일일 퀘스트(납품 등)의 리셋 주기 (time.yml {@code reset.daily-quest}). 24시간(그리고 그 배수)은 시간대의 자정 경계이고,
+ * 일일 리셋 주기 (time.yml {@code reset.daily-quest}·{@code reset.slaughter}). 24시간(그리고 그 배수)은 시간대의 자정 경계이고,
  * 하루를 나누는 주기(1h 등)는 그 시간대의 정시 경계다.
  *
  * <p>기간 번호로 {@link #periodStart}, 곧 이 주기가 시작된 시각(epoch 초)을 쓴다. 주기를 바꿔도 번호가 같은 단위(시각)라서
@@ -59,6 +59,49 @@ public final class ResetPeriod {
 
     public Duration duration() {
         return Duration.ofSeconds(seconds);
+    }
+
+    /** {@code now}가 속한 주기가 끝나는, 곧 다음 주기가 시작하는 시각. */
+    public Instant nextStart(Instant now, ZoneId zone) {
+        long start = periodStart(now, zone);
+        if (seconds % DAY_SECONDS == 0) {
+            var firstDay = Instant.ofEpochSecond(start).atZone(zone).toLocalDate();
+            return firstDay.plusDays(seconds / DAY_SECONDS).atStartOfDay(zone).toInstant();
+        }
+        return Instant.ofEpochSecond(start + seconds);
+    }
+
+    /**
+     * 안내 문구용 다음 리셋 시각: 24시간 안이면 "14:00", 더 멀면 "12/22 00:00". 24h 주기는 늘 "00:00"이다.
+     */
+    public String resetText(Instant now, ZoneId zone) {
+        var next = nextStart(now, zone);
+        var local = next.atZone(zone);
+        boolean far = Duration.between(now, next).compareTo(Duration.ofHours(24)) > 0;
+        return String.format("%s%02d:%02d", far ? local.getMonthValue() + "/" + local.getDayOfMonth() + " " : "",
+                local.getHour(), local.getMinute());
+    }
+
+    /** 안내 문구용 주기 길이: "하루", "2일", "2시간", "30분", "1시간 30분". */
+    public String lengthText() {
+        if (seconds % DAY_SECONDS == 0) {
+            long days = seconds / DAY_SECONDS;
+            return days == 1 ? "하루" : days + "일";
+        }
+        long hours = seconds / 3_600;
+        long minutes = seconds % 3_600 / 60;
+        long rest = seconds % 60;
+        var text = new StringBuilder();
+        if (hours > 0) {
+            text.append(hours).append("시간");
+        }
+        if (minutes > 0) {
+            text.append(text.isEmpty() ? "" : " ").append(minutes).append("분");
+        }
+        if (rest > 0) {
+            text.append(text.isEmpty() ? "" : " ").append(rest).append("초");
+        }
+        return text.toString();
     }
 
     /** {@code now}가 속한 주기의 시작 시각(epoch 초). 같은 주기 안에서는 같고, 경계를 지나면 커진다. */

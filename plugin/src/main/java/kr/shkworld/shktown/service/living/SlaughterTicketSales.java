@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.living;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.listener.living.PlayerStatusEvent;
 import kr.shkworld.shktown.message.Messages;
@@ -87,7 +88,7 @@ final class SlaughterTicketSales {
             return;
         }
         var id = player.getUniqueId();
-        long day = rules.today();
+        long day = TimeSettings.slaughterPeriod(java.time.Instant.now(), rules.zone());
         int count = amount;
         // ① 일일 구매량을 먼저 기록하고 ② 같은 틱에 출금 후 입장권 아이템을 지급, 출금 실패 시 ③ 기록을 되돌린다.
         // 기록부터 지급·되돌림까지 메뉴는 구매 전 상태를 유지하고 끝나면 바로 다시 읽는다 (D2·D5). END는 모든 끝에서 한 번.
@@ -100,7 +101,9 @@ final class SlaughterTicketSales {
                 rules.tickets().basicDaily()), granted -> {
             if (!granted) {
                 finished.run();
-                player.sendMessage(messages.get("living.slaughter.ticket-daily-limit", "limit", rules.tickets().basicDaily()));
+                player.sendMessage(messages.get("living.slaughter.ticket-daily-limit", "limit", rules.tickets().basicDaily(),
+                        "period", TimeSettings.slaughter().lengthText(),
+                        "reset", TimeSettings.slaughter().resetText(java.time.Instant.now(), rules.zone())));
                 return;
             }
             Runnable release = () -> tasks.run(id, connection -> {

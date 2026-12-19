@@ -90,7 +90,7 @@ class LivingStatusTest {
             });
             deliveries.reserveDay(c, player, LicenseType.WOODCUTTING, "e", PERIOD);
             deliveries.reserveDay(c, player, LicenseType.WOODCUTTING, "d", PERIOD - 86_400);
-            slaughter.enterSlot(c, player, TODAY.toEpochDay(), 3);
+            slaughter.enterSlot(c, player, PERIOD, 3);
 
             var values = status.read(c, player, NOW);
 
@@ -104,11 +104,14 @@ class LivingStatusTest {
             // D2: 메뉴 조건용 원시 값과 버튼 안내 (완료한 납품을 "클릭하면 납품합니다"로 보이지 않게)
             assertEquals("done", values.get("woodcutting_delivery_e_state"));
             assertEquals("open", values.get("woodcutting_delivery_d_state"));
-            assertEquals("living.status.delivery-action-done", values.get("woodcutting_delivery_e_action"));
+            assertEquals("living.status.delivery-action-done[reset, 00:00]", values.get("woodcutting_delivery_e_action"),
+                    "완료 안내는 다음 리셋 시각을 읽는다 (24h 기본이면 00:00)");
+            assertEquals("00:00", values.get("woodcutting_delivery_e_reset"));
             assertEquals("living.status.delivery-action-open", values.get("woodcutting_delivery_d_action"));
             assertEquals("living.status.not-owned", values.get("mining_owned"));
             assertEquals("-", values.get("mining_grade"));
             assertEquals("1 / 3", values.get("skinning_entries"));
+            assertEquals("00:00", values.get("skinning_reset"));
             // D5: 라이센스 구매 버튼과 기본 입장권 구매 한도
             assertEquals("owned", values.get("woodcutting_license_state"));
             assertEquals("living.status.license-action-owned", values.get("woodcutting_license_action"));
@@ -117,11 +120,11 @@ class LivingStatusTest {
             assertEquals("open", values.get("skinning_basic_state"));
             assertEquals("living.status.buy-action-open", values.get("skinning_basic_action"));
 
-            assertTrue(slaughter.grantTickets(c, player, 3, true, TODAY.toEpochDay(), 3));
+            assertTrue(slaughter.grantTickets(c, player, 3, true, PERIOD, 3));
             values = status.read(c, player, NOW);
             assertEquals("3 / 3", values.get("skinning_basic_bought"));
             assertEquals("limit", values.get("skinning_basic_state"), "한도에 닿으면 구매 버튼이 눌리지 않는다");
-            assertEquals("living.status.ticket-action-limit[limit, 3]", values.get("skinning_basic_action"));
+            assertEquals("living.status.ticket-action-limit[limit, 3, period, 하루, reset, 00:00]", values.get("skinning_basic_action"));
             assertEquals("open", status.read(c, player, NOW.plus(java.time.Duration.ofDays(1))).get("skinning_basic_state"),
                     "다음 날 다시 구매 가능");
         }
