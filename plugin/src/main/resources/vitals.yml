@@ -74,9 +74,9 @@ vitals:
       speed: 0
       block-sprint: true
       block-work: false
-    restore:                    # [임시, 기획 대기] 음료 회복량. 빈 생수통은 회복하지 않는다
-      'shktown:facility_water': 30          # 생수
-      'shktown:facility_canned_drink': 20   # 캔음료 (CraftEngine에 마시기 동작이 정의되면 적용된다)
+    restore:                    # 음료 회복량. 빈 생수통은 회복하지 않는다
+      'shktown:facility_water': 35          # 생수 [확정] 요리 라이센스 12-17판 3.바, COOK-REQ-030
+      'shktown:facility_canned_drink': 20   # 캔음료 [임시, 기획 대기] (CraftEngine에 마시기 동작이 정의되면 적용된다)
 
 # 버프 종류 (요리 명세 COOK-REQ-040~046). label = HUD 이름, icon = HUD 아이콘 키(없는 키는 buff_unknown으로 보인다),
 # effect = 판정 효과(BuffEffect), value = 효과 값(%p·%·이동속도). effect가 없으면 표시만 한다.
