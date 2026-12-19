@@ -2,7 +2,7 @@ package kr.shkworld.shktown.service.civil;
 
 import kr.shkworld.shktown.core.civil.PoliceGear;
 import kr.shkworld.shktown.core.civil.PoliceGear.Viewer;
-import kr.shkworld.shktown.core.treasury.TreasuryTypes;
+import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.treasury.TreasuryTypes.Kind;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
@@ -20,12 +20,14 @@ import java.util.HashSet;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Level;
 
 /**
  * 경찰 장비 구매 (CIVIL-REQ-023, {@code /경찰장비 구매 <장비 ID>}). 경찰청장이 사고 값은 경찰 공금에서 나간다(적자 허용).
  * 판정은 {@link PoliceGear}, 여기서는 공금 출금·지급·기록을 한다.
  *
  * <ul>
+ *   <li>서버 종료 준비(드레인) 중이면 다른 돈 경로처럼 새 구매를 받지 않는다 ({@link ServiceGate}).</li>
  *   <li>순서: 거절 판정 → 아이템 생성·인벤토리 공간 확인 → 공금 출금(장부 기록) → 지급. 출금 전에 거절하면 공금은 그대로다.</li>
  *   <li>출금이 끝났을 때 청장이 접속을 끊었으면 아이템을 줄 수 없으므로 같은 금액을 공금에 되돌린다.</li>
  *   <li>공간 확인 뒤 그 사이 인벤토리가 찼다면 넘친 만큼만 발밑에 떨어뜨린다 ({@link CustomItems#give}).</li>
@@ -45,12 +47,13 @@ public final class PoliceGearService {
     private final PlayerTasks tasks;
     private final Messages messages;
     private final PoliceGear.Config config;
+    private final ServiceGate gate;
     private final Set<UUID> buying = new HashSet<>();
     private volatile OptionalLong fund = OptionalLong.empty();
 
     public PoliceGearService(JavaPlugin plugin, CivilService civil, String agency, String fundAccount,
                              TreasuryStorage treasury, DeficitAlerts alerts, PlayerTasks tasks, Messages messages,
-                             PoliceGear.Config config) {
+                             PoliceGear.Config config, ServiceGate gate) {
         this.plugin = plugin;
         this.civil = civil;
         this.agency = agency;
@@ -60,6 +63,7 @@ public final class PoliceGearService {
         this.tasks = tasks;
         this.messages = messages;
         this.config = config;
+        this.gate = gate;
     }
 
     public void enable() {
@@ -94,6 +98,10 @@ public final class PoliceGearService {
 
     /** {@code /경찰장비 구매 <id>}. 결과는 플레이어에게 바로 알린다. */
     public void buy(Player player, String id) {
+        if (!gate.accepting()) {
+            player.sendMessage(gate.refusal());
+            return;
+        }
         var result = PoliceGear.check(config, id, viewer(player));
         if (!result.ok()) {
             refuse(player, result.refusal(), result.item());
@@ -140,7 +148,16 @@ public final class PoliceGearService {
                 refund(ref, price, note);
                 return;
             }
-            int dropped = CustomItems.give(online, stack);
+            int dropped;
+            try {
+                dropped = CustomItems.give(online, stack);
+            } catch (RuntimeException e) {
+                // 출금·장부는 반영됐다: 지급 여부를 확인해 수동 보정한다
+                plugin.getLogger().log(Level.SEVERE, "[경찰 장비] 공금은 나갔는데 지급 중 오류, 수동 확인 필요: " + ref + ", "
+                        + note + ", " + price + "원", e);
+                online.sendMessage(messages.get("police-gear.give-failed"));
+                return;
+            }
             plugin.getLogger().info("[경찰 장비] 구매: " + ref + ", " + note + ", " + price + "원, 남은 공금 "
                     + out.balanceAfter() + (dropped > 0 ? ", 발밑 " + dropped + "개" : ""));
             online.sendMessage(messages.get("police-gear.bought", "name", gear.name(), "amount", gear.amount(),
@@ -163,10 +180,15 @@ public final class PoliceGearService {
         tasks.run(FUND_READER, connection -> JdbcTransaction.run(connection, c -> treasury.deposit(c, fundAccount, price,
                 Kind.DEPOSIT, ref + ":refund", "police-gear", "장비 미지급 반환: " + note, System.currentTimeMillis())),
                 out -> {
-                    if (out.outcome() == TreasuryTypes.Outcome.APPLIED) {
-                        fund = OptionalLong.of(out.balanceAfter());
+                    switch (out.outcome()) {
+                        case APPLIED -> {
+                            fund = OptionalLong.of(out.balanceAfter());
+                            plugin.getLogger().warning("[경찰 장비] 청장이 나가 지급하지 못해 공금에 되돌림: " + ref + ", " + price + "원");
+                        }
+                        case DUPLICATE -> plugin.getLogger().warning("[경찰 장비] 이미 되돌린 구매: " + ref);
+                        default -> plugin.getLogger().severe("[경찰 장비] 지급하지 못한 구매를 공금에 되돌리지 못함("
+                                + out.outcome() + "), 수동 보정 필요: " + ref + ", " + note + ", " + price + "원");
                     }
-                    plugin.getLogger().warning("[경찰 장비] 청장이 나가 지급하지 못해 공금에 되돌림: " + ref + ", " + price + "원");
                 },
                 () -> plugin.getLogger().severe("[경찰 장비] 지급하지 못한 구매의 공금 반환 실패, 수동 보정 필요: " + ref + ", "
                         + note + ", " + price + "원"));

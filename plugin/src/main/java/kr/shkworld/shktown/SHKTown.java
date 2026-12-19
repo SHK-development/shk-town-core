@@ -400,7 +400,7 @@ public class SHKTown extends JavaPlugin {
             return;
         }
         var service = new kr.shkworld.shktown.service.civil.PoliceGearService(this, civil, policeRules.agency(), fund,
-                treasury, alerts, tasks, messages, config);
+                treasury, alerts, tasks, messages, config, gate);
         service.enable();
         new kr.shkworld.shktown.command.civil.PoliceGearCommand(this, service, messages).enable();
         if (livingJobs != null) {
