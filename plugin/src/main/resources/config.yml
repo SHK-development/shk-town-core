@@ -492,7 +492,7 @@ gm:
       names: [license]
     life-grade:
       label: '생활 라이센스 등급 설정'
-      content: '생활 라이센스 {1} 등급을 {input}급으로 설정 (경험치 0)'
+      content: '{1} 등급을 {input}급으로 설정 (경험치 0)'
       command: 'shklicense grade {target} {1} {input} {reason}'
       audit: command
       reasons: license
