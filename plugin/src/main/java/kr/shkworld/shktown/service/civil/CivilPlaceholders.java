@@ -18,7 +18,10 @@ import org.bukkit.OfflinePlayer;
  *   <li>{@code civil_afk}(true/false, AFK면 근무 시간이 멈춘다)</li>
  *   <li>{@code civil_worked}("2시간 15분"), {@code civil_worked_minutes}: 오늘 누적 근무</li>
  *   <li>{@code civil_paid_hours}, {@code civil_payable_max}(오늘 받을 수 있는 시간, 추가근무 허용 여부 반영),
- *       {@code civil_basic_hours}, {@code civil_overtime_hours}(추가근무 한도)</li>
+ *       {@code civil_basic_hours}, {@code civil_overtime_hours}(추가근무 한도): 유급 "시간" 개수다. 알파 가속(time.yml
+ *       {@code scale.civil-duty}, POL-110)에서는 이 1시간이 실제로 10분 등으로 줄어들므로 "N시간"으로 표시하지 말고 아래 분 값을 쓴다</li>
+ *   <li>{@code civil_unit_minutes}(유급 1시간의 실제 길이, 분), {@code civil_basic_minutes}, {@code civil_overtime_minutes},
+ *       {@code civil_payable_max_minutes}: 위 개수를 실제 분으로 환산한 값 (초 단위 나머지는 반올림, 최소 1분)</li>
  *   <li>{@code civil_pay_today}("324,000", 실수령 합계), {@code civil_pay_today_raw}, {@code civil_hourly}(직급 시급, 세전)</li>
  *   <li>{@code civil_overtime_state}: {@code allowed}(승인됐거나 승인 필요 없음) {@code | pending}(기본 시간을 넘겨 승인 대기)
  *       {@code | not_yet}(아직 기본 시간 안)</li>
@@ -74,6 +77,11 @@ public final class CivilPlaceholders {
             case "payable_max" -> String.valueOf(duty.basicHours() + (session.overtimeAllowed() ? duty.overtimeHours() : 0));
             case "basic_hours" -> String.valueOf(duty.basicHours());
             case "overtime_hours" -> String.valueOf(duty.overtimeHours());
+            case "unit_minutes" -> minutes(service.hourSeconds());
+            case "basic_minutes" -> minutes(duty.basicSeconds(service.hourSeconds()));
+            case "overtime_minutes" -> minutes(duty.overtimeSeconds(service.hourSeconds()));
+            case "payable_max_minutes" -> minutes((duty.basicHours() + (session.overtimeAllowed() ? duty.overtimeHours() : 0))
+                    * service.hourSeconds());
             case "pay_today" -> number(duty.paidNet(session.paidHours(), session.rank()));
             case "pay_today_raw" -> String.valueOf(duty.paidNet(session.paidHours(), session.rank()));
             case "hourly" -> number(session.rank().hourlyPay());
@@ -110,8 +118,14 @@ public final class CivilPlaceholders {
         return service.overtimeWaiting(me.agency().id());
     }
 
-    private static long pendingSeconds(Session session, Duty duty) {
-        return session.head() ? 0 : duty.pendingOvertimeSeconds(session.workedSeconds(), session.overtimeAllowed());
+    private long pendingSeconds(Session session, Duty duty) {
+        return session.head() ? 0
+                : duty.pendingOvertimeSeconds(session.workedSeconds(), session.overtimeAllowed(), service.hourSeconds());
+    }
+
+    /** 초를 분으로 반올림해 표시한다. 0이 아닌 값은 최소 1분. */
+    private static String minutes(long seconds) {
+        return String.valueOf(seconds <= 0 ? 0 : Math.max(1, (seconds + 30) / 60));
     }
 
     /** /공무 추가근무 명령과 같은 판정: 기관장이거나 승인 직급. */
@@ -125,7 +139,8 @@ public final class CivilPlaceholders {
             return key.matches("approval_\\d+_(name|minutes)");
         }
         return List.of("agency", "rank", "head", "state", "afk", "worked", "worked_minutes", "can_approve", "paid_hours",
-                "payable_max", "basic_hours", "overtime_hours", "pay_today", "pay_today_raw", "hourly", "overtime_state",
+                "payable_max", "basic_hours", "overtime_hours", "unit_minutes", "basic_minutes", "overtime_minutes",
+                "payable_max_minutes", "pay_today", "pay_today_raw", "hourly", "overtime_state",
                 "overtime_pending_minutes", "approval_count").contains(key);
     }
 

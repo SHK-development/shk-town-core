@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.civil;
 
+import kr.shkworld.shktown.core.civil.CivilRules;
 import kr.shkworld.shktown.core.civil.CivilRules.Agency;
 import kr.shkworld.shktown.core.civil.CivilRules.Duty;
 import kr.shkworld.shktown.core.civil.CivilRules.Rank;
@@ -184,6 +185,7 @@ public final class CivilCommands {
         var d = duty.get();
         player.sendMessage(messages.get("civil.info-today", "worked", hm(me.workedSeconds()), "paid", me.paidHours(),
                 "max", d.basicHours() + (me.overtimeAllowed() ? d.overtimeHours() : 0),
+                "unit", CivilRules.hourLabel(service.hourSeconds()),
                 "overtime", me.overtimeAllowed() ? "허용" : "승인 필요", "afk", me.afk() ? " (AFK: 시간 정지)" : ""));
     }
 

@@ -12,9 +12,9 @@ import java.util.Map;
  * 거치므로 설정을 다시 읽으면 재시작 없이 다음 사용부터 새 배율이 적용된다. 배율 하나가 빠졌거나 잘못돼도 그 활동만 1.0이다.
  */
 public final class TimeScale {
-    /** 배율을 둘 수 있는 활동. 앞의 열한 개는 라이센스 ID와 같고, 뒤의 넷은 대기시간 하나에만 거는 키다. */
+    /** 배율을 둘 수 있는 활동. 앞의 열한 개는 라이센스 ID와 같고, {@code civil-duty}는 공무직 유급 근무 1시간의 길이, 뒤의 넷은 대기시간 하나에만 거는 키다. */
     public static final List<String> ACTIVITIES = List.of("woodcutting", "mining", "fishing", "skinning", "cooking",
-            "smelting", "woodworking", "crafting", "recycling", "farming", "appraisal",
+            "smelting", "woodworking", "crafting", "recycling", "farming", "appraisal", "civil-duty",
             "vending-regen", "theft-reward", "store-refill", "cityhall-arrival");
 
     /** 배율의 상한. 이보다 크면 경고하고 1.0이다 (시간 값이 넘치지 않게). */

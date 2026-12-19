@@ -217,6 +217,7 @@ rank-quotas:
   medical: { min-grade: 2 }
 
 # 모든 근무 기관 공통 [확정]: 기본근무 3시간, 추가근무 3시간(시급 50,000, 직급 시급 대신 [임시]), 세금 10%, 동시 출근 하한 3
+# 여기 "시간"은 유급 근무 시간 수다. 1시간의 실제 길이는 time.yml scale.civil-duty가 정한다 (알파 가속 POL-110: 근무 10분 = 1시간).
 defaults:
   basic-hours: 3
   overtime-hours: 3

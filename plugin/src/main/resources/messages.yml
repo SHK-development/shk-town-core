@@ -833,7 +833,7 @@ civil:
   unavailable: '지금은 처리할 수 없어요. 잠시 후 다시 시도해 주세요.'
   info: '[<agency>] <rank> · <state>'
   # <worked>: 오늘 근무(AFK·미접속 제외), <paid>/<max>: 오늘 지급한 시간/받을 수 있는 시간
-  info-today: '오늘 근무 <worked> · 급여 <paid>/<max>시간 · 추가근무 <overtime><afk>'
+  info-today: '오늘 근무 <worked> · 급여 <paid>/<max>번(근무 <unit>마다) · 추가근무 <overtime><afk>'
   no-duty: '이 기관은 근무·급여를 운영하지 않아요.'
   head-no-clock: '기관장은 출퇴근 없이 접속 중 활동 시간이 근무로 누적돼요.'
   already-on-duty: '이미 출근해 있어요.'
@@ -903,7 +903,7 @@ civil:
     log-header: '[비상 무기고 기록] 최근 <count>건'
     log-line: ' - <time> <player> <action> (위험 단계: <level>)'
   # <hour>: 오늘 몇 시간째, <net>·<tax>: 천 단위 쉼표
-  paid: '[<agency>] 근무 <hour>시간째 급여 <net>원을 받았어요. (세금 <tax>원)'
+  paid: '[<agency>] 근무 <unit> 급여(<hour>번째) <net>원을 받았어요. (세금 <tax>원)'
   pay-failed: '급여를 지급하지 못했어요. 운영진이 확인해 드릴 예정이에요.'
   items-removed: '근무용 물품 <count>개가 회수됐어요.'
   list-header: '[<agency>] 소속 <count>명 · 출근 <duty>/<cap>'

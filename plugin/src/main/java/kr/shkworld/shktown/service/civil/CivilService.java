@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.civil;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.civil.ActiveHeadcount;
 import kr.shkworld.shktown.core.civil.CivilRules;
 import kr.shkworld.shktown.core.civil.CivilRules.Agency;
@@ -60,6 +61,8 @@ public final class CivilService implements Listener {
     public static final String NODE = "shktown.civil.";
     private static final UUID SYSTEM = new UUID(0, 0);
     private static final int FLUSH_SECONDS = 60;
+    /** time.yml scale의 키: 유급 근무 1시간의 길이. */
+    private static final String TIME_ACTIVITY = "civil-duty";
 
     private final JavaPlugin plugin;
     private final CivilRules rules;
@@ -181,6 +184,14 @@ public final class CivilService implements Listener {
         return rules;
     }
 
+    /**
+     * 유급 근무 1시간으로 치는 근무 초 (time.yml scale.civil-duty, 알파 가속 POL-110). 쓸 때마다 읽으므로 {@code /shktime reload}가
+     * 바로 반영된다. 근무 초(DB)는 실제 초 그대로 두고 지급 시간 수만 이 길이로 다시 계산하므로, 지급 기록(시간 번호)은 그대로 이어진다.
+     */
+    public long hourSeconds() {
+        return TimeSettings.seconds(TIME_ACTIVITY, Duty.HOUR_SECONDS);
+    }
+
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         var duties = rules.agencies().values().stream().filter(a -> a.duty().isPresent()).toList();
@@ -254,7 +265,8 @@ public final class CivilService implements Listener {
             return List.of();
         }
         var today = rules.day(Instant.now());
-        refreshQueue(agencyId, duty, today);
+        long hourSeconds = hourSeconds();
+        refreshQueue(agencyId, duty, today, hourSeconds);
         var waiting = new java.util.LinkedHashMap<UUID, Waiting>();
         var queue = queues.get(agencyId);
         if (queue != null && queue.day().equals(today)) {
@@ -264,7 +276,7 @@ public final class CivilService implements Listener {
                 if (rank == null || !duty.needsApproval(rank) || sessions.containsKey(member.id())) {
                     continue;
                 }
-                long pending = duty.pendingOvertimeSeconds(row.record().workedSeconds(), row.record().overtimeApproved());
+                long pending = duty.pendingOvertimeSeconds(row.record().workedSeconds(), row.record().overtimeApproved(), hourSeconds);
                 if (pending > 0) {
                     waiting.put(member.id(), new Waiting(member.id(), member.name(), pending));
                 }
@@ -274,7 +286,7 @@ public final class CivilService implements Listener {
             if (!session.agency.id().equals(agencyId) || session.head() || !session.day.equals(today)) {
                 continue;
             }
-            long pending = duty.pendingOvertimeSeconds(session.workedSeconds(), session.overtimeAllowed());
+            long pending = duty.pendingOvertimeSeconds(session.workedSeconds(), session.overtimeAllowed(), hourSeconds);
             if (pending > 0) {
                 waiting.put(session.id, new Waiting(session.id, session.name(), pending));
             }
@@ -285,14 +297,14 @@ public final class CivilService implements Listener {
                 .toList();
     }
 
-    private void refreshQueue(String agencyId, Duty duty, LocalDate today) {
+    private void refreshQueue(String agencyId, Duty duty, LocalDate today, long hourSeconds) {
         var queue = queues.get(agencyId);
         if (queueLoading.contains(agencyId) || queue != null && queue.day().equals(today)
                 && System.currentTimeMillis() - queue.readAt() < QUEUE_TTL_MS) {
             return;
         }
         queueLoading.add(agencyId);
-        tasks.run(SYSTEM, c -> storage.unapproved(c, agencyId, today, duty.basicHours() * 3600L), rows -> {
+        tasks.run(SYSTEM, c -> storage.unapproved(c, agencyId, today, duty.basicSeconds(hourSeconds)), rows -> {
             queueLoading.remove(agencyId);
             queues.put(agencyId, new Queue(today, rows, System.currentTimeMillis()));
         }, () -> queueLoading.remove(agencyId));
@@ -538,9 +550,10 @@ public final class CivilService implements Listener {
                     continue;
                 }
                 var record = row.record();
-                int allowed = duty.payableHours(record.workedSeconds(), true);
-                int lost = allowed - Math.max(record.paidHours(), duty.payableHours(record.workedSeconds(), record.overtimeApproved()
-                        || !duty.overtimeApproval()));
+                long hourSeconds = hourSeconds();
+                int allowed = duty.payableHours(record.workedSeconds(), true, hourSeconds);
+                int lost = allowed - Math.max(record.paidHours(), duty.payableHours(record.workedSeconds(),
+                        record.overtimeApproved() || !duty.overtimeApproval(), hourSeconds));
                 if (lost > 0) {
                     plugin.getLogger().info("[공무직] 승인 대기 추가근무 소멸: player=" + row.id() + ", " + row.agency() + ", " + day
                             + ", " + lost + "시간 (근무 " + record.workedSeconds() / 60 + "분, 지급 " + record.paidHours() + "시간)");
@@ -732,7 +745,7 @@ public final class CivilService implements Listener {
         if (duty == null || session.paying || !gate.accepting()) {
             return;
         }
-        int payable = duty.payableHours(session.record.workedSeconds(), session.overtimeAllowed());
+        int payable = duty.payableHours(session.record.workedSeconds(), session.overtimeAllowed(), hourSeconds());
         if (session.record.paidHours() >= payable) {
             return;
         }
@@ -789,7 +802,8 @@ public final class CivilService implements Listener {
         }
         plugin.getLogger().info("[공무직] 급여: player=" + id + ", " + ref + ", 세전 " + pay.gross() + ", 세금 " + pay.tax()
                 + ", 지급 " + pay.net());
-        notify(id, messages.get("civil.paid", "hour", hour, "net", String.format("%,d", pay.net()),
+        notify(id, messages.get("civil.paid", "hour", hour, "unit", CivilRules.hourLabel(hourSeconds()),
+                "net", String.format("%,d", pay.net()),
                 "tax", String.format("%,d", pay.tax()), "agency", session.agency.name()));
     }
 
