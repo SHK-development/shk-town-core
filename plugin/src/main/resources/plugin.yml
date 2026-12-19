@@ -9,7 +9,7 @@ libraries:
 commands:
   shkdev:
     description: 개발 서버 전용 테스트 명령 (config dev-commands.enabled)
-    usage: /shkdev <give|fill|empty|money|grade|reset-daily>
+    usage: /shkdev <give|money|grade … <사유...>|fill|empty|reset-daily>
     permission: shktown.dev
     permission-message: 권한이 없습니다.
   shktown-tutorial-complete:

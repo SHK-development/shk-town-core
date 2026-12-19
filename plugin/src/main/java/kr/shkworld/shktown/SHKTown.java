@@ -123,7 +123,7 @@ public class SHKTown extends JavaPlugin {
         market = new MarketBootstrap(this);
         market.enable(gate, messages, adminAudit);
         var dev = new kr.shkworld.shktown.command.admin.DevCommands(this,
-                getConfig().getBoolean("dev-commands.enabled", false), () -> licenseDatabase);
+                getConfig().getBoolean("dev-commands.enabled", false), () -> licenseDatabase, adminAudit);
         getCommand("shkdev").setExecutor(dev);
         getCommand("shkdev").setTabCompleter(dev);
         kr.shkworld.shktown.command.CommandTabs.register(this, adminAudit.reasons());

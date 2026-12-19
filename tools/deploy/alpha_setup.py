@@ -40,6 +40,7 @@ HERE = Path(__file__).resolve().parent
 CORE = HERE.parents[1]
 NAME = re.compile(r"^[A-Za-z0-9_]{3,16}$")
 ONCE = ("shkbank reward", "shkgift give")  # 실행할 때마다 늘어나는 지급
+REASON = "알파 참가 설정"  # 관리 명령 사유 (POL-101, operations.md 8.2)
 
 
 def license_ids() -> tuple[set[str], set[str]]:
@@ -95,22 +96,22 @@ def build(rows: list[dict], life: set[str], pro: set[str], ranks: dict[str, set[
         for lid in split(r.get("licenses")):
             if lid not in life:
                 errors.append(f"{where}: 생활 라이센스 아님 '{lid}' ({'/'.join(sorted(life))})")
-            cmds.append((f"shklicense give {name} {lid}", False))
+            cmds.append((f"shklicense give {name} {lid} {REASON}", False))
         for lid in split(r.get("pro")):
             if lid not in pro:
                 errors.append(f"{where}: 전문 라이센스 아님 '{lid}' ({'/'.join(sorted(pro))})")
-            cmds.append((f"shkpro grant {name} {lid}", False))
+            cmds.append((f"shkpro grant {name} {lid} {REASON}", False))
         civil = (r.get("civil") or "").strip()
         if civil:
             agency, _, rank = civil.partition(":")
             if rank not in ranks.get(agency, set()):
                 errors.append(f"{where}: 기관:직급 아님 '{civil}' (기관 {'/'.join(sorted(ranks))})")
-            cmds.append((f"shkcivil 임명 {name} {agency} {rank}", False))
+            cmds.append((f"shkcivil 임명 {name} {agency} {rank} {REASON}", False))
         for item in split(r.get("storage")):
             site, _, cols = item.rpartition(":")
             if not re.fullmatch(r"[a-z0-9_-]+", site) or not cols.isdigit() or not 1 <= int(cols) <= 6:
                 errors.append(f"{where}: 창고는 '장소:열 수(1~6)' '{item}'")
-            cmds.append((f"shkstorage grant {name} {site} {cols}", False))
+            cmds.append((f"shkstorage grant {name} {site} {cols} {REASON}", False))
         for item in split(r.get("gifts")):
             iid, _, qty = item.rpartition(":")
             if not re.match(r"^[a-z0-9_]+:[a-z0-9_/]+$", iid) or not qty.isdigit() or not 1 <= int(qty) <= 64:

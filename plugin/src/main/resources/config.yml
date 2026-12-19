@@ -129,6 +129,7 @@ admin-audit:
     notice: [공지 수정 반영]
     transit: [노선 수정 반영]
     nav: [목적지 수정 반영]
+    dev: [기능 시험, 상황 재현, 오류 복구]
 
 license:
   life:
