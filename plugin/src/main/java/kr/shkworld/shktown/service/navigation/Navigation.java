@@ -52,8 +52,8 @@ public final class Navigation implements Listener {
     /** navigation.yml 밖에서 오는 목적지 (알바 자리, T-CORE-045). 파일 항목 뒤에 읽어 같은 ID면 파일이 이긴다. */
     private java.util.function.Supplier<List<? extends Map<?, ?>>> extra = List::of;
     /**
-     * 플레이어가 있는 월드에서 가장 가까운 교통 정류장. 목적지가 다른 월드에 있을 때 대신 안내할 곳이다 (POL-102).
-     * 교통이 꺼져 있으면 늘 비어 있다.
+     * 플레이어가 있는 월드에서 섬 간 이동이 되는 수단(기차·택시)의 가장 가까운 승강장. 목적지가 다른 월드에 있을 때 대신
+     * 안내할 곳이다 (POL-102, POL-104: 버스 정류장은 섬 간 이동이 안 되므로 가리키지 않는다). 교통이 꺼져 있으면 늘 비어 있다.
      */
     private Function<Location, Optional<NavGuide.Waypoint>> stations = location -> Optional.empty();
     /** HUD 개인 설정(ui.hud). 설정 기능이 없으면 모두 켜짐. */

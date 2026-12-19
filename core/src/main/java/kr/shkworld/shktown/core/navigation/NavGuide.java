@@ -5,7 +5,7 @@ import java.util.function.Supplier;
 
 /**
  * 내비가 지금 어디를 가리킬지 고른다 (Bukkit 없음). 목적지와 같은 월드에 있으면 목적지, 다른 월드에 있으면 그 월드에서
- * 가장 가까운 교통 정류장, 정류장도 없으면 안내할 곳이 없다 (POL-102). 정류장 도착은 최종 도착이 아니므로 안내는 끝나지 않는다.
+ * 가장 가까운 섬 간 이동 승강장(기차·택시, 버스 제외 POL-104), 승강장도 없으면 안내할 곳이 없다 (POL-102). 정류장 도착은 최종 도착이 아니므로 안내는 끝나지 않는다.
  */
 public final class NavGuide {
     private NavGuide() {
@@ -30,7 +30,7 @@ public final class NavGuide {
     }
 
     /**
-     * @param station 플레이어가 있는 월드에서 가장 가까운 정류장. 다른 월드일 때만 부른다 (교통이 꺼져 있으면 비어 있어도 된다).
+     * @param station 플레이어가 있는 월드에서 섬 간 이동이 되는 가장 가까운 승강장(기차역·택시 승강장). 다른 월드일 때만 부른다 (교통이 꺼져 있으면 비어 있어도 된다).
      */
     public static Target target(String playerWorld, NavDestination destination, Supplier<Optional<Waypoint>> station) {
         if (playerWorld.equals(destination.world())) {

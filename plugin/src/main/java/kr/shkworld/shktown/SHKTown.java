@@ -1022,7 +1022,7 @@ public class SHKTown extends JavaPlugin {
                     currency);
         }
         if (navigation != null) {
-            // 다른 월드 목적지는 그 월드에서 가장 가까운 정류장까지 안내한다 (POL-102). 교통 설정을 다시 읽어도 따라간다.
+            // 다른 월드 목적지는 그 월드에서 섬 간 이동이 되는 가장 가까운 승강장(기차·택시)까지 안내한다 (POL-102, POL-104). 교통 설정을 다시 읽어도 따라간다.
             navigation.stations(location -> {
                 var world = location.getWorld();
                 if (world == null) {

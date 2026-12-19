@@ -80,6 +80,19 @@ class TripPolicyTest {
     }
 
     @Test
+    void busRefusesAStopInAnotherWorldEvenIfTheNetworkHasItOnTheRoute() {
+        // POL-104: 버스는 섬 간 이동을 하지 않는다. 설정 읽기를 거치지 않은 네트워크라도 판정에서 막는다.
+        var here = new Station("a", TransitMode.BUS, "a", "world", 0, 64, 0, 0, 0, Optional.empty());
+        var island = new Station("x", TransitMode.BUS, "x", "world_country", 0, 64, 0, 0, 0, Optional.empty());
+        var base = TransitConfig.empty();
+        var config = new TransitConfig(Optional.of(300L), base.trainFare(), base.taxi(), base.taxiRide(), base.boardRadius(),
+                base.menu(), base.searchRange(), base.blocked(),
+                new TransitNetwork(List.of(here, island), List.of(new BusRoute("r", "r", List.of("a", "x")))), List.of());
+
+        assertEquals(Refusal.NO_ROUTE, refusal(new TripPolicy(config, c -> List.of()).decide(TransitMode.BUS, "a", "x", Set.of())));
+    }
+
+    @Test
     void taxiHasNoFlatFareSoItIsPricedByDistance() {
         // 정액이 없으므로 MODE_UNAVAILABLE이 아니라 구간 거리로 요금을 계산해 받아들인다 (상세는 TripPolicyTaxiTest)
         var accepted = assertInstanceOf(TripDecision.Accepted.class, policy(Map.of()).decide(TransitMode.TAXI, "a", "b", Set.of()));

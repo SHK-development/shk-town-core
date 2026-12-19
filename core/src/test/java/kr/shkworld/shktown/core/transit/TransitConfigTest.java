@@ -46,14 +46,47 @@ class TransitConfigTest {
 
     @Test
     void taxiFareIsNeverAvailableAndProvisionalValuesAreRead() {
-        var taxi = Map.of("provisional", Map.of("base-fare", 700, "per-block", "1.5", "cross-world-fare", 6000,
-                "min-fare", 600, "max-fare", 9000));
+        var taxi = Map.of("provisional", Map.of("base-fare", 700, "per-block", "1.5", "inter-island-distance", 800,
+                "cross-world-surcharge-percent", "25.5", "min-fare", 600, "max-fare", 9000));
         var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), taxi), REGISTRY);
 
         assertEquals(Optional.empty(), config.fare(TransitMode.TAXI), "택시는 정액이 없고 거리로 계산한다 (TaxiFare)");
         assertEquals(700, config.taxi().baseFare());
         assertEquals("1.5", config.taxi().perBlock().toPlainString());
         assertEquals(9000, config.taxi().maxFare());
+        assertEquals(800, config.taxi().interIslandDistance());
+        assertEquals("25.5", config.taxi().crossWorldSurchargePercent().toPlainString());
+        assertEquals(List.of(), config.warnings());
+    }
+
+    @Test
+    void crossWorldValuesDefaultWhenTheKeysAreMissing() {
+        var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), Map.of()), REGISTRY);
+
+        assertEquals(500, config.taxi().interIslandDistance());
+        assertEquals("50", config.taxi().crossWorldSurchargePercent().toPlainString());
+        assertEquals(List.of(), config.warnings());
+    }
+
+    @Test
+    void invalidCrossWorldValuesFallBackToDefaultsWithWarning() {
+        var taxi = Map.of("provisional", Map.of("inter-island-distance", -1, "cross-world-surcharge-percent", "abc"));
+        var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), taxi), REGISTRY);
+
+        assertEquals(500, config.taxi().interIslandDistance());
+        assertEquals("50", config.taxi().crossWorldSurchargePercent().toPlainString());
+        assertEquals(2, config.warnings().size());
+    }
+
+    @Test
+    void theOldFixedCrossWorldFareIsWarnedAboutAndIgnored() {
+        var taxi = Map.of("provisional", Map.of("cross-world-fare", 6000));
+        var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), taxi), REGISTRY);
+
+        assertEquals(1, config.warnings().size());
+        assertTrue(config.warnings().get(0).contains("cross-world-fare"));
+        assertEquals(500, config.taxi().interIslandDistance(), "옛 고정 요금은 새 값에 영향을 주지 않는다");
+        assertEquals("50", config.taxi().crossWorldSurchargePercent().toPlainString());
     }
 
     @Test
@@ -75,6 +108,27 @@ class TransitConfigTest {
         assertEquals(Optional.empty(), config.busFare());
         assertEquals(Optional.empty(), config.trainFare());
         assertEquals(2, config.warnings().size());
+    }
+
+    @Test
+    void busRouteDropsStopsInAnotherWorldWithWarning() {
+        // POL-104: 노선의 월드는 첫 정류장의 월드. bus_a·bus_b는 world, stand_far는 world_country
+        var route = Map.of("id", "mixed", "stops", List.of("bus_a", "stand_far", "bus_b"));
+        var config = TransitConfig.parse(TransitTestNetwork.root(Map.of("bus", busWith(List.of(route)))), TransitTestNetwork.REGISTRY);
+
+        assertEquals(List.of("bus_a", "bus_b"), config.network().routes().get(0).stops());
+        assertEquals(1, config.warnings().size());
+        assertTrue(config.warnings().get(0).contains("POL-104") && config.warnings().get(0).contains("stand_far"));
+        assertTrue(config.network().station(TransitMode.BUS, "stand_far").isEmpty(), "버스 정류장 목록에도 오르지 않는다");
+    }
+
+    @Test
+    void busRouteWhoseOnlyOtherStopIsInAnotherWorldIsSkipped() {
+        var route = Map.of("id", "bridge", "stops", List.of("bus_a", "train_farm"));
+        var config = TransitConfig.parse(TransitTestNetwork.root(Map.of("bus", busWith(List.of(route)))), TransitTestNetwork.REGISTRY);
+
+        assertEquals(List.of(), config.network().routes());
+        assertEquals(2, config.warnings().size(), "다른 월드 정류장 경고와 정류장 부족 경고");
     }
 
     @Test

@@ -46,7 +46,9 @@ public final class TripPolicy {
         if (from.get().id().equals(to.get().id())) {
             return new TripDecision.Refused(Refusal.SAME_STATION);
         }
-        if (mode == TransitMode.BUS && !network.sharesRoute(from.get().id(), to.get().id())) {
+        // 버스는 섬(월드) 간 이동을 하지 않는다 (POL-104). 설정 읽기에서 이미 걸러지지만 판정에서도 막는다.
+        if (mode == TransitMode.BUS && (!from.get().world().equals(to.get().world())
+                || !network.sharesRoute(from.get().id(), to.get().id()))) {
             return new TripDecision.Refused(Refusal.NO_ROUTE);
         }
         return new TripDecision.Accepted(mode, fare.get(), from.get(), to.get());

@@ -17,6 +17,11 @@ public enum TransitMode {
         return key;
     }
 
+    /** 섬(월드) 사이를 이동할 수 있는 수단인가 (POL-104: 버스는 안 되고 기차·택시는 된다). */
+    public boolean crossesWorlds() {
+        return this != BUS;
+    }
+
     public static Optional<TransitMode> of(String text) {
         if (text == null) {
             return Optional.empty();
