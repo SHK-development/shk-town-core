@@ -186,6 +186,10 @@ class PoliceTeleportTest {
 
         assertEquals("ready", PoliceTeleport.placeholder("state", config, resolved, true, here, true));
         assertEquals("500", PoliceTeleport.placeholder("fee", config, resolved, true, here, true));
+        assertEquals("500", PoliceTeleport.placeholder("fee_raw", config, resolved, true, here, true));
+        var dear = PoliceTeleport.parse(Map.of("facilities", THREE, "fee", 12_500), new ArrayList<>());
+        assertEquals("12,500", PoliceTeleport.placeholder("fee", dear, resolved(dear), true, here, true), "메뉴가 \"원\"을 붙인다");
+        assertEquals("12500", PoliceTeleport.placeholder("fee_raw", dear, resolved(dear), true, here, true));
         assertEquals("yes", PoliceTeleport.placeholder("enough", config, resolved, true, here, true));
         assertEquals("no", PoliceTeleport.placeholder("enough", config, resolved, true, here, false));
         assertEquals("3", PoliceTeleport.placeholder("count", config, resolved, true, here, true));

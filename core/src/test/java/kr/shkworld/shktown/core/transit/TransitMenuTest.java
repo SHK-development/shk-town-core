@@ -27,8 +27,19 @@ class TransitMenuTest {
     }
 
     @Test
+    void fareHasThousandsSeparatorAndRawKeepsDigits() {
+        var station = new Station("far", TransitMode.TAXI, "먼 곳", "world", 9, 64, 0, 0, 0, Optional.empty());
+        var options = java.util.List.of(new TransitOptions.Option(station, OptionalLong.of(12_500), OptionalDouble.empty()));
+        var here = Optional.of(new TransitOptions.Here(STAND, 1));
+
+        assertEquals("12,500", TransitMenu.value("1_fare", here, options, i -> true), "메뉴가 \"원\"을 붙인다 (QA T-UI-012 ②)");
+        assertEquals("12500", TransitMenu.value("1_fare_raw", here, options, i -> true));
+        assertEquals("12,500", TransitMenu.value("p1_1_fare", here, options, i -> true));
+    }
+
+    @Test
     void notNearAnyStationEverythingIsEmptyButKeysAreStillKnown() {
-        for (var key : new String[]{"kind", "here_id", "here_name", "1_id", "1_name", "1_fare", "1_distance"}) {
+        for (var key : new String[]{"kind", "here_id", "here_name", "1_id", "1_name", "1_fare", "1_fare_raw", "1_distance"}) {
             assertEquals("", TransitMenu.value(key, Optional.empty(), java.util.List.of(), i -> true), key);
         }
         assertEquals("0", TransitMenu.value("count", Optional.empty(), java.util.List.of(), i -> true));
@@ -45,6 +56,8 @@ class TransitMenuTest {
         assertEquals("dest1", value("1_id", 3));
         assertEquals("목적지1", value("1_name", 3));
         assertEquals("501", value("1_fare", 3));
+        assertEquals("501", value("1_fare_raw", 3));
+        assertEquals("", value("2_fare_raw", 3), "요금 미정은 숫자 값도 빈 값");
         assertEquals("2", value("1_distance", 3), "1.6m는 반올림해 2");
         assertEquals("", value("2_fare", 3), "요금 미정은 빈 값");
         assertEquals("", value("3_distance", 3), "거리 없음(버스·기차·다른 월드)은 빈 값");

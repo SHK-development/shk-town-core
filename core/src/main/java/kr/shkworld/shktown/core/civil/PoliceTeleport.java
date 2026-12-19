@@ -388,7 +388,8 @@ public final class PoliceTeleport {
 
     /**
      * {@code %shktown_police_tp_<key>%}의 값. 모르는 키는 null이다 (PlaceholderAPI가 자리표시자를 그대로 둔다).
-     * {@code state}(ready|post|away|빈 값), {@code fee}, {@code enough}(yes|no), {@code count}, {@code <n>_id|name|kind}
+     * {@code state}(ready|post|away|빈 값), {@code fee}(천 단위 쉼표, "원"은 메뉴가 붙인다), {@code fee_raw}(숫자 그대로),
+     * {@code enough}(yes|no), {@code count}, {@code <n>_id|name|kind}
      * (n은 1부터 {@link #MENU_SLOTS}, 범위 밖이면 빈 문자열). 목적지 칸은 설정 순서이며 지금 있는 시설도 포함한다
      * (눌러도 {@link Refusal#SAME_PLACE}로 안내만 나온다).
      */
@@ -398,6 +399,8 @@ public final class PoliceTeleport {
             case "state":
                 return state(onDutyPolice, here).key();
             case "fee":
+                return String.format(Locale.ROOT, "%,d", config.fee());
+            case "fee_raw":
                 return Long.toString(config.fee());
             case "enough":
                 return enough ? "yes" : "no";

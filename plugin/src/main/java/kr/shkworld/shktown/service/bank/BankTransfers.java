@@ -334,10 +334,17 @@ public final class BankTransfers implements Listener {
                 return legacy(won((long) Math.floor(balance(player))));
             case "bank_balance_raw":
                 return String.valueOf((long) Math.floor(balance(player)));
+            // 서식 값은 천 단위 쉼표와 "원"까지 붙는다 (메뉴는 "원"을 다시 붙이지 않는다, QA 13d-9c). _raw는 숫자 그대로
+            case "bank_today_sent":
+                return legacy(won(view.sentToday()));
             case "bank_today_sent_raw":
                 return String.valueOf(view.sentToday());
+            case "bank_limit_once":
+                return legacy(won(rules.maxOnce()));
             case "bank_limit_once_raw":
                 return String.valueOf(rules.maxOnce());
+            case "bank_limit_day":
+                return legacy(won(rules.maxDay()));
             case "bank_limit_day_raw":
                 return String.valueOf(rules.maxDay());
             case "bank_fee_percent":

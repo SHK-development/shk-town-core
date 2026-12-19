@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.core.transit;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.IntPredicate;
 
@@ -12,7 +13,8 @@ import java.util.function.IntPredicate;
  *   <li>{@code kind}: bus | taxi | train, 정류장·역·승강장 근처가 아니면 빈 값</li>
  *   <li>{@code here_id}, {@code here_name}: 지금 선 정류장</li>
  *   <li>{@code count}: 목적지 수, {@code pages}: 5칸 기준 쪽 수</li>
- *   <li>{@code <n>_id|name|fare|distance}: n번째 칸(1~5). 요금이 정해지지 않았으면 fare가 빈 값, distance는 택시에서
+ *   <li>{@code <n>_id|name|fare|fare_raw|distance}: n번째 칸(1~5). fare는 천 단위 쉼표("원"은 메뉴가 붙인다), fare_raw는
+ *       숫자 그대로. 요금이 정해지지 않았으면 둘 다 빈 값, distance는 택시에서
  *       같은 월드일 때만 미터 정수</li>
  *   <li>{@code enough_<n>}: 잔액이 n번째 칸의 요금 이상인가 (yes/no)</li>
  *   <li>{@code p<k>_...}: k쪽의 같은 값 (k는 1부터. 메뉴가 쪽을 넘기려 할 때 쓴다)</li>
@@ -71,7 +73,8 @@ public final class TransitMenu {
             return null;
         }
         var field = rest.substring(cut + 1);
-        if (!field.equals("id") && !field.equals("name") && !field.equals("fare") && !field.equals("distance")) {
+        if (!field.equals("id") && !field.equals("name") && !field.equals("fare") && !field.equals("fare_raw")
+                && !field.equals("distance")) {
             return null;
         }
         int index = offset + slot - 1;
@@ -82,7 +85,8 @@ public final class TransitMenu {
         return switch (field) {
             case "id" -> option.station().id();
             case "name" -> option.station().name();
-            case "fare" -> option.fare().isPresent() ? Long.toString(option.fare().getAsLong()) : "";
+            case "fare" -> option.fare().isPresent() ? String.format(Locale.ROOT, "%,d", option.fare().getAsLong()) : "";
+            case "fare_raw" -> option.fare().isPresent() ? Long.toString(option.fare().getAsLong()) : "";
             default -> option.distance().isPresent() ? Long.toString(Math.round(option.distance().getAsDouble())) : "";
         };
     }
