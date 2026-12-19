@@ -9,8 +9,10 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * GM 확인 화면에 보일 버튼 값 (T-CORE-037). 동작의 {@code names}에 따라 라이센스 ID·기관 ID·직급 코드 옆에 한국어 이름을
- * 붙인다: {@code 벌목(woodcutting)}. 이름을 모르는 값은 코드 그대로 보인다. 명령 줄에는 코드만 들어간다.
+ * GM 확인 화면에 보일 버튼 값 (T-CORE-037). 동작의 {@code names}에 따라 라이센스 ID·기관 ID·직급 코드를 한국어 이름으로
+ * 바꿔 보인다: {@code 벌목}. 이름을 모르는 값은 코드 그대로 보인다. 명령 줄에는 코드만 들어간다.
+ * 코드를 같이 보이지 않는 것은 확인 화면 한 줄 폭 때문이다 ("경찰청(police) 치안감(superintendent_general) 임명"은 253px로
+ * 196px 줄에 들어가지 않는다, UI/UX 2026-12-19).
  */
 public final class GmNames {
     private final Function<String, Optional<String>> license;
@@ -42,7 +44,7 @@ public final class GmNames {
                 case "rank" -> agency.flatMap(a -> a.rank(value)).map(CivilRules.Rank::name);
                 default -> Optional.empty();
             };
-            out.add(name.filter(n -> !n.isBlank() && !n.equals(value)).map(n -> n + "(" + value + ")").orElse(value));
+            out.add(name.filter(n -> !n.isBlank()).orElse(value));
         }
         return out;
     }

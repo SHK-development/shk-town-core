@@ -465,7 +465,7 @@ gm:
   #        none    = 보기만 하는 명령 (확인·사유 없이 바로 부르고 기록하지 않는다. 명령이 없으면 안내한다)
   # reasons: 확인 화면에 보일 대표 사유 그룹 (admin-audit.reasons의 키, none이면 쓰지 않는다). permission: 비우면 명령에 등록된 권한으로 확인한다.
   # input: number면 채팅으로 숫자를 받는다 (prompt는 안내 문구의 값 이름).
-  # names: {1}, {2}...의 종류 (license, agency, rank). 확인 화면이 코드 옆에 한국어 이름을 붙인다 (명령 줄은 코드 그대로).
+  # names: {1}, {2}...의 종류 (license, agency, rank). 확인 화면이 코드 대신 한국어 이름을 보인다 (명령 줄은 코드 그대로).
   actions:
     money-give:
       label: '소지금 지급'

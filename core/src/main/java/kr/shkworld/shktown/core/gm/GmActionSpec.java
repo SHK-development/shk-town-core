@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * @param permission 확인 화면을 열기 전에 GM에게 확인할 권한. 비면 명령에 등록된 권한으로 확인한다
  * @param input      채팅으로 받을 값
  * @param prompt     채팅 입력 안내에 보일 값 이름 (예: 지급할 금액)
- * @param names      버튼 값 {@code {1}}, {@code {2}}...의 종류 ({@link #NAME_KINDS}). 확인 화면이 코드 옆에 한국어 이름을 붙인다.
+ * @param names      버튼 값 {@code {1}}, {@code {2}}...의 종류 ({@link #NAME_KINDS}). 확인 화면이 코드 대신 한국어 이름을 보인다.
  *                   비거나 짧으면 나머지 값은 그대로 보인다
  */
 public record GmActionSpec(String id, String label, String content, String command, Audit audit, String reasons,
