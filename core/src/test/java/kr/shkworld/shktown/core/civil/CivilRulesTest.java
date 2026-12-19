@@ -129,4 +129,17 @@ class CivilRulesTest {
         assertEquals(Set.of(), rules.formerAgencyItems("medical"),
                 "같은 기관 소속은 근무 규칙(퇴근 회수·기관장 예외)이 다룬다");
     }
+
+    @Test
+    void headRanksAreFoundByAgencyAndRankCodeAndUnknownOnesAreNot() {
+        // 목적: POL-106 기관장 판정. 기관장급(0급)만 true, 일반 직급·모르는 기관·모르는 직급은 false.
+        var rules = new CivilRules(Map.of("medical", new CivilRules.Agency("medical", "의료청", List.of(CHIEF, GP), Optional.empty())),
+                Duration.ofMinutes(5), ZoneId.of("Asia/Seoul"));
+
+        assertEquals(true, rules.isHead("medical", "chief"));
+        assertEquals(false, rules.isHead("medical", "gp"));
+        assertEquals(false, rules.isHead("medical", "nobody"));
+        assertEquals(false, rules.isHead("police", "chief"));
+        assertEquals(false, rules.isHead(null, null));
+    }
 }

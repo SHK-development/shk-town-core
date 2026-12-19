@@ -124,6 +124,9 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
         tasks.runSelfConnecting(id, () -> new View(licenses.getSlotUsage(id), licenses.getEquippedLicenses(id)), view -> {
             player.sendMessage(messages.get("professional.slots", "used", view.usage().used(),
                     "capacity", view.usage().capacity()));
+            if (view.usage().head()) {
+                player.sendMessage(messages.get("professional.head-slots", "capacity", view.usage().capacity()));
+            }
             if (view.equipped().isEmpty()) {
                 player.sendMessage(messages.get("professional.none-equipped"));
             }

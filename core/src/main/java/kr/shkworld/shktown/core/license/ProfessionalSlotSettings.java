@@ -46,6 +46,14 @@ public record ProfessionalSlotSettings(int base, int maximum, Map<String, Intege
         });
     }
 
+    /**
+     * 기관장이 점유하는 칸수 (POLICIES-POL-106): 확장 여부와 관계없이 최대 칸 전부.
+     * 기관장은 퇴근할 수 없어 다른 전문 라이센스를 쓰지 못하게 한다. 값은 {@code license.professional.slots.maximum}을 따른다.
+     */
+    public int headOccupancy() {
+        return maximum;
+    }
+
     public int capacity(int extraSlots) {
         if (extraSlots < 0) {
             throw new IllegalArgumentException("추가 슬롯 수는 음수일 수 없습니다.");

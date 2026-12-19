@@ -28,6 +28,11 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
         return Optional.ofNullable(agencies.get(id));
     }
 
+    /** 그 기관의 그 직급이 기관장급인가 (POLICIES-POL-106 판정). 모르는 기관·직급은 false. */
+    public boolean isHead(String agencyId, String rankCode) {
+        return agency(agencyId).flatMap(agency -> agency.rank(rankCode)).map(Rank::head).orElse(false);
+    }
+
     /** 본인 인벤토리에서만 옮길 수 있는 기관 전용 물품 ID: {@code own-inventory-only} 기관의 {@code off-duty-items}. */
     public java.util.Set<String> ownInventoryOnlyItems() {
         var ids = new java.util.LinkedHashSet<String>();

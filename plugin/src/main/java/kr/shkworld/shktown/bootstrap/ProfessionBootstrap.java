@@ -58,6 +58,7 @@ public final class ProfessionBootstrap {
     private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
     private boolean buffProtection;
     private ProfessionalProgressRepository progress;
+    private ProfessionalLicenseService licenses;
     /** 켜진 전문 직업 (라이센스 ID → 설정). */
     private final Map<String, ProfessionConfig> professions = new LinkedHashMap<>();
 
@@ -115,6 +116,11 @@ public final class ProfessionBootstrap {
         return progress;
     }
 
+    /** 전문 라이센스 장착·슬롯 서비스. 공무직 기관장의 슬롯 점유(POLICIES-POL-106)가 연결한다. */
+    public ProfessionalLicenseService licenses() {
+        return licenses;
+    }
+
     /** 켜진 전문 직업의 설정. 설정 오류로 꺼졌으면 비어 있다. */
     public java.util.Optional<ProfessionConfig> profession(LicenseType license) {
         return java.util.Optional.ofNullable(professions.get(license.getId()));
@@ -132,6 +138,7 @@ public final class ProfessionBootstrap {
         var progress = new ProfessionalProgressRepository();
         this.progress = progress;
         var licenses = new ProfessionalLicenseService(database, slots);
+        this.licenses = licenses;
 
         CookingConfig cooking = null;
         for (var license : new LicenseType[]{LicenseType.WOODWORKING, LicenseType.SMELTING, LicenseType.CRAFTING,

@@ -59,4 +59,18 @@ class ProfessionalSlotBoardTest {
         assertNull(board.value("slot_x"));
         assertNull(board.value("other"));
     }
+
+    @Test
+    void headBoardOccupiesEverySlotAndKeepsLegacyEquippedVisible() {
+        // 목적: POL-106 기관장 장비창. 기존 장착은 앞 칸에 보이고 나머지는 reserved, 쓴·열린 칸은 최대, 확장 비용 없음.
+        var board = ProfessionalSlotBoard.reserved(List.of("recycling"), id -> SIZES.getOrDefault(id, 1), 9);
+
+        assertEquals("recycling", board.value("slot_1"));
+        assertEquals("recycling", board.value("slot_2"));
+        assertEquals("reserved", board.value("slot_3"));
+        assertEquals("reserved", board.value("slot_9"));
+        assertEquals("9", board.value("used"));
+        assertEquals("9", board.value("open"));
+        assertEquals("", board.value("next_cost"));
+    }
 }

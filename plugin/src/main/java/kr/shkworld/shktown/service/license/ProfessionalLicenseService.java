@@ -25,20 +25,38 @@ public final class ProfessionalLicenseService {
         ALREADY_INACTIVE,
         NOT_OWNED,
         NOT_PROFESSIONAL,
-        SLOTS_FULL
+        SLOTS_FULL,
+        /** 기관장은 전문 슬롯을 전부 점유해 장착할 수 없다 (POLICIES-POL-106). */
+        HEAD_RESERVED
+    }
+
+    /**
+     * 기관장 판정 (POLICIES-POL-106). 소속은 공무직 테이블에 한 곳만 저장하고, 기관장의 점유 칸은 슬롯을 계산할 때마다 여기서
+     * 파생한다(별도로 저장하지 않으므로 임명·해임·복원·재시작 뒤에도 항상 같다). 호출한 연결(트랜잭션)에서 읽는다.
+     */
+    @FunctionalInterface
+    public interface HeadCheck {
+        boolean isHead(Connection connection, UUID playerId) throws SQLException;
     }
 
     private final DataSource dataSource;
     private final ProfessionalSlotSettings settings;
     /** 장착·해제·확장이 커밋된 뒤 부른다 (수첩 칸 캐시 비우기, L4 D7). 커밋한 스레드에서 불린다. */
     private volatile java.util.function.Consumer<UUID> slotsChanged = id -> { };
+    /** 공무직이 꺼져 있으면 기관장이 없다. */
+    private volatile HeadCheck headCheck = (connection, playerId) -> false;
 
     public ProfessionalLicenseService(DataSource dataSource, ProfessionalSlotSettings settings) {
         this.dataSource = Objects.requireNonNull(dataSource);
         this.settings = Objects.requireNonNull(settings);
     }
 
-    public record SlotUsage(int used, int capacity) {
+    /** @param head 기관장이라 칸을 전부 점유 중이다 (POLICIES-POL-106) */
+    public record SlotUsage(int used, int capacity, boolean head) {
+        public SlotUsage(int used, int capacity) {
+            this(used, capacity, false);
+        }
+
         public int available() {
             return Math.max(0, capacity - used);
         }
@@ -60,15 +78,50 @@ public final class ProfessionalLicenseService {
             LEFT JOIN active_professional_licenses a ON a.player_uuid = ?
             """;
 
-        try (var connection = dataSource.getConnection();
-             var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, playerId.toString());
-            statement.setString(2, playerId.toString());
+        try (var connection = dataSource.getConnection()) {
+            if (headCheck.isHead(connection, playerId)) {
+                return new SlotUsage(settings.headOccupancy(), settings.headOccupancy(), true);
+            }
+            try (var statement = connection.prepareStatement(sql)) {
+                statement.setString(1, playerId.toString());
+                statement.setString(2, playerId.toString());
 
+                try (var rows = statement.executeQuery()) {
+                    rows.next();
+                    int capacity = settings.capacity(rows.getInt("extra_slots"));
+                    return new SlotUsage(sumSlotCosts(rows), capacity);
+                }
+            }
+        }
+    }
+
+    /** 기관장을 맡거나 그만둔 뒤에 부른다: 수첩 칸 캐시를 비운다. 커밋 뒤 아무 스레드에서나 부를 수 있다. */
+    public void headChanged(UUID playerId) {
+        notifySlotsChanged(Objects.requireNonNull(playerId));
+    }
+
+    /** 기관장 판정을 연결한다 (POLICIES-POL-106). 공무직을 켤 때 한 번 부른다. */
+    public void headCheck(HeadCheck check) {
+        headCheck = Objects.requireNonNull(check);
+    }
+
+    /**
+     * 기관장 임명 전 확인 (POLICIES-POL-106): 장착 중인 전문 라이센스 ID. 비어 있어야 임명할 수 있다 (자동 해제하면
+     * 자격증이 사라지므로 임명을 거부한다). 슬롯 행을 잠가 동시에 하는 장착을 기다리게 하므로 <b>임명하는 트랜잭션의 첫 문장</b>으로
+     * 부르고, 임명 기록(소속 저장)을 같은 트랜잭션에서 한다. 그러면 이 뒤의 장착은 기관장 판정에서 막힌다.
+     */
+    public List<String> equippedForAppointment(Connection connection, UUID playerId) throws SQLException {
+        Objects.requireNonNull(playerId);
+        lockSlots(connection, playerId);
+        try (var statement = connection.prepareStatement(
+                "SELECT license_id FROM active_professional_licenses WHERE player_uuid = ? ORDER BY license_id")) {
+            statement.setString(1, playerId.toString());
             try (var rows = statement.executeQuery()) {
-                rows.next();
-                int capacity = settings.capacity(rows.getInt("extra_slots"));
-                return new SlotUsage(sumSlotCosts(rows), capacity);
+                var equipped = new ArrayList<String>();
+                while (rows.next()) {
+                    equipped.add(rows.getString(1));
+                }
+                return List.copyOf(equipped);
             }
         }
     }
@@ -188,7 +241,9 @@ public final class ProfessionalLicenseService {
             connection.setAutoCommit(false);
             try {
                 int extraSlots = lockSlots(connection, playerId);
-                Result result = changeLocked(connection, playerId, licenseId, activate, settings.capacity(extraSlots));
+                // 슬롯 행을 잠근 뒤에 소속을 읽는다: 같은 시점의 기관장 임명(equippedForAppointment)과 직렬화된다.
+                boolean head = activate && headCheck.isHead(connection, playerId);
+                Result result = changeLocked(connection, playerId, licenseId, activate, settings.capacity(extraSlots), head);
                 connection.commit();
                 if (result == Result.ACTIVATED || result == Result.RELINQUISHED) {
                     notifySlotsChanged(playerId);
@@ -222,15 +277,22 @@ public final class ProfessionalLicenseService {
     /** [비동기] 수첩 전문 탭 장비창 (LICENSE-REQ-033). 장착 순서는 라이센스 ID 순이다. */
     public kr.shkworld.shktown.core.license.ProfessionalSlotBoard slotBoard(UUID playerId) throws SQLException {
         int extra;
-        try (var connection = dataSource.getConnection();
-             var statement = connection.prepareStatement(
-                     "SELECT extra_slots FROM professional_license_slots WHERE player_uuid = ?")) {
-            statement.setString(1, playerId.toString());
-            try (var rows = statement.executeQuery()) {
-                extra = rows.next() ? rows.getInt(1) : 0;
+        boolean head;
+        try (var connection = dataSource.getConnection()) {
+            head = headCheck.isHead(connection, playerId);
+            try (var statement = connection.prepareStatement(
+                    "SELECT extra_slots FROM professional_license_slots WHERE player_uuid = ?")) {
+                statement.setString(1, playerId.toString());
+                try (var rows = statement.executeQuery()) {
+                    extra = rows.next() ? rows.getInt(1) : 0;
+                }
             }
         }
         var equipped = getEquippedLicenses(playerId).stream().map(EquippedLicense::licenseId).toList();
+        if (head) {
+            return kr.shkworld.shktown.core.license.ProfessionalSlotBoard.reserved(equipped, settings::occupancy,
+                    settings.maximum());
+        }
         return kr.shkworld.shktown.core.license.ProfessionalSlotBoard.of(equipped, settings::occupancy,
                 settings.capacity(extra), settings.maximum(), settings.nextExpansionCost(extra));
     }
@@ -348,7 +410,8 @@ public final class ProfessionalLicenseService {
         }
     }
 
-    private Result changeLocked(Connection connection, UUID playerId, String licenseId, boolean activate, int capacity) throws SQLException {
+    private Result changeLocked(Connection connection, UUID playerId, String licenseId, boolean activate, int capacity,
+                                boolean head) throws SQLException {
         // 보유한 자격 중 요청한 자격 한 개를 조회하고 활성 여부도 함께 확인한다.
         String find = """
                 SELECT a.license_id AS active_id
@@ -374,6 +437,9 @@ public final class ProfessionalLicenseService {
         }
         if (!activate && !active) {
             return Result.ALREADY_INACTIVE;
+        }
+        if (activate && head) {
+            return Result.HEAD_RESERVED;
         }
         if (activate && usedSlots(connection, playerId) + settings.occupancy(licenseId) > capacity) {
             return Result.SLOTS_FULL;

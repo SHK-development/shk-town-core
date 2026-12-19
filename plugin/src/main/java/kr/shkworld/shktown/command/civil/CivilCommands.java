@@ -48,6 +48,8 @@ public final class CivilCommands {
     private final Messages messages;
     /** 다른 기능이 붙이는 하위 명령 (예: 시청 전입 "안내"). 기본 하위 명령과 이름이 겹치면 안 된다. */
     private final Map<String, Extension> extensions;
+    /** 기관장 임명 확인·수첩 칸 갱신 (POLICIES-POL-106). 전문 라이센스를 켜지 못했으면 null. */
+    private final kr.shkworld.shktown.service.license.ProfessionalLicenseService licenses;
 
     /** 공무직 밖의 기능이 {@code /공무}에 붙이는 하위 명령. 공무직 소속 확인 뒤에 부른다. */
     public interface Extension {
@@ -61,7 +63,8 @@ public final class CivilCommands {
 
     public CivilCommands(JavaPlugin plugin, CivilService service, kr.shkworld.shktown.service.civil.CivilAlert alert,
                          Map<String, Integer> rankQuotaMinGrade, CivilStorage storage, PlayerTasks tasks, Messages messages,
-                         Map<String, Extension> extensions, kr.shkworld.shktown.service.audit.AdminAudit audit) {
+                         Map<String, Extension> extensions, kr.shkworld.shktown.service.audit.AdminAudit audit,
+                         kr.shkworld.shktown.service.license.ProfessionalLicenseService licenses) {
         this.audit = audit;
         if (extensions.keySet().stream().anyMatch(SUBCOMMANDS::contains)) {
             throw new IllegalArgumentException("기본 /공무 하위 명령과 겹침: " + extensions.keySet());
@@ -74,6 +77,7 @@ public final class CivilCommands {
         this.storage = storage;
         this.tasks = tasks;
         this.messages = messages;
+        this.licenses = licenses;
     }
 
     public void enable() {
@@ -323,6 +327,7 @@ public final class CivilCommands {
             }
             service.forceOut(change.member().id(), "dismiss:" + player.getUniqueId());
             reload(change.member().id());
+            slotsChanged(change.member().id());
             player.sendMessage(messages.get("civil.dismissed", "player", change.member().name(), "agency", agency.name()));
             plugin.getLogger().info("[공무직] 해임: " + change.member() + " by " + player.getName());
         }, () -> player.sendMessage(messages.get("civil.unavailable")));
@@ -622,12 +627,23 @@ public final class CivilCommands {
             return;
         }
         reload(target);
+        slotsChanged(target);
         sender.sendMessage(messages.get(successKey, "player", name, "rank", rank.name(), "agency", agency.name()));
         var online = plugin.getServer().getPlayer(target);
         if (online != null && !Objects.equals(online, sender)) {
             online.sendMessage(messages.get("civil.appointed", "agency", agency.name(), "rank", rank.name()));
+            if (rank.head()) {
+                online.sendMessage(messages.get("civil.head-slots-notice"));
+            }
         }
         plugin.getLogger().info("[공무직] 인사: " + name + " → " + agency.id() + " " + rank.code() + " by " + sender.getName());
+    }
+
+    /** 소속이 바뀌면 기관장 여부도 바뀐다: 전문 라이센스 수첩 칸 캐시를 비운다 (POL-106). */
+    private void slotsChanged(UUID target) {
+        if (licenses != null && target != null) {
+            licenses.headChanged(target);
+        }
     }
 
     private void reload(UUID target) {
@@ -738,6 +754,11 @@ public final class CivilCommands {
         var display = target.get().getName() == null ? name : target.get().getName();
         var by = sender instanceof Player p ? "admin:" + p.getUniqueId() : "console";
         tasks.run(SYSTEM, connection -> JdbcTransaction.run(connection, c -> {
+            // 기관장은 전문 슬롯을 전부 점유한다 (POL-106). 장착 중인 전문 라이센스가 있으면 자동 해제(자격증 소멸) 대신 임명을 거부한다.
+            // 슬롯 행 잠금이 필요하므로 이 트랜잭션의 첫 문장이어야 한다.
+            if (rank.get().head() && licenses != null && !licenses.equippedForAppointment(c, id).isEmpty()) {
+                return "civil.head-license-equipped";
+            }
             if (full(c, agency.get(), rank.get(), id)) {
                 return "civil.quota-full";
             }
@@ -771,6 +792,7 @@ public final class CivilCommands {
             }
             service.forceOut(id, sender.getName());
             reload(id);
+            slotsChanged(id);
             sender.sendMessage(messages.get("civil.dismissed", "player", name, "agency", "-"));
         }, () -> sender.sendMessage(messages.get("civil.unavailable")));
     }
