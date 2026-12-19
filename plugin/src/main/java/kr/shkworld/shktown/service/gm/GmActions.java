@@ -270,7 +270,9 @@ public final class GmActions implements Listener {
             }
         } else if (current.typingReason()) {
             if (pending.reason(gm.getUniqueId(), text, now) == GmPendingActions.Result.INVALID) {
-                gm.sendMessage(messages.get("admin-audit.reason-too-long", "max", AdminReason.MAX_LENGTH));
+                gm.sendMessage(AdminReason.problem(text) == AdminReason.Problem.TOO_LONG
+                        ? messages.get("admin-audit.reason-too-long", "max", AdminReason.MAX_LENGTH)
+                        : messages.get("gm.action.reason-prompt", "cancel", cancelWord));
                 return;
             }
         }

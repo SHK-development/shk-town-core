@@ -60,7 +60,7 @@ public final class AdminActionStorage {
         try (var statement = c.prepareStatement("""
                 SELECT actor_type, actor_uuid, actor_name, source, action, target_uuid, target, detail,
                     before_value, after_value, reason, created_at
-                FROM admin_actions WHERE target_uuid = ? ORDER BY action_id DESC LIMIT ?""")) {
+                FROM admin_actions WHERE target_uuid = ? ORDER BY created_at DESC, action_id DESC LIMIT ?""")) {
             statement.setString(1, target.toString());
             statement.setInt(2, limit);
             try (var rows = statement.executeQuery()) {
