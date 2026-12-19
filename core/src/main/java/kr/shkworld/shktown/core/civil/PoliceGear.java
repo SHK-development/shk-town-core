@@ -169,7 +169,8 @@ public final class PoliceGear {
 
     /**
      * 메뉴 값. {@code key}는 {@code police_} 뒤 부분이다: {@code gear_state}, {@code fund}, {@code fund_raw},
-     * {@code gear_price_<ID>}, {@code gear_price_<ID>_raw}. 쉼표 서식 값에 "원"은 붙이지 않는다(메뉴가 붙인다).
+     * {@code gear_price_<ID>}, {@code gear_price_<ID>_raw}, {@code gear_ready_<ID>}(yes면 지금 살 수 있는 장비, 빈 값이면 구매 불가나
+     * 준비 중). 쉼표 서식 값에 "원"은 붙이지 않는다(메뉴가 붙인다).
      * 가격이 없는 장비의 가격은 빈 값(구매 불가)이다. 공금을 아직 읽지 못했으면 공금은 빈 값이다.
      *
      * @return 모르는 키면 null
@@ -184,6 +185,10 @@ public final class PoliceGear {
                 return fund.isPresent() ? Long.toString(fund.getAsLong()) : "";
             default:
                 break;
+        }
+        if (key.startsWith("gear_ready_")) {
+            var item = config.items().get(key.substring("gear_ready_".length()));
+            return item == null ? null : item.forSale() && !item.item().isEmpty() ? "yes" : "";
         }
         if (!key.startsWith("gear_price_")) {
             return null;

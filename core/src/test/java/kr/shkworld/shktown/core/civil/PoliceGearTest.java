@@ -99,6 +99,10 @@ class PoliceGearTest {
         assertEquals("", PoliceGear.placeholder("gear_price_shield_raw", config, Viewer.NONE, OptionalLong.empty()));
         assertNull(PoliceGear.placeholder("gear_price_rocket", config, Viewer.NONE, OptionalLong.empty()));
         assertNull(PoliceGear.placeholder("gear_other", config, Viewer.NONE, OptionalLong.empty()));
+        assertEquals("yes", PoliceGear.placeholder("gear_ready_taser", config, Viewer.NONE, OptionalLong.empty()));
+        assertEquals("", PoliceGear.placeholder("gear_ready_pistol_ammo", config, Viewer.NONE, OptionalLong.empty()));
+        assertEquals("", PoliceGear.placeholder("gear_ready_shield", config, Viewer.NONE, OptionalLong.empty()));
+        assertNull(PoliceGear.placeholder("gear_ready_rocket", config, Viewer.NONE, OptionalLong.empty()));
     }
 
     @Test
