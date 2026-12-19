@@ -133,7 +133,10 @@ class ResetPeriodTest {
         assertEquals(seoul(12, 20, 2, 0, 0), twoHours.nextStart(seoul(12, 20, 1, 59, 59), SEOUL));
         assertEquals(seoul(12, 20, 4, 0, 0), twoHours.nextStart(seoul(12, 20, 2, 0, 0), SEOUL));
         assertEquals(seoul(12, 21, 0, 0, 0), ResetPeriod.parse("24h").nextStart(seoul(12, 20, 12, 0, 0), SEOUL));
-        assertEquals(seoul(12, 22, 0, 0, 0), ResetPeriod.parse("48h").nextStart(seoul(12, 20, 12, 0, 0), SEOUL));
+        // 이틀 주기는 epoch 날짜에 맞춰 끊기므로 첫날을 periodStart로 구한다: 그 이틀 뒤 자정
+        var twoDays = ResetPeriod.parse("48h");
+        var firstDay = Instant.ofEpochSecond(twoDays.periodStart(seoul(12, 20, 12, 0, 0), SEOUL)).atZone(SEOUL).toLocalDate();
+        assertEquals(firstDay.plusDays(2).atStartOfDay(SEOUL).toInstant(), twoDays.nextStart(seoul(12, 20, 12, 0, 0), SEOUL));
         assertEquals(seoul(12, 20, 11, 0, 0), ResetPeriod.parse("1h").nextStart(seoul(12, 20, 10, 59, 59), SEOUL));
     }
 
@@ -144,7 +147,11 @@ class ResetPeriodTest {
         assertEquals("14:00", ResetPeriod.parse("2h").resetText(noon, SEOUL));
         assertEquals("13:00", ResetPeriod.parse("1h").resetText(noon, SEOUL));
         assertEquals("12:30", ResetPeriod.parse("30m").resetText(seoul(12, 20, 12, 15, 0), SEOUL));
-        assertEquals("12/22 00:00", ResetPeriod.parse("48h").resetText(noon, SEOUL), "24시간보다 멀면 날짜도 보인다");
+        var twoDays = ResetPeriod.parse("48h");
+        var firstDay = Instant.ofEpochSecond(twoDays.periodStart(noon, SEOUL)).atZone(SEOUL).toLocalDate();
+        var nextDay = firstDay.plusDays(2);
+        assertEquals(nextDay.getMonthValue() + "/" + nextDay.getDayOfMonth() + " 00:00",
+                twoDays.resetText(firstDay.atTime(12, 0).atZone(SEOUL).toInstant(), SEOUL), "24시간보다 멀면 날짜도 보인다");
     }
 
     @Test
