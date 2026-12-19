@@ -449,6 +449,12 @@ public final class VendingTheft implements Listener {
         }
     }
 
+    /** 지금 흉조 상태인지 (절도 대상 주택 안에서 멈춘 흉조도 든다). 메인 스레드에서만. */
+    public boolean omened(UUID player) {
+        var omen = omens.get(player);
+        return omen != null && omen.active(System.currentTimeMillis());
+    }
+
     /** 흉조를 표시용 Bad Omen으로 주므로 마을 습격(Raid Omen)으로 바뀌지 않게 막는다. */
     @EventHandler(ignoreCancelled = true)
     public void onRaidOmen(EntityPotionEffectEvent event) {

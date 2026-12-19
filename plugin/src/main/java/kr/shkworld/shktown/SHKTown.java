@@ -808,6 +808,10 @@ public class SHKTown extends JavaPlugin {
                 vendingTheft.playEvents(alphaData.events());
                 vendingTheft.police(police);
                 vendingTheft.enable();
+                if (civil != null) {
+                    // 흉조 중 공무직 근무 시간 정지 (POL-108)
+                    civil.omen(vendingTheft::omened);
+                }
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "절도를 초기화하지 못했습니다(theft.yml 확인).", e);
             }
