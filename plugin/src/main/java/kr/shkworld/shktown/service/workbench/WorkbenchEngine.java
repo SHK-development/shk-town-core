@@ -709,7 +709,8 @@ public final class WorkbenchEngine {
             plugin.getLogger().warning("[작업대] 주기 저장이 느림: player=" + player.getUniqueId() + ", " + saveMicros / 1000 + "ms");
         }
         session.production().completeCycle(success);
-        events.record(player, success ? "craft_ok" : "craft_fail", recipe.id());
+        // 세부 {@code <레시피 ID>:<1회 생산 틱 수>} (시간 배율 적용): 생산 횟수 x 틱으로 작업대에서 보낸 시간을 계산한다
+        events.record(player, success ? "craft_ok" : "craft_fail", recipe.id() + ":" + session.production().cycleTicks());
         int xp = success ? recipe.successXp() : recipe.failureXp();
         if (xp > 0) {
             grantXp(session, xp);

@@ -60,6 +60,8 @@ public final class LivingBootstrap {
 
     private FishingModule fishing;
     private SlaughterModule slaughter;
+    /** 알파 플레이 이벤트 (농사 심기·수확, 도축 세션 끝). */
+    private final kr.shkworld.shktown.service.alpha.PlayEvents events;
     /** 생활 도감 기록 (core/life-dex.md). 테이블을 만들지 못했으면 null이고 기록·값은 비활성이다. */
     private kr.shkworld.shktown.persistence.living.LifeRecords lifeRecords;
     private kr.shkworld.shktown.service.living.DexRecorder dex = kr.shkworld.shktown.service.living.DexRecorder.NONE;
@@ -88,9 +90,11 @@ public final class LivingBootstrap {
                            kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu,
                            kr.shkworld.shktown.core.common.Preferences preferences,
                            kr.shkworld.shktown.config.location.Locations locations,
-                           kr.shkworld.shktown.service.audit.AdminAudit audit)
+                           kr.shkworld.shktown.service.audit.AdminAudit audit,
+                           kr.shkworld.shktown.service.alpha.PlayEvents events)
             throws IOException, SQLException {
         this.audit = audit;
+        this.events = events;
         this.plugin = plugin;
         this.locations = locations;
         this.preferences = preferences;
@@ -353,6 +357,7 @@ public final class LivingBootstrap {
                 module.preferences(preferences);
                 module.buffs(buffs());
                 module.dex(dex);
+                module.playEvents(events);
                 module.purchases(purchases, currency);
                 module.audit(audit);
                 module.settings(settingsMenu);
@@ -403,6 +408,7 @@ public final class LivingBootstrap {
                 module.preferences(preferences);
                 module.buffs(buffs());
                 module.dex(dex);
+                module.playEvents(events);
                 module.virtualHealth(health);
                 if (healthService != null) {
                     // 도축장 즉사도 서버 공통 사망(페널티·병원 부활)으로 (「라이센스/도축업」 "서버 공통 사망 시스템에 따른다")

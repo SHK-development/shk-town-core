@@ -18,6 +18,8 @@ alpha-data:
   flush-seconds: 10
   # 서버를 끌 때 남은 기록을 쓰려고 기다리는 최대 시간(초, 1~60).
   shutdown-flush-seconds: 5
+  # 입력(이동·시선·클릭·명령)이 이 시간(분, 1~120) 넘게 없다가 다시 오면 AFK 구간 한 건(afk)을 남긴다. 실제 활동 시간 = 접속 시간 - AFK.
+  afk-minutes: 5
 
 economy:
   # 영수증 출금(라이선스 승급 등)에 쓰는 MeowEco 통화 ID. MeowEco config.yml의 currencies 키와 같아야 한다.
