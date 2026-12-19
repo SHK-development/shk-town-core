@@ -74,7 +74,10 @@ public final class GmBootstrap implements Listener {
                 new PremiumStorage(), messages);
         views.enable();
         var config = plugin.getConfig();
-        var specs = GmActions.load(config.getConfigurationSection("gm.actions"), plugin.getLogger());
+        // 이미 만들어진 서버 config.yml에 gm 구간이 없으면 Bukkit은 빈 구간을 준다: 그때는 JAR 기본 동작을 쓴다.
+        var source = config.isSet("gm.actions") || config.getDefaults() == null ? config : config.getDefaults();
+        var specs = GmActions.load(source.getConfigurationSection("gm.actions"), plugin.getLogger());
+        plugin.getLogger().info("GM 화면 실행 동작 " + specs.size() + "개" + (source == config ? "" : " (서버 config.yml에 gm.actions가 없어 JAR 기본값)"));
         var pending = new GmPendingActions(Math.max(10, config.getLong("gm.pending-seconds", 120)) * 1000L);
         var menus = new GmMenus(plugin, messages);
         var actions = new GmActions(plugin, lookups, pending, specs, audit, menus, messages,
