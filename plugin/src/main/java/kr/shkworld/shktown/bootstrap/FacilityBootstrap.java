@@ -168,9 +168,7 @@ public final class FacilityBootstrap {
             return null;
         }
         var seats = new LinkedHashMap<String, PartTimeShifts.Seat>();
-        // 이미 만들어진 서버 config.yml에는 새 키가 없다: 그때는 JAR 기본 자리를 쓴다.
-        var source = config.isSet("parttime.seats") || config.getDefaults() == null ? config : config.getDefaults();
-        var section = source.getConfigurationSection("parttime.seats");
+        var section = seatSection(config);
         if (section != null) {
             for (var id : section.getKeys(false)) {
                 var name = section.getString(id + ".name", id);
@@ -189,6 +187,15 @@ public final class FacilityBootstrap {
         var shifts = new PartTimeShifts(plugin, treasury, alerts, tasks, wages, seats, gate, messages, audit);
         shifts.enable();
         return shifts;
+    }
+
+    /**
+     * 알바 자리 구간. 서버 config.yml에 {@code parttime.seats}가 있으면 비어 있어도({@code seats: {}}) 그대로 쓴다: 자리가 없으면
+     * 모든 알바가 꺼진다 (알파 제외 용도). 이미 만들어진 서버 config.yml에 이 키 자체가 없을 때만 JAR 기본 자리를 쓴다.
+     */
+    static org.bukkit.configuration.ConfigurationSection seatSection(org.bukkit.configuration.Configuration config) {
+        var source = config.isSet("parttime.seats") || config.getDefaults() == null ? config : config.getDefaults();
+        return source.getConfigurationSection("parttime.seats");
     }
 
     private PartTimeShifts partTime;
