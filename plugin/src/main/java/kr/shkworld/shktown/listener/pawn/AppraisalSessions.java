@@ -144,6 +144,15 @@ public final class AppraisalSessions implements Listener {
     /** 대리 감정 화면의 [뒤로] (전당포 첫 화면). */
     private final Consumer<Player> back;
     private final Map<UUID, Session> sessions = new HashMap<>();
+    private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
+
+    /**
+     * 알파 플레이 이벤트: {@code appraisal_done}({@code <proxy|direct>:<ok|fail>:<경험치>:<진행 틱>:<대상 아이템>}),
+     * {@code appraisal_cancel}({@code <이유>:<proxy|direct>:<진행 틱>}, 진행 중 취소만).
+     */
+    public void playEvents(kr.shkworld.shktown.service.alpha.PlayEvents events) {
+        this.events = events == null ? kr.shkworld.shktown.service.alpha.PlayEvents.NONE : events;
+    }
 
     public AppraisalSessions(JavaPlugin plugin, Messages messages, ServiceGate gate, boolean enabled, PawnRules rules,
                              AppraisalRules appraisal, Predicate<String> available,
@@ -572,6 +581,8 @@ public final class AppraisalSessions implements Listener {
         }
         player.saveData();
         int xp = mode == Mode.DIRECT ? appraisal.experience(session.target, verdict) : 0;
+        events.record(player, "appraisal_done", (mode == Mode.PROXY ? "proxy:" : "direct:")
+                + (verdict instanceof Verdict.Success ? "ok:" : "fail:") + xp + ":" + session.elapsedTicks + ":" + session.target);
         plugin.getLogger().info("[감정] " + (mode == Mode.PROXY ? "대리" : "직접(" + session.grade + ")") + ": player="
                 + id + ", item=" + session.target + ", verdict=" + verdict + ", xp=" + xp
                 + (session.payment == null ? "" : ", tx=" + session.payment.txId()));
@@ -628,6 +639,10 @@ public final class AppraisalSessions implements Listener {
             session.timer.cancel();
         }
         var player = plugin.getServer().getPlayer(id);
+        if (player != null && session.phase == Phase.RUNNING) {
+            events.record(player, "appraisal_cancel", reason + ":" + (session.screen.mode == Mode.PROXY ? "proxy:" : "direct:")
+                    + session.elapsedTicks);
+        }
         if (session.payment != null) {
             settle(player, session, services.fees().afterMove(session.payment, new TripFareService.Move.Failed(reason)));
         } else if (player != null) {

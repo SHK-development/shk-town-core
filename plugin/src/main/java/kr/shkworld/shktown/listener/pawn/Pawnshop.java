@@ -108,6 +108,12 @@ public final class Pawnshop implements Listener, CommandExecutor {
     private final Appraising appraising;
     private AppraisalSessions sessions;
     private ItemPurchases purchases;
+    private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
+
+    /** 알파 플레이 이벤트 (감정 결과·취소). {@link #enable()} 전에 지정한다. */
+    public void playEvents(kr.shkworld.shktown.service.alpha.PlayEvents events) {
+        this.events = events == null ? kr.shkworld.shktown.service.alpha.PlayEvents.NONE : events;
+    }
 
     public Pawnshop(JavaPlugin plugin, Messages messages, ServiceGate gate, boolean enabled, PawnRules rules,
                     javax.sql.DataSource database, Appraising appraising) {
@@ -154,6 +160,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
         if (appraising.appraisal() != null) {
             sessions = new AppraisalSessions(plugin, messages, gate, enabled, rules, appraising.appraisal(),
                     id -> !missing.contains(id), this::give, tasks, appraising.sessions(), player -> open(player, Page.MAIN));
+            sessions.playEvents(events);
             sessions.enable();
             if (tasks != null && appraising.purchases() != null) {
                 purchases = new ItemPurchases(plugin, tasks, appraising.purchases());

@@ -100,6 +100,10 @@ public final class FarmingModule {
         listener.dex(dex);
     }
 
+    public void playEvents(kr.shkworld.shktown.service.alpha.PlayEvents events) {
+        listener.playEvents(events);
+    }
+
     public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
         listener.buffs(buffs);
     }

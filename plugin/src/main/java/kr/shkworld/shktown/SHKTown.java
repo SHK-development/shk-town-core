@@ -48,6 +48,9 @@ public class SHKTown extends JavaPlugin {
     private HikariDataSource licenseDatabase;
     /** 알파 플레이 데이터 수집. DB 연결을 닫기 전에 먼저 닫는다. */
     private kr.shkworld.shktown.bootstrap.AlphaDataBootstrap alphaData;
+    /** 적용 중인 time.yml 버전 (알파 데이터 설정 스냅샷, /shktime reload 감사 기록). */
+    private kr.shkworld.shktown.config.time.TimeConfigVersion timeVersion;
+    private kr.shkworld.shktown.command.admin.TimeCommands timeCommands;
     private kr.shkworld.shktown.listener.theft.VendingTheft vendingTheft;
     private kr.shkworld.shktown.listener.pawn.Pawnshop pawnshop;
     private TutorialLicenseGrantService tutorialGrants;
@@ -109,6 +112,8 @@ public class SHKTown extends JavaPlugin {
         messages = Messages.load(this);
         // 시간 배율·리셋 주기(time.yml): 활동 코드가 시간을 쓰는 순간 읽으므로 가장 먼저 읽어 둔다.
         kr.shkworld.shktown.config.time.TimeSettings.reload(this);
+        timeVersion = new kr.shkworld.shktown.config.time.TimeConfigVersion(this);
+        timeVersion.refresh();
         // 위치 레지스트리(locations.yml): 좌표를 쓰는 콘텐츠가 ref를 풀 수 있도록 다른 설정보다 먼저 읽는다.
         locations = new kr.shkworld.shktown.config.location.Locations(this);
         locations.reload();
@@ -133,7 +138,8 @@ public class SHKTown extends JavaPlugin {
                 getConfig().getBoolean("dev-commands.enabled", false), () -> licenseDatabase, adminAudit);
         getCommand("shkdev").setExecutor(dev);
         getCommand("shkdev").setTabCompleter(dev);
-        new kr.shkworld.shktown.command.admin.TimeCommands(this, adminAudit).enable();
+        timeCommands = new kr.shkworld.shktown.command.admin.TimeCommands(this, adminAudit, timeVersion);
+        timeCommands.enable();
         kr.shkworld.shktown.command.CommandTabs.register(this, adminAudit.reasons());
         // 바닐라 발전 과제·레시피 해금 차단 (POL-067). 서버 설정(spigot.yml '*')과 함께 쓴다. DB와 무관하게 켠다.
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.VanillaAdvancementBlocker(), this);
@@ -611,6 +617,11 @@ public class SHKTown extends JavaPlugin {
         treasuryStorage.initialize(licenseDatabase);
         // 알파 플레이 데이터 수집 (alpha-data.md). 실패해도 다른 기능은 그대로 시작한다.
         alphaData = kr.shkworld.shktown.bootstrap.AlphaDataBootstrap.start(this, licenseDatabase);
+        // 설정 버전: 기동 때 한 번 남기고, /shktime reload마다 다시 남긴다 (이벤트를 그 시점의 배율로 해석하는 근거)
+        timeCommands.snapshots(alphaData.snapshots());
+        if (timeVersion.current() != null) {
+            alphaData.snapshots().record("boot", timeVersion.current());
+        }
         new kr.shkworld.shktown.command.admin.MapSetupCommands(this, locations).enable();
         // 설정 메뉴·글꼴·환영 화면·개인 설정. 글꼴·개인 설정은 실패해도 다른 기능은 그대로 시작한다.
         var playerSettings = kr.shkworld.shktown.bootstrap.PlayerSettingsBootstrap.start(this, licenseDatabase, messages,
@@ -763,7 +774,7 @@ public class SHKTown extends JavaPlugin {
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu,
                         playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences,
-                        locations, adminAudit);
+                        locations, adminAudit, alphaData.events());
                 connectDeathPenalty(currency);
                 if (livingJobs.health() != null) {
                     livingJobs.health().playEvents(alphaData.events());
@@ -931,6 +942,7 @@ public class SHKTown extends JavaPlugin {
                         getConfig().getBoolean("pawnshop.enabled", false), pawnRules, licenseDatabase,
                         new kr.shkworld.shktown.listener.pawn.Pawnshop.Appraising(appraisalRules, appraisalServices,
                                 economy.pawnPurchases()));
+                pawnshop.playEvents(alphaData.events());
                 pawnshop.enable();
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전당포를 초기화하지 못했습니다(pawnshop.yml 확인).", e);

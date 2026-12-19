@@ -113,6 +113,8 @@ public final class SlaughterModule {
         final Map<UUID, Map<String, Integer>> rolled = new HashMap<>();
         /** 입장할 때의 공통 가상 체력. 세션이 끝나면 이 값으로 되돌린다(임시, 아래 end 참고). */
         final double entryHealth;
+        /** 세션 시작 시각 (알파 이벤트 skin_end의 걸린 시간). */
+        final long startedAt = System.currentTimeMillis();
 
         Active(SlaughterSession session, int grade, double entryHealth) {
             this.session = session;
@@ -711,6 +713,13 @@ public final class SlaughterModule {
         this.dex = dex == null ? DexRecorder.NONE : dex;
     }
 
+    private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
+
+    /** 알파 플레이 이벤트: 세션이 끝날 때 {@code skin_end}({@code <끝난 이유>:<잡은 수>:<목표 수>:<걸린 ms>}). 지정하지 않으면 기록하지 않는다. */
+    public void playEvents(kr.shkworld.shktown.service.alpha.PlayEvents events) {
+        this.events = events == null ? kr.shkworld.shktown.service.alpha.PlayEvents.NONE : events;
+    }
+
     /** 세션 동물이 세션 플레이어를 공격했다. 바닐라 피해는 호출자가 0으로 한다. 즉사 조건이면 플레이어를 죽인다. */
     public boolean attacked(Player player, Entity damager) {
         var found = activeOf(damager);
@@ -921,6 +930,10 @@ public final class SlaughterModule {
         pens.release(session.pen(), session.player());
         var world = plugin.getServer().getWorld(session.pen().world());
         var player = plugin.getServer().getPlayer(session.player());
+        if (player != null) {
+            events.record(player, "skin_end", reason.name().toLowerCase(java.util.Locale.ROOT) + ":" + session.killed() + ":"
+                    + active.expected + ":" + (System.currentTimeMillis() - active.startedAt));
+        }
         boolean commonDeath = reason == End.DIED && player != null && deathHandler != null;
         if (commonDeath) {
             // 서버 공통 사망: 페널티·병원 이동·부활 체력은 공통 체력이 정한다 (「라이센스/도축업」 사망 처리)

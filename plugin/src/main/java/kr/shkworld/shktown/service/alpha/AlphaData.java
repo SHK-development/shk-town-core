@@ -1,6 +1,9 @@
 package kr.shkworld.shktown.service.alpha;
 
+import kr.shkworld.shktown.core.alpha.ConfigVersion;
 import kr.shkworld.shktown.core.alpha.PlayEventQueue;
+import kr.shkworld.shktown.persistence.JdbcTransaction;
+import kr.shkworld.shktown.persistence.alpha.ConfigSnapshotStorage;
 import kr.shkworld.shktown.persistence.alpha.PlayEventStorage;
 import kr.shkworld.shktown.persistence.alpha.PlaySessionStorage;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -19,6 +22,7 @@ public final class AlphaData {
     private final AlphaDataWriter writer;
     private final PlaySessions sessions;
     private final PlayEventRecorder recorder;
+    private final ConfigSnapshotStorage snapshotStorage;
     private final long heartbeatTicks;
     private final long flushTicks;
     private final Duration closeTimeout;
@@ -29,8 +33,10 @@ public final class AlphaData {
      * @param shutdownFlushSeconds 종료 때 남은 기록을 기다리는 최대 시간
      */
     public AlphaData(JavaPlugin plugin, DataSource database, PlaySessionStorage sessionStorage,
-                     PlayEventStorage eventStorage, int heartbeatMinutes, int flushSeconds, int shutdownFlushSeconds) {
+                     PlayEventStorage eventStorage, ConfigSnapshotStorage snapshotStorage, int heartbeatMinutes,
+                     int flushSeconds, int shutdownFlushSeconds) {
         this.plugin = plugin;
+        this.snapshotStorage = snapshotStorage;
         this.writer = new AlphaDataWriter(database, plugin.getLogger());
         this.sessions = new PlaySessions(plugin, writer, sessionStorage, System::currentTimeMillis);
         this.recorder = new PlayEventRecorder(writer, eventStorage, new PlayEventQueue(PlayEventQueue.DEFAULT_CAPACITY),
@@ -50,6 +56,19 @@ public final class AlphaData {
 
     public PlayEvents events() {
         return recorder;
+    }
+
+    /** 설정 스냅샷 기록 창구. 시각은 부른 시점이다 (쓰기가 늦어져도 설정이 바뀐 시각을 남긴다). */
+    public ConfigSnapshots snapshots() {
+        return (cause, version) -> record(cause, version);
+    }
+
+    private void record(String cause, ConfigVersion version) {
+        long takenAt = System.currentTimeMillis();
+        writer.write("설정 스냅샷", connection -> JdbcTransaction.run(connection, c -> {
+            snapshotStorage.insert(c, takenAt, cause, version);
+            return null;
+        }));
     }
 
     /** 열린 세션을 shutdown으로 닫고 남은 이벤트를 쓴 뒤, 제한 시간까지만 기다린다. DB 연결을 닫기 전에 부른다. */

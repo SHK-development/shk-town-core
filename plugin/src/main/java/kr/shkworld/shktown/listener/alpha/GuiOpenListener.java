@@ -5,12 +5,17 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.LongSupplier;
 
 /**
  * 프로젝트 GUI를 열면 {@code gui_open}으로 기록한다 (alpha-data.md ADATA-REQ-003). 메뉴마다 고치지 않고 한 곳에서 본다.
@@ -22,9 +27,14 @@ import java.util.Optional;
  *       DeluxeMenus는 컴파일 의존성이 아니라서 홀더의 {@code getMenuName()}을 리플렉션으로 읽는다. 읽지 못하면 기록하지 않는다.</li>
  * </ul>
  * Glyphwork 대화상자 메뉴는 인벤토리가 아니라서 {@code /shkui open}에서 따로 기록한다.
+ *
+ * <p>메뉴 사용·취소를 보려고 닫을 때 {@code gui_close}도 남긴다 (POL-110 D). 세부는 {@code <GUI ID>:<연 뒤 지난 ms>}이고, 아주 짧게
+ * 열었다 닫은 것이 취소에 가깝다. 메뉴 안에서 무엇을 눌렀는지는 이 기록에 없다. 열 때마다 한 건씩 늘므로 GUI 이벤트는 두 배가 된다.
+ * 메인 스레드 전용.
  */
 public final class GuiOpenListener implements Listener {
     static final String KIND = "gui_open";
+    static final String CLOSE_KIND = "gui_close";
     static final String DELUXE_HOLDER = "com.extendedclip.deluxemenus.menu.MenuHolder";
     static final String DELUXE_PREFIX = "dm:";
     /** 프로젝트 DeluxeMenus 메뉴 이름 규칙 (design/menus의 shk_*). */
@@ -32,6 +42,11 @@ public final class GuiOpenListener implements Listener {
 
     private final ClassLoader pluginLoader;
     private final PlayEvents events;
+    /** 열어 둔 GUI와 연 시각(ms). 닫을 때 이용 시간을 계산한다. */
+    private record Opened(String id, long at) {}
+
+    private final LongSupplier clock = System::currentTimeMillis;
+    private final Map<UUID, Opened> opened = new HashMap<>();
     /** DeluxeMenus 홀더의 getMenuName과 그 메서드를 찾은 홀더 클래스. 클래스가 다시 로드되면 새로 찾는다. 메인 스레드에서만 쓴다. */
     private Method deluxeMenuName;
     private Class<?> deluxeHolderClass;
@@ -55,10 +70,22 @@ public final class GuiOpenListener implements Listener {
         if (holder == null) {
             return;
         }
-        if (holder.getClass().getClassLoader() == pluginLoader) {
-            events.record(player, KIND, guiId(holder.getClass()));
-        } else {
-            deluxeMenuId(holder).ifPresent(id -> events.record(player, KIND, id));
+        var id = holder.getClass().getClassLoader() == pluginLoader ? Optional.of(guiId(holder.getClass()))
+                : deluxeMenuId(holder);
+        id.ifPresent(name -> {
+            events.record(player, KIND, name);
+            opened.put(player.getUniqueId(), new Opened(name, clock.getAsLong()));
+        });
+    }
+
+    /** 열어 둔 프로젝트 GUI가 닫힌다 (다른 GUI로 바꿀 때와 접속 종료 포함). */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onClose(InventoryCloseEvent event) {
+        if (event.getPlayer() instanceof Player player) {
+            var open = opened.remove(player.getUniqueId());
+            if (open != null) {
+                events.record(player, CLOSE_KIND, open.id() + ":" + (clock.getAsLong() - open.at()));
+            }
         }
     }
 

@@ -262,6 +262,7 @@ public final class FarmingListener implements Listener {
         var record = new CropRecord(pos, plot.id(), player.getUniqueId(), event.cropConfig().id(), clock.millis());
         crops.put(pos, record);
         visuals.play(player, location(pos).add(0.5, 0, 0.5), "plant");
+        events.record(player, "farm_plant", record.crop());
         LivingWorkEvent.done(player, kr.shkworld.shktown.core.vitals.Work.FARMING);
         var seed = rules.crop(record.crop()).orElseThrow().seed();
         tasks.run(player, connection -> {
@@ -377,6 +378,7 @@ public final class FarmingListener implements Listener {
             // 자라던 작물을 부순 것: 경험치·수확물 없이 기록만 지우고 씨앗 1개를 돌려준다 (캐시에서 이미 빼서 한 번만 돌려준다).
             // 파티클은 수확 연출이라 내지 않는다.
             player.swingMainHand();
+            events.record(player, "farm_remove", record.crop() + ":" + (clock.millis() - record.plantedAt()));
             CustomItems.give(player, CustomItems.create(rules.crop(record.crop()).orElseThrow().seed(), 1));
             player.sendActionBar(messages.get("living.farming.unripe-removed"));
             tasks.run(player, connection -> {
@@ -423,6 +425,8 @@ public final class FarmingListener implements Listener {
             dex.record(playerId, kr.shkworld.shktown.persistence.living.DexContent.FARMING, true,
                     java.util.Map.of(crop.item(), amount));
             int granted = harvest.get().granted(); // 승급 기준에 닿아 0이면 획득 표시를 하지 않는다
+            events.record(online, "farm_harvest", record.crop() + ":" + (clock.millis() - record.plantedAt()) + ":"
+                    + TimeSettings.millis("farming", crop.seconds() * 1000L) + ":" + granted);
             if (granted > 0) {
                 plugin.getServer().getPluginManager().callEvent(
                         new LifeExperienceGainedEvent(online.getUniqueId(), LicenseType.FARMING, granted));
@@ -683,6 +687,17 @@ public final class FarmingListener implements Listener {
     /** 생활 도감 기록 창구 (core/life-dex.md). 지정하지 않으면 기록하지 않는다. */
     public void dex(kr.shkworld.shktown.service.living.DexRecorder dex) {
         this.dex = dex == null ? kr.shkworld.shktown.service.living.DexRecorder.NONE : dex;
+    }
+
+    private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
+
+    /**
+     * 알파 플레이 이벤트 (alpha-data.md): {@code farm_plant}(작물 ID), {@code farm_harvest}(
+     * {@code <작물>:<심고 나서 지난 ms>:<성장 시간 ms(시간 배율 적용)>:<경험치>}), {@code farm_remove}({@code <작물>:<심고 나서 지난 ms>},
+     * 자라던 작물을 부숨). 직접 일한 시간은 심기·수확 순간뿐이고 나머지가 성장 대기라, 수확 시각 - 성장 시간이 "익은 뒤 방치"다.
+     */
+    public void playEvents(kr.shkworld.shktown.service.alpha.PlayEvents events) {
+        this.events = events == null ? kr.shkworld.shktown.service.alpha.PlayEvents.NONE : events;
     }
 
     /** model이 있으면 이미지(+ caption), 없으면 text를 액션바에 보여 준다. */
