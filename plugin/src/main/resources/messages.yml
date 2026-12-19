@@ -1316,3 +1316,20 @@ healing:
   cancelled: '<red>치료를 멈췄어요.'
   instant: '<green>체력을 회복했어요.'
   over-time: '<green>치료를 시작했어요. 체력이 서서히 차올라요.'
+
+# GM 조회 화면 (/gm, T-CORE-037). 운영진 전용이라 합니다체를 쓴다.
+gm:
+  usage: '사용법: /gm <플레이어>, /gm refresh, /gm bag, /gm storage <장소>, /gm ender. 이름이 하위 명령과 같으면 /gm lookup <플레이어>'
+  not-found: '<red>서버에 접속한 적이 없는 플레이어입니다: <name>'
+  loading: '<gray><name> 님의 정보를 불러오는 중입니다.'
+  no-lookup: '<red>조회 중인 플레이어가 없습니다. 먼저 /gm <플레이어>로 조회해 주세요.'
+  partial: '<yellow>일부 항목을 불러오지 못했습니다 (<sections>). 해당 항목은 빈칸으로 표시됩니다. 서버 로그를 확인해 주세요.'
+  menu-unavailable: '<red>조회 화면(<menu>)을 열 수 없습니다. 메뉴 플러그인과 config.yml의 gm 설정을 확인해 주세요.'
+  storage-usage: '사용법: /gm storage <장소> (장소: <sites>)'
+  view:
+    title: '<target> 님의 <kind> (읽기 전용)'
+    kind-bag: '추가 인벤토리'
+    kind-storage: '<site> 보관함'
+    kind-ender: '프리미엄 엔더창고'
+    none: '<gray><target> 님은 <kind>에 저장된 내용이 없습니다.'
+    unavailable: '<red>보관함 내용을 읽지 못했습니다. 서버 로그를 확인해 주세요.'

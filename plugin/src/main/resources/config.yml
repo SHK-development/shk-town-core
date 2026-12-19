@@ -406,3 +406,10 @@ dex:
     farming: 0
     skinning: 0
     cooking: 0
+
+# GM 조회 화면 (/gm, T-CORE-037). 읽기 전용이며 값을 바꾸는 동작은 없다 (수정 화면은 T-CORE-038).
+gm:
+  # /gm <플레이어>가 여는 조회 메뉴 이름. 메뉴 플러그인(DeluxeMenus)의 메뉴 ID와 같아야 한다.
+  menu: 'shk_gm'
+  # 메뉴를 여는 콘솔 명령 ({menu}, {player} 치환, {player}는 조회를 연 GM). 메뉴 플러그인이 바뀌면 여기만 고친다.
+  menu-command: 'dm open {menu} {player}'

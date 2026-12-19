@@ -70,6 +70,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.bootstrap.PremiumBootstrap premium;
     /** 추가 인벤토리 (크레딧 §3.다). 테이블을 만들지 못하면 null. */
     private kr.shkworld.shktown.listener.storage.ExtraInventory extraInventory;
+    private kr.shkworld.shktown.bootstrap.GmBootstrap gm;
     /** 폰 연락처·문자. 초기화에 실패하면 null. */
     private kr.shkworld.shktown.service.phone.PhoneContacts phoneContacts;
     /** 내비 (navigation.yml). */
@@ -597,6 +598,12 @@ public class SHKTown extends JavaPlugin {
             getLogger().log(Level.SEVERE, "추가 인벤토리를 초기화하지 못했습니다. /가방과 확장권 사용을 막습니다.", e);
         }
         try {
+            gm = kr.shkworld.shktown.bootstrap.GmBootstrap.start(this, licenseDatabase, messages, professionalSlots,
+                    () -> civil == null ? null : civil.rules());
+        } catch (RuntimeException e) {
+            getLogger().log(Level.SEVERE, "GM 조회 화면을 초기화하지 못했습니다. /gm을 막습니다.", e);
+        }
+        try {
             notices = new kr.shkworld.shktown.service.notice.Notices(this, licenseDatabase,
                     new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages);
             notices.enable();
@@ -722,6 +729,10 @@ public class SHKTown extends JavaPlugin {
                 }
                 if (partTimeBoard != null) {
                     livingJobs.placeholders(partTimeBoard::placeholder, "parttime_");
+                }
+                if (gm != null) {
+                    livingJobs.placeholders(gm.placeholders()::placeholder,
+                            kr.shkworld.shktown.service.gm.GmPlaceholders.PREFIX);
                 }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
@@ -856,6 +867,10 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (gm != null) {
+            gm.close();
+            gm = null;
+        }
         if (uniformSpeed != null) {
             uniformSpeed.disable();
             uniformSpeed = null;

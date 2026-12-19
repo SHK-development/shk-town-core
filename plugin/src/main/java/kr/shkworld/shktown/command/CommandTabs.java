@@ -183,6 +183,7 @@ public final class CommandTabs {
                         "plot", List.of(), "point", List.of(),
                         "pen", List.of(List.of(), List.of("chicken", "pig", "cow"), List.of("3", "4"))))),
                 Map.entry("shkstop", at(List.of("cancel", "status"))),
+                Map.entry("gm", gm()),
                 // 서버 콘솔 전용이므로 사람이 칠 일이 없다. 플레이어 이름도 후보로 보이지 않는다.
                 Map.entry("shktown-tutorial-complete", at()));
     }
@@ -204,6 +205,17 @@ public final class CommandTabs {
         return (sender, command, alias, args) -> {
             int index = args.length - 1;
             return index < positions.length ? filter(sender, positions[index], args[index]) : List.of();
+        };
+    }
+
+    /** /gm: 첫 인자는 플레이어 이름 또는 하위 명령, storage는 장소, lookup은 플레이어 이름 (T-CORE-037). */
+    private static TabCompleter gm() {
+        var subcommands = List.of(PLAYER, "lookup", "refresh", "bag", "storage", "ender");
+        return (sender, command, alias, args) -> switch (args.length) {
+            case 1 -> filter(sender, subcommands, args[0]);
+            case 2 -> args[0].equalsIgnoreCase("storage") ? filter(sender, SITES, args[1])
+                    : args[0].equalsIgnoreCase("lookup") ? filter(sender, List.of(PLAYER), args[1]) : List.of();
+            default -> List.of();
         };
     }
 

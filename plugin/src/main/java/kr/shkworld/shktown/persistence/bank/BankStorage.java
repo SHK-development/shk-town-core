@@ -62,6 +62,16 @@ public final class BankStorage {
         insert(c, entry);
     }
 
+    /** 장부상 잔액 (잠금 없이 읽는다, GM 조회용). 한 번도 기준이 잡힌 적이 없으면 비어 있다. */
+    public Optional<BigDecimal> ledgerBalance(Connection c, UUID player) throws SQLException {
+        try (var statement = c.prepareStatement("SELECT balance FROM money_ledger_balance WHERE player_uuid = ?")) {
+            statement.setString(1, player.toString());
+            try (var rows = statement.executeQuery()) {
+                return rows.next() ? Optional.of(rows.getBigDecimal(1)) : Optional.empty();
+            }
+        }
+    }
+
     /** 최근 줄이 먼저. */
     public List<Entry> recent(Connection c, UUID player, int limit) throws SQLException {
         var entries = new ArrayList<Entry>();
