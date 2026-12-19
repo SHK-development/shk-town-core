@@ -31,7 +31,8 @@ import java.util.logging.Logger;
  *
  * <ul>
  *   <li>실행은 GM 본인으로 기존 명령을 부른다 ({@link Player#performCommand}). 권한 확인은 그 명령이 그대로 한다.</li>
- *   <li>SHK 관리 명령(audit: command)은 사유를 명령 끝에 붙이고 {@link AdminAudit#fromGui}로 감싸 경로 gui로 기록된다.</li>
+ *   <li>SHK 관리 명령(audit: command)은 사유를 명령 끝에 붙이고 {@link AdminAudit#asGui}로 감싸 경로 gui로 기록된다.</li>
+ *   <li>확인한 명령은 다음 틱에 부른다 ({@link #dispatch}).</li>
  *   <li>기성 플러그인 명령(audit: gui)은 Core가 {@code gm.<id>}로 먼저 기록한 뒤 부른다. 그 창 안에서 바뀐 값은 알파에서
  *       추적하지 않는다 (T-CORE-040).</li>
  *   <li>확인 화면을 열기 전에 권한을 먼저 본다: config의 permission, 없으면 명령에 등록된 권한.</li>
@@ -48,12 +49,17 @@ public final class GmActions implements Listener {
     private final String cancelWord;
     private final LongSupplier clock;
     private final String permission;
+    private final GmNames names;
 
-    /** @param permission GM 화면 권한 (조회를 볼 수 있는 권한) */
+    /**
+     * @param permission GM 화면 권한 (조회를 볼 수 있는 권한)
+     * @param names      확인 화면에 보일 버튼 값의 이름
+     */
     public GmActions(JavaPlugin plugin, GmLookups lookups, GmPendingActions pending, Map<String, GmActionSpec> specs,
                      AdminAudit audit, GmMenus menus, Messages messages, String cancelWord, LongSupplier clock,
-                     String permission) {
+                     String permission, GmNames names) {
         this.permission = permission;
+        this.names = names;
         this.plugin = plugin;
         this.lookups = lookups;
         this.pending = pending;
@@ -82,7 +88,7 @@ public final class GmActions implements Listener {
                         GmActionSpec.Audit.valueOf(entry.getString("audit", "command").toUpperCase(Locale.ROOT)),
                         entry.getString("reasons"), entry.getString("permission"),
                         GmActionSpec.Input.valueOf(entry.getString("input", "none").toUpperCase(Locale.ROOT)),
-                        entry.getString("prompt")));
+                        entry.getString("prompt"), entry.getStringList("names")));
             } catch (IllegalArgumentException e) {
                 logger.warning("config gm.actions." + id + "을(를) 쓰지 않습니다: " + e.getMessage());
             }
@@ -96,6 +102,11 @@ public final class GmActions implements Listener {
 
     public Optional<GmPendingActions.Pending> pending(java.util.UUID gm) {
         return pending.current(gm, clock.getAsLong());
+    }
+
+    /** 확인 화면·입력 안내에 보일 내용: 버튼 값에 한국어 이름을 붙인다 (명령 줄은 코드 그대로). */
+    public String content(GmPendingActions.Pending pending) {
+        return pending.action().describe(names.show(pending.action().names(), pending.args()), pending.input());
     }
 
     /** 확인 화면에 보일 대표 사유 (동작의 사유 그룹, 그다음 공통 사유). */
@@ -128,10 +139,15 @@ public final class GmActions implements Listener {
         if (!runnable(gm, spec)) {
             return;
         }
+        if (spec.audit() == GmActionSpec.Audit.NONE) {
+            pending.cancel(gm.getUniqueId()); // 보기만 하는 명령: 확인 없이 바로 부른다 (고르던 다른 동작은 버린다)
+            dispatch(gm, spec, spec.render(lookup.targetName(), args, null, null), null);
+            return;
+        }
         var started = pending.start(gm.getUniqueId(), spec, lookup.target(), lookup.targetName(), args, clock.getAsLong());
         if (started.stage() == GmPendingActions.Stage.INPUT) {
             gm.closeInventory();
-            gm.sendMessage(messages.get("gm.action.input-prompt", "prompt", spec.prompt(), "content", started.content(),
+            gm.sendMessage(messages.get("gm.action.input-prompt", "prompt", spec.prompt(), "content", content(started),
                     "cancel", cancelWord));
             return;
         }
@@ -194,9 +210,7 @@ public final class GmActions implements Listener {
         gm.closeInventory();
         var line = taken.commandLine();
         if (spec.audit() == GmActionSpec.Audit.COMMAND) {
-            if (!AdminAudit.fromGui(() -> gm.performCommand(line))) {
-                gm.sendMessage(messages.get("gm.action.command-failed", "command", spec.commandName()));
-            }
+            dispatch(gm, spec, line, null);
             return true;
         }
         // 기성 플러그인은 열린 창 안의 변경을 알려 주지 않으므로, 사유와 부른 명령을 먼저 남기고 부른다 (operations.md 8.3)
@@ -204,12 +218,38 @@ public final class GmActions implements Listener {
         if (request == null) {
             return false;
         }
-        audit.recordAsync(request.done(taken.target(), taken.targetName(), taken.content() + " 실행: /" + line,
-                null, null));
-        if (!gm.performCommand(line)) {
-            gm.sendMessage(messages.get("gm.action.command-failed", "command", spec.commandName()));
-        }
+        dispatch(gm, spec, line, request.done(taken.target(), taken.targetName(),
+                content(taken) + " 실행: /" + line, null, null));
         return false;
+    }
+
+    /**
+     * 확인한 명령을 다음 틱에 GM 본인으로 부른다. 지금은 {@code /shkgm confirm}(메뉴 단추가 부른 명령) 안이라, 서버가 새 명령을
+     * 바깥 명령이 끝난 뒤로 미루고 실행 결과도 늘 성공으로 돌려준다. 다음 틱(스케줄러 작업)에는 바깥 명령이 없어 그 자리에서
+     * 끝까지 실행되고 결과를 받는다 ({@link AdminAudit#asGui}의 표시도 그 안에서만 쓰인다).
+     *
+     * @param record 기성 플러그인 동작: 부르기 전에 남길 기록. SHK 관리 명령은 null (명령이 스스로 기록하고, GM을 표시해 경로를
+     *               gui로). 보기만 하는 동작도 null
+     */
+    private void dispatch(Player gm, GmActionSpec spec, String line, AdminAction record) {
+        var id = gm.getUniqueId();
+        var scheduler = plugin.getServer().getScheduler();
+        scheduler.runTask(plugin, () -> {
+            var online = plugin.getServer().getPlayer(id);
+            if (online == null) {
+                return; // 그 사이 나갔다: 부르지 않고 기록도 남기지 않는다
+            }
+            boolean ran;
+            if (record != null) {
+                audit.recordAsync(record);
+                ran = online.performCommand(line);
+            } else {
+                ran = audit.asGui(id, () -> online.performCommand(line));
+            }
+            if (!ran) {
+                online.sendMessage(messages.get("gm.action.command-failed", "command", spec.commandName()));
+            }
+        });
     }
 
     public void cancel(Player gm) {

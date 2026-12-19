@@ -114,7 +114,7 @@ public final class GmPlaceholders {
             case "pending_stage" -> current.stage().name().toLowerCase(java.util.Locale.ROOT);
             case "pending_target" -> current.targetName();
             case "pending_action" -> current.action().label();
-            case "pending_content" -> current.content();
+            case "pending_content" -> actions.content(current);
             case "pending_reason" -> current.reason();
             default -> null;
         };

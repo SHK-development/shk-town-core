@@ -33,7 +33,7 @@ class GmPlaceholdersTest {
     private final GmPendingActions pending = new GmPendingActions(60_000);
     private final GmActions actions = new GmActions(null, lookups, pending, Map.of(GIVE.id(), GIVE),
             new AdminAudit(null, null, new AdminReasons(Map.of("bank", List.of("이벤트 보상"), "common", List.of("오류 복구"))), null),
-            null, null, "취소", () -> 1_000L, PERMISSION);
+            null, null, "취소", () -> 1_000L, PERMISSION, new GmNames(id -> java.util.Optional.empty(), () -> null));
     private static final kr.shkworld.shktown.core.civil.CivilRules CIVIL = new kr.shkworld.shktown.core.civil.CivilRules(
             Map.of("police", new kr.shkworld.shktown.core.civil.CivilRules.Agency("police", "경찰청",
                     List.of(new kr.shkworld.shktown.core.civil.CivilRules.Rank("chief", "경찰청장", 0, 0, 0)),

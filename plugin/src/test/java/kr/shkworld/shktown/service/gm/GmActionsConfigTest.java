@@ -36,7 +36,9 @@ class GmActionsConfigTest {
         assertEquals(java.util.List.of(), warnings);
         assertEquals(config.getConfigurationSection("gm.actions").getKeys(false), specs.keySet());
         for (var spec : specs.values()) {
-            assertTrue(config.isList("admin-audit.reasons." + spec.reasons()), spec.id() + ": " + spec.reasons());
+            if (spec.audit() != kr.shkworld.shktown.core.gm.GmActionSpec.Audit.NONE) { // 보기만 하는 동작은 사유를 받지 않는다
+                assertTrue(config.isList("admin-audit.reasons." + spec.reasons()), spec.id() + ": " + spec.reasons());
+            }
         }
     }
 }

@@ -462,8 +462,10 @@ gm:
   # command: GM 본인으로 부를 명령 틀 ({target} 대상 이름, {1}~{9} 버튼 값, {input} 채팅 숫자, {reason} 사유).
   # audit: command = SHK 관리 명령 (command가 {reason}으로 끝나고, 명령이 스스로 사유·전후 값을 기록한다)
   #        gui     = 기성 플러그인 명령 (사유는 확인 화면에서 받아 Core가 gm.<id>로 기록한다. 그 창 안의 변경은 알파에서 추적하지 않는다)
-  # reasons: 확인 화면에 보일 대표 사유 그룹 (admin-audit.reasons의 키). permission: 비우면 명령에 등록된 권한으로 확인한다.
+  #        none    = 보기만 하는 명령 (확인·사유 없이 바로 부르고 기록하지 않는다. 명령이 없으면 안내한다)
+  # reasons: 확인 화면에 보일 대표 사유 그룹 (admin-audit.reasons의 키, none이면 쓰지 않는다). permission: 비우면 명령에 등록된 권한으로 확인한다.
   # input: number면 채팅으로 숫자를 받는다 (prompt는 안내 문구의 값 이름).
+  # names: {1}, {2}...의 종류 (license, agency, rank). 확인 화면이 코드 옆에 한국어 이름을 붙인다 (명령 줄은 코드 그대로).
   actions:
     money-give:
       label: '소지금 지급'
@@ -487,12 +489,14 @@ gm:
       command: 'shklicense give {target} {1} {reason}'
       audit: command
       reasons: license
+      names: [license]
     life-grade:
       label: '생활 라이센스 등급 설정'
       content: '생활 라이센스 {1} 등급을 {input}급으로 설정 (경험치 0)'
       command: 'shklicense grade {target} {1} {input} {reason}'
       audit: command
       reasons: license
+      names: [license]
       input: number
       prompt: '등급 (1~9)'
     pro-grant:
@@ -501,12 +505,14 @@ gm:
       command: 'shkpro grant {target} {1} {reason}'
       audit: command
       reasons: license
+      names: [license]
     civil-appoint:
       label: '공무직 임명'
       content: '{1} {2} 임명'
       command: 'shkcivil 임명 {target} {1} {2} {reason}'
       audit: command
       reasons: civil
+      names: [agency, rank]
     civil-dismiss:
       label: '공무직 해임'
       content: '공무직 해임'
@@ -543,3 +549,8 @@ gm:
       audit: gui
       reasons: teleport
       permission: 'essentials.tphere'
+    seen:
+      label: '마지막 접속 (EssentialsX)'
+      command: 'seen {target}'
+      audit: none
+      permission: 'essentials.seen'

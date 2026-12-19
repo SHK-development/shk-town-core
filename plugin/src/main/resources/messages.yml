@@ -1337,7 +1337,7 @@ gm:
     no-permission: '<red><action> 동작을 실행할 권한이 없습니다.'
     command-missing: '<red>/<command> 명령이 서버에 없습니다. 해당 플러그인이 켜져 있는지 확인해 주세요.'
     command-failed: '<red>/<command> 명령이 실행되지 않았습니다. 위 안내를 확인해 주세요.'
-    input-prompt: '<yellow><content>: 채팅으로 <prompt>을(를) 입력해 주세요. (<cancel> 입력 시 취소)'
+    input-prompt: '<yellow><content>: 채팅으로 값을 입력해 주세요 (<prompt>). (<cancel> 입력 시 취소)'
     input-invalid: '<red>1 이상 정수로 입력해 주세요: <value> (<cancel> 입력 시 취소)'
     reason-prompt: '<yellow>채팅으로 사유를 입력해 주세요. (<cancel> 입력 시 취소)'
     reason-unknown: '<red>없는 사유 번호입니다: <value>'

@@ -17,7 +17,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -35,8 +37,12 @@ public final class AdminAudit {
     private volatile DataSource database;
     private final AdminReasons reasons;
     private final Messages messages;
-    /** GM 화면이 부른 명령 안인가 ({@link #fromGui}). 명령은 메인 스레드에서 같은 호출 안에 사유를 확인하므로 스레드별로 둔다. */
-    private static final ThreadLocal<Boolean> FROM_GUI = ThreadLocal.withInitial(() -> false);
+    /**
+     * GM 화면이 관리 명령을 부르는 동안 표시해 둔 GM ({@link #asGui}). 그 GM의 사유 확인 한 번이 경로 gui가 된다.
+     * 서버는 명령 안에서 부른 명령을 바깥 명령이 끝난 뒤 실행하므로(호출 스택이 이어지지 않는다) 실행자로 표시한다.
+     * 메인 스레드에서만 읽고 쓴다.
+     */
+    private final Set<UUID> guiMarks = new HashSet<>();
 
     public AdminAudit(JavaPlugin plugin, AdminActionStorage storage, AdminReasons reasons, Messages messages) {
         this.plugin = plugin;
@@ -79,19 +85,24 @@ public final class AdminAudit {
      * 명령의 {@code args[from]}부터를 사유로 읽는다. 사유가 없거나 너무 길면 대표 사유를 안내하고 null.
      */
     public Request request(CommandSender sender, String action, String[] args, int from) {
-        return request(sender, FROM_GUI.get() ? AdminAction.GUI : AdminAction.COMMAND, action, AdminReason.join(args, from));
+        boolean gui = sender instanceof Player player && guiMarks.remove(player.getUniqueId());
+        return request(sender, gui ? AdminAction.GUI : AdminAction.COMMAND, action, AdminReason.join(args, from));
     }
 
     /**
-     * GM 화면(T-CORE-037)이 관리 명령을 부를 때 감싼다. 안에서 명령이 확인한 사유는 경로 {@code gui}로 기록된다.
-     * 권한 확인과 기록은 직접 입력한 명령과 같다.
+     * GM 화면(T-CORE-037)이 GM 본인으로 관리 명령을 부를 때 감싼다. 그 안에서 그 GM의 명령이 확인한 사유 한 번이 경로
+     * {@code gui}로 기록된다. 권한 확인과 기록은 직접 입력한 명령과 같다. 끝나면(예외여도) 표시를 지운다: 명령이 사유를 확인하지
+     * 않고 끝났어도(사용법 안내 등) 다음 명령에 남지 않는다.
+     *
+     * <p>명령 실행 중에 부르면 서버가 안의 명령을 바깥 명령이 끝난 뒤로 미뤄 표시가 먼저 지워진다. 스케줄러 작업처럼 명령 밖에서
+     * 불러야 한다 ({@link kr.shkworld.shktown.service.gm.GmActions}는 다음 틱에 부른다).
      */
-    public static boolean fromGui(java.util.function.BooleanSupplier call) {
-        FROM_GUI.set(true);
+    public boolean asGui(UUID gm, java.util.function.BooleanSupplier call) {
+        guiMarks.add(gm);
         try {
             return call.getAsBoolean();
         } finally {
-            FROM_GUI.remove();
+            guiMarks.remove(gm);
         }
     }
 

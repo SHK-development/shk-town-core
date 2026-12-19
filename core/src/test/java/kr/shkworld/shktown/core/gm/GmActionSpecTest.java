@@ -35,6 +35,8 @@ class GmActionSpecTest {
                 GmActionSpec.Input.NUMBER, "지급할 금액");
 
         assertEquals("소지금 10,000원 지급", spec.describe(List.of(), "10000"));
+        // 입력 안내는 숫자를 받기 전에 보인다: 빈칸 대신 ?로
+        assertEquals("소지금 ?원 지급", spec.describe(List.of(), null));
         assertEquals("shkbank reward Steve 10000 admin 이벤트 보상", spec.render("Steve", List.of(), "10000", "이벤트 보상"));
     }
 
@@ -70,6 +72,30 @@ class GmActionSpecTest {
                 GmActionSpec.Audit.GUI, "teleport", null, GmActionSpec.Input.NONE, null));
         assertThrows(IllegalArgumentException.class, () -> new GmActionSpec("tp", null, null, "tp {target}",
                 GmActionSpec.Audit.GUI, " ", null, GmActionSpec.Input.NONE, null));
+    }
+
+    @Test
+    void viewOnlyActionsNeedNoReasonAndTakeNoInput() {
+        var seen = new GmActionSpec("seen", "마지막 접속", null, "seen {target}", GmActionSpec.Audit.NONE, null,
+                "essentials.seen", GmActionSpec.Input.NONE, null);
+        assertEquals("seen Steve", seen.render("Steve", List.of(), null, null));
+        assertEquals("", seen.reasons());
+        assertThrows(IllegalArgumentException.class, () -> spec("seen {target} {reason}",
+                GmActionSpec.Audit.NONE, GmActionSpec.Input.NONE));
+        assertThrows(IllegalArgumentException.class, () -> spec("seen {target} {input}",
+                GmActionSpec.Audit.NONE, GmActionSpec.Input.NUMBER));
+    }
+
+    @Test
+    void nameKindsAreCheckedAndRankNeedsAnAgency() {
+        var appoint = new GmActionSpec("civil-appoint", null, "{1} {2} 임명", "shkcivil 임명 {target} {1} {2} {reason}",
+                GmActionSpec.Audit.COMMAND, "civil", null, GmActionSpec.Input.NONE, null, List.of("agency", "rank"));
+        assertEquals(List.of("agency", "rank"), appoint.names());
+        assertEquals(List.of(), spec("tp {target}", GmActionSpec.Audit.GUI, GmActionSpec.Input.NONE).names());
+        assertThrows(IllegalArgumentException.class, () -> new GmActionSpec("x", null, null, "shklicense give {target} {1} {reason}",
+                GmActionSpec.Audit.COMMAND, "license", null, GmActionSpec.Input.NONE, null, List.of("licence")));
+        assertThrows(IllegalArgumentException.class, () -> new GmActionSpec("x", null, null, "shkcivil 임명 {target} {1} {reason}",
+                GmActionSpec.Audit.COMMAND, "civil", null, GmActionSpec.Input.NONE, null, List.of("rank")));
     }
 
     @Test

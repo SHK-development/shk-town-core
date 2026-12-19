@@ -21,6 +21,7 @@ import kr.shkworld.shktown.persistence.vitals.PlayerVitalsStorage;
 import kr.shkworld.shktown.service.audit.AdminAudit;
 import kr.shkworld.shktown.service.gm.GmActions;
 import kr.shkworld.shktown.service.gm.GmMenus;
+import kr.shkworld.shktown.service.gm.GmNames;
 import kr.shkworld.shktown.service.gm.GmPlaceholders;
 import kr.shkworld.shktown.service.gm.GmSnapshotLoader;
 import kr.shkworld.shktown.service.license.ProfessionalLicenseService;
@@ -81,7 +82,8 @@ public final class GmBootstrap implements Listener {
         var pending = new GmPendingActions(Math.max(10, config.getLong("gm.pending-seconds", 120)) * 1000L);
         var menus = new GmMenus(plugin, messages);
         var actions = new GmActions(plugin, lookups, pending, specs, audit, menus, messages,
-                config.getString("gm.cancel-word", "취소").strip(), System::currentTimeMillis, PERMISSION);
+                config.getString("gm.cancel-word", "취소").strip(), System::currentTimeMillis, PERMISSION,
+                new GmNames(id -> LicenseType.byId(id).map(NAMES::get), civilRules));
         plugin.getServer().getPluginManager().registerEvents(actions, plugin);
         CommandTabs.useGmActions(actions.ids());
         new GmCommand(plugin, lookups, loader, views, actions, menus, messages).enable();
