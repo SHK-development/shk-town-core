@@ -180,6 +180,30 @@ police:
     #   - { ref: police_office, name: 중앙 경찰서, kind: office }
     #   - { ref: police_post_a, name: A 파출소,    kind: post }
     facilities: []
+  # 경찰 장비 구매 (CIVIL-REQ-023): /경찰장비 구매 <장비 ID>. 경찰청장(경찰청 기관장)만 사고, 값은 경찰 공금(police.duty.fund)에서
+  # 나간다. 공금이 모자라도 산다(적자가 될 수 있다, 적자 경고 기준은 config.yml treasury). 메뉴(shk-police-gear)가 같은 줄에서
+  # "공금에서 N원"으로 한 번 더 묻고 이 명령을 실행한다. 출금은 국고 장부(경찰 공금 계정)에 장비 이름·수·구매자와 함께 남는다.
+  # items: 장비 ID(메뉴 단추·%shktown_police_gear_price_<ID>%에 쓰는 이름, 영문 소문자·숫자·_)마다
+  #   name(안내에 보일 이름), price(원, 빼면 구매 불가), item(지급할 CraftEngine ID), 선택 amount(한 번에 주는 수, 기본 1).
+  #   item이 비어 있으면 가격은 메뉴에 보이지만 "준비 중"으로 사지 못한다 (장비 아이템은 별도 경찰 장비 기획서 대기).
+  #   가격은 [초안 기획서 기준] 경찰 3장 바 d. 아이템 연결은 [임시]: 지금 정의된 경찰 아이템(테이저건·경봉·방탄복·방패)만 잇는다.
+  #   산 장비를 무기고 밖 보관 제한·퇴근 회수 대상으로 하려면 위 equipment.items에도 넣는다 (장비 기획서 확정 뒤).
+  # fund-refresh-seconds: 메뉴의 공금 값을 DB에서 다시 읽는 간격(초). 구매하면 바로 바뀐다 [임시] 30.
+  gear:
+    fund-refresh-seconds: 30
+    items:
+      handcuff:    { name: '수갑', price: 1000, item: '' }
+      stun:        { name: '휴대용 전기충격기', price: 5000, item: '' }
+      taser:       { name: '테이저건', price: 5000, item: 'shktown:police_taser' }
+      taser_cart:  { name: '테이저건 카트리지', price: 3000, item: '' }
+      baton:       { name: '경찰 경봉', price: 3000, item: 'shktown:police_baton' }
+      pistol:      { name: '경찰 피스톨', price: 5000, item: '' }
+      pistol_ammo: { name: '경찰 피스톨 탄약 30발', price: 500, item: '', amount: 30 }
+      heavy:       { name: '경찰 헤비 피스톨', price: 15000, item: '' }
+      heavy_ammo:  { name: '경찰 헤비 피스톨 탄약 30발', price: 1000, item: '', amount: 30 }
+      uniform:     { name: '경찰 제복 세트', price: 20000, item: '' }
+      vest:        { name: '방탄복', price: 200000, item: 'shktown:police_body_armor' }
+      shield:      { name: '경찰 진압 방패', item: 'shktown:police_shield' }
   # 시스템 범죄 시작 조건 (CIVIL-REQ-029): 실제 출근 경찰(청장·접속 종료 유예 포함, AFK 제외, POL-097)이 이 인원 이상일 때만 시작한다. 자판기 절도가 털기 시작(락픽) 때 확인한다(POL-099). 0이면 경찰 없이도 시작(개발 서버 시험용, 재기동 후 반영) [확정] 3.
   system-crime:
     min-on-duty: 3

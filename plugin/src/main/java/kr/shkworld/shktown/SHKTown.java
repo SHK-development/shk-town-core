@@ -289,7 +289,7 @@ public class SHKTown extends JavaPlugin {
                                     Map<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension> extensions) {
         try {
             var yaml = kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml", "radio", "alert-levels",
-                    "rank-quotas");
+                    "rank-quotas", "police.gear");
             var rules = kr.shkworld.shktown.config.civil.CivilConfig.parse(yaml);
             // 의료청 [의료] 물품은 본인 기본 인벤토리·장비 칸에서만 옮긴다 (MEDICAL-REQ-014)
             kr.shkworld.shktown.service.item.Untradable.ownInventoryOnly(rules.ownInventoryOnlyItems());
@@ -319,6 +319,7 @@ public class SHKTown extends JavaPlugin {
             armory.enable();
             extensions.put("비상무기고", new kr.shkworld.shktown.command.civil.CivilArmoryCommand(civil, armory, messages));
             enablePoliceTeleport(yaml, policeRules, tasks);
+            enablePoliceGear(yaml, rules, policeRules, treasury, alerts, tasks);
             new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages,
                     extensions).enable();
             if (livingJobs != null) {
@@ -369,6 +370,46 @@ public class SHKTown extends JavaPlugin {
         }
         getLogger().info(config.entries().isEmpty() ? "경찰 이동: 시설 목록이 비어 있어 쉽니다 (police.teleport.facilities)"
                 : "경찰 이동: 시설 " + resolved.places().size() + "곳, 이용료 " + config.fee() + "원");
+    }
+
+    /**
+     * 경찰 장비 구매 (civil-service.yml police.gear, CIVIL-REQ-023). 경찰청에 공금 계정이 없으면(duty 없음) 명령은 안내만 한다.
+     * 잘못된 장비 항목은 그 장비만 빼고 경고한다.
+     */
+    private void enablePoliceGear(org.bukkit.configuration.ConfigurationSection yaml,
+                                  kr.shkworld.shktown.core.civil.CivilRules rules,
+                                  kr.shkworld.shktown.core.civil.PoliceRules policeRules,
+                                  kr.shkworld.shktown.persistence.treasury.TreasuryStorage treasury,
+                                  kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts,
+                                  kr.shkworld.shktown.task.PlayerTasks tasks) {
+        var warnings = new java.util.ArrayList<String>();
+        var config = kr.shkworld.shktown.config.civil.CivilConfig.policeGear(yaml, warnings);
+        warnings.forEach(warning -> getLogger().warning("경찰 장비 설정: " + warning));
+        var fund = rules.agency(policeRules.agency()).flatMap(kr.shkworld.shktown.core.civil.CivilRules.Agency::duty)
+                .map(kr.shkworld.shktown.core.civil.CivilRules.Duty::fundAccount).orElse(null);
+        if (fund == null) {
+            getLogger().warning("경찰 장비: 경찰청(" + policeRules.agency() + ")의 공금 계정(duty.fund)이 없어 구매를 막습니다.");
+            var command = getCommand(kr.shkworld.shktown.command.civil.PoliceGearCommand.NAME);
+            if (command != null) {
+                command.setExecutor((sender, cmd, label, args) -> {
+                    sender.sendMessage(messages.get("police-gear.unavailable"));
+                    return true;
+                });
+                command.setTabCompleter((sender, cmd, label, args) -> java.util.List.of());
+            }
+            return;
+        }
+        var service = new kr.shkworld.shktown.service.civil.PoliceGearService(this, civil, policeRules.agency(), fund,
+                treasury, alerts, tasks, messages, config);
+        service.enable();
+        new kr.shkworld.shktown.command.civil.PoliceGearCommand(this, service, messages).enable();
+        if (livingJobs != null) {
+            var values = new kr.shkworld.shktown.service.civil.PoliceGearPlaceholders(service);
+            livingJobs.placeholders(values::placeholder, kr.shkworld.shktown.service.civil.PoliceGearPlaceholders.GEAR_PREFIX,
+                    kr.shkworld.shktown.service.civil.PoliceGearPlaceholders.FUND_PREFIX);
+        }
+        long ready = config.items().values().stream().filter(item -> item.forSale() && !item.item().isEmpty()).count();
+        getLogger().info("경찰 장비: " + config.items().size() + "종, 지금 살 수 있는 장비 " + ready + "종 (공금 " + fund + ")");
     }
 
     /**
