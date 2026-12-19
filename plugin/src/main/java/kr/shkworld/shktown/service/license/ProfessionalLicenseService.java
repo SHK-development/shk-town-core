@@ -439,6 +439,11 @@ public final class ProfessionalLicenseService {
         return used;
     }
 
+    /**
+     * 칸을 잠그고 선행 이력({@link LicenseType#requiredHistory()})을 확인한 뒤 보유를 기록하는 취득 계약.
+     * 지금은 main 코드에서 부르는 곳이 없다(테스트 전용): 플레이어 구매는 ProfessionCommands, 운영진 지급 /shkpro grant는
+     * 복구·시험용 예외라 progress.grant를 곧바로 쓴다(PM 12-19). 퀘스트 보상처럼 조건을 지키는 지급 경로가 생기면 이것을 쓴다.
+     */
     public void acquire(UUID playerId, LicenseType type) throws SQLException {
         Objects.requireNonNull(type);
 
