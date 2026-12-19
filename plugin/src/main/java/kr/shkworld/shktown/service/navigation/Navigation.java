@@ -323,7 +323,7 @@ public final class Navigation implements Listener {
      * params 전체({@code nav_...}). 모르는 키는 null.
      * <ul>
      *   <li>안내 중: {@code nav_active}(true/false), {@code nav_target}(이름), {@code nav_target_id}, {@code nav_distance}
-     *       (블록, 정수), {@code nav_arrow}(시선 기준 8방향 화살표). 목적지가 다른 월드면 이 월드에서 가장 가까운 교통
+     *       (블록, 정수), {@code nav_distance_text}(단위를 붙인 거리 navigation.hud-distance, 거리가 없으면 빈 값), {@code nav_arrow}(시선 기준 8방향 화살표). 목적지가 다른 월드면 이 월드에서 가장 가까운 교통
      *       정류장 기준이고 {@code nav_target}은 "다른 섬" 문구다. 정류장도 없으면 거리·화살표는 빈 값.</li>
      *   <li>목록: {@code nav_<분류>_count}, {@code nav_<분류>_<n>_id|name|sub|distance} (같은 월드, 가까운 순)</li>
      * </ul>
@@ -341,6 +341,11 @@ public final class Navigation implements Listener {
                 return current == null ? "" : current.id();
             case "distance":
                 return current == null || player == null ? "" : distanceText(player, target(player, current));
+            case "distance_text": {
+                var distance = current == null || player == null ? "" : distanceText(player, target(player, current));
+                return distance.isEmpty() ? "" : PlainTextComponentSerializer.plainText()
+                        .serialize(messages.get("navigation.hud-distance", "distance", distance));
+            }
             case "arrow":
                 if (current == null || player == null) {
                     return "";

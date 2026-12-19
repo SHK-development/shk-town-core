@@ -1236,6 +1236,8 @@ navigation:
   other-world: '<name>은(는) 다른 섬에 있어요. 이 섬에는 안내할 교통 정류장이 없어요.'
   other-world-station: '<name>은(는) 다른 섬에 있어요. 먼저 <station>까지 안내해요. 거리 <distance>블록'
   hud-other-world: '다른 섬 · <name>'
+  # HUD 거리 %shktown_nav_distance_text%. 거리가 없으면 이 문구 없이 빈 값
+  hud-distance: '<distance>칸'
 
 # 공지 (notices.yml)
 notice:
