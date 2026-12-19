@@ -41,6 +41,7 @@ public class SHKTown extends JavaPlugin {
     private static final String TUTORIAL_GRANT_PATH = "license.life.tutorial-grant";
     private static final String PROFESSIONAL_SLOTS_PATH = "license.professional.slots";
     private static final int DEFAULT_DRAIN_TIMEOUT_SECONDS = 30;
+    private static final int DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS = 30;
     /** HikariCP 기본값과 같다. config.yml database.maximum-pool-size로 바꾼다. */
     private static final int DEFAULT_POOL_SIZE = 10;
     private static final int MAX_DRAIN_TIMEOUT_SECONDS = 600;
@@ -114,6 +115,7 @@ public class SHKTown extends JavaPlugin {
         economy = new EconomyBootstrap(this);
         // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
         enableSafeShutdown();
+        enableMaintenance();
         // 상점 보호는 다른 초기화보다 먼저, 그와 독립적으로 켠다 (DB·설정 오류와 무관하게 접속 조건·거래 차단 유지).
         market = new MarketBootstrap(this);
         market.enable(gate, messages);
@@ -260,6 +262,26 @@ public class SHKTown extends JavaPlugin {
                 });
         shutdown.enable();
         new ServerCommands(this, shutdown).enable();
+    }
+
+    /** /shkmaint: Maintenance 플러그인 점검 예약 + 켜지기 직전 신규 요청 차단 (operations.md 8.1). */
+    private void enableMaintenance() {
+        if (!getServer().getPluginManager().isPluginEnabled("Maintenance")) {
+            getLogger().warning("Maintenance 플러그인이 없어 /shkmaint를 쓸 수 없습니다.");
+            return;
+        }
+        int lead = getConfig().getInt("maintenance.drain-lead-seconds", DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS);
+        if (lead < 1 || lead > MAX_DRAIN_TIMEOUT_SECONDS) {
+            getLogger().warning("maintenance.drain-lead-seconds는 1~" + MAX_DRAIN_TIMEOUT_SECONDS + " 사이여야 합니다 ("
+                    + lead + "). 기본값 " + DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS + "초를 씁니다.");
+            lead = DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS;
+        }
+        var refusal = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(messages.get("maintenance.draining"));
+        var flow = new kr.shkworld.shktown.core.common.MaintenanceFlow(gate,
+                kr.shkworld.shktown.service.MaintenanceBridge.connect(getServer()), Duration.ofSeconds(lead), refusal);
+        new kr.shkworld.shktown.command.admin.MaintenanceCommands(this, flow, Clock.systemUTC(),
+                getConfig().getStringList("maintenance.reasons")).enable();
     }
 
     /** 공통 체력의 사망 페널티를 경제에 연결한다 (영수증 검증된 MeowEco가 없거나 비율 0이면 페널티 없음). */

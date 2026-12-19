@@ -2,7 +2,7 @@ name: SHKTown
 version: '0.1.0-SNAPSHOT'
 main: kr.shkworld.shktown.SHKTown
 api-version: '26.3'
-softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops, PlaceholderAPI, BetterHud, AxTrade, Citizens]
+softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops, PlaceholderAPI, BetterHud, AxTrade, Citizens, Maintenance]
 libraries:
   - com.zaxxer:HikariCP:7.1.0
   - com.mysql:mysql-connector-j:26.10.0
@@ -273,6 +273,15 @@ commands:
       /shkstop status
     permission: shktown.stop
     permission-message: 권한이 없습니다.
+  shkmaint:
+    description: 점검 예약·취소·종료 (Maintenance 점검 모드 + 켜지기 직전 신규 요청 차단)
+    usage: |-
+      /shkmaint start <분> <사유...>
+      /shkmaint cancel
+      /shkmaint end
+      /shkmaint status
+    permission: shktown.maintenance.admin
+    permission-message: 권한이 없습니다.
   목공:
     description: 목공 정보·라이센스 구매·승급 (전문 라이센스)
     usage: /목공 [정보|라이센스구매|승급]
@@ -380,6 +389,9 @@ permissions:
     default: op
   shktown.stop:
     description: 안전 종료 명령 (콘솔 전용)
+    default: op
+  shktown.maintenance.admin:
+    description: 점검 예약·취소·종료 (/shkmaint)
     default: op
   shktown.vitals.pause:
     description: "[임시] 배고픔·목마름 감소를 멈춘다 (VITAL-REQ-010 튜토리얼 중 정지 훅이 생기기 전까지, vitals.yml pause.permission). 아무에게도 기본으로 주지 않는다"

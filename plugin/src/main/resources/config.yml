@@ -97,6 +97,17 @@ shutdown:
   # 넘기면 남은 거래를 기록하고 종료를 계속한다.
   drain-timeout-seconds: 30
 
+maintenance:
+  # /shkmaint start: 점검 모드가 켜지기 몇 초 전부터 신규 접속·명령·채집·상점 거래를 막을지(1~600).
+  # 점검이 켜지면(접속자 추방 뒤) 다시 받는다. 운영 시간 값은 [임시] (operations.md 8.1)
+  drain-lead-seconds: 30
+  # 탭 완성으로 고를 대표 사유 (POL-101). 직접 입력도 된다
+  reasons:
+    - 정기 점검
+    - 긴급 점검
+    - 업데이트 반영
+    - 오류 수정
+
 license:
   life:
     tutorial-grant:
