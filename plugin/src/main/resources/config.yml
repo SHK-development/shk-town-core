@@ -443,9 +443,9 @@ dex:
     skinning: 0
     cooking: 0
 
-# GM 조회 화면 (/gm, T-CORE-037). 읽기 전용이며 값을 바꾸는 동작은 없다 (수정 화면은 T-CORE-038).
+# GM 조회 화면 (/shkgm, T-CORE-037). 읽기 전용이며 값을 바꾸는 동작은 없다 (수정 화면은 T-CORE-038).
 gm:
-  # /gm <플레이어>가 여는 조회 메뉴 이름. 메뉴 플러그인(DeluxeMenus)의 메뉴 ID와 같아야 한다.
+  # /shkgm <플레이어>가 여는 조회 메뉴 이름. 메뉴 플러그인(DeluxeMenus)의 메뉴 ID와 같아야 한다.
   menu: 'shk_gm'
   # 메뉴를 여는 콘솔 명령 ({menu}, {player} 치환, {player}는 조회를 연 GM). 메뉴 플러그인이 바뀌면 여기만 고친다.
   menu-command: 'dm open {menu} {player}'
@@ -457,7 +457,7 @@ gm:
   cancel-word: '취소'
   # SHK 관리 명령을 실행한 뒤 조회를 다시 불러오기까지 기다릴 틱 (0 이하면 다시 불러오지 않는다).
   refresh-after-ticks: 20
-  # GM 화면 실행 동작 (T-CORE-037, operations.md 8.3). 메뉴 버튼은 /gm act <id> [값...]을 부른다.
+  # GM 화면 실행 동작 (T-CORE-037, operations.md 8.3). 메뉴 버튼은 /shkgm act <id> [값...]을 부른다.
   # command: GM 본인으로 부를 명령 틀 ({target} 대상 이름, {1}~{9} 버튼 값, {input} 채팅 숫자, {reason} 사유).
   # audit: command = SHK 관리 명령 (command가 {reason}으로 끝나고, 명령이 스스로 사유·전후 값을 기록한다)
   #        gui     = 기성 플러그인 명령 (사유는 확인 화면에서 받아 Core가 gm.<id>로 기록한다. 그 창 안의 변경은 알파에서 추적하지 않는다)

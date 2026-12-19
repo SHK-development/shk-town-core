@@ -9,10 +9,10 @@ import java.util.regex.Pattern;
  * GM 화면에서 실행하는 동작 하나 (T-CORE-037, POL-101 ②, operations.md 8.3). config.yml {@code gm.actions.<id>}에서 읽는다.
  * 동작은 기존 명령을 GM 본인 권한으로 부르는 명령 줄 틀이다. 같은 로직을 다시 만들지 않는다.
  *
- * <p>틀의 자리: {@code {target}} 조회 대상 이름, {@code {1}}~{@code {9}} 메뉴 버튼이 넘긴 값({@code /gm act <id> 값...}),
+ * <p>틀의 자리: {@code {target}} 조회 대상 이름, {@code {1}}~{@code {9}} 메뉴 버튼이 넘긴 값({@code /shkgm act <id> 값...}),
  * {@code {input}} 채팅으로 받은 숫자, {@code {reason}} 사유.
  *
- * @param id         동작 ID (메뉴 버튼의 {@code /gm act <id>})
+ * @param id         동작 ID (메뉴 버튼의 {@code /shkgm act <id>})
  * @param label      확인 화면에 보일 동작 이름
  * @param content    확인 화면에 보일 내용 틀 ({@code {1}}·{@code {input}} 치환). 비면 label
  * @param command    실행할 명령 줄 틀 (앞의 {@code /} 없이)

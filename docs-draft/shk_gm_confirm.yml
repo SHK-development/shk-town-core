@@ -1,5 +1,5 @@
 # [초안 - 배포 안 함] GM 실행 확인 메뉴 (T-CORE-037, POL-101 ②, UI/UX 참고용). 서버 gui_menus에 넣기 전에 UI/UX가 디자인한다.
-# 열기: 조회 메뉴(shk_gm)의 실행 버튼(/gm act <동작>)을 누르면 Core가 연다 (메뉴 이름은 config.yml gm.confirm-menu).
+# 열기: 조회 메뉴(shk_gm)의 실행 버튼(/shkgm act <동작>)을 누르면 Core가 연다 (메뉴 이름은 config.yml gm.confirm-menu).
 # 직접 열지 않는다. 확인 대기가 없으면 %shktown_gm_pending%이 false이고 실행 버튼은 안내만 한다.
 #
 # 값 (조회를 연 GM 본인에게만 나간다):
@@ -9,8 +9,8 @@
 #   %shktown_gm_pending_reason%   고른 사유 (안 골랐으면 빈 값)
 #   %shktown_gm_pending_stage%    reason(사유 대기) / ready(실행 가능)
 #   %shktown_gm_reason_<n>%       n번째 대표 사유 (config admin-audit.reasons의 동작 그룹 + common, 없으면 빈 값)
-# 사유 버튼: /gm reason <n> (목록에서 고름), /gm reason type (메뉴를 닫고 채팅으로 입력). 고르면 Core가 이 메뉴를 다시 연다.
-# 실행: /gm confirm (사유가 정해졌을 때만 실행. 실행 직전에 권한을 다시 확인한다). 취소: /gm cancel.
+# 사유 버튼: /shkgm reason <n> (목록에서 고름), /shkgm reason type (메뉴를 닫고 채팅으로 입력). 고르면 Core가 이 메뉴를 다시 연다.
+# 실행: /shkgm confirm (사유가 정해졌을 때만 실행. 실행 직전에 권한을 다시 확인한다). 취소: /shkgm cancel.
 menu_title: '&8              실행 확인'
 size: 45
 update_interval: 1
@@ -43,7 +43,7 @@ items:
           input: '%shktown_gm_reason_1%'
           output: ''
     left_click_commands:
-      - '[player] gm reason 1'
+      - '[player] shkgm reason 1'
   reason_2:
     slot: 20
     material: WRITABLE_BOOK
@@ -56,7 +56,7 @@ items:
           input: '%shktown_gm_reason_2%'
           output: ''
     left_click_commands:
-      - '[player] gm reason 2'
+      - '[player] shkgm reason 2'
   reason_3:
     slot: 21
     material: WRITABLE_BOOK
@@ -69,7 +69,7 @@ items:
           input: '%shktown_gm_reason_3%'
           output: ''
     left_click_commands:
-      - '[player] gm reason 3'
+      - '[player] shkgm reason 3'
   reason_4:
     slot: 22
     material: WRITABLE_BOOK
@@ -82,7 +82,7 @@ items:
           input: '%shktown_gm_reason_4%'
           output: ''
     left_click_commands:
-      - '[player] gm reason 4'
+      - '[player] shkgm reason 4'
   reason_5:
     slot: 23
     material: WRITABLE_BOOK
@@ -95,7 +95,7 @@ items:
           input: '%shktown_gm_reason_5%'
           output: ''
     left_click_commands:
-      - '[player] gm reason 5'
+      - '[player] shkgm reason 5'
   reason_6:
     slot: 24
     material: WRITABLE_BOOK
@@ -108,7 +108,7 @@ items:
           input: '%shktown_gm_reason_6%'
           output: ''
     left_click_commands:
-      - '[player] gm reason 6'
+      - '[player] shkgm reason 6'
   reason_type:
     slot: 25
     material: OAK_SIGN
@@ -119,7 +119,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm reason type'
+      - '[player] shkgm reason type'
 
   # 실행: 사유가 정해졌을 때 (priority가 낮은 쪽이 먼저 보인다)
   confirm_ready:
@@ -140,7 +140,7 @@ items:
           input: '%shktown_gm_pending_stage%'
           output: 'ready'
     left_click_commands:
-      - '[player] gm confirm'
+      - '[player] shkgm confirm'
   confirm_waiting:
     slot: 39
     priority: 2
@@ -157,4 +157,4 @@ items:
       - HIDE_ATTRIBUTES
     left_click_commands:
       - '[close]'
-      - '[player] gm cancel'
+      - '[player] shkgm cancel'

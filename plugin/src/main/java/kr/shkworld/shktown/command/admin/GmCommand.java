@@ -24,19 +24,19 @@ import java.util.Objects;
 import java.util.OptionalLong;
 
 /**
- * GM 화면 명령 (T-CORE-037): {@code /gm <플레이어>}로 대상의 스냅샷을 읽어 조회 메뉴를 열고, 메뉴 버튼의 실행 동작을 받는다.
+ * GM 화면 명령 (T-CORE-037): {@code /shkgm <플레이어>}로 대상의 스냅샷을 읽어 조회 메뉴를 열고, 메뉴 버튼의 실행 동작을 받는다.
  *
  * <ul>
- *   <li>{@code /gm <플레이어>}: 조회 시작. 접속한 적 없는 이름은 거절</li>
- *   <li>{@code /gm refresh}: 같은 대상을 다시 읽는다</li>
- *   <li>{@code /gm bag}, {@code /gm storage <장소>}, {@code /gm ender}: 조회 중인 대상의 보관 공간을 읽기 전용으로 연다</li>
- *   <li>{@code /gm act <동작> [값...]}, {@code /gm reason <번호>|type}, {@code /gm confirm}, {@code /gm cancel}:
+ *   <li>{@code /shkgm <플레이어>}: 조회 시작. 접속한 적 없는 이름은 거절</li>
+ *   <li>{@code /shkgm refresh}: 같은 대상을 다시 읽는다</li>
+ *   <li>{@code /shkgm bag}, {@code /shkgm storage <장소>}, {@code /shkgm ender}: 조회 중인 대상의 보관 공간을 읽기 전용으로 연다</li>
+ *   <li>{@code /shkgm act <동작> [값...]}, {@code /shkgm reason <번호>|type}, {@code /shkgm confirm}, {@code /shkgm cancel}:
  *       조회 중인 대상에게 관리 동작을 확인 화면을 거쳐 실행한다 ({@link GmActions})</li>
  * </ul>
- * 플레이어 이름이 하위 명령과 같으면 {@code /gm lookup <플레이어>}로 조회한다.
+ * 플레이어 이름이 하위 명령과 같으면 {@code /shkgm lookup <플레이어>}로 조회한다.
  */
 public final class GmCommand implements CommandExecutor {
-    public static final String NAME = "gm";
+    public static final String NAME = "shkgm";
     public static final String PERMISSION = "shktown.gm";
 
     private final JavaPlugin plugin;

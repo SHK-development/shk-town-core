@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * GM별 조회 캐시 (T-CORE-037). GM 한 명당 대상 한 명의 스냅샷만 가진다. 새 {@code /gm}은 이전 조회를 대신하고,
+ * GM별 조회 캐시 (T-CORE-037). GM 한 명당 대상 한 명의 스냅샷만 가진다. 새 {@code /shkgm}은 이전 조회를 대신하고,
  * GM이 나가면 지운다.
  *
  * <p>조회는 비동기로 읽으므로 {@link #begin}으로 번호표를 받고 {@link #complete}로 넣는다. 그 사이에 같은 GM이 다른 대상을

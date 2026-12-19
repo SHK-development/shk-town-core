@@ -1,9 +1,9 @@
 # [초안 - 배포 안 함] GM 조회 메뉴 (T-CORE-037, UI/UX 참고용). 서버 gui_menus에 넣기 전에 UI/UX가 디자인한다.
-# 열기: /gm <플레이어> (Core가 콘솔로 `dm open shk_gm <GM이름>`을 실행한다. 메뉴 이름·명령은 config.yml gm.menu / gm.menu-command)
+# 열기: /shkgm <플레이어> (Core가 콘솔로 `dm open shk_gm <GM이름>`을 실행한다. 메뉴 이름·명령은 config.yml gm.menu / gm.menu-command)
 # 값은 모두 %shktown_gm_<키>% 이며 조회를 연 GM 본인에게만 나간다 (다른 사람에게는 빈 문자열). 읽지 못한 항목은 0이 아니라 빈 값이다.
 # 키 목록: plugin/.../service/gm/GmPlaceholders.java 머리말. 보관함 버튼은 읽기 전용 화면을 연다 (꺼내기·넣기·되쓰기 없음).
 #
-# 실행 버튼은 /gm act <동작>을 부르고 사유 확인 화면(docs-draft/shk_gm_confirm.yml)으로 넘어간다 (POL-101, operations.md 8.3).
+# 실행 버튼은 /shkgm act <동작>을 부르고 사유 확인 화면(docs-draft/shk_gm_confirm.yml)으로 넘어간다 (POL-101, operations.md 8.3).
 # seen은 단순 조회라 바로 실행한다.
 menu_title: '&8              GM 조회 - %shktown_gm_target%'
 size: 54
@@ -28,7 +28,7 @@ items:
       - HIDE_ATTRIBUTES
     left_click_commands:
       - '[close]'
-      - '[player] gm refresh'
+      - '[player] shkgm refresh'
 
   # --- 돈 ---
   money:
@@ -110,7 +110,7 @@ items:
       - HIDE_ATTRIBUTES
     left_click_commands:
       - '[close]'
-      - '[player] gm bag'
+      - '[player] shkgm bag'
 
   # 장소는 plaza, logging, mine, gathering, farm, slaughter, fishing 중 하나. 장소별 버튼으로 나누거나 선택 화면을 둔다.
   storage:
@@ -119,12 +119,12 @@ items:
     display_name: '&#F3EBDC&l개인 보관함 보기 (광장)'
     lore:
       - ''
-      - '&#BFB39A읽기 전용. 다른 장소는 /gm storage <장소>'
+      - '&#BFB39A읽기 전용. 다른 장소는 /shkgm storage <장소>'
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
       - '[close]'
-      - '[player] gm storage plaza'
+      - '[player] shkgm storage plaza'
 
   ender:
     slot: 39
@@ -137,9 +137,9 @@ items:
       - HIDE_ATTRIBUTES
     left_click_commands:
       - '[close]'
-      - '[player] gm ender'
+      - '[player] shkgm ender'
 
-  # --- 실행 동작 (T-CORE-037). 버튼은 /gm act <동작> [값...]만 부르고, 사유·확인은 shk_gm_confirm에서 한다 ---
+  # --- 실행 동작 (T-CORE-037). 버튼은 /shkgm act <동작> [값...]만 부르고, 사유·확인은 shk_gm_confirm에서 한다 ---
   # 동작 목록과 실행 명령은 config.yml gm.actions. 숫자가 필요한 동작은 메뉴를 닫고 채팅으로 값을 받은 뒤 확인 화면을 연다.
   # 메뉴를 닫는 [close]는 넣지 않는다 (Core가 필요할 때 닫고 확인 화면을 연다).
   # 이 초안에 버튼이 없는 동작: pro-grant <라이센스ID>, civil-appoint <기관> <직급>, civil-dismiss. 배치는 UI/UX가 정한다.
@@ -154,7 +154,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act money-give'
+      - '[player] shkgm act money-give'
 
   money_take:
     slot: 29
@@ -167,7 +167,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act money-take'
+      - '[player] shkgm act money-take'
 
   life_grade_woodcutting:
     slot: 30
@@ -180,9 +180,9 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act life-grade woodcutting'
+      - '[player] shkgm act life-grade woodcutting'
     right_click_commands:
-      - '[player] gm act life-give woodcutting'
+      - '[player] shkgm act life-give woodcutting'
 
   life_grade_mining:
     slot: 31
@@ -195,7 +195,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act life-grade mining'
+      - '[player] shkgm act life-grade mining'
 
   life_grade_fishing:
     slot: 32
@@ -208,7 +208,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act life-grade fishing'
+      - '[player] shkgm act life-grade fishing'
 
   life_grade_farming:
     slot: 33
@@ -221,7 +221,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act life-grade farming'
+      - '[player] shkgm act life-grade farming'
 
   life_grade_skinning:
     slot: 34
@@ -234,7 +234,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act life-grade skinning'
+      - '[player] shkgm act life-grade skinning'
 
   # 라이센스 지급은 같은 버튼의 오른쪽 클릭으로 둔다 (아래 right_click_commands 예시는 벌목 하나만 적었다).
   # --- 기성 플러그인 명령 (GM 권한으로 실행, 사유는 확인 화면에서 받아 Core가 gm.<동작>으로 기록) ---
@@ -250,7 +250,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act invsee'
+      - '[player] shkgm act invsee'
 
   endersee:
     slot: 41
@@ -263,7 +263,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act endersee'
+      - '[player] shkgm act endersee'
 
   rollback:
     slot: 42
@@ -276,7 +276,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act rollback'
+      - '[player] shkgm act rollback'
 
   tp:
     slot: 43
@@ -289,7 +289,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act tp'
+      - '[player] shkgm act tp'
 
   tphere:
     slot: 44
@@ -302,7 +302,7 @@ items:
     item_flags:
       - HIDE_ATTRIBUTES
     left_click_commands:
-      - '[player] gm act tphere'
+      - '[player] shkgm act tphere'
 
   # 단순 조회라 사유를 받지 않는다 (POL-101: 단순 조회 제외)
   seen:

@@ -627,7 +627,7 @@ public class SHKTown extends JavaPlugin {
             gm = kr.shkworld.shktown.bootstrap.GmBootstrap.start(this, licenseDatabase, messages, professionalSlots,
                     () -> civil == null ? null : civil.rules(), adminAudit);
         } catch (RuntimeException e) {
-            getLogger().log(Level.SEVERE, "GM 조회 화면을 초기화하지 못했습니다. /gm을 막습니다.", e);
+            getLogger().log(Level.SEVERE, "GM 조회 화면을 초기화하지 못했습니다. /shkgm을 막습니다.", e);
         }
         try {
             notices = new kr.shkworld.shktown.service.notice.Notices(this, licenseDatabase,

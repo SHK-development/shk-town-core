@@ -26,8 +26,8 @@ import java.util.function.LongSupplier;
 import java.util.logging.Logger;
 
 /**
- * GM 화면의 실행 동작 (T-CORE-037, POL-101 ②, operations.md 8.3). 메뉴 버튼이 {@code /gm act <id> [값...]}을 부르면
- * 조회 중인 대상으로 확인 대기를 만들고, 숫자 입력·사유 선택을 거쳐 {@code /gm confirm}에서 실행한다.
+ * GM 화면의 실행 동작 (T-CORE-037, POL-101 ②, operations.md 8.3). 메뉴 버튼이 {@code /shkgm act <id> [값...]}을 부르면
+ * 조회 중인 대상으로 확인 대기를 만들고, 숫자 입력·사유 선택을 거쳐 {@code /shkgm confirm}에서 실행한다.
  *
  * <ul>
  *   <li>실행은 GM 본인으로 기존 명령을 부른다 ({@link Player#performCommand}). 권한 확인은 그 명령이 그대로 한다.</li>
@@ -103,7 +103,7 @@ public final class GmActions implements Listener {
         return audit.reasons().forAction(spec.reasons() + "." + spec.id());
     }
 
-    /** {@code /gm act <id> [값...]}. */
+    /** {@code /shkgm act <id> [값...]}. */
     public void act(Player gm, String id, List<String> args) {
         var lookup = lookups.viewable(gm.getUniqueId(), gm.hasPermission(permission)).orElse(null);
         if (lookup == null) {
@@ -138,7 +138,7 @@ public final class GmActions implements Listener {
         menus.confirm(gm);
     }
 
-    /** {@code /gm reason <번호>|type}: 대표 사유를 고르거나 채팅 입력을 시작한다. */
+    /** {@code /shkgm reason <번호>|type}: 대표 사유를 고르거나 채팅 입력을 시작한다. */
     public void reason(Player gm, String choice) {
         var current = pending(gm.getUniqueId()).orElse(null);
         if (current == null || current.stage() == GmPendingActions.Stage.INPUT) {
@@ -167,7 +167,7 @@ public final class GmActions implements Listener {
     }
 
     /**
-     * {@code /gm confirm}: 확인 대기를 실행한다.
+     * {@code /shkgm confirm}: 확인 대기를 실행한다.
      *
      * @return SHK 관리 명령을 실행했으면 true (대상의 값이 바뀌었을 수 있어 조회를 다시 불러온다)
      */

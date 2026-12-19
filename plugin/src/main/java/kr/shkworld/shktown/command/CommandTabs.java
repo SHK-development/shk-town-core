@@ -197,7 +197,7 @@ public final class CommandTabs {
                 Map.entry("shkstop", sub(Map.of(
                         "cancel", List.of(reason("stop.cancel")),
                         "status", List.of()))),
-                Map.entry("gm", gm()),
+                Map.entry("shkgm", gm()),
                 // 서버 콘솔 전용이므로 사람이 칠 일이 없다. 플레이어 이름도 후보로 보이지 않는다.
                 Map.entry("shktown-tutorial-complete", at()));
     }
@@ -231,7 +231,7 @@ public final class CommandTabs {
         return (sender, command, alias, args) -> complete(sender, list, args, 0);
     }
 
-    /** /gm: 첫 인자는 플레이어 이름 또는 하위 명령, storage는 장소, lookup은 플레이어 이름 (T-CORE-037). */
+    /** /shkgm: 첫 인자는 플레이어 이름 또는 하위 명령, storage는 장소, lookup은 플레이어 이름 (T-CORE-037). */
     /** GM 화면 동작 ID (config gm.actions). GM 화면이 켜질 때 정한다. */
     private static volatile List<String> gmActions = List.of();
 

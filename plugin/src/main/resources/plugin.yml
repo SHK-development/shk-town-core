@@ -127,13 +127,13 @@ commands:
   크레딧:
     description: 내 크레딧(CD) 잔액 확인
     usage: /크레딧
-  gm:
+  shkgm:
     description: GM 조회 화면 - 플레이어의 재화·라이센스·소속 등을 읽기 전용으로 확인 (운영진)
     usage: |-
-      /gm <플레이어>
-      /gm refresh
-      /gm bag|ender
-      /gm storage <장소>
+      /shkgm <플레이어>
+      /shkgm refresh
+      /shkgm bag|ender
+      /shkgm storage <장소>
     permission: shktown.gm
     permission-message: 권한이 없습니다.
   shkcredit:
@@ -511,5 +511,5 @@ permissions:
     description: 작업대 열기·닫기·위치 조각 출력 (/shkworkbench)
     default: op
   shktown.gm:
-    description: GM 조회 화면 (/gm)과 %shktown_gm_*% 값 조회. 조회를 연 본인에게만 값이 나간다
+    description: GM 조회 화면 (/shkgm)과 %shktown_gm_*% 값 조회. 조회를 연 본인에게만 값이 나간다
     default: op

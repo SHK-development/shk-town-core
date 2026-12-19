@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * GM 조회 화면 (T-CORE-037): {@code /gm}, 조회 캐시, {@code %shktown_gm_*%}, 읽기 전용 보관함 화면.
+ * GM 조회 화면 (T-CORE-037): {@code /shkgm}, 조회 캐시, {@code %shktown_gm_*%}, 읽기 전용 보관함 화면.
  * 읽기만 한다. 테이블은 다른 기능이 만들며 여기서는 만들지 않는다 (없으면 그 항목만 비어 나온다).
  */
 public final class GmBootstrap implements Listener {
