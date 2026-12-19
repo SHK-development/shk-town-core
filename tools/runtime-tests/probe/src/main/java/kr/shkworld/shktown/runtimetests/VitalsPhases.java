@@ -125,7 +125,7 @@ final class VitalsPhases {
             var value = hunger(c, p);
             c.check("VT-empty", "0이면 허기 6·감속·작업 거부, 건빵으로 회복하면 풀림 (V2)",
                     loaded && empty.equals("6 slow") && nodeBlocked && fishBlocked && ate.equals("19 normal")
-                            && value.equals("hunger 10/100 (low)"), // 10은 낮음 기준(20) 이하
+                            && value.equals("hunger 5/100 (low)"), // 건빵 5(POL-109)는 낮음 기준(20) 이하
                     "읽음=" + loaded + " 0일때=[" + empty + "] 노드거부=" + nodeBlocked + " 낚시거부=" + fishBlocked
                             + " 먹은뒤=[" + ate + "] 값=[" + value + "]");
             c.check("VT-work-ok", "0이 아니면 작업 시작 가능", workStart(c, id, "NODE"), "");

@@ -59,7 +59,9 @@ appraisals:
       - {item: 'shktown:recycling_empty_can', percent: 60, rolls: 3}     # 빈 캔
       - {item: 'shktown:recycling_empty_tin', percent: 30, rolls: 3}     # 빈 통조림
       - {item: 'shktown:facility_canned_drink', percent: 30, rolls: 3}   # 캔음료
-      - {item: 'shktown:facility_canned_food', percent: 20, rolls: 3}    # 통조림
+      # 통조림 20%x3을 두 품목으로 나눈 값(POL-103). 각 10%x3이면 통조림 기대 개수가 그대로다 [임시 해석, 기획 확인 대기]
+      - {item: 'shktown:facility_peach_can', percent: 10, rolls: 3}      # 황도 통조림
+      - {item: 'shktown:facility_saury_can', percent: 10, rolls: 3}      # 꽁치 통조림
       - {item: 'shktown:facility_water', percent: 40, rolls: 3}          # 생수
       - {item: 'shktown:recycling_empty_bottle', percent: 40, rolls: 3}  # 빈 생수통
       - {item: 'shktown:theft_cash_small', percent: 10, rolls: 1}        # 작은 현금다발
@@ -85,7 +87,9 @@ appraisals:
       - {item: 'shktown:recycling_rubber', percent: 5}  # 고무
       - {item: 'shktown:crafting_syringe', percent: 1}  # 주사기
       - {item: 'shktown:recycling_spring', percent: 3}  # 스프링
-      - {item: 'shktown:facility_canned_food', percent: 5, amount: 5}  # 통조림 5개
+      # 통조림 5개 5%를 두 품목으로 나눈 값(POL-103). 합 5%가 그대로다 [임시 해석, 기획 확인 대기]
+      - {item: 'shktown:facility_peach_can', percent: 2.5, amount: 5}  # 황도 통조림 5개
+      - {item: 'shktown:facility_saury_can', percent: 2.5, amount: 5}  # 꽁치 통조림 5개
       - {item: 'shktown:theft_cash_small', percent: 4}  # 작은 현금다발
       - {item: 'shktown:theft_cash_medium', percent: 1}  # 중형 현금다발
       - {item: none, percent: 15}  # 꽝

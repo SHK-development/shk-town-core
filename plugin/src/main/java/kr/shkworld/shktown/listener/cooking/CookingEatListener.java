@@ -26,6 +26,7 @@ import java.util.random.RandomGenerator;
  *   <li>버프 부여 (버프 종류와 효과는 vitals.yml, 음식별 지속·횟수는 cooking.yml)</li>
  *   <li>그릇·통조림캔 반환: 다음 틱에 판정한다. 바닐라가 먹은 음식 한 개를 줄인 뒤라야 그 칸이 비는 경우를 센다</li>
  * </ol>
+ * 요리 음식이 아니라도 {@code eating.returns}에 있는 아이템(편의점 통조림)은 먹은 뒤 반환 아이템만 돌려준다.
  * 먹는 도중 취소하면 이벤트가 오지 않으므로 아무 효과도 없다. vitals.yml restore가 정한 아이템은 {@link VitalsService}가 맡는다
  * ({@code cooking.yml}에 있는 음식 아이템은 vitals.yml restore에 두지 않는다. 구운 고기도 여기서 처리한다, D-032).
  */
@@ -51,8 +52,10 @@ public final class CookingEatListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onConsume(PlayerItemConsumeEvent event) {
-        var meal = meals.get(CustomItems.id(event.getItem()));
+        String itemId = CustomItems.id(event.getItem());
+        var meal = meals.get(itemId);
         if (meal == null) {
+            giveBackOnly(event.getPlayer(), eating.returns().get(itemId));
             return;
         }
         var player = event.getPlayer();
@@ -81,6 +84,17 @@ public final class CookingEatListener implements Listener {
             var extra = meal.extra();
             plugin.getServer().getScheduler().runTask(plugin, () -> giveBack(player, extra.item(), extra.amount(), extra.percent()));
         }
+    }
+
+    /**
+     * 요리 음식이 아닌 아이템(편의점 황도·꽁치 통조림처럼 허기를 vitals.yml restore가 정하는 아이템)을 먹었을 때의 반환.
+     * 허기·갈증은 {@link VitalsService}가 정했으므로 여기서는 {@code cooking.yml eating.returns}에 있는 반환 아이템만 돌려준다 (POL-103).
+     */
+    private void giveBackOnly(Player player, CookingConfig.Return extra) {
+        if (extra == null || player.getGameMode() == GameMode.CREATIVE) {
+            return;
+        }
+        plugin.getServer().getScheduler().runTask(plugin, () -> giveBack(player, extra.item(), extra.amount(), extra.percent()));
     }
 
     /** 칸 여유가 있으면 확률로 돌려주고, 없으면 사라진다. 바닥에는 떨어뜨리지 않는다 (COOK-REQ-031). */

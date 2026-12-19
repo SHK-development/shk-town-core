@@ -48,8 +48,11 @@ eating:
   bowl-item: 'shktown:crafting_ceramic_bowl'
   bowl-return-percent: 90   # [확정] COOK-REQ-031 반환 90% / 파괴 10%
   # 그릇 말고 따로 돌려주는 아이템. 음식 아이템 → {item, amount, percent}. 칸 여유가 없으면 그릇처럼 파괴된다
+  # 요리 음식이 아니어도(편의점 통조림처럼 vitals.yml restore가 허기를 정하는 아이템) 이 표에 있으면 먹은 뒤 돌려준다.
   returns:
     'shktown:cooking_canned_beans': {item: 'shktown:recycling_empty_tin', amount: 1, percent: 100}   # [확정] COOK-REQ-032 빈 통조림 캔 1개. 반환 확률 100%는 [임시]
+    'shktown:facility_peach_can': {item: 'shktown:recycling_empty_tin', amount: 1, percent: 100}     # [확정] POL-103 먹으면 항상 공통 빈 통조림 캔
+    'shktown:facility_saury_can': {item: 'shktown:recycling_empty_tin', amount: 1, percent: 100}     # [확정] POL-103
 
 # 모든 레시피에 들어가는 기본값. 레시피에 같은 키가 있으면 레시피 값이 우선한다.
 recipe-defaults:
@@ -238,7 +241,7 @@ recipes:
     name: 콩통조림
     station: cooking_pot
     unlock: grade_3
-    inputs: {'shktown:soybean': 5, 'shktown:facility_water': 1, 'shktown:recycling_empty_can': 1, 'shktown:mining_coal': 1}
+    inputs: {'shktown:soybean': 5, 'shktown:facility_water': 1, 'shktown:recycling_empty_tin': 1, 'shktown:mining_coal': 1}   # 빈 통조림 캔 (POL-103 공통 캔, items.md 매핑)
     outputs: {'shktown:cooking_canned_beans': 1}
     xp: {success: 2, failure: 1}
     hunger: 18

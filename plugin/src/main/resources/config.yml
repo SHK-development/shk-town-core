@@ -190,6 +190,8 @@ item-safety:
 legacy-items:
   # 요리 빈 그릇을 제작 도자기그릇으로 통일 (POL-096, PM 14회차 이행 지시 2026-12-18)
   'shktown:cooking_bowl': 'shktown:crafting_ceramic_bowl'
+  # 편의점 통조림을 황도·꽁치 두 품목으로 나눔 (POL-103). 보유분은 [임시 해석] 황도 통조림으로 바꾼다
+  'shktown:facility_canned_food': 'shktown:facility_peach_can'
 
 # 개인 창고 (편의시설 기획서). 장소마다 따로 낸다. 1열(9칸)은 게임머니, 2~6열은 크레딧(CD).
 storage:
