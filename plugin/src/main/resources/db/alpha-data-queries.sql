@@ -246,7 +246,7 @@ FROM (SELECT SUBSTRING(detail, 1, CHAR_LENGTH(detail) - CHAR_LENGTH(SUBSTRING_IN
 GROUP BY gui_id
 ORDER BY closes DESC;
 
--- 21. 설정 버전 이력 (time.yml): 기동·재적용마다 한 행. applied는 활동별 적용 배율과 daily-quest, content는 파일 원문이다.
+-- 21. 설정 버전 이력 (time.yml): 기동·재적용마다 한 행. applied는 활동별 적용 배율과 실제 리셋 주기(reset.daily-quest·reset.slaughter, 예 PT2H), content는 파일 원문이다.
 SELECT snapshot_id, FROM_UNIXTIME(taken_at / 1000 + 9 * 3600) AS taken_at_kst, cause, sha256, applied
 FROM config_snapshots
 WHERE name = 'time.yml'

@@ -282,10 +282,49 @@ abstract class SlaughterStorageContract {
         // 2h -> 24h: 이미 10:00 기록이 있어 자정 기간으로 되돌아가도 다시 열리지 않는다 (안전한 쪽)
         assertEquals(Entry.ITEM, enter(1, day), "이미 더 늦은 기간 기록이 있으면 이전 기간으로 되돌려 열지 않는다");
         assertEquals(ENTRY_LIMIT, wallet(twoHour).entriesToday());
+        assertEquals(ENTRY_LIMIT, wallet(day).entriesToday(), "24h로 되돌려도 표시는 실제로 쓴 3회");
         // 다음 날 자정에는 24h도 열린다
         long nextDay = ResetPeriod.parse("24h").periodStart(
                 LocalDateTime.of(2026, 12, 21, 0, 0, 0).atZone(SEOUL).toInstant(), SEOUL);
         assertEquals(Entry.DAILY, enter(1, nextDay));
+    }
+
+    @Test
+    void lengtheningThePeriodMidwayKeepsCountingInsteadOfLocking() throws SQLException {
+        // QA 묶음 4 결함: 2h 기간 중(06:00 시작) 1회 입장·구매 1장 뒤 24h로 늘리면, 새 기간 시작(00:00)이 기록보다 앞이다
+        assertTrue(grant(100, false, DAY));
+        long twoHour = periodAt("2h", 7, 0, 0);          // 06:00
+        long day = periodAt("24h", 7, 0, 0);             // 00:00
+        assertTrue(day < twoHour);
+        assertEquals(Entry.DAILY, enter(1, twoHour));
+        assertTrue(grant(1, true, twoHour));
+
+        assertEquals(new Wallet(100, 0, 1, 1), wallet(day), "표시는 쓴 만큼");
+        assertTrue(grant(2, true, day), "남은 기본 구매 2장");
+        assertFalse(grant(1, true, day), "합쳐 한도 3장");
+        assertEquals(Entry.DAILY, enter(1, day));
+        assertEquals(Entry.DAILY, enter(1, day));
+        assertEquals(Entry.ITEM, enter(1, day), "합쳐 한도 3회");
+
+        // 되돌리기·운영자 초기화도 같은 기록을 찾는다
+        try (var c = db.getConnection()) {
+            storage.cancelEntry(c, player, day, 0, Entry.DAILY);
+        }
+        assertEquals(2, wallet(day).entriesToday());
+        try (var c = db.getConnection()) {
+            assertEquals(2, storage.resetEntries(c, player, day));
+        }
+        assertEquals(0, wallet(day).entriesToday());
+
+        // 1m -> 2h: 짧은 기록(07:59)은 2h 기간(06:00)보다 늦어 이어서 센다
+        long minute = periodAt("1m", 7, 59, 0);
+        assertEquals(Entry.DAILY, enter(1, minute));
+        assertEquals(1, wallet(twoHour).entriesToday());
+        // 다음 24h 기간에는 새로 센다
+        long nextDay = ResetPeriod.parse("24h").periodStart(
+                LocalDateTime.of(2026, 12, 21, 0, 0, 0).atZone(SEOUL).toInstant(), SEOUL);
+        assertEquals(new Wallet(99, 0, 0, 0), wallet(nextDay));
+        assertTrue(grant(3, true, nextDay));
     }
 
     @Test

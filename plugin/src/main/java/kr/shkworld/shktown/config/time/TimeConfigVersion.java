@@ -34,13 +34,15 @@ public final class TimeConfigVersion {
     public ConfigVersion refresh() {
         try {
             var bytes = Files.readAllBytes(plugin.getDataFolder().toPath().resolve(TimeSettings.FILE));
-            var yaml = new YamlConfiguration();
-            yaml.loadFromString(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+            // YAML로 읽히는 파일만 버전으로 남긴다
+            new YamlConfiguration().loadFromString(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
             var applied = new TreeMap<String, String>();
             for (var activity : TimeScale.ACTIVITIES) {
                 applied.put(activity, Double.toString(TimeSettings.factor(activity)));
             }
-            applied.put("daily-quest", String.valueOf(yaml.getString("reset.daily-quest")));
+            // 리셋 주기는 실제로 쓰는 값(잘못된 값이면 24h로 바뀐 뒤)을 남긴다. 예: PT2H
+            applied.put("reset.daily-quest", TimeSettings.dailyQuest().duration().toString());
+            applied.put("reset.slaughter", TimeSettings.slaughter().duration().toString());
             current = ConfigVersion.of(TimeSettings.FILE, bytes, applied);
             return current;
         } catch (IOException | InvalidConfigurationException | RuntimeException error) {

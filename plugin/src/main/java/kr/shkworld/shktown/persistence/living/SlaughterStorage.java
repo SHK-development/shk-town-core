@@ -167,7 +167,7 @@ public final class SlaughterStorage {
         return JdbcTransaction.run(connection, c -> {
             int before = 0;
             try (var statement = c.prepareStatement(
-                    "SELECT used FROM slaughter_daily WHERE player_uuid = ? AND kind = ? AND day_number = ? FOR UPDATE")) {
+                    "SELECT used FROM slaughter_daily WHERE player_uuid = ? AND kind = ? AND day_number >= ? FOR UPDATE")) {
                 statement.setString(1, id.toString());
                 statement.setString(2, ENTRY);
                 statement.setLong(3, day);
@@ -177,15 +177,18 @@ public final class SlaughterStorage {
                     }
                 }
             }
-            update(c, "UPDATE slaughter_daily SET used = 0 WHERE player_uuid = ? AND kind = ? AND day_number = ?",
+            update(c, "UPDATE slaughter_daily SET used = 0 WHERE player_uuid = ? AND kind = ? AND day_number >= ?",
                     id.toString(), ENTRY, day);
             return before;
         });
     }
 
     /**
-     * 하루 사용량을 amount만큼 늘린다. 다른 날 기록이면 새 날로 바꾸고 amount부터 센다. 한도를 넘거나 기록된 날보다
-     * 이전 날(시계 역행)이면 0행이며 false다. 판정과 증가가 한 UPDATE라 동시 요청에서도 한도를 넘지 않는다.
+     * 이번 기간 사용량을 amount만큼 늘린다. 기록된 기간 시작이 {@code day}보다 앞이면 새 기간으로 바꾸고 amount부터 센다.
+     * 기록된 기간 시작이 {@code day} 이상이면 같은 기간으로 보고 이어서 센다({@link kr.shkworld.shktown.core.time.ResetPeriod}의
+     * "저장된 번호 이상이면 이미 했다"): 기간 중에 reset.slaughter를 늘려(2h → 24h) 새 기간 시작이 기록보다 앞이 되어도 잠기지
+     * 않고, 쓴 횟수를 그대로 이어 간다. 기록은 더 늦은 시작을 남긴다. 한도를 넘으면 0행이며 false다. 판정과 증가가 한 UPDATE라
+     * 동시 요청에서도 한도를 넘지 않는다. 사용량 조회·되돌리기·운영자 초기화도 같은 {@code >=} 의미를 쓴다.
      */
     private static boolean reserveDaily(Connection c, UUID id, String kind, long day, int amount, int limit)
             throws SQLException {
@@ -199,21 +202,21 @@ public final class SlaughterStorage {
         // used를 먼저 계산한다 (MySQL은 SET을 왼쪽부터 적용하므로 day_number는 아직 이전 값).
         return update(c, """
                 UPDATE slaughter_daily
-                SET used = CASE WHEN day_number = ? THEN used + ? ELSE ? END, day_number = ?
-                WHERE player_uuid = ? AND kind = ? AND (day_number < ? OR (day_number = ? AND used + ? <= ?))
+                SET used = CASE WHEN day_number >= ? THEN used + ? ELSE ? END, day_number = GREATEST(day_number, ?)
+                WHERE player_uuid = ? AND kind = ? AND (day_number < ? OR (day_number >= ? AND used + ? <= ?))
                 """, day, amount, amount, day, id.toString(), kind, day, day, amount, limit) == 1;
     }
 
     private static void releaseDaily(Connection c, UUID id, String kind, long day, int amount) throws SQLException {
         update(c, """
                 UPDATE slaughter_daily SET used = used - ?
-                WHERE player_uuid = ? AND kind = ? AND day_number = ? AND used >= ?
+                WHERE player_uuid = ? AND kind = ? AND day_number >= ? AND used >= ?
                 """, amount, id.toString(), kind, day, amount);
     }
 
     private static int used(Connection c, UUID id, String kind, long day) throws SQLException {
         try (var statement = c.prepareStatement(
-                "SELECT used FROM slaughter_daily WHERE player_uuid = ? AND kind = ? AND day_number = ?")) {
+                "SELECT used FROM slaughter_daily WHERE player_uuid = ? AND kind = ? AND day_number >= ?")) {
             statement.setString(1, id.toString());
             statement.setString(2, kind);
             statement.setLong(3, day);
