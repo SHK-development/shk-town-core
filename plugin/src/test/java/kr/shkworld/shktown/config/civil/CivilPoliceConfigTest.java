@@ -77,4 +77,29 @@ class CivilPoliceConfigTest {
         badKey.set("police.equipment.armories", List.of("Bad Key"));
         assertThrows(IllegalArgumentException.class, () -> CivilConfig.police(badKey));
     }
+
+    @Test
+    void theShippedGearListMatchesTheMenuAndThePriceTable() throws Exception {
+        // 목적: 메뉴(shk-police-gear) 단추의 장비 ID 12개와 기획서 3장 바 d 가격이 기본 파일과 어긋나지 않게 한다.
+        var warnings = new java.util.ArrayList<String>();
+        var gear = CivilConfig.policeGear(defaults(), warnings);
+        assertTrue(warnings.isEmpty(), warnings.toString());
+        var prices = new java.util.LinkedHashMap<String, Long>();
+        gear.items().values().forEach(item -> prices.put(item.id(), item.price().isPresent() ? item.price().getAsLong() : -1L));
+        assertEquals(java.util.Map.ofEntries(java.util.Map.entry("handcuff", 1_000L), java.util.Map.entry("stun", 5_000L),
+                java.util.Map.entry("taser", 5_000L), java.util.Map.entry("taser_cart", 3_000L),
+                java.util.Map.entry("baton", 3_000L), java.util.Map.entry("pistol", 5_000L),
+                java.util.Map.entry("pistol_ammo", 500L), java.util.Map.entry("heavy", 15_000L),
+                java.util.Map.entry("heavy_ammo", 1_000L), java.util.Map.entry("uniform", 20_000L),
+                java.util.Map.entry("vest", 200_000L), java.util.Map.entry("shield", -1L)), prices);
+        assertEquals(30, gear.items().get("pistol_ammo").amount());
+        assertEquals(30, gear.items().get("heavy_ammo").amount());
+        // 가격이 있는 장비는 모두 지급할 경찰 아이템이 있다 (방패만 구매 불가)
+        for (var item : gear.items().values()) {
+            assertTrue(item.item().startsWith("shktown:police_"), item.id() + " -> " + item.item());
+        }
+        assertEquals(Set.of("shield"), gear.items().values().stream().filter(item -> !item.forSale())
+                .map(item -> item.id()).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(CivilConfig.policeGear(new YamlConfiguration(), warnings).items().isEmpty(), "구역이 없으면 장비 없음");
+    }
 }

@@ -96,6 +96,26 @@ public final class CivilConfig {
                 warnings);
     }
 
+    /** {@code police.gear} (CIVIL-REQ-023). 잘못된 장비는 {@code warnings}에 남기고 뺀다. */
+    public static kr.shkworld.shktown.core.civil.PoliceGear.Config policeGear(ConfigurationSection yaml,
+                                                                            java.util.List<String> warnings) {
+        var node = yaml.getConfigurationSection("police.gear");
+        var values = new java.util.LinkedHashMap<String, Object>();
+        if (node != null) {
+            values.putAll(node.getValues(false));
+            var items = node.getConfigurationSection("items");
+            if (items != null) {
+                var entries = new java.util.LinkedHashMap<String, Object>();
+                for (var id : items.getKeys(false)) {
+                    var entry = items.getConfigurationSection(id);
+                    entries.put(id, entry == null ? items.get(id) : entry.getValues(false));
+                }
+                values.put("items", entries);
+            }
+        }
+        return kr.shkworld.shktown.core.civil.PoliceGear.parse(values, warnings);
+    }
+
     public static PoliceRules police(ConfigurationSection yaml) {
         var base = PoliceRules.defaults();
         var node = yaml.getConfigurationSection("police");
