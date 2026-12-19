@@ -2,6 +2,7 @@ package kr.shkworld.shktown.command.profession;
 
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.license.PromotionInventory;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
@@ -108,12 +109,25 @@ public final class ProfessionCommands implements CommandExecutor {
             return;
         }
         var id = player.getUniqueId();
-        tasks.run(player, c -> progress.owns(c, id, profession.license()), owned -> {
+        tasks.run(player, c -> {
+            boolean owned = progress.owns(c, id, profession.license());
+            var required = rule.requiresHistory();
+            // 취득 이력 = 성장 기록 존재 (해제해도 남는다)
+            boolean met = required.isEmpty() || progress.find(c, id, required.get()).isPresent();
+            return new PurchaseState(owned, met, required.map(LicenseType::getId).orElse(""));
+        }, state -> {
             if (!player.isOnline()) {
                 return;
             }
-            if (owned) {
+            if (state.owned()) {
                 player.sendMessage(messages.get("profession.license-owned", "job", profession.name()));
+                return;
+            }
+            if (!state.historyMet()) {
+                // 결제 전에 거절한다. 이력은 해제해도 남으므로 이 시점의 확인이 결제까지 유지된다.
+                player.sendMessage(messages.get("profession.history-required", "job", profession.name(),
+                        "required", net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                                .serialize(messages.get("profession.license-names." + state.requiredId()))));
                 return;
             }
             var materials = new HashMap<>(rule.materials());
@@ -130,6 +144,9 @@ public final class ProfessionCommands implements CommandExecutor {
                     BigDecimal.valueOf(rule.price()), currency, materials, PromotionService.Kind.PURCHASE));
         }, () -> unavailable(player));
     }
+
+    /** 구매 전 조회 결과: 이미 보유, 선행 취득 이력 충족 여부, 선행 라이센스 ID. */
+    private record PurchaseState(boolean owned, boolean historyMet, String requiredId) {}
 
     private void promote(Player player) {
         if (promotions == null || !promotions.paymentsAvailable()) {
