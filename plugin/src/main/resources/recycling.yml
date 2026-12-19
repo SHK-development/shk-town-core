@@ -123,7 +123,7 @@ recipes:
       - {item: 'shktown:recycling_scrap_metal', chance: 80, rolls: 4}  # 고철
       - {item: 'shktown:smelting_copper_ingot', chance: 30, rolls: 1}  # 구리주괴
   broken_phone:
-    name: 고장난 공기계
+    name: 고장난 휴대전화
     unlock: pre_grade_2
     inputs: {'shktown:recycling_broken_phone': 1, 'shktown:crafting_hammer_c': 1}
     seconds: 15
