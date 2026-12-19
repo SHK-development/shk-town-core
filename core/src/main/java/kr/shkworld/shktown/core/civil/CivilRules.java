@@ -218,9 +218,21 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
             return all;
         }
 
-        /** 그날 지급할 수 있는 시간 수: 누적 시간(내림) 중 기본 + (추가근무가 허용되면) 추가. */
+        /** 유급 근무 1시간의 정식 길이(초). 알파 가속(time.yml scale.civil-duty)은 이 길이만 줄여 {@code hourSeconds}로 넘긴다. */
+        public static final long HOUR_SECONDS = 3600;
+
+        /** 그날 지급할 수 있는 시간 수 (정식 1시간 = 3600초). */
         public int payableHours(long workedSeconds, boolean overtimeAllowed) {
-            long hours = workedSeconds / 3600;
+            return payableHours(workedSeconds, overtimeAllowed, HOUR_SECONDS);
+        }
+
+        /**
+         * 그날 지급할 수 있는 시간 수: 누적 시간(내림) 중 기본 + (추가근무가 허용되면) 추가.
+         *
+         * @param hourSeconds 유급 1시간으로 치는 근무 초 (1 이상). 시간당 지급액·세금은 길이와 무관하다
+         */
+        public int payableHours(long workedSeconds, boolean overtimeAllowed, long hourSeconds) {
+            long hours = workedSeconds / checked(hourSeconds);
             int cap = basicHours + (overtimeAllowed ? overtimeHours : 0);
             return (int) Math.min(hours, cap);
         }
@@ -238,10 +250,32 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
          * 바로 지급되고, 승인 없이 자정이 지나면 소멸한다. 허용됐으면 0.
          */
         public long pendingOvertimeSeconds(long workedSeconds, boolean overtimeAllowed) {
+            return pendingOvertimeSeconds(workedSeconds, overtimeAllowed, HOUR_SECONDS);
+        }
+
+        /** 위와 같고 유급 1시간의 길이만 {@code hourSeconds}초다. */
+        public long pendingOvertimeSeconds(long workedSeconds, boolean overtimeAllowed, long hourSeconds) {
             if (overtimeAllowed) {
                 return 0;
             }
-            return Math.min(Math.max(0, workedSeconds - basicHours * 3600L), overtimeHours * 3600L);
+            return Math.min(Math.max(0, workedSeconds - basicSeconds(hourSeconds)), overtimeSeconds(hourSeconds));
+        }
+
+        /** 기본근무를 채우는 데 걸리는 근무 초. 이 초를 넘은 근무가 추가근무다. */
+        public long basicSeconds(long hourSeconds) {
+            return basicHours * checked(hourSeconds);
+        }
+
+        /** 추가근무 한도를 채우는 데 걸리는 근무 초. */
+        public long overtimeSeconds(long hourSeconds) {
+            return overtimeHours * checked(hourSeconds);
+        }
+
+        private static long checked(long hourSeconds) {
+            if (hourSeconds < 1) {
+                throw new IllegalArgumentException("유급 1시간의 길이는 1초 이상이어야 합니다: " + hourSeconds);
+            }
+            return hourSeconds;
         }
 
         /** 그날 지급한 실수령 합계: 1~{@code paidHours}시간째 급여에서 세금을 뺀 값. */
@@ -261,4 +295,12 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
     }
 
     public record Pay(long gross, long tax, long net) {}
+
+    /** 유급 1시간 길이의 표시: 3600 -> "1시간", 600 -> "10분", 90 -> "90초". */
+    public static String hourLabel(long hourSeconds) {
+        if (hourSeconds % 3600 == 0) {
+            return hourSeconds / 3600 + "시간";
+        }
+        return hourSeconds % 60 == 0 ? hourSeconds / 60 + "분" : hourSeconds + "초";
+    }
 }
