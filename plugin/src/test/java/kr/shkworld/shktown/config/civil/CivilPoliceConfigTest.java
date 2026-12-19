@@ -94,9 +94,12 @@ class CivilPoliceConfigTest {
                 java.util.Map.entry("vest", 200_000L), java.util.Map.entry("shield", -1L)), prices);
         assertEquals(30, gear.items().get("pistol_ammo").amount());
         assertEquals(30, gear.items().get("heavy_ammo").amount());
-        assertEquals(Set.of("taser", "baton", "vest"), gear.items().values().stream()
-                .filter(item -> item.forSale() && !item.item().isEmpty()).map(item -> item.id())
-                .collect(java.util.stream.Collectors.toSet()), "지금 지급할 아이템이 있는 장비");
+        // 가격이 있는 장비는 모두 지급할 경찰 아이템이 있다 (방패만 구매 불가)
+        for (var item : gear.items().values()) {
+            assertTrue(item.item().startsWith("shktown:police_"), item.id() + " -> " + item.item());
+        }
+        assertEquals(Set.of("shield"), gear.items().values().stream().filter(item -> !item.forSale())
+                .map(item -> item.id()).collect(java.util.stream.Collectors.toSet()));
         assertTrue(CivilConfig.policeGear(new YamlConfiguration(), warnings).items().isEmpty(), "구역이 없으면 장비 없음");
     }
 }
