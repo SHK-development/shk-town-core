@@ -19,6 +19,8 @@ public record ProfessionalSlotBoard(List<String> slots, List<Boolean> heads, int
                                     long nextCost) {
     public static final String EMPTY = "empty";
     public static final String LOCKED = "locked";
+    /** 기관장이 점유한 칸 (POLICIES-POL-106). */
+    public static final String RESERVED = "reserved";
 
     public ProfessionalSlotBoard {
         slots = List.copyOf(slots);
@@ -47,6 +49,17 @@ public record ProfessionalSlotBoard(List<String> slots, List<Boolean> heads, int
             heads.add(false);
         }
         return new ProfessionalSlotBoard(slots, heads, used, open, maximum, nextCost);
+    }
+
+    /**
+     * 기관장의 장비창: 모든 칸을 점유한다 (POLICIES-POL-106). 장착한 라이센스(기관장이 되기 전부터 있던 것)는 앞 칸에 그대로
+     * 보이고, 나머지 칸은 {@link #RESERVED}다. 확장할 수 없다.
+     */
+    public static ProfessionalSlotBoard reserved(List<String> equipped, ToIntFunction<String> occupancy, int maximum) {
+        var base = of(equipped, occupancy, maximum, maximum, -1);
+        var slots = new ArrayList<>(base.slots());
+        slots.replaceAll(slot -> EMPTY.equals(slot) ? RESERVED : slot);
+        return new ProfessionalSlotBoard(slots, base.heads(), maximum, maximum, maximum, -1);
     }
 
     /** {@code %shktown_pro_slots_<key>%}의 key. 모르는 키는 null. */

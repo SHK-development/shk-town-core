@@ -303,6 +303,11 @@ public class SHKTown extends JavaPlugin {
             var tasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
             civil = new kr.shkworld.shktown.service.civil.CivilService(this, rules, storage, treasury, alerts, tasks, gate,
                     messages);
+            // 기관장은 전문 라이센스 슬롯을 전부 점유한다 (POL-106): 소속에서 파생하므로 전문 라이센스 서비스에 판정만 연결한다.
+            var licenses = professions == null ? null : professions.licenses();
+            if (licenses != null) {
+                licenses.headCheck(kr.shkworld.shktown.service.civil.CivilHeads.check(rules, storage));
+            }
             civil.enable();
             var radio = new kr.shkworld.shktown.service.civil.CivilRadio(this, civil, messages, channels);
             radio.enable();
@@ -320,7 +325,7 @@ public class SHKTown extends JavaPlugin {
             extensions.put("비상무기고", new kr.shkworld.shktown.command.civil.CivilArmoryCommand(civil, armory, messages));
             enablePoliceTeleport(yaml, policeRules, tasks);
             new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages,
-                    extensions).enable();
+                    extensions, licenses).enable();
             if (livingJobs != null) {
                 // 폰 공무직 앱 값 (근무 시간·급여·추가근무 대기·승인 목록)
                 livingJobs.placeholders(new kr.shkworld.shktown.service.civil.CivilPlaceholders(civil)::placeholder, "civil_");

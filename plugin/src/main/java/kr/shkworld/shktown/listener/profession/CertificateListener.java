@@ -77,6 +77,7 @@ public final class CertificateListener implements Listener {
                     player.sendMessage(messages.get("professional.equipped", "job", profession.name()));
                 }
                 case SLOTS_FULL -> player.sendMessage(messages.get("professional.slots-short", "count", result.shortage()));
+                case HEAD_RESERVED -> player.sendMessage(messages.get("professional.head-reserved"));
                 case ALREADY_ACTIVE -> {
                     // 이미 장착된 라이선스의 남은 자격증 (재지급 등): 효력이 없으므로 회수한다.
                     consume(player, profession);
