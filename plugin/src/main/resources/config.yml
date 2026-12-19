@@ -446,12 +446,12 @@ dex:
 
 # GM 조회 화면 (/shkgm, T-CORE-037). 읽기 전용이며 값을 바꾸는 동작은 없다 (수정 화면은 T-CORE-038).
 gm:
-  # /shkgm <플레이어>가 여는 조회 메뉴 이름. 메뉴 플러그인(DeluxeMenus)의 메뉴 ID와 같아야 한다.
-  menu: 'shk_gm'
+  # /shkgm <플레이어>가 여는 조회 메뉴의 기본 이름 (Glyphwork plugins/Glyphwork/menus/, 글꼴 변형 -galmuri는 /shkui가 고른다).
+  menu: 'shk-gm'
   # 메뉴를 여는 콘솔 명령 ({menu}, {player} 치환, {player}는 조회를 연 GM). 메뉴 플러그인이 바뀌면 여기만 고친다.
-  menu-command: 'dm open {menu} {player}'
-  # 실행 확인 메뉴 이름 (대상·내용·사유를 보여 주고 사유를 고른다). 메뉴 ID와 같아야 한다.
-  confirm-menu: 'shk_gm_confirm'
+  menu-command: 'shkui open {menu} {player}'
+  # 실행 확인 메뉴의 기본 이름 (대상·내용·사유를 보여 주고 사유를 고른다).
+  confirm-menu: 'shk-gm-confirm'
   # 확인 대기 유지 시간(초, 10 이상). 지나면 동작을 다시 골라야 한다.
   pending-seconds: 120
   # 숫자·사유 채팅 입력 중 이 낱말을 치면 취소한다.
