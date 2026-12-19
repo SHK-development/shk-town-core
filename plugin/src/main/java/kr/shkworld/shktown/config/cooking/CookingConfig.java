@@ -106,8 +106,8 @@ public record CookingConfig(ProfessionConfig profession, Map<String, Food> foods
     }
 
     /**
-     * {@link #meals()}에서 다른 설정이 이미 회복량을 정한 아이템을 뺀다. 구운 고기(slaughter_cooked_*)는 vitals.yml의 12/15/18을 쓰고
-     * cooking.yml의 16/19/22는 레시피 데이터로만 둔다 (cooking.md §5 C-2, 개발자 결정 대기). 두 번 적용하지 않기 위해서다.
+     * {@link #meals()}에서 다른 설정(vitals.yml restore)이 이미 회복량을 정한 아이템을 뺀다. 같은 아이템을 두 번 적용하지 않기 위해서다.
+     * 구운 고기는 D-032(개발자 결정 2026-12-19)로 cooking.yml 값(16/19/22, 갈증 -8)을 쓰므로 지금은 겹치는 아이템이 없다.
      */
     public Map<String, Meal> mealsExcept(Set<String> handledElsewhere) {
         var result = meals();

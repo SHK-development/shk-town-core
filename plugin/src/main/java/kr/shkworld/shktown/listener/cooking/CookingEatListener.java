@@ -26,8 +26,8 @@ import java.util.random.RandomGenerator;
  *   <li>버프 부여 (버프 종류와 효과는 vitals.yml, 음식별 지속·횟수는 cooking.yml)</li>
  *   <li>그릇·통조림캔 반환: 다음 틱에 판정한다. 바닐라가 먹은 음식 한 개를 줄인 뒤라야 그 칸이 비는 경우를 센다</li>
  * </ol>
- * 먹는 도중 취소하면 이벤트가 오지 않으므로 아무 효과도 없다. 구운 고기처럼 vitals.yml이 정한 아이템은 {@link VitalsService}가 맡는다
- * ({@code cooking.yml}에 있는 음식 아이템은 vitals.yml restore에 두지 않는다, C-2).
+ * 먹는 도중 취소하면 이벤트가 오지 않으므로 아무 효과도 없다. vitals.yml restore가 정한 아이템은 {@link VitalsService}가 맡는다
+ * ({@code cooking.yml}에 있는 음식 아이템은 vitals.yml restore에 두지 않는다. 구운 고기도 여기서 처리한다, D-032).
  */
 public final class CookingEatListener implements Listener {
     private final JavaPlugin plugin;
