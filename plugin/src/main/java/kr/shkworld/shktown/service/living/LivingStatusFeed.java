@@ -1,6 +1,5 @@
 package kr.shkworld.shktown.service.living;
 
-import java.time.LocalDate;
 import java.util.UUID;
 import java.util.logging.Level;
 import javax.sql.DataSource;
@@ -59,7 +58,7 @@ public final class LivingStatusFeed implements Listener {
         var warned = new java.util.concurrent.atomic.AtomicLong();
         var cache = new StatusCache(id -> {
             try (var connection = source.getConnection()) {
-                return status.read(connection, id, LocalDate::now);
+                return status.read(connection, id, java.time.Instant.now());
             }
         }, task -> {
             // 종료 중에는 새로 읽지 않는다.

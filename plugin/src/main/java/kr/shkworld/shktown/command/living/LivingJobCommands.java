@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.living;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.config.living.LivingJobOffers;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.persistence.living.LivingDeliveryStorage;
@@ -20,7 +21,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -274,7 +274,7 @@ public final class LivingJobCommands {
         var id = player.getUniqueId();
         var old = storage.legacyFor(profile.license(), id);
         var zone = delivery.get().zone();
-        long day = LocalDate.now(zone).toEpochDay();
+        long day = deliveryPeriod(zone);
         // 오늘 이미 완료했으면 재료 확인보다 먼저 "완료"를 안내한다.
         tasks.run(player, connection -> storage.doneToday(connection, id, profile.license(), tier, day), done -> {
             if (!atDeliveryPlace(player, delivery.get())) {
@@ -290,6 +290,11 @@ public final class LivingJobCommands {
             }
         }, () -> unavailable(player));
         return true;
+    }
+
+    /** 이번 일일 납품 기간 번호 (time.yml reset.daily-quest). 납품 기록은 이 번호로 저장·비교한다. */
+    private static long deliveryPeriod(java.time.ZoneId zone) {
+        return TimeSettings.dailyQuestPeriod(java.time.Instant.now(), zone);
     }
 
     private void reserveAndTrade(Player player, LivingJobOffers.Trade rule, String tier, UUID id,
@@ -316,7 +321,7 @@ public final class LivingJobCommands {
                 return;
             }
             try {
-                if (player.isOnline() && LocalDate.now(zone).toEpochDay() == day
+                if (player.isOnline() && deliveryPeriod(zone) == day
                         && trade(player, rule, messages.get("living.job.delivery-done", "job", profile.name()),
                         kr.shkworld.shktown.core.bank.LedgerKind.DELIVERY)) {
                     status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END);

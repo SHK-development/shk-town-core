@@ -21,6 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LivingStatusTest {
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 10);
+    /** 오늘 정오 (한국 시간). */
+    private static final java.time.Instant NOW = TODAY.atTime(12, 0).atZone(ZONE).toInstant();
+    /** 기본 리셋 주기(24시간)에서 오늘의 일일 납품 기간 번호 = 오늘 0시(한국 시간)의 epoch 초. */
+    private static final long PERIOD = TODAY.atStartOfDay(ZONE).toEpochSecond();
 
     /** 전문 직업도 생활 직업과 같은 키를 채운다 (라이센스 수첩, LICENSE-REQ-032). */
     @Test
@@ -35,7 +39,7 @@ class LivingStatusTest {
         status.registerProfession(LicenseType.SMELTING, java.util.Map.of(),
                 (connection, player) -> java.util.Optional.of(new LivingStatus.Progress(1, 99)));
 
-        var values = status.read(null, owner, zone -> TODAY);
+        var values = status.read(null, owner, NOW);
 
         assertEquals("living.status.owned", values.get("woodworking_owned"));
         assertEquals("준2급", values.get("woodworking_grade"));
@@ -47,7 +51,7 @@ class LivingStatusTest {
         assertEquals("", values.get("smelting_xp_next_raw"), "최고 등급이면 다음 승급 경험치가 비어 있다");
         assertEquals("living.xp.max", values.get("smelting_xp"));
 
-        var stranger = status.read(null, UUID.randomUUID(), zone -> TODAY);
+        var stranger = status.read(null, UUID.randomUUID(), NOW);
         assertEquals("living.status.not-owned", stranger.get("woodworking_owned"), "내려놓았거나 없는 전문 라이센스");
         assertEquals("-", stranger.get("woodworking_grade"));
     }
@@ -84,11 +88,11 @@ class LivingStatusTest {
                 licenses.grantIfMissing(tx, player, LicenseType.WOODCUTTING, 9, 120);
                 return null;
             });
-            deliveries.reserveDay(c, player, LicenseType.WOODCUTTING, "e", TODAY.toEpochDay());
-            deliveries.reserveDay(c, player, LicenseType.WOODCUTTING, "d", TODAY.toEpochDay() - 1);
+            deliveries.reserveDay(c, player, LicenseType.WOODCUTTING, "e", PERIOD);
+            deliveries.reserveDay(c, player, LicenseType.WOODCUTTING, "d", PERIOD - 86_400);
             slaughter.enterSlot(c, player, TODAY.toEpochDay(), 3);
 
-            var values = status.read(c, player, zone -> TODAY);
+            var values = status.read(c, player, NOW);
 
             assertEquals("living.status.owned", values.get("woodcutting_owned"));
             assertEquals("living.status.grade[grade, 9]", values.get("woodcutting_grade"));
@@ -114,11 +118,11 @@ class LivingStatusTest {
             assertEquals("living.status.buy-action-open", values.get("skinning_basic_action"));
 
             assertTrue(slaughter.grantTickets(c, player, 3, true, TODAY.toEpochDay(), 3));
-            values = status.read(c, player, zone -> TODAY);
+            values = status.read(c, player, NOW);
             assertEquals("3 / 3", values.get("skinning_basic_bought"));
             assertEquals("limit", values.get("skinning_basic_state"), "한도에 닿으면 구매 버튼이 눌리지 않는다");
             assertEquals("living.status.ticket-action-limit[limit, 3]", values.get("skinning_basic_action"));
-            assertEquals("open", status.read(c, player, zone -> TODAY.plusDays(1)).get("skinning_basic_state"),
+            assertEquals("open", status.read(c, player, NOW.plus(java.time.Duration.ofDays(1))).get("skinning_basic_state"),
                     "다음 날 다시 구매 가능");
         }
     }

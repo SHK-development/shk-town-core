@@ -1,8 +1,10 @@
 package kr.shkworld.shktown.service.living;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.text.NumberFormat;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashMap;
@@ -12,7 +14,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
-import java.util.function.Function;
 import java.util.function.IntFunction;
 import kr.shkworld.shktown.config.living.LivingJobOffers;
 import kr.shkworld.shktown.core.license.LicenseType;
@@ -108,15 +109,15 @@ public final class LivingStatus {
         entries = new Daily(limit, basicDaily, zone);
     }
 
-    /** @param today 시간대별 오늘 날짜 */
-    Map<String, String> read(Connection connection, UUID player, Function<ZoneId, LocalDate> today) throws SQLException {
+    /** @param now 이 값을 만드는 시각 (시간대별 날짜·일일 납품 기간 번호를 여기서 정한다) */
+    Map<String, String> read(Connection connection, UUID player, Instant now) throws SQLException {
         var values = new HashMap<String, String>();
         for (var job : jobs.entrySet()) {
-            readJob(connection, player, job.getKey(), job.getValue(), today, values);
+            readJob(connection, player, job.getKey(), job.getValue(), now, values);
         }
         var daily = entries;
         if (daily != null) {
-            var wallet = slaughter.wallet(connection, player, today.apply(daily.zone()).toEpochDay());
+            var wallet = slaughter.wallet(connection, player, LocalDate.ofInstant(now, daily.zone()).toEpochDay());
             var key = LicenseType.SKINNING.getId();
             values.put(key + "_entries", wallet.entriesToday() + " / " + daily.limit());
             // 예전 DB 잔액만이다. 표시 값은 LivingStatusFeed가 가방의 추가 도전권 아이템을 더해 만든다.
@@ -134,7 +135,7 @@ public final class LivingStatus {
     }
 
     private void readJob(Connection connection, UUID player, LicenseType license, Job job,
-                         Function<ZoneId, LocalDate> today, Map<String, String> values) throws SQLException {
+                         Instant now, Map<String, String> values) throws SQLException {
         var key = license.getId();
         var progress = job.progress().read(connection, player);
         values.put(key + "_owned", plain(progress.isPresent() ? "living.status.owned" : "living.status.not-owned"));
@@ -158,7 +159,7 @@ public final class LivingStatus {
         }
         var delivery = job.delivery();
         if (delivery.isPresent()) {
-            long day = today.apply(delivery.get().zone()).toEpochDay();
+            long day = TimeSettings.dailyQuestPeriod(now, delivery.get().zone());
             for (var quest : delivery.get().quests().keySet()) {
                 boolean done = deliveries.doneToday(connection, player, license, quest, day);
                 var base = key + "_delivery_" + quest;
