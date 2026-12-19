@@ -3,6 +3,11 @@ package kr.shkworld.shktown.persistence;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * DB 트랜잭션 경계의 유일한 소유자.
@@ -12,8 +17,15 @@ import java.sql.SQLException;
  * 반쪽 결과가 커밋되지 않는다 (economy.md 7.5 규칙 1).
  *
  * <p>메인 스레드에서 호출하지 않는다 (블로킹 I/O).
+ *
+ * <p>커밋된 뒤에만 할 일(서버 로그 등)은 작업 안에서 {@link #afterCommit}으로 맡긴다. 롤백되면 버린다.
  */
 public final class JdbcTransaction {
+    private static final Logger LOGGER = Logger.getLogger(JdbcTransaction.class.getName());
+    /** 이 스레드에서 트랜잭션을 연 연결과 그 커밋 뒤 할 일. 연결은 동일성으로 구분한다 (프록시 연결의 equals를 부르지 않는다). */
+    private static final ThreadLocal<IdentityHashMap<Connection, List<Runnable>>> AFTER_COMMIT =
+            ThreadLocal.withInitial(IdentityHashMap::new);
+
     @FunctionalInterface
     public interface Work<T> {
         T run(Connection connection) throws SQLException;
@@ -34,6 +46,52 @@ public final class JdbcTransaction {
      * 복원에 실패한 연결은 풀이 검증·폐기한다. 작업이 실패한 경우에는 원래 예외를 던지고 복원 실패는 덧붙인다.
      */
     public static <T> T run(Connection connection, Work<T> work) throws SQLException {
+        var open = AFTER_COMMIT.get();
+        // 같은 연결로 안쪽에서 다시 부르면 커밋 뒤 할 일은 바깥 트랜잭션이 끝날 때 한다
+        boolean outermost = !open.containsKey(connection);
+        if (outermost) {
+            open.put(connection, new ArrayList<>());
+        }
+        List<Runnable> actions = null;
+        T result;
+        try {
+            result = transaction(connection, work);
+        } finally {
+            if (outermost) {
+                actions = open.remove(connection);
+                if (open.isEmpty()) {
+                    AFTER_COMMIT.remove();
+                }
+            }
+        }
+        if (actions != null) {
+            for (var action : actions) {
+                try {
+                    action.run();
+                } catch (RuntimeException e) {
+                    // 커밋은 끝났다. 뒤처리 실패를 "기록 실패"로 돌려주지 않는다
+                    LOGGER.log(Level.WARNING, "커밋 뒤 처리 실패", e);
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 이 연결의 트랜잭션({@link #run})이 커밋된 뒤 할 일. 롤백되면 하지 않는다. 트랜잭션 밖(autoCommit)에서 부르면
+     * 바로 한다: 그 변경은 이미 반영됐다.
+     */
+    public static void afterCommit(Connection connection, Runnable action) {
+        var actions = AFTER_COMMIT.get().get(connection);
+        if (actions == null) {
+            AFTER_COMMIT.remove();
+            action.run();
+            return;
+        }
+        actions.add(action);
+    }
+
+    private static <T> T transaction(Connection connection, Work<T> work) throws SQLException {
         boolean autoCommit = connection.getAutoCommit();
         connection.setAutoCommit(false);
         T result;

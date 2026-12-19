@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.license;
 
+import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 
 import kr.shkworld.shktown.core.license.LicenseCategory;
@@ -39,19 +40,13 @@ public final class LifeLicenseGrant {
         if (type.getCategory() != LicenseCategory.LIFE) {
             throw new IllegalArgumentException("생활 라이센스만 지급할 수 있습니다: " + type.getId());
         }
-        connection.setAutoCommit(false);
-        try {
-            if (licenses.findProgress(connection, player, type).isPresent()) {
-                connection.rollback();
+        return JdbcTransaction.run(connection, c -> {
+            if (licenses.findProgress(c, player, type).isPresent()) {
                 return Result.ALREADY_OWNED;
             }
-            licenses.grantIfMissing(connection, player, type, INITIAL_GRADE, 0);
-            beforeCommit.run(connection);
-            connection.commit();
+            licenses.grantIfMissing(c, player, type, INITIAL_GRADE, 0);
+            beforeCommit.run(c);
             return Result.GRANTED;
-        } catch (SQLException | RuntimeException error) {
-            connection.rollback();
-            throw error;
-        }
+        });
     }
 }

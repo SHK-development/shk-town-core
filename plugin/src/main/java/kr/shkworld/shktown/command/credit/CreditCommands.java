@@ -159,11 +159,12 @@ public final class CreditCommands implements CommandExecutor {
                                 kr.shkworld.shktown.service.audit.AdminAudit.Request request) throws SQLException {
         var reason = request.reason();
         var result = JdbcTransaction.run(database, c -> {
-            long before = storage.balance(c, target);
             var changed = give
                     ? storage.grant(c, target, amount, Kind.GRANT, null, actor, reason, System.currentTimeMillis())
                     : storage.spend(c, target, amount, Kind.ADJUST, null, actor, reason, System.currentTimeMillis());
-            if (changed.outcome() != CreditTypes.Outcome.INSUFFICIENT) {
+            if (changed.applied()) {
+                // 전 값은 반영된 잔액에서 거꾸로 구한다: 따로 읽으면 잠금 없이 읽어 동시 변경과 어긋날 수 있다
+                long before = give ? changed.balance() - amount : changed.balance() + amount;
                 audit.record(c, request.done(target, name, (give ? "크레딧 지급 " : "크레딧 회수 ") + amount + " CD",
                         before + " CD", changed.balance() + " CD"));
             }

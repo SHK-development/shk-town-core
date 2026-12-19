@@ -38,10 +38,10 @@ public final class CommandTabs {
     /**
      * 이 플러그인이 plugin.yml에 선언한 모든 명령의 탭 완성 (예외: 글꼴·shkui는 PlayerFont, 설정은 SettingsMenu, shkdev는
      * DevCommands가 직접 등록 — shkdev 후보는 CraftEngine 등록 아이템 등 서버 상태에서 만든다. 공무·shkcivil은
-     * CivilCommands가 직접 등록 — 후보가 civil-service.yml의 기관·직급에서 나온다. 119는 EmergencyCommands가 직접 등록 — 후보가 접속자 이름. 경찰이동은 PoliceTeleportCommand가 직접 등록 — 후보가 locations.yml에서 풀린 시설 ID).
+     * CivilCommands가 직접 등록 — 후보가 civil-service.yml의 기관·직급에서 나온다. 119는 EmergencyCommands가 직접 등록 — 후보가 접속자 이름. 경찰이동은 PoliceTeleportCommand가 직접 등록 — 후보가 locations.yml에서 풀린 시설 ID. shktransit은 TransitCommands가 직접 등록 — 후보가 노선 설정의 역 ID).
      * 후보는 실제로 입력할 수 있는 값만 둔다. {@code <사유>}처럼 설명용 자리표시 문자열은 후보로 넣지 않는다.
      */
-    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정", "shkdev", "공무", "shkcivil", "경찰무전", "시청무전", "119", "구급", "경찰이동", "교통", "shkmaint");
+    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정", "shkdev", "공무", "shkcivil", "경찰무전", "시청무전", "119", "구급", "경찰이동", "교통", "shkmaint", "shktransit");
 
     static Map<String, TabCompleter> completers() {
         return Map.ofEntries(
@@ -149,7 +149,6 @@ public final class CommandTabs {
                                 "parttime"))))),
                 Map.entry("shknav", sub(Map.of("reload", List.of(reason("nav.reload")), "list", List.of()))),
                 // 출발·도착 후보는 실제 정거장 목록이라 TransitCommands가 켜질 때 자기 탭 완성으로 바꿔 건다.
-                Map.entry("shktransit", sub(Map.of("reload", List.of(reason("transit.reload")), "list", List.of(), "ride", List.of(List.of("bus", "train"))))),
                 Map.entry("공지", at()),
                 Map.entry("알바현황", at()),
                 Map.entry("shknotice", sub(Map.of("reload", List.of(reason("notice.reload"))))),
@@ -173,7 +172,7 @@ public final class CommandTabs {
                 Map.entry("shkrepair", sub(Map.of("open", List.of(List.of("station", "merchant", "police", "medical", "cityhall", "broadcast"), List.of(PLAYER))))),
                 Map.entry("shkvitals", sub(Map.of("get", List.of(List.of(PLAYER)),
                         "set", List.of(List.of(PLAYER), List.of(), List.of(), reason("vitals.set")),
-                        "buff", List.of(List.of(PLAYER)), "buffs", List.of(List.of(PLAYER))))),
+                        "buff", List.of(List.of(PLAYER), List.of(), List.of(), reason("vitals.buff")), "buffs", List.of(List.of(PLAYER))))),
                 Map.entry("shktheft", sub(Map.of("list", List.of(), "add", List.of(reason("theft.add")),
                         "remove", List.of(reason("theft.remove")), "void", List.of(List.of(PLAYER), reason("theft.void"))))),
                 Map.entry("shkjob", sub(Map.of(
@@ -191,11 +190,27 @@ public final class CommandTabs {
                         "entry", List.of(), "exit", List.of(), "clear", List.of(),
                         "plot", List.of(), "point", List.of(),
                         "pen", List.of(List.of(), List.of("chicken", "pig", "cow"), List.of("3", "4"))))),
-                Map.entry("shkstop", sub(Map.of(
-                        "cancel", List.of(reason("stop.cancel")),
-                        "status", List.of()))),
+                Map.entry("shkstop", stopTabs()),
                 // 서버 콘솔 전용이므로 사람이 칠 일이 없다. 플레이어 이름도 후보로 보이지 않는다.
                 Map.entry("shktown-tutorial-complete", at()));
+    }
+
+    /** /shkstop: 첫 인자가 하위 명령(cancel·status)이 아니면 거기서부터 종료 사유다 ({@code /shkstop <사유...>}). */
+    private static TabCompleter stopTabs() {
+        var subs = sub(Map.of(
+                "cancel", List.of(reason("stop.cancel")),
+                "status", List.of()));
+        return (sender, command, alias, args) -> {
+            if (args.length > 1 && (args[0].equals("cancel") || args[0].equals("status"))) {
+                return subs.onTabComplete(sender, command, alias, args);
+            }
+            var out = new ArrayList<String>();
+            if (args.length == 1) {
+                out.addAll(subs.onTabComplete(sender, command, alias, args));
+            }
+            out.addAll(reasons.complete("stop.start", args, 0));
+            return out;
+        };
     }
 
     /** 사유 자리에 보여 줄 대표 사유를 바꾼다 (등록 시, 단위 테스트). */

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.gift;
 
+import kr.shkworld.shktown.core.audit.AdminReason;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.gift.GiftStorage;
@@ -401,7 +402,7 @@ public final class GiftCommands {
                 adminGive(sender, args);
                 return true;
             }
-            sender.sendMessage("/shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수, 0=없음] <사유...>");
+            sender.sendMessage("/shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수(예 7일)] <사유...>");
             sender.sendMessage("/shkgift list");
             return true;
         }
@@ -420,16 +421,14 @@ public final class GiftCommands {
         }
         var itemId = args[2];
         int amount;
-        long days = 0;
-        // [만료 일수]는 선택: 숫자면 일수, 아니면 거기서부터 사유
-        boolean hasDays = args.length >= 5 && args[4].matches("-?\\d+");
+        // [만료 일수]는 선택이고 단위를 붙인다(7일): 숫자로 시작하는 사유를 일수로 읽지 않는다
+        var daysArgument = args.length >= 5 ? AdminReason.unitCount(args[4], "일", "d") : java.util.OptionalLong.empty();
+        boolean hasDays = daysArgument.isPresent();
+        long days = daysArgument.orElse(0);
         try {
             amount = Integer.parseInt(args[3]);
-            if (hasDays) {
-                days = Long.parseLong(args[4]);
-            }
         } catch (NumberFormatException e) {
-            sender.sendMessage("수량과 일수는 숫자여야 합니다.");
+            sender.sendMessage("수량은 숫자여야 합니다.");
             return;
         }
         if (amount < 1 || amount > 64 || days < 0 || days > 3650) {
@@ -447,8 +446,8 @@ public final class GiftCommands {
             return;
         }
         var memo = request.reason();
-        if (memo.length() > 100) {
-            memo = memo.substring(0, 100);
+        if (memo.length() > 100) { // gift_boxes.memo 열 길이 (UTF-16 단위)
+            memo = memo.substring(0, Character.isHighSurrogate(memo.charAt(99)) ? 99 : 100);
         }
         var now = System.currentTimeMillis();
         Long expires = days == 0 ? null : now + days * 86_400_000L;

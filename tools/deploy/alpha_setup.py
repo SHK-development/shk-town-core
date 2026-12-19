@@ -116,7 +116,7 @@ def build(rows: list[dict], life: set[str], pro: set[str], ranks: dict[str, set[
             iid, _, qty = item.rpartition(":")
             if not re.match(r"^[a-z0-9_]+:[a-z0-9_/]+$", iid) or not qty.isdigit() or not 1 <= int(qty) <= 64:
                 errors.append(f"{where}: 선물은 'CraftEngine ID:수량(1~64)' '{item}'")
-            cmds.append((f"shkgift give {name} {iid} {qty} 7 알파 참가 지급", False))
+            cmds.append((f"shkgift give {name} {iid} {qty} 7일 알파 참가 지급", False))
         money = (r.get("money") or "").strip().replace(",", "")
         if money:
             if not money.isdigit() or int(money) <= 0:

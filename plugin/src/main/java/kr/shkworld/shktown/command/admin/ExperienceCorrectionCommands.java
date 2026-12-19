@@ -129,7 +129,7 @@ public final class ExperienceCorrectionCommands implements CommandExecutor {
         kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             try {
                 var result = run(source, life, professionalRepository, apply,
-                        (c, player, license, before, after) -> audit.record(c, audited.done(player, player.toString(),
+                        (c, player, license, before, after) -> audit.record(c, audited.done(player, null,
                                 license + " 경험치 상한 보정", String.valueOf(before), String.valueOf(after))));
                 var logger = plugin.getLogger();
                 if (apply) {
