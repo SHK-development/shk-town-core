@@ -39,9 +39,12 @@ public record HealingKind(String name, HealRule rule, double useSeconds) {
         return rule.capRatio() >= 1 ? max : rule.cap(baseMax);
     }
 
+    /** 상한과 같다고 보는 오차. 지속 회복이 부동소수 누적으로 상한 바로 아래에 멈춰도 다시 쓰지 않게 한다. */
+    private static final double EPS = 1e-9;
+
     /** 지금 쓸 수 있는가: 체력이 상한 미만일 때만 (붕대·구급상자 70 미만, 주사기는 가득이 아닐 때). */
     public boolean usable(double current, int baseMax, int max) {
-        return current < cap(baseMax, max);
+        return current < cap(baseMax, max) - EPS;
     }
 
     /** 즉시 회복 아이템을 쓴 뒤의 체력. 총량이 음수면 상한까지 전부. 상한을 이미 넘었으면 그대로. */

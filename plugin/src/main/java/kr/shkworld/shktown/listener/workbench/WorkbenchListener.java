@@ -85,7 +85,8 @@ public final class WorkbenchListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    /** 가상 체력(HealthService)이 HIGHEST에서 바닐라 피해를 0으로 바꾸므로 그 전(HIGH)에 본다 (QA 2026-12-20). */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(org.bukkit.event.entity.EntityDamageEvent event) {
         if (event.getEntity() instanceof org.bukkit.entity.Player player && event.getFinalDamage() > 0) {
             engine.damaged(player);

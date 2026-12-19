@@ -160,7 +160,7 @@ public final class HealingSession {
         double result = health + healed;
         if (result >= cap - EPS) {
             lanes.clear();
-            return Math.min(result, cap);
+            return cap; // 부동소수 누적으로 상한 바로 아래(69.9999…)에 멈추면 다시 "쓸 수 있음"이 되어 아이템만 소모된다 (QA 2026-12-20)
         }
         return result;
     }

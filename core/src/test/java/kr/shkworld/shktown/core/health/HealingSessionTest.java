@@ -49,6 +49,19 @@ class HealingSessionTest {
     }
 
     @Test
+    void 틱마다_나눠_회복해도_상한에_정확히_멈추고_다시_쓸_수_없다() {
+        use("bandage", 50, 0);
+        double health = 50;
+        for (int i = 0; i < 200; i++) {
+            health = session.advance(health, 0.05, MAX);
+        }
+        assertEquals(70.0, health, 0.0, "부동소수 누적으로 69.9999…에 멈추면 붕대가 효과 없이 소모된다");
+        assertFalse(session.healing());
+        assertEquals(HealingSession.StartResult.NOT_NEEDED, session.start("bandage", health, MAX, 300));
+        assertEquals(HealingSession.StartResult.NOT_NEEDED, session.start("bandage", 70 - 1e-12, MAX, 300));
+    }
+
+    @Test
     void 붕대는_초당_2씩_10초_동안_20을_회복한다() {
         use("bandage", 30, 0);
         double health = 30;
