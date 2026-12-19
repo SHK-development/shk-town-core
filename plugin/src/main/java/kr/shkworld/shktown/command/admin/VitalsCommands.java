@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.admin;
 
+import kr.shkworld.shktown.core.audit.AdminReason;
 import kr.shkworld.shktown.core.vitals.BuffTimers;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.health.HealthService;
@@ -126,18 +127,17 @@ public final class VitalsCommands implements CommandExecutor {
             return;
         }
         long seconds;
-        Integer uses = null;
         try {
             seconds = Long.parseLong(args[3]);
-            // [횟수]는 선택: 숫자면 횟수, 아니면 거기서부터 사유
-            if (args.length >= 5 && args[4].matches("-?\\d+")) {
-                uses = Integer.parseInt(args[4]);
-            }
         } catch (NumberFormatException error) {
             sender.sendMessage(messages.get("vitals.admin-usage"));
             return;
         }
-        if (seconds < 1 || (uses != null && uses < 1)) {
+        // [횟수]는 선택이고 단위를 붙인다(3회): 숫자로 시작하는 사유를 횟수로 읽지 않는다
+        var usesArgument = args.length >= 5 ? AdminReason.unitCount(args[4], "회", "x") : java.util.OptionalLong.empty();
+        Integer uses = usesArgument.isPresent() && usesArgument.getAsLong() <= Integer.MAX_VALUE
+                ? (int) usesArgument.getAsLong() : null;
+        if (seconds < 1 || (usesArgument.isPresent() && (uses == null || uses < 1))) {
             sender.sendMessage(messages.get("vitals.admin-usage"));
             return;
         }

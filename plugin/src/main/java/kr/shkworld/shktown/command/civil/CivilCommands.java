@@ -471,7 +471,7 @@ public final class CivilCommands {
             sender.sendMessage(messages.get("civil.alert.bad-level", "levels", levelNames(settings.get())));
             return;
         }
-        var request = audit.request(sender, "civil.alert", args, 3);
+        var request = audit.request(sender, "alert.level", args, 3);
         if (request == null) {
             return;
         }
@@ -688,7 +688,7 @@ public final class CivilCommands {
                 return audit.completeReason("civil.remove", args, 2);
             }
             if (args.length >= 4 && args[0].equals("위험단계")) {
-                return audit.completeReason("civil.alert", args, 3);
+                return audit.completeReason("alert.level", args, 3);
             }
             if (args.length == 3 && args[0].equals("위험단계")) {
                 return alert.settings(args[1]).map(CivilCommands::levelNames).map(n -> List.of(n.split(", ")))
@@ -756,12 +756,13 @@ public final class CivilCommands {
             return;
         }
         var id = target.get().getUniqueId();
+        var display = target.get().getName() == null ? name : target.get().getName();
         tasks.run(SYSTEM, connection -> JdbcTransaction.run(connection, c -> {
             var before = storage.member(c, id);
             if (before.isEmpty() || !storage.remove(c, id)) {
                 return false;
             }
-            audit.record(c, request.done(id, name, "공무직 해임", before.get().agency() + " " + before.get().rank(), "없음"));
+            audit.record(c, request.done(id, display, "공무직 해임", before.get().agency() + " " + before.get().rank(), "없음"));
             return true;
         }), removed -> {
             if (!removed) {

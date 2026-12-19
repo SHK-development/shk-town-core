@@ -94,7 +94,7 @@ public final class MaintenanceFlow {
                 if (!now.isBefore(drainAt)) {
                     phase = Phase.DRAINING;
                     var timeout = Duration.between(now, end).plus(ENABLE_GRACE);
-                    if (gate.beginDrain("점검: " + reason, now, timeout, refusal)) {
+                    if (gate.beginDrain(ServiceGate.Owner.MAINTENANCE, "점검: " + reason, now, timeout, refusal)) {
                         ownDrain = gate.drain().orElse(null);
                         return Event.DRAIN_STARTED;
                     }
@@ -135,10 +135,13 @@ public final class MaintenanceFlow {
         if (phase != Phase.COUNTDOWN && phase != Phase.DRAINING) {
             return false;
         }
-        if (maintenance.timerRunning()) {
-            maintenance.abortTimer();
+        try {
+            if (maintenance.timerRunning()) {
+                maintenance.abortTimer();
+            }
+        } finally {
+            reset(); // 플러그인 호출이 실패해도 차단은 푼다
         }
-        reset();
         return true;
     }
 
@@ -147,9 +150,24 @@ public final class MaintenanceFlow {
         if (!maintenance.active()) {
             return false;
         }
-        maintenance.deactivate();
-        reset();
+        try {
+            maintenance.deactivate();
+        } finally {
+            reset();
+        }
         return true;
+    }
+
+    /**
+     * Maintenance 플러그인 호출이 예외를 냈을 때 부른다. 플러그인을 다시 부르지 않고 이 절차가 연 차단만 풀고 IDLE로
+     * 돌아간다 (차단이 남아 신규 요청을 계속 막지 않게). 점검 모드 자체의 상태는 {@code /maintenance status}로 확인한다.
+     */
+    public void abandon() {
+        releaseGate();
+        phase = Phase.IDLE;
+        end = null;
+        drainAt = null;
+        reason = null;
     }
 
     public Phase phase() {
@@ -170,7 +188,13 @@ public final class MaintenanceFlow {
         phase = Phase.IDLE;
         end = null;
         drainAt = null;
-        if (!maintenance.active()) {
+        boolean active;
+        try {
+            active = maintenance.active();
+        } catch (RuntimeException e) {
+            active = false;
+        }
+        if (!active) {
             reason = null;
         }
     }
@@ -178,7 +202,7 @@ public final class MaintenanceFlow {
     /** 이 절차가 연 드레인이 아직 그대로일 때만 연다. */
     private void releaseGate() {
         if (ownDrain != null && gate.drain().orElse(null) == ownDrain) {
-            gate.cancel();
+            gate.cancel(ServiceGate.Owner.MAINTENANCE);
         }
         ownDrain = null;
     }

@@ -90,7 +90,7 @@ commands:
   shkgift:
     description: 선물함 지급·조회 (관리자)
     usage: |-
-      /shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수] <사유...>
+      /shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수(예 7일)] <사유...> [-- 메모]
       /shkgift list
     permission: shktown.gift.admin
     permission-message: 권한이 없습니다.
@@ -232,7 +232,7 @@ commands:
     permission-message: 권한이 없습니다.
   shkvitals:
     description: 능력치(배고픔·목마름) 조회·설정과 버프 표시 시험 (운영진)
-    usage: /shkvitals get <플레이어> | set <플레이어> <능력치> <값> <사유...> | buff <플레이어> <버프ID> <초> [횟수] <사유...> | buffs <플레이어>
+    usage: /shkvitals get <플레이어> | set <플레이어> <능력치> <값> <사유...> | buff <플레이어> <버프ID> <초> [횟수(예 3회)] <사유...> | buffs <플레이어>
     permission: shktown.vitals.admin
     permission-message: 권한이 없습니다.
   shkpawn:

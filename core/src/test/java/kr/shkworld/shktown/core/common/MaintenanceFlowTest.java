@@ -19,7 +19,7 @@ class MaintenanceFlowTest {
     static final String REFUSAL = "곧 점검을 시작해 새 요청을 받지 않습니다";
 
     /** Maintenance 플러그인 대역: 예약 시각이 지나면 켜진다고 시험에서 직접 바꾼다. */
-    static final class FakeSwitch implements MaintenanceSwitch {
+    static class FakeSwitch implements MaintenanceSwitch {
         boolean timer;
         boolean active;
         int minutes;
@@ -135,6 +135,50 @@ class MaintenanceFlowTest {
 
         gate.beginDrain("안전 종료", T0, Duration.ofSeconds(30));
         assertEquals(Start.GATE_BUSY, flow.start("점검", 5, T0));
+    }
+
+    /** QA 039 F1: 점검 직전 차단 중 /shkstop cancel이 와도 차단은 유지되고, 점검이 켜질 때 이 절차가 푼다. */
+    @Test
+    void shutdownCancelDoesNotReleaseMaintenanceDrain() {
+        flow.start("점검", 1, T0);
+        assertEquals(Event.DRAIN_STARTED, flow.tick(T0.plusSeconds(30)));
+
+        assertFalse(gate.cancel(ServiceGate.Owner.SHUTDOWN));
+        assertFalse(gate.accepting());
+
+        maintenance.fire();
+        assertEquals(Event.ACTIVATED, flow.tick(T0.plusSeconds(60)));
+        assertTrue(gate.accepting());
+    }
+
+    /** QA 039 F3: Maintenance 플러그인 호출이 실패해도 이 절차가 연 차단은 남지 않는다. */
+    @Test
+    void pluginFailureStillReleasesTheDrain() {
+        var broken = new FakeSwitch() {
+            boolean failAbort;
+            @Override public void abortTimer() {
+                if (failAbort) {
+                    throw new IllegalStateException("Maintenance 오류");
+                }
+                super.abortTimer();
+            }
+        };
+        var brokenFlow = new MaintenanceFlow(gate, broken, LEAD, REFUSAL);
+        brokenFlow.start("점검", 1, T0);
+        brokenFlow.tick(T0.plusSeconds(30));
+        assertFalse(gate.accepting());
+
+        broken.failAbort = true;
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, brokenFlow::cancel);
+        assertTrue(gate.accepting(), "취소가 실패해도 차단은 풀린다");
+        assertEquals(Phase.IDLE, brokenFlow.phase());
+
+        broken.failAbort = false;
+        brokenFlow.start("점검", 1, T0);
+        brokenFlow.tick(T0.plusSeconds(30));
+        brokenFlow.abandon(); // tick이 예외를 낸 경우 명령 쪽이 부른다
+        assertTrue(gate.accepting());
+        assertEquals(Phase.IDLE, brokenFlow.phase());
     }
 
     @Test

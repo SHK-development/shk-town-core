@@ -19,6 +19,7 @@ class CommandTabsReasonTest {
         CommandTabs.useReasons(new AdminReasons(Map.of(
                 "treasury", List.of("장부 보정", "예산 배정"),
                 "stop", List.of("정기 재시작"),
+                "vitals", List.of("상황극 연출"),
                 "common", List.of("시험"))));
     }
 
@@ -43,6 +44,20 @@ class CommandTabsReasonTest {
     void everyArgumentAfterTheReasonStartIsStillTheReason() {
         assertEquals(List.of(), complete("shktreasury", "deposit", "treasury", "100", "직접", "입력", ""));
         assertEquals(List.of("정기 재시작", "시험"), complete("shkstop", "cancel", ""));
+    }
+
+    @Test
+    void shutdownReasonCanStartAtTheFirstArgument() {
+        // 목적(QA 038-4): /shkstop <사유...>는 첫 인자부터 사유다. 하위 명령 후보와 함께 사유도 보인다.
+        assertEquals(List.of("cancel", "status", "정기 재시작", "시험"), complete("shkstop", ""));
+        assertEquals(List.of("정기 재시작"), complete("shkstop", "정기"));
+        assertEquals(List.of("재시작"), complete("shkstop", "정기", ""));
+        assertEquals(List.of(), complete("shkstop", "status", ""));
+    }
+
+    @Test
+    void buffReasonFollowsTheSeconds() {
+        assertEquals(List.of("상황극 연출", "시험"), complete("shkvitals", "buff", "Steve", "speed", "60", ""));
     }
 
     @Test

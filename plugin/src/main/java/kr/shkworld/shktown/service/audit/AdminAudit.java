@@ -125,10 +125,13 @@ public final class AdminAudit {
         return new Actor(ActorType.OTHER, null, sender.getName());
     }
 
-    /** 호출자가 연 트랜잭션 안에서 기록한다. 실패하면 예외가 나서 그 트랜잭션의 변경도 되돌아간다. */
+    /**
+     * 호출자가 연 트랜잭션({@link JdbcTransaction#run}) 안에서 기록한다. 실패하면 예외가 나서 그 트랜잭션의 변경도
+     * 되돌아간다. 서버 로그는 커밋된 뒤에 남긴다: 롤백된 행위가 로그에만 남지 않는다.
+     */
     public void record(Connection c, AdminAction action) throws SQLException {
         storage.record(c, action);
-        log(action);
+        JdbcTransaction.afterCommit(c, () -> log(action));
     }
 
     /**
@@ -158,6 +161,8 @@ public final class AdminAudit {
         var out = new StringBuilder("[관리기록] ").append(a.actor().name()).append(' ').append(a.action());
         if (a.target() != null) {
             out.append(" 대상=").append(a.target());
+        } else if (a.targetId() != null) {
+            out.append(" 대상=").append(a.targetId());
         }
         out.append(' ').append(a.detail());
         if (a.before() != null || a.after() != null) {
