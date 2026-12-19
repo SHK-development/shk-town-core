@@ -43,6 +43,7 @@ import java.util.logging.Level;
  */
 public final class LivingBootstrap {
     private final JavaPlugin plugin;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
     private final LifeLicenseRepository licenses;
     private final LivingDeliveryStorage storage;
     private final PlayerTasks tasks;
@@ -86,8 +87,10 @@ public final class LivingBootstrap {
                            FishingGuard fishingGuard, FarmingGuard farmingGuard, Messages messages,
                            kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu,
                            kr.shkworld.shktown.core.common.Preferences preferences,
-                           kr.shkworld.shktown.config.location.Locations locations)
+                           kr.shkworld.shktown.config.location.Locations locations,
+                           kr.shkworld.shktown.service.audit.AdminAudit audit)
             throws IOException, SQLException {
+        this.audit = audit;
         this.plugin = plugin;
         this.locations = locations;
         this.preferences = preferences;
@@ -351,6 +354,7 @@ public final class LivingBootstrap {
                 module.buffs(buffs());
                 module.dex(dex);
                 module.purchases(purchases, currency);
+                module.audit(audit);
                 module.settings(settingsMenu);
                 if (xpPlaceholders != null) {
                     xpPlaceholders.farmProtection(module::protectsUnripe);
@@ -415,7 +419,7 @@ public final class LivingBootstrap {
                     module.command(sender, args);
                     return true;
                 });
-                var admin = new SlaughterAdmin(plugin, rules, slaughterStorage, tasks, gate, messages);
+                var admin = new SlaughterAdmin(plugin, rules, slaughterStorage, tasks, gate, messages, audit);
                 plugin.getCommand("도축장관리").setExecutor((sender, command, label, args) -> {
                     admin.command(sender, args);
                     return true;
@@ -490,7 +494,7 @@ public final class LivingBootstrap {
             vitalsStorage.initialize(source);
             var service = new kr.shkworld.shktown.service.vitals.VitalsService(plugin, source, vitalsStorage, config, messages, health);
             service.enable();
-            new kr.shkworld.shktown.command.admin.VitalsCommands(plugin, service, healthService, messages).enable();
+            new kr.shkworld.shktown.command.admin.VitalsCommands(plugin, service, healthService, messages, audit).enable();
             return service;
         } catch (IOException | SQLException | RuntimeException error) {
             plugin.getLogger().log(Level.SEVERE, "능력치(배고픔·목마름)를 켜지 못했습니다 (vitals.yml·player_vitals 확인). "

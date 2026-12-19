@@ -49,7 +49,8 @@ public final class MarketBootstrap {
     }
 
     /** UltimateShop이 있으면 보호를 켜고(실패 시 FAILED), 접속 조건·상태 점검·명령·DB 재시도를 항상 등록한다. */
-    public void enable(ServiceGate gate, kr.shkworld.shktown.message.Messages messages) {
+    public void enable(ServiceGate gate, kr.shkworld.shktown.message.Messages messages,
+                       kr.shkworld.shktown.service.audit.AdminAudit audit) {
         var logger = plugin.getLogger();
         shopBreaker = new ShopBreaker(new TripMarker(plugin.getDataFolder().toPath().resolve("market-breaker.trip")),
                 Clock.systemUTC(), () -> marketProtection.healthy(), UUID::randomUUID, logger);
@@ -81,7 +82,7 @@ public final class MarketBootstrap {
             }
         }
         new ProtectionGate(plugin, marketProtection, shop, listening).enable();
-        new MarketCommands(plugin, shopBreaker, marketProtection).enable();
+        new MarketCommands(plugin, shopBreaker, marketProtection, audit).enable();
         if (shopGuard != null && marketProtection.guarding()) {
             try {
                 var stock = new ShopStock(plugin, shopGuard::accepting);

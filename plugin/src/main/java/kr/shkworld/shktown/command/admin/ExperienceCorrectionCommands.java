@@ -34,9 +34,12 @@ public final class ExperienceCorrectionCommands implements CommandExecutor {
     private final DataSource source;
     private final LifeLicenseRepository life;
     private final Supplier<ProfessionalProgressRepository> professional;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
     public ExperienceCorrectionCommands(JavaPlugin plugin, DataSource source, LifeLicenseRepository life,
-                                        Supplier<ProfessionalProgressRepository> professional) {
+                                        Supplier<ProfessionalProgressRepository> professional,
+                                        kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.source = source;
         this.life = life;
@@ -50,20 +53,38 @@ public final class ExperienceCorrectionCommands implements CommandExecutor {
     /** 보정 결과. found = 대상 수, changed = 실제로 낮춘 수 (그사이 바뀐 행은 건너뜀). */
     public record Result(List<String> rows, int found, int changed) {}
 
+    /** 보정한 행 하나를 같은 트랜잭션에서 기록한다 (관리 행위 기록, POL-101). */
+    @FunctionalInterface
+    public interface Corrected {
+        void row(java.sql.Connection connection, UUID player, String license, int before, int after)
+                throws java.sql.SQLException;
+    }
+
     /** 대상 찾기와 (apply면) 보정. 같은 연결의 한 트랜잭션에서 한다. 테스트에서 직접 부른다. */
     public static Result run(DataSource source, LifeLicenseRepository life, ProfessionalProgressRepository professional,
                              boolean apply) throws java.sql.SQLException {
+        return run(source, life, professional, apply, (c, player, license, before, after) -> { });
+    }
+
+    public static Result run(DataSource source, LifeLicenseRepository life, ProfessionalProgressRepository professional,
+                             boolean apply, Corrected corrected) throws java.sql.SQLException {
         return JdbcTransaction.run(source, connection -> {
             var rows = new ArrayList<String>();
             int changed = 0;
             for (var row : life.findOverLimit(connection)) {
                 boolean done = apply && life.clampToLimit(connection, row);
+                if (done) {
+                    corrected.row(connection, row.player(), row.type().getId(), row.experience(), row.limit());
+                }
                 changed += done ? 1 : 0;
                 rows.add(line(row.player(), row.type().getId(), row.grade() + "급", row.experience(), row.limit(), apply, done));
             }
             if (professional != null) {
                 for (var row : professional.findOverLimit(connection)) {
                     boolean done = apply && professional.clampToLimit(connection, row);
+                    if (done) {
+                        corrected.row(connection, row.player(), row.type().getId(), row.experience(), row.limit());
+                    }
                     changed += done ? 1 : 0;
                     rows.add(line(row.player(), row.type().getId(), row.grade().label(), row.experience(), row.limit(),
                             apply, done));
@@ -88,18 +109,28 @@ public final class ExperienceCorrectionCommands implements CommandExecutor {
             sender.sendMessage("콘솔에서만 실행할 수 있습니다.");
             return true;
         }
-        if (args.length < 1 || args.length > 2 || !args[0].equalsIgnoreCase("normalize")
-                || (args.length == 2 && !args[1].equalsIgnoreCase("apply"))) {
+        if (args.length < 1 || !args[0].equalsIgnoreCase("normalize")
+                || (args.length >= 2 && !args[1].equalsIgnoreCase("apply"))) {
             return false;
         }
-        boolean apply = args.length == 2;
+        boolean apply = args.length >= 2;
+        kr.shkworld.shktown.service.audit.AdminAudit.Request request = null;
+        if (apply) {
+            request = audit.request(sender, "xp.normalize", args, 2);
+            if (request == null) {
+                return true;
+            }
+        }
+        var audited = request;
         var professionalRepository = professional.get();
         if (rcon) {
             sender.sendMessage("경험치 상한 " + (apply ? "보정" : "확인") + "을 시작했습니다. 결과는 서버 로그에 남습니다.");
         }
         kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             try {
-                var result = run(source, life, professionalRepository, apply);
+                var result = run(source, life, professionalRepository, apply,
+                        (c, player, license, before, after) -> audit.record(c, audited.done(player, null,
+                                license + " 경험치 상한 보정", String.valueOf(before), String.valueOf(after))));
                 var logger = plugin.getLogger();
                 if (apply) {
                     result.rows().forEach(row -> logger.info("경험치 상한 보정: " + row + " by=" + sender.getName()));
@@ -117,7 +148,7 @@ public final class ExperienceCorrectionCommands implements CommandExecutor {
                     }
                     sender.sendMessage(apply
                             ? "경험치 상한 보정: 대상 " + result.found() + "건, 보정 " + result.changed() + "건."
-                            : "상한을 넘은 경험치 " + result.found() + "건 (변경 없음). 보정하려면 /shkxp normalize apply");
+                            : "상한을 넘은 경험치 " + result.found() + "건 (변경 없음). 보정하려면 /shkxp normalize apply <사유>");
                     if (professionalRepository == null) {
                         sender.sendMessage("전문 직업이 켜져 있지 않아 전문 경험치는 확인하지 않았습니다.");
                     }

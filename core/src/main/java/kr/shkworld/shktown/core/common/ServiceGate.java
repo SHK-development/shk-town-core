@@ -18,9 +18,21 @@ public final class ServiceGate {
 
     public enum State { OPEN, DRAINING, STOPPING }
 
-    /** 진행 중인 종료 준비. */
-    public record Drain(String reason, Instant startedAt, Instant deadline) {
+    /** 드레인을 시작한 쪽. 드레인은 시작한 쪽만 취소한다. */
+    public enum Owner {
+        /** {@code /shkstop} 안전 종료. 끝나면 STOPPING으로 넘어간다. */
+        SHUTDOWN,
+        /** {@code /shkmaint} 점검 직전 차단 (operations.md 8.1). 점검이 켜지면 푼다. */
+        MAINTENANCE
+    }
+
+    /**
+     * 진행 중인 드레인. {@code refusal}은 이 드레인 동안만 쓰는 거절 문구다(점검 직전 드레인, operations.md 8.1).
+     * null이면 기본 문구({@link #refusal(String)})를 쓴다.
+     */
+    public record Drain(Owner owner, String reason, Instant startedAt, Instant deadline, String refusal) {
         public Drain {
+            Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(reason, "reason");
             Objects.requireNonNull(startedAt, "startedAt");
             Objects.requireNonNull(deadline, "deadline");
@@ -31,9 +43,10 @@ public final class ServiceGate {
     private volatile Drain drain;
     private volatile String refusal = DEFAULT_REFUSAL;
 
-    /** 신규 요청을 거절할 때 플레이어에게 보여 줄 문구. */
+    /** 신규 요청을 거절할 때 플레이어에게 보여 줄 문구. 드레인에 따로 정한 문구가 있으면 그 문구. */
     public String refusal() {
-        return refusal;
+        var current = drain;
+        return current != null && current.refusal() != null ? current.refusal() : refusal;
     }
 
     public void refusal(String text) {
@@ -52,8 +65,13 @@ public final class ServiceGate {
         return Optional.ofNullable(drain);
     }
 
-    /** OPEN일 때만 DRAINING으로 바꾼다. */
-    public synchronized boolean beginDrain(String reason, Instant now, Duration timeout) {
+    /** 안전 종료 드레인. OPEN일 때만 DRAINING으로 바꾼다. 거절 문구는 기본 문구. */
+    public boolean beginDrain(String reason, Instant now, Duration timeout) {
+        return beginDrain(Owner.SHUTDOWN, reason, now, timeout, null);
+    }
+
+    /** OPEN일 때만 DRAINING으로 바꾼다. {@code refusal}이 null이 아니면 이 드레인 동안 그 문구로 거절한다. */
+    public synchronized boolean beginDrain(Owner owner, String reason, Instant now, Duration timeout, String refusal) {
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("종료 사유가 비어 있습니다.");
         }
@@ -63,14 +81,17 @@ public final class ServiceGate {
         if (state != State.OPEN) {
             return false;
         }
-        drain = new Drain(reason, now, now.plus(timeout));
+        drain = new Drain(owner, reason, now, now.plus(timeout), refusal);
         state = State.DRAINING;
         return true;
     }
 
-    /** DRAINING일 때만 OPEN으로 되돌린다. STOPPING은 취소할 수 없다. */
-    public synchronized boolean cancel() {
-        if (state != State.DRAINING) {
+    /**
+     * DRAINING이고 {@code owner}가 시작한 드레인일 때만 OPEN으로 되돌린다. STOPPING은 취소할 수 없다.
+     * 점검 직전 차단을 {@code /shkstop cancel}이 풀지 않게 한다.
+     */
+    public synchronized boolean cancel(Owner owner) {
+        if (state != State.DRAINING || drain == null || drain.owner() != owner) {
             return false;
         }
         drain = null;
@@ -78,9 +99,15 @@ public final class ServiceGate {
         return true;
     }
 
-    /** DRAINING일 때만 STOPPING으로 바꾼다. */
+    /** 지금 DRAINING이고 {@code owner}가 시작한 드레인인가. */
+    public boolean drainingBy(Owner owner) {
+        var current = drain;
+        return state == State.DRAINING && current != null && current.owner() == owner;
+    }
+
+    /** 안전 종료 드레인(DRAINING)일 때만 STOPPING으로 바꾼다. */
     public synchronized boolean beginStopping() {
-        if (state != State.DRAINING) {
+        if (state != State.DRAINING || drain == null || drain.owner() != Owner.SHUTDOWN) {
             return false;
         }
         state = State.STOPPING;

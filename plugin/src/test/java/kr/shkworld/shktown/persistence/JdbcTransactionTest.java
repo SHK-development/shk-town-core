@@ -11,6 +11,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** S9 L2: autoCommit 복원 실패가 트랜잭션 결과(성공한 커밋, 원래 예외)를 덮지 않는다. */
 class JdbcTransactionTest {
@@ -66,5 +67,46 @@ class JdbcTransactionTest {
         JdbcTransaction.run(connection(calls, false), c -> 1);
 
         assertEquals("setAutoCommit[true]", calls.get(calls.size() - 1));
+    }
+
+    @Test
+    void afterCommitActionsRunOnlyOnceTheOutermostTransactionCommits() throws Exception {
+        // 목적(QA 038-1): 관리 기록의 서버 로그 같은 뒤처리는 커밋된 뒤에만, 바깥 트랜잭션 끝에 한 번 한다.
+        var calls = new ArrayList<String>();
+        var connection = connection(calls, false);
+
+        JdbcTransaction.run(connection, c -> {
+            JdbcTransaction.afterCommit(c, () -> calls.add("after"));
+            return JdbcTransaction.run(c, inner -> {
+                JdbcTransaction.afterCommit(inner, () -> calls.add("after-inner"));
+                return 1;
+            });
+        });
+
+        assertEquals(List.of("commit", "setAutoCommit[true]", "after", "after-inner"), calls.subList(calls.size() - 4, calls.size()));
+        assertEquals(1, calls.stream().filter("after"::equals).count());
+    }
+
+    @Test
+    void afterCommitActionsAreDroppedOnRollback() throws Exception {
+        var calls = new ArrayList<String>();
+
+        assertThrows(SQLException.class, () -> JdbcTransaction.run(connection(calls, false), c -> {
+            JdbcTransaction.afterCommit(c, () -> calls.add("after"));
+            throw new SQLException("work failed");
+        }));
+        // 다음 트랜잭션에 남지 않는다
+        JdbcTransaction.run(connection(calls, false), c -> 1);
+
+        assertTrue(calls.stream().noneMatch("after"::equals));
+    }
+
+    @Test
+    void afterCommitOutsideATransactionRunsAtOnce() {
+        var calls = new ArrayList<String>();
+
+        JdbcTransaction.afterCommit(connection(calls, false), () -> calls.add("after"));
+
+        assertEquals(List.of("after"), calls);
     }
 }

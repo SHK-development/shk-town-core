@@ -276,4 +276,36 @@ public final class LifeLicenseRepository {
             return statement.executeUpdate() == 1;
         }
     }
+
+    /**
+     * 관리자 등급 설정: 등급과 경험치를 정한 값으로 바꾼다. 같은 트랜잭션 안에서 바꾸기 전 값을 잠가 읽어 돌려준다.
+     * 라이센스(성장 기록)가 없으면 아무것도 바꾸지 않고 빈 값이다. 등급 범위는 호출자가 확인한다.
+     */
+    public Optional<Progress> setGrade(Connection connection, UUID playerId, LicenseType type, int grade, int experience)
+            throws SQLException {
+        if (type.getCategory() != LicenseCategory.LIFE) {
+            throw new IllegalArgumentException("생활 자격만 등급을 정할 수 있습니다: " + type.getId());
+        }
+        Progress previous;
+        try (var read = connection.prepareStatement(
+                "SELECT grade, experience FROM life_license_progress WHERE player_uuid = ? AND license_id = ? FOR UPDATE")) {
+            read.setString(1, playerId.toString());
+            read.setString(2, type.getId());
+            try (var rows = read.executeQuery()) {
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
+                previous = new Progress(rows.getInt(1), rows.getInt(2));
+            }
+        }
+        try (var update = connection.prepareStatement(
+                "UPDATE life_license_progress SET grade = ?, experience = ? WHERE player_uuid = ? AND license_id = ?")) {
+            update.setInt(1, grade);
+            update.setInt(2, experience);
+            update.setString(3, playerId.toString());
+            update.setString(4, type.getId());
+            update.executeUpdate();
+        }
+        return Optional.of(previous);
+    }
 }

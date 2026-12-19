@@ -3,6 +3,8 @@ package kr.shkworld.shktown.command.admin;
 import kr.shkworld.shktown.core.license.LicenseCategory;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.persistence.JdbcTransaction;
+import kr.shkworld.shktown.service.audit.AdminAudit;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
@@ -13,36 +15,68 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 /**
  * 개발 서버 전용 테스트 명령 (S13 확정 정책). config.yml의 dev-commands.enabled가 true일 때만 동작하고(기본 꺼짐, 운영 서버는 켜지 않는다)
  * shktown.dev 권한이 필요하다. 이후 콘텐츠를 개발할 때 필요한 테스트 명령을 이 클래스에 하위 명령으로 추가한다.
+ *
+ * <p>재화·아이템·등급을 바꾸는 give·money·grade는 끝에 사유를 받고 운영 행위 기록을 남긴다(POL-101, operations.md 8.2).
+ * fill·empty·reset-daily는 개발 도구로 보고 사유를 받지 않는다(PM 2026-12-19).
  */
 public final class DevCommands implements CommandExecutor, TabCompleter {
     static final String PERMISSION = "shktown.dev";
     /** 실행기가 받는 하위 명령. 하위 명령을 추가하면 onCommand의 switch와 함께 여기에도 더한다. */
     static final List<String> SUBCOMMANDS = List.of("give", "fill", "empty", "money", "grade", "reset-daily");
     private static final List<String> MONEY_MODES = List.of("set", "add", "take");
+    /** 등급 설정만 쓴다 (경험치 상한 등록 없음). */
+    private static final kr.shkworld.shktown.persistence.license.LifeLicenseRepository LIFE =
+            new kr.shkworld.shktown.persistence.license.LifeLicenseRepository();
     private static final List<String> GRADES = List.of("9", "8", "7", "6", "5", "4", "3", "2", "1");
 
     private final JavaPlugin plugin;
     private final boolean enabled;
     private final java.util.function.Supplier<javax.sql.DataSource> database;
     private final java.util.function.Supplier<List<String>> itemIds;
+    private final AdminAudit audit;
 
-    public DevCommands(JavaPlugin plugin, boolean enabled, java.util.function.Supplier<javax.sql.DataSource> database) {
-        this(plugin, enabled, database, CustomItems::ids);
+    public DevCommands(JavaPlugin plugin, boolean enabled, java.util.function.Supplier<javax.sql.DataSource> database,
+                       AdminAudit audit) {
+        this(plugin, enabled, database, CustomItems::ids, audit);
     }
 
     /** itemIds: give 탭 완성 후보 (서버에서는 CraftEngine 등록 아이템, 테스트에서는 고정 목록). */
     DevCommands(JavaPlugin plugin, boolean enabled, java.util.function.Supplier<javax.sql.DataSource> database,
-                java.util.function.Supplier<List<String>> itemIds) {
+                java.util.function.Supplier<List<String>> itemIds, AdminAudit audit) {
         this.plugin = plugin;
         this.enabled = enabled;
         this.database = database;
         this.itemIds = itemIds;
+        this.audit = audit;
+    }
+
+    /**
+     * 사유가 시작하는 인자 위치. 수량·경험치처럼 생략할 수 있는 숫자 인자가 있으면 그 뒤부터다.
+     * 사유를 받지 않는 하위 명령은 -1.
+     */
+    static int reasonFrom(String[] args) {
+        return switch (args[0]) {
+            case "give" -> {
+                int at = 2;
+                if (at < args.length && isNumber(args[at])) at++;
+                if (at < args.length && args[at].equalsIgnoreCase("untradable")) at++;
+                yield at;
+            }
+            case "money" -> 3;
+            case "grade" -> args.length > 3 && isNumber(args[3]) ? 4 : 3;
+            default -> -1;
+        };
+    }
+
+    private static boolean isNumber(String text) {
+        return text.matches("-?\\d+");
     }
 
     /**
@@ -62,8 +96,8 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
         List<String> candidates = switch (args[0]) {
             case "give" -> switch (args.length) {
                 case 2 -> itemIds.get();
-                case 3 -> List.of("1", "10", "20");
-                case 4 -> List.of("untradable");
+                case 3 -> List.of("1", "10", "20", "untradable");
+                case 4 -> isNumber(args[2]) ? List.of("untradable") : List.of();
                 default -> List.of();
             };
             case "money" -> switch (args.length) {
@@ -85,7 +119,13 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
             return candidates.stream().filter(id -> id.toLowerCase(java.util.Locale.ROOT).startsWith(prefix)
                     || id.substring(id.indexOf(':') + 1).toLowerCase(java.util.Locale.ROOT).startsWith(prefix)).toList();
         }
-        return startingWith(candidates, typed);
+        var out = new ArrayList<>(startingWith(candidates, typed));
+        // 사유 자리는 입력을 마친 인자만 보고 정한다 (지금 치는 칸이 생략 가능한 숫자 칸이면 숫자와 사유를 함께 보여 줌)
+        int from = reasonFrom(Arrays.copyOf(args, args.length - 1));
+        if (from > 0 && args.length - 1 >= from) {
+            out.addAll(audit.completeReason("dev." + args[0], args, from));
+        }
+        return out;
     }
 
     private static List<String> startingWith(List<String> candidates, String typed) {
@@ -120,11 +160,11 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
 
     private boolean usage(Player player) {
         player.sendMessage("""
-                /shkdev give <아이템ID> [수량] [untradable]  CraftEngine 아이템 지급, 끝에 untradable을 붙이면 거래 불가 표식 (예: shktown:slaughter_ticket 1 untradable)
+                /shkdev give <아이템ID> [수량] [untradable] <사유...>  CraftEngine 아이템 지급, untradable을 붙이면 거래 불가 표식 (예: shktown:slaughter_ticket 1 untradable 기능 시험)
                 /shkdev fill  인벤토리의 빈 칸을 흙으로 가득 채움 (공간 부족 테스트)
                 /shkdev empty  인벤토리(핫바 포함)를 비움
-                /shkdev money <set|add|take> <금액>  잔액 조정
-                /shkdev grade <직업> <등급 1~9> [경험치]  생활 라이센스 등급·경험치 설정 (이미 취득한 직업만)
+                /shkdev money <set|add|take> <금액> <사유...>  잔액 조정
+                /shkdev grade <직업> <등급 1~9> [경험치] <사유...>  생활 라이센스 등급·경험치 설정 (이미 취득한 직업만)
                 /shkdev reset-daily  내 일일 납품·도축 입장/구매 제한 초기화""");
         return true;
     }
@@ -134,14 +174,24 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
             usage(player);
             return;
         }
-        int amount = args.length > 2 ? parse(args[2], 1) : 1;
+        boolean counted = args.length > 2 && isNumber(args[2]);
+        int amount = counted ? parse(args[2], 1) : 1;
+        int from = reasonFrom(args);
+        boolean untradable = from > 2 && args[from - 1].equalsIgnoreCase("untradable");
+        var request = audit.request(player, "dev.give", args, from);
+        if (request == null) {
+            return;
+        }
         try {
             var item = CustomItems.create(args[1], amount);
-            if (args.length > 3 && args[3].equalsIgnoreCase("untradable")) {
+            if (untradable) {
                 item = kr.shkworld.shktown.service.item.Untradable.mark(item); // 거래 불가 차단 테스트용
             }
             int dropped = CustomItems.give(player, item);
             player.sendMessage(args[1] + " ×" + amount + " 지급" + (dropped > 0 ? " (초과 " + dropped + "개는 바닥에 드롭)" : ""));
+            audit.recordAsync(request.done(player.getUniqueId(), player.getName(),
+                    "아이템 지급 " + args[1] + " ×" + amount + (untradable ? " (거래 불가)" : ""), null,
+                    dropped > 0 ? "지급, 바닥 드롭 " + dropped : "지급"));
         } catch (IllegalStateException error) {
             player.sendMessage(error.getMessage());
         }
@@ -178,33 +228,38 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
             player.sendMessage("금액은 0 이상의 정수여야 합니다.");
             return;
         }
+        if (!MONEY_MODES.contains(args[1])) {
+            player.sendMessage("/shkdev money <set|add|take> <금액> <사유...>");
+            return;
+        }
+        var request = audit.request(player, "dev.money", args, reasonFrom(args));
+        if (request == null) {
+            return;
+        }
         double balance = economy.getBalance(player);
         var ledger = kr.shkworld.shktown.service.bank.LedgerHook.of(plugin);
         var id = player.getUniqueId();
         // 운영 조정도 장부에 남긴다 (bank.md ADMIN). 원 미만은 장부에서 버린다.
-        switch (args[1]) {
+        boolean moved = switch (args[1]) {
             case "add" -> ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, amount, null, "shkdev",
                     () -> economy.depositPlayer(player, amount).transactionSuccess());
             case "take" -> {
                 double take = Math.min(amount, balance);
-                ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, -(long) take, null, "shkdev",
+                yield ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, -(long) take, null, "shkdev",
                         () -> economy.withdrawPlayer(player, take).transactionSuccess());
             }
-            case "set" -> {
-                if (amount >= balance) {
-                    ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, (long) (amount - balance), null, "shkdev",
-                            () -> economy.depositPlayer(player, amount - balance).transactionSuccess());
-                } else {
-                    ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, -(long) (balance - amount), null, "shkdev",
+            default -> amount >= balance // set
+                    ? ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, (long) (amount - balance), null, "shkdev",
+                            () -> economy.depositPlayer(player, amount - balance).transactionSuccess())
+                    : ledger.move(id, kr.shkworld.shktown.core.bank.LedgerKind.ADMIN, -(long) (balance - amount), null, "shkdev",
                             () -> economy.withdrawPlayer(player, balance - amount).transactionSuccess());
-                }
-            }
-            default -> {
-                player.sendMessage("/shkdev money <set|add|take> <금액>");
-                return;
-            }
+        };
+        long after = (long) economy.getBalance(player);
+        player.sendMessage((moved ? "" : "잔액을 바꾸지 못했습니다. ") + "잔액: " + after);
+        if (moved) {
+            audit.recordAsync(request.done(id, player.getName(), "잔액 " + args[1] + " " + amount,
+                    String.valueOf((long) balance), String.valueOf(after)));
         }
-        player.sendMessage("잔액: " + (long) economy.getBalance(player));
     }
 
     /** grade가 받는 직업 = 생활 라이센스 전체 (life_license_progress에 기록되는 것). */
@@ -233,31 +288,39 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
     private void grade(Player player, String[] args) {
         int grade = args.length > 2 ? parse(args[2], -1) : -1;
         if (args.length < 3 || !JOBS.contains(args[1]) || grade < 1 || grade > 9) {
-            player.sendMessage("/shkdev grade <" + String.join("|", JOBS) + "> <등급 1~9> [경험치]");
+            player.sendMessage("/shkdev grade <" + String.join("|", JOBS) + "> <등급 1~9> [경험치] <사유...>");
             return;
         }
-        int xp = args.length > 3 ? parse(args[3], -1) : 0;
+        int from = reasonFrom(args);
+        int xp = from == 4 ? parse(args[3], -1) : 0;
         if (xp < 0) {
             player.sendMessage("경험치는 0 이상의 정수여야 합니다.");
             return;
         }
+        var request = audit.request(player, "dev.grade", args, from);
+        if (request == null) {
+            return;
+        }
         var source = database.get();
+        var name = player.getName();
         async(player, () -> {
-            try (var connection = source.getConnection();
-                 var statement = connection.prepareStatement(
-                         "UPDATE life_license_progress SET grade = ?, experience = ? WHERE player_uuid = ? AND license_id = ?")) {
-                statement.setInt(1, grade);
-                statement.setInt(2, xp);
-                statement.setString(3, player.getUniqueId().toString());
-                statement.setString(4, args[1]);
-                if (statement.executeUpdate() != 1) {
+            try {
+                var type = LicenseType.byId(args[1]).orElseThrow();
+                var id = player.getUniqueId();
+                var before = JdbcTransaction.run(source, connection -> {
+                    var previous = LIFE.setGrade(connection, id, type, grade, xp);
+                    if (previous.isPresent()) {
+                        audit.record(connection, request.done(id, name, args[1] + " 등급·경험치 설정",
+                                previous.get().grade() + "등급 " + previous.get().experience(), grade + "등급 " + xp));
+                    }
+                    return previous;
+                });
+                if (before.isEmpty()) {
                     return args[1] + " 라이센스가 없습니다. 먼저 /shklicense give로 지급하세요.";
                 }
                 // 실제 승급처럼 알려 낚시·농사 등급 캐시와 메뉴 상태를 다시 읽힌다 (QA 지적 2026-12-16: 재접속 전까지 옛 등급)
-                var id = player.getUniqueId();
-                LicenseType.byId(args[1]).ifPresent(type -> plugin.getServer().getScheduler().runTask(plugin, () ->
-                        plugin.getServer().getPluginManager().callEvent(
-                                new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(id, type, false))));
+                plugin.getServer().getScheduler().runTask(plugin, () -> plugin.getServer().getPluginManager().callEvent(
+                        new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(id, type, false)));
                 return args[1] + " 등급 " + grade + ", 경험치 " + xp + "로 설정";
             } catch (java.sql.SQLException error) {
                 throw new IllegalStateException(error.getMessage(), error);

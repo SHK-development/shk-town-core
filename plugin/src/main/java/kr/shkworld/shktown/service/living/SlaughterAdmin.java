@@ -3,13 +3,14 @@ package kr.shkworld.shktown.service.living;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.living.SlaughterStorage;
+import kr.shkworld.shktown.service.audit.AdminAudit;
 import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.time.Instant;
 import java.time.LocalDate;
 
 /** 도축장 운영 명령 ({@code /도축장관리}). 세션 상태와 무관하므로 {@link SlaughterModule}과 따로 둔다. */
@@ -23,9 +24,11 @@ public final class SlaughterAdmin {
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     private final Messages messages;
+    private final AdminAudit audit;
 
     public SlaughterAdmin(JavaPlugin plugin, SlaughterRules rules, SlaughterStorage storage, PlayerTasks tasks,
-                          ServiceGate gate, Messages messages) {
+                          ServiceGate gate, Messages messages, AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.rules = rules;
         this.storage = storage;
@@ -35,9 +38,10 @@ public final class SlaughterAdmin {
     }
 
     /**
-     * /도축장관리 도전권지급 <플레이어> <수량> (추가 도전권 아이템을 가방에 직접 지급한다, SLTITEM-REQ-007·009.
+     * 끝에 사유를 받는다 (POL-101, operations.md 8.2).
+     * /도축장관리 도전권지급 <플레이어> <수량> <사유...> (추가 도전권 아이템을 가방에 직접 지급한다, SLTITEM-REQ-007·009.
      * 접속 중인 플레이어만 받고, 가방 공간이 모자라면 지급하지 않고 알린다. 지급·거절 모두 로그를 남긴다),
-     * /도축장관리 입장초기화 <플레이어> (오늘 입장 사용 횟수만 0으로. 검수·운영 보정용, 개발자 2026-12-09).
+     * /도축장관리 입장초기화 <플레이어> <사유...> (오늘 입장 사용 횟수만 0으로. 검수·운영 보정용, 개발자 2026-12-09).
      */
     public void command(CommandSender sender, String[] args) {
         if (!sender.hasPermission("shktown.slaughter.admin")) {
@@ -48,8 +52,8 @@ public final class SlaughterAdmin {
             sender.sendMessage(gate.refusal());
             return;
         }
-        boolean reset = args.length == 2 && args[0].equals("입장초기화");
-        if (!reset && (args.length != 3 || !args[0].equals("도전권지급"))) {
+        boolean reset = args.length >= 2 && args[0].equals("입장초기화");
+        if (!reset && (args.length < 3 || !args[0].equals("도전권지급"))) {
             sender.sendMessage(messages.get("living.slaughter.admin-usage"));
             return;
         }
@@ -58,8 +62,12 @@ public final class SlaughterAdmin {
             sender.sendMessage(messages.get("living.slaughter.admin-unknown-player", "player", args[1]));
             return;
         }
+        var request = audit.request(sender, reset ? "slaughter.reset" : "slaughter.grant", args, reset ? 2 : 3);
+        if (request == null) {
+            return;
+        }
         if (reset) {
-            resetEntries(sender, target);
+            resetEntries(sender, target, request);
             return;
         }
         int amount;
@@ -84,22 +92,26 @@ public final class SlaughterAdmin {
             sender.sendMessage(messages.get("living.slaughter.admin-no-space", "player", args[1], "amount", amount));
             return;
         }
+        int before = SlaughterExtraTickets.owned(online);
         int dropped = SlaughterExtraTickets.give(online, amount);
         online.saveData();
-        plugin.getLogger().info("도축 추가 도전권 지급: by=" + sender.getName() + ", player=" + id + ", amount=" + amount
-                + (dropped > 0 ? ", dropped=" + dropped : ""));
+        audit.recordAsync(request.done(id, online.getName(), "추가 도전권 " + amount + "장 지급"
+                + (dropped > 0 ? " (바닥에 " + dropped + "장)" : ""), before + "장",
+                SlaughterExtraTickets.owned(online) + "장"));
         sender.sendMessage(messages.get("living.slaughter.admin-granted", "player", args[1], "amount", amount,
                 "have", SlaughterExtraTickets.owned(online)));
         online.sendMessage(messages.get("living.slaughter.passes-received", "amount", amount));
     }
 
-    private void resetEntries(CommandSender sender, OfflinePlayer target) {
+    private void resetEntries(CommandSender sender, OfflinePlayer target, AdminAudit.Request request) {
         var id = target.getUniqueId();
         String name = target.getName() != null ? target.getName() : id.toString();
         long day = rules.today();
-        tasks.run(id, connection -> storage.resetEntries(connection, id, day), before -> {
-            plugin.getLogger().info("도축 입장 횟수 초기화: by=" + sender.getName() + ", player=" + name + "(" + id
-                    + "), at=" + Instant.now() + ", day=" + LocalDate.ofEpochDay(day) + ", used=" + before + "->0");
+        tasks.run(id, connection -> JdbcTransaction.run(connection, c -> {
+            int before = storage.resetEntries(c, id, day);
+            audit.record(c, request.done(id, name, LocalDate.ofEpochDay(day) + " 입장 횟수 초기화", before + "회", "0회"));
+            return before;
+        }), before -> {
             sender.sendMessage(messages.get("living.slaughter.admin-entries-reset", "player", name, "before", before));
         }, () -> sender.sendMessage(messages.get("living.slaughter.unavailable")));
     }

@@ -1,0 +1,328 @@
+# [초안 - 배포 안 함] GM 조회 메뉴 (T-CORE-037, UI/UX 참고용). 서버 gui_menus에 넣기 전에 UI/UX가 디자인한다.
+# 열기: /shkgm <플레이어> (Core가 콘솔로 `dm open shk_gm <GM이름>`을 실행한다. 메뉴 이름·명령은 config.yml gm.menu / gm.menu-command)
+# 값은 모두 %shktown_gm_<키>% 이며 조회를 연 GM 본인에게만 나간다 (다른 사람에게는 빈 문자열). 읽지 못한 항목은 0이 아니라 빈 값이다.
+# 키 목록: plugin/.../service/gm/GmPlaceholders.java 머리말. 보관함 버튼은 읽기 전용 화면을 연다 (꺼내기·넣기·되쓰기 없음).
+#
+# 실행 버튼은 /shkgm act <동작>을 부르고 사유 확인 화면(docs-draft/shk_gm_confirm.yml)으로 넘어간다 (POL-101, operations.md 8.3).
+# seen은 단순 조회라 바로 실행한다.
+menu_title: '&8              GM 조회 - %shktown_gm_target%'
+size: 54
+update_interval: 5
+
+items:
+
+  # --- 대상 요약 ---
+  target:
+    slot: 4
+    material: PLAYER_HEAD
+    display_name: '&#F3EBDC&l%shktown_gm_target%'
+    update: true
+    lore:
+      - ''
+      - '&#BFB39A상태      &#F3EBDC%shktown_gm_online%'
+      - '&#BFB39A마지막 접속  &#F3EBDC%shktown_gm_last_seen%'
+      - '&#BFB39A조회 시각   &#F3EBDC%shktown_gm_loaded_at%'
+      - ''
+      - '&#D8C7A5클릭: 다시 불러오기'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[close]'
+      - '[player] shkgm refresh'
+
+  # --- 돈 ---
+  money:
+    slot: 19
+    material: GOLD_INGOT
+    display_name: '&#F3EBDC&l돈'
+    update: true
+    lore:
+      - ''
+      - '&#BFB39A보유 금액   &#F3EBDC%shktown_gm_balance%원'
+      - '&#BFB39A장부상 잔액  &#F3EBDC%shktown_gm_ledger%원'
+      - '&#BFB39A크레딧     &#F3EBDC%shktown_gm_credit% CD'
+      - ''
+      - '&#BFB39A프리미엄    &#F3EBDC%shktown_gm_premium%'
+      - '&#BFB39A만료       &#F3EBDC%shktown_gm_premium_until%'
+    item_flags:
+      - HIDE_ATTRIBUTES
+
+  # --- 생활 라이센스 ---
+  life:
+    slot: 21
+    material: WRITABLE_BOOK
+    display_name: '&#F3EBDC&l생활 라이센스'
+    update: true
+    lore:
+      - ''
+      - '&#BFB39A벌목  &#F3EBDC%shktown_gm_life_woodcutting%'
+      - '&#BFB39A채광  &#F3EBDC%shktown_gm_life_mining%'
+      - '&#BFB39A낚시  &#F3EBDC%shktown_gm_life_fishing%'
+      - '&#BFB39A농사  &#F3EBDC%shktown_gm_life_farming%'
+      - '&#BFB39A도축  &#F3EBDC%shktown_gm_life_skinning%'
+    item_flags:
+      - HIDE_ATTRIBUTES
+
+  # --- 전문 라이센스 ---
+  professional:
+    slot: 23
+    material: BOOK
+    display_name: '&#F3EBDC&l전문 라이센스  &#BFB39A%shktown_gm_pro_slots%'
+    update: true
+    lore:
+      - ''
+      - '&#BFB39A장착  &#F3EBDC%shktown_gm_pro_equipped%'
+      - ''
+      - '&#BFB39A제작    &#F3EBDC%shktown_gm_pro_crafting%'
+      - '&#BFB39A재활용  &#F3EBDC%shktown_gm_pro_recycling%'
+      - '&#BFB39A목공    &#F3EBDC%shktown_gm_pro_woodworking%'
+      - '&#BFB39A제련    &#F3EBDC%shktown_gm_pro_smelting%'
+      - '&#BFB39A요리    &#F3EBDC%shktown_gm_pro_cooking%'
+      - '&#BFB39A절도    &#F3EBDC%shktown_gm_pro_theft%'
+      - '&#BFB39A감정    &#F3EBDC%shktown_gm_pro_appraisal%'
+    item_flags:
+      - HIDE_ATTRIBUTES
+
+  # --- 소속과 능력치 ---
+  status:
+    slot: 25
+    material: GOLDEN_APPLE
+    display_name: '&#F3EBDC&l소속·능력치'
+    update: true
+    lore:
+      - ''
+      - '&#BFB39A공무직  &#F3EBDC%shktown_gm_civil_agency% %shktown_gm_civil_rank%'
+      - ''
+      - '&#BFB39A배고픔  &#F3EBDC%shktown_gm_vital_hunger%'
+      - '&#BFB39A목마름  &#F3EBDC%shktown_gm_vital_thirst%'
+    item_flags:
+      - HIDE_ATTRIBUTES
+
+  # --- 읽기 전용 보관함 (Core 명령, 값을 바꾸지 않는다) ---
+  bag:
+    slot: 37
+    material: CHEST
+    display_name: '&#F3EBDC&l추가 인벤토리 보기'
+    lore:
+      - ''
+      - '&#BFB39A읽기 전용. 꺼내거나 넣을 수 없습니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[close]'
+      - '[player] shkgm bag'
+
+  # 장소는 plaza, logging, mine, gathering, farm, slaughter, fishing 중 하나. 장소별 버튼으로 나누거나 선택 화면을 둔다.
+  storage:
+    slot: 38
+    material: BARREL
+    display_name: '&#F3EBDC&l개인 보관함 보기 (광장)'
+    lore:
+      - ''
+      - '&#BFB39A읽기 전용. 다른 장소는 /shkgm storage <장소>'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[close]'
+      - '[player] shkgm storage plaza'
+
+  ender:
+    slot: 39
+    material: ENDER_CHEST
+    display_name: '&#F3EBDC&l프리미엄 엔더창고 보기'
+    lore:
+      - ''
+      - '&#BFB39A읽기 전용. 꺼내거나 넣을 수 없습니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[close]'
+      - '[player] shkgm ender'
+
+  # --- 실행 동작 (T-CORE-037). 버튼은 /shkgm act <동작> [값...]만 부르고, 사유·확인은 shk_gm_confirm에서 한다 ---
+  # 동작 목록과 실행 명령은 config.yml gm.actions. 숫자가 필요한 동작은 메뉴를 닫고 채팅으로 값을 받은 뒤 확인 화면을 연다.
+  # 메뉴를 닫는 [close]는 넣지 않는다 (Core가 필요할 때 닫고 확인 화면을 연다).
+  # 이 초안에 버튼이 없는 동작: pro-grant <라이센스ID>, civil-appoint <기관> <직급>, civil-dismiss. 배치는 UI/UX가 정한다.
+  money_give:
+    slot: 28
+    material: EMERALD
+    display_name: '&#F3EBDC&l소지금 지급'
+    lore:
+      - ''
+      - '&#BFB39A채팅으로 금액을 입력합니다.'
+      - '&#BFB39A누르면 사유 확인 화면으로 넘어갑니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act money-give'
+
+  money_take:
+    slot: 29
+    material: REDSTONE
+    display_name: '&#F3EBDC&l소지금 회수'
+    lore:
+      - ''
+      - '&#BFB39A채팅으로 금액을 입력합니다.'
+      - '&#BFB39A보유 금액보다 많으면 회수하지 않습니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act money-take'
+
+  life_grade_woodcutting:
+    slot: 30
+    material: IRON_AXE
+    display_name: '&#F3EBDC&l벌목 라이센스 등급 설정'
+    lore:
+      - ''
+      - '&#BFB39A채팅으로 등급(1~9)을 입력합니다.'
+      - '&#BFB39A경험치는 0이 됩니다. 없으면 먼저 지급합니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act life-grade woodcutting'
+    right_click_commands:
+      - '[player] shkgm act life-give woodcutting'
+
+  life_grade_mining:
+    slot: 31
+    material: IRON_PICKAXE
+    display_name: '&#F3EBDC&l채광 라이센스 등급 설정'
+    lore:
+      - ''
+      - '&#BFB39A채팅으로 등급(1~9)을 입력합니다.'
+      - '&#BFB39A경험치는 0이 됩니다. 없으면 먼저 지급합니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act life-grade mining'
+
+  life_grade_fishing:
+    slot: 32
+    material: FISHING_ROD
+    display_name: '&#F3EBDC&l낚시 라이센스 등급 설정'
+    lore:
+      - ''
+      - '&#BFB39A채팅으로 등급(1~9)을 입력합니다.'
+      - '&#BFB39A경험치는 0이 됩니다. 없으면 먼저 지급합니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act life-grade fishing'
+
+  life_grade_farming:
+    slot: 33
+    material: IRON_HOE
+    display_name: '&#F3EBDC&l농사 라이센스 등급 설정'
+    lore:
+      - ''
+      - '&#BFB39A채팅으로 등급(1~9)을 입력합니다.'
+      - '&#BFB39A경험치는 0이 됩니다. 없으면 먼저 지급합니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act life-grade farming'
+
+  life_grade_skinning:
+    slot: 34
+    material: SHEARS
+    display_name: '&#F3EBDC&l도축 라이센스 등급 설정'
+    lore:
+      - ''
+      - '&#BFB39A채팅으로 등급(1~9)을 입력합니다.'
+      - '&#BFB39A경험치는 0이 됩니다. 없으면 먼저 지급합니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act life-grade skinning'
+
+  # 라이센스 지급은 같은 버튼의 오른쪽 클릭으로 둔다 (아래 right_click_commands 예시는 벌목 하나만 적었다).
+  # --- 기성 플러그인 명령 (GM 권한으로 실행, 사유는 확인 화면에서 받아 Core가 gm.<동작>으로 기록) ---
+  # 열린 창 안에서 바꾼 내용은 알파에서 추적하지 않는다 (T-CORE-040).
+  invsee:
+    slot: 40
+    material: CHEST_MINECART
+    display_name: '&#F3EBDC&l인벤토리 열기 (InvSee++)'
+    lore:
+      - ''
+      - '&#BFB39A대상의 인벤토리를 직접 열어 바꿀 수 있습니다.'
+      - '&#BFB39A누르면 사유 확인 화면으로 넘어갑니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act invsee'
+
+  endersee:
+    slot: 41
+    material: ENDER_EYE
+    display_name: '&#F3EBDC&l엔더 상자 열기 (InvSee++)'
+    lore:
+      - ''
+      - '&#BFB39A대상의 바닐라 엔더 상자를 엽니다.'
+      - '&#BFB39A누르면 사유 확인 화면으로 넘어갑니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act endersee'
+
+  rollback:
+    slot: 42
+    material: CLOCK
+    display_name: '&#F3EBDC&l인벤토리 롤백 (InventoryRollbackPlus)'
+    lore:
+      - ''
+      - '&#BFB39A복구 화면을 엽니다.'
+      - '&#BFB39A누르면 사유 확인 화면으로 넘어갑니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act rollback'
+
+  tp:
+    slot: 43
+    material: ENDER_PEARL
+    display_name: '&#F3EBDC&l대상에게 이동'
+    lore:
+      - ''
+      - '&#BFB39A접속 중인 대상에게만 이동합니다.'
+      - '&#BFB39A누르면 사유 확인 화면으로 넘어갑니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act tp'
+
+  tphere:
+    slot: 44
+    material: LEAD
+    display_name: '&#F3EBDC&l대상을 내 위치로'
+    lore:
+      - ''
+      - '&#BFB39A접속 중인 대상만 옮깁니다.'
+      - '&#BFB39A누르면 사유 확인 화면으로 넘어갑니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[player] shkgm act tphere'
+
+  # 단순 조회라 사유를 받지 않는다 (POL-101: 단순 조회 제외)
+  seen:
+    slot: 45
+    material: SPYGLASS
+    display_name: '&#F3EBDC&l접속 기록 (seen)'
+    lore:
+      - ''
+      - '&#BFB39A마지막 접속과 IP 등을 채팅으로 봅니다.'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[close]'
+      - '[player] seen %shktown_gm_target%'
+
+  close:
+    slot: 49
+    material: BARRIER
+    display_name: '&#F3EBDC&l닫기'
+    item_flags:
+      - HIDE_ATTRIBUTES
+    left_click_commands:
+      - '[close]'

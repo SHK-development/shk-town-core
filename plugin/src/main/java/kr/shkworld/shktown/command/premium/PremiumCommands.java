@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * {@code /엔더창고}(폰 프리미엄 앱 버튼이 부름, PREMIUM-REQ-003), {@code /프리미엄}(상태), {@code /프리미엄 구매} →
- * {@code /프리미엄 구매 확인}(폰 크레딧 앱 CD 상점 버튼이 부름, 30초 안에 확인), 운영 명령 {@code /shkpremium give <플레이어> <일>},
+ * {@code /프리미엄 구매 확인}(폰 크레딧 앱 CD 상점 버튼이 부름, 30초 안에 확인), 운영 명령 {@code /shkpremium give <플레이어> <일> <사유...>},
  * {@code /shkpremium info <플레이어>} (테스트·보상용). 지급은 남은 기간 뒤에 더한다.
  */
 public final class PremiumCommands {
@@ -39,10 +39,12 @@ public final class PremiumCommands {
     /** 크레딧 저장소가 없으면 null (구매를 막는다). */
     private final PremiumPurchase purchase;
     private final Messages messages;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
 
     public PremiumCommands(JavaPlugin plugin, PlayerTasks tasks, PremiumStorage storage, PremiumStatus status,
-                           PremiumEnder ender, PremiumPurchase purchase, Messages messages) {
+                           PremiumEnder ender, PremiumPurchase purchase, Messages messages, kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.tasks = tasks;
         this.storage = storage;
@@ -136,15 +138,15 @@ public final class PremiumCommands {
             sender.sendMessage(messages.get("common.no-permission"));
             return;
         }
-        if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
-            give(sender, args[1], args[2]);
+        if (args.length >= 3 && args[0].equalsIgnoreCase("give")) {
+            give(sender, args);
             return;
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("info")) {
             info(sender, args[1]);
             return;
         }
-        sender.sendMessage("/shkpremium give <플레이어> <일> | info <플레이어>");
+        sender.sendMessage("/shkpremium give <플레이어> <일> <사유...> | info <플레이어>");
     }
 
     private OfflinePlayer target(CommandSender sender, String name) {
@@ -159,7 +161,9 @@ public final class PremiumCommands {
         return target;
     }
 
-    private void give(CommandSender sender, String name, String daysText) {
+    private void give(CommandSender sender, String[] args) {
+        String name = args[1];
+        String daysText = args[2];
         int days;
         try {
             days = Integer.parseInt(daysText);
@@ -174,13 +178,22 @@ public final class PremiumCommands {
         if (target == null) {
             return;
         }
+        var request = audit.request(sender, "premium.give", args, 3);
+        if (request == null) {
+            return;
+        }
         var id = target.getUniqueId();
         var length = Duration.ofDays(days);
         long now = status.now();
-        tasks.run(id, c -> JdbcTransaction.run(c, tx -> storage.extend(tx, id, length, now)), expires -> {
+        tasks.run(id, c -> JdbcTransaction.run(c, tx -> {
+            var before = storage.expiresAt(tx, id);
+            long expires = storage.extend(tx, id, length, now);
+            audit.record(tx, request.done(id, name, "프리미엄 +" + length.toDays() + "일",
+                    before.isPresent() && before.getAsLong() > now ? status.until(before.getAsLong()) : "없음",
+                    status.until(expires)));
+            return expires;
+        }), expires -> {
             status.remember(id, expires);
-            plugin.getLogger().info("프리미엄 지급: " + id + " +" + length.toDays() + "일 → " + status.until(expires)
-                    + " (by " + sender.getName() + ")");
             sender.sendMessage(name + " 프리미엄 +" + length.toDays() + "일, 만료 " + status.until(expires));
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {

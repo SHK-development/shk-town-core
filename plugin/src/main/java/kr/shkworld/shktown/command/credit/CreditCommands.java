@@ -16,7 +16,6 @@ import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -35,8 +34,11 @@ public final class CreditCommands implements CommandExecutor {
     private final DataSource database;
     private final CreditStorage storage;
     private final Messages messages;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
-    public CreditCommands(JavaPlugin plugin, DataSource database, CreditStorage storage, Messages messages) {
+    public CreditCommands(JavaPlugin plugin, DataSource database, CreditStorage storage, Messages messages,
+                          kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.database = database;
         this.storage = storage;
@@ -76,9 +78,12 @@ public final class CreditCommands implements CommandExecutor {
                 sender.sendMessage("금액은 1~" + MAX_AMOUNT + " 사이의 정수여야 합니다.");
                 return true;
             }
-            var reason = String.join(" ", Arrays.copyOfRange(args, 3, args.length));
+            var request = audit.request(sender, "credit." + action, args, 3);
+            if (request == null) {
+                return true;
+            }
             var actor = sender instanceof Player p ? "admin:" + p.getUniqueId() : "console";
-            return run(sender, () -> change(actor, target, name, action.equals("give"), amount, reason));
+            return run(sender, () -> change(actor, target, name, action.equals("give"), amount, request));
         }
         return false;
     }
@@ -150,13 +155,21 @@ public final class CreditCommands implements CommandExecutor {
         }
     }
 
-    private List<String> change(String actor, UUID target, String name, boolean give, long amount, String reason)
-            throws SQLException {
-        var result = JdbcTransaction.run(database, c -> give
-                ? storage.grant(c, target, amount, Kind.GRANT, null, actor, reason, System.currentTimeMillis())
-                : storage.spend(c, target, amount, Kind.ADJUST, null, actor, reason, System.currentTimeMillis()));
-        plugin.getLogger().info("[크레딧] " + actor + " " + target + " " + (give ? "+" : "-") + amount + " ("
-                + result.outcome() + ") " + reason);
+    private List<String> change(String actor, UUID target, String name, boolean give, long amount,
+                                kr.shkworld.shktown.service.audit.AdminAudit.Request request) throws SQLException {
+        var reason = request.reason();
+        var result = JdbcTransaction.run(database, c -> {
+            var changed = give
+                    ? storage.grant(c, target, amount, Kind.GRANT, null, actor, reason, System.currentTimeMillis())
+                    : storage.spend(c, target, amount, Kind.ADJUST, null, actor, reason, System.currentTimeMillis());
+            if (changed.applied()) {
+                // 전 값은 반영된 잔액에서 거꾸로 구한다: 따로 읽으면 잠금 없이 읽어 동시 변경과 어긋날 수 있다
+                long before = give ? changed.balance() - amount : changed.balance() + amount;
+                audit.record(c, request.done(target, name, (give ? "크레딧 지급 " : "크레딧 회수 ") + amount + " CD",
+                        before + " CD", changed.balance() + " CD"));
+            }
+            return changed;
+        });
         return List.of(result.outcome() == CreditTypes.Outcome.INSUFFICIENT
                 ? name + "의 잔액이 부족합니다 (" + result.balance() + " CD)."
                 : name + " 반영했습니다. 잔액 " + result.balance() + " CD");

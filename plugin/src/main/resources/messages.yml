@@ -16,6 +16,14 @@ common:
   draining: '서버 종료를 준비 중이라 새 요청을 받지 않아요. 잠시 후 다시 이용해 주세요.'
   no-permission: '권한이 없어요.'
 
+maintenance:
+  # /shkmaint 점검 직전(신규 요청 차단) 거절 문구. 접속 거절·명령·상점 거절이 모두 이 문구를 쓴다 (POL-100 합니다체)
+  draining: '곧 서버 점검을 시작해 새 요청을 받지 않습니다. 점검이 끝난 뒤 다시 이용해 주세요.'
+admin-audit:
+  # 관리 명령에 사유가 없을 때 (POL-101). <examples>는 config admin-audit.reasons의 대표 사유
+  reason-required: '<red>사유를 명령 끝에 입력해 주세요.</red> <gray>예: <examples> (직접 입력도 됩니다)</gray>'
+  reason-too-long: '<red>사유는 <max>자 이하로 입력해 주세요.</red>'
+
 settings:
   title: '                개인 설정'
   empty: '지금 바꿀 수 있는 설정이 없어요.'
@@ -66,6 +74,8 @@ gift:
   claimed: '선물 <count>개를 받았어요.'
   left-over: '공간이 부족해 <count>개는 받지 못했어요. 비운 뒤 다시 받아 주세요.'
   arrived: '새 선물이 도착했어요. /선물함 으로 확인하세요.'
+  # /shkgift give에 '-- 메모'가 없을 때 선물함에 보일 문구. 운영자 사유는 보이지 않는다 (PM 2026-12-19)
+  default-memo: '운영진 지급'
   unavailable: '선물함을 지금 사용할 수 없어요. 잠시 후 다시 시도해 주세요.'
   # 선물함 화면 (POLICIES-POL-060). 아이템을 누르면 그 선물, 상자 버튼은 전부를 받는다. 45개가 넘으면 맨 아래 줄 ◀ ▶로 쪽을 넘긴다
   menu-title: '<white><bold>         선물함 (<count>개)'
@@ -523,7 +533,7 @@ living:
       left: '도축장에서 나왔어요. (<killed>/<count>) 사용한 입장권은 돌아오지 않아요.'
       died: '도축장에서 쓰러졌어요. (<killed>/<count>) 사용한 입장권은 돌아오지 않아요.'
       shutdown: '도축장이 종료됐어요. (<killed>/<count>)'
-    admin-usage: '사용법: /도축장관리 도전권지급 \<플레이어> \<수량>, /도축장관리 입장초기화 \<플레이어>'
+    admin-usage: '사용법: /도축장관리 도전권지급 \<플레이어> \<수량> \<사유...>, /도축장관리 입장초기화 \<플레이어> \<사유...>'
     admin-entries-reset: '<player>의 오늘 도축장 입장 횟수를 초기화했습니다. (사용 <before>회 → 0회, 추가 도전권·입장권은 그대로)'
     admin-unknown-player: '접속한 적이 없는 플레이어입니다: <player>'
     admin-granted: '<player>에게 추가 도전권 <amount>장을 지급했습니다. (가방에 모두 <have>장)'
@@ -1064,7 +1074,7 @@ vitals:
   # HUD 경고 두 줄 (%shktown_<능력치>_warning%·_warning2%, 0일 때만). 칸이 좁아 짧게, 해요체. 색은 UI가 입힌다
   warning: '<vital> 0: 달릴 수 없어요'
   warning2: '먹거나 마셔서 회복하세요'
-  admin-usage: '/shkvitals get <플레이어> | set <플레이어> <능력치> <값> | buff <플레이어> <버프ID> <초> [횟수] | buffs <플레이어>'
+  admin-usage: '/shkvitals get <플레이어> | set <플레이어> <능력치> <값> <사유...> | buff <플레이어> <버프ID> <초> [횟수(예 3회)] <사유...> | buffs <플레이어>'
   admin-offline: '<red><player> 님은 접속 중이 아닙니다.'
   admin-not-loaded: '<red><player>의 능력치를 아직 읽지 못했거나 모르는 능력치입니다.'
   admin-values: '<player> 능력치: <list>'
@@ -1319,3 +1329,34 @@ healing:
   cancelled: '<red>치료를 멈췄어요.'
   instant: '<green>체력을 회복했어요.'
   over-time: '<green>치료를 시작했어요. 체력이 서서히 차올라요.'
+
+# GM 조회 화면 (/shkgm, T-CORE-037). 운영진 전용이라 합니다체를 쓴다.
+gm:
+  usage: '사용법: /shkgm <플레이어>, /shkgm refresh, /shkgm bag, /shkgm storage <장소>, /shkgm ender, /shkgm act <동작> [값...], /shkgm reason <번호>|type, /shkgm confirm, /shkgm cancel. 이름이 하위 명령과 같으면 /shkgm lookup <플레이어>'
+  action:
+    unknown: '<red>알 수 없는 GM 동작입니다: <action>. config.yml의 gm.actions를 확인해 주세요.'
+    arguments: '<red><action> 동작에는 값이 <count>개 필요합니다. 메뉴 설정을 확인해 주세요.'
+    bad-argument: '<red>쓸 수 없는 값입니다: <value>'
+    no-permission: '<red><action> 동작을 실행할 권한이 없습니다.'
+    command-missing: '<red>/<command> 명령이 서버에 없습니다. 해당 플러그인이 켜져 있는지 확인해 주세요.'
+    command-failed: '<red>/<command> 명령이 실행되지 않았습니다. 위 안내를 확인해 주세요.'
+    input-prompt: '<yellow><content>: 채팅으로 값을 입력해 주세요 (<prompt>). (<cancel> 입력 시 취소)'
+    input-invalid: '<red>1 이상 정수로 입력해 주세요: <value> (<cancel> 입력 시 취소)'
+    reason-prompt: '<yellow>채팅으로 사유를 입력해 주세요. (<cancel> 입력 시 취소)'
+    reason-unknown: '<red>없는 사유 번호입니다: <value>'
+    reason-missing: '<red>사유를 먼저 골라 주세요.'
+    no-pending: '<red>확인 대기 중인 동작이 없습니다. 조회 화면에서 동작을 다시 골라 주세요.'
+    cancelled: '<gray>동작을 취소했습니다.'
+  not-found: '<red>서버에 접속한 적이 없는 플레이어입니다: <name>'
+  loading: '<gray><name> 님의 정보를 불러오는 중입니다.'
+  no-lookup: '<red>조회 중인 플레이어가 없습니다. 먼저 /shkgm <플레이어>로 조회해 주세요.'
+  partial: '<yellow>일부 항목을 불러오지 못했습니다 (<sections>). 해당 항목은 빈칸으로 표시됩니다. 서버 로그를 확인해 주세요.'
+  menu-unavailable: '<red>조회 화면(<menu>)을 열 수 없습니다. 메뉴 플러그인과 config.yml의 gm 설정을 확인해 주세요.'
+  storage-usage: '사용법: /shkgm storage <장소> (장소: <sites>)'
+  view:
+    title: '<target> 님의 <kind> (읽기 전용)'
+    kind-bag: '추가 인벤토리'
+    kind-storage: '<site> 보관함'
+    kind-ender: '프리미엄 엔더창고'
+    none: '<gray><target> 님은 <kind>에 저장된 내용이 없습니다.'
+    unavailable: '<red>보관함 내용을 읽지 못했습니다. 서버 로그를 확인해 주세요.'

@@ -41,6 +41,7 @@ public class SHKTown extends JavaPlugin {
     private static final String TUTORIAL_GRANT_PATH = "license.life.tutorial-grant";
     private static final String PROFESSIONAL_SLOTS_PATH = "license.professional.slots";
     private static final int DEFAULT_DRAIN_TIMEOUT_SECONDS = 30;
+    private static final int DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS = 30;
     /** HikariCP 기본값과 같다. config.yml database.maximum-pool-size로 바꾼다. */
     private static final int DEFAULT_POOL_SIZE = 10;
     private static final int MAX_DRAIN_TIMEOUT_SECONDS = 600;
@@ -70,6 +71,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.bootstrap.PremiumBootstrap premium;
     /** 추가 인벤토리 (크레딧 §3.다). 테이블을 만들지 못하면 null. */
     private kr.shkworld.shktown.listener.storage.ExtraInventory extraInventory;
+    private kr.shkworld.shktown.bootstrap.GmBootstrap gm;
     /** 폰 연락처·문자. 초기화에 실패하면 null. */
     private kr.shkworld.shktown.service.phone.PhoneContacts phoneContacts;
     /** 내비 (navigation.yml). */
@@ -98,6 +100,8 @@ public class SHKTown extends JavaPlugin {
     private EconomyBootstrap economy;
     /** 시작할 때 한 번만 읽는다 (옛 키 경고가 모듈마다 반복 출력되지 않게). */
     private Messages messages;
+    /** 관리 행위 사유·기록 (POL-101). 점검·안전 종료가 DB보다 먼저 켜지므로 DB는 나중에 붙인다. */
+    private kr.shkworld.shktown.service.audit.AdminAudit adminAudit;
 
     @Override
     public void onEnable() {
@@ -112,16 +116,22 @@ public class SHKTown extends JavaPlugin {
         gate.refusal(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                 .serialize(messages.get("common.draining")));
         economy = new EconomyBootstrap(this);
+        adminAudit = kr.shkworld.shktown.service.audit.AdminAudit.load(this, messages);
         // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
         enableSafeShutdown();
+        try {
+            enableMaintenance();
+        } catch (RuntimeException | LinkageError e) {
+            getLogger().log(Level.SEVERE, "점검 예약(/shkmaint)을 켜지 못했습니다. Maintenance 플러그인 버전을 확인해 주세요.", e);
+        }
         // 상점 보호는 다른 초기화보다 먼저, 그와 독립적으로 켠다 (DB·설정 오류와 무관하게 접속 조건·거래 차단 유지).
         market = new MarketBootstrap(this);
-        market.enable(gate, messages);
+        market.enable(gate, messages, adminAudit);
         var dev = new kr.shkworld.shktown.command.admin.DevCommands(this,
-                getConfig().getBoolean("dev-commands.enabled", false), () -> licenseDatabase);
+                getConfig().getBoolean("dev-commands.enabled", false), () -> licenseDatabase, adminAudit);
         getCommand("shkdev").setExecutor(dev);
         getCommand("shkdev").setTabCompleter(dev);
-        kr.shkworld.shktown.command.CommandTabs.register(this);
+        kr.shkworld.shktown.command.CommandTabs.register(this, adminAudit.reasons());
         // 바닐라 발전 과제·레시피 해금 차단 (POL-067). 서버 설정(spigot.yml '*')과 함께 쓴다. DB와 무관하게 켠다.
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.VanillaAdvancementBlocker(), this);
         // 아이템 안전 규칙(투척 금지·거래 불가 전달 차단)도 DB·설정 오류와 무관하게 켠다.
@@ -259,7 +269,26 @@ public class SHKTown extends JavaPlugin {
                     }
                 });
         shutdown.enable();
-        new ServerCommands(this, shutdown).enable();
+        new ServerCommands(this, shutdown, adminAudit).enable();
+    }
+
+    /** /shkmaint: Maintenance 플러그인 점검 예약 + 켜지기 직전 신규 요청 차단 (operations.md 8.1). */
+    private void enableMaintenance() {
+        if (!getServer().getPluginManager().isPluginEnabled("Maintenance")) {
+            getLogger().warning("Maintenance 플러그인이 없어 /shkmaint를 쓸 수 없습니다.");
+            return;
+        }
+        int lead = getConfig().getInt("maintenance.drain-lead-seconds", DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS);
+        if (lead < 1 || lead > MAX_DRAIN_TIMEOUT_SECONDS) {
+            getLogger().warning("maintenance.drain-lead-seconds는 1~" + MAX_DRAIN_TIMEOUT_SECONDS + " 사이여야 합니다 ("
+                    + lead + "). 기본값 " + DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS + "초를 씁니다.");
+            lead = DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS;
+        }
+        var refusal = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(messages.get("maintenance.draining"));
+        var flow = new kr.shkworld.shktown.core.common.MaintenanceFlow(gate,
+                kr.shkworld.shktown.service.MaintenanceBridge.connect(getServer()), Duration.ofSeconds(lead), refusal);
+        new kr.shkworld.shktown.command.admin.MaintenanceCommands(this, flow, Clock.systemUTC(), adminAudit).enable();
     }
 
     /** 공통 체력의 사망 페널티를 경제에 연결한다 (영수증 검증된 MeowEco가 없거나 비율 0이면 페널티 없음). */
@@ -320,7 +349,7 @@ public class SHKTown extends JavaPlugin {
             extensions.put("비상무기고", new kr.shkworld.shktown.command.civil.CivilArmoryCommand(civil, armory, messages));
             enablePoliceTeleport(yaml, policeRules, tasks);
             new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages,
-                    extensions).enable();
+                    extensions, adminAudit).enable();
             if (livingJobs != null) {
                 // 폰 공무직 앱 값 (근무 시간·급여·추가근무 대기·승인 목록)
                 livingJobs.placeholders(new kr.shkworld.shktown.service.civil.CivilPlaceholders(civil)::placeholder, "civil_");
@@ -526,6 +555,7 @@ public class SHKTown extends JavaPlugin {
         migrateSchema();
         market.attachDatabase(licenseDatabase);
         LifeLicenseSchema.initialize(licenseDatabase);
+        adminAudit.connect(licenseDatabase);
         retireGathering();
         EconomySchema.initialize(licenseDatabase);
         var treasuryStorage = new kr.shkworld.shktown.persistence.treasury.TreasuryStorage();
@@ -566,29 +596,30 @@ public class SHKTown extends JavaPlugin {
                 getConfig().getLong("treasury.alert-threshold", -10_000_000));
         getServer().getPluginManager().registerEvents(deficitAlerts, this);
         new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage, shopPurchases,
-                deficitAlerts).enable();
+                deficitAlerts, adminAudit).enable();
         economy.useRevenue(new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasuryStorage,
                 treasuryRevenueShare()));
         var licenses = new LifeLicenseRepository();
         tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, licenses, settings);
         tutorialGrantSettings = settings;
         // 농사·도축처럼 튜토리얼로 주지 않는 생활 라이센스의 운영진 테스트 지급 (POLICIES-POL-022, farming.md DEC-008).
-        new LicenseCommands(this, licenseDatabase, new LifeLicenseGrant(licenses)).enable();
+        new LicenseCommands(this, licenseDatabase, new LifeLicenseGrant(licenses), licenses, adminAudit).enable();
         // 초과 경험치 보정 (개발자 확정 2026-12-16). 상한은 아래 직업 초기화에서 등록되므로 실행 시점에 저장소를 읽는다.
         new kr.shkworld.shktown.command.admin.ExperienceCorrectionCommands(this, licenseDatabase, licenses,
-                () -> professions == null ? null : professions.progress()).enable();
+                () -> professions == null ? null : professions.progress(), adminAudit).enable();
         var plugins = getServer().getPluginManager();
         var currency = getConfig().getString("economy.currency", "").trim();
-        economy.connect(licenseDatabase, licenses, currency);
+        economy.connect(licenseDatabase, licenses, currency, adminAudit);
         // 은행을 먼저 연다: 정착 지원금·물건 구매·승급 서비스가 만들어질 때 장부 훅을 받는다.
         try {
-            bank = kr.shkworld.shktown.bootstrap.BankBootstrap.start(this, licenseDatabase, economy, messages, currency);
+            bank = kr.shkworld.shktown.bootstrap.BankBootstrap.start(this, licenseDatabase, economy, messages, currency,
+                    adminAudit);
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "은행(장부·송금)을 초기화하지 못했습니다. 송금과 거래 내역을 막습니다.", e);
         }
         settlement = kr.shkworld.shktown.bootstrap.SettlementPayout.connect(this, messages, economy, licenseDatabase, currency);
         try {
-            premium = kr.shkworld.shktown.bootstrap.PremiumBootstrap.start(this, licenseDatabase, messages, gate);
+            premium = kr.shkworld.shktown.bootstrap.PremiumBootstrap.start(this, licenseDatabase, messages, gate, adminAudit);
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "프리미엄을 초기화하지 못했습니다. 프리미엄 엔더창고를 막습니다.", e);
         }
@@ -603,15 +634,21 @@ public class SHKTown extends JavaPlugin {
             getLogger().log(Level.SEVERE, "추가 인벤토리를 초기화하지 못했습니다. /가방과 확장권 사용을 막습니다.", e);
         }
         try {
+            gm = kr.shkworld.shktown.bootstrap.GmBootstrap.start(this, licenseDatabase, messages, professionalSlots,
+                    () -> civil == null ? null : civil.rules(), adminAudit);
+        } catch (RuntimeException e) {
+            getLogger().log(Level.SEVERE, "GM 조회 화면을 초기화하지 못했습니다. /shkgm을 막습니다.", e);
+        }
+        try {
             notices = new kr.shkworld.shktown.service.notice.Notices(this, licenseDatabase,
-                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages);
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages, adminAudit);
             notices.enable();
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "공지를 초기화하지 못했습니다.", e);
             notices = null;
         }
         try {
-            navigation = new kr.shkworld.shktown.service.navigation.Navigation(this, messages, locations);
+            navigation = new kr.shkworld.shktown.service.navigation.Navigation(this, messages, locations, adminAudit);
             navigation.enable();
             if (playerPreferences != null) {
                 var prefs = playerPreferences;
@@ -642,7 +679,7 @@ public class SHKTown extends JavaPlugin {
             getLogger().log(Level.SEVERE, "연락처·문자를 초기화하지 못했습니다.", e);
         }
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
-                economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts, locations);
+                economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts, locations, adminAudit);
         // 알바 현황 (프리미엄 앱): 시설(알바 자리)이 만들어진 뒤에 연결한다.
         if (facilities.partTime() != null) {
             facilities.partTime().playEvents(alphaData.events());
@@ -659,7 +696,7 @@ public class SHKTown extends JavaPlugin {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
                 gifts.initialize(licenseDatabase);
                 var giftTasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
-                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages)
+                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages, adminAudit)
                         .source(licenseDatabase).enable();
                 giftBadge = new kr.shkworld.shktown.service.gift.GiftBadge(this, gifts, giftTasks);
                 giftBadge.enable();
@@ -674,7 +711,7 @@ public class SHKTown extends JavaPlugin {
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu,
                         playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences,
-                        locations);
+                        locations, adminAudit);
                 connectDeathPenalty(currency);
                 if (livingJobs.health() != null) {
                     livingJobs.health().playEvents(alphaData.events());
@@ -729,13 +766,18 @@ public class SHKTown extends JavaPlugin {
                 if (partTimeBoard != null) {
                     livingJobs.placeholders(partTimeBoard::placeholder, "parttime_");
                 }
+                if (gm != null) {
+                    livingJobs.placeholders(gm.placeholders()::placeholder,
+                            kr.shkworld.shktown.service.gm.GmPlaceholders.PREFIX);
+                }
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "생활 직업을 초기화하지 못했습니다.", e);
             }
             // 전문 직업(목공·제련)과 공통 작업대 (S16). 생활 직업과 따로 초기화한다.
             try {
                 professions = new kr.shkworld.shktown.bootstrap.ProfessionBootstrap(this, licenseDatabase,
-                        economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots);
+                        economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots,
+                        adminAudit);
                 professions.buffs(livingJobs == null ? null : livingJobs.buffs());
                 professions.playEvents(alphaData.events());
                 if (livingJobs != null) {
@@ -800,7 +842,7 @@ public class SHKTown extends JavaPlugin {
                         kr.shkworld.shktown.config.ServerYaml.load(this, "theft.yml"));
                 vendingTheft = new kr.shkworld.shktown.listener.theft.VendingTheft(this, messages, gate, theftSettings,
                         licenseDatabase, () -> professions == null ? null : professions.progress(),
-                        getConfig().getBoolean("theft.enabled", false));
+                        getConfig().getBoolean("theft.enabled", false), adminAudit);
                 vendingTheft.buffs(livingJobs == null ? null : livingJobs.buffs());
                 vendingTheft.playEvents(alphaData.events());
                 vendingTheft.police(police);
@@ -862,6 +904,10 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (gm != null) {
+            gm.close();
+            gm = null;
+        }
         if (uniformSpeed != null) {
             uniformSpeed.disable();
             uniformSpeed = null;
@@ -1018,7 +1064,7 @@ public class SHKTown extends JavaPlugin {
                     this::transitBlockedStates, taxiExtras, new kr.shkworld.shktown.service.transit.SafeTeleportMover(this),
                     currency);
         }
-        new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, messages).enable();
+        new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, messages, adminAudit).enable();
         // 플레이어 이용 흐름 (/교통, 이용 메뉴 값, 택시 대기). 결제 확인을 쓸 수 없으면 이용만 막고 목록·값은 보여 준다.
         transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get, taxiExtras,
                 this::transitBlockedStates, trips, fares, currency, alphaData.events());

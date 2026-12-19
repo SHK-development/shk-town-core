@@ -122,7 +122,8 @@ public final class ProfessionBootstrap {
 
     public ProfessionBootstrap(JavaPlugin plugin, DataSource database, PromotionService promotions, String currency,
                                ServiceGate gate, Messages messages, TreasuryStorage treasury,
-                               ProfessionalSlotSettings slots) throws IOException, SQLException {
+                               ProfessionalSlotSettings slots, kr.shkworld.shktown.service.audit.AdminAudit audit)
+            throws IOException, SQLException {
         this.plugin = plugin;
         ProfessionalLicenseSchema.initialize(database);
         var quickAccess = new QuickAccessStorage();
@@ -206,7 +207,8 @@ public final class ProfessionBootstrap {
         new ProfessionalLicenseCommands(plugin, licenses, professions, engine, tasks, gate, messages, credits).enable();
         slotsFeed = new kr.shkworld.shktown.service.license.ProfessionalSlotsFeed(plugin, tasks, licenses);
         slotsFeed.enable();
-        new ProfessionalAdminCommands(plugin, database, licenses, progress, professions, certificates, engine).enable();
+        new ProfessionalAdminCommands(plugin, database, licenses, progress, professions, certificates, engine, audit)
+                .enable();
         new WorkbenchCommands(plugin, engine, menu, messages).enable();
         if (events.isPluginEnabled("PlaceholderAPI")) {
             new WorkbenchPlaceholders(plugin, engine).register();

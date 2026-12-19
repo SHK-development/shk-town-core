@@ -36,10 +36,13 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
     private final Map<String, ProfessionConfig> professions;
     private final Certificates certificates;
     private final WorkbenchEngine workbench;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
     public ProfessionalAdminCommands(JavaPlugin plugin, DataSource database, ProfessionalLicenseService licenses,
                                      ProfessionalProgressRepository progress, Map<String, ProfessionConfig> professions,
-                                     Certificates certificates, WorkbenchEngine workbench) {
+                                     Certificates certificates, WorkbenchEngine workbench,
+                                     kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.database = database;
         this.licenses = licenses;
@@ -63,7 +66,11 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
             sender.sendMessage("권한이 없습니다.");
             return true;
         }
-        if (args.length != 3) {
+        if (args.length < 3) {
+            return false;
+        }
+        var sub = args[0].toLowerCase(java.util.Locale.ROOT);
+        if (sub.equals("info") && args.length != 3) {
             return false;
         }
         var profession = professions.get(args[2].toLowerCase(java.util.Locale.ROOT));
@@ -85,14 +92,26 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
         }
         var license = profession.license();
         String name = args[1];
-        Work work = switch (args[0].toLowerCase(java.util.Locale.ROOT)) {
+        kr.shkworld.shktown.service.audit.AdminAudit.Request request = null;
+        if (!sub.equals("info")) {
+            request = audit.request(sender, "license.pro-" + sub, args, 3);
+            if (request == null) {
+                return true;
+            }
+        }
+        var audited = request;
+        Work work = switch (sub) {
             case "grant" -> () -> {
-                boolean added = JdbcTransaction.run(database, c -> progress.grant(c, id, license));
+                boolean added = JdbcTransaction.run(database, c -> {
+                    boolean granted = progress.grant(c, id, license);
+                    if (granted) {
+                        audit.record(c, audited.done(id, name, license.getId() + " 보유 기록", "미보유", "보유"));
+                    }
+                    return granted;
+                });
                 if (!added) {
                     return name + "은(는) 이미 " + license.getId() + "를 보유하고 있습니다. 바꾸지 않았습니다.";
                 }
-                plugin.getLogger().info("운영진 전문 라이센스 지급: player=" + id + ", license=" + license.getId()
-                        + ", by=" + sender.getName());
                 giveCertificate(id, profession);
                 return name + "에게 " + license.getId() + " 보유를 기록했습니다 (접속 중이면 자격증 지급).";
             };
@@ -104,11 +123,22 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                     }
                 }
                 giveCertificate(id, profession);
+                audit.recordAsync(audited.done(id, name, license.getId() + " 자격증 재지급 (접속 중일 때만)", null, null));
                 return name + "에게 " + license.getId() + " 자격증을 지급합니다 (접속 중일 때만).";
             };
-            case "equip" -> () -> name + ": " + licenses.equip(id, license);
+            // 장착·해제는 서비스가 자기 트랜잭션을 쓴다: 성공 직후 별도 트랜잭션으로 기록한다 (operations.md 8.2)
+            case "equip" -> () -> {
+                var result = licenses.equip(id, license);
+                if (result.result() == ProfessionalLicenseService.Result.ACTIVATED) {
+                    audit.recordAsync(audited.done(id, name, license.getId() + " 장착", "미장착", "장착"));
+                }
+                return name + ": " + result;
+            };
             case "unequip" -> () -> {
                 var result = licenses.relinquish(id, license);
+                if (result == ProfessionalLicenseService.Result.RELINQUISHED) {
+                    audit.recordAsync(audited.done(id, name, license.getId() + " 해제", "장착", "보유 상실 (성장 유지)"));
+                }
                 if (result == ProfessionalLicenseService.Result.RELINQUISHED) {
                     plugin.getServer().getScheduler().runTask(plugin,
                             () -> workbench.closeProfession(id, license.getId(), StopReason.NO_LICENSE));

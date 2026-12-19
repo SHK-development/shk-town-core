@@ -57,9 +57,12 @@ public final class CivilCommands {
         List<String> complete(Player player, String prefix);
     }
 
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
+
     public CivilCommands(JavaPlugin plugin, CivilService service, kr.shkworld.shktown.service.civil.CivilAlert alert,
                          Map<String, Integer> rankQuotaMinGrade, CivilStorage storage, PlayerTasks tasks, Messages messages,
-                         Map<String, Extension> extensions) {
+                         Map<String, Extension> extensions, kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         if (extensions.keySet().stream().anyMatch(SUBCOMMANDS::contains)) {
             throw new IllegalArgumentException("기본 /공무 하위 명령과 겹침: " + extensions.keySet());
         }
@@ -468,9 +471,18 @@ public final class CivilCommands {
             sender.sendMessage(messages.get("civil.alert.bad-level", "levels", levelNames(settings.get())));
             return;
         }
-        alert.change(args[1], level.get(), "admin:" + sender.getName(), net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+        var request = audit.request(sender, "alert.level", args, 3);
+        if (request == null) {
+            return;
+        }
+        var agency = args[1];
+        var before = alert.current(agency).map(kr.shkworld.shktown.service.civil.CivilAlert.Level::name).orElse(null);
+        alert.change(agency, level.get(), "admin:" + sender.getName(), net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                         .serialize(messages.get("civil.alert.admin-name")),
-                () -> sender.sendMessage(messages.get("civil.alert.changed-admin", "level", level.get().name())),
+                () -> {
+                    audit.recordAsync(request.done(null, agency, "기관 위험 단계 변경", before, level.get().name()));
+                    sender.sendMessage(messages.get("civil.alert.changed-admin", "level", level.get().name()));
+                },
                 () -> sender.sendMessage(messages.get("civil.unavailable")));
     }
 
@@ -635,9 +647,15 @@ public final class CivilCommands {
                 return true;
             }
             if (args.length >= 4 && args[0].equals("임명")) {
-                appoint(sender, args[1], args[2], args[3]);
+                var request = audit.request(sender, "civil.appoint", args, 4);
+                if (request != null) {
+                    appoint(sender, args[1], args[2], args[3], request);
+                }
             } else if (args.length >= 2 && args[0].equals("해임")) {
-                remove(sender, args[1]);
+                var request = audit.request(sender, "civil.remove", args, 2);
+                if (request != null) {
+                    remove(sender, args[1], request);
+                }
             } else if (args.length >= 2 && args[0].equals("위험단계")) {
                 adminAlertLevel(sender, args);
             } else if (args.length >= 2 && args[0].equals("목록")) {
@@ -648,8 +666,8 @@ public final class CivilCommands {
                     adminList(sender, agency.get());
                 }
             } else {
-                sender.sendMessage(Component.text("/shkcivil 임명 <플레이어> <기관> <직급> | 해임 <플레이어> | 목록 <기관>"
-                        + " | 위험단계 <기관> [단계]  기관: "
+                sender.sendMessage(Component.text("/shkcivil 임명 <플레이어> <기관> <직급> <사유...> | 해임 <플레이어> <사유...>"
+                        + " | 목록 <기관> | 위험단계 <기관> [단계 <사유...>]  기관: "
                         + String.join(", ", service.rules().agencies().keySet())));
             }
             return true;
@@ -662,6 +680,15 @@ public final class CivilCommands {
             }
             if (args.length == 2 && args[0].equals("위험단계")) {
                 return alert.all().keySet().stream().filter(a -> a.startsWith(args[1])).toList();
+            }
+            if (args.length >= 5 && args[0].equals("임명")) {
+                return audit.completeReason("civil.appoint", args, 4);
+            }
+            if (args.length >= 3 && args[0].equals("해임")) {
+                return audit.completeReason("civil.remove", args, 2);
+            }
+            if (args.length >= 4 && args[0].equals("위험단계")) {
+                return audit.completeReason("alert.level", args, 3);
             }
             if (args.length == 3 && args[0].equals("위험단계")) {
                 return alert.settings(args[1]).map(CivilCommands::levelNames).map(n -> List.of(n.split(", ")))
@@ -691,7 +718,7 @@ public final class CivilCommands {
     }
 
     /** 운영진 임명: 기관장 포함 모든 직급. 다른 기관 소속이면 옮긴다. */
-    private void appoint(CommandSender sender, String name, String agencyId, String rankText) {
+    private void appoint(CommandSender sender, String name, String agencyId, String rankText, kr.shkworld.shktown.service.audit.AdminAudit.Request request) {
         var agency = service.rules().agency(agencyId);
         if (agency.isEmpty()) {
             sender.sendMessage(messages.get("civil.bad-agency", "agency", agencyId));
@@ -714,20 +741,30 @@ public final class CivilCommands {
             if (full(c, agency.get(), rank.get(), id)) {
                 return "civil.quota-full";
             }
+            var before = storage.member(c, id).map(m -> m.agency() + " " + m.rank()).orElse("없음");
             storage.put(c, new Member(id, display, agency.get().id(), rank.get().code()), by, System.currentTimeMillis());
+            audit.record(c, request.done(id, display, "공무직 임명", before, agency.get().id() + " " + rank.get().code()));
             return null;
         }), refusal -> done(sender, id, refusal, "civil.hired", display, rank.get(), agency.get()),
                 () -> sender.sendMessage(messages.get("civil.unavailable")));
     }
 
-    private void remove(CommandSender sender, String name) {
+    private void remove(CommandSender sender, String name, kr.shkworld.shktown.service.audit.AdminAudit.Request request) {
         var target = known(name);
         if (target.isEmpty()) {
             sender.sendMessage(messages.get("civil.target-unknown", "player", name));
             return;
         }
         var id = target.get().getUniqueId();
-        tasks.run(SYSTEM, connection -> JdbcTransaction.run(connection, c -> storage.remove(c, id)), removed -> {
+        var display = target.get().getName() == null ? name : target.get().getName();
+        tasks.run(SYSTEM, connection -> JdbcTransaction.run(connection, c -> {
+            var before = storage.member(c, id);
+            if (before.isEmpty() || !storage.remove(c, id)) {
+                return false;
+            }
+            audit.record(c, request.done(id, display, "공무직 해임", before.get().agency() + " " + before.get().rank(), "없음"));
+            return true;
+        }), removed -> {
             if (!removed) {
                 sender.sendMessage(messages.get("civil.not-member-target", "player", name));
                 return;
@@ -735,7 +772,6 @@ public final class CivilCommands {
             service.forceOut(id, sender.getName());
             reload(id);
             sender.sendMessage(messages.get("civil.dismissed", "player", name, "agency", "-"));
-            plugin.getLogger().info("[공무직] 운영진 해임: " + name + " by " + sender.getName());
         }, () -> sender.sendMessage(messages.get("civil.unavailable")));
     }
 
