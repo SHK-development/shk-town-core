@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.bootstrap;
 
+import kr.shkworld.shktown.command.civil.CityHallWeeklyCommand;
 import kr.shkworld.shktown.command.civil.CivilCommands;
 import kr.shkworld.shktown.config.ServerYaml;
 import kr.shkworld.shktown.config.cityhall.CityHallTaxiSettings;
@@ -28,8 +29,11 @@ import org.bukkit.plugin.java.JavaPlugin;
 import javax.sql.DataSource;
 import java.io.IOException;
 import java.sql.SQLException;
+import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.logging.Level;
 
 /**
@@ -89,6 +93,40 @@ public final class CityHallBootstrap {
             plugin.getLogger().info("시청 전입: 대기 " + settings.waitMillis() / 1000 + "초");
         } catch (IOException | SQLException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "시청 전입을 초기화하지 못했습니다 (cityhall.arrival·DB 확인).", e);
+        }
+    }
+
+    /**
+     * 시청 주간 안내 기록 조회 {@code /시청 주간 기록} (시청 기획서 2.바, T-CORE-041). 볼 사람을 직급으로 가리므로 공무직이 켜져
+     * 있어야 한다. 기록은 전입 대기({@link #arrivals})가 남기며, 전입이 꺼져 있어도 지난 기록은 볼 수 있게 표를 준비한다.
+     */
+    public void weekly(CivilService civil) {
+        var command = Objects.requireNonNull(plugin.getCommand("시청"), "plugin.yml에 없는 명령: 시청");
+        if (civil == null) {
+            command.setExecutor((sender, c, label, args) -> {
+                sender.sendMessage(messages.get("cityhall.weekly-unavailable"));
+                return true;
+            });
+            return;
+        }
+        try {
+            var config = plugin.getConfig();
+            var storage = new ArrivalStorage();
+            storage.initialize(database);
+            var ranks = new HashSet<>(config.getStringList("cityhall.weekly.viewer-ranks"));
+            if (!config.isList("cityhall.weekly.viewer-ranks")) {
+                ranks.addAll(List.of("mayor", "manager"));
+            }
+            new CityHallWeeklyCommand(plugin, messages, civil, storage, new PlayerTasks(plugin, database),
+                    config.getString("cityhall.weekly.agency", "cityhall"), ranks,
+                    config.getLong("cityhall.arrival.wait-seconds", 300) / 60,
+                    ZoneId.of(config.getString("cityhall.weekly.zone", "Asia/Seoul"))).enable();
+        } catch (IOException | SQLException | RuntimeException e) {
+            plugin.getLogger().log(Level.SEVERE, "시청 주간 기록을 초기화하지 못했습니다 (config.yml cityhall.weekly·DB 확인).", e);
+            command.setExecutor((sender, c, label, args) -> {
+                sender.sendMessage(messages.get("cityhall.weekly-unavailable"));
+                return true;
+            });
         }
     }
 

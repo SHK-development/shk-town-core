@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.listener.cityhall;
 
 import kr.shkworld.shktown.core.cityhall.Arrival;
+import kr.shkworld.shktown.core.cityhall.DutyWatch;
 import kr.shkworld.shktown.event.TutorialCompletedEvent;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
@@ -35,6 +36,9 @@ import java.util.function.Predicate;
  * 실행하는 데까지만 한다. 심화 전달(이동·안내·훅)은 DB "전달 대기"로 남겨, 기록 직후 시민이 나가거나 서버가 꺼져도 다음 접속 때
  * 한다(QA 권장 2026-12-17). 전달한 뒤 대기를 지우기 전에 서버가 꺼지면 다음 접속 때 한 번 더 전달될 수 있다(최소 한 번).
  * 안내 완료의 후속 명령은 오프라인이어도 이름으로 바로 실행하므로 전달 대기를 두지 않는다.
+ *
+ * <p>주간 안내 기록(시청 기획서 2.바, T-CORE-041): 심화로 바꾸는 트랜잭션에서 이유와, 대기 시간 경과라면 대기 시작부터
+ * 쉬지 않고 근무한 직원({@link DutyWatch})을 함께 남긴다. 근무 관찰은 대기 시민이 없어도 {@code check-ticks}마다 한다.
  */
 public final class CityHallArrivals implements Listener {
     /**
@@ -70,6 +74,8 @@ public final class CityHallArrivals implements Listener {
     private final Set<UUID> delivered = new HashSet<>();
     /** 알파 플레이 데이터: 전입 단계 진입 기록 (alpha-data.md ADATA-REQ-005). 연결하지 않으면 기록하지 않는다. */
     private PlayEvents events = PlayEvents.NONE;
+    /** 근무 중인 시청 공무원을 언제부터 봤는지 (메인 스레드에서만). 직원별 안내 지연 판정. */
+    private final DutyWatch watch = new DutyWatch();
     private static final long RETRY_MILLIS = 30_000L;
 
     public CityHallArrivals(JavaPlugin plugin, Messages messages, Settings settings, ArrivalStorage storage,
@@ -95,23 +101,31 @@ public final class CityHallArrivals implements Listener {
         plugin.getServer().getOnlinePlayers().forEach(this::load); // /reload 등으로 이미 접속해 있는 시민
     }
 
-    int staffOnDuty() {
-        int count = 0;
+    /** [메인] 근무 중인 시청 공무원 수. 부를 때마다 근무 관찰({@link #watch})도 갱신한다. */
+    int staffOnDuty(long now) {
+        var staff = new java.util.HashMap<UUID, String>();
         for (var player : plugin.getServer().getOnlinePlayers()) {
             if (onDuty.test(player)) {
-                count++;
+                staff.put(player.getUniqueId(), player.getName());
             }
         }
-        return count;
+        watch.observe(staff, now);
+        return staff.size();
     }
 
     @EventHandler
     public void onTutorialCompleted(TutorialCompletedEvent event) {
         var id = event.player();
         long now = System.currentTimeMillis();
-        var arrival = Arrival.start(id, staffOnDuty(), now);
+        var arrival = Arrival.start(id, staffOnDuty(now), now);
         // 같은 플레이어에게 여러 번 올 수 있다: 처음 한 번만 기록되고, 이미 있으면 아무것도 하지 않는다
-        tasks.run(id, c -> JdbcTransaction.run(c, x -> storage.insert(x, arrival, now)), inserted -> {
+        tasks.run(id, c -> JdbcTransaction.run(c, x -> {
+            boolean inserted = storage.insert(x, arrival, now);
+            if (inserted && arrival.stage() == Arrival.Stage.ADVANCED) {
+                storage.recordAdvance(x, id, Arrival.AdvanceReason.NO_STAFF_AT_START, List.of(), now);
+            }
+            return inserted;
+        }), inserted -> {
             if (!inserted) {
                 return;
             }
@@ -178,18 +192,24 @@ public final class CityHallArrivals implements Listener {
 
     /** [메인] 대기 시민마다 심화 조건(5분 경과·근무 공무원 0명)을 본다. */
     void check() {
+        long now = System.currentTimeMillis();
+        int staff = staffOnDuty(now); // 대기 시민이 없어도 근무 관찰은 이어 간다
         if (waiting.isEmpty()) {
             return;
         }
-        int staff = staffOnDuty();
-        long now = System.currentTimeMillis();
         for (var arrival : List.copyOf(waiting.values())) {
             if (!finishing.contains(arrival.player()) && retryAt.getOrDefault(arrival.player(), 0L) <= now
                     && arrival.shouldAdvance(staff, now, settings.waitMillis())) {
-                finish(arrival.player(), Arrival.Stage.ADVANCED, null, now);
+                var reason = arrival.advanceReason(now, settings.waitMillis());
+                var delayed = reason == Arrival.AdvanceReason.TIMEOUT
+                        ? watch.continuousSince(arrival.startedAt()) : List.<DutyWatch.Staff>of();
+                finish(arrival.player(), Arrival.Stage.ADVANCED, null, now, new Advance(reason, delayed));
             }
         }
     }
+
+    /** 심화 기록에 함께 남길 이유와 지연 직원. */
+    private record Advance(Arrival.AdvanceReason reason, List<DutyWatch.Staff> delayed) {}
 
     /** [메인] {@code /공무 안내 <이름>}: 근무 중인 시청 공무원이 대기 시민의 전입을 마친다. */
     public void guide(Player staff, String[] args) {
@@ -206,7 +226,7 @@ public final class CityHallArrivals implements Listener {
             staff.sendMessage(messages.get("cityhall.arrival-not-waiting", "player", args[1]));
             return;
         }
-        finish(target.getUniqueId(), Arrival.Stage.GUIDED, staff.getUniqueId(), System.currentTimeMillis());
+        finish(target.getUniqueId(), Arrival.Stage.GUIDED, staff.getUniqueId(), System.currentTimeMillis(), null);
     }
 
     /** 안내 탭 완성: 접속 중인 대기 시민 이름. */
@@ -215,9 +235,16 @@ public final class CityHallArrivals implements Listener {
                 .map(Player::getName).filter(n -> n.startsWith(prefix)).sorted().toList();
     }
 
-    private void finish(UUID id, Arrival.Stage to, UUID staff, long now) {
+    /** @param advance 심화일 때 주간 기록에 남길 것 (안내 완료는 null) */
+    private void finish(UUID id, Arrival.Stage to, UUID staff, long now, Advance advance) {
         finishing.add(id);
-        tasks.run(id, c -> JdbcTransaction.run(c, x -> storage.finish(x, id, to, staff, now)), changed -> {
+        tasks.run(id, c -> JdbcTransaction.run(c, x -> {
+            boolean changed = storage.finish(x, id, to, staff, now);
+            if (changed && advance != null) {
+                storage.recordAdvance(x, id, advance.reason(), advance.delayed(), now);
+            }
+            return changed;
+        }), changed -> {
             finishing.remove(id);
             waiting.remove(id);
             retryAt.remove(id);
