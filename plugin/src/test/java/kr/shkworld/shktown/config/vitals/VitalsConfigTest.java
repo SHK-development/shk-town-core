@@ -31,7 +31,7 @@ class VitalsConfigTest {
         // D-032: 구운 고기는 cooking.yml이 정한다 (vitals.yml에 두면 요리 섭취 효과에서 빠진다)
         assertEquals(0, hunger.restore("shktown:slaughter_cooked_chicken"));
         assertEquals(0, hunger.restore("shktown:facility_water"), "생수는 배고픔을 채우지 않는다");
-        assertTrue(thirst.restore("shktown:facility_water") > 0, "생수는 목마름을 채운다");
+        assertEquals(35, thirst.restore("shktown:facility_water"), "생수는 목마름을 35 채운다 (COOK-REQ-030 확정)");
         // D-026(개발자 결정 2026-12-18): 0이면 달리기만 막고 걷기 속도·생활 작업은 그대로
         assertEquals(new VitalRules.Empty(0, true, false), hunger.empty());
         assertEquals(hunger.empty(), thirst.empty(), "목마름 0일 때 효과는 배고픔과 같게 (개발자 지시 2026-12-16)");
