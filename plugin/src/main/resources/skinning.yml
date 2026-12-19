@@ -49,8 +49,9 @@ session: {daily-entries: 3, animals: 10, seconds: 300, complete-delay-seconds: 3
 # 마지막 동물을 잡은 직후 한 번 재생하는 완료 사운드. 빈 문자열('')이면 소리를 내지 않는다
 complete-sound: 'minecraft:entity.player.levelup'
 
-# 도축장 안에서만 쓰는 최소 가상 체력 (SLAUGHTER-DEC-004). fatal 이하가 되면 기절 없이 즉시 사망
-health: {max: 100, fatal: 20}
+# 도축장 안에서만 쓰는 최소 가상 체력 (SLAUGHTER-DEC-004). fatal 이하가 되면 기절 없이 즉시 사망.
+# 0이면 체력 0 도달 시 즉사 (POL-105, 2026-12-20: 이전 "20 이하 즉사"를 바꿈)
+health: {max: 100, fatal: 0}
 
 # 5급 경험치는 이 값에서 멈춘다 (개발자 2026-12-09)
 experience-cap: 15000
