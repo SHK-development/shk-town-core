@@ -37,16 +37,22 @@ class PawnRulesLoaderTest {
         assertEquals(96_500, smallMean, 1e-6);
 
         var bag = rules.appraisals().get("shktown:theft_vinyl_bag");
-        assertEquals(7, bag.independent().size());
-        assertEquals(19, bag.independent().stream().mapToInt(p -> p.rolls()).sum(), "총 판정 19회");
+        assertEquals(8, bag.independent().size(), "통조림이 황도·꽁치 두 줄이 됐다 (POL-103)");
+        assertEquals(22, bag.independent().stream().mapToInt(p -> p.rolls()).sum(), "총 판정 22회 (통조림 3회가 두 품목 3회씩)");
+        assertEquals(60.0, bag.independent().stream().filter(p -> p.item().startsWith("shktown:facility_") && p.item().endsWith("_can"))
+                .mapToDouble(p -> p.percent() * p.rolls()).sum(), 1e-9, "통조림 기대 개수는 옛 20%x3과 같다");
         var smallGoods = rules.appraisals().get("shktown:theft_small_goods");
         var mediumGoods = rules.appraisals().get("shktown:theft_medium_goods");
         assertEquals(1, smallGoods.draws());
         assertEquals(2, mediumGoods.draws());
         assertTrue(smallGoods.table().stream().anyMatch(r -> r.value() == null && r.percent() == 15), "소형 꽝 15%");
         assertTrue(mediumGoods.table().stream().noneMatch(r -> r.value() == null), "중형은 꽝 없음");
-        assertTrue(smallGoods.table().stream().anyMatch(r -> r.value() != null
-                && r.value().item().equals("shktown:facility_canned_food") && r.value().amount() == 5), "통조림 5개");
+        var cans = smallGoods.table().stream().filter(r -> r.value() != null && r.value().item().startsWith("shktown:facility_") && r.value().item().endsWith("_can")).toList();
+        assertEquals(java.util.List.of("shktown:facility_peach_can", "shktown:facility_saury_can"),
+                cans.stream().map(r -> r.value().item()).toList(), "황도·꽁치 통조림");
+        assertTrue(cans.stream().allMatch(r -> r.value().amount() == 5), "통조림 5개");
+        assertEquals(5.0, cans.stream().mapToDouble(r -> r.percent()).sum(), 1e-9, "통조림 당첨 합 5%는 그대로");
+        assertEquals(100.0, smallGoods.table().stream().mapToDouble(r -> r.percent()).sum(), 1e-9, "소형 도난품 표 합 100%");
     }
 
     @Test

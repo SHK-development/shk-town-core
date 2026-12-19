@@ -50,9 +50,12 @@ vitals:
       block-sprint: true
       block-work: false         # 0이어도 생활 작업이 된다
     restore:
-      # [임시값] 편의점 음식: 기획에 회복량이 없다 (POL-089)
-      'shktown:facility_hardtack': 10       # 건빵
-      'shktown:facility_canned_food': 18    # 통조림: 요리 콩통조림(cooking.yml canned_beans, 종합표 이관값 18)과 같게 둠 (PM 2026-12-18)
+      # 편의점 음식 회복량 (건빵은 POL-109 확정, 통조림은 POL-103 확정)
+      'shktown:facility_hardtack': 5        # 건빵 [확정] POL-109: 기획서 아이템 리스트 시트 07 (임시값 10 폐기)
+      # 편의점 통조림 2품목 [확정, POL-103 개발자 결정 2026-12-20]: 허기 15, 갈증 0. 먹으면 빈 통조림 캔이 나온다(cooking.yml eating.returns).
+      # 옛 단일 통조림 facility_canned_food(18)는 대체됐고 config.yml legacy-items가 황도 통조림으로 바꿔 준다.
+      'shktown:facility_peach_can': 15      # 황도 통조림
+      'shktown:facility_saury_can': 15      # 꽁치 통조림
       # 에너지드링크는 배고픔·목마름을 회복하지 않고 야간투시만 준다 (POL-094, CraftEngine facility.yml)
       # 구운 고기(도축 익힌 고기와 같은 음식)와 요리 음식은 여기 두지 않는다: cooking.yml 레시피의 hunger·thirst가 정한다
       # (D-032 개발자 결정 2026-12-19, 기획서 12-17판 닭 16·돼지 19·소 22, 갈증 -8). 여기 두면 요리 섭취 효과에서 빠진다.
