@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.living;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
 import kr.shkworld.shktown.config.living.ResourceNodeRulesLoader;
 
@@ -56,7 +57,8 @@ public final class ResourceNodeRespawns {
     public void deplete(Entity node, ResourceNodeRules rules) {
         var location = node.getLocation();
         pending.put(node.getUniqueId(), new Site(location.getWorld().getUID(), location.getX(), location.getY(),
-                location.getZ(), System.currentTimeMillis() + rules.respawnMillis(), rules.mob(), rules.tag()));
+                location.getZ(), System.currentTimeMillis()
+                + TimeSettings.millis(rules.license().getId(), rules.respawnMillis()), rules.mob(), rules.tag()));
         dirty = true;
         savePending();
         node.remove();

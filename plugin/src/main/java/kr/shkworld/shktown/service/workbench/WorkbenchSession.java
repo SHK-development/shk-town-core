@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.workbench;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.common.QuickAccess;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
@@ -117,7 +118,8 @@ public final class WorkbenchSession {
 
     /** 이 레시피 1회 생산 틱 수. 현재 등급의 직업별 시간(요리 6.5초·6초)과 작업대 속도를 반영한다. */
     public long cycleTicks(Recipe recipe) {
-        return placed.station().cycleTicks(profession.seconds(grade, recipe));
+        return TimeSettings.ticks(profession.license().getId(),
+                (int) Math.min(Integer.MAX_VALUE, placed.station().cycleTicks(profession.seconds(grade, recipe))));
     }
 
     /** 보상표 판정에 더하는 %p (등급 보너스 + 작업대 보너스, 누적·중복 없음). */

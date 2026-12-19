@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.living;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.common.Preference;
 import kr.shkworld.shktown.core.common.Preferences;
 import kr.shkworld.shktown.core.common.ServiceGate;
@@ -415,7 +416,7 @@ public final class SlaughterModule {
         // 세션은 공통 가상 체력의 현재 값에서 시작한다. 즉사 기준(20 이하)은 도축장 예외 규칙(DEC-004·014) 그대로다.
         double entryHealth = health().value(player.getUniqueId());
         var session = new SlaughterSession(player.getUniqueId(), animal, pen, (int) Math.ceil(entryHealth),
-                System.currentTimeMillis() + rules.seconds() * 1000L);
+                System.currentTimeMillis() + limitSeconds() * 1000L);
         var active = new Active(session, grade, entryHealth);
         // 텔레포트 중 청크 로드(EntitiesLoadEvent)가 새 동물을 고아로 지우지 않도록 생성 전에 세션 ID를 등록한다.
         bySession.put(session.id(), active);
@@ -450,7 +451,7 @@ public final class SlaughterModule {
         active.expected = rules.animalsPerPen();
         byPlayer.put(player.getUniqueId(), active);
         player.sendMessage(messages.get("living.slaughter.entered", "pen", animal.name(), "count", rules.animalsPerPen(),
-                "time", clock(rules.seconds())));
+                "time", clock(limitSeconds())));
         publishHud(player.getUniqueId(), active);
         hud.show(player);
         return true;
@@ -873,10 +874,15 @@ public final class SlaughterModule {
     }
 
     /** 세션 상태를 HUD 값으로 내보낸다 (메인 스레드). */
+    /** 도축 제한시간(초). 시간 배율을 곱한다. */
+    private int limitSeconds() {
+        return (int) Math.min(Integer.MAX_VALUE, TimeSettings.seconds(LicenseType.SKINNING.getId(), rules.seconds()));
+    }
+
     private void publishHud(UUID id, Active active) {
         var session = active.session;
         hud.publish(id, session.animal().name(), session.killed(), active.expected,
-                Math.max(0, session.remainingSeconds(System.currentTimeMillis())), rules.seconds());
+                Math.max(0, session.remainingSeconds(System.currentTimeMillis())), limitSeconds());
     }
 
     /** 시선 안내: 내 세션의 공격 가능한 동물을 바라보면 액션바로 행동을 안내하고, 시선이 벗어나면 안내를 지운다. 동물 위 힌트 이미지는 없다. */

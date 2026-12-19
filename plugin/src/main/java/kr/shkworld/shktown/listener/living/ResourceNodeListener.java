@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.living;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
@@ -402,7 +403,7 @@ public final class ResourceNodeListener implements Listener {
         int ticks = session.rules.duration(session.grade, session.rules.tools().get(session.tool));
         double reduce = buffs.total(player.getUniqueId(),
                 mining(session) ? BuffEffect.WORKTIME_MINE : BuffEffect.WORKTIME_WOOD);
-        return BuffMath.shortenedTicks(ticks, reduce);
+        return TimeSettings.ticks(session.rules.license().getId(), BuffMath.shortenedTicks(ticks, reduce));
     }
 
     /** 새 작업 주기를 시작한다 (최초 시작과 재생성 뒤 재개 공통). */

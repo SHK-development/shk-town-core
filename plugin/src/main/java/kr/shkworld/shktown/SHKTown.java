@@ -107,6 +107,8 @@ public class SHKTown extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         messages = Messages.load(this);
+        // 시간 배율·리셋 주기(time.yml): 활동 코드가 시간을 쓰는 순간 읽으므로 가장 먼저 읽어 둔다.
+        kr.shkworld.shktown.config.time.TimeSettings.reload(this);
         // 위치 레지스트리(locations.yml): 좌표를 쓰는 콘텐츠가 ref를 풀 수 있도록 다른 설정보다 먼저 읽는다.
         locations = new kr.shkworld.shktown.config.location.Locations(this);
         locations.reload();
@@ -131,6 +133,7 @@ public class SHKTown extends JavaPlugin {
                 getConfig().getBoolean("dev-commands.enabled", false), () -> licenseDatabase, adminAudit);
         getCommand("shkdev").setExecutor(dev);
         getCommand("shkdev").setTabCompleter(dev);
+        new kr.shkworld.shktown.command.admin.TimeCommands(this, adminAudit).enable();
         kr.shkworld.shktown.command.CommandTabs.register(this, adminAudit.reasons());
         // 바닐라 발전 과제·레시피 해금 차단 (POL-067). 서버 설정(spigot.yml '*')과 함께 쓴다. DB와 무관하게 켠다.
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.VanillaAdvancementBlocker(), this);

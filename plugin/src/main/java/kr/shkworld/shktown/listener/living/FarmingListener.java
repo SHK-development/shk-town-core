@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.living;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.living.farming.FarmingRules;
 import kr.shkworld.shktown.persistence.PlayerSettingsStorage;
 import kr.shkworld.shktown.persistence.living.FarmingStorage;
@@ -325,7 +326,7 @@ public final class FarmingListener implements Listener {
             return;
         }
         unripeBreaks.remove(pos);
-        var crop = rules.crop(record.crop());
+        var crop = timedCrop(record.crop());
         if (crop.isEmpty()) {
             deny(event, player, messages.get("living.farming.harvest-unknown-crop"));
             return;
@@ -532,6 +533,12 @@ public final class FarmingListener implements Listener {
 
     // ---------- 농사 구역 보호 (FARMING-REQ-007, DEC-002) ----------
 
+    /** 성장 시간(seconds)에 시간 배율을 곱한 작물. 익음·남은 시간·외형 단계 판정은 이 값을 쓴다. */
+    private java.util.Optional<FarmingRules.Crop> timedCrop(String id) {
+        return rules.crop(id).map(crop -> new FarmingRules.Crop(crop.id(), crop.seed(), crop.item(), crop.grade(),
+                TimeSettings.seconds("farming", crop.seconds()), crop.xp()));
+    }
+
     private boolean inZone(Block block) {
         return rules.inZone(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
     }
@@ -735,7 +742,7 @@ public final class FarmingListener implements Listener {
         if (record == null) {
             return null;
         }
-        var crop = rules.crop(record.crop());
+        var crop = timedCrop(record.crop());
         if (crop.isEmpty() || !record.player().equals(player.getUniqueId())) {
             return null;
         }
@@ -803,7 +810,7 @@ public final class FarmingListener implements Listener {
             if (world == null || !world.isChunkLoaded(record.pos().x() >> 4, record.pos().z() >> 4)) {
                 continue;
             }
-            var crop = rules.crop(record.crop());
+            var crop = timedCrop(record.crop());
             var ccWorld = api.getWorldManager().getWorld(world);
             if (crop.isEmpty() || ccWorld.isEmpty()) {
                 continue;

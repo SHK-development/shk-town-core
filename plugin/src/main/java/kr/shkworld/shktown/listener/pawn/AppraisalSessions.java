@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.pawn;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.common.Won;
@@ -521,11 +522,11 @@ public final class AppraisalSessions implements Listener {
     }
 
     private int totalTicks() {
-        return (int) Math.max(TICK_PERIOD, Math.round(appraisal.seconds() * 20));
+        return Math.max(TICK_PERIOD, TimeSettings.ticks("appraisal", (int) Math.round(appraisal.seconds() * 20)));
     }
 
     private String seconds() {
-        return trim(appraisal.seconds());
+        return trim(totalTicks() / 20.0);
     }
 
     private static String trim(double value) {

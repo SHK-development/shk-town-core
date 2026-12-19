@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.living;
 
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.living.fishing.FishingRules;
 import kr.shkworld.shktown.core.living.fishing.Stacks;
 import kr.shkworld.shktown.service.living.FloatMode;
@@ -203,6 +204,13 @@ public final class FishingListener implements Listener {
         }
         var effect = event.getEffect();
         effect.waitTimeAdder(effect.waitTimeAdder() + rules.waitAdder(session.grade));
+        // 시간 배율: 대기(기본 + 등급 가감)에만 곱하고 미니게임 제한 시간은 건드리지 않는다. 대기는 CustomFishing config의
+        // final-min-wait-time 밑으로는 내려가지 않는다.
+        double scale = TimeSettings.factor("fishing");
+        if (scale != 1.0) {
+            effect.waitTimeMultiplier(effect.waitTimeMultiplier() * scale);
+            effect.waitTimeAdder(effect.waitTimeAdder() * scale);
+        }
         // 낚시 대기 시간 단축 버프 (COOK-REQ-041): 미니게임이 뜨기까지의 대기(기본 + 등급 가감)만 줄이고, 미니게임 제한 시간
         // (gameTime)은 건드리지 않는다. CustomFishing 2.3.28 VanillaMechanic은 대기를 max(100, 기본×배율 + 가산)틱으로 정한다.
         double factor = BuffMath.timeFactor(buffs.total(player.getUniqueId(), BuffEffect.FISH_WAIT));

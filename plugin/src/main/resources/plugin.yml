@@ -169,6 +169,11 @@ commands:
   공지:
     description: 공지 목록·읽기 (폰 공지 앱)
     usage: /공지 [번호]
+  shktime:
+    description: 시간 배율·리셋 주기 설정(time.yml) 다시 읽기 (운영진)
+    usage: /shktime reload <사유...>
+    permission: shktown.time.admin
+    permission-message: 권한이 없습니다.
   shknotice:
     description: 공지 파일 다시 읽기 (운영진)
     usage: /shknotice reload <사유...>
@@ -416,6 +421,9 @@ permissions:
     default: false
   shktown.notice.admin:
     description: 공지 파일 다시 읽기 (shknotice)
+    default: op
+  shktown.time.admin:
+    description: 시간 배율·리셋 주기 다시 읽기 (shktime)
     default: op
   shktown.transit.admin:
     description: 교통 설정 다시 읽기·목록·이용 시험 (shktransit). 요금이 실제로 빠진다
