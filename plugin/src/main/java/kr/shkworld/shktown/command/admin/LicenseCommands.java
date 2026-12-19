@@ -23,11 +23,14 @@ public final class LicenseCommands implements CommandExecutor {
     private final JavaPlugin plugin;
     private final DataSource source;
     private final LifeLicenseGrant grants;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
-    public LicenseCommands(JavaPlugin plugin, DataSource source, LifeLicenseGrant grants) {
+    public LicenseCommands(JavaPlugin plugin, DataSource source, LifeLicenseGrant grants,
+                           kr.shkworld.shktown.service.audit.AdminAudit audit) {
         this.plugin = plugin;
         this.source = source;
         this.grants = grants;
+        this.audit = audit;
     }
 
     public void enable() {
@@ -40,7 +43,7 @@ public final class LicenseCommands implements CommandExecutor {
             sender.sendMessage("권한이 없습니다.");
             return true;
         }
-        if (args.length != 3 || !args[0].equalsIgnoreCase("give")) {
+        if (args.length < 3 || !args[0].equalsIgnoreCase("give")) {
             return false;
         }
         var type = life(args[2]);
@@ -61,17 +64,18 @@ public final class LicenseCommands implements CommandExecutor {
             id = cached.getUniqueId();
         }
         String name = args[1];
+        var request = audit.request(sender, "license.give", args, 3);
+        if (request == null) {
+            return true;
+        }
         kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             String message;
             try (var connection = source.getConnection()) {
-                var result = grants.grant(connection, id, type);
+                var result = grants.grant(connection, id, type, c -> audit.record(c, request.done(id, name,
+                        type.getId() + " 라이센스 지급", "없음", LifeLicenseGrant.INITIAL_GRADE + "급")));
                 message = result == LifeLicenseGrant.Result.GRANTED
                         ? name + "에게 " + type.getId() + " 라이센스(9급)를 지급했습니다."
                         : name + "은(는) 이미 " + type.getId() + " 라이센스가 있습니다. 바꾸지 않았습니다.";
-                if (result == LifeLicenseGrant.Result.GRANTED) {
-                    plugin.getLogger().info("운영진 라이센스 지급: player=" + id + ", license=" + type.getId() + ", by="
-                            + sender.getName());
-                }
             } catch (Exception error) {
                 plugin.getLogger().log(Level.WARNING, "라이센스 지급 실패: player=" + id + ", license=" + type.getId(), error);
                 message = "라이센스를 지급하지 못했습니다. 아무것도 바뀌지 않았습니다.";

@@ -35,17 +35,19 @@ import java.util.logging.Level;
 /** 편의시설(S15): 크레딧 지갑, 개인 창고, 편의점 매입·재고 충전, 잠수 알바. */
 public final class FacilityBootstrap {
     private final PlayerTasks tasks;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
     private StorageSessions storage;
 
     /** @param purchases 검증된 MeowEco가 없으면 null (게임머니 결제만 막는다) */
     public FacilityBootstrap(JavaPlugin plugin, DataSource database, Messages messages, ItemPurchaseService purchases,
                              String currency, ServiceGate gate, TreasuryStorage treasury, DeficitAlerts alerts,
-                             kr.shkworld.shktown.config.location.Locations locations)
+                             kr.shkworld.shktown.config.location.Locations locations, kr.shkworld.shktown.service.audit.AdminAudit audit)
             throws IOException, SQLException {
+        this.audit = audit;
         tasks = new PlayerTasks(plugin, database);
         var credits = new CreditStorage();
         credits.initialize(database);
-        new CreditCommands(plugin, database, credits, messages).enable();
+        new CreditCommands(plugin, database, credits, messages, audit).enable();
         if (plugin.getServer().getPluginManager().isPluginEnabled("CraftEngine")) {
             enableCreditCards(plugin, credits, gate, messages);
         }
@@ -103,7 +105,7 @@ public final class FacilityBootstrap {
                 purchases == null ? null : new ItemPurchases(plugin, tasks, purchases), currency, storage, tasks, gate,
                 messages);
         menu.enable();
-        new StorageCommands(plugin, database, boxes, storage, menu).enable();
+        new StorageCommands(plugin, database, boxes, storage, menu, audit).enable();
         return prices;
     }
 
@@ -182,7 +184,7 @@ public final class FacilityBootstrap {
                         section.getString(id + ".job", name)));
             }
         }
-        var shifts = new PartTimeShifts(plugin, treasury, alerts, tasks, wages, seats, gate, messages);
+        var shifts = new PartTimeShifts(plugin, treasury, alerts, tasks, wages, seats, gate, messages, audit);
         shifts.enable();
         return shifts;
     }

@@ -46,7 +46,11 @@ public final class Navigation implements Listener {
     /** HUD 개인 설정(ui.hud). 설정 기능이 없으면 모두 켜짐. */
     private java.util.function.Predicate<UUID> hudEnabled = id -> true;
 
-    public Navigation(JavaPlugin plugin, Messages messages, kr.shkworld.shktown.config.location.Locations locations) {
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
+
+    public Navigation(JavaPlugin plugin, Messages messages, kr.shkworld.shktown.config.location.Locations locations,
+                      kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.messages = messages;
         this.locations = locations;
@@ -175,8 +179,14 @@ public final class Navigation implements Listener {
             sender.sendMessage(messages.get("common.no-permission"));
             return;
         }
-        if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
-            reload(sender);
+        if (args.length >= 1 && args[0].equalsIgnoreCase("reload")) {
+            var request = audit.request(sender, "nav.reload", args, 1);
+            if (request != null) {
+                int before = destinations.all().size();
+                reload(sender);
+                audit.recordAsync(request.done(null, "navigation.yml", "내비 목적지 다시 읽기", before + "개",
+                        destinations.all().size() + "개"));
+            }
             return;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("list")) {
@@ -191,7 +201,7 @@ public final class Navigation implements Listener {
             }
             return;
         }
-        sender.sendMessage("/shknav reload | list");
+        sender.sendMessage("/shknav reload <사유...> | list");
     }
 
     // ---------------------------------------------------------------- 도착

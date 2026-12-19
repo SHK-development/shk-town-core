@@ -57,7 +57,7 @@ public final class EconomyBootstrap {
     }
 
     /** DB 준비 뒤: 결제 어댑터 확인, 점검·복구 명령 연결, 시작 점검 예약. */
-    public void connect(DataSource database, LifeLicenseRepository licenses, String currency) {
+    public void connect(DataSource database, LifeLicenseRepository licenses, String currency, kr.shkworld.shktown.service.audit.AdminAudit audit) {
         payments = receiptPayments(currency);
         verified = payments != null && receiptsVerified();
         // 승급(진행 중 등록)과 점검·관리자 해소(진행 중 확인)는 반드시 같은 목록을 공유한다.
@@ -68,7 +68,8 @@ public final class EconomyBootstrap {
         if (payments != null) {
             recovery = new TransactionRecoveryService(database, journal, payments, inFlight, Clock.systemUTC(),
                     verified);
-            new TransactionCommands(plugin, recovery, new PromotionRecovery(database, recovery, licenses)).enable();
+            new TransactionCommands(plugin, recovery, new PromotionRecovery(database, recovery, licenses), audit)
+                    .enable();
         }
         // S9 D2: 미검증 버전이면 자동 점검을 등록하지 않는다 (종료 기록 반영은 MeowEco를 부르지 않으므로 그대로).
         scheduleStartupChecks(records, verified ? recovery : null);

@@ -2,14 +2,14 @@ name: SHKTown
 version: '0.1.0-SNAPSHOT'
 main: kr.shkworld.shktown.SHKTown
 api-version: '26.3'
-softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops, PlaceholderAPI, BetterHud, AxTrade, Citizens]
+softdepend: [MythicMobs, CraftEngine, Vault, Skript, MeowEco, UltimateShop, CustomFishing, CustomCrops, PlaceholderAPI, BetterHud, AxTrade, Citizens, Maintenance]
 libraries:
   - com.zaxxer:HikariCP:7.1.0
   - com.mysql:mysql-connector-j:26.10.0
 commands:
   shkdev:
     description: 개발 서버 전용 테스트 명령 (config dev-commands.enabled)
-    usage: /shkdev <give|fill|empty|money|grade|reset-daily>
+    usage: /shkdev <give|money|grade … <사유...>|fill|empty|reset-daily>
     permission: shktown.dev
     permission-message: 권한이 없습니다.
   shktown-tutorial-complete:
@@ -81,7 +81,7 @@ commands:
       /도축장 나가기
   도축장관리:
     description: 추가 도전권 지급·오늘 입장 횟수 초기화 (운영진)
-    usage: /도축장관리 <도전권지급 <플레이어> <수량>|입장초기화 <플레이어>>
+    usage: /도축장관리 <도전권지급 <플레이어> <수량> <사유...>|입장초기화 <플레이어> <사유...>>
     permission: shktown.slaughter.admin
     permission-message: 권한이 없습니다.
   선물함:
@@ -90,18 +90,18 @@ commands:
   shkgift:
     description: 선물함 지급·조회 (관리자)
     usage: |-
-      /shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수] [메모]
+      /shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수] <사유...>
       /shkgift list
     permission: shktown.gift.admin
     permission-message: 권한이 없습니다.
   shklicense:
     description: 생활 라이센스 지급 (운영진 테스트 경로, 정상 취득 우회)
-    usage: /shklicense give <플레이어> <woodcutting|mining|fishing|farming|skinning>
+    usage: /shklicense give <플레이어> <woodcutting|mining|fishing|farming|skinning> <사유...>
     permission: shktown.license.give
     permission-message: 권한이 없습니다.
   shkxp:
     description: 현재 급수 상한을 넘은 기존 경험치 보정 (콘솔 전용, 생활·전문)
-    usage: /shkxp normalize [apply]
+    usage: /shkxp normalize [apply <사유...>]
     permission: shktown.xp.normalize
     permission-message: 권한이 없습니다.
   shktx:
@@ -117,7 +117,7 @@ commands:
       /shktreasury status
       /shktreasury shop   (재고 상점 미정산 구매액)
       /shktreasury log <계정> [개수]
-      /shktreasury open <계정ID> <이름...>
+      /shktreasury open <계정ID> <이름(띄어쓰기는 _)> <사유...>
       /shktreasury deposit|withdraw <계정> <금액> <사유...>  (장부 보정, MeowEco 잔액은 변하지 않음)
       /shktreasury transfer <보내는계정> <받는계정> <금액> <사유...>
     permission: shktown.treasury.admin
@@ -169,7 +169,7 @@ commands:
     usage: /공지 [번호]
   shknotice:
     description: 공지 파일 다시 읽기 (운영진)
-    usage: /shknotice reload
+    usage: /shknotice reload <사유...>
     permission: shktown.notice.admin
     permission-message: 권한이 없습니다.
   내비:
@@ -181,12 +181,12 @@ commands:
     aliases: [버스, 기차, 택시]
   shktransit:
     description: 교통 설정 다시 읽기·목록·이용 시험 (운영진)
-    usage: /shktransit reload | list | ride <bus|train> <출발 id> <도착 id>
+    usage: /shktransit reload <사유...> | list | ride <bus|train> <출발 id> <도착 id> <사유...>
     permission: shktown.transit.admin
     permission-message: 권한이 없습니다.
   shknav:
     description: 내비 목적지 다시 읽기·목록 (운영진)
-    usage: /shknav reload | list
+    usage: /shknav reload <사유...> | list
     permission: shktown.nav.admin
     permission-message: 권한이 없습니다.
   엔더창고:
@@ -203,7 +203,7 @@ commands:
     usage: /크레딧상점 [<상품> [확인]]
   shkpremium:
     description: 프리미엄 기간 지급·조회 (운영진, 테스트·보상용)
-    usage: /shkpremium give <플레이어> <일> | info <플레이어>
+    usage: /shkpremium give <플레이어> <일> <사유...> | info <플레이어>
     permission: shktown.premium.admin
     permission-message: 권한이 없습니다.
   shkbank:
@@ -211,12 +211,12 @@ commands:
     usage: |-
       /shkbank pending
       /shkbank resolve <거래ID> deposited|refund <사유...>
-      /shkbank reward <플레이어> <금액> vote|admin [메모...]
+      /shkbank reward <플레이어> <금액> vote|admin <사유...>
     permission: shktown.bank.admin
     permission-message: 권한이 없습니다.
   shkjob:
     description: 잠수 알바 근무 시작·종료·자리 확인 (시설 NPC용, 콘솔·운영진)
-    usage: /shkjob seats | start <플레이어> <자리> | stop <플레이어>
+    usage: /shkjob seats | start <플레이어> <자리> | stop <플레이어> <사유...>
     permission: shktown.parttime.admin
     permission-message: 권한이 없습니다.
   알바:
@@ -224,12 +224,12 @@ commands:
     usage: /알바 [그만두기]
   shktheft:
     description: 절도 자판기 등록·해제·목록, 대기 보상 소멸 (운영진)
-    usage: /shktheft [list|add|remove|void <플레이어>]
+    usage: /shktheft [list|add <사유...>|remove <사유...>|void <플레이어> <사유...>]
     permission: shktown.theft.admin
     permission-message: 권한이 없습니다.
   shkvitals:
     description: 능력치(배고픔·목마름) 조회·설정과 버프 표시 시험 (운영진)
-    usage: /shkvitals get <플레이어> | set <플레이어> <능력치> <값> | buff <플레이어> <버프ID> <초> [횟수] | buffs <플레이어>
+    usage: /shkvitals get <플레이어> | set <플레이어> <능력치> <값> <사유...> | buff <플레이어> <버프ID> <초> [횟수] <사유...> | buffs <플레이어>
     permission: shktown.vitals.admin
     permission-message: 권한이 없습니다.
   shkpawn:
@@ -252,7 +252,7 @@ commands:
     usage: |-
       /shkstorage open|expand <플레이어> <장소>
       /shkstorage status <플레이어>
-      /shkstorage grant <플레이어> <장소> <열 수 1~6>
+      /shkstorage grant <플레이어> <장소> <열 수 1~6> <사유...>
     permission: shktown.storage.admin
     permission-message: 권한이 없습니다.
   shkmap:
@@ -278,9 +278,18 @@ commands:
     description: 안전 종료 (신규 요청 차단, 진행 중 작업 대기 후 종료). 서버 콘솔 전용
     usage: |-
       /shkstop <사유...>
-      /shkstop cancel
+      /shkstop cancel <사유...>
       /shkstop status
     permission: shktown.stop
+    permission-message: 권한이 없습니다.
+  shkmaint:
+    description: 점검 예약·취소·종료 (Maintenance 점검 모드 + 켜지기 직전 신규 요청 차단)
+    usage: |-
+      /shkmaint start <분> <사유...>
+      /shkmaint cancel <사유...>
+      /shkmaint end <사유...>
+      /shkmaint status
+    permission: shktown.maintenance.admin
     permission-message: 권한이 없습니다.
   목공:
     description: 목공 정보·라이센스 구매·승급 (전문 라이센스)
@@ -335,7 +344,7 @@ commands:
     usage: /구급 치료수락|치료거절
   shkcivil:
     description: 공무직 운영진 명령 (기관장 임명·해임·목록)
-    usage: /shkcivil 임명 <플레이어> <기관> <직급> | 해임 <플레이어> | 목록 <기관>
+    usage: /shkcivil 임명 <플레이어> <기관> <직급> <사유...> | 해임 <플레이어> <사유...> | 목록 <기관> | 위험단계 <기관> [단계 <사유...>]
     permission: shktown.civil.admin
   재활용:
     description: 재활용 정보·라이센스 구매·승급 (전문 라이센스)
@@ -345,7 +354,7 @@ commands:
     usage: /전문라이센스 [해제 <이름> [확인] | 슬롯확장 [확인]]
   shkpro:
     description: 전문 라이센스 테스트 지급·자격증 재지급·장착·해제·조회 (운영진)
-    usage: /shkpro <grant|certificate|equip|unequip|info> <플레이어> <라이센스ID>
+    usage: /shkpro <grant|certificate|equip|unequip> <플레이어> <라이센스ID> <사유...> | info <플레이어> <라이센스ID>
     permission: shktown.license.give
     permission-message: 권한이 없습니다.
   작업대:
@@ -389,6 +398,9 @@ permissions:
     default: op
   shktown.stop:
     description: 안전 종료 명령 (콘솔 전용)
+    default: op
+  shktown.maintenance.admin:
+    description: 점검 예약·취소·종료 (/shkmaint)
     default: op
   shktown.vitals.pause:
     description: "[임시] 배고픔·목마름 감소를 멈춘다 (VITAL-REQ-010 튜토리얼 중 정지 훅이 생기기 전까지, vitals.yml pause.permission). 아무에게도 기본으로 주지 않는다"

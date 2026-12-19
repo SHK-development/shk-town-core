@@ -31,9 +31,11 @@ public final class StorageCommands implements CommandExecutor {
     private final StorageBoxStorage boxes;
     private final StorageSessions sessions;
     private final StoragePurchaseMenu menu;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
     public StorageCommands(JavaPlugin plugin, DataSource database, StorageBoxStorage boxes, StorageSessions sessions,
-                           StoragePurchaseMenu menu) {
+                           StoragePurchaseMenu menu, kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.database = database;
         this.boxes = boxes;
@@ -80,14 +82,17 @@ public final class StorageCommands implements CommandExecutor {
         if (action.equals("status") && args.length == 2) {
             return run(sender, () -> status(target, name), null);
         }
-        if (action.equals("grant") && args.length == 4) {
+        if (action.equals("grant") && args.length >= 4) {
             var site = StorageSite.parse(args[2]).orElse(null);
             int rows = parseRows(args[3]);
             if (site == null || rows == 0) {
                 return false;
             }
-            var actor = sender.getName();
-            return run(sender, () -> grant(actor, target, name, site, rows),
+            var request = audit.request(sender, "storage.grant", args, 4);
+            if (request == null) {
+                return true;
+            }
+            return run(sender, () -> grant(request, target, name, site, rows),
                     () -> sessions.resize(target, site, rows));
         }
         return false;
@@ -134,20 +139,22 @@ public final class StorageCommands implements CommandExecutor {
     }
 
     /** 복구·테스트용 해금: 열 수를 {@code rows}까지 늘린다 (결제 없음, 줄이지 않음). */
-    private List<String> grant(String actor, UUID target, String name, StorageSite site, int rows)
+    private List<String> grant(kr.shkworld.shktown.service.audit.AdminAudit.Request request, UUID target, String name, StorageSite site, int rows)
             throws SQLException {
         int added = JdbcTransaction.run(database, c -> {
-            int current = boxes.find(c, target, site).map(StorageBoxStorage.Box::rows).orElse(0);
+            int before = boxes.find(c, target, site).map(StorageBoxStorage.Box::rows).orElse(0);
+            int current = before;
             int count = 0;
             for (; current < rows; current++, count++) {
                 if (!boxes.addRow(c, target, site, current)) {
                     throw new SQLException("창고 열 수가 동시에 바뀌었습니다.");
                 }
             }
+            if (count > 0) {
+                audit.record(c, request.done(target, name, site.id() + " 창고 해금", before + "열", rows + "열"));
+            }
             return count;
         });
-        plugin.getLogger().info("[창고] 운영진 해금: player=" + target + ", site=" + site.id() + ", rows=" + rows
-                + ", added=" + added + ", by=" + actor);
         return List.of(added == 0 ? "이미 " + rows + "열 이상입니다. 바꾸지 않았습니다."
                 : name + "의 " + site.displayName() + " 창고를 " + rows + "열로 늘렸습니다.");
     }

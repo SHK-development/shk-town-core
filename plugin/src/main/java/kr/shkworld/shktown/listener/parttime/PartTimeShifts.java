@@ -122,9 +122,12 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     /** 프리미엄 판정 (PREMIUM-REQ-009: 1회 최대 6시간). 연결하지 않으면 모두 일반 유저로 본다. */
     private volatile Predicate<UUID> premium = player -> false;
 
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
+
     public PartTimeShifts(JavaPlugin plugin, TreasuryStorage treasury, DeficitAlerts alerts,
                           PlayerTasks tasks, PartTimeWages wages, Map<String, Seat> seats, ServiceGate gate,
-                          Messages messages) {
+                          Messages messages, kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.treasury = treasury;
         this.alerts = alerts;
@@ -198,9 +201,12 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             } else {
                 start(player, args[2]);
             }
-        } else if (args.length == 2 && args[0].equalsIgnoreCase("stop")) {
-            if (shifts.containsKey(player.getUniqueId())) {
+        } else if (args.length >= 2 && args[0].equalsIgnoreCase("stop")) {
+            var request = audit.request(sender, "job.stop", args, 2);
+            if (request != null && shifts.containsKey(player.getUniqueId())) {
+                var seat = shifts.get(player.getUniqueId()).seat;
                 end(player, "parttime.quit");
+                audit.recordAsync(request.done(player.getUniqueId(), player.getName(), "알바 근무 종료", seat, null));
             }
         } else {
             return false;

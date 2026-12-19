@@ -18,7 +18,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.SQLException;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -32,7 +31,8 @@ import java.util.logging.Level;
  *   <li>{@code /shkbank pending}: 끝나지 않은 송금 (운영진)</li>
  *   <li>{@code /shkbank resolve <거래ID> deposited|refund <사유...>}: 보류 송금 해소. deposited는 MeowEco 기록으로 받는
  *       사람 입금을 확인했을 때(확정, 다시 입금하지 않음), refund는 입금되지 않았음을 확인했을 때(영수증 환불 후 취소).</li>
- *   <li>{@code /shkbank reward <플레이어> <금액> vote|admin [메모...]}: 장부에 남는 지급 (투표 보상 등, 콘솔·운영진)</li>
+ *   <li>{@code /shkbank reward <플레이어> <금액> vote|admin <사유...>}: 장부에 남는 지급 (투표 보상 등, 콘솔·운영진).
+ *       사유는 장부 메모와 관리 기록에 함께 남는다 (POL-101).</li>
  * </ul>
  */
 public final class BankCommands implements CommandExecutor {
@@ -47,9 +47,12 @@ public final class BankCommands implements CommandExecutor {
     private final BankTransfers transfers;
     private final MoneyLedger ledger;
     private final Messages messages;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
     public BankCommands(JavaPlugin plugin, DataSource database, BankStorage storage,
-                        BankTransferService service, BankTransfers transfers, MoneyLedger ledger, Messages messages) {
+                        BankTransferService service, BankTransfers transfers, MoneyLedger ledger, Messages messages,
+                        kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.database = database;
         this.storage = storage;
@@ -116,12 +119,16 @@ public final class BankCommands implements CommandExecutor {
                 sender.sendMessage("거래 ID 형식이 아닙니다: " + args[1]);
                 return;
             }
-            var reason = String.join(" ", Arrays.copyOfRange(args, 3, args.length));
             var mode = args[2];
             if (!mode.equals("deposited") && !mode.equals("refund")) {
                 sender.sendMessage("deposited 또는 refund를 쓰세요.");
                 return;
             }
+            var request = audit.request(sender, "bank.resolve", args, 3);
+            if (request == null) {
+                return;
+            }
+            var reason = request.reason();
             async(sender, () -> {
                 try (var c = database.getConnection()) {
                     return mode.equals("deposited") ? service.resolveDeposited(c, tx, actor, reason)
@@ -130,17 +137,18 @@ public final class BankCommands implements CommandExecutor {
             }, result -> {
                 sender.sendMessage("송금 해소 결과: " + result);
                 if (result == BankTransferService.Resolution.DONE) {
-                    plugin.getLogger().warning("송금 운영진 해소: tx=" + tx + ", " + mode + ", by=" + sender.getName()
-                            + ", 사유=" + reason);
+                    // 해소는 서비스가 자기 트랜잭션으로 한다: 성공 직후 별도로 기록한다 (operations.md 8.2)
+                    audit.recordAsync(request.done(null, tx.toString(), "보류 송금 해소", "보류", mode));
                 }
             });
             return;
         }
         if (args.length >= 4 && args[0].equals("reward")) {
+            // 사유가 빠지면 reward 안에서 안내한다
             reward(sender, args);
             return;
         }
-        sender.sendMessage("/shkbank pending | resolve <거래ID> deposited|refund <사유...> | reward <플레이어> <금액> vote|admin [메모...]");
+        sender.sendMessage("/shkbank pending | resolve <거래ID> deposited|refund <사유...> | reward <플레이어> <금액> vote|admin <사유...>");
     }
 
     /** 장부에 남는 지급. Vault 입금 성공 뒤 장부를 쓴다. */
@@ -172,11 +180,17 @@ public final class BankCommands implements CommandExecutor {
             sender.sendMessage("Vault 경제에 연결되어 있지 않습니다.");
             return;
         }
-        var memo = args.length > 4 ? String.join(" ", Arrays.copyOfRange(args, 4, args.length)) : null;
+        var request = audit.request(sender, "bank.reward", args, 4);
+        if (request == null) {
+            return;
+        }
+        var memo = request.reason();
+        var economy = registration.getProvider();
+        double before = economy.getBalance(target);
         var work = ledger.begin(target.getUniqueId());
         boolean ok;
         try {
-            ok = registration.getProvider().depositPlayer(target, amount.get()).transactionSuccess();
+            ok = economy.depositPlayer(target, amount.get()).transactionSuccess();
         } catch (RuntimeException e) {
             ledger.abandon(work);
             plugin.getLogger().log(Level.WARNING, "지급 중 예외 (입금 여부 확인 필요): " + target.getUniqueId(), e);
@@ -189,8 +203,10 @@ public final class BankCommands implements CommandExecutor {
             return;
         }
         ledger.recordAfter(work, kind, BigDecimal.valueOf(amount.get()), null, memo);
-        plugin.getLogger().info("장부 지급: " + target.getName() + " " + amount.get() + "원 " + kind + " by "
-                + sender.getName() + (memo == null ? "" : " (" + memo + ")"));
+        // Vault 입금은 DB 트랜잭션 밖이라 입금 직후 별도로 기록한다
+        audit.recordAsync(request.done(target.getUniqueId(), target.getName(), "장부 지급 " + amount.get() + "원 (" + kind + ")",
+                kr.shkworld.shktown.core.common.Won.format((long) before),
+                kr.shkworld.shktown.core.common.Won.format((long) economy.getBalance(target))));
         sender.sendMessage("지급했습니다: " + target.getName() + " " + amount.get() + "원 (" + kind + ")");
     }
 

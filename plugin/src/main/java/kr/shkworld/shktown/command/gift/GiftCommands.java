@@ -19,6 +19,7 @@ import java.util.UUID;
 
 /**
  * 선물함: 플레이어 {@code /선물함 [받기 <번호>|모두받기]}, 관리자 {@code /shkgift <give|list>}.
+ * give의 사유(필수)는 관리 기록에 남고 선물 메모로도 보인다 (POL-101).
  * 수령 순서: 공간 확인(메인) → 수령 기록(비동기, 중복 방지) → 지급(메인). 공간이 부족한 선물은 기록하지 않고 남겨 둔다.
  * 기록 뒤 접속이 끊겼으면 기록을 되돌린다. 기록 뒤 지급 중 예외가 나면 로그에 남기며 (중복 지급보다 유실을 택함) 운영진이 다시 지급한다.
  */
@@ -27,8 +28,10 @@ public final class GiftCommands {
     private final GiftStorage storage;
     private final PlayerTasks tasks;
     private final Messages messages;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
-    public GiftCommands(JavaPlugin plugin, GiftStorage storage, PlayerTasks tasks, Messages messages) {
+    public GiftCommands(JavaPlugin plugin, GiftStorage storage, PlayerTasks tasks, Messages messages, kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.storage = storage;
         this.tasks = tasks;
@@ -398,7 +401,7 @@ public final class GiftCommands {
                 adminGive(sender, args);
                 return true;
             }
-            sender.sendMessage("/shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수, 0=없음] [메모]");
+            sender.sendMessage("/shkgift give <all|플레이어> <CraftEngine 아이템ID> <수량 1~64> [만료 일수, 0=없음] <사유...>");
             sender.sendMessage("/shkgift list");
             return true;
         }
@@ -418,9 +421,11 @@ public final class GiftCommands {
         var itemId = args[2];
         int amount;
         long days = 0;
+        // [만료 일수]는 선택: 숫자면 일수, 아니면 거기서부터 사유
+        boolean hasDays = args.length >= 5 && args[4].matches("-?\\d+");
         try {
             amount = Integer.parseInt(args[3]);
-            if (args.length >= 5) {
+            if (hasDays) {
                 days = Long.parseLong(args[4]);
             }
         } catch (NumberFormatException e) {
@@ -437,8 +442,12 @@ public final class GiftCommands {
             sender.sendMessage("등록되지 않은 아이템입니다: " + itemId);
             return;
         }
-        var memo = args.length >= 6 ? String.join(" ", java.util.Arrays.copyOfRange(args, 5, args.length)) : null;
-        if (memo != null && memo.length() > 100) {
+        var request = audit.request(sender, "gift.give", args, hasDays ? 5 : 4);
+        if (request == null) {
+            return;
+        }
+        var memo = request.reason();
+        if (memo.length() > 100) {
             memo = memo.substring(0, 100);
         }
         var now = System.currentTimeMillis();
@@ -446,11 +455,15 @@ public final class GiftCommands {
         var finalTarget = target;
         var finalMemo = memo;
         var by = sender.getName();
+        var targetName = finalTarget == null ? "전체" : args[1];
         kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             try (var c = source().getConnection()) {
-                long id = storage.create(c, finalTarget, itemId, amount, finalMemo, by, now, expires);
-                plugin.getLogger().info("선물 등록: id=" + id + ", target=" + (finalTarget == null ? "ALL" : finalTarget)
-                        + ", item=" + itemId + " x" + amount + ", by=" + by);
+                long id = kr.shkworld.shktown.persistence.JdbcTransaction.run(c, tx -> {
+                    long created = storage.create(tx, finalTarget, itemId, amount, finalMemo, by, now, expires);
+                    audit.record(tx, request.done(finalTarget, targetName, "선물 #" + created + " " + itemId + " x" + amount
+                            + (expires == null ? "" : " (만료 " + (expires - now) / 86_400_000L + "일)"), null, null));
+                    return created;
+                });
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
                     sender.sendMessage("선물 #" + id + " 등록 완료 (" + (finalTarget == null ? "전체" : args[1]) + ", "
                             + itemId + " x" + amount + ").");

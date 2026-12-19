@@ -18,8 +18,11 @@ public final class ServiceGate {
 
     public enum State { OPEN, DRAINING, STOPPING }
 
-    /** 진행 중인 종료 준비. */
-    public record Drain(String reason, Instant startedAt, Instant deadline) {
+    /**
+     * 진행 중인 드레인. {@code refusal}은 이 드레인 동안만 쓰는 거절 문구다(점검 직전 드레인, operations.md 8.1).
+     * null이면 기본 문구({@link #refusal(String)})를 쓴다.
+     */
+    public record Drain(String reason, Instant startedAt, Instant deadline, String refusal) {
         public Drain {
             Objects.requireNonNull(reason, "reason");
             Objects.requireNonNull(startedAt, "startedAt");
@@ -31,9 +34,10 @@ public final class ServiceGate {
     private volatile Drain drain;
     private volatile String refusal = DEFAULT_REFUSAL;
 
-    /** 신규 요청을 거절할 때 플레이어에게 보여 줄 문구. */
+    /** 신규 요청을 거절할 때 플레이어에게 보여 줄 문구. 드레인에 따로 정한 문구가 있으면 그 문구. */
     public String refusal() {
-        return refusal;
+        var current = drain;
+        return current != null && current.refusal() != null ? current.refusal() : refusal;
     }
 
     public void refusal(String text) {
@@ -52,8 +56,13 @@ public final class ServiceGate {
         return Optional.ofNullable(drain);
     }
 
-    /** OPEN일 때만 DRAINING으로 바꾼다. */
-    public synchronized boolean beginDrain(String reason, Instant now, Duration timeout) {
+    /** OPEN일 때만 DRAINING으로 바꾼다. 거절 문구는 기본 문구. */
+    public boolean beginDrain(String reason, Instant now, Duration timeout) {
+        return beginDrain(reason, now, timeout, null);
+    }
+
+    /** OPEN일 때만 DRAINING으로 바꾼다. {@code refusal}이 null이 아니면 이 드레인 동안 그 문구로 거절한다. */
+    public synchronized boolean beginDrain(String reason, Instant now, Duration timeout, String refusal) {
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("종료 사유가 비어 있습니다.");
         }
@@ -63,7 +72,7 @@ public final class ServiceGate {
         if (state != State.OPEN) {
             return false;
         }
-        drain = new Drain(reason, now, now.plus(timeout));
+        drain = new Drain(reason, now, now.plus(timeout), refusal);
         state = State.DRAINING;
         return true;
     }

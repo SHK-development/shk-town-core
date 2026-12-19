@@ -53,6 +53,9 @@ dependencies {
     compileOnly(rootProject.files("libs/PlaceholderAPI-2.12.3.jar"))
     // 공개 저장소 미확인이라 로컬 jar를 쓴다 (git 제외, Modrinth 공식 파일)
     compileOnly(rootProject.files("libs/AxTrade-1.28.2.jar"))
+    // 서버에 설치된 Maintenance 5.1.1 jar를 복사해 쓴다 (git 제외, sha1 02bf3d424296e1882cd57d74e564a3cd66d91510).
+    // 점검 상태 읽기·끄기 API만 쓴다 (operations.md 8.1, MaintenanceBridge).
+    compileOnly(rootProject.files("libs/Maintenance-Paper-5.1.1.jar"))
 
     testImplementation("com.h2database:h2:2.5.250")
     // 운영과 같은 연결 풀로 "작업 하나 = 연결 하나" 계약을 확인한다 (PlayerTasksTest, 풀 크기 1)
