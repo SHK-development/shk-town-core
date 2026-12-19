@@ -102,7 +102,8 @@ class SlaughterRulesTest {
         var rules = rules("");
         var session = new SlaughterSession(UUID.randomUUID(), rules.animal("cow").orElseThrow(), null, 27, 0);
         assertFalse(session.hit(rules, 6), "27 → 21: 아직 살아 있음");
-        assertTrue(session.hit(rules, 1), "21 → 20: 20 이하면 즉사");
+        assertFalse(session.hit(rules, 20), "21 → 1: 0이 되기 전에는 살아 있음 (POL-105, 예전 20 이하 즉사 폐지)");
+        assertTrue(session.hit(rules, 1), "1 → 0: 0에 닿으면 즉사");
         assertEquals(0, rules.afterHit(3, 6), "음수로 내려가지 않음");
         assertTrue(session.end(SlaughterSession.End.DIED));
         assertFalse(session.end(SlaughterSession.End.TIMEOUT), "종료는 한 번만");
