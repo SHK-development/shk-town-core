@@ -54,7 +54,8 @@ final class FacilityPhases {
         var denied = c.command(p, "shkstore sell " + p.name, null, 1500);
         boolean refused = c.main(() -> p.player().getOpenInventory().getTopInventory().getSize()) != 9;
 
-        c.give(p, LOG_E, 15);
+        // 접속 직후 지급되는 스마트폰(SMARTPHONE-REQ)이 빈 칸 0에 들어오므로 원목은 칸 0에 직접 둔다
+        c.run(() -> p.player().getInventory().setItem(0, Ctx.item(LOG_E, 15)));
         c.run(() -> p.player().getInventory().setItem(1, new ItemStack(Material.DIAMOND, 10)));
         c.run(() -> {
             var bundle = new ItemStack(Material.BUNDLE);

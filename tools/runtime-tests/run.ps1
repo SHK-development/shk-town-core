@@ -601,6 +601,8 @@ function Write-CoreConfig([string]$JdbcUrl, [int]$DrainTimeout = 30, [string]$Ex
     # 근접 규칙은 구간이 없으면 Bukkit 기본값 병합이 빈 구간을 만들어 기동 오류가 난다. 기본 config.yml 구간을 그대로 쓴다.
     $defaults = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\config.yml'), [System.Text.Encoding]::UTF8)
     $melee = [regex]::Match($defaults, '(?ms)^melee:.*?(?=^[A-Za-z]|\z)').Value
+    # 크레딧 카드도 같다: credit.cards가 없으면 빈 구간이 되어 카드 사용이 꺼진다(ROUTE-credit-card).
+    $credit = [regex]::Match($defaults, '(?ms)^credit:.*?(?=^[A-Za-z]|\z)').Value
     Write-Text (Join-Path $Server 'plugins\SHKTown\config.yml') @"
 database:
   jdbc-url: '$JdbcUrl'
@@ -621,6 +623,7 @@ license:
       base: 3
       maximum: 9
 $melee
+$credit
 $Extra
 "@
 }
