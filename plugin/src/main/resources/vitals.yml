@@ -54,11 +54,8 @@ vitals:
       'shktown:facility_hardtack': 10       # 건빵
       'shktown:facility_canned_food': 18    # 통조림: 요리 콩통조림(cooking.yml canned_beans, 종합표 이관값 18)과 같게 둠 (PM 2026-12-18)
       # 에너지드링크는 배고픔·목마름을 회복하지 않고 야간투시만 준다 (POL-094, CraftEngine facility.yml)
-      # 요리 기획서 3.다 "기본 고기 구이", 개발자 확인 2026-12-16 (도축 익힌 고기와 같은 음식)
-      'shktown:slaughter_cooked_chicken': 12
-      'shktown:slaughter_cooked_pork': 15
-      'shktown:slaughter_cooked_beef': 18
-      # 요리 음식은 아이템 ID가 정해지면 기획서 회복량(3.다·라·마)으로 추가한다.
+      # 구운 고기(도축 익힌 고기와 같은 음식)와 요리 음식은 여기 두지 않는다: cooking.yml 레시피의 hunger·thirst가 정한다
+      # (D-032 개발자 결정 2026-12-19, 기획서 12-17판 닭 16·돼지 19·소 22, 갈증 -8). 여기 두면 요리 섭취 효과에서 빠진다.
   thirst:
     name: '목마름'
     max: 100                    # [임시, 기획 대기] 배고픔과 같게

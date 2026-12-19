@@ -28,9 +28,8 @@ class VitalsConfigTest {
         assertEquals(List.of("hunger", "thirst"), config.vitals().stream().map(v -> v.id()).toList());
         var hunger = config.vitals().get(0);
         var thirst = config.vitals().get(1);
-        assertEquals(12, hunger.restore("shktown:slaughter_cooked_chicken"));
-        assertEquals(15, hunger.restore("shktown:slaughter_cooked_pork"));
-        assertEquals(18, hunger.restore("shktown:slaughter_cooked_beef"));
+        // D-032: 구운 고기는 cooking.yml이 정한다 (vitals.yml에 두면 요리 섭취 효과에서 빠진다)
+        assertEquals(0, hunger.restore("shktown:slaughter_cooked_chicken"));
         assertEquals(0, hunger.restore("shktown:facility_water"), "생수는 배고픔을 채우지 않는다");
         assertTrue(thirst.restore("shktown:facility_water") > 0, "생수는 목마름을 채운다");
         // D-026(개발자 결정 2026-12-18): 0이면 달리기만 막고 걷기 속도·생활 작업은 그대로

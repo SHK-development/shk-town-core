@@ -538,6 +538,12 @@ public class SHKTown extends JavaPlugin {
                 alphaData.events());
         var settingsMenu = playerSettings.menu();
         var playerFont = playerSettings.font();
+        if (playerFont != null) {
+            // 설정의 Glyphwork 메뉴 이름이 실제 메뉴 파일을 가리키는지 기동 때 확인한다 (L4 D1: 없는 메뉴라 /라이센스가 안 열렸다)
+            for (var key : List.of("ui.settings-menu", "ui.license-menu", "ui.phone-menu", "ui.welcome-menu")) {
+                playerFont.warnMissingMenus(key, getConfig().getString(key, ""));
+            }
+        }
         var playerPreferences = playerSettings.preferences();
         var shopPurchases = new kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage();
         shopPurchases.initialize(licenseDatabase);

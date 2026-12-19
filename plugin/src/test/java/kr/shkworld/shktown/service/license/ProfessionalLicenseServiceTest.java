@@ -430,6 +430,46 @@ class ProfessionalLicenseServiceTest {
         assertEquals(12_000, ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS.stream().mapToLong(Long::longValue).sum());
     }
 
+    /** L4 D7: 칸이 실제로 바뀐 커밋(장착·해제·확장)만 알린다. 수첩 칸 캐시는 이 알림으로 비워진다. */
+    @Test
+    void slotsChangedIsReportedOnlyForCommittedSlotChanges() throws Exception {
+        try (var connection = openDatabase()) {
+            var credits = new kr.shkworld.shktown.persistence.credit.CreditStorage();
+            credits.initialize(db);
+            var service = new ProfessionalLicenseService(db, new ProfessionalSlotSettings(3, 9, java.util.Map.of(),
+                    ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS));
+            var changed = new java.util.ArrayList<UUID>();
+            service.onSlotsChanged(changed::add);
+            service.acquire(player, LicenseType.CRAFTING);
+            service.acquire(player, LicenseType.COOKING);
+            service.acquire(player, LicenseType.SMELTING);
+            assertTrue(changed.isEmpty(), "취득은 칸을 바꾸지 않는다");
+
+            assertEquals(ACTIVATED, service.equip(player, LicenseType.CRAFTING).result());
+            assertEquals(List.of(player), changed);
+            assertEquals(ALREADY_ACTIVE, service.equip(player, LicenseType.CRAFTING).result());
+            assertEquals(ACTIVATED, service.equip(player, LicenseType.COOKING).result());
+            assertEquals(SLOTS_FULL, service.equip(player, LicenseType.SMELTING).result());
+            assertEquals(List.of(player, player), changed, "그대로이거나 칸 부족이면 알리지 않는다");
+
+            assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.COOKING));
+            assertEquals(NOT_OWNED, service.relinquish(player, LicenseType.COOKING), "해제는 보유도 내려놓는다");
+            assertEquals(3, changed.size());
+
+            assertEquals(ProfessionalLicenseService.Expansion.INSUFFICIENT, service.expand(player, 0, credits).result());
+            grant(credits, 1_500, "t:1");
+            assertEquals(ProfessionalLicenseService.Expansion.CHANGED, service.expand(player, 1, credits).result());
+            assertEquals(3, changed.size(), "확장하지 못하면 알리지 않는다");
+            assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, service.expand(player, 0, credits).result());
+            assertEquals(4, changed.size());
+
+            // 알림이 실패해도 커밋된 해제는 성공으로 돌려준다 (호출자가 실패로 안내하지 않게)
+            service.onSlotsChanged(id -> { throw new IllegalStateException("비활성화 중"); });
+            assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.CRAFTING));
+            assertTrue(service.getEquippedLicenses(player).isEmpty());
+        }
+    }
+
     private void grant(kr.shkworld.shktown.persistence.credit.CreditStorage credits, long amount, String ref) throws Exception {
         kr.shkworld.shktown.persistence.JdbcTransaction.run(db, c -> credits.grant(c, player, amount,
                 kr.shkworld.shktown.core.credit.CreditTypes.Kind.GRANT, ref, "test", null, 1));

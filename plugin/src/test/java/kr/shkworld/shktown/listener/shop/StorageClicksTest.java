@@ -10,6 +10,7 @@ import static kr.shkworld.shktown.listener.shop.StorageClicks.Action.TAKE_ONE;
 import static kr.shkworld.shktown.listener.shop.StorageClicks.Action.TAKE_STACK;
 import static kr.shkworld.shktown.listener.shop.StorageClicks.decide;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 창고 화면 클릭 해석 (MEDICAL-REQ-013·014). 화면의 모든 클릭은 취소되므로 여기서 허용한 동작만 일어난다. 반환은 허용된 창고에서만,
@@ -39,6 +40,18 @@ class StorageClicksTest {
             assertEquals(IGNORE, decide(false, false, click, false, true, true), click + " 아래 창");
             assertEquals(IGNORE, decide(true, true, click, false, true, true), click + " 재고 칸");
             assertEquals(IGNORE, decide(true, true, click, true, true, true), click + " 커서 물품");
+        }
+    }
+
+    /**
+     * L4 D9: 재고 칸에 물품 그림이 올라가도 그 칸을 누르면 꺼내기만 일어난다. 반환은 커서에 든 물품이나 아래 창 칸에서만
+     * 판정하므로, 칸의 그림이 무엇이든 반환 대상으로 잡히지 않는다.
+     */
+    @Test
+    void aStockSlotPictureIsNeverTreatedAsAReturn() {
+        for (var click : ClickType.values()) {
+            var action = decide(true, true, click, false, true, true);
+            assertTrue(action != RETURN_CLICKED && action != RETURN_CURSOR, click + " 재고 칸 → " + action);
         }
     }
 

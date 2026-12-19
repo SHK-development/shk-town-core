@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -113,28 +112,22 @@ class CookingBuffsTest {
     }
 
     @Test
-    void grilledMeatKeepsVitalsValuesAndIsNotAppliedTwice() {
-        // C-2: 구운 고기는 vitals.yml(12/15/18)을 유지한다. cooking.yml 값은 데이터로만 두고 섭취에서는 뺀다
+    void grilledMeatUsesCookingValuesOnce() {
+        // D-032(개발자 결정 2026-12-19): 구운 고기는 기획서 12-17판 값(닭 16·돼지 19·소 22, 갈증 -8)을 요리 섭취로 한 번만 적용한다
         var cooking = CookingConfig.load(bundled("cooking.yml"));
         var vitals = VitalsConfig.load(bundled("vitals.yml"));
         var restore = new HashSet<String>();
-        var hungerOf = new java.util.HashMap<String, Integer>();
-        vitals.vitals().forEach(rule -> {
-            restore.addAll(rule.restore().keySet());
-            if (rule.id().equals("hunger")) {
-                hungerOf.putAll(rule.restore());
-            }
-        });
-        assertEquals(12, hungerOf.get("shktown:slaughter_cooked_chicken"));
-        assertEquals(15, hungerOf.get("shktown:slaughter_cooked_pork"));
-        assertEquals(18, hungerOf.get("shktown:slaughter_cooked_beef"));
+        vitals.vitals().forEach(rule -> restore.addAll(rule.restore().keySet()));
         var overlap = new HashSet<>(cooking.meals().keySet());
         overlap.retainAll(restore);
-        assertEquals(java.util.Set.of("shktown:slaughter_cooked_chicken", "shktown:slaughter_cooked_pork",
-                "shktown:slaughter_cooked_beef"), overlap, "겹치는 아이템은 구운 고기 3종뿐");
+        assertEquals(java.util.Set.of(), overlap, "vitals.yml restore와 요리 음식이 겹치면 한쪽 값이 무시된다");
         var meals = cooking.mealsExcept(restore);
-        assertTrue(Collections.disjoint(meals.keySet(), restore));
-        assertEquals(cooking.meals().size() - 3, meals.size());
+        assertEquals(16, meals.get("shktown:slaughter_cooked_chicken").hunger());
+        assertEquals(19, meals.get("shktown:slaughter_cooked_pork").hunger());
+        assertEquals(22, meals.get("shktown:slaughter_cooked_beef").hunger());
+        for (var item : java.util.List.of("chicken", "pork", "beef")) {
+            assertEquals(-8, meals.get("shktown:slaughter_cooked_" + item).thirst(), item + " 갈증");
+        }
     }
 
     @Test

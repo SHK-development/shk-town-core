@@ -196,12 +196,19 @@ public final class AppraisalSessions implements Listener {
         open(player, new Screen(Mode.PROXY, null));
     }
 
-    /** 돋보기 우클릭: 감정 라이센스 장착자만 직접 감정 화면을 연다. */
+    /**
+     * 돋보기 우클릭: 감정 라이센스 장착자만 직접 감정 화면을 연다. 상자·문처럼 쓰는 블록을 웅크리지 않고 우클릭하면 블록에 넘긴다
+     * (웅크리면 감정 화면).
+     */
     @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND
-                || (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK)
                 || !appraisal.magnifierItem().equals(CustomItems.id(event.getItem()))) {
+            return;
+        }
+        var block = event.getClickedBlock();
+        if (!opensAppraisal(event.getAction(), block != null && block.getType().isInteractable(),
+                event.getPlayer().isSneaking())) {
             return;
         }
         event.setCancelled(true);
@@ -222,6 +229,15 @@ public final class AppraisalSessions implements Listener {
                 open(player, new Screen(Mode.DIRECT, grade));
             }
         }, () -> { });
+    }
+
+    /** 돋보기 클릭이 감정 화면을 여는가: 우클릭이고, 쓰는 블록을 웅크리지 않고 누른 것이 아닐 때. */
+    static boolean opensAppraisal(Action action, boolean interactableBlock, boolean sneaking) {
+        return switch (action) {
+            case RIGHT_CLICK_AIR -> true;
+            case RIGHT_CLICK_BLOCK -> !interactableBlock || sneaking;
+            default -> false;
+        };
     }
 
     private void open(Player player, Screen screen) {

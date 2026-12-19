@@ -96,6 +96,8 @@ public final class AgencyShop implements Listener {
     private final String fundAccount;
     private final Map<UUID, Pending> pending = new HashMap<>();
     private final PendingReturns pendingReturns = new PendingReturns();
+    /** 칸 그림을 만들지 못해 경고한 아이템 ID (메인 스레드 전용). */
+    private final java.util.Set<String> missingLooks = new java.util.HashSet<>();
 
     /** 확인을 기다리는 주문. 한 번 확인되거나 취소되면 사라진다. */
     private record Pending(ShopCatalog.Quote quote, String name, long expiresAt) {}
@@ -348,10 +350,9 @@ public final class AgencyShop implements Listener {
                 .map(ShopCatalog.Product::name).findFirst().orElse(itemId);
     }
 
-    /** 창고 화면의 칸. CraftEngine 아이템을 화면에 올리지 않고 바닐라 아이콘에 재고만 적는다. */
+    /** 창고 화면의 칸: 물품 그림({@link #look})에 창고 이름·재고·안내를 적는다. */
     private ItemStack icon(String itemId, long quantity) {
-        var material = Material.matchMaterial(settings.icons().getOrDefault(itemId, ShopSettings.DEFAULT_ICON));
-        var item = new ItemStack(material == null ? Material.PAPER : material);
+        var item = look(itemId);
         item.editMeta(meta -> {
             meta.displayName(Component.text(itemName(itemId)).decoration(TextDecoration.ITALIC, false));
             var lore = new ArrayList<Component>();
@@ -362,6 +363,41 @@ public final class AgencyShop implements Listener {
             }
             meta.lore(lore);
             meta.addItemFlags(org.bukkit.inventory.ItemFlag.values());
+        });
+        return item;
+    }
+
+    /**
+     * 칸에 보일 물품 그림 (L4 D9: 바닐라 아이콘이라 실물과 달랐다). CraftEngine 아이템의 모델·툴팁 모양·염색만 옮긴 새 아이템을 만든다.
+     * CraftEngine 아이템 자체(식별자 포함)는 화면에 올리지 않는다: 어떤 경로로 화면 밖으로 나와도 반환·사용 대상 물품으로 잡히지 않게.
+     * CraftEngine 아이템이 없거나 모델이 없으면 설정 아이콘({@code icon})을 쓴다.
+     */
+    private ItemStack look(String itemId) {
+        ItemStack source;
+        try {
+            source = CustomItems.create(itemId, 1);
+        } catch (RuntimeException e) {
+            if (missingLooks.add(itemId)) { // 창고를 열 때마다 반복하지 않도록 아이템마다 한 번만
+                plugin.getLogger().warning(profile.logTag() + " 창고 칸 그림을 만들지 못해 설정 아이콘을 씁니다: " + itemId
+                        + " (" + e.getMessage() + ")");
+            }
+            source = null;
+        }
+        var from = source == null ? null : source.getItemMeta();
+        if (from == null || !from.hasItemModel()) {
+            var material = Material.matchMaterial(settings.icons().getOrDefault(itemId, ShopSettings.DEFAULT_ICON));
+            return new ItemStack(material == null ? Material.PAPER : material);
+        }
+        var item = new ItemStack(source.getType());
+        item.editMeta(meta -> {
+            meta.setItemModel(from.getItemModel());
+            if (from.hasTooltipStyle()) {
+                meta.setTooltipStyle(from.getTooltipStyle());
+            }
+            if (from instanceof org.bukkit.inventory.meta.LeatherArmorMeta dyed
+                    && meta instanceof org.bukkit.inventory.meta.LeatherArmorMeta target) {
+                target.setColor(dyed.getColor());
+            }
         });
         return item;
     }

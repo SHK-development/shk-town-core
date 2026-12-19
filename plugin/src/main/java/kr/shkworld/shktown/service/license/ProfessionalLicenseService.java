@@ -15,6 +15,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 public final class ProfessionalLicenseService {
+    private static final java.util.logging.Logger LOGGER =
+            java.util.logging.Logger.getLogger(ProfessionalLicenseService.class.getName());
+
     public enum Result {
         ACTIVATED,
         ALREADY_ACTIVE,
@@ -27,6 +30,8 @@ public final class ProfessionalLicenseService {
 
     private final DataSource dataSource;
     private final ProfessionalSlotSettings settings;
+    /** 장착·해제·확장이 커밋된 뒤 부른다 (수첩 칸 캐시 비우기, L4 D7). 커밋한 스레드에서 불린다. */
+    private volatile java.util.function.Consumer<UUID> slotsChanged = id -> { };
 
     public ProfessionalLicenseService(DataSource dataSource, ProfessionalSlotSettings settings) {
         this.dataSource = Objects.requireNonNull(dataSource);
@@ -123,6 +128,20 @@ public final class ProfessionalLicenseService {
         return new Equip(result, Math.max(1, usage.used() + settings.occupancy(type.getId()) - usage.capacity()));
     }
 
+    /** 장착·해제·확장이 커밋될 때 알림을 받는다. 리스너는 어느 스레드에서든 불릴 수 있다. */
+    public void onSlotsChanged(java.util.function.Consumer<UUID> listener) {
+        slotsChanged = Objects.requireNonNull(listener);
+    }
+
+    /** 커밋 뒤에 부른다. 알림이 실패해도 이미 커밋된 결과를 실패로 바꾸지 않는다 (캐시는 3초 뒤 저절로 다시 읽는다). */
+    private void notifySlotsChanged(UUID playerId) {
+        try {
+            slotsChanged.accept(playerId);
+        } catch (RuntimeException failure) {
+            LOGGER.log(java.util.logging.Level.WARNING, "전문 라이센스 칸 변경 알림 실패: " + playerId, failure);
+        }
+    }
+
     public int occupancy(LicenseType type) {
         return settings.occupancy(type.getId());
     }
@@ -171,6 +190,9 @@ public final class ProfessionalLicenseService {
                 int extraSlots = lockSlots(connection, playerId);
                 Result result = changeLocked(connection, playerId, licenseId, activate, settings.capacity(extraSlots));
                 connection.commit();
+                if (result == Result.ACTIVATED || result == Result.RELINQUISHED) {
+                    notifySlotsChanged(playerId);
+                }
                 return result;
             } catch (SQLException | RuntimeException failure) {
                 try {
@@ -283,6 +305,7 @@ public final class ProfessionalLicenseService {
                 }
                 if (outcome.result() == Expansion.EXPANDED) {
                     connection.commit();
+                    notifySlotsChanged(playerId);
                 } else {
                     connection.rollback();
                 }

@@ -55,8 +55,14 @@ public final class PartTimeBoard {
         for (var status : board) {
             var seat = status.seat();
             player.sendMessage(messages.get(status.vacant() ? "parttime.board.line-vacant" : "parttime.board.line-busy",
+                    "place", place(seat.facility(), seat.branch()),
                     "facility", seat.facility(), "branch", seat.branch(), "job", seat.job()));
         }
+    }
+
+    /** 시설과 지점을 한 칸 띄워 붙인다. 지점이 없는 좌석(수리 스테이션 등)은 시설만 써서 공백이 두 칸 생기지 않게 한다. */
+    static String place(String facility, String branch) {
+        return branch == null || branch.isBlank() ? facility : facility + " " + branch;
     }
 
     /** params 전체 ({@code parttime_...}). 모르는 키는 null. */

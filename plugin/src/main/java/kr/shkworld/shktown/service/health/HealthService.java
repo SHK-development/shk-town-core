@@ -312,17 +312,27 @@ public final class HealthService implements Listener {
         }
     }
 
-    /** 안전망: 다른 경로로 실제 사망이 일어나도 아이템·경험치를 잃지 않게 한다 (POL-048 ③). */
+    /**
+     * 안전망: 다른 경로(Essentials {@code kill}·{@code suicide}, 다른 플러그인의 체력 0 등)로 실제 사망이 일어나려 하면 취소하고
+     * 바닐라 체력을 채워 살려 둔다 (POL-048 ③ 실제 사망 금지). 그 경로의 피해는 {@link #onDamage}가 이미 가상 체력에 반영했으므로
+     * (예: 큰 피해 → 기절) 가상 상태는 그대로 이어진다. 취소하지 않으면 바닐라 사망 화면·리스폰과 기절이 겹치고, 기절 만료로
+     * 사망을 한 번 더 처리하며 119 신고 위치가 리스폰 지점이 된다 (L4 D10, 2026-12-19). 취소를 다른 플러그인이 되돌려도
+     * 아이템·경험치는 잃지 않게 한다.
+     */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDeath(PlayerDeathEvent event) {
-        var damage = event.getPlayer().getLastDamageCause();
-        plugin.getLogger().warning("실제 Minecraft 사망 발생(가상 체력 밖 경로): " + event.getPlayer().getName()
+        var player = event.getPlayer();
+        var damage = player.getLastDamageCause();
+        plugin.getLogger().warning("실제 Minecraft 사망을 막음(가상 체력 밖 경로): " + player.getName()
                 + " 원인=" + (damage == null ? "?" : damage.getCause()));
-        events.record(event.getPlayer(), "vanilla_death", damage == null ? "unknown" : damage.getCause().name().toLowerCase(Locale.ROOT));
+        events.record(player, "vanilla_death", damage == null ? "unknown" : damage.getCause().name().toLowerCase(Locale.ROOT));
         event.setKeepInventory(true);
         event.getDrops().clear();
         event.setKeepLevel(true);
         event.setDroppedExp(0);
+        var attribute = player.getAttribute(Attribute.MAX_HEALTH);
+        event.setReviveHealth(attribute == null ? 20 : attribute.getValue());
+        event.setCancelled(true);
     }
 
     // ---------------------------------------------------------------- 기절·사망

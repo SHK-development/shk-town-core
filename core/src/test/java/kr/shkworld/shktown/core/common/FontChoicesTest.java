@@ -34,6 +34,13 @@ class FontChoicesTest {
     }
 
     @Test
+    void 메뉴_이름_목록은_글꼴마다_하나씩() {
+        assertEquals(List.of("shk-phone-notebook", "shk-phone-notebook-galmuri"), choices.menuNames("shk-phone-notebook"));
+        assertEquals(List.of(), choices.menuNames("Shop"));
+        assertEquals(List.of(), choices.menuNames(null));
+    }
+
+    @Test
     void 잘못된_메뉴_이름이나_글꼴은_거부() {
         assertNull(choices.menuName("shop; op me", "vanilla"));
         assertNull(choices.menuName("Shop", "vanilla"));

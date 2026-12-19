@@ -48,4 +48,12 @@ public record FontChoices(List<String> fonts, String defaultFont) {
         }
         return font.equals(fonts.getFirst()) ? base : base + "-" + font;
     }
+
+    /** 모든 글꼴의 메뉴 이름 (글꼴 목록 순서). 메뉴 이름 형식이 아니면 빈 목록. */
+    public List<String> menuNames(String base) {
+        if (base == null || !MENU.matcher(base).matches()) {
+            return List.of();
+        }
+        return fonts.stream().map(font -> menuName(base, font)).toList();
+    }
 }
