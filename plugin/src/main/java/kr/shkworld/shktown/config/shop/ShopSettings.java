@@ -19,7 +19,7 @@ import java.util.Set;
  * @param orderers       주문할 수 있는 직급 코드 ([임시]: 기획서가 주문자를 정하지 않음)
  * @param confirmSeconds 주문 확인을 기다리는 시간
  * @param takeAmount     창고에서 Shift+클릭으로 꺼내는 수량
- * @param icons          창고 화면의 아이템 ID별 바닐라 아이콘 (CraftEngine 아이템을 화면에 올리지 않는다)
+ * @param icons          창고 화면의 아이템 ID별 대체 바닐라 아이콘 (CraftEngine 아이템 모델이 없을 때만 쓴다)
  * @param allowReturn    창고에 등록된 물품을 본인 인벤토리에서 창고로 돌려넣을 수 있는가 (119는 켬, 시청은 끔)
  */
 public record ShopSettings(boolean enabled, String agency, Set<String> orderers, int confirmSeconds,
