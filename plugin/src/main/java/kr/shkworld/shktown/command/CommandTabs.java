@@ -17,6 +17,7 @@ import java.util.function.BiFunction;
  */
 public final class CommandTabs {
     private static final String PLAYER = "@player";
+    private static final List<String> LIFE_LICENSES = List.of("woodcutting", "mining", "fishing", "farming", "skinning");
     /** 이 위치부터 끝까지가 사유 자리임을 나타내는 후보의 머리말. 뒤에 행위 키가 붙는다 ({@link #reason}). */
     private static final String REASON = "@reason:";
     /** 대표 사유 (config admin-audit.reasons). 등록 전·단위 테스트에서는 비어 있다. */
@@ -110,8 +111,9 @@ public final class CommandTabs {
                         "give", List.of(List.of("all", PLAYER), List.of(), List.of(), reason("gift.give")),
                         "list", List.of()))),
                 Map.entry("shkxp", sub(Map.of("normalize", List.of(List.of("apply"), reason("xp.normalize"))))),
-                Map.entry("shklicense", sub(Map.of("give", List.of(List.of(PLAYER),
-                        List.of("woodcutting", "mining", "fishing", "farming", "skinning"), reason("license.give"))))),
+                Map.entry("shklicense", sub(Map.of(
+                        "give", List.of(List.of(PLAYER), LIFE_LICENSES, reason("license.give")),
+                        "grade", List.of(List.of(PLAYER), LIFE_LICENSES, List.of("1", "5", "9"), reason("license.grade"))))),
                 // 아래 둘은 하위 명령마다 권한이 다르다. 권한 없는 하위 명령은 후보에서 뺀다.
                 Map.entry("shktx", sub(Map.of(
                         "pending", List.of(),
@@ -163,7 +165,8 @@ public final class CommandTabs {
                 Map.entry("shkbank", sub(Map.of(
                         "pending", List.of(),
                         "resolve", List.of(List.of(), List.of("deposited", "refund"), reason("bank.resolve")),
-                        "reward", List.of(List.of(PLAYER), List.of(), List.of("vote", "admin"), reason("bank.reward"))))),
+                        "reward", List.of(List.of(PLAYER), List.of(), List.of("vote", "admin"), reason("bank.reward")),
+                        "take", List.of(List.of(PLAYER), List.of(), reason("bank.take"))))),
                 Map.entry("shkcredit", sub(Map.of(
                         "status", List.of(List.of(PLAYER)),
                         "give", List.of(List.of(PLAYER), List.of(), reason("credit.give")),
@@ -229,12 +232,24 @@ public final class CommandTabs {
     }
 
     /** /gm: 첫 인자는 플레이어 이름 또는 하위 명령, storage는 장소, lookup은 플레이어 이름 (T-CORE-037). */
+    /** GM 화면 동작 ID (config gm.actions). GM 화면이 켜질 때 정한다. */
+    private static volatile List<String> gmActions = List.of();
+
+    public static void useGmActions(List<String> ids) {
+        gmActions = List.copyOf(ids);
+    }
+
     private static TabCompleter gm() {
-        var subcommands = List.of(PLAYER, "lookup", "refresh", "bag", "storage", "ender");
+        var subcommands = List.of(PLAYER, "lookup", "refresh", "bag", "storage", "ender", "act", "reason", "confirm", "cancel");
         return (sender, command, alias, args) -> switch (args.length) {
             case 1 -> filter(sender, subcommands, args[0]);
-            case 2 -> args[0].equalsIgnoreCase("storage") ? filter(sender, SITES, args[1])
-                    : args[0].equalsIgnoreCase("lookup") ? filter(sender, List.of(PLAYER), args[1]) : List.of();
+            case 2 -> switch (args[0].toLowerCase(java.util.Locale.ROOT)) {
+                case "storage" -> filter(sender, SITES, args[1]);
+                case "lookup" -> filter(sender, List.of(PLAYER), args[1]);
+                case "act" -> filter(sender, gmActions, args[1]);
+                case "reason" -> filter(sender, List.of("1", "2", "3", "type"), args[1]);
+                default -> List.<String>of();
+            };
             default -> List.of();
         };
     }

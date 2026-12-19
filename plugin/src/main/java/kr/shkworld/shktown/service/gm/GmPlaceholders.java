@@ -24,6 +24,9 @@ import java.util.function.LongSupplier;
  *       {@code gm_pro_slots}("2/3"), {@code gm_pro_equipped}("요리, 감정"). id = crafting·recycling·woodworking·smelting·cooking·theft·appraisal</li>
  *   <li>공무직: {@code gm_civil_agency}, {@code gm_civil_rank} (소속이 없으면 빈 값)</li>
  *   <li>능력치: {@code gm_vital_<id>} (hunger·thirst 등 반올림한 값)</li>
+ *   <li>실행 확인 (확인 화면, {@link GmActions}): {@code gm_pending}(true/false), {@code gm_pending_stage}(input/reason/ready),
+ *       {@code gm_pending_target}, {@code gm_pending_action}(동작 이름), {@code gm_pending_content}(내용),
+ *       {@code gm_pending_reason}(고른 사유, 없으면 빈 값), {@code gm_reason_<n>}(n번째 대표 사유, 1부터. 없으면 빈 값)</li>
  * </ul>
  * 불러오지 못한 항목은 0이 아니라 빈 값이다 (GM이 0원으로 오해하지 않도록).
  */
@@ -32,12 +35,14 @@ public final class GmPlaceholders {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final GmLookups lookups;
+    private final GmActions actions;
     private final String permission;
     private final ZoneId zone;
     private final LongSupplier clock;
 
-    public GmPlaceholders(GmLookups lookups, String permission, ZoneId zone, LongSupplier clock) {
+    public GmPlaceholders(GmLookups lookups, GmActions actions, String permission, ZoneId zone, LongSupplier clock) {
         this.lookups = lookups;
+        this.actions = actions;
         this.permission = permission;
         this.zone = zone;
         this.clock = clock;
@@ -51,6 +56,9 @@ public final class GmPlaceholders {
         var online = viewer.getPlayer();
         boolean holds = online != null && online.hasPermission(permission);
         var key = params.substring(PREFIX.length());
+        if (key.startsWith("pending") || key.startsWith("reason_")) {
+            return holds ? pending(viewer.getUniqueId(), key) : "";
+        }
         if (key.equals("loaded")) {
             return String.valueOf(lookups.viewable(viewer.getUniqueId(), holds).isPresent());
         }
@@ -63,6 +71,35 @@ public final class GmPlaceholders {
             case "target_uuid" -> lookup.target().toString();
             case "loaded_at" -> TIME.format(Instant.ofEpochMilli(lookup.loadedAt()).atZone(zone));
             default -> lookup.snapshot().value(key, zone, clock.getAsLong());
+        };
+        return value == null ? "" : value;
+    }
+
+    private String pending(java.util.UUID viewer, String key) {
+        var current = actions.pending(viewer).orElse(null);
+        if (key.equals("pending")) {
+            return String.valueOf(current != null);
+        }
+        if (current == null) {
+            return "";
+        }
+        if (key.startsWith("reason_")) {
+            int index;
+            try {
+                index = Integer.parseInt(key.substring("reason_".length())) - 1;
+            } catch (NumberFormatException e) {
+                return "";
+            }
+            var list = actions.reasons(current.action());
+            return index >= 0 && index < list.size() ? list.get(index) : "";
+        }
+        var value = switch (key) {
+            case "pending_stage" -> current.stage().name().toLowerCase(java.util.Locale.ROOT);
+            case "pending_target" -> current.targetName();
+            case "pending_action" -> current.action().label();
+            case "pending_content" -> current.content();
+            case "pending_reason" -> current.reason();
+            default -> null;
         };
         return value == null ? "" : value;
     }

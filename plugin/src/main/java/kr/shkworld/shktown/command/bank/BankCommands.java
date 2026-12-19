@@ -144,15 +144,23 @@ public final class BankCommands implements CommandExecutor {
             return;
         }
         if (args.length >= 4 && args[0].equals("reward")) {
-            // 사유가 빠지면 reward 안에서 안내한다
-            reward(sender, args);
+            // 사유가 빠지면 adjust 안에서 안내한다
+            adjust(sender, args, false);
             return;
         }
-        sender.sendMessage("/shkbank pending | resolve <거래ID> deposited|refund <사유...> | reward <플레이어> <금액> vote|admin <사유...>");
+        if (args.length >= 3 && args[0].equals("take")) {
+            adjust(sender, args, true);
+            return;
+        }
+        sender.sendMessage("/shkbank pending | resolve <거래ID> deposited|refund <사유...> | reward <플레이어> <금액> vote|admin <사유...>"
+                + " | take <플레이어> <금액> <사유...>");
     }
 
-    /** 장부에 남는 지급. Vault 입금 성공 뒤 장부를 쓴다. */
-    private void reward(CommandSender sender, String[] args) {
+    /**
+     * 장부에 남는 지급({@code reward})과 회수({@code take}, 소지금에서 뺀다. 부족하면 빼지 않는다).
+     * Vault 입출금이 성공한 뒤 장부와 관리 기록을 쓴다.
+     */
+    private void adjust(CommandSender sender, String[] args, boolean take) {
         org.bukkit.OfflinePlayer target = plugin.getServer().getPlayerExact(args[1]);
         if (target == null) {
             target = plugin.getServer().getOfflinePlayerIfCached(args[1]);
@@ -166,7 +174,7 @@ public final class BankCommands implements CommandExecutor {
             sender.sendMessage("금액은 1~" + MAX_REWARD + " 정수여야 합니다.");
             return;
         }
-        LedgerKind kind = switch (args[3]) {
+        LedgerKind kind = take ? LedgerKind.ADMIN : switch (args[3]) {
             case "vote" -> LedgerKind.VOTE_REWARD;
             case "admin" -> LedgerKind.ADMIN;
             default -> null;
@@ -180,34 +188,41 @@ public final class BankCommands implements CommandExecutor {
             sender.sendMessage("Vault 경제에 연결되어 있지 않습니다.");
             return;
         }
-        var request = audit.request(sender, "bank.reward", args, 4);
+        var request = audit.request(sender, take ? "bank.take" : "bank.reward", args, take ? 3 : 4);
         if (request == null) {
             return;
         }
         var memo = request.reason();
         var economy = registration.getProvider();
+        long value = amount.get();
         double before = economy.getBalance(target);
+        String verb = take ? "회수" : "지급";
+        if (take && before < value) {
+            sender.sendMessage("소지금이 부족해 회수하지 않았습니다: " + target.getName() + " "
+                    + kr.shkworld.shktown.core.common.Won.format((long) before));
+            return;
+        }
         var work = ledger.begin(target.getUniqueId());
         boolean ok;
         try {
-            ok = economy.depositPlayer(target, amount.get()).transactionSuccess();
+            ok = (take ? economy.withdrawPlayer(target, value) : economy.depositPlayer(target, value)).transactionSuccess();
         } catch (RuntimeException e) {
             ledger.abandon(work);
-            plugin.getLogger().log(Level.WARNING, "지급 중 예외 (입금 여부 확인 필요): " + target.getUniqueId(), e);
-            sender.sendMessage("지급 중 오류가 났습니다. 잔액을 확인하세요.");
+            plugin.getLogger().log(Level.WARNING, verb + " 중 예외 (입출금 여부 확인 필요): " + target.getUniqueId(), e);
+            sender.sendMessage(verb + " 중 오류가 났습니다. 잔액을 확인하세요.");
             return;
         }
         if (!ok) {
             ledger.abandon(work);
-            sender.sendMessage("지급하지 못했습니다.");
+            sender.sendMessage(verb + "하지 못했습니다.");
             return;
         }
-        ledger.recordAfter(work, kind, BigDecimal.valueOf(amount.get()), null, memo);
-        // Vault 입금은 DB 트랜잭션 밖이라 입금 직후 별도로 기록한다
-        audit.recordAsync(request.done(target.getUniqueId(), target.getName(), "장부 지급 " + amount.get() + "원 (" + kind + ")",
+        ledger.recordAfter(work, kind, BigDecimal.valueOf(take ? -value : value), null, memo);
+        // Vault 입출금은 DB 트랜잭션 밖이라 직후 별도로 기록한다
+        audit.recordAsync(request.done(target.getUniqueId(), target.getName(), "장부 " + verb + " " + value + "원 (" + kind + ")",
                 kr.shkworld.shktown.core.common.Won.format((long) before),
                 kr.shkworld.shktown.core.common.Won.format((long) economy.getBalance(target))));
-        sender.sendMessage("지급했습니다: " + target.getName() + " " + amount.get() + "원 (" + kind + ")");
+        sender.sendMessage(verb + "했습니다: " + target.getName() + " " + value + "원 (" + kind + ")");
     }
 
     private static UUID parseId(String text) {

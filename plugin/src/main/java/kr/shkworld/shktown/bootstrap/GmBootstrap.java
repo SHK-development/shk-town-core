@@ -1,8 +1,10 @@
 package kr.shkworld.shktown.bootstrap;
 
+import kr.shkworld.shktown.command.CommandTabs;
 import kr.shkworld.shktown.command.admin.GmCommand;
 import kr.shkworld.shktown.core.civil.CivilRules;
 import kr.shkworld.shktown.core.gm.GmLookups;
+import kr.shkworld.shktown.core.gm.GmPendingActions;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalSlotSettings;
 import kr.shkworld.shktown.listener.gm.GmReadOnlyView;
@@ -16,6 +18,9 @@ import kr.shkworld.shktown.persistence.premium.PremiumStorage;
 import kr.shkworld.shktown.persistence.storage.ExtraInventoryStorage;
 import kr.shkworld.shktown.persistence.storage.StorageBoxStorage;
 import kr.shkworld.shktown.persistence.vitals.PlayerVitalsStorage;
+import kr.shkworld.shktown.service.audit.AdminAudit;
+import kr.shkworld.shktown.service.gm.GmActions;
+import kr.shkworld.shktown.service.gm.GmMenus;
 import kr.shkworld.shktown.service.gm.GmPlaceholders;
 import kr.shkworld.shktown.service.gm.GmSnapshotLoader;
 import kr.shkworld.shktown.service.license.ProfessionalLicenseService;
@@ -45,10 +50,12 @@ public final class GmBootstrap implements Listener {
             Map.entry(LicenseType.THEFT, "절도"), Map.entry(LicenseType.APPRAISAL, "감정"));
 
     private final GmLookups lookups;
+    private final GmActions actions;
     private final GmPlaceholders placeholders;
 
-    private GmBootstrap(GmLookups lookups, GmPlaceholders placeholders) {
+    private GmBootstrap(GmLookups lookups, GmActions actions, GmPlaceholders placeholders) {
         this.lookups = lookups;
+        this.actions = actions;
         this.placeholders = placeholders;
     }
 
@@ -57,7 +64,7 @@ public final class GmBootstrap implements Listener {
      * @param civilRules 공무직 규칙 (공무직이 꺼져 있으면 null을 돌려준다)
      */
     public static GmBootstrap start(JavaPlugin plugin, DataSource database, Messages messages,
-                                    ProfessionalSlotSettings slots, Supplier<CivilRules> civilRules) {
+                                    ProfessionalSlotSettings slots, Supplier<CivilRules> civilRules, AdminAudit audit) {
         var lookups = new GmLookups();
         var loader = new GmSnapshotLoader(database, new BankStorage(), new CreditStorage(), new PremiumStorage(),
                 new LifeLicenseRepository(), new ProfessionalProgressRepository(),
@@ -66,9 +73,17 @@ public final class GmBootstrap implements Listener {
         var views = new GmReadOnlyView(plugin, database, new ExtraInventoryStorage(), new StorageBoxStorage(),
                 new PremiumStorage(), messages);
         views.enable();
-        new GmCommand(plugin, lookups, loader, views, messages).enable();
-        var bootstrap = new GmBootstrap(lookups,
-                new GmPlaceholders(lookups, PERMISSION, BankBootstrap.ZONE, System::currentTimeMillis));
+        var config = plugin.getConfig();
+        var specs = GmActions.load(config.getConfigurationSection("gm.actions"), plugin.getLogger());
+        var pending = new GmPendingActions(Math.max(10, config.getLong("gm.pending-seconds", 120)) * 1000L);
+        var menus = new GmMenus(plugin, messages);
+        var actions = new GmActions(plugin, lookups, pending, specs, audit, menus, messages,
+                config.getString("gm.cancel-word", "취소").strip(), System::currentTimeMillis, PERMISSION);
+        plugin.getServer().getPluginManager().registerEvents(actions, plugin);
+        CommandTabs.useGmActions(actions.ids());
+        new GmCommand(plugin, lookups, loader, views, actions, menus, messages).enable();
+        var bootstrap = new GmBootstrap(lookups, actions,
+                new GmPlaceholders(lookups, actions, PERMISSION, BankBootstrap.ZONE, System::currentTimeMillis));
         plugin.getServer().getPluginManager().registerEvents(bootstrap, plugin);
         return bootstrap;
     }
@@ -85,6 +100,7 @@ public final class GmBootstrap implements Listener {
     }
 
     public void close() {
+        actions.close();
         lookups.clearAll();
     }
 }

@@ -1,6 +1,10 @@
 package kr.shkworld.shktown.service.gm;
 
+import kr.shkworld.shktown.core.audit.AdminReasons;
+import kr.shkworld.shktown.core.gm.GmActionSpec;
 import kr.shkworld.shktown.core.gm.GmLookups;
+import kr.shkworld.shktown.core.gm.GmPendingActions;
+import kr.shkworld.shktown.service.audit.AdminAudit;
 import kr.shkworld.shktown.core.gm.GmSnapshot;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,8 +25,16 @@ class GmPlaceholdersTest {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final String PERMISSION = "shktown.gm";
 
+    private static final GmActionSpec GIVE = new GmActionSpec("money-give", "소지금 지급", "소지금 {input}원 지급",
+            "shkbank reward {target} {input} admin {reason}", GmActionSpec.Audit.COMMAND, "bank", null,
+            GmActionSpec.Input.NUMBER, "지급할 금액");
+
     private final GmLookups lookups = new GmLookups();
-    private final GmPlaceholders placeholders = new GmPlaceholders(lookups, PERMISSION, SEOUL, () -> 1_000L);
+    private final GmPendingActions pending = new GmPendingActions(60_000);
+    private final GmActions actions = new GmActions(null, lookups, pending, Map.of(GIVE.id(), GIVE),
+            new AdminAudit(null, null, new AdminReasons(Map.of("bank", List.of("이벤트 보상"), "common", List.of("오류 복구"))), null),
+            null, null, "취소", () -> 1_000L, PERMISSION);
+    private final GmPlaceholders placeholders = new GmPlaceholders(lookups, actions, PERMISSION, SEOUL, () -> 1_000L);
     private final UUID gm = UUID.randomUUID();
     private final UUID otherGm = UUID.randomUUID();
     private final UUID target = UUID.randomUUID();
@@ -98,6 +110,36 @@ class GmPlaceholdersTest {
 
         assertEquals("", placeholders.placeholder(viewer, "gm_unknown"));
         assertEquals("", placeholders.placeholder(viewer, "premium_status"));
+    }
+
+    @Test
+    void pendingActionShowsTargetContentAndReasonsToItsGm() {
+        pending.start(gm, GIVE, target, "대상", List.of(), 1_000L);
+        pending.input(gm, "10,000", 1_000L);
+        var viewer = online(gm, true);
+
+        assertEquals("true", placeholders.placeholder(viewer, "gm_pending"));
+        assertEquals("reason", placeholders.placeholder(viewer, "gm_pending_stage"));
+        assertEquals("대상", placeholders.placeholder(viewer, "gm_pending_target"));
+        assertEquals("소지금 10,000원 지급", placeholders.placeholder(viewer, "gm_pending_content"));
+        assertEquals("이벤트 보상", placeholders.placeholder(viewer, "gm_reason_1"));
+        assertEquals("오류 복구", placeholders.placeholder(viewer, "gm_reason_2"));
+        assertEquals("", placeholders.placeholder(viewer, "gm_reason_3"));
+        assertEquals("", placeholders.placeholder(viewer, "gm_pending_reason"));
+
+        pending.reason(gm, "이벤트 보상", 1_000L);
+        assertEquals("ready", placeholders.placeholder(viewer, "gm_pending_stage"));
+        assertEquals("이벤트 보상", placeholders.placeholder(viewer, "gm_pending_reason"));
+    }
+
+    @Test
+    void pendingActionIsHiddenFromOtherGmsAndWithoutPermission() {
+        pending.start(gm, GIVE, target, "대상", List.of(), 1_000L);
+
+        assertEquals("false", placeholders.placeholder(online(otherGm, true), "gm_pending"));
+        assertEquals("", placeholders.placeholder(online(otherGm, true), "gm_pending_target"));
+        assertEquals("", placeholders.placeholder(online(gm, false), "gm_pending_target"));
+        assertEquals("", placeholders.placeholder(online(gm, false), "gm_pending"));
     }
 
     @Test

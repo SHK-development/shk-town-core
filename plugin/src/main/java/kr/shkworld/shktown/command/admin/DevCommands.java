@@ -31,6 +31,9 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
     /** 실행기가 받는 하위 명령. 하위 명령을 추가하면 onCommand의 switch와 함께 여기에도 더한다. */
     static final List<String> SUBCOMMANDS = List.of("give", "fill", "empty", "money", "grade", "reset-daily");
     private static final List<String> MONEY_MODES = List.of("set", "add", "take");
+    /** 등급 설정만 쓴다 (경험치 상한 등록 없음). */
+    private static final kr.shkworld.shktown.persistence.license.LifeLicenseRepository LIFE =
+            new kr.shkworld.shktown.persistence.license.LifeLicenseRepository();
     private static final List<String> GRADES = List.of("9", "8", "7", "6", "5", "4", "3", "2", "1");
 
     private final JavaPlugin plugin;
@@ -302,39 +305,22 @@ public final class DevCommands implements CommandExecutor, TabCompleter {
         var name = player.getName();
         async(player, () -> {
             try {
-                String before = JdbcTransaction.run(source, connection -> {
-                    String previous;
-                    try (var read = connection.prepareStatement(
-                            "SELECT grade, experience FROM life_license_progress WHERE player_uuid = ? AND license_id = ? FOR UPDATE")) {
-                        read.setString(1, player.getUniqueId().toString());
-                        read.setString(2, args[1]);
-                        try (var rows = read.executeQuery()) {
-                            if (!rows.next()) {
-                                return null;
-                            }
-                            previous = rows.getInt(1) + "등급 " + rows.getInt(2);
-                        }
+                var type = LicenseType.byId(args[1]).orElseThrow();
+                var id = player.getUniqueId();
+                var before = JdbcTransaction.run(source, connection -> {
+                    var previous = LIFE.setGrade(connection, id, type, grade, xp);
+                    if (previous.isPresent()) {
+                        audit.record(connection, request.done(id, name, args[1] + " 등급·경험치 설정",
+                                previous.get().grade() + "등급 " + previous.get().experience(), grade + "등급 " + xp));
                     }
-                    try (var statement = connection.prepareStatement(
-                            "UPDATE life_license_progress SET grade = ?, experience = ? WHERE player_uuid = ? AND license_id = ?")) {
-                        statement.setInt(1, grade);
-                        statement.setInt(2, xp);
-                        statement.setString(3, player.getUniqueId().toString());
-                        statement.setString(4, args[1]);
-                        statement.executeUpdate();
-                    }
-                    audit.record(connection, request.done(player.getUniqueId(), name, args[1] + " 등급·경험치 설정",
-                            previous, grade + "등급 " + xp));
                     return previous;
                 });
-                if (before == null) {
+                if (before.isEmpty()) {
                     return args[1] + " 라이센스가 없습니다. 먼저 /shklicense give로 지급하세요.";
                 }
                 // 실제 승급처럼 알려 낚시·농사 등급 캐시와 메뉴 상태를 다시 읽힌다 (QA 지적 2026-12-16: 재접속 전까지 옛 등급)
-                var id = player.getUniqueId();
-                LicenseType.byId(args[1]).ifPresent(type -> plugin.getServer().getScheduler().runTask(plugin, () ->
-                        plugin.getServer().getPluginManager().callEvent(
-                                new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(id, type, false))));
+                plugin.getServer().getScheduler().runTask(plugin, () -> plugin.getServer().getPluginManager().callEvent(
+                        new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(id, type, false)));
                 return args[1] + " 등급 " + grade + ", 경험치 " + xp + "로 설정";
             } catch (java.sql.SQLException error) {
                 throw new IllegalStateException(error.getMessage(), error);

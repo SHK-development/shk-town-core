@@ -111,7 +111,7 @@ admin-audit:
     maintenance: [정기 점검, 긴급 점검, 업데이트 반영, 오류 수정]
     stop: [정기 재시작, 긴급 조치, 업데이트 반영]
     credit: [후원 지급, 오지급 회수, 오류 보상]
-    bank: [투표 보상, 이벤트 보상, 오류 보상]
+    bank: [투표 보상, 이벤트 보상, 오류 보상, 오지급 회수]
     gift: [이벤트 보상, 점검 보상, 오류 보상]
     premium: [후원 지급, 이벤트 보상, 오류 보상]
     treasury: [장부 보정, 예산 배정, 오류 정정]
@@ -130,6 +130,8 @@ admin-audit:
     transit: [노선 수정 반영]
     nav: [목적지 수정 반영]
     dev: [기능 시험, 상황 재현, 오류 복구]
+    inventory: [아이템 분실 확인, 신고 확인, 롤백 요청 처리]
+    teleport: [신고 확인, 갇힘 구조, 현장 확인]
 
 license:
   life:
@@ -447,3 +449,96 @@ gm:
   menu: 'shk_gm'
   # 메뉴를 여는 콘솔 명령 ({menu}, {player} 치환, {player}는 조회를 연 GM). 메뉴 플러그인이 바뀌면 여기만 고친다.
   menu-command: 'dm open {menu} {player}'
+  # 실행 확인 메뉴 이름 (대상·내용·사유를 보여 주고 사유를 고른다). 메뉴 ID와 같아야 한다.
+  confirm-menu: 'shk_gm_confirm'
+  # 확인 대기 유지 시간(초, 10 이상). 지나면 동작을 다시 골라야 한다.
+  pending-seconds: 120
+  # 숫자·사유 채팅 입력 중 이 낱말을 치면 취소한다.
+  cancel-word: '취소'
+  # SHK 관리 명령을 실행한 뒤 조회를 다시 불러오기까지 기다릴 틱 (0 이하면 다시 불러오지 않는다).
+  refresh-after-ticks: 20
+  # GM 화면 실행 동작 (T-CORE-037, operations.md 8.3). 메뉴 버튼은 /gm act <id> [값...]을 부른다.
+  # command: GM 본인으로 부를 명령 틀 ({target} 대상 이름, {1}~{9} 버튼 값, {input} 채팅 숫자, {reason} 사유).
+  # audit: command = SHK 관리 명령 (command가 {reason}으로 끝나고, 명령이 스스로 사유·전후 값을 기록한다)
+  #        gui     = 기성 플러그인 명령 (사유는 확인 화면에서 받아 Core가 gm.<id>로 기록한다. 그 창 안의 변경은 알파에서 추적하지 않는다)
+  # reasons: 확인 화면에 보일 대표 사유 그룹 (admin-audit.reasons의 키). permission: 비우면 명령에 등록된 권한으로 확인한다.
+  # input: number면 채팅으로 숫자를 받는다 (prompt는 안내 문구의 값 이름).
+  actions:
+    money-give:
+      label: '소지금 지급'
+      content: '소지금 {input}원 지급'
+      command: 'shkbank reward {target} {input} admin {reason}'
+      audit: command
+      reasons: bank
+      input: number
+      prompt: '지급할 금액'
+    money-take:
+      label: '소지금 회수'
+      content: '소지금 {input}원 회수'
+      command: 'shkbank take {target} {input} {reason}'
+      audit: command
+      reasons: bank
+      input: number
+      prompt: '회수할 금액'
+    life-give:
+      label: '생활 라이센스 지급'
+      content: '생활 라이센스 {1} 지급'
+      command: 'shklicense give {target} {1} {reason}'
+      audit: command
+      reasons: license
+    life-grade:
+      label: '생활 라이센스 등급 설정'
+      content: '생활 라이센스 {1} 등급을 {input}급으로 설정 (경험치 0)'
+      command: 'shklicense grade {target} {1} {input} {reason}'
+      audit: command
+      reasons: license
+      input: number
+      prompt: '등급 (1~9)'
+    pro-grant:
+      label: '전문 라이센스 지급'
+      content: '전문 라이센스 {1} 지급'
+      command: 'shkpro grant {target} {1} {reason}'
+      audit: command
+      reasons: license
+    civil-appoint:
+      label: '공무직 임명'
+      content: '{1} {2} 임명'
+      command: 'shkcivil 임명 {target} {1} {2} {reason}'
+      audit: command
+      reasons: civil
+    civil-dismiss:
+      label: '공무직 해임'
+      content: '공무직 해임'
+      command: 'shkcivil 해임 {target} {reason}'
+      audit: command
+      reasons: civil
+    invsee:
+      label: '인벤토리 열기 (InvSee++)'
+      command: 'invsee {target}'
+      audit: gui
+      reasons: inventory
+      permission: 'invseeplusplus.invsee.view'
+    endersee:
+      label: '엔더 상자 열기 (InvSee++)'
+      command: 'endersee {target}'
+      audit: gui
+      reasons: inventory
+      permission: 'invseeplusplus.endersee.view'
+    rollback:
+      label: '인벤토리 롤백 (InventoryRollbackPlus)'
+      command: 'irp restore {target}'
+      audit: gui
+      reasons: inventory
+      permission: 'inventoryrollbackplus.restore'
+    tp:
+      label: '대상에게 순간이동'
+      command: 'tp {target}'
+      audit: gui
+      reasons: teleport
+      permission: 'essentials.tp'
+    tphere:
+      label: '대상을 내 위치로 순간이동'
+      command: 'tphere {target}'
+      audit: gui
+      reasons: teleport
+      permission: 'essentials.tphere'

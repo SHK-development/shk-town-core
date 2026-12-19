@@ -95,8 +95,10 @@ commands:
     permission: shktown.gift.admin
     permission-message: 권한이 없습니다.
   shklicense:
-    description: 생활 라이센스 지급 (운영진 테스트 경로, 정상 취득 우회)
-    usage: /shklicense give <플레이어> <woodcutting|mining|fishing|farming|skinning> <사유...>
+    description: 생활 라이센스 지급·등급 설정 (운영진, 정상 취득 우회)
+    usage: |-
+      /shklicense give <플레이어> <woodcutting|mining|fishing|farming|skinning> <사유...>
+      /shklicense grade <플레이어> <라이센스ID> <등급 1~9> <사유...>
     permission: shktown.license.give
     permission-message: 권한이 없습니다.
   shkxp:
@@ -207,11 +209,12 @@ commands:
     permission: shktown.premium.admin
     permission-message: 권한이 없습니다.
   shkbank:
-    description: 송금 보류 확인·해소, 장부에 남는 지급 (운영진)
+    description: 송금 보류 확인·해소, 장부에 남는 지급·회수 (운영진)
     usage: |-
       /shkbank pending
       /shkbank resolve <거래ID> deposited|refund <사유...>
       /shkbank reward <플레이어> <금액> vote|admin <사유...>
+      /shkbank take <플레이어> <금액> <사유...>
     permission: shktown.bank.admin
     permission-message: 권한이 없습니다.
   shkjob:

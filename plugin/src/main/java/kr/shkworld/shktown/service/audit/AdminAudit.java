@@ -35,6 +35,8 @@ public final class AdminAudit {
     private volatile DataSource database;
     private final AdminReasons reasons;
     private final Messages messages;
+    /** GM 화면이 부른 명령 안인가 ({@link #fromGui}). 명령은 메인 스레드에서 같은 호출 안에 사유를 확인하므로 스레드별로 둔다. */
+    private static final ThreadLocal<Boolean> FROM_GUI = ThreadLocal.withInitial(() -> false);
 
     public AdminAudit(JavaPlugin plugin, AdminActionStorage storage, AdminReasons reasons, Messages messages) {
         this.plugin = plugin;
@@ -77,7 +79,20 @@ public final class AdminAudit {
      * 명령의 {@code args[from]}부터를 사유로 읽는다. 사유가 없거나 너무 길면 대표 사유를 안내하고 null.
      */
     public Request request(CommandSender sender, String action, String[] args, int from) {
-        return request(sender, AdminAction.COMMAND, action, AdminReason.join(args, from));
+        return request(sender, FROM_GUI.get() ? AdminAction.GUI : AdminAction.COMMAND, action, AdminReason.join(args, from));
+    }
+
+    /**
+     * GM 화면(T-CORE-037)이 관리 명령을 부를 때 감싼다. 안에서 명령이 확인한 사유는 경로 {@code gui}로 기록된다.
+     * 권한 확인과 기록은 직접 입력한 명령과 같다.
+     */
+    public static boolean fromGui(java.util.function.BooleanSupplier call) {
+        FROM_GUI.set(true);
+        try {
+            return call.getAsBoolean();
+        } finally {
+            FROM_GUI.remove();
+        }
     }
 
     public Request request(CommandSender sender, String source, String action, String reason) {

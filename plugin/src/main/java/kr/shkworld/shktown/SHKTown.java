@@ -593,7 +593,7 @@ public class SHKTown extends JavaPlugin {
         tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, licenses, settings);
         tutorialGrantSettings = settings;
         // 농사·도축처럼 튜토리얼로 주지 않는 생활 라이센스의 운영진 테스트 지급 (POLICIES-POL-022, farming.md DEC-008).
-        new LicenseCommands(this, licenseDatabase, new LifeLicenseGrant(licenses), adminAudit).enable();
+        new LicenseCommands(this, licenseDatabase, new LifeLicenseGrant(licenses), licenses, adminAudit).enable();
         // 초과 경험치 보정 (개발자 확정 2026-12-16). 상한은 아래 직업 초기화에서 등록되므로 실행 시점에 저장소를 읽는다.
         new kr.shkworld.shktown.command.admin.ExperienceCorrectionCommands(this, licenseDatabase, licenses,
                 () -> professions == null ? null : professions.progress(), adminAudit).enable();
@@ -625,7 +625,7 @@ public class SHKTown extends JavaPlugin {
         }
         try {
             gm = kr.shkworld.shktown.bootstrap.GmBootstrap.start(this, licenseDatabase, messages, professionalSlots,
-                    () -> civil == null ? null : civil.rules());
+                    () -> civil == null ? null : civil.rules(), adminAudit);
         } catch (RuntimeException e) {
             getLogger().log(Level.SEVERE, "GM 조회 화면을 초기화하지 못했습니다. /gm을 막습니다.", e);
         }

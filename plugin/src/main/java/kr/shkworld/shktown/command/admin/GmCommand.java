@@ -5,6 +5,8 @@ import kr.shkworld.shktown.core.gm.GmSnapshot;
 import kr.shkworld.shktown.core.storage.StorageSite;
 import kr.shkworld.shktown.listener.gm.GmReadOnlyView;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.gm.GmActions;
+import kr.shkworld.shktown.service.gm.GmMenus;
 import kr.shkworld.shktown.service.gm.GmSnapshotLoader;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.milkbowl.vault.economy.Economy;
@@ -16,18 +18,20 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.OptionalLong;
 
 /**
- * GM 조회 화면 명령 (T-CORE-037): {@code /gm <플레이어>}로 대상의 스냅샷을 읽어 조회 메뉴를 연다.
- * 읽기 전용이며 값을 바꾸는 동작은 없다 (수정은 T-CORE-038 확인 화면에서 별도로 만든다).
+ * GM 화면 명령 (T-CORE-037): {@code /gm <플레이어>}로 대상의 스냅샷을 읽어 조회 메뉴를 열고, 메뉴 버튼의 실행 동작을 받는다.
  *
  * <ul>
  *   <li>{@code /gm <플레이어>}: 조회 시작. 접속한 적 없는 이름은 거절</li>
  *   <li>{@code /gm refresh}: 같은 대상을 다시 읽는다</li>
  *   <li>{@code /gm bag}, {@code /gm storage <장소>}, {@code /gm ender}: 조회 중인 대상의 보관 공간을 읽기 전용으로 연다</li>
+ *   <li>{@code /gm act <동작> [값...]}, {@code /gm reason <번호>|type}, {@code /gm confirm}, {@code /gm cancel}:
+ *       조회 중인 대상에게 관리 동작을 확인 화면을 거쳐 실행한다 ({@link GmActions})</li>
  * </ul>
  * 플레이어 이름이 하위 명령과 같으면 {@code /gm lookup <플레이어>}로 조회한다.
  */
@@ -39,14 +43,18 @@ public final class GmCommand implements CommandExecutor {
     private final GmLookups lookups;
     private final GmSnapshotLoader loader;
     private final GmReadOnlyView views;
+    private final GmActions actions;
+    private final GmMenus menus;
     private final Messages messages;
 
     public GmCommand(JavaPlugin plugin, GmLookups lookups, GmSnapshotLoader loader, GmReadOnlyView views,
-                     Messages messages) {
+                     GmActions actions, GmMenus menus, Messages messages) {
         this.plugin = plugin;
         this.lookups = lookups;
         this.loader = loader;
         this.views = views;
+        this.actions = actions;
+        this.menus = menus;
         this.messages = messages;
     }
 
@@ -75,6 +83,26 @@ public final class GmCommand implements CommandExecutor {
             case "bag" -> openView(gm, GmReadOnlyView.Kind.BAG, null);
             case "ender" -> openView(gm, GmReadOnlyView.Kind.ENDER, null);
             case "storage" -> storage(gm, args);
+            case "act" -> {
+                if (args.length >= 2) {
+                    actions.act(gm, args[1], List.of(args).subList(2, args.length));
+                } else {
+                    gm.sendMessage(messages.get("gm.usage"));
+                }
+            }
+            case "reason" -> {
+                if (args.length == 2) {
+                    actions.reason(gm, args[1]);
+                } else {
+                    gm.sendMessage(messages.get("gm.usage"));
+                }
+            }
+            case "confirm" -> {
+                if (actions.confirm(gm)) {
+                    refreshLater(gm);
+                }
+            }
+            case "cancel" -> actions.cancel(gm);
             case "lookup" -> {
                 if (args.length == 2) {
                     lookup(gm, args[1]);
@@ -145,17 +173,25 @@ public final class GmCommand implements CommandExecutor {
     }
 
     private void openMenu(Player gm) {
-        var config = plugin.getConfig();
-        var menu = config.getString("gm.menu", "shk_gm").trim();
-        var template = config.getString("gm.menu-command", "dm open {menu} {player}").trim();
-        if (menu.isEmpty() || template.isEmpty()) {
-            gm.sendMessage(messages.get("gm.menu-unavailable", "menu", menu));
+        menus.main(gm);
+    }
+
+    /**
+     * SHK 관리 명령은 DB를 비동기로 바꾸기도 해서 바로 다시 읽으면 옛 값이 보인다. config {@code gm.refresh-after-ticks} 뒤
+     * 같은 대상을 다시 불러온다 (0 이하이면 하지 않는다). 그 사이 다른 대상을 조회했으면 그 조회를 다시 읽는다.
+     */
+    private void refreshLater(Player gm) {
+        long delay = plugin.getConfig().getLong("gm.refresh-after-ticks", 20);
+        if (delay <= 0) {
             return;
         }
-        var command = template.replace("{menu}", menu).replace("{player}", gm.getName());
-        if (!plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command)) {
-            gm.sendMessage(messages.get("gm.menu-unavailable", "menu", menu));
-        }
+        var id = gm.getUniqueId();
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            var online = plugin.getServer().getPlayer(id);
+            if (online != null && online.hasPermission(PERMISSION) && lookups.latest(id).isPresent()) {
+                refresh(online);
+            }
+        }, delay);
     }
 
     private void storage(Player gm, String[] args) {
