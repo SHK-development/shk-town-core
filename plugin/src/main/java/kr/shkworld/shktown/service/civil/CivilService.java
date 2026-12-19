@@ -81,6 +81,8 @@ public final class CivilService implements Listener {
     private final java.util.List<java.util.function.Consumer<UUID>> dutyEndListeners = new java.util.ArrayList<>();
     /** 출근했을 때 알릴 곳. 근무용 물품 지급 등. */
     private final java.util.List<java.util.function.Consumer<Player>> dutyStartListeners = new java.util.ArrayList<>();
+    /** 흉조 상태인지 (POL-108). 절도가 꺼져 있으면 아무도 아니다. */
+    private java.util.function.Predicate<UUID> omen = id -> false;
     /** 서버가 마지막으로 본 근무일 (자정 소멸 기록 시점). */
     private LocalDate serverDay;
     /** 자정 뒤 앞 날짜 저장이 끝나기를 기다렸다가 소멸분을 기록한다(초). */
@@ -159,7 +161,7 @@ public final class CivilService implements Listener {
         }
 
         public boolean overtimeAllowed() {
-            return head() || agency.duty().map(d -> !d.overtimeApproval()).orElse(false) || record.overtimeApproved();
+            return agency.duty().map(d -> !d.needsApproval(rank)).orElse(head()) || record.overtimeApproved();
         }
     }
 
@@ -259,7 +261,7 @@ public final class CivilService implements Listener {
             for (var row : queue.rows()) {
                 var member = row.member();
                 var rank = agency.rank(member.rank()).orElse(null);
-                if (rank == null || rank.head() || sessions.containsKey(member.id())) {
+                if (rank == null || !duty.needsApproval(rank) || sessions.containsKey(member.id())) {
                     continue;
                 }
                 long pending = duty.pendingOvertimeSeconds(row.record().workedSeconds(), row.record().overtimeApproved());
@@ -440,6 +442,11 @@ public final class CivilService implements Listener {
         }
     }
 
+    /** 흉조 상태이면 근무 시간이 멈춘다 (POL-108). 메인 스레드에서 불린다. */
+    public void omen(java.util.function.Predicate<UUID> omen) {
+        this.omen = java.util.Objects.requireNonNull(omen);
+    }
+
     // ---- 활동 (AFK) ----
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -497,7 +504,7 @@ public final class CivilService implements Listener {
                 session.afk = afk;
                 afkChanged(session, player);
             }
-            if (session.working() && !session.afk) {
+            if (kr.shkworld.shktown.core.civil.WorkClock.accrues(session.working(), session.afk, omen.test(session.id))) {
                 session.pending++;
                 if (session.pending >= FLUSH_SECONDS) {
                     flush(session);

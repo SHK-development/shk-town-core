@@ -231,6 +231,8 @@ parttime:
   # 자리마다 동시에 1명. location(world, x, y, z, yaw, pitch)을 넣으면 근무 시작 때 그 위치로 옮기고,
   # 없으면 서 있는 곳에서 근무한다:  location: {==: org.bukkit.Location, world: world, x: 0.5, y: 64, z: 0.5}
   # 좌표 대신 locations.yml 지점을 가리킬 수도 있다:  location: {ref: <지점 id>}  (없는 ref면 그 자리는 건너뜀)
+  # location이 있는 자리는 내비 목적지(분류 알바, ID parttime_<자리 ID>)에도 자동으로 들어간다 (T-CORE-045).
+  # leave-location(선택, 같은 형식): 근무 한도·프리미엄 만료로 자동 퇴근하면 그 위치(자리 바로 앞)로 옮긴다. 없으면 옮기지 않는다.
   # facility(시설)·branch(지점)·job(업무)은 폰 알바 현황(프리미엄)에 보인다. job이 없으면 name.
   # 기획서 3가: 수리 스테이션 업무별 1명(2자리), 편의점 지점마다 물류 정리 1명, 오픈 초기 약 10~15자리.
   # 편의점 지점 수·지점 이름은 [임시] (편의시설 기획서에 오픈 지점 미정). 택배회사는 업무·자리 수 미정이라 없다.

@@ -130,6 +130,8 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
      * @param afkClocksOut     AFK면 즉시 퇴근 (시청). 아니면 출근을 유지하고 시간만 세지 않는다 (경찰·의료청)
      * @param disconnectGrace  접속 종료 뒤 근무를 유지하는 시간 (경찰·의료청 5분, 시청 0 = 즉시 퇴근)
      * @param overtimeApproval 일반 직원의 추가근무에 승인이 필요하다 (기관장은 언제나 자동)
+     * @param approvalFreeGrade 이 급 이상(숫자가 같거나 작은) 직급은 추가근무 승인이 필요 없다. 0이면 기관장만
+     *                          (경찰 경정 이상·청장, 경찰 기획서 주석 "경정 이상 승인 불필요? → yes", T-CORE-045)
      * @param managers         강제 퇴근 권한 직급 (기관장 포함)
      * @param approvers        추가근무 승인 직급 (기관장 포함)
      * @param afkNotify        직원 AFK를 알릴 직급
@@ -141,7 +143,18 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
     public record Duty(int basicHours, int overtimeHours, long overtimePay, int taxPercent, boolean afkClocksOut,
                        Duration disconnectGrace, boolean overtimeApproval, int minCap, String fundAccount, String fundName,
                        Set<String> managers, Set<String> approvers, Set<String> afkNotify, List<String> offDutyItems,
-                       boolean ownInventoryOnly, boolean headKeepsItems, Set<String> headKeptItems) {
+                       boolean ownInventoryOnly, boolean headKeepsItems, Set<String> headKeptItems,
+                       int approvalFreeGrade) {
+        /** 기관장만 승인 없이 추가근무하는 기관. */
+        public Duty(int basicHours, int overtimeHours, long overtimePay, int taxPercent, boolean afkClocksOut,
+                    Duration disconnectGrace, boolean overtimeApproval, int minCap, String fundAccount, String fundName,
+                    Set<String> managers, Set<String> approvers, Set<String> afkNotify, List<String> offDutyItems,
+                    boolean ownInventoryOnly, boolean headKeepsItems, Set<String> headKeptItems) {
+            this(basicHours, overtimeHours, overtimePay, taxPercent, afkClocksOut, disconnectGrace, overtimeApproval, minCap,
+                    fundAccount, fundName, managers, approvers, afkNotify, offDutyItems, ownInventoryOnly, headKeepsItems,
+                    headKeptItems, 0);
+        }
+
         /** 기관장 예외 물품이 없는 기관. */
         public Duty(int basicHours, int overtimeHours, long overtimePay, int taxPercent, boolean afkClocksOut,
                     Duration disconnectGrace, boolean overtimeApproval, int minCap, String fundAccount, String fundName,
@@ -158,6 +171,9 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
             }
             if (overtimePay < 0 || taxPercent < 0 || taxPercent > 100 || minCap < 1 || disconnectGrace.isNegative()) {
                 throw new IllegalArgumentException("추가근무 시급·세율(0~100)·동시 출근 하한(1 이상)·유예시간이 올바르지 않습니다");
+            }
+            if (approvalFreeGrade < 0 || approvalFreeGrade > 7) {
+                throw new IllegalArgumentException("추가근무 승인 면제 급은 0~7: " + approvalFreeGrade);
             }
             if (fundAccount == null || !fundAccount.matches("[a-z0-9_-]{1,32}")) {
                 throw new IllegalArgumentException("공금 계정 ID가 올바르지 않습니다: " + fundAccount);
@@ -183,6 +199,11 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
         /** 기관장이 근무 밖에서도 지니는 물품: 해임·기관 이동 때 회수한다. */
         public Set<String> headKeptItems() {
             return headKeepsItems ? Set.copyOf(offDutyItems) : headKeptItems;
+        }
+
+        /** 이 직급의 추가근무에 승인이 필요한가. */
+        public boolean needsApproval(Rank rank) {
+            return overtimeApproval && !rank.head() && rank.grade() > approvalFreeGrade;
         }
 
         Set<String> allRoles() {

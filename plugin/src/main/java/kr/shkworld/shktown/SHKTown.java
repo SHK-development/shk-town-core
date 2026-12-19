@@ -724,6 +724,9 @@ public class SHKTown extends JavaPlugin {
         // 알바 현황 (프리미엄 앱): 시설(알바 자리)이 만들어진 뒤에 연결한다.
         if (facilities.partTime() != null) {
             facilities.partTime().playEvents(alphaData.events());
+            if (navigation != null) {
+                navigation.extra(facilities.partTime()::navEntries); // 근무 장소를 내비 목적지로 (T-CORE-045)
+            }
         }
         if (premium != null && facilities.partTime() != null) {
             // 프리미엄 1회 최대 6시간 (PREMIUM-REQ-009)
@@ -888,6 +891,10 @@ public class SHKTown extends JavaPlugin {
                 vendingTheft.playEvents(alphaData.events());
                 vendingTheft.police(police);
                 vendingTheft.enable();
+                if (civil != null) {
+                    // 흉조 중 공무직 근무 시간 정지 (POL-108)
+                    civil.omen(vendingTheft::omened);
+                }
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "절도를 초기화하지 못했습니다(theft.yml 확인).", e);
             }

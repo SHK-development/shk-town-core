@@ -944,6 +944,8 @@ cityhall:
   teleport-failed: '이동하지 못했어요. 이동권은 돌려드렸어요.'
   visited: '<player> 님에게 이동했어요. 이동권 1장을 사용했어요.'
   staff-arrived: '시청 직원 <player> 님이 도착했어요.'
+  # 이동권으로 이동하면 전체 채팅에 알린다 (시청 기획서 주석 원문 문구, T-CORE-045). <player> 요청자, <staff> 직원
+  visit-announce: '[시청] <player> 에게 <staff>이 순간이동 했습니다.'
   # 신규 시민 전입 (CITYHALL-REQ-002). <minutes>: 남은 대기 분
   arrival-waiting: '시청에 도착했어요. 근무 중인 시청 공무원이 전입을 안내해 드릴 거예요. (최대 <minutes>분)'
   arrival-resume: '시청 공무원의 전입 안내를 기다리고 있어요. (남은 시간 약 <minutes>분)'

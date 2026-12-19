@@ -14,6 +14,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -43,6 +44,8 @@ public final class Navigation implements Listener {
     private static final long POPUP_REFRESH_TICKS = 20L * 60 * 50;
     /** 팝업을 띄운 플레이어 (메인 스레드). */
     private final java.util.Set<UUID> popupShown = new java.util.HashSet<>();
+    /** navigation.yml 밖에서 오는 목적지 (알바 자리, T-CORE-045). 파일 항목 뒤에 읽어 같은 ID면 파일이 이긴다. */
+    private java.util.function.Supplier<List<? extends Map<?, ?>>> extra = List::of;
     /** HUD 개인 설정(ui.hud). 설정 기능이 없으면 모두 켜짐. */
     private java.util.function.Predicate<UUID> hudEnabled = id -> true;
 
@@ -55,6 +58,11 @@ public final class Navigation implements Listener {
         this.messages = messages;
         this.locations = locations;
         this.file = new File(plugin.getDataFolder(), "navigation.yml");
+    }
+
+    /** 파일 밖 목적지를 붙인다. {@link #enable} 다음 틱의 첫 읽기 전에 부르면 처음부터 들어간다. 메인 스레드. */
+    public void extra(java.util.function.Supplier<List<? extends Map<?, ?>>> extra) {
+        this.extra = Objects.requireNonNull(extra);
     }
 
     /** 지금 읽어 둔 내비 목적지 (교통 택시 목적지가 쓴다). 다시 읽으면 새 값을 돌려준다. */
@@ -95,7 +103,9 @@ public final class Navigation implements Listener {
             plugin.getLogger().warning("navigation.yml arrival-radius는 0보다 커야 합니다 (" + radius + "). 5를 씁니다.");
             radius = 5;
         }
-        var loaded = NavDestinations.parse(yaml.getMapList("destinations"),
+        var entries = new java.util.ArrayList<Map<?, ?>>(yaml.getMapList("destinations"));
+        entries.addAll(extra.get());
+        var loaded = NavDestinations.parse(entries,
                 world -> plugin.getServer().getWorld(world) != null, locations.registry());
         loaded.warnings().forEach(warning -> plugin.getLogger().warning("navigation.yml " + warning));
         arrivalRadius = radius;
