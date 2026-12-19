@@ -45,6 +45,15 @@ public enum LicenseType {
         return professionalSlots;
     }
 
+    /**
+     * 이 전문 라이센스를 구매·취득하려면 한 번이라도 취득한 이력(성장 기록, 해제해도 남음)이 있어야 하는 선행 라이센스.
+     * 재활용 → 제작 (LICENSE-REQ-022, RECY-REQ-008). 플레이어 구매(ProfessionCommands)와
+     * ProfessionalLicenseService.acquire가 이 규칙 하나를 읽는다. 운영진 지급 /shkpro grant는 복구·시험 도구라 일부러 확인하지 않는다.
+     */
+    public java.util.Optional<LicenseType> requiredHistory() {
+        return this == RECYCLING ? java.util.Optional.of(CRAFTING) : java.util.Optional.empty();
+    }
+
     public static java.util.Optional<LicenseType> byId(String id) {
         for (var type : values()) {
             if (type.id.equalsIgnoreCase(id)) {

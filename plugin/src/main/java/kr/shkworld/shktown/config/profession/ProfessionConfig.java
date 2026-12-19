@@ -32,6 +32,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                                List<Recipe> recipes, boolean cancelOnDamage, boolean repeat, boolean lockMovement,
                                Map<ProfessionalGrade, Double> gradeSeconds, Optional<Blueprints.Rules> blueprint,
                                Map<ProfessionalGrade, Integer> experienceLimit) {
+    /** 선행 취득 이력 조건은 설정이 아니라 {@link LicenseType#requiredHistory()} 하나에 둔다. */
     public record Purchase(long price, Map<String, Integer> materials) {}
 
     public record Promotion(int xp, long price, Map<String, Integer> materials) {}

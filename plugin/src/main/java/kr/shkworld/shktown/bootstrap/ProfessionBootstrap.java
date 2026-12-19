@@ -196,7 +196,8 @@ public final class ProfessionBootstrap {
         events.registerEvents(new WorkbenchListener(engine, menu, item -> certificates.profession(item).isPresent()), plugin);
         events.registerEvents(new CertificateListener(plugin, certificates, licenses, tasks, gate, messages), plugin);
         for (var profession : professions.values()) {
-            new ProfessionCommands(plugin, profession, promotions, progress, certificates, tasks, gate, messages, currency)
+            new ProfessionCommands(plugin, profession, promotions, progress, certificates, tasks, gate, messages, currency,
+                    type -> profession(type).map(ProfessionConfig::name).orElse(type.getId()))
                     .enable(COMMANDS.get(profession.license()));
         }
         // 슬롯 확장(크레딧 차감)용. 테이블 생성은 멱등이라 편의시설이 꺼져 있어도 확장이 동작한다.

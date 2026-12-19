@@ -2,6 +2,7 @@ package kr.shkworld.shktown.command.profession;
 
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.license.PromotionInventory;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
@@ -37,10 +38,13 @@ public final class ProfessionCommands implements CommandExecutor {
     private final ServiceGate gate;
     private final Messages messages;
     private final String currency;
+    /** 다른 전문 직업의 표시 이름 (선행 이력 안내용). 설정의 name을 읽는다. */
+    private final java.util.function.Function<LicenseType, String> professionNames;
 
     public ProfessionCommands(JavaPlugin plugin, ProfessionConfig profession, PromotionService promotions,
                               ProfessionalProgressRepository progress, Certificates certificates, PlayerTasks tasks,
-                              ServiceGate gate, Messages messages, String currency) {
+                              ServiceGate gate, Messages messages, String currency,
+                              java.util.function.Function<LicenseType, String> professionNames) {
         this.plugin = plugin;
         this.profession = profession;
         this.promotions = promotions;
@@ -50,6 +54,7 @@ public final class ProfessionCommands implements CommandExecutor {
         this.gate = gate;
         this.messages = messages;
         this.currency = currency;
+        this.professionNames = professionNames;
     }
 
     public void enable(String command) {
@@ -108,12 +113,24 @@ public final class ProfessionCommands implements CommandExecutor {
             return;
         }
         var id = player.getUniqueId();
-        tasks.run(player, c -> progress.owns(c, id, profession.license()), owned -> {
+        tasks.run(player, c -> {
+            boolean owned = progress.owns(c, id, profession.license());
+            var required = profession.license().requiredHistory();
+            // 취득 이력 = 성장 기록 존재 (해제해도 남는다)
+            boolean met = required.isEmpty() || progress.find(c, id, required.get()).isPresent();
+            return new PurchaseState(owned, met, required.orElse(null));
+        }, state -> {
             if (!player.isOnline()) {
                 return;
             }
-            if (owned) {
+            if (state.owned()) {
                 player.sendMessage(messages.get("profession.license-owned", "job", profession.name()));
+                return;
+            }
+            if (!state.historyMet()) {
+                // 결제 전에 거절한다. 이력은 해제해도 남으므로 이 시점의 확인이 결제까지 유지된다.
+                player.sendMessage(messages.get("profession.history-required", "job", profession.name(),
+                        "required", professionNames.apply(state.required())));
                 return;
             }
             var materials = new HashMap<>(rule.materials());
@@ -130,6 +147,9 @@ public final class ProfessionCommands implements CommandExecutor {
                     BigDecimal.valueOf(rule.price()), currency, materials, PromotionService.Kind.PURCHASE));
         }, () -> unavailable(player));
     }
+
+    /** 구매 전 조회 결과: 이미 보유, 선행 취득 이력 충족 여부, 선행 라이센스 ID. */
+    private record PurchaseState(boolean owned, boolean historyMet, LicenseType required) {}
 
     private void promote(Player player) {
         if (promotions == null || !promotions.paymentsAvailable()) {
