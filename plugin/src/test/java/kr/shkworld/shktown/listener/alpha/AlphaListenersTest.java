@@ -29,6 +29,8 @@ class AlphaListenersTest {
         assertEquals("dm:shk_atm", listener.deluxeMenuId(new MenuHolder("shk_atm")).orElseThrow(), "두 번째 홀더도 같은 메서드로 읽는다");
         assertTrue(listener.deluxeMenuId(new MenuHolder("  ")).isEmpty(), "이름이 비면 기록하지 않는다");
         assertTrue(listener.deluxeMenuId(new MenuHolder(null)).isEmpty());
+        assertTrue(listener.deluxeMenuId(new MenuHolder("essentials_warps")).isEmpty(),
+                "shk_ 규칙 밖의 DeluxeMenus 메뉴는 프로젝트 GUI가 아니다 (ADATA-REQ-003)");
     }
 
     @Test

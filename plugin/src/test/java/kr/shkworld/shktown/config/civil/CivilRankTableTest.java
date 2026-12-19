@@ -14,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 기본 civil-service.yml이 직급표(design/공무직 직급표, CIVIL-REQ-001·003)와 기관별 인사·근무 권한 구성을 그대로 담고 있는지
- * 고정한다. 값을 바꾸는 것은 운영 설정이지만, 배포 기본값이 직급표에서 벗어나면 이 테스트가 알린다.
+ * 기본 civil-service.yml이 직급표(design/공무직 직급표, CIVIL-REQ-002. 시청 직급명은 [직업] 시청 기획서 본문)와 기관별
+ * 인사·근무 권한(CIVIL-REQ-008, 경찰·의료 기획서) 구성을 그대로 담고 있는지 고정한다. 값을 바꾸는 것은 운영 설정이지만, 배포 기본값이 직급표에서 벗어나면 이 테스트가 알린다.
  */
 class CivilRankTableTest {
     private static CivilRules shipped() throws Exception {
@@ -31,7 +31,7 @@ class CivilRankTableTest {
     }
 
     @Test
-    void sixAgenciesWithoutEducation() throws Exception {
+    void fiveAgenciesWithoutEducation() throws Exception {
         assertEquals(List.of("cityhall", "culture", "medical", "police", "prosecution"),
                 shipped().agencies().keySet().stream().sorted().toList(), "교육청은 직급표에 없다");
     }
@@ -73,11 +73,14 @@ class CivilRankTableTest {
         var cityhall = rules.agency("cityhall").orElseThrow().duty().orElseThrow();
         assertEquals(Set.of("mayor"), cityhall.managers());
         assertEquals(Set.of("mayor"), cityhall.approvers());
+        assertEquals(false, cityhall.overtimeApproval(), "시청 추가근무는 승인 없이 [확정]");
         var police = rules.agency("police").orElseThrow().duty().orElseThrow();
         assertEquals(Set.of("commissioner", "deputy"), police.managers());
         assertEquals(Set.of("commissioner"), police.approvers());
+        assertEquals(true, police.overtimeApproval(), "경찰 추가근무는 승인이 필요하다");
         var medical = rules.agency("medical").orElseThrow().duty().orElseThrow();
         assertEquals(Set.of("chief", "senior"), medical.managers());
         assertEquals(Set.of("chief", "senior"), medical.approvers());
+        assertEquals(true, medical.overtimeApproval(), "의료 추가근무는 승인이 필요하다");
     }
 }
