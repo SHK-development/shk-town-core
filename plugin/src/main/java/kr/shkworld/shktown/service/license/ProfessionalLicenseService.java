@@ -15,6 +15,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 public final class ProfessionalLicenseService {
+    private static final java.util.logging.Logger LOGGER =
+            java.util.logging.Logger.getLogger(ProfessionalLicenseService.class.getName());
+
     public enum Result {
         ACTIVATED,
         ALREADY_ACTIVE,
@@ -130,6 +133,15 @@ public final class ProfessionalLicenseService {
         slotsChanged = Objects.requireNonNull(listener);
     }
 
+    /** 커밋 뒤에 부른다. 알림이 실패해도 이미 커밋된 결과를 실패로 바꾸지 않는다 (캐시는 3초 뒤 저절로 다시 읽는다). */
+    private void notifySlotsChanged(UUID playerId) {
+        try {
+            slotsChanged.accept(playerId);
+        } catch (RuntimeException failure) {
+            LOGGER.log(java.util.logging.Level.WARNING, "전문 라이센스 칸 변경 알림 실패: " + playerId, failure);
+        }
+    }
+
     public int occupancy(LicenseType type) {
         return settings.occupancy(type.getId());
     }
@@ -179,7 +191,7 @@ public final class ProfessionalLicenseService {
                 Result result = changeLocked(connection, playerId, licenseId, activate, settings.capacity(extraSlots));
                 connection.commit();
                 if (result == Result.ACTIVATED || result == Result.RELINQUISHED) {
-                    slotsChanged.accept(playerId);
+                    notifySlotsChanged(playerId);
                 }
                 return result;
             } catch (SQLException | RuntimeException failure) {
@@ -293,7 +305,7 @@ public final class ProfessionalLicenseService {
                 }
                 if (outcome.result() == Expansion.EXPANDED) {
                     connection.commit();
-                    slotsChanged.accept(playerId);
+                    notifySlotsChanged(playerId);
                 } else {
                     connection.rollback();
                 }

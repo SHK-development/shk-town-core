@@ -462,6 +462,11 @@ class ProfessionalLicenseServiceTest {
             assertEquals(3, changed.size(), "확장하지 못하면 알리지 않는다");
             assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, service.expand(player, 0, credits).result());
             assertEquals(4, changed.size());
+
+            // 알림이 실패해도 커밋된 해제는 성공으로 돌려준다 (호출자가 실패로 안내하지 않게)
+            service.onSlotsChanged(id -> { throw new IllegalStateException("비활성화 중"); });
+            assertEquals(RELINQUISHED, service.relinquish(player, LicenseType.CRAFTING));
+            assertTrue(service.getEquippedLicenses(player).isEmpty());
         }
     }
 
