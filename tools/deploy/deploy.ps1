@@ -32,7 +32,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $Root = if ($Source) { (Resolve-Path $Source).Path } else { (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
-$Python = 'python'
+# Store 별칭(WindowsApps\python.exe·py)은 부를 때마다 AppXSvc가 메모리를 회수하지 못하고 쌓는다 (PM 2026-12-19, tools/AI-COLLAB.md).
+# 실제 인터프리터(%LOCALAPPDATA%\Python\pythoncore-<버전>\python.exe) 중 가장 높은 버전을 직접 부르고, 없으면 PATH의 python을 쓴다.
+$Python = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Python') -Filter 'pythoncore-*' -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^pythoncore-(\d+)\.(\d+)' -and (Test-Path (Join-Path $_.FullName 'python.exe')) } |
+    Sort-Object { [int]($_.Name -replace '^pythoncore-(\d+)\..*', '$1') }, { [int]($_.Name -replace '^pythoncore-\d+\.(\d+).*', '$1') } |
+    Select-Object -Last 1 | ForEach-Object { Join-Path $_.FullName 'python.exe' }
+if (-not $Python) { $Python = 'python' }
 $Merge = Join-Path $PSScriptRoot 'config_merge.py'
 # 덮어쓰기 파일: 운영자가 바꾼 키만 두고 나머지는 플러그인이 실행 중에 JAR 값으로 채운다 (Core Messages)
 $OverlayFiles = @('messages.yml')
