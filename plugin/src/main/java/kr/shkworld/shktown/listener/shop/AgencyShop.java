@@ -96,6 +96,8 @@ public final class AgencyShop implements Listener {
     private final String fundAccount;
     private final Map<UUID, Pending> pending = new HashMap<>();
     private final PendingReturns pendingReturns = new PendingReturns();
+    /** 칸 그림을 만들지 못해 경고한 아이템 ID (메인 스레드 전용). */
+    private final java.util.Set<String> missingLooks = new java.util.HashSet<>();
 
     /** 확인을 기다리는 주문. 한 번 확인되거나 취소되면 사라진다. */
     private record Pending(ShopCatalog.Quote quote, String name, long expiresAt) {}
@@ -375,6 +377,10 @@ public final class AgencyShop implements Listener {
         try {
             source = CustomItems.create(itemId, 1);
         } catch (RuntimeException e) {
+            if (missingLooks.add(itemId)) { // 창고를 열 때마다 반복하지 않도록 아이템마다 한 번만
+                plugin.getLogger().warning(profile.logTag() + " 창고 칸 그림을 만들지 못해 설정 아이콘을 씁니다: " + itemId
+                        + " (" + e.getMessage() + ")");
+            }
             source = null;
         }
         var from = source == null ? null : source.getItemMeta();
