@@ -32,13 +32,23 @@ param(
 $ErrorActionPreference = 'Stop'
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $Root = if ($Source) { (Resolve-Path $Source).Path } else { (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
-# Store 별칭(WindowsApps\python.exe·py)은 부를 때마다 AppXSvc가 메모리를 회수하지 못하고 쌓는다 (PM 2026-12-19, tools/AI-COLLAB.md).
-# 실제 인터프리터(%LOCALAPPDATA%\Python\pythoncore-<버전>\python.exe) 중 가장 높은 버전을 직접 부르고, 없으면 PATH의 python을 쓴다.
-$Python = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Python') -Filter 'pythoncore-*' -Directory -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -match '^pythoncore-(\d+)\.(\d+)' -and (Test-Path (Join-Path $_.FullName 'python.exe')) } |
-    Sort-Object { [int]($_.Name -replace '^pythoncore-(\d+)\..*', '$1') }, { [int]($_.Name -replace '^pythoncore-\d+\.(\d+).*', '$1') } |
-    Select-Object -Last 1 | ForEach-Object { Join-Path $_.FullName 'python.exe' }
-if (-not $Python) { $Python = 'python' }
+# Store 별칭(WindowsApps\python.exe·py)은 부를 때마다 AppXSvc가 메모리를 회수하지 못하고 쌓으므로 쓰지 않고, PATH의 python으로도 돌아가지 않는다
+# (2026-12-19 실측). 선택 규칙은 작업 공간 루트 tools/Get-PythonExe.ps1과 같다:
+# 환경변수 SHK_PYTHON > %LOCALAPPDATA%\Python\pythoncore-* 중 3.11 이상에서 가장 높은 버전 > Python Manager 셔틀(Python\bin\python.exe). 없으면 중단.
+function Get-PythonExe {
+    if ($env:SHK_PYTHON -and (Test-Path -LiteralPath $env:SHK_PYTHON)) { return $env:SHK_PYTHON }
+    if (-not $env:LOCALAPPDATA) { return $null }
+    $base = Join-Path $env:LOCALAPPDATA 'Python'
+    $best = Get-ChildItem (Join-Path $base 'pythoncore-*\python.exe') -ErrorAction SilentlyContinue |
+        ForEach-Object { if ($_.FullName -match 'pythoncore-(\d+)\.(\d+)') { [pscustomobject]@{ Path = $_.FullName; V = [version]"$($Matches[1]).$($Matches[2])" } } } |
+        Where-Object { $_.V -ge [version]'3.11' } | Sort-Object V -Descending | Select-Object -First 1
+    if ($best) { return $best.Path }
+    $shim = Join-Path $base 'bin\python.exe'
+    if (Test-Path -LiteralPath $shim) { return $shim }
+    return $null
+}
+$Python = Get-PythonExe
+if (-not $Python) { throw 'Python 3.11 이상 실제 인터프리터를 찾지 못했다. SHK_PYTHON에 python.exe 경로를 지정한다 (Store 별칭·PATH의 python은 쓰지 않는다).' }
 $Merge = Join-Path $PSScriptRoot 'config_merge.py'
 # 덮어쓰기 파일: 운영자가 바꾼 키만 두고 나머지는 플러그인이 실행 중에 JAR 값으로 채운다 (Core Messages)
 $OverlayFiles = @('messages.yml')
