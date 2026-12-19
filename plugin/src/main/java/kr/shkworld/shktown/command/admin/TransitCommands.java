@@ -21,9 +21,9 @@ import java.util.Objects;
  * 교통 운영·시험 명령 (관리자 전용, shktown.transit.admin). 플레이어가 쓰는 흐름은 {@link TransitCommand}(/교통)이고,
  * {@code ride}는 위치 조건 없이 {@link TripService#ride}를 시험하기 위한 것이다. 요금이 실제로 빠지고 이동한다.
  * <ul>
- *   <li>{@code reload}: transit.yml(과 locations.yml)을 다시 읽는다.</li>
+ *   <li>{@code reload <사유...>}: transit.yml(과 locations.yml)을 다시 읽는다.</li>
  *   <li>{@code list}: 읽은 정류장·노선을 보여 준다.</li>
- *   <li>{@code ride <bus|train> <출발 id> <도착 id>}: 본인이 이용한다.</li>
+ *   <li>{@code ride <bus|train> <출발 id> <도착 id> <사유...>}: 본인이 이용한다.</li>
  * </ul>
  */
 public final class TransitCommands implements CommandExecutor, TabCompleter {
@@ -31,9 +31,12 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
     private final TransitSettings settings;
     private final TripService trips;
     private final Messages messages;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
     /** @param trips 결제 확인을 쓸 수 없으면 null (ride는 쓸 수 없다고 알린다). */
-    public TransitCommands(JavaPlugin plugin, TransitSettings settings, TripService trips, Messages messages) {
+    public TransitCommands(JavaPlugin plugin, TransitSettings settings, TripService trips, Messages messages,
+                           kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.settings = settings;
         this.trips = trips;
@@ -50,13 +53,25 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         var sub = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
-            case "reload" -> sender.sendMessage(settings.reload() ? "transit.yml을 다시 읽었습니다 (경고는 콘솔 로그)."
-                    : "transit.yml을 읽지 못했습니다. 이전 설정을 그대로 씁니다 (콘솔 로그 확인).");
+            case "reload" -> reload(sender, args);
             case "list" -> list(sender);
             case "ride" -> ride(sender, args);
-            default -> sender.sendMessage("/shktransit reload | list | ride <bus|train> <출발 id> <도착 id>");
+            default -> sender.sendMessage("/shktransit reload <사유...> | list | ride <bus|train> <출발 id> <도착 id> <사유...>");
         }
         return true;
+    }
+
+    private void reload(CommandSender sender, String[] args) {
+        var request = audit.request(sender, "transit.reload", args, 1);
+        if (request == null) {
+            return;
+        }
+        boolean loaded = settings.reload();
+        if (loaded) {
+            audit.recordAsync(request.done(null, "transit.yml", "교통 설정 다시 읽기", null, null));
+        }
+        sender.sendMessage(loaded ? "transit.yml을 다시 읽었습니다 (경고는 콘솔 로그)."
+                : "transit.yml을 읽지 못했습니다. 이전 설정을 그대로 씁니다 (콘솔 로그 확인).");
     }
 
     private void list(CommandSender sender) {
@@ -82,20 +97,33 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
             sender.sendMessage(messages.get("common.player-only"));
             return;
         }
-        var mode = args.length == 4 ? TransitMode.of(args[1]).orElse(null) : null;
+        var mode = args.length >= 4 ? TransitMode.of(args[1]).orElse(null) : null;
         if (mode == null) {
-            sender.sendMessage("/shktransit ride <bus|train> <출발 id> <도착 id>");
+            sender.sendMessage("/shktransit ride <bus|train> <출발 id> <도착 id> <사유...>");
             return;
         }
         if (trips == null) {
             sender.sendMessage(messages.get("transit.unavailable"));
             return;
         }
+        var request = audit.request(sender, "transit.ride", args, 4);
+        if (request == null) {
+            return;
+        }
+        // 위치 조건 없이 이용하는 시험이다: 요금·이동은 일반 이용과 같으므로 시작만 기록한다.
+        audit.recordAsync(request.done(player.getUniqueId(), player.getName(),
+                "교통 시험 이용 " + mode + " " + args[2] + " → " + args[3], null, null));
         trips.ride(player, mode, args[2], args[3], outcome -> player.sendMessage(TripMessages.of(messages, outcome)));
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length >= 2 && args[0].equalsIgnoreCase("reload")) {
+            return audit.completeReason("transit.reload", args, 1);
+        }
+        if (args.length >= 5 && args[0].equalsIgnoreCase("ride")) {
+            return audit.completeReason("transit.ride", args, 4);
+        }
         var prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
         var candidates = switch (args.length) {
             case 1 -> List.of("reload", "list", "ride");

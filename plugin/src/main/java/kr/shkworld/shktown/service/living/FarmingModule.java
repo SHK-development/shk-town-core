@@ -16,7 +16,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.time.Clock;
-import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -40,6 +39,7 @@ public final class FarmingModule {
     private final Messages messages;
     /** 영수증 결제를 쓸 수 없으면 null (기존 출금 경로). */
     private kr.shkworld.shktown.service.economy.ItemPurchases purchases;
+    private volatile kr.shkworld.shktown.service.audit.AdminAudit audit;
     private String currency = "";
 
     private kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu;
@@ -47,6 +47,11 @@ public final class FarmingModule {
     /** 통합 설정 메뉴(/설정)에 미성숙 작물 보호 토글을 등록한다. 메뉴는 start 때 연결된다. */
     public void settings(kr.shkworld.shktown.command.settings.SettingsMenu menu) {
         this.settingsMenu = menu;
+    }
+
+    /** 운영진 회수의 사유·기록 (operations.md 8.2). 설정 전에는 회수를 받지 않는다. */
+    public void audit(kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
     }
 
     public void purchases(kr.shkworld.shktown.service.economy.ItemPurchases purchases, String currency) {
@@ -338,7 +343,14 @@ public final class FarmingModule {
                             "count", count));
             return;
         }
-        String reason = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
+        if (audit == null) {
+            sender.sendMessage(messages.get("living.farming.admin-revoke-failed"));
+            return;
+        }
+        var request = audit.request(sender, "farming.revoke", args, 2);
+        if (request == null) {
+            return;
+        }
         UUID actor = sender instanceof Player player ? player.getUniqueId() : SYSTEM;
         if (tasks.busy(actor)) {
             sender.sendMessage(messages.get("common.busy"));
@@ -353,8 +365,9 @@ public final class FarmingModule {
             // DB(소유권·재배 기록)를 지운 뒤 같은 콜백에서 캐시와 실제 작물을 정리한다 (세 가지가 어긋나지 않게).
             listener.owners.remove(plotId);
             listener.clearPlot(plot.get());
-            plugin.getLogger().warning("농지 회수: plot=" + plotId + ", owner=" + owner.get().player() + ", slot="
-                    + owner.get().slot() + ", by=" + sender.getName() + ", reason=" + reason);
+            // 회수는 저장소가 자기 트랜잭션으로 끝냈다: 반영된 뒤 별도로 기록한다.
+            audit.recordAsync(request.done(owner.get().player(), plotId, "농지 회수 (슬롯 " + owner.get().slot() + ")",
+                    "소유 " + owner.get().player(), "미소유"));
             sender.sendMessage(messages.get("living.farming.admin-revoked", "plot", plotId));
         }, () -> sender.sendMessage(messages.get("living.farming.admin-revoke-failed")));
     }

@@ -44,11 +44,13 @@ public final class Notices implements Listener {
     private final PlayerTasks tasks;
     private final Messages messages;
     private final File file;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
     private volatile List<Notice> notices = List.of();
     /** 접속자 → 읽은 공지 ID. 읽기 전이면 없음. */
     private final Map<UUID, Set<String>> reads = new ConcurrentHashMap<>();
 
-    public Notices(JavaPlugin plugin, DataSource database, PlayerTasks tasks, Messages messages) {
+    public Notices(JavaPlugin plugin, DataSource database, PlayerTasks tasks, Messages messages, kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.database = database;
         this.tasks = tasks;
@@ -73,10 +75,16 @@ public final class Notices implements Listener {
                 .setExecutor((sender, command, label, args) -> {
                     if (!sender.hasPermission(ADMIN_PERMISSION)) {
                         sender.sendMessage(messages.get("common.no-permission"));
-                    } else if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
-                        reload(sender);
+                    } else if (args.length >= 1 && args[0].equalsIgnoreCase("reload")) {
+                        var request = audit.request(sender, "notice.reload", args, 1);
+                        if (request != null) {
+                            int before = notices.size();
+                            reload(sender);
+                            audit.recordAsync(request.done(null, "notices.yml", "공지 파일 다시 읽기",
+                                    before + "개", notices.size() + "개"));
+                        }
                     } else {
-                        sender.sendMessage("/shknotice reload");
+                        sender.sendMessage("/shknotice reload <사유...>");
                     }
                     return true;
                 });

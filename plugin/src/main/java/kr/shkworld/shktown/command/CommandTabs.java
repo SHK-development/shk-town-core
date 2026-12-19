@@ -17,6 +17,11 @@ import java.util.function.BiFunction;
  */
 public final class CommandTabs {
     private static final String PLAYER = "@player";
+    /** 이 위치부터 끝까지가 사유 자리임을 나타내는 후보의 머리말. 뒤에 행위 키가 붙는다 ({@link #reason}). */
+    private static final String REASON = "@reason:";
+    /** 대표 사유 (config admin-audit.reasons). 등록 전·단위 테스트에서는 비어 있다. */
+    private static volatile kr.shkworld.shktown.core.audit.AdminReasons reasons =
+            new kr.shkworld.shktown.core.audit.AdminReasons(Map.of());
     private static final List<String> SITES = java.util.Arrays.stream(kr.shkworld.shktown.core.storage.StorageSite.values())
             .map(kr.shkworld.shktown.core.storage.StorageSite::id).toList();
 
@@ -60,15 +65,17 @@ public final class CommandTabs {
                 Map.entry("라이센스", at(List.of("승급"),
                         kr.shkworld.shktown.command.license.LicenseNotebookCommand.JOBS)),
                 Map.entry("농지", at(List.of("서류구매"), List.of("1", "2"))),
-                Map.entry("농지관리", at(List.of("정보", "회수"))),
+                Map.entry("농지관리", sub(Map.of(
+                        "정보", List.of(),
+                        "회수", List.of(List.of(), reason("farming.revoke"))))),
                 Map.entry("도축장", sub(Map.of(
                         "정보", List.of(),
                         "나가기", List.of(),
                         "입장권구매", List.of(List.of("기본", "추가"), List.of("1", "5", "10")),
                         "입장", List.of(List.of("닭", "돼지", "소"))))),
                 Map.entry("도축장관리", sub(Map.of(
-                        "도전권지급", List.of(List.of(PLAYER), List.of("1", "5")),
-                        "입장초기화", List.of(List.of(PLAYER))))),
+                        "도전권지급", List.of(List.of(PLAYER), List.of("1", "5"), reason("slaughter.grant")),
+                        "입장초기화", List.of(List.of(PLAYER), reason("slaughter.reset"))))),
                 Map.entry("목공", at(List.of("정보", "라이센스구매", "승급"))),
                 Map.entry("제련", at(List.of("정보", "라이센스구매", "승급"))),
                 Map.entry("제작", at(List.of("정보", "라이센스구매", "승급"))),
@@ -86,10 +93,10 @@ public final class CommandTabs {
                         "here", List.of(),
                         "list", List.of()))),
                 Map.entry("shkpro", sub(Map.of(
-                        "grant", List.of(List.of(PLAYER), PROFESSIONS),
-                        "certificate", List.of(List.of(PLAYER), PROFESSIONS),
-                        "equip", List.of(List.of(PLAYER), PROFESSIONS),
-                        "unequip", List.of(List.of(PLAYER), PROFESSIONS),
+                        "grant", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-grant")),
+                        "certificate", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-certificate")),
+                        "equip", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-equip")),
+                        "unequip", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-unequip")),
                         "info", List.of(List.of(PLAYER), PROFESSIONS)))),
                 Map.entry("shkshopqty", at()),
                 Map.entry("shkshoptrade", at()),
@@ -100,33 +107,34 @@ public final class CommandTabs {
                 Map.entry("119주문", at(List.of("확인", "취소"))),
                 Map.entry("119창고", at()),
                 Map.entry("shkgift", sub(Map.of(
-                        "give", List.of(List.of("all", PLAYER)),
+                        "give", List.of(List.of("all", PLAYER), List.of(), List.of(), reason("gift.give")),
                         "list", List.of()))),
-                Map.entry("shkxp", sub(Map.of("normalize", List.of(List.of("apply"))))),
+                Map.entry("shkxp", sub(Map.of("normalize", List.of(List.of("apply"), reason("xp.normalize"))))),
                 Map.entry("shklicense", sub(Map.of("give", List.of(List.of(PLAYER),
-                        List.of("woodcutting", "mining", "fishing", "farming", "skinning"))))),
+                        List.of("woodcutting", "mining", "fishing", "farming", "skinning"), reason("license.give"))))),
                 // 아래 둘은 하위 명령마다 권한이 다르다. 권한 없는 하위 명령은 후보에서 뺀다.
                 Map.entry("shktx", sub(Map.of(
                         "pending", List.of(),
                         "inspect", List.of(),
-                        "cancel", List.of(List.of(), List.of("compensated")),
-                        "promote", List.of(List.of(), List.of("materials_settled"))),
+                        "cancel", List.of(List.of(), List.of("compensated"), reason("tx.cancel")),
+                        "promote", List.of(List.of(), List.of("materials_settled"), reason("tx.promote"))),
                         Map.of("pending", "shktown.economy.inspect", "inspect", "shktown.economy.inspect",
                                 "cancel", "shktown.economy.resolve", "promote", "shktown.economy.resolve.promote"))),
                 Map.entry("shkmarket", sub(Map.of(
                         "status", List.of(),
-                        "reset", List.of(),
-                        "trip", List.of()),
+                        "reset", List.of(List.of(), reason("market.reset")),
+                        "trip", List.of(reason("market.trip"))),
                         Map.of("status", "shktown.market.inspect", "reset", "shktown.market.reset",
                                 "trip", "shktown.market.reset"))),
                 Map.entry("shktreasury", sub(Map.of(
                         "status", List.of(),
                         "shop", List.of(),
                         "log", List.of(List.of("treasury"), List.of("10", "50")),
-                        "open", List.of(),
-                        "deposit", List.of(List.of("treasury")),
-                        "withdraw", List.of(List.of("treasury")),
-                        "transfer", List.of(List.of("treasury"), List.of("treasury"))))),
+                        "open", List.of(List.of(), List.of(), reason("treasury.open")),
+                        "deposit", List.of(List.of("treasury"), List.of(), reason("treasury.deposit")),
+                        "withdraw", List.of(List.of("treasury"), List.of(), reason("treasury.withdraw")),
+                        "transfer", List.of(List.of("treasury"), List.of("treasury"), List.of(),
+                                reason("treasury.transfer"))))),
                 Map.entry("크레딧", at()),
                 Map.entry("송금", at(List.of(PLAYER, "확인"))),
                 Map.entry("거래내역", at()),
@@ -139,55 +147,69 @@ public final class CommandTabs {
                         "취소", List.of(),
                         "nearest", List.of(List.of("taxi", "bus", "train", "delivery", "shop", "public", "storage",
                                 "parttime"))))),
-                Map.entry("shknav", sub(Map.of("reload", List.of(), "list", List.of()))),
+                Map.entry("shknav", sub(Map.of("reload", List.of(reason("nav.reload")), "list", List.of()))),
                 // 출발·도착 후보는 실제 정거장 목록이라 TransitCommands가 켜질 때 자기 탭 완성으로 바꿔 건다.
-                Map.entry("shktransit", sub(Map.of("reload", List.of(), "list", List.of(), "ride", List.of(List.of("bus", "train"))))),
+                Map.entry("shktransit", sub(Map.of("reload", List.of(reason("transit.reload")), "list", List.of(), "ride", List.of(List.of("bus", "train"))))),
                 Map.entry("공지", at()),
                 Map.entry("알바현황", at()),
-                Map.entry("shknotice", sub(Map.of("reload", List.of()))),
+                Map.entry("shknotice", sub(Map.of("reload", List.of(reason("notice.reload"))))),
                 Map.entry("프리미엄", at(List.of("구매"), List.of("확인"))),
                 Map.entry("가방", at()),
                 Map.entry("크레딧상점", at(kr.shkworld.shktown.core.credit.CreditProduct.defaults().stream()
                         .map(kr.shkworld.shktown.core.credit.CreditProduct::key).toList(), List.of("확인"))),
                 Map.entry("shkpremium", sub(Map.of(
-                        "give", List.of(List.of(PLAYER), List.of("30")),
+                        "give", List.of(List.of(PLAYER), List.of("30"), reason("premium.give")),
                         "info", List.of(List.of(PLAYER))))),
                 Map.entry("shkbank", sub(Map.of(
                         "pending", List.of(),
-                        "resolve", List.of(List.of(), List.of("deposited", "refund")),
-                        "reward", List.of(List.of(PLAYER), List.of(), List.of("vote", "admin"))))),
+                        "resolve", List.of(List.of(), List.of("deposited", "refund"), reason("bank.resolve")),
+                        "reward", List.of(List.of(PLAYER), List.of(), List.of("vote", "admin"), reason("bank.reward"))))),
                 Map.entry("shkcredit", sub(Map.of(
                         "status", List.of(List.of(PLAYER)),
-                        "give", List.of(List.of(PLAYER)),
-                        "take", List.of(List.of(PLAYER))))),
+                        "give", List.of(List.of(PLAYER), List.of(), reason("credit.give")),
+                        "take", List.of(List.of(PLAYER), List.of(), reason("credit.take"))))),
                 Map.entry("shkstore", sub(Map.of("sell", List.of(List.of(PLAYER))))),
                 Map.entry("shkpawn", sub(Map.of("open", List.of(List.of(PLAYER))))),
                 Map.entry("shkrepair", sub(Map.of("open", List.of(List.of("station", "merchant", "police", "medical", "cityhall", "broadcast"), List.of(PLAYER))))),
-                Map.entry("shkvitals", sub(Map.of("get", List.of(List.of(PLAYER)), "set", List.of(List.of(PLAYER)),
+                Map.entry("shkvitals", sub(Map.of("get", List.of(List.of(PLAYER)),
+                        "set", List.of(List.of(PLAYER), List.of(), List.of(), reason("vitals.set")),
                         "buff", List.of(List.of(PLAYER)), "buffs", List.of(List.of(PLAYER))))),
-                Map.entry("shktheft", sub(Map.of("list", List.of(), "add", List.of(), "remove", List.of(),
-                        "void", List.of(List.of(PLAYER))))),
+                Map.entry("shktheft", sub(Map.of("list", List.of(), "add", List.of(reason("theft.add")),
+                        "remove", List.of(reason("theft.remove")), "void", List.of(List.of(PLAYER), reason("theft.void"))))),
                 Map.entry("shkjob", sub(Map.of(
                         "seats", List.of(),
                         "start", List.of(List.of(PLAYER)),
-                        "stop", List.of(List.of(PLAYER))))),
+                        "stop", List.of(List.of(PLAYER), reason("job.stop"))))),
                 Map.entry("알바", at(List.of("그만두기"))),
                 Map.entry("shkstorage", sub(Map.of(
                         "open", List.of(List.of(PLAYER), SITES),
                         "expand", List.of(List.of(PLAYER), SITES),
                         "status", List.of(List.of(PLAYER)),
-                        "grant", List.of(List.of(PLAYER), SITES, List.of("1", "6"))))),
+                        "grant", List.of(List.of(PLAYER), SITES, List.of("1", "6"), reason("storage.grant"))))),
                 Map.entry("shkmap", sub(Map.of(
                         "pos1", List.of(), "pos2", List.of(), "zone", List.of(List.of(), ZONE_KINDS), "spawn", List.of(),
                         "entry", List.of(), "exit", List.of(), "clear", List.of(),
                         "plot", List.of(), "point", List.of(),
                         "pen", List.of(List.of(), List.of("chicken", "pig", "cow"), List.of("3", "4"))))),
-                Map.entry("shkstop", at(List.of("cancel", "status"))),
+                Map.entry("shkstop", sub(Map.of(
+                        "cancel", List.of(reason("stop.cancel")),
+                        "status", List.of()))),
                 // 서버 콘솔 전용이므로 사람이 칠 일이 없다. 플레이어 이름도 후보로 보이지 않는다.
                 Map.entry("shktown-tutorial-complete", at()));
     }
 
-    public static void register(JavaPlugin plugin) {
+    /** 사유 자리에 보여 줄 대표 사유를 바꾼다 (등록 시, 단위 테스트). */
+    static void useReasons(kr.shkworld.shktown.core.audit.AdminReasons adminReasons) {
+        reasons = adminReasons;
+    }
+
+    /** 관리 명령의 사유 자리 (POL-101). 이 위치부터 끝까지 그 행위의 대표 사유를 제안한다. */
+    private static List<String> reason(String action) {
+        return List.of(REASON + action);
+    }
+
+    public static void register(JavaPlugin plugin, kr.shkworld.shktown.core.audit.AdminReasons adminReasons) {
+        useReasons(adminReasons);
         completers().forEach((name, completer) -> {
             var command = plugin.getCommand(name);
             if (command == null) {
@@ -201,10 +223,8 @@ public final class CommandTabs {
     /** 인자 위치마다 후보 목록을 준다 (첫 인자, 둘째 인자, ...). */
     @SafeVarargs
     private static TabCompleter at(List<String>... positions) {
-        return (sender, command, alias, args) -> {
-            int index = args.length - 1;
-            return index < positions.length ? filter(sender, positions[index], args[index]) : List.of();
-        };
+        var list = List.of(positions);
+        return (sender, command, alias, args) -> complete(sender, list, args, 0);
     }
 
     /** 첫 인자가 하위 명령이고, 이후 인자별 후보는 하위 명령마다 다른 경우. */
@@ -221,12 +241,23 @@ public final class CommandTabs {
                 return filter(sender, names, args[0]);
             }
             var positions = subs.get(args[0]);
-            int index = args.length - 2;
-            if (positions == null || !allowed(sender, permissions, args[0]) || index >= positions.size()) {
+            if (positions == null || !allowed(sender, permissions, args[0])) {
                 return List.of();
             }
-            return filter(sender, positions.get(index), args[args.length - 1]);
+            return complete(sender, positions, args, 1);
         };
+    }
+
+    /** {@code args[first]}부터 위치별 후보를 고른다. 사유 자리에 닿으면 그 뒤는 모두 사유 완성이다. */
+    private static List<String> complete(CommandSender sender, List<List<String>> positions, String[] args, int first) {
+        int index = args.length - 1 - first;
+        for (int i = 0; i < positions.size() && i <= index; i++) {
+            var position = positions.get(i);
+            if (position.size() == 1 && position.get(0).startsWith(REASON)) {
+                return reasons.complete(position.get(0).substring(REASON.length()), args, first + i);
+            }
+        }
+        return index < positions.size() ? filter(sender, positions.get(index), args[args.length - 1]) : List.of();
     }
 
     private static boolean allowed(CommandSender sender, Map<String, String> permissions, String sub) {

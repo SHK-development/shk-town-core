@@ -24,7 +24,18 @@ public final class LifeLicenseGrant {
         this.licenses = licenses;
     }
 
+    /** 지급과 같은 트랜잭션에서 커밋 직전에 할 일 (관리 행위 기록, POL-101). 실패하면 지급도 되돌린다. */
+    @FunctionalInterface
+    public interface BeforeCommit {
+        void run(Connection connection) throws SQLException;
+    }
+
     public Result grant(Connection connection, UUID player, LicenseType type) throws SQLException {
+        return grant(connection, player, type, c -> { });
+    }
+
+    public Result grant(Connection connection, UUID player, LicenseType type, BeforeCommit beforeCommit)
+            throws SQLException {
         if (type.getCategory() != LicenseCategory.LIFE) {
             throw new IllegalArgumentException("생활 라이센스만 지급할 수 있습니다: " + type.getId());
         }
@@ -35,6 +46,7 @@ public final class LifeLicenseGrant {
                 return Result.ALREADY_OWNED;
             }
             licenses.grantIfMissing(connection, player, type, INITIAL_GRADE, 0);
+            beforeCommit.run(connection);
             connection.commit();
             return Result.GRANTED;
         } catch (SQLException | RuntimeException error) {

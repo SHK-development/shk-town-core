@@ -31,8 +31,8 @@ public final class PremiumBootstrap {
         this.ender = ender;
     }
 
-    public static PremiumBootstrap start(JavaPlugin plugin, DataSource database, Messages messages, ServiceGate gate)
-            throws IOException, SQLException {
+    public static PremiumBootstrap start(JavaPlugin plugin, DataSource database, Messages messages, ServiceGate gate,
+                                         kr.shkworld.shktown.service.audit.AdminAudit audit) throws IOException, SQLException {
         var storage = new PremiumStorage();
         storage.initialize(database);
         var tasks = new PlayerTasks(plugin, database);
@@ -41,7 +41,8 @@ public final class PremiumBootstrap {
         var blocked = ExtraInventoryBootstrap.blockedItems(plugin);
         var ender = new PremiumEnder(plugin, database, storage, status, tasks, gate, messages, blocked);
         ender.enable();
-        new PremiumCommands(plugin, tasks, storage, status, ender, purchase(plugin, database, storage), messages).enable();
+        new PremiumCommands(plugin, tasks, storage, status, ender, purchase(plugin, database, storage), messages,
+                audit).enable();
         return new PremiumBootstrap(status, ender);
     }
 

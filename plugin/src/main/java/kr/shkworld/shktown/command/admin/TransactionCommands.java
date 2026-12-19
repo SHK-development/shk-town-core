@@ -19,7 +19,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -40,8 +39,11 @@ public final class TransactionCommands implements CommandExecutor, Listener {
     private final JavaPlugin plugin;
     private final TransactionRecoveryService recovery;
     private final PromotionRecovery promotions;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
-    public TransactionCommands(JavaPlugin plugin, TransactionRecoveryService recovery, PromotionRecovery promotions) {
+    public TransactionCommands(JavaPlugin plugin, TransactionRecoveryService recovery, PromotionRecovery promotions,
+                               kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.recovery = recovery;
         this.promotions = promotions;
@@ -82,8 +84,12 @@ public final class TransactionCommands implements CommandExecutor, Listener {
                     return false;
                 }
                 boolean compensated = args[2].equalsIgnoreCase("compensated");
-                var reason = join(args, compensated ? 3 : 2);
-                async(sender, () -> resolution(recovery.cancel(actor, tx, compensated, reason)));
+                var request = audit.request(sender, "tx.cancel", args, compensated ? 3 : 2);
+                if (request == null) {
+                    return true;
+                }
+                async(sender, () -> audited(request, tx, compensated ? "보상 완료로 취소" : "취소",
+                        recovery.cancel(actor, tx, compensated, request.reason())));
             }
             case "promote" -> {
                 var tx = args.length >= 4 ? txId(args[1]) : null;
@@ -91,8 +97,12 @@ public final class TransactionCommands implements CommandExecutor, Listener {
                     return false;
                 }
                 boolean settled = args[2].equalsIgnoreCase("materials_settled");
-                var reason = join(args, settled ? 3 : 2);
-                async(sender, () -> resolution(promotions.promote(actor, tx, settled, reason)));
+                var request = audit.request(sender, "tx.promote", args, settled ? 3 : 2);
+                if (request == null) {
+                    return true;
+                }
+                async(sender, () -> audited(request, tx, settled ? "재료 정산 확인 후 승급 확정" : "승급 확정",
+                        promotions.promote(actor, tx, settled, request.reason())));
             }
             default -> {
                 return false;
@@ -196,6 +206,16 @@ public final class TransactionCommands implements CommandExecutor, Listener {
         return lines;
     }
 
+    /** 처리는 복구 서비스가 자기 트랜잭션으로 한다: 완료된 뒤 별도로 기록한다 (operations.md 8.2). */
+    private List<String> audited(kr.shkworld.shktown.service.audit.AdminAudit.Request request, UUID tx, String detail, Resolution resolution) {
+        if (resolution instanceof Resolution.Done done) {
+            var row = done.after();
+            audit.recordAsync(request.done(row.playerId(), tx.toString(), row.txType() + " " + detail, "처리 대기",
+                    String.valueOf(row.state())));
+        }
+        return resolution(resolution);
+    }
+
     private static List<String> resolution(Resolution resolution) {
         return switch (resolution) {
             case Resolution.Done done -> List.of("완료: " + summary(done.after()));
@@ -239,7 +259,4 @@ public final class TransactionCommands implements CommandExecutor, Listener {
         }
     }
 
-    private static String join(String[] args, int from) {
-        return from >= args.length ? "" : String.join(" ", Arrays.copyOfRange(args, from, args.length));
-    }
 }

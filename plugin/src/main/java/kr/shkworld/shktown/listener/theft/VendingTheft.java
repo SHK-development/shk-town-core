@@ -104,8 +104,12 @@ public final class VendingTheft implements Listener {
 
     private record Picking(String site, Location start, BukkitTask task) {}
 
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
+
     public VendingTheft(JavaPlugin plugin, Messages messages, ServiceGate gate, TheftSettings settings, DataSource database,
-                        Supplier<ProfessionalProgressRepository> progress, boolean enabled) {
+                        Supplier<ProfessionalProgressRepository> progress, boolean enabled,
+                        kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.messages = messages;
         this.gate = gate;
@@ -442,11 +446,12 @@ public final class VendingTheft implements Listener {
         voidRewards(event.getPlayer().getUniqueId(), "사망");
     }
 
-    private void voidRewards(UUID id, String why) {
+    private int voidRewards(UUID id, String why) {
         int voided = rewards.voidAll(id);
         if (voided > 0) {
             plugin.getLogger().info("[절도] 대기 보상 소멸(" + why + "): player=" + id + ", " + voided + "건");
         }
+        return voided;
     }
 
     /** 흉조를 표시용 Bad Omen으로 주므로 마을 습격(Raid Omen)으로 바뀌지 않게 막는다. */
@@ -571,23 +576,36 @@ public final class VendingTheft implements Listener {
                     sender.sendMessage("5칸 안의 블록을 바라보세요.");
                     return true;
                 }
+                var request = audit.request(sender, "theft." + sub, args, 1);
+                if (request == null) {
+                    return true;
+                }
                 String key = key(block);
+                boolean before = sites.containsKey(key);
                 if (sub.equals("add")) {
                     sites.putIfAbsent(key, new Facility(key, vending.timing()));
                 } else {
                     sites.remove(key);
                 }
                 saveSites();
+                audit.recordAsync(request.done(null, key, "절도 자판기 " + (sub.equals("add") ? "등록" : "해제"),
+                        before ? "등록됨" : "미등록", sites.containsKey(key) ? "등록됨" : "미등록"));
                 sender.sendMessage("자판기 " + (sub.equals("add") ? "등록" : "해제") + ": " + key + " (전체 " + sites.size() + "대)");
             }
             case "void" -> {
                 // [임시] 체포 연동 전: 운영진이 대기 보상을 소멸시킨다 (경찰 체포 시스템이 생기면 그쪽에서 호출)
                 var target = args.length > 1 ? plugin.getServer().getPlayerExact(args[1]) : null;
                 if (target == null) {
-                    sender.sendMessage("/shktheft void <접속 중인 플레이어>");
+                    sender.sendMessage("/shktheft void <접속 중인 플레이어> <사유...>");
                     return true;
                 }
-                voidRewards(target.getUniqueId(), "체포");
+                var request = audit.request(sender, "theft.void", args, 2);
+                if (request == null) {
+                    return true;
+                }
+                int voided = voidRewards(target.getUniqueId(), "체포");
+                audit.recordAsync(request.done(target.getUniqueId(), target.getName(), "절도 대기 보상 소멸",
+                        voided + "건", "0건"));
                 sender.sendMessage(target.getName() + "의 대기 보상을 소멸했습니다.");
             }
             default -> {

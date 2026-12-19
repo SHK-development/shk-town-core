@@ -19,7 +19,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -33,8 +32,10 @@ public final class MarketCommands implements CommandExecutor, Listener {
     private final JavaPlugin plugin;
     private final ShopBreaker breaker;
     private final MarketProtection protection;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
-    public MarketCommands(JavaPlugin plugin, ShopBreaker breaker, MarketProtection protection) {
+    public MarketCommands(JavaPlugin plugin, ShopBreaker breaker, MarketProtection protection, kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.breaker = breaker;
         this.protection = protection;
@@ -72,15 +73,23 @@ public final class MarketCommands implements CommandExecutor, Listener {
                 } catch (NumberFormatException e) {
                     return false;
                 }
-                var reason = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
-                async(sender, () -> lines(breaker.reset(actor, version, reason)));
+                var request = audit.request(sender, "market.reset", args, 2);
+                if (request == null) {
+                    return true;
+                }
+                async(sender, () -> audited(request, "상점 거래 차단 해제", breaker.reset(actor, version,
+                        request.reason())));
             }
             case "trip" -> {
                 if (args.length < 2) {
                     return false;
                 }
-                var reason = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
-                async(sender, () -> lines(breaker.manualTrip(actor, reason)));
+                var request = audit.request(sender, "market.trip", args, 1);
+                if (request == null) {
+                    return true;
+                }
+                async(sender, () -> audited(request, "상점 거래 수동 차단", breaker.manualTrip(actor,
+                        request.reason())));
             }
             default -> {
                 return false;
@@ -150,6 +159,15 @@ public final class MarketCommands implements CommandExecutor, Listener {
             lines.add("해제: /shkmarket reset " + memory.version() + " <사유> (원인 확인·보정 후)");
         }
         return lines;
+    }
+
+    /** 차단기는 자기 트랜잭션으로 상태를 바꾼다: 반영된 뒤 별도로 기록한다 (operations.md 8.2). */
+    private List<String> audited(kr.shkworld.shktown.service.audit.AdminAudit.Request request, String detail, Result result) {
+        if (result instanceof ShopBreaker.Done done) {
+            audit.recordAsync(request.done(null, "shop-breaker", detail, null,
+                    done.after().state() + " v" + done.after().version()));
+        }
+        return lines(result);
     }
 
     private static List<String> lines(Result result) {

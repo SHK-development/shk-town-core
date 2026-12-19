@@ -16,7 +16,6 @@ import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.logging.Level;
@@ -36,10 +35,12 @@ public final class TreasuryCommands implements CommandExecutor {
     private final TreasuryStorage storage;
     private final kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage purchases;
     private final DeficitAlerts alerts;
+    private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
     public TreasuryCommands(JavaPlugin plugin, DataSource database, TreasuryStorage storage,
                             kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage purchases,
-                            DeficitAlerts alerts) {
+                            DeficitAlerts alerts, kr.shkworld.shktown.service.audit.AdminAudit audit) {
+        this.audit = audit;
         this.plugin = plugin;
         this.database = database;
         this.storage = storage;
@@ -80,21 +81,29 @@ public final class TreasuryCommands implements CommandExecutor {
                             && run(sender, () -> log(account, limit));
                 }
                 case "open" -> {
+                    // open <계정ID> <이름> <사유...>: 이름은 한 단어 (띄어쓰기는 _ 로)
                     if (args.length < 3 || !TreasuryTypes.validAccountId(args[1])) {
                         return false;
                     }
+                    var request = audit.request(sender, "treasury.open", args, 3);
+                    if (request == null) {
+                        return true;
+                    }
                     var id = args[1];
-                    var name = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
-                    return run(sender, () -> open(id, name));
+                    var name = args[2].replace('_', ' ');
+                    return run(sender, () -> open(request, id, name));
                 }
                 case "deposit", "withdraw" -> {
                     if (args.length < 4 || !TreasuryTypes.validAccountId(args[1])) {
                         return false;
                     }
                     long amount = parseAmount(args[2]);
-                    var reason = String.join(" ", Arrays.copyOfRange(args, 3, args.length));
                     boolean in = args[0].equalsIgnoreCase("deposit");
-                    return run(sender, () -> adjust(actor, args[1], in ? amount : -amount, reason));
+                    var request = audit.request(sender, in ? "treasury.deposit" : "treasury.withdraw", args, 3);
+                    if (request == null) {
+                        return true;
+                    }
+                    return run(sender, () -> adjust(actor, args[1], in ? amount : -amount, request));
                 }
                 case "transfer" -> {
                     if (args.length < 5 || !TreasuryTypes.validAccountId(args[1])
@@ -102,8 +111,11 @@ public final class TreasuryCommands implements CommandExecutor {
                         return false;
                     }
                     long amount = parseAmount(args[3]);
-                    var reason = String.join(" ", Arrays.copyOfRange(args, 4, args.length));
-                    return run(sender, () -> transfer(actor, args[1], args[2], amount, reason));
+                    var request = audit.request(sender, "treasury.transfer", args, 4);
+                    if (request == null) {
+                        return true;
+                    }
+                    return run(sender, () -> transfer(actor, args[1], args[2], amount, request));
                 }
                 default -> {
                     return false;
@@ -174,28 +186,45 @@ public final class TreasuryCommands implements CommandExecutor {
         }
     }
 
-    private List<String> open(String id, String name) throws SQLException {
-        try (var c = database.getConnection()) {
-            return List.of(storage.ensureAccount(c, id, name, System.currentTimeMillis())
-                    ? "계정을 만들었습니다: " + id + " (" + name + ")" : "이미 있는 계정입니다: " + id);
-        }
+    private List<String> open(kr.shkworld.shktown.service.audit.AdminAudit.Request request, String id, String name) throws SQLException {
+        boolean created = JdbcTransaction.run(database, c -> {
+            boolean made = storage.ensureAccount(c, id, name, System.currentTimeMillis());
+            if (made) {
+                audit.record(c, request.done(null, id, "기관 계정 개설 (" + name + ")", null, "0"));
+            }
+            return made;
+        });
+        return List.of(created ? "계정을 만들었습니다: " + id + " (" + name + ")" : "이미 있는 계정입니다: " + id);
     }
 
-    private List<String> adjust(String actor, String account, long delta, String reason) throws SQLException {
-        var result = JdbcTransaction.run(database, c -> delta > 0
-                ? storage.deposit(c, account, delta, Kind.ADJUST, null, actor, reason, System.currentTimeMillis())
-                : storage.withdraw(c, account, -delta, Kind.ADJUST, null, actor, reason, System.currentTimeMillis()));
-        plugin.getLogger().info("[국고] " + actor + " " + account + " " + delta + " (" + result.outcome() + ") " + reason);
+    private List<String> adjust(String actor, String account, long delta, kr.shkworld.shktown.service.audit.AdminAudit.Request request)
+            throws SQLException {
+        var reason = request.reason();
+        var result = JdbcTransaction.run(database, c -> {
+            var changed = delta > 0
+                    ? storage.deposit(c, account, delta, Kind.ADJUST, null, actor, reason, System.currentTimeMillis())
+                    : storage.withdraw(c, account, -delta, Kind.ADJUST, null, actor, reason, System.currentTimeMillis());
+            if (changed.applied()) {
+                audit.record(c, request.done(null, account, "국고 수동 보정 " + (delta > 0 ? "+" : "") + delta,
+                        String.valueOf(changed.balanceAfter() - delta), String.valueOf(changed.balanceAfter())));
+            }
+            return changed;
+        });
         alert(account, result, delta);
         return List.of(describe(result));
     }
 
-    private List<String> transfer(String actor, String from, String to, long amount, String reason)
+    private List<String> transfer(String actor, String from, String to, long amount, kr.shkworld.shktown.service.audit.AdminAudit.Request request)
             throws SQLException {
-        var result = JdbcTransaction.run(database, c ->
-                storage.transfer(c, from, to, amount, null, actor, reason, System.currentTimeMillis()));
-        plugin.getLogger().info("[국고] " + actor + " " + from + "→" + to + " " + amount + " (" + result.outcome()
-                + ") " + reason);
+        var reason = request.reason();
+        var result = JdbcTransaction.run(database, c -> {
+            var changed = storage.transfer(c, from, to, amount, null, actor, reason, System.currentTimeMillis());
+            if (changed.applied()) {
+                audit.record(c, request.done(null, from, "계정 이체 " + from + " → " + to + " " + amount,
+                        String.valueOf(changed.balanceAfter() + amount), String.valueOf(changed.balanceAfter())));
+            }
+            return changed;
+        });
         alert(from, result, -amount);
         return List.of(describe(result));
     }
