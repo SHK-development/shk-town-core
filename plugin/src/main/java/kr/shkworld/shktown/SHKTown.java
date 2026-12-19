@@ -118,7 +118,11 @@ public class SHKTown extends JavaPlugin {
         adminAudit = kr.shkworld.shktown.service.audit.AdminAudit.load(this, messages);
         // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
         enableSafeShutdown();
-        enableMaintenance();
+        try {
+            enableMaintenance();
+        } catch (RuntimeException | LinkageError e) {
+            getLogger().log(Level.SEVERE, "점검 예약(/shkmaint)을 켜지 못했습니다. Maintenance 플러그인 버전을 확인해 주세요.", e);
+        }
         // 상점 보호는 다른 초기화보다 먼저, 그와 독립적으로 켠다 (DB·설정 오류와 무관하게 접속 조건·거래 차단 유지).
         market = new MarketBootstrap(this);
         market.enable(gate, messages, adminAudit);

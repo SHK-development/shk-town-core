@@ -142,8 +142,17 @@ public final class MaintenanceCommands {
     }
 
     private void tick() {
-        var event = flow.tick(clock.instant());
         var log = plugin.getLogger();
+        MaintenanceFlow.Event event;
+        try {
+            event = flow.tick(clock.instant());
+        } catch (RuntimeException e) {
+            // Maintenance 플러그인 호출 실패로 차단이 계속 남지 않게 푼다 (QA 039 F3)
+            log.log(java.util.logging.Level.SEVERE, "점검 절차가 Maintenance 플러그인 오류로 멈췄습니다. 신규 요청 차단을 풀고 "
+                    + "예약을 버립니다. /maintenance status로 점검 상태를 확인해 주세요.", e);
+            flow.abandon();
+            return;
+        }
         switch (event) {
             case DRAIN_STARTED -> log.warning("점검 직전: 신규 접속·명령·채집·상점 거래를 막습니다.");
             case DRAIN_SKIPPED -> log.warning("점검 직전 차단을 건너뜁니다: 안전 종료가 이미 신규 요청을 막고 있습니다.");

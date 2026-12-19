@@ -75,9 +75,14 @@ public final class SafeShutdown implements Listener {
         return true;
     }
 
-    /** [메인] 종료 준비를 취소한다. STOPPING 이후에는 취소할 수 없다. */
+    /** 점검 직전 차단(/shkmaint) 중인가. 이때는 종료 준비를 시작·취소하지 않는다. */
+    public boolean maintenanceDraining() {
+        return gate.drainingBy(ServiceGate.Owner.MAINTENANCE);
+    }
+
+    /** [메인] 종료 준비를 취소한다. STOPPING 이후와 점검 직전 차단은 취소하지 않는다. */
     public boolean cancel() {
-        if (!gate.cancel()) {
+        if (!gate.cancel(ServiceGate.Owner.SHUTDOWN)) {
             return false;
         }
         stopTask();
@@ -99,7 +104,7 @@ public final class SafeShutdown implements Listener {
     }
 
     void tick() {
-        if (gate.state() != ServiceGate.State.DRAINING) {
+        if (!gate.drainingBy(ServiceGate.Owner.SHUTDOWN)) {
             stopTask();
             return;
         }

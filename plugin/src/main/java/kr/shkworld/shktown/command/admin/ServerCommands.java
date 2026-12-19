@@ -35,6 +35,13 @@ public final class ServerCommands {
                         sender.sendMessage(shutdown.status());
                         return true;
                     }
+                    if (shutdown.maintenanceDraining()) {
+                        // 점검 직전 차단은 /shkmaint가 시작했고 점검이 켜지면 스스로 풀린다 (QA 039 F1·F2)
+                        sender.sendMessage(args[0].equalsIgnoreCase("cancel")
+                                ? "지금은 점검 직전 차단 중입니다. 점검 예약 취소는 /shkmaint cancel <사유>로 해 주세요."
+                                : "점검 직전 차단 중이라 종료 준비를 시작할 수 없습니다. /shkmaint cancel로 예약을 취소하거나 점검이 켜진 뒤 다시 실행해 주세요.");
+                        return true;
+                    }
                     if (args[0].equalsIgnoreCase("cancel")) {
                         var request = audit.request(sender, "stop.cancel", args, 1);
                         if (request == null) {
