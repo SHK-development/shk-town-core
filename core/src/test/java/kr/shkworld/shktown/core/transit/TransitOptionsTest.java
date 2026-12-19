@@ -39,6 +39,21 @@ class TransitOptionsTest {
     }
 
     @Test
+    void nearestInWorldIgnoresTheRadiusButStaysInTheWorld() {
+        var config = config(Map.of("board-radius", 8));
+
+        assertEquals("stand_b", TransitOptions.nearestInWorld(config, "world", 500, 64, 0).orElseThrow().station().id(),
+                "반경 밖이어도 그 월드에서 가장 가까운 정류장");
+        var far = TransitOptions.nearestInWorld(config, "world", 0, 64, 300).orElseThrow();
+        assertEquals("train_city", far.station().id());
+        assertEquals(0, far.distance(), 1e-9);
+        assertEquals("train_farm", TransitOptions.nearestInWorld(config, "world_country", 60, 64, 0).orElseThrow().station().id(),
+                "월드가 다르면 그 월드의 정류장만");
+        assertTrue(TransitOptions.nearestInWorld(config, "nether", 0, 64, 0).isEmpty(), "정류장이 없는 월드");
+        assertTrue(TransitOptions.nearestInWorld(TransitConfig.empty(), "world", 0, 64, 0).isEmpty(), "교통 설정이 비어 있음");
+    }
+
+    @Test
     void tiesGoToBusThenTrainThenTaxi() {
         var reg = kr.shkworld.shktown.core.location.LocationRegistry.parse(Map.of(), Map.of(
                 "p_bus1", TransitTestNetwork.point("world", 0, 64, 0),
@@ -110,8 +125,41 @@ class TransitOptionsTest {
         var townHall = options.get(1);
         assertEquals(20, townHall.distance().orElseThrow(), 1e-9);
         assertEquals(540, townHall.fare().orElseThrow(), "500 + 2 * 20");
-        assertEquals(5000, options.get(7).fare().orElseThrow());
+        // 다른 월드(POL-104): 거리 = 출발 월드 기차역까지 300 + 섬 사이 500 + 도착 월드 기차역까지, 미터 요금에 시외할증 50%
+        assertEquals(3300, options.get(7).fare().orElseThrow(), "stand_far: 거리 850 -> 2200 x 1.5");
+        assertEquals(3150, options.get(8).fare().orElseThrow(), "train_farm: 거리 800 -> 2100 x 1.5");
         assertTrue(options.get(7).distance().isEmpty());
+    }
+
+    @Test
+    void nearestInWorldOnlyPointsAtStationsThatCrossIslands() {
+        var config = config(Map.of("board-radius", 8));
+
+        // bus_d(90,64,0) 바로 옆이어도 버스 정류장은 섬 간 이동이 안 되므로 가장 가까운 택시 승강장 stand_b(100,64,0)를 가리킨다
+        var near = TransitOptions.nearestInWorld(config, "world", 90, 64, 0).orElseThrow();
+        assertEquals("stand_b", near.station().id());
+        assertEquals(TransitMode.TAXI, near.station().mode());
+        assertEquals(10, near.distance(), 1e-9);
+        // 버스 정류장만 있는 월드에는 안내할 곳이 없다
+        var busOnly = TransitConfig.parse(Map.of("bus", Map.of("fare", 300, "routes", List.of(
+                Map.of("id", "r", "stops", List.of("bus_a", "bus_b"))))), TransitTestNetwork.REGISTRY);
+        assertTrue(TransitOptions.nearestInWorld(busOnly, "world", 0, 64, 0).isEmpty());
+        assertTrue(TransitOptions.nearest(busOnly, "world", 10, 64, 0).isPresent(), "일반 이용 안내는 버스 정류장도 본다");
+    }
+
+    @Test
+    void busNeverOffersAStopInAnotherWorld() {
+        // 설정 읽기가 걸러내지만, 네트워크에 다른 월드 정류장이 노선으로 들어와 있어도 목록에 넣지 않는다 (POL-104)
+        var near = new Station("bus_a", TransitMode.BUS, "a", "world", 0, 64, 0, 0, 0, java.util.Optional.empty());
+        var sameWorld = new Station("bus_b", TransitMode.BUS, "b", "world", 10, 64, 0, 0, 0, java.util.Optional.empty());
+        var island = new Station("bus_x", TransitMode.BUS, "x", "world_country", 0, 64, 0, 0, 0, java.util.Optional.empty());
+        var network = new TransitNetwork(List.of(near, sameWorld, island),
+                List.of(new BusRoute("r", "r", List.of("bus_a", "bus_x", "bus_b"))));
+        var base = TransitConfig.empty();
+        var config = new TransitConfig(java.util.Optional.of(300L), base.trainFare(), base.taxi(), base.taxiRide(),
+                base.boardRadius(), base.menu(), base.searchRange(), base.blocked(), network, List.of());
+
+        assertEquals(List.of("bus_b"), ids(TransitOptions.destinations(config, near, c -> List.of())));
     }
 
     @Test

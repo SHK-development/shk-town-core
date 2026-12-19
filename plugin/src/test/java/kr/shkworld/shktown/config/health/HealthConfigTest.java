@@ -50,6 +50,8 @@ class HealthConfigTest {
         assertEquals(100, rules.heals().get("syringe").cap(100), 1e-9);
         assertTrue(rules.heals().get("ems_syringe").total() < 0, "119 주사기는 부족한 체력 전부");
         assertTrue(shipped().hospitals().isEmpty());
+        assertEquals("", shipped().fallbackHospitalWorld(), "대체 병원 월드는 기본으로 쓰지 않는다");
+        assertEquals("", HealthConfig.load(new YamlConfiguration()).fallbackHospitalWorld(), "키가 없어도 기본값으로 동작");
         assertEquals(0, new java.math.BigDecimal("5").compareTo(shipped().penaltyPercent()), "사망 페널티 [임시] 5%");
     }
 
@@ -64,6 +66,8 @@ class HealthConfigTest {
         assertEquals(EnumSet.of(FaintBlock.CHAT, FaintBlock.ITEM_USE), EnumSet.copyOf(config.rules().faintBlocks()));
         assertEquals(new HealthConfig.Spot("world", 10.5, 64, -3, 0, 0), config.hospitals().get(0));
         assertEquals(90f, config.hospitals().get(1).yaw());
+        yaml.set("death.fallback-hospital-world", " island_main ");
+        assertEquals("island_main", HealthConfig.load(yaml).fallbackHospitalWorld(), "앞뒤 공백은 지운다");
     }
 
     @Test

@@ -49,9 +49,15 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         }
     }
 
-    /** 택시 요금 임시값 (TRANSIT-REQ-031, 원문 미정; TRANSIT-DEC-003 임시 결정 2026-12-18). */
-    public record TaxiProvisional(long baseFare, BigDecimal perBlock, long crossWorldFare, long minFare, long maxFare) {
-        static final TaxiProvisional DEFAULT = new TaxiProvisional(500, BigDecimal.valueOf(2), 5000, 500, 20000);
+    /**
+     * 택시 요금 임시값 (TRANSIT-REQ-031, 원문 미정; TRANSIT-DEC-003 임시 결정 2026-12-18). 다른 월드(2섬)행은 POL-104에 따라
+     * 거리 비례 요금에 시외할증을 붙이며, {@code interIslandDistance}(블록)는 섬 사이 기준 거리,
+     * {@code crossWorldSurchargePercent}는 할증 비율(%, 50이면 1.5배)이다 ({@link TaxiFare}).
+     */
+    public record TaxiProvisional(long baseFare, BigDecimal perBlock, long interIslandDistance,
+                                  BigDecimal crossWorldSurchargePercent, long minFare, long maxFare) {
+        static final TaxiProvisional DEFAULT =
+                new TaxiProvisional(500, BigDecimal.valueOf(2), 500, BigDecimal.valueOf(50), 500, 20000);
     }
 
     /** 요금 키가 아예 없을 때와 올바르지 않을 때 모두 이 수단을 이용할 수 없게 한다. */
@@ -110,28 +116,21 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         var provisional = section(taxi, "provisional", warnings);
         var d = TaxiProvisional.DEFAULT;
         var base = money(provisional, "base-fare", d.baseFare(), warnings);
-        var cross = money(provisional, "cross-world-fare", d.crossWorldFare(), warnings);
+        var interIsland = money(provisional, "inter-island-distance", d.interIslandDistance(), warnings);
+        if (provisional.containsKey("cross-world-fare")) {
+            warnings.add("taxi.provisional.cross-world-fare: 더 이상 쓰지 않습니다 (POL-104, 다른 월드 요금은 거리 비례 + 시외할증). "
+                    + "무시하고 inter-island-distance·cross-world-surcharge-percent를 씁니다");
+        }
         var min = money(provisional, "min-fare", d.minFare(), warnings);
         var max = money(provisional, "max-fare", d.maxFare(), warnings);
-        var perBlock = d.perBlock();
-        var raw = provisional.get("per-block");
-        if (raw != null) {
-            try {
-                var parsed = new BigDecimal(String.valueOf(raw).trim());
-                if (parsed.signum() < 0) {
-                    throw new NumberFormatException("음수");
-                }
-                perBlock = parsed;
-            } catch (NumberFormatException e) {
-                warnings.add("taxi.provisional.per-block: 0 이상의 숫자여야 합니다 (" + raw + "), 임시 기본값 " + d.perBlock() + " 사용");
-            }
-        }
+        var perBlock = nonNegative(provisional, "per-block", d.perBlock(), warnings);
+        var surcharge = nonNegative(provisional, "cross-world-surcharge-percent", d.crossWorldSurchargePercent(), warnings);
         if (min > max) {
             warnings.add("taxi.provisional: min-fare가 max-fare보다 큽니다 (" + min + " > " + max + "), 임시 기본값 사용");
             min = d.minFare();
             max = d.maxFare();
         }
-        return new TaxiProvisional(base, perBlock, cross, min, max);
+        return new TaxiProvisional(base, perBlock, interIsland, surcharge, min, max);
     }
 
     private static TaxiRide taxiRide(Map<?, ?> taxi, List<String> warnings) {
@@ -229,6 +228,24 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         return parsed;
     }
 
+    /** 0 이상의 소수. 없으면 기본값, 올바르지 않으면 경고하고 기본값. */
+    private static BigDecimal nonNegative(Map<?, ?> section, String key, BigDecimal fallback, List<String> warnings) {
+        var raw = section.get(key);
+        if (raw == null) {
+            return fallback;
+        }
+        try {
+            var parsed = new BigDecimal(String.valueOf(raw).trim());
+            if (parsed.signum() < 0) {
+                throw new NumberFormatException("음수");
+            }
+            return parsed;
+        } catch (NumberFormatException e) {
+            warnings.add("taxi.provisional." + key + ": 0 이상의 숫자여야 합니다 (" + raw + "), 임시 기본값 " + fallback.toPlainString() + " 사용");
+            return fallback;
+        }
+    }
+
     private static int searchRange(Map<?, ?> move, List<String> warnings) {
         var value = move.get("search-range");
         if (value == null) {
@@ -297,6 +314,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
                 continue;
             }
             int stopIndex = 0;
+            String routeWorld = null;
             for (var stopEntry : stopEntries) {
                 stopIndex++;
                 var station = station(stopEntry, TransitMode.BUS, where + " " + id + " stops[" + stopIndex + "]", registry,
@@ -306,6 +324,14 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
                 }
                 if (stops.contains(station.get().id())) {
                     warnings.add(where + " " + id + " stops[" + stopIndex + "]: 같은 노선에 중복 정류장 " + station.get().id());
+                    continue;
+                }
+                if (routeWorld == null) {
+                    routeWorld = station.get().world(); // 노선의 월드는 첫 정류장의 월드
+                } else if (!station.get().world().equals(routeWorld)) {
+                    // POL-104: 버스는 섬(월드) 간 이동을 하지 않는다. 다른 월드 정류장은 이 노선에서 뺀다
+                    warnings.add(where + " " + id + " stops[" + stopIndex + "]: 버스는 다른 월드로 이어지지 않습니다 (POL-104). "
+                            + station.get().id() + "은(는) 노선의 월드(" + routeWorld + ")가 아니라서 이 노선에서 뺍니다");
                     continue;
                 }
                 stops.add(station.get().id());

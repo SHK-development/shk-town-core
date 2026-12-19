@@ -40,11 +40,24 @@ class TripPolicyTaxiTest {
     }
 
     @Test
-    void crossWorldDestinationUsesTheFixedFare() {
+    void crossWorldDestinationIsChargedByDistanceWithTheSurcharge() {
         var accepted = assertInstanceOf(TripDecision.Accepted.class,
                 policy().decide(TransitMode.TAXI, "stand_a", "train_farm", Set.of()));
 
-        assertEquals(5000, accepted.fare());
+        // 거리: stand_a에서 같은 월드 기차역(0,64,300)까지 300 + 섬 사이 500 + 도착이 기차역이라 0 = 800
+        // 미터 요금 500 + 2 * 800 = 2100, 시외할증 50% -> 3150
+        assertEquals(3150, accepted.fare());
+    }
+
+    @Test
+    void crossWorldFareFollowsTheConfiguredValues() {
+        var config = config(Map.of("taxi", Map.of("stands", List.of("stand_a"), "provisional",
+                Map.of("inter-island-distance", 1000, "cross-world-surcharge-percent", 100, "max-fare", 100000))));
+        var accepted = assertInstanceOf(TripDecision.Accepted.class,
+                new TripPolicy(config, categories -> List.of()).decide(TransitMode.TAXI, "stand_a", "train_farm", Set.of()));
+
+        // 거리 300 + 1000 = 1300 -> 500 + 2600 = 3100, 100% 할증 -> 6200
+        assertEquals(6200, accepted.fare());
     }
 
     @Test

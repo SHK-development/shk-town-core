@@ -1117,6 +1117,19 @@ public class SHKTown extends JavaPlugin {
                     this::transitBlockedStates, taxiExtras, new kr.shkworld.shktown.service.transit.SafeTeleportMover(this),
                     currency);
         }
+        if (navigation != null) {
+            // 다른 월드 목적지는 그 월드에서 섬 간 이동이 되는 가장 가까운 승강장(기차·택시)까지 안내한다 (POL-102, POL-104). 교통 설정을 다시 읽어도 따라간다.
+            navigation.stations(location -> {
+                var world = location.getWorld();
+                if (world == null) {
+                    return java.util.Optional.empty();
+                }
+                return kr.shkworld.shktown.core.transit.TransitOptions
+                        .nearestInWorld(settings.get(), world.getName(), location.getX(), location.getY(), location.getZ())
+                        .map(here -> new kr.shkworld.shktown.core.navigation.NavGuide.Waypoint(here.station().name(),
+                                here.station().x(), here.station().y(), here.station().z()));
+            });
+        }
         new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, messages, adminAudit).enable();
         // 플레이어 이용 흐름 (/교통, 이용 메뉴 값, 택시 대기). 결제 확인을 쓸 수 없으면 이용만 막고 목록·값은 보여 준다.
         transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get, taxiExtras,

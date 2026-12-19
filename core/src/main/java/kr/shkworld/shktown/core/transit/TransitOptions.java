@@ -35,10 +35,31 @@ public final class TransitOptions {
      * 반경 안에서 가장 가까운 정류장. 거리가 같으면 버스, 기차, 택시 순으로 고른다.
      */
     public static Optional<Here> nearest(TransitConfig config, String world, double x, double y, double z) {
+        return nearest(config, world, x, y, z, config.boardRadius() * config.boardRadius());
+    }
+
+    /**
+     * 반경과 상관없이 그 월드에서 섬 간 이동이 되는 수단(기차·택시, {@link TransitMode#crossesWorlds})의 가장 가까운 승강장
+     * (내비가 다른 월드 목적지 대신 안내할 곳, POL-104로 버스 정류장은 제외). 없으면 비어 있다. 거리가 같을 때의 순서는
+     * {@link #nearest}와 같다.
+     */
+    public static Optional<Here> nearestInWorld(TransitConfig config, String world, double x, double y, double z) {
+        return nearest(config, world, x, y, z, Double.POSITIVE_INFINITY, true);
+    }
+
+    private static Optional<Here> nearest(TransitConfig config, String world, double x, double y, double z,
+                                          double bestSquared) {
+        return nearest(config, world, x, y, z, bestSquared, false);
+    }
+
+    private static Optional<Here> nearest(TransitConfig config, String world, double x, double y, double z,
+                                          double bestSquared, boolean crossWorldOnly) {
         Station best = null;
-        double bestSquared = config.boardRadius() * config.boardRadius();
         boolean found = false;
         for (var mode : TransitMode.values()) {
+            if (crossWorldOnly && !mode.crossesWorlds()) {
+                continue;
+            }
             for (var station : config.network().stations(mode)) {
                 if (!station.world().equals(world)) {
                     continue;
@@ -76,7 +97,10 @@ public final class TransitOptions {
         };
     }
 
-    /** 이 정류장을 지나는 노선의 다른 정류장을, 노선 순서대로 (여러 노선에 있으면 먼저 나온 자리에서 한 번만). */
+    /**
+     * 이 정류장을 지나는 노선의 다른 정류장을, 노선 순서대로 (여러 노선에 있으면 먼저 나온 자리에서 한 번만). 버스는 섬 간
+     * 이동을 하지 않으므로(POL-104) 다른 월드의 정류장은 노선에 있어도 목록에 넣지 않는다.
+     */
     private static List<Option> bus(TransitConfig config, Station from) {
         var fare = config.fare(TransitMode.BUS);
         var ids = new LinkedHashSet<String>();
@@ -86,7 +110,7 @@ public final class TransitOptions {
         ids.remove(from.id());
         var result = new ArrayList<Option>();
         for (var id : ids) {
-            config.network().station(TransitMode.BUS, id)
+            config.network().station(TransitMode.BUS, id).filter(station -> station.world().equals(from.world()))
                     .ifPresent(station -> result.add(new Option(station, optional(fare), OptionalDouble.empty())));
         }
         return result;
@@ -127,7 +151,7 @@ public final class TransitOptions {
         var result = new ArrayList<Option>();
         for (var station : byId.values()) {
             boolean sameWorld = station.world().equals(from.world());
-            result.add(new Option(station, OptionalLong.of(TaxiFare.fare(config.taxi(), from, station)),
+            result.add(new Option(station, OptionalLong.of(TaxiFare.fare(config.taxi(), network, from, station)),
                     sameWorld ? OptionalDouble.of(TaxiFare.distance(from, station)) : OptionalDouble.empty()));
         }
         // 가까운 곳이 먼저, 월드가 다른 곳은 맨 뒤 (id 순)

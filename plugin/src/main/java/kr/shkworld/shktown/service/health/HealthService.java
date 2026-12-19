@@ -381,23 +381,20 @@ public final class HealthService implements Listener {
         }
     }
 
-    /** 같은 월드의 가장 가까운 병원. 없으면 그 월드의 스폰 [임시]. */
+    /** 부활 위치. 선택 규칙은 {@link HospitalChoice}, 병원이 하나도 없으면 죽은 월드의 스폰 [임시]. */
     private Location hospital(Location from) {
         var world = from.getWorld();
         if (world == null) {
             return null;
         }
-        Location best = null;
-        for (var spot : config.hospitals()) {
-            if (!spot.world().equals(world.getName())) {
-                continue;
-            }
-            var candidate = new Location(world, spot.x(), spot.y(), spot.z(), spot.yaw(), spot.pitch());
-            if (best == null || candidate.distanceSquared(from) < best.distanceSquared(from)) {
-                best = candidate;
-            }
+        var server = plugin.getServer();
+        var spot = HospitalChoice.choose(config.hospitals(), world.getName(), from.getX(), from.getY(), from.getZ(),
+                config.fallbackHospitalWorld(), name -> server.getWorld(name) != null);
+        if (spot.isEmpty()) {
+            return world.getSpawnLocation();
         }
-        return best != null ? best : world.getSpawnLocation();
+        var at = spot.get();
+        return new Location(server.getWorld(at.world()), at.x(), at.y(), at.z(), at.yaw(), at.pitch());
     }
 
     private static String describe(Location at) {

@@ -3,7 +3,10 @@ package kr.shkworld.shktown.service.navigation;
 import kr.shkworld.shktown.core.navigation.NavCategory;
 import kr.shkworld.shktown.core.navigation.NavDestination;
 import kr.shkworld.shktown.core.navigation.NavDestinations;
+import kr.shkworld.shktown.core.navigation.NavGuide;
 import kr.shkworld.shktown.message.Messages;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -17,8 +20,10 @@ import java.io.File;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
  * 내비 (navigation.md). 목적지는 {@code plugins/SHKTown/navigation.yml}에서 읽는다. 상태는 메인 스레드에서 바꾼다.
@@ -46,6 +51,11 @@ public final class Navigation implements Listener {
     private final java.util.Set<UUID> popupShown = new java.util.HashSet<>();
     /** navigation.yml 밖에서 오는 목적지 (알바 자리, T-CORE-045). 파일 항목 뒤에 읽어 같은 ID면 파일이 이긴다. */
     private java.util.function.Supplier<List<? extends Map<?, ?>>> extra = List::of;
+    /**
+     * 플레이어가 있는 월드에서 섬 간 이동이 되는 수단(기차·택시)의 가장 가까운 승강장. 목적지가 다른 월드에 있을 때 대신
+     * 안내할 곳이다 (POL-102, POL-104: 버스 정류장은 섬 간 이동이 안 되므로 가리키지 않는다). 교통이 꺼져 있으면 늘 비어 있다.
+     */
+    private Function<Location, Optional<NavGuide.Waypoint>> stations = location -> Optional.empty();
     /** HUD 개인 설정(ui.hud). 설정 기능이 없으면 모두 켜짐. */
     private java.util.function.Predicate<UUID> hudEnabled = id -> true;
 
@@ -63,6 +73,11 @@ public final class Navigation implements Listener {
     /** 파일 밖 목적지를 붙인다. {@link #enable} 다음 틱의 첫 읽기 전에 부르면 처음부터 들어간다. 메인 스레드. */
     public void extra(java.util.function.Supplier<List<? extends Map<?, ?>>> extra) {
         this.extra = Objects.requireNonNull(extra);
+    }
+
+    /** 다른 월드 목적지 대신 안내할 정류장 찾기를 연결한다 (교통 설정, SHKTown에서). 메인 스레드. */
+    public void stations(Function<Location, Optional<NavGuide.Waypoint>> stations) {
+        this.stations = Objects.requireNonNull(stations);
     }
 
     /** 지금 읽어 둔 내비 목적지 (교통 택시 목적지가 쓴다). 다시 읽으면 새 값을 돌려준다. */
@@ -135,8 +150,11 @@ public final class Navigation implements Listener {
         }
         if (args.length == 0) {
             var current = active.get(player.getUniqueId());
-            player.sendMessage(current == null ? messages.get("navigation.usage")
-                    : messages.get("navigation.current", "name", current.name(), "distance", distanceText(player, current)));
+            if (current == null) {
+                player.sendMessage(messages.get("navigation.usage"));
+            } else {
+                player.sendMessage(guideMessage(player, current, "navigation.current"));
+            }
             return;
         }
         if (args.length == 1 && args[0].equals("취소")) {
@@ -173,15 +191,23 @@ public final class Navigation implements Listener {
         player.sendMessage(messages.get("navigation.usage"));
     }
 
+    /** 다른 월드 목적지도 안내를 시작한다. 그 월드에 들어올 때까지는 이 월드의 가까운 정류장을 가리킨다. */
     private void start(Player player, NavDestination destination) {
-        if (!player.getWorld().getName().equals(destination.world())) {
-            player.sendMessage(messages.get("navigation.other-world", "name", destination.name()));
-            return;
-        }
         active.put(player.getUniqueId(), destination);
         showPopup(player);
-        player.sendMessage(messages.get("navigation.started", "name", destination.name(),
-                "distance", distanceText(player, destination)));
+        player.sendMessage(guideMessage(player, destination, "navigation.started"));
+    }
+
+    /** 안내 시작·현재 안내 문구. 같은 월드면 목적지까지, 다른 월드면 정류장까지(또는 정류장이 없다는) 문구. */
+    private net.kyori.adventure.text.Component guideMessage(Player player, NavDestination destination, String sameWorldKey) {
+        var target = target(player, destination);
+        return switch (target.kind()) {
+            case DESTINATION -> messages.get(sameWorldKey, "name", destination.name(),
+                    "distance", distanceText(player, target));
+            case STATION -> messages.get("navigation.other-world-station", "name", destination.name(),
+                    "station", target.point().orElseThrow().name(), "distance", distanceText(player, target));
+            case NONE -> messages.get("navigation.other-world", "name", destination.name());
+        };
     }
 
     private void admin(CommandSender sender, String[] args) {
@@ -216,6 +242,7 @@ public final class Navigation implements Listener {
 
     // ---------------------------------------------------------------- 도착
 
+    /** 목적지와 같은 월드에서만 도착을 판정한다. 다른 월드의 정류장 근처는 최종 도착이 아니므로 안내를 끝내지 않는다. */
     private void checkArrivals() {
         double limit = arrivalRadius * arrivalRadius;
         for (var entry : active.entrySet()) {
@@ -306,7 +333,8 @@ public final class Navigation implements Listener {
      * params 전체({@code nav_...}). 모르는 키는 null.
      * <ul>
      *   <li>안내 중: {@code nav_active}(true/false), {@code nav_target}(이름), {@code nav_target_id}, {@code nav_distance}
-     *       (블록, 정수, 다른 월드면 빈 값), {@code nav_arrow}(시선 기준 8방향 화살표)</li>
+     *       (블록, 정수), {@code nav_distance_text}(단위를 붙인 거리 navigation.hud-distance, 거리가 없으면 빈 값), {@code nav_arrow}(시선 기준 8방향 화살표). 목적지가 다른 월드면 이 월드에서 가장 가까운 교통
+     *       정류장 기준이고 {@code nav_target}은 "다른 섬" 문구다. 정류장도 없으면 거리·화살표는 빈 값.</li>
      *   <li>목록: {@code nav_<분류>_count}, {@code nav_<분류>_<n>_id|name|sub|distance} (같은 월드, 가까운 순)</li>
      * </ul>
      */
@@ -318,17 +346,26 @@ public final class Navigation implements Listener {
             case "active":
                 return String.valueOf(current != null);
             case "target":
-                return current == null ? "" : current.name();
+                return current == null || player == null ? "" : targetName(player, current);
             case "target_id":
                 return current == null ? "" : current.id();
             case "distance":
-                return current == null || player == null ? "" : distanceText(player, current);
+                return current == null || player == null ? "" : distanceText(player, target(player, current));
+            case "distance_text": {
+                var distance = current == null || player == null ? "" : distanceText(player, target(player, current));
+                return distance.isEmpty() ? "" : PlainTextComponentSerializer.plainText()
+                        .serialize(messages.get("navigation.hud-distance", "distance", distance));
+            }
             case "arrow":
-                if (current == null || player == null || !player.getWorld().getName().equals(current.world())) {
+                if (current == null || player == null) {
+                    return "";
+                }
+                var point = target(player, current).point();
+                if (point.isEmpty()) {
                     return "";
                 }
                 var location = player.getLocation();
-                return NavDestinations.arrow(current.x() - location.getX(), current.z() - location.getZ(),
+                return NavDestinations.arrow(point.get().x() - location.getX(), point.get().z() - location.getZ(),
                         location.getYaw());
             default:
                 break;
@@ -367,17 +404,33 @@ public final class Navigation implements Listener {
             case "id" -> destination.id();
             case "name" -> destination.name();
             case "sub" -> destination.sub();
-            case "distance" -> distanceText(player, destination);
+            case "distance" -> distanceText(player, target(player, destination));
             default -> null;
         };
     }
 
-    private static String distanceText(Player player, NavDestination destination) {
-        if (!player.getWorld().getName().equals(destination.world())) {
+    private NavGuide.Target target(Player player, NavDestination destination) {
+        return NavGuide.target(player.getWorld().getName(), destination,
+                () -> stations.apply(player.getLocation()));
+    }
+
+    /** HUD 목적지 이름. 다른 월드면 "다른 섬" 문구에 정류장(없으면 목적지) 이름을 넣는다. */
+    private String targetName(Player player, NavDestination destination) {
+        var target = target(player, destination);
+        if (target.kind() == NavGuide.Kind.DESTINATION) {
+            return destination.name();
+        }
+        var name = target.point().map(NavGuide.Waypoint::name).orElse(destination.name());
+        return PlainTextComponentSerializer.plainText().serialize(messages.get("navigation.hud-other-world", "name", name));
+    }
+
+    /** 안내 지점까지의 거리(블록, 정수). 가리킬 곳이 없으면 빈 값. */
+    private static String distanceText(Player player, NavGuide.Target target) {
+        if (target.point().isEmpty()) {
             return "";
         }
         var location = player.getLocation();
-        return String.valueOf(Math.round(Math.sqrt(destination.distanceSquared(location.getX(), location.getY(),
+        return String.valueOf(Math.round(Math.sqrt(target.point().get().distanceSquared(location.getX(), location.getY(),
                 location.getZ()))));
     }
 
