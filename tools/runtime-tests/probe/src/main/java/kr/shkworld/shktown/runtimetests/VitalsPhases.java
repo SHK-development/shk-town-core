@@ -117,7 +117,7 @@ final class VitalsPhases {
         c.scenario("VT-empty", REFS, () -> {
             boolean loaded = set(c, p, BOT, 0);
             var empty = body(c, id);
-            boolean nodeBlocked = !workStart(c, id, "NODE");
+            boolean nodeBlocked = !workStart(c, id, "MINING");
             boolean fishBlocked = !workStart(c, id, "FISHING");
             eat(c, id, "shktown:facility_hardtack");
             c.ticks(2);
@@ -128,7 +128,7 @@ final class VitalsPhases {
                             && value.equals("hunger 5/100 (low)"), // 건빵 5(POL-109)는 낮음 기준(20) 이하
                     "읽음=" + loaded + " 0일때=[" + empty + "] 노드거부=" + nodeBlocked + " 낚시거부=" + fishBlocked
                             + " 먹은뒤=[" + ate + "] 값=[" + value + "]");
-            c.check("VT-work-ok", "0이 아니면 작업 시작 가능", workStart(c, id, "NODE"), "");
+            c.check("VT-work-ok", "0이 아니면 작업 시작 가능", workStart(c, id, "MINING"), "");
         });
 
         c.scenario("VT-respawn", REFS, () -> {
