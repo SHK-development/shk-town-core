@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.service.gm;
 
+import kr.shkworld.shktown.core.civil.CivilRules;
+import kr.shkworld.shktown.core.gm.GmCivilRanks;
 import kr.shkworld.shktown.core.gm.GmLookups;
 import org.bukkit.OfflinePlayer;
 
@@ -7,6 +9,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * GM 조회 화면의 {@code %shktown_gm_<키>%} (T-CORE-037). 값은 조회를 연 GM 본인이 지금 GM 권한을 가졌을 때만 나간다.
@@ -23,6 +26,8 @@ import java.util.function.LongSupplier;
  *   <li>전문 라이센스: {@code gm_pro_<id>}("준2급 (40) 장착"), {@code gm_pro_<id>_grade}, {@code _xp}, {@code _active}(true/false),
  *       {@code gm_pro_slots}("2/3"), {@code gm_pro_equipped}("요리, 감정"). id = crafting·recycling·woodworking·smelting·cooking·theft·appraisal</li>
  *   <li>공무직: {@code gm_civil_agency}, {@code gm_civil_rank} (소속이 없으면 빈 값)</li>
+ *   <li>직급 선택 화면: {@code gm_civil_ranks_<기관>_count}, {@code gm_civil_ranks_<기관>_<n>_name|code}
+ *       ({@link GmCivilRanks}, 조회 대상과 상관없다)</li>
  *   <li>능력치: {@code gm_vital_<id>} (hunger·thirst 등 반올림한 값)</li>
  *   <li>실행 확인 (확인 화면, {@link GmActions}): {@code gm_pending}(true/false), {@code gm_pending_stage}(input/reason/ready),
  *       {@code gm_pending_target}, {@code gm_pending_action}(동작 이름), {@code gm_pending_content}(내용),
@@ -32,6 +37,7 @@ import java.util.function.LongSupplier;
  */
 public final class GmPlaceholders {
     public static final String PREFIX = "gm_";
+    private static final String CIVIL_RANKS = "civil_ranks_";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final GmLookups lookups;
@@ -39,8 +45,12 @@ public final class GmPlaceholders {
     private final String permission;
     private final ZoneId zone;
     private final LongSupplier clock;
+    private final Supplier<CivilRules> civilRules;
 
-    public GmPlaceholders(GmLookups lookups, GmActions actions, String permission, ZoneId zone, LongSupplier clock) {
+    /** @param civilRules 공무직 규칙 (공무직이 꺼져 있으면 null을 돌려준다) */
+    public GmPlaceholders(GmLookups lookups, GmActions actions, String permission, ZoneId zone, LongSupplier clock,
+                          Supplier<CivilRules> civilRules) {
+        this.civilRules = civilRules;
         this.lookups = lookups;
         this.actions = actions;
         this.permission = permission;
@@ -58,6 +68,13 @@ public final class GmPlaceholders {
         var key = params.substring(PREFIX.length());
         if (key.startsWith("pending") || key.startsWith("reason_")) {
             return holds ? pending(viewer.getUniqueId(), key) : "";
+        }
+        if (key.startsWith(CIVIL_RANKS)) {
+            if (!holds) {
+                return "";
+            }
+            var value = GmCivilRanks.value(civilRules.get(), key.substring(CIVIL_RANKS.length()));
+            return value == null ? "" : value;
         }
         if (key.equals("loaded")) {
             return String.valueOf(lookups.viewable(viewer.getUniqueId(), holds).isPresent());

@@ -83,7 +83,8 @@ public final class GmBootstrap implements Listener {
         CommandTabs.useGmActions(actions.ids());
         new GmCommand(plugin, lookups, loader, views, actions, menus, messages).enable();
         var bootstrap = new GmBootstrap(lookups, actions,
-                new GmPlaceholders(lookups, actions, PERMISSION, BankBootstrap.ZONE, System::currentTimeMillis));
+                new GmPlaceholders(lookups, actions, PERMISSION, BankBootstrap.ZONE, System::currentTimeMillis,
+                        civilRules));
         plugin.getServer().getPluginManager().registerEvents(bootstrap, plugin);
         return bootstrap;
     }

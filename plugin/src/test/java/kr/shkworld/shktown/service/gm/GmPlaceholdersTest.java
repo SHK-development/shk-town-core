@@ -34,7 +34,12 @@ class GmPlaceholdersTest {
     private final GmActions actions = new GmActions(null, lookups, pending, Map.of(GIVE.id(), GIVE),
             new AdminAudit(null, null, new AdminReasons(Map.of("bank", List.of("이벤트 보상"), "common", List.of("오류 복구"))), null),
             null, null, "취소", () -> 1_000L, PERMISSION);
-    private final GmPlaceholders placeholders = new GmPlaceholders(lookups, actions, PERMISSION, SEOUL, () -> 1_000L);
+    private static final kr.shkworld.shktown.core.civil.CivilRules CIVIL = new kr.shkworld.shktown.core.civil.CivilRules(
+            Map.of("police", new kr.shkworld.shktown.core.civil.CivilRules.Agency("police", "경찰청",
+                    List.of(new kr.shkworld.shktown.core.civil.CivilRules.Rank("chief", "경찰청장", 0, 0, 0)),
+                    java.util.Optional.empty())), java.time.Duration.ofMinutes(5), SEOUL);
+    private final GmPlaceholders placeholders = new GmPlaceholders(lookups, actions, PERMISSION, SEOUL, () -> 1_000L,
+            () -> CIVIL);
     private final UUID gm = UUID.randomUUID();
     private final UUID otherGm = UUID.randomUUID();
     private final UUID target = UUID.randomUUID();
@@ -70,6 +75,15 @@ class GmPlaceholdersTest {
                     case "getPlayer" -> null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
+    }
+
+    @Test
+    void civilRankKeysNeedPermissionButNotALookup() {
+        var fresh = UUID.randomUUID(); // 조회를 열지 않은 GM
+        assertEquals("1", placeholders.placeholder(online(fresh, true), "gm_civil_ranks_police_count"));
+        assertEquals("chief", placeholders.placeholder(online(fresh, true), "gm_civil_ranks_police_1_code"));
+        assertEquals("", placeholders.placeholder(online(fresh, false), "gm_civil_ranks_police_count"), "권한 없음");
+        assertEquals("", placeholders.placeholder(online(fresh, true), "gm_civil_ranks_fire_count"), "없는 기관");
     }
 
     @Test
