@@ -214,7 +214,7 @@ parttime:
 
 # 시청 도움 요청·이동권 (POLICIES-POL-053). 시민 /시청도움 → 근무 중 직원이 [시청] 이동권 우클릭 → 요청자 머리 좌클릭(POL-081) = 순간이동 + 1장 소모.
 # "근무 중" 판정은 staff-permission 권한이다. 기본값은 공무직 시청 근무 노드(출근한 시청 직원·시청장, T-CORE-028). 기본은 꺼짐.
-# 이동권의 거래·보관 금지와 퇴근 시 소멸, 국고 구매·시청 창고 배달은 출퇴근과 함께 붙인다(지금 없음).
+# 이동권의 거래·보관 금지(시청 창고만)와 퇴근 시 소멸은 civil-service.yml cityhall duty의 off-duty-items가 맡는다. 국고 구매·창고 배달은 아래 shop.
 cityhall:
   enabled: false
   ticket-item: 'shktown:cityhall_travel_ticket'
