@@ -32,11 +32,8 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                                List<Recipe> recipes, boolean cancelOnDamage, boolean repeat, boolean lockMovement,
                                Map<ProfessionalGrade, Double> gradeSeconds, Optional<Blueprints.Rules> blueprint,
                                Map<ProfessionalGrade, Integer> experienceLimit) {
-    /**
-     * @param requiresHistory 구매하려면 이 전문 라이센스를 한 번이라도 취득한 이력이 있어야 한다 (재활용 → 제작, LICENSE-REQ-022).
-     *                        해제해도 이력은 남는다
-     */
-    public record Purchase(long price, Map<String, Integer> materials, Optional<LicenseType> requiresHistory) {}
+    /** 선행 취득 이력 조건은 설정이 아니라 {@link LicenseType#requiredHistory()} 하나에 둔다. */
+    public record Purchase(long price, Map<String, Integer> materials) {}
 
     public record Promotion(int xp, long price, Map<String, Integer> materials) {}
 
@@ -59,8 +56,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
         Optional<Purchase> purchase = Optional.empty();
         var buy = yaml.getConfigurationSection("license-purchase");
         if (buy != null) {
-            purchase = Optional.of(new Purchase(positive(buy, "price"), amounts(buy.getConfigurationSection("materials")),
-                    requiredHistory(buy)));
+            purchase = Optional.of(new Purchase(positive(buy, "price"), amounts(buy.getConfigurationSection("materials"))));
         }
         var promotions = new EnumMap<ProfessionalGrade, Promotion>(ProfessionalGrade.class);
         var promo = yaml.getConfigurationSection("promotions");
@@ -132,17 +128,6 @@ public record ProfessionConfig(LicenseType license, String name, String certific
     }
 
     /** blueprint: {chances: 기본 기회, pick: fewest-first|most-first, protection-item: 도면 보호권 아이템 ID} */
-    /** {@code requires-history: crafting}: 선행 전문 라이센스 ID. 모르는 ID거나 전문이 아니면 설정 오류다. */
-    private static Optional<LicenseType> requiredHistory(ConfigurationSection buy) {
-        String id = buy.getString("requires-history");
-        if (id == null) {
-            return Optional.empty();
-        }
-        var type = LicenseType.byId(id).filter(t -> t.getCategory() == kr.shkworld.shktown.core.license.LicenseCategory.PROFESSIONAL)
-                .orElseThrow(() -> new IllegalArgumentException("license-purchase.requires-history: 전문 라이센스 ID가 아닙니다: " + id));
-        return Optional.of(type);
-    }
-
     private static Optional<Blueprints.Rules> blueprintRules(ConfigurationSection section) {
         if (section == null) {
             return Optional.empty();

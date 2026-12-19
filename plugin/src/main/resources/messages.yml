@@ -549,8 +549,6 @@ profession:
   license-owned: '이미 <job> 라이센스(자격증)를 보유하고 있어요.'
   license-required: '<job> 라이센스가 필요해요.'
   history-required: '<job> 라이센스를 구매하려면 먼저 <required> 라이센스를 취득한 적이 있어야 해요. (결제는 되지 않았어요)'
-  license-names:
-    crafting: '제작'
   purchase-requirements: '<job> 라이센스 구매 재료가 부족해요: <missing> (비용 <price>원은 재료를 모두 갖춘 뒤 결제돼요)'
   promotion-requirements: '<job> 승급 조건이 부족해요: <missing> (비용 <price>원)'
   no-space: '인벤토리에 자격증을 받을 공간이 없어요.'

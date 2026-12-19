@@ -4,11 +4,10 @@
 name: 재활용
 certificate-item: 'shktown:recycling_license'
 
-# 선행 조건: requires-history 라이센스(제작)를 한 번이라도 취득한 이력(성장 기록, 해제해도 남음)이 없으면 결제 전에 거절한다
-# (LICENSE-REQ-022, RECY-REQ-008). 운영진 명령 경로(acquireProfessional)도 같은 조건이다.
+# 선행 조건: 제작 라이센스를 한 번이라도 취득한 이력(성장 기록, 해제해도 남음)이 없으면 결제 전에 거절한다
+# (LICENSE-REQ-022, RECY-REQ-008). 기획 규칙이라 설정이 아니라 코드(LicenseType.requiredHistory) 한 곳에 둔다.
 # 슬롯 1칸(12-18 확정, POL-097)은 config.yml license.professional.occupancy.
 license-purchase:
-  requires-history: crafting
   price: 3000000
   materials:
     'shktown:crafting_hammer_d': 16

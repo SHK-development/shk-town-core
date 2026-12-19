@@ -101,23 +101,13 @@ class RecyclingTierTest {
 
     @Test
     void purchaseRequiresCraftingHistory() {
-        // 목적: 재활용 구매는 제작 취득 이력이 선행 조건이다 (RECY-REQ-008, LICENSE-REQ-022). 제작·다른 직업은 선행 조건이 없다.
-        assertEquals(java.util.Optional.of(LicenseType.CRAFTING), recycling().purchase().orElseThrow().requiresHistory());
-        for (var other : List.of("crafting.yml", "woodworking.yml", "smelting.yml")) {
-            var stream = Objects.requireNonNull(RecyclingTierTest.class.getResourceAsStream("/" + other));
-            var yaml = YamlConfiguration.loadConfiguration(new InputStreamReader(stream, StandardCharsets.UTF_8));
-            var type = LicenseType.byId(other.replace(".yml", "")).orElseThrow();
-            assertTrue(ProfessionConfig.load(type, yaml).purchase().orElseThrow().requiresHistory().isEmpty(), other);
-        }
-    }
-
-    @Test
-    void badRequiresHistoryIsRejected() {
-        // 실패 경로: 모르는 ID나 생활 라이센스를 선행 조건으로 적으면 조용히 무시하지 않고 설정 오류로 끈다.
-        for (var bad : List.of("nonexistent", "mining")) {
-            var yaml = bundled();
-            yaml.set("license-purchase.requires-history", bad);
-            assertThrows(IllegalArgumentException.class, () -> ProfessionConfig.load(LicenseType.RECYCLING, yaml), bad);
+        // 목적: 재활용 구매·취득은 제작 취득 이력이 선행 조건이다 (RECY-REQ-008, LICENSE-REQ-022). 다른 라이센스는 선행 조건이 없다.
+        // 규칙은 LicenseType 한 곳에만 있어 플레이어 구매(ProfessionCommands)와 운영진 취득(acquireProfessional)이 어긋나지 않는다.
+        assertEquals(java.util.Optional.of(LicenseType.CRAFTING), LicenseType.RECYCLING.requiredHistory());
+        for (var other : LicenseType.values()) {
+            if (other != LicenseType.RECYCLING) {
+                assertTrue(other.requiredHistory().isEmpty(), other.getId());
+            }
         }
     }
 }

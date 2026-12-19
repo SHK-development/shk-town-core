@@ -457,9 +457,9 @@ public final class ProfessionalLicenseService {
             connection.setAutoCommit(false);
             try {
                 lockSlots(connection, playerId);
-                if (LicenseType.RECYCLING.getId().equals(licenseId)
-                        && !hasEverAcquired(connection, playerId, LicenseType.CRAFTING)) {
-                    throw new IllegalStateException("재활용을 취득하려면 제작 3급 해금 이력이 필요합니다.");
+                var required = LicenseType.byId(licenseId).flatMap(LicenseType::requiredHistory);
+                if (required.isPresent() && !hasEverAcquired(connection, playerId, required.get())) {
+                    throw new IllegalStateException(licenseId + "을(를) 취득하려면 " + required.get().getId() + " 취득 이력이 필요합니다.");
                 }
 
                 String grant = """
