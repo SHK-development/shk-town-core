@@ -45,14 +45,23 @@ public final class AdminAudit {
 
     /** config.yml {@code admin-audit.reasons}(그룹 → 사유 목록)를 읽는다. DB는 {@link #connect}로 나중에 붙인다. */
     public static AdminAudit load(JavaPlugin plugin, Messages messages) {
+        return new AdminAudit(plugin, new AdminActionStorage(), new AdminReasons(reasons(plugin.getConfig())), messages);
+    }
+
+    /**
+     * {@code admin-audit.reasons}의 그룹 → 사유 목록. 이미 만들어진 서버 config.yml에는 이 구간이 없는데, 그때 Bukkit은 JAR
+     * 기본값이 아니라 빈 구간을 준다(DEPLOY_CHECKLIST S12.5와 같은 함정). 그래서 파일에 구간이 없으면 JAR 기본 사유를 쓴다.
+     */
+    static java.util.Map<String, List<String>> reasons(org.bukkit.configuration.Configuration config) {
+        var source = config.isSet("admin-audit.reasons") || config.getDefaults() == null ? config : config.getDefaults();
         var byGroup = new java.util.HashMap<String, List<String>>();
-        var section = plugin.getConfig().getConfigurationSection("admin-audit.reasons");
+        var section = source.getConfigurationSection("admin-audit.reasons");
         if (section != null) {
             for (var group : section.getKeys(false)) {
                 byGroup.put(group, section.getStringList(group));
             }
         }
-        return new AdminAudit(plugin, new AdminActionStorage(), new AdminReasons(byGroup), messages);
+        return byGroup;
     }
 
     /** 표를 만들고 DB를 붙인다. 이때부터 {@link #recordAsync}가 DB에도 남긴다. */
