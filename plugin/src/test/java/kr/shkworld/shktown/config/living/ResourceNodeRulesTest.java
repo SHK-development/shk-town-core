@@ -33,10 +33,13 @@ class ResourceNodeRulesTest {
         assertEquals("shktown:mining_coal", mining.drop(8, 94));
         assertEquals("shktown:mining_copper_ore", mining.drop(8, 95));
         assertEquals("shktown:mining_iron_ore", mining.drop(6, 95));
+        assertEquals("shktown:log_e", wood.drop(8, 94));
+        assertEquals("shktown:log_d", wood.drop(8, 95));
         assertEquals("shktown:log_e", wood.drop(6, 79));
         assertEquals("shktown:log_d", wood.drop(6, 80));
         assertEquals("shktown:log_c", wood.drop(6, 95));
         assertEquals(350, wood.duration(5, wood.tools().get("shktown:logging_axe_d")));
+        assertEquals(350, mining.duration(5, mining.tools().get("shktown:mining_pickaxe_d")));
     }
 
     @Test

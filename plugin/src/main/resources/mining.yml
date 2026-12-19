@@ -12,7 +12,7 @@ node:
   release-grace-ticks: 6
 harvest:
   ticks: 400
-  rank-speed-ticks: 0
+  rank-speed-ticks: 10    # 숙련 1급당 0.5초 단축, 벌목과 같다 (RESOURCE-NODE-REQ-006, PM 2026-12-19)
   xp-per-action: 2
   hit-interval-ticks: 5
   hit-sound: minecraft:block.stone.hit
