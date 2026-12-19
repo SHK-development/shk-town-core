@@ -118,8 +118,9 @@ public final class LivingStatus {
         if (daily != null) {
             var wallet = slaughter.wallet(connection, player, TimeSettings.slaughterPeriod(now, daily.zone()));
             var reset = TimeSettings.slaughter().resetText(now, daily.zone());
-            values.put(key + "_reset", reset);
             var key = LicenseType.SKINNING.getId();
+            values.put(key + "_reset", reset);
+            values.put(key + "_period", TimeSettings.slaughter().lengthText());
             values.put(key + "_entries", wallet.entriesToday() + " / " + daily.limit());
             // 예전 DB 잔액만이다. 표시 값은 LivingStatusFeed가 가방의 추가 도전권 아이템을 더해 만든다.
             values.put(key + "_passes", String.valueOf(wallet.passes()));

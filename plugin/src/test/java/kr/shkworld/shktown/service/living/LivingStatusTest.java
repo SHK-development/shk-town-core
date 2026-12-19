@@ -112,6 +112,7 @@ class LivingStatusTest {
             assertEquals("-", values.get("mining_grade"));
             assertEquals("1 / 3", values.get("skinning_entries"));
             assertEquals("00:00", values.get("skinning_reset"));
+            assertEquals("하루", values.get("skinning_period"));
             // D5: 라이센스 구매 버튼과 기본 입장권 구매 한도
             assertEquals("owned", values.get("woodcutting_license_state"));
             assertEquals("living.status.license-action-owned", values.get("woodcutting_license_action"));
