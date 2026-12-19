@@ -1,12 +1,16 @@
 package kr.shkworld.shktown.persistence.cityhall;
 
 import kr.shkworld.shktown.core.cityhall.Arrival;
+import kr.shkworld.shktown.core.cityhall.Arrival.AdvanceReason;
 import kr.shkworld.shktown.core.cityhall.Arrival.Stage;
+import kr.shkworld.shktown.core.cityhall.DutyWatch;
+import kr.shkworld.shktown.core.cityhall.WeeklyArrivals;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -130,6 +134,42 @@ abstract class ArrivalStorageContract {
         try (var c = db.getConnection()) {
             assertEquals(Stage.WAITING, storage.find(c, player).orElseThrow().stage());
             assertFalse(storage.pendingAdvanced(c, player));
+        }
+    }
+
+    /** 주간 안내 기록: 주 안의 기록만 사유별로 세고, 지연은 대기 시간 경과에만 직원별로 센다 (시청 기획서 2.바). */
+    @Test
+    void weeklyRecordsCountReasonsAndDelaysWithinTheWeek() throws Exception {
+        var a = new DutyWatch.Staff(UUID.randomUUID(), "가");
+        var b = new DutyWatch.Staff(UUID.randomUUID(), "나");
+        JdbcTransaction.<Boolean>run(db, c -> {
+            storage.recordAdvance(c, player, AdvanceReason.TIMEOUT, List.of(a, b), 1_000);
+            storage.recordAdvance(c, UUID.randomUUID(), AdvanceReason.TIMEOUT, List.of(new DutyWatch.Staff(a.id(), "가2")), 2_000);
+            storage.recordAdvance(c, UUID.randomUUID(), AdvanceReason.NO_STAFF_AT_START, List.of(b), 3_000);
+            storage.recordAdvance(c, UUID.randomUUID(), AdvanceReason.TIMEOUT, List.of(b), 10_000); // 다음 주
+            return true;
+        });
+        try (var c = db.getConnection()) {
+            var report = storage.weekly(c, new WeeklyArrivals.Week(java.time.LocalDate.of(2026, 12, 14), 1_000, 10_000));
+            assertEquals(3, report.total());
+            assertEquals(2, report.byReason().get(AdvanceReason.TIMEOUT));
+            assertEquals(1, report.byReason().get(AdvanceReason.NO_STAFF_AT_START));
+            assertEquals(List.of(new WeeklyArrivals.Delay("가2", 2), new WeeklyArrivals.Delay("나", 1)), report.delays(),
+                    "지연은 경과 사유에만, 이름은 마지막 기록, 많은 순");
+        }
+    }
+
+    /** 심화로 바꾸는 트랜잭션이 롤백되면 주간 기록도 남지 않는다. */
+    @Test
+    void aRolledBackAdvanceLeavesNoWeeklyRecord() throws Exception {
+        assertThrows(java.sql.SQLException.class, () -> JdbcTransaction.<Boolean>run(db, c -> {
+            storage.recordAdvance(c, player, AdvanceReason.TIMEOUT, List.of(new DutyWatch.Staff(UUID.randomUUID(), "가")), 1_000);
+            throw new java.sql.SQLException("기록 뒤 장애");
+        }));
+        try (var c = db.getConnection()) {
+            var report = storage.weekly(c, new WeeklyArrivals.Week(java.time.LocalDate.of(2026, 12, 14), 0, 10_000));
+            assertEquals(0, report.total());
+            assertEquals(List.of(), report.delays());
         }
     }
 }

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.core.cityhall;
 
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -24,6 +25,25 @@ public record Arrival(UUID player, Stage stage, long startedAt) {
         }
     }
 
+    /**
+     * 심화로 보낸 이유 (시청 기획서 2.바.d 표, 주간 안내 기록). 메시지 키는 이름의 소문자·하이픈.
+     * 직원별 안내 지연은 {@link #TIMEOUT}일 때만 센다.
+     */
+    public enum AdvanceReason {
+        /** 기본 튜토리얼을 마쳤을 때 근무 중인 시청 공무원이 0명. */
+        NO_STAFF_AT_START,
+        /** 대기 중 근무 중인 시청 공무원이 0명. */
+        NO_STAFF_WHILE_WAITING,
+        /** 안내가 시작되지 않은 채 대기 시간이 지났다. */
+        TIMEOUT,
+        /** 안내 중 담당 직원이 퇴근했고 인계할 수 없다. 지금은 "안내 중" 상태가 없어(안내하면 바로 끝난다) 기록되지 않는다. */
+        HANDOVER_FAILED;
+
+        public String key() {
+            return name().toLowerCase(Locale.ROOT).replace('_', '-');
+        }
+    }
+
     public Arrival {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(stage, "stage");
@@ -37,6 +57,11 @@ public record Arrival(UUID player, Stage stage, long startedAt) {
     /** 대기 중이면 지금 심화로 넘어가야 하는가. 대기가 아니면 false. */
     public boolean shouldAdvance(int staffOnDuty, long now, long waitMillis) {
         return stage == Stage.WAITING && (staffOnDuty <= 0 || now - startedAt >= waitMillis);
+    }
+
+    /** 대기 중 심화로 넘어가는 이유. 대기 시간이 지났으면 근무 공무원 수와 관계없이 {@link AdvanceReason#TIMEOUT}. */
+    public AdvanceReason advanceReason(long now, long waitMillis) {
+        return now - startedAt >= waitMillis ? AdvanceReason.TIMEOUT : AdvanceReason.NO_STAFF_WHILE_WAITING;
     }
 
     /** 남은 대기 시간(밀리초, 0 이상). 대기가 아니면 0. */

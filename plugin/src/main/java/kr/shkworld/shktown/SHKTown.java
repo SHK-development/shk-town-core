@@ -779,6 +779,7 @@ public class SHKTown extends JavaPlugin {
             cityHallFeatures.arrivals(civilExtensions);
             cityHallFeatures.taxi();
             enableCivilService(treasuryStorage, deficitAlerts, civilExtensions);
+            cityHallFeatures.weekly(civil);
             cityHallFeatures.shop(treasuryStorage, deficitAlerts, civil, gate);
             cityHallFeatures.medicalStore(treasuryStorage, deficitAlerts, civil, gate);
             // 기절 시간: 활동 구급대원(의료청 출근·AFK 아님·접속 종료 유예) 있으면 10분 (의료대원 3.바, vitals.md 6장)

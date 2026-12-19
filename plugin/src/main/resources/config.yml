@@ -245,6 +245,14 @@ cityhall:
     # 안내를 마쳤을 때 콘솔 명령({player}, {staff})
     guided-commands: []
 
+  # 시청 주간 안내 기록 (/시청 주간 기록 [지난주], 시청 기획서 2.바). 위 arrival이 심화로 보낼 때마다 사유와 직원별 안내
+  # 지연(대기 시작부터 쉬지 않고 근무한 출근 직원)을 남긴다. 한 주는 월요일 0시부터 일요일 24시까지.
+  # 볼 수 있는 사람: civil-service.yml 시청 기관의 아래 직급과 운영진(shktown.civil.admin, 기획서의 대통령·관리자 [임시])
+  weekly:
+    agency: cityhall
+    viewer-ranks: [mayor, manager]
+    zone: Asia/Seoul
+
   # 시청 택시권 (CITYHALL-REQ-016). 근무 중인 시청 공무원이 [시청] 택시권을 우클릭하면 1장을 쓰고 시청 대기구역
   # (위 arrival.waiting-location)으로 안전하게 이동하고, 전체 채팅에 이동을 알린다 (문구는 messages.yml cityhall.taxi-announce).
   # 대기구역이 없거나 안전한 자리가 없으면 택시권을 쓰지 않는다. 근무 판정은 위 staff-permission(이동권과 같음). 기본 꺼짐.
