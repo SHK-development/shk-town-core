@@ -262,8 +262,9 @@ parttime:
   board:
     premium-only: '알바 현황은 프리미엄 이용 중에만 볼 수 있어요. /프리미엄'
     header: '<yellow>알바 현황</yellow> <gray>(빈자리 <vacant>/<count>)</gray>'
-    line-vacant: '<green>빈자리</green> <facility> <branch> <job>'
-    line-busy: '<gray>근무 중 <facility> <branch> <job></gray>'
+    # <place> = 시설과 지점 (지점이 없으면 시설만). <facility>·<branch>도 따로 쓸 수 있다
+    line-vacant: '<green>빈자리</green> <place> <job>'
+    line-busy: '<gray>근무 중 <place> <job></gray>'
   started: '<green><seat> 근무 시작 · <period>분마다 <pay>원 · 최대 <minutes>분'
   extended: '<green>프리미엄 근무 · 최대 <minutes>분까지 이어서 일해요'
   # 근무 중 프리미엄 만료 (개발자 결정 2026-12-18). 일반 한도를 넘겨 일하던 중이면 그 자리에서 퇴근, 아니면 일반 한도로 줄어든다
@@ -826,8 +827,9 @@ civil:
   clocked-out-forced: '관리자에 의해 퇴근 처리됐어요.'
   clocked-out-removed: '소속이 바뀌어 퇴근 처리됐어요.'
   rejoined: '다시 접속해 근무를 이어가요.'
-  afk-paused: '활동이 없어 근무 시간 누적을 멈췄어요. 움직이면 다시 세기 시작해요.'
-  afk-resumed: '근무 시간 누적을 다시 시작해요.'
+  # 알바 중인 공무원에게도 보이므로 공무 근무임을 머리말로 밝힌다 (알바 급여는 잠수해도 나온다, QA 18회차 참고 ③)
+  afk-paused: '[공무] 활동이 없어 공무 근무 시간 누적을 멈췄어요. 움직이면 다시 세기 시작해요.'
+  afk-resumed: '[공무] 공무 근무 시간 누적을 다시 시작해요.'
   afk-alert: '[공무직] <rank> <player> 님이 근무 중 활동이 없어요(AFK).'
   # 기관 무전 (/경찰무전, /시청무전). <message>는 플레이어가 쓴 글 그대로
   radio:
