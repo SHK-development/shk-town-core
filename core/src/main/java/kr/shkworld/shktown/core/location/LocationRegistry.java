@@ -252,6 +252,11 @@ public final class LocationRegistry {
         return "locations.yml에 " + (wantPoint ? "지점 " : "구역 ") + id + "이(가) 없습니다";
     }
 
+    /** 논리 월드 이름에 대응하는 실제 월드 이름 (POL-102). worlds에 없으면 실제 이름으로 보고 그대로 돌려준다. */
+    public String realWorld(String name) {
+        return worlds.getOrDefault(name, name);
+    }
+
     /** 실제 월드 이름에 대응하는 논리 이름 (/shkmap 출력용). 없으면 실제 이름 그대로. */
     public String logicalWorld(String realWorld) {
         for (var entry : worlds.entrySet()) {

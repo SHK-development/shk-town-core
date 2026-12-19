@@ -40,6 +40,8 @@ class LocationRegistryTest {
         assertEquals(7.0, registry.point("b").orElseThrow().x(), "worlds에 없으면 실제 월드 이름으로 받고 숫자 문자열도 받는다");
         assertEquals("city", registry.logicalWorld("world"));
         assertEquals("nether", registry.logicalWorld("nether"));
+        assertEquals("world", registry.realWorld("city"));
+        assertEquals("nether", registry.realWorld("nether"), "worlds에 없으면 실제 이름 그대로");
     }
 
     @Test

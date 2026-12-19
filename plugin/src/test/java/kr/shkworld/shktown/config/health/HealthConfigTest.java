@@ -71,6 +71,18 @@ class HealthConfigTest {
     }
 
     @Test
+    void hospitalWorldsAreLogicalNames() {
+        var yaml = new YamlConfiguration();
+        yaml.set("death.hospitals", java.util.List.of("city,1,2,3", "world_raw,4,5,6"));
+        yaml.set("death.fallback-hospital-world", "city");
+        var names = java.util.Map.of("city", "world");
+        var config = HealthConfig.load(yaml, name -> names.getOrDefault(name, name));
+        assertEquals("world", config.hospitals().get(0).world(), "논리 이름 city → 실제 world (POL-102)");
+        assertEquals("world_raw", config.hospitals().get(1).world(), "worlds에 없으면 실제 이름으로 본다");
+        assertEquals("world", config.fallbackHospitalWorld());
+    }
+
+    @Test
     void rejectsUnknownBlockAndBadHospital() {
         var unknown = new YamlConfiguration();
         unknown.set("faint.block.fly", true);

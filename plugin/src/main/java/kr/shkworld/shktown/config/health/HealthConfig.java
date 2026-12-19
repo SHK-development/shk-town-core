@@ -25,13 +25,13 @@ public record HealthConfig(HealthRules rules, List<Spot> hospitals, String fallb
                            java.math.BigDecimal penaltyPercent) {
     /** 월드 이름과 좌표. 월드는 쓸 때 찾는다 (기동 순서와 무관하게). */
     public record Spot(String world, double x, double y, double z, float yaw, float pitch) {
-        static Spot parse(String text) {
+        static Spot parse(String text, java.util.function.UnaryOperator<String> realWorld) {
             var parts = text.split(",");
             if (parts.length != 4 && parts.length != 6) {
                 throw new IllegalArgumentException("health.yml death.hospitals 형식은 \"월드,x,y,z[,yaw,pitch]\"입니다: " + text);
             }
             try {
-                return new Spot(parts[0].trim(), Double.parseDouble(parts[1].trim()), Double.parseDouble(parts[2].trim()),
+                return new Spot(realWorld.apply(parts[0].trim()), Double.parseDouble(parts[1].trim()), Double.parseDouble(parts[2].trim()),
                         Double.parseDouble(parts[3].trim()),
                         parts.length == 6 ? Float.parseFloat(parts[4].trim()) : 0f,
                         parts.length == 6 ? Float.parseFloat(parts[5].trim()) : 0f);
@@ -50,6 +50,11 @@ public record HealthConfig(HealthRules rules, List<Spot> hospitals, String fallb
     }
 
     public static HealthConfig load(ConfigurationSection config) {
+        return load(config, java.util.function.UnaryOperator.identity());
+    }
+
+    /** @param realWorld 병원 월드의 논리 이름(locations.yml worlds:)을 실제 월드 이름으로 바꾼다 (POL-102) */
+    public static HealthConfig load(ConfigurationSection config, java.util.function.UnaryOperator<String> realWorld) {
         int max = config.getInt("max", 100);
         var blocks = EnumSet.noneOf(FaintBlock.class);
         var block = config.getConfigurationSection("faint.block");
@@ -83,10 +88,11 @@ public record HealthConfig(HealthRules rules, List<Spot> hospitals, String fallb
                 config.getDouble("death.revive-health", 100), blocks, heals, weapons(config));
         var hospitals = new ArrayList<Spot>();
         for (var text : config.getStringList("death.hospitals")) {
-            hospitals.add(Spot.parse(text));
+            hospitals.add(Spot.parse(text, realWorld));
         }
         var penalty = new java.math.BigDecimal(config.getString("death.penalty-percent", "5").trim());
-        return new HealthConfig(rules, hospitals, config.getString("death.fallback-hospital-world", ""), penalty);
+        var fallback = config.getString("death.fallback-hospital-world", "").trim();
+        return new HealthConfig(rules, hospitals, fallback.isEmpty() ? "" : realWorld.apply(fallback), penalty);
     }
 
     /** 자연 회복 (VITAL-REQ-004). 옛 형식(cap-ratio·per-second·vital)은 조용히 무시하지 않고 알린다. */

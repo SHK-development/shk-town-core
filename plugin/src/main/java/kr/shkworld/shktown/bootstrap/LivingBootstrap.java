@@ -507,7 +507,7 @@ public final class LivingBootstrap {
     private kr.shkworld.shktown.config.health.HealthConfig loadHealth() {
         try {
             return kr.shkworld.shktown.config.health.HealthConfig.load(
-                    kr.shkworld.shktown.config.ServerYaml.load(plugin, "health.yml"));
+                    kr.shkworld.shktown.config.ServerYaml.load(plugin, "health.yml"), locations.registry()::realWorld);
         } catch (IOException | RuntimeException error) {
             plugin.getLogger().log(Level.SEVERE, "공통 체력 규칙(health.yml)을 읽지 못해 바닐라 피해·회복을 가상 체력으로 옮기지 "
                     + "않습니다. 다른 기능은 그대로 동작합니다.", error);
