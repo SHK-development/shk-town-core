@@ -39,6 +39,21 @@ class TransitOptionsTest {
     }
 
     @Test
+    void nearestInWorldIgnoresTheRadiusButStaysInTheWorld() {
+        var config = config(Map.of("board-radius", 8));
+
+        assertEquals("stand_b", TransitOptions.nearestInWorld(config, "world", 500, 64, 0).orElseThrow().station().id(),
+                "반경 밖이어도 그 월드에서 가장 가까운 정류장");
+        var far = TransitOptions.nearestInWorld(config, "world", 0, 64, 300).orElseThrow();
+        assertEquals("train_city", far.station().id());
+        assertEquals(0, far.distance(), 1e-9);
+        assertEquals("train_farm", TransitOptions.nearestInWorld(config, "world_country", 60, 64, 0).orElseThrow().station().id(),
+                "월드가 다르면 그 월드의 정류장만");
+        assertTrue(TransitOptions.nearestInWorld(config, "nether", 0, 64, 0).isEmpty(), "정류장이 없는 월드");
+        assertTrue(TransitOptions.nearestInWorld(TransitConfig.empty(), "world", 0, 64, 0).isEmpty(), "교통 설정이 비어 있음");
+    }
+
+    @Test
     void tiesGoToBusThenTrainThenTaxi() {
         var reg = kr.shkworld.shktown.core.location.LocationRegistry.parse(Map.of(), Map.of(
                 "p_bus1", TransitTestNetwork.point("world", 0, 64, 0),

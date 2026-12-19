@@ -18,9 +18,11 @@ import java.util.Locale;
  * health.yml (POLICIES-POL-048). 잘못된 값은 예외로 알린다 (기동 로그, 체력 규칙만 끈다).
  *
  * @param hospitals      병원 위치 (설정 순서)
+ * @param fallbackHospitalWorld 죽은 월드에 병원이 없을 때 대신 쓸 병원의 월드 (빈 문자열이면 쓰지 않는다)
  * @param penaltyPercent 사망 페널티: 보유 돈의 몇 %를 잃는가 (0~100, [임시] 5)
  */
-public record HealthConfig(HealthRules rules, List<Spot> hospitals, java.math.BigDecimal penaltyPercent) {
+public record HealthConfig(HealthRules rules, List<Spot> hospitals, String fallbackHospitalWorld,
+                           java.math.BigDecimal penaltyPercent) {
     /** 월드 이름과 좌표. 월드는 쓸 때 찾는다 (기동 순서와 무관하게). */
     public record Spot(String world, double x, double y, double z, float yaw, float pitch) {
         static Spot parse(String text) {
@@ -41,6 +43,7 @@ public record HealthConfig(HealthRules rules, List<Spot> hospitals, java.math.Bi
 
     public HealthConfig {
         hospitals = List.copyOf(hospitals);
+        fallbackHospitalWorld = fallbackHospitalWorld.trim();
         if (penaltyPercent.signum() < 0 || penaltyPercent.compareTo(java.math.BigDecimal.valueOf(100)) > 0) {
             throw new IllegalArgumentException("health.yml death.penalty-percent는 0~100이어야 합니다: " + penaltyPercent);
         }
@@ -83,7 +86,7 @@ public record HealthConfig(HealthRules rules, List<Spot> hospitals, java.math.Bi
             hospitals.add(Spot.parse(text));
         }
         var penalty = new java.math.BigDecimal(config.getString("death.penalty-percent", "5").trim());
-        return new HealthConfig(rules, hospitals, penalty);
+        return new HealthConfig(rules, hospitals, config.getString("death.fallback-hospital-world", ""), penalty);
     }
 
     /** 자연 회복 (VITAL-REQ-004). 옛 형식(cap-ratio·per-second·vital)은 조용히 무시하지 않고 알린다. */

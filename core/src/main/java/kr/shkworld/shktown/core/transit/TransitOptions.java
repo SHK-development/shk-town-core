@@ -35,8 +35,20 @@ public final class TransitOptions {
      * 반경 안에서 가장 가까운 정류장. 거리가 같으면 버스, 기차, 택시 순으로 고른다.
      */
     public static Optional<Here> nearest(TransitConfig config, String world, double x, double y, double z) {
+        return nearest(config, world, x, y, z, config.boardRadius() * config.boardRadius());
+    }
+
+    /**
+     * 반경과 상관없이 그 월드에서 가장 가까운 정류장 (내비가 다른 월드 목적지 대신 안내할 곳). 정류장이 없으면 비어 있다.
+     * 거리가 같을 때의 순서는 {@link #nearest}와 같다.
+     */
+    public static Optional<Here> nearestInWorld(TransitConfig config, String world, double x, double y, double z) {
+        return nearest(config, world, x, y, z, Double.POSITIVE_INFINITY);
+    }
+
+    private static Optional<Here> nearest(TransitConfig config, String world, double x, double y, double z,
+                                          double bestSquared) {
         Station best = null;
-        double bestSquared = config.boardRadius() * config.boardRadius();
         boolean found = false;
         for (var mode : TransitMode.values()) {
             for (var station : config.network().stations(mode)) {
