@@ -119,7 +119,8 @@ public final class CityHallBootstrap {
             }
             new CityHallWeeklyCommand(plugin, messages, civil, storage, new PlayerTasks(plugin, database),
                     config.getString("cityhall.weekly.agency", "cityhall"), ranks,
-                    config.getLong("cityhall.arrival.wait-seconds", 300) / 60,
+                    () -> kr.shkworld.shktown.config.time.TimeSettings.seconds("cityhall-arrival",
+                            config.getLong("cityhall.arrival.wait-seconds", 300)),
                     ZoneId.of(config.getString("cityhall.weekly.zone", "Asia/Seoul"))).enable();
         } catch (IOException | SQLException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "시청 주간 기록을 초기화하지 못했습니다 (config.yml cityhall.weekly·DB 확인).", e);

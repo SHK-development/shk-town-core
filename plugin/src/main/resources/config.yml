@@ -208,6 +208,7 @@ store:
   price-per-item: 1
   # 편의점 상품(UltimateShop의 shk-refill: true 상품) 재고를 서버 전체 구매 횟수 0으로 되돌리는 주기(분, 1~1440).
   # 서버 기동 시점부터 센다. 범위를 벗어나면 기본 20분으로 동작하고 경고한다. 바꾼 값은 재기동 뒤 적용된다.
+  # time.yml scale.store-refill을 곱해 알파에서 줄일 수 있다 (이 값은 정식 20분 그대로 둔다).
   # 메뉴 안내 문구는 %shkshop_refill_minutes%로 이 값을 읽는다. 문구에 숫자를 직접 적은 메뉴
   # (tools/ui/gen_fishing_menu.py 생성물)가 있으면 함께 바꾼다.
   refill-minutes: 20

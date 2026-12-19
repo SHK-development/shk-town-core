@@ -57,6 +57,44 @@ class TimeScaleTest {
     }
 
     @Test
+    void scaleAboveTheCapWarnsAndUsesOneAndHugeResultsSaturateInsteadOfOverflowing() {
+        var raw = new java.util.HashMap<String, Object>();
+        TimeScale.ACTIVITIES.forEach(activity -> raw.put(activity, 1.0));
+        raw.put("woodcutting", 100.0000001);
+        raw.put("mining", 1e300);
+        raw.put("fishing", 100);
+
+        var parsed = TimeScale.parse(raw);
+
+        assertEquals(1.0, parsed.scale().factor("woodcutting"));
+        assertEquals(1.0, parsed.scale().factor("mining"));
+        assertEquals(100.0, parsed.scale().factor("fishing"), "상한 자체는 받는다");
+        assertEquals(2, parsed.warnings().size());
+        // 상한 배율에 아주 큰 값을 곱해도 음수로 넘치지 않고, 시각에 더해도 넘치지 않는다
+        long saturated = parsed.scale().millis("fishing", Long.MAX_VALUE);
+        assertTrue(saturated > 0 && saturated + System.currentTimeMillis() > 0);
+        assertEquals(Integer.MAX_VALUE, parsed.scale().ticks("fishing", Integer.MAX_VALUE));
+    }
+
+    @Test
+    void waitTimeKeysScaleIndependently() {
+        var raw = new java.util.HashMap<String, Object>();
+        TimeScale.ACTIVITIES.forEach(activity -> raw.put(activity, 1.0));
+        raw.put("vending-regen", 1.0 / 3);
+        raw.put("theft-reward", 0.15);
+        raw.put("store-refill", 0.1);
+        raw.put("cityhall-arrival", 0.1);
+
+        var scale = TimeScale.parse(raw).scale();
+
+        assertEquals(10 * 60_000L, scale.millis("vending-regen", 30 * 60_000L));
+        assertEquals(63_000L, scale.millis("theft-reward", 7 * 60_000L));
+        assertEquals(2 * 60L, scale.seconds("store-refill", 20 * 60L));
+        assertEquals(30L, scale.seconds("cityhall-arrival", 300L));
+        assertEquals(30 * 60_000L, scale.millis("mining", 30 * 60_000L));
+    }
+
+    @Test
     void missingSectionAndMissingKeysFallBackToOneWithASingleWarningEach() {
         var noSection = TimeScale.parse(null);
         assertEquals(1.0, noSection.scale().factor("woodcutting"));

@@ -45,6 +45,22 @@ class TheftCoreTest {
     }
 
     @Test
+    void regenerationWaitIsReadAtOpenAndSurvivesAReloadMidCycle() {
+        long[] regen = {30 * M};
+        var machine = new Facility("v2", new Facility.Timing(5 * M, 30 * M, 3), () -> regen[0]);
+        assertTrue(machine.open(a, 0));
+        regen[0] = 10 * M; // 운영자가 배율을 바꿔 reload했다: 이미 열린 회차는 그대로
+        assertEquals(35 * M, machine.readyAt());
+        assertEquals(Facility.State.REGENERATING, machine.state(34 * M));
+        assertEquals(Facility.State.READY, machine.state(35 * M));
+        // 다음 회차부터 새 값
+        assertTrue(machine.open(b, 35 * M));
+        assertEquals(50 * M, machine.readyAt());
+        assertEquals(Facility.State.READY, machine.state(50 * M));
+        assertEquals(Facility.State.REGENERATING, machine.state(49 * M));
+    }
+
+    @Test
     void omenRefreshesToTheLongerAndNeverAdds() {
         long vending = 15 * M;
         long house = 20 * M;

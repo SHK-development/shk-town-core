@@ -12,9 +12,16 @@ import java.util.Map;
  * 거치므로 설정을 다시 읽으면 재시작 없이 다음 사용부터 새 배율이 적용된다. 배율 하나가 빠졌거나 잘못돼도 그 활동만 1.0이다.
  */
 public final class TimeScale {
-    /** 배율을 둘 수 있는 활동. 라이센스 ID와 같다. */
+    /** 배율을 둘 수 있는 활동. 앞의 열한 개는 라이센스 ID와 같고, 뒤의 넷은 대기시간 하나에만 거는 키다. */
     public static final List<String> ACTIVITIES = List.of("woodcutting", "mining", "fishing", "skinning", "cooking",
-            "smelting", "woodworking", "crafting", "recycling", "farming", "appraisal");
+            "smelting", "woodworking", "crafting", "recycling", "farming", "appraisal",
+            "vending-regen", "theft-reward", "store-refill", "cityhall-arrival");
+
+    /** 배율의 상한. 이보다 크면 경고하고 1.0이다 (시간 값이 넘치지 않게). */
+    public static final double MAX_FACTOR = 100;
+
+    /** 계산 결과의 상한. 시각에 더해도 long이 넘치지 않는 크기다. */
+    private static final long MAX_SCALED = Long.MAX_VALUE / 4;
 
     /** 배율이 모두 1.0인 상태 (파일을 읽기 전, 읽지 못했을 때). */
     public static final TimeScale NONE = new TimeScale(Map.of());
@@ -47,8 +54,8 @@ public final class TimeScale {
                 continue;
             }
             var value = number(raw.get(activity));
-            if (value == null || !(value > 0) || Double.isInfinite(value)) {
-                warnings.add("scale." + activity + " 값이 0보다 큰 숫자가 아니라 1.0으로 씁니다: " + raw.get(activity));
+            if (value == null || !(value > 0) || value > MAX_FACTOR) {
+                warnings.add("scale." + activity + " 값이 0 초과 " + (long) MAX_FACTOR + " 이하의 숫자가 아니라 1.0으로 씁니다: " + raw.get(activity));
             } else {
                 factors.put(activity, value);
             }
@@ -100,6 +107,7 @@ public final class TimeScale {
         if (value <= 0 || factor == 1.0) {
             return value;
         }
-        return Math.max(1, Math.round(value * factor));
+        double result = value * factor;
+        return result >= MAX_SCALED ? MAX_SCALED : Math.max(1, Math.round(result));
     }
 }

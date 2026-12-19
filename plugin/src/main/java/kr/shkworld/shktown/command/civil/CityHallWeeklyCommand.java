@@ -2,6 +2,7 @@ package kr.shkworld.shktown.command.civil;
 
 import kr.shkworld.shktown.core.cityhall.Arrival;
 import kr.shkworld.shktown.core.cityhall.WeeklyArrivals;
+import kr.shkworld.shktown.core.time.DurationText;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.cityhall.ArrivalStorage;
 import kr.shkworld.shktown.service.civil.CivilService;
@@ -36,16 +37,17 @@ public final class CityHallWeeklyCommand implements CommandExecutor {
     private final PlayerTasks tasks;
     private final String agency;
     private final Set<String> viewerRanks;
-    private final long waitMinutes;
+    private final java.util.function.LongSupplier waitSeconds;
     private final ZoneId zone;
 
     /**
      * @param agency      시청 기관 ID
      * @param viewerRanks 볼 수 있는 시청 직급 코드
-     * @param waitMinutes 사유 "대기 시간 경과"에 보일 분 (cityhall.arrival.wait-seconds)
+     * @param waitSeconds 사유 "대기 시간 경과"에 보일 초. 보여 줄 때마다 부른다 (cityhall.arrival.wait-seconds에 time.yml 배율을 곱한 값)
      */
     public CityHallWeeklyCommand(JavaPlugin plugin, Messages messages, CivilService civil, ArrivalStorage storage,
-                                 PlayerTasks tasks, String agency, Set<String> viewerRanks, long waitMinutes,
+                                 PlayerTasks tasks, String agency, Set<String> viewerRanks,
+                                 java.util.function.LongSupplier waitSeconds,
                                  ZoneId zone) {
         this.plugin = plugin;
         this.messages = messages;
@@ -54,7 +56,7 @@ public final class CityHallWeeklyCommand implements CommandExecutor {
         this.tasks = tasks;
         this.agency = agency;
         this.viewerRanks = Set.copyOf(viewerRanks);
-        this.waitMinutes = waitMinutes;
+        this.waitSeconds = waitSeconds;
         this.zone = zone;
     }
 
@@ -112,9 +114,11 @@ public final class CityHallWeeklyCommand implements CommandExecutor {
         sender.sendMessage(messages.get("cityhall.weekly-header",
                 "from", DATE.format(week.start()), "to", DATE.format(week.end())));
         sender.sendMessage(messages.get("cityhall.weekly-total", "count", report.total()));
+        long wait = waitSeconds.getAsLong();
         for (var reason : Arrival.AdvanceReason.values()) {
             sender.sendMessage(messages.get("cityhall.weekly-reason",
-                    "reason", messages.get("cityhall.weekly-reason-" + reason.key(), "minutes", waitMinutes),
+                    "reason", messages.get("cityhall.weekly-reason-" + reason.key(),
+                            "minutes", Math.max(1, (wait + 59) / 60), "time", DurationText.ofSeconds(wait)),
                     "count", report.byReason().get(reason)));
         }
         sender.sendMessage(messages.get("cityhall.weekly-delays-header"));

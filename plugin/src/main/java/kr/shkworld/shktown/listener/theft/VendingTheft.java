@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.listener.theft;
 
 import kr.shkworld.shktown.config.theft.TheftSettings;
+import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
 import kr.shkworld.shktown.core.vitals.BuffMath;
@@ -332,9 +333,10 @@ public final class VendingTheft implements Listener {
         if (stolen) {
             // 절도 추가 획득 버프 (COOK-REQ-043): 성공했을 때만 판정하며, 실패에는 영향이 없다. 같은 보상에 1개를 더한다.
             int extra = BuffMath.chance(buffs.total(id, BuffEffect.EXTRA_THEFT), random) ? 1 : 0;
-            rewards.add(id, vending.rewardItem(), vending.rewardAmount() + extra, now + vending.rewardDelayMillis());
+            long rewardDelay = TimeSettings.millis("theft-reward", vending.rewardDelayMillis());
+            rewards.add(id, vending.rewardItem(), vending.rewardAmount() + extra, now + rewardDelay);
             plugin.getLogger().info("[절도] 자판기 절도 성공: player=" + id + ", site=" + key);
-            player.sendMessage(messages.get("theft.stolen", "minutes", vending.rewardDelayMillis() / 60_000));
+            player.sendMessage(messages.get("theft.stolen", "minutes", Math.max(1, (rewardDelay + 59_999) / 60_000)));
         } else {
             player.sendMessage(messages.get("theft.steal-failed"));
         }
@@ -589,7 +591,7 @@ public final class VendingTheft implements Listener {
                 String key = key(block);
                 boolean before = sites.containsKey(key);
                 if (sub.equals("add")) {
-                    sites.putIfAbsent(key, new Facility(key, vending.timing()));
+                    sites.putIfAbsent(key, newFacility(key));
                 } else {
                     sites.remove(key);
                 }
@@ -624,6 +626,11 @@ public final class VendingTheft implements Listener {
         return true;
     }
 
+    /** 재생성 대기시간에 time.yml scale.vending-regen을 곱하는 자판기. */
+    private Facility newFacility(String key) {
+        return new Facility(key, vending.timing(), () -> TimeSettings.millis("vending-regen", vending.timing().regenMillis()));
+    }
+
     private static String key(Block block) {
         return block.getWorld().getName() + "," + block.getX() + "," + block.getY() + "," + block.getZ();
     }
@@ -632,7 +639,7 @@ public final class VendingTheft implements Listener {
         var file = new File(plugin.getDataFolder(), SITES_FILE);
         var yaml = YamlConfiguration.loadConfiguration(file);
         for (var key : yaml.getStringList("vending")) {
-            sites.put(key, new Facility(key, vending.timing()));
+            sites.put(key, newFacility(key));
         }
     }
 

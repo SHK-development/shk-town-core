@@ -3,6 +3,8 @@ package kr.shkworld.shktown.listener.cityhall;
 import kr.shkworld.shktown.core.cityhall.Arrival;
 import kr.shkworld.shktown.core.cityhall.DutyWatch;
 import kr.shkworld.shktown.event.TutorialCompletedEvent;
+import kr.shkworld.shktown.config.time.TimeSettings;
+import kr.shkworld.shktown.core.time.DurationText;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.cityhall.ArrivalStorage;
@@ -147,7 +149,7 @@ public final class CityHallArrivals implements Listener {
         if (settings.waitingLocation() != null) {
             player.teleport(settings.waitingLocation());
         }
-        player.sendMessage(messages.get("cityhall.arrival-waiting", "minutes", minutes(settings.waitMillis())));
+        player.sendMessage(messages.get("cityhall.arrival-waiting", "minutes", minutes(waitMillis()), "time", time(waitMillis())));
         var alert = messages.get("cityhall.arrival-staff-alert", "player", player.getName());
         for (var staff : plugin.getServer().getOnlinePlayers()) {
             if (onDuty.test(staff)) {
@@ -176,9 +178,9 @@ public final class CityHallArrivals implements Listener {
                     return;
                 }
                 waiting.put(id, arrival);
-                long left = arrival.remainingMillis(System.currentTimeMillis(), settings.waitMillis());
+                long left = arrival.remainingMillis(System.currentTimeMillis(), waitMillis());
                 if (left > 0) {
-                    online.sendMessage(messages.get("cityhall.arrival-resume", "minutes", minutes(left)));
+                    online.sendMessage(messages.get("cityhall.arrival-resume", "minutes", minutes(left), "time", time(left)));
                 } // 이미 지났으면 다음 판정에서 바로 심화 (AC-004)
             });
         }, () -> plugin.getLogger().warning("[시청 전입] 상태 읽기 실패: " + id));
@@ -199,8 +201,8 @@ public final class CityHallArrivals implements Listener {
         }
         for (var arrival : List.copyOf(waiting.values())) {
             if (!finishing.contains(arrival.player()) && retryAt.getOrDefault(arrival.player(), 0L) <= now
-                    && arrival.shouldAdvance(staff, now, settings.waitMillis())) {
-                var reason = arrival.advanceReason(now, settings.waitMillis());
+                    && arrival.shouldAdvance(staff, now, waitMillis())) {
+                var reason = arrival.advanceReason(now, waitMillis());
                 var delayed = reason == Arrival.AdvanceReason.TIMEOUT
                         ? watch.continuousSince(arrival.startedAt()) : List.<DutyWatch.Staff>of();
                 finish(arrival.player(), Arrival.Stage.ADVANCED, null, now, new Advance(reason, delayed));
@@ -307,6 +309,16 @@ public final class CityHallArrivals implements Listener {
         for (var command : commands) {
             server.dispatchCommand(server.getConsoleSender(), command.replace("{player}", player).replace("{staff}", staff));
         }
+    }
+
+    /** 대기시간 (cityhall.arrival.wait-seconds에 time.yml scale.cityhall-arrival을 곱한 값). 판정할 때마다 읽어 reload가 다음 판정부터 적용된다. */
+    private long waitMillis() {
+        return TimeSettings.millis("cityhall-arrival", settings.waitMillis());
+    }
+
+    /** 안내 문구의 시간 ("30초", "5분"). */
+    private static String time(long millis) {
+        return DurationText.ofSeconds((millis + 999) / 1000);
     }
 
     private static long minutes(long millis) {
