@@ -241,7 +241,7 @@ recipes:
     name: 콩통조림
     station: cooking_pot
     unlock: grade_3
-    inputs: {'shktown:soybean': 5, 'shktown:facility_water': 1, 'shktown:recycling_empty_can': 1, 'shktown:mining_coal': 1}
+    inputs: {'shktown:soybean': 5, 'shktown:facility_water': 1, 'shktown:recycling_empty_tin': 1, 'shktown:mining_coal': 1}   # 빈 통조림 캔 (POL-103 공통 캔, items.md 매핑)
     outputs: {'shktown:cooking_canned_beans': 1}
     xp: {success: 2, failure: 1}
     hunger: 18
