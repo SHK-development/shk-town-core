@@ -79,6 +79,8 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         private SlotStock stock;
         /** 재료 변경 처리를 이미 한 틱 뒤로 예약했다 (같은 틱의 여러 클릭을 한 번에 처리한다). */
         private boolean pending;
+        /** 예약한 처리에 조리대 칸 변경이 들어 있다 (내 인벤토리·커서만 바뀌었으면 투입물 기록만 새로 남긴다). */
+        private boolean slotsTouched;
         /** 마지막으로 그린 상태 표시의 요약: 같으면 다시 보내지 않는다. */
         private String drawn = "";
 
@@ -166,11 +168,8 @@ public final class CookingBenchView implements WorkbenchView, Listener {
                 event.setCancelled(true);
                 shiftIn(player, holder, clicked, event.getSlot());
             }
-            case ALLOW -> {
-                if (location == BenchClicks.Location.TOP) {
-                    changed(player, holder);
-                }
-            }
+            // 내 인벤토리·바깥 클릭도 커서 내용을 바꾸므로 투입물 기록을 맞춘다 (칸에서 집어 든 재료는 기록에 남는다, QA 2026-12-20)
+            case ALLOW -> changed(player, holder, location == BenchClicks.Location.TOP);
         }
     }
 
@@ -181,8 +180,11 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         }
         int size = holder.inventory.getSize();
         var topSlots = event.getRawSlots().stream().filter(slot -> slot < size).toList();
-        if (topSlots.isEmpty()) {
-            return; // 내 인벤토리 안에서만 나눠 놓는다
+        if (topSlots.isEmpty()) { // 내 인벤토리 안에서만 나눠 놓는다: 커서가 줄었으니 기록만 맞춘다
+            if (event.getWhoClicked() instanceof Player player && isCurrent(player, holder)) {
+                changed(player, holder, false);
+            }
+            return;
         }
         if (!(event.getWhoClicked() instanceof Player player) || !isCurrent(player, holder)
                 || !BenchClicks.drag(holder.rules, topSlots, CustomItems.id(event.getOldCursor()))) {
@@ -259,6 +261,12 @@ public final class CookingBenchView implements WorkbenchView, Listener {
 
     /** 조리대 칸이 바뀌었다: 한 틱 뒤 (칸이 실제로 바뀐 뒤) 처리하도록 예약한다. */
     private void changed(Player player, Holder holder) {
+        changed(player, holder, true);
+    }
+
+    /** @param slots 조리대 칸이 바뀌었다 (false = 내 인벤토리·커서만 바뀌었다) */
+    private void changed(Player player, Holder holder, boolean slots) {
+        holder.slotsTouched |= slots;
         if (holder.pending) {
             return;
         }
@@ -268,6 +276,8 @@ public final class CookingBenchView implements WorkbenchView, Listener {
 
     private void inputsChanged(Player player, Holder holder) {
         holder.pending = false;
+        boolean slots = holder.slotsTouched;
+        holder.slotsTouched = false;
         if (!player.isOnline() || !isCurrent(player, holder)) {
             return;
         }
@@ -276,6 +286,9 @@ public final class CookingBenchView implements WorkbenchView, Listener {
             return;
         }
         holder.stock.changed(); // 투입물 기록을 새로 남긴다 (서버가 죽어도 돌려줄 수 있게)
+        if (!slots) {
+            return;
+        }
         bench.inputsChanged(player, session, holder.stock);
         redraw(player, session, holder);
         player.updateInventory();
