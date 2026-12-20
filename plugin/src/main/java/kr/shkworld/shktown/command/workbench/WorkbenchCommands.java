@@ -1,7 +1,6 @@
 package kr.shkworld.shktown.command.workbench;
 
 import kr.shkworld.shktown.core.workbench.StopReason;
-import kr.shkworld.shktown.listener.workbench.WorkbenchMenu;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.service.workbench.WorkbenchView;
@@ -24,13 +23,13 @@ import java.util.Objects;
 public final class WorkbenchCommands implements CommandExecutor {
     private final JavaPlugin plugin;
     private final WorkbenchEngine engine;
-    private final WorkbenchMenu menu;
+    private final WorkbenchView view;
     private final Messages messages;
 
-    public WorkbenchCommands(JavaPlugin plugin, WorkbenchEngine engine, WorkbenchMenu menu, Messages messages) {
+    public WorkbenchCommands(JavaPlugin plugin, WorkbenchEngine engine, WorkbenchView view, Messages messages) {
         this.plugin = plugin;
         this.engine = engine;
-        this.menu = menu;
+        this.view = view;
         this.messages = messages;
     }
 
@@ -108,7 +107,7 @@ public final class WorkbenchCommands implements CommandExecutor {
                 return true;
             }
             boolean headless = args.length == 4 && args[3].equalsIgnoreCase("none");
-            engine.open(target, args[2], target.getLocation(), headless ? WorkbenchView.NONE : menu);
+            engine.open(target, args[2], target.getLocation(), headless ? WorkbenchView.NONE : view);
             return true;
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("close")) {

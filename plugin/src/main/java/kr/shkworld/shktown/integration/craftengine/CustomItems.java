@@ -133,6 +133,14 @@ public final class CustomItems {
      * 같은 칸 공유를 반영해 한꺼번에 시뮬레이션한다. 아무것도 바꾸지 않는다.
      */
     public static boolean canReceive(Player player, ItemStack... items) {
+        return canReceive(player.getInventory().getStorageContents(), items);
+    }
+
+    /**
+     * 주어진 칸들(요리 조리대 결과 칸 등)이 items를 전부 받을 수 있는가. {@link #canReceive(Player, ItemStack...)}와 같은
+     * 시뮬레이션이며 칸은 바꾸지 않는다.
+     */
+    public static boolean canReceive(ItemStack[] contents, ItemStack... items) {
         var representatives = new java.util.ArrayList<ItemStack>();
         java.util.function.Function<ItemStack, Integer> kindOf = stack -> {
             for (int i = 0; i < representatives.size(); i++) {
@@ -144,7 +152,7 @@ public final class CustomItems {
             return representatives.size() - 1;
         };
         var slots = new java.util.ArrayList<StackFit.Slot>();
-        for (var stack : player.getInventory().getStorageContents()) {
+        for (var stack : contents) {
             if (stack == null || stack.isEmpty()) {
                 slots.add(new StackFit.Slot(StackFit.EMPTY, 0, 64));
             } else {

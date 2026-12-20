@@ -4,27 +4,30 @@ import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
+import kr.shkworld.shktown.service.workbench.WorkbenchView;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
 /** 작업대 블록 우클릭으로 열기, 클릭 조리 작업대 좌클릭 세기, 퇴장·사망·월드 이동 시 닫기, 피격 시 멈춤(설정한 직업만), 승급 시 등급 갱신. */
 public final class WorkbenchListener implements Listener {
     private final WorkbenchEngine engine;
-    private final WorkbenchMenu menu;
+    private final WorkbenchView view;
     private final java.util.function.Predicate<org.bukkit.inventory.ItemStack> handledElsewhere;
 
     /** @param handledElsewhere 손에 든 아이템을 다른 기능이 우클릭으로 쓰면 true (자격증 장착) */
-    public WorkbenchListener(WorkbenchEngine engine, WorkbenchMenu menu,
+    public WorkbenchListener(WorkbenchEngine engine, WorkbenchView view,
                              java.util.function.Predicate<org.bukkit.inventory.ItemStack> handledElsewhere) {
         this.engine = engine;
-        this.menu = menu;
+        this.view = view;
         this.handledElsewhere = handledElsewhere;
     }
 
@@ -54,14 +57,29 @@ public final class WorkbenchListener implements Listener {
         var block = event.getClickedBlock();
         var key = WorkbenchConfig.blockKey(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
         engine.config().at(key).ifPresent(placed -> {
+            if (placed.station().clickCooking()) {
+                return; // 도마·믹싱볼은 화면 없이 ClickCookingListener가 우클릭을 처리한다
+            }
             event.setCancelled(true);
-            engine.open(event.getPlayer(), placed.station().id(), block.getLocation().toCenterLocation(), menu);
+            engine.open(event.getPlayer(), placed.station().id(), block.getLocation().toCenterLocation(), view);
         });
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        engine.close(event.getPlayer().getUniqueId(), StopReason.QUIT, false);
+        engine.quit(event.getPlayer().getUniqueId());
+    }
+
+    /** 접속: 조리대에 남은 투입물을 돌려받는다 (서버 비정상 종료·접속 끊김 뒤). */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        engine.joined(event.getPlayer());
+    }
+
+    /** 부활: 죽어 있는 동안 못 돌려준 투입물을 돌려받는다. */
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        engine.respawned(event.getPlayer());
     }
 
     @EventHandler

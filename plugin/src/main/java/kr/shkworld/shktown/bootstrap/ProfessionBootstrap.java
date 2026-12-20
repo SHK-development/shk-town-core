@@ -6,6 +6,7 @@ import kr.shkworld.shktown.command.profession.ProfessionalLicenseCommands;
 import kr.shkworld.shktown.command.workbench.WorkbenchCommands;
 import kr.shkworld.shktown.config.cooking.CookingConfig;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
+import kr.shkworld.shktown.config.workbench.ClickBoardSettings;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
@@ -13,16 +14,21 @@ import kr.shkworld.shktown.core.license.ProfessionalSlotSettings;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.integration.placeholder.WorkbenchPlaceholders;
 import kr.shkworld.shktown.listener.profession.CertificateListener;
+import kr.shkworld.shktown.listener.workbench.ClickCookingListener;
+import kr.shkworld.shktown.listener.workbench.WorkbenchBlockGuard;
 import kr.shkworld.shktown.listener.workbench.WorkbenchListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchMenu;
+import kr.shkworld.shktown.listener.workbench.WorkbenchViews;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.QuickAccessStorage;
+import kr.shkworld.shktown.persistence.storage.WorkbenchCustodyStorage;
 import kr.shkworld.shktown.persistence.license.ProfessionalLicenseSchema;
 import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
 import kr.shkworld.shktown.service.license.ProfessionalLicenseService;
 import kr.shkworld.shktown.service.license.PromotionService;
 import kr.shkworld.shktown.service.profession.Certificates;
+import kr.shkworld.shktown.service.workbench.ClickCookingBoard;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -52,6 +58,8 @@ public final class ProfessionBootstrap {
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
     private WorkbenchEngine engine;
+    /** 도마·믹싱볼 우클릭 투입 (COOK-REQ-010) */
+    private ClickCookingBoard board;
     /** 요리 설정: 조리대·섭취 효과·추가 획득 분류 (cooking.yml을 읽지 못했으면 null) */
     private CookingConfig cooking;
     /** 알파 플레이 기록 (alpha-data.md). 섭취 효과를 켜기 전에 연결한다. */
@@ -135,6 +143,8 @@ public final class ProfessionBootstrap {
         ProfessionalLicenseSchema.initialize(database);
         var quickAccess = new QuickAccessStorage();
         quickAccess.initialize(database);
+        var custody = new WorkbenchCustodyStorage();
+        custody.initialize(database);
         this.tasks = new PlayerTasks(plugin, database);
         var progress = new ProfessionalProgressRepository();
         this.progress = progress;
@@ -162,11 +172,20 @@ public final class ProfessionBootstrap {
             }
         }
         WorkbenchConfig workbenchConfig;
+        var benchConfig = kr.shkworld.shktown.config.workbench.BenchConfig.NONE;
+        var clickBoard = ClickBoardSettings.DEFAULT;
         try {
             var workbenchYaml = load("workbench.yml");
             workbenchConfig = WorkbenchConfig.load(workbenchYaml, refs);
             // 제작·가공·제련 파괴 방지 버프 반영 여부 (COOK-REQ-042 적용안이라 기본 꺼짐)
             buffProtection = workbenchYaml.getBoolean("buff-protection", false);
+            try {
+                benchConfig = kr.shkworld.shktown.config.workbench.BenchConfig.load(workbenchYaml);
+            } catch (IllegalArgumentException e) { // 조리대 화면 설정 오류는 그 화면만 끄고 작업대는 기존 화면으로 연다
+                plugin.getLogger().severe("workbench.yml 조리대 화면 설정 오류로 기존 작업대 화면을 씁니다: " + e.getMessage());
+            }
+            clickBoard = ClickBoardSettings.load(workbenchYaml.getConfigurationSection("click-board"),
+                    warning -> plugin.getLogger().warning("workbench.yml " + warning));
         } catch (InvalidConfigurationException | IllegalArgumentException e) {
             plugin.getLogger().severe("workbench.yml 설정 오류로 작업대를 작업대 없이 시작합니다: " + e.getMessage());
             workbenchConfig = new WorkbenchConfig(2, 8, "treasury", Map.of());
@@ -195,14 +214,22 @@ public final class ProfessionBootstrap {
         professions.values().forEach(p -> byItem.put(p.certificateItem(), p));
         var certificates = new Certificates(byItem);
         var menu = new WorkbenchMenu(messages);
-        engine = new WorkbenchEngine(plugin, workbenchConfig, professions, database, progress, treasury, quickAccess, gate,
-                messages);
+        engine = new WorkbenchEngine(plugin, workbenchConfig, professions, database, progress, treasury, quickAccess, custody,
+                gate, messages);
         menu.bind(engine);
         engine.enable();
 
         var events = plugin.getServer().getPluginManager();
+        var bench = new kr.shkworld.shktown.service.workbench.CookingBench(engine, benchConfig);
+        var benchView = new kr.shkworld.shktown.listener.workbench.CookingBenchView(plugin, messages, engine, bench);
+        var views = new WorkbenchViews(bench, menu, benchView);
         events.registerEvents(menu, plugin);
-        events.registerEvents(new WorkbenchListener(engine, menu, item -> certificates.profession(item).isPresent()), plugin);
+        events.registerEvents(benchView, plugin);
+        events.registerEvents(new WorkbenchListener(engine, views, item -> certificates.profession(item).isPresent()), plugin);
+        board = new ClickCookingBoard(plugin, engine, clickBoard, messages);
+        board.enable();
+        events.registerEvents(new ClickCookingListener(board, item -> certificates.profession(item).isPresent()), plugin);
+        events.registerEvents(new WorkbenchBlockGuard(board, messages), plugin);
         events.registerEvents(new CertificateListener(plugin, certificates, licenses, tasks, gate, messages), plugin);
         for (var profession : professions.values()) {
             new ProfessionCommands(plugin, profession, promotions, progress, certificates, tasks, gate, messages, currency,
@@ -217,7 +244,7 @@ public final class ProfessionBootstrap {
         slotsFeed.enable();
         new ProfessionalAdminCommands(plugin, database, licenses, progress, professions, certificates, engine, audit)
                 .enable();
-        new WorkbenchCommands(plugin, engine, menu, messages).enable();
+        new WorkbenchCommands(plugin, engine, views, messages).enable();
         if (events.isPluginEnabled("PlaceholderAPI")) {
             new WorkbenchPlaceholders(plugin, engine).register();
         }
@@ -298,6 +325,9 @@ public final class ProfessionBootstrap {
     }
 
     public void close() {
+        if (board != null) {
+            board.disable();
+        }
         if (engine != null) {
             engine.disable();
         }
