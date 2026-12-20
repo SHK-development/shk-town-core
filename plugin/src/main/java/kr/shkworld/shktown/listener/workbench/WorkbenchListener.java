@@ -82,7 +82,11 @@ public final class WorkbenchListener implements Listener {
         engine.respawned(event.getPlayer());
     }
 
-    @EventHandler
+    /**
+     * 실제로 죽었을 때만 닫는다 (투입물은 부활 때 돌려준다). 가상 체력(HealthService)은 Minecraft 사망을 취소하고 체력을 채워
+     * 되살리므로, 취소된 사망에 닫으면 부활 이벤트가 오지 않아 재접속 전까지 투입물이 돌아오지 않는다 (QA CC-cc_die 2026-12-20).
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
         engine.close(event.getPlayer().getUniqueId(), StopReason.CLOSED, true);
     }
