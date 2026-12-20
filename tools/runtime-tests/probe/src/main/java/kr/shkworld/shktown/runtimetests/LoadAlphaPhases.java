@@ -412,6 +412,7 @@ final class LoadAlphaPhases {
     private static void treatment(Ctx c, int n, int rounds, List<Bot> patients) {
         String id = "L-1-treatment-fee-" + n;
         var medics = new ArrayList<Bot>();
+        int previousCap = -1;
         try {
             for (int i = 0; i < n; i++) {
                 var medic = c.join("lm" + n + "_" + i);
@@ -423,9 +424,10 @@ final class LoadAlphaPhases {
                 c.console("shkcivil 임명 " + medic.name + " medical resident");
             }
             c.ticks(20);
+            previousCap = raiseCap(c, medics.getFirst(), "medical", "chief", "resident", n);
+            onDuty = previousCap > 0;
             for (var medic : medics) {
-                var said = c.commandAny(medic, "공무 출근", 5_000, "출근", "이미");
-                onDuty &= Ctx.has(said, "출근") || Ctx.has(said, "이미");
+                onDuty &= clockIn(c, medic);
             }
             boolean duty = onDuty;
             var world = c.main(() -> Bukkit.getWorlds().getFirst());
@@ -494,6 +496,7 @@ final class LoadAlphaPhases {
             for (var medic : medics) {
                 c.console("shkcivil 해임 " + medic.name + " 부하 측정 정리");
             }
+            restoreCap(c, medics, "medical", "chief", previousCap);
             quitAll(c, medics);
         }
     }
@@ -510,15 +513,17 @@ final class LoadAlphaPhases {
         String rowsQuery = "SELECT COUNT(*) FROM treasury_entries WHERE account_id = 'cityhall' AND ref_key LIKE 'cityhall-shop:%'";
         String sumQuery = "SELECT COALESCE(SUM(delta), 0) FROM treasury_entries WHERE account_id = 'cityhall' AND ref_key LIKE 'cityhall-shop:%'";
         String stockQuery = "SELECT COALESCE(SUM(quantity), 0) FROM cityhall_stock";
+        int previousCap = -1;
         try {
             boolean onDuty = true;
             for (var bot : bots) {
                 c.console("shkcivil 임명 " + bot.name + " cityhall clerk");
             }
             c.ticks(20);
+            previousCap = raiseCap(c, bots.getFirst(), "cityhall", "mayor", "clerk", n);
+            onDuty = previousCap > 0;
             for (var bot : bots) {
-                var said = c.commandAny(bot, "공무 출근", 5_000, "출근", "이미");
-                onDuty &= Ctx.has(said, "출근") || Ctx.has(said, "이미");
+                onDuty &= clockIn(c, bot);
             }
             boolean duty = onDuty;
             long fund = Math.max(price, 0) * ORDER_QUANTITY * n * rounds * 2;
@@ -573,10 +578,60 @@ final class LoadAlphaPhases {
             for (var bot : bots) {
                 c.console("shkcivil 해임 " + bot.name + " 부하 측정 정리");
             }
+            restoreCap(c, bots, "cityhall", "mayor", previousCap);
         }
     }
 
     // ---------- 공통 ----------
+
+    private static final Pattern CAP = Pattern.compile("동시 출근 한도 (\\d+)명");
+
+    /** 출근 성공 문구(messages.yml civil.clocked-in·already-on-duty)만 성공으로 본다. 한도 초과 거절에도 "출근"이 들어 있다. */
+    private static boolean clockIn(Ctx c, Bot bot) {
+        var said = c.commandAny(bot, "공무 출근", 5_000, "출근했어요", "이미 출근해 있어요", "동시 출근 한도");
+        return Ctx.has(said, "출근했어요") || Ctx.has(said, "이미 출근해 있어요");
+    }
+
+    /**
+     * 기관 동시 출근 한도를 {@code want}명 이상으로 올리고 이전 한도를 돌려준다. 실패하면 -1.
+     * 기본 한도는 하한(civil-service.yml duty.min-cap 3)이라 N명 동시 측정에는 기관장이 한도를 올린 상황을 가정한다(QA 2026-12-20).
+     * 실제 경로대로 첫 봇을 잠시 기관장으로 임명해 {@code /공무 정원}을 쓰고, 출근 전에 원래 직급으로 되돌린다(기관장은 출근하지 않는다).
+     */
+    private static int raiseCap(Ctx c, Bot head, String agency, String headRank, String rank, int want) {
+        c.console("shkcivil 임명 " + head.name + " " + agency + " " + headRank);
+        c.ticks(20);
+        try {
+            var shown = CAP.matcher(String.join("\n", c.commandAny(head, "공무 정원", 5_000, "동시 출근 한도")));
+            if (!shown.find()) {
+                return -1;
+            }
+            int previous = Integer.parseInt(shown.group(1));
+            if (previous >= want) {
+                return previous;
+            }
+            var set = c.commandAny(head, "공무 정원 " + want, 5_000, "동시 출근 한도를", "이상이어야");
+            return Ctx.has(set, "동시 출근 한도를 " + want + "명") ? previous : -1;
+        } finally {
+            c.console("shkcivil 임명 " + head.name + " " + agency + " " + rank);
+            c.ticks(20);
+        }
+    }
+
+    /** 해임이 끝난 뒤 첫 봇을 다시 기관장으로 임명해 한도를 이전 값으로 되돌리고 해임한다. 바꾸지 않았으면 아무것도 하지 않는다. */
+    private static void restoreCap(Ctx c, List<Bot> bots, String agency, String headRank, int previous) {
+        if (previous <= 0 || bots.isEmpty()) {
+            return;
+        }
+        var head = bots.getFirst();
+        c.ticks(20);
+        c.console("shkcivil 임명 " + head.name + " " + agency + " " + headRank);
+        c.ticks(20);
+        try {
+            c.commandAny(head, "공무 정원 " + previous, 5_000, "동시 출근 한도를", "이상이어야");
+        } finally {
+            c.console("shkcivil 해임 " + head.name + " 부하 측정 정리");
+        }
+    }
 
     /** 측정 구간: 열린 동안의 틱만 평균에 넣고, 걸린 시간을 모은다. */
     private static final class Burst {
