@@ -229,7 +229,7 @@ public final class ProfessionBootstrap {
         board = new ClickCookingBoard(plugin, engine, clickBoard, messages);
         board.enable();
         events.registerEvents(new ClickCookingListener(board, item -> certificates.profession(item).isPresent()), plugin);
-        events.registerEvents(new WorkbenchBlockGuard(board, messages), plugin);
+        events.registerEvents(new WorkbenchBlockGuard(engine, messages), plugin);
         events.registerEvents(new CertificateListener(plugin, certificates, licenses, tasks, gate, messages), plugin);
         for (var profession : professions.values()) {
             new ProfessionCommands(plugin, profession, promotions, progress, certificates, tasks, gate, messages, currency,
