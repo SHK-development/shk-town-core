@@ -14,6 +14,7 @@ new    = 배포할 JAR의 기본 설정
   (server_only='drop'이면 넣지 않는다 [server-only-dropped]. 서버 고유 항목인지 낡은 항목인지 자동으로 알 수 없어
    배포 도구는 이런 키가 있으면 운영자에게 keep/drop을 고르게 한다)
 - base·서버에 있고 new에 없는 키  → 파일 끝에 주석으로 남긴다     [removed]
+- new의 섹션을 서버가 {ref: <id>}(locations.yml 지점·구역)로 적음 → 서버 블록을 통째로 쓴다 [kept-ref]
 보호 키(DB 연결·인증정보)는 base와 같아도 항상 서버 값을 유지하고, 출력에서 값을 가린다.
 
 출력 파일은 새 기본 파일의 순서·주석을 따르고, 서버 파일의 줄바꿈(CRLF/LF)을 유지한다.
@@ -26,6 +27,7 @@ import re
 import sys
 
 PROTECTED = re.compile(r'(password|passwd|secret|token|jdbc|username|(^|\.)user$|(^|\.)url$|api[-_]?key)', re.I)
+REF_FLOW = re.compile(r'^\{.*\bref\s*:')  # 한 줄 맵 {ref: <id>} (locations.yml 지점·구역)
 KEY_RE = re.compile(r'''^(\s*)("[^"]*"|'[^']*'|[^\s#'"\-][^:#]*?)\s*:(\s+|$)(.*)$''')
 
 
@@ -134,10 +136,22 @@ def merge(base_text, server_text, new_text, server_only='keep', drop_paths=()):
     sn, sl = parse(server_text)
     nn, nl = parse(new_text)
     changes = []
-    replace = {}  # new의 leaf path → 넣을 줄 목록
+    replace = {}  # new의 path → 넣을 줄 목록
+
+    # 서버가 new의 섹션(좌표 등)을 locations.yml 지점·구역 {ref: <id>}로 바꿔 적었으면 그 섹션은 서버 블록을 통째로 쓴다.
+    # 새 기본 좌표 키를 넣거나 섹션을 기본값으로 되돌리지 않는다 (플러그인 ServerYaml.missingKeys와 같은 규칙)
+    ref_paths = []
+    for path, snode in sn.items():
+        node = nn.get(path)
+        if node is None or node['leaf'] or any(path.startswith(r + '.') for r in ref_paths):
+            continue
+        if (snode['leaf'] and REF_FLOW.match(_value(sl, snode)[0])) or (not snode['leaf'] and path + '.ref' in sn):
+            replace[path] = _reindent(sl[snode['start']:snode['end']], node['indent'] - snode['indent'])
+            ref_paths.append(path)
+            changes.append(('kept-ref', path))
 
     for path, node in nn.items():
-        if not node['leaf']:
+        if not node['leaf'] or any(path.startswith(r + '.') for r in ref_paths):
             continue
         if path not in sn:
             changes.append(('new-key', path))
@@ -165,7 +179,7 @@ def merge(base_text, server_text, new_text, server_only='keep', drop_paths=()):
     # 서버에만 있는 키: new에 부모 컨테이너가 있으면 그 끝에 넣는다
     inserts = {}  # new 줄 번호(삽입 위치) → 줄 목록
     removed = []
-    covered = set()
+    covered = set(ref_paths)
     for path, snode in sorted(sn.items(), key=lambda kv: kv[1]['start']):
         if path in nn or any(path.startswith(c + '.') for c in covered):
             continue

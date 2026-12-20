@@ -35,6 +35,23 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(k['price'], 'kept')
         self.assertEqual(k['cooldown-seconds'], 'new-key')
 
+    def test_section_replaced_by_location_ref_is_kept(self):
+        new = BASE.replace('    world: world', '    world: world\n    min: [0, 0, 0]')
+        for server in (BASE.replace('  default:\n    world: world', '  default: {ref: zone_farm}  # [임시]'),
+                       BASE.replace('    world: world', '    ref: zone_farm')):
+            text, ch = cm.merge(BASE, server, new)
+            k = self.kinds(ch)
+            self.assertEqual(k['zones.default'], 'kept-ref')
+            self.assertIn('ref: zone_farm', text)
+            self.assertNotIn('world: world', text)
+            self.assertNotIn('min:', text)
+            self.assertNotIn('zones.default.min', k)
+            self.assertNotIn('zones.default.ref', k)
+        # ref가 끝 주석에만 있으면 ref가 아니다
+        server = BASE.replace('  default:\n    world: world', '  default: {}  # {ref: zone_farm}')
+        _, ch = cm.merge(BASE, server, new)
+        self.assertNotIn('zones.default', self.kinds(ch))
+
     def test_unchanged_server_value_follows_new_default(self):
         new = BASE.replace('limit: 5', 'limit: 8')
         text, ch = cm.merge(BASE, BASE, new)
