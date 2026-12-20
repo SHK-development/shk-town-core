@@ -35,6 +35,8 @@ import java.util.UUID;
  *   <li>L-2: 승급(비동기 출금)·일일 납품·{@code shkshoptrade} 판매를 같은 틱에 호출한다.</li>
  *   <li>L-3: 동시 채집(H3)을 N명으로 늘린다.</li>
  * </ul>
+ * 알파 직전 보강(T-CORE-005, POL-076)은 {@link LoadAlphaPhases}가 맡는다: load-idle(L-0 대기 기준선·기동 시간),
+ * load-transit(버스·기차·택시 요금), load-service(수리비·치료비·전당포 대리 감정·시청 주문). 같은 Ledger·TickMeter를 쓴다.
  * 잔액 대조: 봇마다 "실제 잔액 변화"와 "Core 기록·아이템 증거로 계산한 기대 변화"를 비교하고, 전체 합계도 함께 비교한다.
  */
 final class LoadPhases {
@@ -56,19 +58,32 @@ final class LoadPhases {
             l3(c, bots);
         }
         c.record("L-1-other-paths", REFS, Status.UNVERIFIED,
-                "작업대 이용료·농지 증서·도축 입장권·알바 급여는 load-workbench·load-farming·load-slaughter·load-facility 단계에서 잰다");
+                "작업대 이용료·농지 증서·도축 입장권·알바 급여는 load-workbench·load-farming·load-slaughter·load-facility 단계에서, "
+                        + "교통 요금·수리비·치료비·전당포 대리 감정·시청 주문은 load-transit·load-service 단계에서, "
+                        + "대기 기준선(L-0)과 기동 시간은 load-idle 단계에서 잰다");
+        LoadAlphaPhases.bootTime(c);
         return "stop";
     }
 
     // ---------- 측정 도구 ----------
 
-    /** 서버 틱 시간(ms)을 모은다. Paper ServerTickEndEvent. */
+    /**
+     * 서버 틱 시간(ms)을 모은다. Paper ServerTickEndEvent. {@link #recording}을 끄면 그 사이 틱은 모으지 않는다
+     * (load-transit·load-service는 준비 구간을 빼고 "같은 틱 실행~정산" 구간만 잰다).
+     */
     static final class TickMeter implements Listener {
         private final List<Double> ticks = new ArrayList<>();
+        private volatile boolean recording = true;
 
         @EventHandler
         public void onTickEnd(ServerTickEndEvent event) {
-            ticks.add(event.getTickDuration());
+            if (recording) {
+                ticks.add(event.getTickDuration());
+            }
+        }
+
+        void recording(boolean on) {
+            recording = on;
         }
 
         static TickMeter start(Ctx c) {
@@ -89,7 +104,7 @@ final class LoadPhases {
     }
 
     /** 봇별 실제 잔액 변화와 기대 변화(Core 기록·아이템 증거)를 비교한다. */
-    private static final class Ledger {
+    static final class Ledger {
         final Map<UUID, Double> before = new LinkedHashMap<>();
         final Map<UUID, Long> expected = new LinkedHashMap<>();
 
@@ -126,7 +141,7 @@ final class LoadPhases {
 
     // ---------- 준비 ----------
 
-    private static List<Bot> prepare(Ctx c, int n) {
+    static List<Bot> prepare(Ctx c, int n) {
         var bots = new ArrayList<Bot>();
         for (int i = 0; i < n; i++) {
             var bot = c.join("ld" + n + "_" + i);
@@ -457,12 +472,12 @@ final class LoadPhases {
     }
 
     /** 모든 봇이 같은 틱에 명령을 실행한다. */
-    private static void sameTick(Ctx c, List<Bot> bots, String command) {
+    static void sameTick(Ctx c, List<Bot> bots, String command) {
         c.run(() -> bots.forEach(bot -> bot.player().performCommand(command)));
     }
 
     /** 작업대는 봇 단위(재료 소진까지 연속 생산), 나머지는 봇×회 단위로 실패를 센다. */
-    private static String summary(int n, int rounds, int failures, long millis, String ticks, String ledger) {
+    static String summary(int n, int rounds, int failures, long millis, String ticks, String ledger) {
         return String.format("%d명 × %d회, 실패 %d, %dms, %s, %s", n, rounds, failures, millis, ticks, ledger);
     }
 

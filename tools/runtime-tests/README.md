@@ -110,6 +110,7 @@ powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql 
 | `health` | 공통 체력(T-CORE-030, 기본 목록에 없음, `-Phases health`). PlaceholderAPI만 이 단계에서 넣는다. 일반·낙하·몹 피해 ×5, 바닐라 체력 가득, 0HP 기절(실제 사망 이벤트 없음), 기절 중 채팅·이동·작업·공격 차단, 기절 체력 0 → 부활 30, 배고픔 가득일 때만 30까지 자연 회복, 바닐라 회복 취소. 기절 5분 만료는 단위 테스트 | 정상 종료 |
 | `after-farming` | 재시작 뒤 소유·재배 기록 유지, 오프라인 성장(과거 시각 작물 즉시 수확), 외형 동기화 | 정상 종료 |
 | `farming-bad` | 깨진 `farming.yml`(실행기가 쓰고 지움): 농사만 꺼지고 CC 심기는 가드가 차단, 벌목은 동작 | 정상 종료 |
+| `load-idle`·`load-transit`·`load-service` | 알파 직전 부하 측정(T-CORE-005, POL-076, 기본 목록에 없음, `-Phases load-idle,load-transit,load-service -LoadPlayers 10,30`). `load-idle`: L-0 대기 기준선(N명 접속만 `-LoadIdleMinutes`분, 기본 5, MSPT·최대 틱·힙)과 SHKTown 기동 시간(로그 `기동 소요 N ms`). `load-transit`: 버스·기차·택시 요금을 N명이 같은 틱에 `/교통 이용`(프로브가 `transit.yml`·`locations.yml`을 단계 안에서 바꾸고 되돌림). `load-service`: 수리비·전당포 대리 감정(500원, 국고 300)·일반 치료비(구급대원 N명 별도 접속)·시청 물품 주문(공금·재고 대조)을 같은 틱에 낸다(전당포·시청 상점 설정은 실행기가 이 단계에서만 켬). 잔액·거래 유형별 확정 영수증·국고 대조는 `load`와 같고, 측정 구간은 준비를 뺀 같은 틱 실행~정산이다. 인원 목록마다 대기·반복하므로 `-PhaseTimeoutMinutes`를 늘린다 | 정상 종료 |
 | `diag` | 가짜 플레이어 패킷 수신 점검 (도구 확인용, 기본 목록에 없음) | 정상 종료 |
 
 결과 상태: `PASS`(통과) / `FAIL`(실패) / `UNVERIFIED`(미검증) / `DEVELOPER`(개발자 배정) / `OUT_OF_SCOPE`(범위 밖).

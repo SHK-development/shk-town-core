@@ -108,6 +108,7 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        long enableStartedNanos = System.nanoTime();
         saveDefaultConfig();
         messages = Messages.load(this);
         // 시간 배율·리셋 주기(time.yml): 활동 코드가 시간을 쓰는 순간 읽으므로 가장 먼저 읽어 둔다.
@@ -206,6 +207,8 @@ public class SHKTown extends JavaPlugin {
                     expansionCredits(slotSection, slotBase, slotMaximum));
 
             connectTutorialGrants(tutorialSettings);
+            // 기동 소요 시간(스키마 이전 포함). 알파 직전 부하 측정(load-idle)이 이 한 줄을 읽어 결과에 남긴다.
+            getLogger().info("기동 소요 " + (System.nanoTime() - enableStartedNanos) / 1_000_000 + "ms (스키마 이전 포함)");
         } catch (SchemaMigrationException e) {
             getLogger().log(Level.SEVERE, "[DB] 스키마 이전을 끝내지 못해 DB 기능을 시작하지 않습니다 (실패한 이전은 기록하지 않아 다음 기동에 다시 시도): "
                     + e.getMessage(), e);

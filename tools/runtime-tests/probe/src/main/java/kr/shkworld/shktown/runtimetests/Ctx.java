@@ -137,7 +137,7 @@ final class Ctx {
     /** 명령 실행 후 문구 중 하나가 올 때까지 기다린다. */
     List<String> commandAny(Bot bot, String line, long timeoutMillis, String... expects) {
         run(bot::take);
-        run(() -> bot.player().performCommand(line));
+        run(() -> bot.player().performCommand(withReason(line)));
         await(() -> {
             for (var expect : expects) {
                 if (bot.saw(expect)) {
@@ -161,7 +161,7 @@ final class Ctx {
     /** 명령을 실행하고 문구가 오거나 시간이 지날 때까지 기다린 뒤 받은 문구를 돌려준다. */
     List<String> command(Bot bot, String line, String expect, long timeoutMillis) {
         run(bot::take);
-        run(() -> bot.player().performCommand(line));
+        run(() -> bot.player().performCommand(withReason(line)));
         if (expect != null) {
             await(() -> bot.saw(expect), timeoutMillis);
         } else {
@@ -170,8 +170,21 @@ final class Ctx {
         return main(bot::take);
     }
 
+    /**
+     * T-CORE-038 이후 관리 명령은 끝에 사유가 있어야 한다. 프로브가 사유 없이 보내던 명령에만 붙인다. 예전부터 끝에 메모를
+     * 붙이던 명령(shkcredit, shktreasury, shkgift)은 그 메모가 사유로 읽히므로 그대로 둔다.
+     */
+    static final String ADMIN_REASON = "시험 QA프로브";
+    private static final java.util.List<String> REASON_REQUIRED = java.util.List.of(
+            "shkvitals set ", "shkstorage grant ", "shkjob stop ", "shkcivil 임명 ", "shkcivil 해임 ");
+
+    static String withReason(String line) {
+        var bare = line.startsWith("/") ? line.substring(1) : line;
+        return REASON_REQUIRED.stream().anyMatch(bare::startsWith) ? line + " " + ADMIN_REASON : line;
+    }
+
     void console(String line) {
-        run(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), line));
+        run(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), withReason(line)));
     }
 
     // ---------- 경제·아이템 ----------
