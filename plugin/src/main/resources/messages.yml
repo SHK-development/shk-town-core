@@ -707,6 +707,9 @@ workbench:
     blocked: '재료나 공간이 부족해 클릭이 세어지지 않아요. (<reason>)'
     success: '<recipe> 조리에 성공했어요.'
     failure: '<recipe> 조리에 실패했어요.'
+  # 요리 조리대에 올려 두었던 투입물을 접속·부활 때 돌려줌 (COOK-REQ-010~012) [임시: UI/UX 시안 대기]
+  custody:
+    returned: '조리대에 두었던 재료와 결과물을 돌려받았어요.'
   # 생산이 멈춘 이유 (자동으로 멈췄을 때 채팅 안내)
   stop:
     stopped: '가공을 중단했어요.'
