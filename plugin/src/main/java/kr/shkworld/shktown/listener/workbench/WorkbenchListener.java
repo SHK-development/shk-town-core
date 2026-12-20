@@ -56,6 +56,9 @@ public final class WorkbenchListener implements Listener {
         var block = event.getClickedBlock();
         var key = WorkbenchConfig.blockKey(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
         engine.config().at(key).ifPresent(placed -> {
+            if (placed.station().clickCooking()) {
+                return; // 도마·믹싱볼은 화면 없이 ClickCookingListener가 우클릭을 처리한다
+            }
             event.setCancelled(true);
             engine.open(event.getPlayer(), placed.station().id(), block.getLocation().toCenterLocation(), menu);
         });

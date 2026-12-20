@@ -707,6 +707,28 @@ workbench:
     blocked: '재료나 공간이 부족해 클릭이 세어지지 않아요. (<reason>)'
     success: '<recipe> 조리에 성공했어요.'
     failure: '<recipe> 조리에 실패했어요.'
+  # 도마·믹싱볼 우클릭 투입 (COOK-REQ-010) [임시: UI/UX 시안 대기]
+  board:
+    guide: '<station> 사용법: 재료를 손에 들고 우클릭하면 조리대에 올립니다. 재료가 갖춰지면 조리대를 좌클릭 <clicks>번 해 조리합니다. 웅크린 채 우클릭하면 올린 재료를 돌려받습니다.'
+    empty-hand: '손에 재료를 들고 우클릭해 올려 주세요.'
+    not-ready: '올린 재료가 없습니다. 손에 재료를 들고 조리대를 우클릭해 올려 주세요.'
+    inserted: '<item> <count>개를 올렸습니다.'
+    not-ingredient: '<item>은(는) 이 조리대에서 쓰는 재료가 아닙니다.'
+    no-combination: '<item>은(는) 올려 둔 재료와 함께 쓰는 레시피가 없습니다. 웅크린 채 우클릭해 재료를 돌려받은 뒤 다시 올려 주세요.'
+    full: '조리대에 더 올릴 자리가 없습니다.'
+    needs-more: '<recipe>을(를) 만들려면 <missing>이(가) 더 필요합니다.'
+    no-recipe: '올려 둔 재료로 만들 수 있는 레시피가 없습니다. 웅크린 채 우클릭해 재료를 돌려받아 주세요.'
+    cancelled: '올려 둔 재료를 돌려받았습니다.'
+    cancel-empty: '올려 둔 재료가 없습니다.'
+    retry: '조리대를 준비하는 중입니다. 잠시 뒤 다시 우클릭해 주세요.'
+    protected: '조리대는 부수거나 가릴 수 없습니다.'
+    # 조리대 위에 떠 있는 글자 [임시: UI/UX 시안 대기]
+    display:
+      title: '<yellow><station>'
+      empty: '<gray>재료를 올려 주세요'
+      line: '<white><item> <yellow>x<count>'
+      progress: '<green><recipe> <white>클릭 <count> / <clicks>'
+      idle: '<gray>조리 대기'
   # 요리 조리대에 올려 두었던 투입물을 접속·부활 때 돌려줌 (COOK-REQ-010~012) [임시: UI/UX 시안 대기]
   custody:
     returned: '조리대에 두었던 재료와 결과물을 돌려받았어요.'
