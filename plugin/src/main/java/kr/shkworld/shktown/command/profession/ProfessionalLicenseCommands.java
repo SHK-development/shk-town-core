@@ -163,11 +163,17 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
                             "cost", result.cost(), "balance", result.balance()));
                     case MAXED -> player.sendMessage(messages.get("professional.expand-max", "capacity", result.capacity()));
                     case CHANGED -> player.sendMessage(messages.get("professional.expand-changed"));
+                    case HEAD -> player.sendMessage(messages.get("professional.expand-head", "capacity", result.capacity()));
                 }
             }, () -> player.sendMessage(messages.get("professional.unavailable")));
             return;
         }
         tasks.runSelfConnecting(id, () -> licenses.quoteExpansion(id, credits), quote -> {
+            if (quote.head()) {
+                expansions.remove(id);
+                player.sendMessage(messages.get("professional.expand-head", "capacity", quote.capacity()));
+                return;
+            }
             if (quote.nextCost() < 0) {
                 expansions.remove(id);
                 player.sendMessage(messages.get("professional.expand-max", "capacity", quote.capacity()));

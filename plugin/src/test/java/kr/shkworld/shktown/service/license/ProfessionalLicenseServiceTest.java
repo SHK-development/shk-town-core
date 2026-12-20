@@ -352,7 +352,7 @@ class ProfessionalLicenseServiceTest {
                     ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS));
             grant(credits, 3_600, "t:1");
 
-            assertEquals(new ProfessionalLicenseService.ExpansionQuote(0, 3, 1_500, 3_600), service.quoteExpansion(player, credits));
+            assertEquals(new ProfessionalLicenseService.ExpansionQuote(0, 3, 1_500, 3_600, false), service.quoteExpansion(player, credits));
             var first = service.expand(player, 0, credits);
             assertEquals(new ProfessionalLicenseService.SlotExpansion(ProfessionalLicenseService.Expansion.EXPANDED, 4, 1_500, 2_100), first);
             // 같은 확인을 다시 보내면(연타) 결제하지 않는다
@@ -370,7 +370,7 @@ class ProfessionalLicenseServiceTest {
                 assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, service.expand(player, extra, credits).result(), "extra " + extra);
             }
             assertEquals(ProfessionalLicenseService.Expansion.MAXED, service.expand(player, 6, credits).result());
-            assertEquals(new ProfessionalLicenseService.ExpansionQuote(6, 9, -1, 103_600 - 12_000), service.quoteExpansion(player, credits));
+            assertEquals(new ProfessionalLicenseService.ExpansionQuote(6, 9, -1, 103_600 - 12_000, false), service.quoteExpansion(player, credits));
 
             // 확장은 영구: 라이센스를 장착·해제해도 9칸
             service.acquire(player, LicenseType.SMELTING);
@@ -385,6 +385,56 @@ class ProfessionalLicenseServiceTest {
                     assertEquals(6, rows.getInt(1), "칸마다 장부 1건");
                     assertEquals(-12_000, rows.getLong(2), "누적 12,000 CD");
                 }
+            }
+        }
+    }
+
+    /**
+     * 재임 중인 기관장은 슬롯 9칸이 모두 열려 있어 확장할 수 없다 ([임시] PM 결정 2026-12-20, T-PM-012).
+     * 견적과 확장 모두 거부하고 CD와 추가 칸 수를 바꾸지 않으며, 기관장이 아니게 되면 전과 같이 확장된다.
+     */
+    @Test
+    void headIsRefusedExpansionWithoutChargingAndOthersAreUnaffected() throws Exception {
+        try (var connection = openDatabase()) {
+            var credits = new kr.shkworld.shktown.persistence.credit.CreditStorage();
+            credits.initialize(db);
+            var service = new ProfessionalLicenseService(db, new ProfessionalSlotSettings(3, 9, java.util.Map.of(),
+                    ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS));
+            var head = new java.util.concurrent.atomic.AtomicBoolean(true);
+            service.headCheck((c, id) -> head.get());
+            grant(credits, 3_600, "t:head");
+
+            var quote = service.quoteExpansion(player, credits);
+            assertTrue(quote.head());
+            assertEquals(3_600, quote.balance());
+            var refused = service.expand(player, 0, credits);
+            assertEquals(new ProfessionalLicenseService.SlotExpansion(ProfessionalLicenseService.Expansion.HEAD, 9, 1_500, 3_600), refused);
+            assertEquals(3_600, credits.balance(connection, player), "CD 차감 없음");
+            assertEquals(0, storedExtraSlots(connection), "추가 칸 수 그대로");
+
+            // 견적은 기관장이 아닐 때 받았지만 확정 전에 기관장이 된 경우도 막는다
+            head.set(false);
+            assertFalse(service.quoteExpansion(player, credits).head());
+            head.set(true);
+            assertEquals(ProfessionalLicenseService.Expansion.HEAD, service.expand(player, 0, credits).result());
+            assertEquals(3_600, credits.balance(connection, player));
+            assertEquals(0, storedExtraSlots(connection));
+
+            // 기관장이 아니면 전과 같다
+            head.set(false);
+            assertEquals(new ProfessionalLicenseService.ExpansionQuote(0, 3, 1_500, 3_600, false), service.quoteExpansion(player, credits));
+            assertEquals(new ProfessionalLicenseService.SlotExpansion(ProfessionalLicenseService.Expansion.EXPANDED, 4, 1_500, 2_100),
+                    service.expand(player, 0, credits));
+            assertEquals(1, storedExtraSlots(connection));
+        }
+    }
+
+    private int storedExtraSlots(Connection connection) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "SELECT extra_slots FROM professional_license_slots WHERE player_uuid = ?")) {
+            statement.setString(1, player.toString());
+            try (var rows = statement.executeQuery()) {
+                return rows.next() ? rows.getInt(1) : 0;
             }
         }
     }
