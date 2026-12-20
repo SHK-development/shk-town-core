@@ -110,6 +110,12 @@ cooking-benches:
     cooking_pot: furnace
     cooking_blender: furnace
     cooking_stove: assembly
+# 도마·믹싱볼(클릭 조리)의 우클릭 재료 투입 설정 (COOK-REQ-010). 없으면 아래 기본값을 쓴다.
+click-board:
+  input-slots: 9        # 조리대에 올릴 수 있는 칸 수 (9의 배수, 칸마다 한 묶음)
+  insert-per-click: 0   # 우클릭 한 번에 올리는 개수 (0이면 손에 든 전부)
+  guide-distance: 3.0   # 이 거리(블록) 안에 처음 다가오면 사용법을 알려 준다
+  display-height: 1.2   # 블록 중심에서 조리대 위 글자까지의 높이 (블록) [임시: UI/UX 시안 대기]
 
 # Core 작업대 화면의 칸 배치. 직업(profession)별로 지정하고, 지정하지 않은 항목은 코드 기본값을 쓴다.
 # 표시 설정일 뿐 생산 로직에는 영향이 없다. 기본값은 UI 시안을 옮긴 임시 배치이며 확정된 디자인이 아니다.
