@@ -9,10 +9,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -73,8 +75,9 @@ final class CustodyJournal {
         byte[] bytes = contents.isEmpty() ? null : ItemStack.serializeItemsAsBytes(contents);
         int total = contents.stream().mapToInt(ItemStack::getAmount).sum();
         Integer before = totals.put(playerId, total);
-        boolean takenOut = moved && before != null && total < before;
-        boolean putIn = moved && !takenOut;
+        int previous = before == null ? 0 : before;
+        boolean takenOut = moved && total < previous;
+        boolean putIn = moved && total > previous; // 같으면 칸·커서 안에서만 옮겼다 (저장할 것 없음)
         if (takenOut) {
             saveInventory(playerId);
         }
@@ -122,10 +125,23 @@ final class CustodyJournal {
      */
     void release(Player player, UUID playerId, String stationId, SlotStock stock) {
         stock.onChange(moved -> {});
-        if (player == null || !player.isOnline() || player.isDead()) {
+        if (player == null || !player.isOnline()) {
             return; // 마지막으로 기록한 내용이 그대로 남는다
         }
-        var items = stock.drain();
+        // 조리대 화면의 커서에 든 아이템도 맡은 것이다 (기록에 들어 있다). 화면이 닫히면 서버가 인벤토리로 돌려놓는데
+        // .dat 저장 없이 기록만 비우면 잃고, 기록을 남기면 두 번 받으므로 여기서 꺼내 함께 돌려준다.
+        var cursor = cursorOn(player, stock);
+        cursor.ifPresent(item -> player.setItemOnCursor(null));
+        if (player.isDead()) { // 부활 때 돌려준다 (커서에 든 것도 기록에 넣는다)
+            if (cursor.isPresent()) {
+                var all = stock.contents();
+                all.add(cursor.get());
+                record(playerId, stationId, all);
+            }
+            return;
+        }
+        var items = new ArrayList<>(stock.drain());
+        cursor.ifPresent(items::add);
         if (items.isEmpty()) {
             record(playerId, stationId, List.of());
             return;
@@ -177,6 +193,25 @@ final class CustodyJournal {
         ready.remove(playerId);
         waiting.remove(playerId);
         totals.remove(playerId);
+    }
+
+    /**
+     * 기록할 투입물: 투입·결과 칸 내용에, 조리대 화면을 열고 커서에 든 아이템을 더한다. 칸에서 집어 든 재료는 아직 .dat에
+     * 없으므로(커서는 저장되지 않는다) 인벤토리에 놓을 때까지 기록에 남겨 둔다 (QA 2026-12-20).
+     */
+    List<ItemStack> custody(UUID playerId, SlotStock stock) {
+        var all = stock.contents();
+        cursorOn(plugin.getServer().getPlayer(playerId), stock).ifPresent(all::add);
+        return all;
+    }
+
+    /** 이 투입물의 화면을 열고 있으면 커서에 든 아이템 (사본). 화면이 없는 조리대(도마·믹싱볼)는 늘 비어 있다. */
+    private static Optional<ItemStack> cursorOn(Player player, SlotStock stock) {
+        if (player == null || player.getOpenInventory().getTopInventory() != stock.inventory()) {
+            return Optional.empty();
+        }
+        var cursor = player.getItemOnCursor();
+        return cursor.isEmpty() ? Optional.empty() : Optional.of(cursor.clone());
     }
 
     /** 접속 중이고 살아 있으면 플레이어 저장본(.dat)을 지금 쓴다. 죽어 있으면 부활·퇴장 때 Paper가 저장한다. */

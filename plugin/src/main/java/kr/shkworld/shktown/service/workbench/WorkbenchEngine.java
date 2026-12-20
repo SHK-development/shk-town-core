@@ -169,8 +169,8 @@ public final class WorkbenchEngine {
         }
         var stationId = session.placed().station().id();
         session.stock(stock);
-        stock.onChange(moved -> journal.record(id, stationId, stock.contents(), moved));
-        journal.record(id, stationId, stock.contents());
+        stock.onChange(moved -> journal.record(id, stationId, journal.custody(id, stock), moved));
+        journal.record(id, stationId, journal.custody(id, stock));
         return true;
     }
 
