@@ -96,6 +96,21 @@ stations:
     max-users: 0
     blocks: []
 
+# 요리 조리대 화면 (COOK-REQ-011·012): 아래 조리대는 재료 칸에 직접 올려 가공하는 화면을 쓴다. 칸 수와 놓을 수 있는
+# 재료는 그 조리대 레시피(cooking.yml)에서 계산하므로 적지 않는다. 목록에 없는 조리대는 기존 작업대 화면을 쓴다.
+#   furnace  = 재료 칸 + 석탄 칸(레시피가 석탄을 쓸 때만) + 진행 + 결과 칸 (오븐·프라이팬·냄비·믹서기)
+#   assembly = 메인·곁들임 칸 + 빈 그릇 칸 → 완성 세트와 돌려받는 그릇 (취사용 스토브)
+# 칸 배치는 [임시]이며 UI/UX 시안이 확정되면 BenchSlots 한 곳만 바꾼다.
+cooking-benches:
+  coal-item: 'shktown:mining_coal'
+  bowl-item: 'shktown:crafting_ceramic_bowl'
+  stations:
+    cooking_oven: furnace
+    cooking_pan: furnace
+    cooking_pot: furnace
+    cooking_blender: furnace
+    cooking_stove: assembly
+
 # Core 작업대 화면의 칸 배치. 직업(profession)별로 지정하고, 지정하지 않은 항목은 코드 기본값을 쓴다.
 # 표시 설정일 뿐 생산 로직에는 영향이 없다. 기본값은 UI 시안을 옮긴 임시 배치이며 확정된 디자인이 아니다.
 # 칸 값은 번호 하나 또는 목록 (여러 칸 = 같은 동작). 빈 목록 []은 그 항목을 없앤다.

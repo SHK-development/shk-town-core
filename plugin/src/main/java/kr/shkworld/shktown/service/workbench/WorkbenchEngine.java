@@ -840,6 +840,16 @@ public final class WorkbenchEngine {
         return extra.outputs();
     }
 
+    /**
+     * 고른 레시피로 지금 한 주기를 시작할 수 없는 이유 (조리대 화면이 시작 전에 안내하려고 쓴다). 레시피를 고르지 않았거나 세션이
+     * 없으면 비어 있다. 아무것도 바꾸지 않고 메시지도 보내지 않는다.
+     */
+    public Optional<StopReason> blockedReason(Player player) {
+        var session = sessions.get(player.getUniqueId());
+        return session == null ? Optional.empty()
+                : session.production().recipe().flatMap(recipe -> blocker(player, session, recipe));
+    }
+
     /** 지금 한 주기를 할 수 없는 이유. 이용료는 잔액만 본다 (실제 출금은 주기에서). */
     private Optional<StopReason> blocker(Player player, WorkbenchSession session, Recipe recipe) {
         if (recipe.tool().isPresent() && items.findTool(player, recipe.tool().get().item()) == null) {

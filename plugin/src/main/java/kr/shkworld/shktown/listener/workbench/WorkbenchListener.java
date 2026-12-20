@@ -4,6 +4,7 @@ import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
+import kr.shkworld.shktown.service.workbench.WorkbenchView;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -19,14 +20,14 @@ import org.bukkit.inventory.EquipmentSlot;
 /** 작업대 블록 우클릭으로 열기, 클릭 조리 작업대 좌클릭 세기, 퇴장·사망·월드 이동 시 닫기, 피격 시 멈춤(설정한 직업만), 승급 시 등급 갱신. */
 public final class WorkbenchListener implements Listener {
     private final WorkbenchEngine engine;
-    private final WorkbenchMenu menu;
+    private final WorkbenchView view;
     private final java.util.function.Predicate<org.bukkit.inventory.ItemStack> handledElsewhere;
 
     /** @param handledElsewhere 손에 든 아이템을 다른 기능이 우클릭으로 쓰면 true (자격증 장착) */
-    public WorkbenchListener(WorkbenchEngine engine, WorkbenchMenu menu,
+    public WorkbenchListener(WorkbenchEngine engine, WorkbenchView view,
                              java.util.function.Predicate<org.bukkit.inventory.ItemStack> handledElsewhere) {
         this.engine = engine;
-        this.menu = menu;
+        this.view = view;
         this.handledElsewhere = handledElsewhere;
     }
 
@@ -57,7 +58,7 @@ public final class WorkbenchListener implements Listener {
         var key = WorkbenchConfig.blockKey(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
         engine.config().at(key).ifPresent(placed -> {
             event.setCancelled(true);
-            engine.open(event.getPlayer(), placed.station().id(), block.getLocation().toCenterLocation(), menu);
+            engine.open(event.getPlayer(), placed.station().id(), block.getLocation().toCenterLocation(), view);
         });
     }
 

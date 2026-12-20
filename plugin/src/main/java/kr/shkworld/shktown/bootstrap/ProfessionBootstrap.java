@@ -15,6 +15,7 @@ import kr.shkworld.shktown.integration.placeholder.WorkbenchPlaceholders;
 import kr.shkworld.shktown.listener.profession.CertificateListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchMenu;
+import kr.shkworld.shktown.listener.workbench.WorkbenchViews;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.QuickAccessStorage;
 import kr.shkworld.shktown.persistence.storage.WorkbenchCustodyStorage;
@@ -165,11 +166,17 @@ public final class ProfessionBootstrap {
             }
         }
         WorkbenchConfig workbenchConfig;
+        var benchConfig = kr.shkworld.shktown.config.workbench.BenchConfig.NONE;
         try {
             var workbenchYaml = load("workbench.yml");
             workbenchConfig = WorkbenchConfig.load(workbenchYaml, refs);
             // 제작·가공·제련 파괴 방지 버프 반영 여부 (COOK-REQ-042 적용안이라 기본 꺼짐)
             buffProtection = workbenchYaml.getBoolean("buff-protection", false);
+            try {
+                benchConfig = kr.shkworld.shktown.config.workbench.BenchConfig.load(workbenchYaml);
+            } catch (IllegalArgumentException e) { // 조리대 화면 설정 오류는 그 화면만 끄고 작업대는 기존 화면으로 연다
+                plugin.getLogger().severe("workbench.yml 조리대 화면 설정 오류로 기존 작업대 화면을 씁니다: " + e.getMessage());
+            }
         } catch (InvalidConfigurationException | IllegalArgumentException e) {
             plugin.getLogger().severe("workbench.yml 설정 오류로 작업대를 작업대 없이 시작합니다: " + e.getMessage());
             workbenchConfig = new WorkbenchConfig(2, 8, "treasury", Map.of());
@@ -204,8 +211,12 @@ public final class ProfessionBootstrap {
         engine.enable();
 
         var events = plugin.getServer().getPluginManager();
+        var bench = new kr.shkworld.shktown.service.workbench.CookingBench(engine, benchConfig);
+        var benchView = new kr.shkworld.shktown.listener.workbench.CookingBenchView(plugin, messages, engine, bench);
+        var views = new WorkbenchViews(bench, menu, benchView);
         events.registerEvents(menu, plugin);
-        events.registerEvents(new WorkbenchListener(engine, menu, item -> certificates.profession(item).isPresent()), plugin);
+        events.registerEvents(benchView, plugin);
+        events.registerEvents(new WorkbenchListener(engine, views, item -> certificates.profession(item).isPresent()), plugin);
         events.registerEvents(new CertificateListener(plugin, certificates, licenses, tasks, gate, messages), plugin);
         for (var profession : professions.values()) {
             new ProfessionCommands(plugin, profession, promotions, progress, certificates, tasks, gate, messages, currency,
@@ -220,7 +231,7 @@ public final class ProfessionBootstrap {
         slotsFeed.enable();
         new ProfessionalAdminCommands(plugin, database, licenses, progress, professions, certificates, engine, audit)
                 .enable();
-        new WorkbenchCommands(plugin, engine, menu, messages).enable();
+        new WorkbenchCommands(plugin, engine, views, messages).enable();
         if (events.isPluginEnabled("PlaceholderAPI")) {
             new WorkbenchPlaceholders(plugin, engine).register();
         }
