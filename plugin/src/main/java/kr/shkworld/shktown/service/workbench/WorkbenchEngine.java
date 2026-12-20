@@ -22,6 +22,7 @@ import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.QuickAccessStorage;
+import kr.shkworld.shktown.persistence.storage.WorkbenchCustodyStorage;
 import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
 import kr.shkworld.shktown.persistence.living.DexContent;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
@@ -71,6 +72,7 @@ public final class WorkbenchEngine {
     private final BlueprintItems blueprints;
     private final WorkbenchItems items;
     private final WorkbenchTasks tasks;
+    private final CustodyJournal journal;
     private final Map<UUID, WorkbenchSession> sessions = new HashMap<>();
     private final Map<UUID, WorkbenchStatus> statuses = new ConcurrentHashMap<>();
     private final Map<UUID, WorkbenchMaterials> materials = new ConcurrentHashMap<>();
@@ -95,7 +97,8 @@ public final class WorkbenchEngine {
 
     public WorkbenchEngine(JavaPlugin plugin, WorkbenchConfig config, Map<String, ProfessionConfig> professions,
                            DataSource database, ProfessionalProgressRepository progress, TreasuryStorage treasury,
-                           QuickAccessStorage quickStorage, ServiceGate gate, Messages messages) {
+                           QuickAccessStorage quickStorage, WorkbenchCustodyStorage custodyStorage, ServiceGate gate,
+                           Messages messages) {
         this.plugin = plugin;
         this.config = config;
         this.professions = Map.copyOf(professions);
@@ -108,6 +111,7 @@ public final class WorkbenchEngine {
         this.items = new WorkbenchItems(messages, blueprints);
         this.tasks = new WorkbenchTasks(plugin);
         this.quick = new WorkbenchQuickStore(plugin, database, quickStorage, tasks);
+        this.journal = new CustodyJournal(plugin, database, tasks, custodyStorage, messages);
     }
 
     /** 알파 플레이 기록 창구를 연결한다 (alpha-data.md). */
@@ -125,6 +129,59 @@ public final class WorkbenchEngine {
     public void enable() {
         ticker = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, config.tickInterval(),
                 config.tickInterval());
+        plugin.getServer().getOnlinePlayers().forEach(journal::restore); // 플러그인만 다시 켠 경우 (접속 이벤트가 없다)
+    }
+
+    /** 접속: 조리대에 남은 투입물이 있으면 돌려준다. 끝나기 전에는 새 투입을 받지 않는다. */
+    public void joined(Player player) {
+        journal.restore(player);
+    }
+
+    /**
+     * 부활: 죽어 있는 동안 못 돌려준 투입물을 돌려준다. 부활 이벤트 시점엔 아직 살아 있지 않으므로 다음 틱에 확인한다.
+     * 사망 없이 부활하는 경우(엔드 귀환)에 투입 세션이 열려 있으면 그 투입물을 돌려주지 않는다 (복제 방지).
+     */
+    public void respawned(Player player) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            var session = sessions.get(player.getUniqueId());
+            if (player.isOnline() && (session == null || session.stock() == null)) {
+                journal.restore(player);
+            }
+        });
+    }
+
+    /** 접속 종료: 세션을 닫아 투입물을 돌려주고(접속 중일 때) 반환 확인 상태를 지운다. */
+    public void quit(UUID playerId) {
+        close(playerId, StopReason.QUIT, false);
+        journal.quit(playerId);
+    }
+
+    /**
+     * 요리 조리대 투입물을 이 플레이어의 세션에 연결한다. 이후 재료·결과물은 플레이어 인벤토리 대신 이 투입물을 쓰고, 칸이
+     * 바뀔 때마다 DB에 기록된다 (비정상 종료 대비). 세션이 없거나 접속 직후 반환 확인이 끝나지 않았으면 연결하지 않고(안내도
+     * 보내지 않는다) false를 돌려준다. 세션이 닫히면 투입물은 자동으로 비워져 플레이어에게 돌아간다.
+     */
+    public boolean attachStock(Player player, SlotStock stock) {
+        var id = player.getUniqueId();
+        var session = sessions.get(id);
+        if (session == null || !journal.ready(id)) {
+            return false;
+        }
+        var stationId = session.placed().station().id();
+        session.stock(stock);
+        stock.onChange(() -> journal.record(id, stationId, stock.contents()));
+        journal.record(id, stationId, stock.contents());
+        return true;
+    }
+
+    /** 이 플레이어 세션에 연결된 투입물. */
+    public Optional<SlotStock> stock(UUID playerId) {
+        return Optional.ofNullable(sessions.get(playerId)).map(WorkbenchSession::stock);
+    }
+
+    /** 세션의 재료·결과물 보관처: 연결된 투입물, 없으면 플레이어 인벤토리. */
+    private WorkbenchStock stock(Player player, WorkbenchSession session) {
+        return session.stock() != null ? session.stock() : new PlayerStock(player);
     }
 
     public WorkbenchConfig config() {
@@ -452,7 +509,7 @@ public final class WorkbenchEngine {
 
     /** 진행 재료와 현재 클릭 횟수 (액션바). */
     private void clickStatus(Player player, WorkbenchSession session, Recipe recipe) {
-        var materials = WorkbenchMaterials.of(recipe, WorkbenchItems.ownedCounts(player), this::look);
+        var materials = WorkbenchMaterials.of(recipe, stock(player, session).owned(), this::look);
         var text = new StringBuilder();
         for (var entry : materials.inputs()) {
             text.append(text.isEmpty() ? "" : ", ").append(entry.look().name()).append(' ').append(entry.owned())
@@ -511,6 +568,11 @@ public final class WorkbenchEngine {
         }
         session.production().stop(reason);
         var player = plugin.getServer().getPlayer(playerId);
+        if (session.stock() != null) {
+            // 화면을 닫기 전에 투입물을 정리한다 (화면 닫힘 이벤트가 칸을 건드리기 전에). 접속이 끊겼거나 죽어 있으면 기록이 남는다.
+            journal.release(player, playerId, session.placed().station().id(), session.stock());
+            session.stock(null);
+        }
         if (player != null && notifyView) {
             session.view().close(player, reason);
         }
@@ -660,14 +722,15 @@ public final class WorkbenchEngine {
             halt(player, session, StopReason.NO_MONEY);
             return;
         }
+        var stock = stock(player, session);
         boolean success;
         var produced = new java.util.TreeMap<String, Integer>(); // 도감에 남길, 실제로 지급한 산출물
         if (recipe.rewardTable()) {
             // 보상표(재활용): 대상·망치는 결과와 관계없이 소모하고, 보상마다 독립 판정한 것만 준다. 하나라도 얻으면 성공.
             var got = CraftRoll.rollRewards(recipe, session.rewardBonus(), ThreadLocalRandom.current());
-            CustomItems.take(player, new HashMap<>(recipe.inputs()));
+            stock.take(recipe.inputs());
             for (var stack : WorkbenchItems.stacks(got)) {
-                CustomItems.give(player, stack);
+                stock.give(stack);
             }
             success = !got.isEmpty();
             if (!success) {
@@ -677,16 +740,16 @@ public final class WorkbenchEngine {
                 ThreadLocalRandom.current()) instanceof CraftRoll.Outcome.Failure failure) {
             success = false;
             if (!failure.destroy().isEmpty()) {
-                CustomItems.take(player, new HashMap<>(failure.destroy()));
+                stock.take(failure.destroy());
             }
         } else {
             success = true;
-            CustomItems.take(player, new HashMap<>(recipe.inputs()));
+            stock.take(recipe.inputs());
             for (var stack : WorkbenchItems.outputs(recipe)) {
-                CustomItems.give(player, stack);
+                stock.give(stack);
             }
             recipe.successItems().forEach((id, amount) -> produced.merge(id, amount, Integer::sum));
-            giveExtraCooking(player, recipe).forEach((id, amount) -> produced.merge(id, amount, Integer::sum));
+            giveExtraCooking(player, stock, recipe).forEach((id, amount) -> produced.merge(id, amount, Integer::sum));
         }
         recipe.tool().ifPresent(tool -> items.wearTool(player, tool));
         if (CraftRoll.hammerConsumed(recipe, success, ThreadLocalRandom.current())) {
@@ -761,7 +824,7 @@ public final class WorkbenchEngine {
      *
      * @return 추가로 지급한 산출물 (지급하지 않았으면 빈 맵)
      */
-    private Map<String, Integer> giveExtraCooking(Player player, Recipe recipe) {
+    private Map<String, Integer> giveExtraCooking(Player player, WorkbenchStock stock, Recipe recipe) {
         var batch = extraCooking.apply(recipe);
         if (batch.isEmpty() || !BuffMath.chance(buffs.total(player.getUniqueId(), BuffEffect.EXTRA_COOKING),
                 ThreadLocalRandom.current())) {
@@ -769,11 +832,11 @@ public final class WorkbenchEngine {
         }
         var extra = batch.get();
         var stacks = WorkbenchItems.stacks(extra.outputs());
-        if (!CustomItems.has(player, extra.inputs()) || !CustomItems.canReceive(player, stacks.toArray(ItemStack[]::new))) {
+        if (!stock.has(extra.inputs()) || !stock.canReceive(stacks.toArray(ItemStack[]::new))) {
             return Map.of();
         }
-        CustomItems.take(player, new HashMap<>(extra.inputs()));
-        stacks.forEach(stack -> CustomItems.give(player, stack));
+        stock.take(extra.inputs());
+        stacks.forEach(stock::give);
         return extra.outputs();
     }
 
@@ -795,11 +858,12 @@ public final class WorkbenchEngine {
                 return Optional.of(StopReason.NO_PROTECTION);
             }
         }
-        if (!CustomItems.has(player, recipe.inputs())) {
+        var stock = stock(player, session);
+        if (!stock.has(recipe.inputs())) {
             return Optional.of(StopReason.NO_MATERIALS);
         }
         // 성공하면 결과물만, 실패하면 기회가 준 도면 1장만 받으므로 따로 확인한다 (QA C-5 참고).
-        if (!CustomItems.canReceive(player, WorkbenchItems.outputs(recipe).toArray(ItemStack[]::new))
+        if (!stock.canReceive(WorkbenchItems.outputs(recipe).toArray(ItemStack[]::new))
                 || items.wornBlueprint(player, session, recipe).filter(worn -> !CustomItems.canReceive(player, worn)).isPresent()) {
             return Optional.of(StopReason.NO_SPACE);
         }
@@ -904,7 +968,7 @@ public final class WorkbenchEngine {
             materials.remove(session.playerId());
             return;
         }
-        materials.put(session.playerId(), WorkbenchMaterials.of(recipe.get(), WorkbenchItems.ownedCounts(player), this::look));
+        materials.put(session.playerId(), WorkbenchMaterials.of(recipe.get(), stock(player, session).owned(), this::look));
     }
 
     private WorkbenchMaterials.Look look(String id) {

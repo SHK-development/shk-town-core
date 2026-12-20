@@ -10,8 +10,10 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
 /** 작업대 블록 우클릭으로 열기, 클릭 조리 작업대 좌클릭 세기, 퇴장·사망·월드 이동 시 닫기, 피격 시 멈춤(설정한 직업만), 승급 시 등급 갱신. */
@@ -61,7 +63,19 @@ public final class WorkbenchListener implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        engine.close(event.getPlayer().getUniqueId(), StopReason.QUIT, false);
+        engine.quit(event.getPlayer().getUniqueId());
+    }
+
+    /** 접속: 조리대에 남은 투입물을 돌려받는다 (서버 비정상 종료·접속 끊김 뒤). */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        engine.joined(event.getPlayer());
+    }
+
+    /** 부활: 죽어 있는 동안 못 돌려준 투입물을 돌려받는다. */
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        engine.respawned(event.getPlayer());
     }
 
     @EventHandler

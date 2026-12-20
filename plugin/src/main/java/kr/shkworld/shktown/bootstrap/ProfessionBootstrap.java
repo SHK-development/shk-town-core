@@ -17,6 +17,7 @@ import kr.shkworld.shktown.listener.workbench.WorkbenchListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchMenu;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.QuickAccessStorage;
+import kr.shkworld.shktown.persistence.storage.WorkbenchCustodyStorage;
 import kr.shkworld.shktown.persistence.license.ProfessionalLicenseSchema;
 import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
@@ -135,6 +136,8 @@ public final class ProfessionBootstrap {
         ProfessionalLicenseSchema.initialize(database);
         var quickAccess = new QuickAccessStorage();
         quickAccess.initialize(database);
+        var custody = new WorkbenchCustodyStorage();
+        custody.initialize(database);
         this.tasks = new PlayerTasks(plugin, database);
         var progress = new ProfessionalProgressRepository();
         this.progress = progress;
@@ -195,8 +198,8 @@ public final class ProfessionBootstrap {
         professions.values().forEach(p -> byItem.put(p.certificateItem(), p));
         var certificates = new Certificates(byItem);
         var menu = new WorkbenchMenu(messages);
-        engine = new WorkbenchEngine(plugin, workbenchConfig, professions, database, progress, treasury, quickAccess, gate,
-                messages);
+        engine = new WorkbenchEngine(plugin, workbenchConfig, professions, database, progress, treasury, quickAccess, custody,
+                gate, messages);
         menu.bind(engine);
         engine.enable();
 

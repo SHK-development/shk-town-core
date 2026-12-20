@@ -32,6 +32,8 @@ public final class WorkbenchSession {
     /** 클릭 조리 작업대(도마·믹싱볼)의 클릭 상태. 시간제 작업대면 null. 세션이 사라지면 함께 사라져 이어받지 않는다. */
     private final ClickCounter clicks;
     private long hudClock;
+    /** 요리 조리대의 투입물 (재료·결과물 보관처). 없으면 플레이어 인벤토리를 쓴다. */
+    private SlotStock stock;
 
     WorkbenchSession(UUID playerId, WorkbenchConfig.Placed placed, ProfessionConfig profession, Location anchor,
                      WorkbenchView view, ProfessionalGrade grade) {
@@ -78,6 +80,15 @@ public final class WorkbenchSession {
     /** 클릭 조리 안내(액션바)를 다시 보낼 때가 되었는가: 호출할 때마다 세어 {@code every}번째마다 true. */
     boolean hudDue(int every) {
         return ++hudClock % every == 0;
+    }
+
+    /** 연결된 투입물. 없으면 null (플레이어 인벤토리를 쓴다). */
+    SlotStock stock() {
+        return stock;
+    }
+
+    void stock(SlotStock stock) {
+        this.stock = stock;
     }
 
     public Production production() {
