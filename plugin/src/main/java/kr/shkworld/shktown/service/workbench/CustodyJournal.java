@@ -42,6 +42,14 @@ final class CustodyJournal {
     private final Map<UUID, Player> waiting = new HashMap<>();
     /** 마지막으로 기록한 투입물 총 개수. 옮긴 방향(칸으로 넣었는지, 칸에서 꺼냈는지)을 가린다. */
     private final Map<UUID, Integer> totals = new HashMap<>();
+    /** 마지막으로 기록한(쓰기에 실패하지 않은) 조리대와 내용. 같으면 다시 쓰지도 .dat을 저장하지도 않는다. */
+    private final Map<UUID, Written> last = new HashMap<>();
+
+    private record Written(String stationId, byte[] bytes) {
+        boolean same(String otherStation, byte[] otherBytes) {
+            return stationId.equals(otherStation) && java.util.Arrays.equals(bytes, otherBytes);
+        }
+    }
 
     CustodyJournal(JavaPlugin plugin, DataSource database, WorkbenchTasks tasks, WorkbenchCustodyStorage storage,
                    Messages messages) {
@@ -71,13 +79,18 @@ final class CustodyJournal {
      * 칸에서 꺼냈으면 기록을 쓰기 전에 저장한다.
      */
     void record(UUID playerId, String stationId, List<ItemStack> contents, boolean moved) {
-        long revision = nextRevision(playerId);
         byte[] bytes = contents.isEmpty() ? null : ItemStack.serializeItemsAsBytes(contents);
+        var previousWrite = last.get(playerId);
+        if (previousWrite != null && previousWrite.same(stationId, bytes)) {
+            return; // 칸·커서 안에서만 옮겼거나 바뀐 것이 없다: 기록도 .dat도 그대로 맞다
+        }
+        last.put(playerId, new Written(stationId, bytes));
+        long revision = nextRevision(playerId);
         int total = contents.stream().mapToInt(ItemStack::getAmount).sum();
         Integer before = totals.put(playerId, total);
-        int previous = before == null ? 0 : before;
-        boolean takenOut = moved && total < previous;
-        boolean putIn = moved && total > previous; // 같으면 칸·커서 안에서만 옮겼다 (저장할 것 없음)
+        boolean takenOut = moved && total < (before == null ? 0 : before);
+        // 총량이 같고 내용만 다르면(한 틱에 넣기·꺼내기가 섞임) 넣기 순서를 쓴다: 두 저장 사이 ms 동안만 어긋난다 (QA 2026-12-20)
+        boolean putIn = moved && !takenOut;
         if (takenOut) {
             saveInventory(playerId);
         }
@@ -88,6 +101,7 @@ final class CustodyJournal {
                     saveInventory(playerId);
                 }
             } catch (SQLException e) {
+                last.remove(playerId);
                 plugin.getLogger().log(Level.SEVERE, "요리 투입물 기록 실패(종료 중): player=" + playerId, e);
             }
             return;
@@ -103,6 +117,7 @@ final class CustodyJournal {
                 saveInventory(playerId);
             }
         }, () -> {
+            last.remove(playerId); // 같은 내용이라도 다음에 다시 쓴다
             plugin.getLogger().severe("요리 투입물 기록 실패: player=" + playerId + " (다음 변경 때 다시 기록)");
             written(playerId);
         });
@@ -155,6 +170,7 @@ final class CustodyJournal {
     void restore(Player player) {
         var playerId = player.getUniqueId();
         ready.remove(playerId);
+        last.remove(playerId); // 반환하며 기록을 비우므로 마지막 내용은 더 이상 DB와 같지 않다
         if (writing.containsKey(playerId)) {
             waiting.put(playerId, player);
             return;
@@ -193,6 +209,7 @@ final class CustodyJournal {
         ready.remove(playerId);
         waiting.remove(playerId);
         totals.remove(playerId);
+        last.remove(playerId);
     }
 
     /**
