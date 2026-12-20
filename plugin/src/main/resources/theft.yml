@@ -4,6 +4,11 @@
 name: 절도
 certificate-item: 'shktown:theft_license'
 
+# 자판기 위치는 /shktheft add로 등록하거나(theft-sites.yml에 "world,x,y,z"로 저장) 그 파일의 vending 목록에 locations.yml
+# 지점을 {ref: <지점 id>}로 적는다 (임시 좌표는 locations.yml만 바꿔 교체한다, POL-111 [임시]). 지점이 놓인 블록(좌표 소수점 아래 버림)이
+# 자판기가 된다. 없는 지점 id는 기동 로그에 경고하고 그 항목만 건너뛴다. ref 항목은 명령으로 해제할 수 없고 저장해도 그대로 남는다.
+#   theft-sites.yml:  vending: ['world,10,64,20', {ref: vending_plaza_1}]
+
 # 슬롯 1칸 (config.yml license.professional.occupancy.theft)
 license-purchase:
   price: 5000000

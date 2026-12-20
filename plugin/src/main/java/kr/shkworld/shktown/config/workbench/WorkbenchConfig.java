@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.workbench;
 
+import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.Station;
@@ -27,7 +28,7 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
         this(tickInterval, maxDistance, feeAccount, stations, Map.of(), List.of());
     }
 
-    /** 작업대 정의와 설치된 블록 위치들. 블록 키는 "world,x,y,z". */
+    /** 작업대 정의와 설치된 블록 위치들. 블록 키는 "world,x,y,z". 설정에서는 이 문자열이나 {@code {ref: <지점 id>}}로 적는다. */
     public record Placed(Station station, List<String> blocks) {}
 
     public WorkbenchLayout layout(String profession) {
@@ -72,7 +73,16 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
         return world + "," + x + "," + y + "," + z;
     }
 
+    /** 위치 레지스트리 없이 읽는다: blocks의 {@code {ref: ...}}는 풀리지 않는다 (좌표 문자열만). */
     public static WorkbenchConfig load(ConfigurationSection yaml) {
+        return load(yaml, LocationRefs.none());
+    }
+
+    /**
+     * @param refs blocks의 {@code {ref: <지점 id>}}를 푸는 위치 레지스트리 (locations.yml). 풀 수 없는 항목은 경고하고 그 항목만
+     *             건너뛴다 (작업대와 나머지 위치는 그대로).
+     */
+    public static WorkbenchConfig load(ConfigurationSection yaml, LocationRefs refs) {
         int interval = kr.shkworld.shktown.config.ConfigInts.optional(yaml, "tick-interval", 2);
         if (interval < 1 || interval > 20) {
             throw new IllegalArgumentException("tick-interval은 1~20이어야 합니다.");
@@ -94,8 +104,13 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
                         throw new IllegalArgumentException("profession이 필요합니다.");
                     }
                     var blocks = new ArrayList<String>();
-                    for (var raw : s.getStringList("blocks")) {
-                        blocks.add(normalize(raw));
+                    for (var raw : s.getList("blocks", List.of())) {
+                        var ref = LocationRefs.refOf(raw);
+                        if (ref == null) {
+                            blocks.add(normalize(String.valueOf(raw)));
+                        } else {
+                            refs.blockKey(ref, "workbench.yml stations." + id + ".blocks").ifPresent(blocks::add);
+                        }
                     }
                     stations.put(id, new Placed(station, List.copyOf(blocks)));
                 } catch (IllegalArgumentException e) {

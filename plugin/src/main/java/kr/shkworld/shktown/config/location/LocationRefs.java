@@ -62,6 +62,23 @@ public final class LocationRefs {
         return zone;
     }
 
+    /**
+     * 목록 항목이 {@code {ref: <id>}}이면 그 ID, 아니면(좌표 문자열 등) null. 블록 위치 목록(workbench.yml blocks,
+     * theft-sites.yml vending)이 쓴다.
+     */
+    public static String refOf(Object entry) {
+        return entry instanceof java.util.Map<?, ?> map && map.get(REF) != null ? String.valueOf(map.get(REF)).trim() : null;
+    }
+
+    /**
+     * 지점이 놓인 블록의 키 "world,x,y,z" (world는 실제 월드 이름, 좌표는 내림). WorkbenchConfig·절도 자판기가 쓰는 블록 키와 같다.
+     * 풀 수 없으면 경고하고 비어 있다.
+     */
+    public Optional<String> blockKey(String ref, String where) {
+        return point(ref, where).map(point -> point.world() + "," + (int) Math.floor(point.x()) + ","
+                + (int) Math.floor(point.y()) + "," + (int) Math.floor(point.z()));
+    }
+
     /** 지점을 Bukkit 위치로. 그 월드가 지금 로드돼 있지 않으면 경고하고 비어 있다. */
     public Optional<Location> location(String ref, String where) {
         return point(ref, where).flatMap(point -> {

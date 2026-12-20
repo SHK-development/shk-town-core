@@ -34,6 +34,8 @@ worlds:
 #                   (본부·경찰서·파출소 위치. 지점이면 그 위치 반경 안, 구역이면 구역 안이 그 시설이다)
 #   skinning.yml    pens: - {id: chicken-1, animal: chicken, spawn: {ref: chicken_spawn}, entry: {ref: chicken_entry}, exit: {ref: chicken_exit}}
 #                   (world를 생략하면 ref 지점의 월드를 쓴다)
+#   workbench.yml   stations.<작업대>.blocks: [{ref: bench_crafting_1}]   (지점이 놓인 블록, 좌표 문자열과 섞어 쓸 수 있다)
+#   theft-sites.yml vending: [{ref: vending_plaza_1}]   (절도 자판기 블록. 이 파일은 /shktheft add 명령도 쓴다)
 #
 # [임시] POL-111 교통 지점 ID (좌표는 건축 뒤 입력). 좌표 없는 지점은 경고 후 건너뛰므로 주석으로 둔다.
 # 건축이 끝나면 주석을 풀고 좌표를 넣는다. 만들지 않는 곳은 줄을 지운다(transit.yml의 같은 ID도 지운다). 채집장은 기획 폐기(POL-111).

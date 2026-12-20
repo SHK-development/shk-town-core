@@ -1,6 +1,8 @@
 package kr.shkworld.shktown.listener.theft;
 
+import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.config.theft.TheftSettings;
+import kr.shkworld.shktown.config.theft.TheftSiteList;
 import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
@@ -88,6 +90,10 @@ public final class VendingTheft implements Listener {
 
     /** 등록된 자판기: 블록 키 → 상태. */
     private final Map<String, Facility> sites = new LinkedHashMap<>();
+    private final LocationRefs refs;
+    /** theft-sites.yml에 {ref: 지점 id}로 적힌 항목: 지점 id 목록(풀리지 않은 것 포함)과 풀린 블록 키 → id. 저장할 때 ref 그대로 되돌려 쓴다. */
+    private List<String> siteRefs = List.of();
+    private Map<String, String> siteRefKeys = Map.of();
     private final Map<UUID, Omen> omens = new HashMap<>();
     /** 범죄자·시설별 신고 대기. */
     private final Map<UUID, Map<String, ReportCountdown>> reports = new HashMap<>();
@@ -109,8 +115,9 @@ public final class VendingTheft implements Listener {
 
     public VendingTheft(JavaPlugin plugin, Messages messages, ServiceGate gate, TheftSettings settings, DataSource database,
                         Supplier<ProfessionalProgressRepository> progress, boolean enabled,
-                        kr.shkworld.shktown.service.audit.AdminAudit audit) {
+                        kr.shkworld.shktown.service.audit.AdminAudit audit, LocationRefs refs) {
         this.audit = audit;
+        this.refs = refs;
         this.plugin = plugin;
         this.messages = messages;
         this.gate = gate;
@@ -584,11 +591,17 @@ public final class VendingTheft implements Listener {
                     sender.sendMessage("5칸 안의 블록을 바라보세요.");
                     return true;
                 }
+                String key = key(block);
+                var ref = siteRefKeys.get(key);
+                if (ref != null) {
+                    sender.sendMessage("이 자판기는 theft-sites.yml에 지점 " + ref + "(locations.yml)로 적혀 있어 명령으로 "
+                            + (sub.equals("add") ? "등록" : "해제") + "할 수 없습니다. 파일을 고친 뒤 재시작하세요.");
+                    return true;
+                }
                 var request = audit.request(sender, "theft." + sub, args, 1);
                 if (request == null) {
                     return true;
                 }
-                String key = key(block);
                 boolean before = sites.containsKey(key);
                 if (sub.equals("add")) {
                     sites.putIfAbsent(key, newFacility(key));
@@ -638,14 +651,17 @@ public final class VendingTheft implements Listener {
     private void loadSites() {
         var file = new File(plugin.getDataFolder(), SITES_FILE);
         var yaml = YamlConfiguration.loadConfiguration(file);
-        for (var key : yaml.getStringList("vending")) {
+        var list = TheftSiteList.parse(yaml.getList("vending", List.of()), refs);
+        siteRefs = list.refs();
+        siteRefKeys = list.refKeys();
+        for (var key : list.keys()) {
             sites.put(key, newFacility(key));
         }
     }
 
     private void saveSites() {
         var yaml = new YamlConfiguration();
-        yaml.set("vending", List.copyOf(sites.keySet()));
+        yaml.set("vending", TheftSiteList.toFile(sites.keySet(), siteRefKeys, siteRefs));
         try {
             yaml.save(new File(plugin.getDataFolder(), SITES_FILE));
         } catch (IOException e) {

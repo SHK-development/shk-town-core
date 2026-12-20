@@ -128,7 +128,8 @@ public final class ProfessionBootstrap {
 
     public ProfessionBootstrap(JavaPlugin plugin, DataSource database, PromotionService promotions, String currency,
                                ServiceGate gate, Messages messages, TreasuryStorage treasury,
-                               ProfessionalSlotSettings slots, kr.shkworld.shktown.service.audit.AdminAudit audit)
+                               ProfessionalSlotSettings slots, kr.shkworld.shktown.service.audit.AdminAudit audit,
+                               kr.shkworld.shktown.config.location.LocationRefs refs)
             throws IOException, SQLException {
         this.plugin = plugin;
         ProfessionalLicenseSchema.initialize(database);
@@ -163,7 +164,7 @@ public final class ProfessionBootstrap {
         WorkbenchConfig workbenchConfig;
         try {
             var workbenchYaml = load("workbench.yml");
-            workbenchConfig = WorkbenchConfig.load(workbenchYaml);
+            workbenchConfig = WorkbenchConfig.load(workbenchYaml, refs);
             // 제작·가공·제련 파괴 방지 버프 반영 여부 (COOK-REQ-042 적용안이라 기본 꺼짐)
             buffProtection = workbenchYaml.getBoolean("buff-protection", false);
         } catch (InvalidConfigurationException | IllegalArgumentException e) {

@@ -840,7 +840,7 @@ public class SHKTown extends JavaPlugin {
             try {
                 professions = new kr.shkworld.shktown.bootstrap.ProfessionBootstrap(this, licenseDatabase,
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots,
-                        adminAudit);
+                        adminAudit, locations.refs());
                 professions.buffs(livingJobs == null ? null : livingJobs.buffs());
                 professions.playEvents(alphaData.events());
                 if (livingJobs != null) {
@@ -906,7 +906,7 @@ public class SHKTown extends JavaPlugin {
                         kr.shkworld.shktown.config.ServerYaml.load(this, "theft.yml"));
                 vendingTheft = new kr.shkworld.shktown.listener.theft.VendingTheft(this, messages, gate, theftSettings,
                         licenseDatabase, () -> professions == null ? null : professions.progress(),
-                        getConfig().getBoolean("theft.enabled", false), adminAudit);
+                        getConfig().getBoolean("theft.enabled", false), adminAudit, locations.refs());
                 vendingTheft.buffs(livingJobs == null ? null : livingJobs.buffs());
                 vendingTheft.playEvents(alphaData.events());
                 vendingTheft.police(police);
