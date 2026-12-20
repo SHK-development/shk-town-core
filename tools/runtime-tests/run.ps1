@@ -23,6 +23,8 @@ param(
     # load 단계(부하 측정, QA.md 3-2): 인원 목록과 시나리오 반복 횟수
     [int[]]$LoadPlayers = @(10),
     [int]$LoadRounds = 5,
+    # load-idle(L-0 대기 기준선) 대기 분. 인원 목록마다 이만큼 기다리므로 -PhaseTimeoutMinutes도 함께 늘린다.
+    [int]$LoadIdleMinutes = 5,
     [string]$Work = (Join-Path $env:TEMP 'runtime-tests-sandbox'),
     # 비우면 이 worktree가 속한 저장소 기준 SHK-TOWN\servers\shk-town-server (아래에서 계산)
     [string]$ServerRepo = '',
@@ -645,6 +647,7 @@ eco.password=$Password
 eco.container=$(if ($Eco -eq 'mysql') { $EcoContainer } else { '' })
 load.players=$($LoadPlayers -join ',')
 load.rounds=$LoadRounds
+load.idle-minutes=$LoadIdleMinutes
 "@
 
 # ---------- 빌드 ----------
@@ -1232,6 +1235,11 @@ function Invoke-PhaseStep([string]$phase) {
         'deposit-fail' {
             # D-005 F 입금 실패 주입(T-CORE-021): 전당포는 기본 꺼짐이라 이 단계에서만 켠다.
             Write-CoreConfig $coreUrl 30 "pawnshop:`n  enabled: true"
+            try { Invoke-Phase $phase } finally { Write-CoreConfig $coreUrl }
+        }
+        'load-service' {
+            # 알파 직전 부하(T-CORE-005): 전당포 대리 감정과 시청 물품 주문은 기본 꺼짐이라 이 단계에서만 켠다. 시청 주문은 공무원(clerk)만 한다.
+            Write-CoreConfig $coreUrl 30 "pawnshop:`n  enabled: true`ncityhall:`n  shop:`n    enabled: true`n    orderers: [clerk]"
             try { Invoke-Phase $phase } finally { Write-CoreConfig $coreUrl }
         }
         'load-facility' {
