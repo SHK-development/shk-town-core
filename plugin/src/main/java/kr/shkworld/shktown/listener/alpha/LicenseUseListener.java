@@ -26,7 +26,7 @@ public final class LicenseUseListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onGradeChanged(LicenseGradeChangedEvent event) {
         var player = plugin.getServer().getPlayer(event.player());
-        if (player != null) {
+        if (player != null && event.changed()) {
             events.record(player, KIND, event.license().getId() + (event.promoted() ? ":up" : ":new"));
         }
     }

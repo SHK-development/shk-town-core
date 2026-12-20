@@ -1092,7 +1092,8 @@ public class SHKTown extends JavaPlugin {
                     // 지급된 생활 라이센스를 등급 캐시에 바로 반영한다 (CORE-08: 첫 조작에서 "확인 중" 재시도 방지).
                     for (var type : tutorialGrantTypes()) {
                         getServer().getPluginManager().callEvent(
-                                new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(playerId, type, false));
+                                new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(playerId, type, false,
+                                        granted.contains(type)));
                     }
                     var online = getServer().getPlayer(playerId);
                     if (online != null) {
