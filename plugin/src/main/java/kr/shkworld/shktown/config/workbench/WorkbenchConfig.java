@@ -106,7 +106,10 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
                     var blocks = new ArrayList<String>();
                     for (var raw : s.getList("blocks", List.of())) {
                         var ref = LocationRefs.refOf(raw);
-                        if (ref == null) {
+                        if (raw == null || (ref == null && raw instanceof java.util.Map<?, ?>)) {
+                            // 빈 줄·ref 없는 맵: 예전(getStringList)처럼 그 항목만 건너뛴다. 작업대 전체를 끄지 않는다 (QA L2 참고 d)
+                            refs.warn("workbench.yml stations." + id + ".blocks: 좌표 문자열도 {ref: <지점 id>}도 아닌 항목을 건너뜁니다: " + raw);
+                        } else if (ref == null) {
                             blocks.add(normalize(String.valueOf(raw)));
                         } else {
                             refs.blockKey(ref, "workbench.yml stations." + id + ".blocks").ifPresent(blocks::add);

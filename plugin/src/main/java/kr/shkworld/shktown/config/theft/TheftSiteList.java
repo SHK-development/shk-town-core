@@ -30,8 +30,10 @@ public record TheftSiteList(Set<String> keys, Map<String, String> refKeys, List<
         var refIds = new ArrayList<String>();
         for (var entry : raw) {
             var ref = LocationRefs.refOf(entry);
-            if (ref != null) {
-                if (!ref.isEmpty() && !refIds.contains(ref)) {
+            if (ref != null && ref.isEmpty()) {
+                refs.warn("theft-sites.yml vending: 빈 {ref: ''} 항목을 건너뜁니다 (저장하면 사라집니다)");
+            } else if (ref != null) {
+                if (!refIds.contains(ref)) {
                     refIds.add(ref);
                     refs.blockKey(ref, "theft-sites.yml vending").ifPresent(key -> {
                         keys.add(key);

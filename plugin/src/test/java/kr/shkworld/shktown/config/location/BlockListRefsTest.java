@@ -64,6 +64,14 @@ class BlockListRefsTest {
     }
 
     @Test
+    void 작업대_빈_줄과_ref_없는_맵은_경고하고_그_항목만_건너뛴다() throws Exception {
+        var config = workbench("[null, {x: 1}, 'real_world,1,2,3']");
+
+        assertEquals(List.of("real_world,1,2,3"), config.station("bench").orElseThrow().blocks());
+        assertEquals(2, warnings.size(), warnings.toString());
+    }
+
+    @Test
     void 작업대_좌표_문자열만_쓰면_레지스트리_없이도_전과_같다() throws Exception {
         var config = WorkbenchConfig.load(yaml("""
                 stations:
@@ -79,7 +87,6 @@ class BlockListRefsTest {
     @Test
     void 작업대_좌표_형식_오류는_전처럼_설정_오류다() {
         assertThrows(IllegalArgumentException.class, () -> workbench("['1,2,3']"));
-        assertThrows(IllegalArgumentException.class, () -> workbench("[{x: 1}]"));
     }
 
     @Test
@@ -91,6 +98,14 @@ class BlockListRefsTest {
         assertEquals(List.of("vending_a", "nope"), list.refs());
         assertEquals(1, warnings.size());
         assertTrue(warnings.get(0).contains("theft-sites.yml vending"), warnings.get(0));
+    }
+
+    @Test
+    void 자판기_빈_ref는_경고하고_건너뛴다() {
+        var list = TheftSiteList.parse(List.of(Map.of("ref", ""), "real_world,1,2,3"), refs);
+
+        assertEquals(List.of("real_world,1,2,3"), List.copyOf(list.keys()));
+        assertEquals(1, warnings.size(), warnings.toString());
     }
 
     @Test
