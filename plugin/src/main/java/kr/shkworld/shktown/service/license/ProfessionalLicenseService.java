@@ -268,7 +268,9 @@ public final class ProfessionalLicenseService {
         /** 최대 칸이거나 확장 비용이 설정되지 않았다. */
         MAXED,
         /** 확인 뒤 추가 칸 수가 바뀌었다(중복 요청 등). 차감하지 않았다. */
-        CHANGED
+        CHANGED,
+        /** 재임 중인 기관장이다: 슬롯 9칸이 모두 열려 있어 확장할 수 없다. 아무것도 바꾸지 않았다. [임시] PM 결정 2026-12-20, T-PM-012 */
+        HEAD
     }
 
     /** @param capacity 처리 뒤 칸 수, @param cost 이번 칸 비용(MAXED면 -1), @param balance 처리 뒤(또는 현재) CD 잔액 */
@@ -297,8 +299,8 @@ public final class ProfessionalLicenseService {
                 settings.capacity(extra), settings.maximum(), settings.nextExpansionCost(extra));
     }
 
-    /** 확장 확인 화면용: 현재 추가 칸 수, 칸 수, 다음 비용(-1이면 불가), CD 잔액. */
-    public record ExpansionQuote(int extraSlots, int capacity, long nextCost, long balance) {}
+    /** 확장 확인 화면용: 현재 추가 칸 수, 칸 수, 다음 비용(-1이면 불가), CD 잔액, 재임 중인 기관장 여부(확장 거부). */
+    public record ExpansionQuote(int extraSlots, int capacity, long nextCost, long balance, boolean head) {}
 
     public ProfessionalSlotSettings settings() {
         return settings;
@@ -308,6 +310,9 @@ public final class ProfessionalLicenseService {
     public ExpansionQuote quoteExpansion(UUID playerId, kr.shkworld.shktown.persistence.credit.CreditStorage credits)
             throws SQLException {
         try (var connection = dataSource.getConnection()) {
+            if (headCheck.isHead(connection, playerId)) {
+                return new ExpansionQuote(0, settings.maximum(), -1, credits.balance(connection, playerId), true);
+            }
             int extra = 0;
             try (var statement = connection.prepareStatement(
                     "SELECT extra_slots FROM professional_license_slots WHERE player_uuid = ?")) {
@@ -319,7 +324,7 @@ public final class ProfessionalLicenseService {
                 }
             }
             return new ExpansionQuote(extra, settings.capacity(extra), settings.nextExpansionCost(extra),
-                    credits.balance(connection, playerId));
+                    credits.balance(connection, playerId), false);
         }
     }
 
@@ -337,7 +342,11 @@ public final class ProfessionalLicenseService {
                 int extra = lockSlots(connection, playerId);
                 long cost = settings.nextExpansionCost(extra);
                 SlotExpansion outcome;
-                if (extra != expectedExtra) {
+                // 슬롯 행을 잠근 같은 연결에서 다시 확인한다: 견적과 확정 사이에 기관장이 된 경우도 막는다.
+                if (headCheck.isHead(connection, playerId)) {
+                    outcome = new SlotExpansion(Expansion.HEAD, settings.maximum(), cost,
+                            credits.balance(connection, playerId));
+                } else if (extra != expectedExtra) {
                     outcome = new SlotExpansion(Expansion.CHANGED, settings.capacity(extra), cost,
                             credits.balance(connection, playerId));
                 } else if (cost < 0) {
