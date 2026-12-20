@@ -98,16 +98,29 @@ public final class ServerYaml {
         return merged;
     }
 
-    /** JAR 기본값의 끝 키(섹션이 아닌 값) 중 서버 파일에 없는 것. 정렬된 순서. */
+    /**
+     * JAR 기본값의 끝 키(섹션이 아닌 값) 중 서버 파일에 없는 것. 정렬된 순서. 서버 파일이 위쪽 섹션을 {@code {ref: <id>}}
+     * (locations.yml 지점·구역)로 적었으면 그 아래 좌표 키(예: 농사 {@code zone.world})는 빠진 것으로 보지 않는다.
+     */
     static List<String> missingKeys(YamlConfiguration server, YamlConfiguration defaults) {
         var missing = new ArrayList<String>();
         for (var key : defaults.getKeys(true)) {
-            if (!defaults.isConfigurationSection(key) && !server.contains(key, true)) {
+            if (!defaults.isConfigurationSection(key) && !server.contains(key, true) && !replacedByRef(server, key)) {
                 missing.add(key);
             }
         }
         missing.sort(null);
         return missing;
+    }
+
+    /** {@code key}의 위쪽 섹션 중 하나가 서버 파일에서 {@code ref}를 가지면 true. */
+    private static boolean replacedByRef(YamlConfiguration server, String key) {
+        for (int dot = key.lastIndexOf('.'); dot > 0; dot = key.lastIndexOf('.', dot - 1)) {
+            if (server.contains(key.substring(0, dot) + ".ref", true)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static String summary(List<String> keys) {

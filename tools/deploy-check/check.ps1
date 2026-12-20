@@ -45,8 +45,10 @@ function Get-YamlKeys($lines) {
         $indent = $line.Length - $trim.Length
         $name = $trim.Substring(0, $colon).Trim('"', "'")
         while ($stack.Count -gt 0 -and $stack[$stack.Count - 1].Indent -ge $indent) { $stack.RemoveAt($stack.Count - 1) }
-        $path = (($stack | ForEach-Object { $_.Name }) + $name) -join '.'
+        $path = (@($stack | ForEach-Object { $_.Name }) + $name) -join '.'
         $keys.Add($path)
+        # 한 줄 맵 {ref: <id>}: locations.yml 지점·구역을 가리킨다 (아래 누락 판정에서 그 섹션의 좌표 키를 빼는 데 쓴다)
+        if ($trim.Substring($colon + 1) -match '^\s*\{.*\bref\s*:') { $keys.Add("$path.ref") }
         [void]$stack.Add([pscustomobject]@{ Indent = $indent; Name = $name })
     }
     return $keys
@@ -62,7 +64,17 @@ try {
         $serverFile = Join-Path $server "plugins\SHKTown\$file"
         if (-not (Test-Path $serverFile)) { Report $false "키 $file" '서버 파일 없음'; continue }
         $serverKeys = Get-YamlKeys (Get-Content $serverFile -Encoding UTF8)
-        $missing = $jarKeys | Where-Object { $serverKeys -notcontains $_ }
+        # 서버가 위쪽 섹션을 {ref: <id>}로 적었으면 그 아래 좌표 키는 빠진 것이 아니다 (ServerYaml.missingKeys와 같은 규칙)
+        $serverSet = [System.Collections.Generic.HashSet[string]]::new([string[]]$serverKeys)
+        $missing = $jarKeys | Where-Object {
+            $key = $_
+            if ($serverSet.Contains($key)) { return $false }
+            $parts = $key.Split('.')
+            for ($i = $parts.Length - 1; $i -gt 0; $i--) {
+                if ($serverSet.Contains((($parts[0..($i - 1)]) -join '.') + '.ref')) { return $false }
+            }
+            return $true
+        }
         # messages.yml은 JAR 기본값과 병합되어 누락돼도 동작한다 → 실패가 아니라 참고(WARN)로만 낸다.
         if ($file -eq 'messages.yml') {
             Write-Output ("[INFO] 키 messages.yml  서버 파일에 없는 키 {0}개 (JAR 기본값과 병합되어 동작에는 영향 없음)" -f @($missing).Count)

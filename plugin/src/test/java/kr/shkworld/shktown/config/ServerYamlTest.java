@@ -77,6 +77,21 @@ class ServerYamlTest {
     }
 
     @Test
+    void coordinatesReplacedByALocationRefAreNotMissing() throws Exception {
+        var defaults = jar("farming.yml");
+        assertTrue(defaults.contains("zone.world"), "JAR 기본값은 농사 구역을 좌표로 적는다");
+        var server = jar("farming.yml");
+        server.set("zone", null);
+        server.set("zone.ref", "zone_farm");
+
+        var missing = ServerYaml.missingKeys(server, defaults);
+        assertFalse(missing.stream().anyMatch(key -> key.startsWith("zone.")), missing.toString());
+
+        server.set("zone", null);
+        assertTrue(ServerYaml.missingKeys(server, defaults).contains("zone.world"), "ref도 좌표도 없으면 빠진 것");
+    }
+
+    @Test
     void longWarningIsShortened() {
         var keys = java.util.stream.IntStream.range(0, ServerYaml.SHOWN + 3).mapToObj(i -> "k" + i).toList();
         assertTrue(ServerYaml.summary(keys).endsWith(" 외 3개"));
