@@ -76,6 +76,20 @@ blocked-states:
   - fainted
   - slaughter-session
 
+# [임시] POL-111 배치 (locations.yml 주석의 같은 ID에 좌표를 넣은 뒤 아래를 위 섹션에 옮긴다. 채집장은 기획 폐기).
+# 1섬은 광장 한 곳이라 버스 노선이 없다. 섬 사이는 기차·택시로 간다(버스는 같은 섬 안만, POL-104).
+#   bus.routes:
+#     - {id: island2_line, name: '[임시] 2섬 순환', stops: [{ref: bus_lumberyard, name: 벌목장}, {ref: bus_mine, name: 광산},
+#        {ref: bus_farm, name: 농장}, {ref: bus_slaughterhouse, name: 도축장}, {ref: bus_freshwater, name: 민물낚시장}]}
+#   train.stations:
+#     - {ref: train_plaza, name: 광장역, side: city}
+#     - {ref: train_lumberyard, name: 벌목장역, side: countryside}
+#     - {ref: train_mine, name: 광산역, side: countryside}
+#     - {ref: train_farm, name: 농장역, side: countryside}
+#     - {ref: train_slaughterhouse, name: 도축장역, side: countryside}
+#     - {ref: train_freshwater, name: 민물낚시장역, side: countryside}
+#   taxi.stands: [taxi_plaza, taxi_lumberyard, taxi_mine, taxi_farm, taxi_slaughterhouse, taxi_freshwater]
+#
 # 시험용 배치 예 (실제 좌표는 locations.yml 지점으로만 정한다. 이 예는 playtest 임시 배치이며 확정이 아니다):
 #   bus.routes:   [{id: line1, name: 1번, stops: [bus_plaza, bus_hospital, bus_farm]}]
 #   train.stations: [{ref: train_city, name: 도시역, side: city}, {ref: train_farm, name: 시골역, side: countryside}]
