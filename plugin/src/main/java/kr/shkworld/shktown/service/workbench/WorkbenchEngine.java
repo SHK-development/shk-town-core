@@ -169,7 +169,7 @@ public final class WorkbenchEngine {
         }
         var stationId = session.placed().station().id();
         session.stock(stock);
-        stock.onChange(() -> journal.record(id, stationId, stock.contents()));
+        stock.onChange(moved -> journal.record(id, stationId, stock.contents(), moved));
         journal.record(id, stationId, stock.contents());
         return true;
     }

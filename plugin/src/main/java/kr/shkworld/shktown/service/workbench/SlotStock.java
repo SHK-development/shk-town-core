@@ -15,7 +15,8 @@ import java.util.Optional;
  * 칸에 넣는다. 결과 칸이 없으면(도마·믹싱볼처럼 화면이 없는 조리대) 결과물은 {@code resultsTo}(보통 플레이어 인벤토리)로 간다.
  *
  * <p>칸 내용이 바뀌면 {@link #changed()}로 알린다: 엔진이 투입물 기록({@link CustodyJournal})을 갱신해, 서버가 비정상 종료해도
- * 다음 접속 때 돌려줄 수 있게 한다. 화면에서 플레이어가 칸을 바꾼 뒤에도 화면 쪽이 {@link #changed()}를 부른다.
+ * 다음 접속 때 돌려줄 수 있게 한다. 화면·도마에서 플레이어가 인벤토리와 칸 사이로 옮긴 뒤에는 화면 쪽이 {@link #changed()}를
+ * 불러 플레이어 저장본도 함께 맞춘다(옮긴 것인지 여부를 리스너에 넘긴다).
  * 메인 스레드에서만 쓴다.
  */
 public final class SlotStock implements WorkbenchStock {
@@ -23,7 +24,8 @@ public final class SlotStock implements WorkbenchStock {
     private final int[] inputs;
     private final int[] results;
     private final WorkbenchStock resultsTo;
-    private Runnable listener = () -> {};
+    /** 인자: 플레이어 인벤토리와 칸 사이로 옮긴 변경이면 true, 조리 주기·반환처럼 칸만 바뀐 변경이면 false. */
+    private java.util.function.Consumer<Boolean> listener = moved -> {};
 
     /**
      * @param inventory 투입물을 담는 인벤토리 (화면이 있으면 그 화면, 없으면 보이지 않는 보관용 인벤토리)
@@ -39,7 +41,7 @@ public final class SlotStock implements WorkbenchStock {
     }
 
     /** 칸 내용이 바뀔 때 부를 동작 (엔진이 연결한다). */
-    void onChange(Runnable listener) {
+    void onChange(java.util.function.Consumer<Boolean> listener) {
         this.listener = listener;
     }
 
@@ -48,8 +50,9 @@ public final class SlotStock implements WorkbenchStock {
     }
 
     /** 칸 내용이 바뀌었다 (화면 조작 뒤 화면 쪽이 부른다). */
+    /** 플레이어가 인벤토리와 칸 사이로 아이템을 옮겼다 (화면 조작·도마 투입 뒤 부른다). */
     public void changed() {
-        listener.run();
+        listener.accept(true);
     }
 
     @Override
@@ -77,7 +80,7 @@ public final class SlotStock implements WorkbenchStock {
                 inventory.setItem(slot, stack);
             }
         }
-        changed();
+        listener.accept(false);
     }
 
     @Override
@@ -121,7 +124,7 @@ public final class SlotStock implements WorkbenchStock {
         if (left.getAmount() > 0) { // canReceive 확인 뒤라 오지 않는다. 와도 잃지 않게 받을 곳으로 보낸다
             resultsTo.give(left);
         }
-        changed();
+        listener.accept(false);
     }
 
     @Override
@@ -156,7 +159,7 @@ public final class SlotStock implements WorkbenchStock {
                 inventory.clear(slot);
             }
         }
-        changed();
+        listener.accept(false);
         return all;
     }
 

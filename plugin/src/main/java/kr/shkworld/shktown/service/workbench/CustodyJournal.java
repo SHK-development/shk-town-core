@@ -38,6 +38,8 @@ final class CustodyJournal {
     private final Map<UUID, Integer> writing = new HashMap<>();
     /** 쓰기가 끝나기를 기다리는 반환 확인. */
     private final Map<UUID, Player> waiting = new HashMap<>();
+    /** 마지막으로 기록한 투입물 총 개수. 옮긴 방향(칸으로 넣었는지, 칸에서 꺼냈는지)을 가린다. */
+    private final Map<UUID, Integer> totals = new HashMap<>();
 
     CustodyJournal(JavaPlugin plugin, DataSource database, WorkbenchTasks tasks, WorkbenchCustodyStorage storage,
                    Messages messages) {
@@ -53,13 +55,35 @@ final class CustodyJournal {
         return ready.contains(playerId);
     }
 
-    /** 투입물이 바뀌었다: 지금 내용을 기록한다. 직렬화는 여기(메인 스레드)서, 쓰기는 비동기로. */
+    /** 투입물이 바뀌었다 (조리 주기·반환처럼 칸만 바뀐 경우). */
     void record(UUID playerId, String stationId, List<ItemStack> contents) {
+        record(playerId, stationId, contents, false);
+    }
+
+    /**
+     * 투입물이 바뀌었다: 지금 내용을 기록한다. 직렬화는 여기(메인 스레드)서, 쓰기는 비동기로.
+     *
+     * <p>{@code moved}(플레이어 인벤토리와 칸 사이로 옮김)이면 플레이어 저장본(.dat)도 맞춘다. 그러지 않으면 다음 자동 저장(최대 5분)
+     * 전에 서버가 비정상 종료할 때 넣은 재료가 .dat와 기록 양쪽에 남아 두 번 받는다 (QA 2026-12-20). 두 저장 사이 몇 ms에
+     * 죽으면 {@link #release}와 같이 잃는 쪽이 아니라 두 번 받는 쪽으로 남도록 순서를 정한다: 칸으로 넣었으면 기록을 쓴 뒤,
+     * 칸에서 꺼냈으면 기록을 쓰기 전에 저장한다.
+     */
+    void record(UUID playerId, String stationId, List<ItemStack> contents, boolean moved) {
         long revision = nextRevision(playerId);
         byte[] bytes = contents.isEmpty() ? null : ItemStack.serializeItemsAsBytes(contents);
+        int total = contents.stream().mapToInt(ItemStack::getAmount).sum();
+        Integer before = totals.put(playerId, total);
+        boolean takenOut = moved && before != null && total < before;
+        boolean putIn = moved && !takenOut;
+        if (takenOut) {
+            saveInventory(playerId);
+        }
         if (!plugin.isEnabled()) { // 종료 중에는 비동기 예약이 거부되므로 바로 쓴다 (반환한 뒤 기록이 남아 두 번 주지 않게)
             try (var c = database.getConnection()) {
                 storage.save(c, playerId, stationId, bytes, revision);
+                if (putIn) {
+                    saveInventory(playerId);
+                }
             } catch (SQLException e) {
                 plugin.getLogger().log(Level.SEVERE, "요리 투입물 기록 실패(종료 중): player=" + playerId, e);
             }
@@ -70,7 +94,12 @@ final class CustodyJournal {
             try (var c = database.getConnection()) {
                 return storage.save(c, playerId, stationId, bytes, revision);
             }
-        }, saved -> written(playerId), () -> {
+        }, saved -> {
+            written(playerId);
+            if (putIn) {
+                saveInventory(playerId);
+            }
+        }, () -> {
             plugin.getLogger().severe("요리 투입물 기록 실패: player=" + playerId + " (다음 변경 때 다시 기록)");
             written(playerId);
         });
@@ -92,7 +121,7 @@ final class CustodyJournal {
      * @param player 돌려받을 플레이어 (접속이 끊겼으면 null)
      */
     void release(Player player, UUID playerId, String stationId, SlotStock stock) {
-        stock.onChange(() -> {});
+        stock.onChange(moved -> {});
         if (player == null || !player.isOnline() || player.isDead()) {
             return; // 마지막으로 기록한 내용이 그대로 남는다
         }
@@ -147,6 +176,15 @@ final class CustodyJournal {
     void quit(UUID playerId) {
         ready.remove(playerId);
         waiting.remove(playerId);
+        totals.remove(playerId);
+    }
+
+    /** 접속 중이고 살아 있으면 플레이어 저장본(.dat)을 지금 쓴다. 죽어 있으면 부활·퇴장 때 Paper가 저장한다. */
+    private void saveInventory(UUID playerId) {
+        var player = plugin.getServer().getPlayer(playerId);
+        if (player != null && player.isOnline() && !player.isDead()) {
+            player.saveData();
+        }
     }
 
     /** 인벤토리에 넣고 남으면 발밑에 이 플레이어만 주울 수 있게 떨어뜨린다. */
