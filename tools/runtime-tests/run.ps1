@@ -1239,7 +1239,13 @@ function Invoke-PhaseStep([string]$phase) {
         }
         'load-service' {
             # 알파 직전 부하(T-CORE-005): 전당포 대리 감정과 시청 물품 주문은 기본 꺼짐이라 이 단계에서만 켠다. 시청 주문은 공무원(clerk)만 한다.
-            Write-CoreConfig $coreUrl 30 "pawnshop:`n  enabled: true`ncityhall:`n  shop:`n    enabled: true`n    orderers: [clerk]"
+            # 시청 상점은 products가 있어야 켜지므로 기본 config.yml의 cityhall 구간을 그대로 쓰고 상점 사용·주문자만 바꾼다.
+            # 감정 국고 귀속은 25565 설정과 같은 60%(기본 config.yml은 0%라 국고 증가를 볼 수 없다).
+            $defaults = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\config.yml'), [System.Text.Encoding]::UTF8)
+            $cityhall = [regex]::Match($defaults, '(?ms)^cityhall:.*?(?=^[A-Za-z]|\z)').Value
+            $cityhall = $cityhall -replace '(?m)^(  shop:\r?\n    )enabled: false', '$1enabled: true' -replace '(?m)^(    orderers:) \[mayor\]', '$1 [clerk]'
+            if ($cityhall -notmatch '(?m)^    enabled: true' -or $cityhall -notmatch '(?m)^    orderers: \[clerk\]') { throw 'config.yml cityhall.shop 구간을 바꾸지 못했다(형식 변경?)' }
+            Write-CoreConfig $coreUrl 30 "pawnshop:`n  enabled: true`ntreasury:`n  revenue-percent:`n    PAWN_APPRAISAL: 60`n$cityhall"
             try { Invoke-Phase $phase } finally { Write-CoreConfig $coreUrl }
         }
         'load-facility' {
