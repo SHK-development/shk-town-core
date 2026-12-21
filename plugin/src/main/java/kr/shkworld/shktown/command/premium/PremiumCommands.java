@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.premium;
 
+import kr.shkworld.shktown.command.credit.CreditShopCommands;
 import kr.shkworld.shktown.listener.premium.PremiumEnder;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
@@ -20,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * {@code /엔더창고}(폰 프리미엄 앱 버튼이 부름, PREMIUM-REQ-003), {@code /프리미엄}(상태), {@code /프리미엄 구매} →
- * {@code /프리미엄 구매 확인}(폰 크레딧 앱 CD 상점 버튼이 부름, 30초 안에 확인), 운영 명령 {@code /shkpremium give <플레이어> <일> <사유...>},
+ * {@code /프리미엄 구매 확인}(폰 크레딧 앱 CD 상점 버튼이 부름, 30초 안에 확인, {@code 구매 조용히}는 채팅 없이 확인 대기만), 운영 명령 {@code /shkpremium give <플레이어> <일> <사유...>},
  * {@code /shkpremium info <플레이어>} (테스트·보상용). 지급은 남은 기간 뒤에 더한다.
  */
 public final class PremiumCommands {
@@ -71,7 +72,8 @@ public final class PremiumCommands {
                     } else if (args.length == 0) {
                         show(player);
                     } else if (args[0].equals("구매") && args.length <= 2) {
-                        buy(player, args.length == 2 && args[1].equals("확인"));
+                        buy(player, args.length == 2 && args[1].equals("확인"),
+                                args.length == 2 && args[1].equals(CreditShopCommands.QUIET));
                     } else {
                         player.sendMessage(messages.get("premium.usage"));
                     }
@@ -96,8 +98,11 @@ public final class PremiumCommands {
         }, () -> player.sendMessage(messages.get("premium.unavailable")));
     }
 
-    /** 처음(또는 확인이 지났으면)에는 가격과 새 만료 시각을 보여 주고, 30초 안의 확인으로 산다. */
-    private void buy(Player player, boolean confirmed) {
+    /**
+     * 처음(또는 확인이 지났으면)에는 가격과 새 만료 시각을 보여 주고, 30초 안의 확인으로 산다.
+     * {@code quiet}(구매 조용히)는 확인 대기만 만들고 채팅을 보내지 않는다(폰 메뉴가 자체 확인 화면을 띄운다).
+     */
+    private void buy(Player player, boolean confirmed, boolean quiet) {
         if (purchase == null) {
             player.sendMessage(messages.get("premium.unavailable"));
             return;
@@ -127,6 +132,9 @@ public final class PremiumCommands {
             long now = status.now();
             long next = PremiumStorage.extended(quote.expiresAt(), purchase.length(), now);
             pending.put(id, new Pending(quote.expiresAt(), System.currentTimeMillis() + CONFIRM_MILLIS));
+            if (quiet) {
+                return;
+            }
             player.sendMessage(messages.get(quote.expiresAt() > now ? "premium.confirm-extend" : "premium.confirm",
                     "days", purchase.length().toDays(), "price", purchase.price(), "balance", quote.balance(),
                     "until", status.until(next)));

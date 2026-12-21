@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * {@code /크레딧상점}: 폰 크레딧 앱 CD 상점 (크레딧 기획서 §3.다·마·사, PM ③ 2026-12-17). 프리미엄 구매와 같은 2단계 확인:
  * {@code /크레딧상점 <상품>}이 가격·잔액을 보여 주고, 30초 안의 {@code /크레딧상점 <상품> 확인}으로 산다.
+ * {@code /크레딧상점 <상품> 조용히}는 채팅 없이 확인 대기만 만든다(폰 메뉴가 자체 확인 화면을 띄울 때, UI/UX·QA 2026-12-22).
  * 이미 있는 CD 상품(프리미엄 {@code /프리미엄 구매}, 전문 라이센스 슬롯 {@code /전문라이센스 슬롯확장}, 창고 확장)은 각자의 명령을 쓴다.
  *
  * <p>값 ({@code %shktown_creditshop_...%}): {@code creditshop_count}, {@code creditshop_<n>_key|name|price|amount|state}(n은 1부터),
@@ -40,6 +41,8 @@ public final class CreditShopCommands implements CommandExecutor {
     private static final long CONFIRM_MILLIS = 30_000;
     /** 아이템화 전 설정이 쓰던 종류 이름. 도전권 아이템 상품으로 읽는다. */
     private static final String LEGACY_PASSES_KIND = "SLAUGHTER_PASSES";
+    /** 마지막 인자: 채팅 없이 확인 대기만 만든다. 프리미엄·슬롯확장 명령도 같은 낱말을 쓴다. */
+    public static final String QUIET = "조용히";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private record Pending(String key, String token, long until) {}
@@ -50,7 +53,7 @@ public final class CreditShopCommands implements CommandExecutor {
     private final Messages messages;
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
 
-    private CreditShopCommands(JavaPlugin plugin, PlayerTasks tasks, CreditShop shop, Messages messages) {
+    CreditShopCommands(JavaPlugin plugin, PlayerTasks tasks, CreditShop shop, Messages messages) {
         this.plugin = plugin;
         this.tasks = tasks;
         this.shop = shop;
@@ -119,7 +122,8 @@ public final class CreditShopCommands implements CommandExecutor {
             return true;
         }
         boolean confirm = args.length >= 2 && args[args.length - 1].equals("확인");
-        var name = String.join("", java.util.Arrays.copyOf(args, confirm ? args.length - 1 : args.length));
+        boolean quiet = args.length >= 2 && args[args.length - 1].equals(QUIET);
+        var name = String.join("", java.util.Arrays.copyOf(args, confirm || quiet ? args.length - 1 : args.length));
         var product = shop.product(name);
         if (product.isEmpty()) {
             player.sendMessage(messages.get("credit-shop.unknown"));
@@ -127,6 +131,8 @@ public final class CreditShopCommands implements CommandExecutor {
         }
         if (confirm) {
             buy(player, product.get());
+        } else if (quiet) {
+            quietQuote(player, product.get());
         } else {
             quote(player, product.get());
         }
@@ -157,6 +163,22 @@ public final class CreditShopCommands implements CommandExecutor {
             player.sendMessage(messages.get("credit-shop.confirm", "name", product.name(), "price", number(product.price()),
                     "balance", number(balance), "key", product.key()));
         }, () -> player.sendMessage(messages.get("credit-shop.unavailable")));
+    }
+
+    /** 잔액·가격은 폰 화면이 보여 주므로 DB를 읽지 않고 확인 대기만 만든다. 판매 꺼짐은 알린다(확인해도 살 수 없다). */
+    private void quietQuote(Player player, CreditProduct product) {
+        if (!product.onSale()) {
+            player.sendMessage(messages.get("credit-shop.not-on-sale", "name", product.name()));
+            return;
+        }
+        pending.put(player.getUniqueId(), new Pending(product.key(), HexFormat.of().formatHex(bytes()),
+                System.currentTimeMillis() + CONFIRM_MILLIS));
+    }
+
+    /** 테스트용: 확인 대기 중인 상품 ID(시간이 지났어도), 없으면 null. */
+    String pendingKey(UUID player) {
+        var quoted = pending.get(player);
+        return quoted == null ? null : quoted.key();
     }
 
     private static byte[] bytes() {

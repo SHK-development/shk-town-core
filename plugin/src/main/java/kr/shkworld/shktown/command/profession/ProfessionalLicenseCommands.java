@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.profession;
 
+import kr.shkworld.shktown.command.credit.CreditShopCommands;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
@@ -24,7 +25,7 @@ import java.util.UUID;
 
 /**
  * {@code /전문라이센스} 장비창 (임시, 명령): 슬롯 사용량·장착 목록, {@code 해제 <이름>} → {@code 해제 <이름> 확인},
- * {@code 슬롯확장} → {@code 슬롯확장 확인} (크레딧으로 한 칸, LICENSE-REQ-014).
+ * {@code 슬롯확장} → {@code 슬롯확장 확인} (크레딧으로 한 칸, LICENSE-REQ-014). {@code 슬롯확장 조용히}는 채팅 없이 확인 대기만 만든다.
  * 해제하면 자격증(보유)은 사라지고 등급·경험치는 남는다 (공통 라이센스 §3.바, POLICIES-POL-018).
  */
 public final class ProfessionalLicenseCommands implements CommandExecutor {
@@ -83,7 +84,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
             return true;
         }
         if (args[0].equals("슬롯확장") && args.length <= 2) {
-            expand(player, args.length == 2 && args[1].equals("확인"));
+            expand(player, args.length == 2 && args[1].equals("확인"), args.length == 2 && args[1].equals(CreditShopCommands.QUIET));
             return true;
         }
         if (!args[0].equals("해제") || args.length < 2 || args.length > 3) {
@@ -146,7 +147,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
     }
 
     /** 첫 입력은 비용·잔액을 보여 주고 30초 안의 {@code 확인}만 결제한다. 연타·중복 확인은 서비스가 한 칸만 결제한다. */
-    private void expand(Player player, boolean confirmed) {
+    private void expand(Player player, boolean confirmed, boolean quiet) {
         var id = player.getUniqueId();
         var pending = expansions.get(id);
         if (confirmed && pending != null && pending.until() >= System.currentTimeMillis()) {
@@ -180,6 +181,9 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
                 return;
             }
             expansions.put(id, new ExpansionPending(quote.extraSlots(), System.currentTimeMillis() + CONFIRM_MILLIS));
+            if (quiet) {
+                return;   // 슬롯확장 조용히: 확인 대기만 만든다(폰 메뉴가 자체 확인 화면을 띄운다)
+            }
             player.sendMessage(messages.get("professional.confirm-expand", "capacity", quote.capacity(),
                     "next", quote.capacity() + 1, "cost", quote.nextCost(), "balance", quote.balance()));
         }, () -> player.sendMessage(messages.get("professional.unavailable")));
