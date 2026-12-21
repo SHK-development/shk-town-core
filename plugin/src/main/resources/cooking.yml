@@ -53,6 +53,7 @@ eating:
     'shktown:cooking_canned_beans': {item: 'shktown:recycling_empty_tin', amount: 1, percent: 100}   # [확정] COOK-REQ-032 빈 통조림 캔 1개. 반환 확률 100%는 [임시]
     'shktown:facility_peach_can': {item: 'shktown:recycling_empty_tin', amount: 1, percent: 100}     # [확정] POL-103 먹으면 항상 공통 빈 통조림 캔
     'shktown:facility_saury_can': {item: 'shktown:recycling_empty_tin', amount: 1, percent: 100}     # [확정] POL-103
+    'shktown:facility_energy_drink': {item: 'shktown:recycling_empty_can', amount: 1, percent: 100}  # [확정] POL-116 자판기 캔 음료를 마시면 빈 캔. 수량·확률은 [임시]
 
 # 모든 레시피에 들어가는 기본값. 레시피에 같은 키가 있으면 레시피 값이 우선한다.
 recipe-defaults:
