@@ -134,7 +134,7 @@ public final class CivilRadio implements Listener {
                 return;
             }
             if (!player.getInventory().addItem(radio).isEmpty()) {
-                player.sendMessage(messages.get("civil.radio.item-no-space", "command", channel.command()));
+                messages.send(player, "civil.radio.item-no-space", "command", channel.command());
             }
             return;
         }
@@ -163,31 +163,31 @@ public final class CivilRadio implements Listener {
         var id = player.getUniqueId();
         if (channel.agency().equals(listening.get(id))) {
             listening.remove(id);
-            player.sendMessage(messages.get("civil.radio.disabled"));
+            messages.send(player, "civil.radio.disabled");
             return;
         }
         if (!civil.working(player, channel.agency())) {
-            player.sendMessage(messages.get("civil.radio.not-working"));
+            messages.send(player, "civil.radio.not-working");
             return;
         }
         listening.put(id, channel.agency());
-        player.sendMessage(messages.get("civil.radio.enabled", "command", channel.command()));
+        messages.send(player, "civil.radio.enabled", "command", channel.command());
     }
 
     private void dutyEnded(UUID id) {
         var agency = listening.remove(id);
         var player = plugin.getServer().getPlayer(id);
         if (agency != null && player != null) {
-            player.sendMessage(messages.get("civil.radio.off-duty"));
+            messages.send(player, "civil.radio.off-duty");
         }
     }
 
     private void send(Player player, Channel channel, String text) {
         if (!civil.working(player, channel.agency())) {
             if (listening.remove(player.getUniqueId()) != null) {
-                player.sendMessage(messages.get("civil.radio.off-duty"));
+                messages.send(player, "civil.radio.off-duty");
             } else {
-                player.sendMessage(messages.get("civil.radio.not-working"));
+                messages.send(player, "civil.radio.not-working");
             }
             return;
         }
@@ -242,7 +242,7 @@ public final class CivilRadio implements Listener {
         @Override
         public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(messages.get("civil.radio.players-only"));
+                messages.send(sender, "civil.radio.players-only");
                 return true;
             }
             if (args.length > 0) {

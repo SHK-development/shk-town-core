@@ -74,7 +74,7 @@ public final class Notices implements Listener {
         Objects.requireNonNull(plugin.getCommand("shknotice"), "plugin.yml에 없는 명령: shknotice")
                 .setExecutor((sender, command, label, args) -> {
                     if (!sender.hasPermission(ADMIN_PERMISSION)) {
-                        sender.sendMessage(messages.get("common.no-permission"));
+                        messages.send(sender, "common.no-permission");
                     } else if (args.length >= 1 && args[0].equalsIgnoreCase("reload")) {
                         var request = audit.request(sender, "notice.reload", args, 1);
                         if (request != null) {
@@ -105,21 +105,21 @@ public final class Notices implements Listener {
 
     private void command(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return;
         }
         var current = notices;
         if (args.length == 0) {
             if (current.isEmpty()) {
-                player.sendMessage(messages.get("notice.empty"));
+                messages.send(player, "notice.empty");
                 return;
             }
             var read = reads.getOrDefault(player.getUniqueId(), Set.of());
-            player.sendMessage(messages.get("notice.header", "unread", unread(current, read)));
+            messages.send(player, "notice.header", "unread", unread(current, read));
             for (int i = 0; i < Math.min(LIST_LIMIT, current.size()); i++) {
                 var notice = current.get(i);
-                player.sendMessage(messages.get(read.contains(notice.id()) ? "notice.line" : "notice.line-unread",
-                        "number", i + 1, "title", notice.title(), "date", notice.date()));
+                messages.send(player, read.contains(notice.id()) ? "notice.line" : "notice.line-unread",
+                        "number", i + 1, "title", notice.title(), "date", notice.date());
             }
             return;
         }
@@ -130,13 +130,13 @@ public final class Notices implements Listener {
             index = -1;
         }
         if (args.length != 1 || index < 1 || index > current.size()) {
-            player.sendMessage(messages.get("notice.usage", "count", current.size()));
+            messages.send(player, "notice.usage", "count", current.size());
             return;
         }
         var notice = current.get(index - 1);
-        player.sendMessage(messages.get("notice.title", "title", notice.title(), "date", notice.date()));
+        messages.send(player, "notice.title", "title", notice.title(), "date", notice.date());
         if (!notice.body().isEmpty()) {
-            player.sendMessage(messages.get("notice.body", "body", notice.body()));
+            messages.send(player, "notice.body", "body", notice.body());
         }
         markRead(player.getUniqueId(), notice.id());
     }
@@ -186,7 +186,7 @@ public final class Notices implements Listener {
             reads.get(id).addAll(read);
             int unread = unread(notices, read);
             if (announce && unread > 0) {
-                player.sendMessage(messages.get("notice.unread-notice", "count", unread));
+                messages.send(player, "notice.unread-notice", "count", unread);
             }
         }, () -> plugin.getLogger().warning("공지 읽음을 읽지 못했습니다: " + id));
     }

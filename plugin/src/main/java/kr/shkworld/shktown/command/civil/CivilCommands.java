@@ -106,13 +106,13 @@ public final class CivilCommands {
         @Override
         public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(messages.get("common.player-only"));
+                messages.send(sender, "common.player-only");
                 return true;
             }
             var sub = args.length == 0 ? "정보" : args[0];
             var session = service.session(player.getUniqueId());
             if (session.isEmpty()) {
-                player.sendMessage(messages.get("civil.not-member"));
+                messages.send(player, "civil.not-member");
                 return true;
             }
             var me = session.get();
@@ -121,7 +121,7 @@ public final class CivilCommands {
                 case "출근" -> clockIn(player);
                 case "퇴근" -> {
                     if (!service.clockOut(player)) {
-                        player.sendMessage(messages.get(me.head() ? "civil.head-no-clock" : "civil.not-on-duty"));
+                        messages.send(player, me.head() ? "civil.head-no-clock" : "civil.not-on-duty");
                     }
                 }
                 case "목록" -> list(player, me.agency());
@@ -138,7 +138,7 @@ public final class CivilCommands {
                     if (extension != null) {
                         extension.run(player, args);
                     } else {
-                        player.sendMessage(messages.get("civil.usage"));
+                        messages.send(player, "civil.usage");
                     }
                 }
             }
@@ -176,51 +176,51 @@ public final class CivilCommands {
 
     private void info(Player player, Session me) {
         var duty = me.duty();
-        player.sendMessage(messages.get("civil.info", "agency", me.agency().name(), "rank", me.rank().name(),
+        messages.send(player, "civil.info", "agency", me.agency().name(), "rank", me.rank().name(),
                 "state", me.head() && duty.isPresent() ? "기관장(출퇴근 없음)" : duty.isEmpty() ? "근무 없음"
-                        : me.onDuty() ? "출근" : "퇴근"));
+                        : me.onDuty() ? "출근" : "퇴근");
         if (duty.isEmpty()) {
             return;
         }
         var d = duty.get();
-        player.sendMessage(messages.get("civil.info-today", "worked", hm(me.workedSeconds()), "paid", me.paidHours(),
+        messages.send(player, "civil.info-today", "worked", hm(me.workedSeconds()), "paid", me.paidHours(),
                 "max", d.basicHours() + (me.overtimeAllowed() ? d.overtimeHours() : 0),
                 "unit", CivilRules.hourLabel(service.hourSeconds()),
-                "overtime", me.overtimeAllowed() ? "허용" : "승인 필요", "afk", me.afk() ? " (AFK: 시간 정지)" : ""));
+                "overtime", me.overtimeAllowed() ? "허용" : "승인 필요", "afk", me.afk() ? " (AFK: 시간 정지)" : "");
     }
 
     private void clockIn(Player player) {
         var result = service.clockIn(player);
         var session = service.session(player.getUniqueId()).orElseThrow();
         switch (result) {
-            case OK -> player.sendMessage(messages.get("civil.clocked-in", "agency", session.agency().name(),
-                    "worked", hm(session.workedSeconds())));
-            case HEAD -> player.sendMessage(messages.get("civil.head-no-clock"));
-            case ALREADY -> player.sendMessage(messages.get("civil.already-on-duty"));
-            case NO_DUTY -> player.sendMessage(messages.get("civil.no-duty"));
-            case FULL -> player.sendMessage(messages.get("civil.full", "cap", service.cap(session.agency().id())));
-            case CLOSED -> player.sendMessage(messages.get("civil.closed"));
-            case NOT_MEMBER -> player.sendMessage(messages.get("civil.not-member"));
+            case OK -> messages.send(player, "civil.clocked-in", "agency", session.agency().name(),
+                    "worked", hm(session.workedSeconds()));
+            case HEAD -> messages.send(player, "civil.head-no-clock");
+            case ALREADY -> messages.send(player, "civil.already-on-duty");
+            case NO_DUTY -> messages.send(player, "civil.no-duty");
+            case FULL -> messages.send(player, "civil.full", "cap", service.cap(session.agency().id()));
+            case CLOSED -> messages.send(player, "civil.closed");
+            case NOT_MEMBER -> messages.send(player, "civil.not-member");
         }
     }
 
     private void list(Player player, Agency agency) {
         tasks.run(player, c -> storage.members(c, agency.id()), members -> {
-            player.sendMessage(messages.get("civil.list-header", "agency", agency.name(), "count", members.size(),
-                    "duty", service.staffOnDuty(agency.id()), "cap", service.cap(agency.id())));
+            messages.send(player, "civil.list-header", "agency", agency.name(), "count", members.size(),
+                    "duty", service.staffOnDuty(agency.id()), "cap", service.cap(agency.id()));
             for (var member : members) {
                 var rank = agency.rank(member.rank()).map(Rank::name).orElse(member.rank());
                 var online = plugin.getServer().getPlayer(member.id());
                 var state = online == null ? "미접속" : service.session(member.id()).map(s -> s.working()
                         ? (s.afk() ? "근무 중(AFK)" : "근무 중") : "접속").orElse("접속");
-                player.sendMessage(messages.get("civil.list-line", "rank", rank, "player", member.name(), "state", state));
+                messages.send(player, "civil.list-line", "rank", rank, "player", member.name(), "state", state);
             }
-        }, () -> player.sendMessage(messages.get("civil.unavailable")));
+        }, () -> messages.send(player, "civil.unavailable"));
     }
 
     private boolean requireHead(Player player, Session me) {
         if (!me.head()) {
-            player.sendMessage(messages.get("civil.head-only"));
+            messages.send(player, "civil.head-only");
             return false;
         }
         return true;
@@ -229,7 +229,7 @@ public final class CivilCommands {
     private boolean requireRole(Player player, Session me, java.util.function.Function<Duty, java.util.Set<String>> roles) {
         var duty = me.duty();
         if (duty.isEmpty() || !(me.head() || roles.apply(duty.get()).contains(me.rank().code()))) {
-            player.sendMessage(messages.get("civil.no-authority"));
+            messages.send(player, "civil.no-authority");
             return false;
         }
         return true;
@@ -241,18 +241,18 @@ public final class CivilCommands {
             return;
         }
         if (args.length < 3) {
-            player.sendMessage(messages.get("civil.usage"));
+            messages.send(player, "civil.usage");
             return;
         }
         var target = plugin.getServer().getPlayerExact(args[1]);
         if (target == null) {
-            player.sendMessage(messages.get("civil.target-offline", "player", args[1]));
+            messages.send(player, "civil.target-offline", "player", args[1]);
             return;
         }
         var agency = me.agency();
         var rank = rank(agency, args[2]).filter(r -> !r.head());
         if (rank.isEmpty()) {
-            player.sendMessage(messages.get("civil.bad-rank", "rank", args[2]));
+            messages.send(player, "civil.bad-rank", "rank", args[2]);
             return;
         }
         var member = new Member(target.getUniqueId(), target.getName(), agency.id(), rank.get().code());
@@ -268,7 +268,7 @@ public final class CivilCommands {
             storage.put(c, member, by, System.currentTimeMillis());
             return null;
         }), refusal -> done(player, target.getUniqueId(), refusal, "civil.hired", target.getName(), rank.get(), agency),
-                () -> player.sendMessage(messages.get("civil.unavailable")));
+                () -> messages.send(player, "civil.unavailable"));
     }
 
     /** /공무 직급 <플레이어> <직급>: 기관장이 자기 기관 직원의 직급을 바꾼다(승급·강등). */
@@ -277,13 +277,13 @@ public final class CivilCommands {
             return;
         }
         if (args.length < 3) {
-            player.sendMessage(messages.get("civil.usage"));
+            messages.send(player, "civil.usage");
             return;
         }
         var agency = me.agency();
         var rank = rank(agency, args[2]).filter(r -> !r.head());
         if (rank.isEmpty()) {
-            player.sendMessage(messages.get("civil.bad-rank", "rank", args[2]));
+            messages.send(player, "civil.bad-rank", "rank", args[2]);
             return;
         }
         var by = "head:" + player.getUniqueId();
@@ -300,7 +300,7 @@ public final class CivilCommands {
             return new Change(member.get(), null);
         }), change -> done(player, change.member() == null ? null : change.member().id(), change.refusal(),
                 "civil.rank-changed", change.member() == null ? args[1] : change.member().name(), rank.get(), agency),
-                () -> player.sendMessage(messages.get("civil.unavailable")));
+                () -> messages.send(player, "civil.unavailable"));
     }
 
     private record Change(Member member, String refusal) {}
@@ -311,7 +311,7 @@ public final class CivilCommands {
             return;
         }
         if (args.length < 2) {
-            player.sendMessage(messages.get("civil.usage"));
+            messages.send(player, "civil.usage");
             return;
         }
         var agency = me.agency();
@@ -324,15 +324,15 @@ public final class CivilCommands {
             return new Change(member.get(), null);
         }), change -> {
             if (change.refusal() != null) {
-                player.sendMessage(messages.get(change.refusal(), "player", args[1]));
+                messages.send(player, change.refusal(), "player", args[1]);
                 return;
             }
             service.forceOut(change.member().id(), "dismiss:" + player.getUniqueId());
             reload(change.member().id());
             slotsChanged(change.member().id());
-            player.sendMessage(messages.get("civil.dismissed", "player", change.member().name(), "agency", agency.name()));
+            messages.send(player, "civil.dismissed", "player", change.member().name(), "agency", agency.name());
             plugin.getLogger().info("[공무직] 해임: " + change.member() + " by " + player.getName());
-        }, () -> player.sendMessage(messages.get("civil.unavailable")));
+        }, () -> messages.send(player, "civil.unavailable"));
     }
 
     /** /공무 강제퇴근 <플레이어>: 관리 직급이 같은 기관 출근자를 퇴근시킨다 (접속 종료 유예 중 포함). */
@@ -341,18 +341,18 @@ public final class CivilCommands {
             return;
         }
         if (args.length < 2) {
-            player.sendMessage(messages.get("civil.usage"));
+            messages.send(player, "civil.usage");
             return;
         }
         var agency = me.agency();
         tasks.run(player, c -> storage.memberByName(c, agency.id(), args[1]), member -> {
             if (member.isEmpty() || member.get().id().equals(player.getUniqueId())) {
-                player.sendMessage(messages.get("civil.not-our-member", "player", args[1]));
+                messages.send(player, "civil.not-our-member", "player", args[1]);
                 return;
             }
             boolean out = service.forceOut(member.get().id(), player.getName());
-            player.sendMessage(messages.get(out ? "civil.forced" : "civil.target-not-on-duty", "player", member.get().name()));
-        }, () -> player.sendMessage(messages.get("civil.unavailable")));
+            messages.send(player, out ? "civil.forced" : "civil.target-not-on-duty", "player", member.get().name());
+        }, () -> messages.send(player, "civil.unavailable"));
     }
 
     /** /공무 추가근무 <플레이어>: 승인 직급이 같은 기관 직원의 오늘 추가근무를 승인한다. */
@@ -361,7 +361,7 @@ public final class CivilCommands {
             return;
         }
         if (args.length < 2) {
-            player.sendMessage(messages.get("civil.usage"));
+            messages.send(player, "civil.usage");
             return;
         }
         var agency = me.agency();
@@ -376,17 +376,17 @@ public final class CivilCommands {
             return member;
         }), member -> {
             if (member.isEmpty()) {
-                player.sendMessage(messages.get("civil.not-our-member", "player", args[1]));
+                messages.send(player, "civil.not-our-member", "player", args[1]);
                 return;
             }
             service.overtimeApproved(member.get().id(), day);
-            player.sendMessage(messages.get("civil.overtime-approved", "player", member.get().name()));
+            messages.send(player, "civil.overtime-approved", "player", member.get().name());
             var target = plugin.getServer().getPlayer(member.get().id());
             if (target != null) {
-                target.sendMessage(messages.get("civil.overtime-granted", "player", player.getName()));
+                messages.send(target, "civil.overtime-granted", "player", player.getName());
             }
             plugin.getLogger().info("[공무직] 추가근무 승인: " + member.get().name() + " " + day + " by " + player.getName());
-        }, () -> player.sendMessage(messages.get("civil.unavailable")));
+        }, () -> messages.send(player, "civil.unavailable"));
     }
 
     /** /공무 정원 [수]: 동시 출근 한도 조회, 기관장은 하한 이상으로 바꾼다. */
@@ -394,11 +394,11 @@ public final class CivilCommands {
         var agency = me.agency();
         var duty = me.duty();
         if (duty.isEmpty()) {
-            player.sendMessage(messages.get("civil.no-duty"));
+            messages.send(player, "civil.no-duty");
             return;
         }
         if (args.length < 2) {
-            player.sendMessage(messages.get("civil.cap", "duty", service.staffOnDuty(agency.id()), "cap", service.cap(agency.id())));
+            messages.send(player, "civil.cap", "duty", service.staffOnDuty(agency.id()), "cap", service.cap(agency.id()));
             return;
         }
         if (!requireHead(player, me)) {
@@ -412,7 +412,7 @@ public final class CivilCommands {
         }
         int min = duty.get().minCap();
         if (cap < min || cap > 1000) {
-            player.sendMessage(messages.get("civil.bad-cap", "min", min));
+            messages.send(player, "civil.bad-cap", "min", min);
             return;
         }
         int value = cap;
@@ -421,9 +421,9 @@ public final class CivilCommands {
             return value;
         }), saved -> {
             service.capChanged(agency.id(), saved);
-            player.sendMessage(messages.get("civil.cap-set", "cap", saved));
+            messages.send(player, "civil.cap-set", "cap", saved);
             plugin.getLogger().info("[공무직] 동시 출근 한도: " + agency.id() + " " + saved + " by " + player.getName());
-        }, () -> player.sendMessage(messages.get("civil.unavailable")));
+        }, () -> messages.send(player, "civil.unavailable"));
     }
 
     /** /공무 위험단계 [단계]: 근무자는 현재 단계를 보고, 기관장·changers 직급은 바꾼다 (2단계 ③). */
@@ -431,29 +431,29 @@ public final class CivilCommands {
         var agency = me.agency().id();
         var settings = alert.settings(agency);
         if (settings.isEmpty()) {
-            player.sendMessage(messages.get("civil.alert.none"));
+            messages.send(player, "civil.alert.none");
             return;
         }
         if (!me.working()) {
-            player.sendMessage(messages.get("civil.alert.not-working"));
+            messages.send(player, "civil.alert.not-working");
             return;
         }
         if (args.length < 2) {
-            player.sendMessage(messages.get("civil.alert.current", "level", alert.current(agency).orElseThrow().name(),
-                    "levels", levelNames(settings.get())));
+            messages.send(player, "civil.alert.current", "level", alert.current(agency).orElseThrow().name(),
+                    "levels", levelNames(settings.get()));
             return;
         }
         if (!alert.canChange(me)) {
-            player.sendMessage(messages.get("civil.no-authority"));
+            messages.send(player, "civil.no-authority");
             return;
         }
         var level = settings.get().level(args[1]);
         if (level.isEmpty()) {
-            player.sendMessage(messages.get("civil.alert.bad-level", "levels", levelNames(settings.get())));
+            messages.send(player, "civil.alert.bad-level", "levels", levelNames(settings.get()));
             return;
         }
         alert.change(agency, level.get(), "member:" + player.getUniqueId(), me.rank().name() + " " + player.getName(),
-                () -> { }, () -> player.sendMessage(messages.get("civil.unavailable")));
+                () -> { }, () -> messages.send(player, "civil.unavailable"));
     }
 
     private static String levelNames(kr.shkworld.shktown.service.civil.CivilAlert.Settings settings) {
@@ -465,17 +465,17 @@ public final class CivilCommands {
     private void adminAlertLevel(CommandSender sender, String[] args) {
         var settings = alert.settings(args[1]);
         if (settings.isEmpty()) {
-            sender.sendMessage(messages.get("civil.alert.none"));
+            messages.send(sender, "civil.alert.none");
             return;
         }
         if (args.length < 3) {
-            sender.sendMessage(messages.get("civil.alert.current", "level", alert.current(args[1]).orElseThrow().name(),
-                    "levels", levelNames(settings.get())));
+            messages.send(sender, "civil.alert.current", "level", alert.current(args[1]).orElseThrow().name(),
+                    "levels", levelNames(settings.get()));
             return;
         }
         var level = settings.get().level(args[2]);
         if (level.isEmpty()) {
-            sender.sendMessage(messages.get("civil.alert.bad-level", "levels", levelNames(settings.get())));
+            messages.send(sender, "civil.alert.bad-level", "levels", levelNames(settings.get()));
             return;
         }
         var request = audit.request(sender, "alert.level", args, 3);
@@ -488,9 +488,9 @@ public final class CivilCommands {
                         .serialize(messages.get("civil.alert.admin-name")),
                 () -> {
                     audit.recordAsync(request.done(null, agency, "기관 위험 단계 변경", before, level.get().name()));
-                    sender.sendMessage(messages.get("civil.alert.changed-admin", "level", level.get().name()));
+                    messages.send(sender, "civil.alert.changed-admin", "level", level.get().name());
                 },
-                () -> sender.sendMessage(messages.get("civil.unavailable")));
+                () -> messages.send(sender, "civil.unavailable"));
     }
 
     /**
@@ -536,7 +536,7 @@ public final class CivilCommands {
         var agency = me.agency();
         var ranks = quotaRanks(agency);
         if (ranks.isEmpty()) {
-            player.sendMessage(messages.get("civil.rank-quota.none"));
+            messages.send(player, "civil.rank-quota.none");
             return;
         }
         if (args.length < 3) {
@@ -547,13 +547,13 @@ public final class CivilCommands {
                 }
                 return lines;
             }, lines -> {
-                player.sendMessage(messages.get("civil.rank-quota.header", "agency", agency.name()));
+                messages.send(player, "civil.rank-quota.header", "agency", agency.name());
                 for (var line : lines) {
-                    player.sendMessage(messages.get("civil.rank-quota.line", "rank", line.rank().name(),
+                    messages.send(player, "civil.rank-quota.line", "rank", line.rank().name(),
                             "count", line.count(), "quota", line.quota() <= 0
-                                    ? plain(messages.get("civil.rank-quota.unlimited")) : String.valueOf(line.quota())));
+                                    ? plain(messages.get("civil.rank-quota.unlimited")) : String.valueOf(line.quota()));
                 }
-            }, () -> player.sendMessage(messages.get("civil.unavailable")));
+            }, () -> messages.send(player, "civil.unavailable"));
             return;
         }
         if (!requireHead(player, me)) {
@@ -561,8 +561,8 @@ public final class CivilCommands {
         }
         var rank = rank(agency, args[1]).filter(ranks::contains);
         if (rank.isEmpty()) {
-            player.sendMessage(messages.get("civil.rank-quota.bad-rank", "ranks",
-                    String.join(", ", ranks.stream().map(Rank::name).toList())));
+            messages.send(player, "civil.rank-quota.bad-rank", "ranks",
+                    String.join(", ", ranks.stream().map(Rank::name).toList()));
             return;
         }
         int value;
@@ -572,7 +572,7 @@ public final class CivilCommands {
             value = -1;
         }
         if (value < 0 || value > 1000) {
-            player.sendMessage(messages.get("civil.rank-quota.bad-number"));
+            messages.send(player, "civil.rank-quota.bad-number");
             return;
         }
         int quota = value;
@@ -587,14 +587,14 @@ public final class CivilCommands {
             return -1;
         }), below -> {
             if (below >= 0) {
-                player.sendMessage(messages.get("civil.rank-quota.below-count", "rank", target.name(), "count", below));
+                messages.send(player, "civil.rank-quota.below-count", "rank", target.name(), "count", below);
                 return;
             }
             player.sendMessage(quota == 0 ? messages.get("civil.rank-quota.set-unlimited", "rank", target.name())
                     : messages.get("civil.rank-quota.set", "rank", target.name(), "quota", quota));
             plugin.getLogger().info("[공무직] 계급 정원: " + agency.id() + " " + target.code() + " " + quota + " by "
                     + player.getName());
-        }, () -> player.sendMessage(messages.get("civil.unavailable")));
+        }, () -> messages.send(player, "civil.unavailable"));
     }
 
     private static String plain(Component component) {
@@ -625,17 +625,17 @@ public final class CivilCommands {
     private void done(CommandSender sender, UUID target, String refusal, String successKey, String name, Rank rank,
                       Agency agency) {
         if (refusal != null) {
-            sender.sendMessage(messages.get(refusal, "player", name, "rank", rank.name()));
+            messages.send(sender, refusal, "player", name, "rank", rank.name());
             return;
         }
         reload(target);
         slotsChanged(target);
-        sender.sendMessage(messages.get(successKey, "player", name, "rank", rank.name(), "agency", agency.name()));
+        messages.send(sender, successKey, "player", name, "rank", rank.name(), "agency", agency.name());
         var online = plugin.getServer().getPlayer(target);
         if (online != null && !Objects.equals(online, sender)) {
-            online.sendMessage(messages.get("civil.appointed", "agency", agency.name(), "rank", rank.name()));
+            messages.send(online, "civil.appointed", "agency", agency.name(), "rank", rank.name());
             if (rank.head()) {
-                online.sendMessage(messages.get("civil.head-slots-notice"));
+                messages.send(online, "civil.head-slots-notice");
             }
         }
         plugin.getLogger().info("[공무직] 인사: " + name + " → " + agency.id() + " " + rank.code() + " by " + sender.getName());
@@ -661,7 +661,7 @@ public final class CivilCommands {
         @Override
         public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
             if (!sender.hasPermission(ADMIN)) {
-                sender.sendMessage(messages.get("common.no-permission"));
+                messages.send(sender, "common.no-permission");
                 return true;
             }
             if (args.length >= 4 && args[0].equals("임명")) {
@@ -679,7 +679,7 @@ public final class CivilCommands {
             } else if (args.length >= 2 && args[0].equals("목록")) {
                 var agency = service.rules().agency(args[1]);
                 if (agency.isEmpty()) {
-                    sender.sendMessage(messages.get("civil.bad-agency", "agency", args[1]));
+                    messages.send(sender, "civil.bad-agency", "agency", args[1]);
                 } else {
                     adminList(sender, agency.get());
                 }
@@ -739,17 +739,17 @@ public final class CivilCommands {
     private void appoint(CommandSender sender, String name, String agencyId, String rankText, kr.shkworld.shktown.service.audit.AdminAudit.Request request) {
         var agency = service.rules().agency(agencyId);
         if (agency.isEmpty()) {
-            sender.sendMessage(messages.get("civil.bad-agency", "agency", agencyId));
+            messages.send(sender, "civil.bad-agency", "agency", agencyId);
             return;
         }
         var rank = rank(agency.get(), rankText);
         if (rank.isEmpty()) {
-            sender.sendMessage(messages.get("civil.bad-rank", "rank", rankText));
+            messages.send(sender, "civil.bad-rank", "rank", rankText);
             return;
         }
         var target = known(name);
         if (target.isEmpty()) {
-            sender.sendMessage(messages.get("civil.target-unknown", "player", name));
+            messages.send(sender, "civil.target-unknown", "player", name);
             return;
         }
         var id = target.get().getUniqueId();
@@ -769,13 +769,13 @@ public final class CivilCommands {
             audit.record(c, request.done(id, display, "공무직 임명", before, agency.get().id() + " " + rank.get().code()));
             return null;
         }), refusal -> done(sender, id, refusal, "civil.hired", display, rank.get(), agency.get()),
-                () -> sender.sendMessage(messages.get("civil.unavailable")));
+                () -> messages.send(sender, "civil.unavailable"));
     }
 
     private void remove(CommandSender sender, String name, kr.shkworld.shktown.service.audit.AdminAudit.Request request) {
         var target = known(name);
         if (target.isEmpty()) {
-            sender.sendMessage(messages.get("civil.target-unknown", "player", name));
+            messages.send(sender, "civil.target-unknown", "player", name);
             return;
         }
         var id = target.get().getUniqueId();
@@ -789,25 +789,25 @@ public final class CivilCommands {
             return true;
         }), removed -> {
             if (!removed) {
-                sender.sendMessage(messages.get("civil.not-member-target", "player", name));
+                messages.send(sender, "civil.not-member-target", "player", name);
                 return;
             }
             service.forceOut(id, sender.getName());
             reload(id);
             slotsChanged(id);
-            sender.sendMessage(messages.get("civil.dismissed", "player", name, "agency", "-"));
-        }, () -> sender.sendMessage(messages.get("civil.unavailable")));
+            messages.send(sender, "civil.dismissed", "player", name, "agency", "-");
+        }, () -> messages.send(sender, "civil.unavailable"));
     }
 
     private void adminList(CommandSender sender, Agency agency) {
         tasks.run(SYSTEM, c -> storage.members(c, agency.id()), members -> {
-            sender.sendMessage(messages.get("civil.list-header", "agency", agency.name(), "count", members.size(),
-                    "duty", service.staffOnDuty(agency.id()), "cap", service.cap(agency.id())));
+            messages.send(sender, "civil.list-header", "agency", agency.name(), "count", members.size(),
+                    "duty", service.staffOnDuty(agency.id()), "cap", service.cap(agency.id()));
             for (var member : members) {
-                sender.sendMessage(messages.get("civil.list-line", "rank",
+                messages.send(sender, "civil.list-line", "rank",
                         agency.rank(member.rank()).map(Rank::name).orElse(member.rank()), "player", member.name(),
-                        "state", plugin.getServer().getPlayer(member.id()) == null ? "미접속" : "접속"));
+                        "state", plugin.getServer().getPlayer(member.id()) == null ? "미접속" : "접속");
             }
-        }, () -> sender.sendMessage(messages.get("civil.unavailable")));
+        }, () -> messages.send(sender, "civil.unavailable"));
     }
 }

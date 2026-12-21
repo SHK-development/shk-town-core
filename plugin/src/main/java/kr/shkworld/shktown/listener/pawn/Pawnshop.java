@@ -208,7 +208,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
         if (player == null) {
             sender.sendMessage("접속 중인 플레이어가 아닙니다: " + args[1]);
         } else if (!enabled) {
-            player.sendMessage(messages.get("pawnshop.disabled"));
+            messages.send(player, "pawnshop.disabled");
         } else {
             openFor(player);
         }
@@ -393,7 +393,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 case SLOT_CASH -> open(player, Page.CASH);
                 case SLOT_APPRAISE -> {
                     if (sessions == null) {
-                        player.sendMessage(messages.get("appraisal.unavailable"));
+                        messages.send(player, "appraisal.unavailable");
                     } else {
                         sessions.openProxy(player);
                     }
@@ -436,7 +436,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
         if (action.bundleId() == null) {
             // 고유 ID·원금이 없는 현금다발(CraftEngine 지급 명령 등으로 만든 것)은 교환하지 않는다 (QA P-5: 같은 아이템의 복제품을
             // 구별할 수 없다). 정상 획득 경로는 발급 때 ID와 원금을 기록한다.
-            player.sendMessage(messages.get("pawnshop.cash-unregistered"));
+            messages.send(player, "pawnshop.cash-unregistered");
             return;
         }
         service.exchange(player, action.bundleId());
@@ -446,13 +446,13 @@ public final class Pawnshop implements Listener, CommandExecutor {
     private void buyMagnifier(Player player) {
         var rules = appraising.appraisal();
         if (rules == null || service.missing().contains(rules.magnifierItem()) || !ItemPurchases.usable(purchases)) {
-            player.sendMessage(messages.get("common.purchase-unavailable"));
+            messages.send(player, "common.purchase-unavailable");
             return;
         }
         var shop = rules.shop();
         var item = rules.magnifierItem();
         if (!CustomItems.canReceive(player, CustomItems.create(item, shop.amount()))) {
-            player.sendMessage(messages.get("pawnshop.buy-no-space"));
+            messages.send(player, "pawnshop.buy-no-space");
             return;
         }
         var request = new ItemPurchaseService.Request(player.getUniqueId(), "pawn:magnifier", item, shop.amount(),
@@ -468,14 +468,14 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 case CONFIRMED -> {
                     plugin.getLogger().info("[전당포] 돋보기 구매: player=" + player.getUniqueId() + ", count=" + shop.amount()
                             + ", price=" + shop.price());
-                    player.sendMessage(messages.get("pawnshop.bought", "item", CustomItems.displayName(item),
-                            "count", shop.amount(), "price", Won.format(shop.price())));
+                    messages.send(player, "pawnshop.bought", "item", CustomItems.displayName(item),
+                            "count", shop.amount(), "price", Won.format(shop.price()));
                 }
-                case CANCELLED -> player.sendMessage(messages.get("pawnshop.buy-insufficient", "price", Won.format(shop.price())));
-                case HELD -> player.sendMessage(messages.get("common.purchase-held"));
-                case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
-                case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
-                case UNAVAILABLE -> player.sendMessage(messages.get("common.purchase-unavailable"));
+                case CANCELLED -> messages.send(player, "pawnshop.buy-insufficient", "price", Won.format(shop.price()));
+                case HELD -> messages.send(player, "common.purchase-held");
+                case DUPLICATE -> messages.send(player, "common.busy");
+                case RECORD_FAILED -> messages.send(player, "common.purchase-record-failed");
+                case UNAVAILABLE -> messages.send(player, "common.purchase-unavailable");
             }
         });
     }

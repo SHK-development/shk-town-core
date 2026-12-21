@@ -43,46 +43,46 @@ public final class VitalsCommands implements CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length < 2) {
-            sender.sendMessage(messages.get("vitals.admin-usage"));
+            messages.send(sender, "vitals.admin-usage");
             return true;
         }
         Player target = plugin.getServer().getPlayerExact(args[1]);
         if (target == null) {
-            sender.sendMessage(messages.get("vitals.admin-offline", "player", args[1]));
+            messages.send(sender, "vitals.admin-offline", "player", args[1]);
             return true;
         }
         var id = target.getUniqueId();
         switch (args[0].toLowerCase(Locale.ROOT)) {
-            case "get" -> sender.sendMessage(messages.get("vitals.admin-values", "player", target.getName(), "list",
+            case "get" -> messages.send(sender, "vitals.admin-values", "player", target.getName(), "list",
                     healthPart(id) + vitals.vitalIds().stream()
                             .map(vital -> vital + " " + vitals.placeholder(id, vital) + " (" + vitals.placeholder(id, vital + "_state") + ")")
-                            .collect(Collectors.joining(", "))));
+                            .collect(Collectors.joining(", ")));
             case "set" -> set(sender, target, args);
             case "buff" -> buff(sender, target, args);
-            case "buffs" -> sender.sendMessage(messages.get("vitals.admin-buffs", "player", target.getName(), "list",
+            case "buffs" -> messages.send(sender, "vitals.admin-buffs", "player", target.getName(), "list",
                     vitals.buffs(id).stream()
                             .map(buff -> buff.id() + " " + BuffTimers.clock(buff.secondsLeft(System.currentTimeMillis()))
                                     + (buff.uses() == null ? "" : " " + buff.uses() + "회"))
-                            .collect(Collectors.joining(", "))));
-            default -> sender.sendMessage(messages.get("vitals.admin-usage"));
+                            .collect(Collectors.joining(", ")));
+            default -> messages.send(sender, "vitals.admin-usage");
         }
         return true;
     }
 
     private void set(CommandSender sender, Player target, String[] args) {
         if (args.length < 4) {
-            sender.sendMessage(messages.get("vitals.admin-usage"));
+            messages.send(sender, "vitals.admin-usage");
             return;
         }
         double value;
         try {
             value = Double.parseDouble(args[3]);
         } catch (NumberFormatException error) {
-            sender.sendMessage(messages.get("vitals.admin-usage"));
+            messages.send(sender, "vitals.admin-usage");
             return;
         }
         if (!Double.isFinite(value)) {
-            sender.sendMessage(messages.get("vitals.admin-usage"));
+            messages.send(sender, "vitals.admin-usage");
             return;
         }
         var request = audit.request(sender, "vitals.set", args, 4);
@@ -95,19 +95,19 @@ public final class VitalsCommands implements CommandExecutor {
             health.set(target, value);
             audit.recordAsync(request.done(id, target.getName(), "health 설정", before,
                     health.placeholder(id, "health_current")));
-            sender.sendMessage(messages.get("vitals.admin-set", "player", target.getName(), "vital", "health",
-                    "current", health.placeholder(target.getUniqueId(), "health_current")));
+            messages.send(sender, "vitals.admin-set", "player", target.getName(), "vital", "health",
+                    "current", health.placeholder(target.getUniqueId(), "health_current"));
             return;
         }
         String before = vitals.placeholder(id, args[2] + "_current");
         if (!vitals.set(target, args[2], value)) {
-            sender.sendMessage(messages.get("vitals.admin-not-loaded", "player", target.getName()));
+            messages.send(sender, "vitals.admin-not-loaded", "player", target.getName());
             return;
         }
         audit.recordAsync(request.done(id, target.getName(), args[2] + " 설정", before,
                 vitals.placeholder(id, args[2] + "_current")));
-        sender.sendMessage(messages.get("vitals.admin-set", "player", target.getName(), "vital", args[2],
-                "current", vitals.placeholder(target.getUniqueId(), args[2] + "_current")));
+        messages.send(sender, "vitals.admin-set", "player", target.getName(), "vital", args[2],
+                "current", vitals.placeholder(target.getUniqueId(), args[2] + "_current"));
     }
 
     /** "health 80/100 (normal), " 또는 기절 중 "health 0/100 (fainted 20, 287s), ". 체력 규칙이 꺼져 있으면 빈 값. */
@@ -123,14 +123,14 @@ public final class VitalsCommands implements CommandExecutor {
 
     private void buff(CommandSender sender, Player target, String[] args) {
         if (args.length < 4) {
-            sender.sendMessage(messages.get("vitals.admin-usage"));
+            messages.send(sender, "vitals.admin-usage");
             return;
         }
         long seconds;
         try {
             seconds = Long.parseLong(args[3]);
         } catch (NumberFormatException error) {
-            sender.sendMessage(messages.get("vitals.admin-usage"));
+            messages.send(sender, "vitals.admin-usage");
             return;
         }
         // [횟수]는 선택이고 단위를 붙인다(3회): 숫자로 시작하는 사유를 횟수로 읽지 않는다
@@ -138,7 +138,7 @@ public final class VitalsCommands implements CommandExecutor {
         Integer uses = usesArgument.isPresent() && usesArgument.getAsLong() <= Integer.MAX_VALUE
                 ? (int) usesArgument.getAsLong() : null;
         if (seconds < 1 || (usesArgument.isPresent() && (uses == null || uses < 1))) {
-            sender.sendMessage(messages.get("vitals.admin-usage"));
+            messages.send(sender, "vitals.admin-usage");
             return;
         }
         var request = audit.request(sender, "vitals.buff", args, uses == null ? 4 : 5);
@@ -146,12 +146,12 @@ public final class VitalsCommands implements CommandExecutor {
             return;
         }
         if (!vitals.addBuff(target.getUniqueId(), args[2], seconds * 1000, uses)) {
-            sender.sendMessage(messages.get("vitals.admin-buff-unknown", "buff", args[2]));
+            messages.send(sender, "vitals.admin-buff-unknown", "buff", args[2]);
             return;
         }
         audit.recordAsync(request.done(target.getUniqueId(), target.getName(), args[2] + " 버프 " + seconds + "초"
                 + (uses == null ? "" : " " + uses + "회"), null, null));
-        sender.sendMessage(messages.get("vitals.admin-buff-added", "player", target.getName(), "buff", args[2],
-                "seconds", seconds));
+        messages.send(sender, "vitals.admin-buff-added", "player", target.getName(), "buff", args[2],
+                "seconds", seconds);
     }
 }

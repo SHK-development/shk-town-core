@@ -93,7 +93,7 @@ public final class StoragePurchaseMenu implements Listener {
                 return;
             }
             if (state.rows() >= StoragePrices.MAX_ROWS) {
-                player.sendMessage(messages.get("storage.max", "site", site.displayName()));
+                messages.send(player, "storage.max", "site", site.displayName());
                 return;
             }
             var menu = new Menu(site, state.rows());
@@ -101,7 +101,7 @@ public final class StoragePurchaseMenu implements Listener {
                     messages.get("storage.buy-title", "site", site.displayName()));
             menu.inventory.setItem(CONFIRM_SLOT, button(site, state));
             player.openInventory(menu.inventory);
-        }, () -> player.sendMessage(messages.get("storage.unavailable")));
+        }, () -> messages.send(player, "storage.unavailable"));
     }
 
     private ItemStack button(StorageSite site, State state) {
@@ -150,11 +150,11 @@ public final class StoragePurchaseMenu implements Listener {
             return;
         }
         if (menu.rows == 0 && !ItemPurchases.usable(purchases)) {
-            player.sendMessage(messages.get("common.purchase-unavailable"));
+            messages.send(player, "common.purchase-unavailable");
             return;
         }
         if (!buying.add(id)) {
-            player.sendMessage(messages.get("common.busy"));
+            messages.send(player, "common.busy");
             return;
         }
         if (menu.rows == 0) {
@@ -171,7 +171,7 @@ public final class StoragePurchaseMenu implements Listener {
         tasks.run(id, connection -> boxes.find(connection, id, site).isPresent(), unlocked -> {
             if (unlocked) {
                 buying.remove(id);
-                player.sendMessage(messages.get("storage.changed"));
+                messages.send(player, "storage.changed");
             } else if (player.isOnline()) {
                 charge(player, site);
             } else {
@@ -179,7 +179,7 @@ public final class StoragePurchaseMenu implements Listener {
             }
         }, () -> {
             buying.remove(id);
-            player.sendMessage(messages.get("storage.unavailable"));
+            messages.send(player, "storage.unavailable");
         });
     }
 
@@ -195,10 +195,10 @@ public final class StoragePurchaseMenu implements Listener {
             buying.remove(id);
             switch (outcome) {
                 case CONFIRMED -> bought(player, site, 1);
-                case CANCELLED -> player.sendMessage(messages.get("storage.money-short"));
-                case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
-                case HELD, RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-held"));
-                case UNAVAILABLE -> player.sendMessage(messages.get("storage.unavailable"));
+                case CANCELLED -> messages.send(player, "storage.money-short");
+                case DUPLICATE -> messages.send(player, "common.busy");
+                case HELD, RECORD_FAILED -> messages.send(player, "common.purchase-held");
+                case UNAVAILABLE -> messages.send(player, "storage.unavailable");
             }
         });
     }
@@ -209,17 +209,17 @@ public final class StoragePurchaseMenu implements Listener {
             buying.remove(id);
             switch (result) {
                 case EXPANDED -> bought(player, site, rows + 1);
-                case INSUFFICIENT -> player.sendMessage(messages.get("storage.credit-short"));
-                case CHANGED -> player.sendMessage(messages.get("storage.changed"));
+                case INSUFFICIENT -> messages.send(player, "storage.credit-short");
+                case CHANGED -> messages.send(player, "storage.changed");
             }
         }, () -> {
             buying.remove(id);
-            player.sendMessage(messages.get("storage.unavailable"));
+            messages.send(player, "storage.unavailable");
         });
     }
 
     private void bought(Player player, StorageSite site, int rows) {
         sessions.resize(player.getUniqueId(), site, rows);
-        player.sendMessage(messages.get("storage.bought", "site", site.displayName(), "slots", rows * 9));
+        messages.send(player, "storage.bought", "site", site.displayName(), "slots", rows * 9);
     }
 }

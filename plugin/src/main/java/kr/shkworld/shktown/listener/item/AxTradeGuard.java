@@ -48,7 +48,7 @@ public final class AxTradeGuard implements Listener {
 
     private void notify(Player player) {
         if (player != null && player.isOnline()) {
-            player.sendMessage(messages.get("item.untradable-blocked"));
+            messages.send(player, "item.untradable-blocked");
         }
     }
 

@@ -45,7 +45,7 @@ public final class WorkbenchCommands implements CommandExecutor {
 
     private boolean player(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         String sub = args.length == 0 ? "상태" : args[0];
@@ -53,16 +53,16 @@ public final class WorkbenchCommands implements CommandExecutor {
             case "상태" -> {
                 var s = engine.status(player.getUniqueId());
                 if (s.state().equals("closed")) {
-                    player.sendMessage(messages.get("workbench.not-open"));
+                    messages.send(player, "workbench.not-open");
                 } else {
-                    player.sendMessage(messages.get("workbench.status", "station", s.stationName(), "recipe",
+                    messages.send(player, "workbench.status", "station", s.stationName(), "recipe",
                             s.recipeName().isEmpty() ? "-" : s.recipeName(), "state", messages.get("workbench.state." + s.state()),
-                            "produced", s.produced(), "failed", s.failed()));
+                            "produced", s.produced(), "failed", s.failed());
                 }
             }
             case "레시피" -> {
                 if (args.length != 2) {
-                    player.sendMessage(messages.get("workbench.usage"));
+                    messages.send(player, "workbench.usage");
                 } else {
                     engine.select(player, args[1]);
                 }
@@ -74,13 +74,13 @@ public final class WorkbenchCommands implements CommandExecutor {
                 } else if (position != null) {
                     engine.moveFavorite(player, args[1], position);
                 } else {
-                    player.sendMessage(messages.get("workbench.usage"));
+                    messages.send(player, "workbench.usage");
                 }
             }
             case "시작" -> engine.start(player);
             case "중단" -> engine.stop(player);
             case "닫기" -> engine.close(player.getUniqueId(), StopReason.CLOSED, true);
-            default -> player.sendMessage(messages.get("workbench.usage"));
+            default -> messages.send(player, "workbench.usage");
         }
         return true;
     }

@@ -434,7 +434,7 @@ public final class CivilService implements Listener {
         applyPermissions(session, player);
         payDue(session); // 지난번 지급이 실패해 남은 시간이 있으면 이어서
         if (held != null && keep) {
-            player.sendMessage(messages.get("civil.rejoined"));
+            messages.send(player, "civil.rejoined");
         }
         if (!session.onDuty) {
             removeItems(player, agency, rank.head()); // 접속 종료 중 퇴근했으면 다음 접속에 회수 (경찰 기획서)
@@ -577,7 +577,7 @@ public final class CivilService implements Listener {
         var duty = session.agency.duty().orElseThrow();
         if (!session.afk) {
             if (session.working()) {
-                player.sendMessage(messages.get("civil.afk-resumed"));
+                messages.send(player, "civil.afk-resumed");
             }
             return;
         }
@@ -589,7 +589,7 @@ public final class CivilService implements Listener {
         if (!session.working()) {
             return;
         }
-        player.sendMessage(messages.get("civil.afk-paused"));
+        messages.send(player, "civil.afk-paused");
         if (session.head()) {
             return;
         }
@@ -597,7 +597,7 @@ public final class CivilService implements Listener {
             if (other != session && other.agency == session.agency && duty.afkNotify().contains(other.rank.code())) {
                 var target = plugin.getServer().getPlayer(other.id);
                 if (target != null) {
-                    target.sendMessage(messages.get("civil.afk-alert", "player", player.getName(), "rank", session.rank.name()));
+                    messages.send(target, "civil.afk-alert", "player", player.getName(), "rank", session.rank.name());
                 }
             }
         }
@@ -675,7 +675,7 @@ public final class CivilService implements Listener {
         applyPermissions(session, player);
         removeItems(player, session.agency, session.head());
         if (messageKey != null && player.isOnline()) {
-            player.sendMessage(messages.get(messageKey));
+            messages.send(player, messageKey);
         }
         for (var listener : dutyEndListeners) {
             listener.accept(session.id);
@@ -894,7 +894,7 @@ public final class CivilService implements Listener {
         }
         removed += removeFrom(player.getInventory(), items);
         if (removed > 0) {
-            player.sendMessage(messages.get("civil.items-removed", "count", removed));
+            messages.send(player, "civil.items-removed", "count", removed);
             plugin.getLogger().info("[공무직] 퇴근 물품 회수: " + player.getName() + " " + removed + "개");
         }
     }

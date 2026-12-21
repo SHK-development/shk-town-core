@@ -57,7 +57,7 @@ public final class BrokenTools implements Listener {
         var previous = lastNotice.get(player.getUniqueId());
         if (previous == null || now - previous >= NOTICE_INTERVAL_MILLIS) {
             lastNotice.put(player.getUniqueId(), now);
-            player.sendMessage(messages.get("repair.broken-use", "item", held.effectiveName()));
+            messages.send(player, "repair.broken-use", "item", held.effectiveName());
         }
         return true;
     }
@@ -124,7 +124,7 @@ public final class BrokenTools implements Listener {
         event.setCancelled(true);
         item.editMeta(Damageable.class, m -> m.setDamage(max));
         RepairItems.refreshLore(item);
-        event.getPlayer().sendMessage(messages.get("repair.broken-use", "item", item.effectiveName()));
+        messages.send(event.getPlayer(), "repair.broken-use", "item", item.effectiveName());
     }
 
     @EventHandler

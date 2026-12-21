@@ -177,7 +177,7 @@ public final class AgencyShop implements Listener {
     /** 플레이어 전용·운영 여부·종료 준비 점검. 통과하면 true. */
     private boolean ready(CommandSender sender) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return false;
         }
         if (!settings.enabled()) {
@@ -260,7 +260,7 @@ public final class AgencyShop implements Listener {
         }
         if (tasks.busy(id)) {
             pending.put(id, order);
-            player.sendMessage(messages.get("common.busy"));
+            messages.send(player, "common.busy");
             return;
         }
         var orderId = UUID.randomUUID();
@@ -311,7 +311,7 @@ public final class AgencyShop implements Listener {
                 return true;
             }
             if (tasks.busy(player.getUniqueId())) {
-                player.sendMessage(messages.get("common.busy"));
+                messages.send(player, "common.busy");
                 return true;
             }
             var retry = pendingReturns.drain();

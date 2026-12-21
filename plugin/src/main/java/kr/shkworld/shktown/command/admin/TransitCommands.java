@@ -94,7 +94,7 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
 
     private void ride(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return;
         }
         var mode = args.length >= 4 ? TransitMode.of(args[1]).orElse(null) : null;
@@ -103,7 +103,7 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
             return;
         }
         if (trips == null) {
-            sender.sendMessage(messages.get("transit.unavailable"));
+            messages.send(sender, "transit.unavailable");
             return;
         }
         var request = audit.request(sender, "transit.ride", args, 4);

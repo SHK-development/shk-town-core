@@ -167,7 +167,7 @@ public final class StoreBuyback implements Listener, CommandExecutor {
             return;
         }
         if (!sellable(item)) {
-            player.sendMessage(messages.get("store.not-sellable"));
+            messages.send(player, "store.not-sellable");
             return;
         }
         menu.slot = slot;
@@ -198,12 +198,12 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         menu.slot = -1;
         menu.inventory.setItem(CONFIRM_SLOT, guide());
         if (!expected.equals(current) || !sellable(current)) {
-            player.sendMessage(messages.get("store.changed"));
+            messages.send(player, "store.changed");
             return;
         }
         var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
         if (registration == null) {
-            player.sendMessage(messages.get("common.not-ready"));
+            messages.send(player, "common.not-ready");
             return;
         }
         long price = expected.getAmount() * pricePerItem;
@@ -218,7 +218,7 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         }
         if (!response.transactionSuccess()) {
             ticket.abandon();
-            player.sendMessage(messages.get("store.pay-failed"));
+            messages.send(player, "store.pay-failed");
             plugin.getLogger().warning("[편의점] 매입 대금 지급 실패, 아이템은 그대로: player=" + player.getUniqueId()
                     + ", price=" + price + ", " + response.errorMessage);
             return;
@@ -231,13 +231,13 @@ public final class StoreBuyback implements Listener, CommandExecutor {
                 plugin.getLogger().severe("[편의점] 회수 실패 뒤 입금 되돌리기 실패(수동 확인 필요): player="
                         + player.getUniqueId() + ", price=" + price);
             }
-            player.sendMessage(messages.get("store.changed"));
+            messages.send(player, "store.changed");
             return;
         }
         inventory.setItem(slot, null);
         player.saveData();
         plugin.getLogger().info("[편의점] 매입: player=" + player.getUniqueId() + ", type=" + expected.getType()
                 + ", id=" + customId.apply(expected) + ", count=" + expected.getAmount() + ", price=" + price);
-        player.sendMessage(messages.get("store.sold", "count", expected.getAmount(), "price", Won.format(price)));
+        messages.send(player, "store.sold", "count", expected.getAmount(), "price", Won.format(price));
     }
 }

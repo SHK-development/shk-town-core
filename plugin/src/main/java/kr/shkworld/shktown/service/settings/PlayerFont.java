@@ -222,13 +222,13 @@ public final class PlayerFont implements Listener, TabExecutor {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
                 runHooks(online, saved);
-                online.sendMessage(messages.get("ui-font.changed", "font", displayName(saved)));
+                messages.send(online, "ui-font.changed", "font", displayName(saved));
             }
             done.run();
         }, () -> {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
-                online.sendMessage(messages.get("ui-font.save-failed"));
+                messages.send(online, "ui-font.save-failed");
                 saveFailed.accept(online);
             }
         });
@@ -253,17 +253,17 @@ public final class PlayerFont implements Listener, TabExecutor {
             return openMenu(sender, args);
         }
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         if (args.length == 0) {
-            player.sendMessage(messages.get("ui-font.current", "font", displayName(font(player.getUniqueId())),
-                    "fonts", String.join(", ", displayNames())));
+            messages.send(player, "ui-font.current", "font", displayName(font(player.getUniqueId())),
+                    "fonts", String.join(", ", displayNames()));
             return true;
         }
         var chosen = args.length == 1 ? fromInput(args[0]) : null;
         if (chosen == null) {
-            player.sendMessage(messages.get("ui-font.usage", "fonts", String.join("|", displayNames())));
+            messages.send(player, "ui-font.usage", "fonts", String.join("|", displayNames()));
             return true;
         }
         change(player, chosen, () -> { });
@@ -316,12 +316,12 @@ public final class PlayerFont implements Listener, TabExecutor {
         }
         var target = Bukkit.getPlayerExact(args[2]);
         if (target == null) {
-            sender.sendMessage(messages.get("ui-font.open-offline", "player", args[2]));
+            messages.send(sender, "ui-font.open-offline", "player", args[2]);
             return true;
         }
         var menu = choices.menuName(args[1], font(target.getUniqueId()));
         if (menu == null) {
-            sender.sendMessage(messages.get("ui-font.open-bad-menu", "menu", args[1]));
+            messages.send(sender, "ui-font.open-bad-menu", "menu", args[1]);
             return true;
         }
         events.record(target, "gui_open", args[1]);

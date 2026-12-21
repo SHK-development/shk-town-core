@@ -196,13 +196,13 @@ public final class FarmingListener implements Listener {
             protectUnripe.put(id, saved);
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
-                online.sendMessage(messages.get(saved ? "living.farming.protect-on" : "living.farming.protect-off"));
+                messages.send(online, saved ? "living.farming.protect-on" : "living.farming.protect-off");
             }
             applied.run();
         }, () -> {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
-                online.sendMessage(messages.get("living.farming.protect-save-failed"));
+                messages.send(online, "living.farming.protect-save-failed");
             }
         });
     }
@@ -467,7 +467,7 @@ public final class FarmingListener implements Listener {
         event.setCancelled(true);
         var id = player.getUniqueId();
         if (!id.equals(deed.get().owner())) {
-            player.sendMessage(messages.get("living.farming.deed-not-yours"));
+            messages.send(player, "living.farming.deed-not-yours");
             return;
         }
         if (!gate.accepting()) {
@@ -475,22 +475,22 @@ public final class FarmingListener implements Listener {
             return;
         }
         if (tasks.busy(id)) {
-            player.sendMessage(messages.get("common.busy"));
+            messages.send(player, "common.busy");
             return;
         }
         var block = event.getClickedBlock();
         var plot = rules.plotAtColumn(block.getWorld().getName(), block.getX(), block.getZ());
         if (plot.isEmpty()) {
-            player.sendMessage(messages.get("living.farming.deed-outside-plot"));
+            messages.send(player, "living.farming.deed-outside-plot");
             return;
         }
         if (owners.containsKey(plot.get().id())) {
-            player.sendMessage(messages.get("living.farming.deed-plot-taken"));
+            messages.send(player, "living.farming.deed-plot-taken");
             return;
         }
         int slot = deed.get().slot();
         if (ownedSlot(id, slot).isPresent()) {
-            player.sendMessage(messages.get("living.farming.deed-slot-used", "slot", slot));
+            messages.send(player, "living.farming.deed-slot-used", "slot", slot);
             return;
         }
         var rule = rules.deeds().get(slot);
@@ -514,18 +514,18 @@ public final class FarmingListener implements Listener {
                                 plugin.getLogger().warning("농지 등록 후 서류를 찾지 못함: player=" + id + ", plot=" + plotId);
                             }
                             online.saveData();
-                            online.sendMessage(messages.get("living.farming.plot-claimed", "plot", plotId));
+                            messages.send(online, "living.farming.plot-claimed", "plot", plotId);
                             placeClaimedPots(plotId);
                         }
-                        case NO_LICENSE -> online.sendMessage(messages.get("living.farming.license-required"));
-                        case LOW_GRADE -> online.sendMessage(messages.get("living.farming.deed-use-grade", "grade", rule.grade()));
-                        case PLOT_TAKEN -> online.sendMessage(messages.get("living.farming.deed-plot-taken"));
-                        case SLOT_USED -> online.sendMessage(messages.get("living.farming.deed-slot-used", "slot", slot));
+                        case NO_LICENSE -> messages.send(online, "living.farming.license-required");
+                        case LOW_GRADE -> messages.send(online, "living.farming.deed-use-grade", "grade", rule.grade());
+                        case PLOT_TAKEN -> messages.send(online, "living.farming.deed-plot-taken");
+                        case SLOT_USED -> messages.send(online, "living.farming.deed-slot-used", "slot", slot);
                     }
                 }, () -> {
                     var online = plugin.getServer().getPlayer(id);
                     if (online != null) {
-                        online.sendMessage(messages.get("living.farming.claim-failed"));
+                        messages.send(online, "living.farming.claim-failed");
                     }
                 });
     }

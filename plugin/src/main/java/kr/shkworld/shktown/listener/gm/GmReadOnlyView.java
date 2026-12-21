@@ -136,11 +136,11 @@ public final class GmReadOnlyView implements Listener {
             case ENDER -> messages.get("gm.view.kind-ender");
         };
         if (failed) {
-            gm.sendMessage(messages.get("gm.view.unavailable"));
+            messages.send(gm, "gm.view.unavailable");
             return;
         }
         if (stored.isEmpty()) {
-            gm.sendMessage(messages.get("gm.view.none", "target", targetName, "kind", label));
+            messages.send(gm, "gm.view.none", "target", targetName, "kind", label);
             return;
         }
         ItemStack[] contents;
@@ -149,7 +149,7 @@ public final class GmReadOnlyView implements Listener {
             contents = bytes == null || bytes.length == 0 ? new ItemStack[0] : ItemStack.deserializeItemsFromBytes(bytes);
         } catch (RuntimeException error) {
             plugin.getLogger().log(Level.WARNING, "GM 보관함 내용을 읽지 못했습니다: " + targetName + " " + kind, error);
-            gm.sendMessage(messages.get("gm.view.unavailable"));
+            messages.send(gm, "gm.view.unavailable");
             return;
         }
         int size = sizeFor(stored.get().size(), contents);

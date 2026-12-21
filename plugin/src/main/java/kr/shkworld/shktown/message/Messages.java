@@ -4,8 +4,10 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
@@ -18,6 +20,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -30,6 +34,8 @@ public final class Messages {
     private static final MiniMessage MINI = MiniMessage.miniMessage();
 
     private final Map<String, String> templates;
+    /** 플레이어에게 {@link #send}로 보낸 문구를 받는 곳 (폰 안내 창 PhoneToast). 어느 스레드에서나 불릴 수 있다. */
+    private volatile BiConsumer<UUID, Component> sent = (player, message) -> { };
 
     private Messages(Map<String, String> templates) {
         this.templates = Map.copyOf(templates);
@@ -122,6 +128,23 @@ public final class Messages {
         } catch (RuntimeException error) {
             logger.warning(FILE + "의 " + key + " 형식이 잘못되어 기본 문구를 씁니다: " + error.getMessage());
             return false;
+        }
+    }
+
+    /** {@link #send}로 플레이어에게 보낸 문구를 받을 곳을 정한다 (하나만). */
+    public void onSent(BiConsumer<UUID, Component> listener) {
+        sent = Objects.requireNonNull(listener);
+    }
+
+    /**
+     * {@code to.sendMessage(get(key, placeholders))}와 같고, 받는 쪽이 플레이어면 {@link #onSent}에 알린다
+     * (폰 화면이 채팅을 가리므로 방금 온 안내를 화면 안에 다시 보여 준다).
+     */
+    public void send(CommandSender to, String key, Object... placeholders) {
+        var message = get(key, placeholders);
+        to.sendMessage(message);
+        if (to instanceof Player player) {
+            sent.accept(player.getUniqueId(), message);
         }
     }
 

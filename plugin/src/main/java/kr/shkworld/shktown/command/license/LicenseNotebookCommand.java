@@ -68,7 +68,7 @@ public final class LicenseNotebookCommand implements CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         if (args.length == 0) {
@@ -79,13 +79,13 @@ public final class LicenseNotebookCommand implements CommandExecutor {
             var line = promoteCommand(args[1]);
             // 직업이 꺼져 있으면 그 명령에 실행기가 연결되지 않는다 (모르는 명령 오류 대신 안내)
             if (line.isEmpty() || !connected(line.get().split(" ")[0])) {
-                player.sendMessage(messages.get("license-notebook.unknown-job", "jobs", String.join(", ", JOBS)));
+                messages.send(player, "license-notebook.unknown-job", "jobs", String.join(", ", JOBS));
                 return true;
             }
             player.performCommand(line.get());
             return true;
         }
-        player.sendMessage(messages.get("license-notebook.usage", "command", label));
+        messages.send(player, "license-notebook.usage", "command", label);
         return true;
     }
 
@@ -97,7 +97,7 @@ public final class LicenseNotebookCommand implements CommandExecutor {
 
     private void open(Player player) {
         if (menu.isEmpty() || !connected("shkui")) {
-            player.sendMessage(messages.get("license-notebook.menu-not-ready"));
+            messages.send(player, "license-notebook.menu-not-ready");
             return;
         }
         plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),

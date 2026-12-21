@@ -75,7 +75,7 @@ public final class BankCommands implements CommandExecutor {
             return true;
         }
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         if (command.getName().equals("거래내역")) {
@@ -87,14 +87,14 @@ public final class BankCommands implements CommandExecutor {
         } else if (args.length == 2) {
             transfers.request(player, args[0], args[1]);
         } else {
-            player.sendMessage(messages.get("bank.transfer.usage", "command", label));
+            messages.send(player, "bank.transfer.usage", "command", label);
         }
         return true;
     }
 
     private void admin(CommandSender sender, String[] args) {
         if (!(sender instanceof Player) && !(sender instanceof ConsoleCommandSender) || !sender.hasPermission(ADMIN)) {
-            sender.sendMessage(messages.get("common.no-permission"));
+            messages.send(sender, "common.no-permission");
             return;
         }
         var actor = sender instanceof Player player ? player.getUniqueId() : null;

@@ -105,7 +105,7 @@ public final class CityHallBootstrap {
         var command = Objects.requireNonNull(plugin.getCommand("시청"), "plugin.yml에 없는 명령: 시청");
         if (civil == null) {
             command.setExecutor((sender, c, label, args) -> {
-                sender.sendMessage(messages.get("cityhall.weekly-unavailable"));
+                messages.send(sender, "cityhall.weekly-unavailable");
                 return true;
             });
             return;
@@ -126,7 +126,7 @@ public final class CityHallBootstrap {
         } catch (IOException | SQLException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "시청 주간 기록을 초기화하지 못했습니다 (config.yml cityhall.weekly·DB 확인).", e);
             command.setExecutor((sender, c, label, args) -> {
-                sender.sendMessage(messages.get("cityhall.weekly-unavailable"));
+                messages.send(sender, "cityhall.weekly-unavailable");
                 return true;
             });
         }

@@ -43,7 +43,7 @@ public final class TransitCommand implements TabExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("transit-use.players-only"));
+            messages.send(sender, "transit-use.players-only");
             return true;
         }
         var sub = args.length == 0 ? "열기" : args[0].toLowerCase(Locale.ROOT);
@@ -54,17 +54,17 @@ public final class TransitCommand implements TabExecutor {
                 if (args.length == 2) {
                     use.use(player, args[1]);
                 } else {
-                    player.sendMessage(messages.get("transit-use.usage"));
+                    messages.send(player, "transit-use.usage");
                 }
             }
-            default -> player.sendMessage(messages.get("transit-use.usage"));
+            default -> messages.send(player, "transit-use.usage");
         }
         return true;
     }
 
     private void open(Player player) {
         if (use.here(player).isEmpty()) {
-            player.sendMessage(messages.get("transit-use.not-here"));
+            messages.send(player, "transit-use.not-here");
             return;
         }
         var menu = use.config().menu();
@@ -79,16 +79,16 @@ public final class TransitCommand implements TabExecutor {
     private void list(Player player) {
         var here = use.here(player);
         if (here.isEmpty()) {
-            player.sendMessage(messages.get("transit-use.not-here"));
+            messages.send(player, "transit-use.not-here");
             return;
         }
         var options = use.options(use.config(), here);
-        player.sendMessage(messages.get("transit-use.list-header", "station", here.get().station().name(), "count",
-                String.valueOf(options.size())));
+        messages.send(player, "transit-use.list-header", "station", here.get().station().name(), "count",
+                String.valueOf(options.size()));
         int shown = 0;
         for (var option : options) {
             if (shown++ == LIST_LIMIT) {
-                player.sendMessage(messages.get("transit-use.list-more", "count", String.valueOf(options.size() - LIST_LIMIT)));
+                messages.send(player, "transit-use.list-more", "count", String.valueOf(options.size() - LIST_LIMIT));
                 break;
             }
             player.sendMessage(option.fare().isPresent()

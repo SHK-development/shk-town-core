@@ -118,17 +118,17 @@ public final class TransitUse implements Listener {
     public void use(Player player, String destinationId) {
         var id = player.getUniqueId();
         if (using.containsKey(id)) {
-            player.sendMessage(messages.get("transit-use.in-use"));
+            messages.send(player, "transit-use.in-use");
             return;
         }
         if (trips == null) {
-            player.sendMessage(messages.get("transit.unavailable"));
+            messages.send(player, "transit.unavailable");
             return;
         }
         var current = config.get();
         var here = here(player);
         if (here.isEmpty()) {
-            player.sendMessage(messages.get("transit-use.not-here"));
+            messages.send(player, "transit-use.not-here");
             return;
         }
         var from = here.get().station();
@@ -182,8 +182,8 @@ public final class TransitUse implements Listener {
         var wait = new TaxiWait(spot(player), settings.waitSeconds() * 20, settings.moveTolerance(), settings.cancelOnDamage());
         var state = new Waiting();
         using.put(id, state);
-        player.sendMessage(messages.get("transit-use.taxi-wait", "station", accepted.to().name(), "seconds",
-                String.valueOf(settings.waitSeconds()), "fare", String.format("%,d", accepted.fare())));
+        messages.send(player, "transit-use.taxi-wait", "station", accepted.to().name(), "seconds",
+                String.valueOf(settings.waitSeconds()), "fare", String.format("%,d", accepted.fare()));
         int[] elapsed = {0};
         state.task = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             elapsed[0] += CHECK_TICKS;
@@ -200,7 +200,7 @@ public final class TransitUse implements Listener {
             if (result.cancelled()) {
                 using.remove(id);
                 if (result != TaxiWait.Result.OFFLINE) {
-                    player.sendMessage(messages.get("transit-use.taxi-cancel." + result.key()));
+                    messages.send(player, "transit-use.taxi-cancel." + result.key());
                 }
                 events.record(player, EVENT_CANCEL, "taxi_" + result.key());
                 return;

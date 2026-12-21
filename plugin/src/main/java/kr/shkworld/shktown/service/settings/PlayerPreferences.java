@@ -182,14 +182,14 @@ public final class PlayerPreferences implements Preferences, Listener {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
                 apply(online, preference, saved);
-                online.sendMessage(messages.get(saved ? "prefs.turned-on" : "prefs.turned-off",
-                        "name", messages.get("prefs." + preference.placeholder() + ".title")));
+                messages.send(online, saved ? "prefs.turned-on" : "prefs.turned-off",
+                        "name", messages.get("prefs." + preference.placeholder() + ".title"));
             }
             done.run();
         }, () -> {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
-                online.sendMessage(messages.get("prefs.save-failed"));
+                messages.send(online, "prefs.save-failed");
                 saveFailed.accept(online);
             }
         });

@@ -89,31 +89,31 @@ public final class EmergencyDispatch implements Listener {
     public void report(Player target, Player reporter) {
         var id = target.getUniqueId();
         if (!health.isFainted(id)) {
-            reporter.sendMessage(messages.get("medical.not-fainted", "target", target.getName()));
+            messages.send(reporter, "medical.not-fainted", "target", target.getName());
             return;
         }
         if (!payments.available()) {
-            reporter.sendMessage(messages.get("medical.unavailable"));
+            messages.send(reporter, "medical.unavailable");
             return;
         }
         if (civil.active(config.agency()) == 0) {
-            reporter.sendMessage(messages.get("medical.no-medic"));
+            messages.send(reporter, "medical.no-medic");
             return;
         }
         long now = System.currentTimeMillis();
         switch (calls.canOpen(id, now)) {
             case ALREADY_OPEN -> {
-                reporter.sendMessage(messages.get("medical.already-reported", "target", target.getName()));
+                messages.send(reporter, "medical.already-reported", "target", target.getName());
                 return;
             }
             case COOLDOWN -> {
-                reporter.sendMessage(messages.get("medical.cooldown", "seconds", (calls.cooldownLeft(id, now) + 999) / 1000));
+                messages.send(reporter, "medical.cooldown", "seconds", (calls.cooldownLeft(id, now) + 999) / 1000);
                 return;
             }
             case OPENED -> { }
         }
         if (!paying.add(id)) {
-            reporter.sendMessage(messages.get("medical.already-reported", "target", target.getName()));
+            messages.send(reporter, "medical.already-reported", "target", target.getName());
             return;
         }
         var reporterId = reporter.getUniqueId();
@@ -175,20 +175,20 @@ public final class EmergencyDispatch implements Listener {
 
     public void accept(Player medic, Player target) {
         if (!activeMedic(medic)) {
-            medic.sendMessage(messages.get("medical.not-medic"));
+            messages.send(medic, "medical.not-medic");
             return;
         }
         if (calls.assignedTo(medic.getUniqueId()).isPresent()) {
-            medic.sendMessage(messages.get("medical.already-assigned"));
+            messages.send(medic, "medical.already-assigned");
             return;
         }
         switch (calls.accept(target.getUniqueId(), medic.getUniqueId())) {
-            case NO_CALL -> medic.sendMessage(messages.get("medical.no-call", "target", target.getName()));
-            case TAKEN -> medic.sendMessage(messages.get("medical.taken", "target", target.getName()));
+            case NO_CALL -> messages.send(medic, "medical.no-call", "target", target.getName());
+            case TAKEN -> messages.send(medic, "medical.taken", "target", target.getName());
             case ACCEPTED -> {
                 plugin.getLogger().info("[119] 수락: " + medic.getName() + " → " + target.getName());
-                medic.sendMessage(messages.get("medical.accepted", "target", target.getName()));
-                target.sendMessage(messages.get("medical.coming", "medic", medic.getName()));
+                messages.send(medic, "medical.accepted", "target", target.getName());
+                messages.send(target, "medical.coming", "medic", medic.getName());
                 var notice = messages.get("medical.taken-by", "target", target.getName(), "medic", medic.getName());
                 for (var other : medics()) {
                     if (!other.equals(medic)) {
@@ -202,22 +202,22 @@ public final class EmergencyDispatch implements Listener {
     /** 거절: 신고를 끝내고 전액 환불, 같은 대상 30초 재신고 대기 (사.⑤). 다른 대원이 맡은 신고는 거절할 수 없다. */
     public void reject(Player medic, Player target) {
         if (!activeMedic(medic)) {
-            medic.sendMessage(messages.get("medical.not-medic"));
+            messages.send(medic, "medical.not-medic");
             return;
         }
         var call = calls.call(target.getUniqueId());
         if (call.isEmpty()) {
-            medic.sendMessage(messages.get("medical.no-call", "target", target.getName()));
+            messages.send(medic, "medical.no-call", "target", target.getName());
             return;
         }
         if (call.get().assigned() && !medic.getUniqueId().equals(call.get().assignee())) {
-            medic.sendMessage(messages.get("medical.taken", "target", target.getName()));
+            messages.send(medic, "medical.taken", "target", target.getName());
             return;
         }
         cancelRescue(medic.getUniqueId(), null);
         calls.reject(target.getUniqueId(), System.currentTimeMillis()).ifPresent(closed -> {
             plugin.getLogger().info("[119] 거절: " + medic.getName() + " → " + target.getName());
-            medic.sendMessage(messages.get("medical.rejected", "target", target.getName()));
+            messages.send(medic, "medical.rejected", "target", target.getName());
             finish(closed);
         });
     }
@@ -244,8 +244,8 @@ public final class EmergencyDispatch implements Listener {
         }
         rescues.put(medic.getUniqueId(), new Rescue(target.getUniqueId(), System.currentTimeMillis()));
         health.pauseFaint(target.getUniqueId(), true);
-        medic.sendMessage(messages.get("medical.rescue-start", "seconds", config.rescueMillis() / 1000));
-        target.sendMessage(messages.get("medical.rescue-start-target", "medic", medic.getName()));
+        messages.send(medic, "medical.rescue-start", "seconds", config.rescueMillis() / 1000);
+        messages.send(target, "medical.rescue-start-target", "medic", medic.getName());
     }
 
     /** 구조 취소: 기절 시간 재개, AED 소모 없음 (아). reasonKey가 null이면 알리지 않는다. */
@@ -283,9 +283,9 @@ public final class EmergencyDispatch implements Listener {
         var closed = calls.close(rescue.target(), End.RESCUED);
         closed.ifPresent(c -> payments.settle(c.call(), medic.getUniqueId(), config.fees().rescue()));
         plugin.getLogger().info("[119] 구조 성공(구조 횟수 +1): " + medic.getName() + " → " + target.getName());
-        medic.sendMessage(messages.get("medical.rescued-medic", "target", target.getName(),
-                "share", won(config.fees().rescue().medic())));
-        target.sendMessage(messages.get("medical.rescued", "medic", medic.getName()));
+        messages.send(medic, "medical.rescued-medic", "target", target.getName(),
+                "share", won(config.fees().rescue().medic()));
+        messages.send(target, "medical.rescued", "medic", medic.getName());
     }
 
     // ---------------------------------------------------------------- 상태 감시

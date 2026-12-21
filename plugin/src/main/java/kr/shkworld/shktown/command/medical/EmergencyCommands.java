@@ -38,17 +38,17 @@ public final class EmergencyCommands implements TabExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         boolean response = args.length == 2 && (args[0].equals(ACCEPT) || args[0].equals(REJECT));
         if (!(args.length == 1 || response)) {
-            player.sendMessage(messages.get("medical.usage"));
+            messages.send(player, "medical.usage");
             return true;
         }
         var target = plugin.getServer().getPlayerExact(args[args.length - 1]);
         if (target == null) {
-            player.sendMessage(messages.get("medical.target-offline", "target", args[args.length - 1]));
+            messages.send(player, "medical.target-offline", "target", args[args.length - 1]);
             return true;
         }
         if (!response) {

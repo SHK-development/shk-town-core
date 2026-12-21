@@ -114,7 +114,7 @@ public final class StorageSessions implements Listener {
             return;
         }
         if (!loading.add(key)) {
-            player.sendMessage(messages.get("common.busy"));
+            messages.send(player, "common.busy");
             return;
         }
         tasks.run(player, connection -> boxes.find(connection, key.player(), site), box -> {
@@ -135,14 +135,14 @@ public final class StorageSessions implements Listener {
             } catch (RuntimeException e) {
                 // 읽지 못한 내용은 덮어쓰지 않는다.
                 plugin.getLogger().log(Level.SEVERE, "창고 내용을 읽지 못했습니다: " + key, e);
-                player.sendMessage(messages.get("storage.unavailable"));
+                messages.send(player, "storage.unavailable");
                 return;
             }
             sessions.put(key, session);
             player.openInventory(session.inventory);
         }, () -> {
             loading.remove(key);
-            player.sendMessage(messages.get("storage.unavailable"));
+            messages.send(player, "storage.unavailable");
         });
     }
 

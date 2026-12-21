@@ -196,7 +196,7 @@ public final class VendingTheft implements Listener {
             case REGENERATING -> player.sendMessage(Component.text(vending.regeneratingMessage()));
             case READY -> {
                 if (!vending.lockpickItem().equals(CustomItems.id(player.getInventory().getItemInMainHand()))) {
-                    player.sendMessage(messages.get("theft.need-lockpick", "item", CustomItems.displayName(vending.lockpickItem())));
+                    messages.send(player, "theft.need-lockpick", "item", CustomItems.displayName(vending.lockpickItem()));
                     return;
                 }
                 withLicense(player, () -> {
@@ -219,7 +219,7 @@ public final class VendingTheft implements Listener {
     private void withLicense(Player player, Runnable next) {
         var repository = progress.get();
         if (repository == null) {
-            player.sendMessage(messages.get("theft.unavailable"));
+            messages.send(player, "theft.unavailable");
             return;
         }
         var id = player.getUniqueId();
@@ -229,14 +229,14 @@ public final class VendingTheft implements Listener {
             }
             var license = found.filter(p -> p.owned() && p.active());
             if (license.isEmpty()) {
-                player.sendMessage(messages.get("theft.no-license"));
+                messages.send(player, "theft.no-license");
             } else if (license.get().grade().number() > vending.requiredGrade().number()) {
-                player.sendMessage(messages.get("theft.grade-low", "grade", vending.requiredGrade().label()));
+                messages.send(player, "theft.grade-low", "grade", vending.requiredGrade().label());
             } else {
                 grades.put(id, license.get().grade());
                 next.run();
             }
-        }, () -> player.sendMessage(messages.get("theft.unavailable")));
+        }, () -> messages.send(player, "theft.unavailable"));
     }
 
     /** 마지막으로 확인한 등급 (성공률 계산용). */
@@ -259,11 +259,11 @@ public final class VendingTheft implements Listener {
         long now = System.currentTimeMillis();
         if (site == null || !site.lockable(now)) {
             // 그 사이 다른 사람이 열었다: 락픽을 쓰지 않는다
-            player.sendMessage(messages.get("theft.already-open"));
+            messages.send(player, "theft.already-open");
             return;
         }
         if (CustomItems.count(player, vending.lockpickItem()) < 1) {
-            player.sendMessage(messages.get("theft.need-lockpick", "item", CustomItems.displayName(vending.lockpickItem())));
+            messages.send(player, "theft.need-lockpick", "item", CustomItems.displayName(vending.lockpickItem()));
             return;
         }
         // 성공·실패와 관계없이 판정이 끝나면 락픽 1개 소모
@@ -272,7 +272,7 @@ public final class VendingTheft implements Listener {
         var grade = grades.getOrDefault(id, kr.shkworld.shktown.core.license.ProfessionalGrade.GRADE_3);
         if (!settings.odds().roll(grade, ThreadLocalRandom.current())) {
             events.record(player, "theft", "lockpick_fail");
-            player.sendMessage(messages.get("theft.lockpick-failed"));
+            messages.send(player, "theft.lockpick-failed");
             return;
         }
         site.open(id, now);
@@ -280,8 +280,8 @@ public final class VendingTheft implements Listener {
         crime(player, now);
         reports.computeIfAbsent(id, k -> new HashMap<>()).put(key, new ReportCountdown(vending.reportMillis(), now));
         plugin.getLogger().info("[절도] 자판기 개방: player=" + id + ", site=" + key);
-        player.sendMessage(messages.get("theft.opened", "chances", site.chancesLeft(now),
-                "minutes", vending.timing().openMillis() / 60_000));
+        messages.send(player, "theft.opened", "chances", site.chancesLeft(now),
+                "minutes", vending.timing().openMillis() / 60_000);
     }
 
     /** 흉조 부여·갱신 (긴 쪽 유지). 표시용으로 바닐라 Bad Omen I을 남은 시간만큼 준다. */
@@ -299,7 +299,7 @@ public final class VendingTheft implements Listener {
             return;
         }
         if (site.chancesLeft(now) <= 0) {
-            player.sendMessage(messages.get("theft.no-chances"));
+            messages.send(player, "theft.no-chances");
             return;
         }
         var id = player.getUniqueId();
@@ -326,7 +326,7 @@ public final class VendingTheft implements Listener {
                 countdown.reduce(vending.reduceOnFail());
             }
             events.record(player, "theft", "minigame_fail");
-            player.sendMessage(messages.get("theft.minigame-failed"));
+            messages.send(player, "theft.minigame-failed");
             return;
         }
         if (countdown != null) {
@@ -340,7 +340,7 @@ public final class VendingTheft implements Listener {
         var site = sites.get(key);
         if (site == null || !site.useChance(now)) {
             // 그 사이 기회가 소진됐다: 경험치·판정 없음 (신고시간 감소는 적용)
-            player.sendMessage(messages.get("theft.no-chances"));
+            messages.send(player, "theft.no-chances");
             return;
         }
         var grade = grades.getOrDefault(id, kr.shkworld.shktown.core.license.ProfessionalGrade.GRADE_3);
@@ -353,9 +353,9 @@ public final class VendingTheft implements Listener {
             long rewardDelay = TimeSettings.millis("theft-reward", vending.rewardDelayMillis());
             rewards.add(id, vending.rewardItem(), vending.rewardAmount() + extra, now + rewardDelay);
             plugin.getLogger().info("[절도] 자판기 절도 성공: player=" + id + ", site=" + key);
-            player.sendMessage(messages.get("theft.stolen", "minutes", Math.max(1, (rewardDelay + 59_999) / 60_000)));
+            messages.send(player, "theft.stolen", "minutes", Math.max(1, (rewardDelay + 59_999) / 60_000));
         } else {
-            player.sendMessage(messages.get("theft.steal-failed"));
+            messages.send(player, "theft.steal-failed");
         }
     }
 
@@ -391,13 +391,13 @@ public final class VendingTheft implements Listener {
                 if (!CustomItems.canReceive(player, stack)) {
                     // [임시] 공간이 부족하면 지급을 미룬다 (기획서 §8 미정)
                     rewards.add(id, reward.item(), reward.amount(), now + settings.provisional().rewardRetryMillis());
-                    player.sendMessage(messages.get("theft.reward-no-space"));
+                    messages.send(player, "theft.reward-no-space");
                     continue;
                 }
                 CustomItems.give(player, stack);
                 player.saveData();
                 plugin.getLogger().info("[절도] 보상 지급: player=" + id + ", item=" + reward.item());
-                player.sendMessage(messages.get("theft.reward", "item", CustomItems.displayName(reward.item())));
+                messages.send(player, "theft.reward", "item", CustomItems.displayName(reward.item()));
             }
         }
         // 닫힌 자판기의 신고 대기는 신고가 끝났거나 개방이 끝나면 정리한다 (신고 자체는 위에서 이미 처리)

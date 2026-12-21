@@ -136,11 +136,11 @@ public final class Smartphone implements Listener, CommandExecutor {
             return;
         }
         if (!CustomItems.canReceive(player, phone)) {
-            player.sendMessage(messages.get("phone.no-space"));
+            messages.send(player, "phone.no-space");
             return;
         }
         CustomItems.give(player, phone);
-        player.sendMessage(messages.get("phone.given"));
+        messages.send(player, "phone.given");
     }
 
     private int count(Player player) {
@@ -275,7 +275,7 @@ public final class Smartphone implements Listener, CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         if (args.length == 2 && args[0].equals("최근")) {
@@ -288,12 +288,12 @@ public final class Smartphone implements Listener, CommandExecutor {
 
     void open(Player player) {
         if (fainted.test(player.getUniqueId())) {
-            player.sendMessage(messages.get("phone.fainted"));
+            messages.send(player, "phone.fainted");
             return;
         }
         var shkui = plugin.getServer().getPluginCommand("shkui");
         if (menu.isEmpty() || shkui == null || shkui.getExecutor() == plugin) {
-            player.sendMessage(messages.get("phone.menu-not-ready"));
+            messages.send(player, "phone.menu-not-ready");
             return;
         }
         plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),

@@ -96,7 +96,7 @@ public final class DevPresetCommands {
     void run(Player executor, String[] args) {
         // args[0] == "preset"
         if (args.length < 2) {
-            executor.sendMessage(messages.get("dev-preset.usage"));
+            messages.send(executor, "dev-preset.usage");
             return;
         }
         switch (args[1]) {
@@ -109,24 +109,24 @@ public final class DevPresetCommands {
     private void list(CommandSender executor) {
         var names = presets.names();
         if (names.isEmpty()) {
-            executor.sendMessage(messages.get("dev-preset.list-empty"));
+            messages.send(executor, "dev-preset.list-empty");
             return;
         }
-        executor.sendMessage(messages.get("dev-preset.list-header", "count", names.size()));
+        messages.send(executor, "dev-preset.list-header", "count", names.size());
         for (var name : names) {
-            executor.sendMessage(messages.get("dev-preset.list-entry", "name", name, "count",
-                    presets.lines(name).orElseThrow().size()));
+            messages.send(executor, "dev-preset.list-entry", "name", name, "count",
+                    presets.lines(name).orElseThrow().size());
         }
     }
 
     private void apply(Player executor, String[] args) {
         var lines = presets.lines(args[1]);
         if (lines.isEmpty()) {
-            executor.sendMessage(messages.get("dev-preset.unknown", "name", args[1]));
+            messages.send(executor, "dev-preset.unknown", "name", args[1]);
             return;
         }
         if (args.length < 4) {
-            executor.sendMessage(messages.get("dev-preset.usage"));
+            messages.send(executor, "dev-preset.usage");
             return;
         }
         var target = target(executor, args[2]);
@@ -139,7 +139,7 @@ public final class DevPresetCommands {
                 DevPresets.render(template, target.getName(), id, request.reason()),
                 DevPresets.selfAudited(template))).toList();
         if (!service.start(executor, id, target.getName(), "preset", "프리셋 " + args[1], steps, request)) {
-            executor.sendMessage(messages.get("dev-preset.busy", "player", target.getName()));
+            messages.send(executor, "dev-preset.busy", "player", target.getName());
         }
     }
 
@@ -150,7 +150,7 @@ public final class DevPresetCommands {
             return;
         }
         if (args.length < 4) {
-            executor.sendMessage(messages.get("dev-preset.usage"));
+            messages.send(executor, "dev-preset.usage");
             return;
         }
         var target = target(executor, args[2]);
@@ -160,12 +160,12 @@ public final class DevPresetCommands {
         }
         var source = database.get();
         if (source == null) {
-            executor.sendMessage(messages.get("dev-preset.no-database"));
+            messages.send(executor, "dev-preset.no-database");
             return;
         }
         var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
         if (registration == null) {
-            executor.sendMessage(messages.get("dev-preset.no-economy"));
+            messages.send(executor, "dev-preset.no-economy");
             return;
         }
         var id = target.getUniqueId();
@@ -176,14 +176,14 @@ public final class DevPresetCommands {
                 deleteRecords(source, request, id, name),
                 zeroMoney(target, registration.getProvider(), request));
         if (!service.start(executor, id, name, "reset", "계정 초기화", steps, request)) {
-            executor.sendMessage(messages.get("dev-preset.busy", "player", name));
+            messages.send(executor, "dev-preset.busy", "player", name);
         }
     }
 
     private Player target(CommandSender executor, String name) {
         var target = online.apply(name);
         if (target == null) {
-            executor.sendMessage(messages.get("dev-preset.offline", "player", name));
+            messages.send(executor, "dev-preset.offline", "player", name);
         }
         return target;
     }

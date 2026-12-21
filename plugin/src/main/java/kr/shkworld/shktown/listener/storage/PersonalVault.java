@@ -151,7 +151,7 @@ public abstract class PersonalVault implements Listener {
         }
         var id = player.getUniqueId();
         if (!loading.add(id)) {
-            player.sendMessage(messages.get("common.busy"));
+            messages.send(player, "common.busy");
             return;
         }
         boolean needBox = !sessions.containsKey(id);

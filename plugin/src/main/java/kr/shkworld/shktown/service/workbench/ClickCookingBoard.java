@@ -164,7 +164,7 @@ public final class ClickCookingBoard {
             return;
         }
         engine.close(player.getUniqueId(), StopReason.CLOSED, true);
-        player.sendMessage(messages.get("workbench.board.cancelled"));
+        messages.send(player, "workbench.board.cancelled");
     }
 
     /** 손에 든 재료를 올린다. 손에서 줄이는 것과 칸에 넣는 것은 같은 틱 안에서 끝난다. */
@@ -360,7 +360,7 @@ public final class ClickCookingBoard {
                     new PlayerStock(player));
             if (!engine.attachStock(player, stock)) {
                 engine.close(player.getUniqueId(), StopReason.CLOSED, false);
-                player.sendMessage(messages.get("workbench.board.retry"));
+                messages.send(player, "workbench.board.retry");
                 return;
             }
             insert(player, session);

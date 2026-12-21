@@ -80,7 +80,7 @@ public final class DevMenu implements Listener {
 
     public void open(Player player) {
         if (!allowed.test(player)) {
-            player.sendMessage(messages.get("common.no-permission"));
+            messages.send(player, "common.no-permission");
             return;
         }
         show(player, new DevMenuModel(actions, settings, itemIds.get()));

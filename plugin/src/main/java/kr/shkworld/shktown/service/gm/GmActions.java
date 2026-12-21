@@ -118,21 +118,21 @@ public final class GmActions implements Listener {
     public void act(Player gm, String id, List<String> args) {
         var lookup = lookups.viewable(gm.getUniqueId(), gm.hasPermission(permission)).orElse(null);
         if (lookup == null) {
-            gm.sendMessage(messages.get("gm.no-lookup"));
+            messages.send(gm, "gm.no-lookup");
             return;
         }
         var spec = specs.get(id);
         if (spec == null) {
-            gm.sendMessage(messages.get("gm.action.unknown", "action", id));
+            messages.send(gm, "gm.action.unknown", "action", id);
             return;
         }
         if (args.size() != spec.arguments()) {
-            gm.sendMessage(messages.get("gm.action.arguments", "action", spec.label(), "count", spec.arguments()));
+            messages.send(gm, "gm.action.arguments", "action", spec.label(), "count", spec.arguments());
             return;
         }
         for (var value : args) {
             if (!GmActionSpec.validArgument(value)) {
-                gm.sendMessage(messages.get("gm.action.bad-argument", "value", value));
+                messages.send(gm, "gm.action.bad-argument", "value", value);
                 return;
             }
         }
@@ -147,8 +147,8 @@ public final class GmActions implements Listener {
         var started = pending.start(gm.getUniqueId(), spec, lookup.target(), lookup.targetName(), args, clock.getAsLong());
         if (started.stage() == GmPendingActions.Stage.INPUT) {
             gm.closeInventory();
-            gm.sendMessage(messages.get("gm.action.input-prompt", "prompt", spec.prompt(), "content", content(started),
-                    "cancel", cancelWord));
+            messages.send(gm, "gm.action.input-prompt", "prompt", spec.prompt(), "content", content(started),
+                    "cancel", cancelWord);
             return;
         }
         menus.confirm(gm);
@@ -158,13 +158,13 @@ public final class GmActions implements Listener {
     public void reason(Player gm, String choice) {
         var current = pending(gm.getUniqueId()).orElse(null);
         if (current == null || current.stage() == GmPendingActions.Stage.INPUT) {
-            gm.sendMessage(messages.get("gm.action.no-pending"));
+            messages.send(gm, "gm.action.no-pending");
             return;
         }
         if (choice.equalsIgnoreCase("type")) {
             pending.typeReason(gm.getUniqueId(), clock.getAsLong());
             gm.closeInventory();
-            gm.sendMessage(messages.get("gm.action.reason-prompt", "cancel", cancelWord));
+            messages.send(gm, "gm.action.reason-prompt", "cancel", cancelWord);
             return;
         }
         int index;
@@ -175,7 +175,7 @@ public final class GmActions implements Listener {
         }
         var list = reasons(current.action());
         if (index < 0 || index >= list.size()) {
-            gm.sendMessage(messages.get("gm.action.reason-unknown", "value", choice));
+            messages.send(gm, "gm.action.reason-unknown", "value", choice);
             return;
         }
         pending.reason(gm.getUniqueId(), list.get(index), clock.getAsLong());
@@ -190,11 +190,11 @@ public final class GmActions implements Listener {
     public boolean confirm(Player gm) {
         var current = pending(gm.getUniqueId()).orElse(null);
         if (current == null) {
-            gm.sendMessage(messages.get("gm.action.no-pending"));
+            messages.send(gm, "gm.action.no-pending");
             return false;
         }
         if (current.stage() != GmPendingActions.Stage.READY) {
-            gm.sendMessage(messages.get("gm.action.reason-missing"));
+            messages.send(gm, "gm.action.reason-missing");
             return false;
         }
         var spec = current.action();
@@ -204,7 +204,7 @@ public final class GmActions implements Listener {
         }
         var taken = pending.take(gm.getUniqueId(), clock.getAsLong()).orElse(null);
         if (taken == null) {
-            gm.sendMessage(messages.get("gm.action.no-pending")); // 그 사이 다른 클릭이 먼저 실행했거나 시간이 지났다
+            messages.send(gm, "gm.action.no-pending"); // 그 사이 다른 클릭이 먼저 실행했거나 시간이 지났다
             return false;
         }
         gm.closeInventory();
@@ -247,30 +247,30 @@ public final class GmActions implements Listener {
                 ran = audit.asGui(id, () -> online.performCommand(line));
             }
             if (!ran) {
-                online.sendMessage(messages.get("gm.action.command-failed", "command", spec.commandName()));
+                messages.send(online, "gm.action.command-failed", "command", spec.commandName());
             }
         });
     }
 
     public void cancel(Player gm) {
         if (pending(gm.getUniqueId()).isEmpty()) {
-            gm.sendMessage(messages.get("gm.action.no-pending"));
+            messages.send(gm, "gm.action.no-pending");
             return;
         }
         pending.cancel(gm.getUniqueId());
-        gm.sendMessage(messages.get("gm.action.cancelled"));
+        messages.send(gm, "gm.action.cancelled");
     }
 
     /** 명령이 서버에 있고 GM이 쓸 수 있는가. 아니면 안내하고 false. */
     private boolean runnable(Player gm, GmActionSpec spec) {
         var command = plugin.getServer().getCommandMap().getCommand(spec.commandName());
         if (command == null) {
-            gm.sendMessage(messages.get("gm.action.command-missing", "command", spec.commandName()));
+            messages.send(gm, "gm.action.command-missing", "command", spec.commandName());
             return false;
         }
         boolean allowed = spec.permission().isEmpty() ? command.testPermissionSilent(gm) : gm.hasPermission(spec.permission());
         if (!allowed) {
-            gm.sendMessage(messages.get("gm.action.no-permission", "action", spec.label()));
+            messages.send(gm, "gm.action.no-permission", "action", spec.label());
             return false;
         }
         return true;
@@ -299,13 +299,13 @@ public final class GmActions implements Listener {
         }
         var current = pending(gm.getUniqueId()).orElse(null);
         if (current == null) {
-            gm.sendMessage(messages.get("gm.action.no-pending"));
+            messages.send(gm, "gm.action.no-pending");
             return;
         }
         long now = clock.getAsLong();
         if (current.stage() == GmPendingActions.Stage.INPUT) {
             if (pending.input(gm.getUniqueId(), text, now) == GmPendingActions.Result.INVALID) {
-                gm.sendMessage(messages.get("gm.action.input-invalid", "value", text, "cancel", cancelWord));
+                messages.send(gm, "gm.action.input-invalid", "value", text, "cancel", cancelWord);
                 return;
             }
         } else if (current.typingReason()) {

@@ -161,11 +161,11 @@ public final class RepairStation implements Listener, CommandExecutor {
         if (player == null) {
             sender.sendMessage("접속 중인 플레이어가 아닙니다: " + args[2]);
         } else if (!settings.enabled()) {
-            player.sendMessage(messages.get("repair.disabled"));
+            messages.send(player, "repair.disabled");
         } else if (!gate.accepting()) {
             player.sendMessage(gate.refusal());
         } else if (!near(player, facility)) {
-            player.sendMessage(messages.get("repair.too-far"));
+            messages.send(player, "repair.too-far");
         } else {
             openSelect(player, facility);
         }
@@ -223,7 +223,7 @@ public final class RepairStation implements Listener, CommandExecutor {
         var stack = player.getInventory().getItem(slot);
         var gear = RepairItems.read(stack, settings.equipment()).orElse(null);
         if (gear == null || gear.durability() >= gear.max() || refusal(facility, gear, stack) != null) {
-            player.sendMessage(messages.get("repair.gear-changed"));
+            messages.send(player, "repair.gear-changed");
             openSelect(player, facility);
             return;
         }
@@ -383,7 +383,7 @@ public final class RepairStation implements Listener, CommandExecutor {
     private void confirm(Player player, Menu menu) {
         var id = player.getUniqueId();
         if (!settings.enabled()) {
-            player.sendMessage(messages.get("repair.disabled"));
+            messages.send(player, "repair.disabled");
             return;
         }
         if (!gate.accepting()) {
@@ -391,12 +391,12 @@ public final class RepairStation implements Listener, CommandExecutor {
             return;
         }
         if (processing.putIfAbsent(id, menu) != null) {
-            player.sendMessage(messages.get("repair.busy"));
+            messages.send(player, "repair.busy");
             return;
         }
         if (tasks.busy(id)) {
             processing.remove(id);
-            player.sendMessage(messages.get("repair.busy"));
+            messages.send(player, "repair.busy");
             return;
         }
         var facility = menu.facility;
@@ -423,17 +423,17 @@ public final class RepairStation implements Listener, CommandExecutor {
         var stack = player.getInventory().getItem(menu.target.slot());
         var gear = RepairItems.read(stack, settings.equipment()).orElse(null);
         if (gear == null || !menu.target.matches(gear) || refusal(menu.facility, gear, stack) != null) {
-            player.sendMessage(messages.get("repair.gear-changed"));
+            messages.send(player, "repair.gear-changed");
             return null;
         }
         var quote = menu.facility.profile().quote(gear.durability(), gear.max(), gear.count(),
                 menu.protect && protectionAvailable(menu.facility));
         if (quote == null) {
-            player.sendMessage(messages.get("repair.gear-changed"));
+            messages.send(player, "repair.gear-changed");
             return null;
         }
         if (quote.ticketsRequired() > 0 && CustomItems.count(player, settings.protectionItem()) < quote.ticketsRequired()) {
-            player.sendMessage(messages.get("repair.no-ticket"));
+            messages.send(player, "repair.no-ticket");
             return null;
         }
         return quote;
@@ -484,7 +484,7 @@ public final class RepairStation implements Listener, CommandExecutor {
             case DESTROYED -> "repair.result-destroyed";
             case PROTECTED -> "repair.result-protected";
         };
-        player.sendMessage(messages.get(key, "item", applied.item(), "fee", fee));
+        messages.send(player, key, "item", applied.item(), "fee", fee);
     }
 
     private void afterFinish(Player player, Menu menu) {
@@ -499,7 +499,7 @@ public final class RepairStation implements Listener, CommandExecutor {
     private void chargePlayer(Player player, Menu menu, RepairQuote quote) {
         var id = player.getUniqueId();
         if (payments == null || !payments.paymentsAvailable() || currency.isEmpty()) {
-            player.sendMessage(messages.get("repair.unavailable"));
+            messages.send(player, "repair.unavailable");
             processing.remove(id);
             return;
         }
@@ -509,12 +509,12 @@ public final class RepairStation implements Listener, CommandExecutor {
             if (start instanceof Start.Started started) {
                 settle(player, menu, quote, started);
             } else {
-                player.sendMessage(messages.get("repair.busy"));
+                messages.send(player, "repair.busy");
                 processing.remove(id);
             }
         }, () -> {
             processing.remove(id);
-            player.sendMessage(messages.get("repair.unavailable"));
+            messages.send(player, "repair.unavailable");
         });
     }
 
@@ -536,14 +536,14 @@ public final class RepairStation implements Listener, CommandExecutor {
         });
         switch (settlement) {
             case Settlement.Applied ignored -> report(player, applied.get(), quote.fee());
-            case Settlement.Cancel ignored -> player.sendMessage(messages.get("repair.cancelled", "fee", quote.fee()));
+            case Settlement.Cancel ignored -> messages.send(player, "repair.cancelled", "fee", quote.fee());
             case Settlement.Refund refund -> {
                 // 안내는 환불 결과를 본 뒤에 한다 (QA D-R3: 환불 미확인이면 보류).
                 plugin.getLogger().warning("[수리] 장비를 바꾸지 못해 수리비를 환불합니다: player=" + id + ", tx=" + started.txId()
                         + ", reason=" + refund.reason());
             }
             case Settlement.Hold hold -> {
-                player.sendMessage(messages.get("repair.held"));
+                messages.send(player, "repair.held");
                 plugin.getLogger().severe("[수리] 결제 보류(운영진 확인 필요): player=" + id + ", tx=" + started.txId() + ", reason="
                         + hold.reason() + ", fee=" + quote.fee() + ", note=" + hold.note());
             }
@@ -557,7 +557,7 @@ public final class RepairStation implements Listener, CommandExecutor {
         }, () -> {
             plugin.getLogger().severe("[수리] 결과 기록 실패(거래 점검 필요): player=" + id + ", tx=" + started.txId()
                     + ", settlement=" + settlement);
-            player.sendMessage(messages.get("repair.record-failed"));
+            messages.send(player, "repair.record-failed");
             afterFinish(player, menu);
         });
     }
@@ -573,8 +573,8 @@ public final class RepairStation implements Listener, CommandExecutor {
         tasks.run(player, connection -> budget.charge(connection, account, fee, refKey, note, System.currentTimeMillis()),
                 charged -> {
                     if (!charged.charged()) {
-                        player.sendMessage(messages.get(charged.result() == RepairBudget.Charge.NO_ACCOUNT
-                                ? "repair.agency-no-account" : "repair.agency-failed"));
+                        messages.send(player, charged.result() == RepairBudget.Charge.NO_ACCOUNT
+                                ? "repair.agency-no-account" : "repair.agency-failed");
                         afterFinish(player, menu);
                         return;
                     }
@@ -587,18 +587,18 @@ public final class RepairStation implements Listener, CommandExecutor {
                     } catch (ItemUntouchedException e) {
                         // 장비를 바꾸기 전이라 예산을 되돌려도 안전하다.
                         plugin.getLogger().warning("[수리] 기관 수리 반영 안 됨, 예산을 되돌립니다: " + refKey + " " + e.getMessage());
-                        player.sendMessage(messages.get("repair.agency-failed"));
+                        messages.send(player, "repair.agency-failed");
                         undo(id, account, fee, refKey, note);
                     } catch (RuntimeException e) {
                         // 장비를 바꾼 뒤의 실패: 되돌리면 공짜 수리가 되므로 예산은 두고 운영진이 확인한다.
                         plugin.getLogger().log(java.util.logging.Level.SEVERE, "[수리] 기관 수리 반영 중 실패(장비 상태 확인 필요, 예산 미반환): "
                                 + refKey + " player=" + id + " fee=" + fee, e);
-                        player.sendMessage(messages.get("repair.record-failed"));
+                        messages.send(player, "repair.record-failed");
                     }
                     afterFinish(player, menu);
                 }, () -> {
                     plugin.getLogger().severe("[수리] 기관 예산 차감 결과를 확인하지 못했습니다(장부 확인 필요): " + refKey);
-                    player.sendMessage(messages.get("repair.agency-failed"));
+                    messages.send(player, "repair.agency-failed");
                     processing.remove(id);
                 });
     }

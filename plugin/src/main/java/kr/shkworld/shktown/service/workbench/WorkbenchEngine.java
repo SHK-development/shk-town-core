@@ -221,7 +221,7 @@ public final class WorkbenchEngine {
         var placed = config.station(stationId).orElse(null);
         var profession = placed == null ? null : professions.get(placed.station().profession());
         if (placed == null || profession == null) {
-            player.sendMessage(messages.get("workbench.unknown-station"));
+            messages.send(player, "workbench.unknown-station");
             return;
         }
         close(player.getUniqueId(), StopReason.CLOSED, true);
@@ -243,7 +243,7 @@ public final class WorkbenchEngine {
             var session = new WorkbenchSession(id, placed, profession, anchor.clone(), view, opening.grade());
             session.quick(opening.quick());
             if (sessions.containsKey(id) || full(placed)) {
-                player.sendMessage(messages.get("workbench.station-busy", "station", placed.station().name()));
+                messages.send(player, "workbench.station-busy", "station", placed.station().name());
                 return;
             }
             sessions.put(id, session);
@@ -255,7 +255,7 @@ public final class WorkbenchEngine {
             publish(session);
             view.open(player, session);
             view.update(player, session, session.status());
-        }, () -> player.sendMessage(messages.get("workbench.unavailable")));
+        }, () -> messages.send(player, "workbench.unavailable"));
     }
 
     private record Opening(ProfessionalGrade grade, QuickAccess quick) {}
@@ -274,18 +274,18 @@ public final class WorkbenchEngine {
             return true;
         }
         if (grade == null) {
-            player.sendMessage(messages.get("workbench.license-required", "license", profession.name()));
+            messages.send(player, "workbench.license-required", "license", profession.name());
         }
         if (station.minRank() != Recipe.ANY_RANK) {
-            player.sendMessage(messages.get("workbench.station-locked", "station", station.name(),
-                    "grade", ProfessionalGrade.ofNumber(station.minRank()).label()));
+            messages.send(player, "workbench.station-locked", "station", station.name(),
+                    "grade", ProfessionalGrade.ofNumber(station.minRank()).label());
         }
         return false;
     }
 
     private void refuseLocked(Player player, Recipe recipe) {
-        player.sendMessage(messages.get("workbench.recipe-locked", "recipe", recipe.name(),
-                "grade", ProfessionalGrade.ofNumber(recipe.unlockRank()).label()));
+        messages.send(player, "workbench.recipe-locked", "recipe", recipe.name(),
+                "grade", ProfessionalGrade.ofNumber(recipe.unlockRank()).label());
     }
 
     /**
@@ -295,18 +295,18 @@ public final class WorkbenchEngine {
     public boolean select(Player player, String recipeId) {
         var session = sessions.get(player.getUniqueId());
         if (session == null) {
-            player.sendMessage(messages.get("workbench.not-open"));
+            messages.send(player, "workbench.not-open");
             return false;
         }
         var recipe = session.recipes().stream().filter(r -> r.id().equalsIgnoreCase(recipeId)).findFirst();
         if (recipe.isEmpty()) {
-            player.sendMessage(messages.get("workbench.unknown-recipe", "recipe", recipeId));
+            messages.send(player, "workbench.unknown-recipe", "recipe", recipeId);
             return false;
         }
         boolean unlocked = session.unlocked(recipe.get());
         if (session.production().recipe().filter(r -> r == recipe.get()).isEmpty()) {
             if (!unlocked && session.production().state() == Production.State.RUNNING) {
-                player.sendMessage(messages.get("workbench.recipe-locked-running", "recipe", recipe.get().name()));
+                messages.send(player, "workbench.recipe-locked-running", "recipe", recipe.get().name());
                 return false;
             }
             session.production().stop(StopReason.STOPPED);
@@ -331,8 +331,8 @@ public final class WorkbenchEngine {
             return false;
         }
         saveQuick(player, session, session.quick().toggleFavorite(recipe.id()));
-        player.sendMessage(messages.get(removing ? "workbench.favorite-removed" : "workbench.favorite-added",
-                "recipe", recipe.name()));
+        messages.send(player, removing ? "workbench.favorite-removed" : "workbench.favorite-added",
+                "recipe", recipe.name());
         return true;
     }
 
@@ -356,19 +356,19 @@ public final class WorkbenchEngine {
         }
         var moved = access.moveFavorite(recipe.id(), position);
         saveQuick(player, session, moved);
-        player.sendMessage(messages.get("workbench.favorite-moved", "recipe", recipe.name(),
-                "position", moved.favorites().indexOf(recipe.id()) + 1));
+        messages.send(player, "workbench.favorite-moved", "recipe", recipe.name(),
+                "position", moved.favorites().indexOf(recipe.id()) + 1);
         return true;
     }
 
     private Recipe favoriteTarget(Player player, WorkbenchSession session, String recipeId) {
         if (session == null) {
-            player.sendMessage(messages.get("workbench.not-open"));
+            messages.send(player, "workbench.not-open");
             return null;
         }
         var recipe = session.recipes().stream().filter(r -> r.id().equalsIgnoreCase(recipeId)).findFirst();
         if (recipe.isEmpty()) {
-            player.sendMessage(messages.get("workbench.unknown-recipe", "recipe", recipeId));
+            messages.send(player, "workbench.unknown-recipe", "recipe", recipeId);
         }
         return recipe.orElse(null);
     }
@@ -379,7 +379,7 @@ public final class WorkbenchEngine {
                 .anyMatch(r -> r.id().equals(id))).count() < max) {
             return false;
         }
-        player.sendMessage(messages.get("workbench.favorite-full", "max", max));
+        messages.send(player, "workbench.favorite-full", "max", max);
         return true;
     }
 
@@ -393,12 +393,12 @@ public final class WorkbenchEngine {
     public boolean start(Player player) {
         var session = sessions.get(player.getUniqueId());
         if (session == null) {
-            player.sendMessage(messages.get("workbench.not-open"));
+            messages.send(player, "workbench.not-open");
             return false;
         }
         var recipe = session.production().recipe();
         if (recipe.isEmpty()) {
-            player.sendMessage(messages.get("workbench.no-recipe"));
+            messages.send(player, "workbench.no-recipe");
             return false;
         }
         if (!gate.accepting()) {
@@ -413,7 +413,7 @@ public final class WorkbenchEngine {
         var blocked = blocker(player, session, recipe.get());
         if (blocked.isPresent()) {
             events.record(player, "craft_refuse", stopDetail(recipe.get().id(), blocked.get()));
-            player.sendMessage(messages.get("workbench.stop." + key(blocked.get())));
+            messages.send(player, "workbench.stop." + key(blocked.get()));
             session.production().refuse(blocked.get());
             refresh(player, session);
             return false;
@@ -439,8 +439,8 @@ public final class WorkbenchEngine {
     private void beginClicks(Player player, WorkbenchSession session, Recipe recipe) {
         clickBlockNoted.remove(player.getUniqueId());
         session.clicks().reset();
-        player.sendMessage(messages.get("workbench.click.armed", "recipe", recipe.name(),
-                "clicks", session.clicks().required()));
+        messages.send(player, "workbench.click.armed", "recipe", recipe.name(),
+                "clicks", session.clicks().required());
         plugin.getServer().getScheduler().runTask(plugin, () -> player.closeInventory());
         clickStatus(player, session, recipe);
     }
@@ -499,8 +499,8 @@ public final class WorkbenchEngine {
                 }
                 if (session.production().produced() + session.production().failed() > rounds) {
                     boolean success = session.production().lastSuccess().orElse(false);
-                    player.sendMessage(messages.get(success ? "workbench.click.success" : "workbench.click.failure",
-                            "recipe", recipe.name()));
+                    messages.send(player, success ? "workbench.click.success" : "workbench.click.failure",
+                            "recipe", recipe.name());
                 }
             }
         }
@@ -526,11 +526,11 @@ public final class WorkbenchEngine {
     public boolean toggleProtection(Player player) {
         var session = sessions.get(player.getUniqueId());
         if (session == null) {
-            player.sendMessage(messages.get("workbench.not-open"));
+            messages.send(player, "workbench.not-open");
             return false;
         }
         boolean on = session.toggleProtect();
-        player.sendMessage(messages.get(on ? "workbench.blueprint.protect-on" : "workbench.blueprint.protect-off"));
+        messages.send(player, on ? "workbench.blueprint.protect-on" : "workbench.blueprint.protect-off");
         refresh(player, session);
         return on;
     }
@@ -734,7 +734,7 @@ public final class WorkbenchEngine {
             }
             success = !got.isEmpty();
             if (!success) {
-                player.sendMessage(messages.get("workbench.reward-failed"));
+                messages.send(player, "workbench.reward-failed");
             }
         } else if (CraftRoll.roll(recipe, buffedSuccessRate(player, session, recipe), buffedProtection(player, session),
                 ThreadLocalRandom.current()) instanceof CraftRoll.Outcome.Failure failure) {
@@ -951,7 +951,7 @@ public final class WorkbenchEngine {
     private void notify(UUID playerId, StopReason reason) {
         var player = plugin.getServer().getPlayer(playerId);
         if (player != null && reason != StopReason.STOPPED && reason != StopReason.CLOSED && reason != StopReason.QUIT) {
-            player.sendMessage(messages.get("workbench.stop." + key(reason)));
+            messages.send(player, "workbench.stop." + key(reason));
         }
     }
 

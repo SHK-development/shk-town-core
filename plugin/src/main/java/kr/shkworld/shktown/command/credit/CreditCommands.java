@@ -90,7 +90,7 @@ public final class CreditCommands implements CommandExecutor {
 
     private boolean showBalance(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         if (args.length != 0) {

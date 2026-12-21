@@ -74,7 +74,7 @@ public final class ExtraInventory extends PersonalVault {
             if (sender instanceof Player player) {
                 open(player);
             } else {
-                sender.sendMessage(messages.get("common.player-only"));
+                messages.send(sender, "common.player-only");
             }
             return true;
         });
@@ -170,12 +170,12 @@ public final class ExtraInventory extends PersonalVault {
 
     @Override
     protected void denied(Player player) {
-        player.sendMessage(messages.get("extra-inventory.none"));
+        messages.send(player, "extra-inventory.none");
     }
 
     @Override
     protected void unavailable(Player player) {
-        player.sendMessage(messages.get("extra-inventory.unavailable"));
+        messages.send(player, "extra-inventory.unavailable");
     }
 
     @Override

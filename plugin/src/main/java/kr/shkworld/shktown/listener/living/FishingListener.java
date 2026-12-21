@@ -391,7 +391,7 @@ public final class FishingListener implements Listener {
                 grades.remove(id);
                 unlicensed.add(id);
                 if (notify && player.isOnline()) {
-                    player.sendMessage(messages.get("living.job.how-to-get.tutorial", "job", "낚시"));
+                    messages.send(player, "living.job.how-to-get.tutorial", "job", "낚시");
                 }
             }
         }, () -> loading.remove(id));

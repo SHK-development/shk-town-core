@@ -31,12 +31,12 @@ public final class GmMenus {
         var menu = configured == null ? "" : configured.trim();
         var template = plugin.getConfig().getString("gm.menu-command", "shkui open {menu} {player}").trim();
         if (menu.isEmpty() || template.isEmpty()) {
-            gm.sendMessage(messages.get("gm.menu-unavailable", "menu", menu));
+            messages.send(gm, "gm.menu-unavailable", "menu", menu);
             return;
         }
         var command = template.replace("{menu}", menu).replace("{player}", gm.getName());
         if (!plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command)) {
-            gm.sendMessage(messages.get("gm.menu-unavailable", "menu", menu));
+            messages.send(gm, "gm.menu-unavailable", "menu", menu);
         }
     }
 }

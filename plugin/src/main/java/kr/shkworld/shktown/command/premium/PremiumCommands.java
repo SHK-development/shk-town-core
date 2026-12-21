@@ -61,21 +61,21 @@ public final class PremiumCommands {
                     if (sender instanceof Player player) {
                         ender.open(player);
                     } else {
-                        sender.sendMessage(messages.get("common.player-only"));
+                        messages.send(sender, "common.player-only");
                     }
                     return true;
                 });
         Objects.requireNonNull(plugin.getCommand("프리미엄"), "plugin.yml에 없는 명령: 프리미엄")
                 .setExecutor((sender, command, label, args) -> {
                     if (!(sender instanceof Player player)) {
-                        sender.sendMessage(messages.get("common.player-only"));
+                        messages.send(sender, "common.player-only");
                     } else if (args.length == 0) {
                         show(player);
                     } else if (args[0].equals("구매") && args.length <= 2) {
                         buy(player, args.length == 2 && args[1].equals("확인"),
                                 args.length == 2 && args[1].equals(CreditShopCommands.QUIET));
                     } else {
-                        player.sendMessage(messages.get("premium.usage"));
+                        messages.send(player, "premium.usage");
                     }
                     return true;
                 });
@@ -95,7 +95,7 @@ public final class PremiumCommands {
                     ? messages.get("premium.status-active", "until", status.until(at),
                             "remaining", status.placeholder(player, "premium_remaining"))
                     : messages.get("premium.status-inactive"));
-        }, () -> player.sendMessage(messages.get("premium.unavailable")));
+        }, () -> messages.send(player, "premium.unavailable"));
     }
 
     /**
@@ -104,7 +104,7 @@ public final class PremiumCommands {
      */
     private void buy(Player player, boolean confirmed, boolean quiet) {
         if (purchase == null) {
-            player.sendMessage(messages.get("premium.unavailable"));
+            messages.send(player, "premium.unavailable");
             return;
         }
         var id = player.getUniqueId();
@@ -118,14 +118,14 @@ public final class PremiumCommands {
                         status.remember(id, outcome.expiresAt());
                         plugin.getLogger().info("프리미엄 이용권 구매: " + id + " -" + purchase.price() + "CD → "
                                 + status.until(outcome.expiresAt()));
-                        player.sendMessage(messages.get("premium.purchased", "until", status.until(outcome.expiresAt()),
-                                "balance", outcome.balance()));
+                        messages.send(player, "premium.purchased", "until", status.until(outcome.expiresAt()),
+                                "balance", outcome.balance());
                     }
-                    case INSUFFICIENT -> player.sendMessage(messages.get("premium.insufficient",
-                            "price", purchase.price(), "balance", outcome.balance()));
-                    case CHANGED -> player.sendMessage(messages.get("premium.changed"));
+                    case INSUFFICIENT -> messages.send(player, "premium.insufficient",
+                            "price", purchase.price(), "balance", outcome.balance());
+                    case CHANGED -> messages.send(player, "premium.changed");
                 }
-            }, () -> player.sendMessage(messages.get("premium.unavailable")));
+            }, () -> messages.send(player, "premium.unavailable"));
             return;
         }
         tasks.runSelfConnecting(id, () -> purchase.quote(id), quote -> {
@@ -135,15 +135,15 @@ public final class PremiumCommands {
             if (quiet) {
                 return;
             }
-            player.sendMessage(messages.get(quote.expiresAt() > now ? "premium.confirm-extend" : "premium.confirm",
+            messages.send(player, quote.expiresAt() > now ? "premium.confirm-extend" : "premium.confirm",
                     "days", purchase.length().toDays(), "price", purchase.price(), "balance", quote.balance(),
-                    "until", status.until(next)));
-        }, () -> player.sendMessage(messages.get("premium.unavailable")));
+                    "until", status.until(next));
+        }, () -> messages.send(player, "premium.unavailable"));
     }
 
     private void admin(CommandSender sender, String[] args) {
         if (!sender.hasPermission(ADMIN_PERMISSION)) {
-            sender.sendMessage(messages.get("common.no-permission"));
+            messages.send(sender, "common.no-permission");
             return;
         }
         if (args.length >= 3 && args[0].equalsIgnoreCase("give")) {
@@ -205,7 +205,7 @@ public final class PremiumCommands {
             sender.sendMessage(name + " 프리미엄 +" + length.toDays() + "일, 만료 " + status.until(expires));
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
-                online.sendMessage(messages.get("premium.granted", "until", status.until(expires)));
+                messages.send(online, "premium.granted", "until", status.until(expires));
             }
         }, () -> sender.sendMessage("프리미엄 지급 실패 (DB). 서버 로그를 확인하세요."));
     }

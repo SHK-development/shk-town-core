@@ -119,12 +119,12 @@ public final class AdminAudit {
         var problem = AdminReason.problem(reason);
         if (problem == AdminReason.Problem.MISSING) {
             var examples = String.join(", ", reasons.forAction(action).stream().limit(4).toList());
-            sender.sendMessage(messages.get("admin-audit.reason-required", "examples",
-                    examples.isEmpty() ? "-" : examples));
+            messages.send(sender, "admin-audit.reason-required", "examples",
+                    examples.isEmpty() ? "-" : examples);
             return null;
         }
         if (problem == AdminReason.Problem.TOO_LONG) {
-            sender.sendMessage(messages.get("admin-audit.reason-too-long", "max", AdminReason.MAX_LENGTH));
+            messages.send(sender, "admin-audit.reason-too-long", "max", AdminReason.MAX_LENGTH);
             return null;
         }
         return new Request(actor(sender), source, action, AdminReason.normalize(reason));

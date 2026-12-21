@@ -38,7 +38,7 @@ public final class TreatmentCommands implements TabExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         if (args.length == 1 && args[0].equals(ACCEPT)) {
@@ -46,7 +46,7 @@ public final class TreatmentCommands implements TabExecutor {
         } else if (args.length == 1 && args[0].equals(REJECT)) {
             treatments.reject(player);
         } else {
-            player.sendMessage(messages.get("medical.treatment-usage"));
+            messages.send(player, "medical.treatment-usage");
         }
         return true;
     }

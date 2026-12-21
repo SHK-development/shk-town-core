@@ -67,14 +67,14 @@ public final class GmCommand implements CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player gm)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         if (!gm.hasPermission(PERMISSION)) {
             return true; // plugin.yml 권한이 먼저 막는다. 여기까지 왔다면 도중에 잃은 경우다.
         }
         if (args.length == 0) {
-            gm.sendMessage(messages.get("gm.usage"));
+            messages.send(gm, "gm.usage");
             return true;
         }
         var action = args[0].toLowerCase(Locale.ROOT);
@@ -87,14 +87,14 @@ public final class GmCommand implements CommandExecutor {
                 if (args.length >= 2) {
                     actions.act(gm, args[1], List.of(args).subList(2, args.length));
                 } else {
-                    gm.sendMessage(messages.get("gm.usage"));
+                    messages.send(gm, "gm.usage");
                 }
             }
             case "reason" -> {
                 if (args.length == 2) {
                     actions.reason(gm, args[1]);
                 } else {
-                    gm.sendMessage(messages.get("gm.usage"));
+                    messages.send(gm, "gm.usage");
                 }
             }
             case "confirm" -> {
@@ -107,14 +107,14 @@ public final class GmCommand implements CommandExecutor {
                 if (args.length == 2) {
                     lookup(gm, args[1]);
                 } else {
-                    gm.sendMessage(messages.get("gm.usage"));
+                    messages.send(gm, "gm.usage");
                 }
             }
             default -> {
                 if (args.length == 1) {
                     lookup(gm, args[0]);
                 } else {
-                    gm.sendMessage(messages.get("gm.usage"));
+                    messages.send(gm, "gm.usage");
                 }
             }
         }
@@ -125,7 +125,7 @@ public final class GmCommand implements CommandExecutor {
         var online = plugin.getServer().getPlayerExact(name);
         OfflinePlayer target = online != null ? online : plugin.getServer().getOfflinePlayerIfCached(name);
         if (target == null) {
-            gm.sendMessage(messages.get("gm.not-found", "name", name));
+            messages.send(gm, "gm.not-found", "name", name);
             return;
         }
         load(gm, target);
@@ -134,7 +134,7 @@ public final class GmCommand implements CommandExecutor {
     private void refresh(Player gm) {
         var current = lookups.latest(gm.getUniqueId());
         if (current.isEmpty()) {
-            gm.sendMessage(messages.get("gm.no-lookup"));
+            messages.send(gm, "gm.no-lookup");
             return;
         }
         load(gm, plugin.getServer().getOfflinePlayer(current.get().target()));
@@ -149,7 +149,7 @@ public final class GmCommand implements CommandExecutor {
                 target.isOnline() || target.getLastPlayed() <= 0 ? OptionalLong.empty() : OptionalLong.of(target.getLastPlayed()),
                 balance(target));
         long ticket = lookups.begin(gmId);
-        gm.sendMessage(messages.get("gm.loading", "name", name));
+        messages.send(gm, "gm.loading", "name", name);
         var scheduler = plugin.getServer().getScheduler();
         PlayerTasks.background(plugin, () -> {
             var snapshot = loader.load(targetId, live);
@@ -167,7 +167,7 @@ public final class GmCommand implements CommandExecutor {
             return; // 그 사이 새 조회가 시작됐다.
         }
         if (!snapshot.failed().isEmpty()) {
-            gm.sendMessage(messages.get("gm.partial", "sections", String.join(", ", snapshot.failed())));
+            messages.send(gm, "gm.partial", "sections", String.join(", ", snapshot.failed()));
         }
         openMenu(gm);
     }
@@ -197,8 +197,8 @@ public final class GmCommand implements CommandExecutor {
     private void storage(Player gm, String[] args) {
         var site = args.length == 2 ? StorageSite.parse(args[1]) : java.util.Optional.<StorageSite>empty();
         if (site.isEmpty()) {
-            gm.sendMessage(messages.get("gm.storage-usage",
-                    "sites", Arrays.stream(StorageSite.values()).map(StorageSite::id).collect(java.util.stream.Collectors.joining(", "))));
+            messages.send(gm, "gm.storage-usage",
+                    "sites", Arrays.stream(StorageSite.values()).map(StorageSite::id).collect(java.util.stream.Collectors.joining(", ")));
             return;
         }
         openView(gm, GmReadOnlyView.Kind.STORAGE, site.get());
@@ -207,7 +207,7 @@ public final class GmCommand implements CommandExecutor {
     private void openView(Player gm, GmReadOnlyView.Kind kind, StorageSite site) {
         var current = lookups.viewable(gm.getUniqueId(), gm.hasPermission(PERMISSION));
         if (current.isEmpty()) {
-            gm.sendMessage(messages.get("gm.no-lookup"));
+            messages.send(gm, "gm.no-lookup");
             return;
         }
         views.open(gm, current.get().target(), current.get().targetName(), kind, site);

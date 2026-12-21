@@ -204,7 +204,7 @@ public final class SlaughterModule {
 
     public void command(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return;
         }
         if (!gate.accepting()) {
@@ -214,14 +214,14 @@ public final class SlaughterModule {
         if (args.length == 1 && args[0].equals("나가기")) {
             var active = byPlayer.get(player.getUniqueId());
             if (active == null) {
-                player.sendMessage(messages.get("living.slaughter.not-in-session"));
+                messages.send(player, "living.slaughter.not-in-session");
             } else {
                 end(active, End.LEFT);
             }
             return;
         }
         if (tasks.busy(player.getUniqueId())) {
-            sender.sendMessage(messages.get("common.busy"));
+            messages.send(sender, "common.busy");
             return;
         }
         if (args.length == 0 || (args.length == 1 && args[0].equals("정보"))) {
@@ -231,7 +231,7 @@ public final class SlaughterModule {
         } else if (args[0].equals("입장") && args.length == 2) {
             enter(player, args[1]);
         } else {
-            player.sendMessage(messages.get("living.slaughter.usage"));
+            messages.send(player, "living.slaughter.usage");
         }
     }
 
@@ -239,14 +239,14 @@ public final class SlaughterModule {
         var id = player.getUniqueId();
         long day = TimeSettings.slaughterPeriod(java.time.Instant.now(), rules.zone());
         tasks.run(player, connection -> storage.wallet(connection, id, day), wallet -> {
-            player.sendMessage(messages.get("living.slaughter.info", "tickets", SlaughterTickets.owned(player),
+            messages.send(player, "living.slaughter.info", "tickets", SlaughterTickets.owned(player),
                     "passes", SlaughterEntryPlan.displayedPasses(wallet.passes(), SlaughterExtraTickets.owned(player)),
                     "entries", wallet.entriesToday(), "entry-limit", rules.dailyEntries(),
                     "bought", wallet.basicBoughtToday(), "buy-limit", rules.tickets().basicDaily(),
-                    "reset", TimeSettings.slaughter().resetText(java.time.Instant.now(), rules.zone())));
+                    "reset", TimeSettings.slaughter().resetText(java.time.Instant.now(), rules.zone()));
             for (var animal : rules.animals().values()) {
-                player.sendMessage(messages.get("living.slaughter.info-pen", "pen", animal.name(),
-                        "tickets", animal.tickets(), "free", pens.free(animal.key())));
+                messages.send(player, "living.slaughter.info-pen", "pen", animal.name(),
+                        "tickets", animal.tickets(), "free", pens.free(animal.key()));
             }
         }, () -> unavailable(player));
     }
@@ -297,25 +297,25 @@ public final class SlaughterModule {
                         || candidate.name().startsWith(name))
                 .findFirst();
         if (animal.isEmpty()) {
-            player.sendMessage(messages.get("living.slaughter.usage"));
+            messages.send(player, "living.slaughter.usage");
             return;
         }
         var id = player.getUniqueId();
         if (byPlayer.containsKey(id)) {
-            player.sendMessage(messages.get("living.slaughter.already-in-session"));
+            messages.send(player, "living.slaughter.already-in-session");
             return;
         }
         // 우리를 먼저 예약한다 (메인 스레드). 빈 우리가 없으면 입장권을 쓰지 않는다.
         var pen = pens.reserve(animal.get().key(), id);
         if (pen.isEmpty()) {
-            player.sendMessage(messages.get("living.slaughter.full", "pen", animal.get().name()));
+            messages.send(player, "living.slaughter.full", "pen", animal.get().name());
             return;
         }
         long day = TimeSettings.slaughterPeriod(java.time.Instant.now(), rules.zone());
         int cost = animal.get().tickets();
         if (SlaughterTickets.owned(player) < cost) {
             pens.release(pen.get(), id);
-            player.sendMessage(messages.get("living.slaughter.no-tickets", "tickets", cost));
+            messages.send(player, "living.slaughter.no-tickets", "tickets", cost);
             return;
         }
         // entry는 라이센스가 없으면 null (입장 횟수를 건드리지 않았다)
@@ -330,7 +330,7 @@ public final class SlaughterModule {
         }, admission -> {
             if (admission.grade().isEmpty()) {
                 pens.release(pen.get(), id);
-                player.sendMessage(messages.get("living.job.license-required", "job", "도축"));
+                messages.send(player, "living.job.license-required", "job", "도축");
                 return;
             }
             var used = admission.entry();
@@ -375,7 +375,7 @@ public final class SlaughterModule {
                 if (needsExtra) {
                     // 도전권 입장은 DB에 쓴 것이 없다: 되돌릴 기록 없이 안내만 한다 (위에서 확인했으므로 동물 생성 실패 등).
                     if (player.isOnline()) {
-                        player.sendMessage(messages.get("living.slaughter.entry-cancelled"));
+                        messages.send(player, "living.slaughter.entry-cancelled");
                     }
                     return;
                 }
@@ -454,8 +454,8 @@ public final class SlaughterModule {
         }
         active.expected = rules.animalsPerPen();
         byPlayer.put(player.getUniqueId(), active);
-        player.sendMessage(messages.get("living.slaughter.entered", "pen", animal.name(), "count", rules.animalsPerPen(),
-                "time", clock(limitSeconds())));
+        messages.send(player, "living.slaughter.entered", "pen", animal.name(), "count", rules.animalsPerPen(),
+                "time", clock(limitSeconds()));
         publishHud(player.getUniqueId(), active);
         hud.show(player);
         return true;
@@ -776,7 +776,7 @@ public final class SlaughterModule {
                 if (player.teleport(exit)) {
                     plugin.getLogger().info("[도축] 세션 없이 우리 안에서 접속해 출구로 옮김: player=" + player.getUniqueId()
                             + ", pen=" + pen.id());
-                    player.sendMessage(messages.get("living.slaughter.moved-out"));
+                    messages.send(player, "living.slaughter.moved-out");
                 }
                 return;
             }
@@ -958,7 +958,7 @@ public final class SlaughterModule {
                 case DIED -> "living.slaughter.end.died";
                 case SHUTDOWN, QUIT -> "living.slaughter.end.shutdown";
             };
-            player.sendMessage(messages.get(key, "killed", session.killed(), "count", active.expected));
+            messages.send(player, key, "killed", session.killed(), "count", active.expected);
         }
     }
 
@@ -989,7 +989,7 @@ public final class SlaughterModule {
     }
 
     private void unavailable(CommandSender sender) {
-        sender.sendMessage(messages.get("living.slaughter.unavailable"));
+        messages.send(sender, "living.slaughter.unavailable");
     }
 
     /** 테스트·진단용: 진행 중 세션 수. */

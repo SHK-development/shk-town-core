@@ -39,11 +39,11 @@ public final class PoliceTeleportCommand implements TabExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("police-tp.players-only"));
+            messages.send(sender, "police-tp.players-only");
             return true;
         }
         if (args.length != 1) {
-            player.sendMessage(messages.get("police-tp.usage"));
+            messages.send(player, "police-tp.usage");
             return true;
         }
         service.go(player, args[0], outcome -> {

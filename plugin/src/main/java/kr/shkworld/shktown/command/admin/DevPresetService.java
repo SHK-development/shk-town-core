@@ -63,18 +63,18 @@ final class DevPresetService {
         if (!running.add(targetId)) {
             return false;
         }
-        executor.sendMessage(messages.get("dev-preset." + kind + "-start", "title", title, "player", targetName,
-                "count", steps.size()));
+        messages.send(executor, "dev-preset." + kind + "-start", "title", title, "player", targetName,
+                "count", steps.size());
         var listener = new DevPresetRunner.Listener() {
             @Override
             public void stepDone(int number, int total, DevPresetRunner.Step step, List<String> output, String failure) {
-                executor.sendMessage(messages.get(failure == null ? "dev-preset.line" : "dev-preset.line-failed",
-                        "n", number, "total", total, "command", step.label()));
+                messages.send(executor, failure == null ? "dev-preset.line" : "dev-preset.line-failed",
+                        "n", number, "total", total, "command", step.label());
                 for (var text : output) {
-                    executor.sendMessage(messages.get("dev-preset.output", "text", text));
+                    messages.send(executor, "dev-preset.output", "text", text);
                 }
                 if (failure != null) {
-                    executor.sendMessage(messages.get("dev-preset.failure", "reason", failure));
+                    messages.send(executor, "dev-preset.failure", "reason", failure);
                 } else if (!step.selfAudited()) {
                     record.accept(request.done(targetId, targetName,
                             title + " " + number + "/" + total + "번째 줄: " + step.label(), null, null));

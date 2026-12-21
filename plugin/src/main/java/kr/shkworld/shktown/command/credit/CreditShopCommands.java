@@ -114,7 +114,7 @@ public final class CreditShopCommands implements CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         if (args.length == 0) {
@@ -126,7 +126,7 @@ public final class CreditShopCommands implements CommandExecutor {
         var name = String.join("", java.util.Arrays.copyOf(args, confirm || quiet ? args.length - 1 : args.length));
         var product = shop.product(name);
         if (product.isEmpty()) {
-            player.sendMessage(messages.get("credit-shop.unknown"));
+            messages.send(player, "credit-shop.unknown");
             return true;
         }
         if (confirm) {
@@ -142,33 +142,33 @@ public final class CreditShopCommands implements CommandExecutor {
     private void list(Player player) {
         var id = player.getUniqueId();
         tasks.runSelfConnecting(id, () -> shop.balance(id), balance -> {
-            player.sendMessage(messages.get("credit-shop.header", "balance", number(balance)));
+            messages.send(player, "credit-shop.header", "balance", number(balance));
             for (var product : shop.products()) {
-                player.sendMessage(messages.get(product.onSale() ? "credit-shop.line" : "credit-shop.line-soon",
-                        "name", product.name(), "price", number(product.price()), "key", product.key()));
+                messages.send(player, product.onSale() ? "credit-shop.line" : "credit-shop.line-soon",
+                        "name", product.name(), "price", number(product.price()), "key", product.key());
             }
-            player.sendMessage(messages.get("credit-shop.others"));
-        }, () -> player.sendMessage(messages.get("credit-shop.unavailable")));
+            messages.send(player, "credit-shop.others");
+        }, () -> messages.send(player, "credit-shop.unavailable"));
     }
 
     private void quote(Player player, CreditProduct product) {
         if (!product.onSale()) {
-            player.sendMessage(messages.get("credit-shop.not-on-sale", "name", product.name()));
+            messages.send(player, "credit-shop.not-on-sale", "name", product.name());
             return;
         }
         var id = player.getUniqueId();
         tasks.runSelfConnecting(id, () -> shop.balance(id), balance -> {
             var token = HexFormat.of().formatHex(bytes());
             pending.put(id, new Pending(product.key(), token, System.currentTimeMillis() + CONFIRM_MILLIS));
-            player.sendMessage(messages.get("credit-shop.confirm", "name", product.name(), "price", number(product.price()),
-                    "balance", number(balance), "key", product.key()));
-        }, () -> player.sendMessage(messages.get("credit-shop.unavailable")));
+            messages.send(player, "credit-shop.confirm", "name", product.name(), "price", number(product.price()),
+                    "balance", number(balance), "key", product.key());
+        }, () -> messages.send(player, "credit-shop.unavailable"));
     }
 
     /** 잔액·가격은 폰 화면이 보여 주므로 DB를 읽지 않고 확인 대기만 만든다. 판매 꺼짐은 알린다(확인해도 살 수 없다). */
     private void quietQuote(Player player, CreditProduct product) {
         if (!product.onSale()) {
-            player.sendMessage(messages.get("credit-shop.not-on-sale", "name", product.name()));
+            messages.send(player, "credit-shop.not-on-sale", "name", product.name());
             return;
         }
         pending.put(player.getUniqueId(), new Pending(product.key(), HexFormat.of().formatHex(bytes()),
@@ -191,7 +191,7 @@ public final class CreditShopCommands implements CommandExecutor {
         var id = player.getUniqueId();
         var quoted = pending.get(id);
         if (quoted == null || !quoted.key().equals(product.key()) || quoted.until() < System.currentTimeMillis()) {
-            player.sendMessage(messages.get("credit-shop.expired", "key", product.key()));
+            messages.send(player, "credit-shop.expired", "key", product.key());
             return;
         }
         pending.remove(id);
@@ -201,15 +201,15 @@ public final class CreditShopCommands implements CommandExecutor {
                 case PURCHASED -> {
                     plugin.getLogger().info("크레딧 상점 구매: " + id + " " + product.key() + " -" + product.price()
                             + "CD (ref shop:" + product.key() + ":" + quoted.token() + ")");
-                    player.sendMessage(messages.get("credit-shop.purchased-item", "name", product.name(),
-                            "balance", number(outcome.balance())));
+                    messages.send(player, "credit-shop.purchased-item", "name", product.name(),
+                            "balance", number(outcome.balance()));
                 }
-                case INSUFFICIENT -> player.sendMessage(messages.get("credit-shop.insufficient",
-                        "price", number(product.price()), "balance", number(outcome.balance())));
-                case DUPLICATE -> player.sendMessage(messages.get("credit-shop.duplicate", "key", product.key()));
-                case NOT_ON_SALE -> player.sendMessage(messages.get("credit-shop.not-on-sale", "name", product.name()));
+                case INSUFFICIENT -> messages.send(player, "credit-shop.insufficient",
+                        "price", number(product.price()), "balance", number(outcome.balance()));
+                case DUPLICATE -> messages.send(player, "credit-shop.duplicate", "key", product.key());
+                case NOT_ON_SALE -> messages.send(player, "credit-shop.not-on-sale", "name", product.name());
             }
-        }, () -> player.sendMessage(messages.get("credit-shop.unavailable")));
+        }, () -> messages.send(player, "credit-shop.unavailable"));
     }
 
     /** 폰 크레딧 앱 값. params 전체 ({@code creditshop_...}). 모르는 키는 null. */

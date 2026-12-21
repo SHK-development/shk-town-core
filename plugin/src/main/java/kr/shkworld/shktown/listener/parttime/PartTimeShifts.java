@@ -200,7 +200,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         }
         var shift = shifts.get(player.getUniqueId());
         if (shift == null) {
-            player.sendMessage(messages.get("parttime.not-working"));
+            messages.send(player, "parttime.not-working");
         } else if (args.length == 1 && args[0].equals("그만두기")) {
             end(player, "parttime.quit");
         } else if (args.length == 0) {
@@ -287,28 +287,28 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             return;
         }
         if (shifts.containsKey(player.getUniqueId())) {
-            player.sendMessage(messages.get("parttime.already"));
+            messages.send(player, "parttime.already");
             return;
         }
         if (occupied(seatId)) {
-            player.sendMessage(messages.get("parttime.occupied"));
+            messages.send(player, "parttime.occupied");
             return;
         }
         var seat = seats.get(seatId);
         // 공중에 고정하면 비행으로 추방될 수 있다.
         if (player.isDead() || player.isInsideVehicle()
                 || seat.location() == null && !player.getLocation().subtract(0, 0.1, 0).getBlock().isCollidable()) {
-            player.sendMessage(messages.get("parttime.not-here"));
+            messages.send(player, "parttime.not-here");
             return;
         }
         if (seat.location() != null && !player.teleport(seat.location())) {
-            player.sendMessage(messages.get("parttime.not-here"));
+            messages.send(player, "parttime.not-here");
             return;
         }
         boolean premium = this.premium.test(player.getUniqueId());
         shifts.put(player.getUniqueId(), new Shift(seatId, millis.getAsLong(), player.getLocation(), premium));
-        player.sendMessage(messages.get("parttime.started", "seat", seat.name(), "pay", perPeriod(),
-                "minutes", pay.maxMinutes(premium), "period", pay.periodMinutes()));
+        messages.send(player, "parttime.started", "seat", seat.name(), "pay", perPeriod(),
+                "minutes", pay.maxMinutes(premium), "period", pay.periodMinutes());
         player.sendMessage(messages.get("parttime.quit-button").clickEvent(ClickEvent.runCommand(QUIT_COMMAND)));
         events.record(player, "parttime_start", seatId);
     }
@@ -321,7 +321,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     private void end(Player player, String reason, boolean auto) {
         var shift = shifts.remove(player.getUniqueId());
         if (shift != null) {
-            player.sendMessage(messages.get(reason, "total", shift.total));
+            messages.send(player, reason, "total", shift.total);
             events.record(player, "parttime_end", reason.substring(reason.indexOf('.') + 1));
             var seat = seats.get(shift.seat);
             if (auto && seat != null && seat.leave() != null && !player.teleport(seat.leave())) {
@@ -353,7 +353,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 }
                 case TO_REGULAR -> {
                     shift.premium = false;
-                    player.sendMessage(messages.get("parttime.premium-lapsed", "minutes", pay.maxMinutes(false)));
+                    messages.send(player, "parttime.premium-lapsed", "minutes", pay.maxMinutes(false));
                 }
                 case NONE, EXTEND -> { } // 늘리기는 급여를 준 직후에만 본다
             }
@@ -367,7 +367,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 if (pay.premiumChange(shift.premium, premium.test(player.getUniqueId()), shift.paid)
                         == PartTimePay.PremiumChange.EXTEND) {
                     shift.premium = true;
-                    player.sendMessage(messages.get("parttime.extended", "minutes", pay.maxMinutes(true)));
+                    messages.send(player, "parttime.extended", "minutes", pay.maxMinutes(true));
                 }
                 if (shift.paid >= pay.maxPeriods(shift.premium)) {
                     end(player, "parttime.finished", true);
@@ -403,7 +403,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             plugin.getLogger().warning("[알바] 급여를 처리하지 못했습니다: player=" + id + ", " + key);
             var player = plugin.getServer().getPlayer(id);
             if (player != null) {
-                player.sendMessage(messages.get("parttime.pay-failed"));
+                messages.send(player, "parttime.pay-failed");
             }
         });
     }
@@ -414,7 +414,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 result -> {
                     var player = plugin.getServer().getPlayer(id);
                     if (player != null) {
-                        player.sendMessage(messages.get("parttime.pay-failed"));
+                        messages.send(player, "parttime.pay-failed");
                     }
                 },
                 () -> plugin.getLogger().severe("[알바] 국고 반환 실패, 수동 보정 필요: " + key + " " + amount));

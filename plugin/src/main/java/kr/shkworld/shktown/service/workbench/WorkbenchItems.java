@@ -49,12 +49,12 @@ final class WorkbenchItems {
             case Blueprints.Use.Consumed ignored -> removeOne(inventory, picked.slot(), stack);
             case Blueprints.Use.Destroyed ignored -> {
                 removeOne(inventory, picked.slot(), stack);
-                player.sendMessage(messages.get("workbench.blueprint.destroyed", "recipe", recipe.name()));
+                messages.send(player, "workbench.blueprint.destroyed", "recipe", recipe.name());
             }
             case Blueprints.Use.Protected ignored -> {
                 CustomItems.take(player, new HashMap<>(Map.of(rules.protectionItem(), 1)));
-                player.sendMessage(messages.get("workbench.blueprint.protected", "recipe", recipe.name(),
-                        "chances", picked.chances()));
+                messages.send(player, "workbench.blueprint.protected", "recipe", recipe.name(),
+                        "chances", picked.chances());
             }
             case Blueprints.Use.Lowered lowered -> {
                 var worn = blueprints.withChances(stack, rules.chances(), lowered.remaining());
@@ -65,8 +65,8 @@ final class WorkbenchItems {
                 } else {
                     inventory.setItem(picked.slot(), worn);
                 }
-                player.sendMessage(messages.get("workbench.blueprint.lowered", "recipe", recipe.name(),
-                        "chances", lowered.remaining()));
+                messages.send(player, "workbench.blueprint.lowered", "recipe", recipe.name(),
+                        "chances", lowered.remaining());
             }
         }
     }
@@ -131,7 +131,7 @@ final class WorkbenchItems {
         stack.setItemMeta(meta);
         RepairItems.refreshLore(stack);
         if (damage >= max) {
-            player.sendMessage(messages.get("workbench.tool-broken"));
+            messages.send(player, "workbench.tool-broken");
         }
     }
 

@@ -42,7 +42,7 @@ public final class PremiumEnder extends PersonalVault {
     public void enable() {
         super.enable();
         plugin.getServer().getScheduler().runTaskTimer(plugin,
-                () -> closeIf(id -> !status.isPremium(id), player -> player.sendMessage(messages.get("premium.ender.expired"))),
+                () -> closeIf(id -> !status.isPremium(id), player -> messages.send(player, "premium.ender.expired")),
                 EXPIRY_CHECK_TICKS, EXPIRY_CHECK_TICKS);
     }
 
@@ -69,12 +69,12 @@ public final class PremiumEnder extends PersonalVault {
 
     @Override
     protected void denied(Player player) {
-        player.sendMessage(messages.get("premium.ender.not-premium"));
+        messages.send(player, "premium.ender.not-premium");
     }
 
     @Override
     protected void unavailable(Player player) {
-        player.sendMessage(messages.get("premium.ender.unavailable"));
+        messages.send(player, "premium.ender.unavailable");
     }
 
     @Override

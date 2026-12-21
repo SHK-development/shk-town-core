@@ -189,7 +189,7 @@ public final class FarmingModule {
 
     private void protection(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return;
         }
         if (args.length == 1 && args[0].equals("켜기")) {
@@ -197,8 +197,8 @@ public final class FarmingModule {
         } else if (args.length == 1 && args[0].equals("끄기")) {
             listener.setProtection(player, false);
         } else {
-            player.sendMessage(messages.get(listener.protectsUnripe(player.getUniqueId())
-                    ? "living.farming.protect-status-on" : "living.farming.protect-status-off"));
+            messages.send(player, listener.protectsUnripe(player.getUniqueId())
+                    ? "living.farming.protect-status-on" : "living.farming.protect-status-off");
         }
     }
 
@@ -206,7 +206,7 @@ public final class FarmingModule {
 
     private void plots(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return;
         }
         if (args.length == 2 && args[0].equals("서류구매")) {
@@ -214,23 +214,23 @@ public final class FarmingModule {
             return;
         }
         if (args.length != 0) {
-            player.sendMessage(messages.get("living.farming.plot-usage"));
+            messages.send(player, "living.farming.plot-usage");
             return;
         }
         var id = player.getUniqueId();
         for (int slot = 1; slot <= 2; slot++) {
             int current = slot;
             listener.ownedSlot(id, slot).flatMap(rules::plot).ifPresentOrElse(
-                    plot -> player.sendMessage(messages.get("living.farming.plot-slot", "slot", current, "plot", plot.id(),
-                            "world", plot.world(), "x", plot.x(), "y", plot.y(), "z", plot.z())),
-                    () -> player.sendMessage(messages.get("living.farming.plot-slot-empty", "slot", current)));
+                    plot -> messages.send(player, "living.farming.plot-slot", "slot", current, "plot", plot.id(),
+                            "world", plot.world(), "x", plot.x(), "y", plot.y(), "z", plot.z()),
+                    () -> messages.send(player, "living.farming.plot-slot-empty", "slot", current));
         }
         var here = player.getLocation();
         rules.plotAtColumn(here.getWorld().getName(), here.getBlockX(), here.getBlockZ()).ifPresent(plot -> {
             var owner = listener.owners.get(plot.id());
-            player.sendMessage(messages.get(owner == null ? "living.farming.plot-here-free"
+            messages.send(player, owner == null ? "living.farming.plot-here-free"
                     : owner.player().equals(id) ? "living.farming.plot-here-mine" : "living.farming.plot-here-other",
-                    "plot", plot.id()));
+                    "plot", plot.id());
         });
     }
 
@@ -238,12 +238,12 @@ public final class FarmingModule {
     private void buyDeed(Player player, String raw) {
         int slot = "1".equals(raw) ? 1 : "2".equals(raw) ? 2 : 0;
         if (slot == 0) {
-            player.sendMessage(messages.get("living.farming.deed-usage"));
+            messages.send(player, "living.farming.deed-usage");
             return;
         }
         var id = player.getUniqueId();
         if (tasks.busy(id)) {
-            player.sendMessage(messages.get("common.busy"));
+            messages.send(player, "common.busy");
             return;
         }
         if (refuseDeed(player, slot)) {
@@ -251,7 +251,7 @@ public final class FarmingModule {
         }
         // POL-087 (D-021 A): 영수증 결제를 쓸 수 없으면 기록 없는 직접 출금으로 팔지 않는다.
         if (!kr.shkworld.shktown.service.economy.ItemPurchases.usable(purchases)) {
-            player.sendMessage(messages.get("common.purchase-unavailable"));
+            messages.send(player, "common.purchase-unavailable");
             return;
         }
         var rule = rules.deeds().get(slot);
@@ -261,11 +261,11 @@ public final class FarmingModule {
                         return;
                     }
                     if (progress.isEmpty()) {
-                        player.sendMessage(messages.get("living.farming.license-required"));
+                        messages.send(player, "living.farming.license-required");
                         return;
                     }
                     if (progress.get().grade() > rule.grade()) {
-                        player.sendMessage(messages.get("living.farming.deed-grade", "grade", rule.grade(), "slot", slot));
+                        messages.send(player, "living.farming.deed-grade", "grade", rule.grade(), "slot", slot);
                         return;
                     }
                     // 조회 사이에 상태가 바뀌었을 수 있어 출금 직전에 다시 확인한다.
@@ -275,7 +275,7 @@ public final class FarmingModule {
                     try {
                         var deed = listener.deeds().create(slot, player);
                         if (!CustomItems.canReceive(player, deed)) {
-                            player.sendMessage(messages.get("living.farming.deed-no-space"));
+                            messages.send(player, "living.farming.deed-no-space");
                             return;
                         }
                         // S13: 영수증 결제 + 작업 기록. 서류는 소유자·슬롯별로 중복 요청을 막는다. MeowEco가 그 사이 꺼졌으면
@@ -290,29 +290,29 @@ public final class FarmingModule {
                                 return;
                             }
                             switch (outcome) {
-                                case CONFIRMED -> player.sendMessage(messages.get("living.farming.deed-purchased",
-                                        "slot", slot, "price", rule.price()));
+                                case CONFIRMED -> messages.send(player, "living.farming.deed-purchased",
+                                        "slot", slot, "price", rule.price());
                                 case CANCELLED, UNAVAILABLE -> player.sendMessage(
                                         messages.get("living.farming.deed-purchase-failed"));
-                                case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
-                                case HELD -> player.sendMessage(messages.get("common.purchase-held"));
-                                case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
+                                case DUPLICATE -> messages.send(player, "common.busy");
+                                case HELD -> messages.send(player, "common.purchase-held");
+                                case RECORD_FAILED -> messages.send(player, "common.purchase-record-failed");
                             }
                         });
                     } catch (IllegalStateException error) {
                         player.sendMessage(error.getMessage());
                     }
-                }, () -> player.sendMessage(messages.get("living.farming.deed-unavailable")));
+                }, () -> messages.send(player, "living.farming.deed-unavailable"));
     }
 
     private boolean refuseDeed(Player player, int slot) {
         var id = player.getUniqueId();
         if (listener.ownedSlot(id, slot).isPresent()) {
-            player.sendMessage(messages.get("living.farming.deed-not-needed", "slot", slot));
+            messages.send(player, "living.farming.deed-not-needed", "slot", slot);
             return true;
         }
         if (listener.deeds().holds(player, slot)) {
-            player.sendMessage(messages.get("living.farming.deed-held", "slot", slot));
+            messages.send(player, "living.farming.deed-held", "slot", slot);
             return true;
         }
         return false;
@@ -322,17 +322,17 @@ public final class FarmingModule {
 
     private void admin(CommandSender sender, String[] args) {
         if (!sender.hasPermission("shktown.farming.admin")) {
-            sender.sendMessage(messages.get("common.no-permission"));
+            messages.send(sender, "common.no-permission");
             return;
         }
         if (args.length < 2 || !(args[0].equals("정보") || args[0].equals("회수"))
                 || (args[0].equals("회수") && args.length < 3)) {
-            sender.sendMessage(messages.get("living.farming.admin-usage"));
+            messages.send(sender, "living.farming.admin-usage");
             return;
         }
         var plot = rules.plot(args[1]);
         if (plot.isEmpty()) {
-            sender.sendMessage(messages.get("living.farming.admin-unknown-plot", "plot", args[1]));
+            messages.send(sender, "living.farming.admin-unknown-plot", "plot", args[1]);
             return;
         }
         if (args[0].equals("정보")) {
@@ -348,7 +348,7 @@ public final class FarmingModule {
             return;
         }
         if (audit == null) {
-            sender.sendMessage(messages.get("living.farming.admin-revoke-failed"));
+            messages.send(sender, "living.farming.admin-revoke-failed");
             return;
         }
         var request = audit.request(sender, "farming.revoke", args, 2);
@@ -357,13 +357,13 @@ public final class FarmingModule {
         }
         UUID actor = sender instanceof Player player ? player.getUniqueId() : SYSTEM;
         if (tasks.busy(actor)) {
-            sender.sendMessage(messages.get("common.busy"));
+            messages.send(sender, "common.busy");
             return;
         }
         String plotId = plot.get().id();
         tasks.run(actor, connection -> storage.revoke(connection, plotId), owner -> {
             if (owner.isEmpty()) {
-                sender.sendMessage(messages.get("living.farming.admin-unowned", "plot", plotId));
+                messages.send(sender, "living.farming.admin-unowned", "plot", plotId);
                 return;
             }
             // DB(소유권·재배 기록)를 지운 뒤 같은 콜백에서 캐시와 실제 작물을 정리한다 (세 가지가 어긋나지 않게).
@@ -372,7 +372,7 @@ public final class FarmingModule {
             // 회수는 저장소가 자기 트랜잭션으로 끝냈다: 반영된 뒤 별도로 기록한다.
             audit.recordAsync(request.done(owner.get().player(), plotId, "농지 회수 (슬롯 " + owner.get().slot() + ")",
                     "소유 " + owner.get().player(), "미소유"));
-            sender.sendMessage(messages.get("living.farming.admin-revoked", "plot", plotId));
-        }, () -> sender.sendMessage(messages.get("living.farming.admin-revoke-failed")));
+            messages.send(sender, "living.farming.admin-revoked", "plot", plotId);
+        }, () -> messages.send(sender, "living.farming.admin-revoke-failed"));
     }
 }

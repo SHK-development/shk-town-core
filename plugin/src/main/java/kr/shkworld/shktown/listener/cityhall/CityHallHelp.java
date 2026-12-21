@@ -99,37 +99,37 @@ public final class CityHallHelp implements Listener {
         @Override
         public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(messages.get("common.player-only"));
+                messages.send(sender, "common.player-only");
                 return true;
             }
             if (!settings.enabled()) {
-                player.sendMessage(messages.get("cityhall.disabled"));
+                messages.send(player, "cityhall.disabled");
                 return true;
             }
             if (args.length == 1 && args[0].equals("취소")) {
-                player.sendMessage(messages.get(requests.remove(player.getUniqueId())
-                        ? "cityhall.help-cancelled" : "cityhall.help-none"));
+                messages.send(player, requests.remove(player.getUniqueId())
+                        ? "cityhall.help-cancelled" : "cityhall.help-none");
                 return true;
             }
             var result = requests.register(player.getUniqueId(), player.getName(), System.currentTimeMillis());
             if (result instanceof HelpRequests.Registered.Already already) {
-                player.sendMessage(messages.get("cityhall.help-already", "minutes",
-                        minutes(already.request().requestedAt())));
+                messages.send(player, "cityhall.help-already", "minutes",
+                        minutes(already.request().requestedAt()));
                 return true;
             }
             if (result instanceof HelpRequests.Registered.Full full) {
-                player.sendMessage(messages.get("cityhall.help-full", "max", full.max()));
+                messages.send(player, "cityhall.help-full", "max", full.max());
                 return true;
             }
             int alerted = 0;
             for (var online : plugin.getServer().getOnlinePlayers()) {
                 if (online != player && onDuty.test(online)) {
-                    online.sendMessage(messages.get("cityhall.help-alert", "player", player.getName()));
+                    messages.send(online, "cityhall.help-alert", "player", player.getName());
                     alerted++;
                 }
             }
             // 근무 직원이 없으면 "찾아갈 거예요"라고 약속하지 않는다 (POL-114 ④ 알파 공무직 검토 2026-12-21). 요청은 목록에 남는다.
-            player.sendMessage(messages.get(alerted > 0 ? "cityhall.help-registered" : "cityhall.help-registered-no-staff"));
+            messages.send(player, alerted > 0 ? "cityhall.help-registered" : "cityhall.help-registered-no-staff");
             return true;
         }
     }
@@ -186,11 +186,11 @@ public final class CityHallHelp implements Listener {
         }
         event.setCancelled(true);
         if (!settings.enabled()) {
-            player.sendMessage(messages.get("cityhall.disabled"));
+            messages.send(player, "cityhall.disabled");
             return;
         }
         if (!onDuty.test(player)) {
-            player.sendMessage(messages.get("cityhall.staff-only"));
+            messages.send(player, "cityhall.staff-only");
             return;
         }
         open(player, 0);
@@ -207,7 +207,7 @@ public final class CityHallHelp implements Listener {
                 .toList();
         if (list.isEmpty()) {
             staff.closeInventory();
-            staff.sendMessage(messages.get("cityhall.no-requests"));
+            messages.send(staff, "cityhall.no-requests");
             return;
         }
         int pages = pages(list.size());
@@ -297,7 +297,7 @@ public final class CityHallHelp implements Listener {
         }
         if (event.getClick() != ClickType.LEFT) {
             // POL-081: 이동은 좌클릭 (Shift·우클릭 등 다른 클릭은 안내만, used 플래그를 쓰지 않는다)
-            staff.sendMessage(messages.get("cityhall.click-guide"));
+            messages.send(staff, "cityhall.click-guide");
             return;
         }
         if (menu.used) {
@@ -318,29 +318,29 @@ public final class CityHallHelp implements Listener {
             return;
         }
         if (!onDuty.test(staff)) {
-            staff.sendMessage(messages.get("cityhall.staff-only"));
+            messages.send(staff, "cityhall.staff-only");
             return;
         }
         var target = plugin.getServer().getPlayer(targetId);
         if (target == null || requests.get(targetId).isEmpty()) {
-            staff.sendMessage(messages.get("cityhall.request-gone"));
+            messages.send(staff, "cityhall.request-gone");
             return;
         }
         if (CustomItems.count(staff, settings.ticketItem()) < 1) {
-            staff.sendMessage(messages.get("cityhall.no-ticket"));
+            messages.send(staff, "cityhall.no-ticket");
             return;
         }
         CustomItems.take(staff, new HashMap<>(Map.of(settings.ticketItem(), 1))); // take는 맵을 고치므로 바꿀 수 없는 Map.of를 직접 넘기지 않는다
         if (!staff.teleport(target.getLocation())) {
             CustomItems.give(staff, CustomItems.create(settings.ticketItem(), 1));
-            staff.sendMessage(messages.get("cityhall.teleport-failed"));
+            messages.send(staff, "cityhall.teleport-failed");
             return;
         }
         if (settings.removeOnVisit()) {
             requests.remove(targetId);
         }
-        staff.sendMessage(messages.get("cityhall.visited", "player", target.getName()));
-        target.sendMessage(messages.get("cityhall.staff-arrived", "player", staff.getName()));
+        messages.send(staff, "cityhall.visited", "player", target.getName());
+        messages.send(target, "cityhall.staff-arrived", "player", staff.getName());
         plugin.getServer().broadcast(messages.get("cityhall.visit-announce", "player", target.getName(), "staff", staff.getName()));
     }
 }

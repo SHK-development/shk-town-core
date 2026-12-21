@@ -41,7 +41,7 @@ public final class DeficitAlerts implements Listener {
         plugin.getLogger().warning("[국고] 적자 기준 도달: account=" + account + ", balance=" + balanceAfter);
         for (var player : plugin.getServer().getOnlinePlayers()) {
             if (player.hasPermission(PERMISSION)) {
-                player.sendMessage(messages.get("treasury.deficit", "account", account, "balance", balanceAfter));
+                messages.send(player, "treasury.deficit", "account", account, "balance", balanceAfter);
             }
         }
     }
@@ -56,8 +56,8 @@ public final class DeficitAlerts implements Listener {
                 connection -> storage.list(connection).stream().filter(a -> a.balance() <= threshold).toList(),
                 accounts -> {
                     for (Account account : accounts) {
-                        player.sendMessage(messages.get("treasury.deficit", "account", account.name(),
-                                "balance", account.balance()));
+                        messages.send(player, "treasury.deficit", "account", account.name(),
+                                "balance", account.balance());
                     }
                 },
                 () -> plugin.getLogger().warning("[국고] 접속 시 적자 계정을 확인하지 못했습니다."));

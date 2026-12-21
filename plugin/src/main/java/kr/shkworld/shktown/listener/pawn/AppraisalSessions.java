@@ -247,7 +247,7 @@ public final class AppraisalSessions implements Listener {
         event.setCancelled(true);
         var player = event.getPlayer();
         if (!enabled) {
-            player.sendMessage(messages.get("pawnshop.disabled"));
+            messages.send(player, "pawnshop.disabled");
             return;
         }
         if (!gate.accepting()) {
@@ -379,7 +379,7 @@ public final class AppraisalSessions implements Listener {
         }
         if (running != null) {
             // 진행 중 재클릭: 중복 판정·자동 반복을 막는다
-            player.sendMessage(messages.get("appraisal.busy"));
+            messages.send(player, "appraisal.busy");
             return;
         }
         for (int i = 0; i < TARGET_SLOTS.length; i++) {
@@ -402,7 +402,7 @@ public final class AppraisalSessions implements Listener {
     private void start(Player player, Screen screen) {
         var id = player.getUniqueId();
         if (!enabled) {
-            player.sendMessage(messages.get("pawnshop.disabled"));
+            messages.send(player, "pawnshop.disabled");
             return;
         }
         if (!gate.accepting()) {
@@ -411,7 +411,7 @@ public final class AppraisalSessions implements Listener {
         }
         String target = screen.selected;
         if (target == null || CustomItems.count(player, target) < 1) {
-            player.sendMessage(messages.get("appraisal.no-target"));
+            messages.send(player, "appraisal.no-target");
             return;
         }
         var refusal = shortage(player, target);
@@ -420,14 +420,14 @@ public final class AppraisalSessions implements Listener {
             return;
         }
         if (tasks == null || tasks.busy(id)) {
-            player.sendMessage(messages.get(tasks == null ? "appraisal.unavailable" : "common.busy"));
+            messages.send(player, tasks == null ? "appraisal.unavailable" : "common.busy");
             return;
         }
         var session = new Session(screen, target);
         if (screen.mode == Mode.PROXY) {
             var fees = services.fees();
             if (fees == null || !fees.paymentsAvailable()) {
-                player.sendMessage(messages.get("common.purchase-unavailable"));
+                messages.send(player, "common.purchase-unavailable");
                 return;
             }
             sessions.put(id, session);
@@ -669,7 +669,7 @@ public final class AppraisalSessions implements Listener {
         if (session.payment != null) {
             settle(player, session, services.fees().afterMove(session.payment, new TripFareService.Move.Failed(reason)));
         } else if (player != null) {
-            player.sendMessage(messages.get("appraisal.cancelled"));
+            messages.send(player, "appraisal.cancelled");
         }
         if (player != null && player.getOpenInventory().getTopInventory().getHolder() == session.screen) {
             draw(player, session.screen, null);
@@ -768,7 +768,7 @@ public final class AppraisalSessions implements Listener {
         var repository = services.progress().get();
         var config = services.license().get();
         if (repository == null || config.isEmpty() || tasks == null) {
-            player.sendMessage(messages.get("appraisal.unavailable"));
+            messages.send(player, "appraisal.unavailable");
             refused.run();
             return;
         }

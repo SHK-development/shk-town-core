@@ -40,11 +40,11 @@ public final class PoliceGearCommand implements TabExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("police-gear.players-only"));
+            messages.send(sender, "police-gear.players-only");
             return true;
         }
         if (args.length != 2 || !args[0].equals(BUY)) {
-            player.sendMessage(messages.get("police-gear.usage"));
+            messages.send(player, "police-gear.usage");
             return true;
         }
         service.buy(player, args[1]);

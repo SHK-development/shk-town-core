@@ -84,7 +84,7 @@ public final class CityHallWeeklyCommand implements CommandExecutor {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         int weeksAgo = weeksAgo(args);
         if (weeksAgo < 0) {
-            sender.sendMessage(messages.get("cityhall.weekly-usage"));
+            messages.send(sender, "cityhall.weekly-usage");
             return true;
         }
         UUID key = CONSOLE;
@@ -93,17 +93,17 @@ public final class CityHallWeeklyCommand implements CommandExecutor {
             var session = civil.session(key);
             if (!canView(player.hasPermission(CivilCommands.ADMIN), session.map(s -> s.agency().id()).orElse(""),
                     session.map(s -> s.rank().code()).orElse(""), agency, viewerRanks)) {
-                player.sendMessage(messages.get("cityhall.weekly-denied"));
+                messages.send(player, "cityhall.weekly-denied");
                 return true;
             }
             if (tasks.busy(key)) {
-                player.sendMessage(messages.get("common.busy"));
+                messages.send(player, "common.busy");
                 return true;
             }
         }
         var week = WeeklyArrivals.Week.of(System.currentTimeMillis(), weeksAgo, zone);
         tasks.run(key, c -> storage.weekly(c, week), report -> show(sender, week, report),
-                () -> sender.sendMessage(messages.get("cityhall.weekly-failed")));
+                () -> messages.send(sender, "cityhall.weekly-failed"));
         return true;
     }
 
@@ -111,22 +111,22 @@ public final class CityHallWeeklyCommand implements CommandExecutor {
         if (sender instanceof Player player && !player.isOnline()) {
             return;
         }
-        sender.sendMessage(messages.get("cityhall.weekly-header",
-                "from", DATE.format(week.start()), "to", DATE.format(week.end())));
-        sender.sendMessage(messages.get("cityhall.weekly-total", "count", report.total()));
+        messages.send(sender, "cityhall.weekly-header",
+                "from", DATE.format(week.start()), "to", DATE.format(week.end()));
+        messages.send(sender, "cityhall.weekly-total", "count", report.total());
         long wait = waitSeconds.getAsLong();
         for (var reason : Arrival.AdvanceReason.values()) {
-            sender.sendMessage(messages.get("cityhall.weekly-reason",
+            messages.send(sender, "cityhall.weekly-reason",
                     "reason", messages.get("cityhall.weekly-reason-" + reason.key(),
                             "minutes", Math.max(1, (wait + 59) / 60), "time", DurationText.ofSeconds(wait)),
-                    "count", report.byReason().get(reason)));
+                    "count", report.byReason().get(reason));
         }
-        sender.sendMessage(messages.get("cityhall.weekly-delays-header"));
+        messages.send(sender, "cityhall.weekly-delays-header");
         if (report.delays().isEmpty()) {
-            sender.sendMessage(messages.get("cityhall.weekly-delays-none"));
+            messages.send(sender, "cityhall.weekly-delays-none");
         }
         for (var delay : report.delays()) {
-            sender.sendMessage(messages.get("cityhall.weekly-delay", "name", delay.name(), "count", delay.count()));
+            messages.send(sender, "cityhall.weekly-delay", "name", delay.name(), "count", delay.count());
         }
     }
 }

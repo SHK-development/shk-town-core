@@ -69,6 +69,9 @@ public class SHKTown extends JavaPlugin {
     /** 스마트폰 아이템. CraftEngine이 없거나 꺼져 있으면 null. 기절 판정은 공통 체력 병합 뒤 연결한다. */
     private kr.shkworld.shktown.listener.phone.Smartphone smartphone;
     private kr.shkworld.shktown.service.phone.RecentApps recentApps;
+    /** 폰 안내 창: Messages.send로 보낸 안내를 폰 화면 안에 다시 보여 준다 (msg_line_1~3, msg_age). */
+    private final kr.shkworld.shktown.service.phone.PhoneToast phoneToast =
+            new kr.shkworld.shktown.service.phone.PhoneToast(java.time.Clock.systemUTC());
     /** 은행 (장부·송금). DB가 없거나 초기화에 실패하면 null. */
     private kr.shkworld.shktown.bootstrap.BankBootstrap bank;
     /** 프리미엄 상태·전용 엔더창고. 초기화에 실패하면 null. */
@@ -112,6 +115,7 @@ public class SHKTown extends JavaPlugin {
         long enableStartedNanos = System.nanoTime();
         saveDefaultConfig();
         messages = Messages.load(this);
+        messages.onSent(phoneToast::sent);
         // 시간 배율·리셋 주기(time.yml): 활동 코드가 시간을 쓰는 순간 읽으므로 가장 먼저 읽어 둔다.
         kr.shkworld.shktown.config.time.TimeSettings.reload(this);
         timeVersion = new kr.shkworld.shktown.config.time.TimeConfigVersion(this);
@@ -416,7 +420,7 @@ public class SHKTown extends JavaPlugin {
             var command = getCommand(kr.shkworld.shktown.command.civil.PoliceTeleportCommand.NAME);
             if (command != null) {
                 command.setExecutor((sender, cmd, label, args) -> {
-                    sender.sendMessage(messages.get("police-tp.unavailable"));
+                    messages.send(sender, "police-tp.unavailable");
                     return true;
                 });
             }
@@ -455,7 +459,7 @@ public class SHKTown extends JavaPlugin {
             var command = getCommand(kr.shkworld.shktown.command.civil.PoliceGearCommand.NAME);
             if (command != null) {
                 command.setExecutor((sender, cmd, label, args) -> {
-                    sender.sendMessage(messages.get("police-gear.unavailable"));
+                    messages.send(sender, "police-gear.unavailable");
                     return true;
                 });
                 command.setTabCompleter((sender, cmd, label, args) -> java.util.List.of());
@@ -844,6 +848,7 @@ public class SHKTown extends JavaPlugin {
                 if (creditShop != null) {
                     livingJobs.placeholders(creditShop::placeholder, "creditshop_");
                 }
+                livingJobs.placeholders(phoneToast::placeholder, kr.shkworld.shktown.service.phone.PhoneToast.PREFIX);
                 if (phoneContacts != null || recentApps != null) {
                     // phone_recent_은 최근 앱, 나머지 phone_·badge_sms는 연락처·문자 (접두어 하나로 둘을 나눈다)
                     var contacts = phoneContacts;

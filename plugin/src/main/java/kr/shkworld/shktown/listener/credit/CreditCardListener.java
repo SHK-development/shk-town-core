@@ -92,7 +92,7 @@ public final class CreditCardListener implements Listener {
             return;
         }
         if (!using.add(id)) {
-            player.sendMessage(messages.get("credit.card-busy"));
+            messages.send(player, "credit.card-busy");
             return;
         }
         // 1. 같은 틱 안에서 확인한 그 칸에서 1개를 빼고 저장한다

@@ -45,7 +45,7 @@ public final class SlaughterAdmin {
      */
     public void command(CommandSender sender, String[] args) {
         if (!sender.hasPermission("shktown.slaughter.admin")) {
-            sender.sendMessage(messages.get("common.no-permission"));
+            messages.send(sender, "common.no-permission");
             return;
         }
         if (!gate.accepting()) {
@@ -54,12 +54,12 @@ public final class SlaughterAdmin {
         }
         boolean reset = args.length >= 2 && args[0].equals("입장초기화");
         if (!reset && (args.length < 3 || !args[0].equals("도전권지급"))) {
-            sender.sendMessage(messages.get("living.slaughter.admin-usage"));
+            messages.send(sender, "living.slaughter.admin-usage");
             return;
         }
         var target = plugin.getServer().getOfflinePlayerIfCached(args[1]);
         if (target == null) {
-            sender.sendMessage(messages.get("living.slaughter.admin-unknown-player", "player", args[1]));
+            messages.send(sender, "living.slaughter.admin-unknown-player", "player", args[1]);
             return;
         }
         var request = audit.request(sender, reset ? "slaughter.reset" : "slaughter.grant", args, reset ? 2 : 3);
@@ -77,19 +77,19 @@ public final class SlaughterAdmin {
             amount = 0;
         }
         if (amount < 1 || amount > MAX_GRANT) {
-            sender.sendMessage(messages.get("living.slaughter.ticket-amount", "max", MAX_GRANT));
+            messages.send(sender, "living.slaughter.ticket-amount", "max", MAX_GRANT);
             return;
         }
         var id = target.getUniqueId();
         var online = target.getPlayer();
         if (online == null) {
-            sender.sendMessage(messages.get("living.slaughter.admin-offline", "player", args[1]));
+            messages.send(sender, "living.slaughter.admin-offline", "player", args[1]);
             return;
         }
         if (!SlaughterExtraTickets.hasRoom(online, amount)) {
             plugin.getLogger().warning("도축 추가 도전권 지급 거절(공간 부족): by=" + sender.getName() + ", player=" + id
                     + ", amount=" + amount);
-            sender.sendMessage(messages.get("living.slaughter.admin-no-space", "player", args[1], "amount", amount));
+            messages.send(sender, "living.slaughter.admin-no-space", "player", args[1], "amount", amount);
             return;
         }
         int before = SlaughterExtraTickets.owned(online);
@@ -98,9 +98,9 @@ public final class SlaughterAdmin {
         audit.recordAsync(request.done(id, online.getName(), "추가 도전권 " + amount + "장 지급"
                 + (dropped > 0 ? " (바닥에 " + dropped + "장)" : ""), before + "장",
                 SlaughterExtraTickets.owned(online) + "장"));
-        sender.sendMessage(messages.get("living.slaughter.admin-granted", "player", args[1], "amount", amount,
-                "have", SlaughterExtraTickets.owned(online)));
-        online.sendMessage(messages.get("living.slaughter.passes-received", "amount", amount));
+        messages.send(sender, "living.slaughter.admin-granted", "player", args[1], "amount", amount,
+                "have", SlaughterExtraTickets.owned(online));
+        messages.send(online, "living.slaughter.passes-received", "amount", amount);
     }
 
     private void resetEntries(CommandSender sender, OfflinePlayer target, AdminAudit.Request request) {
@@ -113,7 +113,7 @@ public final class SlaughterAdmin {
                     + " 기간 입장 횟수 초기화", before + "회", "0회"));
             return before;
         }), before -> {
-            sender.sendMessage(messages.get("living.slaughter.admin-entries-reset", "player", name, "before", before));
-        }, () -> sender.sendMessage(messages.get("living.slaughter.unavailable")));
+            messages.send(sender, "living.slaughter.admin-entries-reset", "player", name, "before", before);
+        }, () -> messages.send(sender, "living.slaughter.unavailable"));
     }
 }

@@ -52,7 +52,7 @@ final class SlaughterTicketSales {
         } else if (kind.equals("추가")) {
             basic = false;
         } else {
-            player.sendMessage(messages.get("living.slaughter.usage"));
+            messages.send(player, "living.slaughter.usage");
             return;
         }
         int amount;
@@ -63,11 +63,11 @@ final class SlaughterTicketSales {
         }
         int max = basic ? rules.tickets().basicDaily() : MAX_EXTRA;
         if (amount < 1 || amount > max) {
-            player.sendMessage(messages.get("living.slaughter.ticket-amount", "max", max));
+            messages.send(player, "living.slaughter.ticket-amount", "max", max);
             return;
         }
         if (!SlaughterTickets.hasRoom(player, amount)) {
-            player.sendMessage(messages.get("living.slaughter.ticket-no-space"));
+            messages.send(player, "living.slaughter.ticket-no-space");
             return;
         }
         long price = (long) amount * (basic ? rules.tickets().basicPrice() : rules.tickets().extraPrice());
@@ -79,12 +79,12 @@ final class SlaughterTicketSales {
             return;
         }
         if (!economy.has(player, price)) {
-            player.sendMessage(messages.get("living.slaughter.ticket-no-money", "price", price));
+            messages.send(player, "living.slaughter.ticket-no-money", "price", price);
             return;
         }
         // POL-087 (D-021 A): 영수증 결제를 쓸 수 없으면 기록 없는 직접 출금으로 팔지 않는다 (일일 구매 기록 전에 거절).
         if (!ItemPurchases.usable(purchases)) {
-            player.sendMessage(messages.get("common.purchase-unavailable"));
+            messages.send(player, "common.purchase-unavailable");
             return;
         }
         var id = player.getUniqueId();
@@ -101,9 +101,9 @@ final class SlaughterTicketSales {
                 rules.tickets().basicDaily()), granted -> {
             if (!granted) {
                 finished.run();
-                player.sendMessage(messages.get("living.slaughter.ticket-daily-limit", "limit", rules.tickets().basicDaily(),
+                messages.send(player, "living.slaughter.ticket-daily-limit", "limit", rules.tickets().basicDaily(),
                         "period", TimeSettings.slaughter().lengthText(),
-                        "reset", TimeSettings.slaughter().resetText(java.time.Instant.now(), rules.zone())));
+                        "reset", TimeSettings.slaughter().resetText(java.time.Instant.now(), rules.zone()));
                 return;
             }
             Runnable release = () -> tasks.run(id, connection -> {
@@ -116,7 +116,7 @@ final class SlaughterTicketSales {
             });
             // S13: 영수증 결제 + 작업 기록. 보류·기록 실패는 돈이 빠졌을 수 있으므로 일일 구매 기록을 되돌리지 않는다.
             if (!player.isOnline() || !SlaughterTickets.hasRoom(player, count)) {
-                player.sendMessage(messages.get("living.slaughter.ticket-no-space"));
+                messages.send(player, "living.slaughter.ticket-no-space");
                 release.run();
                 return;
             }
@@ -133,29 +133,29 @@ final class SlaughterTicketSales {
                 switch (outcome) {
                     case CONFIRMED -> {
                         finished.run();
-                        player.sendMessage(messages.get("living.slaughter.ticket-bought", "amount", count, "price", price));
+                        messages.send(player, "living.slaughter.ticket-bought", "amount", count, "price", price);
                     }
                     case CANCELLED, UNAVAILABLE -> {
-                        player.sendMessage(messages.get("living.slaughter.ticket-no-money", "price", price));
+                        messages.send(player, "living.slaughter.ticket-no-money", "price", price);
                         release.run();
                     }
                     case DUPLICATE -> {
-                        player.sendMessage(messages.get("common.busy"));
+                        messages.send(player, "common.busy");
                         release.run();
                     }
                     case HELD -> {
                         finished.run();
-                        player.sendMessage(messages.get("common.purchase-held"));
+                        messages.send(player, "common.purchase-held");
                     }
                     case RECORD_FAILED -> {
                         finished.run();
-                        player.sendMessage(messages.get("common.purchase-record-failed"));
+                        messages.send(player, "common.purchase-record-failed");
                     }
                 }
             });
         }, () -> {
             finished.run();
-            player.sendMessage(messages.get("living.slaughter.unavailable"));
+            messages.send(player, "living.slaughter.unavailable");
         });
     }
 

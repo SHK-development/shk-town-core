@@ -121,7 +121,7 @@ public final class PawnService {
     /** 거래를 받지 않는 상태면 이유를 알리고 true. */
     boolean refuseIfClosed(Player player) {
         switch (status()) {
-            case DISABLED -> player.sendMessage(messages.get("pawnshop.disabled"));
+            case DISABLED -> messages.send(player, "pawnshop.disabled");
             case DRAINING -> player.sendMessage(gate.refusal());
             case OPEN -> {
                 return false;
@@ -132,11 +132,11 @@ public final class PawnService {
 
     private void refused(Player player, Result.Refused reason) {
         switch (reason) {
-            case DISABLED -> player.sendMessage(messages.get("pawnshop.disabled"));
+            case DISABLED -> messages.send(player, "pawnshop.disabled");
             case DRAINING -> player.sendMessage(gate.refusal());
-            case UNAVAILABLE -> player.sendMessage(messages.get("pawnshop.cash-unavailable"));
-            default -> player.sendMessage(messages.get("pawnshop.refused-"
-                    + reason.name().toLowerCase(Locale.ROOT).replace('_', '-')));
+            case UNAVAILABLE -> messages.send(player, "pawnshop.cash-unavailable");
+            default -> messages.send(player, "pawnshop.refused-"
+                    + reason.name().toLowerCase(Locale.ROOT).replace('_', '-'));
         }
     }
 
@@ -217,8 +217,8 @@ public final class PawnService {
         if (result instanceof Result.Sold sold) {
             plugin.getLogger().info("[전당포] 판매: player=" + player.getUniqueId() + ", item=" + item + ", count="
                     + sold.amount() + ", paid=" + sold.total());
-            player.sendMessage(messages.get("pawnshop.sold", "item", CustomItems.displayName(item), "count", sold.amount(),
-                    "paid", Won.format(sold.total())));
+            messages.send(player, "pawnshop.sold", "item", CustomItems.displayName(item), "count", sold.amount(),
+                    "paid", Won.format(sold.total()));
             return true;
         }
         refused(player, (Result.Refused) result);
@@ -241,8 +241,8 @@ public final class PawnService {
         if (result instanceof Result.Exchanged done) {
             plugin.getLogger().info("[전당포] 뒷거래: player=" + player.getUniqueId() + ", bundle=" + bundleId
                     + ", principal=" + done.principal() + ", paid=" + done.paid());
-            player.sendMessage(messages.get("pawnshop.exchanged", "principal", Won.format(done.principal()),
-                    "fee", Won.format(done.fee()), "paid", Won.format(done.paid())));
+            messages.send(player, "pawnshop.exchanged", "principal", Won.format(done.principal()),
+                    "fee", Won.format(done.fee()), "paid", Won.format(done.paid()));
             record(player.getUniqueId(), bundleId, kind[0], done);
             return true;
         }

@@ -52,12 +52,12 @@ final class PawnCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("pawnshop.cmd-players-only"));
+            messages.send(sender, "pawnshop.cmd-players-only");
             return true;
         }
         var request = PawnCommandLine.parse(args);
         if (request == Request.Usage.INSTANCE) {
-            player.sendMessage(messages.get("pawnshop.cmd-usage"));
+            messages.send(player, "pawnshop.cmd-usage");
             return true;
         }
         if (service.refuseIfClosed(player) || !allowed(player)) {
@@ -67,7 +67,7 @@ final class PawnCommand implements CommandExecutor, TabCompleter {
             case Request.Sell sell -> sell(player, sell);
             case Request.Exchange exchange -> service.exchange(player, exchange.bundleId());
             case Request.Open open -> open(player, open);
-            case Request.Usage usage -> player.sendMessage(messages.get("pawnshop.cmd-usage"));
+            case Request.Usage usage -> messages.send(player, "pawnshop.cmd-usage");
         }
         return true;
     }
@@ -77,8 +77,8 @@ final class PawnCommand implements CommandExecutor, TabCompleter {
         var verdict = access.check(player.getUniqueId(),
                 new PawnAccess.Spot(at.getWorld().getName(), at.getX(), at.getY(), at.getZ()), System.currentTimeMillis());
         switch (verdict) {
-            case NO_SESSION -> player.sendMessage(messages.get("pawnshop.cmd-no-session"));
-            case TOO_FAR -> player.sendMessage(messages.get("pawnshop.cmd-too-far"));
+            case NO_SESSION -> messages.send(player, "pawnshop.cmd-no-session");
+            case TOO_FAR -> messages.send(player, "pawnshop.cmd-too-far");
             case OK -> {
                 return true;
             }
@@ -98,7 +98,7 @@ final class PawnCommand implements CommandExecutor, TabCompleter {
     private void open(Player player, Request.Open request) {
         var screen = sessions.get();
         if (screen == null) {
-            player.sendMessage(messages.get("appraisal.unavailable"));
+            messages.send(player, "appraisal.unavailable");
             return;
         }
         var item = PawnCommandLine.resolve(screen.targets(), request.item());
@@ -107,7 +107,7 @@ final class PawnCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (CustomItems.count(player, item.get()) < 1) {
-            player.sendMessage(messages.get("pawnshop.refused-not-enough"));
+            messages.send(player, "pawnshop.refused-not-enough");
             return;
         }
         if (!screen.openProxy(player, item.get())) {
@@ -116,7 +116,7 @@ final class PawnCommand implements CommandExecutor, TabCompleter {
     }
 
     private void refusedNotBuyable(Player player) {
-        player.sendMessage(messages.get("pawnshop.refused-not-buyable"));
+        messages.send(player, "pawnshop.refused-not-buyable");
     }
 
     @Override

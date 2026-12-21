@@ -145,13 +145,13 @@ public final class Navigation implements Listener {
 
     private void command(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return;
         }
         if (args.length == 0) {
             var current = active.get(player.getUniqueId());
             if (current == null) {
-                player.sendMessage(messages.get("navigation.usage"));
+                messages.send(player, "navigation.usage");
             } else {
                 player.sendMessage(guideMessage(player, current, "navigation.current"));
             }
@@ -160,20 +160,20 @@ public final class Navigation implements Listener {
         if (args.length == 1 && args[0].equals("취소")) {
             boolean cancelled = active.remove(player.getUniqueId()) != null;
             hidePopup(player.getUniqueId());
-            player.sendMessage(messages.get(cancelled ? "navigation.cancelled" : "navigation.none"));
+            messages.send(player, cancelled ? "navigation.cancelled" : "navigation.none");
             return;
         }
         if (args.length == 2 && (args[0].equalsIgnoreCase("nearest") || args[0].equals("가까운"))) {
             var category = NavCategory.parse(args[1]);
             if (category.isEmpty()) {
-                player.sendMessage(messages.get("navigation.unknown-category", "categories", categories()));
+                messages.send(player, "navigation.unknown-category", "categories", categories());
                 return;
             }
             var location = player.getLocation();
             var nearest = destinations.nearby(category.get(), player.getWorld().getName(),
                     location.getX(), location.getY(), location.getZ());
             if (nearest.isEmpty()) {
-                player.sendMessage(messages.get("navigation.none-nearby"));
+                messages.send(player, "navigation.none-nearby");
                 return;
             }
             start(player, nearest.get(0));
@@ -182,13 +182,13 @@ public final class Navigation implements Listener {
         if (args.length == 1) {
             var destination = destinations.find(args[0]);
             if (destination.isEmpty()) {
-                player.sendMessage(messages.get("navigation.unknown", "id", args[0]));
+                messages.send(player, "navigation.unknown", "id", args[0]);
                 return;
             }
             start(player, destination.get());
             return;
         }
-        player.sendMessage(messages.get("navigation.usage"));
+        messages.send(player, "navigation.usage");
     }
 
     /** 다른 월드 목적지도 안내를 시작한다. 그 월드에 들어올 때까지는 이 월드의 가까운 정류장을 가리킨다. */
@@ -212,7 +212,7 @@ public final class Navigation implements Listener {
 
     private void admin(CommandSender sender, String[] args) {
         if (!sender.hasPermission(ADMIN_PERMISSION)) {
-            sender.sendMessage(messages.get("common.no-permission"));
+            messages.send(sender, "common.no-permission");
             return;
         }
         if (args.length >= 1 && args[0].equalsIgnoreCase("reload")) {
@@ -255,7 +255,7 @@ public final class Navigation implements Listener {
             if (destination.distanceSquared(location.getX(), location.getY(), location.getZ()) <= limit
                     && active.remove(entry.getKey(), destination)) {
                 hidePopup(entry.getKey());
-                player.sendMessage(messages.get("navigation.arrived", "name", destination.name()));
+                messages.send(player, "navigation.arrived", "name", destination.name());
             }
         }
     }

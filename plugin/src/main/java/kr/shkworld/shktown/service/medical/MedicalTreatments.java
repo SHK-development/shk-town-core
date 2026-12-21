@@ -128,16 +128,16 @@ public final class MedicalTreatments implements Listener {
     private void sendOffer(Player medic, Player target) {
         var split = fees.treatment(health.percent(target.getUniqueId()));
         long seconds = config.offerMillis() / 1000;
-        medic.sendMessage(messages.get("medical.treatment-offered", "target", target.getName(),
-                "fee", won(split.total()), "seconds", seconds));
+        messages.send(medic, "medical.treatment-offered", "target", target.getName(),
+                "fee", won(split.total()), "seconds", seconds);
         // 문구의 click 태그 인자에는 자리표시자가 들어가지 않아 버튼은 코드로 만든다
         var accept = messages.get("medical.treatment-button-accept")
                 .clickEvent(ClickEvent.runCommand("/구급 치료수락"));
         var reject = messages.get("medical.treatment-button-reject")
                 .clickEvent(ClickEvent.runCommand("/구급 치료거절"));
-        target.sendMessage(messages.get("medical.treatment-offer", "medic", medic.getName(),
+        messages.send(target, "medical.treatment-offer", "medic", medic.getName(),
                 "hp", (int) Math.floor(health.percent(target.getUniqueId())), "fee", won(split.total()),
-                "heal", config.millis() / 1000, "seconds", seconds, "accept", accept, "reject", reject));
+                "heal", config.millis() / 1000, "seconds", seconds, "accept", accept, "reject", reject);
         var server = plugin.getServer();
         for (var command : config.offerCommands()) {
             server.dispatchCommand(server.getConsoleSender(), command.replace("{player}", target.getName()));
@@ -152,28 +152,28 @@ public final class MedicalTreatments implements Listener {
         long now = System.currentTimeMillis();
         var offer = treatments.offerFor(id, now);
         if (offer.isEmpty()) {
-            target.sendMessage(messages.get("medical.treatment-no-offer"));
+            messages.send(target, "medical.treatment-no-offer");
             return;
         }
         var medic = plugin.getServer().getPlayer(offer.get().medic());
         String problem = problem(medic, target);
         if (problem != null) {
             treatments.withdraw(id);
-            target.sendMessage(messages.get(problem));
+            messages.send(target, problem);
             return;
         }
         if (health.percent(id) >= 100) { // 제안 뒤 다른 방법으로 회복했다
             treatments.withdraw(id);
-            target.sendMessage(messages.get("medical.treatment-full-now"));
+            messages.send(target, "medical.treatment-full-now");
             send(offer.get().medic(), messages.get("medical.treatment-full", "target", target.getName()));
             return;
         }
         if (!payments.available()) {
-            target.sendMessage(messages.get("medical.treatment-unavailable"));
+            messages.send(target, "medical.treatment-unavailable");
             return;
         }
         if (treatments.accept(id, now).isEmpty()) {
-            target.sendMessage(messages.get("medical.treatment-medic-busy-now")); // 그사이 다른 치료를 시작했다
+            messages.send(target, "medical.treatment-medic-busy-now"); // 그사이 다른 치료를 시작했다
             return;
         }
         var split = fees.treatment(health.percent(id)); // 수락 때 다시 판정한다 (REQ-020)
@@ -200,10 +200,10 @@ public final class MedicalTreatments implements Listener {
     public void reject(Player target) {
         var offer = treatments.withdraw(target.getUniqueId());
         if (offer.isEmpty()) {
-            target.sendMessage(messages.get("medical.treatment-no-offer"));
+            messages.send(target, "medical.treatment-no-offer");
             return;
         }
-        target.sendMessage(messages.get("medical.treatment-rejected"));
+        messages.send(target, "medical.treatment-rejected");
         send(offer.get().medic(), messages.get("medical.treatment-declined", "target", target.getName()));
     }
 
@@ -220,9 +220,9 @@ public final class MedicalTreatments implements Listener {
         anchors.put(medicId, medic.getLocation());
         anchors.put(targetId, target.getLocation());
         long seconds = config.millis() / 1000;
-        medic.sendMessage(messages.get("medical.treatment-start", "target", target.getName(), "seconds", seconds));
-        target.sendMessage(messages.get("medical.treatment-start-target", "medic", medic.getName(),
-                "fee", won(split.total()), "seconds", seconds));
+        messages.send(medic, "medical.treatment-start", "target", target.getName(), "seconds", seconds);
+        messages.send(target, "medical.treatment-start-target", "medic", medic.getName(),
+                "fee", won(split.total()), "seconds", seconds);
     }
 
     /** 치료를 할 수 없는 이유의 문구 키. 할 수 있으면 null. */
@@ -290,10 +290,10 @@ public final class MedicalTreatments implements Listener {
         payments.settle(call(treatment), treatment.medic(), treatment.split());
         plugin.getLogger().info("[치료] 완료: " + medic.getName() + " → " + target.getName() + " "
                 + treatment.split().total() + "원");
-        medic.sendMessage(messages.get("medical.treated-medic", "target", target.getName(),
-                "share", won(treatment.split().medic())));
-        target.sendMessage(messages.get("medical.treated", "medic", medic.getName(),
-                "fee", won(treatment.split().total())));
+        messages.send(medic, "medical.treated-medic", "target", target.getName(),
+                "share", won(treatment.split().medic()));
+        messages.send(target, "medical.treated", "medic", medic.getName(),
+                "fee", won(treatment.split().total()));
     }
 
     /** 치료 취소: 주사기 소모 없음, 치료비 전액 환불. */

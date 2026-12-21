@@ -98,7 +98,7 @@ public final class GiftCommands {
                     player.closeInventory();
                 }
                 if (!refresh) { // 다 받은 뒤 다시 열 때는 "받았습니다" 안내만 남긴다
-                    player.sendMessage(messages.get("gift.empty"));
+                    messages.send(player, "gift.empty");
                 }
                 return;
             }
@@ -107,7 +107,7 @@ public final class GiftCommands {
             menu.inventory = plugin.getServer().createInventory(menu, 54, messages.get("gift.menu-title", "count", gifts.size()));
             render(menu);
             player.openInventory(menu.inventory);
-        }, () -> player.sendMessage(messages.get("gift.unavailable")));
+        }, () -> messages.send(player, "gift.unavailable"));
     }
 
     /** 현재 쪽을 그린다. 맨 아래 줄은 고정 조작 줄(◀ 쪽 ▶ · 모두 받기 · 닫기)이다. */
@@ -234,7 +234,7 @@ public final class GiftCommands {
                     return;
                 }
                 if (tasks.busy(player.getUniqueId())) {
-                    player.sendMessage(messages.get("common.busy"));
+                    messages.send(player, "common.busy");
                     return;
                 }
                 player.closeInventory();
@@ -249,11 +249,11 @@ public final class GiftCommands {
         @Override
         public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
             if (!(sender instanceof Player player)) {
-                sender.sendMessage(messages.get("common.player-only"));
+                messages.send(sender, "common.player-only");
                 return true;
             }
             if (tasks.busy(player.getUniqueId())) {
-                player.sendMessage(messages.get("common.busy"));
+                messages.send(player, "common.busy");
                 return true;
             }
             if (args.length == 0) {
@@ -265,7 +265,7 @@ public final class GiftCommands {
             } else if (args[0].equals("받기") && args.length == 2 && args[1].matches("\\d{1,18}")) {
                 claim(player, Long.parseLong(args[1]), false, 0);
             } else {
-                player.sendMessage(messages.get("gift.usage"));
+                messages.send(player, "gift.usage");
             }
             return true;
         }
@@ -275,15 +275,15 @@ public final class GiftCommands {
         long firstSeen = player.getFirstPlayed();
         tasks.run(player, c -> storage.claimable(c, player.getUniqueId(), System.currentTimeMillis(), firstSeen), gifts -> {
             if (gifts.isEmpty()) {
-                player.sendMessage(messages.get("gift.empty"));
+                messages.send(player, "gift.empty");
                 return;
             }
-            player.sendMessage(messages.get("gift.list-header", "count", gifts.size()));
+            messages.send(player, "gift.list-header", "count", gifts.size());
             for (var gift : gifts) {
-                player.sendMessage(messages.get("gift.list-entry", "id", gift.id(), "item", gift.itemId(),
-                        "amount", gift.amount(), "memo", gift.memo() == null ? "" : gift.memo()));
+                messages.send(player, "gift.list-entry", "id", gift.id(), "item", gift.itemId(),
+                        "amount", gift.amount(), "memo", gift.memo() == null ? "" : gift.memo());
             }
-        }, () -> player.sendMessage(messages.get("gift.unavailable")));
+        }, () -> messages.send(player, "gift.unavailable"));
     }
 
     /**
@@ -302,7 +302,7 @@ public final class GiftCommands {
         tasks.run(player, c -> storage.claimable(c, uid, System.currentTimeMillis(), firstSeen), gifts -> {
             var candidates = onlyId == null ? gifts : gifts.stream().filter(g -> g.id() == onlyId).toList();
             if (candidates.isEmpty()) {
-                player.sendMessage(messages.get(onlyId == null ? "gift.empty" : "gift.not-found"));
+                messages.send(player, onlyId == null ? "gift.empty" : "gift.not-found");
                 after.run();
                 return;
             }
@@ -325,7 +325,7 @@ public final class GiftCommands {
                 }
             }
             if (selected.isEmpty()) {
-                player.sendMessage(messages.get("gift.no-space"));
+                messages.send(player, "gift.no-space");
                 return; // 화면은 다시 열지 않는다: 가방을 비울 수 있게 닫힌 채로 둔다
             }
             var skipped = candidates.size() - selected.size();
@@ -343,14 +343,14 @@ public final class GiftCommands {
                 }
             }, () -> {
                 plugin.getLogger().warning("선물 모두 받기 DB 오류로 전부 되돌림(지급 없음): player=" + uid + ", gifts=" + ids);
-                player.sendMessage(messages.get("gift.unavailable"));
+                messages.send(player, "gift.unavailable");
             });
-        }, () -> player.sendMessage(messages.get("gift.unavailable")));
+        }, () -> messages.send(player, "gift.unavailable"));
     }
 
     private void deliver(Player player, List<Gift> claimed, int skipped) {
         if (claimed.isEmpty()) {
-            player.sendMessage(messages.get("gift.already-claimed"));
+            messages.send(player, "gift.already-claimed");
             return;
         }
         var uid = player.getUniqueId();
@@ -380,9 +380,9 @@ public final class GiftCommands {
             }
         }
         player.saveData();
-        player.sendMessage(messages.get("gift.claimed", "count", given));
+        messages.send(player, "gift.claimed", "count", given);
         if (skipped > 0) {
-            player.sendMessage(messages.get("gift.left-over", "count", skipped));
+            messages.send(player, "gift.left-over", "count", skipped);
         }
     }
 
@@ -392,7 +392,7 @@ public final class GiftCommands {
         @Override
         public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
             if (!sender.hasPermission("shktown.gift.admin")) {
-                sender.sendMessage(messages.get("common.no-permission"));
+                messages.send(sender, "common.no-permission");
                 return true;
             }
             if (args.length >= 1 && args[0].equalsIgnoreCase("list")) {

@@ -346,7 +346,7 @@ public final class HealthService implements Listener {
         if (rules.blocks(FaintBlock.MOVE) && player.isInsideVehicle()) {
             player.leaveVehicle(); // 탈것으로 자리를 벗어나지 못하게
         }
-        player.sendMessage(messages.get("health.fainted", "minutes", Math.round(clock.limitMillis() / 60_000.0)));
+        messages.send(player, "health.fainted", "minutes", Math.round(clock.limitMillis() / 60_000.0));
         plugin.getLogger().info("기절: " + player.getName() + " 제한 " + clock.limitMillis() / 1000 + "초");
         events.record(player, "faint", cause);
         downed.accept(player);
@@ -369,7 +369,7 @@ public final class HealthService implements Listener {
             player.teleport(target); // 기절 상태를 먼저 지웠으므로 텔레포트 차단에 걸리지 않는다
         }
         downed.accept(player);
-        player.sendMessage(messages.get("health.died"));
+        messages.send(player, "health.died");
         plugin.getLogger().info("가상 사망: " + player.getName() + " → " + (target == null ? "이동 없음" : describe(target)));
     }
 
@@ -594,7 +594,7 @@ public final class HealthService implements Listener {
             player.leaveVehicle();
         }
         long seconds = (faint.clock.remainingMillis(now) + 999) / 1000;
-        player.sendMessage(messages.get("health.faint-resumed", "time", clock(seconds)));
+        messages.send(player, "health.faint-resumed", "time", clock(seconds));
         plugin.getLogger().info("기절 이어 가기(서버 정지·크래시 뒤): " + player.getName() + " 남은 " + seconds + "초, 기절 체력 "
                 + faint.health);
     }
@@ -614,7 +614,7 @@ public final class HealthService implements Listener {
         }
         player.getPersistentDataContainer().remove(reviveMark);
         player.saveData();
-        player.sendMessage(messages.get("health.died-offline"));
+        messages.send(player, "health.died-offline");
         plugin.getLogger().info("병원 부활(접속 종료 사망): " + player.getName() + " → " + (target == null ? "이동 없음" : describe(target)));
     }
 
@@ -667,7 +667,7 @@ public final class HealthService implements Listener {
         }
         if (blocked(player, FaintBlock.CHAT)) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage(messages.get("health.chat-blocked"));
+            messages.send(event.getPlayer(), "health.chat-blocked");
         }
     }
 

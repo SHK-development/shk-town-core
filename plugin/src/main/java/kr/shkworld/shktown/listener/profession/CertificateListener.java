@@ -54,7 +54,7 @@ public final class CertificateListener implements Listener {
         event.setUseItemInHand(Event.Result.DENY);
         event.setUseInteractedBlock(Event.Result.DENY);
         if (!Certificates.ownedBy(item, player.getUniqueId())) {
-            player.sendMessage(messages.get("professional.not-your-certificate"));
+            messages.send(player, "professional.not-your-certificate");
             return;
         }
         if (!gate.accepting()) {
@@ -62,7 +62,7 @@ public final class CertificateListener implements Listener {
             return;
         }
         if (tasks.busy(player.getUniqueId())) {
-            player.sendMessage(messages.get("common.busy"));
+            messages.send(player, "common.busy");
             return;
         }
         var id = player.getUniqueId();
@@ -74,19 +74,19 @@ public final class CertificateListener implements Listener {
                 case ACTIVATED -> {
                     consume(player, profession);
                     plugin.getLogger().info("전문 라이센스 장착: player=" + id + ", license=" + profession.license().getId());
-                    player.sendMessage(messages.get("professional.equipped", "job", profession.name()));
+                    messages.send(player, "professional.equipped", "job", profession.name());
                 }
-                case SLOTS_FULL -> player.sendMessage(messages.get("professional.slots-short", "count", result.shortage()));
-                case HEAD_RESERVED -> player.sendMessage(messages.get("professional.head-reserved"));
+                case SLOTS_FULL -> messages.send(player, "professional.slots-short", "count", result.shortage());
+                case HEAD_RESERVED -> messages.send(player, "professional.head-reserved");
                 case ALREADY_ACTIVE -> {
                     // 이미 장착된 라이선스의 남은 자격증 (재지급 등): 효력이 없으므로 회수한다.
                     consume(player, profession);
-                    player.sendMessage(messages.get("professional.already-equipped", "job", profession.name()));
+                    messages.send(player, "professional.already-equipped", "job", profession.name());
                 }
-                case NOT_OWNED -> player.sendMessage(messages.get("professional.not-owned", "job", profession.name()));
-                default -> player.sendMessage(messages.get("professional.unavailable"));
+                case NOT_OWNED -> messages.send(player, "professional.not-owned", "job", profession.name());
+                default -> messages.send(player, "professional.unavailable");
             }
-        }, () -> player.sendMessage(messages.get("professional.unavailable")));
+        }, () -> messages.send(player, "professional.unavailable"));
     }
 
     /** 같은 직업의 내 자격증 하나를 회수한다 (손에서 옮겼어도 인벤토리에서 찾는다). */

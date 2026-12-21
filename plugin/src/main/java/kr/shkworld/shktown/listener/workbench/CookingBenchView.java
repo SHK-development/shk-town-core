@@ -104,7 +104,7 @@ public final class CookingBenchView implements WorkbenchView, Listener {
             rules = bench.rules(session);
         } catch (IllegalArgumentException e) {
             plugin.getLogger().warning("[조리대] 화면을 구성하지 못했습니다: " + session.placed().station().id() + ": " + e.getMessage());
-            player.sendMessage(messages.get("workbench.bench.unavailable"));
+            messages.send(player, "workbench.bench.unavailable");
             engine.close(id, StopReason.CLOSED, false);
             return;
         }
@@ -115,7 +115,7 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         holder.stock = new SlotStock(holder.inventory, slots.inputSlots(), slots.resultSlots(), new PlayerStock(player));
         if (!engine.attachStock(player, holder.stock)) {
             // 접속 직후 이전 투입물을 돌려받는 중이다: 새 투입을 받지 않고 닫는다
-            player.sendMessage(messages.get("workbench.bench.busy"));
+            messages.send(player, "workbench.bench.busy");
             engine.close(id, StopReason.CLOSED, false);
             return;
         }

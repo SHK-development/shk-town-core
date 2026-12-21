@@ -68,7 +68,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         if (!gate.accepting()) {
@@ -76,7 +76,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
             return true;
         }
         if (tasks.busy(player.getUniqueId())) {
-            player.sendMessage(messages.get("common.busy"));
+            messages.send(player, "common.busy");
             return true;
         }
         if (args.length == 0) {
@@ -88,12 +88,12 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
             return true;
         }
         if (!args[0].equals("해제") || args.length < 2 || args.length > 3) {
-            player.sendMessage(messages.get("professional.usage"));
+            messages.send(player, "professional.usage");
             return true;
         }
         var profession = find(args[1]);
         if (profession.isEmpty()) {
-            player.sendMessage(messages.get("professional.unknown", "name", args[1]));
+            messages.send(player, "professional.unknown", "name", args[1]);
             return true;
         }
         var id = player.getUniqueId();
@@ -103,7 +103,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
         if (!confirmed || pending == null || !pending.license().equals(license.getId())
                 || pending.until() < System.currentTimeMillis()) {
             confirmations.put(id, new Pending(license.getId(), System.currentTimeMillis() + CONFIRM_MILLIS));
-            player.sendMessage(messages.get("professional.confirm-relinquish", "job", profession.get().name()));
+            messages.send(player, "professional.confirm-relinquish", "job", profession.get().name());
             return true;
         }
         confirmations.remove(id);
@@ -111,11 +111,11 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
             if (result == ProfessionalLicenseService.Result.RELINQUISHED) {
                 workbench.closeProfession(id, license.getId(), StopReason.NO_LICENSE);
                 plugin.getLogger().info("전문 라이센스 해제: player=" + id + ", license=" + license.getId());
-                player.sendMessage(messages.get("professional.relinquished", "job", profession.get().name()));
+                messages.send(player, "professional.relinquished", "job", profession.get().name());
             } else {
-                player.sendMessage(messages.get("professional.not-equipped", "job", profession.get().name()));
+                messages.send(player, "professional.not-equipped", "job", profession.get().name());
             }
-        }, () -> player.sendMessage(messages.get("professional.unavailable")));
+        }, () -> messages.send(player, "professional.unavailable"));
         return true;
     }
 
@@ -123,27 +123,27 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
         var id = player.getUniqueId();
         record View(ProfessionalLicenseService.SlotUsage usage, List<ProfessionalLicenseService.EquippedLicense> equipped) {}
         tasks.runSelfConnecting(id, () -> new View(licenses.getSlotUsage(id), licenses.getEquippedLicenses(id)), view -> {
-            player.sendMessage(messages.get("professional.slots", "used", view.usage().used(),
-                    "capacity", view.usage().capacity()));
+            messages.send(player, "professional.slots", "used", view.usage().used(),
+                    "capacity", view.usage().capacity());
             if (view.usage().head()) {
-                player.sendMessage(messages.get("professional.head-slots", "capacity", view.usage().capacity()));
+                messages.send(player, "professional.head-slots", "capacity", view.usage().capacity());
             }
             if (view.equipped().isEmpty()) {
-                player.sendMessage(messages.get("professional.none-equipped"));
+                messages.send(player, "professional.none-equipped");
             }
             var names = new ArrayList<String>();
             for (var equipped : view.equipped()) {
                 var profession = professions.get(equipped.licenseId());
                 String name = profession == null ? equipped.licenseId() : profession.name();
                 names.add(name);
-                player.sendMessage(messages.get("professional.entry", "job", name,
+                messages.send(player, "professional.entry", "job", name,
                         "grade", ProfessionalGrade.ofCode(equipped.gradeCode()).label(), "xp", equipped.experience(),
-                        "slots", profession == null ? 1 : licenses.occupancy(profession.license())));
+                        "slots", profession == null ? 1 : licenses.occupancy(profession.license()));
             }
             if (!names.isEmpty()) {
-                player.sendMessage(messages.get("professional.relinquish-hint"));
+                messages.send(player, "professional.relinquish-hint");
             }
-        }, () -> player.sendMessage(messages.get("professional.unavailable")));
+        }, () -> messages.send(player, "professional.unavailable"));
     }
 
     /** 첫 입력은 비용·잔액을 보여 주고 30초 안의 {@code 확인}만 결제한다. 연타·중복 확인은 서비스가 한 칸만 결제한다. */
@@ -157,36 +157,36 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
                     case EXPANDED -> {
                         plugin.getLogger().info("전문 라이센스 슬롯 확장: player=" + id + ", capacity=" + result.capacity()
                                 + ", cost=" + result.cost() + "CD");
-                        player.sendMessage(messages.get("professional.expanded", "capacity", result.capacity(),
-                                "cost", result.cost(), "balance", result.balance()));
+                        messages.send(player, "professional.expanded", "capacity", result.capacity(),
+                                "cost", result.cost(), "balance", result.balance());
                     }
-                    case INSUFFICIENT -> player.sendMessage(messages.get("professional.expand-insufficient",
-                            "cost", result.cost(), "balance", result.balance()));
-                    case MAXED -> player.sendMessage(messages.get("professional.expand-max", "capacity", result.capacity()));
-                    case CHANGED -> player.sendMessage(messages.get("professional.expand-changed"));
-                    case HEAD -> player.sendMessage(messages.get("professional.expand-head", "capacity", result.capacity()));
+                    case INSUFFICIENT -> messages.send(player, "professional.expand-insufficient",
+                            "cost", result.cost(), "balance", result.balance());
+                    case MAXED -> messages.send(player, "professional.expand-max", "capacity", result.capacity());
+                    case CHANGED -> messages.send(player, "professional.expand-changed");
+                    case HEAD -> messages.send(player, "professional.expand-head", "capacity", result.capacity());
                 }
-            }, () -> player.sendMessage(messages.get("professional.unavailable")));
+            }, () -> messages.send(player, "professional.unavailable"));
             return;
         }
         tasks.runSelfConnecting(id, () -> licenses.quoteExpansion(id, credits), quote -> {
             if (quote.head()) {
                 expansions.remove(id);
-                player.sendMessage(messages.get("professional.expand-head", "capacity", quote.capacity()));
+                messages.send(player, "professional.expand-head", "capacity", quote.capacity());
                 return;
             }
             if (quote.nextCost() < 0) {
                 expansions.remove(id);
-                player.sendMessage(messages.get("professional.expand-max", "capacity", quote.capacity()));
+                messages.send(player, "professional.expand-max", "capacity", quote.capacity());
                 return;
             }
             expansions.put(id, new ExpansionPending(quote.extraSlots(), System.currentTimeMillis() + CONFIRM_MILLIS));
             if (quiet) {
                 return;   // 슬롯확장 조용히: 확인 대기만 만든다(폰 메뉴가 자체 확인 화면을 띄운다)
             }
-            player.sendMessage(messages.get("professional.confirm-expand", "capacity", quote.capacity(),
-                    "next", quote.capacity() + 1, "cost", quote.nextCost(), "balance", quote.balance()));
-        }, () -> player.sendMessage(messages.get("professional.unavailable")));
+            messages.send(player, "professional.confirm-expand", "capacity", quote.capacity(),
+                    "next", quote.capacity() + 1, "cost", quote.nextCost(), "balance", quote.balance());
+        }, () -> messages.send(player, "professional.unavailable"));
     }
 
     private Optional<ProfessionConfig> find(String name) {

@@ -1,0 +1,79 @@
+package kr.shkworld.shktown.service.phone;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.lang.reflect.Proxy;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import kr.shkworld.shktown.message.Messages;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
+import org.junit.jupiter.api.Test;
+
+/** 폰 안내 창 (PM 2026-12-22): 한 줄 한글 14자(ASCII 반 칸), 최대 3줄, 받은 뒤 지난 초. */
+class PhoneToastTest {
+    @Test
+    void wrapsAtWordsWithHalfWidthAscii() {
+        assertEquals(List.of("크레딧 50 CD가 부족합니다.", "충전 후 다시 시도하세요."),
+                PhoneToast.wrap("크레딧 50 CD가 부족합니다. 충전 후 다시 시도하세요."));
+        assertEquals(List.of("가나다라마바사아자차카타파하", "거너"), PhoneToast.wrap("가나다라마바사아자차카타파하거너"), "긴 낱말은 글자로 자른다");
+    }
+
+    @Test
+    void longTextEndsWithEllipsisOnThirdLine() {
+        var lines = PhoneToast.wrap("가나다라마바사아자차카타파하".repeat(4));
+        assertEquals(3, lines.size());
+        assertTrue(lines.get(2).endsWith("…"));
+        assertTrue(lines.get(2).codePoints().count() <= 14);
+    }
+
+    @Test
+    void messagesSendRecordsForPlayersAndAgeCounts() {
+        var now = new long[]{1_000_000};
+        var clock = new Clock() {
+            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return Instant.ofEpochMilli(now[0]); }
+        };
+        var toast = new PhoneToast(clock);
+        var messages = Messages.defaults();
+        var recorded = new java.util.ArrayList<UUID>();
+        messages.onSent((who, message) -> {
+            recorded.add(who);
+            toast.sent(who, "플레이어만 쓸 수 있습니다.");   // 서버에서는 PlainTextComponentSerializer가 글자로 바꾼다
+        });
+        var id = UUID.randomUUID();
+        var player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "getUniqueId" -> id;
+                    case "hashCode" -> 1;
+                    case "equals" -> p == a[0];
+                    default -> null;
+                });
+        assertEquals("", toast.placeholder(player, "msg_age"), "받은 안내가 없으면 빈 값");
+        messages.send(player, "common.player-only");
+        assertEquals(List.of(id), recorded, "Messages.send는 받는 플레이어를 알린다");
+        assertEquals("0", toast.placeholder(player, "msg_age"));
+        assertTrue(!toast.placeholder(player, "msg_line_1").isEmpty());
+        now[0] += 7_000;
+        assertEquals("7", toast.placeholder(player, "msg_age"));
+        assertEquals("", toast.placeholder(player, "msg_line_3"));
+        assertEquals(null, toast.placeholder((OfflinePlayer) player, "msg_other"));
+    }
+
+    @Test
+    void messagesWithinOneSecondAreJoined() {
+        var toast = new PhoneToast(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+        var id = UUID.randomUUID();
+        toast.sent(id, "견적: 100 CD");
+        toast.sent(id, "30초 안에 확인");
+        var player = (OfflinePlayer) Proxy.newProxyInstance(OfflinePlayer.class.getClassLoader(), new Class<?>[]{OfflinePlayer.class},
+                (p, m, a) -> m.getName().equals("getUniqueId") ? id : null);
+        assertEquals("견적: 100 CD 30초 안에 확인", toast.placeholder(player, "msg_line_1"));
+        assertEquals("", toast.placeholder(player, "msg_line_2"));
+    }
+}

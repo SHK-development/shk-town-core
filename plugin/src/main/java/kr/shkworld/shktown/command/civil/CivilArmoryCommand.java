@@ -34,46 +34,46 @@ public final class CivilArmoryCommand implements CivilCommands.Extension {
     public void run(Player player, String[] args) {
         var me = service.session(player.getUniqueId()).orElse(null);
         if (me == null || !me.agency().id().equals(armory.agency())) {
-            player.sendMessage(messages.get("civil.armory.not-police"));
+            messages.send(player, "civil.armory.not-police");
             return;
         }
         var action = args.length < 2 ? "" : args[1];
         switch (action) {
             case "개방", "폐쇄" -> change(player, me, action.equals("개방"));
             case "기록" -> log(player, me);
-            default -> player.sendMessage(messages.get("civil.armory.state", "state", armory.open() ? "개방" : "폐쇄",
-                    "level", armory.currentLevel().isEmpty() ? "-" : armory.currentLevel()));
+            default -> messages.send(player, "civil.armory.state", "state", armory.open() ? "개방" : "폐쇄",
+                    "level", armory.currentLevel().isEmpty() ? "-" : armory.currentLevel());
         }
     }
 
     private void change(Player player, CivilService.Session me, boolean open) {
         switch (armory.check(me, open)) {
-            case NONE -> armory.change(player, me, open, () -> player.sendMessage(messages.get("civil.unavailable")));
-            case NOT_POLICE -> player.sendMessage(messages.get("civil.armory.not-police"));
-            case RANK -> player.sendMessage(messages.get("civil.armory.rank"));
-            case NOT_EMERGENCY -> player.sendMessage(messages.get("civil.armory.not-emergency",
-                    "required", armory.requiredLevelName()));
-            case ALREADY -> player.sendMessage(messages.get(open ? "civil.armory.already-open" : "civil.armory.already-closed"));
-            case BUSY -> player.sendMessage(messages.get("civil.armory.busy"));
+            case NONE -> armory.change(player, me, open, () -> messages.send(player, "civil.unavailable"));
+            case NOT_POLICE -> messages.send(player, "civil.armory.not-police");
+            case RANK -> messages.send(player, "civil.armory.rank");
+            case NOT_EMERGENCY -> messages.send(player, "civil.armory.not-emergency",
+                    "required", armory.requiredLevelName());
+            case ALREADY -> messages.send(player, open ? "civil.armory.already-open" : "civil.armory.already-closed");
+            case BUSY -> messages.send(player, "civil.armory.busy");
         }
     }
 
     private void log(Player player, CivilService.Session me) {
         if (!armory.mayViewLog(me)) {
-            player.sendMessage(messages.get("civil.head-only"));
+            messages.send(player, "civil.head-only");
             return;
         }
         armory.log(player.getUniqueId(), LOG_LINES, entries -> {
             if (entries.isEmpty()) {
-                player.sendMessage(messages.get("civil.armory.log-empty"));
+                messages.send(player, "civil.armory.log-empty");
                 return;
             }
-            player.sendMessage(messages.get("civil.armory.log-header", "count", entries.size()));
+            messages.send(player, "civil.armory.log-header", "count", entries.size());
             for (var entry : entries) {
-                player.sendMessage(messages.get("civil.armory.log-line", "time", TIME.format(Instant.ofEpochMilli(entry.at())),
-                        "player", entry.actorName(), "action", entry.open() ? "개방" : "폐쇄", "level", entry.alertLevel()));
+                messages.send(player, "civil.armory.log-line", "time", TIME.format(Instant.ofEpochMilli(entry.at())),
+                        "player", entry.actorName(), "action", entry.open() ? "개방" : "폐쇄", "level", entry.alertLevel());
             }
-        }, () -> player.sendMessage(messages.get("civil.unavailable")));
+        }, () -> messages.send(player, "civil.unavailable"));
     }
 
     @Override

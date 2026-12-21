@@ -110,7 +110,7 @@ public final class SettingsMenu implements CommandExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return true;
         }
         if (args.length == 2) {
@@ -121,7 +121,7 @@ public final class SettingsMenu implements CommandExecutor, Listener {
             return false;
         }
         if (toggles.isEmpty()) {
-            player.sendMessage(messages.get("settings.empty"));
+            messages.send(player, "settings.empty");
             return true;
         }
         var external = externalMenu;
@@ -145,7 +145,7 @@ public final class SettingsMenu implements CommandExecutor, Listener {
         }
         var toggle = toggles.stream().filter(t -> t.id().equals(id)).findFirst();
         if (toggle.isEmpty()) {
-            player.sendMessage(messages.get("settings.unknown", "id", id));
+            messages.send(player, "settings.unknown", "id", id);
             return true;
         }
         toggle.get().set(player, on, () -> { });

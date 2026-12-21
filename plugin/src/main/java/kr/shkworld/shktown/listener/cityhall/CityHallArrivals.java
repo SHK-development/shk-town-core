@@ -155,7 +155,7 @@ public final class CityHallArrivals implements Listener {
         if (settings.waitingLocation() != null) {
             player.teleport(settings.waitingLocation());
         }
-        player.sendMessage(messages.get("cityhall.arrival-waiting", "minutes", minutes(waitMillis()), "time", time(waitMillis())));
+        messages.send(player, "cityhall.arrival-waiting", "minutes", minutes(waitMillis()), "time", time(waitMillis()));
         var alert = messages.get("cityhall.arrival-staff-alert", "player", player.getName());
         for (var staff : plugin.getServer().getOnlinePlayers()) {
             if (onDuty.test(staff)) {
@@ -186,7 +186,7 @@ public final class CityHallArrivals implements Listener {
                 waiting.put(id, arrival);
                 long left = arrival.remainingMillis(System.currentTimeMillis(), waitMillis());
                 if (left > 0) {
-                    online.sendMessage(messages.get("cityhall.arrival-resume", "minutes", minutes(left), "time", time(left)));
+                    messages.send(online, "cityhall.arrival-resume", "minutes", minutes(left), "time", time(left));
                 } // 이미 지났으면 다음 판정에서 바로 심화 (AC-004)
             });
         }, () -> plugin.getLogger().warning("[시청 전입] 상태 읽기 실패: " + id));
@@ -222,16 +222,16 @@ public final class CityHallArrivals implements Listener {
     /** [메인] {@code /공무 안내 <이름>}: 근무 중인 시청 공무원이 대기 시민의 전입을 마친다. */
     public void guide(Player staff, String[] args) {
         if (!onDuty.test(staff)) {
-            staff.sendMessage(messages.get("cityhall.staff-only"));
+            messages.send(staff, "cityhall.staff-only");
             return;
         }
         if (args.length < 2) {
-            staff.sendMessage(messages.get("cityhall.arrival-guide-usage"));
+            messages.send(staff, "cityhall.arrival-guide-usage");
             return;
         }
         var target = plugin.getServer().getPlayerExact(args[1]);
         if (target == null || !waiting.containsKey(target.getUniqueId()) || finishing.contains(target.getUniqueId())) {
-            staff.sendMessage(messages.get("cityhall.arrival-not-waiting", "player", args[1]));
+            messages.send(staff, "cityhall.arrival-not-waiting", "player", args[1]);
             return;
         }
         finish(target.getUniqueId(), Arrival.Stage.GUIDED, staff.getUniqueId(), System.currentTimeMillis(), null);
@@ -282,11 +282,11 @@ public final class CityHallArrivals implements Listener {
         }
         String playerName = player == null ? plugin.getServer().getOfflinePlayer(id).getName() : player.getName();
         if (player != null) {
-            player.sendMessage(messages.get("cityhall.arrival-guided", "player", staffName));
+            messages.send(player, "cityhall.arrival-guided", "player", staffName);
             events.record(player, "arrival", "guided");
         }
         if (staff != null) {
-            staff.sendMessage(messages.get("cityhall.arrival-guide-done", "player", playerName == null ? "" : playerName));
+            messages.send(staff, "cityhall.arrival-guide-done", "player", playerName == null ? "" : playerName);
         }
         run(settings.guidedCommands(), playerName, staffName);
     }
@@ -302,7 +302,7 @@ public final class CityHallArrivals implements Listener {
         if (settings.advancedLocation() != null) {
             player.teleport(settings.advancedLocation());
         }
-        player.sendMessage(messages.get("cityhall.arrival-advanced"));
+        messages.send(player, "cityhall.arrival-advanced");
         events.record(player, "arrival", "advanced");
         if (settings.advancedCommandDelayTicks() == 0) {
             run(settings.advancedCommands(), player.getName(), "");

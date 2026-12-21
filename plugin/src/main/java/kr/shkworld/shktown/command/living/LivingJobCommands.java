@@ -133,7 +133,7 @@ public final class LivingJobCommands {
         Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name)
                 .setExecutor((sender, command, label, args) -> {
                     if (!(sender instanceof Player player)) {
-                        sender.sendMessage(messages.get("common.player-only"));
+                        messages.send(sender, "common.player-only");
                         return true;
                     }
                     if (!gate.accepting()) {
@@ -141,7 +141,7 @@ public final class LivingJobCommands {
                         return true;
                     }
                     if (tasks.busy(player.getUniqueId())) {
-                        sender.sendMessage(messages.get("common.busy"));
+                        messages.send(sender, "common.busy");
                         return true;
                     }
                     try {
@@ -172,13 +172,13 @@ public final class LivingJobCommands {
                 return;
             }
             if (result.isEmpty()) {
-                player.sendMessage(messages.get(profile.howToGet(), "job", profile.name()));
+                messages.send(player, profile.howToGet(), "job", profile.name());
             } else if (args.length == 1) {
                 buyTool(player);
             } else {
                 var progress = result.get();
-                player.sendMessage(messages.get("living.job.status", "job", profile.name(), "grade", progress.grade(),
-                        "xp", progress.experience()));
+                messages.send(player, "living.job.status", "job", profile.name(), "grade", progress.grade(),
+                        "xp", progress.experience());
             }
         }, () -> unavailable(player));
         return true;
@@ -193,12 +193,12 @@ public final class LivingJobCommands {
         try {
             var tool = CustomItems.create(offer.get().item(), 1);
             if (!CustomItems.canReceive(player, tool)) {
-                player.sendMessage(messages.get("living.job.tool-no-space"));
+                messages.send(player, "living.job.tool-no-space");
                 return;
             }
             // POL-087 (D-021 A): 영수증 결제를 쓸 수 없으면 기록 없는 직접 출금으로 팔지 않는다.
             if (!ItemPurchases.usable(purchases)) {
-                player.sendMessage(messages.get("common.purchase-unavailable"));
+                messages.send(player, "common.purchase-unavailable");
                 return;
             }
             // S13: 영수증 결제 + 작업 기록. 출금이 지급보다 먼저이고 중복 요청은 막힌다.
@@ -212,13 +212,13 @@ public final class LivingJobCommands {
                     return;
                 }
                 switch (outcome) {
-                    case CONFIRMED -> player.sendMessage(messages.get("living.job.tool-purchased", "job",
-                            profile.name(), "tool", profile.tool()));
-                    case CANCELLED, UNAVAILABLE -> player.sendMessage(messages.get("living.job.tool-purchase-failed",
-                            "tool", profile.tool()));
-                    case DUPLICATE -> player.sendMessage(messages.get("common.busy"));
-                    case HELD -> player.sendMessage(messages.get("common.purchase-held"));
-                    case RECORD_FAILED -> player.sendMessage(messages.get("common.purchase-record-failed"));
+                    case CONFIRMED -> messages.send(player, "living.job.tool-purchased", "job",
+                            profile.name(), "tool", profile.tool());
+                    case CANCELLED, UNAVAILABLE -> messages.send(player, "living.job.tool-purchase-failed",
+                            "tool", profile.tool());
+                    case DUPLICATE -> messages.send(player, "common.busy");
+                    case HELD -> messages.send(player, "common.purchase-held");
+                    case RECORD_FAILED -> messages.send(player, "common.purchase-record-failed");
                 }
             });
         } catch (IllegalStateException error) {
@@ -243,15 +243,15 @@ public final class LivingJobCommands {
     /** 납품 장소 안인가. 아니면 안내한다 (POL-093 ③, RESOURCE-NODE-REQ-015·017). 메인 스레드. */
     private boolean atDeliveryPlace(Player player, LivingJobOffers.Delivery delivery) {
         if (delivery.places().isEmpty()) {
-            player.sendMessage(messages.get("living.job.delivery-no-place", "job", profile.name()));
+            messages.send(player, "living.job.delivery-no-place", "job", profile.name());
             return false;
         }
         var at = player.getLocation();
         if (delivery.atPlace(at.getWorld().getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ())) {
             return true;
         }
-        player.sendMessage(messages.get("living.job.delivery-wrong-place", "job", profile.name(), "places",
-                delivery.placeNames()));
+        messages.send(player, "living.job.delivery-wrong-place", "job", profile.name(), "places",
+                delivery.placeNames());
         return false;
     }
 
@@ -282,10 +282,10 @@ public final class LivingJobCommands {
                 return;
             }
             if (done) {
-                player.sendMessage(messages.get("living.job.delivery-already-done", "job", profile.name(),
-                        "reset", TimeSettings.dailyQuest().resetText(java.time.Instant.now(), zone)));
+                messages.send(player, "living.job.delivery-already-done", "job", profile.name(),
+                        "reset", TimeSettings.dailyQuest().resetText(java.time.Instant.now(), zone));
             } else if (!CustomItems.has(player, rule.materials())) {
-                player.sendMessage(messages.get("living.job.delivery-materials-missing", "material", profile.material()));
+                messages.send(player, "living.job.delivery-materials-missing", "material", profile.material());
             } else {
                 reserveAndTrade(player, rule, tier, id, old, zone, day);
             }
@@ -318,8 +318,8 @@ public final class LivingJobCommands {
         }, reserved -> {
             if (!reserved) {
                 status(id, kr.shkworld.shktown.listener.living.PlayerStatusEvent.Phase.END);
-                player.sendMessage(messages.get("living.job.delivery-already-done", "job", profile.name(),
-                        "reset", TimeSettings.dailyQuest().resetText(java.time.Instant.now(), zone)));
+                messages.send(player, "living.job.delivery-already-done", "job", profile.name(),
+                        "reset", TimeSettings.dailyQuest().resetText(java.time.Instant.now(), zone));
                 return;
             }
             try {
@@ -354,12 +354,12 @@ public final class LivingJobCommands {
                           kr.shkworld.shktown.core.bank.LedgerKind kind) {
         var materials = rule.materials();
         if (!CustomItems.has(player, materials)) {
-            player.sendMessage(messages.get("living.job.materials-missing"));
+            messages.send(player, "living.job.materials-missing");
             return false;
         }
         ItemStack box = rule.box() == null ? null : CustomItems.create(rule.box(), 1);
         if (box != null && !CustomItems.canReceive(player, box)) {
-            player.sendMessage(messages.get("living.job.box-no-space"));
+            messages.send(player, "living.job.box-no-space");
             return false;
         }
         int money = rule.money();
@@ -370,7 +370,7 @@ public final class LivingJobCommands {
         var id = player.getUniqueId();
         if (money > 0 && !ledger.move(id, kind, money, profile.name(), null,
                 () -> economy().depositPlayer(player, money).transactionSuccess())) {
-            player.sendMessage(messages.get("living.job.reward-failed"));
+            messages.send(player, "living.job.reward-failed");
             return false;
         }
         if (!CustomItems.has(player, materials)) {
@@ -380,7 +380,7 @@ public final class LivingJobCommands {
                 plugin.getLogger().severe("[" + profile.name() + "] 재료 회수 실패 뒤 입금 되돌리기 실패(수동 확인 필요): player="
                         + player.getUniqueId() + ", amount=" + money);
             }
-            player.sendMessage(messages.get("living.job.materials-missing"));
+            messages.send(player, "living.job.materials-missing");
             return false;
         }
         CustomItems.take(player, new HashMap<>(materials));
@@ -421,7 +421,7 @@ public final class LivingJobCommands {
                 return;
             }
             if (check.owned()) {
-                player.sendMessage(messages.get("living.job.license-owned", "job", profile.name()));
+                messages.send(player, "living.job.license-owned", "job", profile.name());
                 return;
             }
             var materials = new HashMap<>(rule.materials());
@@ -436,8 +436,8 @@ public final class LivingJobCommands {
                 if (!items.isEmpty()) {
                     missing.add(items);
                 }
-                player.sendMessage(messages.get("living.job.license-purchase-requirements", "job", profile.name(),
-                        "missing", String.join(", ", missing), "price", String.format("%,d", rule.price())));
+                messages.send(player, "living.job.license-purchase-requirements", "job", profile.name(),
+                        "missing", String.join(", ", missing), "price", String.format("%,d", rule.price()));
                 return;
             }
             if (!promotions.paymentsAvailable()) {
@@ -489,13 +489,13 @@ public final class LivingJobCommands {
                 return;
             }
             if (result.isEmpty()) {
-                player.sendMessage(messages.get("living.job.license-required", "job", profile.name()));
+                messages.send(player, "living.job.license-required", "job", profile.name());
                 return;
             }
             int grade = result.get().grade();
             var rule = offers.promotions().get(grade);
             if (rule == null) {
-                player.sendMessage(messages.get("living.job.max-grade"));
+                messages.send(player, "living.job.max-grade");
                 return;
             }
             try {
@@ -509,8 +509,8 @@ public final class LivingJobCommands {
                     if (!items.isEmpty()) {
                         missing.add(items);
                     }
-                    player.sendMessage(messages.get("living.job.promotion-requirements", "material", profile.material(),
-                            "missing", String.join(", ", missing)));
+                    messages.send(player, "living.job.promotion-requirements", "material", profile.material(),
+                            "missing", String.join(", ", missing));
                     return;
                 }
                 if (!promotions.paymentsAvailable()) {
@@ -563,12 +563,12 @@ public final class LivingJobCommands {
                 return;
             }
             switch (result) {
-                case PURCHASED -> player.sendMessage(messages.get("living.job.license-purchased", "job", profile.name(),
-                        "grade", started.request().grade()));
-                case PROMOTED -> player.sendMessage(messages.get("living.job.promoted", "job", profile.name(),
-                        "grade", started.request().grade() - 1));
-                case CANCELLED -> player.sendMessage(messages.get("living.job.promotion-cancelled"));
-                case HELD -> player.sendMessage(messages.get("living.job.promotion-held", "tx", started.txId()));
+                case PURCHASED -> messages.send(player, "living.job.license-purchased", "job", profile.name(),
+                        "grade", started.request().grade());
+                case PROMOTED -> messages.send(player, "living.job.promoted", "job", profile.name(),
+                        "grade", started.request().grade() - 1);
+                case CANCELLED -> messages.send(player, "living.job.promotion-cancelled");
+                case HELD -> messages.send(player, "living.job.promotion-held", "tx", started.txId());
             }
         }, () -> {
             // DEC-007: 결과를 기록하지 못하면 거래는 INTENT로 남고 관리자 확인 대상이 된다. 자동 환불하지 않는다.
@@ -576,7 +576,7 @@ public final class LivingJobCommands {
                     + ", player=" + playerId + ", " + settlement + ", debit=" + started.debit());
             var player = plugin.getServer().getPlayer(playerId);
             if (player != null) {
-                player.sendMessage(messages.get("living.job.promotion-record-failed", "tx", started.txId()));
+                messages.send(player, "living.job.promotion-record-failed", "tx", started.txId());
             }
         });
     }
@@ -610,16 +610,16 @@ public final class LivingJobCommands {
     }
 
     private void paymentsUnavailable(CommandSender sender) {
-        sender.sendMessage(messages.get("living.job.payments-unavailable"));
+        messages.send(sender, "living.job.payments-unavailable");
     }
 
     private void notReady(CommandSender sender) {
-        sender.sendMessage(messages.get("common.not-ready"));
+        messages.send(sender, "common.not-ready");
     }
 
     private void usage(CommandSender sender, String command, Map<String, ?> choices) {
-        sender.sendMessage(messages.get("living.job.usage", "command", command,
-                "choices", String.join("|", choices.keySet()).toUpperCase(Locale.ROOT)));
+        messages.send(sender, "living.job.usage", "command", command,
+                "choices", String.join("|", choices.keySet()).toUpperCase(Locale.ROOT));
     }
 
     private Economy economy() {
@@ -631,6 +631,6 @@ public final class LivingJobCommands {
     }
 
     private void unavailable(CommandSender sender) {
-        sender.sendMessage(messages.get("living.job.unavailable", "job", profile.name()));
+        messages.send(sender, "living.job.unavailable", "job", profile.name());
     }
 }

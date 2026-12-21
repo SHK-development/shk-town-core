@@ -104,7 +104,7 @@ public final class PhoneContacts implements Listener {
 
     private void contacts(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return;
         }
         if (args.length == 0) {
@@ -112,7 +112,7 @@ public final class PhoneContacts implements Listener {
             return;
         }
         if (args.length != 2 || !List.of("추가", "삭제", "차단", "차단해제").contains(args[0])) {
-            player.sendMessage(messages.get("phone.contacts.usage"));
+            messages.send(player, "phone.contacts.usage");
             return;
         }
         var target = target(player, args[1]);
@@ -136,8 +136,8 @@ public final class PhoneContacts implements Listener {
             default -> storage.unblock(c, me, other) ? "phone.contacts.unblocked" : "phone.contacts.not-blocked";
         }, key -> {
             views.remove(me);
-            player.sendMessage(messages.get(key, "name", name, "max", settings.maxContacts()));
-        }, () -> player.sendMessage(messages.get("phone.unavailable")));
+            messages.send(player, key, "name", name, "max", settings.maxContacts());
+        }, () -> messages.send(player, "phone.unavailable"));
     }
 
     private void list(Player player) {
@@ -146,34 +146,34 @@ public final class PhoneContacts implements Listener {
             var shown = sorted(all.stream().filter(contact -> !contact.blocked()).map(PhoneStorage.Contact::contact).toList());
             var blocked = all.stream().filter(PhoneStorage.Contact::blocked)
                     .map(contact -> name(plugin.getServer().getOfflinePlayer(contact.contact()))).toList();
-            player.sendMessage(messages.get("phone.contacts.header", "count", shown.size(), "max", settings.maxContacts()));
+            messages.send(player, "phone.contacts.header", "count", shown.size(), "max", settings.maxContacts());
             if (shown.isEmpty()) {
-                player.sendMessage(messages.get("phone.contacts.empty"));
+                messages.send(player, "phone.contacts.empty");
             }
             for (var contact : shown) {
-                player.sendMessage(messages.get(online(contact) ? "phone.contacts.line-online" : "phone.contacts.line",
-                        "name", name(plugin.getServer().getOfflinePlayer(contact))));
+                messages.send(player, online(contact) ? "phone.contacts.line-online" : "phone.contacts.line",
+                        "name", name(plugin.getServer().getOfflinePlayer(contact)));
             }
             if (!blocked.isEmpty()) {
-                player.sendMessage(messages.get("phone.contacts.blocked-line", "names", String.join(", ", blocked)));
+                messages.send(player, "phone.contacts.blocked-line", "names", String.join(", ", blocked));
             }
-        }, () -> player.sendMessage(messages.get("phone.unavailable")));
+        }, () -> messages.send(player, "phone.unavailable"));
     }
 
     // ---------------------------------------------------------------- 문자
 
     private void send(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return;
         }
         if (args.length < 2) {
-            player.sendMessage(messages.get("phone.sms.usage"));
+            messages.send(player, "phone.sms.usage");
             return;
         }
         var body = rules.clean(String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
         if (body.isEmpty()) {
-            player.sendMessage(messages.get("phone.sms.too-long", "max", rules.maxLength()));
+            messages.send(player, "phone.sms.too-long", "max", rules.maxLength());
             return;
         }
         var target = target(player, args[0]);
@@ -183,7 +183,7 @@ public final class PhoneContacts implements Listener {
         long now = System.currentTimeMillis();
         var me = player.getUniqueId();
         if (!rules.tryAcquire(me, now)) {
-            player.sendMessage(messages.get("phone.sms.too-fast", "count", settings.perMinute()));
+            messages.send(player, "phone.sms.too-fast", "count", settings.perMinute());
             return;
         }
         var to = target.get().getUniqueId();
@@ -192,27 +192,27 @@ public final class PhoneContacts implements Listener {
         tasks.run(player, c -> JdbcTransaction.run(c, tx -> storage.blocked(tx, to, me) ? -1L
                 : storage.send(tx, me, to, text, now, settings.maxStored())), id -> {
             if (id < 0) {
-                player.sendMessage(messages.get("phone.sms.refused", "name", toName));
+                messages.send(player, "phone.sms.refused", "name", toName);
                 return;
             }
-            player.sendMessage(messages.get("phone.sms.sent", "name", toName, "body", text));
+            messages.send(player, "phone.sms.sent", "name", toName, "body", text);
             var receiver = plugin.getServer().getPlayer(to);
             if (receiver == null) {
                 return;
             }
             // 접속 중이면 바로 보여 주고 읽음으로 남긴다.
-            receiver.sendMessage(messages.get("phone.sms.received", "name", player.getName(), "body", text));
+            messages.send(receiver, "phone.sms.received", "name", player.getName(), "body", text);
             tasks.run(to, c -> {
                 storage.markRead(c, to, List.of(id), System.currentTimeMillis());
                 return null;
             }, ignored -> views.remove(to), () -> { });
-        }, () -> player.sendMessage(messages.get("phone.unavailable")));
+        }, () -> messages.send(player, "phone.unavailable"));
     }
 
     /** 읽지 않은 문자가 있으면 오래된 것부터 한 쪽을 보여 주고 읽음 처리한다. 없으면 최근 문자 한 쪽. */
     private void inbox(CommandSender sender) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(messages.get("common.player-only"));
+            messages.send(sender, "common.player-only");
             return;
         }
         var me = player.getUniqueId();
@@ -227,21 +227,21 @@ public final class PhoneContacts implements Listener {
         }, page -> {
             views.remove(me);
             if (page.messages().isEmpty()) {
-                player.sendMessage(messages.get("phone.sms.inbox-empty"));
+                messages.send(player, "phone.sms.inbox-empty");
                 return;
             }
-            player.sendMessage(messages.get(page.unread() ? "phone.sms.inbox-unread" : "phone.sms.inbox-recent",
-                    "count", page.messages().size()));
+            messages.send(player, page.unread() ? "phone.sms.inbox-unread" : "phone.sms.inbox-recent",
+                    "count", page.messages().size());
             var lines = page.unread() ? page.messages() : page.messages().reversed();
             for (var message : lines) {
-                player.sendMessage(messages.get("phone.sms.inbox-line",
+                messages.send(player, "phone.sms.inbox-line",
                         "time", TIME.format(Instant.ofEpochMilli(message.createdAt()).atZone(zone)),
-                        "name", name(plugin.getServer().getOfflinePlayer(message.sender())), "body", message.body()));
+                        "name", name(plugin.getServer().getOfflinePlayer(message.sender())), "body", message.body());
             }
             if (page.left() > 0) {
-                player.sendMessage(messages.get("phone.sms.inbox-more", "count", page.left()));
+                messages.send(player, "phone.sms.inbox-more", "count", page.left());
             }
-        }, () -> player.sendMessage(messages.get("phone.unavailable")));
+        }, () -> messages.send(player, "phone.unavailable"));
     }
 
     // ---------------------------------------------------------------- 접속·상태 값
@@ -256,7 +256,7 @@ public final class PhoneContacts implements Listener {
             }
             tasks.run(player, c -> storage.unread(c, id), count -> {
                 if (count > 0) {
-                    player.sendMessage(messages.get("phone.sms.unread-notice", "count", count));
+                    messages.send(player, "phone.sms.unread-notice", "count", count);
                 }
             }, () -> { });
         }, 40L);
@@ -360,11 +360,11 @@ public final class PhoneContacts implements Listener {
             target = plugin.getServer().getOfflinePlayerIfCached(name);
         }
         if (target == null || !(target.isOnline() || target.hasPlayedBefore())) {
-            player.sendMessage(messages.get("phone.unknown-player", "name", name));
+            messages.send(player, "phone.unknown-player", "name", name);
             return Optional.empty();
         }
         if (target.getUniqueId().equals(player.getUniqueId())) {
-            player.sendMessage(messages.get("phone.self"));
+            messages.send(player, "phone.self");
             return Optional.empty();
         }
         return Optional.of(target);

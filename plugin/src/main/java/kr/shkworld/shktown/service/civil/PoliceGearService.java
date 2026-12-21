@@ -109,7 +109,7 @@ public final class PoliceGearService {
         }
         var gear = result.item();
         if (!buying.add(player.getUniqueId())) {
-            player.sendMessage(messages.get("police-gear.busy"));
+            messages.send(player, "police-gear.busy");
             return;
         }
         ItemStack stack;
@@ -124,7 +124,7 @@ public final class PoliceGearService {
         }
         if (!CustomItems.canReceive(player, stack)) {
             buying.remove(player.getUniqueId());
-            player.sendMessage(messages.get("police-gear.no-space"));
+            messages.send(player, "police-gear.no-space");
             return;
         }
         long price = gear.price().getAsLong();
@@ -155,22 +155,22 @@ public final class PoliceGearService {
                 // 출금·장부는 반영됐다: 지급 여부를 확인해 수동 보정한다
                 plugin.getLogger().log(Level.SEVERE, "[경찰 장비] 공금은 나갔는데 지급 중 오류, 수동 확인 필요: " + ref + ", "
                         + note + ", " + price + "원", e);
-                online.sendMessage(messages.get("police-gear.give-failed"));
+                messages.send(online, "police-gear.give-failed");
                 return;
             }
             plugin.getLogger().info("[경찰 장비] 구매: " + ref + ", " + note + ", " + price + "원, 남은 공금 "
                     + out.balanceAfter() + (dropped > 0 ? ", 발밑 " + dropped + "개" : ""));
-            online.sendMessage(messages.get("police-gear.bought", "name", gear.name(), "amount", gear.amount(),
-                    "price", PoliceGear.grouped(price), "fund", PoliceGear.grouped(out.balanceAfter())));
+            messages.send(online, "police-gear.bought", "name", gear.name(), "amount", gear.amount(),
+                    "price", PoliceGear.grouped(price), "fund", PoliceGear.grouped(out.balanceAfter()));
             if (dropped > 0) {
-                online.sendMessage(messages.get("police-gear.dropped", "count", dropped));
+                messages.send(online, "police-gear.dropped", "count", dropped);
             }
         }, () -> {
             buying.remove(buyer);
             plugin.getLogger().warning("[경찰 장비] 공금 출금 실패(공금은 그대로): " + ref + ", " + note);
             var online = plugin.getServer().getPlayer(buyer);
             if (online != null) {
-                online.sendMessage(messages.get("police-gear.failed"));
+                messages.send(online, "police-gear.failed");
             }
         });
     }
@@ -195,6 +195,6 @@ public final class PoliceGearService {
     }
 
     private void refuse(Player player, PoliceGear.Refusal refusal, PoliceGear.Item item) {
-        player.sendMessage(messages.get("police-gear.refused." + refusal.key(), "name", item == null ? "" : item.name()));
+        messages.send(player, "police-gear.refused." + refusal.key(), "name", item == null ? "" : item.name());
     }
 }
