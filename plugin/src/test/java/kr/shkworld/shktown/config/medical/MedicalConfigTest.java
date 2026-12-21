@@ -19,6 +19,8 @@ class MedicalConfigTest {
         assertEquals(10_000, config.rescueMillis());
         assertEquals(20, config.rescueHealthPercent());
         assertEquals("shktown:civil_aed", config.aedItem(), "Graphics: 기존 AED 재사용");
+        assertEquals(java.util.List.of("shkui open shk-ems-offer {player}"), config.treatment().offerCommands(),
+                "POL-115: 치료 제안 때 환자에게 UI shk-ems-offer 화면을 연다");
     }
 
     /** 근무복 이동속도 대상은 119 창고에서 파는 근무복 8종과 같다 (기획서 다.⑤, 수치 [임시]). */
