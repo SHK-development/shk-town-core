@@ -63,7 +63,8 @@ class VitalsConfigTest {
             assertEquals(new DecayStep(10, 1), rule.step(DecayAction.FISHING).orElseThrow(), rule.id());
             assertEquals(new DecayStep(10, 1), rule.step(DecayAction.FARMING).orElseThrow(), rule.id());
         }
-        assertEquals("shktown.vitals.pause", config.pause().permission(), "[임시] 튜토리얼 정지 훅 대신");
+        assertTrue(config.pause().tutorial(), "튜토리얼 중 정지는 기본 켬 (VITAL-REQ-010)");
+        assertEquals("shktown.vitals.pause", config.pause().permission(), "[임시] 운영·시험용 정지 권한");
         assertTrue(config.pause().worlds().isEmpty());
     }
 
@@ -88,6 +89,9 @@ class VitalsConfigTest {
         var pause = VitalsConfig.load(yaml).pause();
         assertEquals("", pause.permission(), "빈 문자열은 사용 안 함");
         assertEquals(java.util.Set.of("tutorial"), pause.worlds());
+        assertTrue(pause.tutorial(), "pause.tutorial을 적지 않으면 켠다");
+        yaml.set("pause.tutorial", false);
+        assertFalse(VitalsConfig.load(yaml).pause().tutorial(), "설정으로 끌 수 있다");
 
         var old = new YamlConfiguration();
         old.set("vitals.hunger.decay.per-minute", 0.5);

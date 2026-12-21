@@ -34,7 +34,8 @@ theft:
     minigame-step-ticks: 4
     # 보상 지급 때 인벤토리 공간이 부족하면 지급을 미루고 이 간격(초)마다 다시 시도한다.
     reward-retry-seconds: 30
-    # 경찰 신고: 이 권한을 가진 접속자에게 채팅으로 알린다 (경찰 전용 채팅이 생기기 전).
+    # 경찰 신고 (경찰 전용 채팅이 생기기 전 채팅 알림): 지금 근무 중(출근)인 경찰 기관 소속원(civil-service.yml police.agency)에게 늘 간다.
+    # 이 권한을 가진 접속자에게도 간다 (운영 확인용).
     police-alert-permission: 'shktown.police.alert'
   vending:
     required-grade: grade_3
