@@ -45,6 +45,19 @@ class LocationRegistryTest {
     }
 
     @Test
+    void unsplitIslandsShareOneWorldByCoordinates() {
+        var worlds = new java.util.LinkedHashMap<String, String>();
+        worlds.put("island1", "other");
+        worlds.put("island2", "other");
+        worlds.put("city", "other");
+        var registry = LocationRegistry.parse(worlds, Map.of("plaza", point("island1", 1), "mine", point("island2", 900)), Map.of(), "other"::equals);
+        assertEquals(List.of(), registry.warnings());
+        assertEquals("other", registry.point("mine").orElseThrow().world(), "섬을 나누기 전에는 1섬·2섬이 한 월드, 좌표로 구분");
+        assertEquals(List.of("island1", "island2", "city"), registry.logicalWorlds("other"));
+        assertEquals(List.of(), registry.logicalWorlds("nether"));
+    }
+
+    @Test
     void pointOptionalFieldsDefaultAndAreParsed() {
         var full = new LinkedHashMap<String, Object>(point("city", 1));
         full.put("yaw", 90);

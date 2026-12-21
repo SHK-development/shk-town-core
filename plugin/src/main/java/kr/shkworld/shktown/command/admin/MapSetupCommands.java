@@ -193,5 +193,10 @@ public final class MapSetupCommands implements CommandExecutor, Listener {
             player.sendMessage(line);
         }
         plugin.getLogger().info("[shkmap] " + player.getName() + " 요청:\n" + snippet);
+        var shared = locations.registry().logicalWorlds(player.getWorld().getName());
+        if (shared.size() > 1) {
+            // 섬을 나누기 전(한 월드에 1섬·2섬): 나중에 worlds만 바꾸면 되도록 장소가 속한 섬 이름을 적게 한다.
+            player.sendMessage("이 월드는 " + String.join("·", shared) + "가 함께 씁니다. 2섬 장소면 world를 island2로 고쳐 붙이세요.");
+        }
     }
 }

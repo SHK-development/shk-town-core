@@ -257,6 +257,14 @@ public final class LocationRegistry {
         return worlds.getOrDefault(name, name);
     }
 
+    /**
+     * 같은 실제 월드를 쓰는 논리 이름들 (worlds 순서). 섬을 아직 나누지 않아 island1·island2가 한 월드일 때
+     * /shkmap이 어느 이름을 쓸지 안내하려고 쓴다.
+     */
+    public List<String> logicalWorlds(String realWorld) {
+        return worlds.entrySet().stream().filter(entry -> entry.getValue().equals(realWorld)).map(Map.Entry::getKey).toList();
+    }
+
     /** 실제 월드 이름에 대응하는 논리 이름 (/shkmap 출력용). 없으면 실제 이름 그대로. */
     public String logicalWorld(String realWorld) {
         for (var entry : worlds.entrySet()) {
