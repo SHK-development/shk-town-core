@@ -71,7 +71,8 @@ public final class CityHallBootstrap {
             var settings = new CityHallArrivals.Settings(true,
                     section.getLong("wait-seconds", 300) * 1000L, section.getLong("check-ticks", 20),
                     location(section, "waiting-location"), location(section, "advanced-location"),
-                    section.getStringList("advanced-commands"), section.getStringList("guided-commands"));
+                    section.getStringList("advanced-commands"), section.getLong("advanced-commands-delay-ticks", 0),
+                    section.getStringList("guided-commands"));
             var storage = new ArrivalStorage();
             storage.initialize(database);
             var staffPermission = plugin.getConfig().getString("cityhall.staff-permission", "shktown.civil.cityhall.duty");

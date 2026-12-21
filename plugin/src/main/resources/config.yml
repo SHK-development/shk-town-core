@@ -286,7 +286,10 @@ cityhall:
     advanced-location:
     # 심화로 보낼 때 콘솔 명령({player}). 심화 튜토리얼 본편이 생기면 여기에 연결한다
     # 최소 한 번 실행이라 드물게(전달 직후 재기동) 두 번 실행될 수 있다: 보상 지급처럼 두 번 하면 안 되는 명령은 넣지 않는다
-    advanced-commands: []
+    # POL-121 개발자 결정(2026-12-21): 심화로 가면 안내 한 페이지를 보여 준다. 화면 shk-relocation-guide와 내용은 [임시](UI/UX)
+    advanced-commands: ['shkui open shk-relocation-guide {player}']
+    # 이동·안내 뒤 명령까지 기다리는 틱. 접속 직후 전달이면 리소스 팩을 받는 중일 수 있어 띄운다. 60틱(3초)은 [임시]
+    advanced-commands-delay-ticks: 60
     # 안내를 마쳤을 때 콘솔 명령({player}, {staff})
     guided-commands: []
 

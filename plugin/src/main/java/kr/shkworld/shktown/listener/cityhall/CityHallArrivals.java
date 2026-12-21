@@ -47,15 +47,21 @@ public final class CityHallArrivals implements Listener {
      * @param waitingLocation 대기 위치(시청). null이면 옮기지 않고 안내만 한다
      * @param advancedLocation 심화 위치. null이면 옮기지 않는다
      * @param advancedCommands 심화로 보낼 때 콘솔로 실행할 명령({player} 치환). 심화 튜토리얼 연결 훅
+     * @param advancedCommandDelayTicks 심화 이동·안내 뒤 명령까지 기다릴 틱(0이면 바로). 안내 화면을 이동 직후나
+     *                                  접속 직후(리소스 팩 적용 중)에 열지 않으려는 것이다. 기다리는 사이 나가면 명령을 하지 않는다
      * @param guidedCommands 안내를 마쳤을 때 콘솔로 실행할 명령({player}, {staff} 치환)
      */
     public record Settings(boolean enabled, long waitMillis, long checkTicks, Location waitingLocation,
-                           Location advancedLocation, List<String> advancedCommands, List<String> guidedCommands) {
+                           Location advancedLocation, List<String> advancedCommands, long advancedCommandDelayTicks,
+                           List<String> guidedCommands) {
         public Settings {
             advancedCommands = List.copyOf(advancedCommands);
             guidedCommands = List.copyOf(guidedCommands);
             if (waitMillis <= 0 || checkTicks <= 0) {
                 throw new IllegalArgumentException("wait-seconds와 check-ticks는 양수여야 합니다");
+            }
+            if (advancedCommandDelayTicks < 0) {
+                throw new IllegalArgumentException("advanced-commands-delay-ticks는 0 이상이어야 합니다");
             }
         }
     }
@@ -298,7 +304,16 @@ public final class CityHallArrivals implements Listener {
         }
         player.sendMessage(messages.get("cityhall.arrival-advanced"));
         events.record(player, "arrival", "advanced");
-        run(settings.advancedCommands(), player.getName(), "");
+        if (settings.advancedCommandDelayTicks() == 0) {
+            run(settings.advancedCommands(), player.getName(), "");
+            return;
+        }
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            var online = plugin.getServer().getPlayer(id);
+            if (online != null) {
+                run(settings.advancedCommands(), online.getName(), "");
+            }
+        }, settings.advancedCommandDelayTicks());
     }
 
     private void run(List<String> commands, String player, String staff) {
