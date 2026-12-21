@@ -87,8 +87,8 @@ class CraftingConfigTest {
         assertEquals(17, config.recipes().stream().filter(r -> r.unlockRank() == ProfessionalGrade.GRADE_3.number()).count());
         assertEquals(18, config.recipes().stream().filter(r -> r.unlockRank() == ProfessionalGrade.PRE_GRADE_2.number()).count());
         var disabled = config.recipes().stream().filter(r -> !r.enabled()).map(Recipe::id).collect(Collectors.toSet());
-        // 미확정 재료: 낚시 찌·알코올(빨간 열매), 화약, .357 (CRAFT-OPEN-005).
-        assertEquals(Set.of("fishing_float", "alcohol", "gunpowder", "ammo_357"), disabled);
+        // 미확정 재료: 화약, .357 (CRAFT-OPEN-005, 총기 제작 기획 이후). 낚시 찌·알코올은 빨간 열매를 벌목에서 얻어 켰다 (POL-114 ③).
+        assertEquals(Set.of("gunpowder", "ammo_357"), disabled);
     }
 
     @Test
