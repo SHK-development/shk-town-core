@@ -79,12 +79,12 @@ class CraftingConfigTest {
     }
 
     @Test
-    void thereAre35RecipesAndTheUndecidedOnesAreDisabled() {
-        // 목적: 16 + 18 = 34 레시피 + 감정용 돋보기(3급, 전당포 기획서 12-18) = 35가 모두 있고, 확정 전 값(CRAFT-AC-007)만
+    void thereAre36RecipesAndTheUndecidedOnesAreDisabled() {
+        // 목적: 16 + 18 = 34 레시피 + 감정용 돋보기(3급, 전당포 기획서 12-18) + 벽돌(3급, POL-117 개발자 결정 12-21) = 36이 모두 있고, 확정 전 값(CRAFT-AC-007)만
         // 꺼져 있다. CE 아이템이 정의된 도구·판은 켜져 있다.
         var config = crafting();
-        assertEquals(35, config.recipes().size());
-        assertEquals(17, config.recipes().stream().filter(r -> r.unlockRank() == ProfessionalGrade.GRADE_3.number()).count());
+        assertEquals(36, config.recipes().size());
+        assertEquals(18, config.recipes().stream().filter(r -> r.unlockRank() == ProfessionalGrade.GRADE_3.number()).count());
         assertEquals(18, config.recipes().stream().filter(r -> r.unlockRank() == ProfessionalGrade.PRE_GRADE_2.number()).count());
         var disabled = config.recipes().stream().filter(r -> !r.enabled()).map(Recipe::id).collect(Collectors.toSet());
         // 미확정 재료: 화약, .357 (CRAFT-OPEN-005, 총기 제작 기획 이후). 낚시 찌·알코올은 빨간 열매를 벌목에서 얻어 켰다 (POL-114 ③).
@@ -148,6 +148,12 @@ class CraftingConfigTest {
         var axeD = config.recipe("axe_d").orElseThrow();
         assertEquals(Map.of("shktown:smelting_iron_ingot", 5, "shktown:woodworking_lumber_d", 5), axeD.inputs());
         assertEquals(55, axeD.successRate());
+        // 벽돌: 도자기그릇의 재료. 정제점토 1 → 1, 3급 (POL-117 개발자 결정)
+        var brick = config.recipe("brick").orElseThrow();
+        assertEquals(Map.of("shktown:smelting_refined_clay", 1), brick.inputs());
+        assertEquals(Map.of("shktown:crafting_brick", 1), brick.outputs());
+        assertEquals(ProfessionalGrade.GRADE_3.number(), brick.unlockRank());
+        assertTrue(brick.enabled());
     }
 
     @Test
