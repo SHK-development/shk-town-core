@@ -130,6 +130,7 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                     return name + "은(는) 이미 " + license.getId() + "를 보유하고 있습니다. 바꾸지 않았습니다.";
                 }
                 giveCertificate(id, profession);
+                statusChanged(id, license);
                 return name + "에게 " + license.getId() + " 보유를 기록했습니다 (접속 중이면 자격증 지급).";
             };
             case "certificate" -> () -> {
@@ -148,6 +149,7 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                 var result = licenses.equip(id, license);
                 if (result.result() == ProfessionalLicenseService.Result.ACTIVATED) {
                     audit.recordAsync(audited.done(id, name, license.getId() + " 장착", "미장착", "장착"));
+                    statusChanged(id, license);
                 }
                 return name + ": " + result;
             };
@@ -159,6 +161,7 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                 if (result == ProfessionalLicenseService.Result.RELINQUISHED) {
                     plugin.getServer().getScheduler().runTask(plugin,
                             () -> workbench.closeProfession(id, license.getId(), StopReason.NO_LICENSE));
+                    statusChanged(id, license);
                 }
                 return name + ": " + result;
             };
@@ -208,6 +211,15 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
             }
         });
         return true;
+    }
+
+    /**
+     * 보유·장착이 바뀐 직후 수첩·메뉴 캐시를 바로 다시 읽게 한다. 없으면 만료 뒤 첫 표시가 이전 값("none")이다
+     * (QA d9ce95ad 관찰 2026-12-21). 관리 명령이라 알파 취득 기록은 남기지 않는다(changed=false).
+     */
+    private void statusChanged(UUID id, kr.shkworld.shktown.core.license.LicenseType license) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> plugin.getServer().getPluginManager().callEvent(
+                new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(id, license, false, false)));
     }
 
     private void giveCertificate(UUID id, ProfessionConfig profession) {
