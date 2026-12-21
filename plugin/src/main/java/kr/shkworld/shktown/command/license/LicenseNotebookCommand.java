@@ -23,7 +23,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * </ul>
  */
 public final class LicenseNotebookCommand implements CommandExecutor {
-    /** 직업 이름·라이센스 ID → 승급 명령 (생활은 {@code /<직업>승급}, 전문은 {@code /<직업> 승급}). */
+    /**
+     * 직업 이름·라이센스 ID → 승급 명령 (생활은 {@code /<직업>승급}, 전문은 {@code /<직업> 승급}). 전 직업(생활 5·전문 7)이다
+     * (license.md 4.6, PM 2026-12-21). 승급 판정은 각 직업 명령의 것을 그대로 쓴다.
+     */
     static final Map<String, String> PROMOTE_COMMANDS = Map.ofEntries(
             Map.entry("벌목", "벌목승급"), Map.entry("woodcutting", "벌목승급"),
             Map.entry("채광", "채광승급"), Map.entry("mining", "채광승급"),
@@ -31,10 +34,16 @@ public final class LicenseNotebookCommand implements CommandExecutor {
             Map.entry("농사", "농사승급"), Map.entry("farming", "농사승급"),
             Map.entry("도축", "도축승급"), Map.entry("skinning", "도축승급"),
             Map.entry("목공", "목공 승급"), Map.entry("woodworking", "목공 승급"),
-            Map.entry("제련", "제련 승급"), Map.entry("smelting", "제련 승급"));
+            Map.entry("제련", "제련 승급"), Map.entry("smelting", "제련 승급"),
+            Map.entry("제작", "제작 승급"), Map.entry("crafting", "제작 승급"),
+            Map.entry("재활용", "재활용 승급"), Map.entry("recycling", "재활용 승급"),
+            Map.entry("요리", "요리 승급"), Map.entry("cooking", "요리 승급"),
+            Map.entry("절도", "절도 승급"), Map.entry("theft", "절도 승급"),
+            Map.entry("감정", "감정 승급"), Map.entry("appraisal", "감정 승급"));
 
     /** 탭 완성 후보 (수첩 행 순서). */
-    public static final List<String> JOBS = List.of("벌목", "채광", "낚시", "농사", "도축", "목공", "제련");
+    public static final List<String> JOBS = List.of("벌목", "채광", "낚시", "농사", "도축", "목공", "제련", "제작", "재활용",
+            "요리", "절도", "감정");
 
     private final JavaPlugin plugin;
     private final Messages messages;

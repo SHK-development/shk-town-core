@@ -26,7 +26,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
  * 메뉴용 상태 값 (`%shktown_status_<키>%`). 키는 라이센스 ID로 시작한다:
  * {@code <id>_owned}, {@code <id>_grade}, {@code <id>_xp}, {@code <id>_delivery_<퀘스트>},
  * {@code skinning_entries}, {@code skinning_entries_left}, {@code skinning_passes}. {@code <id>_promo}(승급 조건 목록)와 {@code <id>_promote*}(라이센스 수첩,
- * LICENSE-REQ-032)는 {@link LivingStatusFeed}가 만든다. 전문 직업(목공·제련)도 {@link #registerProfession}으로 같은 키를 채운다.
+ * LICENSE-REQ-032)는 {@link LivingStatusFeed}가 만든다. 전문 직업(켜진 7개 모두)도 {@link #registerProfession}으로 같은 키를 채운다.
  * DB를 읽기만 한다. 기존 Skript 벌목 기록은 여기서 옮기지 않는다 (명령을 처음 쓸 때 옮겨진다).
  */
 public final class LivingStatus {
