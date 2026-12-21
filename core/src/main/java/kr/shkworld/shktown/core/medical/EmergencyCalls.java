@@ -101,6 +101,22 @@ public final class EmergencyCalls {
                 .sorted(java.util.Comparator.comparingLong(Call::createdAt)).toList();
     }
 
+    /** 접수 목록 화면에서 보는 사람 기준의 신고 상태 (폰 119 접수 목록, MEDICAL-REQ-019). */
+    public enum BoardState { OPEN, MINE, TAKEN }
+
+    /** 접수 목록: 오래된 순, 같은 시각이면 대상 UUID 순 (화면 번호가 틱마다 바뀌지 않게). */
+    public List<Call> board() {
+        return calls.values().stream().sorted(java.util.Comparator.comparingLong(Call::createdAt)
+                .thenComparing(Call::target)).toList();
+    }
+
+    public static BoardState boardState(Call call, UUID viewer) {
+        if (!call.assigned()) {
+            return BoardState.OPEN;
+        }
+        return call.assignee().equals(viewer) ? BoardState.MINE : BoardState.TAKEN;
+    }
+
     /** 모든 신고 (복사본). */
     public List<Call> all() {
         return List.copyOf(calls.values());

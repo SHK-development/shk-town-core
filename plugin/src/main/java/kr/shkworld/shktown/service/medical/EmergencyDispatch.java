@@ -398,7 +398,9 @@ public final class EmergencyDispatch implements Listener {
     /**
      * {@code %shktown_ems_*%} (UI/UX 폰 119 화면 제안 이름 그대로): {@code ems_nearby_count}(0~3),
      * {@code ems_nearby_<1..3>_name|_distance}(같은 월드 활동 구급대원, 가까운 순, 거리는 칸), {@code ems_cost}(쉼표),
-     * {@code ems_cost_raw}. 메인 스레드 전용 상태를 읽으므로 비동기 호출에는 빈 값.
+     * {@code ems_cost_raw}. 구급대원 접수 목록(UI/UX 화면, PM 승인 2026-12-21): {@code ems_case_count}(출근한 구급대원이
+     * 아니면 빈 값, 접수 없으면 0), {@code ems_case_<n>_name|_pos|_state|_age}(오래된 순, 위치 {@code x, y, z}, 상태
+     * {@code open|mine|taken}, 접수 뒤 경과 초). 메인 스레드 전용 상태를 읽으므로 비동기 호출에는 빈 값.
      */
     public String placeholder(UUID viewer, String key) {
         if (!plugin.getServer().isPrimaryThread()) {
@@ -411,6 +413,9 @@ public final class EmergencyDispatch implements Listener {
             return String.valueOf(config.fees().rescueFee());
         }
         var player = plugin.getServer().getPlayer(viewer);
+        if (player != null && key.startsWith("ems_case_")) {
+            return caseValue(player, key.substring("ems_case_".length()));
+        }
         if (!key.startsWith("ems_nearby_") || player == null) {
             return "";
         }
@@ -423,21 +428,55 @@ public final class EmergencyDispatch implements Listener {
             return String.valueOf(nearby.size());
         }
         var parts = rest.split("_", 2);
-        int index;
-        try {
-            index = Integer.parseInt(parts[0]);
-        } catch (NumberFormatException e) {
+        int index = index(parts, nearby.size());
+        if (index < 0) {
             return "";
         }
-        if (parts.length != 2 || index < 1 || index > nearby.size()) {
-            return "";
-        }
-        var medic = nearby.get(index - 1);
+        var medic = nearby.get(index);
         return switch (parts[1]) {
             case "name" -> medic.getName();
             case "distance" -> String.valueOf((int) medic.getLocation().distance(at));
             default -> "";
         };
+    }
+
+    private String caseValue(Player viewer, String rest) {
+        if (!activeMedic(viewer)) {
+            return "";
+        }
+        var board = calls.board();
+        if (rest.equals("count")) {
+            return String.valueOf(board.size());
+        }
+        var parts = rest.split("_", 2);
+        int index = index(parts, board.size());
+        if (index < 0) {
+            return "";
+        }
+        var call = board.get(index);
+        var target = plugin.getServer().getPlayer(call.target()); // 대상이 나가면 신고가 닫힌다(TARGET_LEFT)
+        return switch (parts[1]) {
+            case "name" -> target == null ? "" : target.getName();
+            case "pos" -> target == null ? ""
+                    : target.getLocation().getBlockX() + ", " + target.getLocation().getBlockY() + ", "
+                            + target.getLocation().getBlockZ();
+            case "state" -> EmergencyCalls.boardState(call, viewer.getUniqueId()).name().toLowerCase(java.util.Locale.ROOT);
+            case "age" -> String.valueOf(Math.max(0, (System.currentTimeMillis() - call.createdAt()) / 1000));
+            default -> "";
+        };
+    }
+
+    /** {@code <n>_<field>}의 n(1부터)을 0부터의 위치로. 형식이 틀리거나 범위 밖이면 -1. */
+    private static int index(String[] parts, int size) {
+        if (parts.length != 2) {
+            return -1;
+        }
+        try {
+            int n = Integer.parseInt(parts[0]);
+            return n >= 1 && n <= size ? n - 1 : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     // ---------------------------------------------------------------- 도움

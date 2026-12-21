@@ -68,4 +68,22 @@ class EmergencyCallsTest {
         assertEquals(0, calls.size());
         assertEquals(EmergencyCalls.Opened.OPENED, calls.canOpen(target, 1), "거절이 아니면 재신고 대기 없음");
     }
+
+    @Test
+    void boardListsOldestFirstWithStateSeenByTheViewer() {
+        calls.open(friend, friend, friend, 30_000, 2_000);
+        calls.open(target, target, target, 30_000, 1_000);
+        UUID third = UUID.randomUUID();
+        calls.open(third, third, third, 30_000, 3_000);
+        calls.accept(target, medicB);
+        calls.accept(third, medicC);
+
+        var board = calls.board();
+        assertEquals(java.util.List.of(target, friend, third), board.stream().map(EmergencyCalls.Call::target).toList(),
+                "접수 순서(오래된 순), 담당 여부와 상관없이");
+        assertEquals(EmergencyCalls.BoardState.MINE, EmergencyCalls.boardState(board.get(0), medicB));
+        assertEquals(EmergencyCalls.BoardState.TAKEN, EmergencyCalls.boardState(board.get(0), medicC));
+        assertEquals(EmergencyCalls.BoardState.OPEN, EmergencyCalls.boardState(board.get(1), medicB));
+        assertEquals(EmergencyCalls.BoardState.TAKEN, EmergencyCalls.boardState(board.get(2), medicB));
+    }
 }
