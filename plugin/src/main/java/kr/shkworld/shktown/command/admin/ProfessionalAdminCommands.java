@@ -215,7 +215,9 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
 
     /**
      * 보유·장착이 바뀐 직후 수첩·메뉴 캐시를 바로 다시 읽게 한다. 없으면 만료 뒤 첫 표시가 이전 값("none")이다
-     * (QA d9ce95ad 관찰 2026-12-21). 관리 명령이라 알파 취득 기록은 남기지 않는다(changed=false).
+     * (QA d9ce95ad 관찰 2026-12-21). 캐시 갱신용이라 changed=false로 알파 license 기록을 더하지 않는다. 장착·해제는 등급이
+     * 바뀌지 않고, 지급도 플레이어 취득이 아니다. 등급을 정하는 관리 명령(grade·setgrade)이 :new로 남는 것은 alpha-data.md의
+     * 합의된 동작이며, 운영 변경은 admin_actions로 구분한다.
      */
     private void statusChanged(UUID id, kr.shkworld.shktown.core.license.LicenseType license) {
         plugin.getServer().getScheduler().runTask(plugin, () -> plugin.getServer().getPluginManager().callEvent(

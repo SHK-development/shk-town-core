@@ -397,7 +397,8 @@ public final class EmergencyDispatch implements Listener {
 
     /**
      * {@code %shktown_ems_*%} (UI/UX 폰 119 화면 제안 이름 그대로): {@code ems_nearby_count}(0~3),
-     * {@code ems_nearby_<1..3>_name|_distance}(같은 월드 활동 구급대원, 가까운 순, 거리는 칸), {@code ems_cost}(쉼표),
+     * {@code ems_nearby_<1..3>_name|_distance}(같은 월드에서 기절한 다른 사람, 가까운 순, 거리는 칸. 화면의 "신고" 버튼이
+     * {@code /119 <이름>}으로 보낸다, MEDICAL-REQ-019), {@code ems_cost}(쉼표),
      * {@code ems_cost_raw}. 구급대원 접수 목록(UI/UX 화면, PM 승인 2026-12-21): {@code ems_case_count}(출근한 구급대원이
      * 아니면 빈 값, 접수 없으면 0), {@code ems_case_<n>_name|_pos|_state|_age}(오래된 순, 위치 {@code x, y, z}, 상태
      * {@code open|mine|taken}, 접수 뒤 경과 초). 메인 스레드 전용 상태를 읽으므로 비동기 호출에는 빈 값.
@@ -420,8 +421,10 @@ public final class EmergencyDispatch implements Listener {
             return "";
         }
         var at = player.getLocation();
-        var nearby = medics().stream().filter(m -> m.getWorld().equals(at.getWorld()))
-                .sorted(java.util.Comparator.comparingDouble(m -> m.getLocation().distanceSquared(at)))
+        var nearby = plugin.getServer().getOnlinePlayers().stream()
+                .filter(p -> !p.getUniqueId().equals(viewer) && p.getWorld().equals(at.getWorld())
+                        && health.isFainted(p.getUniqueId()))
+                .sorted(java.util.Comparator.comparingDouble(p -> p.getLocation().distanceSquared(at)))
                 .limit(NEARBY).toList();
         var rest = key.substring("ems_nearby_".length());
         if (rest.equals("count")) {
@@ -432,10 +435,10 @@ public final class EmergencyDispatch implements Listener {
         if (index < 0) {
             return "";
         }
-        var medic = nearby.get(index);
+        var fainted = nearby.get(index);
         return switch (parts[1]) {
-            case "name" -> medic.getName();
-            case "distance" -> String.valueOf((int) medic.getLocation().distance(at));
+            case "name" -> fainted.getName();
+            case "distance" -> String.valueOf((int) fainted.getLocation().distance(at));
             default -> "";
         };
     }
