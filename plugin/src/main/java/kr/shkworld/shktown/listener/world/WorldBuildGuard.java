@@ -99,6 +99,7 @@ public final class WorldBuildGuard implements Listener {
     /**
      * 우클릭 상호작용 자체는 두고, 손에 든 도구로 블록을 바꾸는 것만 막는다(setUseItemInHand). 경작지 밟기는 블록을 막는다.
      * 채집 노드(ResourceNodeListener)는 ignoreCancelled 없이 시선으로 판정하므로 영향받지 않는다.
+     * 도구를 든 채 문·작업대 같은 상호작용 블록을 우클릭하면 블록만 쓰이고 도구는 쓰이지 않으므로 거절 문구를 띄우지 않는다.
      */
     @EventHandler(priority = EventPriority.LOW)
     public void onInteract(PlayerInteractEvent event) {
@@ -113,7 +114,8 @@ public final class WorldBuildGuard implements Listener {
             return;
         }
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK && reshapes(event.getItem())
-                && event.useItemInHand() != Event.Result.DENY && denied(event.getPlayer(), block)) {
+                && event.useItemInHand() != Event.Result.DENY
+                && denied(event.getPlayer(), block, toolWouldApply(block.getType().isInteractable(), event.getPlayer().isSneaking()))) {
             event.setUseItemInHand(Event.Result.DENY);
         }
     }
@@ -172,6 +174,11 @@ public final class WorldBuildGuard implements Listener {
         var type = item.getType();
         return Tag.ITEMS_AXES.isTagged(type) || Tag.ITEMS_HOES.isTagged(type) || Tag.ITEMS_SHOVELS.isTagged(type)
                 || type == Material.BONE_MEAL;
+    }
+
+    /** 바닐라 규칙: 상호작용 블록을 웅크리지 않고 우클릭하면 블록이 쓰이고 손의 도구는 쓰이지 않는다. */
+    static boolean toolWouldApply(boolean interactableBlock, boolean sneaking) {
+        return sneaking || !interactableBlock;
     }
 
     private boolean denied(Player player, Location location) {

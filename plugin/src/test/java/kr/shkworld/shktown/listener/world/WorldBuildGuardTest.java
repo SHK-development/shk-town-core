@@ -131,6 +131,15 @@ class WorldBuildGuardTest {
         assertTrue(user.actionBars.isEmpty());
     }
 
+    /** 도구를 든 채 문·작업대를 우클릭하면 블록만 쓰이므로 거절 문구를 띄우지 않는다(QA UX 지적 2026-12-22). */
+    @Test
+    void denialIsShownOnlyWhenTheToolWouldReshape() {
+        // Material.isInteractable은 서버 레지스트리가 있어야 해서 판정 결과(상호작용 블록인가)만 넣는다. 실제 블록 판정은 인게임 F-4.
+        assertTrue(WorldBuildGuard.toolWouldApply(false, false), "통나무·흙 같은 일반 블록: 도구가 쓰인다");
+        assertFalse(WorldBuildGuard.toolWouldApply(true, false), "문·작업대: 블록만 쓰인다");
+        assertTrue(WorldBuildGuard.toolWouldApply(true, true), "웅크리면 상호작용 블록에도 도구가 쓰인다");
+    }
+
     private static BlockPlaceEvent place(Block placed, FakePlayer player) {
         var state = fake(BlockState.class, "State", (name, args) -> {
             throw new UnsupportedOperationException(name);
