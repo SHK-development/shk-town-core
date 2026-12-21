@@ -24,6 +24,31 @@ admin-audit:
   reason-required: '<red>사유를 명령 끝에 입력해 주세요.</red> <gray>예: <examples> (직접 입력도 됩니다)</gray>'
   reason-too-long: '<red>사유는 <max>자 이하로 입력해 주세요.</red>'
 
+# 개발 서버 테스트 계정 프리셋 (/shkdev preset, 개발 서버 전용)
+dev-preset:
+  usage: |-
+    <gray>/shkdev preset list  <white>쓸 수 있는 프리셋
+    <gray>/shkdev preset \<이름> \<대상> \<사유...>  <white>프리셋을 대상(접속 중)에게 적용
+    <gray>/shkdev preset reset \<대상> \<사유...>  <white>대상의 라이센스·직업·공무직 소속을 지우고 잔액을 0으로 (가방·보관함은 그대로)
+  list-empty: '<yellow>설정된 프리셋이 없습니다. (config.yml dev-commands.presets)'
+  list-header: '<gold>프리셋 <count>개'
+  list-entry: '<gray>- <white><name> <gray>(<count>줄)'
+  unknown: '<red>없는 프리셋입니다: <name>. <gray>/shkdev preset list로 확인하세요.'
+  offline: '<red>대상 <player>이(가) 접속 중이어야 합니다.'
+  busy: '<red><player>에게 이미 실행 중인 프리셋이 있습니다. 끝난 뒤 다시 실행해 주세요.'
+  no-database: '<red>Core DB에 연결되어 있지 않습니다.'
+  no-economy: '<red>Vault 경제 시스템에 연결되어 있지 않습니다.'
+  preset-start: '<gold><title> 시작: <player>, <count>줄'
+  preset-done: '<green><title> 완료 (<count>줄). <gray>직업·경제 화면은 필요하면 재접속해 확인하세요.'
+  preset-stopped: '<red><title> 중단: <n>번째 줄에서 멈췄고 앞의 <done>줄만 적용됐습니다. 이후 줄은 실행하지 않았습니다.'
+  reset-start: '<gold><title> 시작: <player>, <count>단계'
+  reset-done: '<green><title> 완료 (<count>단계). <gray>가방·보관함은 그대로입니다.'
+  reset-stopped: '<red><title> 중단: <n>번째 단계에서 멈췄고 앞의 <done>단계만 적용됐습니다. 이후 단계는 실행하지 않았습니다.'
+  line: '<gray><n>/<total> <white><command>'
+  line-failed: '<red><n>/<total> 실패 <white><command>'
+  output: '<dark_gray>  <text>'
+  failure: '<red>  실패 사유: <reason>'
+
 # 개발 GUI (/shkdev 인자 없음, 개발 서버 전용 POL-114 ⑥)
 dev-gui:
   title:

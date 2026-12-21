@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.command.admin;
 
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
+import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
@@ -25,6 +26,8 @@ import java.util.logging.Level;
  *   <li>{@code grant <플레이어> <라이센스>}: 보유 기록(성장 기록 유지) + 접속 중이면 자격증 지급. 이미 보유면 바꾸지 않는다.</li>
  *   <li>{@code certificate <플레이어> <라이센스>}: 보유 중이고 미장착일 때만 자격증 재지급 (구매 직후 접속 종료 등).</li>
  *   <li>{@code equip|unequip <플레이어> <라이센스>}: 자격증 없이 바로 장착 / 해제(보유 상실, 성장 유지).</li>
+ *   <li>{@code grade <플레이어> <라이센스> <등급> <사유...>}: 오류 복구·시험용 등급 설정 ({@code /shklicense grade}의 전문 라이센스판).
+ *       등급은 코드({@code pre_grade_2}) 또는 이름({@code 준2급}). 경험치는 승급처럼 0이 된다. 성장 기록이 있을 때만 바꾼다.</li>
  *   <li>{@code info <플레이어> <라이센스>}</li>
  * </ul>
  */
@@ -73,6 +76,9 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
         if (sub.equals("info") && args.length != 3) {
             return false;
         }
+        if (sub.equals("grade") && args.length < 4) {
+            return false;
+        }
         var profession = professions.get(args[2].toLowerCase(java.util.Locale.ROOT));
         if (profession == null) {
             sender.sendMessage("전문 라이센스 ID가 아닙니다: " + args[2] + " (가능: " + String.join(", ", professions.keySet()) + ")");
@@ -92,9 +98,20 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
         }
         var license = profession.license();
         String name = args[1];
+        ProfessionalGrade newGrade = null;
+        if (sub.equals("grade")) {
+            newGrade = ProfessionalGrade.parse(args[3]).orElse(null);
+            if (newGrade == null) {
+                sender.sendMessage("등급은 " + java.util.Arrays.stream(ProfessionalGrade.values())
+                        .map(g -> g.label() + "(" + g.code() + ")").collect(java.util.stream.Collectors.joining(", "))
+                        + " 중 하나여야 합니다: " + args[3]);
+                return true;
+            }
+        }
+        var grade = newGrade;
         kr.shkworld.shktown.service.audit.AdminAudit.Request request = null;
         if (!sub.equals("info")) {
-            request = audit.request(sender, "license.pro-" + sub, args, 3);
+            request = audit.request(sender, "license.pro-" + sub, args, sub.equals("grade") ? 4 : 3);
             if (request == null) {
                 return true;
             }
@@ -144,6 +161,24 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                             () -> workbench.closeProfession(id, license.getId(), StopReason.NO_LICENSE));
                 }
                 return name + ": " + result;
+            };
+            case "grade" -> () -> {
+                var before = JdbcTransaction.run(database, c -> {
+                    var previous = progress.setGrade(c, id, license, grade);
+                    if (previous.isPresent()) {
+                        audit.record(c, audited.done(id, name, license.getId() + " 등급 설정",
+                                previous.get().grade().label() + " (" + previous.get().experience() + ")",
+                                grade.label() + " (0)"));
+                    }
+                    return previous;
+                });
+                if (before.isEmpty()) {
+                    return name + "은(는) " + license.getId() + " 성장 기록이 없습니다. 바꾸지 않았습니다. (먼저 /shkpro grant)";
+                }
+                plugin.getServer().getScheduler().runTask(plugin, () -> plugin.getServer().getPluginManager().callEvent(
+                        new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(id, license, false)));
+                return name + "의 " + license.getId() + " 등급을 " + grade.label() + "로 정했습니다. (이전 "
+                        + before.get().grade().label() + ", 경험치 0으로 초기화)";
             };
             case "info" -> () -> {
                 try (var c = database.getConnection()) {

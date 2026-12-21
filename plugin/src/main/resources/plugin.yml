@@ -9,7 +9,7 @@ libraries:
 commands:
   shkdev:
     description: 개발 서버 전용 테스트 명령 (config dev-commands.enabled)
-    usage: /shkdev [give|money|grade … <사유...>|fill|empty|reset-daily] (인자 없으면 개발 GUI)
+    usage: /shkdev [give|money|grade|preset … <사유...>|fill|empty|reset-daily] (인자 없으면 개발 GUI)
     permission: shktown.dev
     permission-message: 권한이 없습니다.
   shktown-tutorial-complete:
@@ -370,8 +370,8 @@ commands:
     description: 전문 라이센스 슬롯·장착 목록, 해제, 슬롯 확장(크레딧)
     usage: /전문라이센스 [해제 <이름> [확인] | 슬롯확장 [확인]]
   shkpro:
-    description: 전문 라이센스 테스트 지급·자격증 재지급·장착·해제·조회 (운영진)
-    usage: /shkpro <grant|certificate|equip|unequip> <플레이어> <라이센스ID> <사유...> | info <플레이어> <라이센스ID>
+    description: 전문 라이센스 테스트 지급·자격증 재지급·장착·해제·등급 설정·조회 (운영진)
+    usage: /shkpro <grant|certificate|equip|unequip> <플레이어> <라이센스ID> <사유...> | grade <플레이어> <라이센스ID> <등급> <사유...> | info <플레이어> <라이센스ID>
     permission: shktown.license.give
     permission-message: 권한이 없습니다.
   작업대:
