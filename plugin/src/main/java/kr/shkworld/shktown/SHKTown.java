@@ -1074,6 +1074,7 @@ public class SHKTown extends JavaPlugin {
             return false;
         }
 
+        // UUID 또는 접속 중인 플레이어의 정확한 이름. Glyphwork 콘솔 액션은 %player%만 치환이 확인돼 이름도 받는다.
         UUID playerId;
         try {
             playerId = UUID.fromString(args[0]);
@@ -1081,7 +1082,12 @@ public class SHKTown extends JavaPlugin {
                 return false;
             }
         } catch (IllegalArgumentException e) {
-            return false;
+            var online = getServer().getPlayerExact(args[0]);
+            if (online == null) {
+                sender.sendMessage("UUID가 아니고 접속 중인 플레이어 이름도 아닙니다: " + args[0]);
+                return true;
+            }
+            playerId = online.getUniqueId();
         }
 
         var grants = tutorialGrants;

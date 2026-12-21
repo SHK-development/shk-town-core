@@ -14,7 +14,7 @@ commands:
     permission-message: 권한이 없습니다.
   shktown-tutorial-complete:
     description: 튜토리얼 완료 보상으로 기본 생활 라이센스를 지급합니다.
-    usage: /shktown-tutorial-complete <player-uuid>
+    usage: /shktown-tutorial-complete <player-uuid|player-name>
     permission: shktown.tutorial.complete
     permission-message: 권한이 없습니다.
   벌목:
