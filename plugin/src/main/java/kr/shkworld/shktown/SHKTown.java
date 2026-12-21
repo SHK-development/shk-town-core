@@ -139,6 +139,10 @@ public class SHKTown extends JavaPlugin {
                 getConfig().getBoolean("dev-commands.enabled", false), () -> licenseDatabase, adminAudit);
         getCommand("shkdev").setExecutor(dev);
         getCommand("shkdev").setTabCompleter(dev);
+        var devMenu = new kr.shkworld.shktown.command.admin.DevMenu(this, messages, dev,
+                kr.shkworld.shktown.integration.craftengine.CustomItems::ids, dev::canUse);
+        devMenu.enable();
+        dev.menu(devMenu::open, getConfig().getString("dev-commands.gui.reason", "개발 GUI"));
         timeCommands = new kr.shkworld.shktown.command.admin.TimeCommands(this, adminAudit, timeVersion);
         timeCommands.enable();
         kr.shkworld.shktown.command.CommandTabs.register(this, adminAudit.reasons());
