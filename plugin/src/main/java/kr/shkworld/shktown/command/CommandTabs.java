@@ -34,7 +34,13 @@ public final class CommandTabs {
     /** locations.yml 구역 kind 후보 (/shkmap zone <id> <kind>). 다른 kind도 직접 쓸 수 있다. */
     private static final List<String> ZONE_KINDS = List.of("fishing", "mining", "woodcutting", "farming", "slaughter",
             "cityhall");
-    private static final List<String> PROFESSIONS = List.of("woodworking", "smelting");
+    /** /shkpro가 받는 전문 라이센스 ID = 전문 분류 라이센스 전체. */
+    private static final List<String> PROFESSIONS = java.util.Arrays.stream(kr.shkworld.shktown.core.license.LicenseType.values())
+            .filter(type -> type.getCategory() == kr.shkworld.shktown.core.license.LicenseCategory.PROFESSIONAL)
+            .map(kr.shkworld.shktown.core.license.LicenseType::getId).toList();
+    /** /shkpro grade가 받는 등급 코드 (이름도 받지만 탭에는 입력하기 쉬운 코드만). */
+    private static final List<String> PROFESSIONAL_GRADES = java.util.Arrays.stream(kr.shkworld.shktown.core.license.ProfessionalGrade.values())
+            .map(kr.shkworld.shktown.core.license.ProfessionalGrade::code).toList();
 
     /**
      * 이 플러그인이 plugin.yml에 선언한 모든 명령의 탭 완성 (예외: 글꼴·shkui는 PlayerFont, 설정은 SettingsMenu, shkdev는
@@ -98,6 +104,7 @@ public final class CommandTabs {
                         "certificate", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-certificate")),
                         "equip", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-equip")),
                         "unequip", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-unequip")),
+                        "grade", List.of(List.of(PLAYER), PROFESSIONS, PROFESSIONAL_GRADES, reason("license.pro-grade")),
                         "info", List.of(List.of(PLAYER), PROFESSIONS)))),
                 Map.entry("shkshopqty", at()),
                 Map.entry("shkshoptrade", at()),

@@ -66,6 +66,16 @@ class CommandTabsReasonTest {
         assertEquals(List.of(), complete("shktreasury", "deposit", "treasury", ""));
     }
 
+    @Test
+    void professionalGradeSuggestsLicensesThenGradeCodesThenTheReason() {
+        // 목적: /shkpro grade <플레이어> <라이센스> <등급> <사유...>: 등급 코드 칸과 그 뒤 사유 칸이 구분된다.
+        var licenses = complete("shkpro", "grade", "Steve", "");
+        org.junit.jupiter.api.Assertions.assertTrue(licenses.contains("woodworking") && !licenses.contains("fishing"), licenses.toString());
+        var grades = complete("shkpro", "grade", "Steve", "woodworking", "");
+        assertEquals(kr.shkworld.shktown.core.license.ProfessionalGrade.values().length, grades.size());
+        assertEquals(List.of("시험"), complete("shkpro", "grade", "Steve", "woodworking", grades.get(0), ""));
+    }
+
     private static List<String> complete(String command, String... args) {
         return CommandTabs.completers().get(command).onTabComplete(sender(), null, command, args);
     }

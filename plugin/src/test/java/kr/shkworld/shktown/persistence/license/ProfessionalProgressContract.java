@@ -86,6 +86,28 @@ abstract class ProfessionalProgressContract {
     }
 
     @Test
+    void adminGradeSetsTheGradeExactlyAndResetsExperienceKeepingOwnershipAndEquip() throws Exception {
+        // 목적: /shkpro grade — 등급을 정한 값으로 바꾸고 경험치만 0으로, 보유·장착은 그대로 둔다. 이전 값을 돌려준다.
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        equip();
+        tx(c -> repository.addExperience(c, player, LicenseType.WOODWORKING, 7));
+        var before = tx(c -> repository.setGrade(c, player, LicenseType.WOODWORKING, ProfessionalGrade.GRADE_1)).orElseThrow();
+        assertEquals(new ProfessionalProgressRepository.Progress(ProfessionalGrade.GRADE_3, 7, true, true), before);
+        assertEquals(new ProfessionalProgressRepository.Progress(ProfessionalGrade.GRADE_1, 0, true, true), progress());
+        // 낮추는 것도 된다 (오류 복구)
+        tx(c -> repository.setGrade(c, player, LicenseType.WOODWORKING, ProfessionalGrade.GRADE_2));
+        assertEquals(ProfessionalGrade.GRADE_2, progress().grade());
+    }
+
+    @Test
+    void adminGradeChangesNothingWithoutAGrowthRecordAndRejectsLifeLicenses() throws Exception {
+        assertTrue(tx(c -> repository.setGrade(c, player, LicenseType.WOODWORKING, ProfessionalGrade.GRADE_1)).isEmpty());
+        assertTrue(tx(c -> repository.find(c, player, LicenseType.WOODWORKING)).isEmpty(), "없는 기록을 만들지 않는다");
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.setGrade(null, player, LicenseType.FISHING, ProfessionalGrade.GRADE_1));
+    }
+
+    @Test
     void concurrentPromotionsApplyOnce() throws Exception {
         tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
         equip();

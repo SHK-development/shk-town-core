@@ -54,6 +54,16 @@ public enum ProfessionalGrade {
         throw new IllegalArgumentException("알 수 없는 전문 등급 코드: " + code);
     }
 
+    /** 운영 명령 입력: 코드({@code pre_grade_2}) 또는 이름({@code 준2급}). 번호는 생활 등급과 거꾸로라 받지 않는다. 모르면 빈 값. */
+    public static Optional<ProfessionalGrade> parse(String text) {
+        for (var grade : values()) {
+            if (grade.code.equalsIgnoreCase(text) || grade.label.equals(text)) {
+                return Optional.of(grade);
+            }
+        }
+        return Optional.empty();
+    }
+
     public static ProfessionalGrade ofNumber(int number) {
         for (var grade : values()) {
             if (grade.number == number) {

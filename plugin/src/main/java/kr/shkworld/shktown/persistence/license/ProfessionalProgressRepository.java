@@ -236,6 +236,40 @@ public final class ProfessionalProgressRepository {
         }
     }
 
+    /**
+     * 관리자 등급 설정: 등급을 정한 값으로 바꾸고 경험치를 0으로 한다 (승급처럼 비누적). 같은 트랜잭션 안에서 바꾸기 전 값을
+     * 잠가 읽어 돌려준다. 성장 기록이 없으면 아무것도 바꾸지 않고 빈 값이다 (보유 여부는 보지 않는다: {@code /shkpro grant}가
+     * 먼저다). 등급 이름·범위 확인은 호출자가 한다.
+     */
+    public Optional<Progress> setGrade(Connection c, UUID playerId, LicenseType type, ProfessionalGrade grade)
+            throws SQLException {
+        requireProfessional(type);
+        try (var read = c.prepareStatement("""
+                SELECT grade_code, experience FROM professional_license_progress
+                WHERE player_uuid = ? AND license_id = ? FOR UPDATE
+                """)) {
+            read.setString(1, playerId.toString());
+            read.setString(2, type.getId());
+            try (var rows = read.executeQuery()) {
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
+                var previous = new Progress(ProfessionalGrade.ofCode(rows.getString(1)), rows.getInt(2),
+                        owns(c, playerId, type), isActive(c, playerId, type));
+                try (var update = c.prepareStatement("""
+                        UPDATE professional_license_progress SET grade_code = ?, experience = 0
+                        WHERE player_uuid = ? AND license_id = ?
+                        """)) {
+                    update.setString(1, grade.code());
+                    update.setString(2, playerId.toString());
+                    update.setString(3, type.getId());
+                    update.executeUpdate();
+                }
+                return Optional.of(previous);
+            }
+        }
+    }
+
     private static boolean isActive(Connection c, UUID playerId, LicenseType type) throws SQLException {
         try (var statement = c.prepareStatement(
                 "SELECT 1 FROM active_professional_licenses WHERE player_uuid = ? AND license_id = ?")) {

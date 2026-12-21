@@ -32,7 +32,7 @@ import java.util.List;
 public final class DevCommands implements CommandExecutor, TabCompleter, DevActions {
     static final String PERMISSION = "shktown.dev";
     /** 실행기가 받는 하위 명령. 하위 명령을 추가하면 onCommand의 switch와 함께 여기에도 더한다. */
-    static final List<String> SUBCOMMANDS = List.of("give", "fill", "empty", "money", "grade", "reset-daily");
+    static final List<String> SUBCOMMANDS = List.of("give", "fill", "empty", "money", "grade", "reset-daily", "preset");
     private static final List<String> MONEY_MODES = List.of("set", "add", "take");
     /** 등급 설정만 쓴다 (경험치 상한 등록 없음). */
     private static final kr.shkworld.shktown.persistence.license.LifeLicenseRepository LIFE =
@@ -48,6 +48,7 @@ public final class DevCommands implements CommandExecutor, TabCompleter, DevActi
     private java.util.function.Consumer<Player> menu;
     /** GUI 버튼 동작의 사유 (config dev-commands.gui.reason). */
     private String guiReason = "개발 GUI";
+    private DevPresetCommands presets;
 
     public DevCommands(JavaPlugin plugin, boolean enabled, java.util.function.Supplier<javax.sql.DataSource> database,
                        AdminAudit audit) {
@@ -62,6 +63,11 @@ public final class DevCommands implements CommandExecutor, TabCompleter, DevActi
         this.database = database;
         this.itemIds = itemIds;
         this.audit = audit;
+    }
+
+    /** /shkdev preset 하위 명령 (테스트 계정 프리셋). 없으면 preset은 사용법만 보여 준다. */
+    public void presets(DevPresetCommands presets) {
+        this.presets = presets;
     }
 
     /** 인자 없는 /shkdev가 열 개발 GUI와 GUI 동작의 사유를 정한다. */
@@ -94,6 +100,7 @@ public final class DevCommands implements CommandExecutor, TabCompleter, DevActi
             }
             case "money" -> 3;
             case "grade" -> args.length > 3 && isNumber(args[3]) ? 4 : 3;
+            case "preset" -> args.length > 1 && args[1].equals("list") ? -1 : 3;
             default -> -1;
         };
     }
@@ -134,6 +141,7 @@ public final class DevCommands implements CommandExecutor, TabCompleter, DevActi
                 case 4 -> List.of("0");
                 default -> List.of();
             };
+            case "preset" -> presets == null ? List.of() : presets.candidates(args);
             default -> List.of(); // fill·empty·reset-daily는 인자 없음
         };
         if (args[0].equals("give") && args.length == 2) {
@@ -180,6 +188,13 @@ public final class DevCommands implements CommandExecutor, TabCompleter, DevActi
             case "money" -> money(player, args);
             case "grade" -> grade(player, args);
             case "reset-daily" -> resetDaily(player);
+            case "preset" -> {
+                if (presets == null) {
+                    usage(player);
+                } else {
+                    presets.run(player, args);
+                }
+            }
             default -> usage(player);
         }
         return true;
@@ -193,7 +208,10 @@ public final class DevCommands implements CommandExecutor, TabCompleter, DevActi
                 /shkdev empty  인벤토리(핫바 포함)를 비움
                 /shkdev money <set|add|take> <금액> <사유...>  잔액 조정
                 /shkdev grade <직업> <등급 1~9> [경험치] <사유...>  생활 라이센스 등급·경험치 설정 (이미 취득한 직업만)
-                /shkdev reset-daily  내 일일 납품·도축 입장/구매 제한 초기화""");
+                /shkdev reset-daily  내 일일 납품·도축 입장/구매 제한 초기화
+                /shkdev preset list  테스트 계정 프리셋 목록
+                /shkdev preset <이름> <대상> <사유...>  접속 중인 대상에게 프리셋 적용 (config dev-commands.presets)
+                /shkdev preset reset <대상> <사유...>  대상의 라이센스·직업·공무직·잔액 초기화 (가방·보관함은 그대로)""");
         return true;
     }
 
@@ -306,7 +324,8 @@ public final class DevCommands implements CommandExecutor, TabCompleter, DevActi
         return registration.getProvider();
     }
 
-    private void applyMoney(Player player, Economy economy, AdminAudit.Request request, String mode, long amount) {
+    /** @return 잔액을 바꿨는가 (바꾸면 운영 행위도 기록한다) */
+    boolean applyMoney(Player player, Economy economy, AdminAudit.Request request, String mode, long amount) {
         double balance = economy.getBalance(player);
         var ledger = kr.shkworld.shktown.service.bank.LedgerHook.of(plugin);
         var id = player.getUniqueId();
@@ -331,6 +350,7 @@ public final class DevCommands implements CommandExecutor, TabCompleter, DevActi
             audit.recordAsync(request.done(id, player.getName(), "잔액 " + mode + " " + amount,
                     String.valueOf((long) balance), String.valueOf(after)));
         }
+        return moved;
     }
 
     /** grade가 받는 직업 = 생활 라이센스 전체 (life_license_progress에 기록되는 것). */
