@@ -154,6 +154,15 @@ public class SHKTown extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.item.ItemSafetyListener(
                 messages, getConfig().getBoolean("item-safety.block-player-drop", true),
                 getConfig().getBoolean("item-safety.block-container-transfer", true)), this);
+        // 월드 보호 (개발자 결정 2026-12-21): 알파 월드에서 일반 유저의 블록 설치·파괴를 막는다. 농사 구역은 농사 규칙이 맡는다.
+        if (getConfig().getBoolean("world-protection.enabled", true)) {
+            var worlds = java.util.Set.copyOf(getConfig().getStringList("world-protection.worlds"));
+            if (!worlds.isEmpty()) {
+                getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.world.WorldBuildGuard(worlds,
+                        (world, x, y, z) -> livingJobs != null && livingJobs.inFarmingZone(world, x, y, z), messages), this);
+                getLogger().info("월드 보호: " + worlds + " (우회 권한 " + kr.shkworld.shktown.listener.world.WorldBuildGuard.BYPASS + ")");
+            }
+        }
         // 폐기된 아이템 ID 바꾸기 (config.yml legacy-items). CraftEngine 아이템이라 CraftEngine이 있을 때만.
         if (getServer().getPluginManager().isPluginEnabled("CraftEngine")) {
             try {

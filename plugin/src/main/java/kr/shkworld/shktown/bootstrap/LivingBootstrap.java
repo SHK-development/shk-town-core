@@ -76,6 +76,8 @@ public final class LivingBootstrap {
     private kr.shkworld.shktown.service.vitals.VitalsService vitals;
     /** 치료 아이템 사용 (VITAL-REQ-005~007). health.yml·healing.yml 중 하나라도 읽지 못하면 null */
     private kr.shkworld.shktown.service.health.HealingService healing;
+    /** 농사가 켜진 뒤의 농사 규칙. 월드 보호(WorldBuildGuard)가 농사 구역을 빼는 데 쓴다. 켜지기 전·실패 시 null */
+    private volatile FarmingRules farmingRules;
 
     /**
      * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
@@ -365,6 +367,7 @@ public final class LivingBootstrap {
                 if (xpPlaceholders != null) {
                     xpPlaceholders.farmProtection(module::protectsUnripe);
                 }
+                farmingRules = rules;
                 module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,
                         deliveries, gate, messages).enable());
             } catch (RuntimeException error) {
@@ -582,6 +585,12 @@ public final class LivingBootstrap {
     }
 
     /** 공통 체력 (health.yml을 읽지 못했으면 null). 경제·공무직 연결용. */
+    /** 농사가 켜져 있고 이 칸이 농사 구역 안인가 (농사 구역은 농사 규칙이 본인 농지만 편집을 허용한다). */
+    public boolean inFarmingZone(String world, int x, int y, int z) {
+        var rules = farmingRules;
+        return rules != null && rules.inZone(world, x, y, z);
+    }
+
     public kr.shkworld.shktown.service.health.HealthService health() {
         return healthService;
     }

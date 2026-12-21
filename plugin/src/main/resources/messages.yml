@@ -1524,6 +1524,9 @@ healing:
   over-time: '<green>치료를 시작했어요. 체력이 서서히 차올라요.'
 
 # GM 조회 화면 (/shkgm, T-CORE-037). 운영진 전용이라 합니다체를 쓴다.
+world-protection:
+  # 월드 보호(config.yml world-protection)로 막혔을 때 액션바
+  denied: '<red>이 지역에서는 블록을 설치하거나 부술 수 없어요.'
 gm:
   usage: '사용법: /shkgm <플레이어>, /shkgm refresh, /shkgm bag, /shkgm storage <장소>, /shkgm ender, /shkgm act <동작> [값...], /shkgm reason <번호>|type, /shkgm confirm, /shkgm cancel. 이름이 하위 명령과 같으면 /shkgm lookup <플레이어>'
   action:

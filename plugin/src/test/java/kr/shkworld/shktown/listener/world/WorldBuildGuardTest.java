@@ -1,0 +1,160 @@
+package kr.shkworld.shktown.listener.world;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import kr.shkworld.shktown.message.Messages;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
+import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.junit.jupiter.api.Test;
+
+/** 월드 보호 (개발자 결정 2026-12-21): 보호 월드에서 일반 유저의 설치·파괴만 막고, 운영진·다른 월드·농사 구역은 둔다. */
+class WorldBuildGuardTest {
+    /** 농사 구역: island1 의 x 100~110. */
+    private static final WorldBuildGuard.Area FARM = (world, x, y, z) -> world.equals("island1") && x >= 100 && x <= 110;
+
+    private final WorldBuildGuard guard = new WorldBuildGuard(Set.of("island1", "island2"), FARM, Messages.defaults());
+
+    @Test
+    void normalPlayersCannotBreakOrPlaceInProtectedWorlds() {
+        var user = new FakePlayer(false);
+        var broken = new BlockBreakEvent(block("island1", 0, 64, 0, Material.STONE), user.proxy);
+        guard.onBreak(broken);
+        assertTrue(broken.isCancelled());
+
+        var placed = place(block("island2", 5, 64, 5, Material.STONE), user);
+        guard.onPlace(placed);
+        assertTrue(placed.isCancelled());
+        assertEquals(2, user.actionBars.size(), "막을 때마다 이유를 알린다");
+    }
+
+    @Test
+    void operatorsAndOtherWorldsAreUntouched() {
+        var admin = new FakePlayer(true);
+        var byAdmin = new BlockBreakEvent(block("island1", 0, 64, 0, Material.STONE), admin.proxy);
+        guard.onBreak(byAdmin);
+        assertFalse(byAdmin.isCancelled());
+
+        var user = new FakePlayer(false);
+        var elsewhere = new BlockBreakEvent(block("playtest", 0, 64, 0, Material.STONE), user.proxy);
+        guard.onBreak(elsewhere);
+        assertFalse(elsewhere.isCancelled());
+        var placedElsewhere = place(block("world", 0, 64, 0, Material.STONE), user);
+        guard.onPlace(placedElsewhere);
+        assertFalse(placedElsewhere.isCancelled());
+        assertTrue(user.actionBars.isEmpty());
+        assertTrue(admin.actionBars.isEmpty());
+    }
+
+    /** 농사 구역은 농사 규칙(FarmingListener: 본인 농지만)이 맡으므로 월드 보호가 끼지 않는다. 구역 경계 바로 밖은 막는다. */
+    @Test
+    void farmingZoneIsLeftToFarmingRules() {
+        var user = new FakePlayer(false);
+        var inZone = new BlockBreakEvent(block("island1", 100, 64, 0, Material.FARMLAND), user.proxy);
+        guard.onBreak(inZone);
+        assertFalse(inZone.isCancelled());
+        var planted = place(block("island1", 110, 65, 0, Material.WHEAT), user);
+        guard.onPlace(planted);
+        assertFalse(planted.isCancelled());
+
+        var outside = new BlockBreakEvent(block("island1", 111, 64, 0, Material.FARMLAND), user.proxy);
+        guard.onBreak(outside);
+        assertTrue(outside.isCancelled());
+        var sameCoordsOtherIsland = new BlockBreakEvent(block("island2", 100, 64, 0, Material.FARMLAND), user.proxy);
+        guard.onBreak(sameCoordsOtherIsland);
+        assertTrue(sameCoordsOtherIsland.isCancelled());
+    }
+
+    /** 경작지 밟기는 막되 알리지 않는다(걸을 때마다 문구가 뜨지 않게). 농사 구역 안은 FarmingListener가 막는다. */
+    @Test
+    void trampleIsBlockedSilently() {
+        var user = new FakePlayer(false);
+        var trample = new PlayerInteractEvent(user.proxy, Action.PHYSICAL, null,
+                block("island1", 0, 64, 0, Material.FARMLAND), BlockFace.SELF);
+        guard.onInteract(trample);
+        assertEquals(Event.Result.DENY, trample.useInteractedBlock());
+        assertTrue(user.actionBars.isEmpty());
+
+        var plate = new PlayerInteractEvent(user.proxy, Action.PHYSICAL, null,
+                block("island1", 0, 64, 0, Material.STONE_PRESSURE_PLATE), BlockFace.SELF);
+        guard.onInteract(plate);
+        assertNotEquals(Event.Result.DENY, plate.useInteractedBlock(), "압력판 같은 다른 밟기는 그대로");
+    }
+
+    /** 빈손 우클릭(자판기·상점·작업대·노드 상호작용)은 건드리지 않는다. */
+    @Test
+    void plainRightClickIsUntouched() {
+        var user = new FakePlayer(false);
+        var click = new PlayerInteractEvent(user.proxy, Action.RIGHT_CLICK_BLOCK, null,
+                block("island1", 0, 64, 0, Material.CHEST), BlockFace.UP);
+        guard.onInteract(click);
+        assertNotEquals(Event.Result.DENY, click.useInteractedBlock());
+        assertNotEquals(Event.Result.DENY, click.useItemInHand());
+        assertTrue(user.actionBars.isEmpty());
+    }
+
+    private static BlockPlaceEvent place(Block placed, FakePlayer player) {
+        var state = fake(BlockState.class, "State", (name, args) -> {
+            throw new UnsupportedOperationException(name);
+        });
+        return new BlockPlaceEvent(placed, state, placed, null, player.proxy, true, EquipmentSlot.HAND);
+    }
+
+    private static Block block(String world, int x, int y, int z, Material type) {
+        var w = fake(World.class, "World[" + world + "]", (name, args) -> name.equals("getName") ? world : null);
+        return fake(Block.class, "Block[" + world + "," + x + "," + y + "," + z + "]", (name, args) -> switch (name) {
+            case "getWorld" -> w;
+            case "getX" -> x;
+            case "getY" -> y;
+            case "getZ" -> z;
+            case "getType" -> type;
+            default -> throw new UnsupportedOperationException(name);
+        });
+    }
+
+    private interface Answer {
+        Object answer(String name, Object[] args);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T fake(Class<T> type, String label, Answer answer) {
+        return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (proxy, method, args) -> switch (method.getName()) {
+            case "hashCode" -> System.identityHashCode(proxy);
+            case "equals" -> proxy == args[0];
+            case "toString" -> label;
+            default -> answer.answer(method.getName(), args);
+        });
+    }
+
+    private static final class FakePlayer {
+        final List<Object> actionBars = new ArrayList<>();
+        final Player proxy;
+
+        FakePlayer(boolean admin) {
+            proxy = fake(Player.class, "Player[admin=" + admin + "]", (name, args) -> switch (name) {
+                case "hasPermission" -> admin;
+                case "sendActionBar" -> {
+                    actionBars.add(args[0]);
+                    yield null;
+                }
+                default -> throw new UnsupportedOperationException(name);
+            });
+        }
+    }
+}

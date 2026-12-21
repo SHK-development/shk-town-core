@@ -1,0 +1,195 @@
+package kr.shkworld.shktown.listener.world;
+
+import java.util.Set;
+import kr.shkworld.shktown.message.Messages;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Tag;
+import org.bukkit.block.Block;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Hanging;
+import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockIgniteEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityPlaceEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
+import org.bukkit.event.hanging.HangingPlaceEvent;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerBucketFillEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * 월드 보호 (개발자 결정 2026-12-21): 정한 월드(알파 1섬·2섬)에서 일반 유저가 맵을 바꾸지 못하게 한다.
+ * 막는 것: 블록 설치·파괴, 양동이, 불 붙이기, 도구로 바꾸기(도끼 껍질 벗기기·괭이 경작·삽 길 만들기·뼛가루), 경작지 밟기,
+ * 그림·아이템 액자·갑옷 거치대 설치·파괴·조작.
+ * 막지 않는 것: 우클릭 상호작용(채집 노드·자판기·상점·NPC·작업대·문), 농사 구역(농사 규칙이 본인 농지만 허용, FarmingListener).
+ * 운영진은 {@value #BYPASS}(기본 OP)로 예외. CraftEngine 가구는 엔티티라 이 이벤트로 오지 않는다(CraftEngine 쪽 규칙).
+ */
+public final class WorldBuildGuard implements Listener {
+    public static final String BYPASS = "shktown.world.build";
+    static final String DENIED = "world-protection.denied";
+
+    /** 이 보호를 적용하지 않는 구역 (농사 구역). */
+    @FunctionalInterface
+    public interface Area {
+        boolean contains(String world, int x, int y, int z);
+    }
+
+    private final Set<String> worlds;
+    private final Area exempt;
+    private final Messages messages;
+
+    public WorldBuildGuard(Set<String> worlds, Area exempt, Messages messages) {
+        this.worlds = Set.copyOf(worlds);
+        this.exempt = exempt;
+        this.messages = messages;
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onBreak(BlockBreakEvent event) {
+        if (denied(event.getPlayer(), event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** 여러 칸 설치(침대·문)도 BlockMultiPlaceEvent가 이 이벤트의 하위라 함께 막힌다. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent event) {
+        if (denied(event.getPlayer(), event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onBucketEmpty(PlayerBucketEmptyEvent event) {
+        if (denied(event.getPlayer(), event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onBucketFill(PlayerBucketFillEvent event) {
+        if (denied(event.getPlayer(), event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onIgnite(BlockIgniteEvent event) {
+        if (event.getPlayer() != null && denied(event.getPlayer(), event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * 우클릭 상호작용 자체는 두고, 손에 든 도구로 블록을 바꾸는 것만 막는다(setUseItemInHand). 경작지 밟기는 블록을 막는다.
+     * 채집 노드(ResourceNodeListener)는 ignoreCancelled 없이 시선으로 판정하므로 영향받지 않는다.
+     */
+    @EventHandler(priority = EventPriority.LOW)
+    public void onInteract(PlayerInteractEvent event) {
+        var block = event.getClickedBlock();
+        if (block == null) {
+            return;
+        }
+        if (event.getAction() == Action.PHYSICAL) {
+            if (block.getType() == Material.FARMLAND && denied(event.getPlayer(), block, false)) {
+                event.setUseInteractedBlock(Event.Result.DENY);
+            }
+            return;
+        }
+        if (event.getAction() == Action.RIGHT_CLICK_BLOCK && reshapes(event.getItem())
+                && event.useItemInHand() != Event.Result.DENY && denied(event.getPlayer(), block)) {
+            event.setUseItemInHand(Event.Result.DENY);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onHangingPlace(HangingPlaceEvent event) {
+        if (event.getPlayer() != null && denied(event.getPlayer(), event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onHangingBreak(HangingBreakByEntityEvent event) {
+        if (event.getRemover() instanceof Player player && denied(player, event.getEntity().getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** 아이템 액자에서 아이템 빼기(때리기). */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onHangingDamage(EntityDamageByEntityEvent event) {
+        if (event.getEntity() instanceof Hanging && event.getDamager() instanceof Player player
+                && denied(player, event.getEntity().getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** 아이템 액자 돌리기·넣기. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onHangingUse(PlayerInteractEntityEvent event) {
+        if (event.getRightClicked() instanceof Hanging && denied(event.getPlayer(), event.getRightClicked().getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onEntityPlace(EntityPlaceEvent event) {
+        if (event.getEntity() instanceof ArmorStand && event.getPlayer() != null
+                && denied(event.getPlayer(), event.getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onArmorStand(PlayerArmorStandManipulateEvent event) {
+        if (denied(event.getPlayer(), event.getRightClicked().getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** 블록 모양을 바꾸는 손 도구: 도끼(껍질 벗기기·산화 제거), 괭이(경작), 삽(길), 뼛가루(풀·꽃 번식). */
+    private static boolean reshapes(ItemStack item) {
+        if (item == null) {
+            return false;
+        }
+        var type = item.getType();
+        return Tag.ITEMS_AXES.isTagged(type) || Tag.ITEMS_HOES.isTagged(type) || Tag.ITEMS_SHOVELS.isTagged(type)
+                || type == Material.BONE_MEAL;
+    }
+
+    private boolean denied(Player player, Location location) {
+        return location.getWorld() != null
+                && denied(player, location.getWorld().getName(), location.getBlockX(), location.getBlockY(), location.getBlockZ(), true);
+    }
+
+    private boolean denied(Player player, Block block) {
+        return denied(player, block, true);
+    }
+
+    private boolean denied(Player player, Block block, boolean notify) {
+        return denied(player, block.getWorld().getName(), block.getX(), block.getY(), block.getZ(), notify);
+    }
+
+    /** 보호 월드이고, 농사 구역 밖이며, 운영진이 아니면 막는다. 막을 때 액션바로 알린다(밟기는 알리지 않는다). */
+    private boolean denied(Player player, String world, int x, int y, int z, boolean notify) {
+        if (!worlds.contains(world) || exempt.contains(world, x, y, z) || player.hasPermission(BYPASS)) {
+            return false;
+        }
+        if (notify) {
+            player.sendActionBar(messages.get(DENIED));
+        }
+        return true;
+    }
+}

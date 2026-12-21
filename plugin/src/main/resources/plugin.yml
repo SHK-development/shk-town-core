@@ -503,6 +503,9 @@ permissions:
   shktown.farming.bypass:
     description: 농사 구역 보호 우회 (블록 편집)
     default: false
+  shktown.world.build:
+    description: 월드 보호 우회 (config.yml world-protection 월드에서 블록 설치·파괴)
+    default: op
   shktown.slaughter.admin:
     description: 도축장 추가 도전권 지급 (/도축장관리)
     default: op
