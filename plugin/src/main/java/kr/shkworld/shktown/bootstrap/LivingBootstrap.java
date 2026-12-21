@@ -51,6 +51,8 @@ public final class LivingBootstrap {
     private final kr.shkworld.shktown.service.economy.ItemPurchases purchases;
     private final ResourceNodeRespawns respawns;
     private final ResourceNodeListener resourceNodes;
+    /** ModelEngine이 있을 때만. 모델 등록 전에 로드된 노드의 모델을 다시 씌운다. */
+    private kr.shkworld.shktown.integration.modelengine.NodeModelRepair nodeModels;
     private final ServiceGate gate;
     private final Messages messages;
     private final kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu;
@@ -148,6 +150,9 @@ public final class LivingBootstrap {
         prepareDex(source);
         this.resourceNodes.dex(dex);
         boolean deliveries = prepareDeliveries(source);
+        if (nodeJobs && plugin.getServer().getPluginManager().isPluginEnabled("ModelEngine")) {
+            nodeModels = new kr.shkworld.shktown.integration.modelengine.NodeModelRepair(plugin);
+        }
         if (nodeJobs) {
             for (var profile : List.of(LivingJobCommands.Profile.WOODCUTTING, LivingJobCommands.Profile.MINING)) {
                 var file = profile.license().getId() + ".yml";
@@ -157,6 +162,11 @@ public final class LivingBootstrap {
                     plugin.getLogger().log(Level.SEVERE, profile.name() + " 직업을 켜지 못했습니다 (" + file
                             + " 확인). 다른 생활 직업은 그대로 동작합니다.", error);
                 }
+            }
+            if (nodeModels != null) {
+                // 서버 시작 때 ModelEngine 모델 등록 전에 로드된 노드가 돼지로 보이지 않게 한다 (NodeModelRepair).
+                plugin.getServer().getPluginManager().registerEvents(nodeModels, plugin);
+                plugin.getServer().getScheduler().runTask(plugin, nodeModels::repair);
             }
         } else {
             plugin.getLogger().severe("MythicMobs가 없어 노드 직업(벌목·채광)을 켜지 않습니다. 다른 생활 직업은 그대로 동작합니다.");
@@ -565,6 +575,9 @@ public final class LivingBootstrap {
         new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate, messages)
                 .enable();
         resourceNodes.addTools(rules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()));
+        if (nodeModels != null) {
+            nodeModels.add(rules.tag(), rules.mob());
+        }
     }
 
     /** 경험치는 현재 등급의 승급 기준까지만 쌓는다 (2026-12-15 공동 검수, 개발자 지시). 승급이 없는 최고 등급은 상한 없음. */
