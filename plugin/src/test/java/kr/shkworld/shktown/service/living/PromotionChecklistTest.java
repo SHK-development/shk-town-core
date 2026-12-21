@@ -36,6 +36,25 @@ class PromotionChecklistTest {
     }
 
     @Test
+    void aLockedPromotionShowsOnlyPreparingAndNoConditions() {
+        // 목적: 입수 경로가 없는 재료(절도 일반 락픽 50, THEFT-OPEN-001)를 플레이어가 찾아다니지 않게, 닫힌 승급은 조건을
+        // 모두 갖춰도 "준비 중"만 보이고 조건 줄은 빈 값이다 (UI/UX 2026-12-21).
+        var locked = new Rule(1000, 7_500_000, Map.of("lockpick", 50), false);
+        var evaluation = evaluate(1000, locked, 9_000_000.0, Map.of("lockpick", 50));
+
+        assertEquals("locked", checklist.notebook("promote_state", evaluation), "조건을 다 갖춰도 승급 가능이 아니다");
+        assertEquals("locked", checklist.notebook("promote", evaluation));
+        for (var field : java.util.List.of("promote_xp", "promote_money", "promote_materials", "promote_xp_state",
+                "promote_materials_state", "promote_material_1", "promote_material_1_state")) {
+            assertEquals("", checklist.notebook(field, evaluation), field);
+        }
+        var lines = checklist.render("3급", "준2급", evaluation).split("\n");
+        assertEquals(java.util.List.of("step[from, 3급, to, 준2급]", "", "locked"), java.util.List.of(lines));
+        assertEquals("ready", checklist.notebook("promote_state", evaluate(1000, new Rule(1000, 7_500_000,
+                Map.of("lockpick", 50)), 9_000_000.0, Map.of("lockpick", 50))), "기본은 열린 승급");
+    }
+
+    @Test
     void exactAmountsAreEnough() {
         var text = checklist.render("9급", "8급", evaluate(2500, rule, 50_000.0, Map.of("log_e", 50, "log_d", 16)));
 

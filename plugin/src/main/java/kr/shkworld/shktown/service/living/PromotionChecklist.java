@@ -21,6 +21,8 @@ final class PromotionChecklist {
     static final String SHORT = "short";
     static final String MAX = "max";
     static final String NONE = "none";
+    /** 아직 열리지 않은 승급 (규칙의 available이 false, THEFT-OPEN-001). 조건 줄은 모두 빈 값이다. */
+    static final String LOCKED = "locked";
     /** 조건별 상태 값 ({@code _promote_<조건>_state}). */
     static final String MET = "met";
     private static final java.util.regex.Pattern MATERIAL_FIELD =
@@ -51,8 +53,12 @@ final class PromotionChecklist {
             return materials.stream().allMatch(Material::met);
         }
 
+        boolean locked() {
+            return rule != null && !rule.available();
+        }
+
         boolean ready() {
-            return rule != null && xpMet() && moneyMet() && materialsMet();
+            return rule != null && !locked() && xpMet() && moneyMet() && materialsMet();
         }
     }
 
@@ -90,6 +96,10 @@ final class PromotionChecklist {
         var lines = new ArrayList<String>();
         lines.add(line("living.status.promo.step", "from", from, "to", to));
         lines.add("");
+        if (evaluation.locked()) {
+            lines.add(line("living.status.promo.locked")); // 얻을 수 없는 재료를 찾아다니지 않게 조건은 보이지 않는다
+            return String.join("\n", lines);
+        }
         lines.add(condition(evaluation.xpMet(), line("living.status.promo.xp"), number(evaluation.xp()), number(rule.xp())));
         var money = line("living.status.promo.money");
         var price = won(rule.price());
@@ -120,19 +130,21 @@ final class PromotionChecklist {
      * {@code promote_<xp|money|materials>}, {@code promote_<xp|money|materials>_state},
      * 재료 칸별 {@code promote_material_<n>}("이름 가진/필요"), {@code promote_material_<n>_state}(met·short, n은 1부터, 많이
      * 필요한 순 — 폰 폭에 한 줄이 넘쳐 UI/UX 요청 2026-12-17).
-     * 조건 줄과 조건 상태는 미보유·최고 등급이거나 해당 조건이 없으면 빈 값이다.
+     * 조건 줄과 조건 상태는 미보유·최고 등급·준비 중({@link #LOCKED})이거나 해당 조건이 없으면 빈 값이다.
      *
      * @param evaluation 미보유면 null
      * @return 모르는 field면 null
      */
     String notebook(String field, Evaluation evaluation) {
-        String state = evaluation == null ? NONE : evaluation.rule() == null ? MAX : evaluation.ready() ? READY : SHORT;
+        String state = evaluation == null ? NONE : evaluation.rule() == null ? MAX
+                : evaluation.locked() ? LOCKED : evaluation.ready() ? READY : SHORT;
         switch (field) {
             case "promote":
                 return line(switch (state) { // 키를 그대로 적어 MessagesTest가 누락을 잡게 한다 (QA T-QA-033)
                     case READY -> "living.status.promote.ready";
                     case SHORT -> "living.status.promote.short";
                     case MAX -> "living.status.promote.max";
+                    case LOCKED -> "living.status.promote.locked";
                     default -> "living.status.promote.none";
                 });
             case "promote_state":
@@ -143,7 +155,8 @@ final class PromotionChecklist {
         var material = MATERIAL_FIELD.matcher(field);
         if (material.matches()) {
             int index = Integer.parseInt(material.group(1)) - 1;
-            if (evaluation == null || evaluation.rule() == null || index < 0 || index >= evaluation.materials().size()) {
+            if (evaluation == null || evaluation.rule() == null || evaluation.locked() || index < 0
+                    || index >= evaluation.materials().size()) {
                 return "";
             }
             var item = evaluation.materials().get(index);
@@ -155,7 +168,7 @@ final class PromotionChecklist {
         if (!List.of("promote_xp", "promote_money", "promote_materials").contains(condition)) {
             return null;
         }
-        if (evaluation == null || evaluation.rule() == null) {
+        if (evaluation == null || evaluation.rule() == null || evaluation.locked()) {
             return "";
         }
         var rule = evaluation.rule();

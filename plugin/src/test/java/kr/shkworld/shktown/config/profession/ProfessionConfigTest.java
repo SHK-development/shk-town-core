@@ -30,6 +30,7 @@ class ProfessionConfigTest {
         assertEquals(Map.of("shktown:log_e", 50, "shktown:log_d", 30), purchase.materials());
         // D-007 (목공·제련 12:14 개정본, [초안]): 승급 XP 1,000 / 3,500 / 8,000, 준1급→1급은 변경 없음
         assertEquals(1_000, config.promotions().get(ProfessionalGrade.GRADE_3).xp());
+        assertTrue(config.promotions().get(ProfessionalGrade.GRADE_3).available(), "available을 적지 않으면 열린 승급");
         assertEquals(800_000, config.promotions().get(ProfessionalGrade.GRADE_3).price());
         assertEquals(3_500, config.promotions().get(ProfessionalGrade.PRE_GRADE_2).xp());
         assertEquals(8_000, config.promotions().get(ProfessionalGrade.GRADE_2).xp());

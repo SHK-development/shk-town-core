@@ -31,6 +31,11 @@ class TheftSettingsTest {
         assertEquals(7_500_000, license.promotions().get(ProfessionalGrade.GRADE_3).price());
         assertEquals(3500, license.promotions().get(ProfessionalGrade.PRE_GRADE_2).xp());
         assertFalse(license.promotions().containsKey(ProfessionalGrade.GRADE_2), "2급 이후 승급 비용 미정");
+        assertEquals(50, license.promotions().get(ProfessionalGrade.GRADE_3).materials().get("shktown:crafting_lockpick"),
+                "기획 수치는 그대로");
+        assertFalse(license.promotions().get(ProfessionalGrade.GRADE_3).available(),
+                "일반 락픽 입수 경로가 없어 알파의 절도는 3급까지 (THEFT-OPEN-001, 개발자 결정 2026-12-21)");
+        assertFalse(license.promotions().get(ProfessionalGrade.PRE_GRADE_2).available());
         assertTrue(license.recipes().isEmpty());
 
         var settings = TheftSettings.load(yaml);

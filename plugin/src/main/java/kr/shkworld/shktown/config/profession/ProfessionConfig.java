@@ -35,7 +35,11 @@ public record ProfessionConfig(LicenseType license, String name, String certific
     /** 선행 취득 이력 조건은 설정이 아니라 {@link LicenseType#requiredHistory()} 하나에 둔다. */
     public record Purchase(long price, Map<String, Integer> materials) {}
 
-    public record Promotion(int xp, long price, Map<String, Integer> materials) {}
+    /**
+     * @param available false면 이 등급의 승급을 아직 열지 않는다 (재료 입수 경로가 없을 때 등, THEFT-OPEN-001). 조건은 그대로
+     *                  두고 수첩은 "준비 중", 승급 명령은 결제·재료 확인 없이 안내만 한다. 설정 {@code available}, 기본 true.
+     */
+    public record Promotion(int xp, long price, Map<String, Integer> materials, boolean available) {}
 
     public double bonus(ProfessionalGrade grade) {
         return gradeBonus.getOrDefault(grade, 0.0);
@@ -72,7 +76,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                     throw new IllegalArgumentException("promotions." + key + ".xp가 필요합니다.");
                 }
                 promotions.put(grade, new Promotion(xp, positive(rule, "price"),
-                        amounts(rule.getConfigurationSection("materials"))));
+                        amounts(rule.getConfigurationSection("materials")), rule.getBoolean("available", true)));
             }
         }
         var bonus = new EnumMap<ProfessionalGrade, Double>(ProfessionalGrade.class);

@@ -16,9 +16,12 @@ license-purchase:
     'shktown:crafting_lockpick_old': 80
 
 # 승급하면 경험치는 0부터 (비누적). 2급 → 준1급은 경험치 9,000만 정해지고 비용·재료가 미정이라 승급 경로를 두지 않는다.
+# available: false = 아직 열리지 않은 승급 (기본 true). 수첩은 "준비 중", 승급 명령은 결제 없이 안내만 한다.
+# 일반·정밀 락픽의 입수 경로(레시피)가 없어 둘 다 닫아 둔다. 개발자 결정 2026-12-21: 알파의 절도는 3급까지 (THEFT-OPEN-001).
+# 락픽 레시피가 확정되면(CRAFT-OPEN-008) true로 되돌린다. 조건 수치는 기획 원문 그대로다.
 promotions:
-  grade_3: {xp: 1000, price: 7500000, materials: {'shktown:crafting_lockpick': 50}}
-  pre_grade_2: {xp: 3500, price: 10000000, materials: {'shktown:crafting_lockpick_precision': 30, 'shktown:crafting_lockpick': 50}}
+  grade_3: {xp: 1000, price: 7500000, materials: {'shktown:crafting_lockpick': 50}, available: false}
+  pre_grade_2: {xp: 3500, price: 10000000, materials: {'shktown:crafting_lockpick_precision': 30, 'shktown:crafting_lockpick': 50}, available: false}
 
 # 아래는 절도 콘텐츠 설정 (전문 직업 공통 설정과 별개).
 theft:

@@ -171,6 +171,10 @@ public final class ProfessionCommands implements CommandExecutor {
                 player.sendMessage(messages.get("living.job.max-grade"));
                 return;
             }
+            if (!rule.available()) { // 아직 열리지 않은 승급: 돈·재료를 보지 않고 안내만 (THEFT-OPEN-001)
+                player.sendMessage(messages.get("profession.promotion-locked", "job", profession.name()));
+                return;
+            }
             var materials = new HashMap<>(rule.materials());
             if (found.get().experience() < rule.xp() || !CustomItems.has(player, materials)) {
                 var missing = new java.util.ArrayList<String>();

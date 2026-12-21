@@ -45,8 +45,15 @@ public final class LivingStatus {
 
     private record Daily(int limit, int basicDaily, ZoneId zone) {}
 
-    /** 승급 규칙 하나 (생활·전문 공통): 지금 등급에서 다음 등급으로 가는 경험치·비용·재료. */
-    public record Rule(int xp, long price, Map<String, Integer> materials) {}
+    /**
+     * 승급 규칙 하나 (생활·전문 공통): 지금 등급에서 다음 등급으로 가는 경험치·비용·재료.
+     * available이 false면 아직 열리지 않은 승급이다 (수첩 "준비 중", THEFT-OPEN-001).
+     */
+    public record Rule(int xp, long price, Map<String, Integer> materials, boolean available) {
+        public Rule(int xp, long price, Map<String, Integer> materials) {
+            this(xp, price, materials, true);
+        }
+    }
 
     /** 보유한 라이센스의 등급 번호(작을수록 높음)와 경험치. */
     public record Progress(int grade, int xp) {}

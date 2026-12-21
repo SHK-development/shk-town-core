@@ -80,7 +80,8 @@ public final class ProfessionBootstrap {
             var license = profession.license();
             var rules = new HashMap<Integer, kr.shkworld.shktown.service.living.LivingStatus.Rule>();
             profession.promotions().forEach((grade, rule) -> rules.put(grade.number(),
-                    new kr.shkworld.shktown.service.living.LivingStatus.Rule(rule.xp(), rule.price(), rule.materials())));
+                    new kr.shkworld.shktown.service.living.LivingStatus.Rule(rule.xp(), rule.price(), rule.materials(),
+                            rule.available())));
             var repository = progress;
             status.registerProfession(license, rules, (connection, player) -> repository.find(connection, player, license)
                     .filter(ProfessionalProgressRepository.Progress::owned)
