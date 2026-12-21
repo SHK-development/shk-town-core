@@ -166,7 +166,7 @@ public final class LivingBootstrap {
             if (nodeModels != null) {
                 // 서버 시작 때 ModelEngine 모델 등록 전에 로드된 노드가 돼지로 보이지 않게 한다 (NodeModelRepair).
                 plugin.getServer().getPluginManager().registerEvents(nodeModels, plugin);
-                plugin.getServer().getScheduler().runTask(plugin, nodeModels::repair);
+                plugin.getServer().getScheduler().runTask(plugin, () -> nodeModels.repair());
             }
         } else {
             plugin.getLogger().severe("MythicMobs가 없어 노드 직업(벌목·채광)을 켜지 않습니다. 다른 생활 직업은 그대로 동작합니다.");

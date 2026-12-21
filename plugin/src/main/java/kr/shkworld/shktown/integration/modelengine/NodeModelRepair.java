@@ -10,7 +10,8 @@ import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
+import org.bukkit.event.Listener;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -20,7 +21,9 @@ import org.bukkit.plugin.Plugin;
  * 서버 시작 때 스폰 근처 청크의 노드는 ModelEngine이 모델을 가져오기(Importing models) 전에 로드되므로
  * 이 시점의 {@code model{}}은 실패하고, 그 청크가 내려가기 전까지 돼지가 보인다.
  * 그래서 ModelEngine 모델 등록이 끝나면(및 {@code /meg reload} 뒤) 로드된 노드 중 모델이 없는 것에
- * MythicMobs 스킬 {@code <몹 이름>_model}을 다시 건다. 모델이 있는 노드는 건드리지 않는다(깜박임 없음).
+ * MythicMobs 스킬 {@code <몹 이름>_model}을 다시 건다. 청크가 로드될 때도 잠시 뒤 같은 점검을 해서
+ * {@code ~onLoad}가 어떤 이유로든 모델을 씌우지 못한 노드를 고친다. 모델이 있는 노드는 건드리지 않는다(깜박임 없음).
+ * 고칠 때마다 로그를 남겨, 어느 경로에서 모델이 빠지는지 운영 중에 알 수 있게 한다.
  */
 public final class NodeModelRepair implements Listener {
     /** 노드 태그 → MythicMobs 몹 이름. */
@@ -42,7 +45,22 @@ public final class NodeModelRepair implements Listener {
     public void onRegistered(ModelRegistrationEvent event) {
         if (event.getPhase() == ModelGenerator.Phase.FINISHED) {
             // 등록 이벤트는 비동기 스레드에서 올 수 있다. 엔티티는 메인 스레드에서만 다룬다.
-            Bukkit.getScheduler().runTask(plugin, this::repair);
+            Bukkit.getScheduler().runTask(plugin, () -> repair());
+        }
+    }
+
+    /** 청크 로드: MythicMobs {@code ~onLoad}가 먼저 돌도록 잠시 뒤 점검한다. 노드가 없는 청크는 바로 끝난다. */
+    @EventHandler
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        var loaded = event.getEntities().stream().filter(entity -> mobOf(entity) != null).toList();
+        if (!loaded.isEmpty()) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                int repaired = repair(loaded);
+                if (repaired > 0) {
+                    logger.info("자원 노드 모델 복구: " + repaired + "개 (청크 로드 뒤 모델 없음, "
+                            + event.getChunk().getWorld().getName() + " " + event.getChunk().getX() + "," + event.getChunk().getZ() + ")");
+                }
+            }, 2L);
         }
     }
 
@@ -50,17 +68,23 @@ public final class NodeModelRepair implements Listener {
     public void repair() {
         int repaired = 0;
         for (var world : Bukkit.getWorlds()) {
-            for (Entity entity : world.getEntities()) {
-                var mob = mobOf(entity);
-                if (mob != null && ModelEngineAPI.getModeledEntity(entity) == null
-                        && MythicBukkit.inst().getAPIHelper().castSkill(entity, mob + "_model")) {
-                    repaired++;
-                }
-            }
+            repaired += repair(world.getEntities());
         }
         if (repaired > 0) {
             logger.info("자원 노드 모델 복구: " + repaired + "개 (ModelEngine 모델 등록 전에 로드된 노드)");
         }
+    }
+
+    private int repair(java.util.Collection<? extends Entity> entities) {
+        int repaired = 0;
+        for (Entity entity : entities) {
+            var mob = mobOf(entity);
+            if (mob != null && entity.isValid() && ModelEngineAPI.getModeledEntity(entity) == null
+                    && MythicBukkit.inst().getAPIHelper().castSkill(entity, mob + "_model")) {
+                repaired++;
+            }
+        }
+        return repaired;
     }
 
     private String mobOf(Entity entity) {
