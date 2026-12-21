@@ -121,12 +121,15 @@ public final class CityHallHelp implements Listener {
                 player.sendMessage(messages.get("cityhall.help-full", "max", full.max()));
                 return true;
             }
-            player.sendMessage(messages.get("cityhall.help-registered"));
+            int alerted = 0;
             for (var online : plugin.getServer().getOnlinePlayers()) {
                 if (online != player && onDuty.test(online)) {
                     online.sendMessage(messages.get("cityhall.help-alert", "player", player.getName()));
+                    alerted++;
                 }
             }
+            // 근무 직원이 없으면 "찾아갈 거예요"라고 약속하지 않는다 (POL-114 ④ 알파 공무직 검토 2026-12-21). 요청은 목록에 남는다.
+            player.sendMessage(messages.get(alerted > 0 ? "cityhall.help-registered" : "cityhall.help-registered-no-staff"));
             return true;
         }
     }

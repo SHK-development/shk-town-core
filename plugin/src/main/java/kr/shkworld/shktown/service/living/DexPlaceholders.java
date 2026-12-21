@@ -210,8 +210,15 @@ public final class DexPlaceholders implements Listener {
         join(event.getPlayer().getUniqueId());
     }
 
+    /**
+     * 접속하면 모든 도감 기록을 미리 읽는다. 첫 화면을 열 때 값이 비면 폰 도감이 "아직 잡은 게 없습니다" 대신
+     * 숫자 없는 줄을 보여 주기 때문이다 (POL-114 ⑤ 도감 개방, UI/UX 2026-12-21).
+     */
     void join(UUID player) {
         online.add(player);
+        for (var content : DexContent.values()) {
+            refresh(new Key(player, content));
+        }
     }
 
     @EventHandler
