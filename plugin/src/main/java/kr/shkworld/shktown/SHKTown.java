@@ -158,9 +158,10 @@ public class SHKTown extends JavaPlugin {
         if (getConfig().getBoolean("world-protection.enabled", true)) {
             var worlds = java.util.Set.copyOf(getConfig().getStringList("world-protection.worlds"));
             if (!worlds.isEmpty()) {
+                // worlds는 논리 이름(locations.yml worlds). 25565는 island1 → playtest, island2 → island2.
                 getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.world.WorldBuildGuard(worlds,
-                        (world, x, y, z) -> livingJobs != null && livingJobs.inFarmingZone(world, x, y, z), messages), this);
-                getLogger().info("월드 보호: " + worlds + " (우회 권한 " + kr.shkworld.shktown.listener.world.WorldBuildGuard.BYPASS + ")");
+                        name -> locations.registry().realWorld(name), (world, x, y, z) -> livingJobs != null && livingJobs.inFarmingZone(world, x, y, z), messages), this);
+                getLogger().info("월드 보호: " + worlds.stream().map(name -> name + "=" + locations.registry().realWorld(name)).toList() + " (우회 권한 " + kr.shkworld.shktown.listener.world.WorldBuildGuard.BYPASS + ")");
             }
         }
         // 폐기된 아이템 ID 바꾸기 (config.yml legacy-items). CraftEngine 아이템이라 CraftEngine이 있을 때만.

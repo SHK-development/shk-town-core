@@ -193,6 +193,7 @@ item-safety:
 # 그림·액자·갑옷 거치대 조작을 하지 못한다. 운영진은 shktown.world.build(기본 OP)로 예외.
 # 농사 구역(farming.yml zone)은 농사 규칙(본인 농지만)이 맡는다. 우클릭 상호작용(노드·자판기·상점·NPC·작업대)은 그대로다.
 # 서버 재기동 뒤 반영. 끄려면 enabled: false (롤백).
+# worlds는 논리 이름(locations.yml worlds의 키)이다. 실제 월드 이름으로 풀어 비교한다(25565: island1 → playtest). worlds에 없는 이름은 실제 이름으로 본다.
 world-protection:
   enabled: true
   worlds: [island1, island2]

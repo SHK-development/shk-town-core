@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.listener.world;
 
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import kr.shkworld.shktown.message.Messages;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -45,12 +46,16 @@ public final class WorldBuildGuard implements Listener {
         boolean contains(String world, int x, int y, int z);
     }
 
+    /** 논리 월드 이름(locations.yml worlds의 키, 예: island1). 실제 이름은 이벤트 때마다 {@link #realWorld}로 푼다. */
     private final Set<String> worlds;
+    /** 논리 이름 → 실제 월드 이름 (LocationRegistry.realWorld). locations.yml을 다시 읽으면 바뀐 대응을 바로 따른다. */
+    private final UnaryOperator<String> realWorld;
     private final Area exempt;
     private final Messages messages;
 
-    public WorldBuildGuard(Set<String> worlds, Area exempt, Messages messages) {
+    public WorldBuildGuard(Set<String> worlds, UnaryOperator<String> realWorld, Area exempt, Messages messages) {
         this.worlds = Set.copyOf(worlds);
+        this.realWorld = realWorld;
         this.exempt = exempt;
         this.messages = messages;
     }
@@ -182,9 +187,19 @@ public final class WorldBuildGuard implements Listener {
         return denied(player, block.getWorld().getName(), block.getX(), block.getY(), block.getZ(), notify);
     }
 
+    /** 실제 월드 이름이 보호 대상(논리 이름을 실제 이름으로 푼 것)인가. 대상은 몇 개뿐이라 매번 푼다. */
+    private boolean protects(String world) {
+        for (var logical : worlds) {
+            if (realWorld.apply(logical).equals(world)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** 보호 월드이고, 농사 구역 밖이며, 운영진이 아니면 막는다. 막을 때 액션바로 알린다(밟기는 알리지 않는다). */
     private boolean denied(Player player, String world, int x, int y, int z, boolean notify) {
-        if (!worlds.contains(world) || exempt.contains(world, x, y, z) || player.hasPermission(BYPASS)) {
+        if (!protects(world) || exempt.contains(world, x, y, z) || player.hasPermission(BYPASS)) {
             return false;
         }
         if (notify) {

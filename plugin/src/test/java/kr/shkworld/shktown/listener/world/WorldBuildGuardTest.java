@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import kr.shkworld.shktown.core.location.LocationRegistry;
 import kr.shkworld.shktown.message.Messages;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -29,7 +31,27 @@ class WorldBuildGuardTest {
     /** 농사 구역: island1 의 x 100~110. */
     private static final WorldBuildGuard.Area FARM = (world, x, y, z) -> world.equals("island1") && x >= 100 && x <= 110;
 
-    private final WorldBuildGuard guard = new WorldBuildGuard(Set.of("island1", "island2"), FARM, Messages.defaults());
+    private final WorldBuildGuard guard = new WorldBuildGuard(Set.of("island1", "island2"), name -> name, FARM, Messages.defaults());
+
+    /** 설정은 논리 이름이다: 25565처럼 island1 → 실제 playtest면 playtest가 보호되고, 논리 이름과 같은 실제 월드는 보호되지 않는다. */
+    @Test
+    void logicalWorldNamesResolveToRealWorlds() {
+        // 25565 locations.yml과 같은 대응: worlds: {island1: playtest, island2: island2, city: playtest}
+        var registry = LocationRegistry.parse(Map.of("island1", "playtest", "island2", "island2", "city", "playtest"),
+                Map.of(), Map.of(), name -> true);
+        var mapped = new WorldBuildGuard(Set.of("island1", "island2"), registry::realWorld, (world, x, y, z) -> false,
+                Messages.defaults());
+        var user = new FakePlayer(false);
+        var island1 = new BlockBreakEvent(block("playtest", 0, 64, 0, Material.STONE), user.proxy);
+        mapped.onBreak(island1);
+        assertTrue(island1.isCancelled(), "1섬(실제 playtest)도 막는다");
+        var island2 = new BlockBreakEvent(block("island2", 0, 64, 0, Material.STONE), user.proxy);
+        mapped.onBreak(island2);
+        assertTrue(island2.isCancelled());
+        var unmapped = new BlockBreakEvent(block("island1", 0, 64, 0, Material.STONE), user.proxy);
+        mapped.onBreak(unmapped);
+        assertFalse(unmapped.isCancelled(), "논리 이름과 같은 이름의 다른 실제 월드는 대상이 아니다");
+    }
 
     @Test
     void normalPlayersCannotBreakOrPlaceInProtectedWorlds() {
@@ -52,7 +74,7 @@ class WorldBuildGuardTest {
         assertFalse(byAdmin.isCancelled());
 
         var user = new FakePlayer(false);
-        var elsewhere = new BlockBreakEvent(block("playtest", 0, 64, 0, Material.STONE), user.proxy);
+        var elsewhere = new BlockBreakEvent(block("lobby", 0, 64, 0, Material.STONE), user.proxy);
         guard.onBreak(elsewhere);
         assertFalse(elsewhere.isCancelled());
         var placedElsewhere = place(block("world", 0, 64, 0, Material.STONE), user);
