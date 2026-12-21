@@ -52,11 +52,19 @@ class DexPlaceholdersTest {
     }
 
     @Test
-    void joinSchedulesOneReadPerContentAndValuesStayEmptyUntilItRuns() {
+    void beforeTheFirstReadValuesAreEmptyAndTheReadIsScheduledOnce() {
         var placeholders = placeholders(Map.of(), queued::add);
-        assertEquals(DexContent.values().length, queued.size());
         assertEquals("", placeholders.value(player, "dex_mining_tries"));
         assertEquals("", placeholders.value(player, "dex_mining_success")); // 읽는 중이라 다시 예약하지 않는다
+        assertEquals(1, queued.size());
+    }
+
+    @Test
+    void preloadSchedulesOneReadPerContentAndRequestsDoNotScheduleAgain() {
+        var placeholders = placeholders(Map.of(), queued::add);
+        placeholders.preload(player);
+        assertEquals(DexContent.values().length, queued.size());
+        assertEquals("", placeholders.value(player, "dex_mining_tries"));
         assertEquals(DexContent.values().length, queued.size());
     }
 
@@ -64,6 +72,7 @@ class DexPlaceholdersTest {
     void afterJoinTheFirstRequestAlreadyShowsZerosForAPlayerWithNoRecords() {
         // 목적: 접속 때 미리 읽어 두므로 폰 도감을 처음 열어도 빈 값이 아니라 0이 나온다 (도감 "아직 잡은 게 없습니다" 분기).
         var placeholders = placeholders(Map.of(), Runnable::run);
+        placeholders.preload(player);
         assertEquals("0", placeholders.value(player, "dex_fishing_kinds"));
         assertEquals("0", placeholders.value(player, "dex_fishing_tries"));
         assertEquals("0", placeholders.value(player, "dex_fishing_success"));
