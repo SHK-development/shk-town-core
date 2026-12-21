@@ -389,6 +389,17 @@ ui:
 dev-commands:
   # 개발 서버 전용 테스트 명령(/shkdev). 운영 서버에서는 반드시 false로 둔다.
   enabled: false
+  # 인자 없는 /shkdev가 여는 개발 GUI (POL-114 ⑥). 켜기 조건과 권한은 위 enabled와 shktown.dev를 그대로 따른다.
+  gui:
+    # 돈 화면의 금액 단계 (add·take·set 줄에 같은 값이 놓인다, 최대 8개. set 줄에는 0도 더해진다)
+    money-steps: [1000, 10000, 100000, 1000000]
+    # 아이템 화면 클릭 한 번(일반/Shift)에 지급하는 수량
+    item-amount: 1
+    item-shift-amount: 64
+    # 아이템 화면에 나열할 CraftEngine 아이템 ID의 앞부분. 비우면 등록된 모든 아이템
+    item-prefix: 'shktown:'
+    # GUI 버튼이 남기는 운영 행위 기록(admin_actions)의 사유. 경로는 gui로 기록된다
+    reason: '개발 GUI'
 
 # 절도 (절도 기획서 [초안], 3급 자판기). 수치는 theft.yml, 자판기 위치는 /shktheft add로 등록(theft-sites.yml).
 # 신규 범죄 콘텐츠라 기본은 꺼짐. 꺼져 있어도 /절도 라이센스 구매·승급과 /shktheft 등록은 동작한다.
