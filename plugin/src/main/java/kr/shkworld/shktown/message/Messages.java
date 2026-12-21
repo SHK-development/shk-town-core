@@ -33,7 +33,8 @@ public final class Messages {
     public static final String FILE = "messages.yml";
     private static final MiniMessage MINI = MiniMessage.miniMessage();
 
-    private final Map<String, String> templates;
+    /** {@link #reload}가 통째로 바꾼다 (부분 적용 없음). */
+    private volatile Map<String, String> templates;
     /** 플레이어에게 {@link #send}로 보낸 문구를 받는 곳 (폰 안내 창 PhoneToast). 어느 스레드에서나 불릴 수 있다. */
     private volatile BiConsumer<UUID, Component> sent = (player, message) -> { };
 
@@ -64,29 +65,53 @@ public final class Messages {
 
     static Messages load(java.nio.file.Path folder, Logger logger) {
         var merged = new HashMap<>(defaults().templates);
-        var path = folder.resolve(FILE);
         try {
             Files.createDirectories(folder);
             writeReference(folder.resolve(REFERENCE_FILE), logger);
-            if (Files.notExists(path)) {
-                Files.writeString(path, OVERRIDE_HEADER, StandardCharsets.UTF_8);
-            }
-            var yaml = new YamlConfiguration();
-            yaml.load(path.toFile());
-            for (var entry : flatten(yaml).entrySet()) {
-                if (!merged.containsKey(entry.getKey())) {
-                    logger.warning(FILE + "의 알 수 없는 키를 무시합니다: " + entry.getKey());
-                    continue;
-                }
-                if (!valid(entry.getValue(), logger, entry.getKey())) {
-                    continue;
-                }
-                merged.put(entry.getKey(), entry.getValue());
-            }
+            merged = read(folder, logger, false);
         } catch (IOException | InvalidConfigurationException | RuntimeException error) {
             logger.log(Level.SEVERE, FILE + "을(를) 읽지 못해 기본 문구를 씁니다.", error);
         }
         return new Messages(merged);
+    }
+
+    /**
+     * 실행 중에 서버 파일을 다시 읽는다 ({@code /shktown reload messages}). 파일을 읽지 못하거나 알 수 없는 키·잘못된 형식이
+     * 하나라도 있으면 아무것도 바꾸지 않고 사유를 던진다 (부분 적용 없음).
+     */
+    public void reload(JavaPlugin plugin) throws IOException, InvalidConfigurationException {
+        templates = Map.copyOf(read(plugin.getDataFolder().toPath(), plugin.getLogger(), true));
+    }
+
+    /** JAR 기본값 위에 서버 파일을 덮은 결과. strict면 문제가 있는 키가 하나라도 있을 때 IllegalArgumentException. */
+    private static HashMap<String, String> read(java.nio.file.Path folder, Logger logger, boolean strict)
+            throws IOException, InvalidConfigurationException {
+        var merged = new HashMap<>(defaults().templates);
+        var path = folder.resolve(FILE);
+        if (Files.notExists(path)) {
+            Files.writeString(path, OVERRIDE_HEADER, StandardCharsets.UTF_8);
+        }
+        var yaml = new YamlConfiguration();
+        yaml.load(path.toFile());
+        var problems = new java.util.ArrayList<String>();
+        for (var entry : flatten(yaml).entrySet()) {
+            if (!merged.containsKey(entry.getKey())) {
+                problems.add("알 수 없는 키 " + entry.getKey());
+                if (!strict) {
+                    logger.warning(FILE + "의 알 수 없는 키를 무시합니다: " + entry.getKey());
+                }
+                continue;
+            }
+            if (!valid(entry.getValue(), strict ? null : logger, entry.getKey())) {
+                problems.add(entry.getKey() + " 형식 오류");
+                continue;
+            }
+            merged.put(entry.getKey(), entry.getValue());
+        }
+        if (strict && !problems.isEmpty()) {
+            throw new IllegalArgumentException(String.join(", ", problems));
+        }
+        return merged;
     }
 
     /** 참고용 전체 기본 문구. 실패해도 문구 적용에는 영향이 없다. */
@@ -126,7 +151,9 @@ public final class Messages {
             MINI.deserialize(template);
             return true;
         } catch (RuntimeException error) {
-            logger.warning(FILE + "의 " + key + " 형식이 잘못되어 기본 문구를 씁니다: " + error.getMessage());
+            if (logger != null) {
+                logger.warning(FILE + "의 " + key + " 형식이 잘못되어 기본 문구를 씁니다: " + error.getMessage());
+            }
             return false;
         }
     }

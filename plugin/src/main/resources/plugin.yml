@@ -171,6 +171,11 @@ commands:
   공지:
     description: 공지 목록·읽기 (폰 공지 앱)
     usage: /공지 [번호]
+  shktown:
+    description: 설정 다시 읽기 창구 (운영진). 각 설정의 기존 reload 명령을 부르고, 반영되지 않는 설정은 재시작 필요로 안내
+    usage: /shktown reload <messages|time|transit|nav|notice|all> <사유...>
+    permission: shktown.admin
+    permission-message: 권한이 없습니다.
   shktime:
     description: 시간 배율·리셋 주기 설정(time.yml) 다시 읽기 (운영진)
     usage: /shktime reload <사유...>
@@ -424,6 +429,9 @@ permissions:
   shktown.vitals.pause:
     description: "[임시] 배고픔·목마름 감소를 멈춘다 (VITAL-REQ-010 튜토리얼 중 정지 훅이 생기기 전까지, vitals.yml pause.permission). 아무에게도 기본으로 주지 않는다"
     default: false
+  shktown.admin:
+    description: 설정 다시 읽기 창구 (/shktown reload). all·개별 설정은 각 명령의 권한도 필요하다
+    default: op
   shktown.notice.admin:
     description: 공지 파일 다시 읽기 (shknotice)
     default: op

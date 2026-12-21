@@ -130,6 +130,7 @@ public class SHKTown extends JavaPlugin {
                 .serialize(messages.get("common.draining")));
         economy = new EconomyBootstrap(this);
         adminAudit = kr.shkworld.shktown.service.audit.AdminAudit.load(this, messages);
+        new kr.shkworld.shktown.command.admin.ReloadCommand(this, messages, adminAudit).enable();
         // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
         enableSafeShutdown();
         try {
