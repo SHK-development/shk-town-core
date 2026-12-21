@@ -207,6 +207,29 @@ public final class AppraisalSessions implements Listener {
     }
 
     /**
+     * 같은 화면을 열되 {@code item}을 감정할 물건으로 미리 골라 둔다 ({@code /전당포 개봉}). 시작은 화면의 감정 버튼이고,
+     * 감정료·돋보기·확률은 대리 감정 그대로다. 감정 대상이 아니거나 아직 쓸 수 없는 아이템이면 열지 않고 false.
+     */
+    public boolean openProxy(Player player, String item) {
+        if (!appraisal.odds().containsKey(item) || !targetUsable(item)) {
+            return false;
+        }
+        var screen = new Screen(Mode.PROXY, null);
+        open(player, screen);
+        if (CustomItems.count(player, item) > 0) {
+            screen.selected = item;
+            draw(player, screen, null);
+        }
+        return true;
+    }
+
+    /** 감정 대상 아이템 ID (명령 탭 완성용). */
+    public java.util.Set<String> targets() {
+        return appraisal.odds().keySet().stream().filter(this::targetUsable)
+                .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
+    }
+
+    /**
      * 돋보기 우클릭: 감정 라이센스 장착자만 직접 감정 화면을 연다. 상자·문처럼 쓰는 블록을 웅크리지 않고 우클릭하면 블록에 넘긴다
      * (웅크리면 감정 화면).
      */

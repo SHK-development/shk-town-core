@@ -3,7 +3,9 @@ package kr.shkworld.shktown.listener.pawn;
 import kr.shkworld.shktown.core.common.Won;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.pawn.PawnDesk;
-import kr.shkworld.shktown.core.pawn.PawnDesk.Result;
+import kr.shkworld.shktown.core.pawn.PawnAccess;
+import kr.shkworld.shktown.core.pawn.PawnBoard;
+import kr.shkworld.shktown.core.pawn.PawnScreenSettings;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.core.pawn.AppraisalRules;
 import kr.shkworld.shktown.core.pawn.PawnRules;
@@ -13,9 +15,7 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -27,26 +27,23 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 전당포 NPC 화면 (전당포 시스템 기획서 12-18 개정, 확정): 판매(정상 도난품 고정가)·뒷거래(현금다발 80%)·대리 감정
  * ({@link AppraisalSessions})·구매(감정용 돋보기 묶음, 감정 라이센스 [임시]). 12-18 개정 전의 무료 개봉은 대리 감정으로 대체됐다.
  * {@code /shkpawn open <플레이어>}는 콘솔·운영진 전용이다 (전당포 NPC가 실행). {@code pawnshop.enabled}가 false면 열지 않는다.
  *
- * <p>모든 거래는 메인 스레드에서 클릭 한 번에 끝난다: 회수 → 지급, 지급 실패 시 복원 ({@link PawnDesk}). 지급 재원(발행/국고)이
- * 미정이라 지급은 {@link #pay} 한 곳에서 Vault 입금으로 한다.
+ * <p>화면은 두 가지다 ({@code pawnshop.screen}): 이 클래스의 상자 화면(기본)과 Glyphwork 화면({@code shkui open}). Glyphwork 화면은
+ * 판매·교환·개봉을 플레이어 명령({@link PawnCommand})으로 보내고 값은 PlaceholderAPI({@link #placeholder})로 읽는다.
+ * 어느 쪽이든 거래는 {@link PawnService} 한 길을 쓴다: 메인 스레드에서 한 번에 끝나고, 입금 → 회수, 회수 실패 시 입금 되돌림
+ * ({@link kr.shkworld.shktown.core.pawn.PawnDesk}). 지급은 Vault 입금(발행) 한 곳이다.
  */
 public final class Pawnshop implements Listener, CommandExecutor {
     public static final String ADMIN = "shktown.pawnshop.admin";
@@ -66,6 +63,8 @@ public final class Pawnshop implements Listener, CommandExecutor {
         public static final Appraising NONE = new Appraising(null, AppraisalSessions.Services.NONE, null);
     }
 
+    /** 화면 값 스냅샷을 다시 읽기 전까지 (밀리초). 화면이 틱마다 값을 읽어도 가방을 자주 훑지 않는다. */
+    private static final long BOARD_TTL_MILLIS = 500;
     private static final int SLOT_SELL = 10;
     private static final int SLOT_CASH = 12;
     private static final int SLOT_APPRAISE = 14;
@@ -94,25 +93,27 @@ public final class Pawnshop implements Listener, CommandExecutor {
     private final Messages messages;
     private final ServiceGate gate;
     private final boolean enabled;
+    private final PawnService service;
     private final PawnDesk desk;
-    private final NamespacedKey principalKey;
-    private final NamespacedKey bundleKey;
-    /** CraftEngine에 없는 아이템 (아이템 로드 뒤 채운다). */
-    private final Set<String> missing = new HashSet<>();
-    /** 교환 기록 (QA P-1). 없거나 아직 못 읽었으면 뒷거래를 막는다. */
+    /** 교환 기록·감정·구매가 쓰는 DB 실행기 (database가 없으면 null). */
     private final javax.sql.DataSource database;
-    private final kr.shkworld.shktown.persistence.pawn.PawnExchangeStorage exchanges =
-            new kr.shkworld.shktown.persistence.pawn.PawnExchangeStorage();
     private kr.shkworld.shktown.task.PlayerTasks tasks;
-    private volatile boolean exchangesLoaded;
     private final Appraising appraising;
     private AppraisalSessions sessions;
     private ItemPurchases purchases;
     private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
+    private PawnScreenSettings screen = PawnScreenSettings.DEFAULTS;
+    private volatile PawnAccess access;
+    private volatile PawnBoard board;
 
     /** 알파 플레이 이벤트 (감정 결과·취소). {@link #enable()} 전에 지정한다. */
     public void playEvents(kr.shkworld.shktown.service.alpha.PlayEvents events) {
         this.events = events == null ? kr.shkworld.shktown.service.alpha.PlayEvents.NONE : events;
+    }
+
+    /** 화면 종류와 플레이어 명령 사용 조건 (config.yml pawnshop). {@link #enable()} 전에 지정한다. */
+    public void screen(PawnScreenSettings screen) {
+        this.screen = screen == null ? PawnScreenSettings.DEFAULTS : screen;
     }
 
     public Pawnshop(JavaPlugin plugin, Messages messages, ServiceGate gate, boolean enabled, PawnRules rules,
@@ -123,14 +124,26 @@ public final class Pawnshop implements Listener, CommandExecutor {
         this.messages = messages;
         this.gate = gate;
         this.enabled = enabled;
-        this.desk = new PawnDesk(rules);
-        this.principalKey = new NamespacedKey(plugin, "pawn_principal");
-        this.bundleKey = new NamespacedKey(plugin, "pawn_bundle_id");
+        this.service = new PawnService(plugin, messages, gate, enabled, rules);
+        this.desk = service.desk();
+    }
+
+    /**
+     * 전당포 화면 값 ({@code %shktown_pawn_*%}). 어느 스레드에서 불러도 안전하다 ({@link PawnBoard}). 켜기 전에는 빈 값.
+     * PlaceholderAPI 연결({@code extend})에 그대로 넘긴다.
+     */
+    public String placeholder(org.bukkit.OfflinePlayer player, String params) {
+        var current = board;
+        return current == null || player == null ? "" : current.value(player.getUniqueId(), params);
     }
 
     public void enable() {
+        access = new PawnAccess(screen.sessionSeconds() * 1000, screen.radius());
+        board = new PawnBoard(desk.rules(), service::snapshot, plugin.getServer()::isPrimaryThread,
+                task -> plugin.getServer().getScheduler().runTask(plugin, task), System::currentTimeMillis, BOARD_TTL_MILLIS);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         Objects.requireNonNull(plugin.getCommand("shkpawn"), "plugin.yml에 없는 명령: shkpawn").setExecutor(this);
+        new PawnCommand(plugin, messages, service, access, () -> sessions).register();
         var rules = desk.rules();
         var ids = new java.util.LinkedHashSet<String>();
         ids.addAll(rules.prices().keySet());
@@ -142,24 +155,11 @@ public final class Pawnshop implements Listener, CommandExecutor {
         if (appraising.appraisal() != null) {
             ids.add(appraising.appraisal().magnifierItem());
         }
-        if (database != null) {
-            try {
-                exchanges.initialize(database);
-                tasks = new kr.shkworld.shktown.task.PlayerTasks(plugin, database);
-                tasks.run(new UUID(0, 0), exchanges::all, loaded -> {
-                    desk.markExchanged(loaded);
-                    exchangesLoaded = true;
-                    plugin.getLogger().info("[전당포] 교환 기록 " + loaded.size() + "건을 읽었습니다.");
-                }, () -> plugin.getLogger().severe("[전당포] 교환 기록을 읽지 못해 뒷거래를 막습니다."));
-            } catch (java.io.IOException | java.sql.SQLException | RuntimeException e) {
-                plugin.getLogger().log(java.util.logging.Level.SEVERE, "[전당포] 교환 기록 테이블을 준비하지 못해 뒷거래를 막습니다.", e);
-            }
-        } else {
-            plugin.getLogger().warning("[전당포] database 설정이 없어 뒷거래(현금다발 교환)·대리 감정·구매를 막습니다.");
-        }
+        tasks = service.load(database);
         if (appraising.appraisal() != null) {
             sessions = new AppraisalSessions(plugin, messages, gate, enabled, rules, appraising.appraisal(),
-                    id -> !missing.contains(id), this::give, tasks, appraising.sessions(), player -> open(player, Page.MAIN));
+                    id -> !service.missing().contains(id), service::give, tasks, appraising.sessions(),
+                    player -> open(player, Page.MAIN));
             sessions.playEvents(events);
             sessions.enable();
             if (tasks != null && appraising.purchases() != null) {
@@ -175,15 +175,16 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 try {
                     CustomItems.create(id, 1);
                 } catch (RuntimeException e) {
-                    missing.add(id);
+                    service.missing().add(id);
                 }
             }
-            if (!missing.isEmpty()) {
-                plugin.getLogger().warning("[전당포] CraftEngine에 없는 아이템: " + missing
+            if (!service.missing().isEmpty()) {
+                plugin.getLogger().warning("[전당포] CraftEngine에 없는 아이템: " + service.missing()
                         + " (판매 품목은 빠지고, 이 아이템이 나오는 감정은 꺼집니다)");
             }
         });
-        plugin.getLogger().info("[전당포] " + (enabled ? "켜짐" : "꺼짐(pawnshop.enabled: false)") + ", 판매 "
+        plugin.getLogger().info("[전당포] " + (enabled ? "켜짐" : "꺼짐(pawnshop.enabled: false)") + ", 화면 "
+                + (screen.glyphwork() ? "glyphwork(" + screen.menu() + ")" : "상자") + ", 판매 "
                 + rules.prices().size() + "종, 현금다발 " + rules.cash().size() + "종, 감정 " + rules.appraisals().size() + "종");
     }
 
@@ -209,9 +210,36 @@ public final class Pawnshop implements Listener, CommandExecutor {
         } else if (!enabled) {
             player.sendMessage(messages.get("pawnshop.disabled"));
         } else {
-            open(player, Page.MAIN);
+            openFor(player);
         }
         return true;
+    }
+
+    /**
+     * NPC가 부른 열기. 플레이어 명령({@link PawnCommand})을 쓸 수 있는 세션이 이때 시작된다. 화면 종류는 설정을 따른다:
+     * Glyphwork 화면은 {@code shkui open}으로 열고, 그 명령이 없거나 연결 전이면 상자 화면으로 연다.
+     */
+    private void openFor(Player player) {
+        var at = player.getLocation();
+        access.opened(player.getUniqueId(), new PawnAccess.Spot(at.getWorld().getName(), at.getX(), at.getY(), at.getZ()),
+                System.currentTimeMillis());
+        if (screen.glyphwork()) {
+            var ui = plugin.getServer().getPluginCommand("shkui");
+            if (ui != null && ui.getExecutor() != plugin) { // 연결 전에는 Bukkit이 플러그인을 실행기로 돌려준다
+                plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),
+                        "shkui open " + screen.menu() + " " + player.getName());
+                return;
+            }
+            plugin.getLogger().warning("[전당포] shkui 명령이 연결되지 않아 상자 화면으로 엽니다(pawnshop.screen: glyphwork).");
+        }
+        open(player, Page.MAIN);
+    }
+
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        var id = event.getPlayer().getUniqueId();
+        access.forget(id);
+        board.forget(id);
     }
 
     // ---------------------------------------------------------------- 화면
@@ -242,7 +270,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
     private void fillSell(Player player, Menu menu) {
         int slot = 0;
         for (var entry : desk.rules().prices().entrySet()) {
-            if (missing.contains(entry.getKey()) || slot >= 26) {
+            if (service.missing().contains(entry.getKey()) || slot >= 26) {
                 continue;
             }
             int held = CustomItems.count(player, entry.getKey());
@@ -265,9 +293,8 @@ public final class Pawnshop implements Listener, CommandExecutor {
             if (cash == null) {
                 continue;
             }
-            var data = stack.getItemMeta().getPersistentDataContainer();
-            Long principal = data.get(principalKey, PersistentDataType.LONG);
-            String id = data.get(bundleKey, PersistentDataType.STRING);
+            Long principal = service.principalOf(stack);
+            String id = service.bundleIdOf(stack);
             List<Component> lore = principal == null || id == null
                     ? List.of(messages.get("pawnshop.cash-unrolled", "count", stack.getAmount()))
                     : List.of(messages.get("pawnshop.cash-principal", "principal", principal, "fee", cash.fee(principal),
@@ -285,7 +312,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
 
     private void fillBuy(Menu menu) {
         var rules = appraising.appraisal();
-        if (rules == null || missing.contains(rules.magnifierItem())) {
+        if (rules == null || service.missing().contains(rules.magnifierItem())) {
             menu.inventory.setItem(SLOT_MAGNIFIER, button(Material.BARRIER, "pawnshop.buy-unavailable"));
         } else {
             var shop = rules.shop();
@@ -297,7 +324,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
         var config = appraising.sessions().license().get();
         var license = config.map(ProfessionConfig::certificateItem).orElse(null);
         var offer = config.flatMap(ProfessionConfig::purchase);
-        if (license == null || missing.contains(license) || offer.isEmpty()) {
+        if (license == null || service.missing().contains(license) || offer.isEmpty()) {
             menu.inventory.setItem(SLOT_LICENSE, button(Material.BARRIER, "pawnshop.buy-license-unavailable"));
             return;
         }
@@ -380,16 +407,11 @@ public final class Pawnshop implements Listener, CommandExecutor {
         if (action == null) {
             return;
         }
-        if (!enabled) {
-            player.sendMessage(messages.get("pawnshop.disabled"));
-            return;
-        }
-        if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+        if (service.refuseIfClosed(player)) {
             return;
         }
         switch (menu.page) {
-            case SELL -> sell(player, action.item(), event.isShiftClick());
+            case SELL -> service.sell(player, action.item(), event.isShiftClick());
             case CASH -> exchange(player, action);
             case BUY -> {
                 if (slot == SLOT_LICENSE) {
@@ -409,183 +431,21 @@ public final class Pawnshop implements Listener, CommandExecutor {
 
     // ---------------------------------------------------------------- 거래
 
-    /** 단일 지급 경로: 발행(Vault 입금, 개발자 답변 15). 입금은 반환 시점에 MeowEco DB에 커밋된다. */
-    private PawnDesk.Payout pay(Player player, String what) {
-        return new PawnDesk.Payout() {
-            @Override
-            public boolean pay(long amount) {
-                var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
-                if (registration == null) {
-                    return false;
-                }
-                var ticket = kr.shkworld.shktown.service.bank.LedgerHook.of(plugin).begin(player.getUniqueId());
-                net.milkbowl.vault.economy.EconomyResponse response;
-                try {
-                    response = registration.getProvider().depositPlayer(player, amount);
-                } catch (RuntimeException e) {
-                    ticket.abandon();
-                    throw e;
-                }
-                if (!response.transactionSuccess()) {
-                    ticket.abandon();
-                    plugin.getLogger().warning("[전당포] 지급 실패(회수하지 않음): player=" + player.getUniqueId() + ", " + what
-                            + ", amount=" + amount + ", " + response.errorMessage);
-                    return false;
-                }
-                ticket.record(kr.shkworld.shktown.core.bank.LedgerKind.PAWN_SELL, java.math.BigDecimal.valueOf(amount), null, what);
-                return true;
-            }
-
-            @Override
-            public void refund(long amount) {
-                var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
-                boolean reverted = registration != null && kr.shkworld.shktown.service.bank.LedgerHook.of(plugin).move(player.getUniqueId(),
-                        kr.shkworld.shktown.core.bank.LedgerKind.PAWN_SELL, -amount, null, what + " 취소",
-                        () -> registration.getProvider().withdrawPlayer(player, amount).transactionSuccess());
-                if (!reverted) {
-                    plugin.getLogger().severe("[전당포] 회수 실패 뒤 지급 되돌리기 실패(수동 확인 필요): player="
-                            + player.getUniqueId() + ", " + what + ", amount=" + amount);
-                } else {
-                    plugin.getLogger().warning("[전당포] 회수 실패로 지급을 되돌림: player=" + player.getUniqueId() + ", " + what);
-                }
-            }
-        };
-    }
-
-    private PawnDesk.Holdings holdings(Player player) {
-        return new PawnDesk.Holdings() {
-            @Override
-            public int count(String item) {
-                return CustomItems.count(player, item);
-            }
-
-            @Override
-            public boolean take(String item, int amount) {
-                if (CustomItems.count(player, item) < amount) {
-                    return false;
-                }
-                CustomItems.take(player, new HashMap<>(Map.of(item, amount)));
-                player.saveData();
-                return true;
-            }
-        };
-    }
-
-    private void sell(Player player, String item, boolean all) {
-        int amount = all ? CustomItems.count(player, item) : 1;
-        var result = desk.sell(holdings(player), pay(player, "sell " + item), item, Math.max(1, amount));
-        if (result instanceof Result.Sold sold) {
-            plugin.getLogger().info("[전당포] 판매: player=" + player.getUniqueId() + ", item=" + item + ", count="
-                    + sold.amount() + ", paid=" + sold.total());
-            player.sendMessage(messages.get("pawnshop.sold", "item", CustomItems.displayName(item), "count", sold.amount(),
-                    "paid", sold.total()));
-        } else {
-            refused(player, (Result.Refused) result);
-        }
-    }
-
+    /** 현금다발 교환. 다발은 고유 ID로만 고르므로 화면을 연 뒤 칸이 바뀌어도 다른 다발이 교환되지 않는다 ({@link PawnService#exchange}). */
     private void exchange(Player player, Action action) {
-        if (exchangeUnavailable()) {
-            player.sendMessage(messages.get("pawnshop.cash-unavailable"));
-            return;
-        }
-        var inventory = player.getInventory();
-        var stack = inventory.getItem(action.slot());
-        // 화면을 연 뒤 그 칸이 바뀌었으면 처리하지 않는다
-        if (!action.item().equals(CustomItems.id(stack))) {
-            refused(player, Result.Refused.GONE);
-            return;
-        }
-        var data = stack.getItemMeta().getPersistentDataContainer();
-        String recordedId = data.get(bundleKey, PersistentDataType.STRING);
-        Long recordedPrincipal = data.get(principalKey, PersistentDataType.LONG);
-        if (!Objects.equals(recordedId, action.bundleId())) {
-            refused(player, Result.Refused.GONE);
-            return;
-        }
-        // 고유 ID·원금이 없는 현금다발(CraftEngine 지급 명령 등으로 만든 것)은 교환하지 않는다 (QA P-5: 같은 아이템의 복제품을
-        // 구별할 수 없어 매번 새로 추첨·지급하게 된다). 정상 획득 경로는 발급 때 ID와 원금을 기록한다(stampedCash).
-        if (recordedId == null || recordedPrincipal == null) {
+        if (action.bundleId() == null) {
+            // 고유 ID·원금이 없는 현금다발(CraftEngine 지급 명령 등으로 만든 것)은 교환하지 않는다 (QA P-5: 같은 아이템의 복제품을
+            // 구별할 수 없다). 정상 획득 경로는 발급 때 ID와 원금을 기록한다.
             player.sendMessage(messages.get("pawnshop.cash-unregistered"));
             return;
         }
-        String bundleId = recordedId;
-        long principal = recordedPrincipal;
-        var single = stack.clone();
-        single.setAmount(1);
-        int slot = action.slot();
-        var bundle = new PawnDesk.Bundle() {
-            @Override
-            public boolean present() {
-                var current = inventory.getItem(slot);
-                return current != null && current.isSimilar(single);
-            }
-
-            @Override
-            public boolean take() {
-                var current = inventory.getItem(slot);
-                if (current == null || !current.isSimilar(single)) {
-                    return false;
-                }
-                if (current.getAmount() == 1) {
-                    inventory.clear(slot);
-                } else {
-                    current.setAmount(current.getAmount() - 1);
-                    inventory.setItem(slot, current);
-                }
-                player.saveData();
-                return true;
-            }
-        };
-        var result = desk.exchange(action.item(), bundleId, principal, bundle, pay(player, "cash " + bundleId));
-        if (result instanceof Result.Exchanged done) {
-            plugin.getLogger().info("[전당포] 뒷거래: player=" + player.getUniqueId() + ", item=" + action.item()
-                    + ", bundle=" + bundleId + ", principal=" + done.principal() + ", paid=" + done.paid());
-            player.sendMessage(messages.get("pawnshop.exchanged", "principal", done.principal(), "fee", done.fee(),
-                    "paid", done.paid()));
-            long at = System.currentTimeMillis();
-            var playerId = player.getUniqueId();
-            tasks.run(playerId, connection -> exchanges.record(connection, bundleId, playerId, action.item(),
-                            done.principal(), done.paid(), at),
-                    inserted -> {
-                        if (!inserted) {
-                            plugin.getLogger().warning("[전당포] 이미 기록된 현금다발이 교환됨(복제 의심): player=" + playerId
-                                    + ", bundle=" + bundleId);
-                        }
-                    },
-                    () -> plugin.getLogger().severe("[전당포] 교환 기록 저장 실패(재기동 뒤 복제품 거절 불가): bundle=" + bundleId));
-        } else {
-            if (result == Result.Refused.ALREADY_EXCHANGED || result == Result.Refused.UNKNOWN_PRINCIPAL) {
-                plugin.getLogger().warning("[전당포] 교환 거절(" + result + "): player=" + player.getUniqueId()
-                        + ", bundle=" + bundleId + ", principal=" + principal);
-            }
-            refused(player, (Result.Refused) result);
-        }
-    }
-
-    /**
-     * 감정 성공 보상 지급 (감정 진행이 부른다). 나온 현금다발은 얻을 때 원금을 한 번 정해 기록한다 (전당포 기획서 다):
-     * 고유 ID가 있어 뒷거래의 복제 방지를 받는다. 지급한 것의 표시 목록을 돌려준다. 저장은 호출자가 한다.
-     */
-    List<String> give(Player player, Map<String, Integer> contents) {
-        var got = new ArrayList<String>();
-        contents.forEach((id, count) -> {
-            if (desk.rules().cash().containsKey(id)) {
-                for (int i = 0; i < count; i++) {
-                    CustomItems.give(player, stampedCash(id));
-                }
-            } else {
-                CustomItems.give(player, CustomItems.create(id, count));
-            }
-            got.add(CustomItems.displayName(id) + " " + count + "개");
-        });
-        return got;
+        service.exchange(player, action.bundleId());
     }
 
     /** 감정용 돋보기 묶음 구매 (전당포 기획서 12-18 3.마). 영수증 결제: 출금 → 지급 → 확정, 지급 실패면 환불. */
     private void buyMagnifier(Player player) {
         var rules = appraising.appraisal();
-        if (rules == null || missing.contains(rules.magnifierItem()) || !ItemPurchases.usable(purchases)) {
+        if (rules == null || service.missing().contains(rules.magnifierItem()) || !ItemPurchases.usable(purchases)) {
             player.sendMessage(messages.get("common.purchase-unavailable"));
             return;
         }
@@ -618,27 +478,5 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 case UNAVAILABLE -> player.sendMessage(messages.get("common.purchase-unavailable"));
             }
         });
-    }
-
-    /** 원금을 추첨해 기록한 현금다발 1개. 고유 ID가 있어 서로 겹치지 않는다. */
-    ItemStack stampedCash(String kind) {
-        long principal = desk.rules().cash().get(kind).roll(ThreadLocalRandom.current());
-        var item = CustomItems.create(kind, 1);
-        item.editMeta(meta -> {
-            meta.getPersistentDataContainer().set(principalKey, PersistentDataType.LONG, principal);
-            meta.getPersistentDataContainer().set(bundleKey, PersistentDataType.STRING, UUID.randomUUID().toString());
-            var lore = new ArrayList<Component>(meta.hasLore() ? Objects.requireNonNull(meta.lore()) : List.of());
-            lore.add(messages.get("pawnshop.cash-lore", "principal", principal).decoration(TextDecoration.ITALIC, false));
-            meta.lore(lore);
-        });
-        return item;
-    }
-
-    private void refused(Player player, Result.Refused reason) {
-        player.sendMessage(messages.get("pawnshop.refused-" + reason.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-')));
-    }
-
-    private boolean exchangeUnavailable() {
-        return tasks == null || !exchangesLoaded;
     }
 }

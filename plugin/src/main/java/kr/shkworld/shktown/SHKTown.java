@@ -953,7 +953,15 @@ public class SHKTown extends JavaPlugin {
                         new kr.shkworld.shktown.listener.pawn.Pawnshop.Appraising(appraisalRules, appraisalServices,
                                 economy.pawnPurchases()));
                 pawnshop.playEvents(alphaData.events());
+                pawnshop.screen(kr.shkworld.shktown.core.pawn.PawnScreenSettings.parse(
+                        getConfig().getString("pawnshop.screen", "chest"),
+                        getConfig().getString("pawnshop.glyphwork-menu", "shk-pawnshop"),
+                        getConfig().getLong("pawnshop.command-session-seconds", 600),
+                        getConfig().getDouble("pawnshop.command-radius", 8), getLogger()::warning));
                 pawnshop.enable();
+                if (livingJobs != null) {
+                    livingJobs.placeholders(pawnshop::placeholder, kr.shkworld.shktown.core.pawn.PawnBoard.PREFIX);
+                }
             } catch (java.io.IOException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "전당포를 초기화하지 못했습니다(pawnshop.yml 확인).", e);
             }
