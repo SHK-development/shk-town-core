@@ -41,6 +41,8 @@ drops:
     'shktown:logging_apple': 10
     'shktown:logging_sapling': 20
     'shktown:logging_mushroom': 1
+    # 빨간 열매(나무 열매): 제작 낚시찌·알코올 재료. 채집 폐지로 벌목에서 얻는다(POL-114 ③). 확률은 [임시](사과와 같은 10)
+    'shktown:logging_red_berry': 10
     # 희귀 아이템 (WOODCUTTING-REQ-003, 벌목 기획서 12-09 개정판 3.아.d). 각각 독립 판정
     'shktown:logging_amber': 0.3
     'shktown:logging_jet': 0.3
