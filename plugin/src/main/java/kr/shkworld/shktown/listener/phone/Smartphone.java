@@ -29,6 +29,7 @@ import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 
 /**
@@ -52,6 +53,8 @@ public final class Smartphone implements Listener, CommandExecutor {
     private final String itemId;
     private final String menu;
     private volatile Predicate<UUID> fainted = player -> false;
+    /** 최근 앱 기록 ({@code /폰 최근 <앱>}). 연결 전이면 무시한다. */
+    private volatile BiConsumer<Player, String> recent = (player, app) -> { };
     /** CraftEngine 아이템이 준비되기 전에는 지급하지 않는다. */
     private volatile boolean ready;
 
@@ -84,6 +87,11 @@ public final class Smartphone implements Listener, CommandExecutor {
     /** 공통 체력의 기절 판정을 연결한다 (SMARTPHONE-REQ-005, HealthService.isFainted). */
     public void fainted(Predicate<UUID> fainted) {
         this.fainted = Objects.requireNonNull(fainted);
+    }
+
+    /** 폰 메뉴가 앱을 열 때 보내는 {@code /폰 최근 <앱 이름>}을 받을 곳 (RecentApps.record). */
+    public void recentApps(BiConsumer<Player, String> recent) {
+        this.recent = Objects.requireNonNull(recent);
     }
 
     boolean isPhone(ItemStack item) {
@@ -268,6 +276,10 @@ public final class Smartphone implements Listener, CommandExecutor {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage(messages.get("common.player-only"));
+            return true;
+        }
+        if (args.length == 2 && args[0].equals("최근")) {
+            recent.accept(player, args[1]);   // 조용히 기록만 한다(폰 메뉴의 클릭 동작)
             return true;
         }
         open(player);

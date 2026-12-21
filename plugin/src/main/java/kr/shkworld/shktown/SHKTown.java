@@ -68,6 +68,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.bootstrap.ProfessionBootstrap professions;
     /** 스마트폰 아이템. CraftEngine이 없거나 꺼져 있으면 null. 기절 판정은 공통 체력 병합 뒤 연결한다. */
     private kr.shkworld.shktown.listener.phone.Smartphone smartphone;
+    private kr.shkworld.shktown.service.phone.RecentApps recentApps;
     /** 은행 (장부·송금). DB가 없거나 초기화에 실패하면 null. */
     private kr.shkworld.shktown.bootstrap.BankBootstrap bank;
     /** 프리미엄 상태·전용 엔더창고. 초기화에 실패하면 null. */
@@ -757,6 +758,18 @@ public class SHKTown extends JavaPlugin {
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "연락처·문자를 초기화하지 못했습니다.", e);
         }
+        if (smartphone != null) {
+            try {
+                var recentStorage = new kr.shkworld.shktown.persistence.PlayerSettingsStorage();
+                recentStorage.initialize(licenseDatabase);
+                recentApps = new kr.shkworld.shktown.service.phone.RecentApps(this,
+                        new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), recentStorage, java.time.Clock.systemUTC());
+                recentApps.enable();
+                smartphone.recentApps(recentApps::record);
+            } catch (IOException | SQLException | RuntimeException e) {
+                getLogger().log(Level.SEVERE, "폰 최근 앱을 초기화하지 못했습니다.", e);
+            }
+        }
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
                 economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts, locations, adminAudit);
         // 알바 현황 (프리미엄 앱): 시설(알바 자리)이 만들어진 뒤에 연결한다.
@@ -831,8 +844,14 @@ public class SHKTown extends JavaPlugin {
                 if (creditShop != null) {
                     livingJobs.placeholders(creditShop::placeholder, "creditshop_");
                 }
-                if (phoneContacts != null) {
-                    livingJobs.placeholders(phoneContacts::placeholder, "phone_", "badge_sms");
+                if (phoneContacts != null || recentApps != null) {
+                    // phone_recent_은 최근 앱, 나머지 phone_·badge_sms는 연락처·문자 (접두어 하나로 둘을 나눈다)
+                    var contacts = phoneContacts;
+                    var recent = recentApps;
+                    livingJobs.placeholders((player, params) -> params.startsWith(
+                            kr.shkworld.shktown.service.phone.RecentApps.PREFIX)
+                            ? (recent == null ? "" : recent.placeholder(player, params))
+                            : (contacts == null ? "" : contacts.placeholder(player, params)), "phone_", "badge_sms");
                 }
                 if (navigation != null) {
                     livingJobs.placeholders(navigation::placeholder, "nav_");
