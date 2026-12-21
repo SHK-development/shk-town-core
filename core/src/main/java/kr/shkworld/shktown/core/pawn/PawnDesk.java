@@ -43,7 +43,9 @@ public final class PawnDesk {
         record Exchanged(long principal, long fee, long paid) implements Result {}
 
         enum Refused implements Result {
-            NOT_BUYABLE, NOT_ENOUGH, GONE, ALREADY_EXCHANGED, PAY_FAILED, UNKNOWN_PRINCIPAL
+            NOT_BUYABLE, NOT_ENOUGH, GONE, ALREADY_EXCHANGED, PAY_FAILED, UNKNOWN_PRINCIPAL,
+            /** 아래 셋은 {@link PawnCounter}가 거래 전에 돌려준다: 꺼짐 / 안전 종료 중 / 교환 기록을 쓸 수 없음. */
+            DISABLED, DRAINING, UNAVAILABLE
         }
     }
 
