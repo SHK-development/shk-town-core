@@ -7,6 +7,7 @@ import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterEntryPlan;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.milkbowl.vault.economy.Economy;
@@ -21,7 +22,10 @@ public final class LivingStatusFeed implements Listener {
     static final String PREFIX = "status_";
     private static final long WARN_MILLIS = 60_000;
 
+    /** 승급 버튼의 조건 목록, § 색 코드 (DeluxeMenus lore). */
     private static final String PROMO = "_promo";
+    /** 같은 목록, MiniMessage 문자열 (Glyphwork 툴팁은 § 코드를 거부한다, QA S3B 2026-12-21). */
+    private static final String PROMO_MINI = "_promo_mini";
     /** 라이센스 수첩 승급 값 (LICENSE-REQ-032): {@code <id>_promote}, {@code <id>_promote_state}, {@code <id>_promote_xp} 등. */
     private static final String PROMOTE = "_promote";
     /** 가방에 있는 도축 입장권 수 (구매자 무관, POL-069) (`%shktown_status_skinning_tickets%`). */
@@ -35,6 +39,7 @@ public final class LivingStatusFeed implements Listener {
     private final LivingStatus status;
     private final StatusCache cache;
     private final PromotionChecklist checklist;
+    private final PromotionChecklist miniChecklist;
     private final MainThreadText promotions;
     /** 도축장 입장 화면 값. 도축 모듈은 아이템 로드 뒤에 생기므로 읽을 때 가져온다 (없으면 null). */
     private volatile java.util.function.Supplier<SlaughterModule> slaughter = () -> null;
@@ -49,6 +54,8 @@ public final class LivingStatusFeed implements Listener {
         // 메뉴 lore는 § 색 코드 문자열을 받는다.
         this.checklist = new PromotionChecklist((key, pairs) ->
                 LegacyComponentSerializer.legacySection().serialize(messages.get(key, pairs)));
+        this.miniChecklist = new PromotionChecklist((key, pairs) ->
+                MiniMessage.miniMessage().serialize(messages.get(key, pairs)));
     }
 
     /** 메인 스레드에서 한 번 부른다. */
@@ -90,7 +97,12 @@ public final class LivingStatusFeed implements Listener {
             return promotions.text(player, key, () -> entry(player, key));
         }
         if (key.endsWith(PROMO)) {
-            return promotions.text(player, key, () -> promotion(player, key.substring(0, key.length() - PROMO.length())));
+            return promotions.text(player, key,
+                    () -> promotion(player, key.substring(0, key.length() - PROMO.length()), checklist));
+        }
+        if (key.endsWith(PROMO_MINI)) {
+            return promotions.text(player, key,
+                    () -> promotion(player, key.substring(0, key.length() - PROMO_MINI.length()), miniChecklist));
         }
         int promote = key.indexOf(PROMOTE);
         if (promote > 0) {
@@ -161,7 +173,7 @@ public final class LivingStatusFeed implements Listener {
     }
 
     /** 승급 버튼의 조건 목록. 경험치·등급은 캐시에서, 잔액·재료는 지금 인벤토리에서 읽는다 (메인 스레드에서 실행). */
-    private String promotion(UUID id, String license) {
+    private String promotion(UUID id, String license, PromotionChecklist checklist) {
         var job = status.job(license);
         if (job == null || job.rules().isEmpty()) {
             return StatusCache.UNKNOWN;

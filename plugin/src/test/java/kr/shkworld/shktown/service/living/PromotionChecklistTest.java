@@ -22,6 +22,20 @@ class PromotionChecklistTest {
     }
 
     @Test
+    void miniMessageVariantHasNoLegacyCodes() {
+        // Glyphwork 툴팁(%shktown_status_<id>_promo_mini%)은 § 코드가 섞이면 렌더링을 거부한다 (QA S3B 2026-12-21).
+        var mini = net.kyori.adventure.text.minimessage.MiniMessage.miniMessage();
+        var styled = new PromotionChecklist((key, pairs) ->
+                mini.serialize(mini.deserialize("<green>✔ <gray>" + key.substring(key.lastIndexOf('.') + 1))));
+
+        var text = styled.render("9급", "8급", evaluate(10, rule, 0.0, Map.of()));
+
+        assertTrue(text.indexOf('§') < 0, text);
+        assertTrue(text.contains("<green>"), "색은 MiniMessage 태그로 남는다");
+        mini.deserialize(text); // 다시 읽을 수 있다
+    }
+
+    @Test
     void exactAmountsAreEnough() {
         var text = checklist.render("9급", "8급", evaluate(2500, rule, 50_000.0, Map.of("log_e", 50, "log_d", 16)));
 
