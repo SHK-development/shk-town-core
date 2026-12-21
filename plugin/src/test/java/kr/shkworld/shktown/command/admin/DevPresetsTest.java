@@ -125,16 +125,19 @@ class DevPresetsTest {
 
     @Test
     void theDefaultConfigPresetsAreAllValid() throws Exception {
-        // 목적: JAR 기본 config.yml의 프리셋이 틀려서 빠지는 일이 없게 한다 (P1~P4).
+        // 목적: JAR 기본 config.yml의 프리셋이 틀려서 빠지는 일이 없게 한다 (P1~P4, P2D·P3P).
         try (var in = DevPresetsTest.class.getClassLoader().getResourceAsStream("config.yml")) {
             var config = YamlConfiguration.loadConfiguration(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
             var presets = DevPresets.load(config, logger);
-            assertEquals(List.of("p1", "p2", "p3", "p4"), presets.names());
+            assertEquals(List.of("p1", "p2", "p2d", "p3", "p3p", "p4"), presets.names());
             assertTrue(warnings.isEmpty(), warnings.toString());
             assertEquals(16, presets.lines("p1").orElseThrow().size());
             assertTrue(presets.lines("p2").orElseThrow().containsAll(presets.lines("p1").orElseThrow()), "P2는 P1을 포함");
             assertTrue(presets.lines("p3").orElseThrow().contains("shkcivil 임명 {target} cityhall mayor {reason}"));
             assertTrue(presets.lines("p4").orElseThrow().contains("shkpro equip {target} theft {reason}"));
+            assertTrue(presets.lines("p2d").orElseThrow().containsAll(presets.lines("p2").orElseThrow()), "P2D는 P2를 포함");
+            assertTrue(presets.lines("p2d").orElseThrow().contains("shkpro grade {target} crafting pre_grade_2 {reason}"));
+            assertTrue(presets.lines("p3p").orElseThrow().contains("shkcivil 임명 {target} police commissioner {reason}"));
             assertFalse(presets.lines("p1").orElseThrow().stream().anyMatch(line -> line.startsWith("/")));
         }
     }

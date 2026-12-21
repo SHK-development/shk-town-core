@@ -445,7 +445,8 @@ dev-commands:
       - 'ce item give {target} shktown:mining_pickaxe_basic'
       - 'ce item give {target} shktown:fishing_rod_basic'
       - 'ce item give {target} shktown:farming_sickle_basic'
-    # P2 생산·가공 [임시]: P1 + 목공·제련·제작 취득·장착, 요리·재활용·감정은 자격만, E급 도면 4종과 낡은 락픽 도면, 재료, 돈 합계 10,000,000
+    # P2 생산·가공 [임시]: P1 + 목공·제련·제작 취득·장착, 요리·재활용·감정은 자격만, E급 도면 4종과 낡은 락픽 도면, 재료·E급 망치, 돈 합계 10,000,000
+    #   (낡은 락픽 제작은 준2급부터라 P2에서는 만들 수 없다. 만들어 보려면 P2D)
     p2:
       - '@p1'
       - 'shkpro grant {target} woodworking {reason}'
@@ -464,7 +465,19 @@ dev-commands:
       - 'ce item give {target} shktown:blueprint_lockpick_old'
       - 'ce item give {target} shktown:log_e 64'
       - 'ce item give {target} shktown:woodworking_lumber_e 64'
+      - 'ce item give {target} shktown:crafting_hammer_e 10'
+      - 'ce item give {target} shktown:smelting_copper_ingot 32'
       - 'shkbank reward {target} 9000000 admin {reason}'
+    # P2D 심화 생산 [임시] (QA 제안 2026-12-21): P2 + 제작 준2급(3급→준2급 승급은 제작 750회·1,000,000원이라 접속 한 번에 못 본다),
+    #   D급 도면·낡은 락픽용 D급 망치·목재 D·고철, 재활용 라이센스 구매 재료(D급 망치 16, 빈 캔 5, 빈 통조림 5. 값 3,000,000원은 P2 돈으로 낸다)
+    p2d:
+      - '@p2'
+      - 'shkpro grade {target} crafting pre_grade_2 {reason}'
+      - 'ce item give {target} shktown:crafting_hammer_d 36'
+      - 'ce item give {target} shktown:woodworking_lumber_d 30'
+      - 'ce item give {target} shktown:recycling_scrap_metal 15'
+      - 'ce item give {target} shktown:recycling_empty_can 5'
+      - 'ce item give {target} shktown:recycling_empty_tin 5'
     # P3 공무직 [임시]: P1 + 전문 라이센스 취득만(장착 안 함), 시청장 임명과 시청 국고 자금. 경찰은 commissioner, 의료는 chief로 바꿔 쓴다
     #   (기관 ID는 civil-service.yml: cityhall / police / medical).
     p3:
@@ -477,12 +490,18 @@ dev-commands:
       # - 'shkcivil 임명 {target} medical chief {reason}'
       - 'shktreasury open cityhall 시청_국고 {reason}'
       - 'shktreasury deposit cityhall 50000000 {reason}'
-    # P4 범죄 [임시]: P1 + 절도 라이센스 취득·장착, 낡은 락픽 3개
+    # P3P 경찰청장 [임시] (QA 제안 2026-12-21): P1 + 경찰청장 임명. 기관장은 출근 없이 근무 인원에 들어가므로(접속 중·AFK 아님)
+    #   이 계정이 접속해 있으면 절도 시작 조건(police.system-crime.min-on-duty)을 혼자 채운다. P4 계정과 함께 쓴다.
+    p3p:
+      - '@p1'
+      - 'shkcivil 임명 {target} police commissioner {reason}'
+    # P4 범죄 [임시]: P1 + 절도 라이센스 취득·장착, 낡은 락픽 10개 (성공률 약 52%라 3개로는 1~2회에 그친다, QA 2026-12-21).
+    #   절도 시작에는 출근 경찰이 필요하다: 두 번째 계정에 P3P
     p4:
       - '@p1'
       - 'shkpro grant {target} theft {reason}'
       - 'shkpro equip {target} theft {reason}'
-      - 'ce item give {target} shktown:crafting_lockpick_old 3'
+      - 'ce item give {target} shktown:crafting_lockpick_old 10'
 
 # 절도 (절도 기획서 [초안], 3급 자판기). 수치는 theft.yml, 자판기 위치는 /shktheft add로 등록(theft-sites.yml).
 # 신규 범죄 콘텐츠라 기본은 꺼짐. 꺼져 있어도 /절도 라이센스 구매·승급과 /shktheft 등록은 동작한다.
