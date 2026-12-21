@@ -91,7 +91,8 @@ public final class LivingBootstrap {
                            kr.shkworld.shktown.core.common.Preferences preferences,
                            kr.shkworld.shktown.config.location.Locations locations,
                            kr.shkworld.shktown.service.audit.AdminAudit audit,
-                           kr.shkworld.shktown.service.alpha.PlayEvents events)
+                           kr.shkworld.shktown.service.alpha.PlayEvents events,
+                           kr.shkworld.shktown.service.license.TutorialProgress tutorial)
             throws IOException, SQLException {
         this.audit = audit;
         this.events = events;
@@ -125,7 +126,7 @@ public final class LivingBootstrap {
         this.healthService = healthConfig == null ? null : new kr.shkworld.shktown.service.health.HealthService(plugin, health,
                 healthConfig, messages, (id, vital, min) -> this.vitals != null && this.vitals.atLeast(id, vital, min),
                 player -> slaughter != null && slaughter.inSession(player));
-        this.vitals = enableVitals(source, messages);
+        this.vitals = enableVitals(source, messages, tutorial);
         this.resourceNodes.buffs(buffs());
         if (healthConfig != null && vitals != null && healthConfig.rules().regen().enabled()) {
             var unknown = new java.util.ArrayList<>(healthConfig.rules().regen().vitals());
@@ -492,13 +493,15 @@ public final class LivingBootstrap {
     /**
      * 능력치를 켠다 (POL-089). 설정·DB 준비에 실패하면 능력치만 끄고 생활 직업은 그대로 둔다: 능력치가 없으면 줄지도 막지도 않는다.
      */
-    private kr.shkworld.shktown.service.vitals.VitalsService enableVitals(DataSource source, Messages messages) {
+    private kr.shkworld.shktown.service.vitals.VitalsService enableVitals(DataSource source, Messages messages,
+                                                                              kr.shkworld.shktown.service.license.TutorialProgress tutorial) {
         try {
             var config = kr.shkworld.shktown.config.vitals.VitalsConfig.load(
                     kr.shkworld.shktown.config.ServerYaml.load(plugin, "vitals.yml"));
             var vitalsStorage = new kr.shkworld.shktown.persistence.vitals.PlayerVitalsStorage();
             vitalsStorage.initialize(source);
-            var service = new kr.shkworld.shktown.service.vitals.VitalsService(plugin, source, vitalsStorage, config, messages, health);
+            var service = new kr.shkworld.shktown.service.vitals.VitalsService(plugin, source, vitalsStorage, config, messages, health,
+                    tutorial);
             service.enable();
             new kr.shkworld.shktown.command.admin.VitalsCommands(plugin, service, healthService, messages, audit).enable();
             return service;

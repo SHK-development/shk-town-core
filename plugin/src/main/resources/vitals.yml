@@ -21,11 +21,13 @@ hud-popups:
   - shk_buff
 
 # 감소를 멈추는 조건 (VITAL-REQ-010). 창작·관전 모드와 오프라인은 늘 멈춘다. 잠수 알바·기절·교도소 수감 중에는 계속 줄어든다.
-# [임시] 튜토리얼 중인지 알려 주는 상태 훅이 아직 없다. 튜토리얼 구간 플레이어에게 아래 권한을 주거나 튜토리얼 월드를 적는다.
-# 튜토리얼 상태가 생기면 이 항목을 그 훅으로 바꾼다 (개발자 확인 대기).
 pause:
-  permission: 'shktown.vitals.pause'   # 이 권한을 가진 플레이어는 줄지 않는다. 빈 문자열이면 사용 안 함
-  worlds: []                           # 이 월드에 있는 동안 줄지 않는다 (예: 튜토리얼 월드 이름)
+  # 튜토리얼을 마치기 전에는 줄지 않는다. 마침 여부는 튜토리얼 완료 명령(shktown-tutorial-complete)이 주는 생활 라이센스
+  # (config.yml license.life.tutorial-grant.types)를 가졌는지로 알고, 접속할 때 한 번 읽는다. 끄면 처음부터 줄어든다.
+  tutorial: true
+  # [임시] 운영·시험용: 아래 권한을 가졌거나 아래 월드에 있으면 줄지 않는다. 튜토리얼 구간 정지는 위 tutorial이 맡는다.
+  permission: 'shktown.vitals.pause'   # 빈 문자열이면 사용 안 함
+  worlds: []                           # 이 월드에 있는 동안 줄지 않는다
 
 vitals:
   hunger:

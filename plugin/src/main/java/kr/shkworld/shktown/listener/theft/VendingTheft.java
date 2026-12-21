@@ -15,6 +15,7 @@ import kr.shkworld.shktown.core.theft.PendingRewards;
 import kr.shkworld.shktown.core.theft.ReportCountdown;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.core.civil.PoliceAlertRecipients;
 import kr.shkworld.shktown.core.civil.SystemCrimeGate;
 import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
@@ -55,11 +56,13 @@ import javax.sql.DataSource;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
@@ -108,6 +111,8 @@ public final class VendingTheft implements Listener {
      * 시스템 범죄 인원 조건 (CIVIL-REQ-029, POL-099 D-030). 경찰 기능이 꺼져 연결되지 않으면 출근 경찰이 0명인 것과 같아 막는다.
      */
     private SystemCrimeGate police = SystemCrimeGate.CLOSED;
+    /** 신고를 받을 근무 중 경찰 (theft.md T-3). 경찰 기능이 꺼져 연결되지 않았으면 비어 있다. */
+    private Supplier<? extends Collection<UUID>> policeOnDuty = Set::of;
 
     private record Picking(String site, Location start, BukkitTask task) {}
 
@@ -137,6 +142,11 @@ public final class VendingTheft implements Listener {
     /** 경찰 인원 조건 연동. 지정하지 않거나 null이면 늘 막는다. */
     public void police(SystemCrimeGate police) {
         this.police = police == null ? SystemCrimeGate.CLOSED : police;
+    }
+
+    /** 신고를 받을 근무 중 경찰을 알려 주는 곳. 지정하지 않거나 null이면 권한 보유자에게만 간다. */
+    public void policeOnDuty(Supplier<? extends Collection<UUID>> onDuty) {
+        this.policeOnDuty = onDuty == null ? Set::of : onDuty;
     }
 
     /** 버프 연동. 지정하지 않으면 버프 없음. */
@@ -399,16 +409,21 @@ public final class VendingTheft implements Listener {
         omens.values().removeIf(omen -> !omen.active(now));
     }
 
-    /** 경찰 신고: [임시] 권한 보유 접속자에게 채팅 알림 (경찰 전용 채팅 전). 위치는 시설 좌표. */
+    /**
+     * 경찰 신고 (theft.md T-3): 지금 근무 중인 경찰 기관 소속원과 신고 권한 보유자에게 채팅으로 알린다 (경찰 전용 채팅 전). 위치는 시설 좌표.
+     * 두 조건을 모두 만족해도 한 번만 보낸다. 받을 사람이 없어도 범죄는 신고된 것으로 진행한다.
+     */
     private void report(Player criminal, String key) {
         var alert = messages.get("theft.police-alert", "crime", "자판기 절도", "location", key);
-        int sent = 0;
-        for (var online : plugin.getServer().getOnlinePlayers()) {
-            if (online.hasPermission(settings.provisional().policeAlertPermission())) {
-                online.sendMessage(alert);
-                sent++;
-            }
+        var permission = settings.provisional().policeAlertPermission();
+        var online = plugin.getServer().getOnlinePlayers().stream().collect(
+                java.util.stream.Collectors.toMap(Player::getUniqueId, p -> p, (a, b) -> a, java.util.LinkedHashMap::new));
+        var recipients = PoliceAlertRecipients.of(online.keySet(), policeOnDuty.get(),
+                id -> online.get(id).hasPermission(permission));
+        for (var id : recipients) {
+            online.get(id).sendMessage(alert);
         }
+        int sent = recipients.size();
         criminal.sendActionBar(messages.get("theft.reported"));
         plugin.getLogger().info("[절도] 경찰 신고: player=" + criminal.getUniqueId() + ", site=" + key + ", 수신 " + sent + "명");
     }

@@ -21,6 +21,11 @@ public final class PoliceService implements SystemCrimeGate {
         return civil.active(rules.agency());
     }
 
+    /** 지금 근무 중(출근 또는 청장)인 경찰 접속자: 범죄 신고 알림 대상 (theft.md T-3). AFK 경찰도 포함한다. */
+    public java.util.Set<java.util.UUID> onDutyIds() {
+        return civil.workingIds(rules.agency());
+    }
+
     /**
      * 시스템 범죄를 시작할 수 있는가: 출근 경찰이 {@code police.system-crime.min-on-duty}명 이상이어야 한다. 시작할 때 한 번 확인하고,
      * 시작한 뒤 인원이 줄어도 진행 중인 범죄에는 쓰지 않는다.

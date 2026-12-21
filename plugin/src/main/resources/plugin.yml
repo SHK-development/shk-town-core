@@ -480,7 +480,7 @@ permissions:
     description: 절도 자판기 관리 (/shktheft)
     default: op
   shktown.police.alert:
-    description: '[임시] 절도 경찰 신고 알림 수신 (경찰 전용 채팅 전)'
+    description: '[임시] 절도 경찰 신고 알림 수신 (경찰 전용 채팅 전). 근무 중인 경찰 소속원은 이 권한 없이도 받는다'
     default: false
   shktown.storage.admin:
     description: 개인 창고 열기·조회·해금 (/shkstorage)

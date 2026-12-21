@@ -335,6 +335,17 @@ public final class CivilService implements Listener {
         return count;
     }
 
+    /** 그 기관에서 지금 근무 중(출근 또는 기관장)인 접속자 ID. AFK도 근무 중이다. 경찰 신고 알림 등. 메인 스레드 전용. */
+    public java.util.Set<UUID> workingIds(String agency) {
+        var ids = new java.util.LinkedHashSet<UUID>();
+        for (var session : sessions.values()) {
+            if (session.agency.id().equals(agency) && session.working()) {
+                ids.add(session.id);
+            }
+        }
+        return ids;
+    }
+
     /** 출근 중인 일반 직원 수 (기관장 제외, 유예 포함) — 동시 출근 한도 판정. */
     public int staffOnDuty(String agency) {
         int count = 0;
