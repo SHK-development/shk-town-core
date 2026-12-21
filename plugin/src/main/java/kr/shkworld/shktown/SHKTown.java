@@ -139,6 +139,10 @@ public class SHKTown extends JavaPlugin {
                 getConfig().getBoolean("dev-commands.enabled", false), () -> licenseDatabase, adminAudit);
         getCommand("shkdev").setExecutor(dev);
         getCommand("shkdev").setTabCompleter(dev);
+        var devMenu = new kr.shkworld.shktown.command.admin.DevMenu(this, messages, dev,
+                kr.shkworld.shktown.integration.craftengine.CustomItems::ids, dev::canUse);
+        devMenu.enable();
+        dev.menu(devMenu::open, getConfig().getString("dev-commands.gui.reason", "개발 GUI"));
         timeCommands = new kr.shkworld.shktown.command.admin.TimeCommands(this, adminAudit, timeVersion);
         timeCommands.enable();
         kr.shkworld.shktown.command.CommandTabs.register(this, adminAudit.reasons());
@@ -777,7 +781,9 @@ public class SHKTown extends JavaPlugin {
                 livingJobs = new LivingBootstrap(this, licenseDatabase, licenses, promotions, economy.itemPurchases(), currency, gate,
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu,
                         playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences,
-                        locations, adminAudit, alphaData.events());
+                        locations, adminAudit, alphaData.events(),
+                        new kr.shkworld.shktown.service.license.TutorialProgress(
+                                new kr.shkworld.shktown.persistence.license.PlayerLicenseRepository(), tutorialGrantSettings));
                 connectDeathPenalty(currency);
                 if (livingJobs.health() != null) {
                     livingJobs.health().playEvents(alphaData.events());
@@ -913,6 +919,7 @@ public class SHKTown extends JavaPlugin {
                 vendingTheft.buffs(livingJobs == null ? null : livingJobs.buffs());
                 vendingTheft.playEvents(alphaData.events());
                 vendingTheft.police(police);
+                vendingTheft.policeOnDuty(police == null ? null : police::onDutyIds);
                 vendingTheft.enable();
                 if (civil != null) {
                     // 흉조 중 공무직 근무 시간 정지 (POL-108)

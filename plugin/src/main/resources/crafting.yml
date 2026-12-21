@@ -157,7 +157,7 @@ recipes:
   fishing_float:
     name: 낚시 찌
     unlock: grade_3
-    # 빨간 열매의 획득·명칭이 미정이라 끈다 (CRAFT-OPEN-005)
+    # 빨간 열매는 벌목의 나무 열매로 얻는다(woodcutting.yml drops.extras, POL-114 ③, 채집 폐지)
     inputs: {'shktown:slaughter_feather': 1, 'shktown:recycling_plant_fiber': 1, 'shktown:logging_red_berry': 1}
     outputs: {'shktown:fishing_float': 1}
     seconds: 5
@@ -166,7 +166,6 @@ recipes:
     failure-unit-destroy: 30
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
-    enabled: false
   bandage:
     name: 붕대
     unlock: grade_3
@@ -413,7 +412,7 @@ recipes:
   alcohol:
     name: 알코올
     unlock: pre_grade_2
-    # 빨간 열매의 획득·명칭이 미정이라 끈다 (CRAFT-OPEN-005)
+    # 빨간 열매는 벌목의 나무 열매로 얻는다(woodcutting.yml drops.extras, POL-114 ③, 채집 폐지)
     inputs: {'shktown:logging_red_berry': 3, 'shktown:recycling_plastic': 1}
     outputs: {'shktown:crafting_alcohol': 2}
     seconds: 7.5
@@ -422,7 +421,6 @@ recipes:
     failure-unit-destroy: 30
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
-    enabled: false
   bow:
     name: 활
     unlock: pre_grade_2

@@ -27,13 +27,13 @@ import java.util.Set;
  */
 public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs, List<String> popups, Pause pause) {
     /**
-     * 감소 정지 조건. 튜토리얼 중 상태를 알려 주는 훅이 아직 없어 [임시]로 권한 노드나 월드로 나타낸다.
-     * 창작·관전 모드와 오프라인(접속 중이 아님)은 늘 멈춘다. 잠수 알바·기절·교도소 수감 중에는 멈추지 않는다.
+     * 감소 정지 조건. 창작·관전 모드와 오프라인(접속 중이 아님)은 늘 멈춘다. 잠수 알바·기절·교도소 수감 중에는 멈추지 않는다.
      *
-     * @param permission 이 권한을 가진 플레이어는 감소하지 않는다 (빈 문자열이면 사용 안 함)
-     * @param worlds     이 월드에 있는 동안 감소하지 않는다
+     * @param tutorial   튜토리얼을 마치기 전에는 감소하지 않는다 (VITAL-REQ-010). 마침 여부는 튜토리얼 완료 때 주는 생활 라이센스로 안다
+     * @param permission [임시] 이 권한을 가진 플레이어는 감소하지 않는다 (빈 문자열이면 사용 안 함)
+     * @param worlds     [임시] 이 월드에 있는 동안 감소하지 않는다
      */
-    public record Pause(String permission, Set<String> worlds) {
+    public record Pause(boolean tutorial, String permission, Set<String> worlds) {
         public Pause {
             permission = permission == null ? "" : permission.trim();
             worlds = Set.copyOf(worlds);
@@ -77,7 +77,7 @@ public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs,
             }
         }
         var popups = config.isList("hud-popups") ? config.getStringList("hud-popups") : List.of("shk_vitals", "shk_buff");
-        var pause = new Pause(config.getString("pause.permission", ""), Set.copyOf(config.getStringList("pause.worlds")));
+        var pause = new Pause(config.getBoolean("pause.tutorial", true), config.getString("pause.permission", ""), Set.copyOf(config.getStringList("pause.worlds")));
         return new VitalsConfig(vitals, buffs, popups.stream().filter(popup -> !popup.isBlank()).distinct().toList(), pause);
     }
 

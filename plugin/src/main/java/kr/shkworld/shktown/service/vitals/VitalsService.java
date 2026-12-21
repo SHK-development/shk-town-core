@@ -15,7 +15,9 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.listener.living.LivingWorkEvent;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.vitals.PlayerVitalsStorage;
+import kr.shkworld.shktown.event.TutorialCompletedEvent;
 import kr.shkworld.shktown.service.health.VirtualHealth;
+import kr.shkworld.shktown.service.license.TutorialProgress;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.GameMode;
@@ -91,6 +93,13 @@ public final class VitalsService implements Listener, BuffLookup {
     private final Map<String, VitalRules> rules = new LinkedHashMap<>();
     private final Messages messages;
     private final VirtualHealth health;
+    /** 튜토리얼 마침 여부 조회 (VITAL-REQ-010). 없으면 튜토리얼 정지를 쓰지 않는다 */
+    private final TutorialProgress tutorial;
+    /**
+     * 접속 중인 플레이어가 튜토리얼을 마쳤는지 (true면 아직 튜토리얼 중). 접속할 때 한 번 읽고 {@link TutorialCompletedEvent}로 갱신한다.
+     * 읽기 전이거나 읽지 못했으면 없다(멈추지 않는다).
+     */
+    private final Map<UUID, Boolean> inTutorial = new ConcurrentHashMap<>();
     private final NamespacedKey speedKey;
     /** 이동속도 버프(speed_*)용 수정치 키. 배고픔 0 감속({@link #speedKey})과 따로 둬서 서로 지우지 않는다 */
     private final NamespacedKey buffSpeedKey;
@@ -108,9 +117,12 @@ public final class VitalsService implements Listener, BuffLookup {
         return thread;
     });
 
-    /** @param health 공통 가상 체력 ({@code %shktown_vital_health%}). 없으면 null */
+    /**
+     * @param health   공통 가상 체력 ({@code %shktown_vital_health%}). 없으면 null
+     * @param tutorial 튜토리얼 마침 여부. 없으면 null (튜토리얼 정지를 쓰지 않음)
+     */
     public VitalsService(JavaPlugin plugin, DataSource source, PlayerVitalsStorage storage, VitalsConfig config, Messages messages,
-                         VirtualHealth health) {
+                         VirtualHealth health, TutorialProgress tutorial) {
         this.plugin = plugin;
         this.source = source;
         this.storage = storage;
@@ -118,6 +130,7 @@ public final class VitalsService implements Listener, BuffLookup {
         config.vitals().forEach(rule -> rules.put(rule.id(), rule));
         this.messages = messages;
         this.health = health;
+        this.tutorial = tutorial;
         this.speedKey = new NamespacedKey(plugin, "vitals_empty");
         this.buffSpeedKey = new NamespacedKey(plugin, "buff_speed");
     }
@@ -336,7 +349,8 @@ public final class VitalsService implements Listener, BuffLookup {
     }
 
     /**
-     * 감소를 멈추는 상태인가 (VITAL-REQ-010). 창작·관전 모드, 설정한 권한({@code pause.permission})이나 월드({@code pause.worlds}).
+     * 감소를 멈추는 상태인가 (VITAL-REQ-010). 창작·관전 모드, 튜토리얼 중({@code pause.tutorial}), [임시] 설정한 권한
+     * ({@code pause.permission})이나 월드({@code pause.worlds}).
      * 잠수 알바·기절·교도소 수감 중에는 멈추지 않는다. 오프라인은 접속 중이 아니라 세지 않는다.
      */
     private boolean paused(Player player) {
@@ -345,6 +359,9 @@ public final class VitalsService implements Listener, BuffLookup {
             return true;
         }
         var pause = config.pause();
+        if (pause.tutorial() && Boolean.TRUE.equals(inTutorial.get(player.getUniqueId()))) {
+            return true;
+        }
         return (!pause.permission().isEmpty() && player.hasPermission(pause.permission()))
                 || pause.worlds().contains(player.getWorld().getName());
     }
@@ -556,10 +573,19 @@ public final class VitalsService implements Listener, BuffLookup {
         });
     }
 
+    /** 튜토리얼을 마쳤다: 이 순간부터 줄어든다. 읽기가 끝나기 전에 와도 이후 읽기 결과가 덮지 못한다. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onTutorialCompleted(TutorialCompletedEvent event) {
+        if (plugin.getServer().getPlayer(event.player()) != null) {
+            inTutorial.put(event.player(), false);
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         var player = event.getPlayer();
         var id = player.getUniqueId();
+        inTutorial.remove(id);
         removeSlowness(player);
         removeBuffSpeed(player);
         lastNotice.remove(id);
@@ -587,8 +613,33 @@ public final class VitalsService implements Listener, BuffLookup {
         });
     }
 
+    /** 접속 때 한 번: 튜토리얼을 마쳤는지 비동기로 읽는다. 읽지 못하면 멈추지 않는다 (능력치를 막는 쪽이 더 나쁘다). */
+    private void loadTutorial(UUID id) {
+        if (tutorial == null || !config.pause().tutorial()) {
+            return;
+        }
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            boolean completed;
+            try (var connection = source.getConnection()) {
+                completed = tutorial.completed(connection, id);
+            } catch (SQLException | RuntimeException error) {
+                plugin.getLogger().log(Level.WARNING, "튜토리얼 마침 여부를 읽지 못해 감소를 멈추지 않습니다: player=" + id, error);
+                return;
+            }
+            if (completed || !plugin.isEnabled()) {
+                return;
+            }
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (plugin.getServer().getPlayer(id) != null) {
+                    inTutorial.putIfAbsent(id, true);
+                }
+            });
+        });
+    }
+
     private void load(Player player) {
         var id = player.getUniqueId();
+        loadTutorial(id);
         var held = levels.get(id);
         if (held != null) {
             apply(player, VitalEffects.of(rules.values(), held));
