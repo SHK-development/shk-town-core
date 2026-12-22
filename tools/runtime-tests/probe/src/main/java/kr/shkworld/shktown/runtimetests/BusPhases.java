@@ -205,7 +205,7 @@ final class BusPhases {
             register(c, admin, "island2_a", a);
             register(c, admin, "island2_b", b);
             var shipped = Files.readString(transit);
-            var opened = shipped.replaceFirst("(mode: teleport\\R\\s+enabled: )false(\\R\\s+stops: )\\[]", "$1true$2[island2_a, island2_b]");
+            var opened = shipped.replaceFirst("(mode: teleport\\R\\s+enabled: )false(\\R\\s+stops:)(\\R\\s+- \\{.*})+", "$1true$2 [island2_a, island2_b]");
             Files.writeString(transit, opened);
             c.console("shktown reload transit " + Ctx.ADMIN_REASON);
             c.ticks(20);
@@ -315,7 +315,7 @@ final class BusPhases {
     }
 
     /** 도착 지점의 기둥을 채우거나 비운다. 안전한 자리는 같은 기둥에서만 찾는다 (SafeSpots). */
-    private static void fill(Ctx c, Location at, Material material) {
+    static void fill(Ctx c, Location at, Material material) {
         c.run(() -> {
             for (int dy = 0; dy <= 4; dy++) {
                 at.clone().add(0, dy, 0).getBlock().setType(material, false);

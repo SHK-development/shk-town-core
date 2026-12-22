@@ -18,6 +18,7 @@ import java.util.logging.LogRecord;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 
 /**
@@ -29,6 +30,7 @@ import org.bukkit.World;
  *   <li>TAXIMAP-fare: 확인 화면을 연 뒤 요금이 바뀌면 내지 않고 새 요금을 다시 보이며, 다시 누르면 보인 금액만 낸다.</li>
  *   <li>TAXIMAP-away: 확인 화면을 연 뒤 다른 승강장으로 가서 누르면 내지 않고 닫는다.</li>
  *   <li>TAXIMAP-funds: 돈이 부족하면 표식과 결제 단추를 누를 수 없다.</li>
+ *   <li>TAXIMAP-refund: 결제한 뒤 도착 지점이 막혀 이동하지 못하면 돌려받고, 재사용 대기 없이 다시 고를 수 있다.</li>
  *   <li>TAXIMAP-fallback: 약도에 나오지 않는 목적지가 있거나 파일이 없으면 목록을 연다.</li>
  * </ul>
  * 한계: 좌표대로 보이는지, 글자 모양, 툴팁, 마우스 클릭은 실제 클라이언트에서 본다.
@@ -165,6 +167,25 @@ final class TaxiMapPhases {
             boolean kept = c.balance(bot) == FARE - 1 && c.main(() -> BusPhases.near(bot, stand) && hit(bot, at(PAY_X, PAY_Y)) == null);
             c.check("TAXIMAP-funds", REFS, zone && blocked && asked && pressed && kept, "구역 " + zone + ", 부족하면 표식을 누를 수 없음 " + blocked
                     + ", 확인 뒤 부족해지면 내지 않고 단추를 막음 " + kept);
+            c.run(bot::quit);
+        });
+
+        c.scenario("TAXIMAP-refund", REFS, () -> {
+            var bot = c.join("map_refund");
+            c.setBalance(bot, 100_000);
+            boolean asked = confirmScreen(c, bot, stand, name);
+            BusPhases.fill(c, building, Material.STONE);
+            boolean pressed = press(c, bot, at(PAY_X, PAY_Y));
+            boolean told = c.await(() -> bot.saw("요금은 돌려드렸어요"), 10_000);
+            c.ticks(40);
+            boolean refunded = c.balance(bot) == 100_000 && c.main(() -> BusPhases.near(bot, stand));
+            BusPhases.fill(c, building, Material.AIR);
+            boolean retry = confirmScreen(c, bot, stand, name) && press(c, bot, at(PAY_X, PAY_Y))
+                    && c.await(() -> bot.saw("도착했어요") && BusPhases.near(bot, building), 10_000);
+            c.ticks(40);
+            double paid = 100_000 - c.balance(bot);
+            c.check("TAXIMAP-refund", REFS, asked && pressed && told && refunded && retry && paid == FARE, "확인 화면 " + asked + ", 환불 안내 "
+                    + told + ", 잔액·위치 그대로 " + refunded + ", 바로 다시 이용 " + retry + ", 낸 돈 " + paid);
             c.run(bot::quit);
         });
 
