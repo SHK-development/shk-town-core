@@ -104,6 +104,26 @@ class LivingJobOffersTest {
         assertEquals("a:new", both.tool().orElseThrow().item(), "새 키가 우선");
     }
 
+    /** 실제 기동처럼 JAR 기본값을 연결해도, 파일에 없는 기능은 그 기능만 꺼지고 이전 키도 읽는다. */
+    @Test
+    void sectionsMissingFromTheServerFileDoNotDisableTheJobWhenJarDefaultsAreAttached() throws Exception {
+        var old = new YamlConfiguration();
+        old.loadFromString("basic-axe: {item: 'a:old', price: 50}");
+        old.setDefaults(resource("woodcutting.yml"));
+        var offers = LivingJobOffers.load(old);
+        assertEquals(new LivingJobOffers.Tool("a:old", 50), offers.tool().orElseThrow());
+        assertTrue(offers.promotions().isEmpty());
+        assertTrue(offers.exchanges().isEmpty());
+        assertTrue(offers.delivery().isEmpty());
+
+        for (var file : List.of("woodcutting.yml", "mining.yml", "fishing.yml", "farming.yml", "skinning.yml")) {
+            var empty = new YamlConfiguration();
+            empty.setDefaults(resource(file));
+            var none = LivingJobOffers.load(empty);
+            assertTrue(none.tool().isEmpty() && none.delivery().isEmpty() && none.purchase().isEmpty(), file);
+        }
+    }
+
     @Test
     void missingSectionsTurnTheFeatureOff() throws Exception {
         var none = offers("node: {mob: x}");

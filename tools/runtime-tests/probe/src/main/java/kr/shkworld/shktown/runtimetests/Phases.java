@@ -1234,7 +1234,7 @@ final class Phases {
         var node3 = c.main(() -> nodesAt(site3).stream().findFirst().orElse(null));
         Integer left = node3 == null ? null : c.main(() -> node3.getPersistentDataContainer().get(REMAINING,
                 org.bukkit.persistence.PersistentDataType.INTEGER));
-        c.check("A12-remaining-after-restart", "RESOURCE-NODE-AC-004", node3 != null
+        c.check("A12-remaining-after-restart", "RESOURCE-NODE-AC-004", node3 != null && left != null
                         && node3.getUniqueId().toString().equals(expect.getProperty("node3"))
                         && String.valueOf(left).equals(expect.getProperty("left3")),
                 "재시작 후 노드=" + (node3 == null ? "없음" : node3.getUniqueId()) + " 남은 횟수=" + left + " (재시작 전 "

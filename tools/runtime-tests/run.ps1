@@ -963,6 +963,8 @@ function Invoke-PhaseStep([string]$phase) {
             $mining = $mining -replace "(?m)^(\s*'석탄':.*box: )'shktown:mining_box'", "`$1'shktown:s8_missing_box'"
             # 노드 검증용: 채집 40틱, 재생성 20초, 미등록 추가 아이템 100%, 채광 교환 절 없음 (MINING-AC-006, RN-AC-002·004·011)
             $mining = $mining -replace '(?m)^(\s+ticks: )400', '${1}40'
+            # 40틱에서는 숙련 단축(1급당 10틱)과 도구 단축을 빼면 남는 시간이 없어 설정이 거부된다. 숙련 단축만 끈다.
+            $mining = $mining -replace '(?m)^(\s+rank-speed-ticks: )10', '${1}0'
             $mining = $mining -replace '(?m)^(\s+respawn-seconds: )1200', '${1}20'
             $mining = $mining -replace '(?m)^(\s+extras:)\r?$', "`$1`n    'shktown:s8_missing_extra': 100"
             $mining = $mining -replace '(?ms)^exchanges:.*?(?=^#|^delivery:)', ''
