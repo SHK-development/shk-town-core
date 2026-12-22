@@ -197,6 +197,7 @@ public class SHKTown extends JavaPlugin {
                 logProtectedWorlds(worlds);
             });
         }, "world-protection");
+        kr.shkworld.shktown.integration.craftengine.StartupPackBuild.register(this);
         // 폐기된 아이템 ID 바꾸기 (config.yml legacy-items). CraftEngine 아이템이라 CraftEngine이 있을 때만.
         if (getServer().getPluginManager().isPluginEnabled("CraftEngine")) {
             try {

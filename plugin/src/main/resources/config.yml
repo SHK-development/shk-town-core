@@ -416,6 +416,11 @@ ui:
     gain-millis: 4000
     promotion-millis: 6000
 
+# 서버를 켠 뒤 CraftEngine 리소스팩을 한 번 다시 만든다(콘솔 명령 ce reload pack). 플러그인·글꼴·그림을 바꾸고 재시작하면
+# 접속자가 새 팩을 받는다. 아이템·블록 설정은 다시 읽지 않는다. 끄면 운영자가 직접 실행한다. 바꾸면 서버를 재시작한다.
+resource-pack:
+  generate-on-start: true
+
 dev-commands:
   # 개발 서버 전용 테스트 명령(/shkdev). 운영 서버에서는 반드시 false로 둔다.
   enabled: false
