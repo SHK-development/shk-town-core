@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.config.location;
 
 import kr.shkworld.shktown.config.ServerYaml;
+import kr.shkworld.shktown.core.living.slaughter.PenRooms;
 import kr.shkworld.shktown.core.location.LocationRegistry;
 import kr.shkworld.shktown.core.mapsetup.LocationFileEdit;
 import org.bukkit.configuration.ConfigurationSection;
@@ -118,14 +119,18 @@ public final class Locations {
         return result;
     }
 
-    /** 이 ID를 쓰는 설정 파일 이름 (주석 줄 제외). 새 ID를 아무 설정도 가리키지 않으면 운영자에게 알리려고 쓴다. */
+    /**
+     * 이 ID를 쓰는 설정 파일 이름 (주석 줄 제외). 새 ID를 아무 설정도 가리키지 않으면 운영자에게 알리려고 쓴다. 도축 방 지점은
+     * 설정에 ID를 적지 않고 정해진 이름으로 찾으므로 이름만 보고 안다.
+     */
     public List<String> usedBy(String id) {
         var word = Pattern.compile("(?<![A-Za-z0-9_-])" + Pattern.quote(id) + "(?![A-Za-z0-9_-])");
         var result = new ArrayList<String>();
         try (var files = Files.list(plugin.getDataFolder().toPath())) {
             for (var file : files.filter(each -> each.toString().endsWith(".yml")).sorted().toList()) {
                 var name = file.getFileName().toString();
-                if (!name.equals(FILE) && Files.readString(file).lines()
+                boolean byName = name.equals("skinning.yml") && PenRooms.isRoomPoint(id);
+                if (byName || !name.equals(FILE) && Files.readString(file).lines()
                         .anyMatch(line -> !line.strip().startsWith("#") && word.matcher(line).find())) {
                     result.add(name);
                 }

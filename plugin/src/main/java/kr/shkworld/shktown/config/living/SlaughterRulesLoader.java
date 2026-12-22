@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.living;
 
+import kr.shkworld.shktown.config.ServerYaml;
 import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.core.living.slaughter.PenRooms;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
@@ -77,6 +78,7 @@ public final class SlaughterRulesLoader {
         var zone = ZoneId.of(text(config, "timezone"));
         var pens = new ArrayList<>(pens(config, animals, refs));
         pens.addAll(roomPens(config, animals, refs));
+        warnOverlaps(pens, refs);
         return new SlaughterRules(animals, extra, tickets, positive(session, "daily-entries"),
                 positive(session, "animals"), positive(session, "seconds"), health, positive(config, "experience-cap"),
                 zone, pens);
@@ -129,10 +131,11 @@ public final class SlaughterRulesLoader {
     /**
      * {@code pen-rooms.<동물>: {count, spread}}: 방 하나를 같은 간격으로 복사해 지은 우리들. 지점은 정해진 ID로 찾는다.
      * {@code pen_<동물>_1_spawn|entry|exit}와 간격을 재는 {@code pen_<동물>_2_spawn}. 등록이 모자라면 경고하고, 1번 방만이라도
-     * 쓸 수 있으면 1번 방만 연다. {@code pens}에 직접 적은 동물은 그 목록만 쓴다.
+     * 쓸 수 있으면 1번 방만 연다. {@code pens}에 직접 적은 동물은 그 목록만 쓰고, 방 지점까지 등록돼 있으면 무시했다고
+     * 알린다. 구간이 없는 예전 설정 파일은 배포 기본값을 쓴다.
      */
     private static List<Pen> roomPens(ConfigurationSection config, Map<String, Animal> animals, LocationRefs refs) {
-        var section = config.getConfigurationSection("pen-rooms");
+        var section = ServerYaml.sectionOrDefault(config, "pen-rooms");
         if (section == null) {
             return List.of();
         }
@@ -151,6 +154,9 @@ public final class SlaughterRulesLoader {
             double spread = spread(animal, room.getValues(false));
             if (!listed.contains(animal)) {
                 result.addAll(rooms(animal, count, spread, refs));
+            } else if (refs.find("pen_" + animal + "_1_spawn").isPresent()) {
+                refs.warn("skinning.yml pens에 " + animal + " 우리가 직접 적혀 있어 등록한 pen_" + animal
+                        + "_1_spawn 등 방 지점을 쓰지 않습니다. 복사한 방을 열려면 pens에서 " + animal + " 줄을 지우세요.");
             }
         }
         return result;
@@ -161,7 +167,7 @@ public final class SlaughterRulesLoader {
         String first = "pen_" + animal + "_1_";
         var missing = PEN_POINTS.stream().map(key -> first + key).filter(id -> refs.find(id).isEmpty()).toList();
         if (!missing.isEmpty()) {
-            refs.warn(where + ": 지점 " + String.join(", ", missing) + "이(가) 없어 우리를 열지 않습니다. /shkmap set으로 등록하세요.");
+            refs.warn(where + ": 지점 " + String.join(", ", missing) + "이(가) 없어 우리를 열지 않습니다. /shkmap set <지점> <사유>로 등록하세요.");
             return List.of();
         }
         var spawn = refs.find(first + "spawn").orElseThrow();
@@ -190,6 +196,21 @@ public final class SlaughterRulesLoader {
             refs.warn(where + ": 방 간격이 좁아 이웃한 방의 동물 생성 범위(spread " + spread + ")가 겹칩니다.");
         }
         return PenRooms.copies(room, step, count);
+    }
+
+    /** 서로 다른 동물의 우리가 겹치면 동물 쌍마다 한 번 알린다 (같은 동물의 복사 간격은 {@link #rooms}가 본다). */
+    private static void warnOverlaps(List<Pen> pens, LocationRefs refs) {
+        var told = new HashSet<String>();
+        for (int i = 0; i < pens.size(); i++) {
+            for (int j = i + 1; j < pens.size(); j++) {
+                var a = pens.get(i);
+                var b = pens.get(j);
+                if (!a.animal().equals(b.animal()) && PenRooms.overlap(a, b) && told.add(a.animal() + "," + b.animal())) {
+                    refs.warn("skinning.yml: 도축 우리 " + a.id() + ", " + b.id()
+                            + "의 동물 생성 범위가 겹칩니다. 방 위치나 count를 확인하세요.");
+                }
+            }
+        }
     }
 
     private static Point penPoint(kr.shkworld.shktown.core.location.Point at) {

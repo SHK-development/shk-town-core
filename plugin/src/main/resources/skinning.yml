@@ -77,8 +77,9 @@ promotions:
 
 # 개인 우리 (SLAUGHTER-DEC-002). 우리 수 = 그 동물의 동시 수용 인원
 # 동물마다 방 하나를 짓고 같은 간격으로 복사한 뒤 지점 네 개만 등록하면 나머지 방은 계산해서 연다 (재시작 없이 반영):
-#   1번 방: /shkmap set pen_<동물>_1_spawn (동물이 나올 가운데), pen_<동물>_1_entry (입장), pen_<동물>_1_exit (퇴장, 모든 방 공통)
-#   2번 방: /shkmap set pen_<동물>_2_spawn (방 간격 계산용. 1번 방과 같은 자리의 블록에 선다)
+# 자리에 서서 /shkmap set <지점> <사유>. 예: /shkmap set pen_cow_1_spawn 도축장 등록
+#   1번 방: pen_<동물>_1_spawn (동물이 나올 가운데), pen_<동물>_1_entry (입장), pen_<동물>_1_exit (퇴장, 모든 방 공통)
+#   2번 방: pen_<동물>_2_spawn (방 간격 계산용. 1번 방과 같은 자리의 블록에 선다)
 # count: 지은 방 수(지은 것보다 크게 적지 않는다), spread: 가운데에서 동물을 퍼뜨리는 반경(블록, 0이면 한 점)
 pen-rooms:
   chicken: {count: 5, spread: 3}

@@ -5,12 +5,15 @@ import kr.shkworld.shktown.core.living.slaughter.SlaughterRules.Point;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * 1번 방을 같은 간격으로 복사해 지은 도축 우리들. 1번 방의 지점과 2번 방의 생성 지점만으로 나머지 방의 위치를 계산한다.
  * 퇴장 위치는 모든 방이 함께 쓴다.
  */
 public final class PenRooms {
+    private static final Pattern ROOM_POINT = Pattern.compile("pen_[a-z0-9-]+_(1_(spawn|entry|exit)|2_spawn)");
+
     private PenRooms() {}
 
     /** 이웃한 방 사이의 간격(블록). */
@@ -46,6 +49,19 @@ public final class PenRooms {
                     first.spread(), shift(first.entry(), step, index), first.exit()));
         }
         return pens;
+    }
+
+    /** 두 우리의 동물 생성 범위가 겹치는가. */
+    public static boolean overlap(Pen a, Pen b) {
+        double reach = a.spread() + b.spread();
+        return a.world().equals(b.world()) && Math.abs(a.spawn().x() - b.spawn().x()) <= reach
+                && Math.abs(a.spawn().z() - b.spawn().z()) <= reach
+                && Math.abs(a.spawn().y() - b.spawn().y()) <= Pen.ENCLOSE_HEIGHT;
+    }
+
+    /** 복사한 우리의 위치를 정하는 지점 ID인가 ({@code pen_<동물>_1_spawn|entry|exit}, {@code pen_<동물>_2_spawn}). */
+    public static boolean isRoomPoint(String id) {
+        return ROOM_POINT.matcher(id).matches();
     }
 
     public static String id(String animal, int number) {

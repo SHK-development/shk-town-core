@@ -299,6 +299,30 @@ class LocationRefsLoadersTest {
                 """);
         assertEquals(1, pens.size());
         assertEquals(1, pens.getFirst().spawn().x());
+        assertTrue(warnings.stream().anyMatch(line -> line.contains("pens에서 pig 줄을 지우세요")), "무시한 이유를 알린다: " + warnings);
+    }
+
+    @Test
+    void 방_구간이_없는_예전_설정은_배포_기본값으로_연다() throws Exception {
+        var points = firstPigRoom();
+        points.put("pen_pig_2_spawn", at("island2", 26.5, 64, 20.5, 0));
+        var old = resource("skinning.yml");
+        old.set("pen-rooms", null);
+        old.setDefaults(resource("skinning.yml"));
+        var registry = LocationRegistry.parse(Map.of(), points, Map.of(), world -> true);
+        assertEquals(5, SlaughterRulesLoader.load(old, new LocationRefs(registry, warnings::add)).pens().size());
+    }
+
+    @Test
+    void 다른_동물의_방과_겹치면_알린다() throws Exception {
+        var points = firstPigRoom();
+        points.put("pen_pig_2_spawn", at("island2", 26.5, 64, 20.5, 0));
+        String cow = "pens:\n  - {id: cow-1, animal: cow, world: %s, spawn: [44, 64, 20], entry: [2, 64, 2], exit: [9, 64, 9]}\n";
+        assertEquals(6, rooms(points, cow.formatted("island2")).size());
+        assertEquals(1, warnings.stream().filter(line -> line.contains("pig-3") && line.contains("겹칩니다")).count(), warnings.toString());
+        warnings.clear();
+        rooms(points, cow.formatted("island1"));
+        assertTrue(warnings.stream().noneMatch(line -> line.contains("겹칩니다")), warnings.toString());
     }
 
     @Test
