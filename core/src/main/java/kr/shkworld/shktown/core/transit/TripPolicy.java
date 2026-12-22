@@ -22,6 +22,9 @@ public final class TripPolicy {
         if (state.isPresent()) {
             return state.get();
         }
+        if (mode == TransitMode.TRAIN) {
+            return new TripDecision.Refused(Refusal.MODE_UNAVAILABLE); // 표로 탄다 (TrainLine)
+        }
         if (mode == TransitMode.TAXI) {
             return decideTaxi(fromId, toId);
         }
@@ -69,7 +72,8 @@ public final class TripPolicy {
                 cabin.spot())).orElseGet(() -> new TripDecision.Refused(Refusal.NO_CABIN));
     }
 
-    private Optional<TripDecision> blocked(Set<BlockedState> active) {
+    /** 지금 상태 때문에 이용할 수 없으면 그 까닭. */
+    public Optional<TripDecision.Refused> blocked(Set<BlockedState> active) {
         return active.stream().filter(config.blocked()::contains).findFirst()
                 .map(state -> new TripDecision.Refused(Refusal.BLOCKED_STATE, state));
     }

@@ -6,6 +6,7 @@ import kr.shkworld.shktown.core.transit.Refusal;
 import kr.shkworld.shktown.core.transit.RideWait;
 import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TaxiWait;
+import kr.shkworld.shktown.core.transit.TrainMenu;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.core.transit.TransitMenu;
 import kr.shkworld.shktown.core.transit.TransitMode;
@@ -17,6 +18,7 @@ import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.alpha.PlayEvents;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -68,6 +70,9 @@ public final class TransitUse implements Listener {
     /** 순환 버스 요금을 확보할 수 없으면 둘 다 null이다. */
     private final TripPayments payments;
     private final BusBoarding boarding;
+    /** 이용 기록이나 결제를 쓸 수 없으면 둘 다 null이다. */
+    private final TrainRides trains;
+    private final TrainTickets tickets;
     /** 이용 중인 플레이어 (택시 대기 포함, 이동이 끝날 때까지). 메인 스레드에서만 접근한다. */
     private final Map<UUID, Waiting> using = new HashMap<>();
     /** 마지막으로 우클릭한 정류장·승강장. 그 자리에 있는 동안은 더 가까운 다른 지점보다 앞선다. */
@@ -90,12 +95,13 @@ public final class TransitUse implements Listener {
 
     /**
      * @param trips 결제 확인을 쓸 수 없으면 null
-     * @param payments 순환 버스 요금을 확보할 수 없으면 null, 이때 {@code boarding}도 null
+     * @param payments 순환 버스 요금을 확보할 수 없으면 null, 이때 {@code boarding}, {@code trains}, {@code tickets}도 null
      * @param fares 같은 이유로 null일 수 있다 (잔액을 읽지 못한 것으로 본다)
      */
     public TransitUse(JavaPlugin plugin, Messages messages, Supplier<TransitConfig> config,
                       Function<Player, Set<BlockedState>> activeStates, TripService trips,
-                      BusRides buses, TripPayments payments, BusBoarding boarding, TripFareService fares, String currency, PlayEvents events) {
+                      BusRides buses, TripPayments payments, BusBoarding boarding, TrainRides trains, TrainTickets tickets,
+                      TripFareService fares, String currency, PlayEvents events) {
         this.plugin = plugin;
         this.messages = messages;
         this.config = config;
@@ -104,6 +110,8 @@ public final class TransitUse implements Listener {
         this.buses = buses;
         this.payments = payments;
         this.boarding = boarding;
+        this.trains = trains;
+        this.tickets = tickets;
         this.fares = fares;
         this.currency = currency;
         this.events = events;
@@ -165,10 +173,13 @@ public final class TransitUse implements Listener {
         if (used == null) {
             return 0;
         }
-        long total = config.get().taxiRide().cooldownSeconds() * 1000L;
-        // 서버 시계를 뒤로 돌려도 설정한 시간보다 오래 막지 않는다
-        long left = Math.min(total, used + total - System.currentTimeMillis());
-        return (int) Math.max(0, Math.ceilDiv(left, 1000L));
+        return secondsLeft(used, config.get().taxiRide().cooldownSeconds());
+    }
+
+    /** {@code used}(ms)부터 {@code cooldownSeconds}가 지나려면 남은 초. 서버 시계를 뒤로 돌려도 설정한 시간보다 오래 막지 않는다. */
+    static int secondsLeft(long used, int cooldownSeconds) {
+        long total = cooldownSeconds * 1000L;
+        return (int) Math.max(0, Math.ceilDiv(Math.min(total, used + total - System.currentTimeMillis()), 1000L));
     }
 
     public TransitConfig config() {
@@ -179,7 +190,47 @@ public final class TransitUse implements Listener {
         return buses;
     }
 
+    /** 표를 쓰고 기다리는 기차. */
+    public Optional<TrainMenu.Waiting> train(Player player) {
+        return trains == null ? Optional.empty() : trains.waiting(player);
+    }
+
+    /** 기차표 구매 화면의 값. */
+    TrainMenu.Tickets tickets(Player player) {
+        return tickets == null ? new TrainMenu.Tickets(config.get().train().ticket().price(), 1, 0, Optional.empty(), false)
+                : tickets.view(player);
+    }
+
     // --- 이용 ---
+
+    public void buyTickets(Player player, String amount) {
+        if (tickets == null) {
+            messages.send(player, "transit.unavailable");
+        } else {
+            tickets.buy(player, amount);
+        }
+    }
+
+    public void cancelTrain(Player player) {
+        if (trains == null) {
+            messages.send(player, "transit-use.train.not-waiting");
+        } else {
+            trains.cancel(player);
+        }
+    }
+
+    boolean gate(Block block) {
+        return config.get().train().gateAt(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()).isPresent();
+    }
+
+    /** 개찰구나 기차를 우클릭했다. */
+    void boardTrain(Player player, Block gate) {
+        if (trains == null) {
+            messages.send(player, "transit.unavailable");
+        } else if (free(player)) {
+            trains.board(player, gate);
+        }
+    }
 
     /** 지금 선 정류장에서 순환 노선을 골라 탑승을 신청한다. */
     public void board(Player player, String routeId) {
@@ -228,7 +279,8 @@ public final class TransitUse implements Listener {
     /** 다른 교통을 이용하고 있지 않은가. 이용 중이면 알린다. */
     private boolean free(Player player) {
         String refusal = buses.riding(player) ? "transit-use.bus.riding"
-                : using.containsKey(player.getUniqueId()) || boarding != null && boarding.waiting(player) ? "transit-use.in-use" : null;
+                : using.containsKey(player.getUniqueId()) || boarding != null && boarding.waiting(player)
+                || trains != null && trains.riding(player) ? "transit-use.in-use" : null;
         if (refusal != null) {
             messages.send(player, refusal);
         }
@@ -459,6 +511,9 @@ public final class TransitUse implements Listener {
         using.clear();
         if (boarding != null) {
             boarding.shutdown();
+        }
+        if (trains != null) {
+            trains.shutdown();
         }
         buses.shutdown();
     }

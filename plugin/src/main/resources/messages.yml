@@ -1510,7 +1510,7 @@ transit:
 # 교통 이용 흐름 (/교통, 이용 메뉴, 택시 대기). [임시] 명령·문구는 UI/UX 확정 전 임시다.
 transit-use:
   players-only: '플레이어만 쓸 수 있는 명령이에요.'
-  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 버스 <노선 ID> | /교통 하차 [정류장 ID]</gray>'
+  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 버스 <노선 ID> | /교통 하차 [정류장 ID] | /교통 기차표 <수량> | /교통 기차취소</gray>'
   not-here: '정류장·역·택시 승강장 근처에서만 이용할 수 있어요.'
   in-use: '이미 이용 중이에요. 잠시만 기다려 주세요.'
   taxi-cooldown: '택시는 <time> 뒤에 다시 이용할 수 있어요.'
@@ -1579,6 +1579,31 @@ transit-use:
     put-off:
       blocked: '<red>지금은 버스를 탈 수 없는 상태라 <station>에 내렸어요.</red>'
       route-changed: '<yellow>버스 노선이 바뀌어 <station>에 내렸어요.</yellow>'
+  # 기차 (TRANSIT-REQ-093~095). ~습니다로 끝나는 문구는 기획서 원문이다.
+  train:
+    # 역에 띄우는 글자와 기다리는 사람의 액션바
+    sign: '<yellow>다음 기차 출발까지 <seconds>초 남았습니다.</yellow>'
+    waiting: '<yellow>다음 기차 출발까지 <seconds>초 남았습니다.</yellow> <gray>웅크리면 취소 화면이 열립니다.</gray>'
+    stay: '<yellow>출발할 때까지 대기 구역에서 기다려 주세요.</yellow>'
+    boarded: '<green>기차표 1장을 사용했어요.</green> <gray><seconds>초 뒤 <station>으로 출발해요.</gray>'
+    arrived: '<green><station>에 도착했어요.</green> <gray>기차는 <time> 뒤에 다시 탈 수 있어요.</gray>'
+    arrived-late: '<green>타고 있던 기차가 도착했어요.</green>'
+    closed: '아직 운행하지 않는 기차예요.'
+    cooldown: '기차는 <time> 뒤에 다시 탈 수 있어요.'
+    no-ticket: '기차표가 없어요. 판매원에게서 기차표를 사 주세요.'
+    cancel-command: '<gray>탑승을 취소하려면 /교통 기차취소. 기차표는 돌려받지 못해요.</gray>'
+    cancelled: '<yellow>기차 탑승을 취소했어요.</yellow> <gray>기차표는 반환되지 않아요.</gray>'
+    not-waiting: '기다리는 기차가 없어요.'
+    refunded: '<yellow>기차를 태워 드리지 못했어요.</yellow> <gray>기차표 1장을 돌려드렸어요.</gray>'
+    quit: '<gray>기차를 기다리던 중 접속이 끊겨 승강장으로 돌아왔어요. 기차표는 반환되지 않아요.</gray>'
+    unknown: '기차표를 돌려드려야 하는지 확인하지 못했어요. 다시 접속하면 한 번 더 확인해요. 계속 보이면 관리자에게 문의해 주세요.'
+    # 기차표 구매
+    ticket-bought: '<green>기차표 <amount>장을 샀어요.</green> <gray><price>원</gray>'
+    ticket-amount: '1장부터 <most>장까지 살 수 있어요.'
+    ticket-no-money: '잔액이 부족해요. 모두 <price>원이에요.'
+    ticket-no-space: '가방에 기차표를 넣을 자리가 없어요. 돈은 빠지지 않았어요.'
+    ticket-closed: '지금은 기차표를 팔지 않아요.'
+    no-seller: '기차표 판매원 가까이에서 살 수 있어요.'
 
 # 택시 약도 화면 안의 글 (TRANSIT-REQ-071). 화면 글꼴에 등록된 글자만 보이므로, 새 글자를 쓰려면 서버 저장소의 tools/ui/charset.py에
 # 먼저 등록해야 한다. 색과 굵기는 화면이 정하므로 태그를 쓰지 않는다. 다른 화면과 같이 합니다체를 쓴다.

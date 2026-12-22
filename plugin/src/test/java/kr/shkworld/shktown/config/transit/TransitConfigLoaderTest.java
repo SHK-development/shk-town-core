@@ -47,7 +47,10 @@ class TransitConfigLoaderTest {
         var config = shippedWith();
 
         assertEquals(Optional.of(500L), config.fare(TransitMode.BUS), "순환버스 500원 [확정] (TRANSIT-REQ-052)");
-        assertEquals(Optional.of(500L), config.fare(TransitMode.TRAIN), "기차 500원 [확정]");
+        assertEquals(1000, config.train().ticket().price(), "기차표 1,000원 [확정]");
+        assertEquals(60, config.train().intervalSeconds(), "매분 00초 [확정]");
+        assertEquals(300, config.train().cooldownSeconds(), "기차 재사용 5분 [확정]");
+        assertTrue(!config.train().open(), "두 역을 등록하기 전에는 운행하지 않는다");
         assertEquals(List.of(), config.network().routes());
         assertTrue(config.warnings().stream().allMatch(warning -> warning.contains("/shkmap set")),
                 "좌표 미등록 말고 다른 경고는 없어야 한다: " + config.warnings());
@@ -117,6 +120,15 @@ class TransitConfigLoaderTest {
                 config.network().stations(TransitMode.BUILDING).stream().map(station -> station.id()).toList());
     }
 
+    @Test
+    void shippedTrainRunsWhenBothStationsAreRegistered() throws IOException {
+        var line = shippedWith("train_gate_1", "train_hall_1", "train_platform_1", "train_gate_2", "train_hall_2",
+                "train_platform_2").train();
+
+        assertTrue(line.open());
+        assertEquals("2섬 기차역", line.other(line.end("island1").orElseThrow()).orElseThrow().name());
+    }
+
     /** 새 맵을 옛 맵과 같은 월드 이름으로 넣으면 옛 2섬 역 좌표가 locations.yml에 남아 있다. */
     @Test
     void shippedTrainStaysClosedWhenOldIslandTwoPointsRemain() throws IOException {
@@ -125,8 +137,7 @@ class TransitConfigLoaderTest {
 
         assertEquals(List.of("train_station"),
                 config.network().stations(TransitMode.TRAIN).stream().map(station -> station.id()).toList());
-        var railway = config.network().station(TransitMode.TRAIN, "train_station").orElseThrow();
-        assertEquals(List.of(), TransitOptions.destinations(config, railway), "기차로 갈 곳은 없다");
+        assertTrue(!config.train().open(), "옛 역 좌표로는 운행하지 않는다");
         var stand = config.network().station(TransitMode.TAXI, "taxi_01").orElseThrow();
         assertEquals(List.of("train_station"), TransitOptions.destinations(config, stand).stream()
                 .map(TransitOptions.Option::station).filter(station -> station.mode() == TransitMode.TRAIN).map(Station::id).toList());

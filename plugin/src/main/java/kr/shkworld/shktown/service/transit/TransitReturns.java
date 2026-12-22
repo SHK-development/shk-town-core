@@ -18,6 +18,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * 공간에 갇히지 않는다 (TRANSIT-REQ-085·090).
  */
 public final class TransitReturns implements Listener {
+    private static final String REJOINED = "transit-use.rejoined";
+
     private final JavaPlugin plugin;
     private final Messages messages;
     private final Supplier<TransitConfig> config;
@@ -36,7 +38,7 @@ public final class TransitReturns implements Listener {
     /** 접속해 있는 사람부터 돌려놓는다 (플러그인만 다시 켰을 때). */
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        plugin.getServer().getOnlinePlayers().forEach(this::bringBack);
+        plugin.getServer().getOnlinePlayers().forEach(player -> bringBack(player, REJOINED));
     }
 
     void remember(Player player, Station place) {
@@ -49,10 +51,21 @@ public final class TransitReturns implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        bringBack(event.getPlayer());
+        bringBack(event.getPlayer(), REJOINED);
     }
 
-    private void bringBack(Player player) {
+    /** 지금 돌려놓는다. 도중에 접속이 끊기면 다음 접속 때 다시 한다. */
+    void bringBack(Player player, Station place, String message) {
+        bringBack(player, format(place), message);
+    }
+
+    /** @param place {@link #format}으로 만든 자리. 알아볼 수 없으면 월드 시작 지점으로 보낸다 */
+    void bringBack(Player player, String place, String message) {
+        player.getPersistentDataContainer().set(key, PersistentDataType.STRING, place);
+        bringBack(player, message);
+    }
+
+    private void bringBack(Player player, String message) {
         var saved = player.getPersistentDataContainer().get(key, PersistentDataType.STRING);
         if (saved == null) {
             return;
@@ -60,31 +73,31 @@ public final class TransitReturns implements Listener {
         var target = parse(saved);
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (target.isEmpty()) {
-                returnToSpawn(player);
+                returnToSpawn(player, message);
                 return;
             }
             mover.moveTo(player, target.get(), config.get().searchRange(), moved -> {
                 if (moved instanceof TripFareService.Move.Moved) {
-                    returned(player);
+                    returned(player, message);
                 } else if (player.isOnline()) {
-                    returnToSpawn(player);
+                    returnToSpawn(player, message);
                 }
             });
         });
     }
 
-    private void returnToSpawn(Player player) {
+    private void returnToSpawn(Player player, String message) {
         player.teleportAsync(player.getWorld().getSpawnLocation()).thenAccept(moved ->
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
                     if (moved && player.isOnline()) {
-                        returned(player);
+                        returned(player, message);
                     }
                 }));
     }
 
-    private void returned(Player player) {
+    private void returned(Player player, String message) {
         forget(player);
-        messages.send(player, "transit-use.rejoined");
+        messages.send(player, message);
     }
 
     static String format(Station place) {

@@ -48,11 +48,8 @@ class TripPolicyTest {
     }
 
     @Test
-    void trainRideChargesTheConfirmedFareInBothDirections() {
-        var policy = policy(Map.of());
-
-        assertEquals(500, assertInstanceOf(TripDecision.Accepted.class, policy.decide(TransitMode.TRAIN, "t1", "t2", Set.of())).fare());
-        assertEquals(500, assertInstanceOf(TripDecision.Accepted.class, policy.decide(TransitMode.TRAIN, "t2", "t1", Set.of())).fare());
+    void trainsAreBoardedWithATicketInsteadOfAFare() {
+        assertEquals(Refusal.MODE_UNAVAILABLE, refusal(policy(Map.of()).decide(TransitMode.TRAIN, "t1", "t2", Set.of())));
     }
 
     @Test
@@ -62,7 +59,6 @@ class TripPolicyTest {
         assertEquals(Refusal.UNKNOWN_STATION, refusal(policy.decide(TransitMode.BUS, "a", "nowhere", Set.of())));
         assertEquals(Refusal.UNKNOWN_STATION, refusal(policy.decide(TransitMode.BUS, "nowhere", "a", Set.of())));
         assertEquals(Refusal.UNKNOWN_STATION, refusal(policy.decide(TransitMode.BUS, "a", "t1", Set.of())), "기차역은 버스 정류장이 아님");
-        assertEquals(Refusal.UNKNOWN_STATION, refusal(policy.decide(TransitMode.TRAIN, "t1", "a", Set.of())));
     }
 
     @Test

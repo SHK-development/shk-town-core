@@ -52,7 +52,7 @@ class TransitOptionsTest {
     }
 
     @Test
-    void tiesGoToBusThenTrainThenTaxi() {
+    void tiesGoToBusThenTaxiAndStationsAreNotBoardedFromAMenu() {
         var reg = kr.shkworld.shktown.core.location.LocationRegistry.parse(Map.of(), Map.of(
                 "p_bus1", TransitTestNetwork.point("world", 0, 64, 0),
                 "p_bus2", TransitTestNetwork.point("world", 50, 64, 0),
@@ -63,7 +63,7 @@ class TransitOptionsTest {
         var taxi = Map.<String, Object>of("stands", List.of("p_taxi"));
 
         assertEquals(TransitMode.BUS, mode(Map.of("bus", bus, "train", train, "taxi", taxi), reg));
-        assertEquals(TransitMode.TRAIN, mode(Map.of("train", train, "taxi", taxi), reg));
+        assertEquals(TransitMode.TAXI, mode(Map.of("train", train, "taxi", taxi), reg), "기차는 개찰구에서 표로 탄다");
         assertEquals(TransitMode.TAXI, mode(Map.of("taxi", taxi), reg));
     }
 
@@ -84,25 +84,6 @@ class TransitOptionsTest {
         // bus_b는 r1에만 있어 r1의 정류장만 간다
         var fromB = config.network().station(TransitMode.BUS, "bus_b").orElseThrow();
         assertEquals(List.of("bus_a", "bus_c"), ids(TransitOptions.destinations(config, fromB)));
-    }
-
-    @Test
-    void trainOffersEveryOtherStationAtTheFlatFareRegardlessOfSide() {
-        var config = config(Map.of());
-        var from = config.network().station(TransitMode.TRAIN, "train_city").orElseThrow();
-
-        var options = TransitOptions.destinations(config, from);
-
-        assertEquals(List.of("train_farm"), ids(options));
-        assertEquals(500, options.get(0).fare().orElseThrow());
-    }
-
-    @Test
-    void missingModeFareLeavesTheFareUndecidedInsteadOfGuessing() {
-        var config = config(Map.of("train", Map.of("stations", List.of("train_city", "train_farm"))));
-        var from = config.network().station(TransitMode.TRAIN, "train_city").orElseThrow();
-
-        assertTrue(TransitOptions.destinations(config, from).get(0).fare().isEmpty());
     }
 
     @Test
@@ -143,7 +124,7 @@ class TransitOptionsTest {
                 "좌표 없는 건물은 빠지고, 역과 자리가 같은 건물은 두 목록에 모두 나온다");
         assertTrue(String.join("", config.warnings()).contains("not_registered"));
         assertTrue(TransitOptions.nearest(config, "world", 40, 64, 0).filter(h -> h.station().mode() == TransitMode.BUILDING).isEmpty());
-        assertTrue(NavStations.entries(config.network()).stream().noneMatch(entry -> entry.get("name").equals("시청")));
+        assertTrue(NavStations.entries(config).stream().noneMatch(entry -> entry.get("name").equals("시청")));
     }
 
     @Test

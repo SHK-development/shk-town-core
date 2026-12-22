@@ -21,7 +21,7 @@ import java.util.Set;
  * <p>locations.yml의 지점에는 kind가 없으므로 정류장 종류(bus_stop·taxi_stand·train_station)는 transit.yml의 어느
  * 섹션에 적었는가로 정한다.
  */
-public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, TaxiProvisional taxi, TaxiRide taxiRide,
+public record TransitConfig(Optional<Long> busFare, TrainLine train, TaxiProvisional taxi, TaxiRide taxiRide,
                             Optional<TaxiMap> taxiMap, double boardRadius, Menus menus, TransitObjects objects, int searchRange, Set<BlockedState> blocked,
                             int combatSeconds, BusTrip.Hub hub, TransitNetwork network, List<String> warnings) {
     /** 도착 좌표에서 위아래로 안전한 자리를 찾는 범위(블록) 기본값. */
@@ -85,7 +85,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
 
     /** 요금 키가 아예 없을 때와 올바르지 않을 때 모두 이 수단을 이용할 수 없게 한다. */
     public static TransitConfig empty() {
-        return new TransitConfig(Optional.empty(), Optional.empty(), TaxiProvisional.DEFAULT, TaxiRide.DEFAULT, Optional.empty(),
+        return new TransitConfig(Optional.empty(), TrainLine.DEFAULT, TaxiProvisional.DEFAULT, TaxiRide.DEFAULT, Optional.empty(),
                 DEFAULT_BOARD_RADIUS, Menus.DEFAULT, TransitObjects.DEFAULT, DEFAULT_SEARCH_RANGE, EnumSet.noneOf(BlockedState.class),
                 DEFAULT_COMBAT_SECONDS, DEFAULT_HUB, TransitNetwork.empty(), List.of());
     }
@@ -98,8 +98,8 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
     public Optional<Long> fare(TransitMode mode) {
         return switch (mode) {
             case BUS -> busFare;
-            case TRAIN -> trainFare;
-            case TAXI, BUILDING -> Optional.empty(); // 택시는 정액이 없고 구간마다 거리로 계산한다 (TaxiFare)
+            // 기차는 표로 타고, 택시는 정액이 없고 구간마다 거리로 계산한다 (TaxiFare)
+            case TRAIN, TAXI, BUILDING -> Optional.empty();
         };
     }
 
@@ -119,7 +119,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         parseStations(train, "stations", TransitMode.TRAIN, registry, stations, warnings);
         parseStations(taxi, "stands", TransitMode.TAXI, registry, stations, warnings);
         parseStations(taxi, "buildings", TransitMode.BUILDING, registry, stations, warnings);
-        return new TransitConfig(fare(bus, "bus.fare", warnings), fare(train, "train.fare", warnings),
+        return new TransitConfig(fare(bus, "bus.fare", warnings), TrainLineParser.parse(train, registry, warnings),
                 taxi(taxi, warnings), taxiRide(taxi, warnings), TaxiMapParser.parse(section(taxi, "map", warnings), warnings),
                 boardRadius(root, warnings),
                 new Menus(menu(root, "", "menu", Menus.DEFAULT.choose(), warnings),
@@ -237,7 +237,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
     }
 
     /** 메뉴 이름은 콘솔 명령 {@code shkui open <이름> <플레이어>}에 들어가므로 영문·숫자·_·-만 받는다. 빈 값은 메뉴를 쓰지 않는다. */
-    private static String menu(Map<?, ?> section, String prefix, String key, String fallback, List<String> warnings) {
+    static String menu(Map<?, ?> section, String prefix, String key, String fallback, List<String> warnings) {
         if (!section.containsKey(key)) {
             return fallback;
         }
@@ -280,7 +280,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
                 (float) size(look, "click-height", where, d.clickHeight(), 0.5, 16, warnings));
     }
 
-    private static double size(Map<?, ?> section, String key, String where, double fallback, double min, double max,
+    static double size(Map<?, ?> section, String key, String where, double fallback, double min, double max,
                                List<String> warnings) {
         var value = section.get(key);
         if (value == null) {
@@ -501,7 +501,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
     }
 
     /** 좌표를 아직 등록하지 않은 지점은 건축 중에 여럿일 수 있어 한 줄로 묶어 알린다. */
-    private static String unregistered(List<String> missing) {
+    static String unregistered(List<String> missing) {
         return missing.isEmpty() ? "" : ". 좌표가 없는 지점 " + missing.size() + "곳: " + String.join(", ", missing)
                 + " (그 자리에 서서 /shkmap set <지점 id>)";
     }
@@ -658,7 +658,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
 
     // --- 값 읽기 ---
 
-    private static Map<?, ?> section(Map<?, ?> parent, String key, List<String> warnings) {
+    static Map<?, ?> section(Map<?, ?> parent, String key, List<String> warnings) {
         var value = parent.get(key);
         if (value == null) {
             return Map.of();
@@ -670,7 +670,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         return Map.of();
     }
 
-    private static List<?> list(Map<?, ?> section, String key, String where, List<String> warnings) {
+    static List<?> list(Map<?, ?> section, String key, String where, List<String> warnings) {
         var value = section.get(key);
         if (value == null) {
             return List.of();

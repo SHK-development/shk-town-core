@@ -39,7 +39,7 @@ class TransitConfigTest {
 
         assertEquals(List.of(), config.warnings());
         assertEquals(Optional.of(300L), config.fare(TransitMode.BUS));
-        assertEquals(Optional.of(500L), config.fare(TransitMode.TRAIN));
+        assertEquals(Optional.empty(), config.fare(TransitMode.TRAIN), "기차는 표로 탄다 (TrainLine)");
         assertEquals(List.of(), config.network().routes(), "노선·역이 없어도 정상 (맵 확정 전)");
         assertEquals(List.of(), config.network().stations(TransitMode.TRAIN));
     }
@@ -103,11 +103,10 @@ class TransitConfigTest {
     @Test
     void invalidFareDisablesThatModeInsteadOfChargingSomethingElse() {
         var config = TransitConfig.parse(root(Map.of("fare", "free", "routes", List.of()),
-                Map.of("fare", 0), Map.of()), REGISTRY);
+                Map.of(), Map.of()), REGISTRY);
 
         assertEquals(Optional.empty(), config.busFare());
-        assertEquals(Optional.empty(), config.trainFare());
-        assertEquals(2, config.warnings().size());
+        assertEquals(1, config.warnings().size());
     }
 
     @Test

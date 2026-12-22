@@ -6,7 +6,8 @@
 #    객실에서 하차벨을 누르면 다음 정류장에서 내리고(서 있을 때 누르면 바로) 다시 누르면 꺼진다. 프리미엄은 내릴 정류장을 예약할 수 있다.
 #  - 2섬 버스: 정류장의 버스를 우클릭해 같은 노선의 다른 정류장을 고르면 바로 이동한다. 섬 사이는 다니지 않는다.
 #  - 택시: 승강장의 택시를 우클릭해 목적지를 고르면 요금을 내고 바로 이동한다. 요금은 기본 요금 + 거리.
-#  - 기차: 역에서 다른 역을 고르면 바로 이동한다. 운행 방식은 [미정]이며 지금 것은 이전 구현 그대로다.
+#  - 기차: 판매원에게서 기차표를 사고, 역의 개찰구나 기차를 우클릭하면 표 한 장을 쓰고 대기 구역으로 들어간다. 매분 00초에 두 역에서 함께
+#    떠나 상대편 역에 바로 도착한다. 기다리다 웅크리면 취소 화면이 열린다. 직접 취소하거나 접속을 끊으면 표는 돌려받지 못한다.
 #
 # 위치 등록: 아래 ref는 locations.yml의 지점 id다. 게임에서 그 자리에 서서 /shkmap set <지점 id> <사유>로 등록하면 재시작 없이 바로
 # 쓰인다. 하차벨·노선도처럼 우클릭할 블록은 그 블록을 바라보고 /shkmap setblock <지점 id> <사유>로 등록한다. 등록하지 않은 지점은
@@ -18,11 +19,11 @@
 #
 # 요금이 없거나 1 이상의 정수가 아니면 그 수단은 이용할 수 없다 (다른 요금으로 받지 않는다).
 # 요금의 절반은 국고로 들어가고 나머지는 사라진다 [확정]. 비율은 config.yml의 treasury.revenue-percent에 있다
-# (TRANSIT_RIDE 순환 버스, TRANSIT_FARE 2섬 버스).
+# (TRANSIT_RIDE 순환 버스, TRANSIT_TICKET 기차표를 판 돈, TRANSIT_FARE 2섬 버스).
 
 # 정류장·역·승강장 근처로 보는 반경(블록, 0 초과 64 이하) [임시]. 이 안에서 가장 가까운 곳이 지금 있는 곳이다.
 board-radius: 6
-# 목적지를 고르는 화면(UI Glyphwork) 이름: 2섬 버스와 기차. 화면 이름을 비우면 화면 대신 글로 안내한다 (아래 stop-menu, menu도 같다).
+# 목적지를 고르는 화면(UI Glyphwork) 이름: 2섬 버스. 화면 이름을 비우면 화면 대신 글로 안내한다 (아래 stop-menu, menu도 같다).
 menu: shk-transit
 
 bus:
@@ -92,17 +93,27 @@ bus:
         - {ref: bus_freshwater, name: 민물낚시장}
 
 train:
-  fare: 500                 # [확정] 편도 1회, 반대 방향도 같은 요금
-  # side(city 또는 countryside)는 안내용이며 선택이다.
-  # 기차 운행은 기획 미정이라 2섬 역은 꺼 둔다 [임시] (POL-111). 새 맵에서 지점을 찍은 뒤 그 줄의 주석(#)을 푼다.
-  # 1섬 기차역만 있으면 기차로 갈 곳은 없고, 택시 목적지로만 나온다.
+  # 기차표. 판매원 NPC는 shkui open shk-train-ticket <플레이어>로 화면을 연다. price는 [확정].
+  # seller-range: 판매원 지점에서 이만큼(블록) 안에 있어야 살 수 있다.
+  ticket: {item: 'shktown:transit_train_ticket', price: 1000, seller-range: 8}
+  cancel-menu: shk-train-cancel   # 기다리다 웅크리면 여는 취소 화면
+  line:
+    interval-seconds: 60          # [확정] 출발 간격(초). 60이면 매분 00초
+    cooldown-seconds: 300         # [확정] 도착한 뒤 다시 탈 때까지(초)
+    hall-radius: 16               # area를 등록하지 않은 역에서 hall 둘레 이만큼(블록)을 대기 구역으로 본다
+    # 두 역. gate·hall·platform을 두 역 모두 등록해야 운행하고, 그 전에는 표도 팔지 않는다.
+    #   gate: 우클릭하면 타는 개찰구나 기차. 블록 지점(/shkmap setblock)이나 구역(/shkmap setzone <id> train), [a, b]처럼 여러 개도 된다.
+    #   hall: 표를 쓴 뒤 기다리는 자리 (승강장이나 건축된 기차 안)      area: 기다리는 동안 다닐 수 있는 구역 (/shkmap setzone <id> train)
+    #   platform: 취소하거나 접속을 끊은 사람이 나오는 승강장. 상대편 역에서 온 사람도 여기 내린다. 따로 두려면 arrive: <지점 id>를 적는다.
+    #   seller: 기차표 판매원 자리      sign: 다음 출발까지 남은 시간을 띄우는 자리
+    ends:
+      - {id: island1, name: 1섬 기차역, island: island1, gate: train_gate_1, hall: train_hall_1, area: train_area_1,
+         platform: train_platform_1, seller: train_seller_1, sign: train_sign_1}
+      - {id: island2, name: 2섬 기차역, island: island2, gate: train_gate_2, hall: train_hall_2, area: train_area_2,
+         platform: train_platform_2, seller: train_seller_2, sign: train_sign_2}
+  # 택시로 갈 수 있는 기차역. 위의 두 역과는 따로다. side(city 또는 countryside)는 안내용이며 선택이다.
   stations:
     - {ref: train_station, name: 1섬 기차역, island: island1, side: city}
-    # - {ref: train_lumberyard, name: 벌목장역, island: island2, side: countryside}
-    # - {ref: train_mine, name: 광산역, island: island2, side: countryside}
-    # - {ref: train_farm, name: 농장역, island: island2, side: countryside}
-    # - {ref: train_slaughterhouse, name: 도축장역, island: island2, side: countryside}
-    # - {ref: train_freshwater, name: 민물낚시장역, island: island2, side: countryside}
 
 taxi:
   menu: shk-taxi            # 택시 목적지 화면 (목록)

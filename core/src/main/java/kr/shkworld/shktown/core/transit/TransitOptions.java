@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.core.transit;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -25,10 +26,12 @@ public final class TransitOptions {
     }
 
     /**
-     * 반경 안에서 가장 가까운 정류장. 거리가 같으면 버스, 기차, 택시 순으로 고른다.
+     * 반경 안에서 가장 가까운 정류장이나 승강장. 거리가 같으면 버스, 택시 순으로 고른다.
      */
     public static Optional<Here> nearest(TransitConfig config, String world, double x, double y, double z) {
-        return nearest(config, world, x, y, z, config.boardRadius() * config.boardRadius());
+        var stations = new ArrayList<>(config.network().stations(TransitMode.BUS));
+        stations.addAll(config.network().stations(TransitMode.TAXI));
+        return nearest(stations, world, x, y, z, config.boardRadius() * config.boardRadius());
     }
 
     /**
@@ -36,38 +39,18 @@ public final class TransitOptions {
      * (내비가 다른 월드 목적지 대신 안내할 곳). 없으면 비어 있다. 거리가 같을 때의 순서는 {@link #nearest}와 같다.
      */
     public static Optional<Here> nearestInWorld(TransitConfig config, String world, double x, double y, double z) {
-        return nearest(config, world, x, y, z, Double.POSITIVE_INFINITY, true);
-    }
-
-    private static Optional<Here> nearest(TransitConfig config, String world, double x, double y, double z,
-                                          double bestSquared) {
-        return nearest(config, world, x, y, z, bestSquared, false);
-    }
-
-    private static Optional<Here> nearest(TransitConfig config, String world, double x, double y, double z,
-                                          double bestSquared, boolean crossWorldOnly) {
-        Station best = null;
-        boolean found = false;
-        for (var mode : TransitMode.values()) {
-            boolean crossesIslands = mode == TransitMode.TRAIN || mode == TransitMode.TAXI && config.taxiRide().interIsland();
-            if (!mode.boardable() || crossWorldOnly && !crossesIslands) {
-                continue;
-            }
-            for (var station : config.network().stations(mode)) {
-                if (!station.world().equals(world)) {
-                    continue;
-                }
-                double dx = station.x() - x;
-                double dy = station.y() - y;
-                double dz = station.z() - z;
-                double squared = dx * dx + dy * dy + dz * dz;
-                if (squared <= bestSquared && (!found || squared < distanceSquared(best, x, y, z))) {
-                    best = station;
-                    found = true;
-                }
-            }
+        var stations = new ArrayList<>(config.network().stations(TransitMode.TRAIN));
+        config.train().ends().stream().map(TrainLine.End::platform).forEach(stations::add);
+        if (config.taxiRide().interIsland()) {
+            stations.addAll(config.network().stations(TransitMode.TAXI));
         }
-        return found ? Optional.of(new Here(best, Math.sqrt(distanceSquared(best, x, y, z)))) : Optional.empty();
+        return nearest(stations, world, x, y, z, Double.POSITIVE_INFINITY);
+    }
+
+    private static Optional<Here> nearest(List<Station> stations, String world, double x, double y, double z, double withinSquared) {
+        return stations.stream().filter(station -> station.world().equals(world) && distanceSquared(station, x, y, z) <= withinSquared)
+                .min(Comparator.comparingDouble(station -> distanceSquared(station, x, y, z)))
+                .map(station -> new Here(station, Math.sqrt(distanceSquared(station, x, y, z))));
     }
 
     private static double distanceSquared(Station station, double x, double y, double z) {
@@ -81,9 +64,8 @@ public final class TransitOptions {
     public static List<Option> destinations(TransitConfig config, Station from) {
         return switch (from.mode()) {
             case BUS -> bus(config, from);
-            case TRAIN -> train(config, from);
             case TAXI -> taxi(config, from);
-            case BUILDING -> List.of();
+            case TRAIN, BUILDING -> List.of(); // 기차는 표로 정해진 상대편 역에만 간다
         };
     }
 
@@ -101,17 +83,6 @@ public final class TransitOptions {
             config.network().station(TransitMode.BUS, id).filter(station -> station.island().equals(from.island()))
                     .ifPresent(station -> result.add(new Option(station, optional(config.busFare(from.id(), station.id())),
                             OptionalDouble.empty())));
-        }
-        return result;
-    }
-
-    private static List<Option> train(TransitConfig config, Station from) {
-        var fare = config.fare(TransitMode.TRAIN);
-        var result = new ArrayList<Option>();
-        for (var station : config.network().stations(TransitMode.TRAIN)) {
-            if (!station.id().equals(from.id())) {
-                result.add(new Option(station, optional(fare), OptionalDouble.empty()));
-            }
         }
         return result;
     }

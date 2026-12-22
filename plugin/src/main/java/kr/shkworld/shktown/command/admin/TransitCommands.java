@@ -76,8 +76,11 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
 
     private void list(CommandSender sender) {
         var config = settings.get();
-        sender.sendMessage("요금: 버스 " + config.busFare().map(String::valueOf).orElse("사용 불가") + ", 기차 "
-                + config.trainFare().map(String::valueOf).orElse("사용 불가"));
+        sender.sendMessage("요금: 버스 " + config.busFare().map(String::valueOf).orElse("사용 불가") + ", 기차표 "
+                + config.train().ticket().price());
+        sender.sendMessage("기차: " + (config.train().open() ? "운행" : "운행 안 함(두 역의 지점을 모두 등록해야 합니다)") + ", 역 "
+                + String.join(", ", config.train().ends().stream().map(end -> end.id() + "(" + end.name() + ")").toList())
+                + ", " + config.train().intervalSeconds() + "초마다 출발");
         for (var route : config.network().routes()) {
             sender.sendMessage("버스 노선 " + route.id() + " (" + route.label() + ", " + route.island() + ", " + route.mode().name().toLowerCase(Locale.ROOT) + ", 요금 "
                     + route.fare().or(config::busFare).map(String::valueOf).orElse("사용 불가") + ", 이동 " + route.moveSeconds()

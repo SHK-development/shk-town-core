@@ -35,6 +35,12 @@ public final class TransitScreens {
             }
             return;
         }
+        if (use.train(player).isPresent()) {
+            if (!openMenu(player, current.train().cancelMenu())) {
+                messages.send(player, "transit-use.train.cancel-command");
+            }
+            return;
+        }
         var here = use.here(player);
         if (here.isEmpty()) {
             messages.send(player, "transit-use.not-here");
@@ -51,8 +57,12 @@ public final class TransitScreens {
         }
     }
 
-    /** @return 메뉴 이름이 비었거나 UI가 없어 열지 못하면 false */
     private boolean openMenu(Player player, String menu) {
+        return openMenu(plugin, player, menu);
+    }
+
+    /** @return 메뉴 이름이 비었거나 UI가 없어 열지 못하면 false */
+    static boolean openMenu(JavaPlugin plugin, Player player, String menu) {
         var ui = plugin.getServer().getPluginCommand("shkui");
         if (menu.isEmpty() || ui == null || ui.getExecutor() == plugin) { // 연결 전에는 Bukkit이 플러그인을 실행기로 돌려준다
             return false;

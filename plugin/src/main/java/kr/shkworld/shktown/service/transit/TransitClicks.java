@@ -18,8 +18,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
 /**
- * 교통 우클릭: 서 있는 버스·택시·도착 안내판({@link TransitDisplays})과, 객실의 하차벨·노선도 블록 (TRANSIT-REQ-058~060·063).
- * 객실은 보호된 건축물이라 다른 곳에서 우클릭을 먼저 막아도 동작해야 하므로 취소된 이벤트도 본다.
+ * 교통 우클릭: 서 있는 버스·택시·도착 안내판({@link TransitDisplays})과, 객실의 하차벨·노선도 블록, 기차 개찰구 (TRANSIT-REQ-058~060·063·094).
+ * 객실과 역은 보호된 건축물이라 다른 곳에서 우클릭을 먼저 막아도 동작해야 하므로 취소된 이벤트도 본다.
  */
 public final class TransitClicks implements Listener {
     /** 누르고 있을 때 같은 우클릭이 이어지는 것을 거르는 간격(틱). */
@@ -52,8 +52,8 @@ public final class TransitClicks implements Listener {
         }
         // 벽에 건 액자는 등록할 때 바라본 벽 블록으로도 찾는다
         var block = entity.getLocation().getBlock();
-        if (event.getHand() == EquipmentSlot.HAND && (cabinUse(player, block) || entity instanceof Hanging hanging
-                && cabinUse(player, block.getRelative(hanging.getAttachedFace())))) {
+        if (event.getHand() == EquipmentSlot.HAND && (blockUse(player, block) || entity instanceof Hanging hanging
+                && blockUse(player, block.getRelative(hanging.getAttachedFace())))) {
             event.setCancelled(true);
         }
     }
@@ -61,7 +61,7 @@ public final class TransitClicks implements Listener {
     @EventHandler
     public void onBlock(PlayerInteractEvent event) {
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK && event.getHand() == EquipmentSlot.HAND
-                && cabinUse(event.getPlayer(), event.getClickedBlock())) {
+                && blockUse(event.getPlayer(), event.getClickedBlock())) {
             event.setUseInteractedBlock(Event.Result.DENY);
             event.setUseItemInHand(Event.Result.DENY);
         }
@@ -70,6 +70,19 @@ public final class TransitClicks implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         clicked.remove(event.getPlayer().getUniqueId());
+    }
+
+    private boolean blockUse(Player player, Block block) {
+        if (cabinUse(player, block)) {
+            return true;
+        }
+        if (!use.gate(block)) {
+            return false;
+        }
+        if (!repeated(player)) {
+            use.boardTrain(player, block);
+        }
+        return true;
     }
 
     /** @return 타고 있는 객실의 하차벨이나 노선도였으면 true */

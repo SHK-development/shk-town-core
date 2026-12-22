@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -67,8 +68,14 @@ public final class TripPayments {
             return;
         }
         recovering = true;
-        async(connection -> escrow.recover(connection, startedAt, (trip, error) -> plugin.getLogger().log(Level.SEVERE,
-                "[교통] 기동 복구 중 오류, 이 이용은 열린 채로 둡니다: " + trip, error)), null, report -> {
+        async(connection -> {
+            for (var train : trips.open(connection, TripRecord.Kind.TRAIN, startedAt.toEpochMilli())) {
+                trips.close(connection, train.id(), TripRecord.State.FAILED, TripEscrowService.REASON_RESTART, 0, 0,
+                        System.currentTimeMillis()); // 표는 그 사람이 접속할 때 돌려준다 (TrainRides)
+            }
+            return escrow.recover(connection, startedAt, (trip, error) -> plugin.getLogger().log(Level.SEVERE,
+                "[교통] 기동 복구 중 오류, 이 이용은 열린 채로 둡니다: " + trip, error));
+        }, null, report -> {
                     recovering = false;
                     if (report == null || !report.ran()) {
                         plugin.getLogger().warning("[교통] 기동 복구를 하지 못했습니다. 다음 이용 신청 때 다시 합니다.");
@@ -145,11 +152,43 @@ public final class TripPayments {
 
     /** 이용 기록만 남긴다 (돈이 움직이지 않았거나 다른 거래가 받았다). */
     void record(TripRecord trip) {
+        record(trip, ignored -> {
+        });
+    }
+
+    /** @param done 남겼으면 true */
+    void record(TripRecord trip, Consumer<Boolean> done) {
         chain(trip.playerId(), connection -> {
             trips.insert(connection, trip);
             return true;
-        }, false, ignored -> {
-        });
+        }, false, done);
+    }
+
+    /** 다른 거래가 끝나는 트랜잭션 안에서 기록한다. */
+    void record(Connection connection, TripRecord trip) throws SQLException {
+        trips.insert(connection, trip);
+    }
+
+    /** 돈을 맡아 두지 않은 이용(기차)을 끝낸다. */
+    void close(TripRecord trip, TripRecord.State state, String reason) {
+        chain(trip.playerId(), connection -> trips.close(connection, trip.id(), state, reason, 0, 0, System.currentTimeMillis()),
+                false, closed -> {
+                    if (!closed) {
+                        plugin.getLogger().warning("[교통] 이용 결과를 남기지 못했습니다(" + state + " " + reason + "): " + describe(trip));
+                    }
+                });
+    }
+
+    /**
+     * 접속이 끊긴 동안 남은 이용의 결과. 아직 열려 있으면 서버가 끝내지 못한 것이므로 실패로 닫는다.
+     *
+     * @param done 기록을 읽지 못하면 null, 기록이 없으면 비어 있다
+     */
+    void outcome(UUID player, UUID trip, Consumer<Optional<TripRecord>> done) {
+        chain(player, connection -> {
+            trips.close(connection, trip, TripRecord.State.FAILED, TripEscrowService.REASON_RESTART, 0, 0, System.currentTimeMillis());
+            return trips.find(connection, trip);
+        }, null, done);
     }
 
     /** 돈이 움직이는 동안 은행 장부의 외부 입출금 감지를 멈추고, 끝나면 잔액 표시를 고친다. */

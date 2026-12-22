@@ -20,6 +20,8 @@ import java.util.Objects;
  *   <li>{@code /교통}, {@code /교통 열기}: 이용 메뉴를 연다 (메뉴가 없으면 목록). 버스에 타고 있으면 객실 화면을 연다.</li>
  *   <li>{@code /교통 하차}: 하차벨. 정차 중이면 내리고 이동 중이면 다음 정류장에서 내린다.</li>
  *   <li>{@code /교통 하차 <정류장 ID>}: 내릴 정류장을 예약하거나 취소한다 (프리미엄).</li>
+ *   <li>{@code /교통 기차표 <수량>}: 판매원 가까이에서 기차표를 산다.</li>
+ *   <li>{@code /교통 기차취소}: 출발을 기다리던 기차를 취소한다. 표는 돌려받지 못한다.</li>
  *   <li>{@code /교통 목록}: 갈 수 있는 곳을 글로 보여 준다.</li>
  * </ul>
  */
@@ -70,6 +72,14 @@ public final class TransitCommand implements TabExecutor {
                     messages.send(player, "transit-use.usage");
                 }
             }
+            case "기차표" -> {
+                if (args.length == 2) {
+                    use.buyTickets(player, args[1]);
+                } else {
+                    messages.send(player, "transit-use.usage");
+                }
+            }
+            case "기차취소" -> use.cancelTrain(player);
             case "이용" -> {
                 if (args.length == 2) {
                     use.use(player, args[1]);
@@ -89,7 +99,7 @@ public final class TransitCommand implements TabExecutor {
         }
         var typed = args[args.length - 1].toLowerCase(Locale.ROOT);
         var candidates = switch (args.length) {
-            case 1 -> List.of("이용", "목록", "열기", "버스", "하차");
+            case 1 -> List.of("이용", "목록", "열기", "버스", "하차", "기차표", "기차취소");
             case 2 -> switch (args[0]) {
                 case "이용" -> use.view(player).options().stream().map(option -> option.station().id()).toList();
                 case "버스" -> use.view(player).arrivals().stream().map(arrival -> arrival.route().id()).toList();

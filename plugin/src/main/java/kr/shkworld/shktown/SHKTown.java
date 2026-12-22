@@ -1348,7 +1348,7 @@ public class SHKTown extends JavaPlugin {
         }
         if (navigation != null) {
             // 정류장·역·승강장은 따로 적지 않아도 내비 목적지가 된다 (TRANSIT-REQ-055)
-            navigation.extra(() -> kr.shkworld.shktown.core.transit.NavStations.entries(settings.get().network()));
+            navigation.extra(() -> kr.shkworld.shktown.core.transit.NavStations.entries(settings.get()));
             settings.onReload(navigation::refresh);
             // 다른 월드 목적지는 그 월드에서 섬 간 이동이 되는 가장 가까운 승강장(기차·택시)까지 안내한다 (POL-102, POL-104). 교통 설정을 다시 읽어도 따라간다.
             navigation.stations(location -> {
@@ -1378,8 +1378,22 @@ public class SHKTown extends JavaPlugin {
         if (boarding != null) {
             getServer().getPluginManager().registerEvents(boarding, this);
         }
+        kr.shkworld.shktown.service.transit.TrainRides trains = null;
+        kr.shkworld.shktown.service.transit.TrainTickets tickets = null;
+        if (payments != null) {
+            trains = new kr.shkworld.shktown.service.transit.TrainRides(this, messages, settings::get, this::transitBlockedStates,
+                    payments, mover, returns, alphaData.events());
+            trains.enable();
+            tickets = new kr.shkworld.shktown.service.transit.TrainTickets(this, messages, settings::get, payments,
+                    new kr.shkworld.shktown.service.economy.ItemPurchases(this,
+                            new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), economy.ticketPurchases()),
+                    fares, currency, alphaData.events());
+            getServer().getPluginManager().registerEvents(tickets, this);
+            java.util.Objects.requireNonNull(getCommand(kr.shkworld.shktown.service.transit.TrainTickets.QUANTITY_COMMAND))
+                    .setExecutor(tickets);
+        }
         transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get,
-                this::transitBlockedStates, trips, buses, payments, boarding, fares, currency, alphaData.events());
+                this::transitBlockedStates, trips, buses, payments, boarding, trains, tickets, fares, currency, alphaData.events());
         getServer().getPluginManager().registerEvents(transitUse, this);
         // Glyphwork가 없으면 그 API를 쓰는 클래스를 읽지 않는다. 약도 대신 목록 화면이 열린다.
         java.util.function.Predicate<org.bukkit.entity.Player> taxiMap = getServer().getPluginManager().isPluginEnabled("Glyphwork")
@@ -1398,13 +1412,13 @@ public class SHKTown extends JavaPlugin {
         var records = new kr.shkworld.shktown.persistence.transit.TripRecords();
         var escrow = bank == null || currency.isEmpty() ? null : economy.transitEscrow(records, bank.ledger(), currency);
         if (escrow == null) {
-            getLogger().warning("교통: 검증된 MeowEco 영수증 결제·은행 장부가 없어 순환 버스를 탈 수 없습니다.");
+            getLogger().warning("교통: 검증된 MeowEco 영수증 결제·은행 장부가 없어 순환 버스와 기차를 탈 수 없습니다.");
             return null;
         }
         try {
             records.initialize(licenseDatabase);
         } catch (java.io.IOException | java.sql.SQLException e) {
-            getLogger().log(java.util.logging.Level.SEVERE, "교통: 이용 기록 테이블을 준비하지 못해 순환 버스를 탈 수 없습니다.", e);
+            getLogger().log(java.util.logging.Level.SEVERE, "교통: 이용 기록 테이블을 준비하지 못해 순환 버스와 기차를 탈 수 없습니다.", e);
             return null;
         }
         var payments = new kr.shkworld.shktown.service.transit.TripPayments(this, licenseDatabase, escrow, records, bank.ledger(),
