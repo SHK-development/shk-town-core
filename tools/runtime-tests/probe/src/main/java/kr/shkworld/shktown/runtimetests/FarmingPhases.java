@@ -463,14 +463,19 @@ final class FarmingPhases {
                 Bukkit.getPluginManager().callEvent(ownerUnder);
                 var ownerEmpty = new BlockBreakEvent(world().getBlockAt(plotX(0) + 3, Y, plotZ(0) + 1), owner.player());
                 Bukkit.getPluginManager().callEvent(ownerEmpty);
+                // 화분은 밟혀도 망가지지 않는다. 경작지로 남은 칸(화분을 깔지 못한 예전 밭)만 밟기를 막으면 된다.
+                farmland.setType(Material.FARMLAND, false);
                 var trample = new PlayerInteractEvent(stranger.player(), Action.PHYSICAL, null, farmland, BlockFace.SELF);
                 Bukkit.getPluginManager().callEvent(trample);
+                net.momirealms.craftengine.bukkit.api.CraftEngineBlocks.place(farmland.getLocation(),
+                        net.momirealms.craftengine.core.util.Key.of("customcrops:wet_pot"), false);
                 var outside = new BlockBreakEvent(world().getBlockAt(900, Y, 900), stranger.player());
                 Bukkit.getPluginManager().callEvent(outside);
                 return strangerBreak.isCancelled() + "/" + ownerUnder.isCancelled() + "/" + ownerEmpty.isCancelled() + "/"
                         + trample.isCancelled() + "/" + outside.isCancelled();
             });
-            c.check("FARM-F1-protection", "FARMING-REQ-007", result.equals("true/true/false/true/false"),
+            // 구역 밖은 농사 보호가 아니라 월드 보호(POL-124, 샌드박스 island1=world)가 막는다.
+            c.check("FARM-F1-protection", "FARMING-REQ-007, POL-124", result.equals("true/true/false/true/true"),
                     "타인 파괴/작물 밑 경작지/주인 빈 칸/밟기/구역 밖 = " + result);
         });
 
@@ -619,6 +624,25 @@ final class FarmingPhases {
                             + center + " 옆 칸 심기=" + beside + " 기록=" + records(c, "P6"));
         });
 
+        // 물 보호: 남도 주인도 양동이로 퍼 가거나 붓지 못하고, 주인이 물 칸을 블록으로 덮지 못한다. 옆 화분 위는 주인이 놓을 수 있다.
+        c.scenario("FARM-L2-water-protected", "FARMING-REQ-007 (가운데 물)", () -> {
+            var p = farmer(c, "s8fm_bucket", 9, 0);
+            boolean claimed = claim(c, p, 1, 7);
+            c.ticks(60);
+            var stranger = farmer(c, "s8fm_thief", 9, 0);
+            var result = c.main(() -> {
+                var water = world().getBlockAt(plotX(7) + 2, Y, plotZ(7) + 2);
+                var beside = world().getBlockAt(plotX(7) + 1, Y + 1, plotZ(7) + 1);
+                return java.util.List.of(bucketFill(stranger.player(), water), bucketFill(p.player(), water),
+                        bucketEmpty(stranger.player(), beside), bucketEmpty(p.player(), beside),
+                        place(p.player(), water), !place(p.player(), beside));
+            });
+            boolean water = c.main(() -> centerIsWater(7));
+            c.check("FARM-L2-water-protected", "가운데 물", claimed && water && !result.contains(false),
+                    "등록=" + claimed + " 물 유지=" + water + " [남 퍼 가기, 주인 퍼 가기, 남 붓기, 주인 붓기, 주인 물 칸 설치] 취소와"
+                            + " 주인 다른 칸 설치 허용=" + result);
+        });
+
         // 재시작 준비: 8급 플레이어가 P5에 토마토(30분)를 심고, 재시작 전 SQL이 심은 시각을 2시간 앞당긴다.
         c.scenario("FARM-J0-restart-prep", "FARMING-REQ-003 (오프라인 성장)", () -> {
             var p = farmer(c, "s8fa_rs", 8, 0);
@@ -658,6 +682,28 @@ final class FarmingPhases {
         c.check("FARM-K1-drain", "3.1, OPERATIONS", drained, "드레인 중 심기 취소=" + drained);
         c.write(c.plugin.getDataFolder().toPath().resolve("results").resolve(c.phase + ".json"));
         return "drain";
+    }
+
+    private static boolean bucketFill(org.bukkit.entity.Player player, org.bukkit.block.Block block) {
+        var event = new org.bukkit.event.player.PlayerBucketFillEvent(player, block, block, org.bukkit.block.BlockFace.UP,
+                Material.BUCKET, new org.bukkit.inventory.ItemStack(Material.WATER_BUCKET), EquipmentSlot.HAND);
+        Bukkit.getPluginManager().callEvent(event);
+        return event.isCancelled();
+    }
+
+    private static boolean bucketEmpty(org.bukkit.entity.Player player, org.bukkit.block.Block block) {
+        var event = new org.bukkit.event.player.PlayerBucketEmptyEvent(player, block, block, org.bukkit.block.BlockFace.UP,
+                Material.LAVA_BUCKET, new org.bukkit.inventory.ItemStack(Material.BUCKET), EquipmentSlot.HAND);
+        Bukkit.getPluginManager().callEvent(event);
+        return event.isCancelled();
+    }
+
+    private static boolean place(org.bukkit.entity.Player player, org.bukkit.block.Block block) {
+        var event = new org.bukkit.event.block.BlockPlaceEvent(block, block.getState(),
+                block.getRelative(org.bukkit.block.BlockFace.DOWN), new org.bukkit.inventory.ItemStack(Material.STONE), player,
+                true, EquipmentSlot.HAND);
+        Bukkit.getPluginManager().callEvent(event);
+        return event.isCancelled();
     }
 
     private static boolean centerIsWater(int plot) {

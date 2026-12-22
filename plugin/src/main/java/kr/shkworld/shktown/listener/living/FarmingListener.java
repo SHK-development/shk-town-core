@@ -43,6 +43,9 @@ import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerBucketEvent;
+import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -124,8 +127,7 @@ public final class FarmingListener implements Listener {
             loadProtection(player);
         });
         // 이미 주인이 있는 농지에도 화분을 보장한다 (CustomCrops·CraftEngine 블록 준비 뒤).
-        plugin.getServer().getScheduler().runTask(plugin, () -> loadedOwners.keySet().forEach(plotId ->
-                rules.plots().stream().filter(p -> p.id().equals(plotId)).findFirst().ifPresent(this::placePots)));
+        plugin.getServer().getScheduler().runTask(plugin, () -> loadedOwners.keySet().forEach(this::placeClaimedPots));
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::hintTick, 10L, 5L);
         startSync();
     }
@@ -402,6 +404,9 @@ public final class FarmingListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBroken(CropBreakEvent event) {
         var pos = pos(event.location());
+        // 가운데 물 칸이 생기기 전에 그 자리에 심은 작물이면(기록 없는 작물 포함), 작물이 사라진 다음 틱에 물로 바꾼다.
+        rules.plotAt(pos.world(), pos.x(), pos.y(), pos.z()).filter(plot -> plot.waterColumn(pos.x(), pos.z()))
+                .ifPresent(plot -> plugin.getServer().getScheduler().runTask(plugin, () -> placeWater(plot)));
         var record = crops.get(pos);
         if (record == null || !(event.entityBreaker() instanceof Player player)
                 || !record.player().equals(player.getUniqueId())) {
@@ -410,9 +415,6 @@ public final class FarmingListener implements Listener {
         // 캐시에서 먼저 빼 같은 작물의 두 번째 수확을 막는다. DB 기록 삭제(1행)가 최종 방지선이다.
         crops.remove(pos);
         readied.remove(pos);
-        // 가운데 물 칸이 생기기 전에 그 자리에 심은 작물이면, 작물이 사라진 다음 틱에 물로 바꾼다.
-        rules.plotAt(pos.world(), pos.x(), pos.y(), pos.z()).filter(plot -> plot.waterColumn(pos.x(), pos.z()))
-                .ifPresent(plot -> plugin.getServer().getScheduler().runTask(plugin, () -> placeWater(plot)));
         if (unripeBreaks.remove(pos)) {
             // 자라던 작물을 부순 것: 경험치·수확물 없이 기록만 지우고 씨앗 1개를 돌려준다 (캐시에서 이미 빼서 한 번만 돌려준다).
             // 파티클은 수확 연출이라 내지 않는다.
@@ -586,14 +588,14 @@ public final class FarmingListener implements Listener {
         return rules.inZone(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
     }
 
-    /** 이 플레이어가 이 블록을 바꿀 수 있는가: 운영진 우회 또는 그 블록이 본인 밭 안. */
+    /** 이 플레이어가 이 블록을 바꿀 수 있는가: 운영진 우회 또는 그 블록이 본인 밭 안. 가운데 물 칸은 밭 주인도 바꾸지 못한다. */
     private boolean mayEdit(Player player, Block block) {
         if (player.hasPermission(BYPASS)) {
             return true;
         }
         var plot = rules.plotAt(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
         var owner = plot.map(p -> owners.get(p.id())).orElse(null);
-        return owner != null && owner.player().equals(player.getUniqueId());
+        return owner != null && owner.player().equals(player.getUniqueId()) && !isPlotWater(block);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -619,6 +621,24 @@ public final class FarmingListener implements Listener {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
         if (inZone(event.getBlock()) && !mayEdit(event.getPlayer(), event.getBlock())) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(messages.get("living.farming.zone-protected"));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onBucketFill(PlayerBucketFillEvent event) {
+        protectFromBucket(event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onBucketEmpty(PlayerBucketEmptyEvent event) {
+        protectFromBucket(event);
+    }
+
+    /** 농사 구역에서는 양동이로 퍼 가거나 부을 수 없다. 농사에 양동이가 필요 없으므로 밭 주인도 막는다 (운영진 우회만 허용). */
+    private void protectFromBucket(PlayerBucketEvent event) {
+        if (inZone(event.getBlock()) && !event.getPlayer().hasPermission(BYPASS)) {
             event.setCancelled(true);
             event.getPlayer().sendActionBar(messages.get("living.farming.zone-protected"));
         }
@@ -831,13 +851,14 @@ public final class FarmingListener implements Listener {
 
     /**
      * 농지에 전용 화분 24칸과 가운데 물 1칸을 미리 깐다. 이미 CraftEngine 블록이 있는 칸은 건드리지 않는다 (재호출해도 안전).
-     * CustomCrops 화분 상태가 없으면 만들어 둔다 (물주기 없이 바로 심을 수 있도록).
+     * CustomCrops 화분 상태가 없으면 만들어 둔다 (물주기 없이 바로 심을 수 있도록). 물은 화분 배치가 실패해도 놓이게 먼저 둔다.
      */
     public void placePots(FarmingRules.Plot plot) {
         var world = plugin.getServer().getWorld(plot.world());
         if (world == null) {
             return;
         }
+        placeWater(plot);
         var ccWorld = BukkitCustomCropsPlugin.getInstance().getWorldManager().getWorld(world);
         var potBlock = (net.momirealms.customcrops.api.core.block.PotBlock)
                 net.momirealms.customcrops.api.core.BuiltInBlockMechanics.POT.mechanic();
@@ -857,17 +878,20 @@ public final class FarmingListener implements Listener {
                 var pos3 = new Pos3(x, plot.y(), z);
                 ccWorld.ifPresent(w -> {
                     if (w.getBlockState(pos3).isEmpty()) {
-                        w.addBlockState(pos3, potBlock.createBlockState("default"));
+                        // 화분 ID가 아니라 블록 ID를 받는다. 그 블록을 쓰는 화분 설정이 없으면 null이다.
+                        var state = potBlock.createBlockState(POT_BLOCK);
+                        if (state != null) {
+                            w.addBlockState(pos3, state);
+                        }
                     }
                 });
             }
         }
-        placeWater(plot);
     }
 
     /**
      * 밭 가운데 칸에 물을 둔다 (개발자 2026-12-22: 5×5 밭, 가운데 물). 모양만이고 성장에는 영향이 없다 (DEC-005).
-     * 이미 물이거나 물에 잠긴 블록이면 그대로 둔다. 그 위에 작물이 남아 있으면 바꾸지 않는다 (수확한 뒤 바뀐다).
+     * 이미 물이거나 물에 잠긴 블록이면 그대로 둔다. 그 위에 작물이 남아 있으면(기록 없는 작물 포함) 바꾸지 않는다 (치운 뒤 바뀐다).
      */
     private void placeWater(FarmingRules.Plot plot) {
         var world = plugin.getServer().getWorld(plot.world());
@@ -878,6 +902,9 @@ public final class FarmingListener implements Listener {
         }
         world.getChunkAt(x >> 4, z >> 4).load();
         var block = world.getBlockAt(x, plot.y(), z);
+        if (CraftEngineBlocks.isCustomBlock(world.getBlockAt(x, plot.y() + 1, z))) {
+            return;
+        }
         if (block.getType() == Material.WATER
                 || block.getBlockData() instanceof org.bukkit.block.data.Waterlogged logged && logged.isWaterlogged()) {
             return;
