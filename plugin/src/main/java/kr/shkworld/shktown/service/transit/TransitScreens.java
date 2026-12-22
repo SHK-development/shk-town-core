@@ -5,8 +5,10 @@ import kr.shkworld.shktown.message.Messages;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.function.Predicate;
+
 /**
- * 지금 상황에 맞는 교통 화면을 연다: 버스에 타고 있으면 객실, 택시 승강장이면 택시, 순환 버스 정류장이면 도착 안내, 그 밖은 목적지
+ * 지금 상황에 맞는 교통 화면을 연다: 버스에 타고 있으면 객실, 택시 승강장이면 약도(없으면 목적지 목록), 순환 버스 정류장이면 도착 안내, 그 밖은 목적지
  * 선택 (transit.yml {@code menu}). 화면이 없으면 같은 내용을 글로 보여 준다. 우클릭과 명령이 함께 쓴다.
  */
 public final class TransitScreens {
@@ -15,11 +17,14 @@ public final class TransitScreens {
     private final JavaPlugin plugin;
     private final TransitUse use;
     private final Messages messages;
+    private final Predicate<Player> taxiMap;
 
-    public TransitScreens(JavaPlugin plugin, TransitUse use, Messages messages) {
+    /** @param taxiMap 택시 약도를 연다. 열 수 없으면 false이고 목록 화면을 대신 연다 */
+    public TransitScreens(JavaPlugin plugin, TransitUse use, Messages messages, Predicate<Player> taxiMap) {
         this.plugin = plugin;
         this.use = use;
         this.messages = messages;
+        this.taxiMap = taxiMap;
     }
 
     public void open(Player player) {
@@ -36,6 +41,9 @@ public final class TransitScreens {
             return;
         }
         var station = here.get().station();
+        if (station.mode() == TransitMode.TAXI && taxiMap.test(player)) {
+            return;
+        }
         var menu = station.mode() == TransitMode.TAXI ? current.menus().taxi()
                 : TransitUse.scheduledStop(current, station) ? current.menus().busStop() : current.menus().choose();
         if (!openMenu(player, menu)) {

@@ -1369,7 +1369,10 @@ public class SHKTown extends JavaPlugin {
         transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get,
                 this::transitBlockedStates, trips, buses, fares, currency, alphaData.events());
         getServer().getPluginManager().registerEvents(transitUse, this);
-        var screens = new kr.shkworld.shktown.service.transit.TransitScreens(this, transitUse, messages);
+        // Glyphwork가 없으면 그 API를 쓰는 클래스를 읽지 않는다. 약도 대신 목록 화면이 열린다.
+        java.util.function.Predicate<org.bukkit.entity.Player> taxiMap = getServer().getPluginManager().isPluginEnabled("Glyphwork")
+                ? new kr.shkworld.shktown.service.transit.TaxiMapScreen(this, transitUse, messages)::open : player -> false;
+        var screens = new kr.shkworld.shktown.service.transit.TransitScreens(this, transitUse, messages, taxiMap);
         transitDisplays = new kr.shkworld.shktown.service.transit.TransitDisplays(this, messages, settings::get, buses);
         settings.onReload(transitDisplays::reload);
         transitDisplays.reload();

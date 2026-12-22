@@ -138,4 +138,26 @@ class TransitConfigLoaderTest {
         assertEquals(5, config.searchRange());
         assertEquals(EnumSet.of(BlockedState.FAINTED), config.blocked());
     }
+
+    @Test
+    void taxiMapComesFromItsOwnFile() throws Exception {
+        assertTrue(shipped().getString(TransitConfigLoader.MAP_FILE, "").endsWith("map.yml"));
+        assertEquals(Optional.empty(), shippedWith().taxiMap(), "약도 파일이 없으면 목록 화면");
+        var map = new YamlConfiguration();
+        map.loadFromString("""
+                island: island1
+                overview: {image: overview, view: [-10, -10, 10, 10]}
+                bus: {image: bus, view: [-10, -10, 10, 10]}
+                zones:
+                  - {key: all, name: 전체, range: [-10, -10, 10, 10], image: zone_all, view: [-10.5, -10, 10, 10]}
+                route-markers: {north_loop: marker_north}
+                """);
+
+        var config = TransitConfigLoader.load(shipped(), map, REGISTRY);
+
+        var read = config.taxiMap().orElseThrow(() -> new AssertionError(config.warnings()));
+        assertEquals(-10.5, read.zones().getFirst().sheet().view().x1());
+        assertEquals("marker_north", read.routeMarkers().get("north_loop"));
+        assertEquals(4500, config.taxi().baseFare(), "나머지 택시 설정은 그대로 읽는다");
+    }
 }

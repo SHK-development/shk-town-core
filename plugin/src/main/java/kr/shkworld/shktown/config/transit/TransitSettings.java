@@ -4,8 +4,11 @@ import kr.shkworld.shktown.config.ServerYaml;
 import kr.shkworld.shktown.config.location.Locations;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.core.transit.TransitMode;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,11 +40,37 @@ public final class TransitSettings {
         return config;
     }
 
+    private TransitConfig load() throws IOException {
+        var yaml = ServerYaml.load(plugin, FILE);
+        return TransitConfigLoader.load(yaml, taxiMap(yaml.getString(TransitConfigLoader.MAP_FILE, "").trim()), locations.registry());
+    }
+
+    /** 약도 파일. 그림과 함께 다른 플러그인 폴더에 있으며, 없거나 읽지 못하면 약도만 빠진다. */
+    private YamlConfiguration taxiMap(String path) {
+        var yaml = new YamlConfiguration();
+        if (path.isEmpty()) {
+            return yaml;
+        }
+        var file = new File(plugin.getDataFolder().getParentFile(), path);
+        if (!file.isFile()) {
+            plugin.getLogger().info(FILE + " " + TransitConfigLoader.MAP_FILE + ": " + path + "이(가) 없어 택시 목적지를 목록 화면으로 보여 줍니다.");
+            return yaml;
+        }
+        try {
+            yaml.load(file);
+            return yaml;
+        } catch (IOException | InvalidConfigurationException e) {
+            plugin.getLogger().log(Level.WARNING, FILE + " " + TransitConfigLoader.MAP_FILE + ": " + path
+                    + "을(를) 읽지 못해 택시 목적지를 목록 화면으로 보여 줍니다.", e);
+            return new YamlConfiguration();
+        }
+    }
+
     /** 파일을 다시 읽는다. 위치 레지스트리도 최신 locations.yml로 다시 읽는다 (ref 해석). 읽었으면 true. */
     public boolean reload() {
         try {
             locations.reload();
-            var loaded = TransitConfigLoader.load(ServerYaml.load(plugin, FILE), locations.registry());
+            var loaded = load();
             loaded.warnings().forEach(warning -> plugin.getLogger().warning(FILE + " " + warning));
             config = loaded;
             plugin.getLogger().info("교통: 버스 정류장 " + loaded.network().stations(TransitMode.BUS).size() + "곳(노선 "

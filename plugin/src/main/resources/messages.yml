@@ -1558,6 +1558,51 @@ transit-use:
       blocked: '<red>지금은 버스를 탈 수 없는 상태라 <station>에 내렸어요.</red>'
       route-changed: '<yellow>버스 노선이 바뀌어 <station>에 내렸어요.</yellow>'
 
+# 택시 약도 화면 안의 글 (TRANSIT-REQ-071). 화면 글꼴에 등록된 글자만 보이므로, 새 글자를 쓰려면 서버 저장소의 tools/ui/charset.py에
+# 먼저 등록해야 한다. 색과 굵기는 화면이 정하므로 태그를 쓰지 않는다. 다른 화면과 같이 합니다체를 쓴다.
+taxi-map:
+  close: '닫기'
+  title: '택시 목적지'
+  title-zone: '택시 목적지: <zone>'
+  title-confirm: '택시 목적지 확인'
+  tab:
+    building: '건물 <count>'
+    stand: '택시 승강장 <count>'
+    bus: '버스 정류장 <count>'
+  hub: '시'
+  rail: '역'
+  zone-count: '<count>곳'
+  zone-tooltip: '<zone> 확대'
+  guide-1: '지도나 구역을'
+  guide-2: '누르면 확대합니다'
+  here: '지금 위치'
+  empty: '등록된 곳이 없습니다'
+  fare-rule: '<base>원 + 1블록당 <per-block>원, 바로 이동'
+  fare-rule-wait: '<base>원 + 1블록당 <per-block>원, <seconds>초 뒤 이동'
+  whole-map: '전체 지도'
+  pick: '번호를 누르면 요금을 확인합니다'
+  tooltip-distance: '거리 <distance>블록'
+  tooltip-fare: '요금 <fare>원'
+  distance: '거리'
+  fare: '요금'
+  move: '이동'
+  distance-value: '<distance>블록'
+  fare-value: '<fare>원'
+  move-now: '결제 후 바로'
+  move-wait: '<seconds>초 뒤'
+  again: '다시 고르기'
+  pay: '<fare>원 내고 이동'
+  pay-tooltip: '바로 이동하며 요금을 냅니다'
+  pay-tooltip-wait: '<seconds>초 뒤 이동하며 요금을 냅니다'
+  pay-guide: '누르면 요금을 내고 바로 이동합니다'
+  pay-guide-wait: '누르면 <seconds>초 뒤 요금을 내고 이동합니다'
+  no-funds: '돈이 모자랍니다'
+  cooldown: '<time> 뒤에 다시 탈 수 있습니다'
+  fare-changed: '요금이 바뀌었습니다. 새 요금을 확인해 주세요'
+  gone: '지금은 갈 수 없는 곳입니다'
+  # 승강장을 벗어나면 화면을 닫고 채팅으로 알린다
+  away: '승강장에서 멀어졌어요. 승강장에서 다시 열어 주세요.'
+
 # 치료 아이템 사용 (VITAL-REQ-005~007, healing.yml). 액션바 문구는 모두 [임시]: 치료 진행 표시는 UI/UX와 합의 뒤에 바꾼다.
 healing:
   started: '<gray>치료 중... 움직이거나 손에 든 아이템을 바꾸면 멈춥니다.'

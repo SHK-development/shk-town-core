@@ -204,21 +204,17 @@ public final class TransitUse implements Listener {
             return;
         }
         var from = here.get().station();
-        var decision = new TripPolicy(current).decide(from.mode(), from.id(), destinationId,
-                activeStates.apply(player));
+        var decision = decide(player, current, from, destinationId);
         if (decision instanceof TripDecision.Refused refused) {
             if (refused.reason() == Refusal.NO_ROUTE && scheduledStop(current, from)) {
                 messages.send(player, "transit-use.bus.board-by-click");
                 return;
             }
-            refuse(player, from.mode(), new TripOutcome.Refused(refused.reason(), refused.state(),
-                    current.fare(from.mode()).orElse(0L)));
+            refuse(player, current, from, refused);
             return;
         }
         var accepted = (TripDecision.Accepted) decision;
-        var lack = TripPolicy.fundsCheck(accepted.fare(), fares == null ? Optional.empty()
-                : fares.balance(player.getUniqueId(), currency));
-        if (lack.isPresent()) {
+        if (lacksFunds(player, accepted)) {
             refuse(player, from.mode(), new TripOutcome.Refused(Refusal.INSUFFICIENT_FUNDS, null, accepted.fare()));
             return;
         }
@@ -226,10 +222,83 @@ public final class TransitUse implements Listener {
         if (cooldown > 0) {
             messages.send(player, "transit-use.taxi-cooldown", "time", TransitMenu.duration(cooldown));
             events.record(player, EVENT_REFUSED, "taxi_cooldown");
-        } else if (from.mode() == TransitMode.TAXI && current.taxiRide().waitSeconds() > 0) {
+            return;
+        }
+        start(player, current, accepted);
+    }
+
+    /** 요금 확인 화면이 플레이어에게 보여 준 내용. */
+    public record Quote(String fromId, String toId, long fare) {
+    }
+
+    /** 확인한 요금으로 이용을 요청한 결과. */
+    public enum Confirmed {
+        STARTED,
+        /** 화면을 연 승강장을 벗어났다. */
+        AWAY,
+        /** 이제 갈 수 없는 목적지다. */
+        GONE,
+        FARE_CHANGED,
+        NO_FUNDS,
+        COOLDOWN,
+        /** 그 밖의 이유로 거절했고 이유를 이미 알렸다. */
+        REFUSED
+    }
+
+    /**
+     * 화면에서 요금을 확인한 택시를 이용한다. 출발지나 요금이 확인한 것과 다르면 결제하지 않는다. {@link TripService#ride}가 같은
+     * 틱에 요금을 정하므로 여기서 같으면 실제로 내는 금액도 같다. {@link Confirmed#REFUSED} 말고는 호출한 화면이 결과를 알린다.
+     */
+    public Confirmed confirm(Player player, Quote quote) {
+        if (!ready(player)) {
+            return Confirmed.REFUSED;
+        }
+        var current = config.get();
+        var from = here(player).map(TransitOptions.Here::station)
+                .filter(station -> station.mode() == TransitMode.TAXI && station.id().equals(quote.fromId()));
+        if (from.isEmpty()) {
+            return Confirmed.AWAY;
+        }
+        var decision = decide(player, current, from.get(), quote.toId());
+        if (decision instanceof TripDecision.Refused refused) {
+            return switch (refused.reason()) {
+                case UNKNOWN_STATION, SAME_STATION, NO_ROUTE, OTHER_ISLAND -> Confirmed.GONE;
+                default -> {
+                    refuse(player, current, from.get(), refused);
+                    yield Confirmed.REFUSED;
+                }
+            };
+        }
+        var accepted = (TripDecision.Accepted) decision;
+        if (accepted.fare() != quote.fare()) {
+            return Confirmed.FARE_CHANGED;
+        }
+        if (lacksFunds(player, accepted)) {
+            events.record(player, EVENT_REFUSED, "taxi_" + TripMessages.key(Refusal.INSUFFICIENT_FUNDS));
+            return Confirmed.NO_FUNDS;
+        }
+        if (taxiCooldown(player) > 0) {
+            events.record(player, EVENT_REFUSED, "taxi_cooldown");
+            return Confirmed.COOLDOWN;
+        }
+        start(player, current, accepted);
+        return Confirmed.STARTED;
+    }
+
+    private TripDecision decide(Player player, TransitConfig current, Station from, String destinationId) {
+        return new TripPolicy(current).decide(from.mode(), from.id(), destinationId, activeStates.apply(player));
+    }
+
+    private boolean lacksFunds(Player player, TripDecision.Accepted accepted) {
+        return TripPolicy.fundsCheck(accepted.fare(), fares == null ? Optional.empty()
+                : fares.balance(player.getUniqueId(), currency)).isPresent();
+    }
+
+    private void start(Player player, TransitConfig current, TripDecision.Accepted accepted) {
+        if (accepted.from().mode() == TransitMode.TAXI && current.taxiRide().waitSeconds() > 0) {
             wait(player, current, accepted);
         } else {
-            ride(player, from, accepted.to());
+            ride(player, accepted.from(), accepted.to());
         }
     }
 
@@ -237,6 +306,10 @@ public final class TransitUse implements Listener {
     static boolean scheduledStop(TransitConfig current, Station station) {
         return station.mode() == TransitMode.BUS
                 && current.network().routesServing(station.id()).stream().anyMatch(BusRoute::scheduled);
+    }
+
+    private void refuse(Player player, TransitConfig current, Station from, TripDecision.Refused refused) {
+        refuse(player, from.mode(), new TripOutcome.Refused(refused.reason(), refused.state(), current.fare(from.mode()).orElse(0L)));
     }
 
     private void refuse(Player player, TransitMode mode, TripOutcome.Refused refused) {

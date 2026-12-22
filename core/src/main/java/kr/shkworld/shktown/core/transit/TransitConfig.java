@@ -22,7 +22,7 @@ import java.util.Set;
  * 섹션에 적었는가로 정한다.
  */
 public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, TaxiProvisional taxi, TaxiRide taxiRide,
-                            double boardRadius, Menus menus, TransitObjects objects, int searchRange, Set<BlockedState> blocked,
+                            Optional<TaxiMap> taxiMap, double boardRadius, Menus menus, TransitObjects objects, int searchRange, Set<BlockedState> blocked,
                             TransitNetwork network, List<String> warnings) {
     /** 도착 좌표에서 위아래로 안전한 자리를 찾는 범위(블록) 기본값. */
     public static final int DEFAULT_SEARCH_RANGE = 3;
@@ -81,8 +81,8 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
 
     /** 요금 키가 아예 없을 때와 올바르지 않을 때 모두 이 수단을 이용할 수 없게 한다. */
     public static TransitConfig empty() {
-        return new TransitConfig(Optional.empty(), Optional.empty(), TaxiProvisional.DEFAULT, TaxiRide.DEFAULT, DEFAULT_BOARD_RADIUS,
-                Menus.DEFAULT, TransitObjects.DEFAULT, DEFAULT_SEARCH_RANGE, EnumSet.noneOf(BlockedState.class),
+        return new TransitConfig(Optional.empty(), Optional.empty(), TaxiProvisional.DEFAULT, TaxiRide.DEFAULT, Optional.empty(),
+                DEFAULT_BOARD_RADIUS, Menus.DEFAULT, TransitObjects.DEFAULT, DEFAULT_SEARCH_RANGE, EnumSet.noneOf(BlockedState.class),
                 TransitNetwork.empty(), List.of());
     }
 
@@ -116,7 +116,8 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         parseStations(taxi, "stands", TransitMode.TAXI, registry, stations, warnings);
         parseStations(taxi, "buildings", TransitMode.BUILDING, registry, stations, warnings);
         return new TransitConfig(fare(bus, "bus.fare", warnings), fare(train, "train.fare", warnings),
-                taxi(taxi, warnings), taxiRide(taxi, warnings), boardRadius(root, warnings),
+                taxi(taxi, warnings), taxiRide(taxi, warnings), TaxiMapParser.parse(section(taxi, "map", warnings), warnings),
+                boardRadius(root, warnings),
                 new Menus(menu(root, "", "menu", Menus.DEFAULT.choose(), warnings),
                         menu(bus, "bus.", "stop-menu", Menus.DEFAULT.busStop(), warnings),
                         menu(bus, "bus.", "menu", Menus.DEFAULT.bus(), warnings),
@@ -156,7 +157,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         var perBlock = nonNegative(provisional, "per-block", d.perBlock(), warnings);
         var surcharge = nonNegative(provisional, "cross-world-surcharge-percent", d.crossWorldSurchargePercent(), warnings);
         if (min > max) {
-            warnings.add("taxi.provisional: min-fare가 max-fare보다 큽니다 (" + min + " > " + max + "), 임시 기본값 사용");
+            warnings.add("taxi.provisional: min-fare가 max-fare보다 큽니다 (" + min + " > " + max + "), 기본값 사용");
             min = d.minFare();
             max = d.maxFare();
         }
@@ -309,7 +310,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         }
         var parsed = wholeNumber(value);
         if (parsed == null || parsed < 0) {
-            warnings.add("taxi.provisional." + key + ": 0 이상의 정수여야 합니다 (" + value + "), 임시 기본값 " + fallback + " 사용");
+            warnings.add("taxi.provisional." + key + ": 0 이상의 정수여야 합니다 (" + value + "), 기본값 " + fallback + " 사용");
             return fallback;
         }
         return parsed;
@@ -328,7 +329,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
             }
             return parsed;
         } catch (NumberFormatException e) {
-            warnings.add("taxi.provisional." + key + ": 0 이상의 숫자여야 합니다 (" + raw + "), 임시 기본값 " + fallback.toPlainString() + " 사용");
+            warnings.add("taxi.provisional." + key + ": 0 이상의 숫자여야 합니다 (" + raw + "), 기본값 " + fallback.toPlainString() + " 사용");
             return fallback;
         }
     }
@@ -651,11 +652,11 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         return List.of();
     }
 
-    private static String text(Object value) {
+    static String text(Object value) {
         return value == null ? "" : String.valueOf(value).trim();
     }
 
-    private static Double decimal(Object value) {
+    static Double decimal(Object value) {
         try {
             var parsed = new BigDecimal(String.valueOf(value).trim()).doubleValue();
             return Double.isFinite(parsed) ? parsed : null;
