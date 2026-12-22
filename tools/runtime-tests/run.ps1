@@ -31,6 +31,8 @@ param(
     [string]$ItemsBranch = 'main',
     # 구 SHKShopStock jar. shop-stock-legacy 단계(Core 통합본과의 중복 활성화 방지)에 필요하다.
     [string]$ShopStockJar = '',
+    # 서버 저장소의 MeowEco 대신 시험할 jar (새 버전을 서버에 넣기 전 확인용). 비우면 서버 저장소의 것을 쓴다.
+    [string]$MeowEcoJar = '',
     # 결과·실행 기록·라이브러리 캐시. 샌드박스($Work)와 분리되어 -Cleanup 뒤에도 남는다.
     [string]$StateDir = (Join-Path $env:TEMP 'runtime-tests-state'),
     # 단계 전체 상한. 실제 무진행은 아래 두 값으로 더 일찍 잡는다. 기록상 가장 긴 단계는 약 6분(farming 372초, 12-16)이라
@@ -169,7 +171,8 @@ $Server = Join-Path $Work 'server'
 $SandboxMeta = Join-Path $Work 'sandbox.json'
 $Cache = Join-Path $StateDir 'cache'
 # 샌드박스를 만들 때 서버 저장소에서 복사하는 외부 플러그인. 바뀌면 샌드박스를 다시 만들어야 한다.
-$BaseJars = @('VaultUnlocked-2.20.3.jar', 'meoweco-paper-26.11.0.jar', 'craft-engine-paper-plugin-26.11.jar',
+$EcoJarName = if ($MeowEcoJar) { Split-Path $MeowEcoJar -Leaf } else { 'meoweco-paper-26.11.0.jar' }
+$BaseJars = @('VaultUnlocked-2.20.3.jar', $EcoJarName, 'craft-engine-paper-plugin-26.11.jar',
     'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.4.0.jar')
 $ExtraJars = @('CustomFishing-2.3.28.jar', 'CustomCrops-3.6.58.jar', 'PlaceholderAPI-2.12.3.jar')
 
@@ -233,10 +236,15 @@ function Test-Port([int]$Port) {
     $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
     try { $listener.Start(); return $true } catch { return $false } finally { try { $listener.Stop() } catch { } }
 }
-function Get-JarHashes([string]$Dir, [string[]]$Names) {
+# 외부 플러그인 원본 위치. -MeowEcoJar로 지정한 것만 서버 저장소 밖에서 읽는다.
+function Get-SourceJar([string]$Name) {
+    if ($MeowEcoJar -and $Name -eq $EcoJarName) { return $MeowEcoJar }
+    return Join-Path $ServerRepo "plugins\$Name"
+}
+function Get-JarHashes([string[]]$Names) {
     $map = [ordered]@{}
     foreach ($n in $Names) {
-        $p = Join-Path $Dir $n
+        $p = Get-SourceJar $n
         $map[$n] = if (Test-Path $p) { (Get-FileHash $p -Algorithm SHA1).Hash.ToLower() } else { '' }
     }
     return $map
@@ -284,8 +292,11 @@ function Get-Preflight {
             [void]$problems.Add("$($pair[0]) 컨테이너가 남아 있는데 이 샌드박스($Work)에 secret.txt가 없습니다 (다른 샌드박스의 컨테이너). -Cleanup 뒤 다시 실행하세요")
         }
     }
-    foreach ($rel in @('purpur-26.3-2655.jar', 'libraries', 'versions\26.3') + ($BaseJars + $ExtraJars | ForEach-Object { "plugins\$_" })) {
+    foreach ($rel in @('purpur-26.3-2655.jar', 'libraries', 'versions\26.3')) {
         if (-not (Test-Path (Join-Path $ServerRepo $rel))) { [void]$problems.Add("서버 저장소에 없음: $rel") }
+    }
+    foreach ($name in $BaseJars + $ExtraJars) {
+        if (-not (Test-Path (Get-SourceJar $name))) { [void]$problems.Add("플러그인 jar 없음: $(Get-SourceJar $name)") }
     }
     $script:ItemsCommit = (git -C $ServerRepo rev-parse --verify --short "$ItemsBranch^{commit}" 2>$null)
     if ($LASTEXITCODE -ne 0) { [void]$problems.Add("서버 저장소에 ItemsBranch가 없습니다: $ItemsBranch") }
@@ -304,7 +315,7 @@ function Get-Preflight {
         } else {
             $meta = Get-Content $SandboxMeta -Raw -Encoding UTF8 | ConvertFrom-Json
             if ($meta.eco -ne $Eco) { [void]$problems.Add("샌드박스가 -Eco $($meta.eco)로 만들어졌습니다. -Cleanup 뒤 다시 실행하세요") }
-            $now = Get-JarHashes (Join-Path $ServerRepo 'plugins') $BaseJars
+            $now = Get-JarHashes $BaseJars
             foreach ($n in $BaseJars) {
                 if ($meta.jars.$n -and $meta.jars.$n -ne $now[$n]) { [void]$problems.Add("서버 저장소의 $n 이 샌드박스와 다릅니다. -Cleanup 뒤 다시 실행하세요") }
             }
@@ -391,7 +402,7 @@ if ($fresh) {
     robocopy (Join-Path $ServerRepo 'libraries') (Join-Path $Server 'libraries') /E /NFL /NDL /NJH /NJS /NP | Out-Null
     robocopy (Join-Path $ServerRepo 'versions\26.3') (Join-Path $Server 'versions\26.3') /E /NFL /NDL /NJH /NJS /NP | Out-Null
     foreach ($jar in $BaseJars) {
-        Copy-Item (Join-Path $ServerRepo "plugins\$jar") (Join-Path $Server "plugins\$jar")
+        Copy-Item (Get-SourceJar $jar) (Join-Path $Server "plugins\$jar")
     }
     # CraftEngine은 첫 기동에 외부 저장소에서 라이브러리를 받는다. 받지 못하면 부팅에 실패하고 프로브도 로드되지 않는다
     # (2026-12-15: maven.aliyun.com 접속 실패로 30분 허비). 서버 저장소에 받아 둔 libs를 먼저 복사하고, 이전 샌드박스가
@@ -465,7 +476,7 @@ items:
 "@
     # 이 샌드박스를 만든 조건. 다음 실행의 사전 검사가 -Eco·외부 jar 불일치와 잔여 단계를 이것으로 판단한다.
     Write-Text $SandboxMeta (@{ eco = $Eco; itemsBranch = $ItemsBranch; itemsCommit = $ItemsCommit; serverRepo = $ServerRepo
-        worktree = $Core; created = $RunStarted; jars = (Get-JarHashes (Join-Path $ServerRepo 'plugins') $BaseJars); phases = @() } | ConvertTo-Json)
+        worktree = $Core; created = $RunStarted; jars = (Get-JarHashes $BaseJars); phases = @() } | ConvertTo-Json)
 }
 function Add-SandboxPhase([string]$Phase) {
     if (-not (Test-Path $SandboxMeta)) { return }
@@ -1277,7 +1288,7 @@ function Invoke-PhaseStep([string]$phase) {
         }
         'g2-novault' {
             # MeowEco를 빼고 기동: Vault 경제 서비스 없음 (MARKET-DEC-007 시작 실패 조건)
-            $ecoJar = Join-Path (Join-Path $Server 'plugins') 'meoweco-paper-26.11.0.jar'
+            $ecoJar = Join-Path (Join-Path $Server 'plugins') $EcoJarName
             $off = Join-Path $Work 'meoweco.jar.off'
             # 앞 단계의 java 프로세스가 jar를 잠시 잡고 있을 수 있어 옮겨질 때까지 재시도하고, 끝내 못 옮기면 단계를 실행하지 않는다.
             for ($i = 0; $i -lt 30 -and (Test-Path $ecoJar); $i++) {
