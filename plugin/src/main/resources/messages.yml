@@ -535,6 +535,7 @@ living:
     deed-not-yours: '본인이 구매한 농지 구매 서류만 쓸 수 있어요.'
     deed-outside-plot: '농사 구역의 농지 안에서 사용해주세요.'
     deed-plot-taken: '이미 주인이 있는 농지예요.'
+    deed-plot-blocked: '농지 <plot>의 바닥에 다른 블록이 있어 등록할 수 없어요. 서류는 그대로예요. 운영진에게 알려주세요.'
     deed-slot-used: '이미 <slot>번째 농지를 가지고 있어요.'
     deed-use-grade: '농사 <grade>급 이상이어야 이 서류를 쓸 수 있어요.'
     # 서류 아이템 설명. 색을 지정하지 않으면 회색으로 표시한다.

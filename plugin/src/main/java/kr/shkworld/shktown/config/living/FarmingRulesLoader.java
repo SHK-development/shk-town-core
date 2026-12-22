@@ -4,6 +4,7 @@ import static kr.shkworld.shktown.core.living.farming.FarmingRules.*;
 
 import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.core.living.farming.FarmingRules;
+import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -12,9 +13,14 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** {@link FarmingRules}를 설정 파일에서 읽고 검증한다. 규칙 판정은 core의 FarmingRules가 맡는다. */
 public final class FarmingRulesLoader {
+    /** {@code pot-soil}이 없는 예전 설정 파일에서 쓰는 값 (기본 farming.yml과 같다). */
+    private static final List<String> DEFAULT_POT_SOIL =
+            List.of("FARMLAND", "DIRT", "GRASS_BLOCK", "COARSE_DIRT", "ROOTED_DIRT", "PODZOL");
+
     private FarmingRulesLoader() {}
 
     /** 위치 레지스트리 없이 읽는다: {@code zone: {ref: ...}}는 풀리지 않는다 (인라인 좌표만). */
@@ -124,7 +130,24 @@ public final class FarmingRulesLoader {
             throw new IllegalArgumentException("농사 visual-sync-seconds는 1 이상이어야 합니다.");
         }
         return new FarmingRules(Collections.unmodifiableMap(crops), Map.copyOf(chances),
-                Collections.unmodifiableMap(sickles), Map.copyOf(deeds), zone, List.copyOf(plots), sync);
+                Collections.unmodifiableMap(sickles), Map.copyOf(deeds), zone, List.copyOf(plots), potSoil(config), sync);
+    }
+
+    private static Set<String> potSoil(ConfigurationSection config) {
+        var names = config.contains("pot-soil") ? config.getStringList("pot-soil") : DEFAULT_POT_SOIL;
+        var soil = new HashSet<String>();
+        for (String name : names) {
+            if (name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") && !name.startsWith("minecraft:")) {
+                soil.add(name); // CraftEngine 블록 ID
+                continue;
+            }
+            var material = Material.matchMaterial(name);
+            if (material == null) {
+                throw new IllegalArgumentException("농사 pot-soil에 쓸 수 없는 블록입니다: " + name);
+            }
+            soil.add(material.name());
+        }
+        return Set.copyOf(soil);
     }
 
     private static ConfigurationSection require(ConfigurationSection config, String path) {

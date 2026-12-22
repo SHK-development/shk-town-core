@@ -4,6 +4,7 @@ import kr.shkworld.shktown.core.vitals.BuffMath;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.random.RandomGenerator;
 
 /**
@@ -16,10 +17,12 @@ import java.util.random.RandomGenerator;
  * @param deeds   농지 슬롯(1, 2) → 구매 서류 (FARMING-REQ-002)
  * @param zone    농사 구역 (보호·심기 범위). 설정이 없으면 null: 어디서도 심을 수 없다
  * @param plots   밭 목록 (5×5, 가운데 1칸은 물)
+ * @param potSoil 농지를 등록할 때 화분·물로 바꿔도 되는 바닥 블록: 바닐라 종류 이름({@code FARMLAND}) 또는 CraftEngine 블록 ID
  * @param syncSeconds 작물 외형 단계를 맞추는 주기 (초)
  */
 public record FarmingRules(Map<String, Crop> crops, Map<Integer, Integer> chances, Map<String, Integer> sickles,
-                           Map<Integer, Deed> deeds, Zone zone, List<Plot> plots, int syncSeconds) {
+                           Map<Integer, Deed> deeds, Zone zone, List<Plot> plots, Set<String> potSoil,
+                           int syncSeconds) {
     public static final int MIN_GRADE = 5;
     public static final int MAX_GRADE = 9;
     public static final int SCALE = 10_000;

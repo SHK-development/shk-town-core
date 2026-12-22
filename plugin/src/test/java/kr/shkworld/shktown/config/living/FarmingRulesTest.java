@@ -168,6 +168,19 @@ class FarmingRulesTest {
     }
 
     @Test
+    void potSoilListsTheBlocksThatMayBecomePots() throws Exception {
+        var expected = java.util.Set.of("FARMLAND", "DIRT", "GRASS_BLOCK", "COARSE_DIRT", "ROOTED_DIRT", "PODZOL");
+        assertEquals(expected, FarmingRulesLoader.load(defaults()).potSoil());
+        var old = defaults();
+        old.set("pot-soil", null);
+        assertEquals(expected, FarmingRulesLoader.load(old).potSoil(), "pot-soil이 없는 예전 파일도 같은 값");
+        assertEquals(java.util.Set.of("MUD", "shktown:field_soil"),
+                rules("pot-soil: ['minecraft:mud', 'shktown:field_soil']").potSoil());
+        assertTrue(rules("pot-soil: []").potSoil().isEmpty(), "비우면 이미 놓인 화분만 허용");
+        assertThrows(IllegalArgumentException.class, () -> rules("pot-soil: [FARMLNAD]"));
+    }
+
+    @Test
     void rejectsBadPlots() {
         assertThrows(IllegalArgumentException.class, () -> rules("""
                 zone: {world: farm, min: [0, 60, 0], max: [100, 70, 100]}

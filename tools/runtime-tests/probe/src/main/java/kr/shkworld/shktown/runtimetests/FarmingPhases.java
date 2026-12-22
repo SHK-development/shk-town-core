@@ -16,6 +16,7 @@ import net.momirealms.craftengine.bukkit.api.event.CustomBlockInteractEvent;
 import net.momirealms.craftengine.bukkit.api.event.FurnitureAttemptPlaceEvent;
 import net.momirealms.craftengine.bukkit.api.event.FurnitureBreakEvent;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
+import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -67,6 +68,10 @@ final class FarmingPhases {
     static final String TOMATO_SEED = "shktown:farming_tomato_seeds";
     static final int Y = -61;
     static final String RESTART_FILE = "farming-restart.txt";
+    static final String GROUND_FILE = "farming-ground.txt";
+    static final Key WET_POT = Key.of("customcrops:wet_pot");
+    /** 건축에 쓰는 CraftEngine 블록의 예 (화분도 작물도 아닌 것). */
+    static final Key BUILDING = Key.of("customcrops:greenhouse_glass");
 
     static String run(Ctx c) throws Exception {
         return switch (c.phase) {
@@ -512,7 +517,7 @@ final class FarmingPhases {
                 var trample = new PlayerInteractEvent(stranger.player(), Action.PHYSICAL, null, farmland, BlockFace.SELF);
                 Bukkit.getPluginManager().callEvent(trample);
                 net.momirealms.craftengine.bukkit.api.CraftEngineBlocks.place(farmland.getLocation(),
-                        net.momirealms.craftengine.core.util.Key.of("customcrops:wet_pot"), false);
+                        WET_POT, false);
                 var outside = new BlockBreakEvent(world().getBlockAt(900, Y, 900), stranger.player());
                 Bukkit.getPluginManager().callEvent(outside);
                 return strangerBreak.isCancelled() + "/" + ownerUnder.isCancelled() + "/" + ownerEmpty.isCancelled() + "/"
@@ -762,6 +767,96 @@ final class FarmingPhases {
                             + " 주인 다른 칸 설치 허용=" + result);
         });
 
+        // 맵 보호 (개발자 2026-12-23): 돌·판자·CraftEngine 건축 블록이 섞인 밭은 등록을 거절하고 25칸과 서류를 그대로 둔다.
+        c.scenario("FARM-M1-blocked-claim", "FARMING-REQ-002 (맵 덮어쓰기 금지)", () -> {
+            var p = farmer(c, "s8fm_ground", 9, 0);
+            c.run(() -> {
+                ground(12, 0, 0).setType(Material.STONE);
+                ground(12, 1, 0).setType(Material.OAK_PLANKS);
+                ground(12, 2, 0).setType(Material.DIRT);
+                ground(12, 3, 0).setType(Material.GRASS_BLOCK);
+                CraftEngineBlocks.place(ground(12, 4, 4).getLocation(), BUILDING, false);
+                ground(12, 2, 2).setType(Material.STONE_BRICKS);
+            });
+            var before = c.main(() -> groundIds(12));
+            c.setBalance(p, 10_000);
+            c.command(p, "농지 서류구매 1", "샀어요", T);
+            hold(c, p, c.main(() -> firstDeed(p.player())));
+            useDeed(c, p, crop(12, 3, 3));
+            c.ticks(60);
+            var after = c.main(() -> groundIds(12));
+            int deeds = c.count(p, DEED_1);
+            long ownedBefore = owned(c, "P12");
+            var where = plotX(12) + "," + Y + "," + plotZ(12) + "(STONE)";
+            boolean logged = c.serverLog().contains("농지 P12 등록을 거절했습니다") && c.serverLog().contains(where);
+            c.check("FARM-M1-blocked-claim", "맵 덮어쓰기 금지", before.contains(BUILDING.toString()) && before.equals(after)
+                            && deeds == 1 && ownedBefore == 0 && logged,
+                    "25칸 그대로=" + before.equals(after) + " 서류=" + deeds + " 소유=" + ownedBefore + " 콘솔 좌표=" + logged
+                            + " 바닥=" + after);
+            // 막던 블록을 흙으로 고치면 같은 서류로 등록되고, 이미 있던 화분과 물은 그대로 쓴다.
+            c.run(() -> {
+                ground(12, 0, 0).setType(Material.DIRT);
+                ground(12, 1, 0).setType(Material.COARSE_DIRT);
+                CraftEngineBlocks.remove(ground(12, 4, 4));
+                CraftEngineBlocks.place(ground(12, 4, 4).getLocation(), WET_POT, false);
+                ground(12, 2, 2).setType(Material.WATER);
+            });
+            useDeed(c, p, crop(12, 3, 3));
+            boolean claimed = c.await(() -> owned(c, "P12") == 1 && c.count(p, DEED_1) == 0, T);
+            c.ticks(20);
+            int pots = c.main(() -> potCount(12));
+            c.check("FARM-M2-claim-after-fix", "FARMING-REQ-002", claimed && pots == 24 && c.main(() -> centerIsWater(12)),
+                    "등록=" + claimed + " 화분=" + pots + " 가운데 물=" + c.main(() -> centerIsWater(12)));
+        });
+
+        // 회수는 우리 작물만 지운다: 작물 자리에 놓인 횃불과 CraftEngine 건축 블록은 작물 데이터가 남아 있어도 남긴다.
+        c.scenario("FARM-M3-revoke-keeps-decor", "FARMING-DEC-013 (맵 덮어쓰기 금지)", () -> {
+            var p = farmer(c, "s8fm_decor", 9, 0);
+            boolean claimed = claim(c, p, 1, 14);
+            c.ticks(20);
+            c.run(() -> {
+                var api = BukkitCustomCropsPlugin.getInstance().getAPI();
+                api.placeCrop(crop(14, 0, 0), "soybean", 0);
+                api.placeCrop(crop(14, 2, 0), "soybean", 0);
+                api.placeCrop(crop(14, 4, 0), "soybean", 0);
+                crop(14, 2, 0).getBlock().setType(Material.TORCH, false);
+                CraftEngineBlocks.place(crop(14, 4, 0), BUILDING, false);
+                crop(14, 0, 4).getBlock().setType(Material.TORCH, false);
+            });
+            boolean planted = point(c, crop(14, 0, 0)) == 0 && point(c, crop(14, 2, 0)) == 0 && point(c, crop(14, 4, 0)) == 0;
+            var admin = c.join("s8fm_admin" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)),
+                    "shktown.farming.admin");
+            c.command(admin, "농지관리 회수 P14 S8 장식 유지 검증", "회수했", T);
+            c.ticks(20);
+            var left = c.main(() -> java.util.List.of(blockId(crop(14, 0, 0).getBlock()), blockId(crop(14, 2, 0).getBlock()),
+                    blockId(crop(14, 4, 0).getBlock()), blockId(crop(14, 0, 4).getBlock())));
+            boolean data = point(c, crop(14, 0, 0)) == -1 && point(c, crop(14, 2, 0)) == -1 && point(c, crop(14, 4, 0)) == -1;
+            c.check("FARM-M3-revoke-keeps-decor", "맵 덮어쓰기 금지", claimed && planted && data
+                            && left.equals(java.util.List.of("AIR", "TORCH", BUILDING.toString(), "TORCH")),
+                    "작물 데이터 있었음=" + planted + " 지워짐=" + data + " 남은 블록=" + left);
+        });
+
+        // 재시작 준비: 주인 있는 밭 바닥을 다른 블록으로 바꿔 둔다. 켤 때 되돌리거나 화분을 깔면 안 된다 (FARM-M4).
+        c.scenario("FARM-M0-restart-prep", "FARMING-REQ-002 (맵 덮어쓰기 금지)", () -> {
+            var p = farmer(c, "s8fm_keep", 9, 0);
+            boolean claimed = claim(c, p, 1, 13);
+            c.ticks(20);
+            var ids = c.main(() -> {
+                for (int dx = 0; dx < 5; dx++) {
+                    CraftEngineBlocks.remove(ground(13, dx, 0));
+                }
+                ground(13, 0, 0).setType(Material.STONE);
+                ground(13, 1, 0).setType(Material.OAK_PLANKS);
+                ground(13, 2, 0).setType(Material.DIRT);
+                ground(13, 3, 0).setType(Material.GRASS_BLOCK);
+                CraftEngineBlocks.place(ground(13, 4, 0).getLocation(), BUILDING, false);
+                ground(13, 2, 2).setType(Material.STONE_BRICKS);
+                return groundIds(13);
+            });
+            Files.writeString(c.plugin.getDataFolder().toPath().resolve(GROUND_FILE), ids, StandardCharsets.UTF_8);
+            c.check("FARM-M0-restart-prep", "맵 덮어쓰기 금지", claimed && ids.contains(BUILDING.toString()), "바닥=" + ids);
+        });
+
         // 재시작 준비: 8급 플레이어가 P5에 토마토(30분)를 심고, 재시작 전 SQL이 심은 시각을 2시간 앞당긴다.
         c.scenario("FARM-J0-restart-prep", "FARMING-REQ-003 (오프라인 성장)", () -> {
             var p = farmer(c, "s8fa_rs", 8, 0);
@@ -780,7 +875,7 @@ final class FarmingPhases {
             c.run(() -> {
                 var center = crop(5, 2, 2);
                 net.momirealms.craftengine.bukkit.api.CraftEngineBlocks.place(center.clone().subtract(0, 1, 0),
-                        net.momirealms.craftengine.core.util.Key.of("customcrops:wet_pot"), false);
+                        WET_POT, false);
                 BukkitCustomCropsPlugin.getInstance().getAPI().placeCrop(center, "shk_tomato", 0);
             });
             c.ticks(5);
@@ -825,6 +920,26 @@ final class FarmingPhases {
         return event.isCancelled();
     }
 
+    private static org.bukkit.block.Block ground(int plot, int dx, int dz) {
+        return world().getBlockAt(plotX(plot) + dx, Y, plotZ(plot) + dz);
+    }
+
+    private static String blockId(org.bukkit.block.Block block) {
+        return CraftEngineBlocks.isCustomBlock(block)
+                ? BukkitCustomCropsPlugin.getInstance().getItemManager().blockID(block) : block.getType().name();
+    }
+
+    /** 밭 바닥 25칸의 블록 종류 (비교용). */
+    private static String groundIds(int plot) {
+        var ids = new java.util.ArrayList<String>();
+        for (int dx = 0; dx < 5; dx++) {
+            for (int dz = 0; dz < 5; dz++) {
+                ids.add(blockId(ground(plot, dx, dz)));
+            }
+        }
+        return String.join(" ", ids);
+    }
+
     private static boolean centerIsWater(int plot) {
         return world().getBlockAt(plotX(plot) + 2, Y, plotZ(plot) + 2).getType() == Material.WATER;
     }
@@ -858,7 +973,15 @@ final class FarmingPhases {
         c.ticks(20); // 기동 때 화분·물 배치가 끝난 뒤 (prepareLand가 밭 블록을 경작지로 덮으므로 먼저 본다)
         boolean waterKept = c.main(() -> centerIsWater(6)) && c.main(() -> potCount(6)) == 24;
         boolean centerPotKept = c.main(() -> !centerIsWater(5)) && point(c, crop(5, 2, 2)) >= 0;
+        var groundAfter = c.main(() -> groundIds(13));
         prepareLand(c);
+        c.scenario("FARM-M4-restart-keeps-ground", "FARMING-REQ-002 (맵 덮어쓰기 금지)", () -> {
+            var before = Files.readString(c.plugin.getDataFolder().toPath().resolve(GROUND_FILE), StandardCharsets.UTF_8);
+            var where = plotX(13) + "," + Y + "," + plotZ(13) + "(STONE)";
+            boolean logged = c.serverLog().contains("주인이 있는 농지 P13") && c.serverLog().contains(where);
+            c.check("FARM-M4-restart-keeps-ground", "맵 덮어쓰기 금지", before.equals(groundAfter) && owned(c, "P13") == 1 && logged,
+                    "25칸 그대로=" + before.equals(groundAfter) + " 소유=" + owned(c, "P13") + " 콘솔 좌표=" + logged + " 바닥=" + groundAfter);
+        });
         var name = Files.readString(c.plugin.getDataFolder().toPath().resolve(RESTART_FILE), StandardCharsets.UTF_8).trim();
         var p = c.join(name);
         c.scenario("FARM-J1-restart", "FARMING-REQ-003, DEC-001", () -> {
@@ -874,16 +997,16 @@ final class FarmingPhases {
                             && c.count(p, "shktown:farming_tomato") >= 1 && records(c, "P5") == 1,
                     "XP=" + xp(c, p) + " 토마토=" + c.count(p, "shktown:farming_tomato") + " 기록=" + records(c, "P5"));
         });
-        c.scenario("FARM-J4-center-crop-to-water", "FARMING-REQ-003 (가운데 물)", () -> {
+        c.scenario("FARM-J4-center-crop", "FARMING-REQ-003 (가운데 물)", () -> {
             boolean ripe = c.await(() -> point(c, crop(5, 2, 2)) == 3, 30_000);
             harvest(c, p, crop(5, 2, 2));
             c.await(() -> records(c, "P5") == 0, T);
             c.ticks(5);
             boolean water = c.main(() -> centerIsWater(5));
-            c.check("FARM-J4-center-crop-to-water", "가운데 물", waterKept && centerPotKept && ripe && water && xp(c, p) == 14
+            c.check("FARM-J4-center-crop", "가운데 물, 맵 덮어쓰기 금지", waterKept && centerPotKept && ripe && !water && xp(c, p) == 14
                             && records(c, "P5") == 0,
                     "재시작 뒤 P6 물·화분 유지=" + waterKept + " P5 가운데 작물 유지=" + centerPotKept + " 다 자람=" + ripe
-                            + " 수확 뒤 물=" + water + " XP=" + xp(c, p) + " 기록=" + records(c, "P5"));
+                            + " 수확 뒤 물로 바뀜=" + water + " XP=" + xp(c, p) + " 기록=" + records(c, "P5"));
         });
         return "stop";
     }

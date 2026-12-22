@@ -101,6 +101,8 @@ public final class FarmingListener implements Listener {
     /** 성장 중에 부수기로 허용된 작물 위치 (보상 없이 기록만 지운다). 메인 스레드 전용. */
     private final Set<Pos> unripeBreaks = new HashSet<>();
     private final Set<UUID> loading = new HashSet<>();
+    /** 바닥 때문에 등록을 거절했다고 콘솔에 알린 농지와 그때의 칸 (서류를 연달아 눌러도 같은 경고를 되풀이하지 않는다). */
+    private final Map<String, List<PlotGround.Cell>> reportedRefusals = new HashMap<>();
 
     public FarmingListener(JavaPlugin plugin, FarmingRules rules, FarmingStorage storage, LifeLicenseRepository licenses,
                     PlayerTasks tasks, ServiceGate gate, Clock clock, Messages messages, Visuals visuals,
@@ -130,8 +132,8 @@ public final class FarmingListener implements Listener {
             loadGrade(player);
             loadProtection(player);
         });
-        // 이미 주인이 있는 농지에도 화분을 보장한다 (CustomCrops·CraftEngine 블록 준비 뒤).
-        plugin.getServer().getScheduler().runTask(plugin, () -> loadedOwners.keySet().forEach(this::placeClaimedPots));
+        // 켤 때는 농지 바닥을 확인해 알리기만 하고 블록은 바꾸지 않는다 (CustomCrops·CraftEngine 블록 준비 뒤).
+        plugin.getServer().getScheduler().runTask(plugin, this::inspectPlots);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::hintTick, 10L, 5L);
         startSync();
     }
@@ -165,6 +167,8 @@ public final class FarmingListener implements Listener {
         this.rules = next;
         this.visuals = visuals;
         deeds.rules(next);
+        reportedRefusals.clear();
+        inspectPlots();
         if (period && syncTask != null) {
             syncTask.cancel();
             startSync();
@@ -408,9 +412,6 @@ public final class FarmingListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBroken(CropBreakEvent event) {
         var pos = pos(event.location());
-        // 가운데 물 칸이 생기기 전에 그 자리에 심은 작물이면(기록 없는 작물 포함), 작물이 사라진 다음 틱에 물로 바꾼다.
-        rules.plotAt(pos.world(), pos.x(), pos.y(), pos.z()).filter(plot -> plot.waterColumn(pos.x(), pos.z()))
-                .ifPresent(plot -> plugin.getServer().getScheduler().runTask(plugin, () -> placeWater(plot)));
         var record = crops.get(pos);
         if (record == null || !(event.entityBreaker() instanceof Player player)
                 || !record.player().equals(player.getUniqueId())) {
@@ -540,6 +541,16 @@ public final class FarmingListener implements Listener {
         }
         var rule = rules.deeds().get(slot);
         String plotId = plot.get().id();
+        // 서류와 소유 기록을 쓰기 전에 바닥을 확인한다. 흙·화분·가운데 물이 아닌 칸이 있으면 아무것도 바꾸지 않는다.
+        var blocked = PlotGround.blocked(block.getWorld(), plot.get(), rules);
+        if (!blocked.isEmpty()) {
+            messages.send(player, "living.farming.deed-plot-blocked", "plot", plotId);
+            if (!blocked.equals(reportedRefusals.put(plotId, blocked))) {
+                plugin.getLogger().warning("농지 " + plotId + " 등록을 거절했습니다. 바닥이 흙·화분이 아닌 칸: "
+                        + PlotGround.describe(blocked) + ". 맵을 고치거나 farming.yml pot-soil에 블록을 추가하세요.");
+            }
+            return;
+        }
         tasks.run(player, connection -> storage.claim(connection, plotId, id, slot, rule.grade(), clock.millis()),
                 result -> {
                     if (result == FarmingStorage.Claim.CLAIMED) {
@@ -548,7 +559,7 @@ public final class FarmingListener implements Listener {
                     var online = plugin.getServer().getPlayer(id);
                     if (online == null) {
                         if (result == FarmingStorage.Claim.CLAIMED) {
-                            placeClaimedPots(plotId);
+                            prepareGround(plotId);
                         }
                         return;
                     }
@@ -560,7 +571,7 @@ public final class FarmingListener implements Listener {
                             }
                             online.saveData();
                             messages.send(online, "living.farming.plot-claimed", "plot", plotId);
-                            placeClaimedPots(plotId);
+                            prepareGround(plotId);
                         }
                         case NO_LICENSE -> messages.send(online, "living.farming.license-required");
                         case LOW_GRADE -> messages.send(online, "living.farming.deed-use-grade", "grade", rule.grade());
@@ -878,83 +889,39 @@ public final class FarmingListener implements Listener {
     }
 
     /** 화분은 외형이다. 배치에 실패해도 등록과 서류 차감에는 영향을 주지 않는다. */
-    private void placeClaimedPots(String plotId) {
+    private void prepareGround(String plotId) {
         try {
-            rules.plots().stream().filter(p -> p.id().equals(plotId)).findFirst().ifPresent(this::placePots);
+            var plot = rules.plot(plotId);
+            var world = plot.map(p -> plugin.getServer().getWorld(p.world())).orElse(null);
+            if (world != null) {
+                PlotGround.prepare(world, plot.get(), rules);
+            }
         } catch (RuntimeException | LinkageError error) {
             plugin.getLogger().log(Level.WARNING, "농지 화분 배치 실패: plot=" + plotId, error);
         }
     }
 
-    /** 항상 물이 담긴 모습의 화분 블록 (FARMING-DEC-005 방치형: 실제 수분과 외형 분리, CustomCrops pots/default.yml의 dry·wet도 같은 모델). */
-    private static final String POT_BLOCK = "customcrops:wet_pot";
-
-    /**
-     * 농지에 전용 화분 24칸과 가운데 물 1칸을 미리 깐다. 이미 CraftEngine 블록이 있는 칸은 건드리지 않는다 (재호출해도 안전).
-     * CustomCrops 화분 상태가 없으면 만들어 둔다 (물주기 없이 바로 심을 수 있도록). 물은 화분 배치가 실패해도 놓이게 먼저 둔다.
-     */
-    public void placePots(FarmingRules.Plot plot) {
-        var world = plugin.getServer().getWorld(plot.world());
-        if (world == null) {
-            return;
-        }
-        placeWater(plot);
-        var ccWorld = BukkitCustomCropsPlugin.getInstance().getWorldManager().getWorld(world);
-        var potBlock = (net.momirealms.customcrops.api.core.block.PotBlock)
-                net.momirealms.customcrops.api.core.BuiltInBlockMechanics.POT.mechanic();
-        var key = net.momirealms.craftengine.core.util.Key.of(POT_BLOCK);
-        for (int dx = 0; dx < FarmingRules.PLOT_SIZE; dx++) {
-            for (int dz = 0; dz < FarmingRules.PLOT_SIZE; dz++) {
-                int x = plot.x() + dx;
-                int z = plot.z() + dz;
-                if (plot.waterColumn(x, z)) {
-                    continue;
+    /** 농지 바닥을 확인해 쓸 수 없는 칸을 콘솔에 알린다. 블록은 바꾸지 않는다. */
+    private void inspectPlots() {
+        for (var plot : rules.plots()) {
+            var world = plugin.getServer().getWorld(plot.world());
+            if (world == null) {
+                continue;
+            }
+            if (owners.containsKey(plot.id())) {
+                var cells = PlotGround.unplantable(world, plot);
+                if (!cells.isEmpty()) {
+                    plugin.getLogger().warning("주인이 있는 농지 " + plot.id() + "에 심을 수 없는 칸이 있습니다: "
+                            + PlotGround.describe(cells) + ". 블록은 바꾸지 않았습니다.");
                 }
-                world.getChunkAt(x >> 4, z >> 4).load();
-                var block = world.getBlockAt(x, plot.y(), z);
-                if (!CraftEngineBlocks.isCustomBlock(block)) {
-                    CraftEngineBlocks.place(block.getLocation(), key, false);
+            } else {
+                var cells = PlotGround.blocked(world, plot, rules);
+                if (!cells.isEmpty()) {
+                    plugin.getLogger().warning("농지 " + plot.id() + "은(는) 등록할 수 없습니다. 바닥이 흙·화분이 아닌 칸: "
+                            + PlotGround.describe(cells) + ". 블록은 바꾸지 않았습니다.");
                 }
-                var pos3 = new Pos3(x, plot.y(), z);
-                ccWorld.ifPresent(w -> {
-                    if (w.getBlockState(pos3).isEmpty()) {
-                        // 화분 ID가 아니라 블록 ID를 받는다. 그 블록을 쓰는 화분 설정이 없으면 null이다.
-                        var state = potBlock.createBlockState(POT_BLOCK);
-                        if (state != null) {
-                            w.addBlockState(pos3, state);
-                        }
-                    }
-                });
             }
         }
-    }
-
-    /**
-     * 밭 가운데 칸에 물을 둔다 (개발자 2026-12-22: 5×5 밭, 가운데 물). 모양만이고 성장에는 영향이 없다 (DEC-005).
-     * 이미 물이거나 물에 잠긴 블록이면 그대로 둔다. 그 위에 작물이 남아 있으면(기록 없는 작물 포함) 바꾸지 않는다 (치운 뒤 바뀐다).
-     */
-    private void placeWater(FarmingRules.Plot plot) {
-        var world = plugin.getServer().getWorld(plot.world());
-        int x = plot.x() + FarmingRules.PLOT_SIZE / 2;
-        int z = plot.z() + FarmingRules.PLOT_SIZE / 2;
-        if (world == null || crops.containsKey(new Pos(plot.world(), x, plot.y() + 1, z))) {
-            return;
-        }
-        world.getChunkAt(x >> 4, z >> 4).load();
-        var block = world.getBlockAt(x, plot.y(), z);
-        if (CraftEngineBlocks.isCustomBlock(world.getBlockAt(x, plot.y() + 1, z))) {
-            return;
-        }
-        if (block.getType() == Material.WATER
-                || block.getBlockData() instanceof org.bukkit.block.data.Waterlogged logged && logged.isWaterlogged()) {
-            return;
-        }
-        BukkitCustomCropsPlugin.getInstance().getWorldManager().getWorld(world)
-                .ifPresent(w -> w.removeBlockState(new Pos3(x, plot.y(), z)));
-        if (CraftEngineBlocks.isCustomBlock(block)) {
-            CraftEngineBlocks.remove(block);
-        }
-        block.setType(Material.WATER);
     }
 
     /** 불러온 청크의 작물만, 외형 단계가 Core 기준보다 늦으면 따라가게 한다 (앞서는 일은 없다: CustomCrops 자체 성장 꺼짐). */
@@ -1006,21 +973,25 @@ public final class FarmingListener implements Listener {
 
     // ---------- 작물 제거 (심기 저장 실패, 농지 회수) ----------
 
-    /** CustomCrops 데이터와 블록을 함께 지운다. 이미 없으면 아무것도 하지 않는다. */
+    /** 그 칸의 작물 데이터와 작물 블록을 지운다. 작물 데이터가 없거나 블록이 그 작물이 아니면(장식·건축 블록) 블록은 남긴다. */
     public void remove(Pos pos) {
         readied.remove(pos);
         var world = plugin.getServer().getWorld(pos.world());
-        if (world == null) {
+        var ccWorld = world == null ? null
+                : BukkitCustomCropsPlugin.getInstance().getWorldManager().getWorld(world).orElse(null);
+        if (ccWorld == null) {
             return;
         }
-        var ccWorld = BukkitCustomCropsPlugin.getInstance().getWorldManager().getWorld(world);
         var pos3 = new Pos3(pos.x(), pos.y(), pos.z());
-        ccWorld.ifPresent(w -> w.removeBlockState(pos3));
+        var state = ccWorld.getBlockState(pos3).orElse(null);
+        if (state == null || !(state.type() instanceof CropBlock cropBlock)) {
+            return;
+        }
+        var config = cropBlock.config(state);
+        ccWorld.removeBlockState(pos3);
         var block = world.getBlockAt(pos.x(), pos.y(), pos.z());
-        if (CraftEngineBlocks.isCustomBlock(block)) {
+        if (config != null && CraftEngineBlocks.isCustomBlock(block) && config.stageIDs().contains(PlotGround.id(block))) {
             CraftEngineBlocks.remove(block);
-        } else if (!block.getType().isAir() && !block.getType().isSolid()) {
-            block.setType(Material.AIR);
         }
     }
 

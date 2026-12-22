@@ -89,6 +89,12 @@ public final class FarmingModule {
         }
         rules.sickles().keySet().forEach(id -> CustomItems.create(id, 1));
         rules.deeds().values().forEach(deed -> CustomItems.create(deed.item(), 1));
+        for (String name : rules.potSoil()) {
+            var material = org.bukkit.Material.getMaterial(name); // CraftEngine 블록 ID는 null
+            if (material != null && (!material.isBlock() || material.isAir())) {
+                throw new IllegalArgumentException("농사 pot-soil에 쓸 수 없는 블록입니다: " + name);
+            }
+        }
         if (rules.zone() == null) {
             plugin.getLogger().warning("농사 구역(farming.yml zone)이 없어 어디에서도 작물을 심을 수 없습니다.");
         } else if (rules.plots().isEmpty()) {
