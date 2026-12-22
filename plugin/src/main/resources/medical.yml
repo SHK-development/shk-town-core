@@ -39,13 +39,13 @@ treatment:
   # [의료] 주사기 아이템 (Graphics 2026-12-17: 일반 crafting_syringe와 별개)
   syringe-item: 'shktown:medical_syringe_119'
   # 제안 때 콘솔로 실행할 명령({player}=환자). 치료 제안 화면(UI shk-ems-offer, 값 %shktown_ems_offer_*%)을 연다.
-  # POL-115 점검(PM 2026-12-21): 비어 있으면 환자는 /구급 치료수락|치료거절 명령으로만 답할 수 있었다. 서버 재기동 뒤 반영.
+  # POL-115 점검(PM 2026-12-21): 비어 있으면 환자는 /구급 치료수락|치료거절 명령으로만 답할 수 있었다.
   offer-commands:
     - 'shkui open shk-ems-offer {player}'
 
 # 119 근무복 이동속도 (기획서 다.⑤). 근무복은 출근 필수가 아니고, 입은 부위 수(남·여 섞어도 부위 수로 센다)에 따라 이동속도가 오른다.
 # speed-by-pieces는 0부위, 1부위, ... 4부위일 때 증가 비율(0.05 = 5%). 수치는 별도 의료 장비 기획서에서 정한다(MEDICAL-OPEN-003) — 전부 [임시].
-# 모두 0이면 효과 없음. 서버 재기동 뒤 반영.
+# 모두 0이면 효과 없음.
 uniform:
   items:
     - 'shktown:medical_uniform_male_head'

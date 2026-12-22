@@ -79,5 +79,5 @@ particles:
   harvest-shk_sweet_potato: {type: block, data: BEETROOTS, count: 10, spread: 0.3, height: 0.4}
   harvest-shk_potato:       {type: block, data: POTATOES, count: 10, spread: 0.3, height: 0.4}
 # 성장 시간 문구 (진행 이미지 아래). scale: 글자 크기 배율(1.0 = 기본), drop: 이미지 중심에서 문구까지 내리는 거리(블록).
-# 이 섹션이 있으면 배경 없이 그림자만 둔다. 게임에서 이미지와 간격이 어색하면 drop만 조절한다 (재시작 필요)
+# 이 섹션이 있으면 배경 없이 그림자만 둔다. 게임에서 이미지와 간격이 어색하면 drop만 조절한다
 caption: {scale: 0.5, drop: 0.27}

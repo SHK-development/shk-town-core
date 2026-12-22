@@ -1,7 +1,7 @@
 # SHK TOWN 플레이어 문구 (MiniMessage 형식: https://docs.advntr.dev/minimessage/format.html)
 # - <job>, <grade> 같은 자리표시자는 코드가 값을 넣는다. 값은 태그로 해석되지 않는다.
 # - 문구에 '<' 글자를 그대로 쓰려면 '\<'로 쓴다.
-# - 이 파일에 없는 키, 형식이 잘못된 키는 플러그인 기본 문구를 쓴다. 서버 재시작 시 다시 읽는다.
+# - 이 파일에 없는 키, 형식이 잘못된 키는 플러그인 기본 문구를 쓴다. 고친 뒤 /shktown reload messages <사유>로 반영한다.
 # - 관리자·콘솔 로그, 점검 중 안내(ServiceGate), 안전 종료 안내는 아직 코드에 있다.
 
 common:
