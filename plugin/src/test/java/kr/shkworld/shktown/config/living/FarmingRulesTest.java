@@ -138,6 +138,20 @@ class FarmingRulesTest {
         assertEquals(2, rules.amount(1, "shktown:farming_sickle_e", fixed(99, 9_999)), "4급 이상은 5급 규칙");
     }
 
+    /** 개발자 2026-12-22: 5×5 밭의 가운데 1칸은 물이고 심는 칸은 24칸이다. */
+    @Test
+    void onlyTheCenterColumnOfAPlotIsWater() throws Exception {
+        var plot = rules(ZONE).plot("A1").orElseThrow();
+        int water = 0;
+        for (int x = 10; x < 15; x++) {
+            for (int z = 10; z < 15; z++) {
+                water += plot.waterColumn(x, z) ? 1 : 0;
+            }
+        }
+        assertEquals(1, water);
+        assertTrue(plot.waterColumn(12, 12));
+    }
+
     @Test
     void plotsAreFiveByFiveWithCropLayerAbove() throws Exception {
         var rules = rules(ZONE);

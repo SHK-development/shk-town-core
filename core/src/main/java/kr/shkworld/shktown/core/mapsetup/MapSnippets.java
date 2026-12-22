@@ -39,7 +39,7 @@ public final class MapSnippets {
                 + Math.max(a.z(), b.z()) + "]";
     }
 
-    /** farming.yml {@code plots:} 항목 — 5×5 경작지 층의 북서쪽(최소 x·z) 모서리 블록. */
+    /** farming.yml {@code plots:} 항목 — 5×5(가운데 물) 경작지 층의 북서쪽(최소 x·z) 모서리 블록. */
     public static String plot(String id, Block corner) {
         requireId(id);
         return "- {id: " + id + ", x: " + corner.x() + ", y: " + corner.y() + ", z: " + corner.z() + "}";
