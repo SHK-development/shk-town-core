@@ -370,10 +370,11 @@ public class SHKTown extends JavaPlugin {
             var tasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
             civil = new kr.shkworld.shktown.service.civil.CivilService(this, rules, storage, treasury, alerts, tasks, gate,
                     messages);
+            var service = civil;
             // 기관장은 전문 라이센스 슬롯을 전부 점유한다 (POL-106): 소속에서 파생하므로 전문 라이센스 서비스에 판정만 연결한다.
             var licenses = professions == null ? null : professions.licenses();
             if (licenses != null) {
-                licenses.headCheck(kr.shkworld.shktown.service.civil.CivilHeads.check(rules, storage));
+                licenses.headCheck(kr.shkworld.shktown.service.civil.CivilHeads.check(service::rules, storage));
             }
             civil.enable();
             var radio = new kr.shkworld.shktown.service.civil.CivilRadio(this, civil, messages, channels);
@@ -383,21 +384,52 @@ public class SHKTown extends JavaPlugin {
             // 경찰 (civil-service.yml police): 전력질주·장비 보관 제한·비상 무기고·시스템 범죄 인원 조건
             var policeRules = kr.shkworld.shktown.config.civil.CivilConfig.police(yaml);
             police = new kr.shkworld.shktown.service.civil.PoliceService(civil, policeRules);
-            new kr.shkworld.shktown.listener.civil.PoliceSprintListener(this, civil, policeRules, messages).enable();
-            new kr.shkworld.shktown.listener.civil.PoliceEquipmentListener(this, civil, policeRules, locations, messages)
-                    .enable();
+            var policeService = police;
+            var sprint = new kr.shkworld.shktown.listener.civil.PoliceSprintListener(this, civil, policeRules, messages);
+            sprint.enable();
+            var equipment = new kr.shkworld.shktown.listener.civil.PoliceEquipmentListener(this, civil, policeRules,
+                    locations, messages);
+            equipment.enable();
             var armory = new kr.shkworld.shktown.service.civil.CivilArmory(this, storage, tasks, radio, alert, messages,
                     policeRules);
             armory.enable();
             extensions.put("비상무기고", new kr.shkworld.shktown.command.civil.CivilArmoryCommand(civil, armory, messages));
             enablePoliceTeleport(yaml, policeRules, tasks);
             enablePoliceGear(yaml, rules, policeRules, treasury, alerts, tasks);
-            new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage, tasks, messages,
-                    extensions, adminAudit, licenses).enable();
+            var commands = new kr.shkworld.shktown.command.civil.CivilCommands(this, civil, alert, rankQuotas, storage,
+                    tasks, messages, extensions, adminAudit, licenses);
+            commands.enable();
             if (livingJobs != null) {
                 // 폰 공무직 앱 값 (근무 시간·급여·추가근무 대기·승인 목록)
                 livingJobs.placeholders(new kr.shkworld.shktown.service.civil.CivilPlaceholders(civil)::placeholder, "civil_");
             }
+            configs.register("civil-service", next -> {
+                var nextRules = kr.shkworld.shktown.config.civil.CivilConfig.parse(next);
+                service.checkReload(nextRules);
+                var nextChannels = kr.shkworld.shktown.service.civil.CivilRadio.parse(
+                        next.getConfigurationSection("radio"), nextRules);
+                radio.checkReload(nextChannels);
+                var nextAlerts = kr.shkworld.shktown.service.civil.CivilAlert.parse(
+                        next.getConfigurationSection("alert-levels"), nextRules);
+                var nextQuotas = kr.shkworld.shktown.command.civil.CivilCommands.parseRankQuotas(
+                        next.getConfigurationSection("rank-quotas"), nextRules);
+                var nextPolice = kr.shkworld.shktown.config.civil.CivilConfig.police(next);
+                if (!nextPolice.agency().equals(policeRules.agency())) {
+                    throw new IllegalArgumentException("police.agency는 재시작해야 바꿀 수 있습니다: " + nextPolice.agency());
+                }
+                kr.shkworld.shktown.listener.civil.PoliceSprintListener.effect(nextPolice);
+                return LiveConfigs.Change.of(() -> {
+                    service.reload(nextRules);
+                    kr.shkworld.shktown.service.item.Untradable.ownInventoryOnly(nextRules.ownInventoryOnlyItems());
+                    radio.reload(nextChannels);
+                    alert.reload(nextAlerts);
+                    commands.rankQuotas(nextQuotas);
+                    policeService.reload(nextPolice);
+                    sprint.reload(nextPolice);
+                    equipment.reload(nextPolice);
+                    armory.reload(nextPolice);
+                });
+            });
             getLogger().info("공무직: 기관 " + rules.agencies().size() + "개");
         } catch (IOException | SQLException | RuntimeException e) {
             civil = null;
@@ -431,11 +463,22 @@ public class SHKTown extends JavaPlugin {
             }
             return;
         }
-        var service = new kr.shkworld.shktown.service.civil.PoliceTeleportService(this, tasks, fares, () -> config,
-                () -> kr.shkworld.shktown.core.civil.PoliceTeleport.resolve(config, locations.registry()),
+        var live = new java.util.concurrent.atomic.AtomicReference<>(config);
+        var service = new kr.shkworld.shktown.service.civil.PoliceTeleportService(this, tasks, fares, live::get,
+                () -> kr.shkworld.shktown.core.civil.PoliceTeleport.resolve(live.get(), locations.registry()),
                 player -> civil.working(player, policeRules.agency()), this::transitBlockedStates,
                 new kr.shkworld.shktown.service.transit.SafeTeleportMover(this), currency);
         new kr.shkworld.shktown.command.civil.PoliceTeleportCommand(this, service, messages).enable();
+        var known = new java.util.concurrent.atomic.AtomicReference<java.util.List<String>>(java.util.List.copyOf(warnings));
+        configs.register("civil-service", next -> {
+            var problems = new java.util.ArrayList<String>();
+            var nextConfig = kr.shkworld.shktown.config.civil.CivilConfig.policeTeleport(next, problems);
+            LiveConfigs.rejectNew("경찰 이동 설정", known.get(), problems);
+            return LiveConfigs.Change.of(() -> {
+                live.set(nextConfig);
+                known.set(java.util.List.copyOf(problems));
+            });
+        });
         if (livingJobs != null) {
             livingJobs.placeholders(new kr.shkworld.shktown.service.civil.PoliceTeleportPlaceholders(service)::placeholder,
                     kr.shkworld.shktown.service.civil.PoliceTeleportPlaceholders.PREFIX);
@@ -475,6 +518,16 @@ public class SHKTown extends JavaPlugin {
                 treasury, alerts, tasks, messages, config, gate);
         service.enable();
         new kr.shkworld.shktown.command.civil.PoliceGearCommand(this, service, messages).enable();
+        var known = new java.util.concurrent.atomic.AtomicReference<java.util.List<String>>(java.util.List.copyOf(warnings));
+        configs.register("civil-service", next -> {
+            var problems = new java.util.ArrayList<String>();
+            var nextConfig = kr.shkworld.shktown.config.civil.CivilConfig.policeGear(next, problems);
+            LiveConfigs.rejectNew("경찰 장비 설정", known.get(), problems);
+            return LiveConfigs.Change.of(() -> {
+                service.reload(nextConfig);
+                known.set(java.util.List.copyOf(problems));
+            });
+        });
         if (livingJobs != null) {
             var values = new kr.shkworld.shktown.service.civil.PoliceGearPlaceholders(service);
             livingJobs.placeholders(values::placeholder, kr.shkworld.shktown.service.civil.PoliceGearPlaceholders.GEAR_PREFIX,
@@ -536,6 +589,16 @@ public class SHKTown extends JavaPlugin {
             }
             new kr.shkworld.shktown.command.medical.EmergencyCommands(this, emergency, messages).enable();
             new kr.shkworld.shktown.command.medical.TreatmentCommands(this, treatments, messages).enable();
+            var treatment = treatments;
+            var uniform = uniformSpeed;
+            configs.register("medical", yaml -> {
+                var next = kr.shkworld.shktown.config.medical.MedicalConfig.parse(yaml);
+                return LiveConfigs.Change.of(() -> {
+                    dispatch.reload(next);
+                    treatment.reload(next);
+                    uniform.reload(next.uniform());
+                });
+            });
         } catch (IOException | RuntimeException e) {
             emergency = null;
             treatments = null;
@@ -915,17 +978,15 @@ public class SHKTown extends JavaPlugin {
             }
             // 시청 도움 요청·이동권 (POL-053). 근무 판정은 권한 노드(기본: 공무직 시청 근무 shktown.civil.cityhall.duty), 기본 꺼짐.
             try {
-                var hall = getConfig().getConfigurationSection("cityhall");
-                var hallSettings = new kr.shkworld.shktown.listener.cityhall.CityHallHelp.Settings(
-                        hall != null && hall.getBoolean("enabled", false),
-                        hall == null ? "shktown:cityhall_travel_ticket" : hall.getString("ticket-item", "shktown:cityhall_travel_ticket"),
-                        hall == null ? "shktown.civil.cityhall.duty" : hall.getString("staff-permission", "shktown.civil.cityhall.duty"),
-                        hall == null || hall.getBoolean("remove-on-visit", true),
-                        hall == null ? kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX
-                                : hall.getInt("max-requests", kr.shkworld.shktown.core.cityhall.HelpRequests.DEFAULT_MAX));
-                var cityHall = new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages, hallSettings,
-                        kr.shkworld.shktown.listener.cityhall.CityHallHelp.staffOnDuty(hallSettings.staffPermission()));
+                var cityHall = new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages,
+                        kr.shkworld.shktown.listener.cityhall.CityHallHelp.Settings.parse(getConfig()),
+                        kr.shkworld.shktown.listener.cityhall.CityHallHelp.staffOnDuty(this));
                 cityHall.enable();
+                configs.registerKeys(yaml -> {
+                    var next = kr.shkworld.shktown.listener.cityhall.CityHallHelp.Settings.parse(yaml);
+                    return LiveConfigs.Change.of(() -> cityHall.reload(next));
+                }, "cityhall.enabled", "cityhall.ticket-item", "cityhall.staff-permission", "cityhall.remove-on-visit",
+                        "cityhall.max-requests");
                 if (livingJobs != null) {
                     livingJobs.placeholders(cityHall::placeholder, "cityhall_");
                 }
@@ -934,7 +995,7 @@ public class SHKTown extends JavaPlugin {
             }
             var civilExtensions = new java.util.HashMap<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension>();
             var cityHallFeatures = new kr.shkworld.shktown.bootstrap.CityHallBootstrap(this, licenseDatabase, messages,
-                    locations, alphaData.events());
+                    locations, alphaData.events(), configs);
             cityHallFeatures.arrivals(civilExtensions);
             cityHallFeatures.taxi();
             enableCivilService(treasuryStorage, deficitAlerts, civilExtensions);

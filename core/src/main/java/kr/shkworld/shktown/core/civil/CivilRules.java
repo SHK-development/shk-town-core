@@ -28,6 +28,33 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
         return Optional.ofNullable(agencies.get(id));
     }
 
+    /**
+     * 서버를 켠 채로 {@code next}로 바꿀 수 없는 이유 (없으면 빈 목록). 이미 소속된 사람이 있을 수 있는 기관·직급을 없애거나, 근무 여부와
+     * 공금 계정을 바꾸는 일은 진행 중인 근무·급여와 어긋난다. 기관·직급 추가와 시급·시간·정원·물품 같은 값은 바꿀 수 있다.
+     */
+    public List<String> cannotSwitchTo(CivilRules next) {
+        var reasons = new java.util.ArrayList<String>();
+        for (var agency : agencies.values()) {
+            var other = next.agencies.get(agency.id());
+            if (other == null) {
+                reasons.add("기관 삭제 " + agency.id());
+                continue;
+            }
+            for (var rank : agency.ranks()) {
+                var same = other.rank(rank.code());
+                if (same.isEmpty()) {
+                    reasons.add("직급 삭제 " + agency.id() + "." + rank.code());
+                } else if (same.get().head() != rank.head()) {
+                    reasons.add("기관장 직급 변경 " + agency.id() + "." + rank.code());
+                }
+            }
+            if (!agency.duty().map(Duty::fundAccount).equals(other.duty().map(Duty::fundAccount))) {
+                reasons.add("근무 여부·공금 계정 변경 " + agency.id());
+            }
+        }
+        return List.copyOf(reasons);
+    }
+
     /** 그 기관의 그 직급이 기관장급인가 (POLICIES-POL-106 판정). 모르는 기관·직급은 false. */
     public boolean isHead(String agencyId, String rankCode) {
         return agency(agencyId).flatMap(agency -> agency.rank(rankCode)).map(Rank::head).orElse(false);

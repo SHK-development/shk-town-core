@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.civil;
 
+import java.util.function.Supplier;
 import kr.shkworld.shktown.core.civil.CivilRules;
 import kr.shkworld.shktown.persistence.civil.CivilStorage;
 import kr.shkworld.shktown.service.license.ProfessionalLicenseService;
@@ -12,8 +13,8 @@ public final class CivilHeads {
     private CivilHeads() {}
 
     /** 호출한 연결에서 소속을 읽는다. 소속이 없거나 설정에 없는 기관·직급이면 기관장이 아니다. */
-    public static ProfessionalLicenseService.HeadCheck check(CivilRules rules, CivilStorage storage) {
+    public static ProfessionalLicenseService.HeadCheck check(Supplier<CivilRules> rules, CivilStorage storage) {
         return (connection, playerId) -> storage.member(connection, playerId)
-                .map(member -> rules.isHead(member.agency(), member.rank())).orElse(false);
+                .map(member -> rules.get().isHead(member.agency(), member.rank())).orElse(false);
     }
 }

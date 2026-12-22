@@ -68,7 +68,7 @@ public final class CityHallArrivals implements Listener {
 
     private final JavaPlugin plugin;
     private final Messages messages;
-    private final Settings settings;
+    private Settings settings;
     private final ArrivalStorage storage;
     private final PlayerTasks tasks;
     private final Predicate<Player> onDuty;
@@ -94,6 +94,11 @@ public final class CityHallArrivals implements Listener {
         this.storage = storage;
         this.tasks = tasks;
         this.onDuty = onDuty;
+    }
+
+    /** 다음 판정부터 새 대기시간·위치·명령을 쓴다. 확인 간격({@code checkTicks})은 켤 때 값이다. 메인 스레드. */
+    public void reload(Settings next) {
+        settings = next;
     }
 
     public void playEvents(PlayEvents events) {

@@ -154,7 +154,7 @@ class HeadLicenseSlotsTest {
         var rules = new CivilRules(java.util.Map.of("police", new CivilRules.Agency("police", "경찰청",
                 List.of(new CivilRules.Rank("chief", "경찰청장", 0, 100, 0), new CivilRules.Rank("officer", "순경", 7, 100, 0)),
                 Optional.empty())), Duration.ofMinutes(5), java.time.ZoneId.of("Asia/Seoul"));
-        var check = CivilHeads.check(rules, storage);
+        var check = CivilHeads.check(() -> rules, storage);
 
         try (var connection = db.getConnection()) {
             assertFalse(check.isHead(connection, player), "소속 없음");

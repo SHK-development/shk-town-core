@@ -6,6 +6,7 @@ import kr.shkworld.shktown.core.medical.EmergencyCalls;
 import kr.shkworld.shktown.core.medical.EmergencyCalls.Call;
 import kr.shkworld.shktown.core.medical.EmergencyCalls.Closed;
 import kr.shkworld.shktown.core.medical.EmergencyCalls.End;
+import kr.shkworld.shktown.core.medical.MedicalFees;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.civil.CivilService;
@@ -42,7 +43,9 @@ public final class EmergencyDispatch implements Listener {
     private record Rescue(UUID target, long startedAt) {}
 
     private final JavaPlugin plugin;
-    private final MedicalConfig config;
+    private volatile MedicalConfig config;
+    /** 신고마다 선결제한 때의 비용 분배. 도중에 비용 설정이 바뀌어도 받은 돈과 나눠 줄 돈이 어긋나지 않는다. 메인 스레드에서만. */
+    private final Map<UUID, MedicalFees.Split> splits = new HashMap<>();
     private final CivilService civil;
     private final HealthService health;
     private final RescuePayments payments;
@@ -67,6 +70,12 @@ public final class EmergencyDispatch implements Listener {
         health.emergencyCall(target -> report(target, target));
         health.faintDeath(this::targetDied);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, TICKS, TICKS);
+    }
+
+    /** 비용·시간·거리를 바꾼다. 이미 접수된 신고는 선결제한 금액으로 정산한다. 메인 스레드. */
+    public void reload(MedicalConfig next) {
+        calls.rejectCooldown(next.rejectCooldownMillis());
+        config = next;
     }
 
     /**
@@ -117,11 +126,12 @@ public final class EmergencyDispatch implements Listener {
             return;
         }
         var reporterId = reporter.getUniqueId();
-        long fee = config.fees().rescueFee();
+        var split = config.fees().rescue();
+        long fee = split.total();
         payments.prepay(id, reporterId, fee, prepaid -> {
             paying.remove(id);
             switch (prepaid) {
-                case RescuePayments.Prepaid.Paid paid -> opened(id, reporterId, paid.payer(), fee);
+                case RescuePayments.Prepaid.Paid paid -> opened(id, reporterId, paid.payer(), split);
                 case RescuePayments.Prepaid.Insufficient ignored ->
                         send(reporterId, messages.get("medical.no-money", "fee", won(fee)));
                 case RescuePayments.Prepaid.Failed failed -> {
@@ -133,7 +143,8 @@ public final class EmergencyDispatch implements Listener {
     }
 
     /** 선결제가 끝났다. 그사이 상황이 바뀌었으면(구조됨·사망·대원 없음) 신고를 열지 않고 바로 돌려준다. */
-    private void opened(UUID target, UUID reporter, UUID payer, long fee) {
+    private void opened(UUID target, UUID reporter, UUID payer, MedicalFees.Split split) {
+        long fee = split.total();
         long now = System.currentTimeMillis();
         var player = plugin.getServer().getPlayer(target);
         boolean open = player != null && health.isFainted(target) && civil.active(config.agency()) > 0
@@ -142,6 +153,7 @@ public final class EmergencyDispatch implements Listener {
             payments.refund(new Call(target, reporter, payer, fee, now, null)); // 결과 안내는 결제 계층이 한다
             return;
         }
+        splits.put(target, split);
         plugin.getLogger().info("[119] 신고: " + player.getName() + " 신고자 " + reporter + " 낸 사람 " + payer);
         send(target, messages.get("medical.reported", "fee", won(fee)));
         if (!reporter.equals(target)) {
@@ -281,10 +293,12 @@ public final class EmergencyDispatch implements Listener {
         }
         CustomItems.take(medic, new HashMap<>(Map.of(config.aedItem(), 1)));
         var closed = calls.close(rescue.target(), End.RESCUED);
-        closed.ifPresent(c -> payments.settle(c.call(), medic.getUniqueId(), config.fees().rescue()));
+        var paid = splits.remove(rescue.target());
+        var split = paid == null ? config.fees().rescue() : paid;
+        closed.ifPresent(c -> payments.settle(c.call(), medic.getUniqueId(), split));
         plugin.getLogger().info("[119] 구조 성공(구조 횟수 +1): " + medic.getName() + " → " + target.getName());
         messages.send(medic, "medical.rescued-medic", "target", target.getName(),
-                "share", won(config.fees().rescue().medic()));
+                "share", won(split.medic()));
         messages.send(target, "medical.rescued", "medic", medic.getName());
     }
 
@@ -369,6 +383,7 @@ public final class EmergencyDispatch implements Listener {
 
     /** 신고 종료 처리: 환불이면 낸 사람에게 돌려준다 (환불 결과 안내는 결제 계층이 한다). */
     private void finish(Closed closed) {
+        splits.remove(closed.call().target());
         var call = closed.call();
         plugin.getLogger().info("[119] 종료: " + call.target() + " " + closed.reason() + (closed.refund() ? " 환불" : ""));
         if (closed.refund()) {

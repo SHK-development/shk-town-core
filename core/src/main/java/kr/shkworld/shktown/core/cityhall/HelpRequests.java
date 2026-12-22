@@ -37,13 +37,18 @@ public final class HelpRequests {
     public static final int DEFAULT_MAX = 50;
 
     private final Map<UUID, Request> requests = new LinkedHashMap<>();
-    private final int max;
+    private int max;
 
     public HelpRequests() {
         this(DEFAULT_MAX);
     }
 
     public HelpRequests(int max) {
+        max(max);
+    }
+
+    /** 최대 건수를 바꾼다. 이미 등록된 요청은 새 최대보다 많아도 지우지 않는다. */
+    public void max(int max) {
         if (max < 1) {
             throw new IllegalArgumentException("도움 요청 최대 건수는 1 이상이어야 합니다: " + max);
         }

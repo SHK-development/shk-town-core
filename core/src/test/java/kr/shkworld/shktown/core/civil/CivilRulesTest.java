@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -141,5 +142,24 @@ class CivilRulesTest {
         assertEquals(false, rules.isHead("medical", "nobody"));
         assertEquals(false, rules.isHead("police", "chief"));
         assertEquals(false, rules.isHead(null, null));
+    }
+
+    @Test
+    void liveSwitchAllowsValuesButNotStructureOthersDependOn() {
+        var rules = medicalOnly(DUTY, CHIEF, GP);
+        var paid = new CivilRules.Rank("gp", "일반의", 7, 130_000, 5);
+        var added = new CivilRules.Rank("intern", "수련의", 7, 90_000, 0);
+        assertEquals(List.of(), rules.cannotSwitchTo(medicalOnly(DUTY, CHIEF, paid, added)), "시급·정원·직급 추가");
+        assertEquals(List.of("직급 삭제 medical.gp"), rules.cannotSwitchTo(medicalOnly(DUTY, CHIEF)));
+        assertEquals(List.of("근무 여부·공금 계정 변경 medical"), rules.cannotSwitchTo(medicalOnly(null, CHIEF, GP)));
+        assertEquals(List.of("기관 삭제 medical"),
+                rules.cannotSwitchTo(new CivilRules(Map.of(), Duration.ofMinutes(5), ZoneId.of("Asia/Seoul"))));
+    }
+
+    private static CivilRules medicalOnly(CivilRules.Duty duty, CivilRules.Rank... ranks) {
+        var all = new ArrayList<>(List.of(ranks));
+        all.add(new CivilRules.Rank("senior", "전문의", 1, 150_000, 0));
+        return new CivilRules(Map.of("medical", new CivilRules.Agency("medical", "의료청", all,
+                Optional.ofNullable(duty))), Duration.ofMinutes(5), ZoneId.of("Asia/Seoul"));
     }
 }

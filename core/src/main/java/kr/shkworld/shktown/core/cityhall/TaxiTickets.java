@@ -26,7 +26,7 @@ public final class TaxiTickets {
     /** @param cooldownLeftMillis 쿨다운 사유일 때 남은 시간(밀리초), 그 밖은 0 */
     public record Refused(Reason reason, long cooldownLeftMillis) implements Decision {}
 
-    private final long cooldownMillis;
+    private long cooldownMillis;
     /** 이동이 끝나지 않은 플레이어 → 시도 토큰. */
     private final Map<UUID, Long> pending = new HashMap<>();
     /** 플레이어 → 쿨다운이 끝나는 시각. */
@@ -35,6 +35,11 @@ public final class TaxiTickets {
 
     /** @param cooldownMillis 한 번 쓴 뒤 다시 쓸 수 있을 때까지의 시간. 0이면 쿨다운 없음 */
     public TaxiTickets(long cooldownMillis) {
+        cooldown(cooldownMillis);
+    }
+
+    /** 다음 사용부터 쓸 쿨다운. 이미 걸린 쿨다운은 그대로 둔다. */
+    public void cooldown(long cooldownMillis) {
         if (cooldownMillis < 0) {
             throw new IllegalArgumentException("쿨다운은 0 이상이어야 합니다: " + cooldownMillis);
         }

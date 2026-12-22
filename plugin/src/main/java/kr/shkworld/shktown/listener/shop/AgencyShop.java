@@ -87,7 +87,7 @@ public final class AgencyShop implements Listener {
     private final Messages messages;
     private final ServiceGate gate;
     private final Profile profile;
-    private final ShopSettings settings;
+    private volatile ShopSettings settings;
     private final CivilService civil;
     private final PlayerTasks tasks;
     private final ShopPurchases purchases;
@@ -124,6 +124,32 @@ public final class AgencyShop implements Listener {
             throw new IllegalArgumentException(String.join("; ", problems));
         }
         this.fundAccount = rules.agency(settings.agency()).orElseThrow().duty().orElseThrow().fundAccount();
+    }
+
+    /** @throws IllegalArgumentException 공무직 설정과 맞지 않거나 기관이 바뀌었을 때 (기관이 바뀌면 공금 계정과 재고가 달라진다) */
+    public void checkReload(ShopSettings next) {
+        if (!next.agency().equals(settings.agency())) {
+            throw new IllegalArgumentException(profile.logTag() + " 상점 기관은 재시작해야 바꿀 수 있습니다: " + next.agency());
+        }
+        check(next, civil.rules());
+    }
+
+    /** 공무직 규칙을 바꿔도 지금 상점 설정이 맞는지 본다. 맞지 않으면 예외. */
+    public void checkRules(CivilRules next) {
+        check(settings, next);
+    }
+
+    private void check(ShopSettings shop, CivilRules rules) {
+        var problems = shop.problems(rules);
+        if (!problems.isEmpty()) {
+            throw new IllegalArgumentException(profile.logTag() + " 상점: " + String.join("; ", problems));
+        }
+    }
+
+    /** 상품·가격·권한을 바꾼다. 확인을 기다리던 주문은 옛 가격이라 취소한다. 메인 스레드. */
+    public void reload(ShopSettings next) {
+        settings = next;
+        pending.clear();
     }
 
     public void enable() {

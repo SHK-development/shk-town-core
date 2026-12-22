@@ -43,7 +43,7 @@ public final class CivilCommands {
     private final CivilService service;
     private final kr.shkworld.shktown.service.civil.CivilAlert alert;
     /** 기관장이 직급 정원을 정할 수 있는 기관과, 정할 수 있는 가장 높은 직급의 급 번호 (의료청: 2급 교수부터). */
-    private final Map<String, Integer> rankQuotaMinGrade;
+    private volatile Map<String, Integer> rankQuotaMinGrade;
     private final CivilStorage storage;
     private final PlayerTasks tasks;
     private final Messages messages;
@@ -79,6 +79,11 @@ public final class CivilCommands {
         this.tasks = tasks;
         this.messages = messages;
         this.licenses = licenses;
+    }
+
+    /** 기관장이 직급 정원을 정할 수 있는 범위를 바꾼다. 이미 정한 정원(DB)은 그대로다. */
+    public void rankQuotas(Map<String, Integer> next) {
+        rankQuotaMinGrade = Map.copyOf(next);
     }
 
     public void enable() {

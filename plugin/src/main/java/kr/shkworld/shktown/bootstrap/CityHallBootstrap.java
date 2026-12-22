@@ -4,7 +4,9 @@ import kr.shkworld.shktown.command.civil.CityHallWeeklyCommand;
 import kr.shkworld.shktown.command.civil.CivilCommands;
 import kr.shkworld.shktown.config.ServerYaml;
 import kr.shkworld.shktown.config.cityhall.CityHallTaxiSettings;
+import kr.shkworld.shktown.config.civil.CivilConfig;
 import kr.shkworld.shktown.config.location.Locations;
+import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.config.shop.ShopSettings;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.listener.cityhall.CityHallArrivals;
@@ -29,11 +31,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 import javax.sql.DataSource;
 import java.io.IOException;
 import java.sql.SQLException;
-import java.time.ZoneId;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 
 /**
@@ -46,19 +47,36 @@ public final class CityHallBootstrap {
     private final Messages messages;
     private final Locations locations;
     private final PlayEvents events;
+    private final LiveConfigs configs;
 
     public CityHallBootstrap(JavaPlugin plugin, DataSource database, Messages messages, Locations locations,
-                             PlayEvents events) {
+                             PlayEvents events, LiveConfigs configs) {
         this.plugin = plugin;
         this.database = database;
         this.messages = messages;
         this.locations = locations;
         this.events = events;
+        this.configs = configs;
     }
 
     /** 시청 전입 위치: 인라인 위치 또는 {ref: <지점 id>}. 없거나 ref를 풀 수 없으면 null (옮기지 않음, 풀 수 없으면 경고). */
     private Location location(ConfigurationSection section, String key) {
         return locations.refs().location(section, key, "config.yml cityhall.arrival." + key).orElse(null);
+    }
+
+    /** 위치를 적었는데 풀지 못했고 지금은 위치가 있으면 거절한다 (켤 때부터 없던 위치는 넘긴다). */
+    private Location nextLocation(ConfigurationSection arrival, String key, Location now) {
+        var next = location(arrival, key);
+        if (next == null && now != null && arrival.isSet(key)) {
+            throw new IllegalArgumentException("cityhall.arrival." + key + " 위치를 찾을 수 없습니다");
+        }
+        return next;
+    }
+
+    private CityHallArrivals.Settings arrivalSettings(ConfigurationSection section, Location waiting, Location advanced) {
+        return new CityHallArrivals.Settings(true, section.getLong("wait-seconds", 300) * 1000L,
+                section.getLong("check-ticks", 20), waiting, advanced, section.getStringList("advanced-commands"), section.getLong("advanced-commands-delay-ticks", 0),
+                section.getStringList("guided-commands"));
     }
 
     /** 신규 시민 전입 대기·심화 (CITYHALL-REQ-002·003). 켜지면 {@code /공무 안내 <이름>}을 붙인다. 기본 꺼짐. */
@@ -68,16 +86,12 @@ public final class CityHallBootstrap {
             return;
         }
         try {
-            var settings = new CityHallArrivals.Settings(true,
-                    section.getLong("wait-seconds", 300) * 1000L, section.getLong("check-ticks", 20),
-                    location(section, "waiting-location"), location(section, "advanced-location"),
-                    section.getStringList("advanced-commands"), section.getLong("advanced-commands-delay-ticks", 0),
-                    section.getStringList("guided-commands"));
+            var settings = arrivalSettings(section, location(section, "waiting-location"),
+                    location(section, "advanced-location"));
             var storage = new ArrivalStorage();
             storage.initialize(database);
-            var staffPermission = plugin.getConfig().getString("cityhall.staff-permission", "shktown.civil.cityhall.duty");
             var arrivals = new CityHallArrivals(plugin, messages, settings, storage, new PlayerTasks(plugin, database),
-                    CityHallHelp.staffOnDuty(staffPermission));
+                    CityHallHelp.staffOnDuty(plugin));
             arrivals.playEvents(events);
             arrivals.enable();
             civil.put("안내", new CivilCommands.Extension() {
@@ -91,6 +105,22 @@ public final class CityHallBootstrap {
                     return arrivals.waitingNames(prefix);
                 }
             });
+            var live = new AtomicReference<>(settings);
+            configs.registerLocatedKeys(yaml -> {
+                var arrival = yaml.getConfigurationSection("cityhall.arrival");
+                if (arrival == null) {
+                    throw new IllegalArgumentException("cityhall.arrival이 없습니다");
+                }
+                var next = arrivalSettings(arrival,
+                        nextLocation(arrival, "waiting-location", live.get().waitingLocation()),
+                        nextLocation(arrival, "advanced-location", live.get().advancedLocation()));
+                return LiveConfigs.Change.of(() -> {
+                    live.set(next);
+                    arrivals.reload(next);
+                });
+            }, "cityhall.arrival.wait-seconds", "cityhall.arrival.waiting-location", "cityhall.arrival.advanced-location",
+                    "cityhall.arrival.advanced-commands", "cityhall.arrival.advanced-commands-delay-ticks",
+                    "cityhall.arrival.guided-commands");
             plugin.getLogger().info("시청 전입: 대기 " + settings.waitMillis() / 1000 + "초");
         } catch (IOException | SQLException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "시청 전입을 초기화하지 못했습니다 (cityhall.arrival·DB 확인).", e);
@@ -111,18 +141,17 @@ public final class CityHallBootstrap {
             return;
         }
         try {
-            var config = plugin.getConfig();
             var storage = new ArrivalStorage();
             storage.initialize(database);
-            var ranks = new HashSet<>(config.getStringList("cityhall.weekly.viewer-ranks"));
-            if (!config.isList("cityhall.weekly.viewer-ranks")) {
-                ranks.addAll(List.of("mayor", "manager"));
-            }
-            new CityHallWeeklyCommand(plugin, messages, civil, storage, new PlayerTasks(plugin, database),
-                    config.getString("cityhall.weekly.agency", "cityhall"), ranks,
+            var weekly = new CityHallWeeklyCommand(plugin, messages, civil, storage, new PlayerTasks(plugin, database),
+                    CityHallWeeklyCommand.View.parse(plugin.getConfig()),
                     () -> kr.shkworld.shktown.config.time.TimeSettings.seconds("cityhall-arrival",
-                            config.getLong("cityhall.arrival.wait-seconds", 300)),
-                    ZoneId.of(config.getString("cityhall.weekly.zone", "Asia/Seoul"))).enable();
+                            plugin.getConfig().getLong("cityhall.arrival.wait-seconds", 300)));
+            weekly.enable();
+            configs.registerKeys(yaml -> {
+                var next = CityHallWeeklyCommand.View.parse(yaml);
+                return LiveConfigs.Change.of(() -> weekly.reload(next));
+            }, "cityhall.weekly");
         } catch (IOException | SQLException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "시청 주간 기록을 초기화하지 못했습니다 (config.yml cityhall.weekly·DB 확인).", e);
             command.setExecutor((sender, c, label, args) -> {
@@ -149,10 +178,21 @@ public final class CityHallBootstrap {
                 plugin.getLogger().warning("시청 택시권: cityhall.arrival.waiting-location이 없어 택시권은 안내만 합니다.");
             }
             var taxi = new CityHallTaxi(plugin, messages, settings,
-                    CityHallHelp.staffOnDuty(hall.getString("staff-permission", "shktown.civil.cityhall.duty")),
+                    CityHallHelp.staffOnDuty(plugin),
                     new SafeTeleportMover(plugin), destination);
             taxi.playEvents(events);
             taxi.enable();
+            var place = new AtomicReference<>(destination);
+            configs.registerLocatedKeys(yaml -> {
+                var next = CityHallTaxiSettings.parse(yaml.getConfigurationSection("cityhall.taxi"));
+                var section = yaml.getConfigurationSection("cityhall.arrival");
+                var to = section == null ? null : nextLocation(section, "waiting-location", place.get());
+                return LiveConfigs.Change.of(() -> {
+                    place.set(to);
+                    taxi.reload(next, to);
+                });
+            }, "cityhall.taxi.ticket-item", "cityhall.taxi.cooldown-seconds", "cityhall.taxi.search-range",
+                    "cityhall.arrival.waiting-location");
             plugin.getLogger().info("시청 택시권: 쿨다운 " + settings.cooldownMillis() / 1000 + "초 [임시]");
         } catch (RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "시청 택시권을 초기화하지 못했습니다 (config.yml cityhall.taxi 확인).", e);
@@ -170,8 +210,14 @@ public final class CityHallBootstrap {
                 return;
             }
             var settings = ShopSettings.parse(section);
-            agencyShop(treasury, alerts, civil, gate, settings, AgencyStockStorage.cityHall(),
+            var shop = agencyShop(treasury, alerts, civil, gate, settings, AgencyStockStorage.cityHall(),
                     ShopPurchases.CITYHALL_REF_PREFIX, AgencyShop.Profile.CITY_HALL);
+            if (shop != null) {
+                configs.registerKeys(yaml -> shopChange(shop,
+                        ShopSettings.parse(yaml.getConfigurationSection("cityhall.shop"))), "cityhall.shop.orderers",
+                        "cityhall.shop.max-quantity", "cityhall.shop.confirm-seconds", "cityhall.shop.take-amount",
+                        "cityhall.shop.products", "cityhall.shop.bundles", "cityhall.shop.allow-return");
+            }
         } catch (IOException | SQLException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "시청 물품 상점을 초기화하지 못했습니다 (config.yml cityhall.shop·civil-service.yml·DB 확인).", e);
         }
@@ -188,24 +234,40 @@ public final class CityHallBootstrap {
                 return;
             }
             var settings = ShopSettings.parse(section, "medical");
-            agencyShop(treasury, alerts, civil, gate, settings, AgencyStockStorage.medical(),
+            var shop = agencyShop(treasury, alerts, civil, gate, settings, AgencyStockStorage.medical(),
                     ShopPurchases.MEDICAL_REF_PREFIX, AgencyShop.Profile.MEDICAL);
+            if (shop != null) {
+                configs.register("medical", yaml -> shopChange(shop,
+                        ShopSettings.parse(yaml.getConfigurationSection("store"), "medical")));
+            }
         } catch (IOException | SQLException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "119 창고를 초기화하지 못했습니다 (medical.yml store·civil-service.yml·DB 확인).", e);
         }
     }
 
-    /** 기관 물품 상점 공통 연결: 재고 테이블 준비와 주문·창고 명령 등록. */
-    private void agencyShop(TreasuryStorage treasury, DeficitAlerts alerts, CivilService civil, ServiceGate gate,
+    private static LiveConfigs.Change shopChange(AgencyShop shop, ShopSettings next) {
+        shop.checkReload(next);
+        return LiveConfigs.Change.of(() -> shop.reload(next));
+    }
+
+    /** 기관 물품 상점 공통 연결: 재고 테이블 준비와 주문·창고 명령 등록. 공무직이 꺼져 있으면 null. */
+    private AgencyShop agencyShop(TreasuryStorage treasury, DeficitAlerts alerts, CivilService civil, ServiceGate gate,
                             ShopSettings settings, AgencyStockStorage stock, String refPrefix, AgencyShop.Profile profile)
             throws IOException, SQLException {
         if (civil == null) {
             plugin.getLogger().severe(profile.logTag() + " 상점은 공무직이 켜져 있어야 합니다 (civil-service.yml 확인).");
-            return;
+            return null;
         }
         stock.initialize(database);
-        new AgencyShop(plugin, messages, gate, profile, settings, civil, new PlayerTasks(plugin, database),
-                new ShopPurchases(treasury, stock, refPrefix), stock, alerts).enable();
+        var shop = new AgencyShop(plugin, messages, gate, profile, settings, civil, new PlayerTasks(plugin, database),
+                new ShopPurchases(treasury, stock, refPrefix), stock, alerts);
+        shop.enable();
+        // 공무직 설정에서 상점 물품이 퇴근 회수 목록을 벗어나면 그 변경을 거절한다
+        configs.register("civil-service", yaml -> {
+            shop.checkRules(CivilConfig.parse(yaml));
+            return LiveConfigs.Change.of(() -> { });
+        });
         plugin.getLogger().info(profile.logTag() + " 상품 " + settings.catalog().products().size() + "종");
+        return shop;
     }
 }

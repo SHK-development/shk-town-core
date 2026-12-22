@@ -49,7 +49,7 @@ public final class CivilAlert {
     private final PlayerTasks tasks;
     private final CivilRadio radio;
     private final Messages messages;
-    private final Map<String, Settings> settings;
+    private volatile Map<String, Settings> settings;
     private final Map<String, Level> current = new HashMap<>();
     /** 기관별로 메모리에 반영한 단계의 저장 시각. 늦게 도착한 옛 변경이 새 단계를 덮지 않게 한다. */
     private final Map<String, Long> appliedAt = new HashMap<>();
@@ -121,6 +121,18 @@ public final class CivilAlert {
                 apply(s.agency(), level, at);
             }, () -> plugin.getLogger().warning("[공무직] 위험 단계를 읽지 못해 " + s.first().code() + "로 봅니다: " + s.agency()));
         }
+    }
+
+    /** 단계 목록과 변경 권한을 바꾸고 저장된 현재 단계를 다시 읽는다. 메인 스레드. */
+    public void reload(Map<String, Settings> next) {
+        settings = Map.copyOf(next);
+        for (var s : settings.values()) {
+            var level = current.get(s.agency());
+            if (level != null) {
+                current.put(s.agency(), s.level(level.code()).orElse(s.first()));
+            }
+        }
+        enable();
     }
 
     public Optional<Settings> settings(String agency) {

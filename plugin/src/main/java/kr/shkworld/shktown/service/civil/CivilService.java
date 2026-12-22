@@ -65,7 +65,7 @@ public final class CivilService implements Listener {
     private static final String TIME_ACTIVITY = "civil-duty";
 
     private final JavaPlugin plugin;
-    private final CivilRules rules;
+    private volatile CivilRules rules;
     private final CivilStorage storage;
     private final TreasuryStorage treasury;
     private final DeficitAlerts alerts;
@@ -185,6 +185,32 @@ public final class CivilService implements Listener {
     }
 
     /**
+     * 다시 읽은 규칙으로 바꾼다. 출근 상태와 오늘 근무 기록은 그대로 두고, 접속 중인 근무자와 접속 종료 유예 중인 근무자가 새 기관·직급 값을
+     * 보게 한다. 이미 지급한 시간은 다시 계산하지 않는다. 메인 스레드.
+     *
+     * @throws IllegalArgumentException 켠 채로 바꿀 수 없는 변경일 때 ({@link CivilRules#cannotSwitchTo})
+     */
+    public void reload(CivilRules next) {
+        checkReload(next);
+        rules = next;
+        sessions.values().forEach(session -> rebind(session, next));
+        graced.values().forEach(held -> rebind(held.session(), next));
+        prepareAgencies();
+    }
+
+    public void checkReload(CivilRules next) {
+        var reasons = rules.cannotSwitchTo(next);
+        if (!reasons.isEmpty()) {
+            throw new IllegalArgumentException("서버를 켠 채로 바꿀 수 없는 항목입니다(되돌리거나 재시작): " + String.join(", ", reasons));
+        }
+    }
+
+    private static void rebind(Session session, CivilRules next) {
+        session.agency = next.agency(session.agency.id()).orElseThrow();
+        session.rank = session.agency.rank(session.rank.code()).orElseThrow();
+    }
+
+    /**
      * 유급 근무 1시간으로 치는 근무 초 (time.yml scale.civil-duty, 알파 가속 POL-110). 쓸 때마다 읽으므로 {@code /shktime reload}가
      * 바로 반영된다. 근무 초(DB)는 실제 초 그대로 두고 지급 시간 수만 이 길이로 다시 계산하므로, 지급 기록(시간 번호)은 그대로 이어진다.
      */
@@ -194,6 +220,16 @@ public final class CivilService implements Listener {
 
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        prepareAgencies();
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            activity.put(player.getUniqueId(), System.currentTimeMillis());
+            load(player);
+        }
+    }
+
+    /** 기관 공금 계정을 준비하고 동시 출근 한도를 읽는다. */
+    private void prepareAgencies() {
         var duties = rules.agencies().values().stream().filter(a -> a.duty().isPresent()).toList();
         tasks.run(SYSTEM, connection -> JdbcTransaction.run(connection, c -> {
             var loaded = new HashMap<String, Integer>();
@@ -205,11 +241,6 @@ public final class CivilService implements Listener {
             }
             return loaded;
         }), loaded -> caps.putAll(loaded), () -> plugin.getLogger().severe("[공무직] 기관 공금 계정·동시 출근 한도를 읽지 못했습니다."));
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
-        for (var player : plugin.getServer().getOnlinePlayers()) {
-            activity.put(player.getUniqueId(), System.currentTimeMillis());
-            load(player);
-        }
     }
 
     /** 플러그인 종료: 아직 쓰지 않은 근무 초를 동기로 저장한다 (출근 상태는 사라진다). */

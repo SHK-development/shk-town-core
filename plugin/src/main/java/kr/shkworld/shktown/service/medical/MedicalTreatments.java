@@ -45,8 +45,8 @@ public final class MedicalTreatments implements Listener {
     private static final long TICKS = 5L;
 
     private final JavaPlugin plugin;
-    private final MedicalConfig.Treatment config;
-    private final MedicalFees fees;
+    private volatile MedicalConfig.Treatment config;
+    private volatile MedicalFees fees;
     private final HealthService health;
     private final RescuePayments payments;
     private final Messages messages;
@@ -65,6 +65,13 @@ public final class MedicalTreatments implements Listener {
         this.messages = messages;
         this.activeMedic = activeMedic;
         this.treatments = new Treatments(this.config.offerMillis());
+    }
+
+    /** 다음 제안·수락부터 새 치료비를 쓴다. 이미 결제한 치료는 결제한 금액으로 끝난다. 메인 스레드. */
+    public void reload(MedicalConfig next) {
+        config = next.treatment();
+        fees = next.fees();
+        treatments.offerMillis(config.offerMillis());
     }
 
     public void enable() {

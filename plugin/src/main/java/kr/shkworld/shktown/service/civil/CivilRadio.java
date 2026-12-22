@@ -48,7 +48,7 @@ public final class CivilRadio implements Listener {
     private final CivilService civil;
     private final Messages messages;
     /** 명령 이름 → 채널. */
-    private final Map<String, Channel> channels;
+    private volatile Map<String, Channel> channels;
     /** 무전 채팅을 켠 사람과 그 기관. 채팅 이벤트(비동기)에서 읽는다. */
     private final Map<UUID, String> listening = new ConcurrentHashMap<>();
 
@@ -90,6 +90,13 @@ public final class CivilRadio implements Listener {
     }
 
     public void enable() {
+        bindCommands();
+        civil.onDutyEnd(this::dutyEnded);
+        civil.onDutyStart(this::giveRadio);
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    private void bindCommands() {
         for (var channel : channels.values()) {
             var command = Objects.requireNonNull(plugin.getCommand(channel.command()),
                     "plugin.yml에 없는 명령: " + channel.command());
@@ -97,9 +104,29 @@ public final class CivilRadio implements Listener {
             command.setExecutor(executor);
             command.setTabCompleter(executor);
         }
-        civil.onDutyEnd(this::dutyEnded);
-        civil.onDutyStart(this::giveRadio);
-        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    /** 바꿀 채널을 확인한다. 명령은 plugin.yml에 있는 것만 쓸 수 있다. */
+    public void checkReload(Map<String, Channel> next) {
+        for (var name : next.keySet()) {
+            if (plugin.getCommand(name) == null) {
+                throw new IllegalArgumentException("radio: plugin.yml에 없는 명령 " + name);
+            }
+        }
+    }
+
+    /** 무전 채널을 바꾼다. 켜 둔 무전은 그 기관 채널이 남아 있으면 이어진다. 메인 스레드. */
+    public void reload(Map<String, Channel> next) {
+        for (var name : channels.keySet()) {
+            if (!next.containsKey(name)) {
+                var command = Objects.requireNonNull(plugin.getCommand(name));
+                command.setExecutor(null);
+                command.setTabCompleter(null);
+            }
+        }
+        channels = Map.copyOf(next);
+        listening.values().removeIf(agency -> channels.values().stream().noneMatch(c -> c.agency().equals(agency)));
+        bindCommands();
     }
 
     /** 그 기관 무전으로 보낸다 (근무 중인 사람 모두). 메인 스레드에서 부른다. */

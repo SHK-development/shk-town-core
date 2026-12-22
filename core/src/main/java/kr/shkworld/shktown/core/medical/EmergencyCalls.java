@@ -50,12 +50,17 @@ public final class EmergencyCalls {
     /** 끝난 신고와 돈 처리. refund가 true면 payer에게 fee 전액을 돌려준다. */
     public record Closed(Call call, End reason, boolean refund) {}
 
-    private final long rejectCooldownMillis;
+    private long rejectCooldownMillis;
     private final Map<UUID, Call> calls = new HashMap<>();
     private final Map<UUID, Long> cooldownUntil = new HashMap<>();
 
     /** @param rejectCooldownMillis 거절 뒤 재신고 대기 (기획서 30초, 설정) */
     public EmergencyCalls(long rejectCooldownMillis) {
+        rejectCooldown(rejectCooldownMillis);
+    }
+
+    /** 다음 거절부터 쓸 재신고 대기. 이미 걸린 대기는 그대로 둔다. */
+    public void rejectCooldown(long rejectCooldownMillis) {
         if (rejectCooldownMillis < 0) {
             throw new IllegalArgumentException("재신고 대기는 0 이상입니다");
         }

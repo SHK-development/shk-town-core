@@ -28,11 +28,16 @@ public final class SprintTracker {
         long readyAt;
     }
 
-    private final PoliceRules.Sprint sprint;
+    private PoliceRules.Sprint sprint;
     private final Map<UUID, State> states = new HashMap<>();
 
     public SprintTracker(PoliceRules.Sprint sprint) {
         this.sprint = sprint;
+    }
+
+    /** 규칙을 바꾼다. 이미 발동한 효과와 대기시간은 그대로 둔다. */
+    public void rules(PoliceRules.Sprint next) {
+        sprint = next;
     }
 
     public Result tap(UUID id, long now) {

@@ -10,6 +10,7 @@ import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -61,11 +62,28 @@ public final class CityHallHelp implements Listener {
      * @param maxRequests   목록 최대 건수 (POL-090 OPEN-029: 50)
      */
     public record Settings(boolean enabled, String ticketItem, String staffPermission, boolean removeOnVisit,
-                           int maxRequests) {}
+                           int maxRequests) {
+        private static final String STAFF_PERMISSION = "shktown.civil.cityhall.duty";
+
+        /** config.yml {@code cityhall}. 없으면 꺼진 상태의 기본값. */
+        public static Settings parse(ConfigurationSection config) {
+            int max = config.getInt("cityhall.max-requests", HelpRequests.DEFAULT_MAX);
+            if (max < 1) {
+                throw new IllegalArgumentException("cityhall.max-requests는 1 이상이어야 합니다: " + max);
+            }
+            return new Settings(config.getBoolean("cityhall.enabled", false),
+                    config.getString("cityhall.ticket-item", "shktown:cityhall_travel_ticket"), staffPermission(config),
+                    config.getBoolean("cityhall.remove-on-visit", true), max);
+        }
+
+        static String staffPermission(ConfigurationSection config) {
+            return config.getString("cityhall.staff-permission", STAFF_PERMISSION);
+        }
+    }
 
     private final JavaPlugin plugin;
     private final Messages messages;
-    private final Settings settings;
+    private volatile Settings settings;
     private final Predicate<Player> onDuty;
     private final HelpRequests requests;
 
@@ -76,6 +94,11 @@ public final class CityHallHelp implements Listener {
      */
     public static <T extends Permissible> Predicate<T> staffOnDuty(String node) {
         return player -> player.isPermissionSet(node) && player.hasPermission(node);
+    }
+
+    /** config.yml {@code cityhall.staff-permission}을 쓸 때마다 읽는다 (설정을 다시 읽으면 바로 따라간다). */
+    public static Predicate<Player> staffOnDuty(JavaPlugin plugin) {
+        return player -> CityHallHelp.<Player>staffOnDuty(Settings.staffPermission(plugin.getConfig())).test(player);
     }
 
     public CityHallHelp(JavaPlugin plugin, Messages messages, Settings settings, Predicate<Player> onDuty) {
@@ -89,6 +112,12 @@ public final class CityHallHelp implements Listener {
     public void enable() {
         Objects.requireNonNull(plugin.getCommand("시청도움"), "plugin.yml에 없는 명령: 시청도움").setExecutor(new HelpCommand());
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    /** 등록된 요청은 그대로 두고 설정만 바꾼다. 메인 스레드. */
+    public void reload(Settings next) {
+        requests.max(next.maxRequests());
+        settings = next;
     }
 
     public HelpRequests requests() {

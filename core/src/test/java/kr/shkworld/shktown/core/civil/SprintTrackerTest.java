@@ -121,4 +121,15 @@ class SprintTrackerTest {
         assertTrue(custom.active(a, 5_899));
         assertEquals(15_000, custom.remainingMs(a, 900));
     }
+
+    @Test
+    void newRulesApplyFromTheNextActivation() {
+        tracker.tap(a, 0);
+        tracker.tap(a, 100);
+        tracker.rules(new PoliceRules.Sprint("speed", 0, 5, 0, 2, 500));
+        assertEquals(33_000, tracker.remainingMs(a, 100), "이미 걸린 대기시간은 그대로");
+        tracker.tap(a, 40_000);
+        assertEquals(Result.ACTIVATED, tracker.tap(a, 40_100));
+        assertEquals(5_000, tracker.remainingMs(a, 40_100));
+    }
 }

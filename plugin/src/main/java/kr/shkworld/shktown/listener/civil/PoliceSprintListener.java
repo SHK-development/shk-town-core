@@ -24,10 +24,10 @@ import java.util.UUID;
 public final class PoliceSprintListener implements Listener {
     private final JavaPlugin plugin;
     private final CivilService civil;
-    private final PoliceRules rules;
+    private PoliceRules rules;
     private final Messages messages;
     private final SprintTracker tracker;
-    private final PotionEffectType effect;
+    private PotionEffectType effect;
 
     public PoliceSprintListener(JavaPlugin plugin, CivilService civil, PoliceRules rules, Messages messages) {
         this.plugin = plugin;
@@ -35,12 +35,25 @@ public final class PoliceSprintListener implements Listener {
         this.rules = rules;
         this.messages = messages;
         this.tracker = new SprintTracker(rules.sprint());
+        this.effect = effect(rules);
+    }
+
+    /** @throws IllegalArgumentException 없는 효과일 때 */
+    public static PotionEffectType effect(PoliceRules rules) {
         var key = NamespacedKey.fromString(rules.sprint().effect());
         var type = key == null ? null : PotionEffectType.getByKey(key);
         if (type == null) {
             throw new IllegalArgumentException("police.sprint.effect가 없는 효과입니다: " + rules.sprint().effect());
         }
-        this.effect = type;
+        return type;
+    }
+
+    /** 다음 발동부터 새 값을 쓴다. 이미 걸린 대기시간은 그대로다. 메인 스레드. */
+    public void reload(PoliceRules next) {
+        var nextEffect = effect(next);
+        rules = next;
+        effect = nextEffect;
+        tracker.rules(next.sprint());
     }
 
     public void enable() {

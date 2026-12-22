@@ -33,7 +33,7 @@ public final class CivilArmory {
     private final CivilRadio radio;
     private final CivilAlert alert;
     private final Messages messages;
-    private final PoliceRules rules;
+    private volatile PoliceRules rules;
     private boolean open;
     /** DB 기록이 끝나기 전 같은 요청이 겹치지 않게 한다. */
     private boolean writing;
@@ -53,6 +53,10 @@ public final class CivilArmory {
     public void enable() {
         tasks.run(SYSTEM, c -> storage.armoryLog(c, rules.agency(), 1), latest -> open = !latest.isEmpty() && latest.get(0).open(),
                 () -> plugin.getLogger().warning("[공무직] 비상 무기고 상태를 읽지 못해 닫힘으로 봅니다."));
+    }
+
+    public void reload(PoliceRules next) {
+        rules = next;
     }
 
     public String agency() {

@@ -91,6 +91,12 @@ public final class LiveConfigs {
         liveKeys.addAll(List.of(keys));
     }
 
+    /** 위치 참조({@code ref:})를 푸는 config.yml 키: locations.yml을 다시 읽으면 config.yml도 다시 읽는다. */
+    public void registerLocatedKeys(Part part, String... keys) {
+        registerKeys(part, keys);
+        entries.get(CONFIG).locations = true;
+    }
+
     /** {@link #registerKeys(Part, String...)}와 같되 키 목록을 상수로 들고 있는 곳에서 쓴다. */
     public void registerKeys(Part part, Collection<String> keys) {
         registerKeys(part, keys.toArray(String[]::new));
@@ -99,6 +105,17 @@ public final class LiveConfigs {
     /** 쓰는 순간마다 {@code plugin.getConfig()}에서 읽는 키: 파일만 다시 읽으면 반영된다. */
     public void readOnUse(String... keys) {
         liveKeys.addAll(List.of(keys));
+    }
+
+    /**
+     * 잘못된 항목만 건너뛰고 경고하는 설정: 전부터 있던 경고는 넘기고 새로 생긴 것만 거절한다. 켤 때부터 있던 문제 하나 때문에 같은
+     * 파일의 다른 값까지 못 바꾸는 일을 막는다.
+     */
+    public static void rejectNew(String what, Collection<String> known, Collection<String> now) {
+        var added = now.stream().filter(warning -> !known.contains(warning)).toList();
+        if (!added.isEmpty()) {
+            throw new IllegalArgumentException(what + ": " + String.join("; ", added));
+        }
     }
 
     /** 켤 때와 값이 다른데 다시 읽기로는 반영되지 않는 키. 비밀번호가 섞일 수 있어 값은 넣지 않는다. */

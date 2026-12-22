@@ -19,7 +19,7 @@ public final class UniformSpeedService {
     private static final long TICKS = 20L;
 
     private final JavaPlugin plugin;
-    private final UniformSpeed rules;
+    private UniformSpeed rules;
     private final NamespacedKey key;
     private BukkitTask task;
 
@@ -34,6 +34,13 @@ public final class UniformSpeedService {
             return;
         }
         task = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, TICKS, TICKS);
+    }
+
+    /** 다시 읽은 근무복 규칙으로 바꾼다. 꺼지면 붙어 있던 속도를 지운다. 메인 스레드. */
+    public void reload(UniformSpeed next) {
+        disable();
+        rules = next;
+        enable();
     }
 
     public void disable() {

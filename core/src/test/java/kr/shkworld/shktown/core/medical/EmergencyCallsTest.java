@@ -86,4 +86,15 @@ class EmergencyCallsTest {
         assertEquals(EmergencyCalls.BoardState.OPEN, EmergencyCalls.boardState(board.get(1), medicB));
         assertEquals(EmergencyCalls.BoardState.TAKEN, EmergencyCalls.boardState(board.get(2), medicB));
     }
+
+    @Test
+    void aNewRejectCooldownLeavesRunningOnesAlone() {
+        calls.open(target, friend, friend, 30_000, 0);
+        calls.reject(target, 1_000);
+        calls.rejectCooldown(5_000);
+        assertEquals(EmergencyCalls.Opened.COOLDOWN, calls.canOpen(target, 30_999));
+        calls.open(target, friend, friend, 30_000, 31_000);
+        calls.reject(target, 32_000);
+        assertEquals(EmergencyCalls.Opened.OPENED, calls.canOpen(target, 37_000));
+    }
 }

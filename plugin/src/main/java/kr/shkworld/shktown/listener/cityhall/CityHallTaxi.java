@@ -42,10 +42,10 @@ public final class CityHallTaxi implements Listener {
 
     private final JavaPlugin plugin;
     private final Messages messages;
-    private final CityHallTaxiSettings settings;
+    private CityHallTaxiSettings settings;
     private final Predicate<Player> onDuty;
     private final SafeTeleportMover mover;
-    private final Location destination;
+    private Location destination;
     private final TaxiTickets tickets;
     /** 알파 플레이 데이터: 택시권 사용 기록 (alpha-data.md, kind {@value #EVENT_KIND}). 연결하지 않으면 기록하지 않는다. */
     private PlayEvents events = PlayEvents.NONE;
@@ -59,8 +59,19 @@ public final class CityHallTaxi implements Listener {
         this.settings = settings;
         this.onDuty = onDuty;
         this.mover = mover;
-        this.destination = destination == null || destination.getWorld() == null ? null : destination.clone();
+        this.destination = usable(destination);
         this.tickets = new TaxiTickets(settings.cooldownMillis());
+    }
+
+    private static Location usable(Location location) {
+        return location == null || location.getWorld() == null ? null : location.clone();
+    }
+
+    /** 다음 사용부터 새 값을 쓴다. 메인 스레드. */
+    public void reload(CityHallTaxiSettings next, Location nextDestination) {
+        tickets.cooldown(next.cooldownMillis());
+        settings = next;
+        destination = usable(nextDestination);
     }
 
     public void playEvents(PlayEvents events) {

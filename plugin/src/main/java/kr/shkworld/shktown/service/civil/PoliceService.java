@@ -9,11 +9,15 @@ import kr.shkworld.shktown.core.civil.SystemCrimeGate;
  */
 public final class PoliceService implements SystemCrimeGate {
     private final CivilService civil;
-    private final PoliceRules rules;
+    private volatile PoliceRules rules;
 
     public PoliceService(CivilService civil, PoliceRules rules) {
         this.civil = civil;
         this.rules = rules;
+    }
+
+    public void reload(PoliceRules next) {
+        rules = next;
     }
 
     /** 실제 출근 경찰 수: 청장·접속 종료 유예 중인 출근자는 넣고 AFK 중인 경찰은 뺀다 (CIVIL-REQ-029, POL-097 D-022). */

@@ -32,7 +32,7 @@ public final class Treatments {
     /** {@code ALREADY_OFFERED}: 같은 구급대원이 같은 환자에게 낸 제안이 아직 유효하다 (우클릭 유지로 다시 보내지 않는다). */
     public enum Offered { OFFERED, ALREADY_OFFERED, MEDIC_BUSY, TARGET_BUSY }
 
-    private final long offerMillis;
+    private long offerMillis;
     private final Map<UUID, Offer> offers = new HashMap<>();
     /** 수락해서 결제 중인 제안 (환자 → 제안). */
     private final Map<UUID, Offer> paying = new HashMap<>();
@@ -40,6 +40,11 @@ public final class Treatments {
     private final Map<UUID, Treatment> byTarget = new HashMap<>();
 
     public Treatments(long offerMillis) {
+        offerMillis(offerMillis);
+    }
+
+    /** 제안 유효 시간을 바꾼다. 열려 있는 제안에도 새 시간이 적용된다. */
+    public void offerMillis(long offerMillis) {
         if (offerMillis <= 0) {
             throw new IllegalArgumentException("제안 유효 시간은 양수입니다: " + offerMillis);
         }

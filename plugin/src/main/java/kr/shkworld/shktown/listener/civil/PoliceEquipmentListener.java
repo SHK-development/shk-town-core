@@ -52,7 +52,7 @@ public final class PoliceEquipmentListener implements Listener {
 
     private final JavaPlugin plugin;
     private final CivilService civil;
-    private final PoliceRules rules;
+    private volatile PoliceRules rules;
     private final Locations locations;
     private final Messages messages;
 
@@ -65,12 +65,21 @@ public final class PoliceEquipmentListener implements Listener {
         this.messages = messages;
     }
 
+    public void reload(PoliceRules next) {
+        rules = next;
+        warnUnknownArmories();
+    }
+
     public void enable() {
+        warnUnknownArmories();
+        plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    private void warnUnknownArmories() {
         var unknown = rules.equipment().unknownArmories(locations.registry());
         if (!unknown.isEmpty()) {
             plugin.getLogger().warning("[경찰] police.equipment.armories의 위치 키가 locations.yml에 없습니다: " + unknown);
         }
-        plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
     private boolean idle() {

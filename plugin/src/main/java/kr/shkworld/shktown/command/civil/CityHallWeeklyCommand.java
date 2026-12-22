@@ -10,6 +10,7 @@ import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -35,29 +36,45 @@ public final class CityHallWeeklyCommand implements CommandExecutor {
     private final CivilService civil;
     private final ArrivalStorage storage;
     private final PlayerTasks tasks;
-    private final String agency;
-    private final Set<String> viewerRanks;
     private final java.util.function.LongSupplier waitSeconds;
-    private final ZoneId zone;
+    private View view;
 
     /**
+     * 볼 사람과 주 경계 (config.yml {@code cityhall.weekly}).
+     *
      * @param agency      시청 기관 ID
      * @param viewerRanks 볼 수 있는 시청 직급 코드
+     */
+    public record View(String agency, Set<String> viewerRanks, ZoneId zone) {
+        public View {
+            viewerRanks = Set.copyOf(viewerRanks);
+        }
+
+        public static View parse(ConfigurationSection config) {
+            var ranks = config.isList("cityhall.weekly.viewer-ranks")
+                    ? Set.copyOf(config.getStringList("cityhall.weekly.viewer-ranks")) : Set.of("mayor", "manager");
+            return new View(config.getString("cityhall.weekly.agency", "cityhall"), ranks,
+                    ZoneId.of(config.getString("cityhall.weekly.zone", "Asia/Seoul")));
+        }
+    }
+
+    /**
      * @param waitSeconds 사유 "대기 시간 경과"에 보일 초. 보여 줄 때마다 부른다 (cityhall.arrival.wait-seconds에 time.yml 배율을 곱한 값)
      */
     public CityHallWeeklyCommand(JavaPlugin plugin, Messages messages, CivilService civil, ArrivalStorage storage,
-                                 PlayerTasks tasks, String agency, Set<String> viewerRanks,
-                                 java.util.function.LongSupplier waitSeconds,
-                                 ZoneId zone) {
+                                 PlayerTasks tasks, View view, java.util.function.LongSupplier waitSeconds) {
         this.plugin = plugin;
         this.messages = messages;
         this.civil = civil;
         this.storage = storage;
         this.tasks = tasks;
-        this.agency = agency;
-        this.viewerRanks = Set.copyOf(viewerRanks);
+        this.view = view;
         this.waitSeconds = waitSeconds;
-        this.zone = zone;
+    }
+
+    /** 메인 스레드. */
+    public void reload(View next) {
+        view = next;
     }
 
     public void enable() {
@@ -92,7 +109,7 @@ public final class CityHallWeeklyCommand implements CommandExecutor {
             key = player.getUniqueId();
             var session = civil.session(key);
             if (!canView(player.hasPermission(CivilCommands.ADMIN), session.map(s -> s.agency().id()).orElse(""),
-                    session.map(s -> s.rank().code()).orElse(""), agency, viewerRanks)) {
+                    session.map(s -> s.rank().code()).orElse(""), view.agency(), view.viewerRanks())) {
                 messages.send(player, "cityhall.weekly-denied");
                 return true;
             }
@@ -101,7 +118,7 @@ public final class CityHallWeeklyCommand implements CommandExecutor {
                 return true;
             }
         }
-        var week = WeeklyArrivals.Week.of(System.currentTimeMillis(), weeksAgo, zone);
+        var week = WeeklyArrivals.Week.of(System.currentTimeMillis(), weeksAgo, view.zone());
         tasks.run(key, c -> storage.weekly(c, week), report -> show(sender, week, report),
                 () -> messages.send(sender, "cityhall.weekly-failed"));
         return true;

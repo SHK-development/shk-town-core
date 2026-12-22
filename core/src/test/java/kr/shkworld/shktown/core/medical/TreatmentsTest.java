@@ -89,4 +89,12 @@ class TreatmentsTest {
         assertEquals(1, treatments.forget(medic).size());
         assertTrue(treatments.offerFor(target, 0).isEmpty());
     }
+
+    @Test
+    void aNewOfferTimeAlsoAppliesToOpenOffers() {
+        treatments.offer(medic, target, 0);
+        treatments.offerMillis(20_000);
+        assertTrue(treatments.offerFor(target, 19_999).isPresent());
+        assertTrue(treatments.offerFor(target, 20_000).isEmpty());
+    }
 }

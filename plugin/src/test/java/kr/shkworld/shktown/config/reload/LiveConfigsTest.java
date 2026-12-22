@@ -10,6 +10,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LiveConfigsTest {
@@ -73,5 +74,21 @@ class LiveConfigsTest {
 
         assertEquals(List.of("farming"), configs.locatedNames());
         assertEquals(List.of("config", "vitals", "farming"), configs.names());
+    }
+
+    @Test
+    void locatedConfigKeysMakeConfigFollowLocations() {
+        configs.registerLocatedKeys(yaml -> LiveConfigs.Change.of(() -> {}), "cityhall.arrival.waiting-location");
+
+        assertEquals(List.of("config"), configs.locatedNames());
+    }
+
+    @Test
+    void onlyNewWarningsAreRejected() {
+        LiveConfigs.rejectNew("장비", List.of("a", "b"), List.of("b"));
+
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> LiveConfigs.rejectNew("장비", List.of("a"), List.of("a", "c")));
+        assertEquals("장비: c", error.getMessage());
     }
 }

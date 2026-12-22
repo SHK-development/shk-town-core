@@ -46,7 +46,7 @@ public final class PoliceGearService {
     private final DeficitAlerts alerts;
     private final PlayerTasks tasks;
     private final Messages messages;
-    private final PoliceGear.Config config;
+    private volatile PoliceGear.Config config;
     private final ServiceGate gate;
     private final Set<UUID> buying = new HashSet<>();
     private volatile OptionalLong fund = OptionalLong.empty();
@@ -69,6 +69,11 @@ public final class PoliceGearService {
     public void enable() {
         long period = config.fundRefreshSeconds() * 20L;
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::refreshFund, 1L, period);
+    }
+
+    /** 장비 목록·가격을 바꾼다. 처리 중인 구매는 시작할 때 값으로 끝난다. 공금 표시 갱신 주기는 켤 때 값이다. */
+    public void reload(PoliceGear.Config next) {
+        config = next;
     }
 
     public PoliceGear.Config config() {

@@ -46,4 +46,16 @@ class HelpRequestsTest {
         assertEquals(1, requests.list().size());
         assertTrue(requests.get(a).isEmpty());
     }
+
+    @Test
+    void loweringTheLimitKeepsRequestsAlreadyListed() {
+        var requests = new HelpRequests(2);
+        requests.register(a, "A", 1_000);
+        requests.register(b, "B", 2_000);
+        requests.max(1);
+        assertEquals(2, requests.size());
+        assertEquals(new HelpRequests.Registered.Full(1), requests.register(UUID.randomUUID(), "C", 3_000));
+        assertThrows(IllegalArgumentException.class, () -> requests.max(0));
+        assertEquals(1, requests.max(), "잘못된 값은 이전 최대를 바꾸지 않는다");
+    }
 }
