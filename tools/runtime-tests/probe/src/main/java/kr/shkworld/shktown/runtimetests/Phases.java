@@ -442,8 +442,8 @@ final class Phases {
         });
         c.scenario("E2-deliver-again-" + job.license, "ECONOMY-AC-010, " + jobAc, () -> {
             c.give(p, job.m1, 30);
-            var lines = c.command(p, deliver + " " + job.t1, "오늘 이미", T);
-            c.check("E2-deliver-again-" + job.license, "ECONOMY-AC-010, " + jobAc, Ctx.has(lines, "오늘 이미 완료")
+            var lines = c.command(p, deliver + " " + job.t1, "이미 완료", T);
+            c.check("E2-deliver-again-" + job.license, "ECONOMY-AC-010, " + jobAc, Ctx.has(lines, "이미 완료")
                             && c.balance(p) == 30_000 && c.count(p, job.m1) == 30 && c.count(p, job.box) == 1,
                     "응답=" + lines);
         });
@@ -458,13 +458,14 @@ final class Phases {
                     "응답=" + a + b + " 잔액=" + c.balance(p) + " 상자=" + c.count(p, job.box) + " 희귀=" + c.count(p, job.rareBox));
         });
         c.scenario("E4-day-boundary-" + job.license, "ECONOMY-AC-010, RESOURCE-NODE-RISK-002, " + jobAc, () -> {
-            // 실제 자정 대신 오늘 기록을 어제 날짜로 바꿔 일자 경계를 모사한다.
+            // 실제 자정 대신 오늘 기록을 하루 앞당겨 일자 경계를 모사한다. day_number는 그 주기가 시작된 시각(epoch 초, ResetPeriod)이다.
             try (var db = c.core()) {
-                Ctx.update(db, "UPDATE life_deliveries SET day_number = day_number - 1 WHERE player_uuid = ? AND license_id = ?"
+                Ctx.update(db, "UPDATE life_deliveries SET day_number = day_number - 86400 WHERE player_uuid = ? AND license_id = ?"
                         + " AND tier = ?", p.id.toString(), job.license, job.t1);
             }
             var lines = c.command(p, deliver + " " + job.t1, done, T);
-            long today = LocalDate.now(ZoneId.of("Asia/Seoul")).toEpochDay();
+            var zone = ZoneId.of("Asia/Seoul");
+            long today = LocalDate.now(zone).atStartOfDay(zone).toEpochSecond();
             long day = c.coreScalar("SELECT day_number FROM life_deliveries WHERE player_uuid = ? AND license_id = ? AND tier = ?",
                     p.id.toString(), job.license, job.t1);
             c.check("E4-day-boundary-" + job.license, "ECONOMY-AC-010, RESOURCE-NODE-RISK-002, " + jobAc, Ctx.has(lines, done)
