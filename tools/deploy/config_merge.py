@@ -5,6 +5,7 @@ server = 서버의 실제 설정 파일 (운영자·서버 고유 값)
 new    = 배포할 JAR의 기본 설정
 
 규칙 (키 단위, 값 블록은 줄 그대로 비교한다)
+- base에 있던 키의 서버 삭제와 명시적 빈 매핑은 유지한다 [server-deleted, server-empty].
 - 새 키(new에만 있음)            → 새 기본값을 넣는다            [new-key]
 - 서버 값 == base                 → 새 기본값을 쓴다(기본값 변경 전파) [default-changed]
 - 서버 값 != base                 → 서버 값을 유지한다            [kept]
@@ -138,23 +139,33 @@ def merge(base_text, server_text, new_text, server_only='keep', drop_paths=()):
     changes = []
     replace = {}  # new의 path → 넣을 줄 목록
 
-    # 서버가 new의 섹션(좌표 등)을 locations.yml 지점·구역 {ref: <id>}로 바꿔 적었으면 그 섹션은 서버 블록을 통째로 쓴다.
-    # 새 기본 좌표 키를 넣거나 섹션을 기본값으로 되돌리지 않는다 (플러그인 ServerYaml.missingKeys와 같은 규칙)
-    ref_paths = []
-    for path, snode in sn.items():
-        node = nn.get(path)
-        if node is None or node['leaf'] or any(path.startswith(r + '.') for r in ref_paths):
-            continue
-        if (snode['leaf'] and REF_FLOW.match(_value(sl, snode)[0])) or (not snode['leaf'] and path + '.ref' in sn):
-            replace[path] = _reindent(sl[snode['start']:snode['end']], node['indent'] - snode['indent'])
-            ref_paths.append(path)
-            changes.append(('kept-ref', path))
-
+    # new의 부모를 먼저 방문한다. 통째로 보존하거나 지운 구간의 자식은 처리하지 않는다.
+    whole_blocks = set()
     for path, node in nn.items():
-        if not node['leaf'] or any(path.startswith(r + '.') for r in ref_paths):
+        if any(path.startswith(parent + '.') for parent in whole_blocks):
             continue
         if path not in sn:
-            changes.append(('new-key', path))
+            if path in bn:
+                replace[path] = []
+                whole_blocks.add(path)
+                changes.append(('server-deleted', path))
+            elif node['leaf']:
+                changes.append(('new-key', path))
+            continue
+        snode = sn[path]
+        head = _value(sl, snode)[0] if snode['leaf'] else ''
+        if re.fullmatch(r'\{\s*\}', head):
+            kind = 'server-empty'
+        elif not node['leaf'] and (REF_FLOW.match(head) or path + '.ref' in sn):
+            kind = 'kept-ref'
+        else:
+            kind = None
+        if kind:
+            replace[path] = _reindent(sl[snode['start']:snode['end']], node['indent'] - snode['indent'])
+            whole_blocks.add(path)
+            changes.append((kind, path))
+            continue
+        if not node['leaf']:
             continue
         sv, nv = _value(sl, sn[path]), _value(nl, node)
         if sv == nv:
@@ -179,7 +190,7 @@ def merge(base_text, server_text, new_text, server_only='keep', drop_paths=()):
     # 서버에만 있는 키: new에 부모 컨테이너가 있으면 그 끝에 넣는다
     inserts = {}  # new 줄 번호(삽입 위치) → 줄 목록
     removed = []
-    covered = set(ref_paths)
+    covered = set(whole_blocks)
     for path, snode in sorted(sn.items(), key=lambda kv: kv[1]['start']):
         if path in nn or any(path.startswith(c + '.') for c in covered):
             continue

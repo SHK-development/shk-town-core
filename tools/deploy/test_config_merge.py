@@ -21,6 +21,21 @@ zones:
 
 
 class MergeTest(unittest.TestCase):
+    def test_server_deleted_key_and_subtree(self):
+        base = 'keep: 1\ndeleted: 2\nsection:\n  old: 3\n'
+        new = base + '  added: 4\nfresh: 5\n'
+        text, changes = cm.merge(base, 'keep: 1\n', new)
+        self.assertEqual(text, 'keep: 1\nfresh: 5\n')
+        self.assertEqual(self.kinds(changes), {'deleted': 'server-deleted', 'section': 'server-deleted', 'fresh': 'new-key'})
+
+    def test_operator_empty_sections(self):
+        base = 'parttime:\n  seats:\n    one: 1\ncards:\n  first: 2\nlicense-purchase: {}\n'
+        new = base.replace('one: 1', 'one: 2\n    two: 3').replace('license-purchase: {}', 'license-purchase:\n  first: 4')
+        server = 'parttime:\n  seats: {} # disabled\ncards: {}\nlicense-purchase: {}\n'
+        text, changes = cm.merge(base, server, new)
+        self.assertEqual(text, server)
+        self.assertEqual(self.kinds(changes), dict.fromkeys(['parttime.seats', 'cards', 'license-purchase'], 'server-empty'))
+
     def kinds(self, changes):
         return {p: k for k, p in changes}
 
@@ -50,7 +65,7 @@ class MergeTest(unittest.TestCase):
         # ref가 끝 주석에만 있으면 ref가 아니다
         server = BASE.replace('  default:\n    world: world', '  default: {}  # {ref: zone_farm}')
         _, ch = cm.merge(BASE, server, new)
-        self.assertNotIn('zones.default', self.kinds(ch))
+        self.assertEqual(self.kinds(ch)['zones.default'], 'server-empty')
 
     def test_unchanged_server_value_follows_new_default(self):
         new = BASE.replace('limit: 5', 'limit: 8')
