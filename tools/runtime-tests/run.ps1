@@ -1157,6 +1157,21 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
+        'bus' {
+            # 기존 설치 갱신 (rep-pc-apply 2절): 옛 transit.yml은 이름을 바꿔 치우고, 옛 지점이 든 locations.yml은 그대로 두고 켠다.
+            New-Item -ItemType Directory -Force $coreData | Out-Null
+            $transitYml = Join-Path $coreData 'transit.yml'
+            if (Test-Path $transitYml) { Move-RtFile $transitYml (Join-Path $coreData 'transit-old.yml') }
+            $places = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\locations.yml'), [System.Text.Encoding]::UTF8)
+            if ($places -notmatch '(?m)^points: \{\}') { throw 'locations.yml에 points: {} 줄이 없습니다 (옛 지점 치환 실패)' }
+            $old = @(
+                "  train_plaza: {world: world, x: 0.5, y: -60, z: 46.5, note: '옛 광장역'}",
+                "  taxi_plaza: {world: world, x: 24.5, y: -60, z: 36.5, note: '옛 택시 승강장'}",
+                "  bus_lumberyard: {world: world, x: 0.5, y: -60, z: 24.5, note: '옛 버스 정류장'}",
+                "  train_lumberyard: {world: world, x: 0.5, y: -60, z: 10.5, note: '옛 벌목장역'}") -join "`n"
+            Write-Text (Join-Path $coreData 'locations.yml') ($places -replace '(?m)^points: \{\}', "points:`n$old")
+            Invoke-Phase $phase
+        }
         { $_ -in 'slaughter', 'load-slaughter' } {
             # 도축장 (slaughter.md 8.2): MythicMobs 동물(서버 저장소 mobs/slaughter)과 샌드박스 전용 우리 3개. 제한시간 12초, 완료 대기 1초.
             # 평지 월드(y=-61 바닥)의 스폰 근처에 둔다: 퇴장 0,-60,0 / 닭 우리 (10,-60,10)·(-10,-60,10) / 돼지 우리 (10,-60,-10).

@@ -60,7 +60,8 @@ class TransitConfigLoaderTest {
 
     @Test
     void shippedLoopRoutesRunOnceTheirPointsAreRegistered() throws IOException {
-        var north = List.of("bus_cityhall", "bus_univ_east", "bus_yeokseo", "bus_station", "bus_wedding_stadium");
+        var north = List.of("bus_cityhall", "bus_univ_east", "bus_yeokseo", "bus_station", "bus_wedding_stadium",
+                "bus_apartment");
         var south = List.of("bus_cityhall", "bus_workshop", "bus_furniture", "bus_police", "bus_hospital", "bus_south_cross",
                 "bus_south_plaza", "bus_broadcast", "bus_west_houses", "bus_highschool");
         var ids = new java.util.ArrayList<>(north);

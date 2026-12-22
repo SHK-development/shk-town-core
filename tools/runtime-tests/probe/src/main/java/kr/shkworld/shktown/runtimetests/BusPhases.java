@@ -48,7 +48,7 @@ final class BusPhases {
         byte[] locationsBefore = Files.readAllBytes(locations);
         byte[] transitBefore = Files.readAllBytes(transit);
         try {
-            scenarios(c, transit);
+            scenarios(c, locations, transit);
         } finally {
             Files.write(locations, locationsBefore);
             Files.write(transit, transitBefore);
@@ -58,14 +58,20 @@ final class BusPhases {
         return "stop";
     }
 
-    private static void scenarios(Ctx c, Path transit) {
+    private static String bundled(String name) throws IOException {
+        try (var in = Bukkit.getPluginManager().getPlugin("SHKTown").getResource(name)) {
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void scenarios(Ctx c, Path locations, Path transit) {
         var world = c.main(() -> Bukkit.getWorlds().getFirst());
         var cityhall = ground(c, world, 400.5, 400.5);
         var workshop = ground(c, world, 440.5, 400.5);
         var furniture = ground(c, world, 480.5, 400.5);
         var cabin = ground(c, world, 400.5, 600.5);
         var bell = ground(c, world, 403.5, 600.5);
-        var admin = c.join("bus_admin", "shktown.mapsetup", "shktown.admin");
+        var admin = c.join("bus_admin", "shktown.mapsetup", "shktown.admin", "shktown.transit.admin");
         var rider = c.join("bus_rider");
         c.setBalance(rider, 100_000);
 
@@ -78,6 +84,18 @@ final class BusPhases {
             var lines = c.commandAny(rider, "교통 목록", 5_000, "버스를 우클릭");
             boolean ok = !Ctx.has(alone, LINE) && Ctx.has(lines, LINE) && (Ctx.has(lines, "초 뒤 도착") || Ctx.has(lines, "정차 중"));
             c.check("BUS-map-set", REFS, ok, "첫 등록 응답=" + first + ", 한 곳만 등록=" + alone + ", 세 곳 등록=" + lines);
+        });
+
+        // 실행기가 옛 transit.yml을 치우고 옛 지점이 든 locations.yml을 둔 채로 켰다 (기존 설치 갱신).
+        c.scenario("BUS-upgrade", REFS, () -> {
+            boolean fresh = Files.readString(transit).equals(bundled("transit.yml"));
+            var saved = Files.readString(locations);
+            boolean kept = saved.contains("train_plaza: {world: world, x: 0.5, y: -60, z: 46.5")
+                    && saved.contains("train_lumberyard: {world: world, x: 0.5, y: -60, z: 10.5");
+            var errors = c.serverLog().lines()
+                    .filter(line -> line.contains("ERROR]") && (line.contains("SHKTown") || line.contains("transit"))).limit(3).toList();
+            c.check("BUS-upgrade", REFS, fresh && kept && errors.isEmpty(),
+                    "새 transit.yml=기본 파일 " + fresh + ", 새 지점 등록 뒤에도 옛 좌표 유지 " + kept + ", 오류 줄 " + errors);
         });
 
         c.scenario("BUS-no-cabin", REFS, () -> {

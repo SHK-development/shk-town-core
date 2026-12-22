@@ -22,10 +22,10 @@ class BusScheduleTest {
     }
 
     @Test
-    void loopReturnsToTheFirstStopAndNorthLapIs25Seconds() {
+    void loopReturnsToTheFirstStopAndNorthLapIs30Seconds() {
         assertEquals(List.of("hall", "a", "b", "hall"), IntStream.range(0, 4).mapToObj(LOOP::stopOf).toList());
-        var north = new BusSchedule(TransitTestNetwork.loop("hall", "1", "2", "3", "4"));
-        assertEquals(25 * 20, north.ticksUntil(0, north.nextLeg(1, "hall")), "북부 한 바퀴 25초 (REQ-052)");
+        var north = new BusSchedule(TransitTestNetwork.loop("hall", "1", "2", "3", "4", "5"));
+        assertEquals(30 * 20, north.ticksUntil(0, north.nextLeg(1, "hall")), "북부 한 바퀴 30초 (REQ-052)");
     }
 
     @Test

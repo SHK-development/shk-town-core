@@ -51,6 +51,7 @@ bus:
         - {ref: bus_yeokseo, name: 역서삼거리}
         - {ref: bus_station, name: 기차역앞}
         - {ref: bus_wedding_stadium, name: 결혼식장·종합경기장}
+        - {ref: bus_apartment, name: 아파트단지역}
     - id: south_loop
       number: '02'
       name: 남부 순환
@@ -121,9 +122,9 @@ taxi:
     - {ref: taxi_06, name: 대학교남문}
     - {ref: taxi_07, name: 역서삼거리}
     - {ref: taxi_08, name: 기차역광장}
-    - {ref: taxi_09, name: 종합경기장북문}
+    - {ref: taxi_09, name: 제련소}
     - {ref: taxi_10, name: 결혼식장·종합경기장}
-    - {ref: taxi_11, name: 종합경기장남문}
+    - {ref: taxi_11, name: 종합경기장}
     - {ref: taxi_12, name: 시청서문}
     - {ref: taxi_13, name: 시청동문}
     - {ref: taxi_14, name: 시청앞}
