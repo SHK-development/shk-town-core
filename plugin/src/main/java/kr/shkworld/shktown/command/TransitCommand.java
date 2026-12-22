@@ -54,6 +54,13 @@ public final class TransitCommand implements TabExecutor {
         switch (sub) {
             case "열기" -> screens.open(player);
             case "목록" -> screens.list(player);
+            case "버스" -> {
+                if (args.length == 2) {
+                    use.board(player, args[1]);
+                } else {
+                    messages.send(player, "transit-use.usage");
+                }
+            }
             case "하차" -> {
                 if (args.length == 1) {
                     use.buses().ring(player);
@@ -82,9 +89,10 @@ public final class TransitCommand implements TabExecutor {
         }
         var typed = args[args.length - 1].toLowerCase(Locale.ROOT);
         var candidates = switch (args.length) {
-            case 1 -> List.of("이용", "목록", "열기", "하차");
+            case 1 -> List.of("이용", "목록", "열기", "버스", "하차");
             case 2 -> switch (args[0]) {
                 case "이용" -> use.view(player).options().stream().map(option -> option.station().id()).toList();
+                case "버스" -> use.view(player).arrivals().stream().map(arrival -> arrival.route().id()).toList();
                 case "하차" -> use.buses().routeStops(player);
                 default -> List.<String>of();
             };

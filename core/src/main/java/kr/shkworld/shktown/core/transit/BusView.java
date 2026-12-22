@@ -14,15 +14,19 @@ import java.util.Optional;
  *   <li>{@code bus_eta}: 남은 초. 정차 중이면 출발까지, 이동 중이면 도착까지</li>
  *   <li>{@code bus_dest}, {@code bus_dest_id}: 예약한 하차 정류장(없으면 빈 값), {@code bus_bell}: 하차벨 (yes/no)</li>
  *   <li>{@code bus_premium}: 하차 정류장을 예약할 수 있는가 (yes/no)</li>
- *   <li>{@code bus_stops}: 정류장 수, {@code bus_stop_<n>_id|name|mark}: n번째 정류장. mark는 dest | current | next | 빈 값</li>
+ *   <li>{@code bus_hub_count}: 종점에 도착한 횟수, {@code bus_last_loop}: 다음에 종점에 도착하면 내리는가 (yes/no)</li>
+ *   <li>{@code bus_stops}: 정류장 수, {@code bus_stop_<n>_id|name|mark|eta}: n번째 정류장. mark는 dest | current | next | 빈 값,
+ *       eta는 도착까지 남은 초(지금 서 있는 정류장이면 출발까지)</li>
  * </ul>
  */
 public record BusView(boolean stopped, BusRoute route, String currentId, String nextId, int etaSeconds, String destId,
-                      boolean bell, boolean premium, List<Station> stops) {
+                      boolean bell, boolean premium, List<Station> stops, List<Integer> stopEtas, int hubVisits,
+                      boolean lastLoop) {
     public static final String PREFIX = "bus_";
 
     public BusView {
         stops = List.copyOf(stops);
+        stopEtas = List.copyOf(stopEtas);
     }
 
     /** @param key {@code bus_}로 시작하는 키. @return 모르는 키면 null */
@@ -42,6 +46,8 @@ public record BusView(boolean stopped, BusRoute route, String currentId, String 
             case "dest_id" -> view.map(BusView::destId).orElse("");
             case "bell" -> view.map(v -> yesNo(v.bell)).orElse("");
             case "premium" -> view.map(v -> yesNo(v.premium)).orElse("");
+            case "hub_count" -> view.map(v -> Integer.toString(v.hubVisits)).orElse("");
+            case "last_loop" -> view.map(v -> yesNo(v.lastLoop)).orElse("");
             case "stops" -> view.map(v -> Integer.toString(v.stops.size())).orElse("");
             default -> null;
         };
@@ -53,7 +59,7 @@ public record BusView(boolean stopped, BusRoute route, String currentId, String 
 
     private static String stop(String rest, Optional<BusView> view) {
         var slot = TransitMenu.Slot.parse(rest);
-        if (slot.isEmpty() || !List.of("id", "name", "mark").contains(slot.get().field())) {
+        if (slot.isEmpty() || !List.of("id", "name", "mark", "eta").contains(slot.get().field())) {
             return null;
         }
         int index = slot.get().number() - 1;
@@ -64,6 +70,7 @@ public record BusView(boolean stopped, BusRoute route, String currentId, String 
         return switch (slot.get().field()) {
             case "id" -> stop.id();
             case "name" -> stop.name();
+            case "eta" -> Integer.toString(view.get().stopEtas.get(index));
             default -> view.get().mark(stop.id());
         };
     }

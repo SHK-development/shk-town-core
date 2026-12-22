@@ -23,7 +23,7 @@ import java.util.Set;
  */
 public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, TaxiProvisional taxi, TaxiRide taxiRide,
                             Optional<TaxiMap> taxiMap, double boardRadius, Menus menus, TransitObjects objects, int searchRange, Set<BlockedState> blocked,
-                            TransitNetwork network, List<String> warnings) {
+                            int combatSeconds, BusTrip.Hub hub, TransitNetwork network, List<String> warnings) {
     /** 도착 좌표에서 위아래로 안전한 자리를 찾는 범위(블록) 기본값. */
     public static final int DEFAULT_SEARCH_RANGE = 3;
     static final int MAX_SEARCH_RANGE = 16;
@@ -36,6 +36,10 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
     static final double DEFAULT_CABIN_RADIUS = 24;
     static final double MAX_CABIN_RADIUS = 256;
     static final int MAX_WAIT_SECONDS = 60;
+    static final int DEFAULT_COMBAT_SECONDS = 10;
+    static final int MAX_COMBAT_SECONDS = 600;
+    static final BusTrip.Hub DEFAULT_HUB = new BusTrip.Hub("bus_cityhall", 2, 3);
+    static final int MAX_HUB_VISITS = 100;
     static final double MAX_MOVE_TOLERANCE = 8;
 
     /**
@@ -83,7 +87,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
     public static TransitConfig empty() {
         return new TransitConfig(Optional.empty(), Optional.empty(), TaxiProvisional.DEFAULT, TaxiRide.DEFAULT, Optional.empty(),
                 DEFAULT_BOARD_RADIUS, Menus.DEFAULT, TransitObjects.DEFAULT, DEFAULT_SEARCH_RANGE, EnumSet.noneOf(BlockedState.class),
-                TransitNetwork.empty(), List.of());
+                DEFAULT_COMBAT_SECONDS, DEFAULT_HUB, TransitNetwork.empty(), List.of());
     }
 
     public TransitConfig {
@@ -124,7 +128,8 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
                         menu(taxi, "taxi.", "menu", Menus.DEFAULT.taxi(), warnings)),
                 objects(section(root, "objects", warnings), warnings),
                 searchRange(section(root, "move", warnings), warnings), blocked(root, warnings),
-                new TransitNetwork(stations, routes), warnings);
+                whole(root, "combat-seconds", "", DEFAULT_COMBAT_SECONDS, 0, MAX_COMBAT_SECONDS, warnings),
+                hub(section(bus, "hub", warnings), warnings), new TransitNetwork(stations, routes), warnings);
     }
 
     // --- 요금 ---
@@ -344,6 +349,31 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
             warnings.add("move.search-range: 0~" + MAX_SEARCH_RANGE + "의 정수여야 합니다 (" + value + "), 기본값 "
                     + DEFAULT_SEARCH_RANGE + " 사용");
             return DEFAULT_SEARCH_RANGE;
+        }
+        return parsed.intValue();
+    }
+
+    private static BusTrip.Hub hub(Map<?, ?> hub, List<String> warnings) {
+        var d = DEFAULT_HUB;
+        var stop = hub.containsKey("stop") ? TransitNetwork.key(text(hub.get("stop"))) : d.stopId();
+        if (stop.isEmpty()) {
+            return BusTrip.Hub.NONE;
+        }
+        int warn = whole(hub, "warn-visits", "bus.hub.", d.warnVisits(), 1, MAX_HUB_VISITS, warnings);
+        int force = whole(hub, "force-visits", "bus.hub.", d.forceVisits(), 1, MAX_HUB_VISITS, warnings);
+        return new BusTrip.Hub(stop, warn, force);
+    }
+
+    /** 범위 안의 정수. 없으면 기본값, 올바르지 않으면 경고하고 기본값. */
+    static int whole(Map<?, ?> section, String key, String prefix, int fallback, int min, int max, List<String> warnings) {
+        var value = section.get(key);
+        if (value == null) {
+            return fallback;
+        }
+        var parsed = wholeNumber(value);
+        if (parsed == null || parsed < min || parsed > max) {
+            warnings.add(prefix + key + ": " + min + "~" + max + "의 정수여야 합니다 (" + value + "), 기본값 " + fallback + " 사용");
+            return fallback;
         }
         return parsed.intValue();
     }

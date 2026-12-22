@@ -25,6 +25,17 @@ public final class TripMessages {
         };
     }
 
+    /** 요금을 확보하지 못한 까닭. */
+    static Component notReserved(Messages messages, TripEscrowService.Reserved reserved, long fare) {
+        return switch (reserved) {
+            case TripEscrowService.Reserved.Insufficient ignored ->
+                    refused(messages, new TripOutcome.Refused(Refusal.INSUFFICIENT_FUNDS, null, fare));
+            case TripEscrowService.Reserved.Busy ignored -> messages.get("transit.busy");
+            case TripEscrowService.Reserved.Unknown ignored -> messages.get("transit.held");
+            case TripEscrowService.Reserved.Paid ignored -> Component.empty();
+        };
+    }
+
     private static Component refused(Messages messages, TripOutcome.Refused refused) {
         var state = refused.state() == null ? Component.empty() : messages.get("transit.blocked." + refused.state().key());
         return messages.get("transit.refused." + key(refused.reason()), "state", state, "fare",

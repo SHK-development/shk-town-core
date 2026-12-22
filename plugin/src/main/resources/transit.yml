@@ -1,8 +1,9 @@
 # 교통 (버스·기차·택시) 설정 (transit.md). 고친 뒤 /shktown reload transit <사유>
 #
 # 이용 방법
-#  - 1섬 버스: 노선마다 한 대가 공통 시간표로 계속 돈다. 정류장에 버스가 서 있는 동안 버스를 우클릭하면 요금을 내고 객실로 들어간다.
-#    객실에서 하차벨을 누르면 다음 정류장에서 내린다(서 있을 때 누르면 바로). 프리미엄은 노선도에서 내릴 정류장을 고를 수 있다.
+#  - 1섬 버스: 노선마다 한 대가 공통 시간표로 계속 돈다. 정류장의 버스나 도착 안내를 우클릭해 노선을 고르면 요금을 맡아 두고, 버스가 서 있으면
+#    바로, 아니면 도착할 때 객실로 들어간다. 기다리다 움직이거나 맞거나 웅크리면 취소하고 모두 돌려준다. 요금은 내릴 때 정산한다.
+#    객실에서 하차벨을 누르면 다음 정류장에서 내리고(서 있을 때 누르면 바로) 다시 누르면 꺼진다. 프리미엄은 내릴 정류장을 예약할 수 있다.
 #  - 2섬 버스: 정류장의 버스를 우클릭해 같은 노선의 다른 정류장을 고르면 바로 이동한다. 섬 사이는 다니지 않는다.
 #  - 택시: 승강장의 택시를 우클릭해 목적지를 고르면 요금을 내고 바로 이동한다. 요금은 기본 요금 + 거리.
 #  - 기차: 역에서 다른 역을 고르면 바로 이동한다. 운행 방식은 [미정]이며 지금 것은 이전 구현 그대로다.
@@ -16,8 +17,8 @@
 # island는 어느 섬인지 구분하는 이름이다(월드 이름이 아니다). 두 섬이 한 월드에 있어도 이 값으로 구분한다.
 #
 # 요금이 없거나 1 이상의 정수가 아니면 그 수단은 이용할 수 없다 (다른 요금으로 받지 않는다).
-# 요금 수입은 지금 어디에도 귀속되지 않고 사라진다 (싱크, TRANSIT-REQ-005 임시). 국고로 보내려면 config.yml의
-# treasury.revenue-percent에 TRANSIT_FARE를 더한다.
+# 요금의 절반은 국고로 들어가고 나머지는 사라진다 [확정]. 비율은 config.yml의 treasury.revenue-percent에 있다
+# (TRANSIT_RIDE 순환 버스, TRANSIT_FARE 2섬 버스).
 
 # 정류장·역·승강장 근처로 보는 반경(블록, 0 초과 64 이하) [임시]. 이 안에서 가장 가까운 곳이 지금 있는 곳이다.
 board-radius: 6
@@ -29,7 +30,9 @@ bus:
   move-seconds: 3           # [확정] 정류장 사이 이동 시간(초). 노선에 적으면 그 노선만 다르다
   stop-seconds: 2           # [확정] 정류장에 서 있는 시간(초). 노선에 적으면 그 노선만 다르다
   cabin-radius: 24          # 객실 지점에서 이만큼(블록)보다 멀어지면 버스에서 나간 것으로 본다
-  stop-menu: shk-bus-stop   # 정류장 도착 안내 화면
+  # 종점. 탄 뒤 이곳에 warn-visits번째 도착하면 알리고 force-visits번째에는 예약과 상관없이 내린다 [확정]. stop을 비우면 제한이 없다.
+  hub: {stop: bus_cityhall, warn-visits: 2, force-visits: 3}
+  stop-menu: shk-bus-stop   # 정류장에서 탈 버스를 고르는 화면
   menu: shk-bus             # 버스 객실(노선도) 화면
   # 노선. 좌표를 등록한 정류장만 적힌 순서대로 다니고, 2곳 미만이면 운행하지 않는다.
   #   number: 노선 번호, island: 다니는 섬, enabled: false면 운행하지 않는다.
@@ -46,7 +49,7 @@ bus:
       enabled: true
       cabin: {spot: bus_interior_north, bell: bus_bell_north, map: bus_map_north}
       stops:
-        - {ref: bus_cityhall, name: 시청앞}
+        - {ref: bus_cityhall, name: 시청역}
         - {ref: bus_univ_east, name: 대학교동문}
         - {ref: bus_yeokseo, name: 역서삼거리}
         - {ref: bus_station, name: 기차역앞}
@@ -61,7 +64,7 @@ bus:
       item: shktown:transit_bus_south
       cabin: {spot: bus_interior_south, bell: bus_bell_south, map: bus_map_south}
       stops:
-        - {ref: bus_cityhall, name: 시청앞}
+        - {ref: bus_cityhall, name: 시청역}
         - {ref: bus_workshop, name: 제작소앞}
         - {ref: bus_furniture, name: 가구점앞}
         - {ref: bus_police, name: 경찰서앞}
@@ -140,7 +143,7 @@ taxi:
     - {ref: taxi_11, name: 종합경기장}
     - {ref: taxi_12, name: 시청서문}
     - {ref: taxi_13, name: 시청동문}
-    - {ref: taxi_14, name: 시청앞}
+    - {ref: taxi_14, name: 시청역}
     - {ref: taxi_15, name: 고등학교북문}
     - {ref: taxi_16, name: 고등학교정문}
     - {ref: taxi_17, name: 서부주택단지입구}
@@ -246,8 +249,11 @@ move:
   # 도착 좌표에서 위아래로 몇 블록까지 안전한 자리를 찾는가 (0~16). 못 찾으면 이동하지 않고 요금을 돌려준다.
   search-range: 3
 
-# [임시] 이용할 수 없는 상태 (TRANSIT-REQ-006, 전투·경찰 기획 확정 뒤 갱신). 값: fainted, slaughter-session
-# 빈 목록 []이면 아무것도 막지 않는다.
+# 이용을 신청할 수 없는 상태. 값: fainted(기절), slaughter-session(도축 중), combat(전투 중)
+# 빈 목록 []이면 아무것도 막지 않는다. 범죄자는 범죄 기능이 생기면 더한다.
 blocked-states:
   - fainted
   - slaughter-session
+  - combat
+# 다른 플레이어를 때리거나 맞은 뒤 전투 중으로 보는 시간(초) [확정]
+combat-seconds: 10

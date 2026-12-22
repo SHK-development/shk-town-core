@@ -72,9 +72,9 @@ public final class TransitScreens {
         for (var arrival : view.arrivals()) {
             player.sendMessage(messages.get(arrival.here() ? "transit-use.bus.board-here" : "transit-use.bus.board-coming",
                     "line", arrival.route().label(), "seconds", String.valueOf(arrival.seconds())));
+            messages.send(player, "transit-use.bus.board-command", "id", arrival.route().id());
         }
         if (TransitUse.scheduledStop(use.config(), station)) {
-            messages.send(player, "transit-use.bus.board-by-click");
             return;
         }
         var options = view.options();

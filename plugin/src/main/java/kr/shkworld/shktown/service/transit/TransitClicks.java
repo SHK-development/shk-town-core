@@ -46,9 +46,8 @@ public final class TransitClicks implements Listener {
             if (event.getHand() != EquipmentSlot.HAND || repeated(player)) {
                 return;
             }
-            var station = target.get().station();
-            use.focus(player, station);
-            target.get().route().ifPresentOrElse(route -> use.board(player, route, station), () -> screens.open(player));
+            use.focus(player, target.get().station());
+            screens.open(player);
             return;
         }
         // 벽에 건 액자는 등록할 때 바라본 벽 블록으로도 찾는다

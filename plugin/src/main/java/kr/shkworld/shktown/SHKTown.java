@@ -86,6 +86,7 @@ public class SHKTown extends JavaPlugin {
     /** 내비 (navigation.yml). */
     private kr.shkworld.shktown.service.navigation.Navigation navigation;
     private kr.shkworld.shktown.service.transit.TransitUse transitUse;
+    private kr.shkworld.shktown.listener.combat.CombatTracker combat;
     private kr.shkworld.shktown.service.transit.TransitDisplays transitDisplays;
     /** 폰 배지: 받을 수 있는 선물 수. 선물함이 꺼져 있으면 null. */
     private kr.shkworld.shktown.service.gift.GiftBadge giftBadge;
@@ -1363,12 +1364,22 @@ public class SHKTown extends JavaPlugin {
         }
         new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, messages, adminAudit).enable();
         // 플레이어 이용 흐름 (/교통, 우클릭, 이용 메뉴 값). 결제 확인을 쓸 수 없으면 이용만 막고 목록·값은 보여 준다.
+        combat = new kr.shkworld.shktown.listener.combat.CombatTracker(() -> settings.get().combatSeconds());
+        getServer().getPluginManager().registerEvents(combat, this);
+        var payments = transitPayments(currency);
+        var returns = new kr.shkworld.shktown.service.transit.TransitReturns(this, messages, settings::get, mover);
+        returns.enable();
         var buses = new kr.shkworld.shktown.service.transit.BusRides(this, messages, settings::get, this::transitBlockedStates,
-                trips, mover, alphaData.events(),
+                payments, mover, returns, alphaData.events(),
                 player -> premium != null && premium.status().isPremium(player.getUniqueId()));
         getServer().getPluginManager().registerEvents(buses, this);
+        var boarding = payments == null ? null : new kr.shkworld.shktown.service.transit.BusBoarding(this, messages, settings::get,
+                this::transitBlockedStates, payments, mover, returns, buses, alphaData.events());
+        if (boarding != null) {
+            getServer().getPluginManager().registerEvents(boarding, this);
+        }
         transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get,
-                this::transitBlockedStates, trips, buses, fares, currency, alphaData.events());
+                this::transitBlockedStates, trips, buses, payments, boarding, fares, currency, alphaData.events());
         getServer().getPluginManager().registerEvents(transitUse, this);
         // Glyphwork가 없으면 그 API를 쓰는 클래스를 읽지 않는다. 약도 대신 목록 화면이 열린다.
         java.util.function.Predicate<org.bukkit.entity.Player> taxiMap = getServer().getPluginManager().isPluginEnabled("Glyphwork")
@@ -1382,9 +1393,32 @@ public class SHKTown extends JavaPlugin {
         new kr.shkworld.shktown.command.TransitCommand(this, transitUse, screens, messages).enable();
     }
 
+    /** 버스 요금의 확보·정산·환불. 영수증 결제, 은행 장부, 이용 기록 테이블 중 하나라도 없으면 null이고 그 수단을 막는다. */
+    private kr.shkworld.shktown.service.transit.TripPayments transitPayments(String currency) {
+        var records = new kr.shkworld.shktown.persistence.transit.TripRecords();
+        var escrow = bank == null || currency.isEmpty() ? null : economy.transitEscrow(records, bank.ledger(), currency);
+        if (escrow == null) {
+            getLogger().warning("교통: 검증된 MeowEco 영수증 결제·은행 장부가 없어 순환 버스를 탈 수 없습니다.");
+            return null;
+        }
+        try {
+            records.initialize(licenseDatabase);
+        } catch (java.io.IOException | java.sql.SQLException e) {
+            getLogger().log(java.util.logging.Level.SEVERE, "교통: 이용 기록 테이블을 준비하지 못해 순환 버스를 탈 수 없습니다.", e);
+            return null;
+        }
+        var payments = new kr.shkworld.shktown.service.transit.TripPayments(this, licenseDatabase, escrow, records, bank.ledger(),
+                gate, messages);
+        payments.recover(java.time.Instant.now());
+        return payments;
+    }
+
     /** 이용할 수 없는 상태 (TRANSIT-REQ-006 임시 목록의 현재 값). 체력·도축 기능이 꺼져 있으면 해당 상태는 없다. */
     private java.util.Set<kr.shkworld.shktown.core.transit.BlockedState> transitBlockedStates(org.bukkit.entity.Player player) {
         var states = java.util.EnumSet.noneOf(kr.shkworld.shktown.core.transit.BlockedState.class);
+        if (combat != null && combat.fighting(player)) {
+            states.add(kr.shkworld.shktown.core.transit.BlockedState.COMBAT);
+        }
         var living = livingJobs;
         if (living != null) {
             var health = living.health();

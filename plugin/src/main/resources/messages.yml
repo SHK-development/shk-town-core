@@ -1495,18 +1495,22 @@ transit:
   blocked:
     fainted: '기절한 상태에서는 탈 수 없어요.'
     slaughter-session: '도축 중에는 탈 수 없어요.'
+    combat: '전투가 끝난 지 얼마 되지 않았어요. 잠시 후 다시 이용해 주세요.'
   busy: '이전 이동이 처리 중이에요.'
   pending-earlier: '이 구간에 확인이 끝나지 않은 이전 이동이 있어 탈 수 없어요. 관리자에게 문의해 주세요 (닉네임과 시각을 알려주세요).'
   unavailable: '지금은 교통을 이용할 수 없어요. 돈은 빠지지 않았어요. 운영진에게 알려 주세요.'
   no-safe-spot: '도착 지점이 안전하지 않아 이동하지 못했어요. 요금은 돌려드렸어요.'
   move-failed: '이동하지 못했어요. 요금은 돌려드렸어요.'
+  # 확보한 요금을 돌려준 뒤
+  refunded: '<green>요금 <fare>원을 모두 돌려드렸어요.</green>'
+  refund-held: '요금 <fare>원을 돌려드리지 못했어요. 관리자에게 문의해 주세요 (닉네임과 시각을 알려주세요).'
   held: '요금 확인이 필요해 이동이 보류됐어요. 관리자에게 문의해 주세요 (닉네임과 시각을 알려주세요).'
   record-failed: '이동 기록을 저장하지 못했어요. 문제가 있다면 관리자에게 문의해 주세요.'
 
 # 교통 이용 흐름 (/교통, 이용 메뉴, 택시 대기). [임시] 명령·문구는 UI/UX 확정 전 임시다.
 transit-use:
   players-only: '플레이어만 쓸 수 있는 명령이에요.'
-  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 하차 [정류장 ID]</gray>'
+  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 버스 <노선 ID> | /교통 하차 [정류장 ID]</gray>'
   not-here: '정류장·역·택시 승강장 근처에서만 이용할 수 있어요.'
   in-use: '이미 이용 중이에요. 잠시만 기다려 주세요.'
   taxi-cooldown: '택시는 <time> 뒤에 다시 이용할 수 있어요.'
@@ -1522,17 +1526,30 @@ transit-use:
   list-line: '<gray>-</gray> <white><name></white> <gray>(<id>)</gray> <yellow><fare>원</yellow>'
   list-line-undecided: '<gray>-</gray> <white><name></white> <gray>(<id>) 요금 미정</gray>'
   list-more: '<gray>... 외 <count>곳 (이용 메뉴에서 확인하세요)</gray>'
-  # 버스 (TRANSIT-REQ-050~062). 보스바와 액션바는 타고 있는 동안 계속 보인다. 노선 이름이 앞에 온다.
+  # 접속이 끊겨 버스 안에 남았던 사람을 돌려놓은 뒤
+  rejoined: '<gray>이용하던 중 접속이 끊겨 마지막 정류장으로 돌아왔어요.</gray>'
+  # 버스 (TRANSIT-REQ-082~085). ~습니다로 끝나는 문구는 기획서 원문이다. 보스바와 액션바는 타고 있는 동안 계속 보인다. 노선 이름이 앞에 온다.
   bus:
     # 정류장에 보이는 글자
-    object: '<aqua><line></aqua> <gray>우클릭해 탑승</gray>'
+    object: '<aqua><line></aqua> <gray>우클릭해 탑승 신청</gray>'
     teleport-object: '<aqua><line></aqua> <gray>우클릭</gray>'
     board-name: '<white><station></white>'
     board-here: '<aqua><line></aqua> <white>정차 중</white> <gray>· <seconds>초 뒤 출발</gray>'
     board-coming: '<aqua><line></aqua> <gray>·</gray> <white><seconds>초 뒤 도착</white>'
-    board-by-click: '<gray>버스가 정류장에 서 있을 때 버스를 우클릭하면 탈 수 있어요.</gray>'
-    not-stopped: '<line> 버스가 방금 떠났어요. 다음 버스를 기다려 주세요.'
-    boarded: '<green><line> 버스를 탔어요.</green> <gray>요금 <fare>원. 내리려면 <bell></gray>'
+    board-by-click: '<gray>정류장을 우클릭해 탈 버스를 골라 주세요.</gray>'
+    board-command: '<gray>타려면 /교통 버스 <id></gray>'
+    no-line: '이 정류장에 서는 버스가 아니에요. 정류장에서 탈 버스를 골라 주세요.'
+    # 탑승을 신청하고 버스를 기다리는 동안 (액션바)
+    waiting: '<yellow>버스 도착까지 <seconds>초 남았습니다.</yellow> <gray>웅크리면 대기를 취소합니다.</gray>'
+    # 대기를 취소하고 요금을 돌려준 뒤 (RideWait.Cancel 키)
+    wait-cancel:
+      moved: '<red>움직여서 버스 대기를 취소했어요.</red> <gray>요금 <fare>원은 모두 돌려드렸어요.</gray>'
+      damaged: '<red>공격을 받아 버스 대기를 취소했어요.</red> <gray>요금 <fare>원은 모두 돌려드렸어요.</gray>'
+      blocked: '<red>지금은 버스를 탈 수 없는 상태라 대기를 취소했어요.</red> <gray>요금 <fare>원은 모두 돌려드렸어요.</gray>'
+      sneak: '<yellow>버스 대기를 취소했어요.</yellow> <gray>요금 <fare>원은 모두 돌려드렸어요.</gray>'
+      chosen: '<yellow>버스 대기를 취소했어요.</yellow> <gray>요금 <fare>원은 모두 돌려드렸어요.</gray>'
+      quit: '<yellow>접속이 끊겨 버스 대기를 취소했어요.</yellow> <gray>요금 <fare>원은 모두 돌려드렸어요.</gray>'
+    boarded: '<green><line> 버스를 탔어요.</green> <gray>내리려면 <bell></gray>'
     bell-by-click: '하차벨을 우클릭하세요.'
     bell-by-sneak: '웅크리기(Shift)를 누르세요.'
     stopped-bar: '<aqua><line> 출발까지 <seconds>초</aqua>'
@@ -1540,11 +1557,16 @@ transit-use:
     stopped-action: '<aqua>[정차 중]</aqua> <white><current></white> <gray>· 다음 <next></gray>'
     moving-action: '<yellow>[운행 중]</yellow> <gray>다음</gray> <white><next></white>'
     bell-action: '<gold>[하차벨]</gold> <gray>다음</gray> <white><next></white><gray>에서 내려요</gray>'
-    stop-title: '<aqua><station></aqua>'
-    stop-subtitle: '<gray>내리려면 <bell></gray>'
+    reserved-action: '<green>[하차 예약]</green> <white><station></white>  <gray>/</gray>  <white>도착까지 <seconds>초</white>'
+    stop-title: '<aqua>이번 정류장은 <station>입니다.</aqua>'
+    stop-subtitle: '<gray>다음 정류장은 <next>입니다.</gray>'
+    # 종점에 정한 횟수만큼 도착해 다음에는 내려야 할 때, 그리고 내린 뒤
+    last-loop: '<gold>다음 <station> 도착 시 자동으로 하차됩니다.</gold>'
+    last-loop-ended: '<yellow><station>에 도착해 자동으로 하차했습니다.</yellow>'
     bell-on: '<gold>하차벨을 눌렀어요.</gold> <gray>다음 정류장 <station>에서 내려요.</gray>'
+    bell-off: '<gray>하차벨을 껐어요. 계속 타고 가요.</gray>'
     premium-only: '내릴 정류장 예약은 프리미엄 이용자만 할 수 있어요. 하차벨을 누르면 다음 정류장에서 내려요.'
-    reserved: '<green><station>에서 내려 드릴게요.</green> <gray>다시 고르면 취소돼요.</gray>'
+    reserved: '<green><station> 하차를 예약했습니다. 도착까지 <seconds>초 남았습니다.</green>'
     reserve-cancelled: '<gray><station> 하차 예약을 취소했어요.</gray>'
     cannot-reserve: '이 노선에 없는 정류장이에요.'
     riding: '버스에 타고 있어요. 내린 뒤에 이용해 주세요.'
@@ -1552,7 +1574,6 @@ transit-use:
     stop-blocked: '<red><station>에 내릴 자리가 없어요.</red> <gray>다음 정류장에서 내려 드릴게요.</gray>'
     returned: '<yellow>내릴 자리가 없어 버스를 탄 곳으로 돌아왔어요.</yellow>'
     left: '<gray>버스에서 내렸어요.</gray>'
-    rejoined: '<gray>버스를 타다 접속이 끊겨 마지막 정류장으로 돌아왔어요.</gray>'
     not-riding: '타고 있는 버스가 없어요.'
     help: '<gray>내리려면 /교통 하차 를 입력하세요.</gray>'
     put-off:

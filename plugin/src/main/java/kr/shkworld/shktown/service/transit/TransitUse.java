@@ -3,11 +3,13 @@ package kr.shkworld.shktown.service.transit;
 import kr.shkworld.shktown.core.transit.BlockedState;
 import kr.shkworld.shktown.core.transit.BusRoute;
 import kr.shkworld.shktown.core.transit.Refusal;
+import kr.shkworld.shktown.core.transit.RideWait;
 import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TaxiWait;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.core.transit.TransitMenu;
 import kr.shkworld.shktown.core.transit.TransitMode;
+import kr.shkworld.shktown.core.transit.TransitNetwork;
 import kr.shkworld.shktown.core.transit.TransitOptions;
 import kr.shkworld.shktown.core.transit.TripDecision;
 import kr.shkworld.shktown.core.transit.TripPolicy;
@@ -37,8 +39,7 @@ import java.util.function.Supplier;
 
 /**
  * 플레이어의 교통 이용 흐름 (TRANSIT-REQ-053~066). 정류장·역·승강장에서 목적지를 고르면 {@link TripService}로 요금을 내고
- * 이동하고, 순환 버스는 서 있을 때 우클릭하면 {@link BusRides}가 객실에 태운다. 요금 결제·환불·이동은 모두 TripService가 하며
- * 여기서는 위치에서 수단을 정하고, 목적지를 검증하고, 택시 재사용 대기와 중복 이용을 다룬다. 우클릭·화면·명령·값이 모두 이
+ * 이동하고, 순환 버스는 노선을 고르면 {@link BusBoarding}이 요금을 확보하고 기다렸다가 태운다. 여기서는 위치에서 수단을 정하고, 목적지를 검증하고, 택시 재사용 대기와 중복 이용을 다룬다. 우클릭·화면·명령·값이 모두 이
  * 클래스를 쓴다.
  *
  * <p>모든 메서드는 메인 스레드에서 부른다. 택시는 바로 출발한다. 설정으로 출발 대기를 켜면 {@link #CHECK_TICKS}틱마다
@@ -64,6 +65,9 @@ public final class TransitUse implements Listener {
     /** 지금은 null일 수 있다: 결제 확인을 쓸 수 없으면 이용만 막고 목록·값은 그대로 보여 준다. */
     private final TripService trips;
     private final BusRides buses;
+    /** 순환 버스 요금을 확보할 수 없으면 둘 다 null이다. */
+    private final TripPayments payments;
+    private final BusBoarding boarding;
     /** 이용 중인 플레이어 (택시 대기 포함, 이동이 끝날 때까지). 메인 스레드에서만 접근한다. */
     private final Map<UUID, Waiting> using = new HashMap<>();
     /** 마지막으로 우클릭한 정류장·승강장. 그 자리에 있는 동안은 더 가까운 다른 지점보다 앞선다. */
@@ -86,17 +90,20 @@ public final class TransitUse implements Listener {
 
     /**
      * @param trips 결제 확인을 쓸 수 없으면 null
+     * @param payments 순환 버스 요금을 확보할 수 없으면 null, 이때 {@code boarding}도 null
      * @param fares 같은 이유로 null일 수 있다 (잔액을 읽지 못한 것으로 본다)
      */
     public TransitUse(JavaPlugin plugin, Messages messages, Supplier<TransitConfig> config,
                       Function<Player, Set<BlockedState>> activeStates, TripService trips,
-                      BusRides buses, TripFareService fares, String currency, PlayEvents events) {
+                      BusRides buses, TripPayments payments, BusBoarding boarding, TripFareService fares, String currency, PlayEvents events) {
         this.plugin = plugin;
         this.messages = messages;
         this.config = config;
         this.activeStates = activeStates;
         this.trips = trips;
         this.buses = buses;
+        this.payments = payments;
+        this.boarding = boarding;
         this.fares = fares;
         this.currency = currency;
         this.events = events;
@@ -142,10 +149,10 @@ public final class TransitUse implements Listener {
         var current = config.get();
         var here = here(player);
         var options = here.map(h -> TransitOptions.destinations(current, h.station())).orElse(List.of());
-        var balance = fares == null || options.isEmpty() ? Optional.<BigDecimal>empty()
+        var balance = fares == null || here.isEmpty() ? Optional.<BigDecimal>empty()
                 : fares.balance(player.getUniqueId(), currency);
         var arrivals = here.map(TransitOptions.Here::station).filter(station -> station.mode() == TransitMode.BUS)
-                .map(station -> buses.arrivals(current, station)).orElse(List.of());
+                .map(station -> buses.arrivals(current, station, fare -> TripPolicy.fundsCheck(fare, balance).isEmpty())).orElse(List.of());
         return new TransitMenu.View(here, options, index -> {
             var fare = options.get(index).fare();
             return fare.isPresent() && TripPolicy.fundsCheck(fare.getAsLong(), balance).isEmpty();
@@ -174,18 +181,54 @@ public final class TransitUse implements Listener {
 
     // --- 이용 ---
 
-    /** 서 있는 순환 버스를 우클릭했다. */
-    void board(Player player, BusRoute route, Station stop) {
-        if (ready(player)) {
-            buses.board(player, route, stop);
+    /** 지금 선 정류장에서 순환 노선을 골라 탑승을 신청한다. */
+    public void board(Player player, String routeId) {
+        if (!free(player)) {
+            return;
         }
+        if (payments == null || !payments.available()) {
+            messages.show(player, messages.get("transit.unavailable"));
+            return;
+        }
+        var current = config.get();
+        var stop = here(player).map(TransitOptions.Here::station).filter(station -> station.mode() == TransitMode.BUS);
+        if (stop.isEmpty()) {
+            messages.send(player, "transit-use.not-here");
+            return;
+        }
+        var route = current.network().route(TransitNetwork.key(routeId)).filter(BusRoute::scheduled);
+        if (route.isEmpty() || !route.get().serves(stop.get().id())) {
+            messages.send(player, "transit-use.bus.no-line");
+            return;
+        }
+        var decision = new TripPolicy(current).decideBoarding(route.get(), stop.get().id(), activeStates.apply(player));
+        if (decision instanceof TripDecision.Refused refused) {
+            refuse(player, current, stop.get(), refused);
+            return;
+        }
+        var accepted = (TripDecision.Accepted) decision;
+        if (lacksFunds(player, accepted)) {
+            refuse(player, TransitMode.BUS, new TripOutcome.Refused(Refusal.INSUFFICIENT_FUNDS, null, accepted.fare()));
+            return;
+        }
+        boarding.request(player, route.get(), accepted);
     }
 
     /** 새로 이용할 수 있는가. 아니면 이유를 알린다. */
     private boolean ready(Player player) {
+        if (!free(player)) {
+            return false;
+        }
+        if (trips == null) {
+            messages.send(player, "transit.unavailable");
+        }
+        return trips != null;
+    }
+
+    /** 다른 교통을 이용하고 있지 않은가. 이용 중이면 알린다. */
+    private boolean free(Player player) {
         String refusal = buses.riding(player) ? "transit-use.bus.riding"
-                : using.containsKey(player.getUniqueId()) || buses.boarding(player) ? "transit-use.in-use"
-                : trips == null ? "transit.unavailable" : null;
+                : using.containsKey(player.getUniqueId()) || boarding != null && boarding.waiting(player) ? "transit-use.in-use" : null;
         if (refusal != null) {
             messages.send(player, refusal);
         }
@@ -348,7 +391,7 @@ public final class TransitUse implements Listener {
     private void wait(Player player, TransitConfig current, TripDecision.Accepted accepted) {
         var id = player.getUniqueId();
         var settings = current.taxiRide();
-        var wait = new TaxiWait(spot(player), settings.waitSeconds() * 20, settings.moveTolerance(), settings.cancelOnDamage());
+        var wait = new TaxiWait(taxiSpot(player), settings.waitSeconds() * 20, settings.moveTolerance(), settings.cancelOnDamage());
         var state = new Waiting();
         using.put(id, state);
         messages.send(player, "transit-use.taxi-wait", "station", accepted.to().name(), "seconds",
@@ -357,7 +400,7 @@ public final class TransitUse implements Listener {
         state.task = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             elapsed[0] += CHECK_TICKS;
             var blocked = activeStates.apply(player).stream().anyMatch(config.get().blocked()::contains);
-            var result = wait.check(elapsed[0], spot(player), state.damaged, player.isOnline(), blocked);
+            var result = wait.check(elapsed[0], taxiSpot(player), state.damaged, player.isOnline(), blocked);
             if (result == TaxiWait.Result.WAITING) {
                 if (elapsed[0] % 20 == 0) {
                     player.sendActionBar(messages.get("transit-use.taxi-countdown", "seconds",
@@ -379,9 +422,14 @@ public final class TransitUse implements Listener {
         }, CHECK_TICKS, CHECK_TICKS);
     }
 
-    private static TaxiWait.Spot spot(Player player) {
+    private static TaxiWait.Spot taxiSpot(Player player) {
         var location = player.getLocation();
         return new TaxiWait.Spot(location.getWorld().getName(), location.getX(), location.getY(), location.getZ());
+    }
+
+    static RideWait.Spot spot(Player player) {
+        var location = player.getLocation();
+        return new RideWait.Spot(location.getWorld().getName(), location.getX(), location.getY(), location.getZ());
     }
 
     /** 가상 체력(HealthService)이 HIGHEST에서 바닐라 피해를 0으로 바꾸므로 그 전(HIGH)에 본다 (QA 2026-12-20). */
@@ -409,6 +457,9 @@ public final class TransitUse implements Listener {
             }
         });
         using.clear();
+        if (boarding != null) {
+            boarding.shutdown();
+        }
         buses.shutdown();
     }
 }

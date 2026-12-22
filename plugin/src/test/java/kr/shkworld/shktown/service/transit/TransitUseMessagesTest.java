@@ -22,15 +22,23 @@ class TransitUseMessagesTest {
     }
 
     @Test
+    void everyWaitCancelReasonHasAMessage() {
+        for (var reason : kr.shkworld.shktown.core.transit.RideWait.Cancel.values()) {
+            assertTrue(MESSAGES.keys().contains("transit-use.bus.wait-cancel." + reason.key()), "취소 문구 없음: " + reason);
+        }
+    }
+
+    @Test
     void playerFlowMessagesExist() {
         for (var key : List.of("players-only", "usage", "not-here", "in-use", "taxi-wait", "taxi-countdown", "taxi-cooldown",
                 "taxi-object", "list-header", "list-line", "list-line-undecided", "list-more", "bus.object",
                 "bus.teleport-object", "bus.board-name", "bus.board-here", "bus.board-coming", "bus.board-by-click",
-                "bus.not-stopped", "bus.boarded", "bus.bell-by-click", "bus.bell-by-sneak", "bus.stopped-bar",
+                "bus.board-command", "bus.no-line", "bus.waiting", "bus.bell-off", "bus.reserved-action", "bus.last-loop",
+                "bus.last-loop-ended", "bus.boarded", "bus.bell-by-click", "bus.bell-by-sneak", "bus.stopped-bar",
                 "bus.moving-bar", "bus.stopped-action", "bus.moving-action", "bus.bell-action", "bus.stop-title",
                 "bus.stop-subtitle", "bus.bell-on", "bus.premium-only", "bus.reserved", "bus.reserve-cancelled",
                 "bus.cannot-reserve", "bus.riding", "bus.alighted", "bus.stop-blocked", "bus.returned", "bus.left",
-                "bus.rejoined", "bus.not-riding", "bus.help", "bus.put-off.blocked", "bus.put-off.route-changed")) {
+                "rejoined", "bus.not-riding", "bus.help", "bus.put-off.blocked", "bus.put-off.route-changed")) {
             assertTrue(MESSAGES.keys().contains("transit-use." + key), "문구 없음: " + key);
         }
     }
@@ -47,10 +55,10 @@ class TransitUseMessagesTest {
     void savedReturnStopSurvivesARoundTrip() {
         // 목적: 객실에서 접속이 끊긴 승객이 돌아갈 정류장을 잘못 읽어 객실에 갇히는 것을 막는다.
         var stop = new kr.shkworld.shktown.core.transit.Station("bus_cityhall", kr.shkworld.shktown.core.transit.TransitMode.BUS,
-                "시청앞", "island1", -10.5, 64, 20.25, 90, -5, java.util.Optional.empty());
+                "시청역", "island1", -10.5, 64, 20.25, 90, -5, java.util.Optional.empty());
         assertEquals(new SafeTeleportMover.Target("bus_cityhall", "island1", -10.5, 64, 20.25, 90, -5),
-                BusRides.parseReturn(BusRides.formatReturn(stop)).orElseThrow());
-        assertTrue(BusRides.parseReturn("bus_cityhall;island1;x;64;20;0;0").isEmpty());
-        assertTrue(BusRides.parseReturn("").isEmpty());
+                TransitReturns.parse(TransitReturns.format(stop)).orElseThrow());
+        assertTrue(TransitReturns.parse("bus_cityhall;island1;x;64;20;0;0").isEmpty());
+        assertTrue(TransitReturns.parse("").isEmpty());
     }
 }

@@ -60,6 +60,7 @@ final class TransitTestNetwork {
     static TransitConfig with(TransitNetwork network) {
         var base = TransitConfig.empty();
         return new TransitConfig(java.util.Optional.of(300L), base.trainFare(), base.taxi(), base.taxiRide(), base.taxiMap(), base.boardRadius(),
-                base.menus(), base.objects(), base.searchRange(), java.util.EnumSet.allOf(BlockedState.class), network, List.of());
+                base.menus(), base.objects(), base.searchRange(), java.util.EnumSet.allOf(BlockedState.class),
+                base.combatSeconds(), base.hub(), network, List.of());
     }
 }

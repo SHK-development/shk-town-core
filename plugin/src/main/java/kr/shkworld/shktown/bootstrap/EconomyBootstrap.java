@@ -132,6 +132,14 @@ public final class EconomyBootstrap {
                 Clock.systemUTC(), UUID::randomUUID, revenue);
     }
 
+    /** 버스·택시 요금의 확보·정산·환불 (transit.md 10장). 검증된 MeowEco가 없으면 null (이용을 막는다). */
+    public kr.shkworld.shktown.service.transit.TripEscrowService transitEscrow(
+            kr.shkworld.shktown.persistence.transit.TripRecords trips,
+            kr.shkworld.shktown.service.bank.LedgerHook ledger, String currency) {
+        return !verified ? null : new kr.shkworld.shktown.service.transit.TripEscrowService(journal, trips, payments, inFlight,
+                revenue, ledger, Clock.systemUTC(), currency);
+    }
+
     /**
      * 경찰 이동 이용료 (civil-service.md CIVIL-REQ-026). 교통 요금과 같은 영수증 절차를 거래 유형 POLICE_TELEPORT_FEE로 쓴다.
      * 검증된 MeowEco가 없으면 null (이동을 막는다).

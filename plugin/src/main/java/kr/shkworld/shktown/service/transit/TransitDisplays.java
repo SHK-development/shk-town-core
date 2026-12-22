@@ -213,7 +213,7 @@ public final class TransitDisplays {
     private Component arrivals(Station stop, TransitConfig current) {
         var lines = new ArrayList<Component>();
         lines.add(messages.get("transit-use.bus.board-name", "station", stop.name()));
-        for (var arrival : buses.arrivals(current, stop)) {
+        for (var arrival : buses.arrivals(current, stop, fare -> true)) {
             lines.add(messages.get(arrival.here() ? "transit-use.bus.board-here" : "transit-use.bus.board-coming",
                     "line", arrival.route().label(), "seconds", String.valueOf(arrival.seconds())));
         }

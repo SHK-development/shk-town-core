@@ -92,7 +92,7 @@ class TransitMenuTest {
 
     @Test
     void unknownKeysReturnNull() {
-        for (var key : new String[]{"bogus", "1_bogus", "x_id", "_id", "p_1_id", "pz_1_id", "enough_x", "p2_bogus", "arrival_1_id", "taxi_boat_count", "taxi_bus_1_mark"}) {
+        for (var key : new String[]{"bogus", "1_bogus", "x_id", "_id", "p_1_id", "pz_1_id", "enough_x", "p2_bogus", "arrival_1_bogus", "taxi_boat_count", "taxi_bus_1_mark"}) {
             assertNull(value(key, 3), key);
         }
     }
@@ -101,10 +101,13 @@ class TransitMenuTest {
     void arrivalsShowEachLineAtTheStop() {
         var route = TransitTestNetwork.loop("a", "b");
         var view = new TransitMenu.View(Optional.empty(), java.util.List.of(), i -> true,
-                java.util.List.of(new TransitMenu.Arrival(route, true, 2, OptionalLong.of(1500)),
-                        new TransitMenu.Arrival(route, false, 17, OptionalLong.empty())), 0);
+                java.util.List.of(new TransitMenu.Arrival(route, true, 2, OptionalLong.of(1500), true),
+                        new TransitMenu.Arrival(route, false, 17, OptionalLong.empty(), false)), 0);
 
         assertEquals("2", TransitMenu.value("arrival_count", view));
+        assertEquals("r", TransitMenu.value("arrival_1_id", view));
+        assertEquals("yes", TransitMenu.value("arrival_1_enough", view));
+        assertEquals("no", TransitMenu.value("arrival_2_enough", view));
         assertEquals("01", TransitMenu.value("arrival_1_number", view));
         assertEquals("yes", TransitMenu.value("arrival_1_here", view));
         assertEquals("북부 순환", TransitMenu.value("arrival_2_line", view));

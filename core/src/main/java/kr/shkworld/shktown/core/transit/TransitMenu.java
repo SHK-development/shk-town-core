@@ -17,8 +17,9 @@ import java.util.function.IntPredicate;
  *       숫자 그대로. 요금이 정해지지 않았으면 둘 다 빈 값, distance는 택시에서 같은 섬일 때만 미터 정수</li>
  *   <li>{@code enough_<n>}: 잔액이 n번째 칸의 요금 이상인가 (yes/no)</li>
  *   <li>{@code p<k>_...}: k쪽의 같은 값 (k는 1부터)</li>
- *   <li>{@code arrival_count}, {@code arrival_<n>_line|number|eta|here|fare}: 이 정류장에 오는 버스 (TRANSIT-REQ-054). here가
- *       yes면 지금 서 있고 eta는 출발까지, 아니면 도착까지 남은 초. fare는 천 단위 쉼표, 요금이 없으면 빈 값</li>
+ *   <li>{@code arrival_count}, {@code arrival_<n>_id|line|number|eta|here|fare|enough}: 이 정류장에 오는 버스 (TRANSIT-REQ-054). here가
+ *       yes면 지금 서 있고 eta는 출발까지, 아니면 도착까지 남은 초. fare는 천 단위 쉼표, 요금이 없으면 빈 값.
+ *       enough는 잔액이 요금 이상인가 (yes/no)</li>
  *   <li>{@code taxi_<g>_count}, {@code taxi_<g>_<n>_id|name|fare|fare_raw|distance|enough}: 택시 목적지를 유형별로
  *       (TRANSIT-REQ-055). g는 building(건물명) | point(승강장) | bus(버스 정류장) | rail(기차역), n은 1부터 노선도 번호순</li>
  *   <li>{@code taxi_cooldown}: 택시를 다시 탈 때까지 남은 초, {@code taxi_cooldown_text}: 같은 값의 문구(없으면 빈 값)</li>
@@ -34,7 +35,7 @@ public final class TransitMenu {
     }
 
     /** 이 정류장에 오는 버스. {@code here}면 지금 서 있고 {@code seconds}는 출발까지, 아니면 도착까지 남은 초다. */
-    public record Arrival(BusRoute route, boolean here, int seconds, OptionalLong fare) {
+    public record Arrival(BusRoute route, boolean here, int seconds, OptionalLong fare, boolean enough) {
     }
 
     /**
@@ -110,7 +111,7 @@ public final class TransitMenu {
             return Integer.toString(arrivals.size());
         }
         var slot = Slot.parse(rest);
-        if (slot.isEmpty() || !List.of("line", "number", "eta", "here", "fare").contains(slot.get().field())) {
+        if (slot.isEmpty() || !List.of("id", "line", "number", "eta", "here", "fare", "enough").contains(slot.get().field())) {
             return null;
         }
         if (slot.get().number() > arrivals.size()) {
@@ -118,6 +119,8 @@ public final class TransitMenu {
         }
         var arrival = arrivals.get(slot.get().number() - 1);
         return switch (slot.get().field()) {
+            case "id" -> arrival.route().id();
+            case "enough" -> arrival.enough() ? "yes" : "no";
             case "line" -> arrival.route().name();
             case "number" -> arrival.route().number();
             case "eta" -> Integer.toString(arrival.seconds());

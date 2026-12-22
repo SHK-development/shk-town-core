@@ -1,8 +1,10 @@
 package kr.shkworld.shktown.service.bank;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import kr.shkworld.shktown.core.bank.LedgerKind;
+import kr.shkworld.shktown.service.transit.TripEscrowService;
 import kr.shkworld.shktown.service.transit.TripFareService;
 import org.junit.jupiter.api.Test;
 
@@ -11,6 +13,12 @@ class LedgerRevenueSinkKindsTest {
     void transitFareConfirmationIsWrittenToTheLedger() {
         assertEquals(LedgerKind.TRANSIT_FARE, LedgerRevenueSink.KINDS.get(TripFareService.TX_TYPE),
                 "교통 요금이 확정되면 플레이어 장부에 남는다 (BANK-REQ-011)");
+    }
+
+    @Test
+    void trainTicketSalesAreWrittenOnceAndRidesAreLeftToTheEscrow() {
+        assertEquals(LedgerKind.TRANSIT_FARE, LedgerRevenueSink.KINDS.get("TRANSIT_TICKET"));
+        assertNull(LedgerRevenueSink.KINDS.get(TripEscrowService.TX_TYPE), "확보할 때 이미 적으므로 정산 때 또 적지 않는다");
     }
 
     @Test

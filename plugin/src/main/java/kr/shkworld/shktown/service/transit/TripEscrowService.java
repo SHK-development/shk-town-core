@@ -273,7 +273,7 @@ public final class TripEscrowService {
         int settled = 0, refunded = 0, cancelled = 0, held = 0, skipped = 0, failed = 0;
         for (var row : journal.findOpen(connection, TX_TYPE, startedAt, 500)) {
             try {
-                switch (closing(connection, row.txId(), open -> recoverOne(connection, open))) {
+                switch (resolve(connection, row.txId(), REASON_RESTART)) {
                     case SETTLED -> settled++;
                     case REFUNDED -> refunded++;
                     case CANCELLED -> cancelled++;
@@ -288,29 +288,34 @@ public final class TripEscrowService {
         return new Recovery(true, settled, refunded, cancelled, held, skipped, failed);
     }
 
-    private Result recoverOne(Connection connection, TransactionRow row) throws SQLException {
+    /** [비동기] 어디까지 진행됐는지 모르는 이용 하나를 영수증에 따라 닫는다. */
+    public Result resolve(Connection connection, UUID trip, String reason) throws SQLException {
+        return closing(connection, trip, row -> resolve(connection, row, reason));
+    }
+
+    private Result resolve(Connection connection, TransactionRow row, String reason) throws SQLException {
         var trip = trips.find(connection, row.txId());
         boolean onBus = trip.filter(found -> found.kind() == Kind.BUS && found.state() == State.BOARDED).isPresent();
         var state = trip.filter(found -> found.state() == State.BOARDED).isPresent() ? State.FAILED : State.CANCELLED;
         return switch (lookup(row)) {
             case UNAVAILABLE -> Result.SKIPPED;
-            case DEBITED -> onBus ? settle(connection, row, "", REASON_RESTART)
-                    : closeRefund(connection, row, refundAndLookup(row), state, REASON_RESTART);
-            case REFUNDED -> closeRefund(connection, row, ReceiptState.REFUNDED, state, REASON_RESTART);
-            case MISSING -> JdbcTransaction.run(connection, c -> closeMissing(c, row));
+            case DEBITED -> onBus ? settle(connection, row, "", reason)
+                    : closeRefund(connection, row, refundAndLookup(row), state, reason);
+            case REFUNDED -> closeRefund(connection, row, ReceiptState.REFUNDED, state, reason);
+            case MISSING -> JdbcTransaction.run(connection, c -> closeMissing(c, row, reason));
         };
     }
 
     /** 영수증이 없다. 출금했다고 기록한 이용이면 Provider 저장소 이상일 수 있어 자동으로 닫지 않는다. */
-    private Result closeMissing(Connection c, TransactionRow row) throws SQLException {
+    private Result closeMissing(Connection c, TransactionRow row, String reason) throws SQLException {
         var now = clock.instant();
         if (journal.events(c, row.txId()).stream().anyMatch(event -> event.eventType().equals(DEBITED))) {
-            hold(c, row.txId(), row.lastSeq(), HOLD_RECEIPT_MISSING, ReceiptState.MISSING, "기동 복구: 영수증 없음", now);
+            hold(c, row.txId(), row.lastSeq(), HOLD_RECEIPT_MISSING, ReceiptState.MISSING, "영수증 없음: " + reason, now);
             return Result.HELD;
         }
         require(journal.transition(c, row.txId(), row.lastSeq(), new Change.Close(TransactionState.CANCELLED),
-                Event.system("AUTO_CANCEL", Outcome.OK, ReceiptState.MISSING, "기동 복구: 출금 없음"), now), row.txId());
-        trips.refuse(c, row.txId(), REASON_RESTART, now.toEpochMilli());
+                Event.system("AUTO_CANCEL", Outcome.OK, ReceiptState.MISSING, "출금 없음: " + reason), now), row.txId());
+        trips.refuse(c, row.txId(), reason, now.toEpochMilli());
         return Result.CANCELLED;
     }
 
