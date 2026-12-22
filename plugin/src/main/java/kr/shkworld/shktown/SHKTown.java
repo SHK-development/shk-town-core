@@ -185,6 +185,9 @@ public class SHKTown extends JavaPlugin {
                 name -> locations.registry().realWorld(name),
                 (world, x, y, z) -> livingJobs != null && livingJobs.inFarmingZone(world, x, y, z), messages);
         getServer().getPluginManager().registerEvents(worldGuard, this);
+        if (getServer().getPluginManager().isPluginEnabled("CraftEngine")) {
+            getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.world.FurnitureBuildGuard(worldGuard), this);
+        }
         logProtectedWorlds(protectedWorlds(getConfig()));
         configs.registerKeys(yaml -> {
             var worlds = protectedWorlds(yaml);

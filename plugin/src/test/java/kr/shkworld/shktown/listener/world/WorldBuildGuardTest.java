@@ -12,16 +12,31 @@ import java.util.Map;
 import java.util.Set;
 import kr.shkworld.shktown.core.location.LocationRegistry;
 import kr.shkworld.shktown.message.Messages;
+import org.bukkit.ExplosionResult;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Creeper;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
+import org.bukkit.event.hanging.HangingBreakEvent;
+import org.bukkit.event.hanging.HangingBreakEvent.RemoveCause;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.junit.jupiter.api.Test;
@@ -140,6 +155,70 @@ class WorldBuildGuardTest {
         assertTrue(WorldBuildGuard.toolWouldApply(true, true), "웅크리면 상호작용 블록에도 도구가 쓰인다");
     }
 
+    /** 갑옷 거치대·액자는 때리거나 화살로 맞혀도 부서지지 않는다. 운영진과 다른 월드는 그대로다. */
+    @Test
+    void decorationsSurviveHitsAndProjectiles() {
+        var user = new FakePlayer(false);
+        var admin = new FakePlayer(true);
+        assertTrue(damaged(user.proxy, decoration(ArmorStand.class, "island1", 0), DamageCause.ENTITY_ATTACK));
+        assertTrue(damaged(arrowFrom(user), decoration(ArmorStand.class, "island1", 0), DamageCause.PROJECTILE));
+        assertTrue(damaged(arrowFrom(user), decoration(ItemFrame.class, "island2", 0), DamageCause.PROJECTILE));
+        assertEquals(3, user.actionBars.size());
+        assertFalse(damaged(admin.proxy, decoration(ArmorStand.class, "island1", 0), DamageCause.ENTITY_ATTACK));
+        assertFalse(damaged(user.proxy, decoration(ArmorStand.class, "lobby", 0), DamageCause.ENTITY_ATTACK));
+        assertFalse(damaged(user.proxy, fake(Creeper.class, "Creeper", (name, args) -> null), DamageCause.ENTITY_ATTACK),
+                "몹·동물 공격은 건드리지 않는다");
+
+        var shot = new HangingBreakByEntityEvent(decoration(ItemFrame.class, "island1", 0), arrowFrom(user), damageSource(), RemoveCause.ENTITY);
+        guard.onHangingBreak(shot);
+        assertTrue(shot.isCancelled());
+        var noSupport = new HangingBreakEvent(decoration(ItemFrame.class, "island1", 0), RemoveCause.PHYSICS);
+        guard.onHangingBreak(noSupport);
+        assertFalse(noSupport.isCancelled(), "받침이 없어진 액자는 그대로 떨어진다");
+    }
+
+    /** 폭발은 보호 월드의 블록과 장식을 부수지 않는다. 농사 구역은 농사 규칙이, 다른 월드는 바닐라가 맡는다. */
+    @Test
+    void explosionsDoNotBreakTheMap() {
+        var creeper = fake(Creeper.class, "Creeper", (name, args) -> null);
+        var house = block("island1", 0, 64, 0, Material.STONE);
+        var farm = block("island1", 100, 64, 0, Material.FARMLAND);
+        var lobby = block("lobby", 0, 64, 0, Material.STONE);
+        var byEntity = new EntityExplodeEvent(creeper, new Location(house.getWorld(), 0, 64, 0),
+                new ArrayList<>(List.of(house, farm, lobby)), 1f, ExplosionResult.DESTROY);
+        guard.onEntityExplode(byEntity);
+        assertEquals(List.of(farm, lobby), byEntity.blockList());
+        assertFalse(byEntity.isCancelled(), "폭발 자체(피해)는 그대로");
+
+        var byBlock = new BlockExplodeEvent(house, house.getState(), new ArrayList<>(List.of(house, lobby)), 1f, ExplosionResult.DESTROY);
+        guard.onBlockExplode(byBlock);
+        assertEquals(List.of(lobby), byBlock.blockList());
+
+        assertTrue(damaged(creeper, decoration(ArmorStand.class, "island1", 0), DamageCause.ENTITY_EXPLOSION));
+        var frame = new HangingBreakByEntityEvent(decoration(ItemFrame.class, "island1", 0), creeper, damageSource(), RemoveCause.EXPLOSION);
+        guard.onHangingBreak(frame);
+        assertTrue(frame.isCancelled());
+    }
+
+    private boolean damaged(Entity damager, Entity target, DamageCause cause) {
+        var event = new EntityDamageByEntityEvent(damager, target, cause, damageSource(), 1);
+        guard.onDecorationDamage(event);
+        return event.isCancelled();
+    }
+
+    private static DamageSource damageSource() {
+        return fake(DamageSource.class, "DamageSource", (name, args) -> null);
+    }
+
+    private static Arrow arrowFrom(FakePlayer shooter) {
+        return fake(Arrow.class, "Arrow", (name, args) -> name.equals("getShooter") ? shooter.proxy : null);
+    }
+
+    private static <T extends Entity> T decoration(Class<T> type, String world, int x) {
+        var at = new Location(block(world, x, 64, 0, Material.AIR).getWorld(), x, 64, 0);
+        return fake(type, type.getSimpleName(), (name, args) -> name.equals("getLocation") ? at : null);
+    }
+
     private static BlockPlaceEvent place(Block placed, FakePlayer player) {
         var state = fake(BlockState.class, "State", (name, args) -> {
             throw new UnsupportedOperationException(name);
@@ -148,13 +227,19 @@ class WorldBuildGuardTest {
     }
 
     private static Block block(String world, int x, int y, int z, Material type) {
-        var w = fake(World.class, "World[" + world + "]", (name, args) -> name.equals("getName") ? world : null);
+        var w = fake(World.class, "World[" + world + "]", (name, args) -> switch (name) {
+            case "getName" -> world;
+            case "getBlockAt" -> args[0] instanceof Location at
+                    ? block(world, at.getBlockX(), at.getBlockY(), at.getBlockZ(), Material.AIR) : null;
+            default -> null;
+        });
         return fake(Block.class, "Block[" + world + "," + x + "," + y + "," + z + "]", (name, args) -> switch (name) {
             case "getWorld" -> w;
             case "getX" -> x;
             case "getY" -> y;
             case "getZ" -> z;
             case "getType" -> type;
+            case "getState" -> null;
             default -> throw new UnsupportedOperationException(name);
         });
     }
