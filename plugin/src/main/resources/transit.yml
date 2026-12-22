@@ -105,7 +105,7 @@ taxi:
     seconds: 0              # [확정] 바로 이동. 최대 60
     move-tolerance: 1.5     # 이만큼(블록)보다 멀리 움직이면 취소. 제자리 점프는 허용
     cancel-on-damage: true
-  # 요금 = base-fare + per-block x 거리. 거리는 동서로 떨어진 칸과 남북으로 떨어진 칸을 더한 값이다 [임시].
+  # 요금 = base-fare + per-block x 거리. 거리는 동서로 떨어진 칸과 남북으로 떨어진 칸을 더한 값이다 (높이 제외) [확정].
   provisional:
     base-fare: 4500         # [확정]
     per-block: 10           # [확정] 1블록당
