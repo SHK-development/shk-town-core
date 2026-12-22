@@ -17,10 +17,6 @@ import java.util.Set;
 
 /** {@link FarmingRules}를 설정 파일에서 읽고 검증한다. 규칙 판정은 core의 FarmingRules가 맡는다. */
 public final class FarmingRulesLoader {
-    /** {@code pot-soil}이 없는 예전 설정 파일에서 쓰는 값 (기본 farming.yml과 같다). */
-    private static final List<String> DEFAULT_POT_SOIL =
-            List.of("FARMLAND", "DIRT", "GRASS_BLOCK", "COARSE_DIRT", "ROOTED_DIRT", "PODZOL");
-
     private FarmingRulesLoader() {}
 
     /** 위치 레지스트리 없이 읽는다: {@code zone: {ref: ...}}는 풀리지 않는다 (인라인 좌표만). */
@@ -133,10 +129,10 @@ public final class FarmingRulesLoader {
                 Collections.unmodifiableMap(sickles), Map.copyOf(deeds), zone, List.copyOf(plots), potSoil(config), sync);
     }
 
+    /** 없거나 비어 있으면 맵의 흙을 바꾸지 않는다 (FARMING-DEC-015). */
     private static Set<String> potSoil(ConfigurationSection config) {
-        var names = config.contains("pot-soil") ? config.getStringList("pot-soil") : DEFAULT_POT_SOIL;
         var soil = new HashSet<String>();
-        for (String name : names) {
+        for (String name : config.getStringList("pot-soil")) {
             if (name.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") && !name.startsWith("minecraft:")) {
                 soil.add(name); // CraftEngine 블록 ID
                 continue;
