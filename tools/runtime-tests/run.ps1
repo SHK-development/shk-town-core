@@ -1070,7 +1070,7 @@ function Invoke-PhaseStep([string]$phase) {
                 $farm = $farm -replace '(?m)^plots: \[\]', "plots:`n$plots"
                 $farm = $farm -replace '(?m)^visual-sync-seconds: 10', 'visual-sync-seconds: 2'
                 # 시험 밭은 경작지로 만들므로 등록할 때 화분으로 바꾸게 한다 (기본값은 비어 있어 맵의 흙을 바꾸지 않는다).
-                $farm = $farm -replace '(?m)^pot-soil: \[\]', 'pot-soil: [FARMLAND, DIRT, GRASS_BLOCK]'
+                $farm = $farm -replace '(?m)^pot-soil: \[\]', 'pot-soil: [FARMLAND, DIRT, COARSE_DIRT, GRASS_BLOCK]'
                 Write-Text $farmingYml $farm
             }
             try { Invoke-Phase $phase } finally {
