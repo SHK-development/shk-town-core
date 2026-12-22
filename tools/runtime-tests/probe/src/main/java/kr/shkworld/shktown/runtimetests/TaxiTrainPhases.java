@@ -21,12 +21,13 @@ import org.bukkit.Material;
 
 /**
  * 택시와 기차 (transit.md 10장, 교통 기획서 3장·6장 가항). {@code taxi-train}은 마지막에 네 가지 이용을 도중에 둔 채 강제 종료하고,
- * {@code after-taxi-train}이 재시작 복구를 본다. 기차는 시험을 줄이려고 60초 간격을 15초로 바꾼다.
+ * {@code after-taxi-train}이 재시작 복구를 본다. 칸 수와 기차 간격은 배포 기본값 그대로다.
  *
  * <ul>
  *   <li>TAXI-call: 승차장 밖에서는 부를 수 없다. 부르면 3초 뒤 칸에 타고 거리만큼 지나 도착하며, 같은 종류만 재사용 대기가 걸린다.</li>
- *   <li>TAXI-full: 일반 칸이 다 차면 일반만 거절하고 VIP는 부를 수 있다.</li>
+ *   <li>TAXI-full: 21명이 같은 틱에 부르면 20명만 타고, 일반 칸이 다 차면 일반만 거절하고 VIP는 부를 수 있다.</li>
  *   <li>TAXI-vip: 프리미엄과 도로가 있어야 부른다. 2초에 움직이면 모두 돌려받고 재사용 대기가 없다.</li>
+ *   <li>TAXI-moved: 탄 동안 운영자나 다른 기능이 멀리 옮기면 돌려주고 재사용 대기가 없다.</li>
  *   <li>TAXI-quit: 탄 뒤 접속을 끊으면 출발지로 돌아오고 요금은 그대로이며 재사용 대기가 걸린다.</li>
  *   <li>TAXI-fail: 내릴 자리가 없으면 부른 곳으로 돌아와 돌려받고 재사용 대기가 없다.</li>
  *   <li>TRAIN-ticket: 판매원 가까이에서만 사고, 산 만큼만 낸다.</li>
@@ -40,7 +41,7 @@ import org.bukkit.Material;
 final class TaxiTrainPhases {
     private static final String REFS = "transit.md 10장 (TRANSIT-REQ-080~097)";
     private static final String TICKET = "shktown:transit_train_ticket";
-    private static final long T = 25_000;
+    private static final long T = 65_000;
     /** 출발 (400.5, 800.5) → 건물 (430.5, 840.5): 맨해튼 거리 70. */
     private static final long FARE = 4_500 + 10 * 70;
     private static final long VIP_FARE = 6_500 + 10 * 70;
@@ -85,7 +86,6 @@ final class TaxiTrainPhases {
         registerBlock(c, admin, "train_gate_2", ground(c, world, 600.5, 700.5));
         register(c, admin, "train_hall_2", ground(c, world, 620.5, 700.5));
         register(c, admin, "train_platform_2", platform2);
-        edit(c, "interval-seconds: 60", "interval-seconds: 15");
         train(c, gate, hall, platform, platform2);
         return crash(c, admin, stand, cell, gate, hall);
     }
@@ -153,28 +153,52 @@ final class TaxiTrainPhases {
         });
 
         c.scenario("TAXI-full", REFS, () -> {
-            edit(c, "next-row: taxi_cabin_row2, count: 20", "next-row: taxi_cabin_row2, count: 1");
-            var first = c.join("tt_full_a");
-            var second = c.join("tt_full_b");
-            c.setBalance(first, 100_000);
-            c.setBalance(second, 100_000);
-            c.console("shkpremium give tt_full_b 1 " + Ctx.ADMIN_REASON);
+            var bots = new java.util.ArrayList<Bot>();
+            for (int i = 0; i < 21; i++) {
+                var bot = c.join("tt_full_" + i);
+                c.setBalance(bot, 100_000);
+                bots.add(bot);
+                stand(c, bot, stand);
+            }
+            var last = bots.getLast();
+            c.console("shkpremium give " + last.player().getName() + " 1 " + Ctx.ADMIN_REASON);
             c.ticks(40);
-            stand(c, first, stand);
-            stand(c, second, stand);
-            boolean called = call(c, first, "building_01");
-            var full = choose(c, second, "일반");
-            var cells = c.commandAny(admin, "shktransit cells", 5_000, "tt_full_a");
-            stand(c, second, stand.clone().add(0, 0, -12));
-            boolean vip = callVip(c, second);
-            boolean done = c.await(() -> first.saw("에 도착했습니다") && second.saw("에 도착했습니다"), 15_000);
+            // 21명이 같은 틱에 부른다
+            c.run(() -> bots.forEach(bot -> {
+                bot.take();
+                bot.player().performCommand("교통 택시 일반");
+            }));
+            c.run(() -> bots.forEach(bot -> bot.player().performCommand("교통 이용 building_01")));
+            boolean twenty = c.await(() -> bots.stream().filter(bot -> bot.saw("택시가 예약되었습니다")).count() == 20, 10_000);
+            boolean full = c.main(() -> last.saw("이용 가능한 택시가 없습니다"));
+            boolean unpaid = c.balance(last) == 100_000;
+            var cells = c.commandAny(admin, "shktransit cells", 5_000, "일반 택시 칸");
+            stand(c, last, stand.clone().add(0, 0, -12));
+            boolean vip = callVip(c, last);
+            c.await(() -> bots.subList(0, 20).stream().allMatch(bot -> bot.saw("[택시]")), 8_000);
+            long apart = c.main(() -> bots.subList(0, 20).stream().map(bot -> bot.player().getLocation().toBlockLocation().toVector()).distinct().count());
+            boolean done = c.await(() -> bots.stream().allMatch(bot -> bot.saw("에 도착했습니다")), 20_000);
+            c.ticks(20);
             var after = c.commandAny(admin, "shktransit cells", 5_000, "VIP 택시");
-            edit(c, "next-row: taxi_cabin_row2, count: 1", "next-row: taxi_cabin_row2, count: 20");
-            c.check("TAXI-full", REFS, called && Ctx.has(full, "이용 가능한 택시가 없습니다") && Ctx.has(cells, "일반 택시 칸 1개 중 0개") && vip && done
-                    && Ctx.has(after, "일반 택시 칸 1개 중 1개"), "호출 " + called + ", 두 번째 일반=" + full + ", 운영자 현황=" + cells + ", VIP " + vip
-                            + ", 둘 다 도착 " + done + ", 끝난 뒤=" + after);
-            c.run(first::quit);
-            c.run(second::quit);
+            c.check("TAXI-full", REFS, twenty && full && unpaid && Ctx.has(cells, "일반 택시 칸 20개 중 0개") && vip && apart == 20 && done
+                    && Ctx.has(after, "일반 택시 칸 20개 중 20개"), "20명 예약 " + twenty + ", 21번째 거절 " + full + "/결제 없음 " + unpaid + ", 운영자 현황="
+                            + cells.getFirst() + ", VIP " + vip + ", 서로 다른 칸 " + apart + ", 모두 도착 " + done + ", 끝난 뒤=" + after);
+            bots.forEach(bot -> c.run(bot::quit));
+        });
+
+        c.scenario("TAXI-moved", REFS, () -> {
+            var bot = c.join("tt_moved");
+            c.setBalance(bot, 100_000);
+            stand(c, bot, stand);
+            boolean inside = call(c, bot, "building_01") && c.await(() -> bot.saw("[택시]"), 6_000);
+            var away = cell.clone().add(0, 0, -300);
+            stand(c, bot, away);
+            boolean refunded = ended(c, bot, "TAXI FAILED " + FARE + " " + FARE + " 0", 100_000, 0) && c.main(() -> near(bot, away));
+            stand(c, bot, stand);
+            var again = choose(c, bot, "일반");
+            c.check("TAXI-moved", REFS, inside && refunded && Ctx.has(again, "갈 수 있는 곳"), "탑승 " + inside + ", 옮겨지면 환불하고 그 자리 " + refunded
+                    + ", " + detail(c, bot, 100_000) + ", 다시=" + again);
+            c.run(bot::quit);
         });
 
         c.scenario("TAXI-quit", REFS, () -> {
@@ -266,13 +290,14 @@ final class TaxiTrainPhases {
             stand(c, bot, hall.clone().add(40, 0, 0)); // 대기 구역을 벗어나면 되돌린다
             boolean kept = c.await(() -> near(bot, hall), 5_000);
             boolean there = c.await(() -> bot.saw("에 도착했어요") && near(bot, platform2), T);
+            long second = System.currentTimeMillis() / 1000 % 60;
             boolean closed = ended(c, bot, "TRAIN COMPLETED 0 0 0", c.balance(bot), 0);
             c.run(bot::take);
             stand(c, bot, gate);
             useBlock(c, bot, gate);
             boolean cooldown = c.await(() -> bot.saw("뒤에 다시 탈 수 있어요"), 5_000);
-            c.check("TRAIN-ride", REFS, none && waits && kept && there && closed && cooldown && c.count(bot, TICKET) == 1, "표 없음 " + none + ", 대기 "
-                    + waits + ", 벗어나면 되돌림 " + kept + ", 도착 " + there + ", 기록 [" + TransitProbe.trip(c, bot) + "], 재사용 대기 " + cooldown + ", 표 "
+            c.check("TRAIN-ride", REFS, none && waits && kept && there && second <= 1 && closed && cooldown && c.count(bot, TICKET) == 1, "표 없음 " + none + ", 대기 "
+                    + waits + ", 벗어나면 되돌림 " + kept + ", 도착 " + there + " (매분 " + second + "초), 기록 [" + TransitProbe.trip(c, bot) + "], 재사용 대기 " + cooldown + ", 표 "
                     + c.count(bot, TICKET) + "장");
             c.run(bot::quit);
         });
@@ -338,7 +363,7 @@ final class TaxiTrainPhases {
         register(c, admin, "bus_cityhall", stop);
         register(c, admin, "bus_workshop", ground(c, world, 440.5, 400.5));
         register(c, admin, "bus_interior_south", cabin);
-        edit(c, "interval-seconds: 15", "interval-seconds: 3500"); // 종료할 때까지 출발하지 않게 한다
+        edit(c, "interval-seconds: 60", "interval-seconds: 3500"); // 종료할 때까지 출발하지 않게 한다
         edit(c, "ride: {base-seconds: 3", "ride: {base-seconds: 60");
         c.scenario("TRANSIT-crash", REFS, () -> {
             var train = c.join("tt_crash_train");

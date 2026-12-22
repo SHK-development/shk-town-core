@@ -32,8 +32,10 @@ import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -188,8 +190,8 @@ public final class BusRides implements Listener {
             return;
         }
         var current = config.get();
-        if (!near(ride.player, ride.cabin.spot(), ride.cabin.radius())) {
-            // 걸어서 벗어났거나 다른 기능이 옮겼다. 지금 자리를 그대로 둔다.
+        if (!near(ride.player.getLocation(), ride.cabin.spot(), ride.cabin.radius())) {
+            // 걸어서 벗어났다. 지금 자리를 그대로 둔다. 다른 것이 옮긴 경우는 onTeleport가 먼저 처리한다.
             settle(ride, "", "left");
             messages.send(ride.player, "transit-use.bus.left");
             return;
@@ -383,6 +385,16 @@ public final class BusRides implements Listener {
     }
 
     /** 객실에 하차벨을 등록하기 전에는 웅크리기가 하차벨을 대신한다. */
+    /** 운영자나 다른 기능이 객실 밖으로 옮겼다: 지금 자리에 두고 요금을 돌려준다. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        var ride = riding.get(event.getPlayer().getUniqueId());
+        if (ride != null && !ride.moving && !near(event.getTo(), ride.cabin.spot(), ride.cabin.radius())) {
+            messages.send(ride.player, "transit-use.bus.left");
+            giveBack(ride, "moved-away");
+        }
+    }
+
     @EventHandler
     public void onSneak(PlayerToggleSneakEvent event) {
         var ride = riding.get(event.getPlayer().getUniqueId());
@@ -404,8 +416,7 @@ public final class BusRides implements Listener {
 
     // --- 공통 ---
 
-    private static boolean near(Player player, Station station, double radius) {
-        var at = player.getLocation();
+    private static boolean near(Location at, Station station, double radius) {
         return at.getWorld().getName().equals(station.world())
                 && at.distanceSquared(new Location(at.getWorld(), station.x(), station.y(), station.z())) <= radius * radius;
     }

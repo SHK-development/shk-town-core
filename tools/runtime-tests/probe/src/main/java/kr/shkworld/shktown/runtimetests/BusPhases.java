@@ -45,6 +45,7 @@ import org.bukkit.inventory.ItemStack;
  *   <li>BUS-rules: 객실에서는 음식만 쓸 수 있고 공격과 명령어를 막는다.</li>
  *   <li>BUS-combat: 보호구역 안에서는 때릴 수 없고, 밖에서 맞은 직후에는 신청할 수 없다.</li>
  *   <li>BUS-quit: 객실에서 접속을 끊으면 요금은 그대로이고 다음 접속 때 정류장으로 돌아온다.</li>
+ *   <li>BUS-left: 운영자가 객실 밖으로 옮기면 돌려주고, 걸어서 나가면 돌려주지 않는다.</li>
  *   <li>BUS-reload: 탑승 중 노선이 바뀌면 정류장에 내려 주고 돌려준다.</li>
  *   <li>BUS-teleport: 순간이동 노선(2섬 임시 버스)은 같은 섬의 정류장을 골라 바로 이동한다.</li>
  * </ul>
@@ -294,6 +295,27 @@ final class BusPhases {
                     "객실 " + inside + ", 재접속 뒤 정류장 " + back + ", 안내 " + told + ", 다시 접속하면 옮기지 않음 " + once + ", "
                             + detail(c, third, 10_000));
             c.run(third::quit);
+        });
+
+        c.scenario("BUS-left", REFS, () -> {
+            var bot = c.join("bus_left");
+            c.setBalance(bot, 10_000);
+            stand(c, bot, cityhall);
+            boolean inside = board(c, bot, cabin);
+            var away = cabin.clone().add(0, 0, 60);
+            stand(c, bot, away);
+            boolean refunded = ended(c, bot, "BUS FAILED 500 500 0", 10_000, 0) && c.main(() -> near(bot, away));
+            var moved = detail(c, bot, 10_000);
+            TransitProbe.edit(c, "cabin-radius: 24", "cabin-radius: 4");
+            stand(c, bot, cityhall);
+            boolean again = board(c, bot, cabin);
+            c.run(() -> bot.sendMove(0, 6)); // 봇은 이동 패킷을 잇달아 보내도 자리가 쌓이지 않는다
+            double walked = c.main(() -> bot.player().getLocation().distance(cabin));
+            boolean kept = ended(c, bot, PAID, 10_000, 500) && c.main(() -> bot.saw("버스에서 내렸어요"));
+            c.check("BUS-left", REFS, inside && refunded && again && kept, "객실 " + inside + "/" + again + ", 옮겨지면 환불 " + refunded + " " + moved
+                    + ", 걸어서 " + walked + "블록 나가면 정산 " + kept + " " + detail(c, bot, 10_000));
+            TransitProbe.edit(c, "cabin-radius: 4", "cabin-radius: 24");
+            c.run(bot::quit);
         });
 
         c.scenario("BUS-reload", REFS, () -> {

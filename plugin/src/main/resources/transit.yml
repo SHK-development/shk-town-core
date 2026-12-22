@@ -157,7 +157,7 @@ taxi:
     base-fare: 4500         # [확정]
     per-block: 10           # [확정] 1블록당
     min-fare: 0
-    max-fare: 100000
+    max-fare: 100000        # [임시] 기획서에 없는 안전 상한. 거리 약 9,550블록부터 걸려 지금 맵에서는 닿지 않는다
     # 아래 둘은 inter-island가 true일 때만 쓴다 [임시]. 거리는 출발 섬 기차역까지 + inter-island-distance + 도착 섬 기차역부터.
     inter-island-distance: 500
     cross-world-surcharge-percent: 50

@@ -273,11 +273,12 @@ public final class TaxiRides implements Listener {
         var current = config.get();
         double away = away(player, ride.cell);
         if (away > GONE_RANGE) {
+            // 스스로는 이만큼 나갈 수 없다(걸어 나가면 되돌리고 이동 수단은 막는다). 다른 것이 옮긴 것이므로 지금 자리에 두고 돌려준다.
             end(ride);
             returns.forget(player);
-            used(ride);
-            payments.settle(ride.trip, "", "left");
             messages.send(player, "transit-use.taxi.left");
+            payments.giveBack(player, ride.trip, TripRecord.State.FAILED, "moved-away", "transit.refunded");
+            events.record(player, TransitUse.EVENT_REFUSED, "taxi_failed");
             return;
         }
         if (activeStates.apply(player).stream().anyMatch(state -> state.endsRide() && current.blocked().contains(state))) {
