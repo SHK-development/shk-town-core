@@ -82,7 +82,7 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
             sender.sendMessage("버스 노선 " + route.id() + " (" + route.label() + ", " + route.island() + ", " + route.mode().name().toLowerCase(Locale.ROOT) + ", 요금 "
                     + route.fare().or(config::busFare).map(String::valueOf).orElse("사용 불가") + ", 이동 " + route.moveSeconds()
                     + "초, 정차 " + route.stopSeconds() + "초, 객실 "
-                    + route.cabin().map(cabin -> cabin.spot().id()).orElse("미등록(탑승 불가)") + "): " + String.join(" > ", route.stops()));
+                    + route.cabin().map(cabin -> cabin.spot().id()).orElse(route.scheduled() ? "미등록(탑승 불가)" : "없음(바로 이동)") + "): " + String.join(" > ", route.stops()));
         }
         for (var mode : List.of(TransitMode.TRAIN, TransitMode.TAXI, TransitMode.BUILDING)) {
             var stations = config.network().stations(mode);

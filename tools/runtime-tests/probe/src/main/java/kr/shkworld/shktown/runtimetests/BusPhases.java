@@ -205,7 +205,7 @@ final class BusPhases {
             register(c, admin, "island2_a", a);
             register(c, admin, "island2_b", b);
             var shipped = Files.readString(transit);
-            var opened = shipped.replaceFirst("(mode: teleport\\R\\s+enabled: )false(\\R\\s+stops: )\\[]", "$1true$2[island2_a, island2_b]");
+            var opened = shipped.replaceFirst("(mode: teleport\\R\\s+enabled: )false(\\R\\s+stops:)(\\R\\s+- \\{.*})+", "$1true$2 [island2_a, island2_b]");
             Files.writeString(transit, opened);
             c.console("shktown reload transit " + Ctx.ADMIN_REASON);
             c.ticks(20);
@@ -293,7 +293,7 @@ final class BusPhases {
     }
 
     /** 근처의 버스·택시(우클릭 폭으로 구분)가 나타나면 우클릭한다. */
-    private static boolean clickVehicle(Ctx c, Bot bot, float width) {
+    static boolean clickVehicle(Ctx c, Bot bot, float width) {
         return c.await(() -> bot.player().getNearbyEntities(12, 6, 12).stream()
                 .filter(entity -> entity instanceof Interaction click && Math.abs(click.getInteractionWidth() - width) < 0.01)
                 .findFirst().map(entity -> {
@@ -302,7 +302,7 @@ final class BusPhases {
                 }).orElse(false), T);
     }
 
-    private static List<String> register(Ctx c, Bot admin, String id, Location at) {
+    static List<String> register(Ctx c, Bot admin, String id, Location at) {
         c.run(() -> admin.player().teleport(at));
         c.ticks(5);
         var lines = c.commandAny(admin, "shkmap set " + id + " " + Ctx.ADMIN_REASON, 5_000, id);
@@ -310,12 +310,12 @@ final class BusPhases {
         return lines;
     }
 
-    private static Location ground(Ctx c, World world, double x, double z) {
+    static Location ground(Ctx c, World world, double x, double z) {
         return c.main(() -> new Location(world, x, world.getHighestBlockYAt((int) Math.floor(x), (int) Math.floor(z)) + 1, z));
     }
 
     /** 도착 지점의 기둥을 채우거나 비운다. 안전한 자리는 같은 기둥에서만 찾는다 (SafeSpots). */
-    private static void fill(Ctx c, Location at, Material material) {
+    static void fill(Ctx c, Location at, Material material) {
         c.run(() -> {
             for (int dy = 0; dy <= 4; dy++) {
                 at.clone().add(0, dy, 0).getBlock().setType(material, false);
@@ -323,12 +323,12 @@ final class BusPhases {
         });
     }
 
-    private static void stand(Ctx c, Bot bot, Location at) {
+    static void stand(Ctx c, Bot bot, Location at) {
         c.run(() -> bot.player().teleport(at));
         c.ticks(5);
     }
 
-    private static boolean near(Bot bot, Location at) {
+    static boolean near(Bot bot, Location at) {
         var here = bot.player().getLocation();
         return here.getWorld().equals(at.getWorld()) && here.distanceSquared(at) <= 9;
     }

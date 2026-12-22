@@ -61,6 +61,29 @@ class TransitConfigLoaderTest {
     }
 
     @Test
+    void shippedIsland2BusStaysOffUntilTurnedOn() throws IOException {
+        var stops = List.of("bus_island2_station", "bus_lumberyard", "bus_mine", "bus_farm", "bus_slaughterhouse", "bus_freshwater");
+        var points = new java.util.HashMap<String, Object>();
+        stops.forEach(id -> points.put(id, Map.of("world", "island2", "x", 1, "y", 64, "z", 1)));
+        var registry = LocationRegistry.parse(Map.of(), points, Map.of(), "island2"::equals);
+        var yaml = shipped();
+
+        assertEquals(List.of(), TransitConfigLoader.load(yaml, registry).network().routes(), "좌표가 남아 있어도 꺼져 있다");
+
+        for (var route : yaml.getList("bus.routes")) {
+            if (route instanceof Map<?, ?> map && "island2_line".equals(map.get("id"))) {
+                @SuppressWarnings("unchecked")
+                var values = (Map<String, Object>) map;
+                values.put("enabled", true);
+            }
+        }
+        var routes = TransitConfigLoader.load(yaml, registry).network().routes();
+        assertEquals(1, routes.size());
+        assertEquals(stops, routes.getFirst().stops());
+        assertEquals("island2", routes.getFirst().island());
+    }
+
+    @Test
     void shippedLoopRoutesRunOnceTheirPointsAreRegistered() throws IOException {
         var north = List.of("bus_cityhall", "bus_univ_east", "bus_yeokseo", "bus_station", "bus_wedding_stadium",
                 "bus_apartment");
@@ -137,5 +160,27 @@ class TransitConfigLoaderTest {
         assertTrue(config.warnings().getLast().contains("nowhere"));
         assertEquals(5, config.searchRange());
         assertEquals(EnumSet.of(BlockedState.FAINTED), config.blocked());
+    }
+
+    @Test
+    void taxiMapComesFromItsOwnFile() throws Exception {
+        assertTrue(shipped().getString(TransitConfigLoader.MAP_FILE, "").endsWith("map.yml"));
+        assertEquals(Optional.empty(), shippedWith().taxiMap(), "약도 파일이 없으면 목록 화면");
+        var map = new YamlConfiguration();
+        map.loadFromString("""
+                island: island1
+                overview: {image: overview, view: [-10, -10, 10, 10]}
+                bus: {image: bus, view: [-10, -10, 10, 10]}
+                zones:
+                  - {key: all, name: 전체, range: [-10, -10, 10, 10], image: zone_all, view: [-10.5, -10, 10, 10]}
+                route-markers: {north_loop: marker_north}
+                """);
+
+        var config = TransitConfigLoader.load(shipped(), map, REGISTRY);
+
+        var read = config.taxiMap().orElseThrow(() -> new AssertionError(config.warnings()));
+        assertEquals(-10.5, read.zones().getFirst().sheet().view().x1());
+        assertEquals("marker_north", read.routeMarkers().get("north_loop"));
+        assertEquals(4500, config.taxi().baseFare(), "나머지 택시 설정은 그대로 읽는다");
     }
 }

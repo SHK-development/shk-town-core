@@ -23,6 +23,7 @@ $Jars = [ordered]@{
     'PlaceholderAPI-2.12.3.jar' = 'c8ff2d014f159757b0c978a2f49ba7e56c5df467'
     'AxTrade-1.28.2.jar'        = 'a0d1e8662a74be791e2c21438afb14f9b49a709b'
     'Maintenance-Paper-5.1.1.jar' = '02bf3d424296e1882cd57d74e564a3cd66d91510'
+    'Glyphwork-1.5.0.jar'       = '8235e37b7cec6063c6ecf047446f45dae2ef3e49'
 }
 $libs = Join-Path $Core 'libs'
 New-Item -ItemType Directory -Force $libs | Out-Null
