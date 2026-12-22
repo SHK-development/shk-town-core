@@ -13,6 +13,8 @@ import net.momirealms.customcrops.api.event.CropPlantEvent;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
 import net.momirealms.craftengine.bukkit.api.event.CustomBlockInteractEvent;
+import net.momirealms.craftengine.bukkit.api.event.FurnitureAttemptPlaceEvent;
+import net.momirealms.craftengine.bukkit.api.event.FurnitureBreakEvent;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -20,9 +22,15 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Creeper;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -481,6 +489,41 @@ final class FarmingPhases {
             // 구역 밖은 농사 보호가 아니라 월드 보호(POL-124, 샌드박스 island1=world)가 막는다.
             c.check("FARM-F1-protection", "FARMING-REQ-007, POL-124", result.equals("true/true/true/true/true"),
                     "타인 파괴/작물 밑 화분/주인 빈 화분/밟기/구역 밖 = " + result);
+        });
+
+        c.scenario("WORLD-guard-explosion", "POL-124 월드 보호 (농사 구역 밖, 샌드박스 island1=world)", () -> {
+            // 실제 폭발을 일으켜, 폭발이 부수려던 블록이 있었고(대조) 그 블록과 갑옷 거치대가 남는지 본다.
+            var attempted = new java.util.concurrent.atomic.AtomicInteger();
+            var watcher = new Listener() {};
+            var center = new Location(world(), 1000.5, Y + 30.5, 980.5);
+            Bukkit.getPluginManager().registerEvent(EntityExplodeEvent.class, watcher, EventPriority.LOWEST,
+                    (ignored, event) -> attempted.addAndGet(((EntityExplodeEvent) event).blockList().size()), c.plugin);
+            var result = c.main(() -> {
+                var wall = new java.util.ArrayList<org.bukkit.block.Block>();
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        var block = center.getBlock().getRelative(dx, -1, dz);
+                        block.setType(Material.OAK_PLANKS, false);
+                        wall.add(block);
+                    }
+                }
+                var stand = world().spawn(center.clone().add(1, 0, 0), ArmorStand.class);
+                var creeper = world().spawn(center, Creeper.class);
+                try {
+                    world().createExplosion(center, 4f, false, true, creeper);
+                    return wall.stream().allMatch(b -> b.getType() == Material.OAK_PLANKS) + "/" + (stand.isValid() && !stand.isDead());
+                } finally {
+                    HandlerList.unregisterAll(watcher);
+                    stand.remove();
+                    creeper.remove();
+                    wall.forEach(b -> b.setType(Material.AIR, false));
+                }
+            });
+            boolean furniture = java.util.stream.Stream.of(FurnitureAttemptPlaceEvent.getHandlerList(), FurnitureBreakEvent.getHandlerList())
+                    .allMatch(list -> java.util.Arrays.stream(list.getRegisteredListeners())
+                            .anyMatch(r -> r.getListener().getClass().getSimpleName().equals("FurnitureBuildGuard")));
+            c.check("WORLD-guard-explosion", "POL-124", attempted.get() > 0 && result.equals("true/true") && furniture,
+                    "폭발 대상 블록=" + attempted.get() + " 블록/거치대 유지=" + result + " 가구 보호 등록=" + furniture);
         });
 
         c.scenario("FARM-F2-protect-toggle", "FARMING-REQ-007, 개인 설정(미성숙 작물 보호)", () -> {
