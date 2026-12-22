@@ -632,7 +632,9 @@ $Extra
 Write-CoreConfig $coreUrl
 # 기본 time.yml은 알파 값이다. 시험은 정식 오픈 값(배율 1.0, 24h)을 기준으로 시간을 센다.
 $timeYml = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\time.yml'), [System.Text.Encoding]::UTF8)
-$timeYml = $timeYml -replace '(?m)^(  [a-z-]+: )\S+( +# 정식 오픈 값: )(1\.0|24h)', '${1}${3}${2}${3}'
+$liveValue = '(?m)^(  [a-z-]+: )\S+( +# 정식 오픈 값: )(1\.0|24h)'
+if ([regex]::Matches($timeYml, $liveValue).Count -ne [regex]::Matches($timeYml, '(?m)^  [a-z-]+: .*# 정식 오픈 값:').Count) { throw 'time.yml에 정식 오픈 값으로 바꾸지 못한 줄이 있습니다.' }
+$timeYml = $timeYml -replace $liveValue, '${1}${3}${2}${3}'
 Write-Text (Join-Path $Server 'plugins\SHKTown\time.yml') $timeYml
 
 $ecoConfig = git -C $ServerRepo show 'main:plugins/MeowEco/config.example.yml' | Out-String
@@ -1067,6 +1069,8 @@ function Invoke-PhaseStep([string]$phase) {
                 $plots = (0..15 | ForEach-Object { "  - {id: P$_, x: $(1000 + 10 * ($_ % 8)), y: -61, z: $(1000 + 10 * [math]::Floor($_ / 8))}" }) -join "`n"
                 $farm = $farm -replace '(?m)^plots: \[\]', "plots:`n$plots"
                 $farm = $farm -replace '(?m)^visual-sync-seconds: 10', 'visual-sync-seconds: 2'
+                # 시험 밭은 경작지로 만들므로 등록할 때 화분으로 바꾸게 한다 (기본값은 비어 있어 맵의 흙을 바꾸지 않는다).
+                $farm = $farm -replace '(?m)^pot-soil: \[\]', 'pot-soil: [FARMLAND, DIRT, COARSE_DIRT, GRASS_BLOCK]'
                 Write-Text $farmingYml $farm
             }
             try { Invoke-Phase $phase } finally {

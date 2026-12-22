@@ -773,7 +773,7 @@ final class FarmingPhases {
             c.run(() -> {
                 ground(12, 0, 0).setType(Material.STONE);
                 ground(12, 1, 0).setType(Material.OAK_PLANKS);
-                ground(12, 2, 0).setType(Material.DIRT);
+                ground(12, 2, 0).setType(Material.COARSE_DIRT); // DIRT는 옆 잔디가 번져 바뀐다
                 ground(12, 3, 0).setType(Material.GRASS_BLOCK);
                 CraftEngineBlocks.place(ground(12, 4, 4).getLocation(), BUILDING, false);
                 ground(12, 2, 2).setType(Material.STONE_BRICKS);
