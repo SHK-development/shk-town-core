@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.world;
 
+import io.papermc.paper.event.player.PlayerOpenSignEvent;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import kr.shkworld.shktown.message.Messages;
@@ -21,6 +22,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
@@ -39,6 +41,7 @@ import org.bukkit.inventory.ItemStack;
  * 월드 보호 (개발자 결정 2026-12-21): 정한 월드(알파 1섬·2섬)에서 일반 유저가 맵을 바꾸지 못하게 한다.
  * 막는 것: 블록 설치·파괴, 양동이, 불 붙이기, 도구로 바꾸기(도끼 껍질 벗기기·괭이 경작·삽 길 만들기·뼛가루), 경작지 밟기,
  * 그림·아이템 액자·갑옷 거치대 설치·파괴·조작(화살 같은 투사체 포함), CraftEngine 가구 설치·파괴({@link FurnitureBuildGuard}).
+ * 이미 있는 표지판의 글·색 고치기({@link SignEdits}).
  * 폭발은 누가 일으켰든(운영진 포함) 블록·액자·거치대를 부수지 못한다.
  * 막지 않는 것: 우클릭 상호작용(채집 노드·자판기·상점·NPC·작업대·문), 농사 구역(농사 규칙이 본인 농지만 허용, FarmingListener).
  * 운영진은 {@value #BYPASS}(기본 OP)로 예외. CraftEngine 커스텀 블록은 BlockPlaceEvent·BlockBreakEvent로도 온다.
@@ -46,6 +49,7 @@ import org.bukkit.inventory.ItemStack;
 public final class WorldBuildGuard implements Listener {
     public static final String BYPASS = "shktown.world.build";
     static final String DENIED = "world-protection.denied";
+    static final String SIGN_DENIED = "world-protection.sign-denied";
 
     /** 이 보호를 적용하지 않는 구역 (농사 구역). */
     @FunctionalInterface
@@ -125,10 +129,31 @@ public final class WorldBuildGuard implements Listener {
             }
             return;
         }
+        if (SignEdits.restyles(event) && event.useInteractedBlock() != Event.Result.DENY && signDenied(event.getPlayer(), block)) {
+            event.setUseInteractedBlock(Event.Result.DENY);
+            event.setUseItemInHand(Event.Result.DENY);
+            return;
+        }
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK && reshapes(event.getItem())
                 && event.useItemInHand() != Event.Result.DENY
                 && denied(event.getPlayer(), block, toolWouldApply(block.getType().isInteractable(), event.getPlayer().isSneaking()))) {
             event.setUseItemInHand(Event.Result.DENY);
+        }
+    }
+
+    /** 표지판 편집 창. 창이 열리지 않으므로 글을 다 쓴 뒤 거절당하지 않는다. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onSignOpen(PlayerOpenSignEvent event) {
+        if (SignEdits.opensEditor(event) && signDenied(event.getPlayer(), event.getSign().getBlock())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** 편집 창을 거치지 않거나 창을 연 뒤 보호가 켜진 경우까지 글 저장을 막는다. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onSignChange(SignChangeEvent event) {
+        if (signDenied(event.getPlayer(), event.getBlock())) {
+            event.setCancelled(true);
         }
     }
 
@@ -239,6 +264,14 @@ public final class WorldBuildGuard implements Listener {
 
     private boolean denied(Player player, Block block, boolean notify) {
         return denied(player, block.getWorld().getName(), block.getX(), block.getY(), block.getZ(), notify);
+    }
+
+    private boolean signDenied(Player player, Block block) {
+        var denied = denied(player, block, false);
+        if (denied) {
+            player.sendActionBar(messages.get(SIGN_DENIED));
+        }
+        return denied;
     }
 
     /** 실제 월드 이름이 보호 대상(논리 이름을 실제 이름으로 푼 것)인가. 대상은 몇 개뿐이라 매번 푼다. */

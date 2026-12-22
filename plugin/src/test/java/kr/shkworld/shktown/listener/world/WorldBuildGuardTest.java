@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.papermc.paper.event.player.PlayerOpenSignEvent;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +20,8 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.Sign;
+import org.bukkit.block.sign.Side;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Arrow;
@@ -31,6 +34,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.EntityExplodeEvent;
@@ -198,6 +202,46 @@ class WorldBuildGuardTest {
         var frame = new HangingBreakByEntityEvent(decoration(ItemFrame.class, "island1", 0), creeper, damageSource(), RemoveCause.EXPLOSION);
         guard.onHangingBreak(frame);
         assertTrue(frame.isCancelled());
+    }
+
+    /** 우클릭 예외에서 표지판 고치기만 뺀다(개발자 결정 2026-12-22). 창을 열 때와 저장할 때 모두 막는다. */
+    @Test
+    void normalPlayersCannotEditSigns() {
+        var user = new FakePlayer(false);
+        var admin = new FakePlayer(true);
+        assertTrue(signOpened(user, "island1", 0, PlayerOpenSignEvent.Cause.INTERACT));
+        assertTrue(signSaved(user, "island2", 0));
+        assertEquals(2, user.actionBars.size());
+        assertNotEquals(Messages.defaults().get(WorldBuildGuard.DENIED), user.actionBars.getFirst(), "표지판 문구는 블록 문구와 다르다");
+
+        assertFalse(signOpened(admin, "island1", 0, PlayerOpenSignEvent.Cause.INTERACT));
+        assertFalse(signSaved(admin, "island1", 0));
+        assertFalse(signOpened(user, "lobby", 0, PlayerOpenSignEvent.Cause.INTERACT));
+        assertFalse(signOpened(user, "island1", 100, PlayerOpenSignEvent.Cause.INTERACT), "농사 구역은 농사 규칙이 맡는다");
+        assertFalse(signOpened(user, "island1", 0, PlayerOpenSignEvent.Cause.PLUGIN), "플러그인이 여는 입력 창은 그대로");
+        assertEquals(2, user.actionBars.size());
+    }
+
+    @Test
+    void onlySignDecoratingItemsCountAsSignEdits() {
+        for (var item : List.of(Material.RED_DYE, Material.INK_SAC, Material.GLOW_INK_SAC, Material.HONEYCOMB)) {
+            assertTrue(SignEdits.appliesToSigns(item), item.name());
+        }
+        assertFalse(SignEdits.appliesToSigns(Material.STICK));
+    }
+
+    private boolean signOpened(FakePlayer player, String world, int x, PlayerOpenSignEvent.Cause cause) {
+        var at = block(world, x, 64, 0, Material.OAK_SIGN);
+        var sign = fake(Sign.class, "Sign", (name, args) -> name.equals("getBlock") ? at : null);
+        var event = new PlayerOpenSignEvent(player.proxy, sign, Side.FRONT, cause);
+        guard.onSignOpen(event);
+        return event.isCancelled();
+    }
+
+    private boolean signSaved(FakePlayer player, String world, int x) {
+        var event = new SignChangeEvent(block(world, x, 64, 0, Material.OAK_SIGN), player.proxy, new ArrayList<>(), Side.FRONT);
+        guard.onSignChange(event);
+        return event.isCancelled();
     }
 
     private boolean damaged(Entity damager, Entity target, DamageCause cause) {

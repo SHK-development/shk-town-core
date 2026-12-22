@@ -199,7 +199,7 @@ item-safety:
   block-container-transfer: true
 
 # 월드 보호 (개발자 결정 2026-12-21): 아래 월드에서 일반 유저는 블록 설치·파괴, 양동이, 불, 도구로 지형 바꾸기,
-# 그림·액자·갑옷 거치대·CraftEngine 가구의 설치·파괴·조작을 하지 못한다. 운영진은 shktown.world.build(기본 OP)로 예외.
+# 그림·액자·갑옷 거치대·CraftEngine 가구의 설치·파괴·조작, 표지판 글·색 고치기를 하지 못한다. 운영진은 shktown.world.build(기본 OP)로 예외.
 # 폭발은 누가 일으켰든 블록·액자·거치대를 부수지 않는다.
 # 농사 구역(farming.yml zone)은 농사 규칙(본인 농지만)이 맡는다. 우클릭 상호작용(노드·자판기·상점·NPC·작업대)은 그대로다.
 # 끄려면 enabled: false (롤백).
