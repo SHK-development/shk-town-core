@@ -2,6 +2,7 @@ package kr.shkworld.shktown.core.transit;
 
 import static kr.shkworld.shktown.core.transit.TransitTestNetwork.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -17,12 +18,15 @@ class TransitConfigRideTest {
         assertEquals(List.of(), config.warnings());
         assertEquals(6, config.boardRadius());
         assertEquals("shk-transit", config.menus().choose());
-        assertEquals(0, config.taxiRide().waitSeconds());
-        assertEquals(300, config.taxiRide().cooldownSeconds());
-        assertEquals(false, config.taxiRide().interIsland());
-        assertEquals(1.5, config.taxiRide().moveTolerance());
-        assertTrue(config.taxiRide().cancelOnDamage());
-        assertEquals(Set.of("building", "taxi", "bus", "train"), config.taxiRide().categories());
+        var taxi = config.taxi();
+        assertEquals(3, taxi.waitSeconds());
+        assertEquals(4, taxi.standRadius());
+        assertEquals(false, taxi.interIsland());
+        assertEquals(Set.of("building", "taxi", "bus"), taxi.categories());
+        assertEquals(300, taxi.normal().cooldownSeconds());
+        assertEquals(1800, taxi.vip().cooldownSeconds());
+        assertEquals(6500, taxi.vip().rates().baseFare());
+        assertFalse(taxi.open(TaxiKind.NORMAL), "내부 칸을 등록하기 전에는 부를 수 없다");
     }
 
     @Test
@@ -36,33 +40,46 @@ class TransitConfigRideTest {
 
     @Test
     void operatorValuesAreRead() {
-        var config = config(Map.of("board-radius", 4.5, "taxi", Map.of(
-                "stands", List.of("stand_a"),
-                "wait", Map.of("seconds", 3, "move-tolerance", "0.5", "cancel-on-damage", false),
-                "destination-categories", List.of("bus", "TRAIN"), "cooldown-seconds", 60)));
+        var config = config(Map.of("board-radius", 4.5, "taxi", Map.of("stands", List.of("stand_a"), "cooldown-seconds", 60,
+                "call", Map.of("wait-seconds", 5, "stand-radius", 2), "ride", Map.of("base-seconds", 1, "blocks-per-second", 10),
+                "destination-categories", List.of("bus", "TRAIN"),
+                "cells", Map.of("first", "bus_a", "second", "bus_b", "count", 3, "per-row", 3),
+                "vip", Map.of("base-fare", 7000, "per-block", "12.5", "cooldown-seconds", 90, "roads", List.of("shktown:asphalt", "STONE"),
+                        "road-range", 2, "cells", Map.of("first", "bus_c", "count", 1)))));
 
         assertEquals(List.of(), config.warnings());
         assertEquals(4.5, config.boardRadius());
-        assertEquals(60, config.taxiRide().cooldownSeconds());
-        assertEquals(3, config.taxiRide().waitSeconds());
-        assertEquals(0.5, config.taxiRide().moveTolerance());
-        assertEquals(false, config.taxiRide().cancelOnDamage());
-        assertEquals(Set.of("bus", "train"), config.taxiRide().categories());
+        var taxi = config.taxi();
+        assertEquals(5, taxi.waitSeconds());
+        assertEquals(2, taxi.standRadius());
+        assertEquals(60, taxi.normal().cooldownSeconds());
+        assertEquals(1 + 13, taxi.normal().rideSeconds(139));
+        assertEquals(List.of(10.0, 40.0, 70.0), taxi.normal().cells().stream().map(Station::x).toList());
+        assertEquals(Set.of("bus", "train"), taxi.categories());
+        assertEquals("12.5", taxi.vip().rates().perBlock().toPlainString());
+        assertEquals(7000, taxi.vip().rates().baseFare());
+        assertEquals(90, taxi.vip().cooldownSeconds());
+        assertEquals(Set.of("shktown:asphalt", "minecraft:stone"), taxi.road().blocks());
+        assertTrue(taxi.open(TaxiKind.NORMAL) && taxi.open(TaxiKind.VIP));
     }
 
     @Test
     void invalidValuesFallBackToDefaultsWithWarnings() {
-        var config = config(Map.of("board-radius", -1, "taxi", Map.of(
-                "wait", Map.of("seconds", 600, "move-tolerance", "abc", "cancel-on-damage", "yes"),
-                "destination-categories", List.of("taxi", "public"), "cooldown-seconds", -1)));
+        var config = config(Map.of("board-radius", -1, "taxi", Map.of("call", Map.of("wait-seconds", 600, "stand-radius", "abc"),
+                "destination-categories", List.of("taxi", "public"), "cooldown-seconds", -1,
+                "cells", Map.of("first", "bus_a", "second", "not_yet", "count", 20),
+                "vip", Map.of("base-fare", -5, "roads", List.of("도로")))));
 
         assertEquals(6, config.boardRadius());
-        assertEquals(0, config.taxiRide().waitSeconds());
-        assertEquals(1.5, config.taxiRide().moveTolerance());
-        assertTrue(config.taxiRide().cancelOnDamage());
-        assertEquals(Set.of("taxi"), config.taxiRide().categories(), "모르는 분류만 건너뛴다");
+        assertEquals(3, config.taxi().waitSeconds());
+        assertEquals(4, config.taxi().standRadius());
+        assertEquals(Set.of("taxi"), config.taxi().categories(), "모르는 분류만 건너뛴다");
+        assertEquals(1, config.taxi().normal().cells().size(), "간격을 모르면 첫 칸만 쓴다");
+        assertEquals(6500, config.taxi().vip().rates().baseFare());
+        assertFalse(config.taxi().open(TaxiKind.VIP));
         var warnings = String.join("\n", config.warnings());
-        for (var key : List.of("board-radius", "taxi.wait.seconds", "taxi.wait.move-tolerance", "taxi.wait.cancel-on-damage", "public", "taxi.cooldown-seconds")) {
+        for (var key : List.of("board-radius", "taxi.call.wait-seconds", "taxi.call.stand-radius", "public", "taxi.cooldown-seconds",
+                "taxi.cells", "not_yet", "taxi.vip.base-fare", "taxi.vip.roads")) {
             assertTrue(warnings.contains(key), key + " 경고 없음: " + warnings);
         }
     }
@@ -70,11 +87,11 @@ class TransitConfigRideTest {
     @Test
     void objectLooksAreReadAndBadSizesFallBack() {
         var config = config(Map.of("objects", Map.of("side-gap", 6, "bus", Map.of("item", "shktown:bus", "scale", List.of(1, 1, 1)),
-                "taxi", Map.of("scale", List.of(1, 1), "click-width", 99))));
+                "taxi-stand", Map.of("scale", List.of(1, 1), "click-width", 99))));
 
         assertEquals("shktown:bus", config.objects().bus().item());
         assertEquals(1f, config.objects().bus().scaleZ());
-        assertEquals(TransitObjects.DEFAULT.taxi(), config.objects().taxi());
+        assertEquals(TransitObjects.DEFAULT.taxiStand(), config.objects().taxiStand());
         assertEquals(2, config.warnings().size());
         // 남쪽(yaw 0)을 보면 앞은 +z, 왼쪽은 +x다
         var stop = TransitTestNetwork.stop("a", "world", 10);

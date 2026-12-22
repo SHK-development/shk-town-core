@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import kr.shkworld.shktown.core.transit.Station;
+import kr.shkworld.shktown.core.transit.TransitMode;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Hanging;
 import org.bukkit.entity.Player;
@@ -18,7 +19,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
 /**
- * 교통 우클릭: 서 있는 버스·택시·도착 안내판({@link TransitDisplays})과, 객실의 하차벨·노선도 블록, 기차 개찰구 (TRANSIT-REQ-058~060·063·094).
+ * 교통 우클릭: 서 있는 버스·도착 안내판·택시 승차장 표지판({@link TransitDisplays})과, 객실의 하차벨·노선도 블록, 기차 개찰구 (TRANSIT-REQ-058~060·063·094).
  * 객실과 역은 보호된 건축물이라 다른 곳에서 우클릭을 먼저 막아도 동작해야 하므로 취소된 이벤트도 본다.
  */
 public final class TransitClicks implements Listener {
@@ -44,6 +45,10 @@ public final class TransitClicks implements Listener {
         if (target.isPresent()) {
             event.setCancelled(true);
             if (event.getHand() != EquipmentSlot.HAND || repeated(player)) {
+                return;
+            }
+            if (target.get().station().mode() == TransitMode.TAXI) {
+                use.pointToPhone(player);
                 return;
             }
             use.focus(player, target.get().station());

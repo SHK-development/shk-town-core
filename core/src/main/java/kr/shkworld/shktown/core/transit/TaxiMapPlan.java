@@ -35,7 +35,7 @@ public final class TaxiMapPlan {
     /**
      * 목적지 하나의 표식.
      *
-     * @param index 이용 화면 목적지 목록({@link TransitMenu.View#options})에서의 순번
+     * @param index 이용 화면 목적지 목록({@link TaxiMenu.View#options})에서의 순번
      * @param text  표식 위 글자
      */
     public record Mark(int index, Station station, Tab tab, String image, String text) {

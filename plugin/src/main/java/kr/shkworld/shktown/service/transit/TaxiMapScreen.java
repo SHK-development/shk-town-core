@@ -10,13 +10,14 @@ import de.flyingfinger.glyphwork.api.Label;
 import de.flyingfinger.glyphwork.api.Panel;
 import de.flyingfinger.glyphwork.api.Scene;
 import kr.shkworld.shktown.core.transit.Station;
+import kr.shkworld.shktown.core.transit.TaxiKind;
 import kr.shkworld.shktown.core.transit.TaxiMap;
 import kr.shkworld.shktown.core.transit.TaxiMapPlan;
 import kr.shkworld.shktown.core.transit.TaxiMapPlan.Box;
 import kr.shkworld.shktown.core.transit.TaxiMapPlan.Tab;
+import kr.shkworld.shktown.core.transit.TaxiMenu;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.core.transit.TransitMenu;
-import kr.shkworld.shktown.core.transit.TransitMode;
 import kr.shkworld.shktown.message.Messages;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
@@ -35,10 +36,10 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 
 /**
- * 택시 약도 화면 (TRANSIT-REQ-071): 섬 전체 → 구역 확대 → 요금 확인 → 결제 후 이동. 버스 정류장과 기차역은 구역 없이 한 장에 나온다.
+ * 택시 약도 화면 (TRANSIT-REQ-071): 휴대폰에서 종류를 고른 뒤 섬 전체 → 구역 확대 → 요금 확인 → 결제 후 호출. 버스 정류장은 구역 없이 한 장에 나온다.
  *
  * <p>등록된 좌표로 표식을 놓아야 해서 메뉴 파일이 아니라 Glyphwork API로 만든다. 화면을 옮길 때마다 지금 위치·요금·잔액으로 새로
- * 그리고, 결제는 {@link TransitUse#confirm}이 화면에 보인 요금과 대조한 뒤에만 한다. 이 클래스는 Glyphwork가 켜져 있을 때만 읽는다.
+ * 그리고, 결제는 {@link TaxiDesk#confirm}이 화면에 보인 요금과 대조한 뒤에만 한다. 이 클래스는 Glyphwork가 켜져 있을 때만 읽는다.
  * 모든 메서드는 메인 스레드에서 부른다.
  */
 public final class TaxiMapScreen {
@@ -70,6 +71,7 @@ public final class TaxiMapScreen {
 
     private final JavaPlugin plugin;
     private final TransitUse use;
+    private final TaxiDesk desk;
     private final Messages messages;
     /** 그림을 확인한 설정. 설정을 다시 읽으면 다시 확인하고, 같은 경고는 설정마다 한 번만 남긴다. */
     private TransitConfig checked;
@@ -81,15 +83,16 @@ public final class TaxiMapScreen {
     }
 
     /** 화면 하나를 그리는 데 쓰는 지금의 값. */
-    private record Now(TransitConfig config, TaxiMap map, Station from, TransitMenu.View view, TaxiMapPlan plan) {
-        int waitSeconds() {
-            return config.taxiRide().waitSeconds();
+    private record Now(TransitConfig config, TaxiMap map, TaxiKind kind, Station from, TaxiMenu.View view, TaxiMapPlan plan) {
+        TaxiMenu.Status status() {
+            return view.status(kind);
         }
     }
 
-    public TaxiMapScreen(JavaPlugin plugin, TransitUse use, Messages messages) {
+    public TaxiMapScreen(JavaPlugin plugin, TransitUse use, TaxiDesk desk, Messages messages) {
         this.plugin = plugin;
         this.use = use;
+        this.desk = desk;
         this.messages = messages;
     }
 
@@ -112,16 +115,16 @@ public final class TaxiMapScreen {
 
     private Optional<Now> look(Player player) {
         var config = use.config();
-        var view = use.view(player);
-        var from = view.here().map(here -> here.station()).filter(station -> station.mode() == TransitMode.TAXI);
-        var map = config.taxiMap().filter(value -> from.isPresent() && value.island().equals(from.get().island()));
+        var choice = desk.choice(player);
+        var map = config.taxiMap().filter(value -> choice.isPresent() && value.island().equals(choice.get().from().island()));
         if (map.isEmpty() || !imagesReady(config, map.get())) {
             return Optional.empty();
         }
-        var plan = TaxiMapPlan.of(map.get(), config.network(), view.options(), text("hub"), text("rail"));
+        var plan = TaxiMapPlan.of(map.get(), config.network(), choice.get().view().options(), text("hub"), text("rail"));
         var problem = plan.problem();
         problem.ifPresent(this::warn);
-        return problem.isPresent() ? Optional.empty() : Optional.of(new Now(config, map.get(), from.get(), view, plan));
+        return problem.isPresent() ? Optional.empty() : Optional.of(new Now(config, map.get(), choice.get().kind(),
+                choice.get().from(), choice.get().view(), plan));
     }
 
     private boolean imagesReady(TransitConfig config, TaxiMap map) {
@@ -146,7 +149,7 @@ public final class TaxiMapScreen {
 
     // --- 화면 이동 ---
 
-    /** 지금 값으로 다음 화면을 그린다. 승강장을 벗어났거나 약도를 쓸 수 없게 됐으면 닫고 알린다. */
+    /** 지금 값으로 다음 화면을 그린다. 부를 수 있는 자리를 벗어났거나 약도를 쓸 수 없게 됐으면 닫고 알린다. */
     private void go(Click click, Consumer<Now> next) {
         look(click.player()).ifPresentOrElse(next, () -> leave(click));
     }
@@ -160,17 +163,17 @@ public final class TaxiMapScreen {
         var zone = spot.zone() == null ? Optional.<TaxiMap.Zone>empty() : now.map().zone(spot.zone());
         var canvas = new Canvas();
         if (spot.tab() == Tab.BUS) {
-            canvas.head(text("title"));
+            canvas.head(text("title", "kind", kind(now)));
             sheet(canvas, now, spot, now.map().bus(), now.plan().marks(Tab.BUS));
             canvas.foot(notice(now, notice), now.map().busLegend());
         } else if (zone.isPresent()) {
-            canvas.head(text("title-zone", "zone", zone.get().name()));
+            canvas.head(text("title-zone", "kind", kind(now), "zone", zone.get().name()));
             canvas.button(new Box(176, 5, 64, 16), text("whole-map"), IVORY, DARK, FONT, null,
                     click -> go(click, next -> showMap(click.player(), next, new Spot(spot.tab(), null), null)));
             sheet(canvas, now, spot, zone.get().sheet(), now.plan().marks(spot.tab(), zone.get()));
             canvas.foot(notice(now, notice), text("pick"));
         } else {
-            canvas.head(text("title"));
+            canvas.head(text("title", "kind", kind(now)));
             island(canvas, now, spot.tab());
             canvas.foot(notice(now, notice), fareRule(now));
         }
@@ -251,7 +254,7 @@ public final class TaxiMapScreen {
         var blocked = blocked(now, mark);
         var sheet = now.plan().sheet(mark);
         var canvas = new Canvas();
-        canvas.head(text("title-confirm"));
+        canvas.head(text("title-confirm", "kind", kind(now)));
         canvas.image(SMALL_FRAME.x(), SMALL_FRAME.y(), sheet.small());
         for (var placed : TaxiMapPlan.place(List.of(mark), sheet.view(), SMALL_FRAME)) {
             canvas.mark(placed.box().x(), placed.box().y(), mark.image(), mark.text(), markText(mark.tab()));
@@ -260,29 +263,31 @@ public final class TaxiMapScreen {
 
         canvas.panel(new Box(8, 112, 232, 72), "slot", null);
         canvas.center(8, 119, 232, mark.station().name(), DARK, FONT_BOLD);
-        canvas.row(0, text("distance"), option.distance().isPresent() ? text("distance-value", "distance", distance(option.distance().getAsDouble())) : "");
-        canvas.row(1, text("fare"), text("fare-value", "fare", won(fare)));
-        canvas.row(2, text("move"), waiting(now, "move-now", "move-wait"));
+        int seconds = option.seconds().orElse(0);
+        boolean enough = now.view().enough().test(mark.index());
+        canvas.row(0, text("distance"), option.distance().isPresent() ? text("distance-value", "distance", distance(option.distance().getAsDouble())) : "", DARK);
+        canvas.row(1, text("fare"), text("fare-value", "fare", won(fare)), enough ? DARK : ERROR);
+        canvas.row(2, text("move"), text("move-value", "seconds", seconds), DARK);
 
         canvas.button(new Box(8, 188, 88, 24), text("again"), IVORY, DARK, FONT, null,
                 click -> go(click, next -> showMap(click.player(), next, back, null)));
-        var quote = new TransitUse.Quote(now.from().id(), mark.station().id(), fare);
+        var quote = new TaxiDesk.Quote(now.kind(), now.from().id(), mark.station().id(), fare);
+        var guide = text("pay-guide", "wait", now.view().waitSeconds(), "seconds", seconds);
         canvas.button(new Box(104, 188, 136, 24), text("pay", "fare", won(fare)), blocked.isPresent() ? OFF : CHOSEN,
-                blocked.isPresent() ? OFF_TEXT : CHOSEN_TEXT, FONT_BOLD,
-                Component.text(blocked.orElseGet(() -> waiting(now, "pay-tooltip", "pay-tooltip-wait"))),
+                blocked.isPresent() ? OFF_TEXT : CHOSEN_TEXT, FONT_BOLD, Component.text(blocked.orElse(guide)),
                 blocked.isPresent() ? null : click -> pay(click, quote, back));
-        canvas.foot(notice != null ? notice : blocked.orElse(null), waiting(now, "pay-guide", "pay-guide-wait"));
+        canvas.foot(notice != null ? notice : blocked.orElse(null), guide);
         canvas.open(player);
     }
 
-    private void pay(Click click, TransitUse.Quote quote, Spot back) {
+    private void pay(Click click, TaxiDesk.Quote quote, Spot back) {
         var player = click.player();
-        switch (use.confirm(player, quote)) {
-            case STARTED, REFUSED -> click.close(); // 거절 이유는 채팅으로 이미 알렸다
+        switch (desk.confirm(player, quote)) {
+            case CALLED, REFUSED -> click.close(); // 부른 뒤의 안내와 거절 이유는 채팅으로 이미 알렸다
             case AWAY -> leave(click);
             case GONE -> go(click, now -> showMap(player, now, back, text("gone")));
             case FARE_CHANGED -> go(click, now -> showConfirm(player, now, quote.toId(), back, text("fare-changed")));
-            case NO_FUNDS, COOLDOWN -> go(click, now -> showConfirm(player, now, quote.toId(), back, null));
+            case NO_FUNDS, COOLDOWN, FULL -> go(click, now -> showConfirm(player, now, quote.toId(), back, null));
         }
     }
 
@@ -290,19 +295,29 @@ public final class TaxiMapScreen {
 
     /** 지금 이 목적지를 고를 수 없는 이유. */
     private Optional<String> blocked(Now now, TaxiMapPlan.Mark mark) {
-        if (now.view().cooldown() > 0) {
-            return Optional.of(cooldown(now));
+        var unavailable = unavailable(now);
+        if (unavailable.isPresent()) {
+            return unavailable;
         }
         return now.view().enough().test(mark.index()) ? Optional.empty() : Optional.of(text("no-funds"));
     }
 
-    private String cooldown(Now now) {
-        return text("cooldown", "time", TransitMenu.duration(now.view().cooldown()));
+    /** 목적지와 상관없이 지금 이 종류를 부를 수 없는 이유. 그 밖의 이유는 부를 때 채팅으로 알린다. */
+    private Optional<String> unavailable(Now now) {
+        return switch (now.status().state()) {
+            case COOLDOWN -> Optional.of(text("cooldown", "time", TransitMenu.duration(now.status().cooldown())));
+            case FULL -> Optional.of(text("full"));
+            default -> Optional.empty();
+        };
     }
 
     /** 지도 아래에 안내 대신 보일 문구. 없으면 null. */
     private String notice(Now now, String notice) {
-        return notice == null && now.view().cooldown() > 0 ? cooldown(now) : notice;
+        return notice == null ? unavailable(now).orElse(null) : notice;
+    }
+
+    private String kind(Now now) {
+        return text("kind." + now.kind().key());
     }
 
     private Component tooltip(Now now, TaxiMapPlan.Mark mark, Optional<String> blocked) {
@@ -316,14 +331,9 @@ public final class TaxiMapScreen {
     }
 
     private String fareRule(Now now) {
-        var fare = now.config().taxi();
-        return text(now.waitSeconds() > 0 ? "fare-rule-wait" : "fare-rule", "base", won(fare.baseFare()),
-                "per-block", fare.perBlock().stripTrailingZeros().toPlainString(), "seconds", now.waitSeconds());
-    }
-
-    /** 출발 대기가 있으면 대기 시간을 적은 문구를 쓴다. */
-    private String waiting(Now now, String immediate, String delayed) {
-        return now.waitSeconds() > 0 ? text(delayed, "seconds", now.waitSeconds()) : text(immediate);
+        var fare = now.config().taxi().plan(now.kind()).rates();
+        return text("fare-rule", "base", won(fare.baseFare()), "per-block", fare.perBlock().stripTrailingZeros().toPlainString(),
+                "seconds", now.view().waitSeconds());
     }
 
     private String text(String key, Object... placeholders) {
@@ -342,7 +352,7 @@ public final class TaxiMapScreen {
         return tab == Tab.STAND ? DARK : WHITE;
     }
 
-    /** 지금 있는 승강장. 지도 밖이면 그리지 않는다. */
+    /** 택시를 부를 자리. 지도 밖이면 그리지 않는다. */
     private static void here(Canvas canvas, Now now, TaxiMap.Area view, Box frame) {
         if (view.contains(now.from().x(), now.from().z())) {
             var spot = TaxiMapPlan.centered(now.from().x(), now.from().z(), view, frame, HERE_SIZE, HERE_SIZE);
@@ -371,10 +381,10 @@ public final class TaxiMapScreen {
             }
         }
 
-        void row(int index, String name, String value) {
+        void row(int index, String name, String value, TextColor color) {
             int y = 137 + 13 * index;
             left(40, y, name, SUB, FONT);
-            drawn.add(label(80, y, value, DARK, FONT_BOLD).width(128).align(Label.Align.RIGHT));
+            drawn.add(label(80, y, value, color, FONT_BOLD).width(128).align(Label.Align.RIGHT));
         }
 
         void button(Box box, String text, TextColor face, TextColor color, String font, Component tooltip, Consumer<Click> onClick) {

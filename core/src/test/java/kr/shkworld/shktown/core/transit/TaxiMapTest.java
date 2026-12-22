@@ -34,7 +34,8 @@ class TaxiMapTest {
     }
 
     private static TransitConfig config(Map<String, Object> map) {
-        return TransitTestNetwork.config(Map.of("taxi", Map.of("stands", List.of("stand_a", "stand_b"), "map", map)));
+        return TransitTestNetwork.config(Map.of("taxi", Map.of("stands", List.of("stand_a", "stand_b"), "map", map,
+                "destination-categories", List.of("building", "taxi", "bus", "train"))));
     }
 
     private static List<String> mapWarnings(TransitConfig config) {
@@ -43,7 +44,7 @@ class TaxiMapTest {
 
     private static TaxiMapPlan plan(TransitConfig config) {
         var from = config.network().station(TransitMode.TAXI, "stand_a").orElseThrow();
-        return TaxiMapPlan.of(config.taxiMap().orElseThrow(), config.network(), TransitOptions.destinations(config, from), "시", "역");
+        return TaxiMapPlan.of(config.taxiMap().orElseThrow(), config.network(), config.taxi().destinations(config.network(), TaxiKind.NORMAL, from), "시", "역");
     }
 
     @Test

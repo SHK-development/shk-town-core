@@ -10,11 +10,11 @@ import net.kyori.adventure.text.TextComponent;
 import org.junit.jupiter.api.Test;
 
 class TaxiMapMessagesTest {
-    private static final List<String> KEYS = List.of("close", "title", "title-zone", "title-confirm", "tab.building", "tab.stand",
-            "tab.bus", "hub", "rail", "zone-count", "zone-tooltip", "guide-1", "guide-2", "here", "empty", "fare-rule",
-            "fare-rule-wait", "whole-map", "pick", "tooltip-distance", "tooltip-fare", "distance", "fare", "move",
-            "distance-value", "fare-value", "move-now", "move-wait", "again", "pay", "pay-tooltip", "pay-tooltip-wait",
-            "pay-guide", "pay-guide-wait", "no-funds", "cooldown", "fare-changed", "gone", "away");
+    private static final List<String> KEYS = List.of("close", "kind.normal", "kind.vip", "title", "title-zone", "title-confirm",
+            "tab.building", "tab.stand", "tab.bus", "hub", "rail", "zone-count", "zone-tooltip", "guide-1", "guide-2", "here",
+            "empty", "fare-rule", "whole-map", "pick", "tooltip-distance", "tooltip-fare", "distance", "fare", "move",
+            "distance-value", "fare-value", "move-value", "again", "pay", "pay-guide", "no-funds", "cooldown", "full",
+            "fare-changed", "gone", "away");
 
     @Test
     void screenTextsExistAndFillEveryPlaceholder() {
@@ -22,7 +22,7 @@ class TaxiMapMessagesTest {
         var messages = Messages.defaults();
         for (var key : KEYS) {
             assertTrue(messages.keys().contains("taxi-map." + key), "문구 없음: " + key);
-            var text = plain(messages.get("taxi-map." + key, "zone", "항구", "count", 1,
+            var text = plain(messages.get("taxi-map." + key, "kind", "일반 택시", "wait", 3, "zone", "항구", "count", 1,
                     "base", 1, "per-block", 1, "seconds", 1, "distance", 1, "fare", 1, "time", "1초"));
             assertFalse(text.contains("<"), key + ": " + text);
         }

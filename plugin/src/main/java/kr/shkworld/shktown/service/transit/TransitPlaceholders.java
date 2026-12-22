@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.transit;
 
 import kr.shkworld.shktown.core.transit.BusView;
+import kr.shkworld.shktown.core.transit.TaxiMenu;
 import kr.shkworld.shktown.core.transit.TrainMenu;
 import kr.shkworld.shktown.core.transit.TransitMenu;
 import org.bukkit.Bukkit;
@@ -11,19 +12,21 @@ import java.util.Optional;
 
 /**
  * 교통 이용 메뉴의 값 ({@code %shktown_transit_...%}, ui/npc-gui.md 8.6). 표시 전용이고 메인 스레드에서만 읽는다. 값의 뜻은
- * {@link TransitMenu}와 {@link BusView}(버스 대기·탑승 화면), {@link TrainMenu}가 정하고, 여기서는 플레이어의 위치와 잔액을 모아 넘긴다. 메뉴 단추는 {@code 교통 이용 %shktown_transit_<n>_id%}를
- * 실행한다.
+ * {@link TransitMenu}와 {@link BusView}(버스 대기·탑승 화면), {@link TrainMenu}, {@link TaxiMenu}가 정하고, 여기서는 플레이어의 위치와
+ * 잔액을 모아 넘긴다. 메뉴 단추는 {@code 교통 이용 %shktown_transit_<n>_id%}를 실행한다.
  */
 public final class TransitPlaceholders {
     public static final String PREFIX = "transit_";
 
     private static final TransitMenu.View NOWHERE =
-            new TransitMenu.View(Optional.empty(), List.of(), index -> false, List.of(), 0);
+            new TransitMenu.View(Optional.empty(), List.of(), index -> false, List.of());
 
     private final TransitUse use;
+    private final TaxiDesk taxi;
 
-    public TransitPlaceholders(TransitUse use) {
+    public TransitPlaceholders(TransitUse use, TaxiDesk taxi) {
         this.use = use;
+        this.taxi = taxi;
     }
 
     /** @return 모르는 키면 null */
@@ -38,6 +41,10 @@ public final class TransitPlaceholders {
         }
         if (TrainMenu.handles(key)) {
             return player == null ? "" : TrainMenu.value(key, use.tickets(player), use.train(player));
+        }
+        if (key.startsWith(TaxiMenu.PREFIX)) {
+            var value = TaxiMenu.value(key, player == null ? TaxiMenu.View.NOWHERE : taxi.view(player));
+            return player == null && value != null ? "" : value;
         }
         if (player == null) {
             return TransitMenu.value(key, NOWHERE) == null ? null : "";

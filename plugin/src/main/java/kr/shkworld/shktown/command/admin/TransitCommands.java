@@ -2,6 +2,7 @@ package kr.shkworld.shktown.command.admin;
 
 import kr.shkworld.shktown.command.TransitCommand;
 import kr.shkworld.shktown.config.transit.TransitSettings;
+import kr.shkworld.shktown.core.transit.TaxiKind;
 import kr.shkworld.shktown.core.transit.TransitMode;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.transit.TripMessages;
@@ -23,7 +24,7 @@ import java.util.Objects;
  * <ul>
  *   <li>{@code reload <사유...>}: transit.yml(과 locations.yml)을 다시 읽는다.</li>
  *   <li>{@code list}: 읽은 정류장·노선을 보여 준다.</li>
- *   <li>{@code ride <bus|train> <출발 id> <도착 id> <사유...>}: 본인이 이용한다.</li>
+ *   <li>{@code ride <bus> <출발 id> <도착 id> <사유...>}: 본인이 이용한다.</li>
  * </ul>
  */
 public final class TransitCommands implements CommandExecutor, TabCompleter {
@@ -56,7 +57,7 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
             case "reload" -> reload(sender, args);
             case "list" -> list(sender);
             case "ride" -> ride(sender, args);
-            default -> sender.sendMessage("/shktransit reload <사유...> | list | ride <bus|train> <출발 id> <도착 id> <사유...>");
+            default -> sender.sendMessage("/shktransit reload <사유...> | list | ride <bus> <출발 id> <도착 id> <사유...>");
         }
         return true;
     }
@@ -92,10 +93,17 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
             sender.sendMessage(mode.key() + " " + stations.size() + "곳: "
                     + String.join(", ", stations.stream().map(station -> station.id()).toList()));
         }
-        var ride = config.taxiRide();
-        sender.sendMessage("택시: 기본 " + config.taxi().baseFare() + "원 + 블록당 " + config.taxi().perBlock() + "원, 재사용 대기 "
-                + ride.cooldownSeconds() + "초, 출발 대기 " + ride.waitSeconds() + "초, 섬 간 " + (ride.interIsland() ? "가능" : "불가")
-                + ", 목적지 분류 " + String.join(",", ride.categories()) + " / 이용 반경 " + config.boardRadius() + "블록");
+        var taxi = config.taxi();
+        for (var kind : TaxiKind.values()) {
+            var plan = taxi.plan(kind);
+            sender.sendMessage((kind == TaxiKind.VIP ? "VIP 택시" : "일반 택시") + (taxi.open(kind) ? "" : " (부를 수 없음: 내부 칸"
+                    + (kind == TaxiKind.VIP ? "과 도로 블록" : "") + "을 등록해야 함)") + ": 기본 " + plan.rates().baseFare() + "원 + 블록당 "
+                    + plan.rates().perBlock() + "원, 칸 " + plan.cells().size() + "개, 재사용 대기 " + plan.cooldownSeconds() + "초, 이동 "
+                    + plan.baseSeconds() + "초 + " + plan.blocksPerSecond() + "블록당 1초");
+        }
+        sender.sendMessage("택시 공통: 호출 대기 " + taxi.waitSeconds() + "초, 승차장 반경 " + taxi.standRadius() + "블록, VIP 도로 "
+                + String.join(",", taxi.road().blocks()) + ", 섬 간 " + (taxi.interIsland() ? "가능" : "불가")
+                + ", 목적지 분류 " + String.join(",", taxi.categories()) + " / 정류장 반경 " + config.boardRadius() + "블록");
     }
 
     private void ride(CommandSender sender, String[] args) {
@@ -105,7 +113,7 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
         }
         var mode = args.length >= 4 ? TransitMode.of(args[1]).orElse(null) : null;
         if (mode == null) {
-            sender.sendMessage("/shktransit ride <bus|train> <출발 id> <도착 id> <사유...>");
+            sender.sendMessage("/shktransit ride <bus> <출발 id> <도착 id> <사유...>");
             return;
         }
         if (trips == null) {

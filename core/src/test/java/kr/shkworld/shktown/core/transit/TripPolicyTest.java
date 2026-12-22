@@ -103,13 +103,6 @@ class TripPolicyTest {
     }
 
     @Test
-    void taxiHasNoFlatFareSoItIsPricedByDistance() {
-        // 정액이 없으므로 MODE_UNAVAILABLE이 아니라 구간 거리로 요금을 계산해 받아들인다 (상세는 TripPolicyTaxiTest)
-        var accepted = assertInstanceOf(TripDecision.Accepted.class, policy(Map.of()).decide(TransitMode.TAXI, "a", "b", Set.of()));
-        assertEquals(4510, accepted.fare(), "4500 + 10 * 1블록");
-    }
-
-    @Test
     void modeWithoutAValidFareIsUnavailable() {
         var policy = policy(Map.of("bus", Map.of("fare", "x", "routes", List.of(Map.of("id", "r", "stops", List.of("a", "b"))))));
 

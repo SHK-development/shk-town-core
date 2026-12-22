@@ -16,7 +16,7 @@ class TaxiKindTest {
     }
 
     private static TaxiPlan plan(long base, int perSecond) {
-        return new TaxiPlan(new TransitConfig.TaxiProvisional(base, BigDecimal.TEN, 0, BigDecimal.ZERO, 0, 1_000_000),
+        return new TaxiPlan(new TaxiRates(base, BigDecimal.TEN, 0, BigDecimal.ZERO, 0, 1_000_000),
                 0, 3, perSecond, List.of());
     }
 
@@ -30,9 +30,9 @@ class TaxiKindTest {
         var from = at("from", 0.5, 64, 0.5);
         for (var row : rows) {
             var to = at("to", row[0] + 0.5, 80, 0.5);
-            assertEquals(row[1], TaxiFare.fare(normal.fare(), TransitNetwork.empty(), from, to), row[0] + "m 일반 요금");
+            assertEquals(row[1], TaxiFare.fare(normal.rates(), TransitNetwork.empty(), from, to), row[0] + "m 일반 요금");
             assertEquals(row[2], normal.rideSeconds(TaxiFare.distance(from, to)), row[0] + "m 일반 시간");
-            assertEquals(row[3], TaxiFare.fare(vip.fare(), TransitNetwork.empty(), from, to), row[0] + "m VIP 요금");
+            assertEquals(row[3], TaxiFare.fare(vip.rates(), TransitNetwork.empty(), from, to), row[0] + "m VIP 요금");
             assertEquals(row[4], vip.rideSeconds(TaxiFare.distance(from, to)), row[0] + "m VIP 시간");
         }
     }

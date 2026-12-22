@@ -10,11 +10,13 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import kr.shkworld.shktown.core.location.LocationRegistry;
 import kr.shkworld.shktown.core.transit.BlockedState;
 import kr.shkworld.shktown.core.transit.BusRoute;
 import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TransitConfig;
+import kr.shkworld.shktown.core.transit.TaxiKind;
 import kr.shkworld.shktown.core.transit.TransitMode;
 import kr.shkworld.shktown.core.transit.TransitOptions;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -56,10 +58,17 @@ class TransitConfigLoaderTest {
                 "좌표 미등록 말고 다른 경고는 없어야 한다: " + config.warnings());
         assertEquals(EnumSet.allOf(BlockedState.class), config.blocked());
         assertEquals(TransitConfig.DEFAULT_SEARCH_RANGE, config.searchRange());
-        assertEquals(4500, config.taxi().baseFare(), "택시 기본 4,500원 [확정]");
-        assertEquals(0, new java.math.BigDecimal(10).compareTo(config.taxi().perBlock()), "택시 1블록당 10원 [확정]");
-        assertEquals(0, config.taxiRide().waitSeconds(), "택시는 바로 이동 [확정]");
-        assertEquals(300, config.taxiRide().cooldownSeconds(), "택시 재사용 5분 [확정]");
+        var taxi = config.taxi();
+        assertEquals(4500, taxi.normal().rates().baseFare(), "일반 기본 4,500원 [확정]");
+        assertEquals(6500, taxi.vip().rates().baseFare(), "VIP 기본 6,500원 [확정]");
+        assertEquals(0, new java.math.BigDecimal(10).compareTo(taxi.normal().rates().perBlock()), "1블록당 10원 [확정]");
+        assertEquals(0, new java.math.BigDecimal(10).compareTo(taxi.vip().rates().perBlock()));
+        assertEquals(3, taxi.waitSeconds(), "호출 대기 3초 [확정]");
+        assertEquals(300, taxi.normal().cooldownSeconds(), "일반 재사용 5분 [확정]");
+        assertEquals(1800, taxi.vip().cooldownSeconds(), "VIP 재사용 30분 [확정]");
+        assertEquals(16, taxi.normal().rideSeconds(650));
+        assertEquals(9, taxi.vip().rideSeconds(650));
+        assertEquals(Set.of(), taxi.road().blocks(), "도로 블록은 정해질 때까지 비워 둔다");
         assertEquals(kr.shkworld.shktown.core.transit.TransitObjects.DEFAULT, config.objects());
     }
 
@@ -95,7 +104,7 @@ class TransitConfigLoaderTest {
         var ids = new java.util.ArrayList<>(north);
         ids.addAll(south.subList(1, south.size()));
         ids.addAll(List.of("bus_interior_north", "bus_bell_north", "bus_map_north", "bus_interior_south", "train_station", "taxi_01",
-                "taxi_35", "building_01", "building_55"));
+                "taxi_35", "building_01", "building_17", "building_55"));
 
         var config = shippedWith(ids.toArray(String[]::new));
 
@@ -115,8 +124,8 @@ class TransitConfigLoaderTest {
         assertEquals(Optional.of("shktown:transit_bus_south"), southRoute.item());
         assertEquals(List.of("taxi_01", "taxi_35"),
                 config.network().stations(TransitMode.TAXI).stream().map(station -> station.id()).toList());
-        // 기차역은 건물 목적지에도 같은 지점으로 들어간다
-        assertEquals(List.of("building_01", "train_station", "building_55"),
+        // 기차역은 건물 목적지에도 같은 지점으로 들어가고, 열지 않은 건물은 좌표가 있어도 숨긴다
+        assertEquals(List.of("building_01", "train_station", "building_17"),
                 config.network().stations(TransitMode.BUILDING).stream().map(station -> station.id()).toList());
     }
 
@@ -139,8 +148,19 @@ class TransitConfigLoaderTest {
                 config.network().stations(TransitMode.TRAIN).stream().map(station -> station.id()).toList());
         assertTrue(!config.train().open(), "옛 역 좌표로는 운행하지 않는다");
         var stand = config.network().station(TransitMode.TAXI, "taxi_01").orElseThrow();
-        assertEquals(List.of("train_station"), TransitOptions.destinations(config, stand).stream()
-                .map(TransitOptions.Option::station).filter(station -> station.mode() == TransitMode.TRAIN).map(Station::id).toList());
+        assertEquals(List.of(TransitMode.BUILDING), config.taxi().destinations(config.network(), TaxiKind.NORMAL, stand).stream()
+                .map(TransitOptions.Option::station).filter(station -> station.id().equals("train_station")).map(Station::mode).toList(),
+                "기차역은 건물 목록에만 나온다");
+    }
+
+    @Test
+    void shippedTaxiCabinsAreLaidOutFromThreePoints() throws IOException {
+        var taxi = shippedWith("taxi_cabin_1", "taxi_cabin_2", "taxi_cabin_row2", "taxi_vip_cabin_1").taxi();
+
+        assertEquals(20, taxi.normal().cells().size());
+        assertTrue(taxi.open(TaxiKind.NORMAL));
+        assertEquals(1, taxi.vip().cells().size(), "간격을 모르면 첫 칸만 쓴다");
+        assertTrue(!taxi.open(TaxiKind.VIP), "도로 블록을 정하기 전에는 부를 수 없다");
     }
 
     @Test
@@ -192,6 +212,6 @@ class TransitConfigLoaderTest {
         var read = config.taxiMap().orElseThrow(() -> new AssertionError(config.warnings()));
         assertEquals(-10.5, read.zones().getFirst().sheet().view().x1());
         assertEquals("marker_north", read.routeMarkers().get("north_loop"));
-        assertEquals(4500, config.taxi().baseFare(), "나머지 택시 설정은 그대로 읽는다");
+        assertEquals(4500, config.taxi().normal().rates().baseFare(), "나머지 택시 설정은 그대로 읽는다");
     }
 }

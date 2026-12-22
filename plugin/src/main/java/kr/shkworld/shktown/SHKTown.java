@@ -86,6 +86,7 @@ public class SHKTown extends JavaPlugin {
     /** 내비 (navigation.yml). */
     private kr.shkworld.shktown.service.navigation.Navigation navigation;
     private kr.shkworld.shktown.service.transit.TransitUse transitUse;
+    private kr.shkworld.shktown.service.transit.TaxiDesk taxiDesk;
     private kr.shkworld.shktown.listener.combat.CombatTracker combat;
     private kr.shkworld.shktown.service.transit.TransitDisplays transitDisplays;
     /** 폰 배지: 받을 수 있는 선물 수. 선물함이 꺼져 있으면 null. */
@@ -984,7 +985,7 @@ public class SHKTown extends JavaPlugin {
                     livingJobs.placeholders(navigation::placeholder, "nav_");
                 }
                 if (transitUse != null) {
-                    livingJobs.placeholders(new kr.shkworld.shktown.service.transit.TransitPlaceholders(transitUse)::placeholder,
+                    livingJobs.placeholders(new kr.shkworld.shktown.service.transit.TransitPlaceholders(transitUse, taxiDesk)::placeholder,
                             kr.shkworld.shktown.service.transit.TransitPlaceholders.PREFIX);
                 }
                 if (notices != null) {
@@ -1330,7 +1331,7 @@ public class SHKTown extends JavaPlugin {
     }
 
     /**
-     * 교통 (transit.md): 설정·정류장 읽기, 결제와 이동, 버스 승객, 정류장의 버스·택시, 이용 명령과 화면 값.
+     * 교통 (transit.md): 설정·정류장 읽기, 결제와 이동, 버스 승객, 정류장의 버스와 택시 승차장, 이용 명령과 화면 값.
      * 결제 확인(MeowEco 검증)을 쓸 수 없으면 서비스만 만들지 않고 설정·목록 명령은 열어 둔다.
      */
     private void enableTransit(String currency) {
@@ -1380,6 +1381,7 @@ public class SHKTown extends JavaPlugin {
         }
         kr.shkworld.shktown.service.transit.TrainRides trains = null;
         kr.shkworld.shktown.service.transit.TrainTickets tickets = null;
+        kr.shkworld.shktown.service.transit.TaxiRides taxis = null;
         if (payments != null) {
             trains = new kr.shkworld.shktown.service.transit.TrainRides(this, messages, settings::get, this::transitBlockedStates,
                     payments, mover, returns, alphaData.events());
@@ -1391,34 +1393,41 @@ public class SHKTown extends JavaPlugin {
             getServer().getPluginManager().registerEvents(tickets, this);
             java.util.Objects.requireNonNull(getCommand(kr.shkworld.shktown.service.transit.TrainTickets.QUANTITY_COMMAND))
                     .setExecutor(tickets);
+            taxis = new kr.shkworld.shktown.service.transit.TaxiRides(this, messages, settings::get, this::transitBlockedStates,
+                    payments, mover, returns, alphaData.events());
+            getServer().getPluginManager().registerEvents(taxis, this);
         }
         transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get,
-                this::transitBlockedStates, trips, buses, payments, boarding, trains, tickets, fares, currency, alphaData.events());
+                this::transitBlockedStates, trips, buses, payments, boarding, trains, tickets,
+                taxis, fares, currency, alphaData.events());
         getServer().getPluginManager().registerEvents(transitUse, this);
+        taxiDesk = new kr.shkworld.shktown.service.transit.TaxiDesk(this, messages, transitUse, taxis, this::transitBlockedStates,
+                player -> premium != null && premium.status().isPremium(player.getUniqueId()), fares, currency, alphaData.events());
+        getServer().getPluginManager().registerEvents(taxiDesk, this);
         // Glyphwork가 없으면 그 API를 쓰는 클래스를 읽지 않는다. 약도 대신 목록 화면이 열린다.
         java.util.function.Predicate<org.bukkit.entity.Player> taxiMap = getServer().getPluginManager().isPluginEnabled("Glyphwork")
-                ? new kr.shkworld.shktown.service.transit.TaxiMapScreen(this, transitUse, messages)::open : player -> false;
-        var screens = new kr.shkworld.shktown.service.transit.TransitScreens(this, transitUse, messages, taxiMap);
+                ? new kr.shkworld.shktown.service.transit.TaxiMapScreen(this, transitUse, taxiDesk, messages)::open : player -> false;
+        var screens = new kr.shkworld.shktown.service.transit.TransitScreens(this, transitUse, taxiDesk, messages, taxiMap);
         transitDisplays = new kr.shkworld.shktown.service.transit.TransitDisplays(this, messages, settings::get, buses);
         settings.onReload(transitDisplays::reload);
         transitDisplays.reload();
         getServer().getPluginManager().registerEvents(
                 new kr.shkworld.shktown.service.transit.TransitClicks(transitUse, screens, transitDisplays), this);
-        new kr.shkworld.shktown.command.TransitCommand(this, transitUse, screens, messages).enable();
+        new kr.shkworld.shktown.command.TransitCommand(this, transitUse, taxiDesk, screens, messages).enable();
     }
 
-    /** 버스 요금의 확보·정산·환불. 영수증 결제, 은행 장부, 이용 기록 테이블 중 하나라도 없으면 null이고 그 수단을 막는다. */
+    /** 교통 요금의 확보·정산·환불. 영수증 결제, 은행 장부, 이용 기록 테이블 중 하나라도 없으면 null이고 그 수단을 막는다. */
     private kr.shkworld.shktown.service.transit.TripPayments transitPayments(String currency) {
         var records = new kr.shkworld.shktown.persistence.transit.TripRecords();
         var escrow = bank == null || currency.isEmpty() ? null : economy.transitEscrow(records, bank.ledger(), currency);
         if (escrow == null) {
-            getLogger().warning("교통: 검증된 MeowEco 영수증 결제·은행 장부가 없어 순환 버스와 기차를 탈 수 없습니다.");
+            getLogger().warning("교통: 검증된 MeowEco 영수증 결제·은행 장부가 없어 순환 버스와 기차, 택시를 탈 수 없습니다.");
             return null;
         }
         try {
             records.initialize(licenseDatabase);
         } catch (java.io.IOException | java.sql.SQLException e) {
-            getLogger().log(java.util.logging.Level.SEVERE, "교통: 이용 기록 테이블을 준비하지 못해 순환 버스와 기차를 탈 수 없습니다.", e);
+            getLogger().log(java.util.logging.Level.SEVERE, "교통: 이용 기록 테이블을 준비하지 못해 순환 버스와 기차, 택시를 탈 수 없습니다.", e);
             return null;
         }
         var payments = new kr.shkworld.shktown.service.transit.TripPayments(this, licenseDatabase, escrow, records, bank.ledger(),

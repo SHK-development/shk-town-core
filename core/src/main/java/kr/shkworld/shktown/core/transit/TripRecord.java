@@ -85,6 +85,12 @@ public record TripRecord(UUID id, Kind kind, UUID playerId, String playerName, S
                 State.REFUSED, why, requestedAt, OptionalLong.empty(), OptionalLong.of(requestedAt));
     }
 
+    /** 배정한 택시 칸을 적는다. */
+    public TripRecord withCell(String assigned) {
+        return new TripRecord(id, kind, playerId, playerName, route, fromId, toId, assigned, distance, tickets, fare, refunded,
+                treasury, state, reason, requestedAt, boardedAt, endedAt);
+    }
+
     /** 쓰거나 산 기차표 수를 적는다. */
     public TripRecord withTickets(int count) {
         return new TripRecord(id, kind, playerId, playerName, route, fromId, toId, cell, distance, count, fare, refunded,

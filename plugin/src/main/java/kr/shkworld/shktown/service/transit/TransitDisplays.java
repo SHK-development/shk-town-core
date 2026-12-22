@@ -116,9 +116,9 @@ public final class TransitDisplays {
             }
         }
         for (var stand : network.stations(TransitMode.TAXI)) {
-            next.add(new Place(Optional.of(new Target(stand, Optional.empty())), stand.world(), Optional.of(objects.taxi()),
-                    objects.spot(stand, objects.taxi(), 0, 1), objects.taxi().item(),
-                    () -> messages.get("transit-use.taxi-object", "station", stand.name())));
+            next.add(new Place(Optional.of(new Target(stand, Optional.empty())), stand.world(), Optional.of(objects.taxiStand()),
+                    objects.spot(stand, objects.taxiStand(), 0, 1), objects.taxiStand().item(),
+                    () -> messages.get("transit-use.taxi.object", "station", stand.name())));
         }
         if (current.train().open()) {
             current.train().ends().stream().flatMap(end -> end.sign().stream()).forEach(sign -> next.add(new Place(Optional.empty(),

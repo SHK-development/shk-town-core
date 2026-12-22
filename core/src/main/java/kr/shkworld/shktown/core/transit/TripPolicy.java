@@ -22,11 +22,8 @@ public final class TripPolicy {
         if (state.isPresent()) {
             return state.get();
         }
-        if (mode == TransitMode.TRAIN) {
-            return new TripDecision.Refused(Refusal.MODE_UNAVAILABLE); // 표로 탄다 (TrainLine)
-        }
-        if (mode == TransitMode.TAXI) {
-            return decideTaxi(fromId, toId);
+        if (mode != TransitMode.BUS) {
+            return new TripDecision.Refused(Refusal.MODE_UNAVAILABLE); // 기차는 표로 타고 택시는 불러서 탄다
         }
         var fare = config.fare(mode);
         if (fare.isEmpty()) {
@@ -41,14 +38,13 @@ public final class TripPolicy {
         if (from.get().id().equals(to.get().id())) {
             return new TripDecision.Refused(Refusal.SAME_STATION);
         }
-        if (mode == TransitMode.BUS && !from.get().island().equals(to.get().island())) {
+        if (!from.get().island().equals(to.get().island())) {
             return new TripDecision.Refused(Refusal.OTHER_ISLAND);
         }
-        if (mode == TransitMode.BUS && network.directRoutes(from.get().id(), to.get().id()).isEmpty()) {
+        if (network.directRoutes(from.get().id(), to.get().id()).isEmpty()) {
             return new TripDecision.Refused(Refusal.NO_ROUTE);
         }
-        var price = mode == TransitMode.BUS ? config.busFare(from.get().id(), to.get().id()) : fare;
-        return new TripDecision.Accepted(mode, price.orElseThrow(), from.get(), to.get());
+        return new TripDecision.Accepted(mode, config.busFare(from.get().id(), to.get().id()).orElseThrow(), from.get(), to.get());
     }
 
     /**
@@ -78,23 +74,27 @@ public final class TripPolicy {
                 .map(state -> new TripDecision.Refused(Refusal.BLOCKED_STATE, state));
     }
 
-    /** 택시: 출발은 승강장, 도착은 승강장·정류장·역이고, 요금은 구간 거리로 계산한다. */
-    private TripDecision decideTaxi(String fromId, String toId) {
-        var from = config.network().station(TransitMode.TAXI, fromId);
-        if (from.isEmpty()) {
-            return new TripDecision.Refused(Refusal.UNKNOWN_STATION);
+    /**
+     * 택시를 부를 때의 판정. 부를 수 있는 자리인지와 빈 칸은 호출하는 쪽이 본다.
+     *
+     * @param from 일반 택시는 승차장, VIP 택시는 부른 자리 ({@link TaxiRules})
+     */
+    public TripDecision decideTaxi(TaxiKind kind, Station from, String toId, Set<BlockedState> active) {
+        var state = blocked(active);
+        if (state.isPresent()) {
+            return state.get();
         }
-        if (from.get().id().equals(TransitNetwork.key(toId))) {
+        if (from.id().equals(TransitNetwork.key(toId))) {
             return new TripDecision.Refused(Refusal.SAME_STATION);
         }
         var key = TransitNetwork.key(toId);
-        for (var option : TransitOptions.destinations(config, from.get())) {
+        for (var option : config.taxi().destinations(config.network(), kind, from)) {
             if (TransitNetwork.key(option.station().id()).equals(key)) {
-                return new TripDecision.Accepted(TransitMode.TAXI, option.fare().orElseThrow(), from.get(), option.station());
+                return new TripDecision.Accepted(TransitMode.TAXI, option.fare().orElseThrow(), from, option.station());
             }
         }
         boolean elsewhere = Arrays.stream(TransitMode.values()).flatMap(mode -> config.network().station(mode, key).stream())
-                .anyMatch(station -> !station.island().equals(from.get().island()));
+                .anyMatch(station -> !station.island().equals(from.island()));
         return new TripDecision.Refused(elsewhere ? Refusal.OTHER_ISLAND : Refusal.UNKNOWN_STATION);
     }
 

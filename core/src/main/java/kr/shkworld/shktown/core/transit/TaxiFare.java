@@ -20,9 +20,9 @@ public final class TaxiFare {
     private TaxiFare() {
     }
 
-    public static long fare(TransitConfig.TaxiProvisional values, TransitNetwork network, Station from, Station to) {
+    public static long fare(TaxiRates values, TransitNetwork network, Station from, Station to) {
         boolean crossIsland = !from.island().equals(to.island());
-        double distance = crossIsland ? crossIslandDistance(values, network, from, to) : distance(from, to);
+        double distance = travelled(values, network, from, to);
         var raw = values.perBlock().multiply(BigDecimal.valueOf(distance)).add(BigDecimal.valueOf(values.baseFare()));
         var metered = Math.max(values.minFare(), Math.min(values.maxFare(), raw.setScale(0, RoundingMode.CEILING).longValue()));
         if (crossIsland) {
@@ -33,8 +33,13 @@ public final class TaxiFare {
         return Math.max(1, metered);
     }
 
+    /** 요금과 이동 시간에 쓰는 거리(블록). */
+    public static double travelled(TaxiRates values, TransitNetwork network, Station from, Station to) {
+        return from.island().equals(to.island()) ? distance(from, to) : crossIslandDistance(values, network, from, to);
+    }
+
     /** 다른 섬으로 갈 때 요금에 쓰는 거리(블록): 출발 섬 안의 구간 + 섬 간 기준 거리 + 도착 섬 안의 구간. */
-    public static double crossIslandDistance(TransitConfig.TaxiProvisional values, TransitNetwork network, Station from,
+    public static double crossIslandDistance(TaxiRates values, TransitNetwork network, Station from,
                                             Station to) {
         return distanceToGateway(network, from) + values.interIslandDistance() + distanceToGateway(network, to);
     }

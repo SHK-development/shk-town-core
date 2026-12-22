@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 
 /**
@@ -21,27 +22,23 @@ public final class TransitOptions {
     public record Here(Station station, double distance) {
     }
 
-    /** 목적지 하나. 요금이 비어 있으면 요금이 정해지지 않은 것이고, 거리는 같은 섬의 택시에서만 있다. */
-    public record Option(Station station, OptionalLong fare, OptionalDouble distance) {
+    /** 목적지 하나. 요금이 비어 있으면 요금이 정해지지 않은 것이다. 거리와 타고 가는 시간은 택시에만 있고, 거리는 같은 섬일 때만 있다. */
+    public record Option(Station station, OptionalLong fare, OptionalDouble distance, OptionalInt seconds) {
     }
 
-    /**
-     * 반경 안에서 가장 가까운 정류장이나 승강장. 거리가 같으면 버스, 택시 순으로 고른다.
-     */
+    /** 반경 안에서 가장 가까운 버스 정류장. 택시는 휴대폰에서 부르고({@link TaxiRules}) 기차는 개찰구에서 탄다. */
     public static Optional<Here> nearest(TransitConfig config, String world, double x, double y, double z) {
-        var stations = new ArrayList<>(config.network().stations(TransitMode.BUS));
-        stations.addAll(config.network().stations(TransitMode.TAXI));
-        return nearest(stations, world, x, y, z, config.boardRadius() * config.boardRadius());
+        return nearest(config.network().stations(TransitMode.BUS), world, x, y, z, config.boardRadius() * config.boardRadius());
     }
 
     /**
      * 반경과 상관없이 그 월드에서 다른 섬으로 가는 수단의 가장 가까운 곳: 기차역, 섬 간 택시를 켰으면 택시 승강장도
-     * (내비가 다른 월드 목적지 대신 안내할 곳). 없으면 비어 있다. 거리가 같을 때의 순서는 {@link #nearest}와 같다.
+     * (내비가 다른 월드 목적지 대신 안내할 곳). 없으면 비어 있다.
      */
     public static Optional<Here> nearestInWorld(TransitConfig config, String world, double x, double y, double z) {
         var stations = new ArrayList<>(config.network().stations(TransitMode.TRAIN));
         config.train().ends().stream().map(TrainLine.End::platform).forEach(stations::add);
-        if (config.taxiRide().interIsland()) {
+        if (config.taxi().interIsland()) {
             stations.addAll(config.network().stations(TransitMode.TAXI));
         }
         return nearest(stations, world, x, y, z, Double.POSITIVE_INFINITY);
@@ -64,8 +61,8 @@ public final class TransitOptions {
     public static List<Option> destinations(TransitConfig config, Station from) {
         return switch (from.mode()) {
             case BUS -> bus(config, from);
-            case TAXI -> taxi(config, from);
-            case TRAIN, BUILDING -> List.of(); // 기차는 표로 정해진 상대편 역에만 간다
+            // 택시 목적지는 부르는 종류마다 다르고(TaxiRules), 기차는 표로 정해진 상대편 역에만 간다
+            case TAXI, TRAIN, BUILDING -> List.of();
         };
     }
 
@@ -82,27 +79,7 @@ public final class TransitOptions {
         for (var id : ids) {
             config.network().station(TransitMode.BUS, id).filter(station -> station.island().equals(from.island()))
                     .ifPresent(station -> result.add(new Option(station, optional(config.busFare(from.id(), station.id())),
-                            OptionalDouble.empty())));
-        }
-        return result;
-    }
-
-    /** 건물, 승강장, 버스 정류장, 기차역 순서로 설정에 적은 차례(노선도 번호순)대로. 다른 섬은 설정으로 켰을 때만 넣는다. */
-    private static List<Option> taxi(TransitConfig config, Station from) {
-        var network = config.network();
-        var result = new ArrayList<Option>();
-        for (var mode : List.of(TransitMode.BUILDING, TransitMode.TAXI, TransitMode.BUS, TransitMode.TRAIN)) {
-            if (!config.taxiRide().categories().contains(mode.key())) {
-                continue;
-            }
-            for (var station : network.stations(mode)) {
-                boolean sameIsland = station.island().equals(from.island());
-                if (station.id().equals(from.id()) || !sameIsland && !config.taxiRide().interIsland()) {
-                    continue;
-                }
-                result.add(new Option(station, OptionalLong.of(TaxiFare.fare(config.taxi(), network, from, station)),
-                        sameIsland ? OptionalDouble.of(TaxiFare.distance(from, station)) : OptionalDouble.empty()));
-            }
+                            OptionalDouble.empty(), OptionalInt.empty())));
         }
         return result;
     }

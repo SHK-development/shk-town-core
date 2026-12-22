@@ -59,7 +59,7 @@ final class TransitTestNetwork {
     /** 정류장과 노선을 직접 넣은 설정. 나머지는 기본값이고 버스 요금은 300원이다. */
     static TransitConfig with(TransitNetwork network) {
         var base = TransitConfig.empty();
-        return new TransitConfig(java.util.Optional.of(300L), base.train(), base.taxi(), base.taxiRide(), base.taxiMap(), base.boardRadius(),
+        return new TransitConfig(java.util.Optional.of(300L), base.train(), base.taxi(), base.taxiMap(), base.boardRadius(),
                 base.menus(), base.objects(), base.searchRange(), java.util.EnumSet.allOf(BlockedState.class),
                 base.combatSeconds(), base.hub(), network, List.of());
     }
