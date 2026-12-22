@@ -7,6 +7,8 @@ import kr.shkworld.shktown.core.transit.TransitMode;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.logging.Level;
 
 /**
@@ -19,16 +21,16 @@ public final class TransitSettings {
     private final JavaPlugin plugin;
     private final Locations locations;
     private volatile TransitConfig config = TransitConfig.empty();
-    private Runnable reloaded = () -> {};
+    private final List<Runnable> reloaded = new ArrayList<>();
 
     public TransitSettings(JavaPlugin plugin, Locations locations) {
         this.plugin = plugin;
         this.locations = locations;
     }
 
-    /** 설정을 다시 읽은 뒤 할 일 (정류장이 곧 내비 목적지이므로 내비도 다시 읽는다). */
+    /** 설정을 다시 읽은 뒤 할 일을 더한다 (내비 목적지, 정류장에 세워 둔 버스·택시). */
     public void onReload(Runnable reloaded) {
-        this.reloaded = reloaded;
+        this.reloaded.add(reloaded);
     }
 
     public TransitConfig get() {
@@ -44,8 +46,9 @@ public final class TransitSettings {
             config = loaded;
             plugin.getLogger().info("교통: 버스 정류장 " + loaded.network().stations(TransitMode.BUS).size() + "곳(노선 "
                     + loaded.network().routes().size() + "개), 기차역 " + loaded.network().stations(TransitMode.TRAIN).size()
-                    + "곳 (경고 " + loaded.warnings().size() + "개)");
-            reloaded.run();
+                    + "곳, 택시 승강장 " + loaded.network().stations(TransitMode.TAXI).size() + "곳, 택시 목적지 건물 "
+                    + loaded.network().stations(TransitMode.BUILDING).size() + "곳 (경고 " + loaded.warnings().size() + "개)");
+            reloaded.forEach(Runnable::run);
             return true;
         } catch (IOException | RuntimeException e) {
             plugin.getLogger().log(Level.WARNING, FILE + "을 읽지 못했습니다. 이전 설정을 그대로 씁니다.", e);

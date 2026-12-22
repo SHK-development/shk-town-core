@@ -28,7 +28,7 @@ public final class BusSchedule {
 
     public BusSchedule(BusRoute route) {
         var order = new ArrayList<>(route.stops());
-        if (!route.loop()) {
+        if (route.mode() == BusRoute.Mode.SHUTTLE) {
             for (int i = route.stops().size() - 2; i > 0; i--) {
                 order.add(route.stops().get(i));
             }

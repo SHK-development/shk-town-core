@@ -1,0 +1,107 @@
+package kr.shkworld.shktown.service.transit;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import kr.shkworld.shktown.core.transit.Station;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Hanging;
+import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
+
+/**
+ * 교통 우클릭: 서 있는 버스·택시·도착 안내판({@link TransitDisplays})과, 객실의 하차벨·노선도 블록 (TRANSIT-REQ-058~060·063).
+ * 객실은 보호된 건축물이라 다른 곳에서 우클릭을 먼저 막아도 동작해야 하므로 취소된 이벤트도 본다.
+ */
+public final class TransitClicks implements Listener {
+    /** 누르고 있을 때 같은 우클릭이 이어지는 것을 거르는 간격(틱). */
+    private static final int REPEAT_TICKS = 8;
+
+    private final TransitUse use;
+    private final TransitScreens screens;
+    private final TransitDisplays displays;
+    private final Map<UUID, Integer> clicked = new HashMap<>();
+
+    public TransitClicks(TransitUse use, TransitScreens screens, TransitDisplays displays) {
+        this.use = use;
+        this.screens = screens;
+        this.displays = displays;
+    }
+
+    @EventHandler
+    public void onEntity(PlayerInteractEntityEvent event) {
+        var player = event.getPlayer();
+        var entity = event.getRightClicked();
+        var target = displays.at(entity);
+        if (target.isPresent()) {
+            event.setCancelled(true);
+            if (event.getHand() != EquipmentSlot.HAND || repeated(player)) {
+                return;
+            }
+            var station = target.get().station();
+            use.focus(player, station);
+            target.get().route().ifPresentOrElse(route -> use.board(player, route, station), () -> screens.open(player));
+            return;
+        }
+        // 벽에 건 액자는 등록할 때 바라본 벽 블록으로도 찾는다
+        var block = entity.getLocation().getBlock();
+        if (event.getHand() == EquipmentSlot.HAND && (cabinUse(player, block) || entity instanceof Hanging hanging
+                && cabinUse(player, block.getRelative(hanging.getAttachedFace())))) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onBlock(PlayerInteractEvent event) {
+        if (event.getAction() == Action.RIGHT_CLICK_BLOCK && event.getHand() == EquipmentSlot.HAND
+                && cabinUse(event.getPlayer(), event.getClickedBlock())) {
+            event.setUseInteractedBlock(Event.Result.DENY);
+            event.setUseItemInHand(Event.Result.DENY);
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        clicked.remove(event.getPlayer().getUniqueId());
+    }
+
+    /** @return 타고 있는 객실의 하차벨이나 노선도였으면 true */
+    private boolean cabinUse(Player player, Block block) {
+        var cabin = use.buses().cabin(player).orElse(null);
+        if (cabin == null) {
+            return false;
+        }
+        boolean bell = contains(cabin.bells(), block);
+        if (!bell && !contains(cabin.maps(), block)) {
+            return false;
+        }
+        if (!repeated(player)) {
+            if (bell) {
+                use.buses().ring(player);
+            } else {
+                screens.open(player);
+            }
+        }
+        return true;
+    }
+
+    private static boolean contains(List<Station> spots, Block block) {
+        return spots.stream().anyMatch(spot -> spot.world().equals(block.getWorld().getName())
+                && (int) Math.floor(spot.x()) == block.getX() && (int) Math.floor(spot.y()) == block.getY()
+                && (int) Math.floor(spot.z()) == block.getZ());
+    }
+
+    private boolean repeated(Player player) {
+        int now = player.getServer().getCurrentTick();
+        var last = clicked.put(player.getUniqueId(), now);
+        return last != null && now - last < REPEAT_TICKS;
+    }
+}

@@ -1,0 +1,84 @@
+package kr.shkworld.shktown.service.transit;
+
+import kr.shkworld.shktown.core.transit.TransitMode;
+import kr.shkworld.shktown.message.Messages;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * 지금 상황에 맞는 교통 화면을 연다: 버스에 타고 있으면 객실, 택시 승강장이면 택시, 순환 버스 정류장이면 도착 안내, 그 밖은 목적지
+ * 선택 (transit.yml {@code menu}). 화면이 없으면 같은 내용을 글로 보여 준다. 우클릭과 명령이 함께 쓴다.
+ */
+public final class TransitScreens {
+    private static final int LIST_LIMIT = 20;
+
+    private final JavaPlugin plugin;
+    private final TransitUse use;
+    private final Messages messages;
+
+    public TransitScreens(JavaPlugin plugin, TransitUse use, Messages messages) {
+        this.plugin = plugin;
+        this.use = use;
+        this.messages = messages;
+    }
+
+    public void open(Player player) {
+        var current = use.config();
+        if (use.buses().riding(player)) {
+            if (!openMenu(player, current.menus().bus())) {
+                messages.send(player, "transit-use.bus.help");
+            }
+            return;
+        }
+        var here = use.here(player);
+        if (here.isEmpty()) {
+            messages.send(player, "transit-use.not-here");
+            return;
+        }
+        var station = here.get().station();
+        var menu = station.mode() == TransitMode.TAXI ? current.menus().taxi()
+                : TransitUse.scheduledStop(current, station) ? current.menus().busStop() : current.menus().choose();
+        if (!openMenu(player, menu)) {
+            list(player);
+        }
+    }
+
+    /** @return 메뉴 이름이 비었거나 UI가 없어 열지 못하면 false */
+    private boolean openMenu(Player player, String menu) {
+        var ui = plugin.getServer().getPluginCommand("shkui");
+        if (menu.isEmpty() || ui == null || ui.getExecutor() == plugin) { // 연결 전에는 Bukkit이 플러그인을 실행기로 돌려준다
+            return false;
+        }
+        plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), "shkui open " + menu + " " + player.getName());
+        return true;
+    }
+
+    /** 갈 수 있는 곳과 다음 버스를 글로 보여 준다. */
+    public void list(Player player) {
+        var view = use.view(player);
+        if (view.here().isEmpty()) {
+            messages.send(player, "transit-use.not-here");
+            return;
+        }
+        var station = view.here().get().station();
+        for (var arrival : view.arrivals()) {
+            player.sendMessage(messages.get(arrival.here() ? "transit-use.bus.board-here" : "transit-use.bus.board-coming",
+                    "line", arrival.route().label(), "seconds", String.valueOf(arrival.seconds())));
+        }
+        if (TransitUse.scheduledStop(use.config(), station)) {
+            messages.send(player, "transit-use.bus.board-by-click");
+            return;
+        }
+        var options = view.options();
+        messages.send(player, "transit-use.list-header", "station", station.name(), "count", String.valueOf(options.size()));
+        for (var option : options.subList(0, Math.min(LIST_LIMIT, options.size()))) {
+            player.sendMessage(option.fare().isPresent()
+                    ? messages.get("transit-use.list-line", "id", option.station().id(), "name", option.station().name(),
+                            "fare", String.format("%,d", option.fare().getAsLong()))
+                    : messages.get("transit-use.list-line-undecided", "id", option.station().id(), "name", option.station().name()));
+        }
+        if (options.size() > LIST_LIMIT) {
+            messages.send(player, "transit-use.list-more", "count", String.valueOf(options.size() - LIST_LIMIT));
+        }
+    }
+}

@@ -29,8 +29,8 @@ final class TransitTestNetwork {
     static Map<String, Object> root(Map<String, Object> extra) {
         var root = new LinkedHashMap<String, Object>();
         root.put("bus", Map.of("fare", 300, "routes", List.of(
-                Map.of("id", "r1", "stops", List.of("bus_a", "bus_b", "bus_c")),
-                Map.of("id", "r2", "stops", List.of("bus_c", "bus_d", "bus_a")))));
+                Map.of("id", "r1", "mode", "teleport", "stops", List.of("bus_a", "bus_b", "bus_c")),
+                Map.of("id", "r2", "mode", "teleport", "stops", List.of("bus_c", "bus_d", "bus_a")))));
         root.put("train", Map.of("fare", 500, "stations", List.of("train_city", "train_farm")));
         root.put("taxi", Map.of("stands", List.of("stand_a", "stand_b", "stand_far")));
         root.putAll(extra);
@@ -41,7 +41,25 @@ final class TransitTestNetwork {
         return TransitConfig.parse(root(extra), REGISTRY);
     }
 
-    static Station nav(String id, String world, double x, double y, double z) {
-        return new Station(id, TransitMode.TAXI, id, world, x, y, z, 0, 0, java.util.Optional.empty());
+    /** 월드 이름을 섬으로 쓰는 정류장. */
+    static Station stop(String id, String world, double x) {
+        return new Station(id, TransitMode.BUS, id, world, x, 64, 0, 0, 0, java.util.Optional.empty());
+    }
+
+    /** 1섬의 순환 노선 (정차 2초, 이동 3초). */
+    static BusRoute loop(String... stops) {
+        return route(BusRoute.Mode.LOOP, stops);
+    }
+
+    static BusRoute route(BusRoute.Mode mode, String... stops) {
+        return new BusRoute("r", "01", "북부 순환", "world", mode, List.of(stops), java.util.Optional.empty(), 3, 2,
+                java.util.Optional.empty(), java.util.Optional.empty());
+    }
+
+    /** 정류장과 노선을 직접 넣은 설정. 나머지는 기본값이고 버스 요금은 300원이다. */
+    static TransitConfig with(TransitNetwork network) {
+        var base = TransitConfig.empty();
+        return new TransitConfig(java.util.Optional.of(300L), base.trainFare(), base.taxi(), base.taxiRide(), base.boardRadius(),
+                base.menus(), base.objects(), base.searchRange(), java.util.EnumSet.allOf(BlockedState.class), network, List.of());
     }
 }

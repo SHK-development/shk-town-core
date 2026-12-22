@@ -41,8 +41,8 @@ worlds:
 #   workbench.yml   stations.<작업대>.blocks: [{ref: bench_crafting_1}]   (지점이 놓인 블록, 좌표 문자열과 섞어 쓸 수 있다)
 #   theft-sites.yml vending: [{ref: vending_plaza_1}]   (절도 자판기 블록. 이 파일은 /shktheft add 명령도 쓴다)
 #
-# 교통 지점 ID: 정류장 bus_*, 객실 bus_interior, 기차역 train_*, 택시 승강장 taxi_*는 transit.yml에 미리 적혀 있다. 그 자리에 서서
-# /shkmap set <지점 id>로 등록하면 이 파일에 좌표가 저장되고 재시작 없이 쓰인다. 손으로 적어도 된다.
+# 교통 지점 ID(정류장 bus_*, 객실 bus_interior_*, 기차역 train_*, 택시 승강장 taxi_*, 건물 building_*)는 transit.yml에 미리 적혀 있다.
+# 그 자리에 서서 /shkmap set <지점 id> <사유>로 등록하면 이 파일에 좌표가 저장되고 재시작 없이 쓰인다. 손으로 적어도 된다.
 points: {}
 
 # 구역: kind(용도, 소문자 단어: fishing·mining·woodcutting·farming·slaughter·cityhall 등), world,

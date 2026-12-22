@@ -1,7 +1,6 @@
 package kr.shkworld.shktown.service.transit;
 
 import kr.shkworld.shktown.core.transit.BlockedState;
-import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.core.transit.TransitMode;
 import kr.shkworld.shktown.core.transit.TripDecision;
@@ -11,7 +10,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -33,22 +31,18 @@ public final class TripService {
     private final TripFareService fares;
     private final Supplier<TransitConfig> config;
     private final Function<Player, Set<BlockedState>> activeStates;
-    /** 택시 목적지 중 내비 분류에서 가져오는 것. 이용 흐름(TransitUse)의 목록·판정과 같은 함수여야 한다. */
-    private final Function<Set<String>, List<Station>> taxiExtras;
     private final TripMover mover;
     private final String currency;
     /** 요청이 끝나지 않은 플레이어 (메인 스레드에서만 접근). */
     private final Set<UUID> riding = new HashSet<>();
 
     public TripService(JavaPlugin plugin, PlayerTasks tasks, TripFareService fares, Supplier<TransitConfig> config,
-                       Function<Player, Set<BlockedState>> activeStates, Function<Set<String>, List<Station>> taxiExtras,
-                       TripMover mover, String currency) {
+                       Function<Player, Set<BlockedState>> activeStates, TripMover mover, String currency) {
         this.plugin = plugin;
         this.tasks = tasks;
         this.fares = fares;
         this.config = config;
         this.activeStates = activeStates;
-        this.taxiExtras = taxiExtras;
         this.mover = mover;
         this.currency = currency;
     }
@@ -56,22 +50,16 @@ public final class TripService {
     /** 결제 뒤 이동 직전에 이용 불가 상태가 확인되어 이동하지 않은 사유. */
     static final String BLOCKED_AFTER_CHARGE = "blocked-after-charge";
 
-    /** 이 서비스가 쓰는 판정 규칙 (택시 내비 목적지 포함). */
-    TripPolicy policy(TransitConfig current) {
-        return new TripPolicy(current, taxiExtras);
-    }
-
     /** 메인 스레드에서 부른다. {@code done}도 메인 스레드에서 한 번 불린다. */
     public void ride(Player player, TransitMode mode, String fromStationId, String toStationId, Consumer<TripOutcome> done) {
-        ride(player, mode, fromStationId, toStationId, mover, done);
+        ride(player, mode, new TripPolicy(config.get()).decide(mode, fromStationId, toStationId, activeStates.apply(player)),
+                mover, done);
     }
 
-    /** 요금을 받은 뒤 {@code mover}로 옮긴다. 버스는 목적지로 바로 가지 않고 객실에 태우므로 이쪽을 쓴다. */
-    void ride(Player player, TransitMode mode, String fromStationId, String toStationId, TripMover mover,
-              Consumer<TripOutcome> done) {
+    /** 이미 판정한 이용의 요금을 받고 {@code mover}로 옮긴다. 순환 버스는 목적지가 아니라 객실로 태우므로 이쪽을 쓴다. */
+    void ride(Player player, TransitMode mode, TripDecision decision, TripMover mover, Consumer<TripOutcome> done) {
         var id = player.getUniqueId();
         var current = config.get();
-        var decision = policy(current).decide(mode, fromStationId, toStationId, activeStates.apply(player));
         if (decision instanceof TripDecision.Refused refused) {
             done.accept(new TripOutcome.Refused(refused.reason(), refused.state(),
                     current.fare(mode).orElse(0L)));

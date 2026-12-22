@@ -16,6 +16,9 @@ import java.util.Optional;
 public final class TransitPlaceholders {
     public static final String PREFIX = "transit_";
 
+    private static final TransitMenu.View NOWHERE =
+            new TransitMenu.View(Optional.empty(), List.of(), index -> false, List.of(), 0);
+
     private final TransitUse use;
 
     public TransitPlaceholders(TransitUse use) {
@@ -33,12 +36,8 @@ public final class TransitPlaceholders {
             return BusView.value(key, player == null ? Optional.empty() : use.buses().view(player));
         }
         if (player == null) {
-            return TransitMenu.value(key, Optional.empty(), List.of(), index -> false) == null ? null : "";
+            return TransitMenu.value(key, NOWHERE) == null ? null : "";
         }
-        var here = use.here(player);
-        var config = use.config();
-        var options = use.options(config, here);
-        return TransitMenu.value(key, here, options, index -> use.enough(player, options.get(index)),
-                index -> use.nextBus(config, here, options.get(index)));
+        return TransitMenu.value(key, use.view(player));
     }
 }

@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 class BusScheduleTest {
     /** 정차 2초 + 이동 3초 = 한 구간 100틱. */
-    private static final BusSchedule LOOP = new BusSchedule(new BusRoute("r", "r", List.of("hall", "a", "b")));
+    private static final BusSchedule LOOP = new BusSchedule(TransitTestNetwork.loop("hall", "a", "b"));
 
     @Test
     void stopsTwoSecondsThenMovesThree() {
@@ -24,14 +24,13 @@ class BusScheduleTest {
     @Test
     void loopReturnsToTheFirstStopAndNorthLapIs25Seconds() {
         assertEquals(List.of("hall", "a", "b", "hall"), IntStream.range(0, 4).mapToObj(LOOP::stopOf).toList());
-        var north = new BusSchedule(new BusRoute("n", "n", List.of("hall", "1", "2", "3", "4")));
+        var north = new BusSchedule(TransitTestNetwork.loop("hall", "1", "2", "3", "4"));
         assertEquals(25 * 20, north.ticksUntil(0, north.nextLeg(1, "hall")), "북부 한 바퀴 25초 (REQ-052)");
     }
 
     @Test
     void shuttleComesBackThroughTheSameStops() {
-        var shuttle = new BusSchedule(new BusRoute("s", "", "s", List.of("a", "b", "c"), false, Optional.empty(), 3, 2,
-                Optional.empty()));
+        var shuttle = new BusSchedule(TransitTestNetwork.route(BusRoute.Mode.SHUTTLE, "a", "b", "c"));
         assertEquals(List.of("a", "b", "c", "b", "a"), IntStream.range(0, 5).mapToObj(shuttle::stopOf).toList());
         assertEquals(4, shuttle.lap());
     }
@@ -48,50 +47,66 @@ class BusScheduleTest {
     }
 
     @Test
-    void tripGetsOffAtTheDestinationAndNeverSkipsAStop() {
-        var trip = new BusTrip(new BusRoute("r", "r", List.of("hall", "a", "b")), 0, "b");
+    void withoutBellOrReservationTheRiderStaysOnPastAWholeLap() {
+        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a", "b"), 0);
         assertTrue(trip.advance(99).isEmpty());
-        assertEquals(new BusTrip.Arrival("a", false), trip.advance(230).orElseThrow(), "렉으로 두 정류장을 지나도 하나씩");
-        assertEquals(new BusTrip.Arrival("b", true), trip.advance(230).orElseThrow());
-        assertTrue(trip.advance(230).isEmpty());
+        for (int leg = 1; leg <= 7; leg++) {
+            assertFalse(trip.advance(700).orElseThrow().alight(), "렉으로 여러 정류장을 지나도 하나씩, 내리지 않는다");
+        }
+        assertEquals("a", trip.currentStop());
+        assertTrue(trip.advance(700).isEmpty());
     }
 
     @Test
-    void bellGetsOffAtTheNextStopAndCanBeCancelled() {
-        var trip = new BusTrip(new BusRoute("r", "r", List.of("hall", "a", "b")), 0, "b");
-        assertFalse(trip.canAlightNow(10), "탄 정류장에서는 바로 내리지 않는다");
-        assertTrue(trip.toggleBell());
-        assertFalse(trip.toggleBell());
-        assertTrue(trip.toggleBell());
+    void bellWhileMovingGetsOffAtTheNextStopAndCannotBeCancelled() {
+        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a", "b"), 0);
+        assertFalse(trip.ring(50));
+        assertFalse(trip.ring(60));
+        assertTrue(trip.bell());
+        assertEquals(new BusTrip.Arrival("a", true), trip.advance(100).orElseThrow());
+    }
+
+    @Test
+    void bellWhileStoppedGetsOffRightThere() {
+        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a", "b"), 0);
+        assertTrue(trip.ring(39), "탄 정류장에서도 정차 중이면 바로 내린다");
+        assertFalse(trip.bell());
+        assertFalse(trip.ring(110), "도착 처리가 아직이면 그 도착에서 내린다");
+        assertEquals(new BusTrip.Arrival("a", true), trip.advance(110).orElseThrow());
+    }
+
+    @Test
+    void whenGettingOffFailsTheRiderGetsOffAtTheNextStop() {
+        var trip = new BusTrip(TransitTestNetwork.loop("a", "b", "c"), 0);
+        trip.alightAtNextStop();
         assertTrue(trip.advance(100).orElseThrow().alight());
-        assertTrue(trip.canAlightNow(110));
-        assertFalse(trip.canAlightNow(140), "이동 중");
     }
 
     @Test
-    void oneFareIsOneLapAtMost() {
-        var trip = new BusTrip(new BusRoute("r", "r", List.of("hall", "a", "b")), 1, "b");
-        assertEquals("b", trip.advance(200).orElseThrow().stopId());
-        assertFalse(trip.redirect("b"), "이미 지난 정류장");
-        assertTrue(trip.redirect("hall"));
-        assertEquals("hall", trip.destination());
-        assertFalse(trip.redirect("elsewhere"));
-        assertTrue(trip.advance(300).orElseThrow().alight());
-        assertEquals(new BusTrip.Arrival("a", true), trip.advance(400).orElseThrow(), "탄 곳으로 돌아오면 끝");
+    void reservationGetsOffOnlyThereAndPickingItAgainCancels() {
+        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a", "b"), 0);
+        assertFalse(trip.reserve("elsewhere"));
+        assertTrue(trip.reserve("b"));
+        assertEquals("b", trip.destination());
+        assertFalse(trip.advance(200).orElseThrow().alight());
+        assertTrue(trip.advance(200).orElseThrow().alight());
+        assertTrue(trip.reserve("b"));
+        assertEquals("", trip.destination());
     }
 
     @Test
     void viewShowsTheRideAndIsEmptyOffTheBus() {
-        var stops = List.of(TransitTestNetwork.nav("hall", "world", 0, 64, 0), TransitTestNetwork.nav("a", "world", 1, 64, 0),
-                TransitTestNetwork.nav("b", "world", 2, 64, 0));
-        var route = new BusRoute("r", "01", "북부 순환", List.of("hall", "a", "b"), true, Optional.empty(), 3, 2, Optional.empty());
-        var view = Optional.of(new BusView(BusView.State.MOVING, route, "hall", "a", 3, "a", true, stops));
+        var stops = List.of(TransitTestNetwork.stop("hall", "world", 0), TransitTestNetwork.stop("a", "world", 1),
+                TransitTestNetwork.stop("b", "world", 2));
+        var view = Optional.of(new BusView(false, TransitTestNetwork.loop("hall", "a", "b"), "hall", "a", 3, "a", true, true, stops));
 
         assertEquals("moving", BusView.value("bus_state", view));
         assertEquals("01", BusView.value("bus_number", view));
         assertEquals("hall", BusView.value("bus_current", view));
         assertEquals("3", BusView.value("bus_eta", view));
         assertEquals("yes", BusView.value("bus_bell", view));
+        assertEquals("yes", BusView.value("bus_premium", view));
+        assertEquals("a", BusView.value("bus_dest_id", view));
         assertEquals("current", BusView.value("bus_stop_1_mark", view));
         assertEquals("dest", BusView.value("bus_stop_2_mark", view), "내릴 곳이 다음 정류장보다 먼저");
         assertEquals("", BusView.value("bus_stop_4_name", view));

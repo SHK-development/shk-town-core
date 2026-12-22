@@ -48,16 +48,11 @@ public final class TransitNetwork {
         return routes;
     }
 
-    /** 두 정류장을 모두 지나는 노선이 있는가 (버스는 같은 노선 안에서만 이동한다). */
-    public boolean sharesRoute(String fromId, String toId) {
-        return !routesBetween(fromId, toId).isEmpty();
-    }
-
-    /** 두 정류장을 모두 지나는 노선. */
-    public List<BusRoute> routesBetween(String fromId, String toId) {
+    /** 두 정류장 사이를 바로 이동하는 노선 (시간표로 도는 노선은 버스를 타야 하므로 들어가지 않는다). */
+    public List<BusRoute> directRoutes(String fromId, String toId) {
         var from = key(fromId);
         var to = key(toId);
-        return routes.stream().filter(route -> route.serves(from) && route.serves(to)).toList();
+        return routes.stream().filter(route -> !route.scheduled() && route.serves(from) && route.serves(to)).toList();
     }
 
     public Optional<BusRoute> route(String routeId) {

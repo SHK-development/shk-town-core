@@ -3,9 +3,12 @@ package kr.shkworld.shktown.core.transit;
 import java.util.Locale;
 import java.util.Optional;
 
-/** 교통 수단 (transit.md). 설정 파일의 섹션 이름이 {@link #key}다. */
+/**
+ * 교통 수단 (transit.md). 설정 파일의 섹션 이름이 {@link #key}다. {@link #BUILDING}은 타는 곳이 없는 택시 목적지(건물명)다
+ * (TRANSIT-REQ-063).
+ */
 public enum TransitMode {
-    BUS("bus"), TRAIN("train"), TAXI("taxi");
+    BUS("bus"), TRAIN("train"), TAXI("taxi"), BUILDING("building");
 
     private final String key;
 
@@ -17,9 +20,9 @@ public enum TransitMode {
         return key;
     }
 
-    /** 섬(월드) 사이를 이동할 수 있는 수단인가 (POL-104: 버스는 안 되고 기차·택시는 된다). */
-    public boolean crossesWorlds() {
-        return this != BUS;
+    /** 그곳에서 탈 수 있는가. 건물은 택시가 내려 주기만 한다. */
+    public boolean boardable() {
+        return this != BUILDING;
     }
 
     public static Optional<TransitMode> of(String text) {

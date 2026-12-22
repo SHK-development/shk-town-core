@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import kr.shkworld.shktown.core.location.LocationRegistry;
 import kr.shkworld.shktown.core.transit.BlockedState;
+import kr.shkworld.shktown.core.transit.BusRoute;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.core.transit.TransitMode;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -50,7 +51,11 @@ class TransitConfigLoaderTest {
                 "좌표 미등록 말고 다른 경고는 없어야 한다: " + config.warnings());
         assertEquals(EnumSet.allOf(BlockedState.class), config.blocked());
         assertEquals(TransitConfig.DEFAULT_SEARCH_RANGE, config.searchRange());
-        assertEquals(500, config.taxi().baseFare(), "택시 값은 임시 기본값");
+        assertEquals(3500, config.taxi().baseFare(), "택시 기본 3,500원 [확정]");
+        assertEquals(0, new java.math.BigDecimal(10).compareTo(config.taxi().perBlock()), "택시 1블록당 10원 [임시]");
+        assertEquals(3, config.taxiRide().waitSeconds(), "택시 이동 대기 3초 [확정]");
+        assertEquals(300, config.taxiRide().cooldownSeconds(), "택시 재사용 5분 [확정]");
+        assertEquals(kr.shkworld.shktown.core.transit.TransitObjects.DEFAULT, config.objects());
     }
 
     @Test
@@ -60,19 +65,30 @@ class TransitConfigLoaderTest {
                 "bus_south_plaza", "bus_broadcast", "bus_west_houses", "bus_highschool");
         var ids = new java.util.ArrayList<>(north);
         ids.addAll(south.subList(1, south.size()));
-        ids.addAll(List.of("bus_interior", "train_station", "taxi_01", "taxi_35"));
+        ids.addAll(List.of("bus_interior_north", "bus_bell_north", "bus_map_north", "bus_interior_south", "train_station", "taxi_01",
+                "taxi_35", "building_01", "building_55"));
 
         var config = shippedWith(ids.toArray(String[]::new));
 
         assertEquals(List.of(north, south), config.network().routes().stream().map(route -> route.stops()).toList());
         for (var route : config.network().routes()) {
-            assertTrue(route.loop());
+            assertEquals(BusRoute.Mode.LOOP, route.mode());
+            assertEquals("island1", route.island());
             assertEquals(3, route.moveSeconds());
             assertEquals(2, route.stopSeconds());
-            assertEquals("bus_interior", route.cabin().orElseThrow().spot().id());
         }
+        var northCabin = config.network().routes().getFirst().cabin().orElseThrow();
+        assertEquals("bus_interior_north", northCabin.spot().id());
+        assertEquals(List.of("bus_bell_north"), northCabin.bells().stream().map(station -> station.id()).toList());
+        assertEquals(List.of("bus_map_north"), northCabin.maps().stream().map(station -> station.id()).toList());
+        var southRoute = config.network().routes().getLast();
+        assertEquals("bus_interior_south", southRoute.cabin().orElseThrow().spot().id());
+        assertEquals(Optional.of("shktown:transit_bus_south"), southRoute.item());
         assertEquals(List.of("taxi_01", "taxi_35"),
                 config.network().stations(TransitMode.TAXI).stream().map(station -> station.id()).toList());
+        // 기차역은 건물 목적지에도 같은 지점으로 들어간다
+        assertEquals(List.of("building_01", "train_station", "building_55"),
+                config.network().stations(TransitMode.BUILDING).stream().map(station -> station.id()).toList());
     }
 
     @Test
@@ -99,8 +115,8 @@ class TransitConfigLoaderTest {
         assertEquals(List.of("bus_a", "bus_b"), config.network().routes().get(0).stops());
         assertEquals("시장 앞", config.network().station(TransitMode.BUS, "bus_b").orElseThrow().name());
         assertEquals(1, config.network().stations(TransitMode.TRAIN).size());
-        assertEquals(1, config.warnings().size(), "없는 지점 nowhere만 경고");
-        assertTrue(config.warnings().get(0).contains("nowhere"));
+        assertEquals(2, config.warnings().size(), "객실 없는 노선과 없는 지점 nowhere만 경고: " + config.warnings());
+        assertTrue(config.warnings().getLast().contains("nowhere"));
         assertEquals(5, config.searchRange());
         assertEquals(EnumSet.of(BlockedState.FAINTED), config.blocked());
     }

@@ -207,6 +207,7 @@ final class LoadAlphaPhases {
         route.put("stops", List.of("ld_bus_a", "ld_bus_b"));
         transit.set("bus.routes", List.of(route));
         transit.set("train.stations", List.of("ld_train_a", "ld_train_b"));
+        transit.set("taxi.cooldown-seconds", 0);
         transit.set("taxi.stands", List.of("ld_taxi_a", "ld_taxi_b"));
         transit.save(transitFile.toFile());
     }
