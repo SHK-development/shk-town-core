@@ -32,6 +32,21 @@ class CraftingConfigTest {
         return ProfessionConfig.load(LicenseType.CRAFTING, bundled("crafting.yml"));
     }
 
+    /** 서버 파일에서 지운 구매·망치 섹션은 꺼진다. JAR 기본값 때문에 파일 전체가 거부되거나 재료 없는 구매가 켜지지 않는다. */
+    @Test
+    void sectionsRemovedFromTheServerFileStayOffWhenJarDefaultsAreAttached() {
+        var server = bundled("crafting.yml");
+        server.set("license-purchase", null);
+        server.set("recipes.axe_e.hammer", null);
+        server.setDefaults(bundled("crafting.yml"));
+        var config = ProfessionConfig.load(LicenseType.CRAFTING, server);
+        assertTrue(config.purchase().isEmpty());
+        assertEquals(crafting().recipes().size(), config.recipes().size());
+        for (var recipe : config.recipes()) {
+            assertEquals(!recipe.id().equals("axe_e"), recipe.hammer().isPresent(), recipe.id());
+        }
+    }
+
     @Test
     void licensePurchaseAndPromotionsMatchPlan() {
         // 목적: 구매·승급의 돈·경험치·재료가 기획서 가·나와 같다 (CRAFT-REQ-001·003).

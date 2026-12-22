@@ -89,6 +89,15 @@ public final class ServerYaml {
         return root.getDefaults().getConfigurationSection(path);
     }
 
+    /**
+     * 서버 파일에 적힌 섹션만 돌려준다(없으면 null). 없으면 꺼지는 선택 섹션에 쓴다. JAR 기본값이 연결된 설정에서
+     * {@code getConfigurationSection}을 바로 쓰면 지운 섹션도 빈 섹션으로 만들어 주므로, 기능이 꺼지지 않고 필수 값 오류로
+     * 파일 전체가 거부되거나 JAR 값 일부만으로 켜진다.
+     */
+    public static ConfigurationSection written(ConfigurationSection config, String key) {
+        return config.contains(key, true) ? config.getConfigurationSection(key) : null;
+    }
+
     /** JAR에 같은 이름의 기본 파일이 없으면 null. */
     static YamlConfiguration jarDefaults(JavaPlugin plugin, String name) throws IOException {
         try (var stream = plugin.getResource(name)) {

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.profession;
 
+import kr.shkworld.shktown.config.ServerYaml;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.workbench.Blueprints;
@@ -58,7 +59,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
         String name = yaml.getString("name", license.getId());
         String certificate = require(yaml, "certificate-item");
         Optional<Purchase> purchase = Optional.empty();
-        var buy = yaml.getConfigurationSection("license-purchase");
+        var buy = ServerYaml.written(yaml, "license-purchase");
         if (buy != null) {
             purchase = Optional.of(new Purchase(positive(buy, "price"), amounts(buy.getConfigurationSection("materials"))));
         }
@@ -119,7 +120,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                 limits.put(grade, limit);
             }
         }
-        var blueprint = blueprintRules(yaml.getConfigurationSection("blueprint"));
+        var blueprint = blueprintRules(ServerYaml.written(yaml, "blueprint"));
         for (var recipe : recipes) {
             if (recipe.blueprint().isPresent() && blueprint.isEmpty()) {
                 throw new IllegalArgumentException("recipes." + recipe.id() + ": 도면이 필요한 레시피는 blueprint 설정(chances, pick, "
@@ -164,7 +165,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                 failures.add(new Recipe.FailureRule(Double.parseDouble(String.valueOf(raw.get("chance"))), destroy));
             }
             Optional<Recipe.ToolUse> tool = Optional.empty();
-            var toolSection = r.getConfigurationSection("tool");
+            var toolSection = ServerYaml.written(r, "tool");
             if (toolSection != null) {
                 tool = Optional.of(new Recipe.ToolUse(require(toolSection, "item"), kr.shkworld.shktown.config.ConfigInts.optional(toolSection, "durability", 1)));
             }
@@ -184,7 +185,7 @@ public record ProfessionConfig(LicenseType license, String name, String certific
                 rewards.add(new Recipe.Reward(text, chance.doubleValue(), count));
             }
             Optional<Recipe.Hammer> hammer = Optional.empty();
-            var hammerSection = r.getConfigurationSection("hammer");
+            var hammerSection = ServerYaml.written(r, "hammer");
             if (hammerSection != null) {
                 if (!hammerSection.contains("failure-consume") || !(hammerSection.get("failure-consume") instanceof Number consume)) {
                     throw new IllegalArgumentException("hammer.failure-consume(실패 시 망치가 소모될 확률 %)는 숫자여야 합니다.");

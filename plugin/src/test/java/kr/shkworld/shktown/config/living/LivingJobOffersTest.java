@@ -124,6 +124,23 @@ class LivingJobOffersTest {
         }
     }
 
+    /** 승급·구매에서 재료만 지우면 돈만 받는다. JAR 기본값의 재료 때문에 설정이 거부되거나 재료가 되살아나지 않는다. */
+    @Test
+    void removedMaterialsStayRemovedWhenJarDefaultsAreAttached() throws Exception {
+        var server = new YamlConfiguration();
+        server.loadFromString("""
+                license-purchase: {price: 1000, requires: {}}
+                promotions:
+                  '9': {xp: 10, price: 100}
+                  '8': {xp: 20, price: 200, materials: {'a:x': 3}}
+                """);
+        server.setDefaults(resource("farming.yml"));
+        var offers = LivingJobOffers.load(server);
+        assertEquals(Map.of(), offers.purchase().orElseThrow().materials());
+        assertEquals(new LivingJobOffers.Promotion(10, 100, Map.of()), offers.promotions().get(9));
+        assertEquals(Map.of("a:x", 3), offers.promotions().get(8).materials());
+    }
+
     @Test
     void missingSectionsTurnTheFeatureOff() throws Exception {
         var none = offers("node: {mob: x}");

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.living;
 
+import kr.shkworld.shktown.config.ServerYaml;
 import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.core.license.LicenseType;
 import org.bukkit.configuration.ConfigurationSection;
@@ -75,15 +76,15 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
      * @param kind 납품 장소 구역에 기대하는 locations.yml kind (다르면 경고만, 빈 문자열이면 검사 안 함)
      */
     public static LivingJobOffers load(ConfigurationSection config, LocationRefs refs, String kind) {
-        return new LivingJobOffers(tool(config), promotions(config), trades(section(config, "exchanges"), false),
+        return new LivingJobOffers(tool(config), promotions(config), trades(ServerYaml.written(config, "exchanges"), false),
                 delivery(config, refs, kind), purchase(config));
     }
 
     /** {@code basic-axe}는 이미 배포된 벌목 설정 파일을 위한 이전 키다 (새 키가 없을 때만 읽음, 파일은 수정하지 않음). */
     private static Optional<Tool> tool(ConfigurationSection config) {
-        var section = section(config, "basic-tool");
+        var section = ServerYaml.written(config, "basic-tool");
         if (section == null) {
-            section = section(config, "basic-axe");
+            section = ServerYaml.written(config, "basic-axe");
         }
         if (section == null) {
             return Optional.empty();
@@ -93,7 +94,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
 
     private static Map<Integer, Promotion> promotions(ConfigurationSection config) {
         var result = new LinkedHashMap<Integer, Promotion>();
-        var section = section(config, "promotions");
+        var section = ServerYaml.written(config, "promotions");
         if (section == null) {
             return Map.of();
         }
@@ -109,13 +110,15 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
             }
             var rule = required(section, key);
             // 재료 없이 돈만 받는 승급(도축)은 materials 키를 생략한다. 키가 있는데 비어 있으면 설정 실수로 보고 거부한다.
-            var materials = rule.contains("materials") ? materials(rule) : Map.<String, Integer>of();
-            result.put(grade, new Promotion(positive(rule, "xp"), positive(rule, "price"), materials));
+            result.put(grade, new Promotion(positive(rule, "xp"), positive(rule, "price"), materials(rule)));
         }
         return Map.copyOf(result);
     }
 
     private static Map<String, Integer> materials(ConfigurationSection rule) {
+        if (!rule.contains("materials", true)) {
+            return Map.of();
+        }
         var materialSection = required(rule, "materials");
         var materials = new LinkedHashMap<String, Integer>();
         for (String item : materialSection.getKeys(false)) {
@@ -128,7 +131,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
     }
 
     private static Optional<Purchase> purchase(ConfigurationSection config) {
-        var section = section(config, "license-purchase");
+        var section = ServerYaml.written(config, "license-purchase");
         if (section == null) {
             return Optional.empty();
         }
@@ -144,11 +147,11 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
             requires.put(type, grade);
         }
         return Optional.of(new Purchase(positive(section, "price"), Map.copyOf(requires),
-                section.contains("materials") ? materials(section) : Map.of()));
+                materials(section)));
     }
 
     private static Optional<Delivery> delivery(ConfigurationSection config, LocationRefs refs, String kind) {
-        var section = section(config, "delivery");
+        var section = ServerYaml.written(config, "delivery");
         if (section == null) {
             return Optional.empty();
         }
@@ -229,14 +232,6 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
             }
         }
         return java.util.Collections.unmodifiableMap(result);
-    }
-
-    /**
-     * 서버 파일에 적힌 섹션만 돌려준다. JAR 기본값이 연결된 설정에서 {@code getConfigurationSection}을 바로 쓰면 파일에 없는 섹션도
-     * 빈 섹션으로 만들어 주므로, 없는 기능을 끄지 못하고 "필수 설정이 비어 있습니다"로 직업 전체가 꺼진다.
-     */
-    private static ConfigurationSection section(ConfigurationSection config, String key) {
-        return config.contains(key, true) ? config.getConfigurationSection(key) : null;
     }
 
     private static ConfigurationSection required(ConfigurationSection section, String key) {
