@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>{@code load-idle}: L-0 대기 기준선. N명이 접속만 한 채 {@code load.idle-minutes}(기본 5)분 두고 MSPT를 잰다.
  *       나중 단계와 비교하는 값이다. 서버 기동 때 로그에 남긴 SHKTown 활성화 시간(스키마 이전 포함)도 함께 기록한다.</li>
- *   <li>{@code load-transit}: 버스·기차·택시 요금을 N명이 같은 틱에 낸다 (실제 {@code /교통 이용} 경로).</li>
+ *   <li>{@code load-transit}: 바로 이동하는 버스 요금을 N명이 같은 틱에 낸다 (실제 {@code /교통 이용} 경로).</li>
  *   <li>{@code load-service}: 수리비·일반 치료비·전당포 대리 감정(500원, 국고 300원)·시청 물품 주문을 같은 틱에 낸다.</li>
  * </ul>
  * 측정 구간: transit·service는 준비(이동·화면 열기)를 빼고 "같은 틱 실행 ~ 정산 대기 끝"만 평균에 넣는다. 준비가 섞이면 평균이
@@ -138,7 +138,7 @@ final class LoadAlphaPhases {
         return (runtime.totalMemory() - runtime.freeMemory()) >> 20;
     }
 
-    // ---------- 교통 요금 (버스·기차·택시) ----------
+    // ---------- 교통 요금 (정류장을 골라 바로 이동하는 버스) ----------
 
     private record Stop(String id, double x, double y, double z) {
         Location at(World world) {
@@ -163,17 +163,11 @@ final class LoadAlphaPhases {
             // 정류장 사이는 50~100블록: 반경 6 안에는 한 곳만 있게 한다
             var busA = stop(c, world, "ld_bus_a", 200.5, 200.5);
             var busB = stop(c, world, "ld_bus_b", 250.5, 200.5);
-            var trainA = stop(c, world, "ld_train_a", 200.5, 260.5);
-            var trainB = stop(c, world, "ld_train_b", 250.5, 260.5);
-            var taxiA = stop(c, world, "ld_taxi_a", 200.5, 320.5);
-            var taxiB = stop(c, world, "ld_taxi_b", 300.5, 320.5);
-            writeTransit(locationsFile, transitFile, world.getName(), List.of(busA, busB, trainA, trainB, taxiA, taxiB));
+            writeTransit(locationsFile, transitFile, world.getName(), List.of(busA, busB));
             c.console("shktransit reload 부하 측정 교통 설정");
             c.ticks(20);
             bots.addAll(LoadPhases.prepare(c, n));
             ride(c, n, rounds, bots, world, "bus", busA, busB, 500);
-            ride(c, n, rounds, bots, world, "train", trainA, trainB, 500);
-            ride(c, n, rounds, bots, world, "taxi", taxiA, taxiB, -1);
         } finally {
             Files.write(locationsFile, locationsOriginal);
             Files.write(transitFile, transitOriginal);
@@ -204,11 +198,9 @@ final class LoadAlphaPhases {
         var route = new LinkedHashMap<String, Object>();
         route.put("id", "ldbus");
         route.put("name", "load bus");
+        route.put("mode", "teleport");
         route.put("stops", List.of("ld_bus_a", "ld_bus_b"));
         transit.set("bus.routes", List.of(route));
-        transit.set("train.stations", List.of("ld_train_a", "ld_train_b"));
-        transit.set("taxi.cooldown-seconds", 0);
-        transit.set("taxi.stands", List.of("ld_taxi_a", "ld_taxi_b"));
         transit.save(transitFile.toFile());
     }
 

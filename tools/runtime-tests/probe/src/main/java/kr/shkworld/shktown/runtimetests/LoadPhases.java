@@ -36,7 +36,7 @@ import java.util.UUID;
  *   <li>L-3: 동시 채집(H3)을 N명으로 늘린다.</li>
  * </ul>
  * 알파 직전 보강(T-CORE-005, POL-076)은 {@link LoadAlphaPhases}가 맡는다: load-idle(L-0 대기 기준선·기동 시간),
- * load-transit(버스·기차·택시 요금), load-service(수리비·치료비·전당포 대리 감정·시청 주문). 같은 Ledger·TickMeter를 쓴다.
+ * load-transit(바로 이동하는 버스 요금), load-service(수리비·치료비·전당포 대리 감정·시청 주문). 같은 Ledger·TickMeter를 쓴다.
  * 잔액 대조: 봇마다 "실제 잔액 변화"와 "Core 기록·아이템 증거로 계산한 기대 변화"를 비교하고, 전체 합계도 함께 비교한다.
  */
 final class LoadPhases {

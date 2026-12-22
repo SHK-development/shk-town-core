@@ -1167,7 +1167,10 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        'bus' {
+        { $_ -in 'bus', 'taxi-train' } {
+            # 교통 요금의 국고 몫은 배포 기본 config.yml과 같게 둔다
+            Write-CoreConfig $coreUrl 30 "treasury:`n  revenue-percent:`n    TRANSIT_RIDE: 50`n    TRANSIT_TICKET: 50`n"
+            if ($phase -eq 'taxi-train') { Invoke-Phase $phase; continue }
             # 기존 설치 갱신 (rep-pc-apply 2절): 옛 transit.yml은 이름을 바꿔 치우고, 옛 지점이 든 locations.yml은 그대로 두고 켠다.
             New-Item -ItemType Directory -Force $coreData | Out-Null
             $transitYml = Join-Path $coreData 'transit.yml'
