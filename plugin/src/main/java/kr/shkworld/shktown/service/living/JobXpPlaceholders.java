@@ -49,6 +49,9 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         this.health = health;
     }
 
+    private static final java.util.Set<String> VITAL_EMPTY_FLAGS =
+            java.util.Set.of("health_empty", "hunger_empty", "thirst_empty");
+
     private volatile java.util.function.BiFunction<java.util.UUID, String, String> vitals;
 
     /**
@@ -120,6 +123,10 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
             if (value != null) {
                 return value;
             }
+        }
+        // BetterHud 조건은 빈 문자열을 비교하지 못한다. 능력치 기능이 꺼져 있어도 HUD의 바닥남 판정에는 값을 준다.
+        if (VITAL_EMPTY_FLAGS.contains(params)) {
+            return "false";
         }
         if (params.equals("health") || params.startsWith("health_")) {
             var lookup = health;

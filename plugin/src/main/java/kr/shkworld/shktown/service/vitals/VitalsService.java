@@ -176,9 +176,9 @@ public final class VitalsService implements Listener, BuffLookup {
         plugin.getLogger().info("능력치: " + String.join(", ", rules.keySet()) + ", 버프 종류 " + config.buffs().size() + "개");
     }
 
-    /** HUD에 띄울 팝업 (vitals.yml hud-popups: 체력·능력치 한 줄 shk_vitals, 버프 칸 shk_buff). */
-    public List<String> popups() {
-        return config.popups();
+    /** 플레이어에게 띄울 상시 HUD (vitals.yml huds). */
+    public List<String> huds() {
+        return config.huds();
     }
 
     /** 플러그인 종료: 남은 값을 동기로 저장하고 감속을 걷는다. */

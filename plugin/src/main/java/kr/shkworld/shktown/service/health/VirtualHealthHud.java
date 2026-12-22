@@ -17,38 +17,44 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 /**
- * 공통 능력치 HUD (POLICIES-POL-058·089, BetterHud 팝업: vitals.yml hud-popups, 능력치를 끄면 {@link #FALLBACK_POPUPS}).
+ * 공통 능력치 HUD (POLICIES-POL-058·089, BetterHud 상시 HUD: vitals.yml huds, 능력치를 끄면 {@link #FALLBACK_HUDS}).
  * 도축 HUD와 별개로 도축 중에도 함께 뜬다. HUD 설정({@code ui.hud})을 끈 플레이어에게는 띄우지 않는다.
- * 팝업 지속 시간의 안전 상한이 1시간이라 접속 중에는 {@link #REFRESH_TICKS}마다 다시 띄운다.
+ * BetterHud의 default-hud에는 넣지 않는다: 플레이어마다 {@code hud hud add/remove}로 켜고 끈다.
  */
 public final class VirtualHealthHud implements Listener {
-    /**
-     * 능력치(vitals.yml)를 켜지 못했을 때 띄우는 팝업. 체력 단독 {@code shk_health}는 퇴역했다(UI/UX 2026-12-16): 같은 한 줄
-     * 팝업을 띄우면 배고픔·목마름 칸은 비어도 체력은 보인다.
-     */
-    public static final List<String> FALLBACK_POPUPS = List.of("shk_vitals");
+    /** 능력치(vitals.yml)를 켜지 못했을 때 띄우는 HUD. 배고픔·목마름 칸은 비어도 체력은 보인다. */
+    public static final List<String> FALLBACK_HUDS = List.of("shk_vitals_hud");
     /** 접속 직후 개인 설정을 읽을 시간 (PlayerPreferences는 접속 뒤 비동기로 읽는다). */
     private static final long JOIN_DELAY_TICKS = 60L;
-    /** 팝업 상한(1시간)보다 짧게 다시 띄운다. */
-    static final long REFRESH_TICKS = 20L * 60 * 50;
 
     private final JavaPlugin plugin;
     private final Preferences preferences;
     private final Set<UUID> shown = new HashSet<>();
-    private final List<String> popups;
+    private List<String> huds;
 
-    /** @param popups 띄울 팝업 (능력치가 켜져 있으면 {@code VitalsService#popups()}, 아니면 {@link #FALLBACK_POPUPS}) */
-    public VirtualHealthHud(JavaPlugin plugin, Preferences preferences, List<String> popups) {
+    /** @param huds 띄울 HUD (능력치가 켜져 있으면 {@code VitalsService#huds()}, 아니면 {@link #FALLBACK_HUDS}) */
+    public VirtualHealthHud(JavaPlugin plugin, Preferences preferences, List<String> huds) {
         this.plugin = plugin;
         this.preferences = preferences;
-        this.popups = List.copyOf(popups);
+        this.huds = List.copyOf(huds);
     }
 
     public void enable() {
         var server = plugin.getServer();
         server.getPluginManager().registerEvents(this, plugin);
-        server.getOnlinePlayers().forEach(this::show);
-        server.getScheduler().runTaskTimer(plugin, this::refresh, REFRESH_TICKS, REFRESH_TICKS);
+        server.getOnlinePlayers().forEach(this::sync);
+    }
+
+    /** vitals.yml을 다시 읽었다: 목록이 바뀌었으면 보고 있던 플레이어의 HUD를 새 목록으로 바꾼다. */
+    public void huds(List<String> next) {
+        if (huds.equals(next)) {
+            return;
+        }
+        var viewers = plugin.getServer().getOnlinePlayers().stream()
+                .filter(player -> shown.contains(player.getUniqueId())).toList();
+        viewers.forEach(this::hide);
+        huds = List.copyOf(next);
+        viewers.forEach(this::show);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -57,7 +63,7 @@ public final class VirtualHealthHud implements Listener {
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             var player = plugin.getServer().getPlayer(id);
             if (player != null) {
-                show(player);
+                sync(player);
             }
         }, JOIN_DELAY_TICKS);
     }
@@ -69,36 +75,39 @@ public final class VirtualHealthHud implements Listener {
         shown.remove(id);
     }
 
+    /** 접속 직후: 설정대로 맞춘다. BetterHud가 지난 접속의 HUD 목록을 되살렸을 수 있어, 끈 플레이어에게서도 한 번 뺀다. */
+    private void sync(Player player) {
+        if (preferences.enabled(player.getUniqueId(), Preference.HUD)) {
+            show(player);
+        } else if (available()) {
+            each("remove", player);
+        }
+    }
+
     /** HUD 설정이 켜져 있고 BetterHud가 있으면 띄운다. 이미 떠 있으면 그대로 둔다. */
     public void show(Player player) {
         if (shown.contains(player.getUniqueId()) || !available()
                 || !preferences.enabled(player.getUniqueId(), Preference.HUD)) {
             return;
         }
-        // 팝업마다 따로 띄운다: 아직 등록되지 않은 팝업(UI 작업 전)이 있어도 나머지는 뜬다
-        boolean any = false;
-        for (var popup : popups) {
-            any |= dispatch("hud popup show " + player.getName() + " " + popup);
-        }
-        if (any) {
+        if (each("add", player)) {
             shown.add(player.getUniqueId());
         }
     }
 
     public void hide(Player player) {
         if (shown.remove(player.getUniqueId()) && available()) {
-            popups.forEach(popup -> dispatch("hud popup hide " + player.getName() + " " + popup));
+            each("remove", player);
         }
     }
 
-    /** 만료 전에 다시 띄운다 (숨겼다가 띄워 지속 시간을 새로 시작한다). */
-    private void refresh() {
-        for (var player : plugin.getServer().getOnlinePlayers()) {
-            if (shown.contains(player.getUniqueId())) {
-                hide(player);
-                show(player);
-            }
+    /** HUD마다 따로 실행한다: 등록되지 않은 HUD가 있어도 나머지는 바뀐다. 하나라도 실행됐으면 true. */
+    private boolean each(String action, Player player) {
+        boolean any = false;
+        for (var hud : huds) {
+            any |= dispatch("hud hud " + action + " " + player.getName() + " " + hud);
         }
+        return any;
     }
 
     private boolean available() {

@@ -22,10 +22,10 @@ import java.util.Set;
  *
  * @param vitals    능력치 규칙, 설정 순서
  * @param buffs     버프 종류 ID → 표시 정보
- * @param popups    Core가 접속 때 띄우는 BetterHud 팝업 (체력·능력치 한 줄과 버프 칸, UI/UX 2026-12-16)
+ * @param huds      Core가 플레이어마다 켜고 끄는 BetterHud 상시 HUD (체력·능력치와 버프 칸)
  * @param pause     감소를 멈추는 조건 (VITAL-REQ-010)
  */
-public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs, List<String> popups, Pause pause) {
+public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs, List<String> huds, Pause pause) {
     /**
      * 감소 정지 조건. 창작·관전 모드와 오프라인(접속 중이 아님)은 늘 멈춘다. 잠수 알바·기절·교도소 수감 중에는 멈추지 않는다.
      *
@@ -43,7 +43,7 @@ public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs,
     public VitalsConfig {
         vitals = List.copyOf(vitals);
         buffs = Collections.unmodifiableMap(new LinkedHashMap<>(buffs));
-        popups = List.copyOf(popups);
+        huds = List.copyOf(huds);
         Objects.requireNonNull(pause, "pause");
     }
 
@@ -76,9 +76,9 @@ public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs,
                 buffs.put(key, new BuffKind(key, label, icon, effect, buffSection.getDouble(key + ".value")));
             }
         }
-        var popups = config.isList("hud-popups") ? config.getStringList("hud-popups") : List.of("shk_vitals", "shk_buff");
+        var huds = config.isList("huds") ? config.getStringList("huds") : List.of("shk_vitals_hud");
         var pause = new Pause(config.getBoolean("pause.tutorial", true), config.getString("pause.permission", ""), Set.copyOf(config.getStringList("pause.worlds")));
-        return new VitalsConfig(vitals, buffs, popups.stream().filter(popup -> !popup.isBlank()).distinct().toList(), pause);
+        return new VitalsConfig(vitals, buffs, huds.stream().filter(hud -> !hud.isBlank()).distinct().toList(), pause);
     }
 
     /** PlaceholderAPI에서 능력치보다 먼저 쓰인 이름 (%shktown_&lt;id&gt;% 충돌 방지). health는 VitalRules가 막는다. */

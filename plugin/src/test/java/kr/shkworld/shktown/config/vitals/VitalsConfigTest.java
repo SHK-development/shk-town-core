@@ -35,7 +35,7 @@ class VitalsConfigTest {
         // D-026(개발자 결정 2026-12-18): 0이면 달리기만 막고 걷기 속도·생활 작업은 그대로
         assertEquals(new VitalRules.Empty(0, true, false), hunger.empty());
         assertEquals(hunger.empty(), thirst.empty(), "목마름 0일 때 효과는 배고픔과 같게 (개발자 지시 2026-12-16)");
-        assertEquals(List.of("shk_vitals", "shk_buff"), config.popups(), "UI/UX 2026-12-16: 한 줄 팝업과 버프 칸");
+        assertEquals(List.of("shk_vitals_hud"), config.huds(), "체력·능력치·버프를 상시 HUD 하나로 (UI/UX 2026-12-22)");
         var wood = config.buffs().get("extra_wood_60");
         assertEquals("wood", wood.icon());
         assertEquals(BuffEffect.EXTRA_WOOD, wood.effect());

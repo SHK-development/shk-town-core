@@ -136,7 +136,14 @@ public final class LivingBootstrap {
             warnUnknownRegen(healthConfig);
         }
         this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, preferences,
-                vitals == null ? kr.shkworld.shktown.service.health.VirtualHealthHud.FALLBACK_POPUPS : vitals.popups());
+                vitals == null ? kr.shkworld.shktown.service.health.VirtualHealthHud.FALLBACK_HUDS : vitals.huds());
+        if (vitals != null) {
+            // vitals.yml의 다른 준비 함수(능력치 규칙)와 함께 적용된다
+            configs.register("vitals", yaml -> {
+                var huds = kr.shkworld.shktown.config.vitals.VitalsConfig.load(yaml).huds();
+                return LiveConfigs.Change.of(() -> healthHud.huds(huds));
+            });
+        }
         if (healthService != null) {
             healthService.enable();
             this.healing = enableHealing(healthConfig, messages);

@@ -14,11 +14,10 @@
 #   empty: 0일 때 효과. speed = 이동 속도 배율 변화(0 = 감속 없음, -0.3 = 30% 느림, 여러 능력치가 0이면 가장 큰 감속 하나만),
 #          block-sprint = 달리기 불가, block-work = 생활 작업 불가
 #   restore: 먹거나 마셨을 때 회복량. 아이템 ID는 CraftEngine ID(shktown:…) 또는 바닐라 ID(minecraft:…)
-# Core가 접속 때 띄우고 50분마다 갱신하는 BetterHud 팝업 (UI/UX 2026-12-16: 체력·배고픔·목마름 한 줄 = shk_vitals, 버프 칸 = shk_buff).
-# 능력치를 더하면 UI 팝업도 함께 고친다. HUD 설정을 끈 플레이어에게는 띄우지 않는다.
-hud-popups:
-  - shk_vitals
-  - shk_buff
+# Core가 플레이어마다 켜고 끄는 BetterHud 상시 HUD (체력·배고픔·목마름과 버프 칸 = shk_vitals_hud). BetterHud default-hud에는 넣지 않는다.
+# 능력치를 더하면 BetterHud 파일도 함께 고친다. HUD 설정을 끈 플레이어에게는 띄우지 않는다.
+huds:
+  - shk_vitals_hud
 
 # 감소를 멈추는 조건 (VITAL-REQ-010). 창작·관전 모드와 오프라인은 늘 멈춘다. 잠수 알바·기절·교도소 수감 중에는 계속 줄어든다.
 pause:
