@@ -82,14 +82,16 @@ bus:
 
 train:
   fare: 500                 # [확정] 편도 1회, 반대 방향도 같은 요금
-  # side(city 또는 countryside)는 안내용이며 선택이다. 2섬 역은 [임시] (POL-111). 만들지 않는 역은 줄을 지운다.
+  # side(city 또는 countryside)는 안내용이며 선택이다.
+  # 기차 운행은 기획 미정이라 2섬 역은 꺼 둔다 [임시] (POL-111). 새 맵에서 지점을 찍은 뒤 그 줄의 주석(#)을 푼다.
+  # 1섬 기차역만 있으면 기차로 갈 곳은 없고, 택시 목적지로만 나온다.
   stations:
     - {ref: train_station, name: 1섬 기차역, island: island1, side: city}
-    - {ref: train_lumberyard, name: 벌목장역, island: island2, side: countryside}
-    - {ref: train_mine, name: 광산역, island: island2, side: countryside}
-    - {ref: train_farm, name: 농장역, island: island2, side: countryside}
-    - {ref: train_slaughterhouse, name: 도축장역, island: island2, side: countryside}
-    - {ref: train_freshwater, name: 민물낚시장역, island: island2, side: countryside}
+    # - {ref: train_lumberyard, name: 벌목장역, island: island2, side: countryside}
+    # - {ref: train_mine, name: 광산역, island: island2, side: countryside}
+    # - {ref: train_farm, name: 농장역, island: island2, side: countryside}
+    # - {ref: train_slaughterhouse, name: 도축장역, island: island2, side: countryside}
+    # - {ref: train_freshwater, name: 민물낚시장역, island: island2, side: countryside}
 
 taxi:
   menu: shk-taxi            # 택시 목적지 화면
