@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test;
 
 class TaxiFareTest {
     /** 기본 500, 블록당 2, 섬 간 기준 거리 500, 섬 간 할증 50%, 최소 600, 최대 3000. */
-    private static final TransitConfig.TaxiProvisional VALUES =
-            new TransitConfig.TaxiProvisional(500, BigDecimal.valueOf(2), 500, BigDecimal.valueOf(50), 600, 3000);
+    private static final TaxiRates VALUES =
+            new TaxiRates(500, BigDecimal.valueOf(2), 500, BigDecimal.valueOf(50), 600, 3000);
     private static final TransitNetwork NO_STATIONS = TransitNetwork.empty();
 
     private static Station at(String world, double x, double y, double z) {
@@ -85,16 +85,16 @@ class TaxiFareTest {
 
     @Test
     void aZeroSurchargeLeavesTheMeteredFareAndTheSurchargeRoundsUp() {
-        var none = new TransitConfig.TaxiProvisional(500, BigDecimal.valueOf(2), 500, BigDecimal.ZERO, 600, 3000);
+        var none = new TaxiRates(500, BigDecimal.valueOf(2), 500, BigDecimal.ZERO, 600, 3000);
         assertEquals(1500, TaxiFare.fare(none, NO_STATIONS, at("w", 0, 0, 0), at("other", 0, 0, 0)));
         // 1500 x 1.255 = 1882.5 -> 올림 1883
-        var odd = new TransitConfig.TaxiProvisional(500, BigDecimal.valueOf(2), 500, new BigDecimal("25.5"), 600, 3000);
+        var odd = new TaxiRates(500, BigDecimal.valueOf(2), 500, new BigDecimal("25.5"), 600, 3000);
         assertEquals(1883, TaxiFare.fare(odd, NO_STATIONS, at("w", 0, 0, 0), at("other", 0, 0, 0)));
     }
 
     @Test
     void fareIsNeverBelowOneWon() {
-        var zero = new TransitConfig.TaxiProvisional(0, BigDecimal.ZERO, 0, BigDecimal.ZERO, 0, 0);
+        var zero = new TaxiRates(0, BigDecimal.ZERO, 0, BigDecimal.ZERO, 0, 0);
         assertEquals(1, TaxiFare.fare(zero, NO_STATIONS, at("w", 0, 0, 0), at("w", 9, 0, 0)));
         assertEquals(1, TaxiFare.fare(zero, NO_STATIONS, at("w", 0, 0, 0), at("other", 9, 0, 0)));
     }

@@ -14,15 +14,15 @@ class TransitOptionsTest {
     }
 
     @Test
-    void nearestPicksTheClosestStationWithinTheRadiusAcrossModes() {
+    void nearestPicksTheClosestBusStopWithinTheRadius() {
         var config = config(Map.of("board-radius", 8));
 
         var atBus = TransitOptions.nearest(config, "world", 12, 64, 0).orElseThrow();
         assertEquals("bus_a", atBus.station().id());
         assertEquals(TransitMode.BUS, atBus.station().mode());
         assertEquals(2, atBus.distance(), 1e-9);
-        // stand_a(0,64,0)와 bus_a(10,64,0) 사이: 더 가까운 쪽
-        assertEquals("stand_a", TransitOptions.nearest(config, "world", 3, 64, 0).orElseThrow().station().id());
+        assertEquals("bus_a", TransitOptions.nearest(config, "world", 3, 64, 0).orElseThrow().station().id(),
+                "승차장이 더 가까워도 택시는 휴대폰에서 부른다");
     }
 
     @Test
@@ -30,10 +30,10 @@ class TransitOptionsTest {
         var config = config(Map.of("board-radius", 8));
 
         assertTrue(TransitOptions.nearest(config, "world", 25, 64, 0).isEmpty(), "반경 밖");
-        assertTrue(TransitOptions.nearest(config, "world", 0, 64, 9).isEmpty());
-        assertTrue(TransitOptions.nearest(config, "world", 0, 80, 0).isEmpty(), "높이도 거리에 포함");
-        assertTrue(TransitOptions.nearest(config, "nether", 0, 64, 0).isEmpty(), "월드가 다르면 없음");
-        assertTrue(TransitOptions.nearest(config, "world", -8, 64, 0).isPresent(), "반경 경계는 포함");
+        assertTrue(TransitOptions.nearest(config, "world", 10, 64, 9).isEmpty());
+        assertTrue(TransitOptions.nearest(config, "world", 10, 80, 0).isEmpty(), "높이도 거리에 포함");
+        assertTrue(TransitOptions.nearest(config, "nether", 10, 64, 0).isEmpty(), "월드가 다르면 없음");
+        assertTrue(TransitOptions.nearest(config, "world", 2, 64, 0).isPresent(), "반경 경계는 포함");
     }
 
     @Test
@@ -52,26 +52,6 @@ class TransitOptionsTest {
     }
 
     @Test
-    void tiesGoToBusThenTrainThenTaxi() {
-        var reg = kr.shkworld.shktown.core.location.LocationRegistry.parse(Map.of(), Map.of(
-                "p_bus1", TransitTestNetwork.point("world", 0, 64, 0),
-                "p_bus2", TransitTestNetwork.point("world", 50, 64, 0),
-                "p_train", TransitTestNetwork.point("world", 0, 64, 0),
-                "p_taxi", TransitTestNetwork.point("world", 0, 64, 0)), Map.of(), "world"::equals);
-        var bus = Map.<String, Object>of("fare", 300, "routes", List.of(Map.of("id", "r", "mode", "teleport", "stops", List.of("p_bus1", "p_bus2"))));
-        var train = Map.<String, Object>of("fare", 500, "stations", List.of("p_train"));
-        var taxi = Map.<String, Object>of("stands", List.of("p_taxi"));
-
-        assertEquals(TransitMode.BUS, mode(Map.of("bus", bus, "train", train, "taxi", taxi), reg));
-        assertEquals(TransitMode.TRAIN, mode(Map.of("train", train, "taxi", taxi), reg));
-        assertEquals(TransitMode.TAXI, mode(Map.of("taxi", taxi), reg));
-    }
-
-    private static TransitMode mode(Map<String, Object> root, kr.shkworld.shktown.core.location.LocationRegistry registry) {
-        return TransitOptions.nearest(TransitConfig.parse(root, registry), "world", 0, 64, 0).orElseThrow().station().mode();
-    }
-
-    @Test
     void busOffersTheOtherStopsOfTheRoutesThatServeTheStopInRouteOrderWithTheFlatFare() {
         var config = config(Map.of());
         var from = config.network().station(TransitMode.BUS, "bus_a").orElseThrow();
@@ -87,34 +67,20 @@ class TransitOptionsTest {
     }
 
     @Test
-    void trainOffersEveryOtherStationAtTheFlatFareRegardlessOfSide() {
-        var config = config(Map.of());
-        var from = config.network().station(TransitMode.TRAIN, "train_city").orElseThrow();
-
-        var options = TransitOptions.destinations(config, from);
-
-        assertEquals(List.of("train_farm"), ids(options));
-        assertEquals(500, options.get(0).fare().orElseThrow());
-    }
-
-    @Test
-    void missingModeFareLeavesTheFareUndecidedInsteadOfGuessing() {
-        var config = config(Map.of("train", Map.of("stations", List.of("train_city", "train_farm"))));
-        var from = config.network().station(TransitMode.TRAIN, "train_city").orElseThrow();
-
-        assertTrue(TransitOptions.destinations(config, from).get(0).fare().isEmpty());
-    }
-
-    @Test
     void taxiListsStandsThenStopsThenStationsOfTheSameIslandInConfiguredOrder() {
         var config = config(Map.of());
         var from = config.network().station(TransitMode.TAXI, "stand_a").orElseThrow();
 
-        var options = TransitOptions.destinations(config, from);
+        var options = config.taxi().destinations(config.network(), TaxiKind.NORMAL, from);
 
-        assertEquals(List.of("stand_b", "bus_a", "bus_b", "bus_c", "bus_d", "train_city"), ids(options), "지금 선 승강장과 다른 섬은 뺀다");
+        assertEquals(List.of("stand_b", "bus_a", "bus_b", "bus_c", "bus_d"), ids(options), "지금 선 승강장과 다른 섬은 뺀다");
         assertEquals(100, options.getFirst().distance().orElseThrow(), 1e-9);
         assertEquals(5500, options.getFirst().fare().orElseThrow(), "4500 + 10 * 100");
+        assertEquals(5, options.getFirst().seconds().orElseThrow());
+        var vip = config.taxi().destinations(config.network(), TaxiKind.VIP, from);
+        assertEquals(ids(options), ids(vip), "일반과 VIP의 목적지는 같다");
+        assertEquals(7500, vip.getFirst().fare().orElseThrow());
+        assertEquals(4, vip.getFirst().seconds().orElseThrow());
     }
 
     @Test
@@ -123,7 +89,7 @@ class TransitOptionsTest {
                 "destination-categories", List.of("taxi", "train"))));
         var from = config.network().station(TransitMode.TAXI, "stand_a").orElseThrow();
 
-        var options = TransitOptions.destinations(config, from);
+        var options = config.taxi().destinations(config.network(), TaxiKind.NORMAL, from);
 
         assertEquals(List.of("stand_far", "train_city", "train_farm"), ids(options), "설정한 유형만");
         assertTrue(options.getFirst().distance().isEmpty());
@@ -134,16 +100,17 @@ class TransitOptionsTest {
     void buildingsAreTaxiDestinationsButNotPlacesToBoard() {
         var config = config(Map.of("taxi", Map.of("stands", List.of("stand_a"), "destination-categories", List.of("building", "train"),
                 "buildings", List.of(Map.of("ref", "bus_b", "name", "시청"), Map.of("ref", "train_city", "name", "기차역"),
-                        Map.of("ref", "not_registered", "name", "미정 1")))));
+                        Map.of("ref", "not_registered", "name", "미정 1"),
+                        Map.of("ref", "bus_d", "name", "아직 안 연 곳", "open", false)))));
         var from = config.network().station(TransitMode.TAXI, "stand_a").orElseThrow();
 
-        var options = TransitOptions.destinations(config, from);
+        var options = config.taxi().destinations(config.network(), TaxiKind.NORMAL, from);
 
         assertEquals(List.of("시청", "기차역", "train_city"), options.stream().map(o -> o.station().name()).toList(),
                 "좌표 없는 건물은 빠지고, 역과 자리가 같은 건물은 두 목록에 모두 나온다");
         assertTrue(String.join("", config.warnings()).contains("not_registered"));
         assertTrue(TransitOptions.nearest(config, "world", 40, 64, 0).filter(h -> h.station().mode() == TransitMode.BUILDING).isEmpty());
-        assertTrue(NavStations.entries(config.network()).stream().noneMatch(entry -> entry.get("name").equals("시청")));
+        assertTrue(NavStations.entries(config).stream().noneMatch(entry -> entry.get("name").equals("시청")));
     }
 
     @Test

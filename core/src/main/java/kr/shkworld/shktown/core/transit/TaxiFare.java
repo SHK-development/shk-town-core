@@ -20,9 +20,9 @@ public final class TaxiFare {
     private TaxiFare() {
     }
 
-    public static long fare(TransitConfig.TaxiProvisional values, TransitNetwork network, Station from, Station to) {
+    public static long fare(TaxiRates values, TransitNetwork network, Station from, Station to) {
         boolean crossIsland = !from.island().equals(to.island());
-        double distance = crossIsland ? crossIslandDistance(values, network, from, to) : distance(from, to);
+        double distance = travelled(values, network, from, to);
         var raw = values.perBlock().multiply(BigDecimal.valueOf(distance)).add(BigDecimal.valueOf(values.baseFare()));
         var metered = Math.max(values.minFare(), Math.min(values.maxFare(), raw.setScale(0, RoundingMode.CEILING).longValue()));
         if (crossIsland) {
@@ -33,17 +33,23 @@ public final class TaxiFare {
         return Math.max(1, metered);
     }
 
+    /** 요금과 이동 시간에 쓰는 거리(블록). */
+    public static double travelled(TaxiRates values, TransitNetwork network, Station from, Station to) {
+        return from.island().equals(to.island()) ? distance(from, to) : crossIslandDistance(values, network, from, to);
+    }
+
     /** 다른 섬으로 갈 때 요금에 쓰는 거리(블록): 출발 섬 안의 구간 + 섬 간 기준 거리 + 도착 섬 안의 구간. */
-    public static double crossIslandDistance(TransitConfig.TaxiProvisional values, TransitNetwork network, Station from,
+    public static double crossIslandDistance(TaxiRates values, TransitNetwork network, Station from,
                                             Station to) {
         return distanceToGateway(network, from) + values.interIslandDistance() + distanceToGateway(network, to);
     }
 
     /**
      * 도로 거리의 근사값(블록): 동서로 간 거리 + 남북으로 간 거리. 도로망 정보가 없어 바둑판형 도로로 본다. 높이는 넣지 않는다.
+     * 화면에 보이는 거리로 요금을 검산할 수 있게 선 블록끼리 재며, 블록 안의 위치(소수점)는 버린다 (TRANSIT-OPEN-012).
      */
     public static double distance(Station from, Station to) {
-        return Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z());
+        return Math.abs(Math.floor(from.x()) - Math.floor(to.x())) + Math.abs(Math.floor(from.z()) - Math.floor(to.z()));
     }
 
     /** 그 섬의 연결 지점(기차역) 중 가장 가까운 곳까지의 거리. 기차역이 없는 섬은 0. */

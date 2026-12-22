@@ -39,7 +39,7 @@ class TransitConfigTest {
 
         assertEquals(List.of(), config.warnings());
         assertEquals(Optional.of(300L), config.fare(TransitMode.BUS));
-        assertEquals(Optional.of(500L), config.fare(TransitMode.TRAIN));
+        assertEquals(Optional.empty(), config.fare(TransitMode.TRAIN), "기차는 표로 탄다 (TrainLine)");
         assertEquals(List.of(), config.network().routes(), "노선·역이 없어도 정상 (맵 확정 전)");
         assertEquals(List.of(), config.network().stations(TransitMode.TRAIN));
     }
@@ -51,11 +51,11 @@ class TransitConfigTest {
         var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), taxi), REGISTRY);
 
         assertEquals(Optional.empty(), config.fare(TransitMode.TAXI), "택시는 정액이 없고 거리로 계산한다 (TaxiFare)");
-        assertEquals(700, config.taxi().baseFare());
-        assertEquals("1.5", config.taxi().perBlock().toPlainString());
-        assertEquals(9000, config.taxi().maxFare());
-        assertEquals(800, config.taxi().interIslandDistance());
-        assertEquals("25.5", config.taxi().crossWorldSurchargePercent().toPlainString());
+        assertEquals(700, config.taxi().normal().rates().baseFare());
+        assertEquals("1.5", config.taxi().normal().rates().perBlock().toPlainString());
+        assertEquals(9000, config.taxi().normal().rates().maxFare());
+        assertEquals(800, config.taxi().normal().rates().interIslandDistance());
+        assertEquals("25.5", config.taxi().normal().rates().crossWorldSurchargePercent().toPlainString());
         assertEquals(List.of(), config.warnings());
     }
 
@@ -63,8 +63,8 @@ class TransitConfigTest {
     void crossWorldValuesDefaultWhenTheKeysAreMissing() {
         var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), Map.of()), REGISTRY);
 
-        assertEquals(500, config.taxi().interIslandDistance());
-        assertEquals("50", config.taxi().crossWorldSurchargePercent().toPlainString());
+        assertEquals(500, config.taxi().normal().rates().interIslandDistance());
+        assertEquals("50", config.taxi().normal().rates().crossWorldSurchargePercent().toPlainString());
         assertEquals(List.of(), config.warnings());
     }
 
@@ -73,8 +73,8 @@ class TransitConfigTest {
         var taxi = Map.of("provisional", Map.of("inter-island-distance", -1, "cross-world-surcharge-percent", "abc"));
         var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), taxi), REGISTRY);
 
-        assertEquals(500, config.taxi().interIslandDistance());
-        assertEquals("50", config.taxi().crossWorldSurchargePercent().toPlainString());
+        assertEquals(500, config.taxi().normal().rates().interIslandDistance());
+        assertEquals("50", config.taxi().normal().rates().crossWorldSurchargePercent().toPlainString());
         assertEquals(2, config.warnings().size());
     }
 
@@ -85,8 +85,8 @@ class TransitConfigTest {
 
         assertEquals(1, config.warnings().size());
         assertTrue(config.warnings().get(0).contains("cross-world-fare"));
-        assertEquals(500, config.taxi().interIslandDistance(), "옛 고정 요금은 새 값에 영향을 주지 않는다");
-        assertEquals("50", config.taxi().crossWorldSurchargePercent().toPlainString());
+        assertEquals(500, config.taxi().normal().rates().interIslandDistance(), "옛 고정 요금은 새 값에 영향을 주지 않는다");
+        assertEquals("50", config.taxi().normal().rates().crossWorldSurchargePercent().toPlainString());
     }
 
     @Test
@@ -94,20 +94,19 @@ class TransitConfigTest {
         var taxi = Map.of("provisional", Map.of("base-fare", -5, "min-fare", 900, "max-fare", 100));
         var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), taxi), REGISTRY);
 
-        assertEquals(4500, config.taxi().baseFare());
-        assertEquals(0, config.taxi().minFare(), "min > max면 둘 다 기본값");
-        assertEquals(100000, config.taxi().maxFare());
+        assertEquals(4500, config.taxi().normal().rates().baseFare());
+        assertEquals(0, config.taxi().normal().rates().minFare(), "min > max면 둘 다 기본값");
+        assertEquals(100000, config.taxi().normal().rates().maxFare());
         assertEquals(2, config.warnings().size());
     }
 
     @Test
     void invalidFareDisablesThatModeInsteadOfChargingSomethingElse() {
         var config = TransitConfig.parse(root(Map.of("fare", "free", "routes", List.of()),
-                Map.of("fare", 0), Map.of()), REGISTRY);
+                Map.of(), Map.of()), REGISTRY);
 
         assertEquals(Optional.empty(), config.busFare());
-        assertEquals(Optional.empty(), config.trainFare());
-        assertEquals(2, config.warnings().size());
+        assertEquals(1, config.warnings().size());
     }
 
     @Test
@@ -213,6 +212,24 @@ class TransitConfigTest {
 
         explicit.put("blocked-states", List.of());
         assertEquals(EnumSet.noneOf(BlockedState.class), TransitConfig.parse(explicit, REGISTRY).blocked(), "빈 목록은 아무것도 막지 않음");
+    }
+
+    @Test
+    void hubAndCombatTimeAreConfigurable() {
+        var defaults = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), Map.of()), REGISTRY);
+        assertEquals(new BusTrip.Hub("bus_cityhall", 2, 3), defaults.hub());
+        assertEquals(10, defaults.combatSeconds());
+
+        var bus = Map.of("fare", 300, "routes", List.of(), "hub", Map.of("stop", "Hall", "warn-visits", 4, "force-visits", 0));
+        var changed = new LinkedHashMap<>(root(bus, Map.of("fare", 500), Map.of()));
+        changed.put("combat-seconds", 15);
+        var config = TransitConfig.parse(changed, REGISTRY);
+        assertEquals(new BusTrip.Hub("hall", 4, 3), config.hub(), "잘못된 횟수만 기본값");
+        assertEquals(15, config.combatSeconds());
+        assertEquals(1, config.warnings().size());
+
+        var off = Map.of("fare", 300, "routes", List.of(), "hub", Map.of("stop", ""));
+        assertEquals(BusTrip.Hub.NONE, TransitConfig.parse(root(off, Map.of("fare", 500), Map.of()), REGISTRY).hub());
     }
 
     @Test

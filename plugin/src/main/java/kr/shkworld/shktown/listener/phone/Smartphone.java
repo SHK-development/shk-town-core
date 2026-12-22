@@ -55,6 +55,7 @@ public final class Smartphone implements Listener, CommandExecutor {
     private volatile String itemId;
     private volatile String menu;
     private volatile Predicate<UUID> fainted = player -> false;
+    private volatile Predicate<Player> aboard = player -> false;
     /** 최근 앱 기록 ({@code /폰 최근 <앱>}). 연결 전이면 무시한다. */
     private volatile BiConsumer<Player, String> recent = (player, app) -> { };
     /** CraftEngine 아이템이 준비되기 전에는 지급하지 않는다. */
@@ -118,6 +119,11 @@ public final class Smartphone implements Listener, CommandExecutor {
     /** 공통 체력의 기절 판정을 연결한다 (SMARTPHONE-REQ-005, HealthService.isFainted). */
     public void fainted(Predicate<UUID> fainted) {
         this.fainted = Objects.requireNonNull(fainted);
+    }
+
+    /** 교통을 타고 있는 동안에는 음식과 회복 아이템만 쓸 수 있다 (TRANSIT-REQ-086, TransitUse.aboard). */
+    public void aboard(Predicate<Player> aboard) {
+        this.aboard = Objects.requireNonNull(aboard);
     }
 
     /** 폰 메뉴가 앱을 열 때 보내는 {@code /폰 최근 <앱 이름>}을 받을 곳 (RecentApps.record). */
@@ -320,6 +326,10 @@ public final class Smartphone implements Listener, CommandExecutor {
     void open(Player player) {
         if (fainted.test(player.getUniqueId())) {
             messages.send(player, "phone.fainted");
+            return;
+        }
+        if (aboard.test(player)) {
+            messages.send(player, "phone.aboard");
             return;
         }
         var shkui = plugin.getServer().getPluginCommand("shkui");

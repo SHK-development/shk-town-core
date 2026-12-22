@@ -126,10 +126,25 @@ public final class EconomyBootstrap {
                 inFlight, Clock.systemUTC(), UUID::randomUUID, revenue);
     }
 
+    /** 기차표 구매 (transit.md 10장). 다른 아이템 구매와 절차가 같고 거래 유형만 다르다. */
+    public kr.shkworld.shktown.service.economy.ItemPurchaseService ticketPurchases() {
+        return !verified ? null : new kr.shkworld.shktown.service.economy.ItemPurchaseService(
+                kr.shkworld.shktown.service.transit.TrainTickets.TX_TYPE, journal, payments, inFlight, Clock.systemUTC(),
+                UUID::randomUUID, revenue);
+    }
+
     /** 교통 요금 서비스 (transit.md). 검증된 MeowEco가 없으면 null (요금을 기록 없이 받지 않는다). */
     public kr.shkworld.shktown.service.transit.TripFareService transitFares() {
         return !verified ? null : new kr.shkworld.shktown.service.transit.TripFareService(journal, payments, inFlight,
                 Clock.systemUTC(), UUID::randomUUID, revenue);
+    }
+
+    /** 버스·택시 요금의 확보·정산·환불 (transit.md 10장). 검증된 MeowEco가 없으면 null (이용을 막는다). */
+    public kr.shkworld.shktown.service.transit.TripEscrowService transitEscrow(
+            kr.shkworld.shktown.persistence.transit.TripRecords trips,
+            kr.shkworld.shktown.service.bank.LedgerHook ledger, String currency) {
+        return !verified ? null : new kr.shkworld.shktown.service.transit.TripEscrowService(journal, trips, payments, inFlight,
+                revenue, ledger, Clock.systemUTC(), currency);
     }
 
     /**

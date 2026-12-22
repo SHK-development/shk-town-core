@@ -189,6 +189,11 @@ public final class ItemPurchaseService {
         void grant(Connection connection) throws SQLException;
 
         Grant NONE = connection -> {};
+
+        /** 거래 ID와 국고에 귀속한 금액을 함께 남겨야 하는 상품은 이것을 구현한다. */
+        default void grant(Connection connection, UUID txId, long treasury) throws SQLException {
+            grant(connection);
+        }
     }
 
     /** ③ [비동기] 결과를 한 DB 트랜잭션으로 기록한다. 끝나면 진행 중 등록을 해제한다. */
@@ -228,8 +233,8 @@ public final class ItemPurchaseService {
                     require(journal.transition(c, tx, 1, new Change.Append(), debitEvent, now), tx);
                     require(journal.transition(c, tx, 2, new Change.Close(TransactionState.CONFIRMED),
                             system("ITEM_GRANTED", Outcome.OK, null), now), tx);
-                    revenue.credit(c, tx, txType, started.request().price(), now);
-                    grant.grant(c);
+                    long treasury = revenue.credit(c, tx, txType, started.request().price(), now);
+                    grant.grant(c, tx, treasury);
                     return Result.CONFIRMED;
                 }
             }

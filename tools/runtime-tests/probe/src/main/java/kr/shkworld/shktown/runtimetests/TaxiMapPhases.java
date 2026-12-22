@@ -26,7 +26,7 @@ import org.bukkit.World;
  * 그대로 불러 섬 전체 → 구역 → 요금 확인 → 결제까지 간다. 약도 파일은 샌드박스 좌표에 맞춘 것을 쓰고 끝나면 되돌린다.
  *
  * <ul>
- *   <li>TAXIMAP-open: 택시를 우클릭하면 약도가 열리고 세 분류·구역 확대가 오류 없이 대화창으로 나간다.</li>
+ *   <li>TAXIMAP-open: 휴대폰에서 일반 택시를 고르면 약도가 열리고 세 분류·구역 확대가 오류 없이 대화창으로 나간다.</li>
  *   <li>TAXIMAP-fare: 확인 화면을 연 뒤 요금이 바뀌면 내지 않고 새 요금을 다시 보이며, 다시 누르면 보인 금액만 낸다.</li>
  *   <li>TAXIMAP-away: 확인 화면을 연 뒤 다른 승강장으로 가서 누르면 내지 않고 닫는다.</li>
  *   <li>TAXIMAP-funds: 돈이 부족하면 표식과 결제 단추를 누를 수 없다.</li>
@@ -82,21 +82,24 @@ final class TaxiMapPhases {
 
     private static void scenarios(Ctx c, Path map, Path transit, Problems problems) {
         World world = c.main(() -> Bukkit.getWorlds().getFirst());
-        var stand = BusPhases.ground(c, world, 400.5, 800.5);
-        var other = BusPhases.ground(c, world, 500.5, 900.5);
-        var building = BusPhases.ground(c, world, 430.5, 840.5);
+        var stand = TransitProbe.ground(c, world, 400.5, 800.5);
+        var other = TransitProbe.ground(c, world, 500.5, 900.5);
+        var building = TransitProbe.ground(c, world, 430.5, 840.5);
         var admin = c.join("map_admin", "shktown.mapsetup", "shktown.admin", "shktown.transit.admin");
-        BusPhases.register(c, admin, "taxi_01", stand);
-        BusPhases.register(c, admin, "taxi_02", other);
-        BusPhases.register(c, admin, "building_01", building);
+        TransitProbe.register(c, admin, "taxi_cabin_1", TransitProbe.ground(c, world, 400.5, 700.5));
+        TransitProbe.register(c, admin, "taxi_cabin_2", TransitProbe.ground(c, world, 408.5, 700.5));
+        TransitProbe.register(c, admin, "taxi_cabin_row2", TransitProbe.ground(c, world, 400.5, 708.5));
+        TransitProbe.register(c, admin, "taxi_01", stand);
+        TransitProbe.register(c, admin, "taxi_02", other);
+        TransitProbe.register(c, admin, "building_01", building);
         reload(c);
         var name = building(c);
 
         c.scenario("TAXIMAP-open", REFS, () -> {
             var bot = c.join("map_open");
             c.setBalance(bot, 100_000);
-            BusPhases.stand(c, bot, stand);
-            boolean clicked = BusPhases.clickVehicle(c, bot, 2.8F);
+            TransitProbe.stand(c, bot, stand);
+            boolean clicked = open(c, bot);
             var island = shown(c, bot, "택시");
             int before = bot.dialogs;
             boolean stands = press(c, bot, at(88, 27)) && shown(c, bot, "택시");
@@ -106,7 +109,7 @@ final class TaxiMapPhases {
             c.ticks(20);
             int sent = bot.dialogs - before;
             c.check("TAXIMAP-open", REFS, clicked && island && stands && bus && back && mark && sent >= 4 && problems.lines.isEmpty(),
-                    "우클릭 " + clicked + ", 섬 전체 " + island + ", 승강장 " + stands + ", 버스 " + bus + ", 구역 " + back + ", 건물 표식 " + mark
+                    "고르기 " + clicked + ", 섬 전체 " + island + ", 승강장 " + stands + ", 버스 " + bus + ", 구역 " + back + ", 건물 표식 " + mark
                             + ", 보낸 대화창 " + sent + ", Glyphwork 경고 " + problems.lines);
             c.run(bot::quit);
         });
@@ -121,7 +124,7 @@ final class TaxiMapPhases {
             reload(c);
             boolean pressed = press(c, bot, at(PAY_X, PAY_Y));
             c.ticks(40);
-            boolean unpaid = c.balance(bot) == 100_000 && c.main(() -> BusPhases.near(bot, stand));
+            boolean unpaid = c.balance(bot) == 100_000 && c.main(() -> TransitProbe.near(bot, stand));
             boolean again = shown(c, bot, won(FARE + 1_500));
             // 같은 틱에 두 번 눌러도 한 번만 낸다
             c.run(() -> {
@@ -129,7 +132,7 @@ final class TaxiMapPhases {
                 pay.onClick().accept(click(bot));
                 pay.onClick().accept(click(bot));
             });
-            boolean there = c.await(() -> bot.saw("도착했어요") && BusPhases.near(bot, building), 10_000);
+            boolean there = c.await(() -> bot.saw("에 도착했습니다") && TransitProbe.near(bot, building), 15_000);
             c.ticks(40);
             double paid = 100_000 - c.balance(bot);
             boolean closed = c.main(() -> scene(bot) == null);
@@ -145,11 +148,11 @@ final class TaxiMapPhases {
             var bot = c.join("map_away");
             c.setBalance(bot, 100_000);
             boolean asked = confirmScreen(c, bot, stand, name);
-            BusPhases.stand(c, bot, other);
+            TransitProbe.stand(c, bot, other);
             boolean pressed = press(c, bot, at(PAY_X, PAY_Y));
-            boolean told = c.await(() -> bot.saw("승강장에서 멀어졌어요"), 5_000);
+            boolean told = c.await(() -> bot.saw("부를 수 있는 곳에서 멀어졌어요"), 5_000);
             c.ticks(40);
-            boolean kept = c.balance(bot) == 100_000 && c.main(() -> BusPhases.near(bot, other) && scene(bot) == null);
+            boolean kept = c.balance(bot) == 100_000 && c.main(() -> TransitProbe.near(bot, other) && scene(bot) == null);
             c.check("TAXIMAP-away", REFS, asked && pressed && told && kept, "확인 화면 " + asked + ", 안내 " + told + ", 결제·이동 없이 닫힘 " + kept);
             c.run(bot::quit);
         });
@@ -164,7 +167,7 @@ final class TaxiMapPhases {
             c.setBalance(bot, FARE - 1);
             boolean pressed = press(c, bot, at(PAY_X, PAY_Y));
             c.ticks(40);
-            boolean kept = c.balance(bot) == FARE - 1 && c.main(() -> BusPhases.near(bot, stand) && hit(bot, at(PAY_X, PAY_Y)) == null);
+            boolean kept = c.balance(bot) == FARE - 1 && c.main(() -> TransitProbe.near(bot, stand) && hit(bot, at(PAY_X, PAY_Y)) == null);
             c.check("TAXIMAP-funds", REFS, zone && blocked && asked && pressed && kept, "구역 " + zone + ", 부족하면 표식을 누를 수 없음 " + blocked
                     + ", 확인 뒤 부족해지면 내지 않고 단추를 막음 " + kept);
             c.run(bot::quit);
@@ -174,14 +177,14 @@ final class TaxiMapPhases {
             var bot = c.join("map_refund");
             c.setBalance(bot, 100_000);
             boolean asked = confirmScreen(c, bot, stand, name);
-            BusPhases.fill(c, building, Material.STONE);
+            TransitProbe.fill(c, building, Material.STONE);
             boolean pressed = press(c, bot, at(PAY_X, PAY_Y));
-            boolean told = c.await(() -> bot.saw("요금은 돌려드렸어요"), 10_000);
+            boolean told = c.await(() -> bot.saw("모두 돌려드렸어요"), 15_000);
             c.ticks(40);
-            boolean refunded = c.balance(bot) == 100_000 && c.main(() -> BusPhases.near(bot, stand));
-            BusPhases.fill(c, building, Material.AIR);
+            boolean refunded = c.balance(bot) == 100_000 && c.main(() -> TransitProbe.near(bot, stand));
+            TransitProbe.fill(c, building, Material.AIR);
             boolean retry = confirmScreen(c, bot, stand, name) && press(c, bot, at(PAY_X, PAY_Y))
-                    && c.await(() -> bot.saw("도착했어요") && BusPhases.near(bot, building), 10_000);
+                    && c.await(() -> bot.saw("에 도착했습니다") && TransitProbe.near(bot, building), 15_000);
             c.ticks(40);
             double paid = 100_000 - c.balance(bot);
             c.check("TAXIMAP-refund", REFS, asked && pressed && told && refunded && retry && paid == FARE, "확인 화면 " + asked + ", 환불 안내 "
@@ -212,19 +215,25 @@ final class TaxiMapPhases {
         c.ticks(20);
     }
 
-    /** 다시 읽은 뒤 택시를 우클릭하면 약도가 아니라 목록(메뉴 화면이나 채팅)이 나온다. */
+    /** 다시 읽은 뒤 택시를 고르면 약도가 아니라 목록(메뉴 화면이나 채팅)이 나온다. */
     private static boolean list(Ctx c, Bot bot, Location stand) {
         reload(c);
         c.run(() -> Glyphwork.get().close(bot.player()));
-        BusPhases.stand(c, bot, stand);
+        TransitProbe.stand(c, bot, stand);
         c.run(bot::take);
-        return BusPhases.clickVehicle(c, bot, 2.8F) && c.await(() -> bot.saw("항구정문") || Glyphwork.get().openScene(bot.player()) != null, 5_000)
+        return open(c, bot) && c.await(() -> bot.saw("항구정문") || Glyphwork.get().openScene(bot.player()) != null, 5_000)
                 && c.main(() -> scene(bot) == null);
     }
 
+    /** 휴대폰에서 일반 택시를 고른다. */
+    private static boolean open(Ctx c, Bot bot) {
+        c.run(() -> bot.player().performCommand("교통 택시 일반"));
+        return true;
+    }
+
     private static boolean openZone(Ctx c, Bot bot, Location stand) {
-        BusPhases.stand(c, bot, stand);
-        return BusPhases.clickVehicle(c, bot, 2.8F) && shown(c, bot, "택시") && press(c, bot, tooltip("북부구역")) && shown(c, bot, "북부구역");
+        TransitProbe.stand(c, bot, stand);
+        return open(c, bot) && shown(c, bot, "택시") && press(c, bot, tooltip("북부구역")) && shown(c, bot, "북부구역");
     }
 
     private static boolean confirmScreen(Ctx c, Bot bot, Location stand, String name) {

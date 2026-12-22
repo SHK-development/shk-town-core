@@ -75,7 +75,7 @@ public final class TransitSettings {
             config = loaded;
             plugin.getLogger().info("교통: 버스 정류장 " + loaded.network().stations(TransitMode.BUS).size() + "곳(노선 "
                     + loaded.network().routes().size() + "개), 기차역 " + loaded.network().stations(TransitMode.TRAIN).size()
-                    + "곳, 택시 승강장 " + loaded.network().stations(TransitMode.TAXI).size() + "곳, 택시 목적지 건물 "
+                    + "곳, 택시 승차장 " + loaded.network().stations(TransitMode.TAXI).size() + "곳, 택시 목적지 건물 "
                     + loaded.network().stations(TransitMode.BUILDING).size() + "곳 (경고 " + loaded.warnings().size() + "개)");
             reloaded.forEach(Runnable::run);
             return true;

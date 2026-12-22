@@ -193,12 +193,12 @@ commands:
     description: 목적지 안내 시작·취소 (폰 내비 앱)
     usage: /내비 <목적지ID> | /내비 nearest <분류> | /내비 취소
   교통:
-    description: 버스·기차·택시 이용 (정류장·역·택시 승강장 근처에서). 목적지 ID를 고르면 요금을 내고 이동
-    usage: /교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 하차 [정류장 ID]
+    description: 버스·기차·택시 이용 (버스는 정류장, 기차는 역, 택시는 휴대폰에서)
+    usage: /교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 버스 <노선 ID> | /교통 하차 [정류장 ID] | /교통 기차표 <수량> | /교통 기차취소
     aliases: [버스, 기차, 택시]
   shktransit:
     description: 교통 설정 다시 읽기·목록·이용 시험 (운영진)
-    usage: /shktransit reload <사유...> | list | ride <bus|train> <출발 id> <도착 id> <사유...>
+    usage: /shktransit reload <사유...> | list | history <플레이어> [쪽] | totals [일수] | cells | ride <bus> <출발 id> <도착 id> <사유...>
     permission: shktown.transit.admin
     permission-message: 권한이 없습니다.
   shknav:
@@ -406,6 +406,11 @@ commands:
     usage: /shkshopqty <플레이어> <수량>
     permission: shkshop.admin
     permission-message: 권한이 없습니다.
+  shktransitqty:
+    description: 기차표 구매 화면이 고른 수량을 알려 주는 콘솔 명령
+    usage: /shktransitqty <플레이어> <수량>
+    permission: shkshop.admin
+    permission-message: 권한이 없습니다.
   shkshoptrade:
     description: 상점 화면이 거래를 실행하고 결과를 받는 콘솔 명령
     usage: /shkshoptrade <플레이어> <buy|sell|sellall> <상점> <상품> [수량]
@@ -451,7 +456,7 @@ permissions:
     description: 시간 배율·리셋 주기 다시 읽기 (shktime)
     default: op
   shktown.transit.admin:
-    description: 교통 설정 다시 읽기·목록·이용 시험 (shktransit). 요금이 실제로 빠진다
+    description: 교통 설정 다시 읽기·목록·이용 기록·이용 시험 (shktransit). 요금이 실제로 빠진다
     default: op
   shktown.nav.admin:
     description: 내비 목적지 다시 읽기·목록 (shknav)
@@ -466,7 +471,7 @@ permissions:
     description: 글꼴별 UI 메뉴 열기 명령 (shkui)
     default: op
   shkshop.admin:
-    description: 상점 화면용 명령 (shkshopqty, shkshoptrade)
+    description: 상점·기차표 화면용 명령 (shkshopqty, shkshoptrade, shktransitqty)
     default: op
   shktown.dev:
     description: 개발 서버 전용 테스트 명령 (/shkdev)

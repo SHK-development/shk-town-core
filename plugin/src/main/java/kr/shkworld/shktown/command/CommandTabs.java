@@ -107,6 +107,7 @@ public final class CommandTabs {
                         "revoke", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-revoke")),
                         "info", List.of(List.of(PLAYER), PROFESSIONS)))),
                 Map.entry("shkshopqty", at()),
+                Map.entry("shktransitqty", at()),
                 Map.entry("shkshoptrade", at()),
                 Map.entry("선물함", at(List.of("목록", "받기", "모두받기"))),
                 Map.entry("시청", at(List.of("주간"), List.of("기록"), List.of("지난주"))),

@@ -127,6 +127,11 @@ public final class HealingService implements Listener {
         return session == null ? new HealingSession.Status(null, 0, 0, Map.of(), 0) : session.status(tick);
     }
 
+    /** 회복 아이템인가 (healing.yml). */
+    public boolean heals(org.bukkit.inventory.ItemStack item) {
+        return config.kindOf(CustomItems.id(item)).isPresent();
+    }
+
     // ---------------------------------------------------------------- 사용 시작
 
     @EventHandler(priority = EventPriority.NORMAL)

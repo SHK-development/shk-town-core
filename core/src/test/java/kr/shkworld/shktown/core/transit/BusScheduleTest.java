@@ -48,7 +48,7 @@ class BusScheduleTest {
 
     @Test
     void withoutBellOrReservationTheRiderStaysOnPastAWholeLap() {
-        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a", "b"), 0);
+        var trip = trip("hall", "a", "b");
         assertTrue(trip.advance(99).isEmpty());
         for (int leg = 1; leg <= 7; leg++) {
             assertFalse(trip.advance(700).orElseThrow().alight(), "렉으로 여러 정류장을 지나도 하나씩, 내리지 않는다");
@@ -58,33 +58,71 @@ class BusScheduleTest {
     }
 
     @Test
-    void bellWhileMovingGetsOffAtTheNextStopAndCannotBeCancelled() {
-        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a", "b"), 0);
-        assertFalse(trip.ring(50));
-        assertFalse(trip.ring(60));
-        assertTrue(trip.bell());
-        assertEquals(new BusTrip.Arrival("a", true), trip.advance(100).orElseThrow());
+    void bellWhileMovingGetsOffAtTheNextStopUnlessPressedAgain() {
+        var trip = trip("hall", "a", "b");
+        assertEquals(BusTrip.Bell.ON, trip.ring(50));
+        assertEquals(BusTrip.Bell.OFF, trip.ring(60));
+        assertFalse(trip.advance(100).orElseThrow().alight());
+        assertEquals(BusTrip.Bell.ON, trip.ring(150));
+        assertTrue(trip.advance(200).orElseThrow().alight());
+    }
+
+    @Test
+    void bellReplacesTheReservationAndPressingAgainLeavesNothing() {
+        var trip = trip("hall", "a", "b");
+        trip.reserve("b");
+        assertEquals(BusTrip.Bell.ON, trip.ring(50), "예약을 지우고 다음 정류장에서 내린다");
+        assertEquals("", trip.destination());
+        assertEquals(BusTrip.Bell.OFF, trip.ring(60));
+        assertFalse(trip.advance(200).orElseThrow().alight());
+        assertFalse(trip.advance(200).orElseThrow().alight(), "지운 예약에서도 내리지 않는다");
+    }
+
+    @Test
+    void secondHubArrivalWarnsAndThirdForcesOffEvenWithAReservation() {
+        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a"), 0, new BusTrip.Hub("hall", 2, 3));
+        trip.reserve("a");
+        trip.reserve("a");
+        assertEquals(new BusTrip.Arrival("a", false, false, false), trip.advance(1000).orElseThrow());
+        assertEquals(new BusTrip.Arrival("hall", false, false, false), trip.advance(1000).orElseThrow(), "탄 순간은 세지 않는다");
+        trip.advance(1000);
+        assertFalse(trip.lastLoop());
+        assertEquals(new BusTrip.Arrival("hall", false, false, true), trip.advance(1000).orElseThrow());
+        assertTrue(trip.lastLoop());
+        trip.advance(1000);
+        assertEquals(new BusTrip.Arrival("hall", true, true, false), trip.advance(1000).orElseThrow());
+    }
+
+    @Test
+    void everyStopHasItsOwnRemainingTime() {
+        var trip = trip("police", "hospital", "cross");
+        assertEquals(4, BusSchedule.seconds(trip.ticksUntil(20, "hospital")), "정차 1초 + 이동 3초");
+        assertEquals(9, BusSchedule.seconds(trip.ticksUntil(20, "cross")));
+    }
+
+    private static BusTrip trip(String... stops) {
+        return new BusTrip(TransitTestNetwork.loop(stops), 0, BusTrip.Hub.NONE);
     }
 
     @Test
     void bellWhileStoppedGetsOffRightThere() {
-        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a", "b"), 0);
-        assertTrue(trip.ring(39), "탄 정류장에서도 정차 중이면 바로 내린다");
+        var trip = trip("hall", "a", "b");
+        assertEquals(BusTrip.Bell.NOW, trip.ring(39), "탄 정류장에서도 정차 중이면 바로 내린다");
         assertFalse(trip.bell());
-        assertFalse(trip.ring(110), "도착 처리가 아직이면 그 도착에서 내린다");
-        assertEquals(new BusTrip.Arrival("a", true), trip.advance(110).orElseThrow());
+        assertEquals(BusTrip.Bell.ON, trip.ring(110), "도착 처리가 아직이면 그 도착에서 내린다");
+        assertTrue(trip.advance(110).orElseThrow().alight());
     }
 
     @Test
     void whenGettingOffFailsTheRiderGetsOffAtTheNextStop() {
-        var trip = new BusTrip(TransitTestNetwork.loop("a", "b", "c"), 0);
+        var trip = trip("a", "b", "c");
         trip.alightAtNextStop();
         assertTrue(trip.advance(100).orElseThrow().alight());
     }
 
     @Test
     void reservationGetsOffOnlyThereAndPickingItAgainCancels() {
-        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a", "b"), 0);
+        var trip = trip("hall", "a", "b");
         assertFalse(trip.reserve("elsewhere"));
         assertTrue(trip.reserve("b"));
         assertEquals("b", trip.destination());
@@ -98,7 +136,8 @@ class BusScheduleTest {
     void viewShowsTheRideAndIsEmptyOffTheBus() {
         var stops = List.of(TransitTestNetwork.stop("hall", "world", 0), TransitTestNetwork.stop("a", "world", 1),
                 TransitTestNetwork.stop("b", "world", 2));
-        var view = Optional.of(new BusView(false, TransitTestNetwork.loop("hall", "a", "b"), "hall", "a", 3, "a", true, true, stops));
+        var view = Optional.of(new BusView(false, TransitTestNetwork.loop("hall", "a", "b"), "hall", "a", 3, "a", true, true, stops,
+                List.of(15, 3, 8), 2, true));
 
         assertEquals("moving", BusView.value("bus_state", view));
         assertEquals("01", BusView.value("bus_number", view));
@@ -109,6 +148,9 @@ class BusScheduleTest {
         assertEquals("a", BusView.value("bus_dest_id", view));
         assertEquals("current", BusView.value("bus_stop_1_mark", view));
         assertEquals("dest", BusView.value("bus_stop_2_mark", view), "내릴 곳이 다음 정류장보다 먼저");
+        assertEquals("8", BusView.value("bus_stop_3_eta", view));
+        assertEquals("2", BusView.value("bus_hub_count", view));
+        assertEquals("yes", BusView.value("bus_last_loop", view));
         assertEquals("", BusView.value("bus_stop_4_name", view));
         assertEquals("none", BusView.value("bus_state", Optional.empty()));
         assertEquals("", BusView.value("bus_stop_1_id", Optional.empty()));

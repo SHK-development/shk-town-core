@@ -23,6 +23,7 @@ public final class LedgerRevenueSink implements RevenueSink {
             "LICENSE_PURCHASE", LedgerKind.LICENSE_PURCHASE,
             "LICENSE_PROMOTION", LedgerKind.LICENSE_PROMOTION,
             "TRANSIT_FARE", LedgerKind.TRANSIT_FARE,
+            "TRANSIT_TICKET", LedgerKind.TRANSIT_FARE,
             "POLICE_TELEPORT_FEE", LedgerKind.POLICE_TELEPORT_FEE,
             "PAWN_APPRAISAL", LedgerKind.PAWN_APPRAISAL,
             "PAWN_MAGNIFIER", LedgerKind.PAWN_BUY);
@@ -38,16 +39,17 @@ public final class LedgerRevenueSink implements RevenueSink {
     }
 
     @Override
-    public void credit(Connection c, UUID txId, String source, BigDecimal paid, Instant now) throws SQLException {
-        delegate.credit(c, txId, source, paid, now);
+    public long credit(Connection c, UUID txId, String source, BigDecimal paid, Instant now) throws SQLException {
+        long credited = delegate.credit(c, txId, source, paid, now);
         var kind = KINDS.get(source);
         if (kind == null || paid.signum() <= 0) {
-            return;
+            return credited;
         }
         var row = journal.find(c, txId);
         if (row.isEmpty()) {
-            return;
+            return credited;
         }
         ledger.append(c, row.get().playerId(), kind, paid.negate(), null, "tx:" + txId, null);
+        return credited;
     }
 }
