@@ -1028,14 +1028,17 @@ function Invoke-PhaseStep([string]$phase) {
             $shop = Join-Path $Server 'plugins\UltimateShop\shops\shk_farming.yml'
             $farmingYml = Join-Path $coreData 'farming.yml'
             Copy-Item (Join-Path $Server 'plugins-extra\CustomCrops-3.6.58.jar') $ccJar -Force
-            foreach ($f in @('contents/crops/soybean.yml', 'contents/crops/shk.yml', 'contents/fertilizers/.keep',
+            foreach ($f in @('contents/crops/soybean.yml', 'contents/crops/shk.yml', 'contents/pots/default.yml', 'contents/fertilizers/.keep',
                     'contents/sprinklers/.keep', 'contents/watering-cans/.keep')) {
                 Write-FromRepo "plugins/CustomCrops/$f" (Join-Path $Server ("plugins\CustomCrops\$f" -replace '/', '\'))
             }
-            # CraftEngine customcrops 팩(작물 블록 템플릿 customcrops:block_entity, 화분 모델)은 서버 저장소에서 추적하지 않아
-            # (.gitignore) 작업 트리를 읽기 전용으로 복사한다 (logging.yml과 같은 예외, DEPLOY_CHECKLIST).
-            robocopy (Join-Path $ServerRepo 'plugins\CraftEngine\resources\customcrops') `
-                (Join-Path $Server 'plugins\CraftEngine\resources\customcrops') /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+            # CraftEngine customcrops 팩(작물 블록 템플릿 customcrops:block_entity, 화분 모델)과 그 팩이 쓰는 기본 팩
+            # (default: 블록·전리품 템플릿, internal: 블록 상태 매핑. 없으면 커스텀 블록에 상태가 할당되지 않아 화분이 놓이지 않는다)은
+            # 서버 저장소에서 추적하지 않아(.gitignore) 작업 트리를 읽기 전용으로 복사한다 (logging.yml과 같은 예외, DEPLOY_CHECKLIST).
+            foreach ($pack in 'customcrops', 'default', 'internal') {
+                robocopy (Join-Path $ServerRepo "plugins\CraftEngine\resources\$pack") `
+                    (Join-Path $Server "plugins\CraftEngine\resources\$pack") /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+            }
             Write-FromRepo 'plugins/UltimateShop/shops/shk_farming.yml' $shop
             $shopMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-farming-menu.yml'
             Write-FromRepo 'plugins/UltimateShop/menus/shop_menu_templates/shk-farming-menu.yml' $shopMenu

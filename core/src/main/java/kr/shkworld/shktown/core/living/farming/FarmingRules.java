@@ -15,7 +15,7 @@ import java.util.random.RandomGenerator;
  * @param sickles 수확을 허용하는 낫 CraftEngine ID → 추가 획득 만분율 (FARMING-DEC-006)
  * @param deeds   농지 슬롯(1, 2) → 구매 서류 (FARMING-REQ-002)
  * @param zone    농사 구역 (보호·심기 범위). 설정이 없으면 null: 어디서도 심을 수 없다
- * @param plots   밭 목록 (5×5)
+ * @param plots   밭 목록 (5×5, 가운데 1칸은 물)
  * @param syncSeconds 작물 외형 단계를 맞추는 주기 (초)
  */
 public record FarmingRules(Map<String, Crop> crops, Map<Integer, Integer> chances, Map<String, Integer> sickles,
@@ -43,6 +43,11 @@ public record FarmingRules(Map<String, Crop> crops, Map<Integer, Integer> chance
     public record Plot(String id, String world, int x, int y, int z) {
         public boolean containsColumn(String world, int bx, int bz) {
             return this.world.equals(world) && bx >= x && bx < x + PLOT_SIZE && bz >= z && bz < z + PLOT_SIZE;
+        }
+
+        /** 밭 가운데 칸의 열. 물을 두는 자리라 심을 수 없다 (심는 칸은 24칸). */
+        public boolean waterColumn(int bx, int bz) {
+            return bx == x + PLOT_SIZE / 2 && bz == z + PLOT_SIZE / 2;
         }
 
         /** 경작지 또는 작물 블록. */

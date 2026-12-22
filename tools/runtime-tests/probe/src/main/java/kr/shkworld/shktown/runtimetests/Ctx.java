@@ -176,7 +176,8 @@ final class Ctx {
      */
     static final String ADMIN_REASON = "시험 QA프로브";
     private static final java.util.List<String> REASON_REQUIRED = java.util.List.of(
-            "shkvitals set ", "shkstorage grant ", "shkjob stop ", "shkcivil 임명 ", "shkcivil 해임 ");
+            "shkvitals set ", "shkstorage grant ", "shkjob stop ", "shkcivil 임명 ", "shkcivil 해임 ",
+            "shklicense give ");
 
     static String withReason(String line) {
         var bare = line.startsWith("/") ? line.substring(1) : line;
