@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import kr.shkworld.shktown.core.location.LocationRegistry;
 import kr.shkworld.shktown.core.transit.BlockedState;
+import kr.shkworld.shktown.core.transit.BusRoute;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.core.transit.TransitMode;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -30,18 +31,65 @@ class TransitConfigLoaderTest {
         }
     }
 
-    @Test
-    void shippedDefaultHasConfirmedFaresNoWarningsAndAnEmptyNetwork() throws IOException {
-        var config = TransitConfigLoader.load(shipped(), REGISTRY);
+    /** 배포 기본값을 지점 {@code ids}만 등록한 서버에서 읽는다. 섬 이름은 월드 이름과 같다. */
+    private static TransitConfig shippedWith(String... ids) throws IOException {
+        var points = new java.util.HashMap<String, Object>();
+        for (var id : ids) {
+            points.put(id, Map.of("world", "island1", "x", 1, "y", 64, "z", 1));
+        }
+        return TransitConfigLoader.load(shipped(), LocationRegistry.parse(Map.of(), points, Map.of(), "island1"::equals));
+    }
 
-        assertEquals(List.of(), config.warnings());
-        assertEquals(Optional.of(300L), config.fare(TransitMode.BUS), "버스 300원 [확정]");
+    @Test
+    void shippedDefaultHasConfirmedFaresAndOnlyAsksForCoordinates() throws IOException {
+        var config = shippedWith();
+
+        assertEquals(Optional.of(500L), config.fare(TransitMode.BUS), "순환버스 500원 [확정] (TRANSIT-REQ-052)");
         assertEquals(Optional.of(500L), config.fare(TransitMode.TRAIN), "기차 500원 [확정]");
         assertEquals(List.of(), config.network().routes());
-        assertEquals(List.of(), config.network().stations(TransitMode.TRAIN));
+        assertTrue(config.warnings().stream().allMatch(warning -> warning.contains("/shkmap set")),
+                "좌표 미등록 말고 다른 경고는 없어야 한다: " + config.warnings());
         assertEquals(EnumSet.allOf(BlockedState.class), config.blocked());
         assertEquals(TransitConfig.DEFAULT_SEARCH_RANGE, config.searchRange());
-        assertEquals(500, config.taxi().baseFare(), "택시 값은 임시 기본값");
+        assertEquals(3500, config.taxi().baseFare(), "택시 기본 3,500원 [확정]");
+        assertEquals(0, new java.math.BigDecimal(10).compareTo(config.taxi().perBlock()), "택시 1블록당 10원 [임시]");
+        assertEquals(3, config.taxiRide().waitSeconds(), "택시 이동 대기 3초 [확정]");
+        assertEquals(300, config.taxiRide().cooldownSeconds(), "택시 재사용 5분 [확정]");
+        assertEquals(kr.shkworld.shktown.core.transit.TransitObjects.DEFAULT, config.objects());
+    }
+
+    @Test
+    void shippedLoopRoutesRunOnceTheirPointsAreRegistered() throws IOException {
+        var north = List.of("bus_cityhall", "bus_univ_east", "bus_yeokseo", "bus_station", "bus_wedding_stadium",
+                "bus_apartment");
+        var south = List.of("bus_cityhall", "bus_workshop", "bus_furniture", "bus_police", "bus_hospital", "bus_south_cross",
+                "bus_south_plaza", "bus_broadcast", "bus_west_houses", "bus_highschool");
+        var ids = new java.util.ArrayList<>(north);
+        ids.addAll(south.subList(1, south.size()));
+        ids.addAll(List.of("bus_interior_north", "bus_bell_north", "bus_map_north", "bus_interior_south", "train_station", "taxi_01",
+                "taxi_35", "building_01", "building_55"));
+
+        var config = shippedWith(ids.toArray(String[]::new));
+
+        assertEquals(List.of(north, south), config.network().routes().stream().map(route -> route.stops()).toList());
+        for (var route : config.network().routes()) {
+            assertEquals(BusRoute.Mode.LOOP, route.mode());
+            assertEquals("island1", route.island());
+            assertEquals(3, route.moveSeconds());
+            assertEquals(2, route.stopSeconds());
+        }
+        var northCabin = config.network().routes().getFirst().cabin().orElseThrow();
+        assertEquals("bus_interior_north", northCabin.spot().id());
+        assertEquals(List.of("bus_bell_north"), northCabin.bells().stream().map(station -> station.id()).toList());
+        assertEquals(List.of("bus_map_north"), northCabin.maps().stream().map(station -> station.id()).toList());
+        var southRoute = config.network().routes().getLast();
+        assertEquals("bus_interior_south", southRoute.cabin().orElseThrow().spot().id());
+        assertEquals(Optional.of("shktown:transit_bus_south"), southRoute.item());
+        assertEquals(List.of("taxi_01", "taxi_35"),
+                config.network().stations(TransitMode.TAXI).stream().map(station -> station.id()).toList());
+        // 기차역은 건물 목적지에도 같은 지점으로 들어간다
+        assertEquals(List.of("building_01", "train_station", "building_55"),
+                config.network().stations(TransitMode.BUILDING).stream().map(station -> station.id()).toList());
     }
 
     @Test
@@ -68,8 +116,8 @@ class TransitConfigLoaderTest {
         assertEquals(List.of("bus_a", "bus_b"), config.network().routes().get(0).stops());
         assertEquals("시장 앞", config.network().station(TransitMode.BUS, "bus_b").orElseThrow().name());
         assertEquals(1, config.network().stations(TransitMode.TRAIN).size());
-        assertEquals(1, config.warnings().size(), "없는 지점 nowhere만 경고");
-        assertTrue(config.warnings().get(0).contains("nowhere"));
+        assertEquals(2, config.warnings().size(), "객실 없는 노선과 없는 지점 nowhere만 경고: " + config.warnings());
+        assertTrue(config.warnings().getLast().contains("nowhere"));
         assertEquals(5, config.searchRange());
         assertEquals(EnumSet.of(BlockedState.FAINTED), config.blocked());
     }

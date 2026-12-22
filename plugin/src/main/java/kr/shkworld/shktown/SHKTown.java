@@ -86,6 +86,7 @@ public class SHKTown extends JavaPlugin {
     /** 내비 (navigation.yml). */
     private kr.shkworld.shktown.service.navigation.Navigation navigation;
     private kr.shkworld.shktown.service.transit.TransitUse transitUse;
+    private kr.shkworld.shktown.service.transit.TransitDisplays transitDisplays;
     /** 폰 배지: 받을 수 있는 선물 수. 선물함이 꺼져 있으면 null. */
     private kr.shkworld.shktown.service.gift.GiftBadge giftBadge;
     /** 폰 공지 (notices.yml). */
@@ -1232,6 +1233,10 @@ public class SHKTown extends JavaPlugin {
             livingJobs.close();
             livingJobs = null;
         }
+        if (transitDisplays != null) {
+            transitDisplays.shutdown();
+            transitDisplays = null;
+        }
         if (transitUse != null) {
             transitUse.shutdown();
             transitUse = null;
@@ -1323,28 +1328,26 @@ public class SHKTown extends JavaPlugin {
     }
 
     /**
-     * 교통 공통 계층 (transit.md): 설정·정류장 읽기, 이용 서비스, 운영·시험 명령. 플레이어용 이용 UI는 아직 없다.
+     * 교통 (transit.md): 설정·정류장 읽기, 결제와 이동, 버스 승객, 정류장의 버스·택시, 이용 명령과 화면 값.
      * 결제 확인(MeowEco 검증)을 쓸 수 없으면 서비스만 만들지 않고 설정·목록 명령은 열어 둔다.
      */
     private void enableTransit(String currency) {
         var settings = new kr.shkworld.shktown.config.transit.TransitSettings(this, locations);
         settings.reload();
         var fares = economy.transitFares();
-        // 택시 목적지 중 내비 분류(공공기관 등). 내비 목적지를 다시 읽어도 바로 따라가고, 목록·판정·결제가 모두 이 함수를 쓴다
-        java.util.function.Function<java.util.Set<String>, java.util.List<kr.shkworld.shktown.core.transit.Station>> taxiExtras =
-                categories -> kr.shkworld.shktown.core.transit.NavStations.of(
-                        navigation == null ? kr.shkworld.shktown.core.navigation.NavDestinations.empty() : navigation.destinations(),
-                        categories);
+        var mover = new kr.shkworld.shktown.service.transit.SafeTeleportMover(this);
         kr.shkworld.shktown.service.transit.TripService trips = null;
         if (fares == null || currency.isEmpty()) {
             getLogger().warning("교통: 결제 확인(MeowEco 검증·economy.currency)을 쓸 수 없어 이용을 막습니다. 설정·목록만 가능합니다.");
         } else {
             trips = new kr.shkworld.shktown.service.transit.TripService(this,
                     new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), fares, settings::get,
-                    this::transitBlockedStates, taxiExtras, new kr.shkworld.shktown.service.transit.SafeTeleportMover(this),
-                    currency);
+                    this::transitBlockedStates, mover, currency);
         }
         if (navigation != null) {
+            // 정류장·역·승강장은 따로 적지 않아도 내비 목적지가 된다 (TRANSIT-REQ-055)
+            navigation.extra(() -> kr.shkworld.shktown.core.transit.NavStations.entries(settings.get().network()));
+            settings.onReload(navigation::refresh);
             // 다른 월드 목적지는 그 월드에서 섬 간 이동이 되는 가장 가까운 승강장(기차·택시)까지 안내한다 (POL-102, POL-104). 교통 설정을 다시 읽어도 따라간다.
             navigation.stations(location -> {
                 var world = location.getWorld();
@@ -1358,11 +1361,21 @@ public class SHKTown extends JavaPlugin {
             });
         }
         new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, messages, adminAudit).enable();
-        // 플레이어 이용 흐름 (/교통, 이용 메뉴 값, 택시 대기). 결제 확인을 쓸 수 없으면 이용만 막고 목록·값은 보여 준다.
-        transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get, taxiExtras,
-                this::transitBlockedStates, trips, fares, currency, alphaData.events());
+        // 플레이어 이용 흐름 (/교통, 우클릭, 이용 메뉴 값). 결제 확인을 쓸 수 없으면 이용만 막고 목록·값은 보여 준다.
+        var buses = new kr.shkworld.shktown.service.transit.BusRides(this, messages, settings::get, this::transitBlockedStates,
+                trips, mover, alphaData.events(),
+                player -> premium != null && premium.status().isPremium(player.getUniqueId()));
+        getServer().getPluginManager().registerEvents(buses, this);
+        transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get,
+                this::transitBlockedStates, trips, buses, fares, currency, alphaData.events());
         getServer().getPluginManager().registerEvents(transitUse, this);
-        new kr.shkworld.shktown.command.TransitCommand(this, transitUse, messages).enable();
+        var screens = new kr.shkworld.shktown.service.transit.TransitScreens(this, transitUse, messages);
+        transitDisplays = new kr.shkworld.shktown.service.transit.TransitDisplays(this, messages, settings::get, buses);
+        settings.onReload(transitDisplays::reload);
+        transitDisplays.reload();
+        getServer().getPluginManager().registerEvents(
+                new kr.shkworld.shktown.service.transit.TransitClicks(transitUse, screens, transitDisplays), this);
+        new kr.shkworld.shktown.command.TransitCommand(this, transitUse, screens, messages).enable();
     }
 
     /** 이용할 수 없는 상태 (TRANSIT-REQ-006 임시 목록의 현재 값). 체력·도축 기능이 꺼져 있으면 해당 상태는 없다. */

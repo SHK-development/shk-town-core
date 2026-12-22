@@ -24,13 +24,13 @@ class TripPolicyTest {
     private static TripPolicy policy(Map<String, Object> extra) {
         var root = new java.util.LinkedHashMap<String, Object>();
         root.put("bus", Map.of("fare", 300, "routes", List.of(
-                Map.of("id", "r1", "stops", List.of("a", "b", "c")),
-                Map.of("id", "r2", "stops", List.of("c", "d")))));
+                Map.of("id", "r1", "mode", "teleport", "stops", List.of("a", "b", "c")),
+                Map.of("id", "r2", "mode", "teleport", "stops", List.of("c", "d")))));
         root.put("train", Map.of("fare", 500, "stations", List.of(
                 Map.of("ref", "t1", "side", "city"), Map.of("ref", "t2", "side", "countryside"))));
         root.put("taxi", Map.of("stands", List.of("a", "b")));
         root.putAll(extra);
-        return new TripPolicy(TransitConfig.parse(root, REGISTRY), categories -> List.of());
+        return new TripPolicy(TransitConfig.parse(root, REGISTRY));
     }
 
     private static Refusal refusal(TripDecision decision) {
@@ -80,23 +80,37 @@ class TripPolicyTest {
     }
 
     @Test
-    void busRefusesAStopInAnotherWorldEvenIfTheNetworkHasItOnTheRoute() {
-        // POL-104: 버스는 섬 간 이동을 하지 않는다. 설정 읽기를 거치지 않은 네트워크라도 판정에서 막는다.
-        var here = new Station("a", TransitMode.BUS, "a", "world", 0, 64, 0, 0, 0, Optional.empty());
-        var island = new Station("x", TransitMode.BUS, "x", "world_country", 0, 64, 0, 0, 0, Optional.empty());
-        var base = TransitConfig.empty();
-        var config = new TransitConfig(Optional.of(300L), base.trainFare(), base.taxi(), base.taxiRide(), base.boardRadius(),
-                base.menu(), base.searchRange(), base.blocked(),
-                new TransitNetwork(List.of(here, island), List.of(new BusRoute("r", "r", List.of("a", "x")))), List.of());
+    void busRefusesAStopOnAnotherIslandEvenIfTheNetworkHasItOnTheRoute() {
+        var config = TransitTestNetwork.with(new TransitNetwork(
+                List.of(TransitTestNetwork.stop("a", "world", 0), TransitTestNetwork.stop("x", "world_country", 0)),
+                List.of(TransitTestNetwork.route(BusRoute.Mode.TELEPORT, "a", "x"))));
 
-        assertEquals(Refusal.NO_ROUTE, refusal(new TripPolicy(config, c -> List.of()).decide(TransitMode.BUS, "a", "x", Set.of())));
+        assertEquals(Refusal.OTHER_ISLAND, refusal(new TripPolicy(config).decide(TransitMode.BUS, "a", "x", Set.of())));
+    }
+
+    @Test
+    void aScheduledBusIsBoardedIntoItsCabinAndNeverJumpsBetweenStops() {
+        var cabin = new BusRoute.Cabin(TransitTestNetwork.stop("cabin", "world", 900), 24, List.of(), List.of());
+        var closed = TransitTestNetwork.loop("a", "b");
+        var open = new BusRoute("r", "01", "북부 순환", "world", BusRoute.Mode.LOOP, List.of("a", "b"), Optional.of(700L), 3, 2,
+                Optional.of(cabin), Optional.empty());
+        var policy = new TripPolicy(TransitTestNetwork.with(new TransitNetwork(
+                List.of(TransitTestNetwork.stop("a", "world", 0), TransitTestNetwork.stop("b", "world", 9)), List.of(open))));
+
+        assertEquals(Refusal.NO_ROUTE, refusal(policy.decide(TransitMode.BUS, "a", "b", Set.of())));
+        assertEquals(Refusal.NO_CABIN, refusal(policy.decideBoarding(closed, "a", Set.of())));
+        assertEquals(Refusal.UNKNOWN_STATION, refusal(policy.decideBoarding(open, "c", Set.of())));
+        assertEquals(Refusal.BLOCKED_STATE, refusal(policy.decideBoarding(open, "a", EnumSet.of(BlockedState.FAINTED))));
+        var accepted = assertInstanceOf(TripDecision.Accepted.class, policy.decideBoarding(open, "a", Set.of()));
+        assertEquals(700, accepted.fare(), "노선 요금이 공통 요금보다 먼저");
+        assertEquals("cabin", accepted.to().id());
     }
 
     @Test
     void taxiHasNoFlatFareSoItIsPricedByDistance() {
         // 정액이 없으므로 MODE_UNAVAILABLE이 아니라 구간 거리로 요금을 계산해 받아들인다 (상세는 TripPolicyTaxiTest)
         var accepted = assertInstanceOf(TripDecision.Accepted.class, policy(Map.of()).decide(TransitMode.TAXI, "a", "b", Set.of()));
-        assertEquals(502, accepted.fare(), "500 + 2 * 1블록");
+        assertEquals(3510, accepted.fare(), "3500 + 10 * 1블록");
     }
 
     @Test

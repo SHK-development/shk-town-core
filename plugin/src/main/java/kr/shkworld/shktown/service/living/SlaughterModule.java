@@ -32,6 +32,7 @@ import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.SoundCategory;
 import org.bukkit.World;
+import org.bukkit.block.BlockFace;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
@@ -70,6 +71,8 @@ public final class SlaughterModule {
     static final double LEAVE_DISTANCE = 48;
     /** 생성 전 남은 동물을 치우는 반경. */
     static final double CLEANUP_RADIUS = 24;
+    /** 입장 위치 아래로 바닥을 찾는 깊이(블록). */
+    private static final int FLOOR_DEPTH = 3;
 
     private final JavaPlugin plugin;
     /** 다시 읽기(/shktown reload skinning)로 바뀐다. DB 스레드도 읽는다. */
@@ -209,7 +212,7 @@ public final class SlaughterModule {
             }
         }
         if (rules.pens().isEmpty()) {
-            plugin.getLogger().warning("도축 우리(skinning.yml pens)가 없어 도축장에 입장할 수 없습니다.");
+            plugin.getLogger().warning("쓸 수 있는 도축 우리가 없어 도축장에 입장할 수 없습니다. pen_<동물>_1_spawn·entry·exit와 pen_<동물>_2_spawn 지점을 등록하세요.");
         }
     }
 
@@ -425,6 +428,20 @@ public final class SlaughterModule {
         }
     }
 
+    /** 발밑 몇 블록 안에 바닥이 있고 머리가 벽 속이 아닌가. 짓지 않은 방(설정한 방 수가 더 많음)으로 보내지 않기 위한 확인이다. */
+    private static boolean standable(Location entry) {
+        var feet = entry.getBlock();
+        if (feet.getRelative(BlockFace.UP).getType().isOccluding()) {
+            return false;
+        }
+        for (int down = 0; down <= FLOOR_DEPTH; down++) {
+            if (!feet.getRelative(BlockFace.DOWN, down).isPassable()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** [메인] 텔레포트·동물 생성. 세션을 시작하지 못하면 false (호출자가 입장을 되돌린다). */
     private boolean begin(Player player, SlaughterRules.Animal animal, SlaughterRules.Pen pen, int grade) {
         if (!player.isOnline() || !gate.accepting()) {
@@ -433,6 +450,11 @@ public final class SlaughterModule {
         var world = plugin.getServer().getWorld(pen.world());
         if (world == null) {
             plugin.getLogger().severe("도축 우리 월드가 없습니다: " + pen.id());
+            return false;
+        }
+        if (!standable(location(world, pen.entry()))) {
+            plugin.getLogger().severe("도축 우리 " + pen.id() + "의 입장 위치에 바닥이 없거나 벽 속이라 입장을 되돌립니다. "
+                    + "지은 방 수와 skinning.yml pen-rooms의 count가 같은지 확인하세요.");
             return false;
         }
         var spawn = location(world, pen.spawn());

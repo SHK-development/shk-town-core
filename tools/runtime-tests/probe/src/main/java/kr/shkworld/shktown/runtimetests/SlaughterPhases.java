@@ -227,7 +227,7 @@ final class SlaughterPhases {
             boolean denied = animalsOf(c, f).isEmpty() && c.count(f, TICKET) == afterThree;
             c.check("SL-entry-limit", REFS + " 하루 3회 초과 입장 거부: 동물 없음·입장권 미차감",
                     afterThree == 1 && denied, "3회 후 입장권=" + afterThree + " 4회째 입장권=" + c.count(f, TICKET) + " " + said);
-            c.console("도축장관리 입장초기화 " + f.name);
+            c.console("도축장관리 입장초기화 " + f.name + " " + Ctx.ADMIN_REASON);
             c.sleep(1_500);
             c.commandAny(f, "도축장 입장 닭", 8_000, "입장했");
             boolean again = c.await(() -> animalsOf(c, f).size() == 10, WAIT);
@@ -443,7 +443,64 @@ final class SlaughterPhases {
                             + " 안내=" + said);
         });
 
+        c.scenario("SL-rooms", "개발자 요청 2026-12-23 방 복제", () -> rooms(c));
+
         return "slaughter";
+    }
+
+    /**
+     * 소 방: 배포 기본 설정(pen-rooms.cow.count 5) 그대로 지점 네 개만 {@code /shkmap set}으로 등록한다. 방 간격은 16블록.
+     * 3번 방의 입장 위치를 막아 짓지 않은 방으로는 보내지 않고 입장권을 돌려주는지도 본다.
+     */
+    private static void rooms(Ctx c) {
+        var admin = c.join("sl_admin", "shktown.mapsetup", "shktown.admin");
+        var world = c.main(() -> Bukkit.getWorlds().getFirst());
+        var info = c.commandAny(admin, "도축장 정보", 5_000, "소");
+        boolean closed = info.stream().anyMatch(line -> line.contains("소") && line.contains("빈 우리 0개"));
+        register(c, admin, "pen_cow_1_spawn", new Location(world, 40.7, -60, 60.5));
+        register(c, admin, "pen_cow_1_entry", new Location(world, 40.5, -60, 54.5));
+        register(c, admin, "pen_cow_1_exit", new Location(world, 0.5, -60, 0.5));
+        register(c, admin, "pen_cow_2_spawn", new Location(world, 56.2, -60, 60.5));
+        var opened = c.commandAny(admin, "도축장 정보", 5_000, "소");
+        boolean five = opened.stream().anyMatch(line -> line.contains("소") && line.contains("빈 우리 5개"));
+
+        var bots = List.of(prepare(c, "sl_room1", true), prepare(c, "sl_room2", true), prepare(c, "sl_room3", true));
+        for (var bot : bots) {
+            c.commandAny(bot, "도축장 입장권구매 추가 3", 8_000, "구매했");
+            c.await(() -> c.count(bot, TICKET) == 3, WAIT);
+        }
+        var blocked = new Location(world, 72.5, -59, 54.5);
+        c.run(() -> blocked.getBlock().setType(org.bukkit.Material.STONE));
+        boolean first = enters(c, bots.get(0), new Location(world, 40.5, -60, 54.5));
+        boolean second = enters(c, bots.get(1), new Location(world, 56.5, -60, 54.5));
+        boolean separate = c.main(() -> cows(world, bots.get(0)) == 10 && cows(world, bots.get(1)) == 10);
+        var refused = c.commandAny(bots.get(2), "도축장 입장 소", 8_000, "되돌렸");
+        boolean refunded = Ctx.has(refused, "되돌렸") && c.await(() -> c.count(bots.get(2), TICKET) == 3, 5_000)
+                && c.main(() -> cows(world, bots.get(2)) == 0);
+        c.run(() -> blocked.getBlock().setType(org.bukkit.Material.AIR));
+        c.commandAny(bots.get(0), "도축장 나가기", 5_000, "나왔");
+        c.commandAny(bots.get(1), "도축장 나가기", 5_000, "나왔");
+        boolean out = c.await(() -> exited(bots.get(0)) && exited(bots.get(1)), WAIT);
+        c.check("SL-rooms", "개발자 요청 2026-12-23 방 복제: 지점 4개 등록으로 5칸", closed && five && first && second && separate && refunded && out,
+                "등록 전 닫힘=" + closed + " 등록 뒤 5칸=" + five + " 1번 방=" + first + " 2번 방=" + second + " 동물 분리=" + separate
+                        + " 막힌 방 환불=" + refunded + " 공통 출구=" + out + " 안내=" + opened);
+    }
+
+    private static void register(Ctx c, Bot admin, String id, Location at) {
+        c.run(() -> admin.player().teleport(at));
+        c.ticks(5);
+        c.commandAny(admin, "shkmap set " + id + " " + Ctx.ADMIN_REASON, 5_000, id);
+        c.ticks(20);
+    }
+
+    private static boolean enters(Ctx c, Bot bot, Location entry) {
+        c.commandAny(bot, "도축장 입장 소", 8_000, "입장했");
+        return c.await(() -> bot.player().getLocation().distance(entry) < 4 && c.count(bot, TICKET) == 0, 5_000);
+    }
+
+    private static long cows(org.bukkit.World world, Bot bot) {
+        return world.getLivingEntities().stream().filter(entity -> bot.id.toString()
+                .equals(entity.getPersistentDataContainer().get(OWNER, PersistentDataType.STRING))).count();
     }
 
     static final String KNIFE = "shktown:slaughter_knife";

@@ -79,17 +79,20 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
         sender.sendMessage("요금: 버스 " + config.busFare().map(String::valueOf).orElse("사용 불가") + ", 기차 "
                 + config.trainFare().map(String::valueOf).orElse("사용 불가"));
         for (var route : config.network().routes()) {
-            sender.sendMessage("버스 노선 " + route.id() + " (" + route.name() + "): " + String.join(" > ", route.stops()));
+            sender.sendMessage("버스 노선 " + route.id() + " (" + route.label() + ", " + route.island() + ", " + route.mode().name().toLowerCase(Locale.ROOT) + ", 요금 "
+                    + route.fare().or(config::busFare).map(String::valueOf).orElse("사용 불가") + ", 이동 " + route.moveSeconds()
+                    + "초, 정차 " + route.stopSeconds() + "초, 객실 "
+                    + route.cabin().map(cabin -> cabin.spot().id()).orElse("미등록(탑승 불가)") + "): " + String.join(" > ", route.stops()));
         }
-        for (var mode : List.of(TransitMode.TRAIN, TransitMode.TAXI)) {
+        for (var mode : List.of(TransitMode.TRAIN, TransitMode.TAXI, TransitMode.BUILDING)) {
             var stations = config.network().stations(mode);
             sender.sendMessage(mode.key() + " " + stations.size() + "곳: "
                     + String.join(", ", stations.stream().map(station -> station.id()).toList()));
         }
         var ride = config.taxiRide();
-        sender.sendMessage("택시 [임시]: 대기 " + ride.waitSeconds() + "초, 허용 이동 " + ride.moveTolerance() + "블록, 피해 취소 "
-                + ride.cancelOnDamage() + ", 목적지 분류 " + String.join(",", ride.categories()) + " / 이용 반경 "
-                + config.boardRadius() + "블록, 메뉴 " + (config.menu().isEmpty() ? "(없음)" : config.menu()));
+        sender.sendMessage("택시: 기본 " + config.taxi().baseFare() + "원 + 블록당 " + config.taxi().perBlock() + "원, 재사용 대기 "
+                + ride.cooldownSeconds() + "초, 출발 대기 " + ride.waitSeconds() + "초, 섬 간 " + (ride.interIsland() ? "가능" : "불가")
+                + ", 목적지 분류 " + String.join(",", ride.categories()) + " / 이용 반경 " + config.boardRadius() + "블록");
     }
 
     private void ride(CommandSender sender, String[] args) {

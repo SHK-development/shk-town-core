@@ -171,7 +171,7 @@ final class LoadAlphaPhases {
             c.console("shktransit reload 부하 측정 교통 설정");
             c.ticks(20);
             bots.addAll(LoadPhases.prepare(c, n));
-            ride(c, n, rounds, bots, world, "bus", busA, busB, 300);
+            ride(c, n, rounds, bots, world, "bus", busA, busB, 500);
             ride(c, n, rounds, bots, world, "train", trainA, trainB, 500);
             ride(c, n, rounds, bots, world, "taxi", taxiA, taxiB, -1);
         } finally {
@@ -207,6 +207,7 @@ final class LoadAlphaPhases {
         route.put("stops", List.of("ld_bus_a", "ld_bus_b"));
         transit.set("bus.routes", List.of(route));
         transit.set("train.stations", List.of("ld_train_a", "ld_train_b"));
+        transit.set("taxi.cooldown-seconds", 0);
         transit.set("taxi.stands", List.of("ld_taxi_a", "ld_taxi_b"));
         transit.save(transitFile.toFile());
     }
@@ -249,7 +250,7 @@ final class LoadAlphaPhases {
                 c.run(() -> bots.forEach(Bot::take));
                 burst.open();
                 LoadPhases.sameTick(c, bots, "교통 이용 " + to.id());
-                c.await(() -> bots.stream().allMatch(bot -> near(bot, world, to)), 30_000);
+                c.await(() -> bots.stream().allMatch(bot -> near(bot, world, to)), 30_000); // 버스는 다음에 설 때 타므로 최대 한 바퀴를 기다린다
                 awaitTotal(c, TX_TRANSIT, totalBefore + (long) n * (round + 1), 10_000);
                 c.ticks(30);
                 burst.close();
@@ -681,7 +682,7 @@ final class LoadAlphaPhases {
         return new Tally(failures, duplicates, rows);
     }
 
-    private static long rowsOf(Ctx c, Bot bot, String type) {
+    static long rowsOf(Ctx c, Bot bot, String type) {
         return c.coreScalar("SELECT COUNT(*) FROM economy_transactions WHERE player_uuid = ? AND tx_type = ? AND state = 'CONFIRMED'",
                 bot.id.toString(), type);
     }

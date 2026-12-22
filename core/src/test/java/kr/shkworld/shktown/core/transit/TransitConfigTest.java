@@ -94,9 +94,9 @@ class TransitConfigTest {
         var taxi = Map.of("provisional", Map.of("base-fare", -5, "min-fare", 900, "max-fare", 100));
         var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), taxi), REGISTRY);
 
-        assertEquals(500, config.taxi().baseFare());
-        assertEquals(500, config.taxi().minFare(), "min > max면 둘 다 기본값");
-        assertEquals(20000, config.taxi().maxFare());
+        assertEquals(3500, config.taxi().baseFare());
+        assertEquals(0, config.taxi().minFare(), "min > max면 둘 다 기본값");
+        assertEquals(100000, config.taxi().maxFare());
         assertEquals(2, config.warnings().size());
     }
 
@@ -111,14 +111,14 @@ class TransitConfigTest {
     }
 
     @Test
-    void busRouteDropsStopsInAnotherWorldWithWarning() {
-        // POL-104: 노선의 월드는 첫 정류장의 월드. bus_a·bus_b는 world, stand_far는 world_country
-        var route = Map.of("id", "mixed", "stops", List.of("bus_a", "stand_far", "bus_b"));
+    void busRouteDropsStopsOnAnotherIslandWithWarning() {
+        // POL-104: 섬을 적지 않은 노선의 섬은 첫 정류장의 섬. bus_a·bus_b는 world, stand_far는 world_country
+        var route = Map.of("id", "mixed", "mode", "teleport", "stops", List.of("bus_a", "stand_far", "bus_b"));
         var config = TransitConfig.parse(TransitTestNetwork.root(Map.of("bus", busWith(List.of(route)))), TransitTestNetwork.REGISTRY);
 
         assertEquals(List.of("bus_a", "bus_b"), config.network().routes().get(0).stops());
         assertEquals(1, config.warnings().size());
-        assertTrue(config.warnings().get(0).contains("POL-104") && config.warnings().get(0).contains("stand_far"));
+        assertTrue(config.warnings().get(0).contains("다른 섬") && config.warnings().get(0).contains("stand_far"));
         assertTrue(config.network().station(TransitMode.BUS, "stand_far").isEmpty(), "버스 정류장 목록에도 오르지 않는다");
     }
 
@@ -141,7 +141,7 @@ class TransitConfigTest {
 
     @Test
     void busRouteStopsResolveRegistryPointsInOrderCaseInsensitively() {
-        var route = Map.of("id", "line1", "name", "1번", "stops", List.of("plaza", "Hall", Map.of("ref", "FARM", "name", "농장 앞")));
+        var route = Map.of("id", "line1", "mode", "teleport", "name", "1번", "stops", List.of("plaza", "Hall", Map.of("ref", "FARM", "name", "농장 앞")));
         var config = TransitConfig.parse(root(busWith(List.of(route)), Map.of("fare", 500), Map.of()), REGISTRY);
 
         assertEquals(List.of(), config.warnings());

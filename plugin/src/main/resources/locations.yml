@@ -35,30 +35,14 @@ worlds:
 #                   cityhall.arrival.waiting-location: {ref: cityhall_wait}   (advanced-location도 같음)
 #   civil-service.yml police.teleport.facilities: - {ref: police_hq, name: 경찰청 본부, kind: hq}
 #                   (본부·경찰서·파출소 위치. 지점이면 그 위치 반경 안, 구역이면 구역 안이 그 시설이다)
-#   skinning.yml    pens: - {id: chicken-1, animal: chicken, spawn: {ref: chicken_spawn}, entry: {ref: chicken_entry}, exit: {ref: chicken_exit}}
+#   skinning.yml    도축 우리: pen_<동물>_1_spawn·entry·exit와 pen_<동물>_2_spawn만 등록하면 복사한 방이 모두 열린다 (동물: chicken, pig, cow)
+#   skinning.yml    따로 적을 때 pens: - {id: chicken-1, animal: chicken, spawn: {ref: chicken_spawn}, entry: {ref: chicken_entry}, exit: {ref: chicken_exit}}
 #                   (world를 생략하면 ref 지점의 월드를 쓴다)
 #   workbench.yml   stations.<작업대>.blocks: [{ref: bench_crafting_1}]   (지점이 놓인 블록, 좌표 문자열과 섞어 쓸 수 있다)
 #   theft-sites.yml vending: [{ref: vending_plaza_1}]   (절도 자판기 블록. 이 파일은 /shktheft add 명령도 쓴다)
 #
-# [임시] POL-111 교통 지점 ID (좌표는 건축 뒤 입력). 좌표 없는 지점은 경고 후 건너뛰므로 주석으로 둔다.
-# 건축이 끝나면 주석을 풀고 좌표를 넣는다. 만들지 않는 곳은 줄을 지운다(transit.yml의 같은 ID도 지운다). 채집장은 기획 폐기(POL-111).
-#   taxi_plaza:          {world: island1, x: , y: , z: , note: '[임시] 광장 택시 승강장'}
-#   train_plaza:         {world: island1, x: , y: , z: , note: '[임시] 광장역'}
-#   bus_lumberyard:      {world: island2, x: , y: , z: , note: '[임시] 벌목장 버스 정류장'}
-#   bus_mine:            {world: island2, x: , y: , z: , note: '[임시] 광산 버스 정류장'}
-#   bus_farm:            {world: island2, x: , y: , z: , note: '[임시] 농장 버스 정류장'}
-#   bus_slaughterhouse:  {world: island2, x: , y: , z: , note: '[임시] 도축장 버스 정류장'}
-#   bus_freshwater:      {world: island2, x: , y: , z: , note: '[임시] 민물낚시장 버스 정류장'}
-#   train_lumberyard:    {world: island2, x: , y: , z: , note: '[임시] 벌목장역'}
-#   train_mine:          {world: island2, x: , y: , z: , note: '[임시] 광산역'}
-#   train_farm:          {world: island2, x: , y: , z: , note: '[임시] 농장역'}
-#   train_slaughterhouse: {world: island2, x: , y: , z: , note: '[임시] 도축장역'}
-#   train_freshwater:    {world: island2, x: , y: , z: , note: '[임시] 민물낚시장역'}
-#   taxi_lumberyard:     {world: island2, x: , y: , z: , note: '[임시] 벌목장 택시 승강장'}
-#   taxi_mine:           {world: island2, x: , y: , z: , note: '[임시] 광산 택시 승강장'}
-#   taxi_farm:           {world: island2, x: , y: , z: , note: '[임시] 농장 택시 승강장'}
-#   taxi_slaughterhouse: {world: island2, x: , y: , z: , note: '[임시] 도축장 택시 승강장'}
-#   taxi_freshwater:     {world: island2, x: , y: , z: , note: '[임시] 민물낚시장 택시 승강장'}
+# 교통 지점 ID(정류장 bus_*, 객실 bus_interior_*, 기차역 train_*, 택시 승강장 taxi_*, 건물 building_*)는 transit.yml에 미리 적혀 있다.
+# 그 자리에 서서 /shkmap set <지점 id> <사유>로 등록하면 이 파일에 좌표가 저장되고 재시작 없이 쓰인다. 손으로 적어도 된다.
 points: {}
 
 # 구역: kind(용도, 소문자 단어: fishing·mining·woodcutting·farming·slaughter·cityhall 등), world,
