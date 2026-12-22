@@ -408,8 +408,9 @@ abstract class TripFareServiceContract {
         final List<String> credits = new ArrayList<>();
 
         @Override
-        public void credit(java.sql.Connection c, UUID txId, String source, BigDecimal paid, Instant now) {
+        public long credit(java.sql.Connection c, UUID txId, String source, BigDecimal paid, Instant now) {
             credits.add(source + ":" + paid.toPlainString() + ":" + txId);
+            return 0;
         }
     }
 

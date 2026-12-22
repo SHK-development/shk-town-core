@@ -54,12 +54,13 @@ public final class TransactionRecoveryService {
     /** 출금 영수증이 없는 입금형 거래 유형. 영수증이 늘 MISSING이므로 점검이 자동 취소하지 않고 보류한다. */
     public static final java.util.Set<String> DEPOSIT_TYPES = java.util.Set.of(SettlementGrants.TX_TYPE);
     /**
-     * 자기 복구를 하는 유형. 미종료 상태로 오래 보관되는 것이 정상이라(119 선결제는 구조가 끝날 때까지) 자동 점검이
+     * 자기 복구를 하는 유형. 미종료 상태로 오래 보관되는 것이 정상이라(119 선결제는 구조가 끝날 때까지, 교통 요금은 내릴 때까지) 자동 점검이
      * 건드리지 않고, 관리자 해소는 보류된 것만 받는다. 서버가 꺼진 뒤의 정리는 각 기능의 기동 복구가 한다.
      */
     public static final java.util.Set<String> SELF_RECOVERED_TYPES =
             java.util.Set.of(kr.shkworld.shktown.service.medical.RescuePaymentService.TX_TYPE,
-                    kr.shkworld.shktown.service.medical.RescuePaymentService.TREATMENT_TX_TYPE);
+                    kr.shkworld.shktown.service.medical.RescuePaymentService.TREATMENT_TX_TYPE,
+                    kr.shkworld.shktown.service.transit.TripEscrowService.TX_TYPE);
     public static final String UNVERIFIED = "검증되지 않은 MeowEco 버전이라 거래 상태를 바꾸지 않습니다 (조회만 가능).";
 
     /** 해소 요청의 결과. 거부는 상태·이벤트를 바꾸지 않았다는 뜻이다. */

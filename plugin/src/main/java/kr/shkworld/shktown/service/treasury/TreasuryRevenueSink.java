@@ -26,10 +26,10 @@ public final class TreasuryRevenueSink implements RevenueSink {
     }
 
     @Override
-    public void credit(Connection c, UUID txId, String source, BigDecimal paid, Instant now) throws SQLException {
+    public long credit(Connection c, UUID txId, String source, BigDecimal paid, Instant now) throws SQLException {
         long amount = share.amount(source, paid);
         if (amount <= 0) {
-            return;
+            return 0;
         }
         var result = storage.deposit(c, TreasuryTypes.STATE, amount, TreasuryTypes.Kind.DEPOSIT, "tx:" + txId,
                 "system:" + source, source, now.toEpochMilli());
@@ -37,5 +37,6 @@ public final class TreasuryRevenueSink implements RevenueSink {
             // 국고 계정은 시작할 때 항상 만든다. 없으면 설정·스키마 오류이므로 거래 확정을 막아 조용히 새지 않게 한다.
             throw new IllegalStateException("국고 계정이 없습니다");
         }
+        return amount;
     }
 }

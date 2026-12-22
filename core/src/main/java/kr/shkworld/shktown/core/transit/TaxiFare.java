@@ -41,9 +41,10 @@ public final class TaxiFare {
 
     /**
      * 도로 거리의 근사값(블록): 동서로 간 거리 + 남북으로 간 거리. 도로망 정보가 없어 바둑판형 도로로 본다. 높이는 넣지 않는다.
+     * 화면에 보이는 거리로 요금을 검산할 수 있게 선 블록끼리 재며, 블록 안의 위치(소수점)는 버린다 (TRANSIT-OPEN-012).
      */
     public static double distance(Station from, Station to) {
-        return Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z());
+        return Math.abs(Math.floor(from.x()) - Math.floor(to.x())) + Math.abs(Math.floor(from.z()) - Math.floor(to.z()));
     }
 
     /** 그 섬의 연결 지점(기차역) 중 가장 가까운 곳까지의 거리. 기차역이 없는 섬은 0. */

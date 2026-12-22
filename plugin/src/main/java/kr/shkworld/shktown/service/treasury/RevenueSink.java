@@ -12,7 +12,8 @@ import java.util.UUID;
  * 구현이 예외를 던지면 거래 확정 트랜잭션이 롤백되므로, 구현은 정책상 귀속이 없는 경우(비율 0)에는 아무것도 하지 않아야 한다.
  */
 public interface RevenueSink {
-    RevenueSink NONE = (c, txId, source, paid, now) -> {};
+    RevenueSink NONE = (c, txId, source, paid, now) -> 0;
 
-    void credit(Connection c, UUID txId, String source, BigDecimal paid, Instant now) throws SQLException;
+    /** @return 국고에 귀속한 금액. 귀속하지 않았으면 0 */
+    long credit(Connection c, UUID txId, String source, BigDecimal paid, Instant now) throws SQLException;
 }
