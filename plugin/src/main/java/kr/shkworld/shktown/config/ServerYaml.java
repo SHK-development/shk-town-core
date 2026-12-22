@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 직업·생산 설정 파일(plugins/SHKTown/*.yml)을 읽는다. 서버 파일이 없으면 JAR 기본값을 복사한다.
@@ -25,8 +26,10 @@ import java.util.Map;
  *   <li><b>목록형 섹션</b>(작업대, 교환처럼 키를 나열해 읽는 곳)은 기본적으로 합치지 않는다. 서버에서 일부러 지운 항목이
  *       되살아나면 안 되기 때문이다. 예외: 호출자가 지정한 섹션(추가 드롭 확률처럼 새 항목이 빠지면 기능이 조용히 꺼지고,
  *       값 0으로 끌 수 있는 곳)은 빠진 항목만 JAR 기본값으로 채운다.</li>
- *   <li>어느 쪽이든 서버 파일에 없는 JAR 키를 기동 로그에 <b>경고</b>로 남긴다. 운영자는 이 목록을 보고 서버 파일에 넣거나,
- *       의도한 차이면 그대로 둔다.</li>
+ *   <li><b>선택 구간</b>(라이센스 구매, 승급 재료, 레시피의 망치·도구처럼 {@link #written}으로 읽는 곳)은 서버 파일에 없으면
+ *       그 기능이 꺼지거나 그 조건이 없는 것으로 본다. JAR 기본값을 쓰지 않는다.</li>
+ *   <li>어느 쪽이든 서버 파일에 없는 JAR 키를 기동 로그에 <b>경고</b>로 남긴다. 통째로 없는 구간과 값 하나가 빠진 것을 나눠
+ *       적는다. 운영자는 이 목록을 보고 서버 파일에 넣거나, 의도한 차이면 그대로 둔다.</li>
  * </ul>
  */
 public final class ServerYaml {
@@ -65,10 +68,17 @@ public final class ServerYaml {
                         + "(끄려면 서버 파일에 값 0으로 넣으세요): " + summary(merged));
             }
             var missing = missingKeys(yaml, defaults);
-            if (!missing.isEmpty()) {
-                plugin.getLogger().warning(name + ": 서버 파일에 없는 기본 설정 " + missing.size() + "개 "
+            var sections = missingSections(yaml, missing);
+            if (!sections.isEmpty()) {
+                plugin.getLogger().warning(name + ": 서버 파일에 통째로 없는 구간 " + sections.size() + "개 "
+                        + "(구매·재료·망치 같은 선택 기능과 목록 항목은 꺼진 상태이고, 그 밖의 값은 JAR 기본값으로 동작합니다. "
+                        + "필요하면 서버 파일에 넣으세요): " + summary(sections));
+            }
+            var values = missing.stream().filter(key -> missingSection(yaml, key) == null).toList();
+            if (!values.isEmpty()) {
+                plugin.getLogger().warning(name + ": 서버 파일에 없는 기본 설정 " + values.size() + "개 "
                         + "(값 하나짜리는 JAR 기본값으로 동작하고, 목록 항목은 적용되지 않습니다. 필요하면 서버 파일에 넣으세요): "
-                        + summary(missing));
+                        + summary(values));
             }
             yaml.setDefaults(defaults);
         }
@@ -143,6 +153,22 @@ public final class ServerYaml {
         }
         missing.sort(null);
         return missing;
+    }
+
+    /** {@link #missingKeys} 결과를 덮는, 서버 파일에 통째로 없는 구간(가장 위쪽 것만). 정렬된 순서. */
+    static List<String> missingSections(YamlConfiguration server, List<String> missing) {
+        return missing.stream().map(key -> missingSection(server, key)).filter(Objects::nonNull).distinct().sorted().toList();
+    }
+
+    /** {@code key}의 위쪽 구간 중 서버 파일에 없는 가장 위쪽 것. 구간은 있고 그 값만 없으면 null. */
+    private static String missingSection(YamlConfiguration server, String key) {
+        for (int dot = key.indexOf('.'); dot > 0; dot = key.indexOf('.', dot + 1)) {
+            var section = key.substring(0, dot);
+            if (!server.contains(section, true)) {
+                return section;
+            }
+        }
+        return null;
     }
 
     /** {@code key}의 위쪽 섹션 중 하나가 서버 파일에서 {@code ref}를 가지면 true. */

@@ -115,6 +115,29 @@ class ServerYamlTest {
     }
 
     @Test
+    void wholeMissingSectionsAreReportedApartFromSingleValues() throws Exception {
+        var defaults = new YamlConfiguration();
+        defaults.loadFromString("""
+                license-purchase: {price: 1000, materials: {stone: 5}}
+                recipes:
+                  axe: {seconds: 5, hammer: {item: h, failure-consume: 10}}
+                node: {min: 1, max: 2}
+                """);
+        var server = new YamlConfiguration();
+        server.loadFromString("""
+                recipes:
+                  axe: {seconds: 5}
+                node: {min: 1}
+                """);
+
+        var missing = ServerYaml.missingKeys(server, defaults);
+        assertEquals(List.of("license-purchase", "recipes.axe.hammer"), ServerYaml.missingSections(server, missing),
+                "꺼지는 구간을 값 하나가 빠진 것처럼 적으면 JAR 가격으로 켜져 있다고 읽힌다");
+        assertTrue(missing.contains("node.max"), missing.toString());
+        assertTrue(ServerYaml.missingSections(server, List.of("node.max")).isEmpty(), "구간은 있고 값만 없다");
+    }
+
+    @Test
     void longWarningIsShortened() {
         var keys = java.util.stream.IntStream.range(0, ServerYaml.SHOWN + 3).mapToObj(i -> "k" + i).toList();
         assertTrue(ServerYaml.summary(keys).endsWith(" 외 3개"));
