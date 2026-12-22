@@ -810,7 +810,6 @@ final class Phases {
             });
             c.ticks(5);
             c.run(p::startUsingMainHand);
-            boolean raised = c.main(() -> p.player().isHandRaised());
             boolean got = c.await(() -> Ctx.count(p.player(), MINING.m1) > 0, 30_000);
             long xp = xp(c, p, "mining");
             c.run(p::stopUsing);
@@ -818,8 +817,8 @@ final class Phases {
                 c.record("C1-harvest-attempt", refs, Status.PASS, "가짜 플레이어 채집 성공: 석탄 "
                         + c.count(p, MINING.m1) + ", XP " + xp);
             } else {
-                c.record("C1-harvest-attempt", refs, Status.DEVELOPER, "가짜 플레이어로 채집 자동화 실패 (손 들기=" + raised
-                        + ", 재료=" + got + ", XP=" + xp + "). 실제 클라이언트 확인 필요");
+                c.record("C1-harvest-attempt", refs, Status.DEVELOPER, "가짜 플레이어로 채집 자동화 실패 (재료=" + got
+                        + ", XP=" + xp + "). 실제 클라이언트 확인 필요");
             }
         });
 
@@ -1248,7 +1247,11 @@ final class Phases {
     }
 
     static Location nodeSite(Ctx c, org.bukkit.World world, double x, double z) {
-        int y = c.main(() -> world.getHighestBlockYAt((int) Math.floor(x), (int) Math.floor(z)) + 1);
+        int y = c.main(() -> {
+            // 플레이어가 멀리 있어도 노드를 세우고 찾을 수 있게 청크를 붙잡는다 (서버가 꺼지면 풀린다)
+            world.addPluginChunkTicket((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4, c.plugin);
+            return world.getHighestBlockYAt((int) Math.floor(x), (int) Math.floor(z)) + 1;
+        });
         return new Location(world, x, y, z);
     }
 

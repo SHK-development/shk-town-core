@@ -91,12 +91,32 @@ final class Bot {
         return player != null && player.isOnline();
     }
 
-    /** 오른손 아이템 사용 시작 (채집 도구를 "들고 누르는" 상태). 실제 클라이언트처럼 계속 갱신되지는 않는다. */
+    private org.bukkit.scheduler.BukkitTask using;
+    private int useSequence;
+
+    /**
+     * 우클릭을 누르고 있는 클라이언트처럼 4틱마다 사용 패킷을 서버 패킷 처리기에 넣는다. PlayerInteractEvent까지 실제 경로를 탄다.
+     * 메인 스레드에서 호출한다.
+     */
     void startUsingMainHand() {
-        handle.startUsingItem(InteractionHand.MAIN_HAND);
+        ensureLoaded();
+        stopUsing();
+        var plugin = org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(Bot.class);
+        using = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            // 받은 시각은 패킷을 바이트에서 읽을 때만 채워진다. 그 값이 없으면 서버의 연타 제한에 걸리므로 직렬화를 한 번 거친다.
+            var codec = net.minecraft.network.protocol.game.ServerboundUseItemPacket.STREAM_CODEC;
+            var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+            codec.encode(buffer, new net.minecraft.network.protocol.game.ServerboundUseItemPacket(InteractionHand.MAIN_HAND,
+                    ++useSequence, handle.getYRot(), handle.getXRot()));
+            handle.connection.handleUseItem(codec.decode(buffer));
+        }, 0L, 4L);
     }
 
     void stopUsing() {
+        if (using != null) {
+            using.cancel();
+            using = null;
+        }
         handle.stopUsingItem();
     }
 
