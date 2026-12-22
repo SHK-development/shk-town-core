@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config;
 
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -72,6 +73,20 @@ public final class ServerYaml {
             yaml.setDefaults(defaults);
         }
         return yaml;
+    }
+
+    /**
+     * 목록형 섹션을 읽되 서버 파일에 섹션이 통째로 없으면 JAR 기본값의 섹션을 돌려준다. 그냥 {@code getConfigurationSection}을 쓰면
+     * Bukkit이 빈 섹션을 만들어 주므로 기능이 조용히 꺼진다. 서버 파일에 빈 맵 {@code {}}으로 적은 것은 그대로 비어 있다(끄기).
+     *
+     * @return 서버 파일에도 JAR에도 없으면 null
+     */
+    public static ConfigurationSection sectionOrDefault(ConfigurationSection config, String path) {
+        var root = config.getRoot();
+        if (config.contains(path, true) || root == null || root.getDefaults() == null) {
+            return config.getConfigurationSection(path);
+        }
+        return root.getDefaults().getConfigurationSection(path);
     }
 
     /** JAR에 같은 이름의 기본 파일이 없으면 null. */

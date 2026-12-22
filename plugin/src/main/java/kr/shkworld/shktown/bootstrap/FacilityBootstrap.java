@@ -2,6 +2,7 @@ package kr.shkworld.shktown.bootstrap;
 
 import kr.shkworld.shktown.command.credit.CreditCommands;
 import kr.shkworld.shktown.command.storage.StorageCommands;
+import kr.shkworld.shktown.config.ServerYaml;
 import kr.shkworld.shktown.config.VerifiedVersions;
 import kr.shkworld.shktown.config.parttime.PartTimeConfig;
 import kr.shkworld.shktown.config.reload.LiveConfigs;
@@ -91,7 +92,7 @@ public final class FacilityBootstrap {
     }
 
     private static CreditCards creditCards(ConfigurationSection config) {
-        var section = config.getConfigurationSection("credit.cards");
+        var section = ServerYaml.sectionOrDefault(config, "credit.cards");
         var amounts = new LinkedHashMap<String, Long>();
         if (section != null) {
             for (var key : section.getKeys(false)) {

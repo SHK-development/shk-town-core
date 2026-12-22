@@ -47,6 +47,29 @@ class ServerYamlTest {
         }
     }
 
+    /** 예전 config.yml에 새 JAR을 올려도 크레딧 카드·상점·확장권이 조용히 꺼지지 않는다. 빈 맵으로 적으면 끈 것이다. */
+    @Test
+    void missingSectionFallsBackToJarButEmptySectionStaysEmpty() throws Exception {
+        for (var path : List.of("credit.cards", "credit-shop.products", "extra-inventory.tickets")) {
+            var defaults = jar("config.yml");
+            var expected = Objects.requireNonNull(defaults.getConfigurationSection(path), path).getKeys(false);
+            assertFalse(expected.isEmpty(), path);
+
+            var plain = new YamlConfiguration();   // 이 호출은 빈 섹션을 실제로 만들어 넣으므로 아래와 다른 객체로 확인한다
+            plain.setDefaults(defaults);
+            assertTrue(Objects.requireNonNull(plain.getConfigurationSection(path)).getKeys(false).isEmpty(),
+                    "전제: Bukkit은 없는 섹션을 빈 섹션으로 돌려준다");
+            var old = new YamlConfiguration();
+            old.setDefaults(defaults);
+            assertEquals(expected, Objects.requireNonNull(ServerYaml.sectionOrDefault(old, path)).getKeys(false), path);
+
+            var off = new YamlConfiguration();
+            off.loadFromString(path.replace(".", ":\n  ") + ": {}\n");
+            off.setDefaults(defaults);
+            assertTrue(Objects.requireNonNull(ServerYaml.sectionOrDefault(off, path)).getKeys(false).isEmpty(), path);
+        }
+    }
+
     @Test
     void serverValuesWinIncludingZeroToDisable() throws Exception {
         var defaults = jar("woodcutting.yml");

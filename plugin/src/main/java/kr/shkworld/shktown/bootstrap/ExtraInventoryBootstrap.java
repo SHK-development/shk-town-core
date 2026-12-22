@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.bootstrap;
 
+import kr.shkworld.shktown.config.ServerYaml;
 import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.listener.storage.ExtraInventory;
@@ -54,7 +55,7 @@ public final class ExtraInventoryBootstrap {
 
     /** 확장권 ID → 줄 수. 설정이 없으면 기본값. */
     static Map<String, Integer> tickets(ConfigurationSection config) {
-        var section = config.getConfigurationSection("extra-inventory.tickets");
+        var section = ServerYaml.sectionOrDefault(config, "extra-inventory.tickets");
         if (section == null) {
             return DEFAULT_TICKETS;
         }

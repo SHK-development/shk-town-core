@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.credit;
 
+import kr.shkworld.shktown.config.ServerYaml;
 import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.core.credit.CreditProduct;
 import kr.shkworld.shktown.message.Messages;
@@ -88,14 +89,14 @@ public final class CreditShopCommands implements CommandExecutor, Listener {
 
     /** config.yml 다시 읽기. 잘못된 상품이 있으면 예외이고 팔던 상품을 그대로 쓴다. */
     public LiveConfigs.Change prepareReload(ConfigurationSection config) {
-        var section = config.getConfigurationSection("credit-shop.products");
+        var section = ServerYaml.sectionOrDefault(config, "credit-shop.products");
         var products = CreditShop.checked(section == null ? CreditProduct.defaults() : parse(section));
         return LiveConfigs.Change.of(() -> shop.products(products));
     }
 
     /** 설정 상품 목록. 섹션이 없거나 하나라도 잘못되면 기획서 기본값. */
     static List<CreditProduct> products(JavaPlugin plugin) {
-        var section = plugin.getConfig().getConfigurationSection("credit-shop.products");
+        var section = ServerYaml.sectionOrDefault(plugin.getConfig(), "credit-shop.products");
         if (section == null) {
             return CreditProduct.defaults();
         }
