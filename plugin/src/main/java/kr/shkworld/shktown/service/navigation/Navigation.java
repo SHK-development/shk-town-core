@@ -18,6 +18,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -49,8 +50,8 @@ public final class Navigation implements Listener {
     private static final long POPUP_REFRESH_TICKS = 20L * 60 * 50;
     /** 팝업을 띄운 플레이어 (메인 스레드). */
     private final java.util.Set<UUID> popupShown = new java.util.HashSet<>();
-    /** navigation.yml 밖에서 오는 목적지 (알바 자리, T-CORE-045). 파일 항목 뒤에 읽어 같은 ID면 파일이 이긴다. */
-    private java.util.function.Supplier<List<? extends Map<?, ?>>> extra = List::of;
+    /** navigation.yml 밖에서 오는 목적지 (교통 정류장, 알바 자리 T-CORE-045). 같은 ID가 앞에 있으면 넣지 않는다: 파일, 붙인 순서. */
+    private final List<java.util.function.Supplier<List<? extends Map<?, ?>>>> extras = new java.util.ArrayList<>();
     /**
      * 플레이어가 있는 월드에서 섬 간 이동이 되는 수단(기차·택시)의 가장 가까운 승강장. 목적지가 다른 월드에 있을 때 대신
      * 안내할 곳이다 (POL-102, POL-104: 버스 정류장은 섬 간 이동이 안 되므로 가리키지 않는다). 교통이 꺼져 있으면 늘 비어 있다.
@@ -72,7 +73,7 @@ public final class Navigation implements Listener {
 
     /** 파일 밖 목적지를 붙인다. {@link #enable} 다음 틱의 첫 읽기 전에 부르면 처음부터 들어간다. 메인 스레드. */
     public void extra(java.util.function.Supplier<List<? extends Map<?, ?>>> extra) {
-        this.extra = Objects.requireNonNull(extra);
+        extras.add(Objects.requireNonNull(extra));
     }
 
     /** 파일 밖 목적지({@link #extra})가 바뀌었을 때 목적지를 다시 읽는다. 메인 스레드. */
@@ -124,7 +125,15 @@ public final class Navigation implements Listener {
             radius = 5;
         }
         var entries = new java.util.ArrayList<Map<?, ?>>(yaml.getMapList("destinations"));
-        entries.addAll(extra.get());
+        var ids = new java.util.HashSet<String>();
+        entries.forEach(entry -> ids.add(String.valueOf(entry.get("id")).toLowerCase(Locale.ROOT)));
+        for (var extra : extras) {
+            for (var entry : extra.get()) {
+                if (ids.add(String.valueOf(entry.get("id")).toLowerCase(Locale.ROOT))) {
+                    entries.add(entry);
+                }
+            }
+        }
         var loaded = NavDestinations.parse(entries,
                 world -> plugin.getServer().getWorld(world) != null, locations.registry());
         loaded.warnings().forEach(warning -> plugin.getLogger().warning("navigation.yml " + warning));

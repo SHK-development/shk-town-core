@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.transit;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -23,7 +24,10 @@ class TransitUseMessagesTest {
     @Test
     void playerFlowMessagesExist() {
         for (var key : List.of("players-only", "usage", "not-here", "in-use", "taxi-wait", "taxi-countdown", "list-header",
-                "list-line", "list-line-undecided", "list-more")) {
+                "list-line", "list-line-undecided", "list-more", "bus.cancel.requested", "bus.cancel.left",
+                "bus.cancel.blocked", "bus.cancel.route", "bus.put-off.blocked", "bus.put-off.route-changed",
+                "bus.waiting-bar", "bus.stopped-bar", "bus.moving-bar", "bus.stopped-action", "bus.moving-action",
+                "bus.bell-action")) {
             assertTrue(MESSAGES.keys().contains("transit-use." + key), "문구 없음: " + key);
         }
     }
@@ -34,5 +38,16 @@ class TransitUseMessagesTest {
         for (var kind : List.of(TransitUse.EVENT_RIDE, TransitUse.EVENT_REFUSED, TransitUse.EVENT_CANCEL)) {
             assertTrue(kind.matches("[a-z0-9_]{1,24}"), kind);
         }
+    }
+
+    @Test
+    void savedReturnStopSurvivesARoundTrip() {
+        // 목적: 객실에서 접속이 끊긴 승객이 돌아갈 정류장을 잘못 읽어 객실에 갇히는 것을 막는다.
+        var stop = new kr.shkworld.shktown.core.transit.Station("bus_cityhall", kr.shkworld.shktown.core.transit.TransitMode.BUS,
+                "시청앞", "island1", -10.5, 64, 20.25, 90, -5, java.util.Optional.empty());
+        assertEquals(new SafeTeleportMover.Target("bus_cityhall", "island1", -10.5, 64, 20.25, 90, -5),
+                BusRides.parseReturn(BusRides.formatReturn(stop)).orElseThrow());
+        assertTrue(BusRides.parseReturn("bus_cityhall;island1;x;64;20;0;0").isEmpty());
+        assertTrue(BusRides.parseReturn("").isEmpty());
     }
 }

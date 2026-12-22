@@ -1,14 +1,18 @@
 # 교통 (버스·기차·택시) 설정 (transit.md). 운영진이 채운다. 고친 뒤 /shktransit reload
 #
-# 확정: bus.fare 300, train.fare 500 (원문 3.다·마). 택시 값, 이용 반경·메뉴, blocked-states 기본 목록은 [임시]다
+# 확정: 1섬 순환버스 요금 500 (TRANSIT-REQ-052, 이전 300을 대체), train.fare 500 (원문 3.마). 택시 값, 이용 반경·메뉴, blocked-states 기본 목록은 [임시]다
 # (PM 임시 결정 2026-12-18, 개발자 확정 전. 확정되면 이 파일의 값만 바꾼다).
 #
 # 이용 방법: 정류장·역·승강장 반경(board-radius) 안에서 이용 메뉴(NPC)나 /교통 이용 <목적지 id>를 쓴다.
-#  - 버스: 같은 노선의 다른 정류장 중에서 고른다. 안내 없이 바로 이동, 요금 bus.fare. 섬(월드) 간 이동은 하지 않는다
+#  - 버스: 노선마다 정해진 시간표로 계속 돈다. 정류장에서 내릴 곳을 고르면 다음에 서는 버스에 타고, 이때 요금을 한 번 낸다.
+#    고른 정류장에서 내리며, 웅크리기나 /교통 하차로 먼저 내릴 수 있다. 늦어도 한 바퀴를 돌면 내린다. 섬(월드) 간 이동은 하지 않는다
 #    (POL-104): 다른 월드 정류장을 한 노선에 적으면 경고하고 그 정류장만 노선에서 뺀다. 섬 사이는 기차·택시를 쓴다.
 #  - 기차: 다른 역 어디든 고른다(다른 섬 포함). 바로 이동, 편도 요금 train.fare (side는 안내용이며 이동을 막지 않는다).
 #  - 택시: 승강장에서 목적지를 고르면 taxi.wait.seconds초 기다린 뒤 이동한다. 요금은 거리 비례(taxi.provisional).
 #    다른 섬(월드)행은 시외할증이 붙는다 (POL-104).
+#
+# 아래에 적힌 지점은 게임에서 그 자리에 서서 /shkmap set <지점 id>로 등록하면 재시작 없이 바로 쓰인다. 좌표가 없는 지점은 경고만
+# 하고 나머지는 정상 동작한다. 등록한 정류장·역·승강장은 내비 목적지에도 자동으로 들어간다 (navigation.yml에 같은 id가 있으면 그쪽을 쓴다).
 #
 # 정류장·승강장·역의 위치는 새로 적지 않는다. locations.yml의 지점 id를 ref로 쓴다 (없는 id는 경고하고 그 항목만 건너뜀).
 # 항목은 지점 id 문자열이거나 {ref: <지점 id>, name: <표시 이름>} 이다. name을 생략하면 지점 id를 보여 준다.
@@ -26,25 +30,104 @@ board-radius: 6
 menu: shk-transit
 
 bus:
-  fare: 300                 # [확정] 1회 탑승
-  # 노선: 정류장은 지나는 순서대로 2개 이상. 버스는 같은 노선에 있는 두 정류장 사이만 이동한다.
-  # 예: routes:
-  #   - id: line1
-  #     name: 1번 순환
-  #     stops: [bus_plaza, bus_hospital, {ref: bus_farm, name: 농장 앞}]
-  routes: []
+  fare: 500                 # [확정] 탈 때 한 번. 노선에 fare를 적으면 그 노선만 다르게 받는다
+  move-seconds: 3           # [확정] 정류장 사이 이동 시간(초). 노선에 적으면 그 노선만 다르다
+  stop-seconds: 2           # [확정] 정류장에 서 있는 시간(초). 노선에 적으면 그 노선만 다르다
+  # 객실: 이 지점을 등록하면 승객을 객실로 옮기고, 등록하지 않으면 정차할 때마다 승객을 그 정류장으로 옮긴다. 객실은 노선과 같은
+  # 월드에 짓는다. 두 노선이 함께 쓰며, 노선에 cabin을 적으면 그 노선만 다른 객실을 쓴다.
+  cabin: bus_interior
+  cabin-radius: 24          # 객실 지점에서 이만큼(블록)보다 멀어지면 버스에서 나간 것으로 본다
+  # 버스를 기다리거나 탄 플레이어가 /교통을 쓸 때 여는 메뉴(UI Glyphwork). 비우면 글로 안내한다.
+  menu: shk-bus
+  # 노선: 버스는 같은 노선에 있는 두 정류장 사이만 이동한다. 좌표를 등록한 정류장만 적힌 순서대로 돌고, 2곳 미만이면 운행하지 않는다.
+  #   number: 노선 번호, island: 노선이 다니는 섬(월드), loop: true면 순환·false면 왕복, enabled: false면 운행하지 않는다.
+  routes:
+    - id: north_loop
+      number: '01'
+      name: 북부 순환
+      island: island1
+      loop: true
+      enabled: true
+      stops:
+        - {ref: bus_cityhall, name: 시청앞}
+        - {ref: bus_univ_east, name: 대학교동문}
+        - {ref: bus_yeokseo, name: 역서삼거리}
+        - {ref: bus_station, name: 기차역앞}
+        - {ref: bus_wedding_stadium, name: 결혼식장·종합경기장}
+    - id: south_loop
+      number: '02'
+      name: 남부 순환
+      island: island1
+      loop: true
+      enabled: true
+      stops:
+        - {ref: bus_cityhall, name: 시청앞}
+        - {ref: bus_workshop, name: 제작소앞}
+        - {ref: bus_furniture, name: 가구점앞}
+        - {ref: bus_police, name: 경찰서앞}
+        - {ref: bus_hospital, name: 병원앞}
+        - {ref: bus_south_cross, name: 남부사거리}
+        - {ref: bus_south_plaza, name: 남부광장}
+        - {ref: bus_broadcast, name: 방송국앞}
+        - {ref: bus_west_houses, name: 서부주택단지}
+        - {ref: bus_highschool, name: 고등학교·서부아파트}
 
 train:
   fare: 500                 # [확정] 편도 1회, 반대 방향도 같은 요금
-  # 예: stations:
-  #   - {ref: train_city, name: 도시역, side: city}
-  #   - {ref: train_farm, name: 시골역, side: countryside}
-  # side(city 또는 countryside)는 선택이다.
-  stations: []
+  # side(city 또는 countryside)는 선택이다. 2섬 역은 [임시] (POL-111). 만들지 않는 역은 줄을 지운다.
+  stations:
+    - {ref: train_station, name: 기차역, side: city}
+    - {ref: train_lumberyard, name: 벌목장역, side: countryside}
+    - {ref: train_mine, name: 광산역, side: countryside}
+    - {ref: train_farm, name: 농장역, side: countryside}
+    - {ref: train_slaughterhouse, name: 도축장역, side: countryside}
+    - {ref: train_freshwater, name: 민물낚시장역, side: countryside}
 
 taxi:
   # 승강장(택시 NPC 자리): locations.yml 지점 id. 비어 있으면 택시를 탈 수 없다.
-  stands: []
+  # taxi_01~taxi_35는 1섬 노선도의 택시 승차 지점 35곳이다. 노선도에 이름이 없어 번호로 적었다: name은 자리를 정한 뒤 바꿔도 된다.
+  # 2섬 승강장은 [임시] (POL-111). 만들지 않는 곳은 줄을 지운다.
+  stands:
+    - {ref: taxi_01, name: 택시 승강장 01}
+    - {ref: taxi_02, name: 택시 승강장 02}
+    - {ref: taxi_03, name: 택시 승강장 03}
+    - {ref: taxi_04, name: 택시 승강장 04}
+    - {ref: taxi_05, name: 택시 승강장 05}
+    - {ref: taxi_06, name: 택시 승강장 06}
+    - {ref: taxi_07, name: 택시 승강장 07}
+    - {ref: taxi_08, name: 택시 승강장 08}
+    - {ref: taxi_09, name: 택시 승강장 09}
+    - {ref: taxi_10, name: 택시 승강장 10}
+    - {ref: taxi_11, name: 택시 승강장 11}
+    - {ref: taxi_12, name: 택시 승강장 12}
+    - {ref: taxi_13, name: 택시 승강장 13}
+    - {ref: taxi_14, name: 택시 승강장 14}
+    - {ref: taxi_15, name: 택시 승강장 15}
+    - {ref: taxi_16, name: 택시 승강장 16}
+    - {ref: taxi_17, name: 택시 승강장 17}
+    - {ref: taxi_18, name: 택시 승강장 18}
+    - {ref: taxi_19, name: 택시 승강장 19}
+    - {ref: taxi_20, name: 택시 승강장 20}
+    - {ref: taxi_21, name: 택시 승강장 21}
+    - {ref: taxi_22, name: 택시 승강장 22}
+    - {ref: taxi_23, name: 택시 승강장 23}
+    - {ref: taxi_24, name: 택시 승강장 24}
+    - {ref: taxi_25, name: 택시 승강장 25}
+    - {ref: taxi_26, name: 택시 승강장 26}
+    - {ref: taxi_27, name: 택시 승강장 27}
+    - {ref: taxi_28, name: 택시 승강장 28}
+    - {ref: taxi_29, name: 택시 승강장 29}
+    - {ref: taxi_30, name: 택시 승강장 30}
+    - {ref: taxi_31, name: 택시 승강장 31}
+    - {ref: taxi_32, name: 택시 승강장 32}
+    - {ref: taxi_33, name: 택시 승강장 33}
+    - {ref: taxi_34, name: 택시 승강장 34}
+    - {ref: taxi_35, name: 택시 승강장 35}
+    - {ref: taxi_lumberyard, name: 벌목장 택시}
+    - {ref: taxi_mine, name: 광산 택시}
+    - {ref: taxi_farm, name: 농장 택시}
+    - {ref: taxi_slaughterhouse, name: 도축장 택시}
+    - {ref: taxi_freshwater, name: 민물낚시장 택시}
   # 목적지로 보여 줄 분류 [임시] (TRANSIT-DEC-004). taxi·bus·train은 이 파일의 승강장·정류장·역이고, 나머지(public, delivery,
   # shop, storage, parttime)는 navigation.yml의 목적지다. 개인 상점(shop)은 기본 목록에서 뺐다.
   destination-categories: [taxi, bus, train, public, delivery]
@@ -75,22 +158,3 @@ move:
 blocked-states:
   - fainted
   - slaughter-session
-
-# [임시] POL-111 배치 (locations.yml 주석의 같은 ID에 좌표를 넣은 뒤 아래를 위 섹션에 옮긴다. 채집장은 기획 폐기).
-# 1섬은 광장 한 곳이라 버스 노선이 없다. 섬 사이는 기차·택시로 간다(버스는 같은 섬 안만, POL-104).
-#   bus.routes:
-#     - {id: island2_line, name: '[임시] 2섬 순환', stops: [{ref: bus_lumberyard, name: 벌목장}, {ref: bus_mine, name: 광산},
-#        {ref: bus_farm, name: 농장}, {ref: bus_slaughterhouse, name: 도축장}, {ref: bus_freshwater, name: 민물낚시장}]}
-#   train.stations:
-#     - {ref: train_plaza, name: 광장역, side: city}
-#     - {ref: train_lumberyard, name: 벌목장역, side: countryside}
-#     - {ref: train_mine, name: 광산역, side: countryside}
-#     - {ref: train_farm, name: 농장역, side: countryside}
-#     - {ref: train_slaughterhouse, name: 도축장역, side: countryside}
-#     - {ref: train_freshwater, name: 민물낚시장역, side: countryside}
-#   taxi.stands: [taxi_plaza, taxi_lumberyard, taxi_mine, taxi_farm, taxi_slaughterhouse, taxi_freshwater]
-#
-# 시험용 배치 예 (실제 좌표는 locations.yml 지점으로만 정한다. 이 예는 playtest 임시 배치이며 확정이 아니다):
-#   bus.routes:   [{id: line1, name: 1번, stops: [bus_plaza, bus_hospital, bus_farm]}]
-#   train.stations: [{ref: train_city, name: 도시역, side: city}, {ref: train_farm, name: 시골역, side: countryside}]
-#   taxi.stands:  [taxi_plaza, taxi_farm]

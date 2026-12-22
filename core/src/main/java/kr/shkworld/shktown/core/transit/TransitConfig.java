@@ -21,7 +21,7 @@ import java.util.Set;
  * 섹션에 적었는가로 정한다.
  */
 public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, TaxiProvisional taxi, TaxiRide taxiRide,
-                            double boardRadius, String menu, int searchRange, Set<BlockedState> blocked, TransitNetwork network,
+                            double boardRadius, String menu, String busMenu, int searchRange, Set<BlockedState> blocked, TransitNetwork network,
                             List<String> warnings) {
     /** 도착 좌표에서 위아래로 안전한 자리를 찾는 범위(블록) 기본값. */
     public static final int DEFAULT_SEARCH_RANGE = 3;
@@ -32,6 +32,11 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
     static final double MAX_BOARD_RADIUS = 64;
     /** 이용 메뉴(UI Glyphwork) 기본 이름 [임시]. 비우면 메뉴 없이 글로 안내한다. */
     public static final String DEFAULT_MENU = "shk-transit";
+    /** 버스를 기다리거나 탄 플레이어가 /교통을 쓸 때 여는 메뉴 기본 이름 [임시]. 비우면 글로 안내한다. */
+    public static final String DEFAULT_BUS_MENU = "shk-bus";
+    static final int MAX_BUS_SECONDS = 600;
+    static final double DEFAULT_CABIN_RADIUS = 24;
+    static final double MAX_CABIN_RADIUS = 256;
     static final int MAX_WAIT_SECONDS = 60;
     static final double MAX_MOVE_TOLERANCE = 8;
 
@@ -63,7 +68,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
     /** 요금 키가 아예 없을 때와 올바르지 않을 때 모두 이 수단을 이용할 수 없게 한다. */
     public static TransitConfig empty() {
         return new TransitConfig(Optional.empty(), Optional.empty(), TaxiProvisional.DEFAULT, TaxiRide.DEFAULT, DEFAULT_BOARD_RADIUS,
-                DEFAULT_MENU, DEFAULT_SEARCH_RANGE, EnumSet.noneOf(BlockedState.class),
+                DEFAULT_MENU, DEFAULT_BUS_MENU, DEFAULT_SEARCH_RANGE, EnumSet.noneOf(BlockedState.class),
                 TransitNetwork.empty(), List.of());
     }
 
@@ -80,6 +85,21 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         };
     }
 
+    /**
+     * 두 정류장 사이의 버스 요금: 둘을 잇는 노선 중 가장 싼 요금 (노선 요금이 없으면 bus.fare). 잇는 노선이 없으면 bus.fare.
+     */
+    public Optional<Long> busFare(String fromId, String toId) {
+        return busFare.map(common -> network.routesBetween(fromId, toId).stream()
+                .mapToLong(route -> route.fare().orElse(common)).min().orElse(common));
+    }
+
+    /** 두 정류장 사이에서 {@link #busFare(String, String)} 요금으로 탈 수 있는 노선. 승객은 이 중 먼저 도착하는 버스를 탄다. */
+    public List<BusRoute> busRoutes(String fromId, String toId) {
+        var fare = busFare(fromId, toId);
+        return network.routesBetween(fromId, toId).stream()
+                .filter(route -> route.fare().or(() -> busFare).equals(fare)).toList();
+    }
+
     public static TransitConfig parse(Map<?, ?> root, LocationRegistry registry) {
         var warnings = new ArrayList<String>();
         var bus = section(root, "bus", warnings);
@@ -91,7 +111,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         parseStations(taxi, "stands", TransitMode.TAXI, registry, stations, warnings);
         return new TransitConfig(fare(bus, "bus.fare", warnings), fare(train, "train.fare", warnings),
                 taxi(taxi, warnings), taxiRide(taxi, warnings), boardRadius(root, warnings),
-                menu(root, warnings),
+                menu(root, "menu", DEFAULT_MENU, warnings), menu(bus, "menu", DEFAULT_BUS_MENU, warnings),
                 searchRange(section(root, "move", warnings), warnings), blocked(root, warnings),
                 new TransitNetwork(stations, routes), warnings);
     }
@@ -189,14 +209,14 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
     }
 
     /** 메뉴 이름은 콘솔 명령 {@code shkui open <이름> <플레이어>}에 들어가므로 영문·숫자·_·-만 받는다. 빈 값은 메뉴를 쓰지 않는다. */
-    private static String menu(Map<?, ?> root, List<String> warnings) {
-        if (!root.containsKey("menu")) {
-            return DEFAULT_MENU;
+    private static String menu(Map<?, ?> section, String key, String fallback, List<String> warnings) {
+        if (!section.containsKey(key)) {
+            return fallback;
         }
-        var name = text(root.get("menu"));
+        var name = text(section.get(key));
         if (!name.isEmpty() && !name.matches("[A-Za-z0-9_-]{1,48}")) {
-            warnings.add("menu: 영문·숫자·_·- 1~48자여야 합니다 (" + name + "), 임시 기본값 " + DEFAULT_MENU + " 사용");
-            return DEFAULT_MENU;
+            warnings.add("menu: 영문·숫자·_·- 1~48자여야 합니다 (" + name + "), 임시 기본값 " + fallback + " 사용");
+            return fallback;
         }
         return name;
     }
@@ -290,6 +310,10 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         var routes = new ArrayList<BusRoute>();
         var routeIds = new LinkedHashSet<String>();
         var entries = list(bus, "routes", "bus.routes", warnings);
+        int moveSeconds = seconds(bus, "move-seconds", "bus", BusRoute.DEFAULT_MOVE_SECONDS, warnings);
+        int stopSeconds = seconds(bus, "stop-seconds", "bus", BusRoute.DEFAULT_STOP_SECONDS, warnings);
+        double cabinRadius = cabinRadius(bus, warnings);
+        var cabinWarnings = new LinkedHashSet<String>(); // 두 노선이 같은 객실을 쓰므로 같은 경고는 한 번만
         int index = 0;
         for (var entry : entries) {
             index++;
@@ -307,18 +331,23 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
                 warnings.add(where + ": 중복 노선 id " + id);
                 continue;
             }
+            if (Boolean.FALSE.equals(map.get("enabled"))) {
+                continue; // 꺼 둔 노선 (REQ-053)
+            }
             var name = text(map.get("name"));
             var stops = new ArrayList<String>();
+            var missing = new ArrayList<String>();
             if (!(map.get("stops") instanceof List<?> stopEntries)) {
                 warnings.add(where + " " + id + ": stops 목록이 필요합니다");
                 continue;
             }
             int stopIndex = 0;
-            String routeWorld = null;
+            var island = text(map.get("island"));
+            String routeWorld = island.isEmpty() ? null : registry.realWorld(island);
             for (var stopEntry : stopEntries) {
                 stopIndex++;
                 var station = station(stopEntry, TransitMode.BUS, where + " " + id + " stops[" + stopIndex + "]", registry,
-                        warnings);
+                        missing, warnings);
                 if (station.isEmpty()) {
                     continue;
                 }
@@ -340,22 +369,99 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
                 }
             }
             if (stops.size() < 2) {
-                warnings.add(where + " " + id + ": 정류장이 2개 이상이어야 합니다 (노선 건너뜀)");
+                warnings.add(where + " " + id + ": 정류장이 2개 이상이어야 합니다 (노선 건너뜀)" + unregistered(missing));
                 continue;
             }
-            routes.add(new BusRoute(TransitNetwork.key(id), name.isEmpty() ? id : name, stops));
+            if (!missing.isEmpty()) {
+                warnings.add(where + " " + id + ": 좌표가 있는 정류장 " + stops.size() + "곳만 운행합니다" + unregistered(missing));
+            }
+            routes.add(new BusRoute(TransitNetwork.key(id), text(map.get("number")), name.isEmpty() ? id : name, stops,
+                    !Boolean.FALSE.equals(map.get("loop")), routeFare(map, where + " " + id, warnings),
+                    seconds(map, "move-seconds", where + " " + id, moveSeconds, warnings),
+                    seconds(map, "stop-seconds", where + " " + id, stopSeconds, warnings),
+                    cabin(map.containsKey("cabin") ? map.get("cabin") : bus.get("cabin"), cabinRadius, routeWorld, registry,
+                            cabinWarnings)));
         }
+        warnings.addAll(cabinWarnings);
         return routes;
+    }
+
+    /** 좌표를 아직 등록하지 않은 지점은 건축 중에 여럿일 수 있어 한 줄로 묶어 알린다. */
+    private static String unregistered(List<String> missing) {
+        return missing.isEmpty() ? "" : ". 좌표가 없는 지점 " + missing.size() + "곳: " + String.join(", ", missing)
+                + " (그 자리에 서서 /shkmap set <지점 id>)";
+    }
+
+    private static Optional<Long> routeFare(Map<?, ?> route, String where, List<String> warnings) {
+        var value = route.get("fare");
+        if (value == null) {
+            return Optional.empty();
+        }
+        var parsed = wholeNumber(value);
+        if (parsed == null || parsed < 1) {
+            warnings.add(where + ": fare는 1 이상의 정수여야 합니다 (" + value + "), bus.fare를 씁니다");
+            return Optional.empty();
+        }
+        return Optional.of(parsed);
+    }
+
+    private static int seconds(Map<?, ?> section, String key, String where, int fallback, List<String> warnings) {
+        var value = section.get(key);
+        if (value == null) {
+            return fallback;
+        }
+        var parsed = wholeNumber(value);
+        if (parsed == null || parsed < 1 || parsed > MAX_BUS_SECONDS) {
+            warnings.add(where + " " + key + ": 1~" + MAX_BUS_SECONDS + "의 정수여야 합니다 (" + value + "), " + fallback + " 사용");
+            return fallback;
+        }
+        return parsed.intValue();
+    }
+
+    private static double cabinRadius(Map<?, ?> bus, List<String> warnings) {
+        var value = bus.get("cabin-radius");
+        if (value == null) {
+            return DEFAULT_CABIN_RADIUS;
+        }
+        var parsed = decimal(value);
+        if (parsed == null || parsed <= 0 || parsed > MAX_CABIN_RADIUS) {
+            warnings.add("bus.cabin-radius: 0 초과 " + MAX_CABIN_RADIUS + " 이하의 숫자여야 합니다 (" + value + "), "
+                    + DEFAULT_CABIN_RADIUS + " 사용");
+            return DEFAULT_CABIN_RADIUS;
+        }
+        return parsed;
+    }
+
+    /** 객실 지점. 등록되지 않았거나 쓸 수 없으면 비어 있고, 그 노선은 객실 없이 운행한다. */
+    private static Optional<BusRoute.Cabin> cabin(Object value, double radius, String routeWorld, LocationRegistry registry,
+                                                  Set<String> warnings) {
+        var ref = text(value);
+        if (ref.isEmpty()) {
+            return Optional.empty();
+        }
+        var point = registry.point(ref);
+        if (point.isEmpty()) {
+            warnings.add("bus.cabin: 객실 지점 " + ref + "이(가) 없어 객실 없이 운행합니다 (객실을 지은 뒤 안에 서서 /shkmap set " + ref + ")");
+            return Optional.empty();
+        }
+        var p = point.get();
+        if (!p.world().equals(routeWorld)) {
+            warnings.add("bus.cabin: 객실 " + ref + "이(가) 노선과 다른 월드(" + p.world() + ")에 있어 객실 없이 운행합니다");
+            return Optional.empty();
+        }
+        return Optional.of(new BusRoute.Cabin(new Station(TransitNetwork.key(p.id()), TransitMode.BUS, "버스 객실", p.world(),
+                p.x(), p.y(), p.z(), p.yaw(), p.pitch(), Optional.empty()), radius));
     }
 
     private static void parseStations(Map<?, ?> section, String key, TransitMode mode, LocationRegistry registry,
                                       List<Station> stations, List<String> warnings) {
         var seen = new LinkedHashSet<String>();
+        var missing = new ArrayList<String>();
         int index = 0;
         for (var entry : list(section, key, mode.key() + "." + key, warnings)) {
             index++;
             var where = mode.key() + "." + key + "[" + index + "]";
-            var station = station(entry, mode, where, registry, warnings);
+            var station = station(entry, mode, where, registry, missing, warnings);
             if (station.isEmpty()) {
                 continue;
             }
@@ -365,11 +471,17 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
             }
             stations.add(station.get());
         }
+        if (!missing.isEmpty()) {
+            warnings.add(mode.key() + "." + key + ": " + seen.size() + "곳을 씁니다" + unregistered(missing));
+        }
     }
 
-    /** 항목은 지점 ID 문자열이거나 {@code {ref, name, side}} 맵이다. 풀 수 없으면 경고하고 비어 있다. */
+    /**
+     * 항목은 지점 ID 문자열이거나 {@code {ref, name, side}} 맵이다. 풀 수 없으면 경고하고 비어 있다. 좌표를 아직 등록하지 않은
+     * 지점은 경고 대신 {@code missing}에 모은다.
+     */
     private static Optional<Station> station(Object entry, TransitMode mode, String where, LocationRegistry registry,
-                                             List<String> warnings) {
+                                             List<String> missing, List<String> warnings) {
         String ref;
         String name = "";
         String sideText = "";
@@ -390,7 +502,11 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         }
         Optional<Point> point = registry.point(ref);
         if (point.isEmpty()) {
-            warnings.add(where + ": " + registry.refProblem(ref, true));
+            if (registry.zone(ref).isPresent()) {
+                warnings.add(where + ": " + registry.refProblem(ref, true));
+            } else {
+                missing.add(ref);
+            }
             return Optional.empty();
         }
         Optional<Station.Side> side = Optional.empty();

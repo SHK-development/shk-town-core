@@ -1503,7 +1503,7 @@ transit:
 # 교통 이용 흐름 (/교통, 이용 메뉴, 택시 대기). [임시] 명령·문구는 UI/UX 확정 전 임시다.
 transit-use:
   players-only: '플레이어만 쓸 수 있는 명령이에요.'
-  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기</gray>'
+  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 하차 [정류장 ID]</gray>'
   not-here: '정류장·역·택시 승강장 근처에서만 이용할 수 있어요.'
   in-use: '이미 이용 중이에요. 잠시만 기다려 주세요.'
   taxi-wait: '<yellow>택시를 불렀어요.</yellow> <gray><station>까지 요금 <fare>원, <seconds>초 뒤 출발해요. 움직이거나 피해를 입으면 취소돼요.</gray>'
@@ -1517,6 +1517,38 @@ transit-use:
   list-line: '<gray>-</gray> <white><name></white> <gray>(<id>)</gray> <yellow><fare>원</yellow>'
   list-line-undecided: '<gray>-</gray> <white><name></white> <gray>(<id>) 요금 미정</gray>'
   list-more: '<gray>... 외 <count>곳 (이용 메뉴에서 확인하세요)</gray>'
+  # 순환버스 (TRANSIT-REQ-050~056). 보스바와 액션바는 기다리거나 타고 있는 동안 계속 보인다.
+  bus:
+    queued: '<aqua><line></aqua> <gray>버스가 <seconds>초 뒤에 와요. <station>까지 요금 <fare>원은 탈 때 한 번 내요. 정류장을 벗어나면 취소돼요.</gray>'
+    waiting-bar: '<white><line> 도착까지 <seconds>초</white>'
+    waiting-action: '<gray>[대기 중] <white><station></white> 방면 <line></gray>'
+    boarded: '<green><line> 버스를 탔어요.</green> <gray>요금 <fare>원, <station>에서 내려요. 먼저 내리려면 웅크리기(Shift)를 누르세요.</gray>'
+    stopped-bar: '<aqua><line> 출발까지 <seconds>초</aqua>'
+    moving-bar: '<yellow><line> 도착까지 <seconds>초</yellow>'
+    stopped-action: '<aqua>[정차 중]</aqua> <white><current></white> <gray>다음 <next>, 내릴 곳 <station></gray>'
+    moving-action: '<yellow>[운행 중]</yellow> <white>다음 <next></white> <gray>내릴 곳 <station></gray>'
+    bell-action: '<gold>[하차 벨]</gold> <white>다음 <next></white><gray>에서 내려요</gray>'
+    stop-title: '<aqua><station></aqua>'
+    stop-subtitle: '<gray>내리려면 웅크리기(Shift)</gray>'
+    bell-on: '<gold>하차 벨을 눌렀어요.</gold> <gray><station>에서 내려요. 다시 누르면 취소돼요.</gray>'
+    bell-off: '<gray>하차 벨을 취소했어요. <station>에서 내려요.</gray>'
+    redirected: '<green>내릴 곳을 바꿨어요.</green> <gray>내릴 곳: <station></gray>'
+    cannot-redirect: '<red>이 버스로는 거기에서 내릴 수 없어요.</red> <gray>이미 지난 정류장이거나 노선에 없는 곳이에요.</gray>'
+    alighted: '<green><station>에서 내렸어요.</green>'
+    stop-blocked: '<red><station>에 내릴 자리가 없어요.</red> <gray>다음 정류장에서 내려 드릴게요.</gray>'
+    returned: '<yellow>내릴 자리가 없어 버스를 탄 곳으로 돌아왔어요.</yellow>'
+    left: '<gray>버스에서 내렸어요.</gray>'
+    rejoined: '<gray>버스를 타다 접속이 끊겨 마지막 정류장으로 돌아왔어요.</gray>'
+    not-riding: '타고 있거나 기다리는 버스가 없어요.'
+    help: '<gray>내리거나 대기를 취소하려면 /교통 하차 를 입력하세요.</gray>'
+    put-off:
+      blocked: '<red>지금은 버스를 탈 수 없는 상태라 <station>에 내렸어요.</red>'
+      route-changed: '<yellow>버스 노선이 바뀌어 <station>에 내렸어요.</yellow>'
+    cancel:
+      requested: '<gray>버스 대기를 취소했어요. 요금은 받지 않았어요.</gray>'
+      left: '<red>정류장을 벗어나 버스 대기를 취소했어요.</red> <gray>요금은 받지 않았어요.</gray>'
+      blocked: '<red>지금은 버스를 탈 수 없는 상태라 대기를 취소했어요.</red> <gray>요금은 받지 않았어요.</gray>'
+      route: '<red>버스 노선이 바뀌어 대기를 취소했어요.</red> <gray>요금은 받지 않았어요.</gray>'
 
 # 치료 아이템 사용 (VITAL-REQ-005~007, healing.yml). 액션바 문구는 모두 [임시]: 치료 진행 표시는 UI/UX와 합의 뒤에 바꾼다.
 healing:

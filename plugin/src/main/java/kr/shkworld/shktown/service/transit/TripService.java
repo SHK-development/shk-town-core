@@ -63,6 +63,12 @@ public final class TripService {
 
     /** 메인 스레드에서 부른다. {@code done}도 메인 스레드에서 한 번 불린다. */
     public void ride(Player player, TransitMode mode, String fromStationId, String toStationId, Consumer<TripOutcome> done) {
+        ride(player, mode, fromStationId, toStationId, mover, done);
+    }
+
+    /** 요금을 받은 뒤 {@code mover}로 옮긴다. 버스는 목적지로 바로 가지 않고 객실에 태우므로 이쪽을 쓴다. */
+    void ride(Player player, TransitMode mode, String fromStationId, String toStationId, TripMover mover,
+              Consumer<TripOutcome> done) {
         var id = player.getUniqueId();
         var current = config.get();
         var decision = policy(current).decide(mode, fromStationId, toStationId, activeStates.apply(player));
@@ -94,13 +100,13 @@ public final class TripService {
                         kr.shkworld.shktown.core.transit.Refusal.INSUFFICIENT_FUNDS, null, accepted.fare()));
                 case TripFareService.Start.Duplicate duplicate -> finish.accept(new TripOutcome.PendingEarlier(duplicate.existing()));
                 case TripFareService.Start.Started started -> afterCharge(player, accepted, started, current.searchRange(),
-                        finish);
+                        mover, finish);
             }
         }, () -> finish.accept(new TripOutcome.Unavailable()));
     }
 
     private void afterCharge(Player player, TripDecision.Accepted accepted, TripFareService.Start.Started started,
-                             int searchRange, Consumer<TripOutcome> finish) {
+                             int searchRange, TripMover mover, Consumer<TripOutcome> finish) {
         var early = fares.beforeMove(started);
         if (early.isPresent()) {
             record(player, accepted, started, early.get(), finish);

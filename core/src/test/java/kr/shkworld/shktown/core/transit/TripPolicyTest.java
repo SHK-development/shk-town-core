@@ -86,7 +86,7 @@ class TripPolicyTest {
         var island = new Station("x", TransitMode.BUS, "x", "world_country", 0, 64, 0, 0, 0, Optional.empty());
         var base = TransitConfig.empty();
         var config = new TransitConfig(Optional.of(300L), base.trainFare(), base.taxi(), base.taxiRide(), base.boardRadius(),
-                base.menu(), base.searchRange(), base.blocked(),
+                base.menu(), base.busMenu(), base.searchRange(), base.blocked(),
                 new TransitNetwork(List.of(here, island), List.of(new BusRoute("r", "r", List.of("a", "x")))), List.of());
 
         assertEquals(Refusal.NO_ROUTE, refusal(new TripPolicy(config, c -> List.of()).decide(TransitMode.BUS, "a", "x", Set.of())));

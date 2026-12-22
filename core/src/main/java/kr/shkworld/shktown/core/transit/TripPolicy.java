@@ -51,7 +51,8 @@ public final class TripPolicy {
                 || !network.sharesRoute(from.get().id(), to.get().id()))) {
             return new TripDecision.Refused(Refusal.NO_ROUTE);
         }
-        return new TripDecision.Accepted(mode, fare.get(), from.get(), to.get());
+        var price = mode == TransitMode.BUS ? config.busFare(from.get().id(), to.get().id()) : fare;
+        return new TripDecision.Accepted(mode, price.orElseThrow(), from.get(), to.get());
     }
 
     /** 택시: 출발은 승강장, 도착은 승강장·정류장·역·설정한 분류의 목적지이고, 요금은 구간 거리로 계산한다. */

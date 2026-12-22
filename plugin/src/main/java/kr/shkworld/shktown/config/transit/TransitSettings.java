@@ -19,10 +19,16 @@ public final class TransitSettings {
     private final JavaPlugin plugin;
     private final Locations locations;
     private volatile TransitConfig config = TransitConfig.empty();
+    private Runnable reloaded = () -> {};
 
     public TransitSettings(JavaPlugin plugin, Locations locations) {
         this.plugin = plugin;
         this.locations = locations;
+    }
+
+    /** 설정을 다시 읽은 뒤 할 일 (정류장이 곧 내비 목적지이므로 내비도 다시 읽는다). */
+    public void onReload(Runnable reloaded) {
+        this.reloaded = reloaded;
     }
 
     public TransitConfig get() {
@@ -39,6 +45,7 @@ public final class TransitSettings {
             plugin.getLogger().info("교통: 버스 정류장 " + loaded.network().stations(TransitMode.BUS).size() + "곳(노선 "
                     + loaded.network().routes().size() + "개), 기차역 " + loaded.network().stations(TransitMode.TRAIN).size()
                     + "곳 (경고 " + loaded.warnings().size() + "개)");
+            reloaded.run();
             return true;
         } catch (IOException | RuntimeException e) {
             plugin.getLogger().log(Level.WARNING, FILE + "을 읽지 못했습니다. 이전 설정을 그대로 씁니다.", e);

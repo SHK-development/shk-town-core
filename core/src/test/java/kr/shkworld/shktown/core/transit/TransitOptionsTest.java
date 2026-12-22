@@ -157,7 +157,7 @@ class TransitOptionsTest {
                 List.of(new BusRoute("r", "r", List.of("bus_a", "bus_x", "bus_b"))));
         var base = TransitConfig.empty();
         var config = new TransitConfig(java.util.Optional.of(300L), base.trainFare(), base.taxi(), base.taxiRide(),
-                base.boardRadius(), base.menu(), base.searchRange(), base.blocked(), network, List.of());
+                base.boardRadius(), base.menu(), base.busMenu(), base.searchRange(), base.blocked(), network, List.of());
 
         assertEquals(List.of("bus_b"), ids(TransitOptions.destinations(config, near, c -> List.of())));
     }

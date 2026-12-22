@@ -5,6 +5,7 @@ import kr.shkworld.shktown.core.transit.Refusal;
 import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TaxiWait;
 import kr.shkworld.shktown.core.transit.TransitConfig;
+import kr.shkworld.shktown.core.transit.TransitMenu;
 import kr.shkworld.shktown.core.transit.TransitMode;
 import kr.shkworld.shktown.core.transit.TransitOptions;
 import kr.shkworld.shktown.core.transit.TripDecision;
@@ -30,7 +31,7 @@ import java.util.function.Supplier;
 
 /**
  * 플레이어의 교통 이용 흐름 (TRANSIT-DEC-001·002·004·005 PM 임시 결정 2026-12-18). 정류장·역·승강장 반경 안에서 목적지를 고르면
- * 버스·기차는 바로, 택시는 짧은 대기 뒤에 {@link TripService#ride}로 이동한다. 요금 결제·환불·이동은 모두 TripService가 하며
+ * 기차는 바로, 택시는 짧은 대기 뒤에 {@link TripService#ride}로 이동하고, 버스는 {@link BusRides}가 정류장에 서는 버스에 태운다. 요금 결제·환불·이동은 모두 TripService가 하며
  * 여기서는 위치에서 수단을 정하고, 목적지를 검증하고, 택시 대기와 중복 이용을 다룬다. 메뉴(NPC)·명령·값이 모두 이 클래스를 쓴다.
  *
  * <p>모든 메서드는 메인 스레드에서 부른다. 택시 대기는 {@link #CHECK_TICKS}틱마다 {@link TaxiWait}로 판정하며, 움직임·피해·
@@ -55,6 +56,7 @@ public final class TransitUse implements Listener {
     private final PlayEvents events;
     /** 지금은 null일 수 있다: 결제 확인을 쓸 수 없으면 이용만 막고 목록·값은 그대로 보여 준다. */
     private final TripService trips;
+    private final BusRides buses;
     /** 이용 중인 플레이어 (택시 대기 포함, 이동이 끝날 때까지). 메인 스레드에서만 접근한다. */
     private final Map<UUID, Waiting> using = new HashMap<>();
 
@@ -69,13 +71,14 @@ public final class TransitUse implements Listener {
      */
     public TransitUse(JavaPlugin plugin, Messages messages, Supplier<TransitConfig> config,
                       Function<Set<String>, List<Station>> taxiExtras, Function<Player, Set<BlockedState>> activeStates,
-                      TripService trips, TripFareService fares, String currency, PlayEvents events) {
+                      TripService trips, BusRides buses, TripFareService fares, String currency, PlayEvents events) {
         this.plugin = plugin;
         this.messages = messages;
         this.config = config;
         this.taxiExtras = taxiExtras;
         this.activeStates = activeStates;
         this.trips = trips;
+        this.buses = buses;
         this.fares = fares;
         this.currency = currency;
         this.events = events;
@@ -112,12 +115,27 @@ public final class TransitUse implements Listener {
         return config.get();
     }
 
+    public BusRides buses() {
+        return buses;
+    }
+
+    /** 버스 정류장에 있을 때, 이 목적지로 가는 노선과 버스가 올 때까지 남은 초. */
+    public Optional<TransitMenu.BusCall> nextBus(TransitConfig current, Optional<TransitOptions.Here> here,
+                                                 TransitOptions.Option option) {
+        return here.filter(h -> h.station().mode() == TransitMode.BUS)
+                .flatMap(h -> buses.nextBus(current, h.station().id(), option.station().id()));
+    }
+
     // --- 이용 ---
 
-    /** 지금 선 정류장에서 {@code destinationId}로 간다. 결과는 플레이어에게 직접 알린다. */
+    /** 지금 선 정류장에서 {@code destinationId}로 간다. 버스를 타고 있으면 내릴 정류장을 바꾼다. 결과는 플레이어에게 직접 알린다. */
     public void use(Player player, String destinationId) {
         var id = player.getUniqueId();
-        if (using.containsKey(id)) {
+        if (buses.riding(player)) {
+            buses.redirect(player, destinationId);
+            return;
+        }
+        if (using.containsKey(id) || buses.boarding(player)) {
             messages.send(player, "transit-use.in-use");
             return;
         }
@@ -147,6 +165,8 @@ public final class TransitUse implements Listener {
         }
         if (from.mode() == TransitMode.TAXI && current.taxiRide().waitSeconds() > 0) {
             wait(player, current, accepted);
+        } else if (from.mode() == TransitMode.BUS) {
+            buses.queue(player, from, accepted.to(), accepted.fare());
         } else {
             ride(player, from, accepted.to());
         }
@@ -169,9 +189,14 @@ public final class TransitUse implements Listener {
             if (outcome instanceof TripOutcome.Arrived) {
                 events.record(player, EVENT_RIDE, from.mode().key());
             } else {
-                events.record(player, EVENT_REFUSED, from.mode().key() + "_" + outcome.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT));
+                events.record(player, EVENT_REFUSED, from.mode().key() + "_" + kind(outcome));
             }
         });
+    }
+
+    /** 이동하지 못한 결과의 알파 데이터 이름. */
+    static String kind(TripOutcome outcome) {
+        return outcome.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
     }
 
     // --- 택시 대기 ---
@@ -234,5 +259,6 @@ public final class TransitUse implements Listener {
             }
         });
         using.clear();
+        buses.shutdown();
     }
 }

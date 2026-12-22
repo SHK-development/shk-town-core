@@ -102,7 +102,6 @@ public final class TransitOptions {
      * 이동을 하지 않으므로(POL-104) 다른 월드의 정류장은 노선에 있어도 목록에 넣지 않는다.
      */
     private static List<Option> bus(TransitConfig config, Station from) {
-        var fare = config.fare(TransitMode.BUS);
         var ids = new LinkedHashSet<String>();
         for (var route : config.network().routesServing(from.id())) {
             ids.addAll(route.stops());
@@ -111,7 +110,8 @@ public final class TransitOptions {
         var result = new ArrayList<Option>();
         for (var id : ids) {
             config.network().station(TransitMode.BUS, id).filter(station -> station.world().equals(from.world()))
-                    .ifPresent(station -> result.add(new Option(station, optional(fare), OptionalDouble.empty())));
+                    .ifPresent(station -> result.add(new Option(station, optional(config.busFare(from.id(), station.id())),
+                            OptionalDouble.empty())));
         }
         return result;
     }
