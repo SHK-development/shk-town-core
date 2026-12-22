@@ -67,6 +67,20 @@ class LiveConfigsTest {
         assertEquals(List.of("getConfig", "melee 5", "getConfig", "melee 5"), applied);
     }
 
+    /** 서버 파일에 없던 키를 기본값 그대로 적으면 바뀐 것이 없고, 다른 값으로 적으면 재시작이 필요하다. */
+    @Test
+    void writingTheDefaultValueIsNotAChange() {
+        var config = read("config");
+        var jar = new YamlConfiguration();
+        jar.set("treasury.delay", 60);
+        jar.set("treasury.period", 60);
+        config.setDefaults(jar);
+        var withDefaults = new LiveConfigs(this::read, config, () -> { });
+        files.put("config", files.get("config") + "treasury: {delay: 60, period: 30}\n");
+
+        assertEquals(List.of("config.yml treasury.period"), withDefaults.reload("config").restart());
+    }
+
     /** 켤 때부터 잘못된 값은 다른 값의 다시 읽기를 막지 않지만, 새로 잘못 고친 값은 막는다. */
     @Test
     void aValueThatWasAlreadyWrongDoesNotBlockOtherValues() {

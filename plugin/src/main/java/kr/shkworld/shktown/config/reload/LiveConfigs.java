@@ -68,6 +68,8 @@ public final class LiveConfigs {
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     /** 서버를 켤 때의 config.yml 값. 다시 읽어도 반영되지 않는 키가 바뀌었는지 비교한다. */
     private final Map<String, String> started;
+    /** JAR에 든 config.yml 기본값. 서버 파일에 없는 키는 이 값으로 돌고 있다. */
+    private final Map<String, String> defaults;
     /** 마지막으로 적용한 config.yml 값. */
     private Map<String, String> current;
     /** 다시 읽기로 반영되는 config.yml 키 (하위 키 포함). */
@@ -80,6 +82,8 @@ public final class LiveConfigs {
     public LiveConfigs(Reader reader, ConfigurationSection config, Runnable reloadConfig) {
         this.reader = Objects.requireNonNull(reader);
         this.started = leaves(config);
+        var root = config.getRoot();
+        this.defaults = root == null || root.getDefaults() == null ? Map.of() : leaves(root.getDefaults());
         this.current = started;
         register(CONFIG, yaml -> new Change(() -> {
             reloadConfig.run();
@@ -139,14 +143,21 @@ public final class LiveConfigs {
         }
     }
 
-    /** 켤 때와 값이 다른데 다시 읽기로는 반영되지 않는 키. 비밀번호가 섞일 수 있어 값은 넣지 않는다. */
+    /**
+     * 켤 때와 값이 다른데 다시 읽기로는 반영되지 않는 키. 비밀번호가 섞일 수 있어 값은 넣지 않는다. 파일에 없는 키는 기본값으로 비교한다:
+     * 기본값과 같은 값을 새로 적거나 그런 줄을 지운 것은 바뀐 것이 아니다.
+     */
     private List<String> restartKeys(ConfigurationSection yaml) {
         var now = leaves(yaml);
         var keys = new TreeSet<>(started.keySet());
         keys.addAll(now.keySet());
-        return keys.stream().filter(key -> !Objects.equals(started.get(key), now.get(key)))
+        return keys.stream().filter(key -> !Objects.equals(effective(started, key), effective(now, key)))
                 .filter(key -> !within(liveKeys, key))
                 .map(key -> "config.yml " + key).toList();
+    }
+
+    private String effective(Map<String, String> values, String key) {
+        return values.getOrDefault(key, defaults.get(key));
     }
 
     private static boolean within(Collection<String> parents, String key) {

@@ -171,7 +171,7 @@ $Server = Join-Path $Work 'server'
 $SandboxMeta = Join-Path $Work 'sandbox.json'
 $Cache = Join-Path $StateDir 'cache'
 # 샌드박스를 만들 때 서버 저장소에서 복사하는 외부 플러그인. 바뀌면 샌드박스를 다시 만들어야 한다.
-$EcoJarName = if ($MeowEcoJar) { Split-Path $MeowEcoJar -Leaf } else { 'meoweco-paper-26.11.0.jar' }
+$EcoJarName = if ($MeowEcoJar) { Split-Path $MeowEcoJar -Leaf } else { 'meoweco-paper-26.11.1.jar' }
 $BaseJars = @('VaultUnlocked-2.20.3.jar', $EcoJarName, 'craft-engine-paper-plugin-26.11.jar',
     'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.4.0.jar')
 $ExtraJars = @('CustomFishing-2.3.28.jar', 'CustomCrops-3.6.58.jar', 'PlaceholderAPI-2.12.3.jar')
