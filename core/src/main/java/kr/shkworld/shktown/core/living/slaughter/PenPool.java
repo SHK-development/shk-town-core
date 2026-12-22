@@ -13,10 +13,18 @@ import java.util.UUID;
  * 입장이 실패하거나 세션이 끝나면 반납한다. 한 플레이어는 우리 하나만 가진다.
  */
 public final class PenPool {
-    private final List<Pen> pens;
+    private List<Pen> pens;
     private final Map<String, UUID> occupied = new HashMap<>();
 
     public PenPool(List<Pen> pens) {
+        this.pens = List.copyOf(pens);
+    }
+
+    /**
+     * 우리 목록을 바꾼다 (skinning.yml 다시 읽기). 진행 중인 세션은 입장 때 받은 우리를 끝까지 쓰고, 같은 ID의 우리는 그 세션이
+     * 끝날 때까지 비지 않은 것으로 남는다.
+     */
+    public void replace(List<Pen> pens) {
         this.pens = List.copyOf(pens);
     }
 

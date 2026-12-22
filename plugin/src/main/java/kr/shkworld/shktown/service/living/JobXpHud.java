@@ -35,8 +35,8 @@ public final class JobXpHud implements Listener {
     public static final int DEFAULT_GAIN_MILLIS = 4_000;
     public static final int DEFAULT_PROMOTION_MILLIS = 6_000;
     /** 경험치 획득·승급 팝업 표시 시간 (config.yml ui.job-xp-hud). 안전 상한 POPUP_MILLIS보다 짧아야 한다. */
-    private long gainMillis = DEFAULT_GAIN_MILLIS;
-    private long promotionMillis = DEFAULT_PROMOTION_MILLIS;
+    private volatile long gainMillis = DEFAULT_GAIN_MILLIS;
+    private volatile long promotionMillis = DEFAULT_PROMOTION_MILLIS;
     /** 팝업 yml의 duration(600틱)과 같아야 한다. 표시 시간이 이보다 길어질 때만 다시 띄운다. */
     private static final long POPUP_MILLIS = 30_000;
 

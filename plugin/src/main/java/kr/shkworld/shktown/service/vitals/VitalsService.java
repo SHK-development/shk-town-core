@@ -89,8 +89,9 @@ public final class VitalsService implements Listener, BuffLookup {
     private final JavaPlugin plugin;
     private final DataSource source;
     private final PlayerVitalsStorage storage;
-    private final VitalsConfig config;
-    private final Map<String, VitalRules> rules = new LinkedHashMap<>();
+    /** 다시 읽기(/shktown reload vitals)로 바뀐다. 능력치 종류(ID)는 바뀌지 않는다. */
+    private volatile VitalsConfig config;
+    private volatile Map<String, VitalRules> rules;
     private final Messages messages;
     private final VirtualHealth health;
     /** 튜토리얼 마침 여부 조회 (VITAL-REQ-010). 없으면 튜토리얼 정지를 쓰지 않는다 */
@@ -127,12 +128,43 @@ public final class VitalsService implements Listener, BuffLookup {
         this.source = source;
         this.storage = storage;
         this.config = config;
-        config.vitals().forEach(rule -> rules.put(rule.id(), rule));
+        this.rules = byId(config);
         this.messages = messages;
         this.health = health;
         this.tutorial = tutorial;
         this.speedKey = new NamespacedKey(plugin, "vitals_empty");
         this.buffSpeedKey = new NamespacedKey(plugin, "buff_speed");
+    }
+
+    private static Map<String, VitalRules> byId(VitalsConfig config) {
+        var rules = new LinkedHashMap<String, VitalRules>();
+        config.vitals().forEach(rule -> rules.put(rule.id(), rule));
+        return java.util.Collections.unmodifiableMap(rules);
+    }
+
+    /**
+     * 다시 읽은 설정을 확인하고 적용할 일을 돌려준다. 저장된 값이 능력치 ID에 묶여 있어 능력치를 넣거나 빼는 것은 거절한다.
+     * 최대치가 바뀌면 현재 값은 그대로 두고 새 최대치를 넘는 만큼만 자른다.
+     */
+    public Runnable reload(VitalsConfig next) {
+        var nextRules = byId(next);
+        if (!nextRules.keySet().equals(rules.keySet())) {
+            throw new IllegalArgumentException("능력치를 넣거나 빼려면 서버를 다시 켜야 합니다: " + rules.keySet() + " → " + nextRules.keySet());
+        }
+        return () -> {
+            config = next;
+            rules = nextRules;
+            levels.replaceAll((player, values) -> {
+                var resized = new HashMap<String, VitalLevel>();
+                values.forEach((id, level) -> resized.put(id, new VitalLevel(level.value(), nextRules.get(id).max())));
+                return Map.copyOf(resized);
+            });
+            plugin.getServer().getOnlinePlayers().forEach(player -> {
+                if (levels.containsKey(player.getUniqueId())) {
+                    apply(player, effects(player.getUniqueId()));
+                }
+            });
+        };
     }
 
     public void enable() {

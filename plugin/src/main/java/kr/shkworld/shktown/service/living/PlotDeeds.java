@@ -25,13 +25,17 @@ public final class PlotDeeds {
     public record Deed(UUID owner, int slot) {}
 
     private final NamespacedKey key;
-    private final FarmingRules rules;
+    private FarmingRules rules;
     private final Messages messages;
 
     public PlotDeeds(JavaPlugin plugin, FarmingRules rules, Messages messages) {
         this.key = new NamespacedKey(plugin, "farming_deed_owner");
         this.rules = rules;
         this.messages = messages;
+    }
+
+    public void rules(FarmingRules rules) {
+        this.rules = rules;
     }
 
     public ItemStack create(int slot, Player owner) {

@@ -17,10 +17,15 @@ import org.bukkit.event.player.PlayerQuitEvent;
  * 원거리·미구현 전투 콘텐츠는 범위 밖이라 직접 근접 공격(ENTITY_ATTACK)만 다룬다.
  */
 public final class MeleeListener implements Listener {
-    private final MeleeRules rules;
-    private final MeleeRules.Gate gate;
+    private MeleeRules rules;
+    private MeleeRules.Gate gate;
 
     public MeleeListener(MeleeRules rules) {
+        rules(rules);
+    }
+
+    /** 다시 읽은 규칙으로 바꾼다. */
+    public void rules(MeleeRules rules) {
         this.rules = rules;
         this.gate = new MeleeRules.Gate(rules.intervalTicks());
     }

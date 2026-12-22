@@ -6,6 +6,7 @@ import kr.shkworld.shktown.config.living.FishingRulesLoader;
 import kr.shkworld.shktown.config.living.LivingJobOffers;
 import kr.shkworld.shktown.config.living.ResourceNodeRulesLoader;
 import kr.shkworld.shktown.config.living.SlaughterRulesLoader;
+import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.listener.living.SlaughterListener;
 import kr.shkworld.shktown.persistence.living.SlaughterStorage;
@@ -43,6 +44,7 @@ import java.util.logging.Level;
  */
 public final class LivingBootstrap {
     private final JavaPlugin plugin;
+    private final LiveConfigs configs;
     private final kr.shkworld.shktown.service.audit.AdminAudit audit;
     private final LifeLicenseRepository licenses;
     private final LivingDeliveryStorage storage;
@@ -96,8 +98,10 @@ public final class LivingBootstrap {
                            kr.shkworld.shktown.config.location.Locations locations,
                            kr.shkworld.shktown.service.audit.AdminAudit audit,
                            kr.shkworld.shktown.service.alpha.PlayEvents events,
-                           kr.shkworld.shktown.service.license.TutorialProgress tutorial)
+                           kr.shkworld.shktown.service.license.TutorialProgress tutorial,
+                           LiveConfigs configs)
             throws IOException, SQLException {
+        this.configs = configs;
         this.audit = audit;
         this.events = events;
         this.plugin = plugin;
@@ -113,12 +117,8 @@ public final class LivingBootstrap {
                 : new kr.shkworld.shktown.service.economy.ItemPurchases(plugin, tasks, purchaseService);
         this.respawns = new ResourceNodeRespawns(plugin);
         this.xpHud = new kr.shkworld.shktown.service.living.JobXpHud(plugin, licenses, tasks, messages);
-        var hudTimes = plugin.getConfig().getConfigurationSection("ui.job-xp-hud");
-        xpHud.durations(
-                kr.shkworld.shktown.config.ConfigInts.within(hudTimes, "gain-millis",
-                        kr.shkworld.shktown.service.living.JobXpHud.DEFAULT_GAIN_MILLIS, 500, 29_000, plugin.getLogger()::warning),
-                kr.shkworld.shktown.config.ConfigInts.within(hudTimes, "promotion-millis",
-                        kr.shkworld.shktown.service.living.JobXpHud.DEFAULT_PROMOTION_MILLIS, 500, 29_000, plugin.getLogger()::warning));
+        hudTimes(plugin.getConfig());
+        configs.registerKeys(yaml -> LiveConfigs.Change.of(() -> hudTimes(yaml)), "ui.job-xp-hud");
         this.xpHud.preferences(preferences);
         this.status = new kr.shkworld.shktown.service.living.LivingStatus(storage, messages);
         this.resourceNodes = new ResourceNodeListener(plugin, licenses, storage, tasks, respawns, gate, messages);
@@ -132,18 +132,15 @@ public final class LivingBootstrap {
                 player -> slaughter != null && slaughter.inSession(player));
         this.vitals = enableVitals(source, messages, tutorial);
         this.resourceNodes.buffs(buffs());
-        if (healthConfig != null && vitals != null && healthConfig.rules().regen().enabled()) {
-            var unknown = new java.util.ArrayList<>(healthConfig.rules().regen().vitals());
-            unknown.removeAll(vitals.vitalIds());
-            if (!unknown.isEmpty()) {
-                plugin.getLogger().warning("health.yml natural-regen.vitals에 vitals.yml에 없는 능력치가 있어 자연 회복이 되지 않습니다: " + unknown);
-            }
+        if (healthConfig != null) {
+            warnUnknownRegen(healthConfig);
         }
         this.healthHud = new kr.shkworld.shktown.service.health.VirtualHealthHud(plugin, preferences,
                 vitals == null ? kr.shkworld.shktown.service.health.VirtualHealthHud.FALLBACK_POPUPS : vitals.popups());
         if (healthService != null) {
             healthService.enable();
             this.healing = enableHealing(healthConfig, messages);
+            configs.registerLocated("health", this::reloadHealth);
         }
 
         storage.initialize(source);
@@ -204,8 +201,9 @@ public final class LivingBootstrap {
                 xpPlaceholders.slaughter(slaughter::hudValue);
             }
             if (lifeRecords != null) {
-                var dexValues = kr.shkworld.shktown.service.living.DexPlaceholders.enable(plugin, source, lifeRecords, dexTotals(),
+                var dexValues = kr.shkworld.shktown.service.living.DexPlaceholders.enable(plugin, source, lifeRecords, dexTotals(plugin.getConfig()),
                         CustomItems::displayName);
+                configs.registerKeys(yaml -> LiveConfigs.Change.of(() -> dexValues.totals(dexTotals(yaml))), "dex.totals");
                 xpPlaceholders.extend(dexValues::placeholder, "dex_");
             }
             xpPlaceholders.register();
@@ -274,10 +272,10 @@ public final class LivingBootstrap {
     }
 
     /** config.yml {@code dex.totals.<콘텐츠>}: 도감의 전체 종류 수. 0이나 없는 값은 정해지지 않음. */
-    private java.util.Map<kr.shkworld.shktown.persistence.living.DexContent, Integer> dexTotals() {
+    private java.util.Map<kr.shkworld.shktown.persistence.living.DexContent, Integer> dexTotals(org.bukkit.configuration.ConfigurationSection config) {
         var totals = new java.util.EnumMap<kr.shkworld.shktown.persistence.living.DexContent, Integer>(
                 kr.shkworld.shktown.persistence.living.DexContent.class);
-        var section = plugin.getConfig().getConfigurationSection("dex.totals");
+        var section = config.getConfigurationSection("dex.totals");
         if (section == null) {
             return totals;
         }
@@ -325,10 +323,19 @@ public final class LivingBootstrap {
                 var module = FishingModule.prepare(plugin, yaml, licenses, tasks, gate, messages, fishingRecords);
                 module.preferences(preferences);
                 module.buffs(buffs());
-                new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate,
-                        messages).enable();
+                var commands = new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,
+                        deliveries, gate, messages);
+                commands.enable();
                 module.start(guard);
                 fishing = module;
+                configs.registerLocated(profile.license().getId(), next -> {
+                    var nextOffers = LivingJobOffers.load(next, locations.refs(), "fishing");
+                    var rules = module.reload(next);
+                    return LiveConfigs.Change.of(() -> {
+                        rules.run();
+                        applyOffers(profile, commands, nextOffers);
+                    });
+                });
                 plugin.getLogger().info("낚시를 켰습니다.");
             } catch (RuntimeException error) {
                 fishingFailed(file, error);
@@ -378,8 +385,19 @@ public final class LivingBootstrap {
                     xpPlaceholders.farmProtection(module::protectsUnripe);
                 }
                 farmingRules = rules;
-                module.start(guard, () -> new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,
-                        deliveries, gate, messages).enable());
+                var commands = new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,
+                        deliveries, gate, messages);
+                module.start(guard, commands::enable);
+                configs.registerLocated(profile.license().getId(), yaml -> {
+                    var nextOffers = LivingJobOffers.load(yaml, locations.refs(), "farming");
+                    var nextRules = FarmingRulesLoader.load(yaml, locations.refs());
+                    var apply = module.reload(nextRules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()));
+                    return LiveConfigs.Change.of(() -> {
+                        apply.run();
+                        farmingRules = nextRules;
+                        applyOffers(profile, commands, nextOffers);
+                    });
+                });
             } catch (RuntimeException error) {
                 farmingFailed(file, error);
             }
@@ -405,12 +423,11 @@ public final class LivingBootstrap {
             limitExperience(profile, offers);
             rules = SlaughterRulesLoader.load(yaml, locations.refs());
             // 승급이 없는 최고 등급(5급)은 experience-cap에서 멈춘다 (개발자 2026-12-09)
-            licenses.limitExperienceAtOrBelow(kr.shkworld.shktown.core.license.LicenseType.SKINNING, SlaughterRules.MIN_GRADE, rules.experienceCap());
+            applySlaughterLimits(rules);
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
             presentation = kr.shkworld.shktown.service.living.SlaughterPresentation.load(yaml);
             slaughterStorage.initialize(source);
             status.register(profile.license(), offers);
-            status.registerEntries(rules.dailyEntries(), rules.tickets().basicDaily(), rules.zone());
         } catch (IOException | SQLException | RuntimeException error) {
             slaughterFailed(file, error);
             return;
@@ -433,8 +450,9 @@ public final class LivingBootstrap {
                 for (var name : java.util.List.of("도축장", "도축장관리")) {
                     java.util.Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name);
                 }
-                new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, false, gate, messages)
-                        .enable();
+                var commands = new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, false,
+                        gate, messages);
+                commands.enable();
                 plugin.getCommand("도축장").setExecutor((sender, command, label, args) -> {
                     module.command(sender, args);
                     return true;
@@ -447,6 +465,18 @@ public final class LivingBootstrap {
                 plugin.getServer().getPluginManager().registerEvents(new SlaughterListener(module), plugin);
                 module.start();
                 slaughter = module;
+                configs.registerLocated(profile.license().getId(), yaml -> {
+                    var nextOffers = LivingJobOffers.load(yaml, locations.refs(), "slaughter");
+                    var nextRules = SlaughterRulesLoader.load(yaml, locations.refs());
+                    var apply = module.reload(nextRules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()),
+                            kr.shkworld.shktown.service.living.SlaughterPresentation.load(yaml));
+                    return LiveConfigs.Change.of(() -> {
+                        apply.run();
+                        admin.rules(nextRules);
+                        applyOffers(profile, commands, nextOffers);
+                        applySlaughterLimits(nextRules);
+                    });
+                });
                 // 아이템 로드 뒤에 만들어지므로 PAPI 연결(위 enable)보다 늦다. 농사처럼 여기서 연결한다 (QA L4-16)
                 if (xpPlaceholders != null) {
                     xpPlaceholders.slaughter(module::hudValue);
@@ -462,8 +492,12 @@ public final class LivingBootstrap {
     private void enableMelee() {
         try {
             var rules = kr.shkworld.shktown.config.combat.MeleeRulesLoader.load(plugin.getConfig());
-            plugin.getServer().getPluginManager().registerEvents(
-                    new kr.shkworld.shktown.listener.combat.MeleeListener(rules), plugin);
+            var listener = new kr.shkworld.shktown.listener.combat.MeleeListener(rules);
+            plugin.getServer().getPluginManager().registerEvents(listener, plugin);
+            configs.registerKeys(yaml -> {
+                var next = kr.shkworld.shktown.config.combat.MeleeRulesLoader.load(yaml);
+                return LiveConfigs.Change.of(() -> listener.rules(next));
+            }, "melee");
         } catch (RuntimeException error) {
             plugin.getLogger().log(Level.SEVERE, "근접 공격 규칙을 켜지 못했습니다 (config.yml melee 확인). 바닐라 전투 그대로입니다.", error);
         }
@@ -517,6 +551,8 @@ public final class LivingBootstrap {
                     tutorial);
             service.enable();
             new kr.shkworld.shktown.command.admin.VitalsCommands(plugin, service, healthService, messages, audit).enable();
+            configs.register("vitals", yaml -> LiveConfigs.Change.of(
+                    service.reload(kr.shkworld.shktown.config.vitals.VitalsConfig.load(yaml))));
             return service;
         } catch (IOException | SQLException | RuntimeException error) {
             plugin.getLogger().log(Level.SEVERE, "능력치(배고픔·목마름)를 켜지 못했습니다 (vitals.yml·player_vitals 확인). "
@@ -546,6 +582,11 @@ public final class LivingBootstrap {
                     healthConfig.rules().heals(), healthConfig.rules().max());
             var service = new kr.shkworld.shktown.service.health.HealingService(plugin, health, healthService, config, messages);
             service.enable();
+            configs.register("healing", yaml -> {
+                var current = healthService.config().rules();
+                var next = kr.shkworld.shktown.config.health.HealingConfig.load(yaml, current.heals(), current.max());
+                return LiveConfigs.Change.of(() -> service.config(next));
+            });
             return service;
         } catch (IOException | RuntimeException error) {
             plugin.getLogger().log(Level.SEVERE, "치료 아이템 규칙(healing.yml)을 읽지 못해 치료 아이템 사용을 켜지 않습니다. "
@@ -556,7 +597,7 @@ public final class LivingBootstrap {
 
     /** 서버 파일을 읽고 JAR의 새 기본 키를 점검한다 (QA N3). 추가 드롭은 빠진 항목만 JAR 값으로 채운다. */
     private YamlConfiguration load(String name) throws IOException {
-        return kr.shkworld.shktown.config.ServerYaml.load(plugin, name, "drops.extras");
+        return kr.shkworld.shktown.config.ServerYaml.load(plugin, name);
     }
 
     /** 설정 검증과 명령 연결이 모두 성공한 뒤에만 도구를 등록한다 (일부만 켜진 직업을 만들지 않음). */
@@ -572,11 +613,82 @@ public final class LivingBootstrap {
                 throw new IllegalArgumentException("여러 직업에 등록된 도구: " + tool);
             }
         }
-        new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries, gate, messages)
-                .enable();
+        var commands = new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries,
+                gate, messages);
+        commands.enable();
         resourceNodes.addTools(rules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()));
         if (nodeModels != null) {
             nodeModels.add(rules.tag(), rules.mob());
+        }
+        configs.registerLocated(profile.license().getId(), next -> {
+            var nextRules = ResourceNodeRulesLoader.load(profile.license(), next);
+            var nextOffers = LivingJobOffers.load(next, locations.refs(), profile.license().getId());
+            var visuals = kr.shkworld.shktown.listener.living.Visuals.load(next, plugin.getLogger());
+            resourceNodes.checkTools(nextRules);
+            return LiveConfigs.Change.of(() -> {
+                resourceNodes.replaceTools(nextRules, visuals);
+                if (nodeModels != null) {
+                    nodeModels.add(nextRules.tag(), nextRules.mob());
+                }
+                applyOffers(profile, commands, nextOffers);
+            });
+        });
+    }
+
+    /** 다시 읽은 가격·승급·교환·납품을 명령과 표시, 경험치 상한에 함께 넣는다. */
+    private void applyOffers(LivingJobCommands.Profile profile, LivingJobCommands commands, LivingJobOffers offers) {
+        commands.offers(offers);
+        xpHud.register(profile, offers);
+        limitExperience(profile, offers);
+        status.register(profile.license(), offers);
+    }
+
+    private void applySlaughterLimits(SlaughterRules rules) {
+        licenses.limitExperienceAtOrBelow(kr.shkworld.shktown.core.license.LicenseType.SKINNING, SlaughterRules.MIN_GRADE,
+                rules.experienceCap());
+        status.registerEntries(rules.dailyEntries(), rules.tickets().basicDaily(), rules.zone());
+    }
+
+    /** 직업 경험치 HUD가 떠 있는 시간. */
+    private void hudTimes(org.bukkit.configuration.ConfigurationSection config) {
+        var times = config.getConfigurationSection("ui.job-xp-hud");
+        xpHud.durations(
+                kr.shkworld.shktown.config.ConfigInts.within(times, "gain-millis",
+                        kr.shkworld.shktown.service.living.JobXpHud.DEFAULT_GAIN_MILLIS, 500, 29_000, plugin.getLogger()::warning),
+                kr.shkworld.shktown.config.ConfigInts.within(times, "promotion-millis",
+                        kr.shkworld.shktown.service.living.JobXpHud.DEFAULT_PROMOTION_MILLIS, 500, 29_000, plugin.getLogger()::warning));
+    }
+
+    /**
+     * health.yml을 다시 읽는다. 최대 체력은 저장된 체력·표시의 기준이라 재시작해야 바뀐다. 치료 아이템(healing.yml)은 이 파일의 회복
+     * 규칙을 참조하므로 함께 다시 확인한다.
+     */
+    private LiveConfigs.Change reloadHealth(YamlConfiguration yaml) throws IOException {
+        var restart = new java.util.ArrayList<String>();
+        if (yaml.getInt("max", 100) != health.max()) {
+            yaml.set("max", health.max());
+            restart.add("health.yml max");
+        }
+        var next = kr.shkworld.shktown.config.health.HealthConfig.load(yaml, locations.registry()::realWorld);
+        var nextHealing = healing == null ? null : kr.shkworld.shktown.config.health.HealingConfig.load(
+                kr.shkworld.shktown.config.ServerYaml.load(plugin, "healing.yml"), next.rules().heals(), next.rules().max());
+        return new LiveConfigs.Change(() -> {
+            healthService.config(next);
+            warnUnknownRegen(next);
+            if (nextHealing != null) {
+                healing.config(nextHealing);
+            }
+        }, restart);
+    }
+
+    private void warnUnknownRegen(kr.shkworld.shktown.config.health.HealthConfig config) {
+        if (vitals == null || !config.rules().regen().enabled()) {
+            return;
+        }
+        var unknown = new java.util.ArrayList<>(config.rules().regen().vitals());
+        unknown.removeAll(vitals.vitalIds());
+        if (!unknown.isEmpty()) {
+            plugin.getLogger().warning("health.yml natural-regen.vitals에 vitals.yml에 없는 능력치가 있어 자연 회복이 되지 않습니다: " + unknown);
         }
     }
 

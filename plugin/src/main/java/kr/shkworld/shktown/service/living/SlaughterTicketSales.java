@@ -23,13 +23,17 @@ final class SlaughterTicketSales {
     static final int MAX_EXTRA = 64;
 
     private final JavaPlugin plugin;
-    private final SlaughterRules rules;
+    private volatile SlaughterRules rules;
     private final SlaughterStorage storage;
     private final PlayerTasks tasks;
     private final Messages messages;
     /** 영수증 결제를 쓸 수 없으면 null (판매하지 않는다, POL-087). */
     private ItemPurchases purchases;
     private String currency = "";
+
+    void rules(SlaughterRules rules) {
+        this.rules = rules;
+    }
 
     SlaughterTicketSales(JavaPlugin plugin, SlaughterRules rules, SlaughterStorage storage, PlayerTasks tasks,
                          Messages messages) {

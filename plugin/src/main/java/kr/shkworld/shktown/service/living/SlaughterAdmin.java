@@ -19,12 +19,17 @@ public final class SlaughterAdmin {
     static final int MAX_GRANT = 100;
 
     private final JavaPlugin plugin;
-    private final SlaughterRules rules;
+    private volatile SlaughterRules rules;
     private final SlaughterStorage storage;
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     private final Messages messages;
     private final AdminAudit audit;
+
+    /** 다시 읽은 규칙으로 바꾼다. */
+    public void rules(SlaughterRules rules) {
+        this.rules = rules;
+    }
 
     public SlaughterAdmin(JavaPlugin plugin, SlaughterRules rules, SlaughterStorage storage, PlayerTasks tasks,
                           ServiceGate gate, Messages messages, AdminAudit audit) {

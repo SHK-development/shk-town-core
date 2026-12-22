@@ -59,7 +59,8 @@ public final class HealingService implements Listener {
     private final JavaPlugin plugin;
     private final VirtualHealth health;
     private final HealthService healthService;
-    private final HealingConfig config;
+    /** 다시 읽기(/shktown reload healing)로 바뀐다. */
+    private volatile HealingConfig config;
     private final Messages messages;
     private final NamespacedKey slowKey;
     private final Map<UUID, HealingSession> sessions = new ConcurrentHashMap<>();
@@ -83,6 +84,11 @@ public final class HealingService implements Listener {
         this.config = config;
         this.messages = messages;
         this.slowKey = new NamespacedKey(plugin, "healing_use");
+    }
+
+    /** 규칙을 바꾼다. 치료를 쓰고 있거나 지속 회복 중인 플레이어는 시작할 때의 규칙으로 끝난다. */
+    public void config(HealingConfig config) {
+        this.config = config;
     }
 
     /** 구급대원 판정을 연결한다. 119 신고·의료 처치({@code MedicalTreatments})와 같은 검사를 쓴다. */
@@ -364,9 +370,9 @@ public final class HealingService implements Listener {
         var rest = hand.clone();
         rest.setAmount(hand.getAmount() - 1);
         inventory.setItem(use.slot(), rest.getAmount() <= 0 ? null : rest);
-        var kind = config.rules().kind(completed.kind()).orElseThrow();
+        var kind = config.rules().kind(completed.kind());
         events.record(player, "heal_use", completed.kind());
-        if (kind.overTime()) {
+        if (kind.isPresent() && kind.get().overTime()) {
             player.sendActionBar(messages.get("healing.over-time"));
         } else {
             health.set(player.getUniqueId(), completed.health());

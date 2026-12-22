@@ -30,7 +30,7 @@ public final class FarmingModule {
     private static final UUID SYSTEM = new UUID(0, 0);
 
     private final JavaPlugin plugin;
-    private final FarmingRules rules;
+    private FarmingRules rules;
     private final FarmingStorage storage;
     private final PlayerTasks tasks;
     private final ServiceGate gate;
@@ -76,7 +76,13 @@ public final class FarmingModule {
                                         Messages messages,
                                         kr.shkworld.shktown.listener.living.Visuals visuals,
                                         kr.shkworld.shktown.persistence.PlayerSettingsStorage settings) {
-        // 씨앗·작물·낫·서류가 없으면 농사가 성립하지 않으므로 시작하지 않는다.
+        verify(plugin, rules);
+        var listener = new FarmingListener(plugin, rules, storage, licenses, tasks, gate, Clock.systemUTC(), messages, visuals, settings);
+        return new FarmingModule(plugin, rules, storage, tasks, gate, listener, licenses, messages);
+    }
+
+    /** 씨앗·작물·낫·서류가 없으면 농사가 성립하지 않는다: 예외 (시작하지 않거나, 다시 읽기를 거절한다). */
+    private static void verify(JavaPlugin plugin, FarmingRules rules) {
         for (var crop : rules.crops().values()) {
             CustomItems.create(crop.seed(), 1);
             CustomItems.create(crop.item(), 1);
@@ -88,8 +94,16 @@ public final class FarmingModule {
         } else if (rules.plots().isEmpty()) {
             plugin.getLogger().warning("농지(farming.yml plots)가 없어 농지를 구매할 수 없습니다.");
         }
-        var listener = new FarmingListener(plugin, rules, storage, licenses, tasks, gate, Clock.systemUTC(), messages, visuals, settings);
-        return new FarmingModule(plugin, rules, storage, tasks, gate, listener, licenses, messages);
+    }
+
+    /** 다시 읽은 규칙을 확인하고 적용할 일을 돌려준다. 쓸 수 없으면 예외 (이전 규칙 유지). */
+    public Runnable reload(FarmingRules next, kr.shkworld.shktown.listener.living.Visuals visuals) {
+        verify(plugin, next);
+        listener.check(next);
+        return () -> {
+            rules = next;
+            listener.rules(next, visuals);
+        };
     }
 
     public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {

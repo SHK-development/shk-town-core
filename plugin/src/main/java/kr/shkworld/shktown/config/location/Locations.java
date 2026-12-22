@@ -36,7 +36,8 @@ public final class Locations {
         return new LocationRefs(registry, plugin.getLogger()::warning);
     }
 
-    public void reload() {
+    /** @return 새 레지스트리를 쓰면 true. false면 이전 값을 유지했다 (이유는 콘솔). */
+    public boolean reload() {
         LocationRegistry loaded;
         try {
             var yaml = ServerYaml.load(plugin, FILE);
@@ -45,7 +46,7 @@ public final class Locations {
                     world -> plugin.getServer().getWorld(world) != null);
         } catch (IOException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, FILE + "을 읽지 못했습니다. 이전 위치 레지스트리를 유지합니다 (ref는 풀리지 않을 수 있음).", e);
-            return;
+            return false;
         }
         if (!loaded.warnings().equals(loggedWarnings)) {
             loaded.warnings().forEach(warning -> plugin.getLogger().warning(FILE + " " + warning));
@@ -54,6 +55,7 @@ public final class Locations {
         registry = loaded;
         plugin.getLogger().info("위치 레지스트리: 지점 " + loaded.points().size() + "개, 구역 " + loaded.zones().size()
                 + "개 (경고 " + loaded.warnings().size() + "개)");
+        return true;
     }
 
     /**

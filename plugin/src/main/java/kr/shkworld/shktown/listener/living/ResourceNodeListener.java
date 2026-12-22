@@ -132,6 +132,30 @@ public final class ResourceNodeListener implements Listener {
         visualsByTag.put(rules.tag(), visuals);
     }
 
+    /** 다시 읽은 규칙이 다른 직업의 도구와 겹치지 않는지 확인한다. */
+    public void checkTools(ResourceNodeRules rules) {
+        for (String tool : rules.tools().keySet()) {
+            var owner = rulesByTool.get(tool);
+            if (owner != null && owner.license() != rules.license()) {
+                throw new IllegalArgumentException("여러 직업에 등록된 도구: " + tool);
+            }
+        }
+    }
+
+    /** 다시 읽은 규칙으로 바꾼다. 진행 중인 한 번의 작업은 시작할 때의 규칙으로 끝나고, 다음에 새로 시작하는 작업부터 새 규칙을 쓴다. */
+    public void replaceTools(ResourceNodeRules rules, Visuals visuals) {
+        rulesByTool.values().removeIf(old -> old.license() == rules.license());
+        rulesByTag.values().removeIf(old -> {
+            if (old.license() != rules.license()) {
+                return false;
+            }
+            visualsByTag.remove(old.tag());
+            return true;
+        });
+        armed.clear();
+        addTools(rules, visuals);
+    }
+
     /** 노드를 바라볼 때 보이는 힌트 이미지 (리소스팩 node_tip_*)와 그 아래 남은 횟수. 모델 설정이 없으면 액션바 문구로 대신한다. */
     private final HintDisplay hints;
 

@@ -72,8 +72,9 @@ public final class HealthService implements Listener {
 
     private final JavaPlugin plugin;
     private final VirtualHealth health;
-    private final HealthRules rules;
-    private final HealthConfig config;
+    /** 다시 읽기(/shktown reload health)로 바뀐다. 최대 체력은 바뀌지 않는다. */
+    private volatile HealthRules rules;
+    private volatile HealthConfig config;
     private final Messages messages;
     /** 자연 회복 조건의 능력치 값 확인 (VITAL-REQ-004). 능력치가 꺼져 있거나 없는 ID면 늘 false. */
     private final VitalGate vitalGate;
@@ -115,16 +116,21 @@ public final class HealthService implements Listener {
                          VitalGate vitalGate, Predicate<Player> exempt) {
         this.plugin = plugin;
         this.health = health;
-        this.config = config;
-        this.rules = config.rules();
+        config(config);
         this.messages = messages;
         this.vitalGate = Objects.requireNonNull(vitalGate);
         this.exempt = Objects.requireNonNull(exempt);
         this.faintMark = new NamespacedKey(plugin, "faint");
         this.reviveMark = new NamespacedKey(plugin, "revive_at");
-        if (rules.max() != health.max()) {
-            throw new IllegalArgumentException("health.yml max(" + rules.max() + ")와 가상 체력 최대치(" + health.max() + ")가 다릅니다");
+    }
+
+    /** 규칙을 바꾼다. 이미 기절한 플레이어의 남은 시간은 기절할 때 정한 값으로 끝난다. */
+    public void config(HealthConfig config) {
+        if (config.rules().max() != health.max()) {
+            throw new IllegalArgumentException("health.yml max(" + config.rules().max() + ")와 가상 체력 최대치(" + health.max() + ")가 다릅니다");
         }
+        this.config = config;
+        this.rules = config.rules();
     }
 
     public void enable() {

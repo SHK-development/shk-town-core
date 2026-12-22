@@ -72,7 +72,8 @@ public final class SlaughterModule {
     static final double CLEANUP_RADIUS = 24;
 
     private final JavaPlugin plugin;
-    private final SlaughterRules rules;
+    /** 다시 읽기(/shktown reload skinning)로 바뀐다. DB 스레드도 읽는다. */
+    private volatile SlaughterRules rules;
     private final SlaughterStorage storage;
     private final LifeLicenseRepository licenses;
     private final PlayerTasks tasks;
@@ -86,8 +87,8 @@ public final class SlaughterModule {
     public void purchases(ItemPurchases purchases, String currency) {
         ticketSales.purchases(purchases, currency);
     }
-    private final Visuals visuals;
-    private final SlaughterPresentation look;
+    private Visuals visuals;
+    private SlaughterPresentation look;
     private final PenPool pens;
     private final Set<String> tags = new HashSet<>();
 
@@ -177,6 +178,26 @@ public final class SlaughterModule {
 
     /** 보상 아이템이 모두 있는지 확인한다. 없으면 예외 (도축장만 꺼짐). */
     public void verifyItems() {
+        verify(rules);
+    }
+
+    /**
+     * 다시 읽은 규칙을 확인하고 적용할 일을 돌려준다. 쓸 수 없으면 예외 (이전 규칙 유지). 진행 중인 세션은 입장할 때 받은 우리·동물·
+     * 마릿수로 끝나고, 이전 동물 태그도 남겨 두어 그 동물을 계속 알아본다.
+     */
+    public Runnable reload(SlaughterRules next, Visuals visuals, SlaughterPresentation look) {
+        verify(next);
+        return () -> {
+            this.rules = next;
+            this.visuals = visuals;
+            this.look = look;
+            ticketSales.rules(next);
+            pens.replace(next.pens());
+            next.animals().values().forEach(animal -> tags.add(animal.tag()));
+        };
+    }
+
+    private void verify(SlaughterRules rules) {
         for (var animal : rules.animals().values()) {
             CustomItems.create(animal.meat(), 1);
             animal.byProducts().forEach(product -> CustomItems.create(product.item(), 1));

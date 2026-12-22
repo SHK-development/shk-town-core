@@ -172,8 +172,8 @@ commands:
     description: 공지 목록·읽기 (폰 공지 앱)
     usage: /공지 [번호]
   shktown:
-    description: 설정 다시 읽기 창구 (운영진). 각 설정의 기존 reload 명령을 부르고, 반영되지 않는 설정은 재시작 필요로 안내
-    usage: /shktown reload <messages|time|transit|nav|notice|all> <사유...>
+    description: 운영 설정을 서버를 끄지 않고 다시 읽기 (운영진). 잘못된 파일은 이전 설정을 그대로 쓴다
+    usage: /shktown reload <all|messages|locations|설정 파일 이름> <사유...>
     permission: shktown.admin
     permission-message: 권한이 없습니다.
   shktime:

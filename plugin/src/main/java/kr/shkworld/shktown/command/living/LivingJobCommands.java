@@ -67,7 +67,8 @@ public final class LivingJobCommands {
     private final ItemPurchases purchases;
     private final String currency;
     private final PlayerTasks tasks;
-    private final LivingJobOffers offers;
+    /** 다시 읽기로 바뀐다. */
+    private volatile LivingJobOffers offers;
     /** 기존 납품 기록 복사·확인에 실패하면 false: 하루 1회 보장을 확인할 수 없어 납품만 막는다. */
     private final boolean deliveries;
     private final ServiceGate gate;
@@ -87,6 +88,11 @@ public final class LivingJobCommands {
         this.deliveries = deliveries;
         this.gate = gate;
         this.messages = messages;
+    }
+
+    /** 다시 읽은 가격·승급·교환·납품으로 바꾼다. 이미 시작한 처리는 시작할 때의 값으로 끝난다. */
+    public void offers(LivingJobOffers offers) {
+        this.offers = offers;
     }
 
     public void enable() {

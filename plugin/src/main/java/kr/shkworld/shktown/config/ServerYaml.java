@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 직업·생산 설정 파일(plugins/SHKTown/*.yml)을 읽는다. 서버 파일이 없으면 JAR 기본값을 복사한다.
@@ -31,13 +32,20 @@ public final class ServerYaml {
     /** 경고에 보여 줄 키 최대 개수 (나머지는 개수만). */
     static final int SHOWN = 20;
 
+    /**
+     * 파일별로 서버에 없는 항목을 JAR 기본값에서 채울 목록형 섹션. 새 항목이 빠지면 기능이 조용히 꺼지는 곳에만 쓴다.
+     * 채운 항목은 메모리에만 있고 파일은 바꾸지 않는다.
+     */
+    private static final Map<String, String[]> MERGED = Map.of(
+            "woodcutting.yml", new String[]{"drops.extras"}, "mining.yml", new String[]{"drops.extras"},
+            "fishing.yml", new String[]{"drops.extras"}, "farming.yml", new String[]{"drops.extras"},
+            "skinning.yml", new String[]{"drops.extras"},
+            "civil-service.yml", new String[]{"radio", "alert-levels", "rank-quotas", "police.gear"});
+
     private ServerYaml() {}
 
-    /**
-     * @param mergeSections 서버 파일에 없는 항목을 JAR 기본값에서 채울 목록형 섹션(예: {@code drops.extras}).
-     *                      새 항목이 빠지면 기능이 조용히 꺼지는 곳에만 쓴다. 채운 항목은 메모리에만 있고 파일은 바꾸지 않는다.
-     */
-    public static YamlConfiguration load(JavaPlugin plugin, String name, String... mergeSections) throws IOException {
+    /** 기동과 {@code /shktown reload}가 같은 규칙으로 읽는다. 문법 오류면 예외. */
+    public static YamlConfiguration load(JavaPlugin plugin, String name) throws IOException {
         var path = plugin.getDataFolder().toPath().resolve(name);
         if (Files.notExists(path)) {
             plugin.saveResource(name, false);
@@ -50,7 +58,7 @@ public final class ServerYaml {
         }
         var defaults = jarDefaults(plugin, name);
         if (defaults != null) {
-            var merged = merge(yaml, defaults, mergeSections);
+            var merged = merge(yaml, defaults, MERGED.getOrDefault(name, new String[0]));
             if (!merged.isEmpty()) {
                 plugin.getLogger().warning(name + ": 서버 파일에 없는 항목을 JAR 기본값으로 추가 적용 " + merged.size() + "개 "
                         + "(끄려면 서버 파일에 값 0으로 넣으세요): " + summary(merged));

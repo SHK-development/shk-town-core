@@ -70,7 +70,8 @@ public final class FarmingListener implements Listener {
     static final String BYPASS = "shktown.farming.bypass";
 
     private final JavaPlugin plugin;
-    private final FarmingRules rules;
+    /** 다시 읽기(/shktown reload farming)로 바뀐다. */
+    private FarmingRules rules;
     private final FarmingStorage storage;
     private final LifeLicenseRepository licenses;
     private final PlayerTasks tasks;
@@ -78,7 +79,8 @@ public final class FarmingListener implements Listener {
     private final PlotDeeds deeds;
     private final Clock clock;
     private final Messages messages;
-    private final Visuals visuals;
+    private Visuals visuals;
+    private org.bukkit.scheduler.BukkitTask syncTask;
     private final PlayerSettingsStorage settings;
     /** 성장 완료 연출을 이미 보여 준 작물 (재시작하면 비워진다). */
     private final Set<Pos> readied = new HashSet<>();
@@ -125,8 +127,42 @@ public final class FarmingListener implements Listener {
         plugin.getServer().getScheduler().runTask(plugin, () -> loadedOwners.keySet().forEach(plotId ->
                 rules.plots().stream().filter(p -> p.id().equals(plotId)).findFirst().ifPresent(this::placePots)));
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::hintTick, 10L, 5L);
+        startSync();
+    }
+
+    private void startSync() {
         long period = 20L * rules.syncSeconds();
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::syncVisuals, period, period);
+        syncTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::syncVisuals, period, period);
+    }
+
+    /**
+     * 새 규칙으로 바꿀 수 있는지 확인한다. 이미 주인이 있는 농지를 없애거나 옮기면, 또 심어 둔 작물을 없애면 그 땅과 작물이 주인을
+     * 잃으므로 거절한다.
+     */
+    public void check(FarmingRules next) {
+        for (var plotId : owners.keySet()) {
+            var before = rules.plot(plotId);
+            if (before.isPresent() && !before.equals(next.plot(plotId))) {
+                throw new IllegalArgumentException("주인이 있는 농지는 옮기거나 지울 수 없습니다 (먼저 /농지관리 회수): plots." + plotId);
+            }
+        }
+        for (var record : crops.values()) {
+            if (rules.crop(record.crop()).isPresent() && next.crop(record.crop()).isEmpty()) {
+                throw new IllegalArgumentException("심어진 작물이 있어 지울 수 없습니다: crops." + record.crop());
+            }
+        }
+    }
+
+    /** {@link #check}를 통과한 규칙으로 바꾼다. 성장 시간은 심은 시각을 기준으로 다시 계산하므로 자라던 작물에도 바로 적용된다. */
+    public void rules(FarmingRules next, Visuals visuals) {
+        boolean period = next.syncSeconds() != rules.syncSeconds();
+        this.rules = next;
+        this.visuals = visuals;
+        deeds.rules(next);
+        if (period && syncTask != null) {
+            syncTask.cancel();
+            startSync();
+        }
     }
 
     // ---------- 등급 캐시 (심기 허용 판정용. 수확 보상은 DB 등급을 쓴다) ----------

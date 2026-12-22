@@ -50,14 +50,15 @@ import java.util.logging.Level;
  */
 public final class FishingListener implements Listener {
     private final JavaPlugin plugin;
-    private final FishingRules rules;
+    /** 다시 읽기(/shktown reload fishing)로 바뀐다. */
+    private volatile FishingRules rules;
     private final LifeLicenseRepository licenses;
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     private final FloatMode floatMode;
     private final Messages messages;
     /** 성공 연출 효과음 (A안, fishing.yml catch.sound). 비어 있으면 소리 없이 제목만 보여 준다. */
-    private final String catchSound;
+    private String catchSound;
     /** 도감 기록. 테이블을 만들지 못했으면 null (낚시는 그대로 한다). */
     private final kr.shkworld.shktown.persistence.living.LifeRecords records;
     private static final kr.shkworld.shktown.persistence.living.DexContent DEX = kr.shkworld.shktown.persistence.living.DexContent.FISHING;
@@ -90,6 +91,12 @@ public final class FishingListener implements Listener {
     /** 버프 연동. 지정하지 않으면 버프 없음. */
     public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
         this.buffs = buffs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : buffs;
+    }
+
+    /** 대기·보상은 판정하는 순간의 규칙을 쓴다. 이미 던진 낚시에도 바로 적용된다. */
+    public void rules(FishingRules rules, String catchSound) {
+        this.rules = rules;
+        this.catchSound = catchSound;
     }
 
     /** 개인 설정(효과음)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */

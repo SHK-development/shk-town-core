@@ -109,6 +109,8 @@ public class SHKTown extends JavaPlugin {
     private Messages messages;
     /** 관리 행위 사유·기록 (POL-101). 점검·안전 종료가 DB보다 먼저 켜지므로 DB는 나중에 붙인다. */
     private kr.shkworld.shktown.service.audit.AdminAudit adminAudit;
+    /** 서버를 끄지 않고 다시 읽는 설정 (/shktown reload). 기능을 켜는 쪽이 자기 파일을 등록한다. */
+    private kr.shkworld.shktown.config.reload.LiveConfigs configs;
 
     @Override
     public void onEnable() {
@@ -130,7 +132,9 @@ public class SHKTown extends JavaPlugin {
                 .serialize(messages.get("common.draining")));
         economy = new EconomyBootstrap(this);
         adminAudit = kr.shkworld.shktown.service.audit.AdminAudit.load(this, messages);
-        new kr.shkworld.shktown.command.admin.ReloadCommand(this, messages, adminAudit).enable();
+        configs = new kr.shkworld.shktown.config.reload.LiveConfigs(
+                name -> kr.shkworld.shktown.config.ServerYaml.load(this, name + ".yml"), getConfig(), this::reloadConfig);
+        new kr.shkworld.shktown.command.admin.ReloadCommand(this, messages, adminAudit, configs, locations).enable();
         // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
         enableSafeShutdown();
         try {
@@ -351,8 +355,7 @@ public class SHKTown extends JavaPlugin {
                                     kr.shkworld.shktown.listener.treasury.DeficitAlerts alerts,
                                     Map<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension> extensions) {
         try {
-            var yaml = kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml", "radio", "alert-levels",
-                    "rank-quotas", "police.gear");
+            var yaml = kr.shkworld.shktown.config.ServerYaml.load(this, "civil-service.yml");
             var rules = kr.shkworld.shktown.config.civil.CivilConfig.parse(yaml);
             // 의료청 [의료] 물품은 본인 기본 인벤토리·장비 칸에서만 옮긴다 (MEDICAL-REQ-014)
             kr.shkworld.shktown.service.item.Untradable.ownInventoryOnly(rules.ownInventoryOnlyItems());
@@ -813,7 +816,7 @@ public class SHKTown extends JavaPlugin {
                         playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences,
                         locations, adminAudit, alphaData.events(),
                         new kr.shkworld.shktown.service.license.TutorialProgress(
-                                new kr.shkworld.shktown.persistence.license.PlayerLicenseRepository(), tutorialGrantSettings));
+                                new kr.shkworld.shktown.persistence.license.PlayerLicenseRepository(), tutorialGrantSettings), configs);
                 connectDeathPenalty(currency);
                 if (livingJobs.health() != null) {
                     livingJobs.health().playEvents(alphaData.events());

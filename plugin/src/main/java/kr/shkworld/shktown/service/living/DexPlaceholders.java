@@ -50,7 +50,7 @@ public final class DexPlaceholders implements Listener {
 
     private final DataSource source;
     private final LifeRecords records;
-    private final Map<DexContent, Integer> totals;
+    private volatile Map<DexContent, Integer> totals;
     private final Function<String, String> displayName;
     private final BooleanSupplier primaryThread;
     private final Consumer<Runnable> background;
@@ -61,6 +61,11 @@ public final class DexPlaceholders implements Listener {
     private final Set<UUID> online = ConcurrentHashMap.newKeySet();
     private final Map<String, String> names = new ConcurrentHashMap<>();
     private final AtomicLong lastWarn = new AtomicLong();
+
+    /** 다시 읽은 전체 종류 수로 바꾼다. */
+    public void totals(Map<DexContent, Integer> totals) {
+        this.totals = Map.copyOf(totals);
+    }
 
     public DexPlaceholders(DataSource source, LifeRecords records, Map<DexContent, Integer> totals,
                            Function<String, String> displayName, BooleanSupplier primaryThread,
