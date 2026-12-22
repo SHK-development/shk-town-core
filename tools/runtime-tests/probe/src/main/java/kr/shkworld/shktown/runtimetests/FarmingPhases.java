@@ -176,6 +176,38 @@ final class FarmingPhases {
         });
     }
 
+    /** 새 표지판을 세우고 유저·운영진이 차례로 염료와 빈손으로 우클릭한다. 반환: 글자색이 바뀌었는지와 편집 창이 열렸는지. */
+    private static String signEdits(Ctx c, Bot user, Bot staff, Location at, java.util.List<String> opened) {
+        opened.clear();
+        c.run(() -> {
+            at.getBlock().setType(Material.OAK_SIGN, false);
+            var sign = (org.bukkit.block.Sign) at.getBlock().getState();
+            sign.getSide(org.bukkit.block.sign.Side.FRONT).line(0, net.kyori.adventure.text.Component.text("안내"));
+            sign.getSide(org.bukkit.block.sign.Side.BACK).line(0, net.kyori.adventure.text.Component.text("안내"));
+            sign.update(true, false);
+        });
+        try {
+            var dyed = new java.util.ArrayList<Boolean>();
+            for (var bot : java.util.List.of(user, staff)) {
+                hold(c, bot, new ItemStack(Material.RED_DYE));
+                dyed.add(c.main(() -> {
+                    bot.useOn(at.getBlock());
+                    var sign = (org.bukkit.block.Sign) at.getBlock().getState();
+                    return java.util.Arrays.stream(org.bukkit.block.sign.Side.values())
+                            .anyMatch(side -> sign.getSide(side).getColor() == org.bukkit.DyeColor.RED);
+                }));
+            }
+            for (var bot : java.util.List.of(user, staff)) {
+                hold(c, bot, null);
+                c.run(() -> bot.useOn(at.getBlock()));
+            }
+            c.ticks(5);
+            return "염료 유저=" + dyed.get(0) + " 운영진=" + dyed.get(1) + " 창=" + opened;
+        } finally {
+            c.run(() -> at.getBlock().setType(Material.AIR, false));
+        }
+    }
+
     /** 서류를 들고 그 칸의 경작지를 우클릭. 반환: 이벤트 취소 여부. */
     static boolean useDeed(Ctx c, Bot bot, Location at) {
         return c.main(() -> useDeedNow(bot, at));
@@ -524,6 +556,30 @@ final class FarmingPhases {
                             .anyMatch(r -> r.getListener().getClass().getSimpleName().equals("FurnitureBuildGuard")));
             c.check("WORLD-guard-explosion", "POL-124", attempted.get() > 0 && result.equals("true/true") && furniture,
                     "폭발 대상 블록=" + attempted.get() + " 블록/거치대 유지=" + result + " 가구 보호 등록=" + furniture);
+        });
+
+        c.scenario("WORLD-guard-sign", "POL-124 표지판 고치기 (농사 구역 밖·안)", () -> {
+            // 실제 우클릭으로 염료 칠하기와 편집 창 열기를 시도한다. 운영진이 같은 표지판에서 되는 것을 대조로 본다.
+            var user = c.join("s8sg_user");
+            var staff = c.join("s8sg_staff", "shktown.world.build");
+            var opened = new java.util.ArrayList<String>();
+            var watcher = new Listener() {};
+            Bukkit.getPluginManager().registerEvent(io.papermc.paper.event.player.PlayerOpenSignEvent.class, watcher, EventPriority.MONITOR,
+                    (ignored, event) -> {
+                        var open = (io.papermc.paper.event.player.PlayerOpenSignEvent) event;
+                        opened.add(open.getPlayer().getName() + "=" + !open.isCancelled());
+                    }, c.plugin);
+            try {
+                var outside = signEdits(c, user, staff, new Location(world(), 1000, Y + 30, 970), opened);
+                var inside = signEdits(c, user, staff, crop(15, 0, 0).add(0, 1, 0), opened);
+                var expected = "염료 유저=false 운영진=true 창=[s8sg_user=false, s8sg_staff=true]";
+                boolean told = user.messages.stream().anyMatch(m -> m.contains("표지판은 고칠 수 없어요"))
+                        && user.messages.stream().anyMatch(m -> m.contains("농사 구역은 보호"));
+                c.check("WORLD-guard-sign", "POL-124", outside.equals(expected) && inside.equals(expected) && told,
+                        "구역 밖: " + outside + " / 농사 구역: " + inside + " / 안내=" + told);
+            } finally {
+                HandlerList.unregisterAll(watcher);
+            }
         });
 
         c.scenario("FARM-F2-protect-toggle", "FARMING-REQ-007, 개인 설정(미성숙 작물 보호)", () -> {

@@ -1,7 +1,10 @@
 package kr.shkworld.shktown.listener.living;
 
+import io.papermc.paper.event.player.PlayerOpenSignEvent;
 import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.living.farming.FarmingRules;
+import kr.shkworld.shktown.listener.world.SignEdits;
+import kr.shkworld.shktown.listener.world.WorldBuildGuard;
 import kr.shkworld.shktown.persistence.PlayerSettingsStorage;
 import kr.shkworld.shktown.persistence.living.FarmingStorage;
 import kr.shkworld.shktown.service.living.PlotDeeds;
@@ -41,6 +44,7 @@ import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
@@ -662,12 +666,40 @@ public final class FarmingListener implements Listener {
             event.setCancelled(true);
             return;
         }
+        if (SignEdits.restyles(event) && !mayEditSign(event.getPlayer(), block)) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(messages.get("living.farming.zone-protected"));
+            return;
+        }
         var item = event.getItem();
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK && item != null && Tag.ITEMS_HOES.isTagged(item.getType())
                 && !mayEdit(event.getPlayer(), block)) {
             event.setCancelled(true);
             event.getPlayer().sendActionBar(messages.get("living.farming.till-not-owner"));
         }
+    }
+
+    /** 구역 안 표지판은 밭 주인이 본인 밭의 것만 고친다. 월드 보호(WorldBuildGuard)는 농사 구역을 여기에 맡긴다. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onSignOpen(PlayerOpenSignEvent event) {
+        var block = event.getSign().getBlock();
+        if (SignEdits.opensEditor(event) && inZone(block) && !mayEditSign(event.getPlayer(), block)) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(messages.get("living.farming.zone-protected"));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onSignChange(SignChangeEvent event) {
+        if (inZone(event.getBlock()) && !mayEditSign(event.getPlayer(), event.getBlock())) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(messages.get("living.farming.zone-protected"));
+        }
+    }
+
+    /** 표지판 글은 맵 안내이므로 월드 보호 예외인 운영진도 고칠 수 있다 (POL-124). */
+    private boolean mayEditSign(Player player, Block block) {
+        return player.hasPermission(WorldBuildGuard.BYPASS) || mayEdit(player, block);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)

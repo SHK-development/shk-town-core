@@ -91,6 +91,14 @@ final class Bot {
         return player != null && player.isOnline();
     }
 
+    /** 손에 든 것으로 블록 윗면을 우클릭한다. PlayerInteractEvent와 블록의 바닐라 동작까지 서버의 실제 경로를 탄다(거리는 보지 않는다). */
+    void useOn(org.bukkit.block.Block block) {
+        var pos = new net.minecraft.core.BlockPos(block.getX(), block.getY(), block.getZ());
+        handle.gameMode.useItemOn(handle, ((CraftWorld) block.getWorld()).getHandle(), handle.getMainHandItem(), InteractionHand.MAIN_HAND,
+                new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
+                        net.minecraft.core.Direction.UP, pos, false));
+    }
+
     private org.bukkit.scheduler.BukkitTask using;
     private int useSequence;
 
