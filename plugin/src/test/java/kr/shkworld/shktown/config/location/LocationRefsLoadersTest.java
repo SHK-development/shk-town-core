@@ -3,6 +3,7 @@ package kr.shkworld.shktown.config.location;
 import kr.shkworld.shktown.config.living.FarmingRulesLoader;
 import kr.shkworld.shktown.config.living.LivingJobOffers;
 import kr.shkworld.shktown.config.living.SlaughterRulesLoader;
+import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.core.location.LocationRegistry;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -139,6 +141,7 @@ class LocationRefsLoadersTest {
     @Test
     void 도축_우리는_지점_ref로_받고_world는_ref_지점에서_가져온다() throws Exception {
         var config = resource("skinning.yml");
+        config.set("pen-rooms", null); // 직접 적은 우리만 본다
         config.set("pens", List.of(Map.of("id", "c1", "animal", "chicken",
                 "spawn", Map.of("ref", "pen_spawn"), "entry", Map.of("ref", "pen_entry"), "exit", Map.of("ref", "pen_exit"))));
 
@@ -169,6 +172,7 @@ class LocationRefsLoadersTest {
     @Test
     void 도축_우리는_풀_수_없거나_월드가_다르면_그_우리만_건너뛴다() throws Exception {
         var config = resource("skinning.yml");
+        config.set("pen-rooms", null); // 직접 적은 우리만 본다
         config.set("pens", List.of(
                 Map.of("id", "bad_ref", "animal", "chicken", "spawn", Map.of("ref", "nowhere"),
                         "entry", Map.of("ref", "pen_entry"), "exit", Map.of("ref", "pen_exit")),
@@ -226,5 +230,84 @@ class LocationRefsLoadersTest {
         assertTrue(parsed.points().isEmpty());
         assertTrue(parsed.zones().isEmpty());
         assertTrue(parsed.warnings().isEmpty());
+    }
+
+    /** 방 하나를 지어 복사한 우리: 1번 방 지점 셋과 2번 방 생성 지점만으로 나머지 방이 만들어진다. 배포 기본 설정 그대로 쓴다. */
+    private List<SlaughterRules.Pen> rooms(Map<String, Object> points, String pens) throws Exception {
+        var config = resource("skinning.yml");
+        if (!pens.isEmpty()) {
+            config.set("pens", yaml(pens).getMapList("pens"));
+        }
+        var registry = LocationRegistry.parse(Map.of(), points, Map.of(), world -> true);
+        return SlaughterRulesLoader.load(config, new LocationRefs(registry, warnings::add)).pens();
+    }
+
+    private static Map<String, Object> at(String world, double x, double y, double z, float yaw) {
+        return Map.of("world", world, "x", x, "y", y, "z", z, "yaw", yaw);
+    }
+
+    private static Map<String, Object> firstPigRoom() {
+        return new HashMap<>(Map.of("pen_pig_1_spawn", at("island2", 10.7, 64, 20.5, 0),
+                "pen_pig_1_entry", at("island2", 10.5, 64, 15.5, 90), "pen_pig_1_exit", at("island2", 0.5, 64, 0.5, 180)));
+    }
+
+    @Test
+    void 복사한_방은_지점_네_개로_모두_열리고_퇴장은_함께_쓴다() throws Exception {
+        var points = firstPigRoom();
+        // 블록 안에서 다르게 서도(10.7 → 26.2) 간격은 블록 단위 16이다
+        points.put("pen_pig_2_spawn", at("island2", 26.2, 64, 20.9, 45));
+        var pens = rooms(points, "");
+
+        assertEquals(List.of("pig-1", "pig-2", "pig-3", "pig-4", "pig-5"), pens.stream().map(pen -> pen.id()).toList());
+        var last = pens.getLast();
+        assertEquals("island2", last.world());
+        assertEquals(new SlaughterRules.Point(74.7, 64, 20.5, 0), last.spawn());
+        assertEquals(new SlaughterRules.Point(74.5, 64, 15.5, 90), last.entry());
+        assertTrue(pens.stream().allMatch(pen -> pen.exit().equals(pens.getFirst().exit())));
+        assertEquals(2, warnings.size(), "등록하지 않은 닭·소만 한 줄씩 알린다: " + warnings);
+    }
+
+    @Test
+    void 간격을_잴_수_없으면_1번_방만_연다() throws Exception {
+        assertEquals(List.of("pig-1"), rooms(firstPigRoom(), "").stream().map(pen -> pen.id()).toList());
+        assertTrue(warnings.stream().anyMatch(line -> line.contains("pen_pig_2_spawn")), warnings.toString());
+
+        var sameSpot = firstPigRoom();
+        sameSpot.put("pen_pig_2_spawn", at("island2", 10.1, 64, 20.1, 0));
+        assertEquals(1, rooms(sameSpot, "").size());
+        var otherWorld = firstPigRoom();
+        otherWorld.put("pen_pig_2_spawn", at("island1", 26.5, 64, 20.5, 0));
+        assertEquals(1, rooms(otherWorld, "").size());
+    }
+
+    @Test
+    void 일번_방_지점이_모자라면_열지_않고_빠진_지점을_알린다() throws Exception {
+        var points = firstPigRoom();
+        points.remove("pen_pig_1_exit");
+        assertTrue(rooms(points, "").isEmpty());
+        assertTrue(warnings.stream().anyMatch(line -> line.contains("pen_pig_1_exit") && !line.contains("pen_pig_1_entry")),
+                warnings.toString());
+    }
+
+    @Test
+    void 직접_적은_동물은_그_목록만_쓴다() throws Exception {
+        var points = firstPigRoom();
+        points.put("pen_pig_2_spawn", at("island2", 26.5, 64, 20.5, 0));
+        var pens = rooms(points, """
+                pens:
+                  - {id: pig-1, animal: pig, world: island2, spawn: [1, 64, 1], entry: [2, 64, 2], exit: [9, 64, 9]}
+                """);
+        assertEquals(1, pens.size());
+        assertEquals(1, pens.getFirst().spawn().x());
+    }
+
+    @Test
+    void 방_수가_잘못되면_거부한다() throws Exception {
+        for (var bad : List.of("{pig: {count: 0}}", "{pig: {count: 101}}", "{pig: {count: 5, spread: -1}}", "{horse: {count: 5}}")) {
+            var config = resource("skinning.yml");
+            config.set("pen-rooms", null);
+            config.createSection("pen-rooms", yaml("pen-rooms: " + bad).getConfigurationSection("pen-rooms").getValues(true));
+            assertThrows(IllegalArgumentException.class, () -> SlaughterRulesLoader.load(config, refs), bad);
+        }
     }
 }

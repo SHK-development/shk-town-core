@@ -40,6 +40,11 @@ public final class LocationRefs {
         warn.accept(message);
     }
 
+    /** 경고 없이 찾는다. 없을 때의 안내를 호출한 쪽이 한 줄로 모아 남길 때 쓴다. */
+    public Optional<Point> find(String ref) {
+        return registry.point(ref);
+    }
+
     public Optional<Point> point(String ref, String where) {
         var point = registry.point(ref);
         if (point.isEmpty()) {
