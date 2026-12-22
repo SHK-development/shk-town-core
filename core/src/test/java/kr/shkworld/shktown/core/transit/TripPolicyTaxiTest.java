@@ -24,7 +24,7 @@ class TripPolicyTaxiTest {
                 policy().decide(TransitMode.TAXI, "STAND_A", "bus_c", Set.of()));
 
         assertEquals(TransitMode.TAXI, accepted.mode());
-        assertEquals(4200, accepted.fare(), "3500 + 10 * 70");
+        assertEquals(5200, accepted.fare(), "4500 + 10 * 70");
         assertEquals("stand_a", accepted.from().id());
         assertEquals("bus_c", accepted.to().id());
     }

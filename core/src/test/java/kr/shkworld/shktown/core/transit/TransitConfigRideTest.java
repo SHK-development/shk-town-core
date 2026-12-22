@@ -17,7 +17,7 @@ class TransitConfigRideTest {
         assertEquals(List.of(), config.warnings());
         assertEquals(6, config.boardRadius());
         assertEquals("shk-transit", config.menus().choose());
-        assertEquals(3, config.taxiRide().waitSeconds());
+        assertEquals(0, config.taxiRide().waitSeconds());
         assertEquals(300, config.taxiRide().cooldownSeconds());
         assertEquals(false, config.taxiRide().interIsland());
         assertEquals(1.5, config.taxiRide().moveTolerance());
@@ -38,13 +38,13 @@ class TransitConfigRideTest {
     void operatorValuesAreRead() {
         var config = config(Map.of("board-radius", 4.5, "taxi", Map.of(
                 "stands", List.of("stand_a"),
-                "wait", Map.of("seconds", 0, "move-tolerance", "0.5", "cancel-on-damage", false),
+                "wait", Map.of("seconds", 3, "move-tolerance", "0.5", "cancel-on-damage", false),
                 "destination-categories", List.of("bus", "TRAIN"), "cooldown-seconds", 60)));
 
         assertEquals(List.of(), config.warnings());
         assertEquals(4.5, config.boardRadius());
         assertEquals(60, config.taxiRide().cooldownSeconds());
-        assertEquals(0, config.taxiRide().waitSeconds());
+        assertEquals(3, config.taxiRide().waitSeconds());
         assertEquals(0.5, config.taxiRide().moveTolerance());
         assertEquals(false, config.taxiRide().cancelOnDamage());
         assertEquals(Set.of("bus", "train"), config.taxiRide().categories());
@@ -57,7 +57,7 @@ class TransitConfigRideTest {
                 "destination-categories", List.of("taxi", "public"), "cooldown-seconds", -1)));
 
         assertEquals(6, config.boardRadius());
-        assertEquals(3, config.taxiRide().waitSeconds());
+        assertEquals(0, config.taxiRide().waitSeconds());
         assertEquals(1.5, config.taxiRide().moveTolerance());
         assertTrue(config.taxiRide().cancelOnDamage());
         assertEquals(Set.of("taxi"), config.taxiRide().categories(), "모르는 분류만 건너뛴다");

@@ -13,8 +13,10 @@ import java.util.Optional;
 import kr.shkworld.shktown.core.location.LocationRegistry;
 import kr.shkworld.shktown.core.transit.BlockedState;
 import kr.shkworld.shktown.core.transit.BusRoute;
+import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.core.transit.TransitMode;
+import kr.shkworld.shktown.core.transit.TransitOptions;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -51,9 +53,9 @@ class TransitConfigLoaderTest {
                 "좌표 미등록 말고 다른 경고는 없어야 한다: " + config.warnings());
         assertEquals(EnumSet.allOf(BlockedState.class), config.blocked());
         assertEquals(TransitConfig.DEFAULT_SEARCH_RANGE, config.searchRange());
-        assertEquals(3500, config.taxi().baseFare(), "택시 기본 3,500원 [확정]");
-        assertEquals(0, new java.math.BigDecimal(10).compareTo(config.taxi().perBlock()), "택시 1블록당 10원 [임시]");
-        assertEquals(3, config.taxiRide().waitSeconds(), "택시 이동 대기 3초 [확정]");
+        assertEquals(4500, config.taxi().baseFare(), "택시 기본 4,500원 [확정]");
+        assertEquals(0, new java.math.BigDecimal(10).compareTo(config.taxi().perBlock()), "택시 1블록당 10원 [확정]");
+        assertEquals(0, config.taxiRide().waitSeconds(), "택시는 바로 이동 [확정]");
         assertEquals(300, config.taxiRide().cooldownSeconds(), "택시 재사용 5분 [확정]");
         assertEquals(kr.shkworld.shktown.core.transit.TransitObjects.DEFAULT, config.objects());
     }
@@ -90,6 +92,21 @@ class TransitConfigLoaderTest {
         // 기차역은 건물 목적지에도 같은 지점으로 들어간다
         assertEquals(List.of("building_01", "train_station", "building_55"),
                 config.network().stations(TransitMode.BUILDING).stream().map(station -> station.id()).toList());
+    }
+
+    /** 새 맵을 옛 맵과 같은 월드 이름으로 넣으면 옛 2섬 역 좌표가 locations.yml에 남아 있다. */
+    @Test
+    void shippedTrainStaysClosedWhenOldIslandTwoPointsRemain() throws IOException {
+        var config = shippedWith("train_station", "taxi_01", "train_lumberyard", "train_mine", "train_farm",
+                "train_slaughterhouse", "train_freshwater");
+
+        assertEquals(List.of("train_station"),
+                config.network().stations(TransitMode.TRAIN).stream().map(station -> station.id()).toList());
+        var railway = config.network().station(TransitMode.TRAIN, "train_station").orElseThrow();
+        assertEquals(List.of(), TransitOptions.destinations(config, railway), "기차로 갈 곳은 없다");
+        var stand = config.network().station(TransitMode.TAXI, "taxi_01").orElseThrow();
+        assertEquals(List.of("train_station"), TransitOptions.destinations(config, stand).stream()
+                .map(TransitOptions.Option::station).filter(station -> station.mode() == TransitMode.TRAIN).map(Station::id).toList());
     }
 
     @Test
