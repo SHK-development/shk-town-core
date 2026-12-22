@@ -53,7 +53,7 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
             "pos1", "pos2", "point", "zone", "plot", "spawn", "entry", "exit", "pen", "clear");
     /** 구역 kind 후보. 다른 kind도 직접 쓸 수 있다. */
     private static final List<String> ZONE_KINDS = List.of("fishing", "mining", "woodcutting", "farming", "slaughter",
-            "cityhall");
+            "cityhall", "train", "transit_safe");
 
     private record Marks(Block pos1, Block pos2, Block spawn, Spot entry, Spot exit, String world) {
         Marks with(Block p1, Block p2, Block sp, Spot en, Spot ex, String w) {

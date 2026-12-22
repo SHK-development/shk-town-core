@@ -43,9 +43,17 @@ class TransitUseMessagesTest {
                 "bus.moving-bar", "bus.stopped-action", "bus.moving-action", "bus.bell-action", "bus.stop-title",
                 "bus.stop-subtitle", "bus.bell-on", "bus.premium-only", "bus.reserved", "bus.reserve-cancelled",
                 "bus.cannot-reserve", "bus.riding", "bus.alighted", "bus.stop-blocked", "bus.returned", "bus.left",
-                "rejoined", "bus.not-riding", "bus.help", "bus.put-off.blocked", "bus.put-off.route-changed")) {
+                "rejoined", "bus.not-riding", "bus.help", "bus.put-off.blocked", "bus.put-off.route-changed",
+                "rules.item", "rules.command", "rules.attack", "rules.safe-zone")) {
             assertTrue(MESSAGES.keys().contains("transit-use." + key), "문구 없음: " + key);
         }
+    }
+
+    @Test
+    void commandNameIgnoresTheNamespaceAndArguments() {
+        assertEquals("교통", TransitRules.name("/shktown:교통 하차"));
+        assertEquals("교통", TransitRules.name("/교통"));
+        assertEquals("trade", TransitRules.name("/trade 홍길동"));
     }
 
     @Test

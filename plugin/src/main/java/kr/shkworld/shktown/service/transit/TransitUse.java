@@ -268,6 +268,11 @@ public final class TransitUse implements Listener {
         return refusal == null;
     }
 
+    /** 버스·택시 안이거나 기차를 기다리는가. 신청하고 밖에서 기다리는 동안은 아니다. */
+    public boolean aboard(Player player) {
+        return buses.riding(player) || taxis != null && taxis.boarded(player) || train(player).isPresent();
+    }
+
     /** 택시가 아닌 교통을 이용하는 중인가. */
     boolean busy(Player player) {
         return buses.riding(player) || using.contains(player.getUniqueId()) || boarding != null && boarding.waiting(player)

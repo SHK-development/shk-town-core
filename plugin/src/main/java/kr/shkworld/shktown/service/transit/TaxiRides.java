@@ -122,7 +122,7 @@ public final class TaxiRides implements Listener {
     }
 
     /** 타고 있는가 (부르고 기다리는 동안은 아니다). */
-    public boolean boarded(Player player) {
+    boolean boarded(Player player) {
         var ride = rides.get(player.getUniqueId());
         return ride != null && ride.boarded();
     }
@@ -136,8 +136,14 @@ public final class TaxiRides implements Listener {
         });
     }
 
-    int free(TaxiKind kind) {
+    public int free(TaxiKind kind) {
         return slots.free(kind, config.get().taxi().plan(kind).cells());
+    }
+
+    /** 지금 칸을 쓰는 사람과 이용 번호 (운영자 확인용). */
+    public List<String> describe() {
+        return rides.values().stream().map(ride -> ride.trip.cell() + " " + ride.player.getName() + " " + ride.label() + " "
+                + (ride.boarded() ? "탑승" : "대기") + " > " + ride.to.id() + " " + ride.trip.id()).sorted().toList();
     }
 
     /** 이 종류를 다시 부를 수 있을 때까지 남은 초. */

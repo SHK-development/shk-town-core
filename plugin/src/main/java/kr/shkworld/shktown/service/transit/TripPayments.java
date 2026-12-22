@@ -3,6 +3,7 @@ package kr.shkworld.shktown.service.transit;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -219,6 +220,16 @@ public final class TripPayments {
                 tails.remove(player, mine);
             }
         }, onError, done));
+    }
+
+    /** 한 플레이어의 최근 이용. 읽지 못하면 null을 넘긴다. */
+    public void recent(UUID player, int limit, int offset, Consumer<List<TripRecord>> done) {
+        async(connection -> trips.recent(connection, player, limit, offset), null, done);
+    }
+
+    /** {@code from}(ms)부터 {@code until} 전까지 신청한 이용의 합계. 읽지 못하면 null을 넘긴다. */
+    public void totals(long from, long until, Consumer<List<TripRecords.Total>> done) {
+        async(connection -> trips.totals(connection, from, until), null, done);
     }
 
     private <T> void async(Work<T> work, T onError, Consumer<T> done) {

@@ -9,6 +9,7 @@ import kr.shkworld.shktown.service.transit.SafeTeleportMover;
 import kr.shkworld.shktown.service.transit.TripFareService;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -84,7 +85,7 @@ public final class CityHallTaxi implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onUseTicket(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND
+        if (event.getHand() != EquipmentSlot.HAND || event.useItemInHand() == Event.Result.DENY
                 || (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK)) {
             return;
         }

@@ -1363,7 +1363,6 @@ public class SHKTown extends JavaPlugin {
                                 here.station().x(), here.station().y(), here.station().z()));
             });
         }
-        new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, messages, adminAudit).enable();
         // 플레이어 이용 흐름 (/교통, 우클릭, 이용 메뉴 값). 결제 확인을 쓸 수 없으면 이용만 막고 목록·값은 보여 준다.
         combat = new kr.shkworld.shktown.listener.combat.CombatTracker(() -> settings.get().combatSeconds());
         getServer().getPluginManager().registerEvents(combat, this);
@@ -1401,6 +1400,13 @@ public class SHKTown extends JavaPlugin {
                 this::transitBlockedStates, trips, buses, payments, boarding, trains, tickets,
                 taxis, fares, currency, alphaData.events());
         getServer().getPluginManager().registerEvents(transitUse, this);
+        new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, payments, taxis, messages, adminAudit).enable();
+        getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.service.transit.TransitRules(this, messages,
+                transitUse::aboard, item -> livingJobs != null && livingJobs.healing() != null && livingJobs.healing().heals(item),
+                () -> locations.registry().zones()), this);
+        if (smartphone != null) {
+            smartphone.aboard(transitUse::aboard);
+        }
         taxiDesk = new kr.shkworld.shktown.service.transit.TaxiDesk(this, messages, transitUse, taxis, this::transitBlockedStates,
                 player -> premium != null && premium.status().isPremium(player.getUniqueId()), fares, currency, alphaData.events());
         getServer().getPluginManager().registerEvents(taxiDesk, this);

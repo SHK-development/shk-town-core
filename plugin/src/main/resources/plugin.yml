@@ -198,7 +198,7 @@ commands:
     aliases: [버스, 기차, 택시]
   shktransit:
     description: 교통 설정 다시 읽기·목록·이용 시험 (운영진)
-    usage: /shktransit reload <사유...> | list | ride <bus|train> <출발 id> <도착 id> <사유...>
+    usage: /shktransit reload <사유...> | list | history <플레이어> [쪽] | totals [일수] | cells | ride <bus> <출발 id> <도착 id> <사유...>
     permission: shktown.transit.admin
     permission-message: 권한이 없습니다.
   shknav:
@@ -456,7 +456,7 @@ permissions:
     description: 시간 배율·리셋 주기 다시 읽기 (shktime)
     default: op
   shktown.transit.admin:
-    description: 교통 설정 다시 읽기·목록·이용 시험 (shktransit). 요금이 실제로 빠진다
+    description: 교통 설정 다시 읽기·목록·이용 기록·이용 시험 (shktransit). 요금이 실제로 빠진다
     default: op
   shktown.nav.admin:
     description: 내비 목적지 다시 읽기·목록 (shknav)
