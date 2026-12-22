@@ -95,10 +95,13 @@ commands:
     permission: shktown.gift.admin
     permission-message: 권한이 없습니다.
   shklicense:
-    description: 생활 라이센스 지급·등급 설정 (운영진, 정상 취득 우회)
+    description: 생활 라이센스 지급·등급·경험치 조정·회수·조회 (운영진, 정상 취득 우회)
     usage: |-
       /shklicense give <플레이어> <woodcutting|mining|fishing|farming|skinning> <사유...>
       /shklicense grade <플레이어> <라이센스ID> <등급 1~9> <사유...>
+      /shklicense xp <플레이어> <라이센스ID> <값|+값|-값> <사유...>
+      /shklicense revoke <플레이어> <라이센스ID> <사유...>
+      /shklicense info <플레이어>
     permission: shktown.license.give
     permission-message: 권한이 없습니다.
   shkxp:
@@ -221,8 +224,9 @@ commands:
     permission: shktown.premium.admin
     permission-message: 권한이 없습니다.
   shkbank:
-    description: 송금 보류 확인·해소, 장부에 남는 지급·회수 (운영진)
+    description: 소지금 조회, 송금 보류 확인·해소, 장부에 남는 지급·회수 (운영진)
     usage: |-
+      /shkbank balance <플레이어>
       /shkbank pending
       /shkbank resolve <거래ID> deposited|refund <사유...>
       /shkbank reward <플레이어> <금액> vote|admin <사유...>
@@ -243,7 +247,7 @@ commands:
     permission: shktown.theft.admin
     permission-message: 권한이 없습니다.
   shkvitals:
-    description: 능력치(배고픔·목마름) 조회·설정과 버프 표시 시험 (운영진)
+    description: 체력(health)·배고픔(hunger)·목마름(thirst) 조회·설정과 버프 표시 시험 (운영진)
     usage: /shkvitals get <플레이어> | set <플레이어> <능력치> <값> <사유...> | buff <플레이어> <버프ID> <초> [횟수(예 3회)] <사유...> | buffs <플레이어>
     permission: shktown.vitals.admin
     permission-message: 권한이 없습니다.
@@ -386,7 +390,7 @@ commands:
     usage: /전문라이센스 [해제 <이름> [확인] | 슬롯확장 [확인]]
   shkpro:
     description: 전문 라이센스 테스트 지급·자격증 재지급·장착·해제·등급 설정·조회 (운영진)
-    usage: /shkpro <grant|certificate|equip|unequip> <플레이어> <라이센스ID> <사유...> | grade <플레이어> <라이센스ID> <등급> <사유...> | info <플레이어> <라이센스ID>
+    usage: /shkpro <grant|certificate|equip|unequip|revoke> <플레이어> <라이센스ID> <사유...> | grade <플레이어> <라이센스ID> <등급> <사유...> | xp <플레이어> <라이센스ID> <값|+값|-값> <사유...> | info <플레이어> <라이센스ID>
     permission: shktown.license.give
     permission-message: 권한이 없습니다.
   작업대:

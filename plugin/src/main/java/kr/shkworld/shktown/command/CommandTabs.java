@@ -103,6 +103,8 @@ public final class CommandTabs {
                         "equip", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-equip")),
                         "unequip", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-unequip")),
                         "grade", List.of(List.of(PLAYER), PROFESSIONS, PROFESSIONAL_GRADES, reason("license.pro-grade")),
+                        "xp", List.of(List.of(PLAYER), PROFESSIONS, List.of("+100", "-100"), reason("license.pro-xp")),
+                        "revoke", List.of(List.of(PLAYER), PROFESSIONS, reason("license.pro-revoke")),
                         "info", List.of(List.of(PLAYER), PROFESSIONS)))),
                 Map.entry("shkshopqty", at()),
                 Map.entry("shkshoptrade", at()),
@@ -119,7 +121,10 @@ public final class CommandTabs {
                 Map.entry("shkxp", sub(Map.of("normalize", List.of(List.of("apply"), reason("xp.normalize"))))),
                 Map.entry("shklicense", sub(Map.of(
                         "give", List.of(List.of(PLAYER), LIFE_LICENSES, reason("license.give")),
-                        "grade", List.of(List.of(PLAYER), LIFE_LICENSES, List.of("1", "5", "9"), reason("license.grade"))))),
+                        "grade", List.of(List.of(PLAYER), LIFE_LICENSES, List.of("1", "5", "9"), reason("license.grade")),
+                        "xp", List.of(List.of(PLAYER), LIFE_LICENSES, List.of("+100", "-100"), reason("license.xp")),
+                        "revoke", List.of(List.of(PLAYER), LIFE_LICENSES, reason("license.revoke")),
+                        "info", List.of(List.of(PLAYER))))),
                 // 아래 둘은 하위 명령마다 권한이 다르다. 권한 없는 하위 명령은 후보에서 뺀다.
                 Map.entry("shktx", sub(Map.of(
                         "pending", List.of(),
@@ -169,6 +174,7 @@ public final class CommandTabs {
                         "give", List.of(List.of(PLAYER), List.of("30"), reason("premium.give")),
                         "info", List.of(List.of(PLAYER))))),
                 Map.entry("shkbank", sub(Map.of(
+                        "balance", List.of(List.of(PLAYER)),
                         "pending", List.of(),
                         "resolve", List.of(List.of(), List.of("deposited", "refund"), reason("bank.resolve")),
                         "reward", List.of(List.of(PLAYER), List.of(), List.of("vote", "admin"), reason("bank.reward")),
@@ -181,7 +187,7 @@ public final class CommandTabs {
                 Map.entry("shkpawn", sub(Map.of("open", List.of(List.of(PLAYER))))),
                 Map.entry("shkrepair", sub(Map.of("open", List.of(List.of("station", "merchant", "police", "medical", "cityhall", "broadcast"), List.of(PLAYER))))),
                 Map.entry("shkvitals", sub(Map.of("get", List.of(List.of(PLAYER)),
-                        "set", List.of(List.of(PLAYER), List.of(), List.of(), reason("vitals.set")),
+                        "set", List.of(List.of(PLAYER), List.of("health", "hunger", "thirst"), List.of("100", "50", "0"), reason("vitals.set")),
                         "buff", List.of(List.of(PLAYER), List.of(), List.of(), reason("vitals.buff")), "buffs", List.of(List.of(PLAYER))))),
                 Map.entry("shktheft", sub(Map.of("list", List.of(), "add", List.of(reason("theft.add")),
                         "remove", List.of(reason("theft.remove")), "void", List.of(List.of(PLAYER), reason("theft.void"))))),

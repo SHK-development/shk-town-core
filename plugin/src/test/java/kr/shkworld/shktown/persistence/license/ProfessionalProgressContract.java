@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.persistence.license;
 
+import kr.shkworld.shktown.core.license.ExperienceEdit;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
@@ -105,6 +106,34 @@ abstract class ProfessionalProgressContract {
         assertTrue(tx(c -> repository.find(c, player, LicenseType.WOODWORKING)).isEmpty(), "없는 기록을 만들지 않는다");
         assertThrows(IllegalArgumentException.class,
                 () -> repository.setGrade(null, player, LicenseType.FISHING, ProfessionalGrade.GRADE_1));
+    }
+
+    @Test
+    void adminEditChangesOnlyExperienceEvenWhenNotEquipped() throws Exception {
+        repository.limitExperience(LicenseType.WOODWORKING, java.util.Map.of(ProfessionalGrade.GRADE_3, 10_000));
+        assertTrue(edit("+5").isEmpty(), "성장 기록이 없으면 만들지 않는다");
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        assertEquals(new ExperienceEdit.Change("3급", 0, 10_000, 10_000), edit("+20000").orElseThrow());
+        assertEquals(new ProfessionalProgressRepository.Progress(ProfessionalGrade.GRADE_3, 10_000, true, false), progress());
+    }
+
+    @Test
+    void revokeTakesOnlyUnequippedOwnershipAndKeepsGrowth() throws Exception {
+        // 목적: /shkpro revoke — 장착 중인 것은 해제 경로가 맡고, 여기서는 보유만 거둔다. 재취득하면 성장이 이어진다
+        assertFalse(ok(c -> repository.revokeUnequipped(c, player, LicenseType.WOODWORKING)), "보유하지 않음");
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        edit("7");
+        assertTrue(ok(c -> repository.revokeUnequipped(c, player, LicenseType.WOODWORKING)));
+        assertEquals(new ProfessionalProgressRepository.Progress(ProfessionalGrade.GRADE_3, 7, false, false), progress());
+        tx(c -> repository.grant(c, player, LicenseType.WOODWORKING));
+        equip();
+        assertFalse(ok(c -> repository.revokeUnequipped(c, player, LicenseType.WOODWORKING)), "장착 중");
+        assertEquals(new ProfessionalProgressRepository.Progress(ProfessionalGrade.GRADE_3, 7, true, true), progress());
+    }
+
+    private java.util.Optional<ExperienceEdit.Change> edit(String text) throws Exception {
+        return tx(c -> repository.editExperience(c, player, LicenseType.WOODWORKING,
+                ExperienceEdit.parse(text).orElseThrow()));
     }
 
     @Test

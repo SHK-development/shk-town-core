@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.persistence.license;
 
+import kr.shkworld.shktown.core.license.ExperienceEdit;
 import kr.shkworld.shktown.core.license.LicenseCategory;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.persistence.license.PlayerLicenseRepository;
@@ -286,18 +287,67 @@ public final class LifeLicenseRepository {
         if (type.getCategory() != LicenseCategory.LIFE) {
             throw new IllegalArgumentException("생활 자격만 등급을 정할 수 있습니다: " + type.getId());
         }
-        Progress previous;
+        var previous = lock(connection, playerId, type);
+        if (previous.isEmpty()) {
+            return previous;
+        }
+        write(connection, playerId, type, grade, experience);
+        return previous;
+    }
+
+    /**
+     * 관리자 경험치 조정: 등급은 두고 경험치만 바꾼다. 결과는 0과 그 등급의 상한 사이다. 라이센스가 없으면 아무것도 바꾸지
+     * 않고 빈 값이다. 트랜잭션 안에서 부른다.
+     */
+    public Optional<ExperienceEdit.Change> editExperience(Connection connection, UUID playerId, LicenseType type,
+                                                          ExperienceEdit edit) throws SQLException {
+        requireLife(type);
+        var previous = lock(connection, playerId, type);
+        if (previous.isEmpty()) {
+            return Optional.empty();
+        }
+        int grade = previous.get().grade();
+        int limit = experienceLimit(type, grade);
+        int after = edit.apply(previous.get().experience(), limit);
+        write(connection, playerId, type, grade, after);
+        return Optional.of(new ExperienceEdit.Change(grade + "급", previous.get().experience(), after, limit));
+    }
+
+    /**
+     * 관리자 회수: 성장 기록과 보유 기록을 함께 지우고 지우기 전 등급·경험치를 돌려준다 (되돌릴 때 쓴다). 라이센스가 없으면
+     * 빈 값이다. 트랜잭션 안에서 부른다.
+     */
+    public Optional<Progress> revoke(Connection connection, UUID playerId, LicenseType type) throws SQLException {
+        requireLife(type);
+        var previous = lock(connection, playerId, type);
+        if (previous.isEmpty()) {
+            return previous;
+        }
+        for (var table : new String[]{"life_license_progress", "player_licenses"}) {
+            try (var delete = connection.prepareStatement(
+                    "DELETE FROM " + table + " WHERE player_uuid = ? AND license_id = ?")) {
+                delete.setString(1, playerId.toString());
+                delete.setString(2, type.getId());
+                delete.executeUpdate();
+            }
+        }
+        return previous;
+    }
+
+    /** 성장 기록을 커밋까지 잠그고 읽는다. */
+    private static Optional<Progress> lock(Connection connection, UUID playerId, LicenseType type) throws SQLException {
         try (var read = connection.prepareStatement(
                 "SELECT grade, experience FROM life_license_progress WHERE player_uuid = ? AND license_id = ? FOR UPDATE")) {
             read.setString(1, playerId.toString());
             read.setString(2, type.getId());
             try (var rows = read.executeQuery()) {
-                if (!rows.next()) {
-                    return Optional.empty();
-                }
-                previous = new Progress(rows.getInt(1), rows.getInt(2));
+                return rows.next() ? Optional.of(new Progress(rows.getInt(1), rows.getInt(2))) : Optional.empty();
             }
         }
+    }
+
+    private static void write(Connection connection, UUID playerId, LicenseType type, int grade, int experience)
+            throws SQLException {
         try (var update = connection.prepareStatement(
                 "UPDATE life_license_progress SET grade = ?, experience = ? WHERE player_uuid = ? AND license_id = ?")) {
             update.setInt(1, grade);
@@ -306,6 +356,5 @@ public final class LifeLicenseRepository {
             update.setString(4, type.getId());
             update.executeUpdate();
         }
-        return Optional.of(previous);
     }
 }

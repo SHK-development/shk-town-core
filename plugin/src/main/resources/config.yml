@@ -646,6 +646,38 @@ gm:
       names: [license]
       input: number
       prompt: '등급 (1~9)'
+    life-xp:
+      label: '생활 라이센스 경험치 설정'
+      content: '{1} 경험치를 {input}으로 설정 (등급 그대로)'
+      command: 'shklicense xp {target} {1} {input} {reason}'
+      audit: command
+      reasons: license
+      names: [license]
+      input: number
+      prompt: '경험치'
+    life-revoke:
+      label: '생활 라이센스 회수'
+      content: '생활 라이센스 {1} 회수 (등급·경험치도 사라짐)'
+      command: 'shklicense revoke {target} {1} {reason}'
+      audit: command
+      reasons: license
+      names: [license]
+    pro-xp:
+      label: '전문 라이센스 경험치 설정'
+      content: '{1} 경험치를 {input}으로 설정 (등급 그대로)'
+      command: 'shkpro xp {target} {1} {input} {reason}'
+      audit: command
+      reasons: license
+      names: [license]
+      input: number
+      prompt: '경험치'
+    pro-revoke:
+      label: '전문 라이센스 회수'
+      content: '전문 라이센스 {1} 회수 (성장 기록은 남음)'
+      command: 'shkpro revoke {target} {1} {reason}'
+      audit: command
+      reasons: license
+      names: [license]
     pro-grant:
       label: '전문 라이센스 지급'
       content: '전문 라이센스 {1} 지급'

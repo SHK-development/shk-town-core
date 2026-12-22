@@ -28,6 +28,8 @@ import java.util.logging.Level;
  *   <li>{@code equip|unequip <플레이어> <라이센스>}: 자격증 없이 바로 장착 / 해제(보유 상실, 성장 유지).</li>
  *   <li>{@code grade <플레이어> <라이센스> <등급> <사유...>}: 오류 복구·시험용 등급 설정 ({@code /shklicense grade}의 전문 라이센스판).
  *       등급은 코드({@code pre_grade_2}) 또는 이름({@code 준2급}). 경험치는 승급처럼 0이 된다. 성장 기록이 있을 때만 바꾼다.</li>
+ *   <li>{@code xp <플레이어> <라이센스> <값|+값|-값>}: 등급은 두고 경험치만 정하거나 더하고 뺀다. 장착하지 않아도 된다.</li>
+ *   <li>{@code revoke <플레이어> <라이센스>}: 장착 여부와 관계없이 보유를 거둔다. 성장 기록은 남는다 (unequip은 장착 중일 때만).</li>
  *   <li>{@code info <플레이어> <라이센스>}</li>
  * </ul>
  */
@@ -76,7 +78,7 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
         if (sub.equals("info") && args.length != 3) {
             return false;
         }
-        if (sub.equals("grade") && args.length < 4) {
+        if ((sub.equals("grade") || sub.equals("xp")) && args.length < 4) {
             return false;
         }
         var profession = professions.get(args[2].toLowerCase(java.util.Locale.ROOT));
@@ -109,9 +111,14 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
             }
         }
         var grade = newGrade;
+        var edit = sub.equals("xp") ? kr.shkworld.shktown.core.license.ExperienceEdit.parse(args[3]).orElse(null) : null;
+        if (sub.equals("xp") && edit == null) {
+            sender.sendMessage("경험치는 정할 값(500) 또는 더하고 뺄 값(+500, -500)이어야 합니다: " + args[3]);
+            return true;
+        }
         kr.shkworld.shktown.service.audit.AdminAudit.Request request = null;
         if (!sub.equals("info")) {
-            request = audit.request(sender, "license.pro-" + sub, args, sub.equals("grade") ? 4 : 3);
+            request = audit.request(sender, "license.pro-" + sub, args, sub.equals("grade") || sub.equals("xp") ? 4 : 3);
             if (request == null) {
                 return true;
             }
@@ -153,17 +160,38 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                 }
                 return name + ": " + result;
             };
-            case "unequip" -> () -> {
-                var result = licenses.relinquish(id, license);
-                if (result == ProfessionalLicenseService.Result.RELINQUISHED) {
-                    audit.recordAsync(audited.done(id, name, license.getId() + " 해제", "장착", "보유 상실 (성장 유지)"));
+            case "unequip" -> () -> name + ": " + unequip(id, name, license, audited);
+            case "revoke" -> () -> {
+                if (unequip(id, name, license, audited) == ProfessionalLicenseService.Result.RELINQUISHED) {
+                    return name + "의 " + license.getId() + " 라이센스를 해제하고 회수했습니다. (성장 기록은 남습니다)";
                 }
-                if (result == ProfessionalLicenseService.Result.RELINQUISHED) {
-                    plugin.getServer().getScheduler().runTask(plugin,
-                            () -> workbench.closeProfession(id, license.getId(), StopReason.NO_LICENSE));
-                    statusChanged(id, license);
+                boolean revoked = JdbcTransaction.run(database, c -> {
+                    boolean removed = progress.revokeUnequipped(c, id, license);
+                    if (removed) {
+                        audit.record(c, audited.done(id, name, license.getId() + " 회수", "보유", "보유 상실 (성장 유지)"));
+                    }
+                    return removed;
+                });
+                if (!revoked) {
+                    return name + "은(는) " + license.getId() + "를 보유하고 있지 않습니다. 바꾸지 않았습니다.";
                 }
-                return name + ": " + result;
+                statusChanged(id, license);
+                return name + "의 " + license.getId() + " 라이센스를 회수했습니다. (성장 기록은 남습니다)";
+            };
+            case "xp" -> () -> {
+                var change = JdbcTransaction.run(database, c -> {
+                    var result = progress.editExperience(c, id, license, edit);
+                    if (result.isPresent()) {
+                        audit.record(c, audited.done(id, name, license.getId() + " 경험치 조정",
+                                String.valueOf(result.get().before()), String.valueOf(result.get().after())));
+                    }
+                    return result;
+                });
+                if (change.isEmpty()) {
+                    return name + "은(는) " + license.getId() + " 성장 기록이 없습니다. 바꾸지 않았습니다. (먼저 /shkpro grant)";
+                }
+                statusChanged(id, license);
+                return name + "의 " + license.getId() + " " + change.get().text();
             };
             case "grade" -> () -> {
                 var before = JdbcTransaction.run(database, c -> {
@@ -211,6 +239,20 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
             }
         });
         return true;
+    }
+
+    /** 장착 중이면 해제한다(보유 상실, 성장 유지). 해제했을 때만 기록하고 열린 작업대를 닫는다. */
+    private ProfessionalLicenseService.Result unequip(UUID id, String name, kr.shkworld.shktown.core.license.LicenseType license,
+                                                      kr.shkworld.shktown.service.audit.AdminAudit.Request audited)
+            throws java.sql.SQLException {
+        var result = licenses.relinquish(id, license);
+        if (result == ProfessionalLicenseService.Result.RELINQUISHED) {
+            audit.recordAsync(audited.done(id, name, license.getId() + " 해제", "장착", "보유 상실 (성장 유지)"));
+            plugin.getServer().getScheduler().runTask(plugin,
+                    () -> workbench.closeProfession(id, license.getId(), StopReason.NO_LICENSE));
+            statusChanged(id, license);
+        }
+        return result;
     }
 
     /**

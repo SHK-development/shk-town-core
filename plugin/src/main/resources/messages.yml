@@ -1245,7 +1245,7 @@ vitals:
   # HUD 경고 두 줄 (%shktown_<능력치>_warning%·_warning2%, 0일 때만). 칸이 좁아 짧게, 해요체. 색은 UI가 입힌다
   warning: '<vital> 0: 달릴 수 없어요'
   warning2: '먹거나 마셔서 회복하세요'
-  admin-usage: '/shkvitals get <플레이어> | set <플레이어> <능력치> <값> <사유...> | buff <플레이어> <버프ID> <초> [횟수(예 3회)] <사유...> | buffs <플레이어>'
+  admin-usage: '/shkvitals get <플레이어> | set <플레이어> <health|hunger|thirst> <값> <사유...> | buff <플레이어> <버프ID> <초> [횟수(예 3회)] <사유...> | buffs <플레이어>'
   admin-offline: '<red><player> 님은 접속 중이 아닙니다.'
   admin-not-loaded: '<red><player>의 능력치를 아직 읽지 못했거나 모르는 능력치입니다.'
   admin-values: '<player> 능력치: <list>'

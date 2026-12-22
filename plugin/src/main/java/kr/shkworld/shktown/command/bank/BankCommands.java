@@ -28,6 +28,7 @@ import java.util.logging.Level;
  * <ul>
  *   <li>{@code /송금 <플레이어> <금액>}, {@code /송금 확인}</li>
  *   <li>{@code /거래내역}</li>
+ *   <li>{@code /shkbank balance <플레이어>}: 소지금 조회 (운영진, 접속하지 않은 플레이어도)</li>
  *   <li>{@code /shkbank pending}: 끝나지 않은 송금 (운영진)</li>
  *   <li>{@code /shkbank resolve <거래ID> deposited|refund <사유...>}: 보류 송금 해소. deposited는 MeowEco 기록으로 받는
  *       사람 입금을 확인했을 때(확정, 다시 입금하지 않음), refund는 입금되지 않았음을 확인했을 때(영수증 환불 후 취소).</li>
@@ -113,6 +114,15 @@ public final class BankCommands implements CommandExecutor {
             });
             return;
         }
+        if (args.length == 2 && args[0].equals("balance")) {
+            var target = known(sender, args[1]);
+            var economy = target == null ? null : economy(sender);
+            if (economy != null) {
+                sender.sendMessage(target.getName() + " 소지금: "
+                        + kr.shkworld.shktown.core.common.Won.format((long) economy.getBalance(target)));
+            }
+            return;
+        }
         if (args.length >= 4 && args[0].equals("resolve")) {
             var tx = parseId(args[1]);
             if (tx == null) {
@@ -152,7 +162,7 @@ public final class BankCommands implements CommandExecutor {
             adjust(sender, args, true);
             return;
         }
-        sender.sendMessage("/shkbank pending | resolve <거래ID> deposited|refund <사유...> | reward <플레이어> <금액> vote|admin <사유...>"
+        sender.sendMessage("/shkbank balance <플레이어> | pending | resolve <거래ID> deposited|refund <사유...> | reward <플레이어> <금액> vote|admin <사유...>"
                 + " | take <플레이어> <금액> <사유...>");
     }
 
@@ -161,12 +171,8 @@ public final class BankCommands implements CommandExecutor {
      * Vault 입출금이 성공한 뒤 장부와 관리 기록을 쓴다.
      */
     private void adjust(CommandSender sender, String[] args, boolean take) {
-        org.bukkit.OfflinePlayer target = plugin.getServer().getPlayerExact(args[1]);
+        var target = known(sender, args[1]);
         if (target == null) {
-            target = plugin.getServer().getOfflinePlayerIfCached(args[1]);
-        }
-        if (target == null || !(target.isOnline() || target.hasPlayedBefore())) {
-            sender.sendMessage("접속한 적 없는 플레이어입니다: " + args[1]);
             return;
         }
         var amount = TransferRules.parseAmount(args[2]);
@@ -183,9 +189,8 @@ public final class BankCommands implements CommandExecutor {
             sender.sendMessage("종류는 vote 또는 admin입니다.");
             return;
         }
-        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
-        if (registration == null) {
-            sender.sendMessage("Vault 경제에 연결되어 있지 않습니다.");
+        var economy = economy(sender);
+        if (economy == null) {
             return;
         }
         var request = audit.request(sender, take ? "bank.take" : "bank.reward", args, take ? 3 : 4);
@@ -193,7 +198,6 @@ public final class BankCommands implements CommandExecutor {
             return;
         }
         var memo = request.reason();
-        var economy = registration.getProvider();
         long value = amount.get();
         double before = economy.getBalance(target);
         String verb = take ? "회수" : "지급";
@@ -223,6 +227,29 @@ public final class BankCommands implements CommandExecutor {
                 kr.shkworld.shktown.core.common.Won.format((long) before),
                 kr.shkworld.shktown.core.common.Won.format((long) economy.getBalance(target))));
         sender.sendMessage(verb + "했습니다: " + target.getName() + " " + value + "원 (" + kind + ")");
+    }
+
+    /** 접속한 적 있는 플레이어. 없으면 안내하고 null. */
+    private org.bukkit.OfflinePlayer known(CommandSender sender, String name) {
+        org.bukkit.OfflinePlayer target = plugin.getServer().getPlayerExact(name);
+        if (target == null) {
+            target = plugin.getServer().getOfflinePlayerIfCached(name);
+        }
+        if (target == null || !(target.isOnline() || target.hasPlayedBefore())) {
+            sender.sendMessage("접속한 적 없는 플레이어입니다: " + name);
+            return null;
+        }
+        return target;
+    }
+
+    /** 연결된 Vault 경제. 없으면 안내하고 null. */
+    private Economy economy(CommandSender sender) {
+        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+        if (registration == null) {
+            sender.sendMessage("Vault 경제에 연결되어 있지 않습니다.");
+            return null;
+        }
+        return registration.getProvider();
     }
 
     private static UUID parseId(String text) {

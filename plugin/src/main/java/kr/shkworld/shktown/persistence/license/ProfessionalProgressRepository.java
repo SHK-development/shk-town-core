@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.persistence.license;
 
+import kr.shkworld.shktown.core.license.ExperienceEdit;
 import kr.shkworld.shktown.core.license.LicenseCategory;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
@@ -267,6 +268,57 @@ public final class ProfessionalProgressRepository {
                 }
                 return Optional.of(previous);
             }
+        }
+    }
+
+    /**
+     * 관리자 경험치 조정: 등급은 두고 경험치만 바꾼다. 결과는 0과 그 등급의 상한 사이다. 장착 여부는 보지 않는다. 성장 기록이
+     * 없으면 아무것도 바꾸지 않고 빈 값이다. 트랜잭션 안에서 부른다.
+     */
+    public Optional<ExperienceEdit.Change> editExperience(Connection c, UUID playerId, LicenseType type,
+                                                          ExperienceEdit edit) throws SQLException {
+        requireProfessional(type);
+        ProfessionalGrade grade;
+        int before;
+        try (var read = c.prepareStatement("""
+                SELECT grade_code, experience FROM professional_license_progress
+                WHERE player_uuid = ? AND license_id = ? FOR UPDATE
+                """)) {
+            read.setString(1, playerId.toString());
+            read.setString(2, type.getId());
+            try (var rows = read.executeQuery()) {
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
+                grade = ProfessionalGrade.ofCode(rows.getString(1));
+                before = rows.getInt(2);
+            }
+        }
+        int limit = experienceLimit(type, grade);
+        int after = edit.apply(before, limit);
+        try (var update = c.prepareStatement(
+                "UPDATE professional_license_progress SET experience = ? WHERE player_uuid = ? AND license_id = ?")) {
+            update.setInt(1, after);
+            update.setString(2, playerId.toString());
+            update.setString(3, type.getId());
+            update.executeUpdate();
+        }
+        return Optional.of(new ExperienceEdit.Change(grade.label(), before, after, limit));
+    }
+
+    /**
+     * 장착하지 않은 전문 라이센스의 보유만 거둔다. 성장 기록은 해제와 같이 남는다 (POLICIES-POL-018). 장착 중이거나 보유하지
+     * 않았으면 false. 장착 중인 것은 {@code ProfessionalLicenseService#relinquish}가 거둔다.
+     */
+    public boolean revokeUnequipped(Connection c, UUID playerId, LicenseType type) throws SQLException {
+        requireProfessional(type);
+        if (isActive(c, playerId, type)) {
+            return false;
+        }
+        try (var delete = c.prepareStatement("DELETE FROM player_licenses WHERE player_uuid = ? AND license_id = ?")) {
+            delete.setString(1, playerId.toString());
+            delete.setString(2, type.getId());
+            return delete.executeUpdate() == 1;
         }
     }
 

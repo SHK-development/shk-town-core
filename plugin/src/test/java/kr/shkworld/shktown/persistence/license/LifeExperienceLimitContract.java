@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.persistence.license;
 
+import kr.shkworld.shktown.core.license.ExperienceEdit;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 생활 경험치는 현재 등급의 승급 기준까지만 쌓인다 (2026-12-15 공동 검수: 낚시 2,502 / 2,500). H2와 MySQL 8.4에서 같은
@@ -109,6 +111,38 @@ abstract class LifeExperienceLimitContract {
         boolean clamped = JdbcTransaction.run(db, c -> licenses.clampToLimit(c, row));
         assertFalse(clamped, "찾은 값과 다르면 건너뜀");
         assertEquals(new LifeLicenseRepository.Progress(8, 0), progress());
+    }
+
+    @Test
+    void adminEditStaysWithinTheGradeLimitAndKeepsTheGrade() throws Exception {
+        // 목적: /shklicense xp — 등급은 그대로, 결과는 0과 승급 기준 사이
+        grant(9, 100);
+        var added = edit("+9000").orElseThrow();
+        assertEquals(new ExperienceEdit.Change("9급", 100, 2_500, 2_500), added);
+        assertEquals(new LifeLicenseRepository.Progress(9, 2_500), progress());
+        edit("40");
+        assertEquals(new LifeLicenseRepository.Progress(9, 40), progress());
+        edit("-100");
+        assertEquals(new LifeLicenseRepository.Progress(9, 0), progress());
+    }
+
+    @Test
+    void revokeRemovesOnlyThatLicenseAndReturnsWhatWasLost() throws Exception {
+        grant(8, 77);
+        JdbcTransaction.run(db, c -> licenses.grantIfMissing(c, player, LicenseType.MINING, 9, 0));
+        assertEquals(new LifeLicenseRepository.Progress(8, 77),
+                JdbcTransaction.run(db, c -> licenses.revoke(c, player, LicenseType.FISHING)).orElseThrow());
+        assertTrue(JdbcTransaction.run(db, c -> licenses.findProgress(c, player, LicenseType.FISHING)).isEmpty());
+        assertTrue(JdbcTransaction.run(db, c -> licenses.findProgress(c, player, LicenseType.MINING)).isPresent());
+        assertTrue(edit("+1").isEmpty(), "없는 라이센스는 만들지 않는다");
+        assertTrue(JdbcTransaction.run(db, c -> licenses.revoke(c, player, LicenseType.FISHING)).isEmpty());
+        grant(9, 0); // 회수한 뒤 다시 지급할 수 있다
+        assertEquals(new LifeLicenseRepository.Progress(9, 0), progress());
+    }
+
+    private java.util.Optional<ExperienceEdit.Change> edit(String text) throws Exception {
+        return JdbcTransaction.run(db, c -> licenses.editExperience(c, player, LicenseType.FISHING,
+                ExperienceEdit.parse(text).orElseThrow()));
     }
 
     @Test
