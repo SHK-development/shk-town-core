@@ -22,12 +22,17 @@ final class BoardDisplay {
     private record Shown(TextDisplay entity, Component text, WorkbenchSession session) {}
 
     private final JavaPlugin plugin;
-    private final double height;
+    private double height;
     private final Map<UUID, Shown> shown = new HashMap<>();
 
     BoardDisplay(JavaPlugin plugin, double height) {
         this.plugin = plugin;
         this.height = height;
+    }
+
+    /** 다음에 띄우는 글자부터 이 높이를 쓴다. */
+    void height(double next) {
+        height = next;
     }
 
     /** 이 플레이어의 글자를 {@code text}로 보인다. 없으면 만들고, 내용이 같으면 아무것도 하지 않는다. */

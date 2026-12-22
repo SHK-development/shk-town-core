@@ -53,7 +53,7 @@ public final class ClickCookingBoard {
 
     private final JavaPlugin plugin;
     private final WorkbenchEngine engine;
-    private final ClickBoardSettings settings;
+    private ClickBoardSettings settings;
     private final Messages messages;
     private final BoardDisplay display;
     private final BoardView view = new BoardView();
@@ -73,6 +73,19 @@ public final class ClickCookingBoard {
     }
 
     public void enable() {
+        locate();
+        sweeper = plugin.getServer().getScheduler().runTaskTimer(plugin, this::sweep, SWEEP_TICKS, SWEEP_TICKS);
+    }
+
+    /** workbench.yml을 다시 읽었다 (엔진의 작업대 설정을 바꾼 뒤에 부른다). 이미 올린 재료 칸은 그대로다. */
+    public void reload(ClickBoardSettings next) {
+        settings = next;
+        display.height(next.displayHeight());
+        locate();
+    }
+
+    /** 사용법을 알려 줄 조리대 위치를 엔진의 작업대 설정에서 다시 모은다. */
+    public void locate() {
         var found = new ArrayList<Spot>();
         for (var placed : engine.config().stations().values()) {
             if (!placed.station().clickCooking()) {
@@ -94,7 +107,6 @@ public final class ClickCookingBoard {
             }
         }
         spots = List.copyOf(found);
-        sweeper = plugin.getServer().getScheduler().runTaskTimer(plugin, this::sweep, SWEEP_TICKS, SWEEP_TICKS);
     }
 
     /** 플러그인을 끌 때: 점검을 멈추고 조리대 위 글자를 모두 지운다. 올린 재료는 엔진이 세션을 닫으며 돌려준다. */

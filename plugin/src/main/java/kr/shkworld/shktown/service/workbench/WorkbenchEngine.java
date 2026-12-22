@@ -61,8 +61,9 @@ import java.util.logging.Level;
  */
 public final class WorkbenchEngine {
     private final JavaPlugin plugin;
-    private final WorkbenchConfig config;
-    private final Map<String, ProfessionConfig> professions;
+    /** 다시 읽기(/shktown reload)로 바뀐다. 이미 열린 작업대는 열 때의 작업대·레시피로 끝난다. */
+    private volatile WorkbenchConfig config;
+    private Map<String, ProfessionConfig> professions;
     private final DataSource database;
     private final ProfessionalProgressRepository progress;
     private final TreasuryStorage treasury;
@@ -126,9 +127,32 @@ public final class WorkbenchEngine {
         this.extraCooking = extraCooking;
     }
 
-    public void enable() {
+    /** workbench.yml을 다시 읽었다. 진행 주기가 바뀌면 점검 작업도 새 주기로 다시 건다. */
+    public void config(WorkbenchConfig next) {
+        boolean interval = next.tickInterval() != config.tickInterval();
+        config = next;
+        if (interval && ticker != null) {
+            ticker.cancel();
+            schedule();
+        }
+    }
+
+    /** 직업 설정을 다시 읽었다. 다음에 여는 작업대부터 새 레시피를 쓴다. */
+    public void professions(Map<String, ProfessionConfig> next) {
+        professions = Map.copyOf(next);
+    }
+
+    public void buffProtection(boolean enabled) {
+        buffProtection = enabled;
+    }
+
+    private void schedule() {
         ticker = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, config.tickInterval(),
                 config.tickInterval());
+    }
+
+    public void enable() {
+        schedule();
         plugin.getServer().getOnlinePlayers().forEach(journal::restore); // 플러그인만 다시 켠 경우 (접속 이벤트가 없다)
     }
 

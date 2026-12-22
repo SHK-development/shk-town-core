@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * {@code /목공}, {@code /제련} (전문 직업, NPC command 트레이트로 호출): 정보, 라이센스구매, 승급. 결제는 생활 라이센스와 같은
@@ -30,7 +31,9 @@ import java.util.UUID;
  */
 public final class ProfessionCommands implements CommandExecutor {
     private final JavaPlugin plugin;
-    private final ProfessionConfig profession;
+    private final LicenseType license;
+    /** 지금 설정. 다시 읽기로 바뀌므로 쓰는 순간마다 받는다 (메인 스레드). */
+    private final Supplier<ProfessionConfig> current;
     private final PromotionService promotions;
     private final ProfessionalProgressRepository progress;
     private final Certificates certificates;
@@ -41,12 +44,14 @@ public final class ProfessionCommands implements CommandExecutor {
     /** 다른 전문 직업의 표시 이름 (선행 이력 안내용). 설정의 name을 읽는다. */
     private final java.util.function.Function<LicenseType, String> professionNames;
 
-    public ProfessionCommands(JavaPlugin plugin, ProfessionConfig profession, PromotionService promotions,
+    public ProfessionCommands(JavaPlugin plugin, LicenseType license, Supplier<ProfessionConfig> current,
+                              PromotionService promotions,
                               ProfessionalProgressRepository progress, Certificates certificates, PlayerTasks tasks,
                               ServiceGate gate, Messages messages, String currency,
                               java.util.function.Function<LicenseType, String> professionNames) {
         this.plugin = plugin;
-        this.profession = profession;
+        this.license = license;
+        this.current = current;
         this.promotions = promotions;
         this.progress = progress;
         this.certificates = certificates;
@@ -59,6 +64,10 @@ public final class ProfessionCommands implements CommandExecutor {
 
     public void enable(String command) {
         Objects.requireNonNull(plugin.getCommand(command), "plugin.yml에 없는 명령: " + command).setExecutor(this);
+    }
+
+    private ProfessionConfig profession() {
+        return current.get();
     }
 
     @Override
@@ -87,14 +96,14 @@ public final class ProfessionCommands implements CommandExecutor {
 
     private void info(Player player) {
         var id = player.getUniqueId();
-        tasks.run(player, c -> progress.find(c, id, profession.license()), found -> {
+        tasks.run(player, c -> progress.find(c, id, license), found -> {
             if (found.isEmpty()) {
-                messages.send(player, "profession.info-none", "job", profession.name());
+                messages.send(player, "profession.info-none", "job", profession().name());
                 return;
             }
             var p = found.get();
-            var rule = profession.promotions().get(p.grade());
-            messages.send(player, "profession.info", "job", profession.name(), "grade", p.grade().label(),
+            var rule = profession().promotions().get(p.grade());
+            messages.send(player, "profession.info", "job", profession().name(), "grade", p.grade().label(),
                     "xp", p.experience(), "need", rule == null ? "-" : String.valueOf(rule.xp()),
                     "state", net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(
                             messages.get(p.active() ? "profession.state-equipped"
@@ -103,7 +112,7 @@ public final class ProfessionCommands implements CommandExecutor {
     }
 
     private void purchase(Player player) {
-        var rule = profession.purchase().orElse(null);
+        var rule = profession().purchase().orElse(null);
         if (rule == null) {
             messages.send(player, "common.not-ready");
             return;
@@ -114,8 +123,8 @@ public final class ProfessionCommands implements CommandExecutor {
         }
         var id = player.getUniqueId();
         tasks.run(player, c -> {
-            boolean owned = progress.owns(c, id, profession.license());
-            var required = profession.license().requiredHistory();
+            boolean owned = progress.owns(c, id, license);
+            var required = license.requiredHistory();
             // 취득 이력 = 성장 기록 존재 (해제해도 남는다)
             boolean met = required.isEmpty() || progress.find(c, id, required.get()).isPresent();
             return new PurchaseState(owned, met, required.orElse(null));
@@ -124,26 +133,26 @@ public final class ProfessionCommands implements CommandExecutor {
                 return;
             }
             if (state.owned()) {
-                messages.send(player, "profession.license-owned", "job", profession.name());
+                messages.send(player, "profession.license-owned", "job", profession().name());
                 return;
             }
             if (!state.historyMet()) {
                 // 결제 전에 거절한다. 이력은 해제해도 남으므로 이 시점의 확인이 결제까지 유지된다.
-                messages.send(player, "profession.history-required", "job", profession.name(),
+                messages.send(player, "profession.history-required", "job", profession().name(),
                         "required", professionNames.apply(state.required()));
                 return;
             }
             var materials = new HashMap<>(rule.materials());
             if (!CustomItems.has(player, materials)) {
-                messages.send(player, "profession.purchase-requirements", "job", profession.name(),
+                messages.send(player, "profession.purchase-requirements", "job", profession().name(),
                         "missing", CustomItems.shortages(player, materials), "price", String.format("%,d", rule.price()));
                 return;
             }
-            if (!CustomItems.canReceive(player, certificates.create(profession, id))) {
+            if (!CustomItems.canReceive(player, certificates.create(profession(), id))) {
                 messages.send(player, "profession.no-space");
                 return;
             }
-            begin(player, new PromotionService.Request(id, profession.license(), ProfessionalGrade.GRADE_3.number(), 0,
+            begin(player, new PromotionService.Request(id, license, ProfessionalGrade.GRADE_3.number(), 0,
                     BigDecimal.valueOf(rule.price()), currency, materials, PromotionService.Kind.PURCHASE));
         }, () -> unavailable(player));
     }
@@ -157,22 +166,22 @@ public final class ProfessionCommands implements CommandExecutor {
             return;
         }
         var id = player.getUniqueId();
-        tasks.run(player, c -> progress.find(c, id, profession.license()), found -> {
+        tasks.run(player, c -> progress.find(c, id, license), found -> {
             if (!player.isOnline()) {
                 return;
             }
             if (found.isEmpty() || !found.get().owned()) {
-                messages.send(player, "profession.license-required", "job", profession.name());
+                messages.send(player, "profession.license-required", "job", profession().name());
                 return;
             }
             var grade = found.get().grade();
-            var rule = profession.promotions().get(grade);
+            var rule = profession().promotions().get(grade);
             if (rule == null) {
                 messages.send(player, "living.job.max-grade");
                 return;
             }
             if (!rule.available()) { // 아직 열리지 않은 승급: 돈·재료를 보지 않고 안내만 (THEFT-OPEN-001)
-                messages.send(player, "profession.promotion-locked", "job", profession.name());
+                messages.send(player, "profession.promotion-locked", "job", profession().name());
                 return;
             }
             var materials = new HashMap<>(rule.materials());
@@ -185,11 +194,11 @@ public final class ProfessionCommands implements CommandExecutor {
                 if (!items.isEmpty()) {
                     missing.add(items);
                 }
-                messages.send(player, "profession.promotion-requirements", "job", profession.name(),
+                messages.send(player, "profession.promotion-requirements", "job", profession().name(),
                         "missing", String.join(", ", missing), "price", String.format("%,d", rule.price()));
                 return;
             }
-            begin(player, new PromotionService.Request(id, profession.license(), grade.number(), rule.xp(),
+            begin(player, new PromotionService.Request(id, license, grade.number(), rule.xp(),
                     BigDecimal.valueOf(rule.price()), currency, materials));
         }, () -> unavailable(player));
     }
@@ -220,36 +229,36 @@ public final class ProfessionCommands implements CommandExecutor {
         var settlement = promotions.settle(started, inventory(playerId));
         tasks.run(playerId, c -> promotions.record(c, started, settlement), result -> {
             if (result == PromotionService.Result.HELD) {
-                plugin.getLogger().warning(profession.name() + " " + started.request().kind() + " 보류: tx="
+                plugin.getLogger().warning(profession().name() + " " + started.request().kind() + " 보류: tx="
                         + started.txId() + ", player=" + playerId + ", " + settlement + ", debit=" + started.debit());
             }
             if (result == PromotionService.Result.PROMOTED) {
                 plugin.getServer().getPluginManager().callEvent(
-                        new LicenseGradeChangedEvent(playerId, profession.license(), true));
+                        new LicenseGradeChangedEvent(playerId, license, true));
             }
             var player = plugin.getServer().getPlayer(playerId);
             if (result == PromotionService.Result.PURCHASED) {
                 if (player == null) {
                     // 자격증은 /shkpro certificate로 다시 준다 (보유는 이미 기록됐다).
-                    plugin.getLogger().warning(profession.name() + " 구매 완료 후 접속 종료로 자격증 미지급: player="
+                    plugin.getLogger().warning(profession().name() + " 구매 완료 후 접속 종료로 자격증 미지급: player="
                             + playerId + ", tx=" + started.txId());
                     return;
                 }
-                CustomItems.give(player, certificates.create(profession, playerId));
+                CustomItems.give(player, certificates.create(profession(), playerId));
                 player.saveData();
             }
             if (player == null) {
                 return;
             }
             switch (result) {
-                case PURCHASED -> messages.send(player, "profession.purchased", "job", profession.name());
-                case PROMOTED -> messages.send(player, "profession.promoted", "job", profession.name(),
+                case PURCHASED -> messages.send(player, "profession.purchased", "job", profession().name());
+                case PROMOTED -> messages.send(player, "profession.promoted", "job", profession().name(),
                         "grade", ProfessionalGrade.ofNumber(started.request().grade() - 1).label());
                 case CANCELLED -> messages.send(player, "living.job.promotion-cancelled");
                 case HELD -> messages.send(player, "living.job.promotion-held", "tx", started.txId());
             }
         }, () -> {
-            plugin.getLogger().severe(profession.name() + " 결과 기록 실패, 거래가 INTENT로 남음: tx=" + started.txId()
+            plugin.getLogger().severe(profession().name() + " 결과 기록 실패, 거래가 INTENT로 남음: tx=" + started.txId()
                     + ", player=" + playerId + ", " + settlement + ", debit=" + started.debit());
             var player = plugin.getServer().getPlayer(playerId);
             if (player != null) {
@@ -287,6 +296,6 @@ public final class ProfessionCommands implements CommandExecutor {
     }
 
     private void unavailable(CommandSender sender) {
-        messages.send(sender, "profession.unavailable", "job", profession.name());
+        messages.send(sender, "profession.unavailable", "job", profession().name());
     }
 }

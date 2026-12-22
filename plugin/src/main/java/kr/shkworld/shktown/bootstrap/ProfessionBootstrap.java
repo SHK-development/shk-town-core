@@ -5,7 +5,11 @@ import kr.shkworld.shktown.command.profession.ProfessionCommands;
 import kr.shkworld.shktown.command.profession.ProfessionalLicenseCommands;
 import kr.shkworld.shktown.command.workbench.WorkbenchCommands;
 import kr.shkworld.shktown.config.cooking.CookingConfig;
+import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
+import kr.shkworld.shktown.config.reload.LiveConfigs;
+import kr.shkworld.shktown.config.vitals.VitalsConfig;
+import kr.shkworld.shktown.config.workbench.BenchConfig;
 import kr.shkworld.shktown.config.workbench.ClickBoardSettings;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.common.ServiceGate;
@@ -13,6 +17,7 @@ import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalSlotSettings;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.integration.placeholder.WorkbenchPlaceholders;
+import kr.shkworld.shktown.listener.cooking.CookingEatListener;
 import kr.shkworld.shktown.listener.profession.CertificateListener;
 import kr.shkworld.shktown.listener.workbench.ClickCookingListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchBlockGuard;
@@ -27,8 +32,10 @@ import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
 import kr.shkworld.shktown.service.license.ProfessionalLicenseService;
 import kr.shkworld.shktown.service.license.PromotionService;
+import kr.shkworld.shktown.service.living.LivingStatus;
 import kr.shkworld.shktown.service.profession.Certificates;
 import kr.shkworld.shktown.service.workbench.ClickCookingBoard;
+import kr.shkworld.shktown.service.workbench.CookingBench;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -43,6 +50,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 /**
@@ -57,6 +66,16 @@ public final class ProfessionBootstrap {
 
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
+    private final Supplier<LocationRefs> refs;
+    private final Certificates certificates;
+    /** workbench.yml만 읽은 값. 요리 레시피는 cooking.yml에서 와서, 어느 쪽을 다시 읽어도 {@link #workbenches}로 합친다. */
+    private WorkbenchConfig stations;
+    private CookingBench bench;
+    /** 요리 섭취 효과. 요리나 능력치가 꺼져 있으면 null. */
+    private CookingEatListener eating;
+    private kr.shkworld.shktown.service.vitals.VitalsService vitals;
+    /** 수첩 상태 값. 생활 직업이 꺼져 있으면 null. */
+    private LivingStatus status;
     private WorkbenchEngine engine;
     /** 도마·믹싱볼 우클릭 투입 (COOK-REQ-010) */
     private ClickCookingBoard board;
@@ -75,18 +94,108 @@ public final class ProfessionBootstrap {
      * PM 2026-12-21 전 직업 승급). 생활 직업 상태 값과 같은 키를 쓴다.
      * 내려놓은 전문 라이센스는 미보유로 보인다. 메인 스레드에서 한 번 부른다.
      */
-    public void registerStatus(kr.shkworld.shktown.service.living.LivingStatus status) {
-        for (var profession : professions.values()) {
-            var license = profession.license();
-            var rules = new HashMap<Integer, kr.shkworld.shktown.service.living.LivingStatus.Rule>();
-            profession.promotions().forEach((grade, rule) -> rules.put(grade.number(),
-                    new kr.shkworld.shktown.service.living.LivingStatus.Rule(rule.xp(), rule.price(), rule.materials(),
-                            rule.available())));
-            var repository = progress;
-            status.registerProfession(license, rules, (connection, player) -> repository.find(connection, player, license)
-                    .filter(ProfessionalProgressRepository.Progress::owned)
-                    .map(found -> new kr.shkworld.shktown.service.living.LivingStatus.Progress(found.grade().number(),
-                            found.experience())));
+    public void registerStatus(LivingStatus status) {
+        this.status = status;
+        professions.values().forEach(this::publishStatus);
+    }
+
+    private void publishStatus(ProfessionConfig profession) {
+        var license = profession.license();
+        var rules = new HashMap<Integer, LivingStatus.Rule>();
+        profession.promotions().forEach((grade, rule) -> rules.put(grade.number(),
+                new LivingStatus.Rule(rule.xp(), rule.price(), rule.materials(), rule.available())));
+        var repository = progress;
+        status.registerProfession(license, rules, (connection, player) -> repository.find(connection, player, license)
+                .filter(ProfessionalProgressRepository.Progress::owned)
+                .map(found -> new LivingStatus.Progress(found.grade().number(), found.experience())));
+    }
+
+    /** 경험치는 현재 등급의 승급 기준까지만 쌓는다 (2026-12-15 공동 검수, 개발자 지시). */
+    private void limitExperience(ProfessionConfig profession) {
+        var maximum = new java.util.EnumMap<kr.shkworld.shktown.core.license.ProfessionalGrade, Integer>(
+                kr.shkworld.shktown.core.license.ProfessionalGrade.class);
+        profession.promotions().forEach((grade, rule) -> maximum.put(grade, rule.xp()));
+        maximum.putAll(profession.experienceLimit());
+        progress.limitExperience(profession.license(), maximum);
+    }
+
+    /** 다시 읽은 직업 설정으로 바꾼다. 이미 열린 작업대와 진행 중인 구매·승급은 시작할 때의 값으로 끝난다. */
+    private void replace(ProfessionConfig next) {
+        professions.put(next.license().getId(), next);
+        engine.professions(professions);
+        certificates.professions(professions.values());
+        limitExperience(next);
+        if (status != null) {
+            publishStatus(next);
+        }
+    }
+
+    /** 작업대 설정에 요리 레시피를 조리대별로 나눠 채운다 (cooking.yml의 station 키: 오븐·프라이팬·냄비·믹서기). */
+    private WorkbenchConfig workbenches(WorkbenchConfig stations, CookingConfig cooking) {
+        var result = stations;
+        if (cooking != null) {
+            result = stations.withRecipes(LicenseType.COOKING.getId(), cooking.stationRecipes());
+            for (var station : cooking.activeStations()) {
+                if (result.station(station).isEmpty()) {
+                    plugin.getLogger().warning("workbench.yml에 요리 조리대 " + station + "이(가) 없어 이 조리대의 요리를 만들 수 없습니다.");
+                }
+            }
+        }
+        result.warnings().forEach(warning -> plugin.getLogger().warning("workbench.yml " + warning));
+        return result;
+    }
+
+    /** cooking.yml을 읽고 vitals.yml과 맞는지 확인한다. 버프 ID는 vitals.yml에 있어야 한다 (COOK-REQ-040~045). */
+    private static CookingConfig cooking(YamlConfiguration yaml, VitalsConfig vitals) {
+        var loaded = CookingConfig.load(yaml);
+        loaded.validateBuffs(vitals.buffs().keySet());
+        loaded.meals(); // 같은 음식 아이템을 두 레시피가 만드는 오류를 미리 찾는다
+        return loaded;
+    }
+
+    private void registerReloads(LiveConfigs configs) {
+        for (var id : professions.keySet()) {
+            if (!id.equals(LicenseType.COOKING.getId())) {
+                var license = professions.get(id).license();
+                configs.register(id, yaml -> {
+                    var next = ProfessionConfig.load(license, yaml);
+                    return LiveConfigs.Change.of(() -> replace(next));
+                });
+            }
+        }
+        if (cooking != null) {
+            // 두 파일은 서로의 버프 ID를 쓴다. 함께 고쳐도 순서와 상관없이 통과하게 상대 파일은 디스크의 값과 맞춘다.
+            configs.register(LicenseType.COOKING.getId(), yaml -> {
+                var next = cooking(yaml, VitalsConfig.load(load("vitals.yml")));
+                return LiveConfigs.Change.of(() -> {
+                    cooking = next;
+                    replace(next.profession());
+                    engine.config(workbenches(stations, next));
+                    board.locate();
+                    refreshEating();
+                });
+            });
+        }
+        configs.registerLocated("workbench", yaml -> {
+            var next = WorkbenchConfig.load(yaml, refs.get());
+            var screens = BenchConfig.load(yaml);
+            var clicks = ClickBoardSettings.load(yaml.getConfigurationSection("click-board"), warning -> {
+                throw new IllegalArgumentException(warning);
+            });
+            boolean protection = yaml.getBoolean("buff-protection", false);
+            return LiveConfigs.Change.of(() -> {
+                stations = next;
+                engine.config(workbenches(next, cooking));
+                engine.buffProtection(protection);
+                bench.config(screens);
+                board.reload(clicks);
+            });
+        });
+    }
+
+    private void refreshEating() {
+        if (eating != null) {
+            eating.reload(cooking.eating(), cooking.mealsExcept(vitals.restoreItems()));
         }
     }
 
@@ -106,10 +215,7 @@ public final class ProfessionBootstrap {
         if (engine == null) {
             return;
         }
-        java.util.function.Function<kr.shkworld.shktown.core.workbench.Recipe,
-                java.util.Optional<kr.shkworld.shktown.config.cooking.ExtraCooking.Batch>> extra =
-                this.cooking == null ? recipe -> java.util.Optional.empty() : this.cooking::extraBatch;
-        engine.buffs(buffs, buffProtection, extra);
+        engine.buffs(buffs, buffProtection, recipe -> cooking == null ? Optional.empty() : cooking.extraBatch(recipe));
     }
 
     /** 생활 도감 기록 창구 (core/life-dex.md): 요리 작업대 조리 결과를 기록한다. */
@@ -129,16 +235,17 @@ public final class ProfessionBootstrap {
     }
 
     /** 켜진 전문 직업의 설정. 설정 오류로 꺼졌으면 비어 있다. */
-    public java.util.Optional<ProfessionConfig> profession(LicenseType license) {
-        return java.util.Optional.ofNullable(professions.get(license.getId()));
+    public Optional<ProfessionConfig> profession(LicenseType license) {
+        return Optional.ofNullable(professions.get(license.getId()));
     }
 
     public ProfessionBootstrap(JavaPlugin plugin, DataSource database, PromotionService promotions, String currency,
                                ServiceGate gate, Messages messages, TreasuryStorage treasury,
                                ProfessionalSlotSettings slots, kr.shkworld.shktown.service.audit.AdminAudit audit,
-                               kr.shkworld.shktown.config.location.LocationRefs refs)
+                               Supplier<LocationRefs> refs, LiveConfigs configs)
             throws IOException, SQLException {
         this.plugin = plugin;
+        this.refs = refs;
         ProfessionalLicenseSchema.initialize(database);
         var quickAccess = new QuickAccessStorage();
         quickAccess.initialize(database);
@@ -156,11 +263,7 @@ public final class ProfessionBootstrap {
             try {
                 var yaml = load(license.getId() + ".yml");
                 if (license == LicenseType.COOKING) {
-                    var loaded = CookingConfig.load(yaml);
-                    // 버프 ID는 vitals.yml에 있어야 한다. 없으면 요리를 켜지 않는다 (COOK-REQ-040~045)
-                    loaded.validateBuffs(kr.shkworld.shktown.config.vitals.VitalsConfig.load(load("vitals.yml")).buffs().keySet());
-                    loaded.meals(); // 같은 음식 아이템을 두 레시피가 만드는 오류를 시작할 때 찾는다
-                    cooking = loaded;
+                    cooking = cooking(yaml, VitalsConfig.load(load("vitals.yml")));
                     professions.put(license.getId(), cooking.profession());
                 } else {
                     professions.put(license.getId(), ProfessionConfig.load(license, yaml));
@@ -170,16 +273,15 @@ public final class ProfessionBootstrap {
                         + "을(를) 끕니다: " + e.getMessage(), e instanceof IllegalArgumentException ? null : e);
             }
         }
-        WorkbenchConfig workbenchConfig;
-        var benchConfig = kr.shkworld.shktown.config.workbench.BenchConfig.NONE;
+        var benchConfig = BenchConfig.NONE;
         var clickBoard = ClickBoardSettings.DEFAULT;
         try {
             var workbenchYaml = load("workbench.yml");
-            workbenchConfig = WorkbenchConfig.load(workbenchYaml, refs);
+            stations = WorkbenchConfig.load(workbenchYaml, refs.get());
             // 제작·가공·제련 파괴 방지 버프 반영 여부 (COOK-REQ-042 적용안이라 기본 꺼짐)
             buffProtection = workbenchYaml.getBoolean("buff-protection", false);
             try {
-                benchConfig = kr.shkworld.shktown.config.workbench.BenchConfig.load(workbenchYaml);
+                benchConfig = BenchConfig.load(workbenchYaml);
             } catch (IllegalArgumentException e) { // 조리대 화면 설정 오류는 그 화면만 끄고 작업대는 기존 화면으로 연다
                 plugin.getLogger().severe("workbench.yml 조리대 화면 설정 오류로 기존 작업대 화면을 씁니다: " + e.getMessage());
             }
@@ -187,31 +289,12 @@ public final class ProfessionBootstrap {
                     warning -> plugin.getLogger().warning("workbench.yml " + warning));
         } catch (InvalidConfigurationException | IllegalArgumentException e) {
             plugin.getLogger().severe("workbench.yml 설정 오류로 작업대를 작업대 없이 시작합니다: " + e.getMessage());
-            workbenchConfig = new WorkbenchConfig(2, 8, "treasury", Map.of());
+            stations = new WorkbenchConfig(2, 8, "treasury", Map.of());
         }
         this.cooking = cooking;
-        if (cooking != null) {
-            // 요리 레시피는 cooking.yml의 station 키로 조리대에 나뉜다 (오븐·프라이팬·냄비·믹서기)
-            workbenchConfig = workbenchConfig.withRecipes(LicenseType.COOKING.getId(), cooking.stationRecipes());
-            for (var station : cooking.activeStations()) {
-                if (workbenchConfig.station(station).isEmpty()) {
-                    plugin.getLogger().warning("workbench.yml에 요리 조리대 " + station + "이(가) 없어 이 조리대의 요리를 만들 수 없습니다.");
-                }
-            }
-        }
-        workbenchConfig.warnings().forEach(warning -> plugin.getLogger().warning("workbench.yml " + warning));
-
-        // 경험치는 현재 등급의 승급 기준까지만 쌓는다 (2026-12-15 공동 검수, 개발자 지시)
-        for (var profession : professions.values()) {
-            var maximum = new java.util.EnumMap<kr.shkworld.shktown.core.license.ProfessionalGrade, Integer>(
-                    kr.shkworld.shktown.core.license.ProfessionalGrade.class);
-            profession.promotions().forEach((grade, rule) -> maximum.put(grade, rule.xp()));
-            maximum.putAll(profession.experienceLimit());
-            progress.limitExperience(profession.license(), maximum);
-        }
-        var byItem = new HashMap<String, ProfessionConfig>();
-        professions.values().forEach(p -> byItem.put(p.certificateItem(), p));
-        var certificates = new Certificates(byItem);
+        var workbenchConfig = workbenches(stations, cooking);
+        professions.values().forEach(this::limitExperience);
+        this.certificates = new Certificates(professions.values());
         var menu = new WorkbenchMenu(messages);
         engine = new WorkbenchEngine(plugin, workbenchConfig, professions, database, progress, treasury, quickAccess, custody,
                 gate, messages);
@@ -219,7 +302,7 @@ public final class ProfessionBootstrap {
         engine.enable();
 
         var events = plugin.getServer().getPluginManager();
-        var bench = new kr.shkworld.shktown.service.workbench.CookingBench(engine, benchConfig);
+        bench = new CookingBench(engine, benchConfig);
         var benchView = new kr.shkworld.shktown.listener.workbench.CookingBenchView(plugin, messages, engine, bench);
         var views = new WorkbenchViews(bench, menu, benchView);
         events.registerEvents(menu, plugin);
@@ -231,9 +314,10 @@ public final class ProfessionBootstrap {
         events.registerEvents(new WorkbenchBlockGuard(engine, messages), plugin);
         events.registerEvents(new CertificateListener(plugin, certificates, licenses, tasks, gate, messages), plugin);
         for (var profession : professions.values()) {
-            new ProfessionCommands(plugin, profession, promotions, progress, certificates, tasks, gate, messages, currency,
+            var license = profession.license();
+            new ProfessionCommands(plugin, license, () -> professions.get(license.getId()), promotions, progress, certificates, tasks, gate, messages, currency,
                     type -> profession(type).map(ProfessionConfig::name).orElse(type.getId()))
-                    .enable(COMMANDS.get(profession.license()));
+                    .enable(COMMANDS.get(license));
         }
         // 슬롯 확장(크레딧 차감)용. 테이블 생성은 멱등이라 편의시설이 꺼져 있어도 확장이 동작한다.
         var credits = new kr.shkworld.shktown.persistence.credit.CreditStorage();
@@ -248,6 +332,7 @@ public final class ProfessionBootstrap {
             new WorkbenchPlaceholders(plugin, engine).register();
         }
         warnMissingItems(professions);
+        registerReloads(configs);
         plugin.getLogger().info("전문 직업 시작: " + String.join(", ", professions.keySet()) + ", 작업대 "
                 + workbenchConfig.stations().size() + "종");
     }
@@ -307,14 +392,21 @@ public final class ProfessionBootstrap {
      * 요리 섭취 효과를 켠다 (허기·갈증·버프·그릇 반환). 능력치가 꺼져 있거나 요리가 꺼져 있으면 켜지 않는다.
      * 능력치 서비스가 생활 직업 쪽에서 만들어지므로 둘이 준비된 뒤 SHKTown이 부른다.
      */
-    public void enableEating(kr.shkworld.shktown.service.vitals.VitalsService vitals, Messages messages) {
+    public void enableEating(kr.shkworld.shktown.service.vitals.VitalsService vitals, Messages messages,
+                             LiveConfigs configs) {
         if (cooking == null || vitals == null) {
             plugin.getLogger().warning("요리 섭취 효과를 켜지 않습니다: " + (cooking == null ? "요리 설정이 꺼져 있음" : "능력치가 꺼져 있음"));
             return;
         }
+        this.vitals = vitals;
         var meals = cooking.mealsExcept(vitals.restoreItems());
-        plugin.getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.cooking.CookingEatListener(
-                plugin, cooking.eating(), meals, vitals, messages, new java.util.Random(), events), plugin);
+        eating = new CookingEatListener(plugin, cooking.eating(), meals, vitals, messages, new java.util.Random(), events);
+        plugin.getServer().getPluginManager().registerEvents(eating, plugin);
+        // 능력치 규칙(생활 직업 쪽)이 먼저 바뀐 뒤에 음식 목록을 다시 만든다 (등록 순서)
+        configs.register("vitals", yaml -> {
+            cooking(load("cooking.yml"), VitalsConfig.load(yaml));
+            return LiveConfigs.Change.of(this::refreshEating);
+        });
         plugin.getLogger().info("요리 섭취 효과 시작: 음식 " + meals.size() + "종");
     }
 

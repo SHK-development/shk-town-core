@@ -893,12 +893,12 @@ public class SHKTown extends JavaPlugin {
             try {
                 professions = new kr.shkworld.shktown.bootstrap.ProfessionBootstrap(this, licenseDatabase,
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots,
-                        adminAudit, locations.refs());
+                        adminAudit, locations::refs, configs);
                 professions.buffs(livingJobs == null ? null : livingJobs.buffs());
                 professions.playEvents(alphaData.events());
                 if (livingJobs != null) {
                     professions.registerStatus(livingJobs.status());
-                    professions.enableEating(livingJobs.vitals(), messages);
+                    professions.enableEating(livingJobs.vitals(), messages, configs);
                     professions.dex(livingJobs.dex());
                     livingJobs.placeholders(professions.slotsFeed()::value, "pro_slots_");
                 }

@@ -32,8 +32,8 @@ import java.util.random.RandomGenerator;
  */
 public final class CookingEatListener implements Listener {
     private final JavaPlugin plugin;
-    private final CookingConfig.Eating eating;
-    private final Map<String, CookingConfig.Meal> meals;
+    private CookingConfig.Eating eating;
+    private Map<String, CookingConfig.Meal> meals;
     private final VitalsService vitals;
     private final Messages messages;
     private final RandomGenerator random;
@@ -48,6 +48,12 @@ public final class CookingEatListener implements Listener {
         this.messages = messages;
         this.random = random;
         this.events = events;
+    }
+
+    /** cooking.yml이나 vitals.yml을 다시 읽었다. */
+    public void reload(CookingConfig.Eating eating, Map<String, CookingConfig.Meal> meals) {
+        this.eating = eating;
+        this.meals = meals;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

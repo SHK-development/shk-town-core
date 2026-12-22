@@ -15,11 +15,16 @@ import org.bukkit.entity.Player;
  */
 public final class CookingBench {
     private final WorkbenchEngine engine;
-    private final BenchConfig config;
+    private BenchConfig config;
 
     public CookingBench(WorkbenchEngine engine, BenchConfig config) {
         this.engine = engine;
         this.config = config;
+    }
+
+    /** workbench.yml을 다시 읽었다. 이미 열린 화면은 닫을 때까지 그대로다. */
+    public void config(BenchConfig next) {
+        config = next;
     }
 
     public BenchConfig config() {

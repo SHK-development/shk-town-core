@@ -7,6 +7,8 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,10 +20,17 @@ import java.util.UUID;
 public final class Certificates {
     private static final NamespacedKey OWNER = new NamespacedKey("shktown", "certificate_owner");
 
-    private final Map<String, ProfessionConfig> byItem;
+    private Map<String, ProfessionConfig> byItem;
 
-    public Certificates(Map<String, ProfessionConfig> byItem) {
-        this.byItem = Map.copyOf(byItem);
+    public Certificates(Collection<ProfessionConfig> professions) {
+        professions(professions);
+    }
+
+    /** 켜진 직업 목록을 바꾼다 (직업 설정을 다시 읽은 뒤). */
+    public void professions(Collection<ProfessionConfig> professions) {
+        var next = new HashMap<String, ProfessionConfig>();
+        professions.forEach(profession -> next.put(profession.certificateItem(), profession));
+        byItem = Map.copyOf(next);
     }
 
     public ItemStack create(ProfessionConfig profession, UUID owner) {
