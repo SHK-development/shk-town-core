@@ -10,6 +10,10 @@ import net.momirealms.customcrops.api.core.block.BreakReason;
 import net.momirealms.customcrops.api.core.block.CropBlock;
 import net.momirealms.customcrops.api.core.world.Pos3;
 import net.momirealms.customcrops.api.event.CropPlantEvent;
+import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
+import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
+import net.momirealms.craftengine.bukkit.api.event.CustomBlockInteractEvent;
+import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -619,17 +623,22 @@ final class FarmingPhases {
             boolean beside = plant(c, p, crop(6, 2, 1), "soybean");
             c.await(() -> records(c, "P6") == 1, T);
             boolean oneRecord = records(c, "P6") == 1;
-            // 심기 이벤트를 직접 만들지 않고 화분 윗면을 씨앗으로 우클릭한다 (CraftEngine·CustomCrops가 클릭을 처리하는 경로).
+            // 심기 이벤트를 직접 만들지 않고 화분을 씨앗으로 우클릭한 CraftEngine 이벤트부터 태운다. CustomCrops가 화분·씨앗·화분 허용
+            // 목록을 스스로 판정한다. 봇은 CraftEngine 접속자로 등록되지 않아 PlayerInteractEvent는 CraftEngine이 무시한다.
+            boolean ceUser = c.main(() -> BukkitAdaptor.adapt(p.player()) != null);
             c.run(() -> {
                 var pot = world().getBlockAt(plotX(6), Y, plotZ(6));
                 p.player().teleport(pot.getLocation().add(0.5, 1, 1.5));
-                Bukkit.getPluginManager().callEvent(new PlayerInteractEvent(p.player(), Action.RIGHT_CLICK_BLOCK,
-                        p.player().getInventory().getItemInMainHand(), pot, BlockFace.UP, EquipmentSlot.HAND,
-                        new org.bukkit.util.Vector(0.5, 1, 0.5)));
+                Bukkit.getPluginManager().callEvent(new CustomBlockInteractEvent(p.player(), pot.getLocation(),
+                        pot.getLocation().add(0.5, 1, 0.5), CraftEngineBlocks.getCustomBlockState(pot), pot, BlockFace.UP,
+                        InteractionHand.MAIN_HAND, CustomBlockInteractEvent.Action.RIGHT_CLICK,
+                        p.player().getInventory().getItemInMainHand()));
             });
             boolean clicked = c.await(() -> point(c, crop(6, 0, 0)) == 0 && records(c, "P6") == 2, T);
-            c.check("FARM-L3-seed-click", "FARMING-REQ-003 (화분에 심기)", clicked,
-                    "우클릭으로 심기=" + clicked + " 점수=" + point(c, crop(6, 0, 0)) + " 기록=" + records(c, "P6"));
+            int seeds = c.main(() -> p.player().getInventory().getItemInMainHand().getAmount());
+            c.check("FARM-L3-seed-click", "FARMING-REQ-003 (화분에 심기)", clicked && seeds == 0,
+                    "우클릭으로 심기=" + clicked + " 점수=" + point(c, crop(6, 0, 0)) + " 기록=" + records(c, "P6")
+                            + " 남은 씨앗=" + seeds + " (봇의 CraftEngine 등록=" + ceUser + ")");
             c.check("FARM-L1-center-water", "가운데 물", claimed && water && pots == 24 && dry && !center && beside && oneRecord,
                     "등록=" + claimed + " 가운데 물=" + water + " 화분=" + pots + " 아래 칸 비어 있음=" + dry + " 가운데 심기="
                             + center + " 옆 칸 심기=" + beside + " 기록=" + records(c, "P6"));
