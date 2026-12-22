@@ -337,7 +337,7 @@ final class FishingPhases {
             c.give(p, PERCH, 60);
             c.give(p, CARP, 10);
             var perch = c.command(p, "낚시납품 농어", "납품을 완료했", T);
-            var again = c.command(p, "낚시납품 농어", "오늘 이미", T);
+            var again = c.command(p, "낚시납품 농어", "이미 완료", T);
             var carp = c.command(p, "낚시납품 잉어", "납품을 완료했", T);
             c.check("FISH-G1-delivery", "FISHING-REQ-010", c.balance(p) == 30_000 && c.count(p, PERCH) == 30
                             && c.count(p, CARP) == 0 && c.count(p, "shktown:fishing_box") == 1,
