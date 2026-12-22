@@ -7,6 +7,7 @@ import kr.shkworld.shktown.bootstrap.LivingBootstrap;
 import kr.shkworld.shktown.bootstrap.MarketBootstrap;
 import kr.shkworld.shktown.command.admin.LicenseCommands;
 import kr.shkworld.shktown.command.admin.ServerCommands;
+import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.ProfessionalSlotSettings;
 import kr.shkworld.shktown.core.license.TutorialLicenseGrantSettings;
@@ -965,6 +966,9 @@ public class SHKTown extends JavaPlugin {
                 vendingTheft.police(police);
                 vendingTheft.policeOnDuty(police == null ? null : police::onDutyIds);
                 vendingTheft.enable();
+                var theft = vendingTheft;
+                configs.registerLocated("theft", yaml -> LiveConfigs.Change.of(theft.prepareReload(
+                        kr.shkworld.shktown.config.theft.TheftSettings.load(yaml), locations.refs())));
                 if (civil != null) {
                     // 흉조 중 공무직 근무 시간 정지 (POL-108)
                     civil.omen(vendingTheft::omened);
@@ -997,12 +1001,21 @@ public class SHKTown extends JavaPlugin {
                         new kr.shkworld.shktown.listener.pawn.Pawnshop.Appraising(appraisalRules, appraisalServices,
                                 economy.pawnPurchases()));
                 pawnshop.playEvents(alphaData.events());
-                pawnshop.screen(kr.shkworld.shktown.core.pawn.PawnScreenSettings.parse(
-                        getConfig().getString("pawnshop.screen", "chest"),
-                        getConfig().getString("pawnshop.glyphwork-menu", "shk-pawnshop"),
-                        getConfig().getLong("pawnshop.command-session-seconds", 600),
-                        getConfig().getDouble("pawnshop.command-radius", 8), getLogger()::warning));
+                pawnshop.screen(pawnScreen(getConfig(), getLogger()::warning));
                 pawnshop.enable();
+                var pawn = pawnshop;
+                configs.register("pawnshop", yaml -> {
+                    var rules = kr.shkworld.shktown.config.pawn.PawnRulesLoader.load(yaml);
+                    var appraisal = kr.shkworld.shktown.config.pawn.PawnRulesLoader.loadAppraisal(yaml, rules);
+                    return LiveConfigs.Change.of(() -> pawn.reload(rules, appraisal));
+                });
+                configs.registerKeys(yaml -> {
+                    var screen = pawnScreen(yaml, warning -> {
+                        throw new IllegalArgumentException(warning);
+                    });
+                    boolean enabled = yaml.getBoolean("pawnshop.enabled", false);
+                    return LiveConfigs.Change.of(() -> pawn.reload(enabled, screen));
+                }, "pawnshop");
                 if (livingJobs != null) {
                     livingJobs.placeholders(pawnshop::placeholder, kr.shkworld.shktown.core.pawn.PawnBoard.PREFIX);
                 }
@@ -1014,10 +1027,16 @@ public class SHKTown extends JavaPlugin {
                 try {
                     var repairSettings = kr.shkworld.shktown.config.repair.RepairSettingsLoader.load(
                             kr.shkworld.shktown.config.ServerYaml.load(this, "repair.yml"));
-                    new kr.shkworld.shktown.listener.repair.RepairStation(this, messages, gate, repairSettings,
+                    var repair = new kr.shkworld.shktown.listener.repair.RepairStation(this, messages, gate, repairSettings,
                             economy.repairPayments(), new kr.shkworld.shktown.service.repair.RepairBudget(treasuryStorage),
                             deficitAlerts, new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), locations.refs(),
-                            currency).enable();
+                            currency);
+                    repair.enable();
+                    configs.registerLocated("repair", yaml -> {
+                        var next = kr.shkworld.shktown.config.repair.RepairSettingsLoader.load(yaml);
+                        var refs = locations.refs();
+                        return LiveConfigs.Change.of(() -> repair.reload(next, refs));
+                    });
                     new kr.shkworld.shktown.listener.repair.BrokenTools(this, messages).enable();
                 } catch (java.io.IOException | RuntimeException e) {
                     getLogger().log(Level.SEVERE, "수리를 초기화하지 못했습니다(repair.yml 확인).", e);
@@ -1026,6 +1045,15 @@ public class SHKTown extends JavaPlugin {
         } else {
             getLogger().info("CraftEngine, Vault가 모두 있어야 생활 직업을 시작합니다.");
         }
+    }
+
+    private static kr.shkworld.shktown.core.pawn.PawnScreenSettings pawnScreen(
+            org.bukkit.configuration.ConfigurationSection config, java.util.function.Consumer<String> warning) {
+        return kr.shkworld.shktown.core.pawn.PawnScreenSettings.parse(
+                config.getString("pawnshop.screen", "chest"),
+                config.getString("pawnshop.glyphwork-menu", "shk-pawnshop"),
+                config.getLong("pawnshop.command-session-seconds", 600),
+                config.getDouble("pawnshop.command-radius", 8), warning);
     }
 
     /** 경찰 조회 (시스템 범죄 인원 조건 등). 공무직이 꺼져 있으면 null. */

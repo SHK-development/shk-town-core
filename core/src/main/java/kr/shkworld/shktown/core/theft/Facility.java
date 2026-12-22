@@ -3,6 +3,7 @@ package kr.shkworld.shktown.core.theft;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * 절도 시설 한 곳(자판기·주택)의 개방 상태 (절도 기획서 §3.마·사). 시각은 밀리초 단위 단조 시계를 받는다.
@@ -26,8 +27,10 @@ public final class Facility {
     }
 
     private final String id;
-    private final Timing timing;
+    private final Supplier<Timing> timingNow;
     private final LongSupplier regenMillisNow;
+    /** 이번 회차의 시간·기회. */
+    private Timing timing;
     private long regenMillis;
     private UUID opener;
     private long openedAt;
@@ -35,16 +38,18 @@ public final class Facility {
     private boolean everOpened;
 
     public Facility(String id, Timing timing) {
-        this(id, timing, timing::regenMillis);
+        this(id, () -> timing, timing::regenMillis);
     }
 
     /**
-     * @param regenMillisNow 재생성 대기시간을 그때그때 알려 준다 (시간 배율 반영용). 개방할 때 한 번 읽어 그 회차에 쓰므로,
+     * @param timingNow      시간·기회 설정을 그때그때 알려 준다 (설정 다시 읽기 반영용).
+     * @param regenMillisNow 재생성 대기시간을 그때그때 알려 준다 (시간 배율 반영용). 둘 다 개방할 때 한 번 읽어 그 회차에 쓰므로,
      *                       값이 바뀌어도 이미 열린 회차의 재생성은 이전 값으로 끝나고 다음 회차부터 바뀐다.
      */
-    public Facility(String id, Timing timing, LongSupplier regenMillisNow) {
+    public Facility(String id, Supplier<Timing> timingNow, LongSupplier regenMillisNow) {
         this.id = id;
-        this.timing = timing;
+        this.timingNow = timingNow;
+        this.timing = timingNow.get();
         this.regenMillisNow = regenMillisNow;
         this.regenMillis = timing.regenMillis();
     }
@@ -76,6 +81,7 @@ public final class Facility {
         }
         opener = player;
         openedAt = now;
+        timing = timingNow.get();
         regenMillis = Math.max(0, regenMillisNow.getAsLong());
         chancesLeft = timing.chances();
         everOpened = true;

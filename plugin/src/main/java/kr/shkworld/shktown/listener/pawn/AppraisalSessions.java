@@ -47,6 +47,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -85,10 +86,14 @@ public final class AppraisalSessions implements Listener {
         public static final Services NONE = new Services(null, () -> null, Optional::empty, id -> false, "");
     }
 
+    /** 감정 조건 (pawnshop.yml). 화면은 열 때의 조건을 끝까지 쓴다: 보여 준 감정료·확률과 실제가 어긋나지 않는다. */
+    public record Terms(PawnRules pawn, AppraisalRules appraisal) {}
+
     private enum Phase { STARTING, RUNNING }
 
     private final class Screen implements InventoryHolder {
         private final Mode mode;
+        private final Terms terms = AppraisalSessions.this.terms;
         private final Inventory inventory;
         /** 직접 감정의 등급 (화면을 열 때 확인한 것, 표시용). */
         private final ProfessionalGrade grade;
@@ -132,9 +137,8 @@ public final class AppraisalSessions implements Listener {
     private final JavaPlugin plugin;
     private final Messages messages;
     private final ServiceGate gate;
-    private final boolean enabled;
-    private final PawnRules rules;
-    private final AppraisalRules appraisal;
+    private final BooleanSupplier enabled;
+    private Terms terms;
     /** 아이템을 CraftEngine에서 만들 수 있나 (없는 아이템이 걸린 감정은 끈다). */
     private final Predicate<String> available;
     /** 감정 보상 지급 (현금다발 원금 기록 포함). 지급한 것의 표시 목록을 돌려준다. */
@@ -154,21 +158,25 @@ public final class AppraisalSessions implements Listener {
         this.events = events == null ? kr.shkworld.shktown.service.alpha.PlayEvents.NONE : events;
     }
 
-    public AppraisalSessions(JavaPlugin plugin, Messages messages, ServiceGate gate, boolean enabled, PawnRules rules,
-                             AppraisalRules appraisal, Predicate<String> available,
+    public AppraisalSessions(JavaPlugin plugin, Messages messages, ServiceGate gate, BooleanSupplier enabled, Terms terms,
+                             Predicate<String> available,
                              BiFunction<Player, Map<String, Integer>, List<String>> give, PlayerTasks tasks,
                              Services services, Consumer<Player> back) {
         this.plugin = plugin;
         this.messages = messages;
         this.gate = gate;
         this.enabled = enabled;
-        this.rules = rules;
-        this.appraisal = appraisal;
+        this.terms = terms;
         this.available = available;
         this.give = give;
         this.tasks = tasks;
         this.services = services;
         this.back = back;
+    }
+
+    /** 다시 읽은 조건으로 바꾼다. 이미 열린 화면과 진행 중인 감정은 이전 조건으로 끝난다. */
+    public void terms(Terms terms) {
+        this.terms = terms;
     }
 
     public void enable() {
@@ -211,7 +219,7 @@ public final class AppraisalSessions implements Listener {
      * 감정료·돋보기·확률은 대리 감정 그대로다. 감정 대상이 아니거나 아직 쓸 수 없는 아이템이면 열지 않고 false.
      */
     public boolean openProxy(Player player, String item) {
-        if (!appraisal.odds().containsKey(item) || !targetUsable(item)) {
+        if (!terms.appraisal().odds().containsKey(item) || !targetUsable(terms, item)) {
             return false;
         }
         var screen = new Screen(Mode.PROXY, null);
@@ -225,7 +233,7 @@ public final class AppraisalSessions implements Listener {
 
     /** 감정 대상 아이템 ID (명령 탭 완성용). */
     public java.util.Set<String> targets() {
-        return appraisal.odds().keySet().stream().filter(this::targetUsable)
+        return terms.appraisal().odds().keySet().stream().filter(item -> targetUsable(terms, item))
                 .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
     }
 
@@ -236,7 +244,7 @@ public final class AppraisalSessions implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND
-                || !appraisal.magnifierItem().equals(CustomItems.id(event.getItem()))) {
+                || !terms.appraisal().magnifierItem().equals(CustomItems.id(event.getItem()))) {
             return;
         }
         var block = event.getClickedBlock();
@@ -246,7 +254,7 @@ public final class AppraisalSessions implements Listener {
         }
         event.setCancelled(true);
         var player = event.getPlayer();
-        if (!enabled) {
+        if (!enabled.getAsBoolean()) {
             messages.send(player, "pawnshop.disabled");
             return;
         }
@@ -274,19 +282,20 @@ public final class AppraisalSessions implements Listener {
     }
 
     private void open(Player player, Screen screen) {
-        screen.selected = firstHeld(player);
+        screen.selected = firstHeld(player, screen.terms);
         draw(player, screen, null);
         player.openInventory(screen.inventory);
     }
 
-    private String firstHeld(Player player) {
-        return appraisal.odds().keySet().stream().filter(item -> targetUsable(item) && CustomItems.count(player, item) > 0)
+    private String firstHeld(Player player, Terms terms) {
+        return terms.appraisal().odds().keySet().stream().filter(item -> targetUsable(terms, item) && CustomItems.count(player, item) > 0)
                 .findFirst().orElse(null);
     }
 
     /** 화면을 다시 그린다. {@code progress}가 있으면 진행 중 표시. */
     private void draw(Player player, Screen screen, Session progress) {
         var inventory = screen.inventory;
+        var appraisal = screen.terms.appraisal();
         inventory.clear();
         int index = 0;
         for (var entry : appraisal.odds().entrySet()) {
@@ -294,7 +303,7 @@ public final class AppraisalSessions implements Listener {
                 break;
             }
             String item = entry.getKey();
-            if (!targetUsable(item)) {
+            if (!targetUsable(screen.terms, item)) {
                 continue;
             }
             var odds = entry.getValue();
@@ -326,11 +335,11 @@ public final class AppraisalSessions implements Listener {
     }
 
     private ItemStack startButton(Screen screen) {
-        var seconds = seconds();
+        var seconds = seconds(screen.terms);
         List<Component> lore = screen.mode == Mode.PROXY
-                ? List.of(messages.get("appraisal.proxy-guide", "fee", Won.format(appraisal.proxyFee())),
+                ? List.of(messages.get("appraisal.proxy-guide", "fee", Won.format(screen.terms.appraisal().proxyFee())),
                 messages.get("appraisal.hold-still", "seconds", seconds),
-                messages.get("appraisal.proxy-cancel", "fee", Won.format(appraisal.proxyFee())))
+                messages.get("appraisal.proxy-cancel", "fee", Won.format(screen.terms.appraisal().proxyFee())))
                 : List.of(messages.get("appraisal.direct-guide", "grade", screen.grade == null ? "-" : screen.grade.label(),
                         "bonus", percent(bonus(screen))),
                 messages.get("appraisal.hold-still", "seconds", seconds),
@@ -339,10 +348,10 @@ public final class AppraisalSessions implements Listener {
     }
 
     private ItemStack progressButton(Session session) {
-        int total = totalTicks();
+        int total = totalTicks(session.screen.terms);
         int done = Math.min(session.elapsedTicks, total);
         return button(Material.CLOCK, "appraisal.progress", List.of(messages.get("appraisal.progress-guide")),
-                "done", String.format(java.util.Locale.ROOT, "%.1f", done / 20.0), "seconds", seconds());
+                "done", String.format(java.util.Locale.ROOT, "%.1f", done / 20.0), "seconds", seconds(session.screen.terms));
     }
 
     private double bonus(Screen screen) {
@@ -385,7 +394,7 @@ public final class AppraisalSessions implements Listener {
         for (int i = 0; i < TARGET_SLOTS.length; i++) {
             if (TARGET_SLOTS[i] == slot) {
                 var item = CustomItems.id(screen.inventory.getItem(slot));
-                if (item != null && appraisal.odds().containsKey(item) && CustomItems.count(player, item) > 0) {
+                if (item != null && screen.terms.appraisal().odds().containsKey(item) && CustomItems.count(player, item) > 0) {
                     screen.selected = item;
                     draw(player, screen, null);
                 }
@@ -401,7 +410,7 @@ public final class AppraisalSessions implements Listener {
 
     private void start(Player player, Screen screen) {
         var id = player.getUniqueId();
-        if (!enabled) {
+        if (!enabled.getAsBoolean()) {
             messages.send(player, "pawnshop.disabled");
             return;
         }
@@ -414,7 +423,7 @@ public final class AppraisalSessions implements Listener {
             messages.send(player, "appraisal.no-target");
             return;
         }
-        var refusal = shortage(player, target);
+        var refusal = shortage(player, screen.terms, target);
         if (refusal != null) {
             messages.show(player, refusal);
             return;
@@ -431,7 +440,7 @@ public final class AppraisalSessions implements Listener {
                 return;
             }
             sessions.put(id, session);
-            var request = new TripFareService.Request(id, FEE_KIND, "proxy", "any", appraisal.proxyFee(),
+            var request = new TripFareService.Request(id, FEE_KIND, "proxy", "any", screen.terms.appraisal().proxyFee(),
                     services.currency());
             tasks.run(id, connection -> fees.start(connection, request), result -> charged(player, session, result),
                     () -> {
@@ -457,17 +466,17 @@ public final class AppraisalSessions implements Listener {
     }
 
     /** 시작에 부족한 것 (메인 스레드에서 다시 확인할 때도 쓴다). 없으면 null. */
-    private Component shortage(Player player, String target) {
-        if (!targetUsable(target)) {
+    private Component shortage(Player player, Terms terms, String target) {
+        if (!targetUsable(terms, target)) {
             return messages.get("appraisal.unavailable-target");
         }
         if (CustomItems.count(player, target) < 1) {
             return messages.get("appraisal.no-target");
         }
-        if (CustomItems.count(player, appraisal.magnifierItem()) < 1) {
+        if (CustomItems.count(player, terms.appraisal().magnifierItem()) < 1) {
             return messages.get("appraisal.no-magnifier");
         }
-        int slots = rules.appraisals().get(target).maxKinds();
+        int slots = terms.pawn().appraisals().get(target).maxKinds();
         long empty = java.util.Arrays.stream(player.getInventory().getStorageContents())
                 .filter(stack -> stack == null || stack.isEmpty()).count();
         if (empty < slots) {
@@ -483,7 +492,7 @@ public final class AppraisalSessions implements Listener {
         switch (result) {
             case TripFareService.Start.Insufficient ignored -> {
                 sessions.remove(id, session);
-                tell(player, messages.get("appraisal.insufficient", "fee", Won.format(appraisal.proxyFee())));
+                tell(player, messages.get("appraisal.insufficient", "fee", Won.format(session.screen.terms.appraisal().proxyFee())));
             }
             case TripFareService.Start.Duplicate ignored -> {
                 sessions.remove(id, session);
@@ -509,7 +518,7 @@ public final class AppraisalSessions implements Listener {
 
     /** 결제·라이센스 확인이 끝난 뒤 진행을 시작한다. 그 사이 조건이 바뀌었으면 취소(환불)한다. */
     private void begin(Player player, Session session) {
-        var refusal = player.isOnline() ? shortage(player, session.target) : messages.get("appraisal.no-target");
+        var refusal = player.isOnline() ? shortage(player, session.screen.terms, session.target) : messages.get("appraisal.no-target");
         if (refusal != null || player.getOpenInventory().getTopInventory().getHolder() != session.screen) {
             if (refusal != null) {
                 tell(player, refusal);
@@ -546,19 +555,19 @@ public final class AppraisalSessions implements Listener {
             return;
         }
         session.elapsedTicks += TICK_PERIOD;
-        if (session.elapsedTicks >= totalTicks()) {
+        if (session.elapsedTicks >= totalTicks(session.screen.terms)) {
             finish(player, session);
         } else if (session.elapsedTicks % 10 == 0) {
             session.screen.inventory.setItem(START_SLOT, progressButton(session));
         }
     }
 
-    private int totalTicks() {
-        return Math.max(TICK_PERIOD, TimeSettings.ticks("appraisal", (int) Math.round(appraisal.seconds() * 20)));
+    private static int totalTicks(Terms terms) {
+        return Math.max(TICK_PERIOD, TimeSettings.ticks("appraisal", (int) Math.round(terms.appraisal().seconds() * 20)));
     }
 
-    private String seconds() {
-        return trim(totalTicks() / 20.0);
+    private static String seconds(Terms terms) {
+        return trim(totalTicks(terms) / 20.0);
     }
 
     private static String trim(double value) {
@@ -573,15 +582,16 @@ public final class AppraisalSessions implements Listener {
     private void finish(Player player, Session session) {
         var id = player.getUniqueId();
         session.timer.cancel();
-        var refusal = shortage(player, session.target);
+        var refusal = shortage(player, session.screen.terms, session.target);
         if (refusal != null) {
             tell(player, refusal);
             cancel(id, "changed");
             return;
         }
         sessions.remove(id);
+        var appraisal = session.screen.terms.appraisal();
         var odds = appraisal.odds().get(session.target);
-        var table = rules.appraisals().get(session.target);
+        var table = session.screen.terms.pawn().appraisals().get(session.target);
         var mode = session.screen.mode;
         var verdict = AppraisalRules.judge(odds, table, mode == Mode.DIRECT ? session.bonus : 0, ThreadLocalRandom.current());
         var magnifier = appraisal.magnifierItem();
@@ -614,21 +624,20 @@ public final class AppraisalSessions implements Listener {
         } else {
             grantXp(id, xp);
         }
-        messages.show(player, result(verdict, targetName, got, xp));
+        messages.show(player, result(verdict, targetName, CustomItems.displayName(magnifier), got, xp));
         if (player.getOpenInventory().getTopInventory().getHolder() == session.screen) {
-            session.screen.selected = CustomItems.count(player, session.target) > 0 ? session.target : firstHeld(player);
+            session.screen.selected = CustomItems.count(player, session.target) > 0 ? session.target : firstHeld(player, session.screen.terms);
             draw(player, session.screen, null);
         }
     }
 
-    private Component result(Verdict verdict, String target, List<String> got, int xp) {
+    private Component result(Verdict verdict, String target, String magnifierName, List<String> got, int xp) {
         String suffix = xp > 0 ? "-xp" : "";
         return switch (verdict) {
             case Verdict.Success success when got.isEmpty() -> messages.get("appraisal.result-empty" + suffix, "item", target, "xp", xp);
             case Verdict.Success success -> messages.get("appraisal.result-success" + suffix, "item", target,
                     "contents", String.join(", ", got), "xp", xp);
             case Verdict.Failure failure -> {
-                var magnifierName = CustomItems.displayName(appraisal.magnifierItem());
                 var destroyed = new ArrayList<String>();
                 var returned = new ArrayList<String>();
                 (failure.targetDestroyed() ? destroyed : returned).add(target);
@@ -799,9 +808,9 @@ public final class AppraisalSessions implements Listener {
 
     // ---------------------------------------------------------------- 공통
 
-    private boolean targetUsable(String item) {
-        var table = rules.appraisals().get(item);
-        return table != null && available.test(item) && available.test(appraisal.magnifierItem())
+    private boolean targetUsable(Terms terms, String item) {
+        var table = terms.pawn().appraisals().get(item);
+        return table != null && available.test(item) && available.test(terms.appraisal().magnifierItem())
                 && table.items().stream().allMatch(available);
     }
 

@@ -66,4 +66,12 @@ class PawnAccessTest {
         assertThrows(IllegalArgumentException.class, () -> new PawnAccess(0, 8));
         assertThrows(IllegalArgumentException.class, () -> new PawnAccess(1000, 0));
     }
+
+    @Test
+    void newLimitsApplyToOpenSessions() {
+        access.opened(PLAYER, SHOP, 0);
+        access.limits(10_000, 2);
+        assertEquals(Verdict.TOO_FAR, access.check(PLAYER, new Spot("world", 104, 64, 100), 1_000));
+        assertEquals(Verdict.NO_SESSION, access.check(PLAYER, SHOP, 11_001));
+    }
 }

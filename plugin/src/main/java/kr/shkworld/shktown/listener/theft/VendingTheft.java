@@ -84,8 +84,8 @@ public final class VendingTheft implements Listener {
     private final JavaPlugin plugin;
     private final Messages messages;
     private final ServiceGate gate;
-    private final TheftSettings settings;
-    private final TheftSettings.Site vending;
+    private TheftSettings settings;
+    private TheftSettings.Site vending;
     private final DataSource database;
     private final Supplier<ProfessionalProgressRepository> progress;
     private final PlayerTasks tasks;
@@ -93,7 +93,7 @@ public final class VendingTheft implements Listener {
 
     /** 등록된 자판기: 블록 키 → 상태. */
     private final Map<String, Facility> sites = new LinkedHashMap<>();
-    private final LocationRefs refs;
+    private LocationRefs refs;
     /** theft-sites.yml에 {ref: 지점 id}로 적힌 항목: 지점 id 목록(풀리지 않은 것 포함)과 풀린 블록 키 → id. 저장할 때 ref 그대로 되돌려 쓴다. */
     private List<String> siteRefs = List.of();
     private Map<String, String> siteRefKeys = Map.of();
@@ -154,8 +154,24 @@ public final class VendingTheft implements Listener {
         this.buffs = buffs == null ? BuffLookup.NONE : buffs;
     }
 
+    /** 다시 읽은 theft.yml과 자판기 위치(theft-sites.yml)로 바꾸는 일을 준비한다. 이미 열린 자판기는 그 회차의 시간·기회로 끝난다. */
+    public Runnable prepareReload(TheftSettings settings, LocationRefs refs)
+            throws IOException, org.bukkit.configuration.InvalidConfigurationException {
+        var yaml = new YamlConfiguration();
+        var file = new File(plugin.getDataFolder(), SITES_FILE);
+        if (file.exists()) {
+            yaml.load(file);
+        }
+        return () -> {
+            this.settings = settings;
+            this.vending = settings.vending();
+            this.refs = refs;
+            loadSites(yaml);
+        };
+    }
+
     public void enable() {
-        loadSites();
+        loadSites(YamlConfiguration.loadConfiguration(new File(plugin.getDataFolder(), SITES_FILE)));
         var command = plugin.getCommand("shktheft");
         if (command != null) {
             command.setExecutor(this::command);
@@ -610,7 +626,7 @@ public final class VendingTheft implements Listener {
                 var ref = siteRefKeys.get(key);
                 if (ref != null) {
                     sender.sendMessage("이 자판기는 theft-sites.yml에 지점 " + ref + "(locations.yml)로 적혀 있어 명령으로 "
-                            + (sub.equals("add") ? "등록" : "해제") + "할 수 없습니다. 파일을 고친 뒤 재시작하세요.");
+                            + (sub.equals("add") ? "등록" : "해제") + "할 수 없습니다. 파일을 고친 뒤 /shktown reload theft 를 실행하세요.");
                     return true;
                 }
                 var request = audit.request(sender, "theft." + sub, args, 1);
@@ -656,21 +672,21 @@ public final class VendingTheft implements Listener {
 
     /** 재생성 대기시간에 time.yml scale.vending-regen을 곱하는 자판기. */
     private Facility newFacility(String key) {
-        return new Facility(key, vending.timing(), () -> TimeSettings.millis("vending-regen", vending.timing().regenMillis()));
+        return new Facility(key, () -> vending.timing(), () -> TimeSettings.millis("vending-regen", vending.timing().regenMillis()));
     }
 
     private static String key(Block block) {
         return block.getWorld().getName() + "," + block.getX() + "," + block.getY() + "," + block.getZ();
     }
 
-    private void loadSites() {
-        var file = new File(plugin.getDataFolder(), SITES_FILE);
-        var yaml = YamlConfiguration.loadConfiguration(file);
+    private void loadSites(YamlConfiguration yaml) {
         var list = TheftSiteList.parse(yaml.getList("vending", List.of()), refs);
         siteRefs = list.refs();
         siteRefKeys = list.refKeys();
+        var before = Map.copyOf(sites);
+        sites.clear();
         for (var key : list.keys()) {
-            sites.put(key, newFacility(key));
+            sites.put(key, before.containsKey(key) ? before.get(key) : newFacility(key));
         }
     }
 

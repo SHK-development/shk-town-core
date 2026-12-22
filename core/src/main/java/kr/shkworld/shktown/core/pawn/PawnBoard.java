@@ -52,7 +52,7 @@ public final class PawnBoard {
 
     private record Cached(Snapshot snapshot, long at) {}
 
-    private final Map<String, Long> prices = new LinkedHashMap<>();
+    private volatile Map<String, Long> prices;
     private final Function<UUID, Snapshot> reader;
     private final BooleanSupplier mainThread;
     private final Consumer<Runnable> runOnMain;
@@ -68,12 +68,19 @@ public final class PawnBoard {
      */
     public PawnBoard(PawnRules rules, Function<UUID, Snapshot> reader, BooleanSupplier mainThread,
                      Consumer<Runnable> runOnMain, LongSupplier clock, long ttlMillis) {
-        rules.prices().forEach((item, price) -> prices.put(PawnCommandLine.shortId(item), price));
+        rules(rules);
         this.reader = reader;
         this.mainThread = mainThread;
         this.runOnMain = runOnMain;
         this.clock = clock;
         this.ttlMillis = ttlMillis;
+    }
+
+    /** 화면에 보여 줄 판매 가격을 바꾼다. */
+    public void rules(PawnRules rules) {
+        var next = new LinkedHashMap<String, Long>();
+        rules.prices().forEach((item, price) -> next.put(PawnCommandLine.shortId(item), price));
+        prices = next;
     }
 
     /** 플레이어가 나갔다. */

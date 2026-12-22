@@ -30,11 +30,16 @@ public final class PawnAccess {
 
     private record Session(Spot origin, long lastUsed) {}
 
-    private final long sessionMillis;
-    private final double radius;
+    private long sessionMillis;
+    private double radius;
     private final Map<UUID, Session> sessions = new HashMap<>();
 
     public PawnAccess(long sessionMillis, double radius) {
+        limits(sessionMillis, radius);
+    }
+
+    /** 세션 시간·거리를 바꾼다. 이미 열린 세션도 새 값으로 판정한다. */
+    public final synchronized void limits(long sessionMillis, double radius) {
         if (sessionMillis < 1 || !(radius > 0)) {
             throw new IllegalArgumentException("세션 시간과 거리는 0보다 커야 합니다: " + sessionMillis + ", " + radius);
         }

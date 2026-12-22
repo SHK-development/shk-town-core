@@ -92,13 +92,13 @@ public final class Pawnshop implements Listener, CommandExecutor {
     private final JavaPlugin plugin;
     private final Messages messages;
     private final ServiceGate gate;
-    private final boolean enabled;
+    private boolean enabled;
     private final PawnService service;
     private final PawnDesk desk;
     /** 교환 기록·감정·구매가 쓰는 DB 실행기 (database가 없으면 null). */
     private final javax.sql.DataSource database;
     private kr.shkworld.shktown.task.PlayerTasks tasks;
-    private final Appraising appraising;
+    private Appraising appraising;
     private AppraisalSessions sessions;
     private ItemPurchases purchases;
     private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
@@ -145,6 +145,33 @@ public final class Pawnshop implements Listener, CommandExecutor {
         Objects.requireNonNull(plugin.getCommand("shkpawn"), "plugin.yml에 없는 명령: shkpawn").setExecutor(this);
         new PawnCommand(plugin, messages, service, access, () -> sessions).register();
         var rules = desk.rules();
+        tasks = service.load(database);
+        if (appraising.appraisal() != null) {
+            startAppraisal();
+        } else {
+            plugin.getLogger().warning("[전당포] 감정 설정(pawnshop.yml appraisal)이 없어 대리 감정·구매를 막습니다.");
+        }
+        CustomItems.afterItemsLoaded(plugin, rules.prices().keySet().iterator().next(), this::checkItems);
+        plugin.getLogger().info("[전당포] " + (enabled ? "켜짐" : "꺼짐(pawnshop.enabled: false)") + ", 화면 "
+                + (screen.glyphwork() ? "glyphwork(" + screen.menu() + ")" : "상자") + ", 판매 "
+                + rules.prices().size() + "종, 현금다발 " + rules.cash().size() + "종, 감정 " + rules.appraisals().size() + "종");
+    }
+
+    private void startAppraisal() {
+        sessions = new AppraisalSessions(plugin, messages, gate, () -> enabled,
+                new AppraisalSessions.Terms(desk.rules(), appraising.appraisal()),
+                id -> !service.missing().contains(id), service::give, tasks, appraising.sessions(),
+                player -> open(player, Page.MAIN));
+        sessions.playEvents(events);
+        sessions.enable();
+        if (tasks != null && appraising.purchases() != null) {
+            purchases = new ItemPurchases(plugin, tasks, appraising.purchases());
+        }
+    }
+
+    /** 설정에 적힌 아이템이 CraftEngine에 있는지 확인한다 (아이템 로드 뒤, 메인 스레드). */
+    private void checkItems() {
+        var rules = desk.rules();
         var ids = new java.util.LinkedHashSet<String>();
         ids.addAll(rules.prices().keySet());
         ids.addAll(rules.cash().keySet());
@@ -155,37 +182,56 @@ public final class Pawnshop implements Listener, CommandExecutor {
         if (appraising.appraisal() != null) {
             ids.add(appraising.appraisal().magnifierItem());
         }
-        tasks = service.load(database);
-        if (appraising.appraisal() != null) {
-            sessions = new AppraisalSessions(plugin, messages, gate, enabled, rules, appraising.appraisal(),
-                    id -> !service.missing().contains(id), service::give, tasks, appraising.sessions(),
-                    player -> open(player, Page.MAIN));
-            sessions.playEvents(events);
-            sessions.enable();
-            if (tasks != null && appraising.purchases() != null) {
-                purchases = new ItemPurchases(plugin, tasks, appraising.purchases());
+        // 감정 라이센스 설정은 직업 초기화 뒤에 생기므로 아이템 로드 시점에 더한다
+        appraising.sessions().license().get().ifPresent(config -> ids.add(config.certificateItem()));
+        service.missing().clear();
+        for (var id : ids) {
+            try {
+                CustomItems.create(id, 1);
+            } catch (RuntimeException e) {
+                service.missing().add(id);
             }
-        } else {
-            plugin.getLogger().warning("[전당포] 감정 설정(pawnshop.yml appraisal)이 없어 대리 감정·구매를 막습니다.");
         }
-        CustomItems.afterItemsLoaded(plugin, ids.iterator().next(), () -> {
-            // 감정 라이센스 설정은 직업 초기화 뒤에 생기므로 아이템 로드 시점에 더한다
-            appraising.sessions().license().get().ifPresent(config -> ids.add(config.certificateItem()));
-            for (var id : ids) {
-                try {
-                    CustomItems.create(id, 1);
-                } catch (RuntimeException e) {
-                    service.missing().add(id);
-                }
+        if (!service.missing().isEmpty()) {
+            plugin.getLogger().warning("[전당포] CraftEngine에 없는 아이템: " + service.missing()
+                    + " (판매 품목은 빠지고, 이 아이템이 나오는 감정은 꺼집니다)");
+        }
+    }
+
+    /**
+     * 다시 읽은 pawnshop.yml로 바꾼다. 열려 있는 전당포 상자 화면은 닫아 옛 가격을 보고 거래하지 않게 하고, 감정 화면은 열 때의
+     * 감정료·확률로 끝낸다.
+     */
+    public void reload(PawnRules rules, AppraisalRules appraisal) {
+        desk.rules(rules);
+        board.rules(rules);
+        appraising = new Appraising(appraisal, appraising.sessions(), appraising.purchases());
+        if (sessions == null) {
+            startAppraisal();
+        } else {
+            sessions.terms(new AppraisalSessions.Terms(rules, appraisal));
+        }
+        checkItems();
+        closeMenus();
+    }
+
+    /** 다시 읽은 config.yml pawnshop 값으로 바꾼다. */
+    public void reload(boolean enabled, PawnScreenSettings screen) {
+        this.enabled = enabled;
+        service.enabled(enabled);
+        this.screen = screen;
+        access.limits(screen.sessionSeconds() * 1000, screen.radius());
+        if (!enabled) {
+            closeMenus();
+        }
+    }
+
+    private void closeMenus() {
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            if (player.getOpenInventory().getTopInventory().getHolder() instanceof Menu) {
+                player.closeInventory();
             }
-            if (!service.missing().isEmpty()) {
-                plugin.getLogger().warning("[전당포] CraftEngine에 없는 아이템: " + service.missing()
-                        + " (판매 품목은 빠지고, 이 아이템이 나오는 감정은 꺼집니다)");
-            }
-        });
-        plugin.getLogger().info("[전당포] " + (enabled ? "켜짐" : "꺼짐(pawnshop.enabled: false)") + ", 화면 "
-                + (screen.glyphwork() ? "glyphwork(" + screen.menu() + ")" : "상자") + ", 판매 "
-                + rules.prices().size() + "종, 현금다발 " + rules.cash().size() + "종, 감정 " + rules.appraisals().size() + "종");
+        }
     }
 
     /** 서버 종료: 진행 중 감정을 취소한다. */

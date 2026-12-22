@@ -49,7 +49,7 @@ public final class PawnDesk {
         }
     }
 
-    private final PawnRules rules;
+    private PawnRules rules;
     /** 이번 기동에서 교환한 현금다발 ID (복제품 거절). */
     private final Set<String> exchanged = new HashSet<>();
 
@@ -59,6 +59,11 @@ public final class PawnDesk {
 
     public PawnRules rules() {
         return rules;
+    }
+
+    /** 다시 읽은 가격·원금표로 바꾼다. 교환한 현금다발 기록은 그대로다. */
+    public void rules(PawnRules rules) {
+        this.rules = rules;
     }
 
     public Result sell(Holdings holdings, Payout payout, String item, int amount) {

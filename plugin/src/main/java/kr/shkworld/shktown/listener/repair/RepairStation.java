@@ -104,12 +104,12 @@ public final class RepairStation implements Listener, CommandExecutor {
     private final JavaPlugin plugin;
     private final Messages messages;
     private final ServiceGate gate;
-    private final RepairSettings settings;
+    private RepairSettings settings;
     private final RepairPaymentService payments;
     private final RepairBudget budget;
     private final DeficitAlerts alerts;
     private final PlayerTasks tasks;
-    private final LocationRefs locations;
+    private LocationRefs locations;
     private final String currency;
     /**
      * 확정을 처리하는 중인 플레이어와 그 화면. 결제가 끝날 때까지 두 번째 확정을 받지 않고, 화면을 닫으면 다시 열며,
@@ -135,6 +135,17 @@ public final class RepairStation implements Listener, CommandExecutor {
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         Objects.requireNonNull(plugin.getCommand("shkrepair"), "plugin.yml에 없는 명령: shkrepair").setExecutor(this);
+        report();
+    }
+
+    /** 다시 읽은 repair.yml과 시설 위치로 바꾼다. 이미 열린 화면은 보여 준 견적으로 끝난다. */
+    public void reload(RepairSettings settings, LocationRefs locations) {
+        this.settings = settings;
+        this.locations = locations;
+        report();
+    }
+
+    private void report() {
         if (settings.statBonusRequested()) {
             plugin.getLogger().warning("[수리] stat-bonus.enabled가 켜져 있지만 repair_3 성공률 보너스는 기획 결정(G-6) 전이라 적용하지 않습니다.");
         }

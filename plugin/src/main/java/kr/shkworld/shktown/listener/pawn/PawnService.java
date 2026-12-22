@@ -46,7 +46,7 @@ public final class PawnService {
     private final JavaPlugin plugin;
     private final Messages messages;
     private final ServiceGate gate;
-    private final boolean enabled;
+    private boolean enabled;
     private final PawnDesk desk;
     private final PawnCounter counter;
     private final NamespacedKey principalKey;
@@ -70,6 +70,11 @@ public final class PawnService {
 
     public PawnDesk desk() {
         return desk;
+    }
+
+    /** 거래를 받을지 바꾼다 (config.yml pawnshop.enabled). */
+    void enabled(boolean enabled) {
+        this.enabled = enabled;
     }
 
     public PawnRules rules() {

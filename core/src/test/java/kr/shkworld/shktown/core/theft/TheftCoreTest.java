@@ -47,7 +47,7 @@ class TheftCoreTest {
     @Test
     void regenerationWaitIsReadAtOpenAndSurvivesAReloadMidCycle() {
         long[] regen = {30 * M};
-        var machine = new Facility("v2", new Facility.Timing(5 * M, 30 * M, 3), () -> regen[0]);
+        var machine = new Facility("v2", () -> new Facility.Timing(5 * M, 30 * M, 3), () -> regen[0]);
         assertTrue(machine.open(a, 0));
         regen[0] = 10 * M; // 운영자가 배율을 바꿔 reload했다: 이미 열린 회차는 그대로
         assertEquals(35 * M, machine.readyAt());
@@ -115,5 +115,17 @@ class TheftCoreTest {
         assertEquals(List.of(new PendingRewards.Reward("bag", 1, 7 * M)), rewards.due(a, 7 * M));
         assertEquals(2, rewards.voidAll(a), "12:08 체포 → 12:09, 12:14 보상 소멸");
         assertTrue(rewards.due(a, 20 * M).isEmpty());
+    }
+
+    @Test
+    void openTimeAndChancesChangeFromTheNextCycle() {
+        var timing = new Facility.Timing[]{new Facility.Timing(5 * M, 30 * M, 3)};
+        var machine = new Facility("v3", () -> timing[0], () -> timing[0].regenMillis());
+        assertTrue(machine.open(a, 0));
+        timing[0] = new Facility.Timing(1 * M, 1 * M, 1);
+        assertEquals(3, machine.chancesLeft(4 * M), "열린 회차는 이전 시간·기회로 끝난다");
+        assertTrue(machine.open(b, 35 * M));
+        assertEquals(1, machine.chancesLeft(35 * M));
+        assertEquals(37 * M, machine.readyAt());
     }
 }

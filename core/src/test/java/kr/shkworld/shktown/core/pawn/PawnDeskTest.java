@@ -184,4 +184,14 @@ class PawnDeskTest {
         assertEquals(Result.Refused.NOT_BUYABLE, desk.exchange("shktown:other", "b5", 100_000, new Note(), wallet));
         assertEquals(0, wallet.balance);
     }
+
+    @Test
+    void newPricesKeepTheRecordOfExchangedBundles() {
+        var desk = new PawnDesk(rules);
+        desk.markExchanged(List.of("note-1"));
+        var next = new PawnRules(Map.of(CAMERA, 90_000L), rules.cash(), Map.of());
+        desk.rules(next);
+        assertEquals(90_000L, desk.rules().prices().get(CAMERA));
+        assertTrue(desk.exchanged("note-1"), "가격을 다시 읽어도 같은 현금다발을 두 번 바꿔 주지 않는다");
+    }
 }
