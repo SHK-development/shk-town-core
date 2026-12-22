@@ -94,7 +94,7 @@ class TransitConfigTest {
         var taxi = Map.of("provisional", Map.of("base-fare", -5, "min-fare", 900, "max-fare", 100));
         var config = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), taxi), REGISTRY);
 
-        assertEquals(3500, config.taxi().baseFare());
+        assertEquals(4500, config.taxi().baseFare());
         assertEquals(0, config.taxi().minFare(), "min > max면 둘 다 기본값");
         assertEquals(100000, config.taxi().maxFare());
         assertEquals(2, config.warnings().size());

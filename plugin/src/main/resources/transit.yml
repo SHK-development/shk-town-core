@@ -100,15 +100,15 @@ taxi:
   inter-island: false       # [확정] 현재 섬 안에서만. true로 켜면 요금은 provisional의 섬 간 값을 쓴다
   # 목적지로 보여 줄 종류: building(아래 건물), taxi(승강장), bus(버스 정류장), train(기차역)
   destination-categories: [building, taxi, bus, train]
-  # 목적지를 고른 뒤 이동까지의 대기. 기다리는 동안 움직이거나 다치면 취소되고, 요금은 이동할 때 받는다. 0이면 바로 이동한다.
+  # 목적지를 고른 뒤 이동까지의 대기. 0이면 바로 이동한다. 1 이상이면 기다리는 동안 움직이거나 다쳤을 때 취소되고, 요금은 이동할 때 받는다.
   wait:
-    seconds: 3              # [확정] 최대 60
+    seconds: 0              # [확정] 바로 이동. 최대 60
     move-tolerance: 1.5     # 이만큼(블록)보다 멀리 움직이면 취소. 제자리 점프는 허용
     cancel-on-damage: true
-  # 요금 = base-fare + per-block x 거리. 거리는 동서로 떨어진 칸과 남북으로 떨어진 칸을 더한 값이다.
+  # 요금 = base-fare + per-block x 거리. 거리는 동서로 떨어진 칸과 남북으로 떨어진 칸을 더한 값이다 [임시].
   provisional:
-    base-fare: 3500         # [확정]
-    per-block: 10           # [임시] 1블록당
+    base-fare: 4500         # [확정]
+    per-block: 10           # [확정] 1블록당
     min-fare: 0
     max-fare: 100000
     # 아래 둘은 inter-island가 true일 때만 쓴다 [임시]. 거리는 출발 섬 기차역까지 + inter-island-distance + 도착 섬 기차역부터.

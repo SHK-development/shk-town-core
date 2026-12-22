@@ -53,9 +53,9 @@ class TransitConfigLoaderTest {
                 "좌표 미등록 말고 다른 경고는 없어야 한다: " + config.warnings());
         assertEquals(EnumSet.allOf(BlockedState.class), config.blocked());
         assertEquals(TransitConfig.DEFAULT_SEARCH_RANGE, config.searchRange());
-        assertEquals(3500, config.taxi().baseFare(), "택시 기본 3,500원 [확정]");
-        assertEquals(0, new java.math.BigDecimal(10).compareTo(config.taxi().perBlock()), "택시 1블록당 10원 [임시]");
-        assertEquals(3, config.taxiRide().waitSeconds(), "택시 이동 대기 3초 [확정]");
+        assertEquals(4500, config.taxi().baseFare(), "택시 기본 4,500원 [확정]");
+        assertEquals(0, new java.math.BigDecimal(10).compareTo(config.taxi().perBlock()), "택시 1블록당 10원 [확정]");
+        assertEquals(0, config.taxiRide().waitSeconds(), "택시는 바로 이동 [확정]");
         assertEquals(300, config.taxiRide().cooldownSeconds(), "택시 재사용 5분 [확정]");
         assertEquals(kr.shkworld.shktown.core.transit.TransitObjects.DEFAULT, config.objects());
     }

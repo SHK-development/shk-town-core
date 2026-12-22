@@ -114,7 +114,7 @@ class TransitOptionsTest {
 
         assertEquals(List.of("stand_b", "bus_a", "bus_b", "bus_c", "bus_d", "train_city"), ids(options), "지금 선 승강장과 다른 섬은 뺀다");
         assertEquals(100, options.getFirst().distance().orElseThrow(), 1e-9);
-        assertEquals(4500, options.getFirst().fare().orElseThrow(), "3500 + 10 * 100");
+        assertEquals(5500, options.getFirst().fare().orElseThrow(), "4500 + 10 * 100");
     }
 
     @Test
@@ -127,7 +127,7 @@ class TransitOptionsTest {
 
         assertEquals(List.of("stand_far", "train_city", "train_farm"), ids(options), "설정한 유형만");
         assertTrue(options.getFirst().distance().isEmpty());
-        assertEquals(18_000, options.getFirst().fare().orElseThrow(), "(3500 + 10 * 850) x 1.5");
+        assertEquals(19_500, options.getFirst().fare().orElseThrow(), "(4500 + 10 * 850) x 1.5");
     }
 
     @Test

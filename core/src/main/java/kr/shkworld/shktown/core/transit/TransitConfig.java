@@ -61,7 +61,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
      */
     public record TaxiRide(int waitSeconds, double moveTolerance, boolean cancelOnDamage, int cooldownSeconds,
                            boolean interIsland, Set<String> categories) {
-        static final TaxiRide DEFAULT = new TaxiRide(3, 1.5, true, 300, false,
+        static final TaxiRide DEFAULT = new TaxiRide(0, 1.5, true, 300, false,
                 Collections.unmodifiableSet(new LinkedHashSet<>(List.of("building", "taxi", "bus", "train"))));
 
         public TaxiRide {
@@ -76,7 +76,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
     public record TaxiProvisional(long baseFare, BigDecimal perBlock, long interIslandDistance,
                                   BigDecimal crossWorldSurchargePercent, long minFare, long maxFare) {
         static final TaxiProvisional DEFAULT =
-                new TaxiProvisional(3500, BigDecimal.TEN, 500, BigDecimal.valueOf(50), 0, 100_000);
+                new TaxiProvisional(4500, BigDecimal.TEN, 500, BigDecimal.valueOf(50), 0, 100_000);
     }
 
     /** 요금 키가 아예 없을 때와 올바르지 않을 때 모두 이 수단을 이용할 수 없게 한다. */
@@ -171,7 +171,7 @@ public record TransitConfig(Optional<Long> busFare, Optional<Long> trainFare, Ta
         if (rawSeconds != null) {
             var parsed = wholeNumber(rawSeconds);
             if (parsed == null || parsed < 0 || parsed > MAX_WAIT_SECONDS) {
-                warnings.add("taxi.wait.seconds: 0~" + MAX_WAIT_SECONDS + "의 정수여야 합니다 (" + rawSeconds + "), 임시 기본값 "
+                warnings.add("taxi.wait.seconds: 0~" + MAX_WAIT_SECONDS + "의 정수여야 합니다 (" + rawSeconds + "), 기본값 "
                         + d.waitSeconds() + " 사용");
             } else {
                 seconds = parsed.intValue();

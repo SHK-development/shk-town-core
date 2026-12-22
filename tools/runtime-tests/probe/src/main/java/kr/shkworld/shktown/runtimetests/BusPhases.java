@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Interaction;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -24,7 +25,8 @@ import org.bukkit.inventory.EquipmentSlot;
  *   <li>BUS-quit: 객실에서 접속을 끊으면 다음 접속 때 정류장으로 돌아온다. 요금은 더 내지 않는다.</li>
  *   <li>BUS-reload: 탑승 중 노선이 바뀌면 마지막 정류장에 내린다.</li>
  *   <li>BUS-teleport: 순간이동 노선은 같은 섬의 정류장을 골라 바로 이동한다.</li>
- *   <li>TAXI-ride: 대기 중 움직이면 요금 없이 취소되고, 기다리면 건물 앞으로 이동하며 재사용 대기가 걸린다.</li>
+ *   <li>TAXI-ride: 고르면 바로 건물 앞으로 이동해 요금을 한 번만 내고 재사용 대기가 걸린다. 설 자리가 없으면 환불하고 대기도 걸지 않는다.</li>
+ *   <li>TAXI-wait: 설정으로 대기를 켜면 기다리는 동안 움직였을 때 요금 없이 취소된다.</li>
  * </ul>
  * 한계: 보스바·타이틀·Glyphwork 화면과 버스·택시의 모양, 웅크리기 키 입력은 실제 클라이언트에서 본다.
  */
@@ -224,27 +226,57 @@ final class BusPhases {
         c.scenario("TAXI-ride", REFS, () -> {
             var stand = ground(c, world, 400.5, 800.5);
             var building = ground(c, world, 430.5, 840.5);
+            var walled = ground(c, world, 420.5, 860.5);
             register(c, admin, "taxi_01", stand);
             register(c, admin, "building_01", building);
+            register(c, admin, "building_03", walled);
+            fill(c, walled, Material.STONE);
             var bot = c.join("bus_taxi");
             c.setBalance(bot, 100_000);
             stand(c, bot, stand);
             var before = Paid.of(c, bot);
             boolean stands = clickVehicle(c, bot, 2.8F);
-            c.commandAny(bot, "교통 이용 building_01", 5_000, "초 뒤");
-            c.run(() -> bot.player().teleport(stand.clone().add(4, 0, 0)));
-            c.ticks(100);
-            boolean cancelled = c.main(() -> !near(bot, building)) && before.paid(c, bot, 0);
-            stand(c, bot, stand);
-            c.commandAny(bot, "교통 이용 building_01", 10_000, "도착했어요");
-            boolean there = c.main(() -> near(bot, building));
-            c.await(() -> Paid.confirmed(c, bot) == before.rows() + 1, 5_000);
+            var failed = c.commandAny(bot, "교통 이용 building_03", 10_000, "요금은 돌려드렸어요", "도착했어요");
+            boolean refunded = Ctx.has(failed, "요금은 돌려드렸어요") && c.main(() -> near(bot, stand)) && before.paid(c, bot, 0);
+            fill(c, walled, Material.AIR);
+            // 같은 틱에 두 번 골라도 한 번만 받는다. 앞의 실패는 재사용 대기를 시작하지 않는다.
+            c.run(() -> {
+                bot.take();
+                bot.player().performCommand("교통 이용 building_01");
+                bot.player().performCommand("교통 이용 building_01");
+            });
+            boolean there = c.await(() -> bot.saw("도착했어요") && near(bot, building), 10_000);
+            c.ticks(40);
             double fare = before.balance() - c.balance(bot);
+            long rows = Paid.confirmed(c, bot) - before.rows();
             stand(c, bot, stand);
             var again = c.commandAny(bot, "교통 이용 building_01", 8_000, "다시 이용할 수 있어요", "도착했어요");
-            c.check("TAXI-ride", REFS, stands && cancelled && there && fare == 3_500 + 10 * (30 + 40)
-                    && Ctx.has(again, "다시 이용할 수 있어요"), "택시 표시 " + stands + ", 움직이면 취소 " + cancelled + ", 건물 앞 도착 " + there
-                            + ", 요금 " + fare + ", 다시 이용=" + again);
+            boolean kept = before.balance() - c.balance(bot) == fare;
+            c.check("TAXI-ride", REFS, stands && refunded && there && fare == 4_500 + 10 * (30 + 40) && rows == 1
+                    && Ctx.has(again, "다시 이용할 수 있어요") && kept, "택시 표시 " + stands + ", 설 자리가 없으면 환불 " + refunded + " " + failed
+                            + ", 바로 도착 " + there + ", 요금 " + fare + ", 확정 거래 " + rows + ", 다시 이용=" + again + ", 추가 요금 없음 " + kept);
+            c.run(bot::quit);
+        });
+
+        c.scenario("TAXI-wait", REFS, () -> {
+            var stand = ground(c, world, 400.5, 800.5);
+            var building = ground(c, world, 430.5, 840.5);
+            var shipped = Files.readString(transit);
+            var waiting = shipped.replaceFirst("(\\R    seconds: )0 ", "$13 ");
+            Files.writeString(transit, waiting);
+            c.console("shktown reload transit " + Ctx.ADMIN_REASON);
+            c.ticks(20);
+            var bot = c.join("bus_taxi_wait");
+            c.setBalance(bot, 100_000);
+            stand(c, bot, stand);
+            var before = Paid.of(c, bot);
+            var called = c.commandAny(bot, "교통 이용 building_01", 5_000, "초 뒤", "도착했어요");
+            c.run(() -> bot.player().teleport(stand.clone().add(4, 0, 0)));
+            boolean told = c.await(() -> bot.saw("움직여서"), 5_000);
+            c.ticks(100);
+            boolean cancelled = c.main(() -> !near(bot, building)) && before.paid(c, bot, 0);
+            c.check("TAXI-wait", REFS, !waiting.equals(shipped) && Ctx.has(called, "초 뒤") && told && cancelled,
+                    "대기 안내=" + called + ", 취소 안내 " + told + ", 이동·요금 없음 " + cancelled + ", " + before.detail(c, bot));
             c.run(bot::quit);
         });
         c.run(admin::quit);
@@ -280,6 +312,15 @@ final class BusPhases {
 
     private static Location ground(Ctx c, World world, double x, double z) {
         return c.main(() -> new Location(world, x, world.getHighestBlockYAt((int) Math.floor(x), (int) Math.floor(z)) + 1, z));
+    }
+
+    /** 도착 지점의 기둥을 채우거나 비운다. 안전한 자리는 같은 기둥에서만 찾는다 (SafeSpots). */
+    private static void fill(Ctx c, Location at, Material material) {
+        c.run(() -> {
+            for (int dy = 0; dy <= 4; dy++) {
+                at.clone().add(0, dy, 0).getBlock().setType(material, false);
+            }
+        });
     }
 
     private static void stand(Ctx c, Bot bot, Location at) {
