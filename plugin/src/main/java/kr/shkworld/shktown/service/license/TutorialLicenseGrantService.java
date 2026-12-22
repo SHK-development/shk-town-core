@@ -15,12 +15,21 @@ import java.util.UUID;
 public final class TutorialLicenseGrantService {
     private final DataSource dataSource;
     private final LifeLicenseRepository licenses;
-    private final TutorialLicenseGrantSettings settings;
+    private volatile TutorialLicenseGrantSettings settings;
 
     public TutorialLicenseGrantService(DataSource dataSource, LifeLicenseRepository licenses, TutorialLicenseGrantSettings settings) {
         this.dataSource = Objects.requireNonNull(dataSource);
         this.licenses = Objects.requireNonNull(licenses);
         this.settings = Objects.requireNonNull(settings);
+    }
+
+    /** 다시 읽기(/shktown reload config). */
+    public void reload(TutorialLicenseGrantSettings settings) {
+        this.settings = Objects.requireNonNull(settings);
+    }
+
+    public TutorialLicenseGrantSettings settings() {
+        return settings;
     }
 
     /**
@@ -58,6 +67,7 @@ public final class TutorialLicenseGrantService {
             throw new IllegalStateException("최초 자격 지급에는 트랜잭션이 필요합니다.");
         }
 
+        var settings = this.settings;
         var granted = new ArrayList<LicenseType>();
         for (var type : settings.types()) {
             if (licenses.grantIfMissing(connection, playerId, type, settings.initialGrade(), settings.initialExperience())) {

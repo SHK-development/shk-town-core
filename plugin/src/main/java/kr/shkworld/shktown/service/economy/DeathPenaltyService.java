@@ -30,6 +30,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * 사망 페널티: 보유 돈의 일부를 잃는다 (POLICIES-POL-048 개발자 결정 2026-12-16 ④, 비율은 health.yml [임시] 5%).
@@ -56,16 +57,14 @@ public final class DeathPenaltyService implements DeathPenalty {
     private final PlayerTasks tasks;
     private final Messages messages;
     private final String currency;
-    private final BigDecimal percent;
+    /** 사망할 때마다 읽는다 (health.yml, 다시 읽기로 바뀐다). 0이면 페널티가 없다. */
+    private final Supplier<BigDecimal> percent;
     private final DeathInsurance insurance;
     private final Clock clock;
 
     public DeathPenaltyService(JavaPlugin plugin, EconomyTransactionRepository journal, ReceiptPayments payments,
                                InFlightTransactions inFlight, PlayerTasks tasks, Messages messages, String currency,
-                               BigDecimal percent, DeathInsurance insurance, Clock clock) {
-        if (percent.signum() < 0 || percent.compareTo(BigDecimal.valueOf(100)) > 0) {
-            throw new IllegalArgumentException("사망 페널티 비율은 0~100: " + percent);
-        }
+                               Supplier<BigDecimal> percent, DeathInsurance insurance, Clock clock) {
         this.plugin = plugin;
         this.journal = journal;
         this.payments = payments;
@@ -73,7 +72,7 @@ public final class DeathPenaltyService implements DeathPenalty {
         this.tasks = tasks;
         this.messages = messages;
         this.currency = currency;
-        this.percent = percent;
+        this.percent = Objects.requireNonNull(percent);
         this.insurance = Objects.requireNonNull(insurance);
         this.clock = clock;
     }
@@ -100,6 +99,7 @@ public final class DeathPenaltyService implements DeathPenalty {
     @Override
     public void apply(Player player, String cause) {
         var id = player.getUniqueId();
+        var percent = this.percent.get();
         var step = decide(percent, insurance, id);
         if (step == Step.NONE) {
             return;
@@ -121,7 +121,7 @@ public final class DeathPenaltyService implements DeathPenalty {
             if (amount.signum() <= 0) {
                 return new Charged(Result.NOTHING, BigDecimal.ZERO);
             }
-            return new Charged(charge(connection, id, tx, amount, balance.get(), cause), amount);
+            return new Charged(charge(connection, id, tx, percent, amount, balance.get(), cause), amount);
         }, charged -> {
             plugin.getLogger().info("[사망 페널티] 결과: " + name + " tx=" + tx + " " + charged.result() + " 금액 "
                     + charged.amount().toPlainString());
@@ -137,7 +137,8 @@ public final class DeathPenaltyService implements DeathPenalty {
     private record Charged(Result result, BigDecimal amount) {}
 
     /** [비동기] 거래 시작 → 출금 → 결과 기록. */
-    Result charge(Connection connection, UUID player, UUID tx, BigDecimal amount, BigDecimal balance, String cause)
+    Result charge(Connection connection, UUID player, UUID tx, BigDecimal percent, BigDecimal amount, BigDecimal balance,
+                  String cause)
             throws SQLException {
         inFlight.register(tx);
         try {

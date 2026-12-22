@@ -17,15 +17,21 @@ import java.util.UUID;
  */
 public final class TutorialProgress {
     private final PlayerLicenseRepository licenses;
-    private final List<LicenseType> grantTypes;
+    private volatile List<LicenseType> grantTypes;
 
     public TutorialProgress(PlayerLicenseRepository licenses, TutorialLicenseGrantSettings settings) {
         this.licenses = licenses;
         this.grantTypes = settings.types();
     }
 
+    /** 다시 읽기(/shktown reload config). */
+    public void reload(TutorialLicenseGrantSettings settings) {
+        this.grantTypes = settings.types();
+    }
+
     /** 튜토리얼이 지급한 라이센스 중 하나라도 있으면 마친 것이다. */
     public boolean completed(Connection connection, UUID player) throws SQLException {
+        var grantTypes = this.grantTypes;
         if (grantTypes.isEmpty()) {
             return true;
         }

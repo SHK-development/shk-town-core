@@ -75,6 +75,11 @@ public final class Navigation implements Listener {
         this.extra = Objects.requireNonNull(extra);
     }
 
+    /** 파일 밖 목적지({@link #extra})가 바뀌었을 때 목적지를 다시 읽는다. 메인 스레드. */
+    public void refresh() {
+        reload(plugin.getServer().getConsoleSender());
+    }
+
     /** 다른 월드 목적지 대신 안내할 정류장 찾기를 연결한다 (교통 설정, SHKTown에서). 메인 스레드. */
     public void stations(Function<Location, Optional<NavGuide.Waypoint>> stations) {
         this.stations = Objects.requireNonNull(stations);

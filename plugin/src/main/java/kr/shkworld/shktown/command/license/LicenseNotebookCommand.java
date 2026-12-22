@@ -47,12 +47,17 @@ public final class LicenseNotebookCommand implements CommandExecutor {
 
     private final JavaPlugin plugin;
     private final Messages messages;
-    private final String menu;
+    private volatile String menu;
 
     /** @param menu 수첩 메뉴 기본 이름. 비우면 메뉴 대신 안내 문구 */
     public LicenseNotebookCommand(JavaPlugin plugin, Messages messages, String menu) {
         this.plugin = plugin;
         this.messages = messages;
+        menu(menu);
+    }
+
+    /** 수첩 메뉴 이름을 바꾼다 (다시 읽기). */
+    public void menu(String menu) {
         this.menu = menu == null ? "" : menu.trim();
     }
 

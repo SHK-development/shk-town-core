@@ -114,9 +114,9 @@ public final class EconomyBootstrap {
     /** 아이템 구매용 영수증 결제 서비스. 검증된 MeowEco가 없으면 null (구매를 거절한다, POL-087). */
     /** 사망 페널티 (영수증 검증된 MeowEco가 있을 때만, 아니면 null = 페널티 없음). */
     public kr.shkworld.shktown.service.economy.DeathPenaltyService deathPenalties(DataSource database, String currency,
-            java.math.BigDecimal percent, kr.shkworld.shktown.message.Messages messages,
+            java.util.function.Supplier<java.math.BigDecimal> percent, kr.shkworld.shktown.message.Messages messages,
             kr.shkworld.shktown.service.health.DeathInsurance insurance) {
-        return !verified || percent.signum() == 0 ? null : new kr.shkworld.shktown.service.economy.DeathPenaltyService(plugin,
+        return !verified ? null : new kr.shkworld.shktown.service.economy.DeathPenaltyService(plugin,
                 journal, payments, inFlight, new kr.shkworld.shktown.task.PlayerTasks(plugin, database), messages, currency,
                 percent, insurance, Clock.systemUTC());
     }
@@ -196,15 +196,12 @@ public final class EconomyBootstrap {
     }
 
     /**
-     * 정착 지원금 (POL-090 OPEN-005). 입금(Vault)만 쓰므로 영수증 검증 여부와 관계없이 연다. 금액이 0 이하이면 null(지급 안 함).
+     * 정착 지원금 (POL-090 OPEN-005). 입금(Vault)만 쓰므로 영수증 검증 여부와 관계없이 연다. 금액이 0이면 지급하지 않는다.
      * {@link #connect} 뒤에 부른다.
      */
     public kr.shkworld.shktown.service.economy.SettlementGrants settlementGrants(DataSource database, String currency,
                                                                                java.math.BigDecimal amount)
             throws IOException, SQLException {
-        if (amount.signum() <= 0) {
-            return null;
-        }
         kr.shkworld.shktown.service.economy.SettlementGrants.initialize(database);
         var grants = new kr.shkworld.shktown.service.economy.SettlementGrants(database, journal, Clock.systemUTC(),
                 UUID::randomUUID, currency, amount);

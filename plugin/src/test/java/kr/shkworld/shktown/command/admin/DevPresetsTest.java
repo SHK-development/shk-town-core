@@ -45,7 +45,7 @@ class DevPresetsTest {
             var lines = (List<String>) nameAndLines[i + 1];
             raw.put((String) nameAndLines[i], lines);
         }
-        return DevPresets.parse(raw, logger);
+        return DevPresets.parse(raw, logger::warning);
     }
 
     @Test
@@ -106,12 +106,12 @@ class DevPresetsTest {
         var jar = YamlConfiguration.loadConfiguration(new java.io.StringReader(
                 "dev-commands:\n  presets:\n    p1:\n      - 'a {target}'\n"));
         file.setDefaults(jar);
-        assertEquals(List.of("p1"), DevPresets.load(file, logger).names(), "서버 config.yml에 구간이 없으면 JAR 기본");
+        assertEquals(List.of("p1"), DevPresets.load(file, logger::warning).names(), "서버 config.yml에 구간이 없으면 JAR 기본");
 
         var own = YamlConfiguration.loadConfiguration(new java.io.StringReader(
                 "dev-commands:\n  presets:\n    mine:\n      - 'b {target}'\n"));
         own.setDefaults(jar);
-        assertEquals(List.of("mine"), DevPresets.load(own, logger).names(), "서버 설정이 있으면 그것만");
+        assertEquals(List.of("mine"), DevPresets.load(own, logger::warning).names(), "서버 설정이 있으면 그것만");
     }
 
     @Test
@@ -128,7 +128,7 @@ class DevPresetsTest {
         // 목적: JAR 기본 config.yml의 프리셋이 틀려서 빠지는 일이 없게 한다 (P1~P4, P2D·P3P).
         try (var in = DevPresetsTest.class.getClassLoader().getResourceAsStream("config.yml")) {
             var config = YamlConfiguration.loadConfiguration(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
-            var presets = DevPresets.load(config, logger);
+            var presets = DevPresets.load(config, logger::warning);
             assertEquals(List.of("p1", "p2", "p2d", "p3", "p3p", "p4"), presets.names());
             assertTrue(warnings.isEmpty(), warnings.toString());
             assertEquals(16, presets.lines("p1").orElseThrow().size());

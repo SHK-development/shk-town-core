@@ -44,6 +44,8 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         private Inventory inventory;
         private int slot = -1;
         private ItemStack selected;
+        /** 고를 때 보여 준 개당 가격. */
+        private long price;
 
         @Override
         public Inventory getInventory() {
@@ -52,19 +54,17 @@ public final class StoreBuyback implements Listener, CommandExecutor {
     }
 
     private final JavaPlugin plugin;
-    private final Set<String> excluded;
+    private Set<String> excluded;
     /** CraftEngine 아이템 ID, 없으면 빈 문자열. */
     private final Function<ItemStack, String> customId;
     private final ServiceGate gate;
     private final Messages messages;
 
-    private final long pricePerItem;
+    private long pricePerItem;
 
     public StoreBuyback(JavaPlugin plugin, List<String> excluded, Function<ItemStack, String> customId,
                         ServiceGate gate, Messages messages, long pricePerItem) {
-        if (pricePerItem < 0 || pricePerItem > 1_000_000) {
-            throw new IllegalArgumentException("store.price-per-item은 0~1,000,000원이어야 합니다: " + pricePerItem);
-        }
+        checkPrice(pricePerItem);
         this.plugin = plugin;
         this.pricePerItem = pricePerItem;
         // 도축 입장권도 기존 편의점 매입 기획(개당 1원)을 따른다. 입장권 전용 매입 금지는 두지 않는다 (POLICIES-POL-071).
@@ -73,6 +73,20 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         this.customId = customId;
         this.gate = gate;
         this.messages = messages;
+    }
+
+    /** @throws IllegalArgumentException 매입가가 허용 범위를 벗어나면 */
+    public static void checkPrice(long pricePerItem) {
+        if (pricePerItem < 0 || pricePerItem > 1_000_000) {
+            throw new IllegalArgumentException("store.price-per-item은 0~1,000,000원이어야 합니다: " + pricePerItem);
+        }
+    }
+
+    /** 다시 읽은 제외 목록·매입가로 바꾼다. 이미 고른 칸은 다시 골라야 팔린다. 메인 스레드. */
+    public void reload(List<String> excluded, long pricePerItem) {
+        checkPrice(pricePerItem);
+        this.excluded = Set.copyOf(excluded);
+        this.pricePerItem = pricePerItem;
     }
 
     public void enable() {
@@ -172,6 +186,7 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         }
         menu.slot = slot;
         menu.selected = item.clone();
+        menu.price = pricePerItem;
         var icon = button(Material.EMERALD, "store.sell-confirm", "count", item.getAmount(),
                 "price", Won.format(item.getAmount() * pricePerItem));
         icon.editMeta(meta -> meta.lore(List.of(
@@ -197,7 +212,7 @@ public final class StoreBuyback implements Listener, CommandExecutor {
         var expected = menu.selected;
         menu.slot = -1;
         menu.inventory.setItem(CONFIRM_SLOT, guide());
-        if (!expected.equals(current) || !sellable(current)) {
+        if (!expected.equals(current) || !sellable(current) || menu.price != pricePerItem) {
             messages.send(player, "store.changed");
             return;
         }

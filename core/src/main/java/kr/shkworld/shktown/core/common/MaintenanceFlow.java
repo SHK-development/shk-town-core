@@ -30,7 +30,7 @@ public final class MaintenanceFlow {
 
     private final ServiceGate gate;
     private final MaintenanceSwitch maintenance;
-    private final Duration drainLead;
+    private Duration drainLead;
     private final String refusal;
 
     private Phase phase = Phase.IDLE;
@@ -46,11 +46,16 @@ public final class MaintenanceFlow {
     public MaintenanceFlow(ServiceGate gate, MaintenanceSwitch maintenance, Duration drainLead, String refusal) {
         this.gate = Objects.requireNonNull(gate, "gate");
         this.maintenance = Objects.requireNonNull(maintenance, "maintenance");
+        drainLead(drainLead);
+        this.refusal = Objects.requireNonNull(refusal, "refusal");
+    }
+
+    /** 드레인 시간을 바꾼다. 이미 예약한 점검의 드레인 시각은 그대로다. */
+    public void drainLead(Duration drainLead) {
         if (drainLead.isNegative() || drainLead.isZero()) {
             throw new IllegalArgumentException("드레인 시간은 0보다 커야 합니다.");
         }
         this.drainLead = drainLead;
-        this.refusal = Objects.requireNonNull(refusal, "refusal");
     }
 
     /** 점검을 {@code minutes}분 뒤로 예약한다. 관리 권한 사용이라 사유는 필수다 (POL-101). */

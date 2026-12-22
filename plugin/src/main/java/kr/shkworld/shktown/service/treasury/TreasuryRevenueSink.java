@@ -13,10 +13,15 @@ import java.util.UUID;
 /** 수입원별 비율만큼을 국고 계정에 입금한다. 비율이 0이면 DB를 건드리지 않는다. */
 public final class TreasuryRevenueSink implements RevenueSink {
     private final TreasuryStorage storage;
-    private final RevenueShare share;
+    private volatile RevenueShare share;
 
     public TreasuryRevenueSink(TreasuryStorage storage, RevenueShare share) {
         this.storage = storage;
+        this.share = share;
+    }
+
+    /** 다시 읽기(/shktown reload config). */
+    public void reload(RevenueShare share) {
         this.share = share;
     }
 

@@ -2,7 +2,6 @@ package kr.shkworld.shktown.service.storage;
 
 import kr.shkworld.shktown.core.credit.CreditTypes;
 import kr.shkworld.shktown.core.credit.CreditTypes.Kind;
-import kr.shkworld.shktown.core.storage.StoragePrices;
 import kr.shkworld.shktown.core.storage.StorageSite;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.credit.CreditStorage;
@@ -24,18 +23,19 @@ public final class StorageExpansion {
     private final DataSource database;
     private final CreditStorage credits;
     private final StorageBoxStorage boxes;
-    private final StoragePrices prices;
 
-    public StorageExpansion(DataSource database, CreditStorage credits, StorageBoxStorage boxes, StoragePrices prices) {
+    public StorageExpansion(DataSource database, CreditStorage credits, StorageBoxStorage boxes) {
         this.database = database;
         this.credits = credits;
         this.boxes = boxes;
-        this.prices = prices;
     }
 
-    /** [비동기] {@code currentRows}(1~5)에서 한 열을 크레딧으로 산다. */
-    public Result buy(UUID player, StorageSite site, int currentRows) throws SQLException {
-        long price = prices.creditsForNext(currentRows);
+    /**
+     * [비동기] {@code currentRows}(1~5)에서 한 열을 크레딧으로 산다.
+     *
+     * @param price 플레이어가 화면에서 확인한 크레딧
+     */
+    public Result buy(UUID player, StorageSite site, int currentRows, long price) throws SQLException {
         // 같은 열은 한 번만 결제된다: 열 추가 조건(currentRows)과 장부 참조가 모두 막는다.
         var ref = "storage:" + site.id() + ":" + (currentRows + 1);
         try {

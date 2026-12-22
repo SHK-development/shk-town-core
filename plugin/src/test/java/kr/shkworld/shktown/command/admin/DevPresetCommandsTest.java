@@ -68,7 +68,7 @@ class DevPresetCommandsTest {
         var raw = new LinkedHashMap<String, List<String>>();
         raw.put("p1", List.of("tutorial {target-uuid}", "license {target} {reason}"));
         raw.put("p2", List.of("@p1", "item {target} x"));
-        return DevPresets.parse(raw, Logger.getAnonymousLogger());
+        return DevPresets.parse(raw, Logger.getAnonymousLogger()::warning);
     }
 
     private DevPresetCommands commands(boolean enabled, DevPresets presets) {

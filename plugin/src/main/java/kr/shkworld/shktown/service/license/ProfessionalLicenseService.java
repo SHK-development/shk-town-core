@@ -40,7 +40,7 @@ public final class ProfessionalLicenseService {
     }
 
     private final DataSource dataSource;
-    private final ProfessionalSlotSettings settings;
+    private volatile ProfessionalSlotSettings settings;
     /** 장착·해제·확장이 커밋된 뒤 부른다 (수첩 칸 캐시 비우기, L4 D7). 커밋한 스레드에서 불린다. */
     private volatile java.util.function.Consumer<UUID> slotsChanged = id -> { };
     /** 공무직이 꺼져 있으면 기관장이 없다. */
@@ -80,7 +80,8 @@ public final class ProfessionalLicenseService {
 
         try (var connection = dataSource.getConnection()) {
             if (headCheck.isHead(connection, playerId)) {
-                return new SlotUsage(settings.headOccupancy(), settings.headOccupancy(), true);
+                int head = settings.headOccupancy();
+                return new SlotUsage(head, head, true);
             }
             try (var statement = connection.prepareStatement(sql)) {
                 statement.setString(1, playerId.toString());
@@ -290,6 +291,7 @@ public final class ProfessionalLicenseService {
                 }
             }
         }
+        var settings = this.settings;
         var equipped = getEquippedLicenses(playerId).stream().map(EquippedLicense::licenseId).toList();
         if (head) {
             return kr.shkworld.shktown.core.license.ProfessionalSlotBoard.reserved(equipped, settings::occupancy,
@@ -302,6 +304,11 @@ public final class ProfessionalLicenseService {
     /** 확장 확인 화면용: 현재 추가 칸 수, 칸 수, 다음 비용(-1이면 불가), CD 잔액, 재임 중인 기관장 여부(확장 거부). */
     public record ExpansionQuote(int extraSlots, int capacity, long nextCost, long balance, boolean head) {}
 
+    /** 다시 읽기(/shktown reload config). 이미 장착한 라이센스는 그대로 두고 다음 장착·확장부터 새 값을 쓴다. */
+    public void reload(ProfessionalSlotSettings settings) {
+        this.settings = Objects.requireNonNull(settings);
+    }
+
     public ProfessionalSlotSettings settings() {
         return settings;
     }
@@ -309,6 +316,7 @@ public final class ProfessionalLicenseService {
     /** [비동기] 확장 안내에 쓸 현재 상태. 슬롯 행이 없으면 추가 0칸. */
     public ExpansionQuote quoteExpansion(UUID playerId, kr.shkworld.shktown.persistence.credit.CreditStorage credits)
             throws SQLException {
+        var settings = this.settings;
         try (var connection = dataSource.getConnection()) {
             if (headCheck.isHead(connection, playerId)) {
                 return new ExpansionQuote(0, settings.maximum(), -1, credits.balance(connection, playerId), true);
@@ -329,13 +337,14 @@ public final class ProfessionalLicenseService {
     }
 
     /**
-     * [비동기] 추가 칸이 {@code expectedExtra}개일 때 한 칸을 크레딧으로 늘린다 (크레딧 기획서 §3.라).
+     * [비동기] 추가 칸이 {@code expectedExtra}개이고 비용이 안내한 {@code expectedCost} 그대로일 때 한 칸을 크레딧으로 늘린다 (크레딧 기획서 §3.라).
      * 슬롯 행 잠금 → 비용 확인 → CD 차감 → 추가 칸 +1을 한 트랜잭션으로 처리한다(둘 다 되거나 둘 다 안 된다).
      * 같은 칸은 장부 참조({@code proslot:<uuid>:<n>})와 {@code expectedExtra} 조건 때문에 한 번만 결제된다.
      */
-    public SlotExpansion expand(UUID playerId, int expectedExtra,
+    public SlotExpansion expand(UUID playerId, int expectedExtra, long expectedCost,
                                 kr.shkworld.shktown.persistence.credit.CreditStorage credits) throws SQLException {
         Objects.requireNonNull(playerId);
+        var settings = this.settings;
         try (var connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
@@ -351,6 +360,9 @@ public final class ProfessionalLicenseService {
                             credits.balance(connection, playerId));
                 } else if (cost < 0) {
                     outcome = new SlotExpansion(Expansion.MAXED, settings.capacity(extra), cost,
+                            credits.balance(connection, playerId));
+                } else if (cost != expectedCost) {
+                    outcome = new SlotExpansion(Expansion.CHANGED, settings.capacity(extra), cost,
                             credits.balance(connection, playerId));
                 } else {
                     int capacity = settings.capacity(extra + 1);

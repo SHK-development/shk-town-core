@@ -40,7 +40,8 @@ import java.util.logging.Level;
 /** 초기화 순서 조립과 종료 위임. 도메인별 초기화는 bootstrap 패키지가 맡는다. */
 public class SHKTown extends JavaPlugin {
     private static final String TUTORIAL_GRANT_PATH = "license.life.tutorial-grant";
-    private static final String PROFESSIONAL_SLOTS_PATH = "license.professional.slots";
+    private static final String DRAIN_TIMEOUT = "shutdown.drain-timeout-seconds";
+    private static final String DRAIN_LEAD = "maintenance.drain-lead-seconds";
     private static final int DEFAULT_DRAIN_TIMEOUT_SECONDS = 30;
     private static final int DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS = 30;
     /** HikariCP 기본값과 같다. config.yml database.maximum-pool-size로 바꾼다. */
@@ -55,8 +56,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.listener.theft.VendingTheft vendingTheft;
     private kr.shkworld.shktown.listener.pawn.Pawnshop pawnshop;
     private TutorialLicenseGrantService tutorialGrants;
-    private TutorialLicenseGrantSettings tutorialGrantSettings;
-    /** 정착 지원금. DB가 없거나 금액이 0이거나 준비에 실패하면 null(지급 안 함). */
+    private volatile TutorialLicenseGrantSettings tutorialGrantSettings;
+    /** 정착 지원금. DB가 없거나 준비에 실패하면 null(지급 안 함). */
     private kr.shkworld.shktown.bootstrap.SettlementPayout settlement;
 
     private java.util.Collection<kr.shkworld.shktown.core.license.LicenseType> tutorialGrantTypes() {
@@ -136,6 +137,10 @@ public class SHKTown extends JavaPlugin {
         configs = new kr.shkworld.shktown.config.reload.LiveConfigs(
                 name -> kr.shkworld.shktown.config.ServerYaml.load(this, name + ".yml"), getConfig(), this::reloadConfig);
         new kr.shkworld.shktown.command.admin.ReloadCommand(this, messages, adminAudit, configs, locations).enable();
+        configs.registerKeys(yaml -> {
+            var reasons = kr.shkworld.shktown.service.audit.AdminAudit.reasons(yaml);
+            return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> adminAudit.reasons().replace(reasons));
+        }, "admin-audit.reasons");
         // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
         enableSafeShutdown();
         try {
@@ -154,38 +159,56 @@ public class SHKTown extends JavaPlugin {
                 kr.shkworld.shktown.integration.craftengine.CustomItems::ids, dev::canUse);
         devMenu.enable();
         dev.menu(devMenu::open, getConfig().getString("dev-commands.gui.reason", "개발 GUI"));
-        dev.presets(kr.shkworld.shktown.command.admin.DevPresetCommands.create(this,
-                getConfig().getBoolean("dev-commands.enabled", false), dev, adminAudit, messages, () -> licenseDatabase));
+        var devPresets = kr.shkworld.shktown.command.admin.DevPresetCommands.create(this,
+                getConfig().getBoolean("dev-commands.enabled", false), dev, adminAudit, messages, () -> licenseDatabase);
+        dev.presets(devPresets);
+        configs.registerKeys(devPresets::prepareReload, "dev-commands.presets", "dev-commands.preset-options");
+        // 나머지 gui 값은 메뉴를 열 때마다 읽는다.
+        configs.registerKeys(yaml -> kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(
+                () -> dev.menu(devMenu::open, yaml.getString("dev-commands.gui.reason", "개발 GUI"))), "dev-commands.gui");
         timeCommands = new kr.shkworld.shktown.command.admin.TimeCommands(this, adminAudit, timeVersion);
         timeCommands.enable();
         kr.shkworld.shktown.command.CommandTabs.register(this, adminAudit.reasons());
         // 바닐라 발전 과제·레시피 해금 차단 (POL-067). 서버 설정(spigot.yml '*')과 함께 쓴다. DB와 무관하게 켠다.
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.VanillaAdvancementBlocker(), this);
         // 아이템 안전 규칙(투척 금지·거래 불가 전달 차단)도 DB·설정 오류와 무관하게 켠다.
-        getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.item.ItemSafetyListener(
+        var itemSafety = new kr.shkworld.shktown.listener.item.ItemSafetyListener(
                 messages, getConfig().getBoolean("item-safety.block-player-drop", true),
-                getConfig().getBoolean("item-safety.block-container-transfer", true)), this);
+                getConfig().getBoolean("item-safety.block-container-transfer", true));
+        getServer().getPluginManager().registerEvents(itemSafety, this);
+        configs.registerKeys(yaml -> kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> itemSafety.reload(
+                yaml.getBoolean("item-safety.block-player-drop", true),
+                yaml.getBoolean("item-safety.block-container-transfer", true))), "item-safety");
         // 월드 보호 (개발자 결정 2026-12-21): 알파 월드에서 일반 유저의 블록 설치·파괴를 막는다. 농사 구역은 농사 규칙이 맡는다.
-        if (getConfig().getBoolean("world-protection.enabled", true)) {
-            var worlds = java.util.Set.copyOf(getConfig().getStringList("world-protection.worlds"));
-            if (!worlds.isEmpty()) {
-                // worlds는 논리 이름(locations.yml worlds). 25565는 island1 → playtest, island2 → island2.
-                getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.world.WorldBuildGuard(worlds,
-                        name -> locations.registry().realWorld(name), (world, x, y, z) -> livingJobs != null && livingJobs.inFarmingZone(world, x, y, z), messages), this);
-                getLogger().info("월드 보호: " + worlds.stream().map(name -> name + "=" + locations.registry().realWorld(name)).toList() + " (우회 권한 " + kr.shkworld.shktown.listener.world.WorldBuildGuard.BYPASS + ")");
-            }
-        }
+        // worlds는 논리 이름(locations.yml worlds). 25565는 island1 → playtest, island2 → island2.
+        var worldGuard = new kr.shkworld.shktown.listener.world.WorldBuildGuard(protectedWorlds(getConfig()),
+                name -> locations.registry().realWorld(name),
+                (world, x, y, z) -> livingJobs != null && livingJobs.inFarmingZone(world, x, y, z), messages);
+        getServer().getPluginManager().registerEvents(worldGuard, this);
+        logProtectedWorlds(protectedWorlds(getConfig()));
+        configs.registerKeys(yaml -> {
+            var worlds = protectedWorlds(yaml);
+            return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> {
+                worldGuard.reload(worlds);
+                logProtectedWorlds(worlds);
+            });
+        }, "world-protection");
         // 폐기된 아이템 ID 바꾸기 (config.yml legacy-items). CraftEngine 아이템이라 CraftEngine이 있을 때만.
         if (getServer().getPluginManager().isPluginEnabled("CraftEngine")) {
             try {
-                var legacy = new java.util.LinkedHashMap<String, String>();
-                var section = getConfig().getConfigurationSection("legacy-items");
-                if (section != null) {
-                    for (var key : section.getKeys(false)) {
-                        legacy.put(key, section.getString(key));
-                    }
-                }
-                kr.shkworld.shktown.listener.item.LegacyItems.enable(this, legacy);
+                var legacy = kr.shkworld.shktown.listener.item.LegacyItems.register(this);
+                configs.registerKeys(yaml -> {
+                    var known = new java.util.ArrayList<String>();
+                    kr.shkworld.shktown.listener.item.LegacyItems.usable(
+                            kr.shkworld.shktown.listener.item.LegacyItems.read(getConfig()), known::add);
+                    var missing = new java.util.ArrayList<String>();
+                    var next = kr.shkworld.shktown.listener.item.LegacyItems.usable(
+                            kr.shkworld.shktown.listener.item.LegacyItems.validate(
+                                    kr.shkworld.shktown.listener.item.LegacyItems.read(yaml)), missing::add);
+                    kr.shkworld.shktown.config.reload.LiveConfigs.rejectNew("legacy-items", known, missing);
+                    return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> legacy.reload(next));
+                }, "legacy-items");
+                legacy.start(kr.shkworld.shktown.listener.item.LegacyItems.read(getConfig()));
             } catch (IllegalArgumentException e) {
                 getLogger().severe("설정 오류: " + e.getMessage());
             }
@@ -194,9 +217,10 @@ public class SHKTown extends JavaPlugin {
         if (getServer().getPluginManager().isPluginEnabled("CraftEngine") && getConfig().getBoolean("phone.enabled", true)) {
             try {
                 smartphone = new kr.shkworld.shktown.listener.phone.Smartphone(this, messages,
-                        getConfig().getString("phone.item-id", "shktown:service_smartphone"),
-                        getConfig().getString("ui.phone-menu", ""));
+                        kr.shkworld.shktown.listener.phone.Smartphone.itemId(getConfig()),
+                        kr.shkworld.shktown.listener.phone.Smartphone.menu(getConfig()));
                 smartphone.enable();
+                configs.registerKeys(smartphone::prepareReload, "phone.item-id", "ui.phone-menu");
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "스마트폰을 초기화하지 못했습니다.", e);
                 smartphone = null;
@@ -216,22 +240,9 @@ public class SHKTown extends JavaPlugin {
         }
 
         try {
-            var tutorialSection = requireSection(TUTORIAL_GRANT_PATH);
-            var tutorialSettings =
-                    TutorialLicenseGrantSettings.from(tutorialSection.getValues(false));
+            var tutorialSettings = tutorialGrantSettings(getConfig());
 
-            var slotSection = requireSection(PROFESSIONAL_SLOTS_PATH);
-            var occupancy = new java.util.HashMap<String, Integer>();
-            var occupancySection = getConfig().getConfigurationSection("license.professional.occupancy");
-            if (occupancySection != null) {
-                for (var key : occupancySection.getKeys(false)) {
-                    occupancy.put(key, occupancySection.getInt(key));
-                }
-            }
-            int slotBase = requireInt(slotSection, "base");
-            int slotMaximum = requireInt(slotSection, "maximum");
-            professionalSlots = new ProfessionalSlotSettings(slotBase, slotMaximum, occupancy,
-                    expansionCredits(slotSection, slotBase, slotMaximum));
+            professionalSlots = kr.shkworld.shktown.config.ProfessionalSlotConfig.read(getConfig(), getLogger()::warning);
 
             connectTutorialGrants(tutorialSettings);
             // 기동 소요 시간(스키마 이전 포함). 알파 직전 부하 측정(load-idle)이 이 한 줄을 읽어 결과에 남긴다.
@@ -282,14 +293,27 @@ public class SHKTown extends JavaPlugin {
         return living != null && living.health() != null && living.health().isFainted(player);
     }
 
+    private static int drainSeconds(ConfigurationSection config, String key, int fallback) {
+        int seconds = config.getInt(key, fallback);
+        if (seconds < 1 || seconds > MAX_DRAIN_TIMEOUT_SECONDS) {
+            throw new IllegalArgumentException(key + "는 1~" + MAX_DRAIN_TIMEOUT_SECONDS + " 사이여야 합니다 (" + seconds + ")");
+        }
+        return seconds;
+    }
+
+    /** 켤 때는 잘못된 값이어도 멈추지 않고 기본값을 쓴다. */
+    private int drainSecondsAtStart(String key, int fallback) {
+        try {
+            return drainSeconds(getConfig(), key, fallback);
+        } catch (IllegalArgumentException e) {
+            getLogger().warning(e.getMessage() + ". 기본값 " + fallback + "초를 씁니다.");
+            return fallback;
+        }
+    }
+
     /** /shkstop과 신규 접속 차단. 대기 조건은 플레이어 DB 작업과 진행 중 거래 (operations.md). */
     private void enableSafeShutdown() {
-        int seconds = getConfig().getInt("shutdown.drain-timeout-seconds", DEFAULT_DRAIN_TIMEOUT_SECONDS);
-        if (seconds < 1 || seconds > MAX_DRAIN_TIMEOUT_SECONDS) {
-            getLogger().warning("shutdown.drain-timeout-seconds는 1~" + MAX_DRAIN_TIMEOUT_SECONDS + " 사이여야 합니다 ("
-                    + seconds + "). 기본값 " + DEFAULT_DRAIN_TIMEOUT_SECONDS + "초를 씁니다.");
-            seconds = DEFAULT_DRAIN_TIMEOUT_SECONDS;
-        }
+        int seconds = drainSecondsAtStart(DRAIN_TIMEOUT, DEFAULT_DRAIN_TIMEOUT_SECONDS);
         var shutdown = new SafeShutdown(this, gate, Clock.systemUTC(), Duration.ofSeconds(seconds),
                 new SafeShutdown.Workload() {
                     @Override
@@ -307,6 +331,10 @@ public class SHKTown extends JavaPlugin {
                         return economy.unfinished();
                     }
                 });
+        configs.registerKeys(yaml -> {
+            var timeout = Duration.ofSeconds(drainSeconds(yaml, DRAIN_TIMEOUT, DEFAULT_DRAIN_TIMEOUT_SECONDS));
+            return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> shutdown.timeout(timeout));
+        }, DRAIN_TIMEOUT);
         shutdown.enable();
         new ServerCommands(this, shutdown, adminAudit).enable();
     }
@@ -317,38 +345,37 @@ public class SHKTown extends JavaPlugin {
             getLogger().warning("Maintenance 플러그인이 없어 /shkmaint를 쓸 수 없습니다.");
             return;
         }
-        int lead = getConfig().getInt("maintenance.drain-lead-seconds", DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS);
-        if (lead < 1 || lead > MAX_DRAIN_TIMEOUT_SECONDS) {
-            getLogger().warning("maintenance.drain-lead-seconds는 1~" + MAX_DRAIN_TIMEOUT_SECONDS + " 사이여야 합니다 ("
-                    + lead + "). 기본값 " + DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS + "초를 씁니다.");
-            lead = DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS;
-        }
+        int lead = drainSecondsAtStart(DRAIN_LEAD, DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS);
         var refusal = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                 .serialize(messages.get("maintenance.draining"));
         var flow = new kr.shkworld.shktown.core.common.MaintenanceFlow(gate,
                 kr.shkworld.shktown.service.MaintenanceBridge.connect(getServer()), Duration.ofSeconds(lead), refusal);
+        configs.registerKeys(yaml -> {
+            var next = Duration.ofSeconds(drainSeconds(yaml, DRAIN_LEAD, DEFAULT_MAINTENANCE_DRAIN_LEAD_SECONDS));
+            return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> flow.drainLead(next));
+        }, DRAIN_LEAD);
         new kr.shkworld.shktown.command.admin.MaintenanceCommands(this, flow, Clock.systemUTC(), adminAudit).enable();
     }
 
-    /** 공통 체력의 사망 페널티를 경제에 연결한다 (영수증 검증된 MeowEco가 없거나 비율 0이면 페널티 없음). */
+    /** 공통 체력의 사망 페널티를 경제에 연결한다 (영수증 검증된 MeowEco가 없으면 페널티 없음). 비율은 사망할 때마다 읽는다. */
     private void connectDeathPenalty(String currency) {
         var health = livingJobs == null ? null : livingJobs.health();
         if (health == null) {
             return;
         }
-        var percent = health.config().penaltyPercent();
         // 의료보험(POL-045): 사망 때 기본 인벤토리의 보험 1개를 쓰고 페널티를 면제한다 (크레딧 기획서 §3.마)
         kr.shkworld.shktown.service.health.DeathInsurance insurance = id -> {
             var player = getServer().getPlayer(id);
             return player != null && kr.shkworld.shktown.service.credit.LifeInsurance.consume(player);
         };
-        var penalty = economy.deathPenalties(licenseDatabase, currency, percent, messages, insurance);
+        var penalty = economy.deathPenalties(licenseDatabase, currency, () -> health.config().penaltyPercent(), messages,
+                insurance);
         if (penalty == null) {
-            getLogger().warning("사망 페널티: 꺼짐 (비율 0이거나 영수증 출금을 쓸 수 없음)");
+            getLogger().warning("사망 페널티: 꺼짐 (영수증 출금을 쓸 수 없음)");
             return;
         }
         health.deathPenalty(penalty);
-        getLogger().info("사망 페널티: 보유 돈의 " + percent.toPlainString() + "% [임시]");
+        getLogger().info("사망 페널티: 보유 돈의 " + health.config().penaltyPercent().toPlainString() + "% [임시]");
     }
 
     /** 공무직 근무 (T-CORE-028). civil-service.yml이 잘못되면 공무직만 끈다. */
@@ -606,31 +633,11 @@ public class SHKTown extends JavaPlugin {
         }
     }
 
-    /** config.yml treasury.shop-purchase-percent (확정 정책 10). 0이면 누적하지 않고, 잘못된 값이면 경고하고 끈다. */
-    private kr.shkworld.shktown.core.treasury.RevenueShare shopPurchaseShare() {
-        var value = getConfig().getString("treasury.shop-purchase-percent", "10");
+    /** 켤 때 읽는 국고 비율. 잘못된 값이면 귀속 없음(0%)으로 시작하고 알린다 (거래 자체는 막지 않는다). */
+    private kr.shkworld.shktown.core.treasury.RevenueShare treasuryShare(
+            java.util.function.Function<ConfigurationSection, kr.shkworld.shktown.core.treasury.RevenueShare> read) {
         try {
-            var percent = new java.math.BigDecimal(value);
-            return percent.signum() == 0 ? kr.shkworld.shktown.core.treasury.RevenueShare.none()
-                    : new kr.shkworld.shktown.core.treasury.RevenueShare(java.util.Map.of(
-                            kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage.SOURCE, percent));
-        } catch (IllegalArgumentException e) {
-            getLogger().severe("treasury.shop-purchase-percent가 올바르지 않아 상점 구매액을 누적하지 않습니다: " + value);
-            return kr.shkworld.shktown.core.treasury.RevenueShare.none();
-        }
-    }
-
-    /** config.yml treasury.revenue-percent. 잘못된 값이 있으면 귀속 없음(0%)으로 시작하고 경고한다 (거래 자체는 막지 않는다). */
-    private kr.shkworld.shktown.core.treasury.RevenueShare treasuryRevenueShare() {
-        var section = getConfig().getConfigurationSection("treasury.revenue-percent");
-        try {
-            var percents = new java.util.HashMap<String, java.math.BigDecimal>();
-            if (section != null) {
-                for (var key : section.getKeys(false)) {
-                    percents.put(key, new java.math.BigDecimal(String.valueOf(section.get(key, 0))));
-                }
-            }
-            var share = new kr.shkworld.shktown.core.treasury.RevenueShare(percents);
+            var share = read.apply(getConfig());
             share.percents().forEach((source, percent) -> {
                 if (percent.signum() > 0) {
                     getLogger().info("국고 귀속 활성: " + source + " " + percent + "%");
@@ -638,9 +645,25 @@ public class SHKTown extends JavaPlugin {
             });
             return share;
         } catch (IllegalArgumentException | ArithmeticException e) {
-            getLogger().severe("treasury.revenue-percent가 올바르지 않아 국고 귀속 없이 시작합니다: " + e.getMessage());
+            getLogger().severe("국고 귀속 없이 시작합니다: " + e.getMessage());
             return kr.shkworld.shktown.core.treasury.RevenueShare.none();
         }
+    }
+
+    private static long alertThreshold(ConfigurationSection config) {
+        return config.getLong("treasury.alert-threshold", -10_000_000);
+    }
+
+    /** 꺼져 있으면 비어 있다. */
+    private static java.util.Set<String> protectedWorlds(ConfigurationSection config) {
+        return config.getBoolean("world-protection.enabled", true)
+                ? java.util.Set.copyOf(config.getStringList("world-protection.worlds")) : java.util.Set.of();
+    }
+
+    private void logProtectedWorlds(java.util.Set<String> worlds) {
+        getLogger().info("월드 보호: " + (worlds.isEmpty() ? "꺼짐"
+                : worlds.stream().map(name -> name + "=" + locations.registry().realWorld(name)).toList()
+                + " (우회 권한 " + kr.shkworld.shktown.listener.world.WorldBuildGuard.BYPASS + ")"));
     }
 
     /**
@@ -717,43 +740,62 @@ public class SHKTown extends JavaPlugin {
         new kr.shkworld.shktown.command.admin.MapSetupCommands(this, locations).enable();
         // 설정 메뉴·글꼴·환영 화면·개인 설정. 글꼴·개인 설정은 실패해도 다른 기능은 그대로 시작한다.
         var playerSettings = kr.shkworld.shktown.bootstrap.PlayerSettingsBootstrap.start(this, licenseDatabase, messages,
-                alphaData.events());
+                alphaData.events(), configs);
         var settingsMenu = playerSettings.menu();
         var playerFont = playerSettings.font();
         if (playerFont != null) {
             // 설정의 Glyphwork 메뉴 이름이 실제 메뉴 파일을 가리키는지 기동 때 확인한다 (L4 D1: 없는 메뉴라 /라이센스가 안 열렸다)
-            for (var key : List.of("ui.settings-menu", "ui.license-menu", "ui.phone-menu", "ui.welcome-menu")) {
-                playerFont.warnMissingMenus(key, getConfig().getString(key, ""));
-            }
+            kr.shkworld.shktown.service.settings.PlayerFont.Rules.read(getConfig().getConfigurationSection("ui"))
+                    .menuProblems(this, getConfig()).forEach(getLogger()::warning);
         }
         var playerPreferences = playerSettings.preferences();
         var shopPurchases = new kr.shkworld.shktown.persistence.treasury.ShopPurchaseStorage();
         shopPurchases.initialize(licenseDatabase);
-        var shopShare = shopPurchaseShare();
-        if (!shopShare.percents().isEmpty()) {
-            var treasuryConfig = getConfig().getConfigurationSection("treasury");
-            var recorder = new kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder(this, licenseDatabase,
-                    shopPurchases, treasuryStorage, shopShare,
-                    kr.shkworld.shktown.config.ConfigInts.within(treasuryConfig, "shop-settle-delay-seconds",
-                            kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder.DEFAULT_DELAY_SECONDS, 1, 3600,
-                            getLogger()::warning),
-                    kr.shkworld.shktown.config.ConfigInts.within(treasuryConfig, "shop-settle-period-minutes",
-                            kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder.DEFAULT_PERIOD_MINUTES, 1, 1440,
-                            getLogger()::warning));
-            market.onStockPurchase(recorder);
-            recorder.scheduleSettlement();
-        }
+        var treasuryConfig = getConfig().getConfigurationSection("treasury");
+        // 비율이 0이면 받지 않는다. 다시 읽기로 켤 수 있게 항상 연결해 둔다.
+        var shopRecorder = new kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder(this, licenseDatabase,
+                shopPurchases, treasuryStorage,
+                treasuryShare(kr.shkworld.shktown.service.treasury.TreasuryRates::shopPurchases),
+                kr.shkworld.shktown.config.ConfigInts.within(treasuryConfig, "shop-settle-delay-seconds",
+                        kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder.DEFAULT_DELAY_SECONDS, 1, 3600,
+                        getLogger()::warning),
+                kr.shkworld.shktown.config.ConfigInts.within(treasuryConfig, "shop-settle-period-minutes",
+                        kr.shkworld.shktown.service.treasury.ShopPurchaseRecorder.DEFAULT_PERIOD_MINUTES, 1, 1440,
+                        getLogger()::warning));
+        market.onStockPurchase(shopRecorder);
+        shopRecorder.scheduleSettlement();
         var deficitAlerts = new kr.shkworld.shktown.listener.treasury.DeficitAlerts(this, treasuryStorage,
                 new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), messages,
-                getConfig().getLong("treasury.alert-threshold", -10_000_000));
+                alertThreshold(getConfig()));
         getServer().getPluginManager().registerEvents(deficitAlerts, this);
         new kr.shkworld.shktown.command.admin.TreasuryCommands(this, licenseDatabase, treasuryStorage, shopPurchases,
                 deficitAlerts, adminAudit).enable();
-        economy.useRevenue(new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasuryStorage,
-                treasuryRevenueShare()));
+        var revenue = new kr.shkworld.shktown.service.treasury.TreasuryRevenueSink(treasuryStorage,
+                treasuryShare(kr.shkworld.shktown.service.treasury.TreasuryRates::revenue));
+        economy.useRevenue(revenue);
+        configs.registerKeys(yaml -> {
+            var shop = kr.shkworld.shktown.service.treasury.TreasuryRates.shopPurchases(yaml);
+            var share = kr.shkworld.shktown.service.treasury.TreasuryRates.revenue(yaml);
+            return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> {
+                shopRecorder.reload(shop);
+                revenue.reload(share);
+                deficitAlerts.reload(alertThreshold(yaml));
+            });
+        }, "treasury.shop-purchase-percent", "treasury.revenue-percent", "treasury.alert-threshold");
         var licenses = new LifeLicenseRepository();
         tutorialGrants = new TutorialLicenseGrantService(licenseDatabase, licenses, settings);
         tutorialGrantSettings = settings;
+        var grants = tutorialGrants;
+        var tutorialProgress = new kr.shkworld.shktown.service.license.TutorialProgress(
+                new kr.shkworld.shktown.persistence.license.PlayerLicenseRepository(), settings);
+        configs.registerKeys(yaml -> {
+            var next = tutorialGrantSettings(yaml);
+            return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> {
+                grants.reload(next);
+                tutorialProgress.reload(next);
+                tutorialGrantSettings = next;
+            });
+        }, TUTORIAL_GRANT_PATH);
         // 농사·도축처럼 튜토리얼로 주지 않는 생활 라이센스의 운영진 테스트 지급 (POLICIES-POL-022, farming.md DEC-008).
         new LicenseCommands(this, licenseDatabase, new LifeLicenseGrant(licenses), licenses, adminAudit).enable();
         // 초과 경험치 보정 (개발자 확정 2026-12-16). 상한은 아래 직업 초기화에서 등록되므로 실행 시점에 저장소를 읽는다.
@@ -769,7 +811,8 @@ public class SHKTown extends JavaPlugin {
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "은행(장부·송금)을 초기화하지 못했습니다. 송금과 거래 내역을 막습니다.", e);
         }
-        settlement = kr.shkworld.shktown.bootstrap.SettlementPayout.connect(this, messages, economy, licenseDatabase, currency);
+        settlement = kr.shkworld.shktown.bootstrap.SettlementPayout.connect(this, messages, economy, licenseDatabase, currency,
+                configs);
         try {
             premium = kr.shkworld.shktown.bootstrap.PremiumBootstrap.start(this, licenseDatabase, messages, gate, adminAudit,
                     configs);
@@ -790,7 +833,7 @@ public class SHKTown extends JavaPlugin {
         }
         try {
             gm = kr.shkworld.shktown.bootstrap.GmBootstrap.start(this, licenseDatabase, messages, professionalSlots,
-                    () -> civil == null ? null : civil.rules(), adminAudit);
+                    () -> civil == null ? null : civil.rules(), adminAudit, configs);
         } catch (RuntimeException e) {
             getLogger().log(Level.SEVERE, "GM 조회 화면을 초기화하지 못했습니다. /shkgm을 막습니다.", e);
         }
@@ -846,12 +889,13 @@ public class SHKTown extends JavaPlugin {
             }
         }
         facilities = new kr.shkworld.shktown.bootstrap.FacilityBootstrap(this, licenseDatabase, messages,
-                economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts, locations, adminAudit);
+                economy.itemPurchases(), currency, gate, treasuryStorage, deficitAlerts, locations, adminAudit, configs);
         // 알바 현황 (프리미엄 앱): 시설(알바 자리)이 만들어진 뒤에 연결한다.
         if (facilities.partTime() != null) {
             facilities.partTime().playEvents(alphaData.events());
             if (navigation != null) {
                 navigation.extra(facilities.partTime()::navEntries); // 근무 장소를 내비 목적지로 (T-CORE-045)
+                facilities.partTime().onSeatsChanged(navigation::refresh);
             }
         }
         if (premium != null && facilities.partTime() != null) {
@@ -883,8 +927,7 @@ public class SHKTown extends JavaPlugin {
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu,
                         playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences,
                         locations, adminAudit, alphaData.events(),
-                        new kr.shkworld.shktown.service.license.TutorialProgress(
-                                new kr.shkworld.shktown.persistence.license.PlayerLicenseRepository(), tutorialGrantSettings), configs);
+                        tutorialProgress, configs);
                 connectDeathPenalty(currency);
                 if (livingJobs.health() != null) {
                     livingJobs.health().playEvents(alphaData.events());
@@ -971,8 +1014,11 @@ public class SHKTown extends JavaPlugin {
             }
             // 라이센스 수첩 바로가기 (POL-093 ②). 승급은 켜진 직업 명령으로 넘긴다.
             try {
-                new kr.shkworld.shktown.command.license.LicenseNotebookCommand(this, messages,
-                        getConfig().getString("ui.license-menu", "")).enable();
+                var notebook = new kr.shkworld.shktown.command.license.LicenseNotebookCommand(this, messages,
+                        getConfig().getString("ui.license-menu", ""));
+                notebook.enable();
+                configs.registerKeys(yaml -> kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(
+                        () -> notebook.menu(yaml.getString("ui.license-menu", ""))), "ui.license-menu");
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "라이센스 수첩 명령을 켜지 못했습니다.", e);
             }
@@ -1244,7 +1290,9 @@ public class SHKTown extends JavaPlugin {
             try {
                 var granted = grants.grantInitialLicense(playerId);
                 logger.info("튜토리얼 생활 라이센스 지급 확인: " + playerId + " 새로 지급 " + granted);
-                var settlementTx = settlement == null ? java.util.Optional.<UUID>empty() : settlement.begin(playerId);
+                var settlementGrant = settlement == null
+                        ? java.util.Optional.<kr.shkworld.shktown.service.economy.SettlementGrants.Grant>empty()
+                        : settlement.begin(playerId);
                 getServer().getScheduler().runTask(this, () -> {
                     getServer().getPluginManager().callEvent(new kr.shkworld.shktown.event.TutorialCompletedEvent(playerId));
                     // 지급된 생활 라이센스를 등급 캐시에 바로 반영한다 (CORE-08: 첫 조작에서 "확인 중" 재시도 방지).
@@ -1261,7 +1309,7 @@ public class SHKTown extends JavaPlugin {
                                 : messages.get("tutorial.completed", "licenses", licenseNames(granted)));
                     }
                     // 정착 지원금은 완료 안내 뒤에 알린다 (처음 마칠 때 한 번)
-                    settlementTx.ifPresent(tx -> settlement.pay(playerId, tx));
+                    settlementGrant.ifPresent(grant -> settlement.pay(playerId, grant));
                 });
             } catch (SQLException | RuntimeException e) {
                 logger.log(Level.SEVERE, "튜토리얼 생활 라이센스 지급 실패: " + playerId, e);
@@ -1345,43 +1393,11 @@ public class SHKTown extends JavaPlugin {
         return String.join("·", names);
     }
 
-    private ConfigurationSection requireSection(String path) {
-        var section = getConfig().getConfigurationSection(path);
+    private static TutorialLicenseGrantSettings tutorialGrantSettings(ConfigurationSection config) {
+        var section = config.getConfigurationSection(TUTORIAL_GRANT_PATH);
         if (section == null) {
-            throw new IllegalArgumentException(path + " 섹션이 필요합니다.");
+            throw new IllegalArgumentException(TUTORIAL_GRANT_PATH + " 섹션이 필요합니다.");
         }
-        return section;
-    }
-
-    /**
-     * 전문 슬롯 확장 비용(LICENSE-REQ-014). 키가 없는 기존 서버 설정은 기획값(기본 3칸·최대 9칸일 때)을 쓴다.
-     * 칸 수가 기획과 다른데 키가 없으면 확장을 끈다(임의 비용을 만들지 않는다).
-     */
-    private java.util.List<Long> expansionCredits(org.bukkit.configuration.ConfigurationSection slots, int base, int maximum) {
-        if (slots.contains("expansion-credits")) {
-            var raw = slots.getList("expansion-credits", java.util.List.of());
-            var costs = new java.util.ArrayList<Long>();
-            for (var value : raw) {
-                if (!(value instanceof Number number) || number.doubleValue() != Math.rint(number.doubleValue())) {
-                    throw new IllegalArgumentException("license.professional.slots.expansion-credits는 정수 목록이어야 합니다: " + value);
-                }
-                costs.add(number.longValue());
-            }
-            return costs;
-        }
-        if (maximum - base == ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS.size()) {
-            return ProfessionalSlotSettings.PLANNED_EXPANSION_CREDITS;
-        }
-        getLogger().warning("license.professional.slots.expansion-credits가 없고 칸 수가 기획(3~9칸)과 달라 슬롯 확장을 끕니다.");
-        return java.util.List.of();
-    }
-
-    private int requireInt(ConfigurationSection section, String key) {
-        if (!section.isInt(key)) {
-            throw new IllegalArgumentException(
-                    section.getCurrentPath() + "." + key + "에는 정수가 필요합니다."
-            );
-        }
-        return section.getInt(key);
+        return TutorialLicenseGrantSettings.from(section.getValues(false));
     }
 }

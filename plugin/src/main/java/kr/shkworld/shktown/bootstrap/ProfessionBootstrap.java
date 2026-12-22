@@ -7,6 +7,7 @@ import kr.shkworld.shktown.command.workbench.WorkbenchCommands;
 import kr.shkworld.shktown.config.cooking.CookingConfig;
 import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
+import kr.shkworld.shktown.config.ProfessionalSlotConfig;
 import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.config.vitals.VitalsConfig;
 import kr.shkworld.shktown.config.workbench.BenchConfig;
@@ -154,6 +155,13 @@ public final class ProfessionBootstrap {
     }
 
     private void registerReloads(LiveConfigs configs) {
+        configs.registerKeys(yaml -> {
+            var next = ProfessionalSlotConfig.read(yaml, plugin.getLogger()::warning);
+            return LiveConfigs.Change.of(() -> {
+                licenses.reload(next);
+                slotsFeed.refreshAll();
+            });
+        }, ProfessionalSlotConfig.PATH);
         for (var id : professions.keySet()) {
             if (!id.equals(LicenseType.COOKING.getId())) {
                 var license = professions.get(id).license();

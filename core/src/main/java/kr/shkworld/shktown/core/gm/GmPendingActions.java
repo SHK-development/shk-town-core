@@ -63,9 +63,14 @@ public final class GmPendingActions {
     public enum Result { OK, NONE, INVALID }
 
     private final Map<UUID, Pending> byGm = new ConcurrentHashMap<>();
-    private final long lifetimeMillis;
+    private volatile long lifetimeMillis;
 
     public GmPendingActions(long lifetimeMillis) {
+        lifetime(lifetimeMillis);
+    }
+
+    /** 다음에 시작하는 대기부터 쓸 시간. 이미 시작한 대기의 끝 시각은 그대로다. */
+    public void lifetime(long lifetimeMillis) {
         if (lifetimeMillis <= 0) {
             throw new IllegalArgumentException("대기 시간은 0보다 커야 합니다.");
         }

@@ -22,8 +22,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
-import java.util.logging.Logger;
 
 /**
  * GM 화면의 실행 동작 (T-CORE-037, POL-101 ②, operations.md 8.3). 메뉴 버튼이 {@code /shkgm act <id> [값...]}을 부르면
@@ -42,11 +42,11 @@ public final class GmActions implements Listener {
     private final JavaPlugin plugin;
     private final GmLookups lookups;
     private final GmPendingActions pending;
-    private final Map<String, GmActionSpec> specs;
+    private volatile Map<String, GmActionSpec> specs;
     private final AdminAudit audit;
     private final GmMenus menus;
     private final Messages messages;
-    private final String cancelWord;
+    private volatile String cancelWord;
     private final LongSupplier clock;
     private final String permission;
     private final GmNames names;
@@ -71,8 +71,14 @@ public final class GmActions implements Listener {
         this.clock = clock;
     }
 
+    /** 다시 읽기(/shktown reload config). 이미 고른 동작은 그때 내용 그대로 확인·실행된다. */
+    public void reload(Map<String, GmActionSpec> specs, String cancelWord) {
+        this.specs = Map.copyOf(specs);
+        this.cancelWord = cancelWord;
+    }
+
     /** config {@code gm.actions}. 잘못된 항목은 경고를 남기고 뺀다 (나머지 동작은 쓴다). */
-    public static Map<String, GmActionSpec> load(ConfigurationSection section, Logger logger) {
+    public static Map<String, GmActionSpec> load(ConfigurationSection section, Consumer<String> warn) {
         var out = new LinkedHashMap<String, GmActionSpec>();
         if (section == null) {
             return out;
@@ -90,7 +96,7 @@ public final class GmActions implements Listener {
                         GmActionSpec.Input.valueOf(entry.getString("input", "none").toUpperCase(Locale.ROOT)),
                         entry.getString("prompt"), entry.getStringList("names")));
             } catch (IllegalArgumentException e) {
-                logger.warning("config gm.actions." + id + "을(를) 쓰지 않습니다: " + e.getMessage());
+                warn.accept("config gm.actions." + id + "을(를) 쓰지 않습니다: " + e.getMessage());
             }
         }
         return out;

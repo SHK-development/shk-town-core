@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.phone;
 
+import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.item.Untradable;
@@ -22,6 +23,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -50,8 +52,8 @@ public final class Smartphone implements Listener, CommandExecutor {
 
     private final JavaPlugin plugin;
     private final Messages messages;
-    private final String itemId;
-    private final String menu;
+    private volatile String itemId;
+    private volatile String menu;
     private volatile Predicate<UUID> fainted = player -> false;
     /** 최근 앱 기록 ({@code /폰 최근 <앱>}). 연결 전이면 무시한다. */
     private volatile BiConsumer<Player, String> recent = (player, app) -> { };
@@ -82,6 +84,35 @@ public final class Smartphone implements Listener, CommandExecutor {
             ready = true;
             plugin.getServer().getOnlinePlayers().forEach(this::ensure);
         });
+    }
+
+    /**
+     * 다시 읽기 준비: 새 아이템을 만들 수 있는지 먼저 확인하고, 적용하면 폰이 없는 접속자에게 바로 준다. 이전 ID의 폰은 회수하지 않는다
+     * (옮기려면 {@code legacy-items}에 적는다).
+     */
+    public LiveConfigs.Change prepareReload(ConfigurationSection config) {
+        var nextItem = itemId(config);
+        var nextMenu = menu(config);
+        boolean changed = !nextItem.equals(itemId);
+        if (changed) {
+            CustomItems.create(nextItem, 1);
+        }
+        return LiveConfigs.Change.of(() -> {
+            menu = nextMenu;
+            if (changed) {
+                itemId = nextItem;
+                ready = true;
+                plugin.getServer().getOnlinePlayers().forEach(this::ensure);
+            }
+        });
+    }
+
+    public static String itemId(ConfigurationSection config) {
+        return config.getString("phone.item-id", "shktown:service_smartphone").trim();
+    }
+
+    public static String menu(ConfigurationSection config) {
+        return config.getString("ui.phone-menu", "").trim();
     }
 
     /** 공통 체력의 기절 판정을 연결한다 (SMARTPHONE-REQ-005, HealthService.isFainted). */

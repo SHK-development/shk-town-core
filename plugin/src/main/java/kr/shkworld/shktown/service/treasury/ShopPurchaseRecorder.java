@@ -24,7 +24,8 @@ public final class ShopPurchaseRecorder implements LongConsumer {
     private final DataSource database;
     private final ShopPurchaseStorage purchases;
     private final TreasuryStorage treasury;
-    private final RevenueShare share;
+    /** 비어 있으면(0%) 누적도 정산도 하지 않는다. 다시 읽기로 바뀐다. */
+    private volatile RevenueShare share;
     private final int delaySeconds;
     private final int periodMinutes;
 
@@ -39,6 +40,11 @@ public final class ShopPurchaseRecorder implements LongConsumer {
         this.share = share;
     }
 
+    /** 다시 읽기(/shktown reload config). */
+    public void reload(RevenueShare share) {
+        this.share = share;
+    }
+
     public void scheduleSettlement() {
         plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, this::settle, 20L * delaySeconds,
                 20L * 60 * periodMinutes);
@@ -46,6 +52,9 @@ public final class ShopPurchaseRecorder implements LongConsumer {
 
     @Override
     public void accept(long amount) {
+        if (share.percents().isEmpty()) {
+            return;
+        }
         long at = System.currentTimeMillis();
         kr.shkworld.shktown.task.PlayerTasks.background(plugin, () -> {
             try {
@@ -59,6 +68,10 @@ public final class ShopPurchaseRecorder implements LongConsumer {
     }
 
     private void settle() {
+        var share = this.share;
+        if (share.percents().isEmpty()) {
+            return;
+        }
         try {
             long total = JdbcTransaction.run(database,
                     c -> purchases.settle(c, treasury, share, System.currentTimeMillis()));

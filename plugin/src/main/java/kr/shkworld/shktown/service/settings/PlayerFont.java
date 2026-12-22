@@ -45,71 +45,81 @@ public final class PlayerFont implements Listener, TabExecutor {
     private final PlayerSettingsStorage storage;
     private final Messages messages;
     private final Clock clock;
-    private final FontChoices choices;
-    /** 글꼴 ID → 변경에 성공했을 때 콘솔로 실행할 명령 ({player}, {font} 치환). */
-    private final Map<String, List<String>> hooks;
-    private final String menuCommand;
-    private final boolean hooksOnJoin;
+    private volatile Rules rules;
+    private SettingsMenu settingsMenu;
     private final Map<UUID, String> cache = new ConcurrentHashMap<>();
 
     PlayerFont(JavaPlugin plugin, PlayerTasks tasks, PlayerSettingsStorage storage, Messages messages, Clock clock,
-               FontChoices choices, Map<String, List<String>> hooks, String menuCommand, boolean hooksOnJoin) {
+               Rules rules) {
         this.plugin = plugin;
         this.tasks = tasks;
         this.storage = storage;
         this.messages = messages;
         this.clock = clock;
-        this.choices = choices;
-        this.hooks = hooks;
-        this.menuCommand = menuCommand;
-        this.hooksOnJoin = hooksOnJoin;
+        this.rules = rules;
     }
 
     /** {@code config.yml}의 {@code ui} 구역을 읽는다. 설정 오류는 예외로 알려 호출자가 이 기능만 끈다. */
     public static PlayerFont create(JavaPlugin plugin, PlayerTasks tasks, PlayerSettingsStorage storage,
                                     Messages messages, ConfigurationSection ui) {
-        var fonts = ui == null || !ui.contains("fonts") ? List.of("vanilla", "galmuri") : ui.getStringList("fonts");
-        var defaultFont = ui == null ? "vanilla" : ui.getString("default-font", fonts.isEmpty() ? "vanilla" : fonts.getFirst());
-        var choices = new FontChoices(fonts, defaultFont);
-        var hooks = new java.util.LinkedHashMap<String, List<String>>();
-        var hookSection = ui == null ? null : ui.getConfigurationSection("font-hooks");
-        if (hookSection != null) {
-            for (var font : hookSection.getKeys(false)) {
-                if (!choices.valid(font)) {
-                    throw new IllegalArgumentException("ui.font-hooks에 글꼴 목록에 없는 ID가 있습니다: " + font);
-                }
-                hooks.put(font, List.copyOf(hookSection.getStringList(font)));
-            }
-        }
-        var menuCommand = ui == null ? "glyphwork menu {menu} {player}"
-                : ui.getString("menu-command", "glyphwork menu {menu} {player}");
-        return new PlayerFont(plugin, tasks, storage, messages, Clock.systemUTC(), choices, Map.copyOf(hooks), menuCommand,
-                ui != null && ui.getBoolean("hooks-on-join", false));
-    }
-
-    public FontChoices choices() {
-        return choices;
+        return new PlayerFont(plugin, tasks, storage, messages, Clock.systemUTC(), Rules.read(ui));
     }
 
     /**
-     * 설정에 적힌 메뉴 기본 이름이 Glyphwork 메뉴 파일로 있는지 기동 때 확인하고, 없는 글꼴 변형을 경고한다 (L4 D1 재발 방지).
-     * 메뉴 명령이 Glyphwork가 아니거나 Glyphwork 메뉴 폴더가 없으면 확인하지 않는다.
+     * {@code ui}의 글꼴·메뉴 설정.
      *
-     * @param key 경고에 적을 설정 키 (예: {@code ui.license-menu})
+     * @param hooks 글꼴 ID → 변경에 성공했을 때 콘솔로 실행할 명령 ({player}, {font} 치환)
      */
-    public void warnMissingMenus(String key, String base) {
-        if (base == null || base.isBlank() || !menuCommand.startsWith("glyphwork ")) {
-            return;
+    public record Rules(FontChoices choices, Map<String, List<String>> hooks, String menuCommand, boolean hooksOnJoin) {
+        private static final List<String> MENU_KEYS = List.of("ui.settings-menu", "ui.license-menu", "ui.phone-menu",
+                "ui.welcome-menu");
+
+        /** 잘못된 값은 예외로 알린다. */
+        public static Rules read(ConfigurationSection ui) {
+            var fonts = ui == null || !ui.contains("fonts") ? List.of("vanilla", "galmuri") : ui.getStringList("fonts");
+            var defaultFont = ui == null ? "vanilla" : ui.getString("default-font", fonts.isEmpty() ? "vanilla" : fonts.getFirst());
+            var choices = new FontChoices(fonts, defaultFont);
+            var hooks = new java.util.LinkedHashMap<String, List<String>>();
+            var hookSection = ui == null ? null : ui.getConfigurationSection("font-hooks");
+            if (hookSection != null) {
+                for (var font : hookSection.getKeys(false)) {
+                    if (!choices.valid(font)) {
+                        throw new IllegalArgumentException("ui.font-hooks에 글꼴 목록에 없는 ID가 있습니다: " + font);
+                    }
+                    hooks.put(font, List.copyOf(hookSection.getStringList(font)));
+                }
+            }
+            var menuCommand = ui == null ? "glyphwork menu {menu} {player}"
+                    : ui.getString("menu-command", "glyphwork menu {menu} {player}");
+            return new Rules(choices, Map.copyOf(hooks), menuCommand, ui != null && ui.getBoolean("hooks-on-join", false));
         }
-        var menus = plugin.getDataFolder().toPath().resolveSibling("Glyphwork").resolve("menus");
-        if (!java.nio.file.Files.isDirectory(menus)) {
-            return;
+
+        /**
+         * 설정에 적힌 메뉴 기본 이름 중 Glyphwork 메뉴 파일이 없는 것 (L4 D1 재발 방지: 없는 메뉴라 /라이센스가 안 열렸다).
+         * 메뉴 명령이 Glyphwork가 아니거나 Glyphwork 메뉴 폴더가 없으면 확인하지 않는다.
+         */
+        public List<String> menuProblems(JavaPlugin plugin, ConfigurationSection config) {
+            var menus = plugin.getDataFolder().toPath().resolveSibling("Glyphwork").resolve("menus");
+            if (!menuCommand.startsWith("glyphwork ") || !java.nio.file.Files.isDirectory(menus)) {
+                return List.of();
+            }
+            var problems = new ArrayList<String>();
+            for (var key : MENU_KEYS) {
+                var base = config.getString(key, "").trim();
+                var missing = base.isEmpty() ? List.<String>of() : missingMenuFiles(menus, choices, base);
+                if (!missing.isEmpty()) {
+                    problems.add(key + " '" + base + "': Glyphwork 메뉴가 없습니다 " + missing
+                            + " (plugins/Glyphwork/menus 확인). 이 메뉴는 열리지 않습니다.");
+                }
+            }
+            return problems;
         }
-        var missing = missingMenuFiles(menus, choices, base.trim());
-        if (!missing.isEmpty()) {
-            plugin.getLogger().warning(key + " '" + base.trim() + "': Glyphwork 메뉴가 없습니다 " + missing
-                    + " (plugins/Glyphwork/menus 확인). 이 메뉴는 열리지 않습니다.");
-        }
+    }
+
+    /** 다시 읽기(/shktown reload config). 목록에서 빠진 글꼴을 고른 플레이어는 기본 글꼴로 보인다 (저장값은 그대로). */
+    public void reload(Rules rules) {
+        this.rules = rules;
+        syncToggle();
     }
 
     /** 글꼴별 메뉴 이름 중 {@code <menus>/<이름>.yml}이 없는 것. 메뉴 이름 형식이 아니면 기본 이름 하나를 돌려준다. */
@@ -123,7 +133,7 @@ public final class PlayerFont implements Listener, TabExecutor {
 
     /** 현재 글꼴 ID. 메인 스레드·PlaceholderAPI 어디서든 메모리만 읽는다. */
     public String font(UUID player) {
-        return cache.getOrDefault(player, choices.defaultFont());
+        return rules.choices().resolve(cache.get(player));
     }
 
     /** 저장 실패 후 할 일 (설정 화면 다시 열기: 화면의 임시 토글 값을 실제 값으로 되돌린다). */
@@ -151,7 +161,18 @@ public final class PlayerFont implements Listener, TabExecutor {
         for (var player : plugin.getServer().getOnlinePlayers()) {
             load(player);
         }
-        if (settingsMenu != null && choices.fonts().size() == 2) {
+        this.settingsMenu = settingsMenu;
+        syncToggle();
+    }
+
+    /** 켜고 끄는 항목은 글꼴이 2종일 때만 뜻이 있다. */
+    private void syncToggle() {
+        if (settingsMenu == null) {
+            return;
+        }
+        if (rules.choices().fonts().size() != 2) {
+            settingsMenu.unregister(KEY);
+        } else {
             settingsMenu.register(new SettingsMenu.Toggle() {
                 @Override
                 public String id() {
@@ -165,17 +186,17 @@ public final class PlayerFont implements Listener, TabExecutor {
 
                 @Override
                 public Component description() {
-                    return messages.get("ui-font.setting-desc", "font", displayName(choices.fonts().get(1)));
+                    return messages.get("ui-font.setting-desc", "font", displayName(rules.choices().fonts().get(1)));
                 }
 
                 @Override
                 public boolean enabled(Player player) {
-                    return !font(player.getUniqueId()).equals(choices.fonts().getFirst());
+                    return !font(player.getUniqueId()).equals(rules.choices().fonts().getFirst());
                 }
 
                 @Override
                 public void set(Player player, boolean on, Runnable done) {
-                    change(player, choices.fonts().get(on ? 1 : 0), done);
+                    change(player, rules.choices().fonts().get(on ? 1 : 0), done);
                 }
             });
         }
@@ -196,10 +217,11 @@ public final class PlayerFont implements Listener, TabExecutor {
     private void load(Player player) {
         var id = player.getUniqueId();
         tasks.run(id, connection -> storage.find(connection, id, KEY), value -> {
-            var font = choices.resolve(value.orElse(null));
-            value.ifPresent(v -> cache.put(id, font));
+            var rules = this.rules;
+            var font = rules.choices().resolve(value.orElse(null));
+            value.ifPresent(v -> cache.put(id, v));
             var online = plugin.getServer().getPlayer(id);
-            if (online != null && hooksOnJoin) {
+            if (online != null && rules.hooksOnJoin()) {
                 runHooks(online, font);
             }
         }, () -> plugin.getLogger().warning("글꼴 설정을 불러오지 못해 기본 글꼴을 씁니다: " + player.getName()));
@@ -209,7 +231,7 @@ public final class PlayerFont implements Listener, TabExecutor {
 
     /** 저장에 성공했을 때만 캐시·훅·{@code done}을 반영한다 (메인 스레드). 실패하면 이전 값이 유지된다. */
     public void change(Player player, String font, Runnable done) {
-        if (!choices.valid(font)) {
+        if (!rules.choices().valid(font)) {
             return;
         }
         var id = player.getUniqueId();
@@ -235,7 +257,7 @@ public final class PlayerFont implements Listener, TabExecutor {
     }
 
     private void runHooks(Player player, String font) {
-        for (var template : hooks.getOrDefault(font, List.of())) {
+        for (var template : rules.hooks().getOrDefault(font, List.of())) {
             var command = template.replace("{player}", player.getName()).replace("{font}", font);
             try {
                 plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), command);
@@ -280,7 +302,7 @@ public final class PlayerFont implements Listener, TabExecutor {
     }
 
     private List<String> displayNames() {
-        return choices.fonts().stream().map(this::plainName).toList();
+        return rules.choices().fonts().stream().map(this::plainName).toList();
     }
 
     private String plainName(String font) {
@@ -298,6 +320,7 @@ public final class PlayerFont implements Listener, TabExecutor {
 
     /** {@code /글꼴} 인자: 표시명(기본·갈무리) 또는 내부 ID. 둘 다 아니면 null. */
     String fromInput(String input) {
+        var choices = rules.choices();
         if (choices.valid(input)) {
             return input;
         }
@@ -319,13 +342,13 @@ public final class PlayerFont implements Listener, TabExecutor {
             messages.send(sender, "ui-font.open-offline", "player", args[2]);
             return true;
         }
-        var menu = choices.menuName(args[1], font(target.getUniqueId()));
+        var menu = rules.choices().menuName(args[1], font(target.getUniqueId()));
         if (menu == null) {
             messages.send(sender, "ui-font.open-bad-menu", "menu", args[1]);
             return true;
         }
         events.record(target, "gui_open", args[1]);
-        var run = menuCommand.replace("{menu}", menu).replace("{player}", target.getName());
+        var run = rules.menuCommand().replace("{menu}", menu).replace("{player}", target.getName());
         plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), run);
         return true;
     }

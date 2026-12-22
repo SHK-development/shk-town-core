@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.admin;
 
+import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.core.license.LicenseCategory;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent;
@@ -10,6 +11,7 @@ import kr.shkworld.shktown.service.audit.AdminAudit;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.Configuration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -37,7 +39,7 @@ public final class DevPresetCommands {
 
     private final JavaPlugin plugin;
     private final boolean enabled;
-    private final DevPresets presets;
+    private volatile DevPresets presets;
     private final DevPresetService service;
     private final AdminAudit audit;
     private final Messages messages;
@@ -63,7 +65,7 @@ public final class DevPresetCommands {
         };
         var service = new DevPresetService(plugin.getServer(), host, DevPresets.Options.load(plugin.getConfig()),
                 messages, audit::recordAsync);
-        return new DevPresetCommands(plugin, enabled, DevPresets.load(plugin.getConfig(), plugin.getLogger()), service,
+        return new DevPresetCommands(plugin, enabled, DevPresets.load(plugin.getConfig(), plugin.getLogger()::warning), service,
                 audit, messages, database, () -> plugin.getServer().getOnlinePlayers().stream()
                         .map(Player::getName).toList(), plugin.getServer()::getPlayerExact, dev);
     }
@@ -81,6 +83,20 @@ public final class DevPresetCommands {
         this.players = players;
         this.online = online;
         this.dev = dev;
+    }
+
+    /** 다시 읽기 준비 (config.yml {@code dev-commands.presets}·{@code preset-options}). 새로 틀린 프리셋이 있으면 거절한다. */
+    public LiveConfigs.Change prepareReload(Configuration config) {
+        var known = new ArrayList<String>();
+        DevPresets.load(plugin.getConfig(), known::add);
+        var warnings = new ArrayList<String>();
+        var next = DevPresets.load(config, warnings::add);
+        LiveConfigs.rejectNew("개발용 프리셋", known, warnings);
+        var options = DevPresets.Options.load(config);
+        return LiveConfigs.Change.of(() -> {
+            presets = next;
+            service.reload(options);
+        });
     }
 
     /** 탭 완성 후보: 이름·예약어(2번째 인자), 대상 이름(3번째). 사유는 호출한 쪽이 붙인다. */

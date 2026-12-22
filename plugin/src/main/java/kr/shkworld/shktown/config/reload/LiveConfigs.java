@@ -68,6 +68,8 @@ public final class LiveConfigs {
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     /** 서버를 켤 때의 config.yml 값. 다시 읽어도 반영되지 않는 키가 바뀌었는지 비교한다. */
     private final Map<String, String> started;
+    /** 마지막으로 적용한 config.yml 값. */
+    private Map<String, String> current;
     /** 다시 읽기로 반영되는 config.yml 키 (하위 키 포함). */
     private final Set<String> liveKeys = new LinkedHashSet<>();
 
@@ -78,22 +80,41 @@ public final class LiveConfigs {
     public LiveConfigs(Reader reader, ConfigurationSection config, Runnable reloadConfig) {
         this.reader = Objects.requireNonNull(reader);
         this.started = leaves(config);
-        register(CONFIG, yaml -> new Change(reloadConfig, restartKeys(yaml)));
+        this.current = started;
+        register(CONFIG, yaml -> new Change(() -> {
+            reloadConfig.run();
+            current = leaves(yaml);
+        }, restartKeys(yaml)));
     }
 
     /**
      * config.yml의 일부 키를 다시 읽는다. 여기 적지 않은 키는 바뀌어도 반영되지 않으므로 운영자에게 재시작이 필요하다고 알린다.
      *
+     * <p>준비 함수가 거절해도 그 키들이 지금 값 그대로면 넘어간다: 켤 때부터 잘못돼 그 기능만 기본값으로 도는 줄 하나 때문에 다른 값까지 못
+     * 바꾸는 일을 막는다.
+     *
      * @param keys 이 준비 함수가 반영하는 키 (예: {@code melee}는 {@code melee.*} 전체)
      */
     public void registerKeys(Part part, String... keys) {
-        register(CONFIG, part);
-        liveKeys.addAll(List.of(keys));
+        var own = List.of(keys);
+        register(CONFIG, yaml -> {
+            try {
+                return part.prepare(yaml);
+            } catch (Exception | LinkageError error) {
+                if (only(own, leaves(yaml)).equals(only(own, current))) {
+                    return Change.of(() -> { });
+                }
+                throw error;
+            }
+        });
+        liveKeys.addAll(own);
     }
 
     /** 위치 참조({@code ref:})를 푸는 config.yml 키: locations.yml을 다시 읽으면 config.yml도 다시 읽는다. */
     public void registerLocatedKeys(Part part, String... keys) {
-        registerKeys(part, keys);
+        // 값이 그대로여도 locations.yml 쪽이 틀렸을 수 있으므로 거절을 넘기지 않는다.
+        register(CONFIG, part);
+        liveKeys.addAll(List.of(keys));
         entries.get(CONFIG).locations = true;
     }
 
@@ -124,8 +145,18 @@ public final class LiveConfigs {
         var keys = new TreeSet<>(started.keySet());
         keys.addAll(now.keySet());
         return keys.stream().filter(key -> !Objects.equals(started.get(key), now.get(key)))
-                .filter(key -> liveKeys.stream().noneMatch(live -> key.equals(live) || key.startsWith(live + ".")))
+                .filter(key -> !within(liveKeys, key))
                 .map(key -> "config.yml " + key).toList();
+    }
+
+    private static boolean within(Collection<String> parents, String key) {
+        return parents.stream().anyMatch(parent -> key.equals(parent) || key.startsWith(parent + "."));
+    }
+
+    private static Map<String, String> only(Collection<String> parents, Map<String, String> values) {
+        var result = new LinkedHashMap<>(values);
+        result.keySet().removeIf(key -> !within(parents, key));
+        return result;
     }
 
     private static Map<String, String> leaves(ConfigurationSection config) {

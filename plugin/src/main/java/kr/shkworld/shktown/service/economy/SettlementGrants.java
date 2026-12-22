@@ -57,7 +57,7 @@ public final class SettlementGrants {
     private final Clock clock;
     private final Supplier<UUID> ids;
     private final String currency;
-    private final BigDecimal amount;
+    private volatile BigDecimal amount;
     private volatile kr.shkworld.shktown.service.bank.LedgerHook ledger = kr.shkworld.shktown.service.bank.LedgerHook.NONE;
 
     public SettlementGrants(DataSource database, EconomyTransactionRepository journal, Clock clock, Supplier<UUID> ids,
@@ -70,10 +70,23 @@ public final class SettlementGrants {
         if (currency.isBlank()) {
             throw new IllegalArgumentException("economy.currency가 비어 있습니다.");
         }
-        this.amount = Objects.requireNonNull(amount);
-        if (amount.signum() <= 0) {
-            throw new IllegalArgumentException("정착 지원금은 0보다 커야 합니다: " + amount);
+        this.amount = checked(amount);
+    }
+
+    /** 이번에 시작한 거래. 금액은 시작한 순간의 설정값이고, 도중에 설정을 다시 읽어도 입금·장부가 이 값을 쓴다. */
+    public record Grant(UUID tx, BigDecimal amount) {}
+
+    /** 금액 검사. 0이면 지급하지 않는다. */
+    public static BigDecimal checked(BigDecimal amount) {
+        if (Objects.requireNonNull(amount).signum() < 0) {
+            throw new IllegalArgumentException("정착 지원금은 0 이상이어야 합니다: " + amount);
         }
+        return amount;
+    }
+
+    /** 다시 읽기(/shktown reload config). 이미 시작한 지급은 그때 금액으로 끝난다. */
+    public void reload(BigDecimal amount) {
+        this.amount = checked(amount);
     }
 
     public static void initialize(DataSource database) throws IOException, SQLException {
@@ -85,13 +98,13 @@ public final class SettlementGrants {
         this.ledger = Objects.requireNonNull(ledger);
     }
 
-    public BigDecimal amount() {
-        return amount;
-    }
-
-    /** @return 이번에 시작한 거래 ID. 이미 받았거나 받는 중이면 빈 값 */
-    public Optional<UUID> begin(UUID player) throws SQLException {
+    /** @return 이번에 시작한 거래. 금액이 0이거나 이미 받았거나 받는 중이면 빈 값 */
+    public Optional<Grant> begin(UUID player) throws SQLException {
         Objects.requireNonNull(player);
+        var amount = this.amount;
+        if (amount.signum() == 0) {
+            return Optional.empty();
+        }
         var txId = ids.get();
         var now = clock.instant();
         return JdbcTransaction.run(database, c -> {
@@ -104,13 +117,14 @@ public final class SettlementGrants {
                 // 수령 표 행을 방금 만들었으므로 같은 업무 키의 미완료 거래가 있을 수 없다. 있으면 기록이 어긋난 것이다.
                 throw new IllegalStateException("정착 지원금 수령 표와 거래 기록이 어긋났습니다: " + player);
             }
-            return Optional.of(txId);
+            return Optional.of(new Grant(txId, amount));
         });
     }
 
     /** 입금 결과를 기록한다. {@link #begin}이 돌려준 거래에 한 번만 부른다. */
-    public void finish(UUID player, UUID txId, Deposit result) throws SQLException {
+    public void finish(UUID player, Grant grant, Deposit result) throws SQLException {
         Objects.requireNonNull(result);
+        var txId = grant.tx();
         var now = clock.instant();
         JdbcTransaction.run(database, c -> {
             boolean changed = switch (result) {
@@ -128,7 +142,7 @@ public final class SettlementGrants {
                 throw new IllegalStateException("정착 지원금 거래가 예상 상태(INTENT, 순번 1)가 아닙니다: " + txId);
             }
             if (result == Deposit.PAID) {
-                ledger.append(c, player, kr.shkworld.shktown.core.bank.LedgerKind.SETTLEMENT_GRANT, amount, null,
+                ledger.append(c, player, kr.shkworld.shktown.core.bank.LedgerKind.SETTLEMENT_GRANT, grant.amount(), null,
                         "tx:" + txId, null);
             }
             return null;

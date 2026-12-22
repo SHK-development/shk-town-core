@@ -353,23 +353,23 @@ class ProfessionalLicenseServiceTest {
             grant(credits, 3_600, "t:1");
 
             assertEquals(new ProfessionalLicenseService.ExpansionQuote(0, 3, 1_500, 3_600, false), service.quoteExpansion(player, credits));
-            var first = service.expand(player, 0, credits);
+            var first = expand(service, player, 0, credits);
             assertEquals(new ProfessionalLicenseService.SlotExpansion(ProfessionalLicenseService.Expansion.EXPANDED, 4, 1_500, 2_100), first);
             // 같은 확인을 다시 보내면(연타) 결제하지 않는다
-            assertEquals(ProfessionalLicenseService.Expansion.CHANGED, service.expand(player, 0, credits).result());
+            assertEquals(ProfessionalLicenseService.Expansion.CHANGED, expand(service, player, 0, credits).result());
             assertEquals(2_100, credits.balance(connection, player));
-            assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, service.expand(player, 1, credits).result());
+            assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, expand(service, player, 1, credits).result());
             assertEquals(0, credits.balance(connection, player));
             // 크레딧 부족: 칸·잔액 그대로
-            var poor = service.expand(player, 2, credits);
+            var poor = expand(service, player, 2, credits);
             assertEquals(new ProfessionalLicenseService.SlotExpansion(ProfessionalLicenseService.Expansion.INSUFFICIENT, 5, 2_100, 0), poor);
             assertEquals(2, service.quoteExpansion(player, credits).extraSlots());
 
             grant(credits, 100_000, "t:2");
             for (int extra = 2; extra < 6; extra++) {
-                assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, service.expand(player, extra, credits).result(), "extra " + extra);
+                assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, expand(service, player, extra, credits).result(), "extra " + extra);
             }
-            assertEquals(ProfessionalLicenseService.Expansion.MAXED, service.expand(player, 6, credits).result());
+            assertEquals(ProfessionalLicenseService.Expansion.MAXED, expand(service, player, 6, credits).result());
             assertEquals(new ProfessionalLicenseService.ExpansionQuote(6, 9, -1, 103_600 - 12_000, false), service.quoteExpansion(player, credits));
 
             // 확장은 영구: 라이센스를 장착·해제해도 9칸
@@ -407,7 +407,7 @@ class ProfessionalLicenseServiceTest {
             var quote = service.quoteExpansion(player, credits);
             assertTrue(quote.head());
             assertEquals(3_600, quote.balance());
-            var refused = service.expand(player, 0, credits);
+            var refused = expand(service, player, 0, credits);
             assertEquals(new ProfessionalLicenseService.SlotExpansion(ProfessionalLicenseService.Expansion.HEAD, 9, 1_500, 3_600), refused);
             assertEquals(3_600, credits.balance(connection, player), "CD 차감 없음");
             assertEquals(0, storedExtraSlots(connection), "추가 칸 수 그대로");
@@ -416,7 +416,7 @@ class ProfessionalLicenseServiceTest {
             head.set(false);
             assertFalse(service.quoteExpansion(player, credits).head());
             head.set(true);
-            assertEquals(ProfessionalLicenseService.Expansion.HEAD, service.expand(player, 0, credits).result());
+            assertEquals(ProfessionalLicenseService.Expansion.HEAD, expand(service, player, 0, credits).result());
             assertEquals(3_600, credits.balance(connection, player));
             assertEquals(0, storedExtraSlots(connection));
 
@@ -424,7 +424,7 @@ class ProfessionalLicenseServiceTest {
             head.set(false);
             assertEquals(new ProfessionalLicenseService.ExpansionQuote(0, 3, 1_500, 3_600, false), service.quoteExpansion(player, credits));
             assertEquals(new ProfessionalLicenseService.SlotExpansion(ProfessionalLicenseService.Expansion.EXPANDED, 4, 1_500, 2_100),
-                    service.expand(player, 0, credits));
+                    expand(service, player, 0, credits));
             assertEquals(1, storedExtraSlots(connection));
         }
     }
@@ -451,8 +451,8 @@ class ProfessionalLicenseServiceTest {
             var pool = Executors.newFixedThreadPool(2);
             try {
                 var start = new CountDownLatch(1);
-                var a = pool.submit(() -> { start.await(); return service.expand(player, 0, credits).result(); });
-                var b = pool.submit(() -> { start.await(); return service.expand(player, 0, credits).result(); });
+                var a = pool.submit(() -> { start.await(); return expand(service, player, 0, credits).result(); });
+                var b = pool.submit(() -> { start.await(); return expand(service, player, 0, credits).result(); });
                 start.countDown();
                 var results = List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
                 assertEquals(1, results.stream().filter(r -> r == ProfessionalLicenseService.Expansion.EXPANDED).count(), results.toString());
@@ -506,11 +506,11 @@ class ProfessionalLicenseServiceTest {
             assertEquals(NOT_OWNED, service.relinquish(player, LicenseType.COOKING), "해제는 보유도 내려놓는다");
             assertEquals(3, changed.size());
 
-            assertEquals(ProfessionalLicenseService.Expansion.INSUFFICIENT, service.expand(player, 0, credits).result());
+            assertEquals(ProfessionalLicenseService.Expansion.INSUFFICIENT, expand(service, player, 0, credits).result());
             grant(credits, 1_500, "t:1");
-            assertEquals(ProfessionalLicenseService.Expansion.CHANGED, service.expand(player, 1, credits).result());
+            assertEquals(ProfessionalLicenseService.Expansion.CHANGED, expand(service, player, 1, credits).result());
             assertEquals(3, changed.size(), "확장하지 못하면 알리지 않는다");
-            assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, service.expand(player, 0, credits).result());
+            assertEquals(ProfessionalLicenseService.Expansion.EXPANDED, expand(service, player, 0, credits).result());
             assertEquals(4, changed.size());
 
             // 알림이 실패해도 커밋된 해제는 성공으로 돌려준다 (호출자가 실패로 안내하지 않게)
@@ -523,5 +523,11 @@ class ProfessionalLicenseServiceTest {
     private void grant(kr.shkworld.shktown.persistence.credit.CreditStorage credits, long amount, String ref) throws Exception {
         kr.shkworld.shktown.persistence.JdbcTransaction.run(db, c -> credits.grant(c, player, amount,
                 kr.shkworld.shktown.core.credit.CreditTypes.Kind.GRANT, ref, "test", null, 1));
+    }
+
+    /** 안내받은 비용 그대로 확정한다. */
+    private static ProfessionalLicenseService.SlotExpansion expand(ProfessionalLicenseService service, UUID player, int extra,
+            kr.shkworld.shktown.persistence.credit.CreditStorage credits) throws Exception {
+        return service.expand(player, extra, service.settings().nextExpansionCost(extra), credits);
     }
 }

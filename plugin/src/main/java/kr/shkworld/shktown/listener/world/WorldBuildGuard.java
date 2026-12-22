@@ -47,7 +47,7 @@ public final class WorldBuildGuard implements Listener {
     }
 
     /** 논리 월드 이름(locations.yml worlds의 키, 예: island1). 실제 이름은 이벤트 때마다 {@link #realWorld}로 푼다. */
-    private final Set<String> worlds;
+    private Set<String> worlds;
     /** 논리 이름 → 실제 월드 이름 (LocationRegistry.realWorld). locations.yml을 다시 읽으면 바뀐 대응을 바로 따른다. */
     private final UnaryOperator<String> realWorld;
     private final Area exempt;
@@ -58,6 +58,11 @@ public final class WorldBuildGuard implements Listener {
         this.realWorld = realWorld;
         this.exempt = exempt;
         this.messages = messages;
+    }
+
+    /** 다시 읽기(/shktown reload config). 비어 있으면 아무 월드도 막지 않는다. */
+    public void reload(Set<String> worlds) {
+        this.worlds = Set.copyOf(worlds);
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)

@@ -44,6 +44,11 @@ public final class ProfessionalSlotsFeed implements Listener {
         refresh(id);
     }
 
+    /** 칸 수·비용 설정을 다시 읽었다: 접속한 모두의 수첩 값을 새로 읽는다. */
+    public void refreshAll() {
+        plugin.getServer().getOnlinePlayers().forEach(player -> changed(player.getUniqueId()));
+    }
+
     /** params 전체({@code pro_slots_...})를 받는다. 처음 읽기 전이면 빈 값, 모르는 키는 null. */
     public String value(OfflinePlayer player, String params) {
         var key = params.substring(PREFIX.length());

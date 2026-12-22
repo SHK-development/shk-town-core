@@ -99,7 +99,7 @@ abstract class RecoveryContract extends PromotionFixture {
         kr.shkworld.shktown.service.economy.SettlementGrants.initialize(db);
         var grants = new kr.shkworld.shktown.service.economy.SettlementGrants(db, journal, clock, UUID::randomUUID,
                 "money", BigDecimal.TEN);
-        var tx = grants.begin(player).orElseThrow();
+        var tx = grants.begin(player).orElseThrow().tx();
         clock.advance(ELEVEN_MINUTES);
 
         var report = recovery.sweep();

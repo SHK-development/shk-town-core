@@ -40,6 +40,20 @@ abstract class SettlementGrantsContract {
     }
 
     @Test
+    void reloadedAmountAppliesToNewGrantsOnly() throws Exception {
+        var started = grants.begin(player).orElseThrow();
+        grants.reload(new BigDecimal("70000"));
+        assertEquals(0, new BigDecimal("50000").compareTo(started.amount()));
+        grants.finish(player, started, Deposit.PAID);
+        assertEquals(0, new BigDecimal("50000").compareTo(row(started).amount()));
+        assertEquals(0, new BigDecimal("70000").compareTo(grants.begin(UUID.randomUUID()).orElseThrow().amount()));
+
+        grants.reload(BigDecimal.ZERO);
+        assertTrue(grants.begin(UUID.randomUUID()).isEmpty(), "0이면 지급하지 않고 수령 기록도 남기지 않는다");
+        assertEquals(2, count());
+    }
+
+    @Test
     void paysOnceThenRefusesRepeats() throws Exception {
         var tx = grants.begin(player).orElseThrow();
         assertTrue(grants.begin(player).isEmpty(), "입금 전 다시 완료해도 두 번째 거래를 만들지 않는다");
@@ -100,14 +114,14 @@ abstract class SettlementGrantsContract {
     @Test
     void rejectsInvalidAmountAndCurrency() {
         assertThrows(IllegalArgumentException.class, () -> new SettlementGrants(db, journal, Clock.systemUTC(),
-                UUID::randomUUID, "money", BigDecimal.ZERO));
+                UUID::randomUUID, "money", BigDecimal.ONE.negate()));
         assertThrows(IllegalArgumentException.class, () -> new SettlementGrants(db, journal, Clock.systemUTC(),
                 UUID::randomUUID, " ", BigDecimal.ONE));
     }
 
-    private kr.shkworld.shktown.core.economy.EconomyTypes.TransactionRow row(UUID tx) throws Exception {
+    private kr.shkworld.shktown.core.economy.EconomyTypes.TransactionRow row(SettlementGrants.Grant grant) throws Exception {
         try (var c = db.getConnection()) {
-            return journal.find(c, tx).orElseThrow();
+            return journal.find(c, grant.tx()).orElseThrow();
         }
     }
 

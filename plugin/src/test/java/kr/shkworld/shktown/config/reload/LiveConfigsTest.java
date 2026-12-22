@@ -67,6 +67,28 @@ class LiveConfigsTest {
         assertEquals(List.of("getConfig", "melee 5", "getConfig", "melee 5"), applied);
     }
 
+    /** 켤 때부터 잘못된 값은 다른 값의 다시 읽기를 막지 않지만, 새로 잘못 고친 값은 막는다. */
+    @Test
+    void aValueThatWasAlreadyWrongDoesNotBlockOtherValues() {
+        files.put("config", "economy: {currency: SHK}\nmelee: {damage: wrong}\nbank: {max: 1}\n");
+        var live = new LiveConfigs(this::read, read("config"), () -> applied.add("getConfig"));
+        live.registerKeys(yaml -> {
+            if (!yaml.isInt("melee.damage")) {
+                throw new IllegalArgumentException("melee.damage");
+            }
+            return LiveConfigs.Change.of(() -> applied.add("melee"));
+        }, "melee");
+        live.registerKeys(yaml -> LiveConfigs.Change.of(() -> applied.add("bank " + yaml.getInt("bank.max"))), "bank");
+
+        files.put("config", "economy: {currency: SHK}\nmelee: {damage: wrong}\nbank: {max: 2}\n");
+        assertTrue(live.reload("config").applied());
+        assertEquals(List.of("getConfig", "bank 2"), applied);
+
+        files.put("config", "economy: {currency: SHK}\nmelee: {damage: worse}\nbank: {max: 3}\n");
+        assertFalse(live.reload("config").applied());
+        assertEquals(List.of("getConfig", "bank 2"), applied);
+    }
+
     @Test
     void locatedFilesFollowLocations() {
         configs.register("vitals", yaml -> LiveConfigs.Change.of(() -> {}));

@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class PlayerFontNamesTest {
     private static final Messages MESSAGES = Messages.defaults();
     private final PlayerFont font = new PlayerFont(null, null, null, MESSAGES, Clock.systemUTC(),
-            new FontChoices(List.of("vanilla", "galmuri"), "vanilla"), Map.of(), "", false);
+            new PlayerFont.Rules(new FontChoices(List.of("vanilla", "galmuri"), "vanilla"), Map.of(), "", false));
 
     private static String plain(Component component) {
         var out = new StringBuilder();

@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.listener.item;
 
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -16,6 +17,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * 폐기된 아이템 ID를 새 ID로 같은 수량만큼 바꾼다 (config.yml {@code legacy-items}). 첫 사용: 요리 빈 그릇
@@ -27,39 +29,67 @@ import java.util.Map;
  */
 public final class LegacyItems implements Listener {
     private final JavaPlugin plugin;
-    private final Map<String, String> renames;
+    private Map<String, String> renames = Map.of();
 
-    private LegacyItems(JavaPlugin plugin, Map<String, String> renames) {
+    private LegacyItems(JavaPlugin plugin) {
         this.plugin = plugin;
-        this.renames = renames;
     }
 
-    /** CraftEngine 아이템이 준비된 뒤 켠다. 바꿀 것이 없으면 아무것도 등록하지 않는다. */
-    public static void enable(JavaPlugin plugin, Map<String, String> configured) {
+    /** 바꿀 것이 없어도 등록해 둔다: 나중에 줄을 넣고 다시 읽으면 바로 바꾼다. */
+    public static LegacyItems register(JavaPlugin plugin) {
+        var listener = new LegacyItems(plugin);
+        plugin.getServer().getPluginManager().registerEvents(listener, plugin);
+        return listener;
+    }
+
+    /** config.yml {@code legacy-items}. */
+    public static Map<String, String> read(ConfigurationSection config) {
+        var result = new LinkedHashMap<String, String>();
+        var section = config.getConfigurationSection("legacy-items");
+        if (section != null) {
+            for (var key : section.getKeys(false)) {
+                result.put(key, section.getString(key));
+            }
+        }
+        return result;
+    }
+
+    /** CraftEngine 아이템이 준비된 뒤 켠다. */
+    public void start(Map<String, String> configured) {
         var renames = validate(configured);
         if (renames.isEmpty()) {
             return;
         }
         var sample = renames.values().iterator().next();
         CustomItems.afterItemsLoaded(plugin, sample, () -> {
-            var usable = new LinkedHashMap<String, String>();
-            renames.forEach((from, to) -> {
-                try {
-                    CustomItems.create(to, 1);
-                    usable.put(from, to);
-                } catch (RuntimeException e) {
-                    plugin.getLogger().warning("[옛 아이템] 새 아이템이 없어 바꾸지 않음: " + from + " → " + to);
-                }
-            });
-            if (usable.isEmpty()) {
-                return;
-            }
-            var listener = new LegacyItems(plugin, Collections.unmodifiableMap(usable));
-            plugin.getServer().getPluginManager().registerEvents(listener, plugin);
-            for (var player : plugin.getServer().getOnlinePlayers()) {
-                listener.convertPlayer(player);
+            replace(usable(renames, warning -> plugin.getLogger().warning("[옛 아이템] " + warning)));
+        });
+    }
+
+    /** 다시 읽기(/shktown reload config). 접속 중인 플레이어의 아이템을 바로 바꾼다. */
+    public void reload(Map<String, String> usable) {
+        replace(usable);
+    }
+
+    /** 새 아이템이 실제로 있는 줄만 남긴다. */
+    public static Map<String, String> usable(Map<String, String> renames, Consumer<String> warn) {
+        var usable = new LinkedHashMap<String, String>();
+        renames.forEach((from, to) -> {
+            try {
+                CustomItems.create(to, 1);
+                usable.put(from, to);
+            } catch (RuntimeException e) {
+                warn.accept("새 아이템이 없어 바꾸지 않음: " + from + " → " + to);
             }
         });
+        return usable;
+    }
+
+    private void replace(Map<String, String> usable) {
+        renames = Collections.unmodifiableMap(usable);
+        if (!renames.isEmpty()) {
+            plugin.getServer().getOnlinePlayers().forEach(this::convertPlayer);
+        }
     }
 
     /**

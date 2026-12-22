@@ -42,7 +42,7 @@ public final class CreditCardListener implements Listener {
     private final JavaPlugin plugin;
     private final CreditStorage credits;
     private final PlayerTasks tasks;
-    private final CreditCards cards;
+    private CreditCards cards;
     private final ServiceGate gate;
     private final Messages messages;
     /** 사용 처리 중인 플레이어 (메인 스레드 전용). */
@@ -56,6 +56,11 @@ public final class CreditCardListener implements Listener {
         this.cards = cards;
         this.gate = gate;
         this.messages = messages;
+    }
+
+    /** 다시 읽은 {@code credit.cards}로 바꾼다. 비어 있으면 카드를 쓸 수 없다. 메인 스레드. */
+    public void reload(CreditCards cards) {
+        this.cards = cards;
     }
 
     public void enable() {

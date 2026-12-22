@@ -43,8 +43,8 @@ public final class PlayerPreferences implements Preferences, Listener {
     private final Messages messages;
     private final Clock clock;
     /** HUD가 꺼질 때/켜질 때 콘솔로 실행할 명령 ({player} 치환). 비어 있으면 실행하지 않는다. */
-    private final List<String> hudOff;
-    private final List<String> hudOn;
+    private volatile List<String> hudOff;
+    private volatile List<String> hudOn;
     private final Map<UUID, Map<Preference, Boolean>> cache = new ConcurrentHashMap<>();
     private final List<BiConsumer<Player, Preference>> listeners = new CopyOnWriteArrayList<>();
 
@@ -62,10 +62,18 @@ public final class PlayerPreferences implements Preferences, Listener {
     /** {@code config.yml}의 {@code ui.hud-hooks.show/hide}를 읽는다. */
     public static PlayerPreferences create(JavaPlugin plugin, PlayerTasks tasks, PlayerSettingsStorage storage,
                                            Messages messages, ConfigurationSection ui) {
-        var hooks = ui == null ? null : ui.getConfigurationSection("hud-hooks");
-        return new PlayerPreferences(plugin, tasks, storage, messages, Clock.systemUTC(),
-                hooks == null ? List.of() : hooks.getStringList("hide"),
-                hooks == null ? List.of() : hooks.getStringList("show"));
+        return new PlayerPreferences(plugin, tasks, storage, messages, Clock.systemUTC(), hudHook(ui, "hide"),
+                hudHook(ui, "show"));
+    }
+
+    private static List<String> hudHook(ConfigurationSection ui, String name) {
+        return ui == null ? List.of() : List.copyOf(ui.getStringList("hud-hooks." + name));
+    }
+
+    /** 다시 읽기(/shktown reload config). 다음에 HUD를 켜고 끌 때부터 새 명령을 쓴다. */
+    public void reload(ConfigurationSection ui) {
+        hudOff = hudHook(ui, "hide");
+        hudOn = hudHook(ui, "show");
     }
 
     @Override

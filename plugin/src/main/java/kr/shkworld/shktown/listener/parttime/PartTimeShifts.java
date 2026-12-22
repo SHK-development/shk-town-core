@@ -115,6 +115,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         private final UUID id = UUID.randomUUID();
         private final String seat;
         private final long startedAt;
+        /** 근무를 시작할 때의 급여 규칙·시급 일정. 근무 중에 설정을 다시 읽어도 이 근무는 처음 안내한 조건으로 끝낸다. */
+        private final PartTimeWages wages;
         /** 근무를 시작한 자리. 근무 중에는 이 자리에 고정한다. */
         private final org.bukkit.Location anchor;
         /**
@@ -127,9 +129,10 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         /** 받은 급여 합계. 근무 중 시급이 바뀌면 회차마다 지급액이 다르다. */
         private volatile long total;
 
-        private Shift(String seat, long startedAt, org.bukkit.Location anchor, boolean premium) {
+        private Shift(String seat, long startedAt, PartTimeWages wages, org.bukkit.Location anchor, boolean premium) {
             this.seat = seat;
             this.startedAt = startedAt;
+            this.wages = wages;
             this.anchor = anchor;
             this.premium = premium;
         }
@@ -139,11 +142,12 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
     private final TreasuryStorage treasury;
     private final DeficitAlerts alerts;
     private final PlayerTasks tasks;
-    private final PartTimePay pay;
-    private final PartTimeWages wages;
+    private volatile PartTimeWages wages;
     /** 시급 변경 시각(월요일 00:01)을 보는 벽시계. 근무 시간은 {@link #millis}(단조 시계)로 잰다. */
     private final Clock clock = Clock.systemUTC();
-    private final Map<String, Seat> seats;
+    /** 설정 순서를 지키는 읽기 전용 맵. 다시 읽으면 통째로 바꾼다 (화면 값은 다른 스레드에서도 읽는다). */
+    private volatile Map<String, Seat> seats;
+    private Runnable seatsChanged = () -> { };
     private final ServiceGate gate;
     private final Messages messages;
     private final LongSupplier millis;
@@ -164,9 +168,8 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         this.treasury = treasury;
         this.alerts = alerts;
         this.tasks = tasks;
-        this.pay = wages.pay();
         this.wages = wages;
-        this.seats = new LinkedHashMap<>(seats);
+        this.seats = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(seats));
         this.gate = gate;
         this.messages = messages;
         // 벽시계가 바뀌어도 근무 시간이 흔들리지 않게 단조 시계를 쓴다.
@@ -179,6 +182,20 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
 
     public void premium(Predicate<UUID> premium) {
         this.premium = Objects.requireNonNull(premium);
+    }
+
+    /** 자리가 바뀌었을 때 할 일 (내비 목적지 갱신). */
+    public void onSeatsChanged(Runnable seatsChanged) {
+        this.seatsChanged = Objects.requireNonNull(seatsChanged);
+    }
+
+    /** 다시 읽은 급여 규칙·자리로 바꾼다. 진행 중인 근무는 시작할 때의 조건으로 끝까지 이어진다. 메인 스레드. */
+    public void reload(PartTimeWages wages, Map<String, Seat> seats) {
+        this.wages = wages;
+        if (!this.seats.equals(seats)) {
+            this.seats = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(seats));
+            seatsChanged.run();
+        }
     }
 
     public void enable() {
@@ -306,7 +323,9 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             return;
         }
         boolean premium = this.premium.test(player.getUniqueId());
-        shifts.put(player.getUniqueId(), new Shift(seatId, millis.getAsLong(), player.getLocation(), premium));
+        var wages = this.wages;
+        var pay = wages.pay();
+        shifts.put(player.getUniqueId(), new Shift(seatId, millis.getAsLong(), wages, player.getLocation(), premium));
         messages.send(player, "parttime.started", "seat", seat.name(), "pay", perPeriod(),
                 "minutes", pay.maxMinutes(premium), "period", pay.periodMinutes());
         player.sendMessage(messages.get("parttime.quit-button").clickEvent(ClickEvent.runCommand(QUIT_COMMAND)));
@@ -341,6 +360,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         for (var entry : List.copyOf(shifts.entrySet())) {
             var player = plugin.getServer().getPlayer(entry.getKey());
             var shift = entry.getValue();
+            var pay = shift.wages.pay();
             if (player == null) {
                 shifts.remove(entry.getKey());
                 continue;
@@ -360,7 +380,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             if (gate.accepting()
                     && pay.due(Duration.ofMillis(millis.getAsLong() - shift.startedAt), shift.paid, shift.premium)) {
                 // 지급 시각의 시급: 월요일 00:01 뒤 처음 오는 지급부터 바뀐 시급 (기획서 3다 e)
-                long amount = perPeriod();
+                long amount = shift.wages.perPeriodAt(clock.instant());
                 shift.paid++;
                 shift.total += amount;
                 pay(player.getUniqueId(), shift.id + ":" + shift.paid, shift.seat, amount);

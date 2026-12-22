@@ -43,11 +43,16 @@ public final class ItemSafetyListener implements Listener {
     private static final String BYPASS = "shktown.item.bypass";
 
     private final Messages messages;
-    private final boolean blockDrop;
-    private final boolean blockTransfer;
+    private boolean blockDrop;
+    private boolean blockTransfer;
 
     public ItemSafetyListener(Messages messages, boolean blockDrop, boolean blockTransfer) {
         this.messages = messages;
+        reload(blockDrop, blockTransfer);
+    }
+
+    /** 다시 읽기(/shktown reload config). */
+    public void reload(boolean blockDrop, boolean blockTransfer) {
         this.blockDrop = blockDrop;
         this.blockTransfer = blockTransfer;
     }

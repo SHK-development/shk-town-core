@@ -50,19 +50,26 @@ public final class FirstJoinWelcome implements Listener {
     }
 
     private final Plugin plugin;
-    private final Settings settings;
+    /** 비어 있으면 꺼짐. */
+    private Optional<Settings> settings;
 
-    public FirstJoinWelcome(Plugin plugin, Settings settings) {
+    public FirstJoinWelcome(Plugin plugin, Optional<Settings> settings) {
         this.plugin = plugin;
+        this.settings = settings;
+    }
+
+    /** 다시 읽기(/shktown reload config). */
+    public void reload(Optional<Settings> settings) {
         this.settings = settings;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         var player = event.getPlayer();
-        if (player.hasPlayedBefore()) {
+        if (player.hasPlayedBefore() || settings.isEmpty()) {
             return;
         }
+        var settings = this.settings.get();
         // 접속 직후에는 클라이언트가 화면을 받지 못할 수 있어 잠시 뒤에 연다. 그 사이 나가면 열지 않는다.
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline()) {

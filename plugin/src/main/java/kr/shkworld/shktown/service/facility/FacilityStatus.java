@@ -56,7 +56,7 @@ public final class FacilityStatus {
     private final Consumer<Exception> onError;
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
     private final Set<UUID> loading = ConcurrentHashMap.newKeySet();
-    private final StoragePrices prices;
+    private volatile StoragePrices prices;
     private final Jobs jobs;
 
     /**
@@ -74,7 +74,13 @@ public final class FacilityStatus {
         this.onError = onError;
     }
 
+    /** 다시 읽은 창고 가격으로 바꾼다. */
+    public void reload(StoragePrices prices) {
+        this.prices = prices;
+    }
+
     public String value(UUID player, String key) {
+        var prices = this.prices;
         if (key.startsWith("job_")) {
             return job(player, key.substring("job_".length()));
         }

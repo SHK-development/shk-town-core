@@ -1,8 +1,10 @@
 package kr.shkworld.shktown.bootstrap;
 
+import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.economy.SettlementGrants;
 import kr.shkworld.shktown.task.PlayerTasks;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import javax.sql.DataSource;
@@ -28,23 +30,31 @@ public final class SettlementPayout {
         this.grants = grants;
     }
 
-    /** economy.settlement-grant가 0이면(꺼짐) 또는 준비에 실패하면 null (지급 안 함, 다른 기능은 그대로). */
+    /** 준비에 실패하면 null (지급 안 함, 다른 기능은 그대로). economy.settlement-grant가 0이면 지급하지 않다가 다시 읽기로 켤 수 있다. */
     public static SettlementPayout connect(JavaPlugin plugin, Messages messages, EconomyBootstrap economy,
-                                           DataSource database, String currency) {
-        var amount = BigDecimal.valueOf(plugin.getConfig().getLong("economy.settlement-grant", 0));
+                                           DataSource database, String currency, LiveConfigs configs) {
         try {
+            var amount = amount(plugin.getConfig());
             var grants = economy.settlementGrants(database, currency, amount);
-            plugin.getLogger().info(grants == null ? "정착 지원금: 꺼짐 (economy.settlement-grant 0)"
+            configs.registerKeys(yaml -> {
+                var next = amount(yaml);
+                return LiveConfigs.Change.of(() -> grants.reload(next));
+            }, "economy.settlement-grant");
+            plugin.getLogger().info(amount.signum() == 0 ? "정착 지원금: 꺼짐 (economy.settlement-grant 0)"
                     : "정착 지원금: " + amount.toPlainString() + "원 (튜토리얼 완료 때 1회)");
-            return grants == null ? null : new SettlementPayout(plugin, messages, grants);
+            return new SettlementPayout(plugin, messages, grants);
         } catch (IOException | SQLException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, "정착 지원금을 준비하지 못해 지급하지 않습니다 (다른 기능은 그대로)", e);
             return null;
         }
     }
 
+    private static BigDecimal amount(ConfigurationSection config) {
+        return SettlementGrants.checked(BigDecimal.valueOf(config.getLong("economy.settlement-grant", 0)));
+    }
+
     /** 비동기 스레드: 정착 지원금 거래를 연다. 이미 받았거나 기록에 실패하면 빈 값(지급 안 함). */
-    public Optional<UUID> begin(UUID playerId) {
+    public Optional<SettlementGrants.Grant> begin(UUID playerId) {
         try {
             return grants.begin(playerId);
         } catch (SQLException | RuntimeException e) {
@@ -54,8 +64,9 @@ public final class SettlementPayout {
     }
 
     /** 메인 스레드: 발행(Vault 입금) 후 결과를 비동기로 기록한다. 기록에 실패하면 거래가 미완료로 남아 점검에 잡힌다. */
-    public void pay(UUID playerId, UUID tx) {
-        var amount = grants.amount();
+    public void pay(UUID playerId, SettlementGrants.Grant grant) {
+        var tx = grant.tx();
+        var amount = grant.amount();
         SettlementGrants.Deposit result;
         var registration = plugin.getServer().getServicesManager().getRegistration(net.milkbowl.vault.economy.Economy.class);
         if (registration == null) {
@@ -84,7 +95,7 @@ public final class SettlementPayout {
         var recorded = result;
         PlayerTasks.background(plugin, () -> {
             try {
-                grants.finish(playerId, tx, recorded);
+                grants.finish(playerId, grant, recorded);
             } catch (SQLException | RuntimeException e) {
                 plugin.getLogger().log(Level.SEVERE, "정착 지원금 결과 기록 실패(거래 미완료로 남음): " + playerId + " tx=" + tx
                         + " 결과=" + recorded, e);

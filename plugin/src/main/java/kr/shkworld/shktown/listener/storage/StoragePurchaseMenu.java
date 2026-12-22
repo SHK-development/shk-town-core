@@ -23,6 +23,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.sql.SQLException;
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -35,11 +36,14 @@ public final class StoragePurchaseMenu implements Listener {
     private static final class Menu implements InventoryHolder {
         private final StorageSite site;
         private final int rows;
+        /** 화면에 보인 가격. 결제하기 전에 설정이 바뀌었으면 결제하지 않는다. */
+        private final StoragePrices prices;
         private Inventory inventory;
 
-        private Menu(StorageSite site, int rows) {
+        private Menu(StorageSite site, int rows, StoragePrices prices) {
             this.site = site;
             this.rows = rows;
+            this.prices = prices;
         }
 
         @Override
@@ -53,7 +57,7 @@ public final class StoragePurchaseMenu implements Listener {
     private final JavaPlugin plugin;
     private final StorageBoxStorage boxes;
     private final CreditStorage credits;
-    private final StoragePrices prices;
+    private StoragePrices prices;
     private final StorageExpansion expansion;
     /** 검증된 MeowEco가 없으면 null: 해금(게임머니)을 막는다. */
     private final ItemPurchases purchases;
@@ -80,6 +84,11 @@ public final class StoragePurchaseMenu implements Listener {
         this.messages = messages;
     }
 
+    /** 다시 읽은 가격으로 바꾼다. 열려 있는 확인 화면은 다시 열어야 결제할 수 있다. 메인 스레드. */
+    public void reload(StoragePrices prices) {
+        this.prices = prices;
+    }
+
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
@@ -96,7 +105,7 @@ public final class StoragePurchaseMenu implements Listener {
                 messages.send(player, "storage.max", "site", site.displayName());
                 return;
             }
-            var menu = new Menu(site, state.rows());
+            var menu = new Menu(site, state.rows(), prices);
             menu.inventory = plugin.getServer().createInventory(menu, 9,
                     messages.get("storage.buy-title", "site", site.displayName()));
             menu.inventory.setItem(CONFIRM_SLOT, button(site, state));
@@ -149,6 +158,10 @@ public final class StoragePurchaseMenu implements Listener {
             messages.show(player, gate.refusal());
             return;
         }
+        if (!menu.prices.equals(prices)) {
+            messages.send(player, "storage.changed");
+            return;
+        }
         if (menu.rows == 0 && !ItemPurchases.usable(purchases)) {
             messages.send(player, "common.purchase-unavailable");
             return;
@@ -158,14 +171,14 @@ public final class StoragePurchaseMenu implements Listener {
             return;
         }
         if (menu.rows == 0) {
-            unlock(player, menu.site);
+            unlock(player, menu.site, menu.prices.firstRow());
         } else {
-            expand(player, menu.site, menu.rows);
+            expand(player, menu.site, menu.rows, menu.prices.creditsForNext(menu.rows));
         }
     }
 
     /** 1열: 게임머니 영수증 결제. 거래 확정과 해금이 같은 DB 트랜잭션이다. */
-    private void unlock(Player player, StorageSite site) {
+    private void unlock(Player player, StorageSite site, BigDecimal price) {
         var id = player.getUniqueId();
         // 화면을 띄운 뒤 이미 해금됐다면 출금하지 않는다 (출금 후 지급 실패 방지).
         tasks.run(id, connection -> boxes.find(connection, id, site).isPresent(), unlocked -> {
@@ -173,7 +186,7 @@ public final class StoragePurchaseMenu implements Listener {
                 buying.remove(id);
                 messages.send(player, "storage.changed");
             } else if (player.isOnline()) {
-                charge(player, site);
+                charge(player, site, price);
             } else {
                 buying.remove(id);
             }
@@ -183,10 +196,10 @@ public final class StoragePurchaseMenu implements Listener {
         });
     }
 
-    private void charge(Player player, StorageSite site) {
+    private void charge(Player player, StorageSite site, BigDecimal price) {
         var id = player.getUniqueId();
         var key = "storage:" + site.id();
-        var request = new ItemPurchaseService.Request(id, key, key, 1, prices.firstRow(), currency);
+        var request = new ItemPurchaseService.Request(id, key, key, 1, price, currency);
         purchases.buy(player, request, () -> {}, connection -> {
             if (!boxes.addRow(connection, id, site, 0)) {
                 throw new SQLException("이미 해금된 창고라 해금하지 못했습니다: " + id + " " + site.id());
@@ -203,9 +216,9 @@ public final class StoragePurchaseMenu implements Listener {
         });
     }
 
-    private void expand(Player player, StorageSite site, int rows) {
+    private void expand(Player player, StorageSite site, int rows, long price) {
         var id = player.getUniqueId();
-        tasks.runSelfConnecting(id, () -> expansion.buy(id, site, rows), result -> {
+        tasks.runSelfConnecting(id, () -> expansion.buy(id, site, rows, price), result -> {
             buying.remove(id);
             switch (result) {
                 case EXPANDED -> bought(player, site, rows + 1);

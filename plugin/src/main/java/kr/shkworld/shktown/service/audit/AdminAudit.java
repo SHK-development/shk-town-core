@@ -60,7 +60,7 @@ public final class AdminAudit {
      * {@code admin-audit.reasons}의 그룹 → 사유 목록. 이미 만들어진 서버 config.yml에는 이 구간이 없는데, 그때 Bukkit은 JAR
      * 기본값이 아니라 빈 구간을 준다(DEPLOY_CHECKLIST S12.5와 같은 함정). 그래서 파일에 구간이 없으면 JAR 기본 사유를 쓴다.
      */
-    static java.util.Map<String, List<String>> reasons(org.bukkit.configuration.Configuration config) {
+    public static java.util.Map<String, List<String>> reasons(org.bukkit.configuration.Configuration config) {
         var source = config.isSet("admin-audit.reasons") || config.getDefaults() == null ? config : config.getDefaults();
         var byGroup = new java.util.HashMap<String, List<String>>();
         var section = source.getConfigurationSection("admin-audit.reasons");

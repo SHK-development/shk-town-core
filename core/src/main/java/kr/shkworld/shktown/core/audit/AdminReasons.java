@@ -13,9 +13,14 @@ public final class AdminReasons {
     /** 모든 그룹에 덧붙는 공통 사유의 키. */
     public static final String COMMON = "common";
 
-    private final Map<String, List<String>> byGroup;
+    private volatile Map<String, List<String>> byGroup;
 
     public AdminReasons(Map<String, List<String>> byGroup) {
+        replace(byGroup);
+    }
+
+    /** 목록을 통째로 바꾼다 (설정 다시 읽기). */
+    public void replace(Map<String, List<String>> byGroup) {
         var copy = new java.util.HashMap<String, List<String>>();
         byGroup.forEach((group, reasons) -> copy.put(group, reasons.stream()
                 .map(AdminReason::normalize)
@@ -26,6 +31,7 @@ public final class AdminReasons {
 
     /** 행위({@code credit.give})의 그룹 사유, 그다음 공통 사유. 중복은 한 번만. */
     public List<String> forAction(String action) {
+        var byGroup = this.byGroup;
         var reasons = new LinkedHashSet<String>(byGroup.getOrDefault(AdminAction.group(action), List.of()));
         reasons.addAll(byGroup.getOrDefault(COMMON, List.of()));
         return List.copyOf(reasons);

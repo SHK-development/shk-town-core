@@ -24,7 +24,7 @@ import java.util.function.Consumer;
 final class DevPresetService {
     private final Server server;
     private final DevPresetRunner.Host host;
-    private final DevPresets.Options options;
+    private volatile DevPresets.Options options;
     private final Messages messages;
     private final Consumer<AdminAction> record;
     /** 실행 중인 대상. 같은 대상에게 두 실행이 겹치지 않게 한다. */
@@ -37,6 +37,10 @@ final class DevPresetService {
         this.options = options;
         this.messages = messages;
         this.record = record;
+    }
+
+    void reload(DevPresets.Options options) {
+        this.options = options;
     }
 
     /**

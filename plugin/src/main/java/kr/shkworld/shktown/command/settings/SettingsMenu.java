@@ -107,6 +107,11 @@ public final class SettingsMenu implements CommandExecutor, Listener {
         toggles.add(toggle);
     }
 
+    /** 고를 것이 없어진 항목을 뺀다. */
+    public void unregister(String id) {
+        toggles.removeIf(toggle -> toggle.id().equals(id));
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {

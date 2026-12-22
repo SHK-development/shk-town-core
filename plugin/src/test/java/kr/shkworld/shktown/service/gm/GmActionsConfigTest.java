@@ -31,7 +31,7 @@ class GmActionsConfigTest {
             @Override public void close() { }
         });
 
-        var specs = GmActions.load(config.getConfigurationSection("gm.actions"), logger);
+        var specs = GmActions.load(config.getConfigurationSection("gm.actions"), logger::warning);
 
         assertEquals(java.util.List.of(), warnings);
         assertEquals(config.getConfigurationSection("gm.actions").getKeys(false), specs.keySet());

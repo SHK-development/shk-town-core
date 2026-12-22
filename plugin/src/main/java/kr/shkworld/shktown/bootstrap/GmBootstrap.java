@@ -2,7 +2,10 @@ package kr.shkworld.shktown.bootstrap;
 
 import kr.shkworld.shktown.command.CommandTabs;
 import kr.shkworld.shktown.command.admin.GmCommand;
+import kr.shkworld.shktown.config.ProfessionalSlotConfig;
+import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.core.civil.CivilRules;
+import kr.shkworld.shktown.core.gm.GmActionSpec;
 import kr.shkworld.shktown.core.gm.GmLookups;
 import kr.shkworld.shktown.core.gm.GmPendingActions;
 import kr.shkworld.shktown.core.license.LicenseType;
@@ -25,13 +28,16 @@ import kr.shkworld.shktown.service.gm.GmNames;
 import kr.shkworld.shktown.service.gm.GmPlaceholders;
 import kr.shkworld.shktown.service.gm.GmSnapshotLoader;
 import kr.shkworld.shktown.service.license.ProfessionalLicenseService;
+import org.bukkit.configuration.Configuration;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import javax.sql.DataSource;
+import java.util.ArrayList;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -65,33 +71,67 @@ public final class GmBootstrap implements Listener {
      * @param civilRules 공무직 규칙 (공무직이 꺼져 있으면 null을 돌려준다)
      */
     public static GmBootstrap start(JavaPlugin plugin, DataSource database, Messages messages,
-                                    ProfessionalSlotSettings slots, Supplier<CivilRules> civilRules, AdminAudit audit) {
+                                    ProfessionalSlotSettings slots, Supplier<CivilRules> civilRules, AdminAudit audit,
+                                    LiveConfigs configs) {
         var lookups = new GmLookups();
+        var licenses = slots == null ? null : new ProfessionalLicenseService(database, slots);
+        if (licenses != null) {
+            configs.registerKeys(yaml -> {
+                var next = ProfessionalSlotConfig.read(yaml, plugin.getLogger()::warning);
+                return LiveConfigs.Change.of(() -> licenses.reload(next));
+            }, ProfessionalSlotConfig.PATH);
+        }
         var loader = new GmSnapshotLoader(database, new BankStorage(), new CreditStorage(), new PremiumStorage(),
                 new LifeLicenseRepository(), new ProfessionalProgressRepository(),
-                slots == null ? null : new ProfessionalLicenseService(database, slots), new CivilStorage(),
+                licenses, new CivilStorage(),
                 new PlayerVitalsStorage(), civilRules, type -> NAMES.getOrDefault(type, type.getId()), plugin.getLogger());
         var views = new GmReadOnlyView(plugin, database, new ExtraInventoryStorage(), new StorageBoxStorage(),
                 new PremiumStorage(), messages);
         views.enable();
         var config = plugin.getConfig();
-        // 이미 만들어진 서버 config.yml에 gm 구간이 없으면 Bukkit은 빈 구간을 준다: 그때는 JAR 기본 동작을 쓴다.
-        var source = config.isSet("gm.actions") || config.getDefaults() == null ? config : config.getDefaults();
-        var specs = GmActions.load(source.getConfigurationSection("gm.actions"), plugin.getLogger());
-        plugin.getLogger().info("GM 화면 실행 동작 " + specs.size() + "개" + (source == config ? "" : " (서버 config.yml에 gm.actions가 없어 JAR 기본값)"));
-        var pending = new GmPendingActions(Math.max(10, config.getLong("gm.pending-seconds", 120)) * 1000L);
+        var specs = specs(config, plugin.getLogger()::warning);
+        plugin.getLogger().info("GM 화면 실행 동작 " + specs.size() + "개"
+                + (config.isSet("gm.actions") ? "" : " (서버 config.yml에 gm.actions가 없어 JAR 기본값)"));
+        var pending = new GmPendingActions(pendingMillis(config));
         var menus = new GmMenus(plugin, messages);
         var actions = new GmActions(plugin, lookups, pending, specs, audit, menus, messages,
-                config.getString("gm.cancel-word", "취소").strip(), System::currentTimeMillis, PERMISSION,
+                cancelWord(config), System::currentTimeMillis, PERMISSION,
                 new GmNames(id -> LicenseType.byId(id).map(NAMES::get), civilRules));
         plugin.getServer().getPluginManager().registerEvents(actions, plugin);
         CommandTabs.useGmActions(actions.ids());
+        configs.registerKeys(yaml -> {
+            var known = new ArrayList<String>();
+            specs(plugin.getConfig(), known::add);
+            var warnings = new ArrayList<String>();
+            var next = specs(yaml, warnings::add);
+            LiveConfigs.rejectNew("GM 동작", known, warnings);
+            return LiveConfigs.Change.of(() -> {
+                actions.reload(next, cancelWord(yaml));
+                pending.lifetime(pendingMillis(yaml));
+                CommandTabs.useGmActions(actions.ids());
+            });
+        }, "gm.actions", "gm.cancel-word", "gm.pending-seconds");
+        configs.readOnUse("gm.menu", "gm.confirm-menu", "gm.menu-command", "gm.refresh-after-ticks");
         new GmCommand(plugin, lookups, loader, views, actions, menus, messages).enable();
         var bootstrap = new GmBootstrap(lookups, actions,
                 new GmPlaceholders(lookups, actions, PERMISSION, BankBootstrap.ZONE, System::currentTimeMillis,
                         civilRules));
         plugin.getServer().getPluginManager().registerEvents(bootstrap, plugin);
         return bootstrap;
+    }
+
+    /** 이미 만들어진 서버 config.yml에 gm 구간이 없으면 Bukkit은 빈 구간을 준다: 그때는 JAR 기본 동작을 쓴다. */
+    private static Map<String, GmActionSpec> specs(Configuration config, Consumer<String> warn) {
+        var source = config.isSet("gm.actions") || config.getDefaults() == null ? config : config.getDefaults();
+        return GmActions.load(source.getConfigurationSection("gm.actions"), warn);
+    }
+
+    private static long pendingMillis(Configuration config) {
+        return Math.max(10, config.getLong("gm.pending-seconds", 120)) * 1000L;
+    }
+
+    private static String cancelWord(Configuration config) {
+        return config.getString("gm.cancel-word", "취소").strip();
     }
 
     /** {@code %shktown_gm_*%}: PlaceholderAPI 확장에 {@link GmPlaceholders#PREFIX}로 연결한다. */

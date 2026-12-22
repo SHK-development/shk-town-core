@@ -25,14 +25,19 @@ abstract class StorageBoxStorageContract {
     private final UUID player = UUID.randomUUID();
     private DataSource db;
     private StorageExpansion expansion;
+    private static final StoragePrices PRICES =
+            new StoragePrices(BigDecimal.valueOf(30_000), List.of(1_200L, 1_700L, 2_200L, 2_700L, 3_200L));
 
     @BeforeEach
     void setUp() throws Exception {
         db = newDatabase();
         boxes.initialize(db);
         credits.initialize(db);
-        expansion = new StorageExpansion(db, credits, boxes,
-                new StoragePrices(BigDecimal.valueOf(30_000), List.of(1_200L, 1_700L, 2_200L, 2_700L, 3_200L)));
+        expansion = new StorageExpansion(db, credits, boxes);
+    }
+
+    private StorageExpansion.Result expand(StorageSite site, int currentRows) throws Exception {
+        return expansion.buy(player, site, currentRows, PRICES.creditsForNext(currentRows));
     }
 
     private boolean addRow(StorageSite site, int expected) throws Exception {
@@ -81,7 +86,7 @@ abstract class StorageBoxStorageContract {
         grant(11_000);
 
         for (int current = 1; current < 6; current++) {
-            assertEquals(StorageExpansion.Result.EXPANDED, expansion.buy(player, StorageSite.PLAZA, current));
+            assertEquals(StorageExpansion.Result.EXPANDED, expand(StorageSite.PLAZA, current));
         }
 
         assertEquals(6, rows(StorageSite.PLAZA));
@@ -93,7 +98,7 @@ abstract class StorageBoxStorageContract {
         addRow(StorageSite.PLAZA, 0);
         grant(1_199);
 
-        assertEquals(StorageExpansion.Result.INSUFFICIENT, expansion.buy(player, StorageSite.PLAZA, 1));
+        assertEquals(StorageExpansion.Result.INSUFFICIENT, expand(StorageSite.PLAZA, 1));
 
         assertEquals(1, rows(StorageSite.PLAZA));
         assertEquals(1_199, credit());
@@ -103,11 +108,11 @@ abstract class StorageBoxStorageContract {
     void staleOrRepeatedExpansionDoesNotCharge() throws Exception {
         addRow(StorageSite.PLAZA, 0);
         grant(10_000);
-        expansion.buy(player, StorageSite.PLAZA, 1);
+        expand(StorageSite.PLAZA, 1);
 
-        assertEquals(StorageExpansion.Result.CHANGED, expansion.buy(player, StorageSite.PLAZA, 1));
+        assertEquals(StorageExpansion.Result.CHANGED, expand(StorageSite.PLAZA, 1));
         // 열 수가 맞지 않는 요청도 차감까지 롤백된다.
-        assertEquals(StorageExpansion.Result.CHANGED, expansion.buy(player, StorageSite.PLAZA, 4));
+        assertEquals(StorageExpansion.Result.CHANGED, expand(StorageSite.PLAZA, 4));
 
         assertEquals(10_000 - 1_200, credit());
         assertEquals(2, rows(StorageSite.PLAZA));
@@ -170,7 +175,7 @@ abstract class StorageBoxStorageContract {
         grant(10_000);
         var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
         try {
-            int expanded = race(pool, () -> expansion.buy(player, StorageSite.FARM, 1) == StorageExpansion.Result.EXPANDED);
+            int expanded = race(pool, () -> expand(StorageSite.FARM, 1) == StorageExpansion.Result.EXPANDED);
             assertEquals(1, expanded, "동시 결제 확장은 한 번만 성공");
         } finally {
             pool.shutdown();

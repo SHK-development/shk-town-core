@@ -44,27 +44,20 @@ public final class DevMenu implements Listener {
     private final JavaPlugin plugin;
     private final Messages messages;
     private final DevActions actions;
-    private final DevMenuModel.Settings settings;
     private final Supplier<List<String>> itemIds;
     /** 열 때와 클릭할 때마다 확인한다 (config dev-commands.enabled와 shktown.dev 권한). */
     private final Predicate<Player> allowed;
 
     public DevMenu(JavaPlugin plugin, Messages messages, DevActions actions, Supplier<List<String>> itemIds,
                    Predicate<Player> allowed) {
-        this(plugin, messages, actions, settings(plugin.getConfig()), itemIds, allowed);
-    }
-
-    DevMenu(JavaPlugin plugin, Messages messages, DevActions actions, DevMenuModel.Settings settings,
-            Supplier<List<String>> itemIds, Predicate<Player> allowed) {
         this.plugin = plugin;
         this.messages = messages;
         this.actions = actions;
-        this.settings = settings;
         this.itemIds = itemIds;
         this.allowed = allowed;
     }
 
-    /** config.yml dev-commands.gui. 값이 없거나 잘못되면 기본값을 쓴다. */
+    /** config.yml dev-commands.gui. 값이 없거나 잘못되면 기본값을 쓴다. 열 때마다 읽는다. */
     static DevMenuModel.Settings settings(org.bukkit.configuration.Configuration config) {
         var defaults = DevMenuModel.Settings.defaults();
         var steps = config.getLongList("dev-commands.gui.money-steps");
@@ -83,7 +76,7 @@ public final class DevMenu implements Listener {
             messages.send(player, "common.no-permission");
             return;
         }
-        show(player, new DevMenuModel(actions, settings, itemIds.get()));
+        show(player, new DevMenuModel(actions, settings(plugin.getConfig()), itemIds.get()));
     }
 
     private void show(Player player, DevMenuModel model) {

@@ -40,7 +40,7 @@ public final class SafeShutdown implements Listener {
     private final JavaPlugin plugin;
     private final ServiceGate gate;
     private final Clock clock;
-    private final Duration timeout;
+    private Duration timeout;
     private final Workload workload;
     private BukkitTask task;
     private long ticks;
@@ -55,6 +55,11 @@ public final class SafeShutdown implements Listener {
 
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    /** [메인] 최대 대기 시간을 바꾼다. 이미 시작한 종료 준비의 마감 시각은 그대로다. */
+    public void timeout(Duration timeout) {
+        this.timeout = timeout;
     }
 
     public Duration timeout() {

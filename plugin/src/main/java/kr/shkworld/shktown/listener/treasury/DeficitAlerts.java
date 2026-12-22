@@ -22,7 +22,7 @@ public final class DeficitAlerts implements Listener {
     private final TreasuryStorage storage;
     private final PlayerTasks tasks;
     private final Messages messages;
-    private final long threshold;
+    private volatile long threshold;
 
     public DeficitAlerts(JavaPlugin plugin, TreasuryStorage storage, PlayerTasks tasks, Messages messages,
                          long threshold) {
@@ -30,6 +30,11 @@ public final class DeficitAlerts implements Listener {
         this.storage = storage;
         this.tasks = tasks;
         this.messages = messages;
+        this.threshold = threshold;
+    }
+
+    /** 다시 읽기(/shktown reload config). */
+    public void reload(long threshold) {
         this.threshold = threshold;
     }
 

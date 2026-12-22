@@ -45,7 +45,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
 
     private record Pending(String license, long until) {}
 
-    private record ExpansionPending(int extraSlots, long until) {}
+    private record ExpansionPending(int extraSlots, long cost, long until) {}
 
     public ProfessionalLicenseCommands(JavaPlugin plugin, ProfessionalLicenseService licenses,
                                        Map<String, ProfessionConfig> professions, WorkbenchEngine workbench,
@@ -152,7 +152,7 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
         var pending = expansions.get(id);
         if (confirmed && pending != null && pending.until() >= System.currentTimeMillis()) {
             expansions.remove(id);
-            tasks.runSelfConnecting(id, () -> licenses.expand(id, pending.extraSlots(), credits), result -> {
+            tasks.runSelfConnecting(id, () -> licenses.expand(id, pending.extraSlots(), pending.cost(), credits), result -> {
                 switch (result.result()) {
                     case EXPANDED -> {
                         plugin.getLogger().info("전문 라이센스 슬롯 확장: player=" + id + ", capacity=" + result.capacity()
@@ -180,7 +180,8 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
                 messages.send(player, "professional.expand-max", "capacity", quote.capacity());
                 return;
             }
-            expansions.put(id, new ExpansionPending(quote.extraSlots(), System.currentTimeMillis() + CONFIRM_MILLIS));
+            expansions.put(id, new ExpansionPending(quote.extraSlots(), quote.nextCost(),
+                    System.currentTimeMillis() + CONFIRM_MILLIS));
             if (quiet) {
                 return;   // 슬롯확장 조용히: 확인 대기만 만든다(폰 메뉴가 자체 확인 화면을 띄운다)
             }

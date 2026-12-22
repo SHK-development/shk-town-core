@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.logging.Logger;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
@@ -62,7 +62,7 @@ final class DevPresets {
      * config에서 읽는다. 이미 만들어진 서버 config.yml에는 이 구간이 없는데, 그때 Bukkit은 JAR 기본값이 아니라 빈 구간을
      * 준다. 파일에 구간이 없으면 JAR 기본 프리셋을 쓴다 (AdminAudit의 사유 목록과 같은 처리).
      */
-    static DevPresets load(Configuration config, Logger logger) {
+    static DevPresets load(Configuration config, Consumer<String> warn) {
         var source = config.isSet(CONFIG_PATH) || config.getDefaults() == null ? config : config.getDefaults();
         var section = source.getConfigurationSection(CONFIG_PATH);
         var raw = new LinkedHashMap<String, List<String>>();
@@ -71,16 +71,16 @@ final class DevPresets {
                 raw.put(name, section.getStringList(name));
             }
         }
-        return parse(raw, logger);
+        return parse(raw, warn);
     }
 
-    static DevPresets parse(Map<String, List<String>> raw, Logger logger) {
+    static DevPresets parse(Map<String, List<String>> raw, Consumer<String> warn) {
         var out = new LinkedHashMap<String, List<String>>();
         for (var entry : raw.entrySet()) {
             try {
                 out.put(entry.getKey(), expand(entry.getKey(), raw, 0));
             } catch (IllegalArgumentException error) {
-                logger.warning(CONFIG_PATH + "." + entry.getKey() + "을(를) 쓰지 않습니다: " + error.getMessage());
+                warn.accept(CONFIG_PATH + "." + entry.getKey() + "을(를) 쓰지 않습니다: " + error.getMessage());
             }
         }
         return new DevPresets(java.util.Collections.unmodifiableMap(out));
