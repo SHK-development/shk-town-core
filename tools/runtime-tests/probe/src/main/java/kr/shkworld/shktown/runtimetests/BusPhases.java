@@ -117,6 +117,7 @@ final class BusPhases {
             stand(c, rider, cityhall);
             var before = Paid.of(c, rider);
             boolean inside = board(c, rider, cabin);
+            c.ticks(20); // 버스를 누른 우클릭과 이어진 것으로 걸러지지 않게 사람처럼 잠시 뒤에 누른다
             c.run(() -> rider.useOn(bell.getBlock().getRelative(0, -1, 0)));
             boolean rang = c.await(() -> rider.saw("하차벨을 눌렀어요") || rider.saw("에서 내렸어요"), 5_000);
             boolean alighted = c.await(() -> rider.saw("에서 내렸어요"), T);
