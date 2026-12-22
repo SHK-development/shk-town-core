@@ -55,7 +55,7 @@ final class BusPhases {
         var workshop = ground(c, world, 440.5, 400.5);
         var furniture = ground(c, world, 480.5, 400.5);
         var cabin = ground(c, world, 400.5, 600.5);
-        var admin = c.join("bus_admin", "shktown.mapsetup");
+        var admin = c.join("bus_admin", "shktown.mapsetup", "shktown.admin");
         var rider = c.join("bus_rider");
         c.setBalance(rider, 100_000);
 

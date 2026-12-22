@@ -227,7 +227,7 @@ final class SlaughterPhases {
             boolean denied = animalsOf(c, f).isEmpty() && c.count(f, TICKET) == afterThree;
             c.check("SL-entry-limit", REFS + " 하루 3회 초과 입장 거부: 동물 없음·입장권 미차감",
                     afterThree == 1 && denied, "3회 후 입장권=" + afterThree + " 4회째 입장권=" + c.count(f, TICKET) + " " + said);
-            c.console("도축장관리 입장초기화 " + f.name);
+            c.console("도축장관리 입장초기화 " + f.name + " " + Ctx.ADMIN_REASON);
             c.sleep(1_500);
             c.commandAny(f, "도축장 입장 닭", 8_000, "입장했");
             boolean again = c.await(() -> animalsOf(c, f).size() == 10, WAIT);
@@ -453,7 +453,7 @@ final class SlaughterPhases {
      * 3번 방의 입장 위치를 막아 짓지 않은 방으로는 보내지 않고 입장권을 돌려주는지도 본다.
      */
     private static void rooms(Ctx c) {
-        var admin = c.join("sl_admin", "shktown.mapsetup");
+        var admin = c.join("sl_admin", "shktown.mapsetup", "shktown.admin");
         var world = c.main(() -> Bukkit.getWorlds().getFirst());
         var info = c.commandAny(admin, "도축장 정보", 5_000, "소");
         boolean closed = info.stream().anyMatch(line -> line.contains("소") && line.contains("빈 우리 0개"));
