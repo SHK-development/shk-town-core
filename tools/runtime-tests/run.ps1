@@ -174,7 +174,7 @@ $Cache = Join-Path $StateDir 'cache'
 $EcoJarName = if ($MeowEcoJar) { Split-Path $MeowEcoJar -Leaf } else { 'meoweco-paper-26.11.1.jar' }
 $BaseJars = @('VaultUnlocked-2.20.3.jar', $EcoJarName, 'craft-engine-paper-plugin-26.11.jar',
     'MythicMobsPremium-5.14.0.jar', 'UltimateShop-5.4.0.jar')
-$ExtraJars = @('CustomFishing-2.3.28.jar', 'CustomCrops-3.6.58.jar', 'PlaceholderAPI-2.12.3.jar')
+$ExtraJars = @('CustomFishing-2.3.28.jar', 'CustomCrops-3.6.58.jar', 'PlaceholderAPI-2.12.3.jar', 'Glyphwork-1.5.0.jar')
 
 if ($Cleanup) {
     Assert-Isolated
@@ -502,6 +502,8 @@ Copy-Item (Join-Path $ServerRepo 'plugins\CustomCrops-3.6.58.jar') (Join-Path $S
 # 작업대 단계 준비 (S16): PlaceholderAPI(외부 UI 연동·S14.5/S15 placeholder 확인)와 SHKShopStock도 같은 방식이다.
 Copy-Item (Join-Path $ServerRepo 'plugins\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') -Force
 # 지정하지 않으면 이전 실행이 남긴 구 플러그인을 지운다 (workbench 단계는 Core의 재고 상점을 확인해야 한다).
+# 택시 약도 단계(taxi-map)에서만 plugins로 복사한다.
+Copy-Item (Join-Path $ServerRepo 'plugins\Glyphwork-1.5.0.jar') (Join-Path $Server 'plugins-extra\Glyphwork-1.5.0.jar') -Force
 if ($ShopStockJar) { Copy-Item $ShopStockJar (Join-Path $Server 'plugins-extra\SHKShopStock.jar') -Force }
 else { Remove-RtPath (Join-Path $Server 'plugins-extra\SHKShopStock.jar') }
 # ---------- 오버레이 (-Overlay) ----------
@@ -1171,6 +1173,25 @@ function Invoke-PhaseStep([string]$phase) {
                 "  train_lumberyard: {world: world, x: 0.5, y: -60, z: 10.5, note: '옛 벌목장역'}") -join "`n"
             Write-Text (Join-Path $coreData 'locations.yml') ($places -replace '(?m)^points: \{\}', "points:`n$old")
             Invoke-Phase $phase
+        }
+        'taxi-map' {
+            # 택시 약도 (TRANSIT-REQ-071): 실제 Glyphwork로 화면을 연다. 설정과 그림은 ItemsBranch, 저장소에 없는 글꼴 파일은 서버 폴더에서 읽는다.
+            $archive = Join-Path $Work 'glyphwork.tar'
+            git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/Glyphwork
+            & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $archive -C $Server
+            if ($LASTEXITCODE -ne 0) { throw "tar 풀기 실패 (exit $LASTEXITCODE)" }
+            Remove-RtPath $archive
+            $fonts = Join-Path $Server 'plugins\Glyphwork\fonts'
+            New-Item -ItemType Directory -Force $fonts | Out-Null
+            Copy-Item (Join-Path $ServerRepo 'plugins\Glyphwork\fonts\*.ttf') $fonts -Force
+            $jar = Join-Path $Server 'plugins\Glyphwork-1.5.0.jar'
+            Copy-Item (Join-Path $Server 'plugins-extra\Glyphwork-1.5.0.jar') $jar -Force
+            try { Invoke-Phase $phase } finally {
+                for ($i = 0; $i -lt 30 -and (Test-Path $jar); $i++) {
+                    Remove-RtPath $jar
+                    if (Test-Path $jar) { Start-Sleep -Seconds 2 }
+                }
+            }
         }
         { $_ -in 'slaughter', 'load-slaughter' } {
             # 도축장 (slaughter.md 8.2): MythicMobs 동물(서버 저장소 mobs/slaughter)과 샌드박스 전용 우리 3개. 제한시간 12초, 완료 대기 1초.

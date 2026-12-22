@@ -91,6 +91,7 @@ final class Phases {
             case "medical", "medical-crash", "after-medical-crash" -> MedicalPhases.run(c);
             case "crafting" -> CraftingPhases.run(c);
             case "bus" -> BusPhases.run(c);
+            case "taxi-map" -> TaxiMapPhases.run(c);
             default -> throw new IllegalArgumentException("알 수 없는 단계: " + c.phase);
         };
     }

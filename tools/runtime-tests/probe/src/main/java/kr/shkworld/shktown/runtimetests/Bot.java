@@ -35,6 +35,8 @@ final class Bot {
     private final ServerPlayer handle;
     final List<String> messages = new CopyOnWriteArrayList<>();
     volatile String kickReason;
+    /** 받은 대화창(Glyphwork 화면) 수. */
+    volatile int dialogs;
 
     private Bot(String name, UUID id, ServerPlayer handle) {
         this.name = name;
@@ -236,6 +238,9 @@ final class Bot {
             return;
         }
         read++;
+        if (packet instanceof net.minecraft.network.protocol.common.ClientboundShowDialogPacket) {
+            dialogs++;
+        }
         if (types.size() < 40) {
             types.add(packet.getClass().getSimpleName());
         }
