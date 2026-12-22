@@ -259,8 +259,9 @@ class WorldBuildGuardTest {
     }
 
     private static <T extends Entity> T decoration(Class<T> type, String world, int x) {
-        var at = new Location(block(world, x, 64, 0, Material.AIR).getWorld(), x, 64, 0);
-        return fake(type, type.getSimpleName(), (name, args) -> name.equals("getLocation") ? at : null);
+        // Location은 월드를 약한 참조로 잡으므로 월드를 여기서 붙들고 있는다 (GC되면 "World unloaded")
+        var w = block(world, x, 64, 0, Material.AIR).getWorld();
+        return fake(type, type.getSimpleName(), (name, args) -> name.equals("getLocation") ? new Location(w, x, 64, 0) : null);
     }
 
     private static BlockPlaceEvent place(Block placed, FakePlayer player) {
