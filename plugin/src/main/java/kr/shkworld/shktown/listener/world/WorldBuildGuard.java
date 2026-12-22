@@ -8,19 +8,25 @@ import org.bukkit.Material;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Hanging;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityPlaceEvent;
 import org.bukkit.event.hanging.HangingBreakByEntityEvent;
+import org.bukkit.event.hanging.HangingBreakEvent;
 import org.bukkit.event.hanging.HangingPlaceEvent;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
@@ -32,9 +38,10 @@ import org.bukkit.inventory.ItemStack;
 /**
  * 월드 보호 (개발자 결정 2026-12-21): 정한 월드(알파 1섬·2섬)에서 일반 유저가 맵을 바꾸지 못하게 한다.
  * 막는 것: 블록 설치·파괴, 양동이, 불 붙이기, 도구로 바꾸기(도끼 껍질 벗기기·괭이 경작·삽 길 만들기·뼛가루), 경작지 밟기,
- * 그림·아이템 액자·갑옷 거치대 설치·파괴·조작.
+ * 그림·아이템 액자·갑옷 거치대 설치·파괴·조작(화살 같은 투사체 포함), CraftEngine 가구 설치·파괴({@link FurnitureBuildGuard}).
+ * 폭발은 누가 일으켰든(운영진 포함) 블록·액자·거치대를 부수지 못한다.
  * 막지 않는 것: 우클릭 상호작용(채집 노드·자판기·상점·NPC·작업대·문), 농사 구역(농사 규칙이 본인 농지만 허용, FarmingListener).
- * 운영진은 {@value #BYPASS}(기본 OP)로 예외. CraftEngine 가구는 엔티티라 이 이벤트로 오지 않는다(CraftEngine 쪽 규칙).
+ * 운영진은 {@value #BYPASS}(기본 OP)로 예외. CraftEngine 커스텀 블록은 BlockPlaceEvent·BlockBreakEvent로도 온다.
  */
 public final class WorldBuildGuard implements Listener {
     public static final String BYPASS = "shktown.world.build";
@@ -132,18 +139,36 @@ public final class WorldBuildGuard implements Listener {
         }
     }
 
+    /** 폭발은 블록을 부수지 않고 피해·소리만 남긴다. 농사 구역은 FarmingListener가 뺀다. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
-    public void onHangingBreak(HangingBreakByEntityEvent event) {
-        if (event.getRemover() instanceof Player player && denied(player, event.getEntity().getLocation())) {
+    public void onEntityExplode(EntityExplodeEvent event) {
+        event.blockList().removeIf(this::guarded);
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onBlockExplode(BlockExplodeEvent event) {
+        event.blockList().removeIf(this::guarded);
+    }
+
+    /** 그림·액자가 사람(투사체 포함)이나 폭발로 떨어지는 것. 받침 블록이 없어진 경우 등은 그대로 둔다. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onHangingBreak(HangingBreakEvent event) {
+        var remover = event instanceof HangingBreakByEntityEvent byEntity ? responsible(byEntity.getRemover()) : null;
+        if (breaks(remover, event.getCause() == HangingBreakEvent.RemoveCause.EXPLOSION, event.getEntity().getLocation())) {
             event.setCancelled(true);
         }
     }
 
-    /** 아이템 액자에서 아이템 빼기(때리기). */
+    /** 액자에서 아이템 빼기, 갑옷 거치대 부수기 (때리기·투사체·폭발). */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
-    public void onHangingDamage(EntityDamageByEntityEvent event) {
-        if (event.getEntity() instanceof Hanging && event.getDamager() instanceof Player player
-                && denied(player, event.getEntity().getLocation())) {
+    public void onDecorationDamage(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Hanging) && !(event.getEntity() instanceof ArmorStand)) {
+            return;
+        }
+        var attacker = event instanceof EntityDamageByEntityEvent byEntity ? responsible(byEntity.getDamager()) : null;
+        var explosion = event.getCause() == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION
+                || event.getCause() == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION;
+        if (breaks(attacker, explosion, event.getEntity().getLocation())) {
             event.setCancelled(true);
         }
     }
@@ -186,7 +211,24 @@ public final class WorldBuildGuard implements Listener {
         return sneaking || !interactableBlock;
     }
 
-    private boolean denied(Player player, Location location) {
+    /** 때린 사람. 화살·눈덩이 같은 투사체는 쏜 사람으로 본다. 사람이 아니면 null. */
+    static Player responsible(Entity damager) {
+        var source = damager instanceof Projectile projectile ? projectile.getShooter() : damager;
+        return source instanceof Player player ? player : null;
+    }
+
+    /** 장식 엔티티를 부수는 것을 막을 것인가. 폭발은 누가 일으켰든 막고, 사람이 부수는 것은 블록과 같은 규칙이다. */
+    private boolean breaks(Player player, boolean explosion, Location location) {
+        return explosion ? guarded(location.getBlock()) : player != null && denied(player, location);
+    }
+
+    /** 보호 월드의 농사 구역 밖인가 (사람과 무관한 파괴용). */
+    private boolean guarded(Block block) {
+        var world = block.getWorld().getName();
+        return protects(world) && !exempt.contains(world, block.getX(), block.getY(), block.getZ());
+    }
+
+    boolean denied(Player player, Location location) {
         return location.getWorld() != null
                 && denied(player, location.getWorld().getName(), location.getBlockX(), location.getBlockY(), location.getBlockZ(), true);
     }
