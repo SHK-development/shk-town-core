@@ -475,8 +475,8 @@ final class FarmingPhases {
                         + trample.isCancelled() + "/" + outside.isCancelled();
             });
             // 구역 밖은 농사 보호가 아니라 월드 보호(POL-124, 샌드박스 island1=world)가 막는다.
-            c.check("FARM-F1-protection", "FARMING-REQ-007, POL-124", result.equals("true/true/false/true/true"),
-                    "타인 파괴/작물 밑 경작지/주인 빈 칸/밟기/구역 밖 = " + result);
+            c.check("FARM-F1-protection", "FARMING-REQ-007, POL-124", result.equals("true/true/true/true/true"),
+                    "타인 파괴/작물 밑 화분/주인 빈 화분/밟기/구역 밖 = " + result);
         });
 
         c.scenario("FARM-F2-protect-toggle", "FARMING-REQ-007, 개인 설정(미성숙 작물 보호)", () -> {
@@ -618,8 +618,19 @@ final class FarmingPhases {
             boolean center = plant(c, p, crop(6, 2, 2), "soybean");
             boolean beside = plant(c, p, crop(6, 2, 1), "soybean");
             c.await(() -> records(c, "P6") == 1, T);
-            c.check("FARM-L1-center-water", "가운데 물", claimed && water && pots == 24 && dry && !center && beside
-                            && records(c, "P6") == 1,
+            boolean oneRecord = records(c, "P6") == 1;
+            // 심기 이벤트를 직접 만들지 않고 화분 윗면을 씨앗으로 우클릭한다 (CraftEngine·CustomCrops가 클릭을 처리하는 경로).
+            c.run(() -> {
+                var pot = world().getBlockAt(plotX(6), Y, plotZ(6));
+                p.player().teleport(pot.getLocation().add(0.5, 1, 1.5));
+                Bukkit.getPluginManager().callEvent(new PlayerInteractEvent(p.player(), Action.RIGHT_CLICK_BLOCK,
+                        p.player().getInventory().getItemInMainHand(), pot, BlockFace.UP, EquipmentSlot.HAND,
+                        new org.bukkit.util.Vector(0.5, 1, 0.5)));
+            });
+            boolean clicked = c.await(() -> point(c, crop(6, 0, 0)) == 0 && records(c, "P6") == 2, T);
+            c.check("FARM-L3-seed-click", "FARMING-REQ-003 (화분에 심기)", clicked,
+                    "우클릭으로 심기=" + clicked + " 점수=" + point(c, crop(6, 0, 0)) + " 기록=" + records(c, "P6"));
+            c.check("FARM-L1-center-water", "가운데 물", claimed && water && pots == 24 && dry && !center && beside && oneRecord,
                     "등록=" + claimed + " 가운데 물=" + water + " 화분=" + pots + " 아래 칸 비어 있음=" + dry + " 가운데 심기="
                             + center + " 옆 칸 심기=" + beside + " 기록=" + records(c, "P6"));
         });

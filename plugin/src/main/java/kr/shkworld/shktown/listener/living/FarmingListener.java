@@ -615,6 +615,14 @@ public final class FarmingListener implements Listener {
         if (crops.containsKey(above) && !player.hasPermission(BYPASS)) {
             event.setCancelled(true);
             player.sendActionBar(messages.get("living.farming.harvest-first"));
+            return;
+        }
+        // 화분은 밭의 바닥이다. 주인이 부수면 재기동 때까지 심을 칸이 비고 화분 아이템이 반복해 나온다.
+        if (rules.plotAt(block.getWorld().getName(), block.getX(), block.getY(), block.getZ())
+                .filter(plot -> block.getY() == plot.y()).isPresent()
+                && CraftEngineBlocks.isCustomBlock(block) && !player.hasPermission(BYPASS)) {
+            event.setCancelled(true);
+            player.sendActionBar(messages.get("living.farming.zone-protected"));
         }
     }
 
