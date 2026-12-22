@@ -2,14 +2,21 @@ package kr.shkworld.shktown.config.location;
 
 import kr.shkworld.shktown.config.ServerYaml;
 import kr.shkworld.shktown.core.location.LocationRegistry;
+import kr.shkworld.shktown.core.mapsetup.LocationFileEdit;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
+import java.util.regex.Pattern;
 
 /**
  * {@code locations.yml} 레지스트리를 읽어 들고 있는다 (locations.md). 기동 때 메인 스레드에서 읽고, 콘텐츠의 기존 리로드
@@ -40,10 +47,7 @@ public final class Locations {
     public boolean reload() {
         LocationRegistry loaded;
         try {
-            var yaml = ServerYaml.load(plugin, FILE);
-            loaded = LocationRegistry.parse(map(yaml.getConfigurationSection("worlds")),
-                    map(yaml.getConfigurationSection("points")), map(yaml.getConfigurationSection("zones")),
-                    world -> plugin.getServer().getWorld(world) != null);
+            loaded = parse(ServerYaml.load(plugin, FILE));
         } catch (IOException | RuntimeException e) {
             plugin.getLogger().log(Level.SEVERE, FILE + "을 읽지 못했습니다. 이전 위치 레지스트리를 유지합니다 (ref는 풀리지 않을 수 있음).", e);
             return false;
@@ -56,6 +60,80 @@ public final class Locations {
         plugin.getLogger().info("위치 레지스트리: 지점 " + loaded.points().size() + "개, 구역 " + loaded.zones().size()
                 + "개 (경고 " + loaded.warnings().size() + "개)");
         return true;
+    }
+
+    private LocationRegistry parse(ConfigurationSection yaml) {
+        return LocationRegistry.parse(map(yaml.getConfigurationSection("worlds")),
+                map(yaml.getConfigurationSection("points")), map(yaml.getConfigurationSection("zones")),
+                world -> plugin.getServer().getWorld(world) != null);
+    }
+
+    /**
+     * 파일의 지점·구역 한 항목을 바꾼다 ({@code /shkmap set}). 주석과 다른 항목은 그대로 둔다. 바꾼 글을 다시 읽어 그 항목만
+     * 달라졌을 때만 저장한다. 메모리의 레지스트리는 {@link #reload()}가 바꾼다.
+     *
+     * @param section points 또는 zones
+     * @param entry   논리 월드 이름을 받아 만든 한 줄 값. 항목을 지우려면 null
+     * @param world   항목이 놓인 실제 월드 이름 (지울 때는 쓰지 않는다)
+     */
+    public void save(String section, String id, String world, java.util.function.UnaryOperator<String> entry)
+            throws IOException {
+        var path = plugin.getDataFolder().toPath().resolve(FILE);
+        var text = Files.readString(path);
+        String changed;
+        LocationRegistry before;
+        LocationRegistry after;
+        try {
+            var yaml = new YamlConfiguration();
+            yaml.loadFromString(text);
+            before = parse(yaml);
+            if (entry == null) {
+                changed = LocationFileEdit.remove(text, section, id);
+            } else {
+                // 이미 적힌 논리 월드 이름이 같은 월드를 가리키면 그대로 둔다 (한 월드를 두 섬 이름이 함께 쓸 수 있다)
+                var written = yaml.getString(section + "." + id + ".world");
+                var logical = written != null && before.realWorld(written).equals(world) ? written : before.logicalWorld(world);
+                changed = LocationFileEdit.put(text, section, id, entry.apply(logical));
+            }
+            var next = new YamlConfiguration();
+            next.loadFromString(changed);
+            after = parse(next);
+        } catch (InvalidConfigurationException | IllegalArgumentException error) {
+            throw new IOException(FILE + "을 고칠 수 없습니다: " + error.getMessage(), error);
+        }
+        boolean written = after.point(id).isPresent() || after.zone(id).isPresent();
+        if (written == (entry == null) || !others(before, id).equals(others(after, id))
+                || !before.warnings().containsAll(after.warnings())) {
+            throw new IOException(FILE + "의 다른 항목이 함께 바뀌거나 새 경고가 생겨 저장하지 않았습니다: " + after.warnings());
+        }
+        var temp = path.resolveSibling(FILE + ".tmp");
+        Files.writeString(temp, changed);
+        Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static List<Object> others(LocationRegistry registry, String id) {
+        var result = new ArrayList<Object>();
+        registry.points().stream().filter(point -> !point.id().equals(id)).forEach(result::add);
+        registry.zones().stream().filter(zone -> !zone.id().equals(id)).forEach(result::add);
+        return result;
+    }
+
+    /** 이 ID를 쓰는 설정 파일 이름 (주석 줄 제외). 새 ID를 아무 설정도 가리키지 않으면 운영자에게 알리려고 쓴다. */
+    public List<String> usedBy(String id) {
+        var word = Pattern.compile("(?<![A-Za-z0-9_-])" + Pattern.quote(id) + "(?![A-Za-z0-9_-])");
+        var result = new ArrayList<String>();
+        try (var files = Files.list(plugin.getDataFolder().toPath())) {
+            for (var file : files.filter(each -> each.toString().endsWith(".yml")).sorted().toList()) {
+                var name = file.getFileName().toString();
+                if (!name.equals(FILE) && Files.readString(file).lines()
+                        .anyMatch(line -> !line.strip().startsWith("#") && word.matcher(line).find())) {
+                    result.add(name);
+                }
+            }
+        } catch (IOException | java.io.UncheckedIOException error) {
+            plugin.getLogger().log(Level.WARNING, "위치 ID를 쓰는 설정을 찾지 못했습니다: " + id, error);
+        }
+        return result;
     }
 
     /**

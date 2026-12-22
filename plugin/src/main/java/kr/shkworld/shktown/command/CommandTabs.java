@@ -31,9 +31,6 @@ public final class CommandTabs {
     /** 인자를 받지 않는 명령. 등록하지 않으면 서버가 접속 중인 플레이어 이름을 후보로 보여 준다. */
     private static final List<String> NO_ARGUMENTS = List.of();
 
-    /** locations.yml 구역 kind 후보 (/shkmap zone <id> <kind>). 다른 kind도 직접 쓸 수 있다. */
-    private static final List<String> ZONE_KINDS = List.of("fishing", "mining", "woodcutting", "farming", "slaughter",
-            "cityhall");
     /** /shkpro가 받는 전문 라이센스 ID = 전문 분류 라이센스 전체. */
     private static final List<String> PROFESSIONS = java.util.Arrays.stream(kr.shkworld.shktown.core.license.LicenseType.values())
             .filter(type -> type.getCategory() == kr.shkworld.shktown.core.license.LicenseCategory.PROFESSIONAL)
@@ -46,10 +43,10 @@ public final class CommandTabs {
      * 이 플러그인이 plugin.yml에 선언한 모든 명령의 탭 완성 (예외: 글꼴·shkui는 PlayerFont, 설정은 SettingsMenu, shkdev는
      * DevCommands가 직접 등록 — shkdev 후보는 CraftEngine 등록 아이템 등 서버 상태에서 만든다. 공무·shkcivil은
      * CivilCommands가 직접 등록 — 후보가 civil-service.yml의 기관·직급에서 나온다. 119는 EmergencyCommands가 직접 등록 — 후보가 접속자 이름. 경찰이동은 PoliceTeleportCommand가 직접 등록 — 후보가 locations.yml에서 풀린 시설 ID. 경찰장비는 PoliceGearCommand가 직접 등록 — 후보가 civil-service.yml 장비 ID. shktransit은 TransitCommands가 직접 등록 — 후보가 노선 설정의 역 ID. 전당포는 PawnCommand가 직접 등록 — 후보가 pawnshop.yml 품목·플레이어의 현금다발).
-     * shktown은 ReloadCommand가 직접 등록한다 (설정 이름 후보).
+     * shktown은 ReloadCommand가 직접 등록한다 (설정 이름 후보). shkmap은 MapSetupCommands가 직접 등록한다 (저장된 위치 ID 후보).
      * 후보는 실제로 입력할 수 있는 값만 둔다. {@code <사유>}처럼 설명용 자리표시 문자열은 후보로 넣지 않는다.
      */
-    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정", "shkdev", "공무", "shkcivil", "경찰무전", "시청무전", "119", "구급", "경찰이동", "경찰장비", "교통", "shkmaint", "shktransit", "전당포", "shktown");
+    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정", "shkdev", "공무", "shkcivil", "경찰무전", "시청무전", "119", "구급", "경찰이동", "경찰장비", "교통", "shkmaint", "shktransit", "전당포", "shktown", "shkmap");
 
     static Map<String, TabCompleter> completers() {
         return Map.ofEntries(
@@ -198,11 +195,6 @@ public final class CommandTabs {
                         "expand", List.of(List.of(PLAYER), SITES),
                         "status", List.of(List.of(PLAYER)),
                         "grant", List.of(List.of(PLAYER), SITES, List.of("1", "6"), reason("storage.grant"))))),
-                Map.entry("shkmap", sub(Map.of(
-                        "pos1", List.of(), "pos2", List.of(), "zone", List.of(List.of(), ZONE_KINDS), "spawn", List.of(),
-                        "entry", List.of(), "exit", List.of(), "clear", List.of(),
-                        "plot", List.of(), "point", List.of(),
-                        "pen", List.of(List.of(), List.of("chicken", "pig", "cow"), List.of("3", "4"))))),
                 Map.entry("shkstop", stopTabs()),
                 Map.entry("shkgm", gm()),
                 // 서버 콘솔 전용이므로 사람이 칠 일이 없다. 플레이어 이름도 후보로 보이지 않는다.

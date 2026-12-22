@@ -76,6 +76,27 @@ public final class ResourceNodeRespawns {
         return null;
     }
 
+    /** 가장 가까운 재생성 대기 자리 하나를 잊는다 (운영진이 노드를 치울 때). @return 치운 자리 */
+    public java.util.Optional<String> forget(Location from, double radius) {
+        UUID nearest = null;
+        double best = radius * radius;
+        for (var entry : pending.entrySet()) {
+            var at = entry.getValue().location(server);
+            if (at != null && at.getWorld().equals(from.getWorld()) && at.distanceSquared(from) <= best) {
+                nearest = entry.getKey();
+                best = at.distanceSquared(from);
+            }
+        }
+        if (nearest == null) {
+            return java.util.Optional.empty();
+        }
+        var site = pending.remove(nearest);
+        dirty = true;
+        savePending();
+        return java.util.Optional.of(site.mob() + " (재생성 대기) " + (int) Math.floor(site.x()) + ", "
+                + (int) Math.floor(site.y()) + ", " + (int) Math.floor(site.z()));
+    }
+
     public void tick() {
         long now = System.currentTimeMillis();
         var iterator = pending.entrySet().iterator();

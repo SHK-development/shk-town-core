@@ -228,7 +228,11 @@ public final class PhoneContacts implements Listener {
             return;
         }
         var text = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
-        target(player, args[0]).ifPresent(target -> deliver(player, target, text));
+        target(player, args[0]).ifPresent(target -> {
+            // 직접 보냈으면 쓰던 문자는 끝났다. 남겨 두면 다음 공개 채팅이 문자로 나간다.
+            drafts.remove(player.getUniqueId());
+            deliver(player, target, text);
+        });
     }
 
     /** 다음 채팅 한 줄을 이 사람에게 보낸다. 다시 부르면 상대가 바뀐다. */

@@ -298,6 +298,11 @@ public final class LivingBootstrap {
         return totals;
     }
 
+    /** 운영진의 생산 노드 설치·철거 ({@code /shkmap node}). */
+    public kr.shkworld.shktown.service.living.NodePlacement nodePlacement() {
+        return new kr.shkworld.shktown.service.living.NodePlacement(plugin.getServer(), resourceNodes::rules, respawns);
+    }
+
     /** 생활 도감 기록 창구. 기록을 켜지 못했으면 아무것도 하지 않는 창구(NONE). 요리 등 다른 콘텐츠가 같은 창구로 기록한다. */
     public kr.shkworld.shktown.service.living.DexRecorder dex() {
         return dex;

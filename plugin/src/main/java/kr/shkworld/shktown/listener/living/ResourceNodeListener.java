@@ -41,8 +41,10 @@ import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.IntConsumer;
@@ -118,6 +120,11 @@ public final class ResourceNodeListener implements Listener {
 
     private boolean wants(Player player, kr.shkworld.shktown.core.common.Preference preference) {
         return preferences.enabled(player.getUniqueId(), preference);
+    }
+
+    /** 지금 쓰는 직업별 노드 규칙. */
+    public Collection<ResourceNodeRules> rules() {
+        return List.copyOf(rulesByTag.values());
     }
 
     public boolean hasTool(String tool) {

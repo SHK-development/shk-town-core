@@ -143,7 +143,7 @@ class CommandDeclarationsTest {
         var completers = CommandTabs.completers();
         assertEquals(List.of("도끼구매"), complete(completers.get("벌목"), true, "도"));
         assertEquals(List.of("승급"), complete(completers.get("목공"), true, "승"));
-        assertEquals(List.of("pos1", "pos2"), complete(completers.get("shkmap"), true, "pos"));
+        assertEquals(List.of("입장", "입장권구매"), complete(completers.get("도축장"), true, "입장").stream().sorted().toList());
     }
 
     private static List<String> complete(TabCompleter completer, boolean allPermissions, String... args) {

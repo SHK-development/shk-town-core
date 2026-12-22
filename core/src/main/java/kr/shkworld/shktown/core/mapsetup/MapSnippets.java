@@ -62,21 +62,36 @@ public final class MapSnippets {
     /** locations.yml {@code points:} 항목 (LOC-REQ-008). world는 논리 월드 이름, yaw·pitch는 정수로 반올림해 낸다. */
     public static String locationPoint(String id, String world, double x, double y, double z, float yaw, float pitch) {
         requireLocationId(id);
+        return "# locations.yml의 points: 아래에 붙여 넣으세요\n  " + id + ": " + pointEntry(world, x, y, z, yaw, pitch, null, "");
+    }
+
+    /** locations.yml 지점 한 줄 값. 바꾸는 항목에 적혀 있던 npc·note를 이어 적는다. */
+    public static String pointEntry(String world, double x, double y, double z, float yaw, float pitch, Integer npc,
+                                    String note) {
         requireWorld(world);
-        return "# locations.yml의 points: 아래에 붙여 넣으세요\n  " + id + ": {world: " + world + ", x: " + number(x) + ", y: "
-                + number(y) + ", z: " + number(z) + ", yaw: " + Math.round(yaw) + ", pitch: " + Math.round(pitch) + "}";
+        return "{world: " + world + ", x: " + number(x) + ", y: " + number(y) + ", z: " + number(z) + ", yaw: "
+                + Math.round(yaw) + ", pitch: " + Math.round(pitch) + (npc == null ? "" : ", npc: " + npc) + note(note) + "}";
     }
 
     /** locations.yml {@code zones:} 항목 (LOC-REQ-008). 두 모서리를 정규화(min ≤ max)해 출력한다. */
     public static String locationZone(String id, String kind, String world, Block a, Block b) {
         requireLocationId(id);
+        return "# locations.yml의 zones: 아래에 붙여 넣으세요\n  " + id + ": " + zoneEntry(kind, world, a, b, "");
+    }
+
+    /** locations.yml 구역 한 줄 값. */
+    public static String zoneEntry(String kind, String world, Block a, Block b, String note) {
         requireWorld(world);
         if (!validKind(kind)) {
             throw new IllegalArgumentException("kind는 소문자·숫자·_·- 1~32자여야 합니다: " + kind);
         }
-        return "# locations.yml의 zones: 아래에 붙여 넣으세요\n  " + id + ": {kind: " + kind + ", world: " + world + ", min: ["
+        return "{kind: " + kind + ", world: " + world + ", min: ["
                 + Math.min(a.x(), b.x()) + ", " + Math.min(a.y(), b.y()) + ", " + Math.min(a.z(), b.z()) + "], max: ["
-                + Math.max(a.x(), b.x()) + ", " + Math.max(a.y(), b.y()) + ", " + Math.max(a.z(), b.z()) + "]}";
+                + Math.max(a.x(), b.x()) + ", " + Math.max(a.y(), b.y()) + ", " + Math.max(a.z(), b.z()) + "]" + note(note) + "}";
+    }
+
+    private static String note(String note) {
+        return note == null || note.isBlank() ? "" : ", note: '" + note.replaceAll("\\R", " ").replace("'", "''") + "'";
     }
 
     public static boolean validLocationId(String id) {
