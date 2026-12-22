@@ -476,7 +476,7 @@ final class FarmingPhases {
 
         c.scenario("FARM-F2-protect-toggle", "FARMING-REQ-007, 개인 설정(미성숙 작물 보호)", () -> {
             // 자라는 본인 작물을 실제 수확 경로(CropBreakEvent)로 부순다. 보호 켜짐=유지, /농사보호 끄기=제거, 저장값은 DB에 남는다.
-            var at = crop(0, 2, 2);
+            var at = crop(0, 2, 1);
             hold(c, owner, Ctx.item(SOY_SEED, 2));
             boolean planted = plant(c, owner, at, "soybean");
             c.ticks(10);
@@ -591,13 +591,32 @@ final class FarmingPhases {
             c.ticks(20);
             boolean cropsGone = point(c, crop(1, 0, 0)) == -1 && point(c, crop(1, 1, 1)) == -1 && point(c, crop(1, 4, 0)) == -1;
             hold(c, p, Ctx.item(SOY_SEED, 1));
-            boolean replant = plant(c, p, crop(1, 2, 2), "soybean");
+            boolean replant = plant(c, p, crop(1, 2, 1), "soybean");
             c.setBalance(p, 10_000);
             var rebuy = c.commandAny(p, "농지 서류구매 1", T, "샀어요", "이미");
             c.check("FARM-I1-revoke", "FARMING-DEC-013", claimed && owned(c, "P1") == 0 && records(c, "P1") == 0 && cropsGone
                             && !replant && Ctx.has(rebuy, "샀어요"),
                     "정보=" + info + " 회수=" + lines + " 소유=" + owned(c, "P1") + " 기록=" + records(c, "P1") + " 작물 제거="
                             + cropsGone + " 회수 후 심기=" + replant + " 재구매=" + rebuy);
+        });
+
+        // 5×5 밭의 가운데 물 (개발자 2026-12-22): 등록하면 가운데만 물, 나머지 24칸은 화분. 아래가 비어도 새지 않고 심을 수 없다.
+        c.scenario("FARM-L1-center-water", "FARMING-REQ-002·003 (가운데 물)", () -> {
+            var p = farmer(c, "s8fm_water", 9, 0);
+            c.run(() -> world().getBlockAt(plotX(6) + 2, Y - 1, plotZ(6) + 2).setType(Material.AIR));
+            boolean claimed = claim(c, p, 1, 6);
+            c.ticks(60);
+            int pots = c.main(() -> potCount(6));
+            boolean water = c.main(() -> centerIsWater(6));
+            boolean dry = c.main(() -> world().getBlockAt(plotX(6) + 2, Y - 1, plotZ(6) + 2).getType() == Material.AIR);
+            hold(c, p, Ctx.item(SOY_SEED, 2));
+            boolean center = plant(c, p, crop(6, 2, 2), "soybean");
+            boolean beside = plant(c, p, crop(6, 2, 1), "soybean");
+            c.await(() -> records(c, "P6") == 1, T);
+            c.check("FARM-L1-center-water", "가운데 물", claimed && water && pots == 24 && dry && !center && beside
+                            && records(c, "P6") == 1,
+                    "등록=" + claimed + " 가운데 물=" + water + " 화분=" + pots + " 아래 칸 비어 있음=" + dry + " 가운데 심기="
+                            + center + " 옆 칸 심기=" + beside + " 기록=" + records(c, "P6"));
         });
 
         // 재시작 준비: 8급 플레이어가 P5에 토마토(30분)를 심고, 재시작 전 SQL이 심은 시각을 2시간 앞당긴다.
@@ -610,7 +629,18 @@ final class FarmingPhases {
             c.await(() -> records(c, "P5") == 1, T);
             Files.writeString(c.plugin.getDataFolder().toPath().resolve(RESTART_FILE), p.name, StandardCharsets.UTF_8);
             Files.writeString(c.plugin.getDataFolder().toPath().resolve("prestart.sql"),
-                    "UPDATE farm_crops SET planted_at = planted_at - 7200000 WHERE plot_id = 'P5';\n", StandardCharsets.UTF_8);
+                    "UPDATE farm_crops SET planted_at = planted_at - 7200000 WHERE plot_id = 'P5';\n"
+                            // 가운데가 화분이던 때 심은 작물이 남은 밭을 흉내 낸다 (FARM-J4)
+                            + "INSERT INTO farm_crops (world, x, y, z, plot_id, player_uuid, crop_id, planted_at) SELECT world, x + 2,"
+                            + " y, z + 2, plot_id, player_uuid, crop_id, planted_at FROM farm_crops WHERE plot_id = 'P5';\n",
+                    StandardCharsets.UTF_8);
+            c.run(() -> {
+                var center = crop(5, 2, 2);
+                net.momirealms.craftengine.bukkit.api.CraftEngineBlocks.place(center.clone().subtract(0, 1, 0),
+                        net.momirealms.craftengine.core.util.Key.of("customcrops:wet_pot"), false);
+                BukkitCustomCropsPlugin.getInstance().getAPI().placeCrop(center, "shk_tomato", 0);
+            });
+            c.ticks(5);
             c.check("FARM-J0-restart-prep", "FARMING-REQ-003", claimed && ok && records(c, "P5") == 1
                     && point(c, crop(5, 0, 0)) == 0, "밭=" + claimed + " 토마토=" + ok + " 점수=" + point(c, crop(5, 0, 0)));
         });
@@ -630,6 +660,24 @@ final class FarmingPhases {
         return "drain";
     }
 
+    private static boolean centerIsWater(int plot) {
+        return world().getBlockAt(plotX(plot) + 2, Y, plotZ(plot) + 2).getType() == Material.WATER;
+    }
+
+    /** 밭의 화분(CraftEngine 블록) 칸 수. */
+    private static int potCount(int plot) {
+        int count = 0;
+        for (int dx = 0; dx < 5; dx++) {
+            for (int dz = 0; dz < 5; dz++) {
+                if (net.momirealms.craftengine.bukkit.api.CraftEngineBlocks.isCustomBlock(
+                        world().getBlockAt(plotX(plot) + dx, Y, plotZ(plot) + dz))) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
     private static String sell(Player player, String product) {
         var shop = ConfigManager.configManager.getShop("shk_farming");
         if (shop == null) {
@@ -642,11 +690,14 @@ final class FarmingPhases {
 
     static String after(Ctx c) throws Exception {
         c.await(() -> c.serverLog().contains("농사를 켰") || c.serverLog().contains("농사를 켜지 못했"), 90_000);
+        c.ticks(20); // 기동 때 화분·물 배치가 끝난 뒤 (prepareLand가 밭 블록을 경작지로 덮으므로 먼저 본다)
+        boolean waterKept = c.main(() -> centerIsWater(6)) && c.main(() -> potCount(6)) == 24;
+        boolean centerPotKept = c.main(() -> !centerIsWater(5)) && point(c, crop(5, 2, 2)) >= 0;
         prepareLand(c);
         var name = Files.readString(c.plugin.getDataFolder().toPath().resolve(RESTART_FILE), StandardCharsets.UTF_8).trim();
         var p = c.join(name);
         c.scenario("FARM-J1-restart", "FARMING-REQ-003, DEC-001", () -> {
-            boolean kept = owned(c, "P5") == 1 && records(c, "P5") == 1;
+            boolean kept = owned(c, "P5") == 1 && records(c, "P5") == 2;
             boolean visual = c.await(() -> point(c, crop(5, 0, 0)) == 3, 30_000);
             hold(c, p, Ctx.item(SICKLE, 1));
             harvest(c, p, crop(5, 0, 0));
@@ -655,8 +706,19 @@ final class FarmingPhases {
             c.check("FARM-J1-kept", "FARMING-REQ-002·003", kept, "재시작 후 소유·재배 기록 유지");
             c.check("FARM-J2-offline-growth", "FARMING-REQ-003 (정지 중 경과)", visual, "외형이 다 자란 단계로 따라감");
             c.check("FARM-J3-harvest-after-restart", "FARMING-REQ-005", xp(c, p) == 7
-                            && c.count(p, "shktown:farming_tomato") >= 1 && records(c, "P5") == 0,
+                            && c.count(p, "shktown:farming_tomato") >= 1 && records(c, "P5") == 1,
                     "XP=" + xp(c, p) + " 토마토=" + c.count(p, "shktown:farming_tomato") + " 기록=" + records(c, "P5"));
+        });
+        c.scenario("FARM-J4-center-crop-to-water", "FARMING-REQ-003 (가운데 물)", () -> {
+            boolean ripe = c.await(() -> point(c, crop(5, 2, 2)) == 3, 30_000);
+            harvest(c, p, crop(5, 2, 2));
+            c.await(() -> records(c, "P5") == 0, T);
+            c.ticks(5);
+            boolean water = c.main(() -> centerIsWater(5));
+            c.check("FARM-J4-center-crop-to-water", "가운데 물", waterKept && centerPotKept && ripe && water && xp(c, p) == 14
+                            && records(c, "P5") == 0,
+                    "재시작 뒤 P6 물·화분 유지=" + waterKept + " P5 가운데 작물 유지=" + centerPotKept + " 다 자람=" + ripe
+                            + " 수확 뒤 물=" + water + " XP=" + xp(c, p) + " 기록=" + records(c, "P5"));
         });
         return "stop";
     }

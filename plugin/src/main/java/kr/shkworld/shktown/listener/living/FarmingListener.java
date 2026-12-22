@@ -256,7 +256,7 @@ public final class FarmingListener implements Listener {
             return;
         }
         var plot = rules.plotAt(pos.world(), pos.x(), pos.y(), pos.z());
-        if (plot.isEmpty() || pos.y() != plot.get().y() + 1) {
+        if (plot.isEmpty() || pos.y() != plot.get().y() + 1 || plot.get().waterColumn(pos.x(), pos.z())) {
             refuse(event, player, messages.get("living.farming.plant-outside-plot"));
             return;
         }
@@ -410,6 +410,9 @@ public final class FarmingListener implements Listener {
         // 캐시에서 먼저 빼 같은 작물의 두 번째 수확을 막는다. DB 기록 삭제(1행)가 최종 방지선이다.
         crops.remove(pos);
         readied.remove(pos);
+        // 가운데 물 칸이 생기기 전에 그 자리에 심은 작물이면, 작물이 사라진 다음 틱에 물로 바꾼다.
+        rules.plotAt(pos.world(), pos.x(), pos.y(), pos.z()).filter(plot -> plot.waterColumn(pos.x(), pos.z()))
+                .ifPresent(plot -> plugin.getServer().getScheduler().runTask(plugin, () -> placeWater(plot)));
         if (unripeBreaks.remove(pos)) {
             // 자라던 작물을 부순 것: 경험치·수확물 없이 기록만 지우고 씨앗 1개를 돌려준다 (캐시에서 이미 빼서 한 번만 돌려준다).
             // 파티클은 수확 연출이라 내지 않는다.
@@ -656,9 +659,15 @@ public final class FarmingListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onFlow(BlockFromToEvent event) {
-        if (inZone(event.getToBlock()) && !inZone(event.getBlock())) {
+        if (inZone(event.getToBlock()) && !inZone(event.getBlock()) || isPlotWater(event.getBlock())) {
             event.setCancelled(true);
         }
+    }
+
+    /** 밭 가운데 물 칸인가. 이 물은 옆이나 아래로 흐르지 않는다 (아래가 비어 있어도 새지 않게). */
+    private boolean isPlotWater(Block block) {
+        return rules.plotAt(block.getWorld().getName(), block.getX(), block.getY(), block.getZ())
+                .filter(plot -> block.getY() == plot.y() && plot.waterColumn(block.getX(), block.getZ())).isPresent();
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -821,7 +830,7 @@ public final class FarmingListener implements Listener {
     private static final String POT_BLOCK = "customcrops:wet_pot";
 
     /**
-     * 농지 25칸에 전용 화분을 미리 깐다. 이미 CraftEngine 블록이 있는 칸은 건드리지 않는다 (재호출해도 안전).
+     * 농지에 전용 화분 24칸과 가운데 물 1칸을 미리 깐다. 이미 CraftEngine 블록이 있는 칸은 건드리지 않는다 (재호출해도 안전).
      * CustomCrops 화분 상태가 없으면 만들어 둔다 (물주기 없이 바로 심을 수 있도록).
      */
     public void placePots(FarmingRules.Plot plot) {
@@ -837,6 +846,9 @@ public final class FarmingListener implements Listener {
             for (int dz = 0; dz < FarmingRules.PLOT_SIZE; dz++) {
                 int x = plot.x() + dx;
                 int z = plot.z() + dz;
+                if (plot.waterColumn(x, z)) {
+                    continue;
+                }
                 world.getChunkAt(x >> 4, z >> 4).load();
                 var block = world.getBlockAt(x, plot.y(), z);
                 if (!CraftEngineBlocks.isCustomBlock(block)) {
@@ -850,6 +862,32 @@ public final class FarmingListener implements Listener {
                 });
             }
         }
+        placeWater(plot);
+    }
+
+    /**
+     * 밭 가운데 칸에 물을 둔다 (개발자 2026-12-22: 5×5 밭, 가운데 물). 모양만이고 성장에는 영향이 없다 (DEC-005).
+     * 이미 물이거나 물에 잠긴 블록이면 그대로 둔다. 그 위에 작물이 남아 있으면 바꾸지 않는다 (수확한 뒤 바뀐다).
+     */
+    private void placeWater(FarmingRules.Plot plot) {
+        var world = plugin.getServer().getWorld(plot.world());
+        int x = plot.x() + FarmingRules.PLOT_SIZE / 2;
+        int z = plot.z() + FarmingRules.PLOT_SIZE / 2;
+        if (world == null || crops.containsKey(new Pos(plot.world(), x, plot.y() + 1, z))) {
+            return;
+        }
+        world.getChunkAt(x >> 4, z >> 4).load();
+        var block = world.getBlockAt(x, plot.y(), z);
+        if (block.getType() == Material.WATER
+                || block.getBlockData() instanceof org.bukkit.block.data.Waterlogged logged && logged.isWaterlogged()) {
+            return;
+        }
+        BukkitCustomCropsPlugin.getInstance().getWorldManager().getWorld(world)
+                .ifPresent(w -> w.removeBlockState(new Pos3(x, plot.y(), z)));
+        if (CraftEngineBlocks.isCustomBlock(block)) {
+            CraftEngineBlocks.remove(block);
+        }
+        block.setType(Material.WATER);
     }
 
     /** 불러온 청크의 작물만, 외형 단계가 Core 기준보다 늦으면 따라가게 한다 (앞서는 일은 없다: CustomCrops 자체 성장 꺼짐). */
