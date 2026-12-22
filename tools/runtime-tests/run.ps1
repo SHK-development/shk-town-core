@@ -630,6 +630,10 @@ $Extra
 "@
 }
 Write-CoreConfig $coreUrl
+# 기본 time.yml은 알파 값이다. 시험은 정식 오픈 값(배율 1.0, 24h)을 기준으로 시간을 센다.
+$timeYml = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\time.yml'), [System.Text.Encoding]::UTF8)
+$timeYml = $timeYml -replace '(?m)^(  [a-z-]+: )\S+( +# 정식 오픈 값: )(1\.0|24h)', '${1}${3}${2}${3}'
+Write-Text (Join-Path $Server 'plugins\SHKTown\time.yml') $timeYml
 
 $ecoConfig = git -C $ServerRepo show 'main:plugins/MeowEco/config.example.yml' | Out-String
 $ecoConfig = $ecoConfig -replace 'bstats-plugin-id: \d+', 'bstats-plugin-id: 0'

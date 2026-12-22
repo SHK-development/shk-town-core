@@ -1,34 +1,35 @@
 # 시간 배율과 리셋 주기. 바꾼 뒤 /shktime reload <사유...> 로 재시작 없이 반영한다.
-# 이 파일이 없거나 키가 빠지면 배율 1.0·24h로 동작한다 (잘못된 값도 경고 후 1.0·24h).
+# 지금 기본값은 알파 테스트 값이다 (POL-110). 정식 오픈 때는 각 줄 주석의 "정식 오픈 값"으로 바꾼다.
+# 키가 빠지거나 값이 잘못되면 경고하고 정식 오픈 값(배율 1.0, 24h)으로 동작한다.
 
-# 활동별 시간 배율 (곱셈). 걸리는 시간에만 곱하고 보상·가격·급여·세금·확률에는 쓰지 않는다. 정식 1.0, 알파 예: 0.1.
+# 활동별 시간 배율 (곱셈). 걸리는 시간에만 곱하고 보상·가격·급여·세금·확률에는 쓰지 않는다.
 # 계산 결과는 반올림하며, 0이 아니던 시간은 최소 1틱(또는 1초)으로 남긴다.
 # 바꾼 값은 다음 시간부터 적용된다: 이미 진행 중인 작업 주기·이미 예약된 노드 재생성 시각은 이전 값 그대로 끝난다.
 # 시간 값(woodcutting.yml 등)을 그대로 두고 배율만 곱하므로 yml의 숫자는 정식 값을 유지한다.
 scale:
-  woodcutting: 1.0    # 작업 시간(진행 막대)·노드 재생성. 벌목 노드
-  mining: 1.0         # 작업 시간(진행 막대)·노드 재생성. 채광 노드
-  fishing: 1.0        # 입질 대기(CustomFishing 대기 가감·배율). 서버 CustomFishing config.yml final-min-wait-time(160틱)보다 짧아지지 않는다
-  skinning: 1.0       # 도축 제한시간(입장 후 300초)
-  cooking: 1.0        # 조리 1회 시간
-  smelting: 1.0       # 제련 1회 시간
-  woodworking: 1.0    # 목공 1회 시간
-  crafting: 1.0       # 제작 1회 시간
-  recycling: 1.0      # 재활용 1회 시간
-  farming: 1.0        # 작물 성장 시간 (farming.yml minutes)
-  appraisal: 1.0      # 전당포 감정 시간
-  civil-duty: 1.0     # 공무직 유급 근무 1시간의 길이(3600초 x 배율, 최소 1초). 알파 0.1667이면 근무 10분 = 1시간, 기본·추가근무 3시간이 30분.
+  woodcutting: 0.1    # 정식 오픈 값: 1.0. 작업 시간(진행 막대)·노드 재생성. 벌목 노드
+  mining: 0.1         # 정식 오픈 값: 1.0. 작업 시간(진행 막대)·노드 재생성. 채광 노드
+  fishing: 0.2        # 정식 오픈 값: 1.0. 입질 대기(CustomFishing 대기 가감·배율). 서버 CustomFishing config.yml final-min-wait-time보다 짧아지지 않는다 (CustomFishing 기본 160틱, 0.2를 다 적용하려면 32)
+  skinning: 1.0       # 정식 오픈 값: 1.0. 도축 제한시간(입장 후 300초)
+  cooking: 0.2        # 정식 오픈 값: 1.0. 조리 1회 시간
+  smelting: 0.2       # 정식 오픈 값: 1.0. 제련 1회 시간
+  woodworking: 0.2    # 정식 오픈 값: 1.0. 목공 1회 시간
+  crafting: 0.2       # 정식 오픈 값: 1.0. 제작 1회 시간
+  recycling: 0.2      # 정식 오픈 값: 1.0. 재활용 1회 시간
+  farming: 1.0        # 정식 오픈 값: 1.0. 작물 성장 시간 (farming.yml minutes)
+  appraisal: 1.0      # 정식 오픈 값: 1.0. 전당포 감정 시간
+  civil-duty: 0.1667     # 정식 오픈 값: 1.0. 공무직 유급 근무 1시간의 길이(3600초 x 배율, 최소 1초). 0.1667이면 근무 10분 = 1시간, 기본·추가근무 3시간이 30분.
                       # 시간당 지급액·세금·승인 흐름·자정 소멸은 그대로라 총 급여는 같다. AFK 판정·접속 종료 유예·흉조 정지는 배율을 받지 않는다.
                       # 근무 중 바꾸면 쌓인 근무 초를 새 길이로 다시 센다. 이미 지급한 시간은 되돌리거나 다시 지급하지 않는다.
   # 아래 넷은 활동이 아니라 대기시간 하나에 거는 배율이다 (다음 시간부터 적용: 이미 닫힌 자판기·예약된 충전·대기 중인 시민에는 이전 값).
-  vending-regen: 1.0     # 절도 자판기 재생성 대기. theft.yml vending.regenerate-minutes(정식 30분). 알파 예 0.3333(약 10분)
-  theft-reward: 1.0      # 절도 성공 뒤 보상 지급 지연. theft.yml vending.reward.delay-minutes(정식 7분). 알파 예 0.15(약 1분). 락픽·미니게임·신고·경찰·흉조 시간과 보상 재시도는 곱하지 않는다
-  store-refill: 1.0      # 편의점 재고 초기화 주기. config.yml store.refill-minutes(정식 20분). 알파 예 0.1(2분). 메뉴의 %shkshop_refill_minutes%도 이 값을 곱해 보인다
-  cityhall-arrival: 1.0  # 시청 신규 시민 전입 대기. config.yml cityhall.arrival.wait-seconds(정식 300초). 알파 예 0.1(30초)
+  vending-regen: 0.3333     # 정식 오픈 값: 1.0. 절도 자판기 재생성 대기. theft.yml vending.regenerate-minutes(30분). 0.3333이면 약 10분
+  theft-reward: 0.15      # 정식 오픈 값: 1.0. 절도 성공 뒤 보상 지급 지연. theft.yml vending.reward.delay-minutes(7분). 0.15면 약 1분. 락픽·미니게임·신고·경찰·흉조 시간과 보상 재시도는 곱하지 않는다
+  store-refill: 0.1      # 정식 오픈 값: 1.0. 편의점 재고 초기화 주기. config.yml store.refill-minutes(20분). 0.1이면 2분. 메뉴의 %shkshop_refill_minutes%도 이 값을 곱해 보인다
+  cityhall-arrival: 0.1  # 정식 오픈 값: 1.0. 시청 신규 시민 전입 대기. config.yml cityhall.arrival.wait-seconds(300초). 0.1이면 30초
 
 # 일일 퀘스트 리셋 주기. 24h(그리고 그 배수)는 시간대(delivery.timezone, 기본 Asia/Seoul)의 자정, 1h처럼 하루를 나누는 값은 정시가 경계다.
 # 단위는 m(분)·h(시)·d(일). 하루를 나누어떨어지거나 하루의 배수여야 한다 (예: 24h, 12h, 6h, 1h, 30m, 48h).
 # 일일 구매 한도(상점)·알바 한도는 이 파일의 주기를 따르지 않고 자정 기준이다.
 reset:
-  daily-quest: 24h   # 채광·벌목·낚시 일일 납품
-  slaughter: 24h     # 도축 입장권 기본 구매 한도와 하루 입장 횟수 (skinning.yml tickets.basic-daily, session.daily-entries). 알파 예 2h
+  daily-quest: 2h   # 정식 오픈 값: 24h. 채광·벌목·낚시 일일 납품
+  slaughter: 2h     # 정식 오픈 값: 24h. 도축 입장권 기본 구매 한도와 하루 입장 횟수 (skinning.yml tickets.basic-daily, session.daily-entries)
