@@ -143,7 +143,7 @@ public final class LivingJobCommands {
                         return true;
                     }
                     if (!gate.accepting()) {
-                        sender.sendMessage(gate.refusal());
+                        messages.show(player, gate.refusal());
                         return true;
                     }
                     if (tasks.busy(player.getUniqueId())) {
@@ -153,7 +153,7 @@ public final class LivingJobCommands {
                     try {
                         return handler.handle(player, args);
                     } catch (IllegalStateException error) {
-                        sender.sendMessage(error.getMessage());
+                        messages.show(player, error.getMessage());
                         return true;
                     }
                 });

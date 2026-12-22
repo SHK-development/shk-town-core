@@ -229,7 +229,7 @@ public final class SlaughterModule {
             return;
         }
         if (!gate.accepting()) {
-            sender.sendMessage(gate.refusal());
+            messages.show(sender, gate.refusal());
             return;
         }
         if (args.length == 1 && args[0].equals("나가기")) {
@@ -405,7 +405,7 @@ public final class SlaughterModule {
                     return null;
                 }, ignored -> {
                     if (player.isOnline()) {
-                        player.sendMessage(hasTickets ? messages.get("living.slaughter.entry-cancelled")
+                        messages.show(player, hasTickets ? messages.get("living.slaughter.entry-cancelled")
                                 : messages.get("living.slaughter.no-tickets", "tickets", cost));
                     }
                 }, () -> plugin.getLogger().severe("도축 입장 취소 기록 실패 (입장권이 차감된 채 남음): player=" + id

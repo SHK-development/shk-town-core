@@ -474,7 +474,7 @@ public final class GiftCommands {
                     var notice = messages.get("gift.arrived");
                     for (var p : plugin.getServer().getOnlinePlayers()) {
                         if (finalTarget == null || p.getUniqueId().equals(finalTarget)) {
-                            p.sendMessage(notice);
+                            messages.show(p, notice);
                         }
                     }
                 });

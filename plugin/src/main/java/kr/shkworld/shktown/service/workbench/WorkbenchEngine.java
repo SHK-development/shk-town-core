@@ -239,7 +239,7 @@ public final class WorkbenchEngine {
      */
     public void open(Player player, String stationId, Location anchor, WorkbenchView view) {
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         var placed = config.station(stationId).orElse(null);
@@ -426,7 +426,7 @@ public final class WorkbenchEngine {
             return false;
         }
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return false;
         }
         if (!session.unlocked(recipe.get())) {

@@ -93,37 +93,37 @@ public final class BankTransfers implements Listener {
         // 새 요청은 이전 확인 단계를 지운다. 거절돼도 이전 금액이 확인 화면에 남지 않게 (QA 2026-12-17)
         pending.remove(sender.getUniqueId());
         if (!service.available()) {
-            sender.sendMessage(text("bank.unavailable"));
+            messages.show(sender, text("bank.unavailable"));
             return;
         }
         if (sending.contains(sender.getUniqueId())) {
-            sender.sendMessage(text("bank.transfer.busy"));
+            messages.show(sender, text("bank.transfer.busy"));
             return;
         }
         var amount = kr.shkworld.shktown.core.bank.TransferRules.parseAmount(amountText);
         if (amount.isEmpty() || amount.get() <= 0) {
-            sender.sendMessage(text("bank.transfer.bad-amount"));
+            messages.show(sender, text("bank.transfer.bad-amount"));
             return;
         }
         var target = target(targetName);
         if (target.isEmpty()) {
-            sender.sendMessage(text("bank.transfer.unknown-player", "name", targetName));
+            messages.show(sender, text("bank.transfer.unknown-player", "name", targetName));
             return;
         }
         if (target.get().getUniqueId().equals(sender.getUniqueId())) {
-            sender.sendMessage(text("bank.transfer.self"));
+            messages.show(sender, text("bank.transfer.self"));
             return;
         }
         var rules = service.rules();
         var refusal = rules.check(amount.get(), 0);
         if (refusal.isPresent()) {
-            sender.sendMessage(refusal(refusal.get(), 0));
+            messages.show(sender, refusal(refusal.get(), 0));
             return;
         }
         long fee = rules.fee(amount.get());
         double balance = balance(sender);
         if (!(balance >= amount.get() + fee)) {
-            sender.sendMessage(text("bank.transfer.insufficient", "need", won(amount.get() + fee)));
+            messages.show(sender, text("bank.transfer.insufficient", "need", won(amount.get() + fee)));
             return;
         }
         var name = Optional.ofNullable(target.get().getName()).orElse(targetName);
@@ -138,15 +138,15 @@ public final class BankTransfers implements Listener {
         var id = sender.getUniqueId();
         var request = pending.remove(id);
         if (request == null || request.expiresAt() < System.currentTimeMillis()) {
-            sender.sendMessage(text("bank.transfer.no-pending"));
+            messages.show(sender, text("bank.transfer.no-pending"));
             return;
         }
         if (!service.available()) {
-            sender.sendMessage(text("bank.unavailable"));
+            messages.show(sender, text("bank.unavailable"));
             return;
         }
         if (!sending.add(id)) {
-            sender.sendMessage(text("bank.transfer.busy"));
+            messages.show(sender, text("bank.transfer.busy"));
             return;
         }
         var transfer = new BankTransferService.Request(id, sender.getName(), request.receiver(), request.receiverName(),

@@ -108,7 +108,7 @@ public final class CreditCommands implements CommandExecutor {
                 reply = messages.get("credit.unavailable");
             }
             var line = reply;
-            scheduler.runTask(plugin, () -> player.sendMessage(line));
+            scheduler.runTask(plugin, () -> messages.show(player, line));
         });
         return true;
     }

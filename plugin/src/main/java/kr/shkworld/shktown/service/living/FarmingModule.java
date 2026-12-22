@@ -155,13 +155,13 @@ public final class FarmingModule {
     private void bind(String name, Handler handler) {
         Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name).setExecutor((sender, command, label, args) -> {
             if (!gate.accepting()) {
-                sender.sendMessage(gate.refusal());
+                messages.show(sender, gate.refusal());
                 return true;
             }
             try {
                 handler.handle(sender, args);
             } catch (IllegalStateException error) {
-                sender.sendMessage(error.getMessage());
+                messages.show(sender, error.getMessage());
             }
             return true;
         });

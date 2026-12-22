@@ -204,7 +204,7 @@ public final class EmergencyDispatch implements Listener {
                 var notice = messages.get("medical.taken-by", "target", target.getName(), "medic", medic.getName());
                 for (var other : medics()) {
                     if (!other.equals(medic)) {
-                        other.sendMessage(notice);
+                        messages.show(other, notice);
                     }
                 }
             }
@@ -513,7 +513,7 @@ public final class EmergencyDispatch implements Listener {
     private void send(UUID player, net.kyori.adventure.text.Component message) {
         var online = plugin.getServer().getPlayer(player);
         if (online != null) {
-            online.sendMessage(message);
+            messages.show(online, message);
         }
     }
 

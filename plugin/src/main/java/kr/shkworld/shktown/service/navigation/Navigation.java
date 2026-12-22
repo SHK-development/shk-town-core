@@ -158,7 +158,7 @@ public final class Navigation implements Listener {
             if (current == null) {
                 messages.send(player, "navigation.usage");
             } else {
-                player.sendMessage(guideMessage(player, current, "navigation.current"));
+                messages.show(player, guideMessage(player, current, "navigation.current"));
             }
             return;
         }
@@ -200,7 +200,7 @@ public final class Navigation implements Listener {
     private void start(Player player, NavDestination destination) {
         active.put(player.getUniqueId(), destination);
         showPopup(player);
-        player.sendMessage(guideMessage(player, destination, "navigation.started"));
+        messages.show(player, guideMessage(player, destination, "navigation.started"));
     }
 
     /** 안내 시작·현재 안내 문구. 같은 월드면 목적지까지, 다른 월드면 정류장까지(또는 정류장이 없다는) 문구. */

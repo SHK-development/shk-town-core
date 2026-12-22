@@ -253,7 +253,7 @@ public final class UltimateShopGuard implements Listener {
         var last = lastNotice.get(player.getUniqueId());
         if (last == null || now - last >= NOTICE_INTERVAL_MILLIS) {
             lastNotice.put(player.getUniqueId(), now);
-            player.sendMessage("[SHK] " + message);
+            messages.show(player, "[SHK] " + message);
         }
     }
 

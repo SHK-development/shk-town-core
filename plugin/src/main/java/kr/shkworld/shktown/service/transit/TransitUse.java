@@ -153,7 +153,7 @@ public final class TransitUse implements Listener {
     }
 
     private void refuse(Player player, TransitMode mode, TripOutcome.Refused refused) {
-        player.sendMessage(TripMessages.of(messages, refused));
+        messages.show(player, TripMessages.of(messages, refused));
         events.record(player, EVENT_REFUSED, mode.key() + "_" + TripMessages.key(refused.reason()));
     }
 
@@ -165,7 +165,7 @@ public final class TransitUse implements Listener {
             if (!player.isOnline()) {
                 return;
             }
-            player.sendMessage(TripMessages.of(messages, outcome));
+            messages.show(player, TripMessages.of(messages, outcome));
             if (outcome instanceof TripOutcome.Arrived) {
                 events.record(player, EVENT_RIDE, from.mode().key());
             } else {

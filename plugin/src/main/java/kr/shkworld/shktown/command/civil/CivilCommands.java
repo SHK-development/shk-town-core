@@ -595,7 +595,7 @@ public final class CivilCommands {
                 messages.send(player, "civil.rank-quota.below-count", "rank", target.name(), "count", below);
                 return;
             }
-            player.sendMessage(quota == 0 ? messages.get("civil.rank-quota.set-unlimited", "rank", target.name())
+            messages.show(player, quota == 0 ? messages.get("civil.rank-quota.set-unlimited", "rank", target.name())
                     : messages.get("civil.rank-quota.set", "rank", target.name(), "quota", quota));
             plugin.getLogger().info("[공무직] 계급 정원: " + agency.id() + " " + target.code() + " " + quota + " by "
                     + player.getName());
