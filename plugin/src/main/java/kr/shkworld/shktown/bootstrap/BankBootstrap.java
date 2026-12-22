@@ -30,6 +30,8 @@ public final class BankBootstrap {
     /** 1일 한도·내역 시각 기준 (bank.md BANK-REQ-002). */
     public static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
 
+    private static final TransferRules DEFAULT_RULES = new TransferRules(1_000_000, 5_000_000, BigDecimal.ZERO, 0, 0);
+
     private final MoneyLedger ledger;
     private final BankTransfers transfers;
 
@@ -40,7 +42,8 @@ public final class BankBootstrap {
 
     /** 장부 테이블을 만들지 못하면 예외 (은행 전체를 끈다, 다른 기능은 그대로). */
     public static BankBootstrap start(JavaPlugin plugin, DataSource database, EconomyBootstrap economy,
-                                      Messages messages, String currency, kr.shkworld.shktown.service.audit.AdminAudit audit)
+                                      Messages messages, String currency, kr.shkworld.shktown.service.audit.AdminAudit audit,
+                                      kr.shkworld.shktown.config.reload.LiveConfigs configs)
             throws IOException, SQLException {
         var storage = new BankStorage();
         storage.initialize(database);
@@ -60,6 +63,10 @@ public final class BankBootstrap {
         var tasks = new PlayerTasks(plugin, database);
         BankTransfers transfers = null;
         if (service != null) {
+            configs.registerKeys(yaml -> {
+                var loaded = parse(yaml.getConfigurationSection("bank.transfer"));
+                return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> service.rules(loaded));
+            }, "bank.transfer");
             transfers = new BankTransfers(plugin, database, tasks, storage, service, ledger, messages, currency, ZONE);
             transfers.enable();
             new BankCommands(plugin, database, storage, service, transfers, ledger, messages, audit).enable();
@@ -79,20 +86,24 @@ public final class BankBootstrap {
 
     /** 설정값(임시값, BANK-OPEN-001). 잘못되면 경고하고 기본 임시값을 쓴다. */
     static TransferRules rules(ConfigurationSection section, JavaPlugin plugin) {
-        var defaults = new TransferRules(1_000_000, 5_000_000, BigDecimal.ZERO, 0, 0);
-        if (section == null) {
-            return defaults;
-        }
         try {
-            return new TransferRules(section.getLong("max-per-transfer", defaults.maxOnce()),
-                    section.getLong("max-per-day", defaults.maxDay()),
-                    new BigDecimal(section.getString("fee-percent", "0")),
-                    section.getLong("fee-min", 0), section.getLong("fee-max", 0));
+            return parse(section);
         } catch (IllegalArgumentException e) {
             plugin.getLogger().severe("bank.transfer 설정이 올바르지 않아 기본 임시값(1회 1,000,000원, 1일 5,000,000원, 수수료 0%)을 씁니다: "
                     + e.getMessage());
-            return defaults;
+            return DEFAULT_RULES;
         }
+    }
+
+    /** 잘못된 값이면 예외. */
+    private static TransferRules parse(ConfigurationSection section) {
+        if (section == null) {
+            return DEFAULT_RULES;
+        }
+        return new TransferRules(section.getLong("max-per-transfer", DEFAULT_RULES.maxOnce()),
+                section.getLong("max-per-day", DEFAULT_RULES.maxDay()),
+                new BigDecimal(section.getString("fee-percent", "0")),
+                section.getLong("fee-min", 0), section.getLong("fee-max", 0));
     }
 
     /** 시작 때 보류된 송금이 있으면 경고하고, 운영진이 접속할 때도 알린다 (PM 요청). */

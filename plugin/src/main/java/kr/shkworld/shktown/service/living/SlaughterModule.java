@@ -364,7 +364,7 @@ public final class SlaughterModule {
                 // (입장권을 뺐다가 새로 만들어 돌려주면 옛 입장권의 표식이 사라지고 가방이 차면 발밑에 떨어진다, QA ada2760 D1)
                 pens.release(pen.get(), id);
                 if (player.isOnline()) {
-                    player.sendMessage(SlaughterExtraTickets.owned(player) < 1
+                    messages.show(player, SlaughterExtraTickets.owned(player) < 1
                             ? messages.get("living.slaughter.no-entries", "limit", rules.dailyEntries(),
                                     "reset", TimeSettings.slaughter().resetText(java.time.Instant.now(), rules.zone()))
                             : messages.get("living.slaughter.no-tickets", "tickets", cost));

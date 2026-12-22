@@ -8,6 +8,7 @@ import kr.shkworld.shktown.persistence.premium.PremiumStorage;
 import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -26,34 +27,39 @@ public final class PremiumPurchase {
     /** @param expiresAt 구매했으면 새 만료 시각, 아니면 지금 만료 시각 */
     public record Outcome(Result result, long expiresAt, long balance) {}
 
-    private final DataSource database;
-    private final PremiumStorage storage;
-    private final CreditStorage credits;
-    private final long price;
-    private final Duration length;
-
     /**
      * @param price  이용권 가격 CD (설정 {@code premium.pass.price-cd})
      * @param length 이용권 기간 (설정 {@code premium.pass.days})
      */
+    public record Offer(long price, Duration length) {
+        public Offer {
+            if (price < 1 || length.isNegative() || length.isZero()) {
+                throw new IllegalArgumentException("이용권 가격과 기간은 양수여야 합니다");
+            }
+        }
+    }
+
+    private final DataSource database;
+    private final PremiumStorage storage;
+    private final CreditStorage credits;
+    private volatile Offer offer;
+
     public PremiumPurchase(DataSource database, PremiumStorage storage, CreditStorage credits, long price,
                            Duration length) {
-        if (price < 1 || length.isNegative() || length.isZero()) {
-            throw new IllegalArgumentException("이용권 가격과 기간은 양수여야 합니다");
-        }
         this.database = database;
         this.storage = storage;
         this.credits = credits;
-        this.price = price;
-        this.length = length;
+        this.offer = new Offer(price, length);
     }
 
-    public long price() {
-        return price;
+    /** 지금 파는 이용권. */
+    public Offer offer() {
+        return offer;
     }
 
-    public Duration length() {
-        return length;
+    /** 가격·기간을 바꾼다 (설정 다시 읽기). 이미 산 기간은 그대로다. */
+    public void offer(Offer offer) {
+        this.offer = Objects.requireNonNull(offer);
     }
 
     public Quote quote(UUID player) throws SQLException {
@@ -62,15 +68,23 @@ public final class PremiumPurchase {
         }
     }
 
-    public Outcome buy(UUID player, long expected, long now) throws SQLException {
+    /**
+     * @param quoted   구매자가 확인 화면에서 본 이용권. 그사이 바뀌었으면 결제하지 않는다.
+     * @param expected 확인 화면에서 본 만료 시각
+     */
+    public Outcome buy(UUID player, Offer quoted, long expected, long now) throws SQLException {
+        if (!quoted.equals(offer)) {
+            var current = quote(player);
+            return new Outcome(Result.CHANGED, current.expiresAt(), current.balance());
+        }
         return JdbcTransaction.run(database, c -> {
             long current = storage.lock(c, player);
             if (current != expected) {
                 return new Outcome(Result.CHANGED, current, credits.balance(c, player));
             }
-            long expires = PremiumStorage.extended(current, length, now);
-            var spent = credits.spend(c, player, price, CreditTypes.Kind.SPEND, "premium:" + player + ":" + expected,
-                    "player:" + player, "프리미엄 이용권 " + length.toDays() + "일", now);
+            long expires = PremiumStorage.extended(current, quoted.length(), now);
+            var spent = credits.spend(c, player, quoted.price(), CreditTypes.Kind.SPEND, "premium:" + player + ":" + expected,
+                    "player:" + player, "프리미엄 이용권 " + quoted.length().toDays() + "일", now);
             if (spent.outcome() == CreditTypes.Outcome.INSUFFICIENT) {
                 return new Outcome(Result.INSUFFICIENT, current, spent.balance());
             }

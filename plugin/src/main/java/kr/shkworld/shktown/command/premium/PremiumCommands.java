@@ -29,8 +29,8 @@ public final class PremiumCommands {
     static final int MAX_DAYS = 3650;
     private static final long CONFIRM_MILLIS = 30_000;
 
-    /** 확인 화면에서 본 만료 시각. 이것이 그대로일 때만 산다. */
-    private record Pending(long expiresAt, long until) {}
+    /** 확인 화면에서 본 이용권과 만료 시각. 둘 다 그대로일 때만 산다. */
+    private record Pending(PremiumPurchase.Offer offer, long expiresAt, long until) {}
 
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
@@ -91,7 +91,7 @@ public final class PremiumCommands {
         tasks.run(player, c -> storage.expiresAt(c, id), expires -> {
             long at = expires.orElse(0);
             status.remember(id, at);
-            player.sendMessage(at > status.now()
+            messages.show(player, at > status.now()
                     ? messages.get("premium.status-active", "until", status.until(at),
                             "remaining", status.placeholder(player, "premium_remaining"))
                     : messages.get("premium.status-inactive"));
@@ -112,31 +112,32 @@ public final class PremiumCommands {
         if (confirmed && quoted != null && quoted.until() >= System.currentTimeMillis()) {
             pending.remove(id);
             long now = status.now();
-            tasks.runSelfConnecting(id, () -> purchase.buy(id, quoted.expiresAt(), now), outcome -> {
+            tasks.runSelfConnecting(id, () -> purchase.buy(id, quoted.offer(), quoted.expiresAt(), now), outcome -> {
                 switch (outcome.result()) {
                     case PURCHASED -> {
                         status.remember(id, outcome.expiresAt());
-                        plugin.getLogger().info("프리미엄 이용권 구매: " + id + " -" + purchase.price() + "CD → "
+                        plugin.getLogger().info("프리미엄 이용권 구매: " + id + " -" + quoted.offer().price() + "CD → "
                                 + status.until(outcome.expiresAt()));
                         messages.send(player, "premium.purchased", "until", status.until(outcome.expiresAt()),
                                 "balance", outcome.balance());
                     }
                     case INSUFFICIENT -> messages.send(player, "premium.insufficient",
-                            "price", purchase.price(), "balance", outcome.balance());
+                            "price", quoted.offer().price(), "balance", outcome.balance());
                     case CHANGED -> messages.send(player, "premium.changed");
                 }
             }, () -> messages.send(player, "premium.unavailable"));
             return;
         }
+        var offer = purchase.offer();
         tasks.runSelfConnecting(id, () -> purchase.quote(id), quote -> {
             long now = status.now();
-            long next = PremiumStorage.extended(quote.expiresAt(), purchase.length(), now);
-            pending.put(id, new Pending(quote.expiresAt(), System.currentTimeMillis() + CONFIRM_MILLIS));
+            long next = PremiumStorage.extended(quote.expiresAt(), offer.length(), now);
+            pending.put(id, new Pending(offer, quote.expiresAt(), System.currentTimeMillis() + CONFIRM_MILLIS));
             if (quiet) {
                 return;
             }
             messages.send(player, quote.expiresAt() > now ? "premium.confirm-extend" : "premium.confirm",
-                    "days", purchase.length().toDays(), "price", purchase.price(), "balance", quote.balance(),
+                    "days", offer.length().toDays(), "price", offer.price(), "balance", quote.balance(),
                     "until", status.until(next));
         }, () -> messages.send(player, "premium.unavailable"));
     }

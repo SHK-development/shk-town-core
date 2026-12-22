@@ -79,6 +79,7 @@ class PhoneStorageTest {
             // 남의 문자 ID를 섞어도 받는 사람 것만 읽음 처리
             storage.markRead(c, me, List.of(first, theirs), 300);
             assertEquals(1, storage.unread(c, me));
+            assertEquals(2, storage.count(c, me), "보관 수는 읽은 문자도 센다");
             assertEquals(1, storage.unread(c, friend));
             assertTrue(storage.recent(c, me, 10).stream().anyMatch(m -> m.body().equals("old") && m.read()));
 

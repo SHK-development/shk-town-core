@@ -837,7 +837,7 @@ public final class CivilService implements Listener {
     private void notify(UUID id, Component message) {
         var player = plugin.getServer().getPlayer(id);
         if (player != null) {
-            player.sendMessage(message);
+            messages.show(player, message);
         }
     }
 

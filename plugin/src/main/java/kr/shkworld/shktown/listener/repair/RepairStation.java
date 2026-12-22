@@ -163,7 +163,7 @@ public final class RepairStation implements Listener, CommandExecutor {
         } else if (!settings.enabled()) {
             messages.send(player, "repair.disabled");
         } else if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
         } else if (!near(player, facility)) {
             messages.send(player, "repair.too-far");
         } else {
@@ -387,7 +387,7 @@ public final class RepairStation implements Listener, CommandExecutor {
             return;
         }
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         if (processing.putIfAbsent(id, menu) != null) {
@@ -550,7 +550,7 @@ public final class RepairStation implements Listener, CommandExecutor {
         }
         tasks.run(id, connection -> payments.record(connection, started, settlement), result -> {
             if (settlement instanceof Settlement.Refund) {
-                player.sendMessage(result == RepairPaymentService.Result.REFUNDED
+                messages.show(player, result == RepairPaymentService.Result.REFUNDED
                         ? messages.get("repair.refunded", "fee", quote.fee()) : messages.get("repair.held"));
             }
             afterFinish(player, menu);

@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.bootstrap;
 
 import kr.shkworld.shktown.command.admin.TransactionCommands;
+import kr.shkworld.shktown.config.VerifiedVersions;
 import kr.shkworld.shktown.core.economy.InFlightTransactions;
 import kr.shkworld.shktown.integration.meoweco.MeowEcoReceiptPayments;
 import kr.shkworld.shktown.persistence.economy.EconomyTransactionRepository;
@@ -226,12 +227,14 @@ public final class EconomyBootstrap {
     private boolean receiptsVerified() {
         var meowEco = plugin.getServer().getPluginManager().getPlugin("MeowEco");
         var version = meowEco == null ? null : meowEco.getPluginMeta().getVersion();
-        if (MeowEcoReceiptPayments.supports(version)) {
+        var verified = VerifiedVersions.MEOWECO;
+        if (verified.includes(plugin.getConfig(), version)) {
             return true;
         }
-        purchaseBlock = "MeowEco 버전 " + version + "은(는) 검증한 " + MeowEcoReceiptPayments.SUPPORTED_VERSION + "이 아님";
-        plugin.getLogger().severe("MeowEco 버전 " + version + "은(는) 영수증 동작을 검증한 " + MeowEcoReceiptPayments.SUPPORTED_VERSION
-                + "이 아닙니다. 제한 모드: 라이선스 승급·자동 점검·거래 취소·승급 확정을 막고 /shktx pending·inspect만 허용합니다.");
+        purchaseBlock = "MeowEco 버전 " + version + "이(가) config.yml " + verified.key() + "에 없음";
+        plugin.getLogger().severe("MeowEco 버전 " + version + "은(는) 영수증 동작을 검증한 버전("
+                + String.join(", ", verified.list(plugin.getConfig())) + ")이 아닙니다. 확인한 버전이면 config.yml의 "
+                + verified.key() + "에 넣고 재시작하세요. 제한 모드: 물건 구매·송금· 라이선스 승급·자동 점검·거래 취소·승급 확정을 막고 /shktx pending·inspect만 허용합니다.");
         return false;
     }
 

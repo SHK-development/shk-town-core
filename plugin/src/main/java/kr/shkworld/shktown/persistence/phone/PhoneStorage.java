@@ -182,6 +182,17 @@ public final class PhoneStorage {
         }
     }
 
+    /** 보관 중인 받은 문자 수 (읽음 포함). */
+    public int count(Connection c, UUID receiver) throws SQLException {
+        try (var statement = c.prepareStatement("SELECT COUNT(*) FROM phone_messages WHERE receiver_uuid = ?")) {
+            statement.setString(1, receiver.toString());
+            try (var rows = statement.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
+    }
+
     /** 읽지 않은 문자, 오래된 것부터. */
     public List<Message> unreadOldest(Connection c, UUID receiver, int limit) throws SQLException {
         return messages(c, """

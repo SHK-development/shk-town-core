@@ -314,7 +314,7 @@ public final class BankTransfers implements Listener {
 
     /**
      * 폰 앱 값 (BANK-REQ-014). key는 {@code bank_} 다음 부분이다. 모르는 키는 null.
-     * 접속자 목록 {@code online_<n>}(본인 제외, 이름순)도 여기서 답한다.
+     * 접속자 {@code online_count}, {@code online_<n>_name}(= {@code online_<n>}, 본인 제외, 이름순)도 여기서 답한다.
      */
     public String placeholder(OfflinePlayer player, String key) {
         if (!plugin.getServer().isPrimaryThread()) {
@@ -322,9 +322,13 @@ public final class BankTransfers implements Listener {
         }
         var id = player.getUniqueId();
         if (key.startsWith("online_")) {
-            int index = index(key.substring("online_".length()));
             var names = plugin.getServer().getOnlinePlayers().stream().filter(p -> !p.getUniqueId().equals(id))
                     .map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList();
+            var rest = key.substring("online_".length());
+            if (rest.equals("count")) {
+                return String.valueOf(names.size());
+            }
+            int index = index(rest.endsWith("_name") ? rest.substring(0, rest.length() - "_name".length()) : rest);
             return index < 1 ? null : index <= names.size() ? names.get(index - 1) : "";
         }
         var view = views.getOrDefault(id, View.EMPTY);
@@ -468,7 +472,7 @@ public final class BankTransfers implements Listener {
     private void notify(UUID id, Component message) {
         var player = plugin.getServer().getPlayer(id);
         if (player != null) {
-            player.sendMessage(message);
+            messages.show(player, message);
         }
     }
 

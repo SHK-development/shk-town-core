@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.bootstrap;
 
 import kr.shkworld.shktown.command.admin.MarketCommands;
+import kr.shkworld.shktown.config.VerifiedVersions;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.market.MarketProtection;
 import kr.shkworld.shktown.integration.ultimateshop.ProtectionGate;
@@ -61,7 +62,13 @@ public final class MarketBootstrap {
             logger.info("UltimateShop이 없어 상점 보호를 켜지 않습니다.");
         } else {
             var vault = plugin.getServer().getServicesManager().getRegistration(Economy.class) != null;
-            var problem = MarketProtection.startupProblem(shop.getPluginMeta().getVersion(), vault);
+            var version = shop.getPluginMeta().getVersion();
+            var verified = VerifiedVersions.ULTIMATESHOP;
+            if (!verified.includes(plugin.getConfig(), version)) {
+                logger.severe("UltimateShop " + version + "의 거래 동작을 확인했으면 config.yml의 " + verified.key()
+                        + "에 이 버전을 넣고 재시작하세요. 그 전까지 상점 거래를 모두 막습니다.");
+            }
+            var problem = MarketProtection.startupProblem(version, verified.list(plugin.getConfig()), vault);
             marketProtection = problem.map(MarketProtection::failed).orElseGet(MarketProtection::active);
             if (marketProtection.needsGuard()) {
                 // FAILED여도 등록한다: 이때 리스너는 bypass 계정을 포함해 모든 거래를 취소한다 (MARKET-DEC-007).
@@ -71,7 +78,7 @@ public final class MarketBootstrap {
                     shopGuard = guard;
                     if (marketProtection.guarding()) {
                         listening = guard::registered;
-                        logger.info("UltimateShop " + MarketProtection.SUPPORTED_VERSION + " 상점 보호를 켰습니다 (DB 상태 확인 전까지 거래 차단).");
+                        logger.info("UltimateShop " + version + " 상점 보호를 켰습니다 (DB 상태 확인 전까지 거래 차단).");
                     } else {
                         logger.warning("상점 보호 기능 비정상: 모든 상점 거래를 취소하는 리스너만 등록했습니다.");
                     }

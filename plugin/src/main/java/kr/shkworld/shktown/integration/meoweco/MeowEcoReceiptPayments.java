@@ -11,20 +11,12 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * MeowEco 26.11.0 영수증 API 어댑터. 동작 근거는 economy.md 4.2.1, 8.1, 8.3의 런타임 확인 결과다.
- * MeowEco 버전을 바꾸면 샌드박스에서 같은 동작을 다시 확인해야 한다.
+ * MeowEco 26.11 영수증 API 어댑터. 동작 근거는 economy.md 4.2.1, 8.1, 8.3의 런타임 확인 결과다.
+ * MeowEco 버전을 바꾸면 샌드박스에서 같은 동작을 다시 확인하고 {@code VerifiedVersions}(config.yml)에 넣는다.
  *
  * <p>이 클래스는 MeowEco 타입을 참조하므로 MeowEco 플러그인이 활성화된 경우에만 생성해야 한다.
  */
 public final class MeowEcoReceiptPayments implements ReceiptPayments {
-    /** 영수증 동작(판정표, 영수증 상태 문자열)을 런타임으로 확인한 버전. 다른 버전이면 제한 모드 (S9 M3·D2). */
-    public static final String SUPPORTED_VERSION = "26.11.0";
-
-    /** 플러그인 버전이 검증한 버전과 정확히 같은가. */
-    public static boolean supports(String version) {
-        return SUPPORTED_VERSION.equals(version);
-    }
-
     /**
      * MeowEco의 playerTrade 표시: 승급 결제 등 Core 결제는 플레이어 간 거래가 아니고(false), 송금만 플레이어 간
      * 거래다(true, 송금할 수 없는 자금을 뺀다). MeowEco 고유 개념이라 인터페이스에는 메서드 이름으로만 드러낸다.

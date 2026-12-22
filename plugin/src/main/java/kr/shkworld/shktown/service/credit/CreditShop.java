@@ -29,17 +29,26 @@ public final class CreditShop {
     private final DataSource database;
     private final CreditStorage credits;
     private final GiftStorage gifts;
-    private final List<CreditProduct> products;
+    private volatile List<CreditProduct> products;
 
     public CreditShop(DataSource database, CreditStorage credits, GiftStorage gifts, List<CreditProduct> products) {
-        var keys = products.stream().map(CreditProduct::key).distinct().count();
-        if (keys != products.size()) {
-            throw new IllegalArgumentException("상품 ID가 겹칩니다");
-        }
         this.database = database;
         this.credits = credits;
         this.gifts = gifts;
-        this.products = List.copyOf(products);
+        this.products = checked(products);
+    }
+
+    /** 상품 ID가 겹치면 예외. */
+    public static List<CreditProduct> checked(List<CreditProduct> products) {
+        if (products.stream().map(CreditProduct::key).distinct().count() != products.size()) {
+            throw new IllegalArgumentException("상품 ID가 겹칩니다");
+        }
+        return List.copyOf(products);
+    }
+
+    /** 판매 상품을 바꾼다 (설정 다시 읽기). */
+    public void products(List<CreditProduct> products) {
+        this.products = checked(products);
     }
 
     public List<CreditProduct> products() {

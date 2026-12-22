@@ -283,7 +283,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
 
     private void start(Player player, String seatId) {
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         if (shifts.containsKey(player.getUniqueId())) {

@@ -2,6 +2,7 @@ package kr.shkworld.shktown.bootstrap;
 
 import kr.shkworld.shktown.command.credit.CreditCommands;
 import kr.shkworld.shktown.command.storage.StorageCommands;
+import kr.shkworld.shktown.config.VerifiedVersions;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.market.MarketProtection;
 import kr.shkworld.shktown.listener.parttime.PartTimeShifts;
@@ -131,7 +132,7 @@ public final class FacilityBootstrap {
         var plugins = plugin.getServer().getPluginManager();
         var shop = plugins.getPlugin("UltimateShop");
         if (shop != null && shop.isEnabled()
-                && MarketProtection.SUPPORTED_VERSION.equals(shop.getPluginMeta().getVersion())) {
+                && VerifiedVersions.ULTIMATESHOP.includes(plugin.getConfig(), shop.getPluginMeta().getVersion())) {
             ShopRefill.schedule(plugin);
         }
         if (plugins.isPluginEnabled("Vault")) {

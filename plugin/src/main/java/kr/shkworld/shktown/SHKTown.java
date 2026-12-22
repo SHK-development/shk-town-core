@@ -266,19 +266,19 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.phone.PhoneContacts startPhoneContacts() throws IOException, SQLException {
         var storage = new kr.shkworld.shktown.persistence.phone.PhoneStorage();
         storage.initialize(licenseDatabase);
-        var config = getConfig();
-        // 내용 칸이 VARCHAR(200)이라 길이 설정은 200을 넘을 수 없다.
-        var settings = new kr.shkworld.shktown.service.phone.PhoneContacts.Settings(
-                Math.max(1, config.getInt("phone.contacts.max", 50)),
-                Math.max(1, config.getInt("phone.sms.max-stored", 100)),
-                Duration.ofDays(Math.max(1, config.getInt("phone.sms.keep-days", 14))),
-                Math.min(200, Math.max(1, config.getInt("phone.sms.max-length", 200))),
-                Math.max(1, config.getInt("phone.sms.per-minute", 10)));
         var contacts = new kr.shkworld.shktown.service.phone.PhoneContacts(this, licenseDatabase,
-                new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), storage, messages, settings,
-                kr.shkworld.shktown.bootstrap.BankBootstrap.ZONE);
+                new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), storage, messages,
+                kr.shkworld.shktown.service.phone.PhoneContacts.Settings.load(getConfig()),
+                kr.shkworld.shktown.bootstrap.BankBootstrap.ZONE, this::fainted);
+        configs.registerKeys(contacts::prepareReload, "phone.contacts", "phone.sms");
         contacts.enable();
         return contacts;
+    }
+
+    /** 생활 직업(체력)이 꺼져 있으면 기절도 없다. 아무 스레드에서나 부른다. */
+    private boolean fainted(java.util.UUID player) {
+        var living = livingJobs;
+        return living != null && living.health() != null && living.health().isFainted(player);
     }
 
     /** /shkstop과 신규 접속 차단. 대기 조건은 플레이어 DB 작업과 진행 중 거래 (operations.md). */
@@ -701,23 +701,26 @@ public class SHKTown extends JavaPlugin {
         // 은행을 먼저 연다: 정착 지원금·물건 구매·승급 서비스가 만들어질 때 장부 훅을 받는다.
         try {
             bank = kr.shkworld.shktown.bootstrap.BankBootstrap.start(this, licenseDatabase, economy, messages, currency,
-                    adminAudit);
+                    adminAudit, configs);
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "은행(장부·송금)을 초기화하지 못했습니다. 송금과 거래 내역을 막습니다.", e);
         }
         settlement = kr.shkworld.shktown.bootstrap.SettlementPayout.connect(this, messages, economy, licenseDatabase, currency);
         try {
-            premium = kr.shkworld.shktown.bootstrap.PremiumBootstrap.start(this, licenseDatabase, messages, gate, adminAudit);
+            premium = kr.shkworld.shktown.bootstrap.PremiumBootstrap.start(this, licenseDatabase, messages, gate, adminAudit,
+                    configs);
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "프리미엄을 초기화하지 못했습니다. 프리미엄 엔더창고를 막습니다.", e);
         }
         try {
             creditShop = kr.shkworld.shktown.command.credit.CreditShopCommands.start(this, licenseDatabase, messages);
+            configs.registerKeys(creditShop::prepareReload, "credit-shop.products");
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "크레딧 상점을 초기화하지 못했습니다. /크레딧상점을 막습니다.", e);
         }
         try {
-            extraInventory = kr.shkworld.shktown.bootstrap.ExtraInventoryBootstrap.start(this, licenseDatabase, messages, gate);
+            extraInventory = kr.shkworld.shktown.bootstrap.ExtraInventoryBootstrap.start(this, licenseDatabase, messages, gate,
+                    configs);
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "추가 인벤토리를 초기화하지 못했습니다. /가방과 확장권 사용을 막습니다.", e);
         }
@@ -801,7 +804,8 @@ public class SHKTown extends JavaPlugin {
                 var giftTasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
                 new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages, adminAudit)
                         .source(licenseDatabase).enable();
-                giftBadge = new kr.shkworld.shktown.service.gift.GiftBadge(this, gifts, giftTasks);
+                giftBadge = new kr.shkworld.shktown.service.gift.GiftBadge(this, gifts,
+                        new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase)); // 배지를 읽는 동안에도 /선물함이 열리게 따로 둔다
                 giftBadge.enable();
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "선물함을 초기화하지 못했습니다.", e);
@@ -850,7 +854,7 @@ public class SHKTown extends JavaPlugin {
                     livingJobs.placeholders(extraInventory::placeholder, "extrainv_");
                 }
                 if (creditShop != null) {
-                    livingJobs.placeholders(creditShop::placeholder, "creditshop_");
+                    livingJobs.placeholders(creditShop::placeholder, "creditshop_", "credit_");
                 }
                 livingJobs.placeholders(phoneToast::placeholder, kr.shkworld.shktown.service.phone.PhoneToast.PREFIX);
                 if (phoneContacts != null || recentApps != null) {
@@ -860,7 +864,7 @@ public class SHKTown extends JavaPlugin {
                     livingJobs.placeholders((player, params) -> params.startsWith(
                             kr.shkworld.shktown.service.phone.RecentApps.PREFIX)
                             ? (recent == null ? "" : recent.placeholder(player, params))
-                            : (contacts == null ? "" : contacts.placeholder(player, params)), "phone_", "badge_sms");
+                            : (contacts == null ? "" : contacts.placeholder(player, params)), "phone_", "sms_", "badge_sms");
                 }
                 if (navigation != null) {
                     livingJobs.placeholders(navigation::placeholder, "nav_");

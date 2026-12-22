@@ -14,11 +14,16 @@ import java.util.UUID;
 public final class SmsRules {
     private static final long WINDOW_MILLIS = 60_000;
 
-    private final int maxLength;
-    private final int perMinute;
+    private int maxLength;
+    private int perMinute;
     private final Map<UUID, Deque<Long>> sent = new HashMap<>();
 
     public SmsRules(int maxLength, int perMinute) {
+        limits(maxLength, perMinute);
+    }
+
+    /** 한도만 바꾼다. 최근 1분에 보낸 기록은 이어진다. */
+    public void limits(int maxLength, int perMinute) {
         if (maxLength < 1 || perMinute < 1) {
             throw new IllegalArgumentException("문자 길이와 분당 개수는 1 이상이어야 합니다");
         }

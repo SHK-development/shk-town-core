@@ -228,7 +228,7 @@ public final class LivingJobCommands {
                 }
             });
         } catch (IllegalStateException error) {
-            player.sendMessage(error.getMessage());
+            messages.show(player, error.getMessage());
         }
     }
 
@@ -312,7 +312,7 @@ public final class LivingJobCommands {
             try {
                 CustomItems.create(rule.box(), 1);
             } catch (IllegalStateException error) {
-                player.sendMessage(error.getMessage());
+                messages.show(player, error.getMessage());
                 return;
             }
         }
@@ -336,7 +336,7 @@ public final class LivingJobCommands {
                     return;
                 }
             } catch (IllegalStateException error) {
-                player.sendMessage(error.getMessage());
+                messages.show(player, error.getMessage());
             }
             tasks.run(player, connection -> {
                 storage.releaseDay(connection, id, profile.license(), tier, day);
@@ -394,7 +394,7 @@ public final class LivingJobCommands {
             CustomItems.give(player, box);
         }
         player.saveData();
-        player.sendMessage(message);
+        messages.show(player, message);
         return true;
     }
 
@@ -451,7 +451,7 @@ public final class LivingJobCommands {
                 return;
             }
             if (!gate.accepting()) {
-                player.sendMessage(gate.refusal());
+                messages.show(player, gate.refusal());
                 return;
             }
             var request = new PromotionService.Request(id, profile.license(), 9, 0,
@@ -525,7 +525,7 @@ public final class LivingJobCommands {
                 }
                 // 진행 조회 사이에 종료 준비가 시작됐으면 출금을 시작하지 않는다.
                 if (!gate.accepting()) {
-                    player.sendMessage(gate.refusal());
+                    messages.show(player, gate.refusal());
                     return;
                 }
                 var request = new PromotionService.Request(id, profile.license(), grade, rule.xp(),
@@ -534,7 +534,7 @@ public final class LivingJobCommands {
                 tasks.run(player, connection -> promotions.start(connection, request), start -> settle(id, start),
                         () -> unavailable(player));
             } catch (IllegalStateException error) {
-                player.sendMessage(error.getMessage());
+                messages.show(player, error.getMessage());
             }
         }, () -> unavailable(player));
         return true;
@@ -545,7 +545,7 @@ public final class LivingJobCommands {
         if (start instanceof PromotionService.Start.Duplicate duplicate) {
             var player = plugin.getServer().getPlayer(playerId);
             if (player != null) {
-                player.sendMessage(duplicate.existing()
+                messages.show(player, duplicate.existing()
                         .map(tx -> messages.get("living.job.promotion-duplicate-with-id", "tx", tx))
                         .orElseGet(() -> messages.get("living.job.promotion-duplicate")));
             }

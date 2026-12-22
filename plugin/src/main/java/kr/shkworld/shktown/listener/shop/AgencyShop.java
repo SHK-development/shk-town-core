@@ -181,11 +181,11 @@ public final class AgencyShop implements Listener {
             return false;
         }
         if (!settings.enabled()) {
-            player.sendMessage(text("shop-disabled"));
+            messages.show(player, text("shop-disabled"));
             return false;
         }
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return false;
         }
         return true;
@@ -202,14 +202,14 @@ public final class AgencyShop implements Listener {
             var player = (Player) sender;
             if (!mayOrder(player)) {
                 pending.remove(player.getUniqueId());
-                player.sendMessage(text("shop-orderer-only"));
+                messages.show(player, text("shop-orderer-only"));
                 return true;
             }
             if (args.length == 0) {
                 list(player);
             } else if (args[0].equals("취소")) {
                 pending.remove(player.getUniqueId());
-                player.sendMessage(text("shop-cancelled"));
+                messages.show(player, text("shop-cancelled"));
             } else if (args[0].equals("확인")) {
                 confirm(player);
             } else {
@@ -238,13 +238,13 @@ public final class AgencyShop implements Listener {
         }
         switch (settings.catalog().quote(args[0], quantity)) {
             case ShopCatalog.Result.UnknownProduct unknown ->
-                    player.sendMessage(text("shop-unknown", "product", unknown.key()));
-            case ShopCatalog.Result.BadQuantity bad -> player.sendMessage(text("shop-bad-quantity", "max", bad.max()));
+                    messages.show(player, text("shop-unknown", "product", unknown.key()));
+            case ShopCatalog.Result.BadQuantity bad -> messages.show(player, text("shop-bad-quantity", "max", bad.max()));
             case ShopCatalog.Result.Quoted quoted -> {
                 var name = settings.catalog().find(args[0]).orElseThrow().name();
                 pending.put(player.getUniqueId(), new Pending(quoted.quote(), name,
                         System.currentTimeMillis() + settings.confirmSeconds() * 1000L));
-                player.sendMessage(text("shop-quote", "name", name, "quantity", quoted.quote().quantity(),
+                messages.show(player, text("shop-quote", "name", name, "quantity", quoted.quote().quantity(),
                         "total", Won.format(quoted.quote().total()), "seconds", settings.confirmSeconds()));
             }
         }
@@ -255,7 +255,7 @@ public final class AgencyShop implements Listener {
         // 먼저 지워서 연타해도 한 번만 처리한다
         var order = pending.remove(id);
         if (order == null || order.expiresAt() < System.currentTimeMillis()) {
-            player.sendMessage(text("shop-nothing-pending"));
+            messages.show(player, text("shop-nothing-pending"));
             return;
         }
         if (tasks.busy(id)) {
@@ -276,7 +276,7 @@ public final class AgencyShop implements Listener {
                             plugin.getLogger().info(profile.logTag() + " 주문 " + orderId + ": " + note + ", 금액 " + total
                                     + ", 공금 잔액 " + result.balanceAfter());
                             if (player.isOnline()) {
-                                player.sendMessage(text("shop-ordered", "name", order.name(),
+                                messages.show(player, text("shop-ordered", "name", order.name(),
                                         "quantity", order.quote().quantity(), "total", Won.format(total),
                                         "balance", Won.format(result.balanceAfter())));
                             }
@@ -293,7 +293,7 @@ public final class AgencyShop implements Listener {
 
     private void tell(Player player, String name) {
         if (player.isOnline()) {
-            player.sendMessage(text(name));
+            messages.show(player, text(name));
         }
     }
 
@@ -307,7 +307,7 @@ public final class AgencyShop implements Listener {
             }
             var player = (Player) sender;
             if (!mayUse(player)) {
-                player.sendMessage(text("storage-staff-only"));
+                messages.show(player, text("storage-staff-only"));
                 return true;
             }
             if (tasks.busy(player.getUniqueId())) {
@@ -341,7 +341,7 @@ public final class AgencyShop implements Listener {
             menu.inventory.setItem(slot, icon(itemIds.get(slot), quantities.getOrDefault(itemIds.get(slot), 0L)));
         }
         player.openInventory(menu.inventory);
-        player.sendMessage(text("storage-notice"));
+        messages.show(player, text("storage-notice"));
     }
 
     private String itemName(String itemId) {
@@ -450,11 +450,11 @@ public final class AgencyShop implements Listener {
         }
         if (!mayUse(player)) {
             player.closeInventory();
-            player.sendMessage(text("storage-staff-only"));
+            messages.show(player, text("storage-staff-only"));
             return;
         }
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         if (tasks.busy(player.getUniqueId())) {
@@ -505,11 +505,11 @@ public final class AgencyShop implements Listener {
             sample = CustomItems.create(itemId, 1);
         } catch (RuntimeException unregistered) {
             plugin.getLogger().warning(profile.logTag() + " CraftEngine 아이템이 없습니다: " + itemId);
-            player.sendMessage(text("storage-item-missing", "name", name));
+            messages.show(player, text("storage-item-missing", "name", name));
             return;
         }
         if (!CustomItems.canReceive(player, sample)) {
-            player.sendMessage(text("storage-no-space"));
+            messages.show(player, text("storage-no-space"));
             return;
         }
         // 한 트랜잭션: 닳은 물품 줄(먼저) → 새 물품 수량 줄 순서로 잠근다. 반환·복구도 같은 순서로 쓴다 (교착 방지, deposit 참고)
@@ -528,7 +528,7 @@ public final class AgencyShop implements Listener {
     /** 메인 스레드: 재고를 줄인 뒤 실제로 지급한다. 줄인 재고는 꼭 지급하거나 되돌린다. */
     private void handOver(Player player, Menu menu, int slot, String itemId, String name, Taken taken) {
         if (taken.count() < 1) {
-            player.sendMessage(text(taken.remaining() < 1 ? "storage-empty" : "storage-failed"));
+            messages.show(player, text(taken.remaining() < 1 ? "storage-empty" : "storage-failed"));
             refresh(player, menu, slot, itemId, taken.remaining());
             return;
         }
@@ -561,7 +561,7 @@ public final class AgencyShop implements Listener {
             restore(player.getUniqueId(), itemId, new Taken(taken.fresh(), readable, taken.remaining()), unreadable,
                     player.getName());
             if (player.isOnline()) {
-                player.sendMessage(text(made ? "storage-no-space" : "storage-item-missing", "name", name));
+                messages.show(player, text(made ? "storage-no-space" : "storage-item-missing", "name", name));
                 refresh(player, menu, slot, itemId, taken.remaining() + taken.count());
             }
             return;
@@ -572,7 +572,7 @@ public final class AgencyShop implements Listener {
         plugin.getLogger().info(profile.logTag() + " " + player.getName() + " 님이 창고에서 " + itemId + " x" + taken.count()
                 + (taken.worn().isEmpty() ? "" : " (닳은 물품 " + taken.worn().size() + "개 포함)")
                 + "을(를) 꺼냈습니다 (남은 재고 " + taken.remaining() + ").");
-        player.sendMessage(text("storage-taken", "name", name, "count", taken.count()));
+        messages.show(player, text("storage-taken", "name", name, "count", taken.count()));
         refresh(player, menu, slot, itemId, taken.remaining());
     }
 
@@ -615,7 +615,7 @@ public final class AgencyShop implements Listener {
     private void giveToStock(Player player, Menu menu, ItemStack stack, Runnable removeFromPlayer) {
         var itemId = CustomItems.id(stack);
         if (!settings.catalog().sells(itemId)) {
-            player.sendMessage(text("return-not-accepted"));
+            messages.show(player, text("return-not-accepted"));
             return;
         }
         int count = stack.getAmount();
@@ -644,7 +644,7 @@ public final class AgencyShop implements Listener {
                     plugin.getLogger().info(profile.logTag() + " " + player.getName() + " 님의 반환을 반영했습니다: " + itemId
                             + " x" + count + " (재고 " + total + ").");
                     if (player.isOnline()) {
-                        player.sendMessage(text("return-done", "name", itemName(itemId), "count", count));
+                        messages.show(player, text("return-done", "name", itemName(itemId), "count", count));
                         int slot = menu.items.indexOf(itemId);
                         if (slot >= 0) {
                             refresh(player, menu, slot, itemId, total);

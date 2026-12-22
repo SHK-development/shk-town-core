@@ -175,6 +175,19 @@ public final class Messages {
         }
     }
 
+    /** 이미 만든 안내를 보낸다. {@link #send}처럼 폰 안내 창에도 보인다 (목록처럼 여러 줄인 채팅 출력에는 쓰지 않는다). */
+    public void show(CommandSender to, Component message) {
+        to.sendMessage(message);
+        if (to instanceof Player player) {
+            sent.accept(player.getUniqueId(), message);
+        }
+    }
+
+    /** {@link #show(CommandSender, Component)}와 같다. 태그가 없는 글자 그대로 보낸다. */
+    public void show(CommandSender to, String text) {
+        show(to, Component.text(text));
+    }
+
     public Set<String> keys() {
         return Collections.unmodifiableSet(templates.keySet());
     }

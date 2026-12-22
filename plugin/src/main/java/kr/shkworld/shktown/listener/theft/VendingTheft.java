@@ -185,7 +185,7 @@ public final class VendingTheft implements Listener {
         event.setCancelled(true);
         var player = event.getPlayer();
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         if (picking.containsKey(player.getUniqueId()) || tasks.busy(player.getUniqueId())) {
@@ -193,7 +193,7 @@ public final class VendingTheft implements Listener {
         }
         long now = System.currentTimeMillis();
         switch (site.state(now)) {
-            case REGENERATING -> player.sendMessage(Component.text(vending.regeneratingMessage()));
+            case REGENERATING -> messages.show(player, Component.text(vending.regeneratingMessage()));
             case READY -> {
                 if (!vending.lockpickItem().equals(CustomItems.id(player.getInventory().getItemInMainHand()))) {
                     messages.send(player, "theft.need-lockpick", "item", CustomItems.displayName(vending.lockpickItem()));
@@ -203,7 +203,7 @@ public final class VendingTheft implements Listener {
                     // 시스템 범죄 인원 조건: 새로 털기 시작할 때만 본다. 이미 열린 자판기(OPEN)와 진행 중인 락픽은 인원이 줄어도 계속한다.
                     if (!police.canStart()) {
                         // 경찰 기능이 꺼져 연결되지 않았으면 인원 안내("0명 이상") 대신 일시 불가 안내를 쓴다.
-                        player.sendMessage(police == SystemCrimeGate.CLOSED
+                        messages.show(player, police == SystemCrimeGate.CLOSED
                                 ? messages.get("theft.unavailable")
                                 : messages.get("theft.police-short", "count", police.required()));
                         return;

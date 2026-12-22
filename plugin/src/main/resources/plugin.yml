@@ -161,7 +161,7 @@ commands:
     usage: /연락처 [추가|삭제|차단|차단해제 <플레이어>]
   문자:
     description: 폰 문자 보내기
-    usage: /문자 <플레이어> <내용>
+    usage: /문자 <플레이어> <내용> 또는 /문자 쓰기 <플레이어>
   문자함:
     description: 받은 문자 읽기
     usage: /문자함

@@ -177,8 +177,8 @@ public final class TransactionCommands implements CommandExecutor, Listener {
     /** S9 D2: 검증되지 않은 MeowEco 버전이면 조회 결과 앞에 경고를 붙인다 (영수증 상태 해석을 신뢰하지 않음). */
     private void restricted(List<String> lines) {
         if (!recovery.receiptsVerified()) {
-            lines.add("[제한 모드] MeowEco 버전이 " + kr.shkworld.shktown.integration.meoweco.MeowEcoReceiptPayments.SUPPORTED_VERSION
-                    + "이 아닙니다. 영수증 상태를 신뢰하지 말고, 취소·승급 확정은 검증된 버전으로 되돌린 뒤 하세요.");
+            lines.add("[제한 모드] MeowEco 버전이 config.yml " + kr.shkworld.shktown.config.VerifiedVersions.MEOWECO.key()
+                    + "에 없습니다. 영수증 상태를 신뢰하지 말고, 취소·승급 확정은 검증된 버전으로 되돌린 뒤 하세요.");
         }
     }
 

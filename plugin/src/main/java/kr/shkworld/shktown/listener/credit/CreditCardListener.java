@@ -88,7 +88,7 @@ public final class CreditCardListener implements Listener {
         event.setCancelled(true);
         var id = player.getUniqueId();
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         if (!using.add(id)) {
@@ -134,7 +134,7 @@ public final class CreditCardListener implements Listener {
     private void notify(UUID id, net.kyori.adventure.text.Component message) {
         Player player = plugin.getServer().getPlayer(id);
         if (player != null) {
-            player.sendMessage(message);
+            messages.show(player, message);
         }
     }
 }

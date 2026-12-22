@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.core.market;
 
+import java.util.Collection;
 import java.util.Optional;
 
 /**
@@ -14,8 +15,6 @@ import java.util.Optional;
  * </ul>
  */
 public final class MarketProtection {
-    public static final String SUPPORTED_VERSION = "5.4.0";
-
     public enum Status { NOT_REQUIRED, ACTIVE, FAILED }
 
     private volatile Status status;
@@ -78,10 +77,15 @@ public final class MarketProtection {
         return status != Status.FAILED || bypass;
     }
 
-    /** 시작 시 점검: 보호를 켤 수 없는 이유. UltimateShop이 있을 때만 부른다. */
-    public static Optional<String> startupProblem(String version, boolean vaultEconomy) {
-        if (!SUPPORTED_VERSION.equals(version)) {
-            return Optional.of("UltimateShop 버전 " + version + "은 지원하지 않습니다 (지원: " + SUPPORTED_VERSION + ")");
+    /**
+     * 시작 시 점검: 보호를 켤 수 없는 이유. UltimateShop이 있을 때만 부른다.
+     *
+     * @param verified 거래 동작을 확인한 버전. 설치된 버전이 정확히 들어 있어야 한다.
+     */
+    public static Optional<String> startupProblem(String version, Collection<String> verified, boolean vaultEconomy) {
+        if (version == null || !verified.contains(version)) {
+            return Optional.of("UltimateShop 버전 " + version + "은 확인된 버전이 아닙니다 (확인된 버전: "
+                    + String.join(", ", verified) + ")");
         }
         if (!vaultEconomy) {
             return Optional.of("Vault 경제 서비스가 없어 거래 잔액을 확인할 수 없습니다");

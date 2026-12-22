@@ -45,7 +45,7 @@ public final class ExtraInventory extends PersonalVault {
     /** 확장권을 돌려줄 때 플레이어가 나가 있으면 선물함으로 보낸다. */
     private final GiftStorage gifts;
     /** 확장권 아이템 ID → 늘리는 줄 수. */
-    private final Map<String, Integer> tickets;
+    private Map<String, Integer> tickets;
     private final PlayerTasks tasks;
     /** 확장권 처리 중인 플레이어 (연타 방지, 메인 스레드). */
     private final Set<UUID> using = new HashSet<>();
@@ -59,12 +59,22 @@ public final class ExtraInventory extends PersonalVault {
         this.storage = storage;
         this.gifts = gifts;
         this.tasks = tasks;
-        this.tickets = Map.copyOf(tickets);
-        this.tickets.values().forEach(value -> {
+        this.tickets = checkedTickets(tickets);
+    }
+
+    /** 줄 수가 범위를 벗어난 확장권이 있으면 예외. */
+    public static Map<String, Integer> checkedTickets(Map<String, Integer> tickets) {
+        tickets.values().forEach(value -> {
             if (value < 1 || value > ExtraInventoryStorage.MAX_ROWS) {
                 throw new IllegalArgumentException("확장권 줄 수는 1~" + ExtraInventoryStorage.MAX_ROWS + "입니다: " + value);
             }
         });
+        return Map.copyOf(tickets);
+    }
+
+    /** 확장권 목록을 바꾼다 (설정 다시 읽기). 이미 늘린 줄은 그대로다. */
+    public void tickets(Map<String, Integer> tickets) {
+        this.tickets = checkedTickets(tickets);
     }
 
     @Override
@@ -143,7 +153,7 @@ public final class ExtraInventory extends PersonalVault {
     private void message(UUID id, Component text) {
         var player = plugin.getServer().getPlayer(id);
         if (player != null) {
-            player.sendMessage(text);
+            messages.show(player, text);
         }
     }
 

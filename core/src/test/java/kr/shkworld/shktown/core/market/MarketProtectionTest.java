@@ -3,6 +3,8 @@ package kr.shkworld.shktown.core.market;
 import kr.shkworld.shktown.core.market.MarketProtection.Status;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,10 +13,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MarketProtectionTest {
     @Test
     void startupRequiresSupportedVersionAndVault() {
-        assertTrue(MarketProtection.startupProblem("5.4.0", true).isEmpty());
-        assertTrue(MarketProtection.startupProblem("5.2.2", true).orElseThrow().contains("5.2.2"));
-        assertTrue(MarketProtection.startupProblem(null, true).isPresent());
-        assertTrue(MarketProtection.startupProblem("5.4.0", false).orElseThrow().contains("Vault"));
+        assertTrue(MarketProtection.startupProblem("5.4.0", List.of("5.4.0"), true).isEmpty());
+        assertTrue(MarketProtection.startupProblem("5.2.2", List.of("5.4.0"), true).orElseThrow().contains("5.2.2"));
+        assertTrue(MarketProtection.startupProblem(null, List.of("5.4.0"), true).isPresent());
+        assertTrue(MarketProtection.startupProblem("5.4.0", List.of("5.4.0"), false).orElseThrow().contains("Vault"));
     }
 
     @Test

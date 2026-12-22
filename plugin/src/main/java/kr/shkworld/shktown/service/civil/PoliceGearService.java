@@ -99,7 +99,7 @@ public final class PoliceGearService {
     /** {@code /경찰장비 구매 <id>}. 결과는 플레이어에게 바로 알린다. */
     public void buy(Player player, String id) {
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         var result = PoliceGear.check(config, id, viewer(player));

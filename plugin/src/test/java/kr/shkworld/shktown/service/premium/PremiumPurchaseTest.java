@@ -45,7 +45,7 @@ class PremiumPurchaseTest {
         var quote = purchase.quote(player);
         assertEquals(0, quote.expiresAt());
 
-        var outcome = purchase.buy(player, quote.expiresAt(), 5_000);
+        var outcome = purchase.buy(player, purchase.offer(), quote.expiresAt(), 5_000);
 
         assertEquals(PremiumPurchase.Result.PURCHASED, outcome.result());
         assertEquals(5_000 + 30 * DAY, outcome.expiresAt());
@@ -57,23 +57,36 @@ class PremiumPurchaseTest {
     void insufficientCreditsChangeNothing() throws Exception {
         grant(1_000);
 
-        var outcome = purchase.buy(player, 0, 5_000);
+        var outcome = purchase.buy(player, purchase.offer(), 0, 5_000);
 
         assertEquals(PremiumPurchase.Result.INSUFFICIENT, outcome.result());
         assertEquals(new PremiumPurchase.Quote(0, 1_000), purchase.quote(player));
     }
 
+    /** 확인 화면을 본 뒤 운영자가 가격을 바꾸면 결제하지 않고 다시 확인하게 한다. */
+    @Test
+    void priceChangedAfterQuoteDoesNotCharge() throws Exception {
+        grant(5_000);
+        var quoted = purchase.offer();
+        purchase.offer(new PremiumPurchase.Offer(2_000, Duration.ofDays(30)));
+
+        assertEquals(PremiumPurchase.Result.CHANGED, purchase.buy(player, quoted, 0, 5_000).result());
+        assertEquals(new PremiumPurchase.Quote(0, 5_000), purchase.quote(player));
+
+        assertEquals(3_000, purchase.buy(player, purchase.offer(), 0, 5_000).balance());
+    }
+
     @Test
     void repeatedConfirmBuysOnceAndActiveRepurchaseAppends() throws Exception {
         grant(5_000);
-        var first = purchase.buy(player, 0, 5_000);
+        var first = purchase.buy(player, purchase.offer(), 0, 5_000);
         // 같은 확인을 다시 누름: 본 만료 시각이 바뀌었으므로 사지 않는다
-        var again = purchase.buy(player, 0, 6_000);
+        var again = purchase.buy(player, purchase.offer(), 0, 6_000);
         assertEquals(PremiumPurchase.Result.CHANGED, again.result());
         assertEquals(3_750, purchase.quote(player).balance());
 
         // 프리미엄 중 재구매: 남은 기간 뒤에 더한다 (POLICIES 추가 8)
-        var second = purchase.buy(player, first.expiresAt(), 7_000);
+        var second = purchase.buy(player, purchase.offer(), first.expiresAt(), 7_000);
         assertEquals(PremiumPurchase.Result.PURCHASED, second.result());
         assertEquals(5_000 + 60 * DAY, second.expiresAt());
         assertEquals(2_500, second.balance());
@@ -86,7 +99,7 @@ class PremiumPurchaseTest {
         try {
             var tasks = new java.util.ArrayList<Callable<PremiumPurchase.Outcome>>();
             for (int i = 0; i < 6; i++) {
-                tasks.add(() -> purchase.buy(player, 0, 5_000));
+                tasks.add(() -> purchase.buy(player, purchase.offer(), 0, 5_000));
             }
             long bought = 0;
             for (var future : pool.invokeAll(tasks, 30, TimeUnit.SECONDS)) {

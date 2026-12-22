@@ -89,7 +89,7 @@ public abstract class PersonalVault implements Listener {
     private final PlayerTasks tasks;
     private final ServiceGate gate;
     protected final Messages messages;
-    private final Set<String> blocked;
+    private Set<String> blocked;
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final Set<UUID> loading = new HashSet<>();
     private boolean closed;
@@ -123,6 +123,11 @@ public abstract class PersonalVault implements Listener {
     /** 넣을 수 없는 아이템을 넣으려 할 때 안내 (액션바). */
     protected abstract void blockedNotice(Player player);
 
+    /** 넣을 수 없는 아이템을 바꾼다 (설정 다시 읽기). 이미 넣은 물건은 그대로 꺼낼 수 있다. */
+    public void blocked(Set<String> items) {
+        blocked = Set.copyOf(items);
+    }
+
     /** 로그에 쓰는 이름 (예: "엔더창고"). */
     protected abstract String label();
 
@@ -146,7 +151,7 @@ public abstract class PersonalVault implements Listener {
     /** 자격과 칸 수를 DB에서 다시 읽고, 메모리에 공간이 없을 때만 내용도 읽어 연다. */
     public void open(Player player) {
         if (closed || !gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         var id = player.getUniqueId();

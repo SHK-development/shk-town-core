@@ -12,14 +12,17 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.text.NumberFormat;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * 접속자의 프리미엄 만료 시각 캐시 (premium.md). 접속 때 DB에서 읽고, 창고를 열 때와 운영 지급 때 새로 기억한다.
@@ -36,6 +39,7 @@ public final class PremiumStatus implements Listener {
     private final Clock clock;
     private final ZoneId zone;
     /** 접속자 → 만료 시각(밀리초). 프리미엄 기록이 없으면 0. 읽기 전이면 없음. */
+    private Supplier<PremiumPurchase.Offer> offer = () -> null;
     private final Map<UUID, Long> expiry = new ConcurrentHashMap<>();
 
     public PremiumStatus(JavaPlugin plugin, PlayerTasks tasks, PremiumStorage storage, Messages messages, Clock clock,
@@ -51,6 +55,11 @@ public final class PremiumStatus implements Listener {
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getOnlinePlayers().forEach(player -> load(player.getUniqueId()));
+    }
+
+    /** 상태 값 {@code premium_price}·{@code premium_next_until}이 보여 줄 이용권. 구매할 수 없으면 null을 돌려준다. */
+    public void offer(Supplier<PremiumPurchase.Offer> offer) {
+        this.offer = offer;
     }
 
     /** 지금 프리미엄인가. 접속 직후 아직 읽지 못했으면 false. */
@@ -75,7 +84,8 @@ public final class PremiumStatus implements Listener {
         return UNTIL.format(Instant.ofEpochMilli(expiresAt).atZone(zone));
     }
 
-    /** params 전체({@code premium_...}). 모르는 키는 null. 프리미엄이 아니면 남은 기간·만료 일시는 빈 값. */
+    /** params 전체({@code premium_...}). 모르는 키는 null. 프리미엄이 아니면 남은 기간·만료 일시는 빈 값.
+     * {@code price}는 이용권 가격 CD, {@code next_until}은 지금 사면 새로 만료되는 일시(구매할 수 없으면 빈 값). */
     public String placeholder(OfflinePlayer player, String params) {
         var key = params.substring("premium_".length());
         boolean active = isPremium(player.getUniqueId());
@@ -83,8 +93,16 @@ public final class PremiumStatus implements Listener {
             case "active" -> String.valueOf(active);
             case "remaining" -> active ? remaining(expiry.get(player.getUniqueId())) : "";
             case "until" -> active ? until(expiry.get(player.getUniqueId())) : "";
+            case "price" -> offer.get() == null ? "" : NumberFormat.getIntegerInstance(Locale.US).format(offer.get().price());
+            case "next_until" -> nextUntil(player.getUniqueId());
             default -> null;
         };
+    }
+
+    private String nextUntil(UUID player) {
+        var sold = offer.get();
+        var current = expiry.get(player);
+        return sold == null || current == null ? "" : until(PremiumStorage.extended(current, sold.length(), clock.millis()));
     }
 
     private String remaining(long expiresAt) {

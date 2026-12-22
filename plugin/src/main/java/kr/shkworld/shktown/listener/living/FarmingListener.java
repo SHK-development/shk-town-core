@@ -507,7 +507,7 @@ public final class FarmingListener implements Listener {
             return;
         }
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         if (tasks.busy(id)) {

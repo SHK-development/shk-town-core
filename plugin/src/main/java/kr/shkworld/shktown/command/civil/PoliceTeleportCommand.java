@@ -48,7 +48,7 @@ public final class PoliceTeleportCommand implements TabExecutor {
         }
         service.go(player, args[0], outcome -> {
             if (player.isOnline()) {
-                player.sendMessage(PoliceTeleportMessages.of(messages, outcome));
+                messages.show(player, PoliceTeleportMessages.of(messages, outcome));
             }
         });
         return true;

@@ -79,7 +79,7 @@ final class SlaughterTicketSales {
         try {
             economy = economy();
         } catch (IllegalStateException error) {
-            player.sendMessage(error.getMessage());
+            messages.show(player, error.getMessage());
             return;
         }
         if (!economy.has(player, price)) {

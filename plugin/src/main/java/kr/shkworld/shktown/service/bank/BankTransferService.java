@@ -132,7 +132,7 @@ public final class BankTransferService {
     private final BankStorage storage;
     private final MoneyLedger ledger;
     private final RevenueSink revenue;
-    private final TransferRules rules;
+    private volatile TransferRules rules;
     private final ZoneId zone;
     private final Clock clock;
     private final Supplier<UUID> ids;
@@ -154,6 +154,11 @@ public final class BankTransferService {
 
     public TransferRules rules() {
         return rules;
+    }
+
+    /** 한도·수수료를 바꾼다 (설정 다시 읽기). 이미 접수한 송금은 접수 때 값을 쓴다. */
+    public void rules(TransferRules rules) {
+        this.rules = Objects.requireNonNull(rules);
     }
 
     public boolean available() {

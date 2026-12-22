@@ -1345,6 +1345,9 @@ phone:
     not-blocked: '<name>님은 차단돼 있지 않아요.'
   sms:
     usage: '/문자 <플레이어> <내용>'
+    write: '<name>님에게 보낼 내용을 채팅에 한 줄로 입력해 주세요. (<seconds>초 안, 그만두려면 <cancel>)'
+    write-cancelled: '문자 쓰기를 그만뒀어요.'
+    write-expired: '시간이 지나 문자 쓰기를 끝냈어요. 다시 쓰려면 문자 앱에서 받는 사람을 골라 주세요.'
     too-long: '문자는 1~<max>자로 보내 주세요.'
     too-fast: '문자는 1분에 <count>개까지 보낼 수 있어요. 잠시 뒤 다시 보내 주세요.'
     refused: '<name>님에게 문자를 보낼 수 없어요.'
@@ -1388,7 +1391,7 @@ premium:
   confirm-extend: '프리미엄 이용권 <days>일을 남은 기간 뒤에 더해요: <price> CD (보유 <balance> CD). 새 만료 <until>. 30초 안에 /프리미엄 구매 확인'
   purchased: '프리미엄 이용권을 샀어요. 만료 <until>, 남은 크레딧 <balance> CD'
   insufficient: '크레딧이 부족해요. 필요 <price> CD, 보유 <balance> CD'
-  changed: '프리미엄 기간이 바뀌어 구매하지 않았어요. 다시 /프리미엄 구매로 확인해 주세요.'
+  changed: '프리미엄 기간이나 가격이 바뀌어 구매하지 않았어요. 다시 /프리미엄 구매로 확인해 주세요.'
   unavailable: '지금은 프리미엄을 확인할 수 없어요. 잠시 뒤 다시 시도해 주세요.'
   remaining:
     days: '<days>일 <hours>시간'

@@ -19,16 +19,28 @@ class PhoneToastTest {
     @Test
     void wrapsAtWordsWithHalfWidthAscii() {
         assertEquals(List.of("크레딧 50 CD가 부족합니다.", "충전 후 다시 시도하세요."),
-                PhoneToast.wrap("크레딧 50 CD가 부족합니다. 충전 후 다시 시도하세요."));
-        assertEquals(List.of("가나다라마바사아자차카타파하", "거너"), PhoneToast.wrap("가나다라마바사아자차카타파하거너"), "긴 낱말은 글자로 자른다");
+                PhoneText.wrap("크레딧 50 CD가 부족합니다. 충전 후 다시 시도하세요.", PhoneToast.LINES));
+        assertEquals(List.of("가나다라마바사아자차카타파하", "거너"), PhoneText.wrap("가나다라마바사아자차카타파하거너", PhoneToast.LINES), "긴 낱말은 글자로 자른다");
     }
 
     @Test
     void longTextEndsWithEllipsisOnThirdLine() {
-        var lines = PhoneToast.wrap("가나다라마바사아자차카타파하".repeat(4));
+        var lines = PhoneText.wrap("가나다라마바사아자차카타파하".repeat(4), PhoneToast.LINES);
         assertEquals(3, lines.size());
         assertTrue(lines.get(2).endsWith("…"));
         assertTrue(lines.get(2).codePoints().count() <= 14);
+    }
+
+    /** 공지 본문처럼 사람이 나눈 줄은 지키고, 없는 줄은 빈 값이다. */
+    @Test
+    void lineKeepsAuthorsLineBreaks() {
+        var body = "점검 안내\n\n밤 11시에 시작해요";
+        assertEquals("점검 안내", PhoneText.line(body, 6, 1));
+        assertEquals("", PhoneText.line(body, 6, 2));
+        assertEquals("밤 11시에 시작해요", PhoneText.line(body, 6, 3));
+        assertEquals("", PhoneText.line(body, 6, 4));
+        assertEquals("점검 안내", PhoneText.line(body, 2, 1));
+        assertEquals("…", PhoneText.line(body, 2, 2), "남은 줄이 있으면 마지막 줄에 표시한다");
     }
 
     @Test

@@ -306,7 +306,7 @@ public final class FarmingModule {
                             switch (outcome) {
                                 case CONFIRMED -> messages.send(player, "living.farming.deed-purchased",
                                         "slot", slot, "price", rule.price());
-                                case CANCELLED, UNAVAILABLE -> player.sendMessage(
+                                case CANCELLED, UNAVAILABLE -> messages.show(player, 
                                         messages.get("living.farming.deed-purchase-failed"));
                                 case DUPLICATE -> messages.send(player, "common.busy");
                                 case HELD -> messages.send(player, "common.purchase-held");
@@ -314,7 +314,7 @@ public final class FarmingModule {
                             }
                         });
                     } catch (IllegalStateException error) {
-                        player.sendMessage(error.getMessage());
+                        messages.show(player, error.getMessage());
                     }
                 }, () -> messages.send(player, "living.farming.deed-unavailable"));
     }

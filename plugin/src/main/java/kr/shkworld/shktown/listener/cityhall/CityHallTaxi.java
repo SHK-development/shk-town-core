@@ -99,7 +99,7 @@ public final class CityHallTaxi implements Listener {
         var decision = tickets.begin(player.getUniqueId(), System.currentTimeMillis(), onDuty.test(player),
                 destination != null);
         if (decision instanceof TaxiTickets.Refused refused) {
-            player.sendMessage(switch (refused.reason()) {
+            messages.show(player, switch (refused.reason()) {
                 case NOT_ON_DUTY -> messages.get("cityhall.staff-only");
                 case NO_DESTINATION -> messages.get("cityhall.taxi-no-destination");
                 case BUSY -> messages.get("cityhall.taxi-busy");

@@ -1,14 +1,19 @@
 package kr.shkworld.shktown.service.phone;
 
+import io.papermc.paper.event.player.AsyncChatEvent;
+import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.core.phone.SmsRules;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.phone.PhoneStorage;
 import kr.shkworld.shktown.task.PlayerTasks;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -28,37 +33,70 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * 폰 연락처·문자 앱 (contacts.md, 시험적 임시안). 명령 {@code /연락처 [추가|삭제|차단|차단해제 <플레이어>]},
- * {@code /문자 <플레이어> <내용>}, {@code /문자함}, 상태 값 {@code %shktown_phone_*%}.
+ * {@code /문자 <플레이어> <내용>}, {@code /문자 쓰기 <플레이어>}(다음 채팅 한 줄을 문자로 보낸다, 폰 화면용),
+ * {@code /문자 읽음 <번호>}(폰 화면에서 연 문자를 안내 없이 읽음 처리), {@code /문자함},
+ * 상태 값 {@code %shktown_phone_*%}, {@code %shktown_sms_*%}.
  *
  * <p>운영진 열람·신고 기능은 두지 않는다 (CONTACTS-REQ-008). 문자는 보관 기간이 지나면 지운다.
  */
 public final class PhoneContacts implements Listener {
     /** 운영 임시값 (contacts.md CONTACTS-REQ-001·004·005). */
-    public record Settings(int maxContacts, int maxStored, Duration keep, int maxLength, int perMinute) {}
+    public record Settings(int maxContacts, int maxStored, Duration keep, int maxLength, int perMinute) {
+        /** 내용 칸이 VARCHAR(200)이라 길이는 200을 넘을 수 없다. */
+        private static final int COLUMN_LENGTH = 200;
 
-    private record View(List<UUID> contacts, int unread, long readAt) {}
+        /** config.yml의 {@code phone.contacts}·{@code phone.sms}. 범위를 벗어난 값은 가까운 허용값으로 맞춘다. */
+        public static Settings load(ConfigurationSection config) {
+            return new Settings(Math.max(1, config.getInt("phone.contacts.max", 50)),
+                    Math.max(1, config.getInt("phone.sms.max-stored", 100)),
+                    Duration.ofDays(Math.max(1, config.getInt("phone.sms.keep-days", 14))),
+                    Math.min(COLUMN_LENGTH, Math.max(1, config.getInt("phone.sms.max-length", COLUMN_LENGTH))),
+                    Math.max(1, config.getInt("phone.sms.per-minute", 10)));
+        }
+    }
+
+    /** @param recent 최근 문자, 새것부터 {@value #SCREEN_MESSAGES}개까지 */
+    private record View(List<UUID> contacts, int unread, int stored, List<PhoneStorage.Message> recent, long readAt) {}
+
+    /** {@code /문자 쓰기} 뒤 다음 채팅을 기다리는 상대. {@code startedAt}은 다시 시작한 것과 구분한다. */
+    private record Draft(UUID to, long startedAt) {}
+
+    private static final String WRITE = "쓰기";
+    private static final String MARK_READ = "읽음";
+    private static final String CANCEL = "취소";
+    private static final long DRAFT_SECONDS = 60;
+    /** 폰 문자 화면이 한 번에 보여 주는 문자 수와 본문 줄 수. */
+    private static final int SCREEN_MESSAGES = 4;
+    private static final int SCREEN_LINES = 3;
 
     private static final int INBOX_PAGE = 10;
     private static final long FRESH_MILLIS = 3_000;
     private static final long PURGE_PERIOD_TICKS = 20L * 60 * 60;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm");
+    private static final DateTimeFormatter TODAY = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter EARLIER = DateTimeFormatter.ofPattern("MM-dd");
 
     private final JavaPlugin plugin;
     private final DataSource database;
     private final PlayerTasks tasks;
     private final PhoneStorage storage;
     private final Messages messages;
-    private final Settings settings;
+    /** 문자 정리(비동기)도 읽는다. */
+    private volatile Settings settings;
     private final SmsRules rules;
     private final ZoneId zone;
+    /** 채팅을 할 수 없는 상태(기절)인가. 비동기 채팅 이벤트에서 부른다. */
+    private final Predicate<UUID> silenced;
+    private final Map<UUID, Draft> drafts = new ConcurrentHashMap<>();
     private final Map<UUID, View> views = new ConcurrentHashMap<>();
     private final Set<UUID> reading = ConcurrentHashMap.newKeySet();
 
     public PhoneContacts(JavaPlugin plugin, DataSource database, PlayerTasks tasks, PhoneStorage storage,
-                         Messages messages, Settings settings, ZoneId zone) {
+                         Messages messages, Settings settings, ZoneId zone, Predicate<UUID> silenced) {
         this.plugin = plugin;
         this.database = database;
         this.tasks = tasks;
@@ -67,6 +105,16 @@ public final class PhoneContacts implements Listener {
         this.settings = settings;
         this.rules = new SmsRules(settings.maxLength(), settings.perMinute());
         this.zone = zone;
+        this.silenced = silenced;
+    }
+
+    /** config.yml 다시 읽기. 저장된 연락처·문자와 최근 보낸 기록은 그대로다. */
+    public LiveConfigs.Change prepareReload(ConfigurationSection config) {
+        var loaded = Settings.load(config);
+        return LiveConfigs.Change.of(() -> {
+            settings = loaded;
+            rules.limits(loaded.maxLength(), loaded.perMinute());
+        });
     }
 
     public void enable() {
@@ -171,13 +219,75 @@ public final class PhoneContacts implements Listener {
             messages.send(player, "phone.sms.usage");
             return;
         }
-        var body = rules.clean(String.join(" ", Arrays.copyOfRange(args, 1, args.length)));
-        if (body.isEmpty()) {
-            messages.send(player, "phone.sms.too-long", "max", rules.maxLength());
+        if (args.length == 2 && args[0].equals(WRITE)) {
+            startDraft(player, args[1]);
             return;
         }
-        var target = target(player, args[0]);
-        if (target.isEmpty()) {
+        if (args.length == 2 && args[0].equals(MARK_READ)) {
+            markShownRead(player, args[1]);
+            return;
+        }
+        var text = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
+        target(player, args[0]).ifPresent(target -> deliver(player, target, text));
+    }
+
+    /** 다음 채팅 한 줄을 이 사람에게 보낸다. 다시 부르면 상대가 바뀐다. */
+    private void startDraft(Player player, String name) {
+        target(player, name).ifPresent(target -> {
+            var draft = new Draft(target.getUniqueId(), System.nanoTime());
+            drafts.put(player.getUniqueId(), draft);
+            messages.send(player, "phone.sms.write", "name", name(target), "cancel", CANCEL,
+                    "seconds", DRAFT_SECONDS);
+            // 끝났음을 알리지 않으면 늦게 쓴 문자가 공개 채팅으로 나간다.
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                if (drafts.remove(player.getUniqueId(), draft)) {
+                    messages.send(player, "phone.sms.write-expired");
+                }
+            }, DRAFT_SECONDS * 20);
+        });
+    }
+
+    /** 문자 쓰는 중의 채팅은 공개 채팅·무전으로 가지 않게 먼저 가져온다. 기절하면 쓰던 문자를 버리고 기절 채팅 규칙을 따른다. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onChat(AsyncChatEvent event) {
+        var player = event.getPlayer();
+        var draft = drafts.remove(player.getUniqueId());
+        if (draft == null || silenced.test(player.getUniqueId())) {
+            return;
+        }
+        event.setCancelled(true);
+        var text = PlainTextComponentSerializer.plainText().serialize(event.message()).strip();
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (text.equals(CANCEL)) {
+                messages.send(player, "phone.sms.write-cancelled");
+                return;
+            }
+            deliver(player, plugin.getServer().getOfflinePlayer(draft.to()), text);
+        });
+    }
+
+    /** 폰 화면이 보여 준 번호의 문자를 읽음으로 바꾼다. 화면이 부르므로 안내하지 않는다. */
+    private void markShownRead(Player player, String number) {
+        var me = player.getUniqueId();
+        var view = views.get(me);
+        int index = number.matches("\\d{1,2}") ? Integer.parseInt(number) : 0;
+        if (view == null || index < 1 || index > view.recent().size() || view.recent().get(index - 1).read()) {
+            return;
+        }
+        long id = view.recent().get(index - 1).id();
+        tasks.run(player, c -> {
+            storage.markRead(c, me, List.of(id), System.currentTimeMillis());
+            return null;
+        }, ignored -> refresh(me), () -> plugin.getLogger().warning("문자 읽음을 저장하지 못했습니다: " + me + " " + id));
+    }
+
+    private void deliver(Player player, OfflinePlayer target, String raw) {
+        var body = rules.clean(raw);
+        if (body.isEmpty()) {
+            messages.send(player, "phone.sms.too-long", "max", rules.maxLength());
             return;
         }
         long now = System.currentTimeMillis();
@@ -186,8 +296,8 @@ public final class PhoneContacts implements Listener {
             messages.send(player, "phone.sms.too-fast", "count", settings.perMinute());
             return;
         }
-        var to = target.get().getUniqueId();
-        var toName = name(target.get());
+        var to = target.getUniqueId();
+        var toName = name(target);
         var text = body.get();
         tasks.run(player, c -> JdbcTransaction.run(c, tx -> storage.blocked(tx, to, me) ? -1L
                 : storage.send(tx, me, to, text, now, settings.maxStored())), id -> {
@@ -266,25 +376,27 @@ public final class PhoneContacts implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         var id = event.getPlayer().getUniqueId();
         views.remove(id);
+        drafts.remove(id);
         rules.forget(id);
     }
 
     /**
      * params 전체({@code phone_...}, {@code badge_sms}): {@code phone_unread}(= {@code badge_sms}), {@code phone_contact_count},
      * {@code phone_contact_<n>}(이름), {@code phone_contact_<n>_online}(true/false). 접속 중 먼저, 이름순. 모르는 키는 null.
+     * 최근 받은 문자는 {@code sms_count}(보관 수), {@code sms_<1~4>_from|time|read|line_<1~3>}(1이 가장 새것).
      * 3초 캐시라 바뀐 직후 몇 초 늦을 수 있다.
      */
     public String placeholder(OfflinePlayer player, String params) {
+        if (params.startsWith("sms_")) {
+            return smsValue(player.getUniqueId(), params.substring("sms_".length()));
+        }
         // 폰 배지 %shktown_badge_sms%는 읽지 않은 문자 수와 같다.
         var key = params.equals("badge_sms") ? "unread" : params.substring("phone_".length());
         if (!key.equals("unread") && !key.startsWith("contact_")) {
             return null;
         }
         var id = player.getUniqueId();
-        var view = views.get(id);
-        if (view == null || System.currentTimeMillis() - view.readAt() > FRESH_MILLIS) {
-            refresh(id);
-        }
+        var view = view(id);
         if (view == null) {
             return "";
         }
@@ -313,6 +425,44 @@ public final class PhoneContacts implements Listener {
         return onlineKey ? String.valueOf(online(contact)) : name(plugin.getServer().getOfflinePlayer(contact));
     }
 
+    private String smsValue(UUID id, String key) {
+        var view = view(id);
+        if (key.equals("count")) {
+            return view == null ? "" : String.valueOf(view.stored());
+        }
+        var parts = key.split("_", 2);
+        if (parts.length != 2 || !parts[0].matches("[1-" + SCREEN_MESSAGES + "]")
+                || !parts[1].matches("from|time|read|line_[1-" + SCREEN_LINES + "]")) {
+            return null;
+        }
+        int index = Integer.parseInt(parts[0]);
+        if (view == null || index > view.recent().size()) {
+            return "";
+        }
+        var message = view.recent().get(index - 1);
+        return switch (parts[1]) {
+            case "from" -> name(plugin.getServer().getOfflinePlayer(message.sender()));
+            case "time" -> screenTime(message.createdAt());
+            case "read" -> String.valueOf(message.read());
+            default -> PhoneText.line(message.body(), SCREEN_LINES, parts[1].charAt(parts[1].length() - 1) - '0');
+        };
+    }
+
+    /** 화면 칸이 좁아 오늘 온 문자는 시각, 그 전 문자는 날짜만 보인다. */
+    private String screenTime(long at) {
+        var time = Instant.ofEpochMilli(at).atZone(zone);
+        return (time.toLocalDate().equals(java.time.LocalDate.now(zone)) ? TODAY : EARLIER).format(time);
+    }
+
+    /** 캐시된 값. 오래됐으면 새로 읽기를 예약한다. 처음이면 null. */
+    private View view(UUID id) {
+        var view = views.get(id);
+        if (view == null || System.currentTimeMillis() - view.readAt() > FRESH_MILLIS) {
+            refresh(id);
+        }
+        return view;
+    }
+
     private void refresh(UUID id) {
         if (!plugin.getServer().isPrimaryThread()) {
             // PlaceholderAPI를 비동기로 부르는 플러그인(HUD 등)도 있다. 읽기 예약은 메인 스레드에서 한다.
@@ -324,7 +474,8 @@ public final class PhoneContacts implements Listener {
         }
         try {
             tasks.run(id, c -> new View(storage.contacts(c, id).stream().filter(contact -> !contact.blocked())
-                    .map(PhoneStorage.Contact::contact).toList(), storage.unread(c, id), System.currentTimeMillis()), view -> {
+                    .map(PhoneStorage.Contact::contact).toList(), storage.unread(c, id), storage.count(c, id),
+                    storage.recent(c, id, SCREEN_MESSAGES), System.currentTimeMillis()), view -> {
                 reading.remove(id);
                 if (plugin.getServer().getPlayer(id) != null) {
                     views.put(id, view);

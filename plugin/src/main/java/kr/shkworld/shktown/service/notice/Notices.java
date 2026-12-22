@@ -3,6 +3,7 @@ package kr.shkworld.shktown.service.notice;
 import kr.shkworld.shktown.core.notice.Notice;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.SqlSchema;
+import kr.shkworld.shktown.service.phone.PhoneText;
 import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
@@ -33,11 +34,13 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>명령: {@code /공지}(목록, 위가 최신), {@code /공지 <번호>}(읽기, 읽음 처리), 운영 {@code /shknotice reload}.
  * 값: {@code %shktown_notice_unread%}(= {@code badge_notice}), {@code %shktown_notice_count%},
- * {@code %shktown_notice_<n>_id|title|date|body|read%}.
+ * {@code %shktown_notice_<n>_id|title|date|body|read%}, 폰 화면 줄 {@code %shktown_notice_<n>_body_<1~6>%}.
  */
 public final class Notices implements Listener {
     static final String ADMIN_PERMISSION = "shktown.notice.admin";
     private static final int LIST_LIMIT = 10;
+    /** 폰 공지 화면의 본문 줄 수. */
+    static final int BODY_LINES = 6;
 
     private final JavaPlugin plugin;
     private final DataSource database;
@@ -233,6 +236,10 @@ public final class Notices implements Listener {
         if (index < 1) {
             return null;
         }
+        int line = bodyLine(parts[2]);
+        if (line > 0) {
+            return index > current.size() ? "" : PhoneText.line(current.get(index - 1).body(), BODY_LINES, line);
+        }
         if (index > current.size()) {
             return List.of("id", "title", "date", "body", "read").contains(parts[2]) ? "" : null;
         }
@@ -245,5 +252,10 @@ public final class Notices implements Listener {
             case "read" -> read == null ? "" : String.valueOf(read.contains(notice.id()));
             default -> null;
         };
+    }
+
+    /** {@code body_<줄>}의 줄 번호. 다른 키나 범위 밖이면 0. */
+    private static int bodyLine(String field) {
+        return field.matches("body_[1-" + BODY_LINES + "]") ? field.charAt(field.length() - 1) - '0' : 0;
     }
 }

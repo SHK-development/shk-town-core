@@ -251,7 +251,7 @@ public final class AppraisalSessions implements Listener {
             return;
         }
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         if (sessions.containsKey(player.getUniqueId())) {
@@ -406,7 +406,7 @@ public final class AppraisalSessions implements Listener {
             return;
         }
         if (!gate.accepting()) {
-            player.sendMessage(gate.refusal());
+            messages.show(player, gate.refusal());
             return;
         }
         String target = screen.selected;
@@ -416,7 +416,7 @@ public final class AppraisalSessions implements Listener {
         }
         var refusal = shortage(player, target);
         if (refusal != null) {
-            player.sendMessage(refusal);
+            messages.show(player, refusal);
             return;
         }
         if (tasks == null || tasks.busy(id)) {
@@ -614,7 +614,7 @@ public final class AppraisalSessions implements Listener {
         } else {
             grantXp(id, xp);
         }
-        player.sendMessage(result(verdict, targetName, got, xp));
+        messages.show(player, result(verdict, targetName, got, xp));
         if (player.getOpenInventory().getTopInventory().getHolder() == session.screen) {
             session.screen.selected = CustomItems.count(player, session.target) > 0 ? session.target : firstHeld(player);
             draw(player, session.screen, null);
@@ -805,9 +805,9 @@ public final class AppraisalSessions implements Listener {
                 && table.items().stream().allMatch(available);
     }
 
-    private static void tell(Player player, Component message) {
+    private void tell(Player player, Component message) {
         if (player != null && player.isOnline()) {
-            player.sendMessage(message);
+            messages.show(player, message);
         }
     }
 

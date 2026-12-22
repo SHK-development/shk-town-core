@@ -122,7 +122,7 @@ public final class PawnService {
     boolean refuseIfClosed(Player player) {
         switch (status()) {
             case DISABLED -> messages.send(player, "pawnshop.disabled");
-            case DRAINING -> player.sendMessage(gate.refusal());
+            case DRAINING -> messages.show(player, gate.refusal());
             case OPEN -> {
                 return false;
             }
@@ -133,7 +133,7 @@ public final class PawnService {
     private void refused(Player player, Result.Refused reason) {
         switch (reason) {
             case DISABLED -> messages.send(player, "pawnshop.disabled");
-            case DRAINING -> player.sendMessage(gate.refusal());
+            case DRAINING -> messages.show(player, gate.refusal());
             case UNAVAILABLE -> messages.send(player, "pawnshop.cash-unavailable");
             default -> messages.send(player, "pawnshop.refused-"
                     + reason.name().toLowerCase(Locale.ROOT).replace('_', '-'));

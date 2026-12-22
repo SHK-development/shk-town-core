@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.credit;
 
+import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.core.credit.CreditProduct;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.credit.CreditStorage;
@@ -12,6 +13,9 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import javax.sql.DataSource;
@@ -25,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -35,9 +40,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * 이미 있는 CD 상품(프리미엄 {@code /프리미엄 구매}, 전문 라이센스 슬롯 {@code /전문라이센스 슬롯확장}, 창고 확장)은 각자의 명령을 쓴다.
  *
  * <p>값 ({@code %shktown_creditshop_...%}): {@code creditshop_count}, {@code creditshop_<n>_key|name|price|amount|state}(n은 1부터),
- * {@code creditshop_<상품 ID>_name|price|amount|state}. state는 {@code on_sale | coming_soon}(판매 꺼짐, 화면은 "준비 중").
+ * {@code creditshop_<상품 ID>_name|price|amount|state}. 잔액은 {@code credit_balance}(3초 캐시). state는 {@code on_sale | coming_soon}(판매 꺼짐, 화면은 "준비 중").
  */
-public final class CreditShopCommands implements CommandExecutor {
+public final class CreditShopCommands implements CommandExecutor, Listener {
     private static final long CONFIRM_MILLIS = 30_000;
     /** 아이템화 전 설정이 쓰던 종류 이름. 도전권 아이템 상품으로 읽는다. */
     private static final String LEGACY_PASSES_KIND = "SLAUGHTER_PASSES";
@@ -45,13 +50,20 @@ public final class CreditShopCommands implements CommandExecutor {
     public static final String QUIET = "조용히";
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private record Pending(String key, String token, long until) {}
+    /** 확인 화면에서 본 상품. 그사이 가격·수량이 바뀌었으면 다시 확인받는다. */
+    private record Pending(CreditProduct product, String token, long until) {}
+
+    private record Balance(long amount, long readAt) {}
+
+    private static final long FRESH_MILLIS = 3_000;
 
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;
     private final CreditShop shop;
     private final Messages messages;
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
+    private final Map<UUID, Balance> balances = new ConcurrentHashMap<>();
+    private final Set<UUID> reading = ConcurrentHashMap.newKeySet();
 
     CreditShopCommands(JavaPlugin plugin, PlayerTasks tasks, CreditShop shop, Messages messages) {
         this.plugin = plugin;
@@ -70,7 +82,15 @@ public final class CreditShopCommands implements CommandExecutor {
         var shop = new CreditShop(database, credits, gifts, products(plugin));
         var commands = new CreditShopCommands(plugin, new PlayerTasks(plugin, database), shop, messages);
         Objects.requireNonNull(plugin.getCommand("크레딧상점"), "plugin.yml에 없는 명령: 크레딧상점").setExecutor(commands);
+        plugin.getServer().getPluginManager().registerEvents(commands, plugin);
         return commands;
+    }
+
+    /** config.yml 다시 읽기. 잘못된 상품이 있으면 예외이고 팔던 상품을 그대로 쓴다. */
+    public LiveConfigs.Change prepareReload(ConfigurationSection config) {
+        var section = config.getConfigurationSection("credit-shop.products");
+        var products = CreditShop.checked(section == null ? CreditProduct.defaults() : parse(section));
+        return LiveConfigs.Change.of(() -> shop.products(products));
     }
 
     /** 설정 상품 목록. 섹션이 없거나 하나라도 잘못되면 기획서 기본값. */
@@ -159,7 +179,7 @@ public final class CreditShopCommands implements CommandExecutor {
         var id = player.getUniqueId();
         tasks.runSelfConnecting(id, () -> shop.balance(id), balance -> {
             var token = HexFormat.of().formatHex(bytes());
-            pending.put(id, new Pending(product.key(), token, System.currentTimeMillis() + CONFIRM_MILLIS));
+            pending.put(id, new Pending(product, token, System.currentTimeMillis() + CONFIRM_MILLIS));
             messages.send(player, "credit-shop.confirm", "name", product.name(), "price", number(product.price()),
                     "balance", number(balance), "key", product.key());
         }, () -> messages.send(player, "credit-shop.unavailable"));
@@ -171,14 +191,14 @@ public final class CreditShopCommands implements CommandExecutor {
             messages.send(player, "credit-shop.not-on-sale", "name", product.name());
             return;
         }
-        pending.put(player.getUniqueId(), new Pending(product.key(), HexFormat.of().formatHex(bytes()),
+        pending.put(player.getUniqueId(), new Pending(product, HexFormat.of().formatHex(bytes()),
                 System.currentTimeMillis() + CONFIRM_MILLIS));
     }
 
     /** 테스트용: 확인 대기 중인 상품 ID(시간이 지났어도), 없으면 null. */
     String pendingKey(UUID player) {
         var quoted = pending.get(player);
-        return quoted == null ? null : quoted.key();
+        return quoted == null ? null : quoted.product().key();
     }
 
     private static byte[] bytes() {
@@ -190,13 +210,14 @@ public final class CreditShopCommands implements CommandExecutor {
     private void buy(Player player, CreditProduct product) {
         var id = player.getUniqueId();
         var quoted = pending.get(id);
-        if (quoted == null || !quoted.key().equals(product.key()) || quoted.until() < System.currentTimeMillis()) {
+        if (quoted == null || !quoted.product().equals(product) || quoted.until() < System.currentTimeMillis()) {
             messages.send(player, "credit-shop.expired", "key", product.key());
             return;
         }
         pending.remove(id);
         long now = System.currentTimeMillis();
         tasks.runSelfConnecting(id, () -> shop.buy(id, product, quoted.token(), now), outcome -> {
+            balances.put(id, new Balance(outcome.balance(), System.currentTimeMillis()));
             switch (outcome.result()) {
                 case PURCHASED -> {
                     plugin.getLogger().info("크레딧 상점 구매: " + id + " " + product.key() + " -" + product.price()
@@ -212,8 +233,14 @@ public final class CreditShopCommands implements CommandExecutor {
         }, () -> messages.send(player, "credit-shop.unavailable"));
     }
 
-    /** 폰 크레딧 앱 값. params 전체 ({@code creditshop_...}). 모르는 키는 null. */
+    /** 폰 크레딧 앱 값. params 전체 ({@code creditshop_...}, {@code credit_balance}). 모르는 키는 null. */
     public String placeholder(OfflinePlayer player, String params) {
+        if (params.equals("credit_balance")) {
+            return balance(player.getUniqueId());
+        }
+        if (!params.startsWith("creditshop_")) {
+            return null;
+        }
         var key = params.substring("creditshop_".length());
         if (key.equals("count")) {
             return String.valueOf(shop.products().size());
@@ -245,6 +272,42 @@ public final class CreditShopCommands implements CommandExecutor {
             case "state" -> product.onSale() ? "on_sale" : "coming_soon";
             default -> null;
         };
+    }
+
+    /** 아직 읽지 못했으면 빈 값. */
+    private String balance(UUID id) {
+        var cached = balances.get(id);
+        if (cached == null || System.currentTimeMillis() - cached.readAt() > FRESH_MILLIS) {
+            refreshBalance(id);
+        }
+        return cached == null ? "" : number(cached.amount());
+    }
+
+    private void refreshBalance(UUID id) {
+        if (!plugin.getServer().isPrimaryThread()) {
+            // PlaceholderAPI를 비동기로 부르는 플러그인(HUD 등)도 있다. 읽기 예약은 메인 스레드에서 한다.
+            plugin.getServer().getScheduler().runTask(plugin, () -> refreshBalance(id));
+            return;
+        }
+        if (plugin.getServer().getPlayer(id) == null || !reading.add(id)) {
+            return;
+        }
+        try {
+            tasks.runSelfConnecting(id, () -> shop.balance(id), amount -> {
+                reading.remove(id);
+                if (plugin.getServer().getPlayer(id) != null) {
+                    balances.put(id, new Balance(amount, System.currentTimeMillis()));
+                }
+            }, () -> reading.remove(id));
+        } catch (RuntimeException e) {
+            reading.remove(id);
+            throw e;
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        balances.remove(event.getPlayer().getUniqueId());
     }
 
     private static String number(long value) {
