@@ -1523,7 +1523,7 @@ transit:
 # 교통 이용 흐름 (/교통, 이용 메뉴). ~습니다로 끝나는 문구는 기획서 원문이다.
 transit-use:
   players-only: '플레이어만 쓸 수 있는 명령이에요.'
-  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 버스 <노선 ID> | /교통 하차 [정류장 ID] | /교통 기차표 <수량> | /교통 기차취소 | /교통 택시 <일반|VIP|취소></gray>'
+  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 버스 <노선 ID> | /교통 버스취소 | /교통 하차 [정류장 ID] | /교통 기차표 <수량> | /교통 기차취소 | /교통 택시 <일반|VIP|취소></gray>'
   not-here: '버스 정류장 근처에서만 이용할 수 있어요.'
   in-use: '이미 이용 중이에요. 잠시만 기다려 주세요.'
   list-header: '<gold><station></gold> <gray>에서 갈 수 있는 곳 <count>곳</gray>'
@@ -1550,6 +1550,8 @@ transit-use:
     board-command: '<gray>타려면 /교통 버스 <id></gray>'
     no-line: '이 정류장에 서는 버스가 아니에요. 정류장에서 탈 버스를 골라 주세요.'
     # 탑승을 신청하고 버스를 기다리는 동안 (액션바)
+    not-waiting: '예약한 버스가 없어요.'
+    cancel-command: '<gray>버스 예약을 취소하려면 /교통 버스취소</gray>'
     waiting: '<yellow>버스 도착까지 <seconds>초 남았습니다.</yellow> <gray>웅크리면 대기를 취소합니다.</gray>'
     # 대기를 취소하고 요금을 돌려준 뒤 (RideWait.Cancel 키)
     wait-cancel:

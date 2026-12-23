@@ -41,6 +41,7 @@ import org.bukkit.inventory.ItemStack;
  *   <li>BUS-no-cabin: 객실이 없으면 버스는 서지만 신청할 수 없고 요금도 받지 않는다.</li>
  *   <li>BUS-bell: 신청하면 500원을 한 번 내고, 버스가 서 있을 때 객실로 들어간다. 번호를 붙여 등록한 하차벨 버튼을 우클릭하면 다음 정류장에서 내린다.</li>
  *   <li>BUS-wait: 기다리는 동안 고개를 돌려도 유지되고, 웅크리거나 접속을 끊으면 모두 돌려받는다.</li>
+ *   <li>BUS-cancel: 표지판으로 된 노선도를 다시 우클릭하면 예약이 보이고(글 편집 창은 뜨지 않는다), 취소하면 500원을 돌려받는다.</li>
  *   <li>BUS-hub: 벨을 누르지 않으면 기점 두 번째 도착에 경고하고 세 번째에 내린다. 함께 탄 사람은 저마다 센다.</li>
  *   <li>BUS-premium: 정류장 예약은 프리미엄만 된다. 예약 중 벨은 예약을 풀고 하차를 신청하고, 이동 중에 다시 누르면 하차도 취소한다.</li>
  *   <li>BUS-rules: 객실에서는 음식만 쓸 수 있고 공격과 명령어를 막는다.</li>
@@ -205,6 +206,28 @@ final class BusPhases {
             c.check("BUS-wait", REFS, far && kept && sneaked && again && returned, "예약 " + far + "/" + again + ", 고개를 돌려도 유지 " + kept
                     + ", 웅크려 취소 " + sneaked + " " + first + ", 접속 종료 환불 " + returned + " " + detail(c, back, 10_000));
             c.run(back::quit);
+        });
+
+        c.scenario("BUS-cancel", REFS, () -> {
+            var sign = ground(c, world, 402.5, 402.5);
+            c.run(() -> sign.getBlock().setType(Material.OAK_SIGN, false));
+            registerBlock(c, admin, "bus_cityhall_map_2", sign);
+            stand(c, rider, cityhall);
+            double before = c.balance(rider);
+            boolean far = reserveFar(c, rider);
+            boolean shown = c.main(() -> value(rider, "wait_state").equals("waiting") && value(rider, "wait_fare").equals("500")
+                    && Integer.parseInt(value(rider, "wait_eta")) > 0);
+            boolean noEdit = c.main(() -> {
+                var event = new PlayerInteractEvent(rider.player(), Action.RIGHT_CLICK_BLOCK, null, sign.getBlock(), BlockFace.UP, EquipmentSlot.HAND);
+                Bukkit.getPluginManager().callEvent(event);
+                return event.useInteractedBlock() == Event.Result.DENY;
+            });
+            c.run(() -> rider.player().performCommand("교통 버스취소"));
+            boolean cancelled = c.await(() -> rider.saw("버스 대기를 취소했어요"), 5_000) && ended(c, rider, CANCELLED, before, 0);
+            boolean none = c.main(() -> value(rider, "wait_state").equals("none"));
+            var again = c.commandAny(rider, "교통 버스취소", 5_000, "예약한 버스가 없어요");
+            c.check("BUS-cancel", REFS, far && shown && noEdit && cancelled && none && Ctx.has(again, "예약한 버스가 없어요"), "예약 " + far
+                    + ", 화면 값 " + shown + ", 표지판 편집 막음 " + noEdit + ", 취소 " + cancelled + "/" + none + ", " + detail(c, rider, before));
         });
 
         c.scenario("BUS-hub", REFS, () -> {
@@ -418,6 +441,10 @@ final class BusPhases {
             c.run(bot::quit);
         });
         c.run(admin::quit);
+    }
+
+    private static String value(Bot bot, String key) {
+        return me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(bot.player(), "%shktown_transit_" + key + "%");
     }
 
     /** 신청하고 버스가 설 때까지 기다려 객실에 들어갔는지 본다. */

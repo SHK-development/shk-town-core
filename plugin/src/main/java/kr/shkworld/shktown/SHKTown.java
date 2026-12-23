@@ -1492,7 +1492,10 @@ public class SHKTown extends JavaPlugin {
                 player -> premium != null && premium.status().isPremium(player.getUniqueId()));
         getServer().getPluginManager().registerEvents(buses, this);
         var boarding = payments == null ? null : new kr.shkworld.shktown.service.transit.BusBoarding(this, messages, settings::get,
-                this::transitBlockedStates, payments, mover, returns, buses, alphaData.events());
+                this::transitBlockedStates, payments, mover, returns, buses, alphaData.events(),
+                getServer().getPluginManager().isPluginEnabled("Glyphwork")
+                        ? kr.shkworld.shktown.service.transit.StopScreen.glyphwork(() -> settings.get().menus().busStop())
+                        : kr.shkworld.shktown.service.transit.StopScreen.NONE);
         if (boarding != null) {
             getServer().getPluginManager().registerEvents(boarding, this);
         }

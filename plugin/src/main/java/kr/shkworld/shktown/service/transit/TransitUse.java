@@ -2,6 +2,7 @@ package kr.shkworld.shktown.service.transit;
 
 import kr.shkworld.shktown.core.transit.BlockedState;
 import kr.shkworld.shktown.core.transit.BusRoute;
+import kr.shkworld.shktown.core.transit.BusWait;
 import kr.shkworld.shktown.core.transit.Refusal;
 import kr.shkworld.shktown.core.transit.RideWait;
 import kr.shkworld.shktown.core.transit.Station;
@@ -172,6 +173,11 @@ public final class TransitUse implements Listener {
         return buses;
     }
 
+    /** 예약하고 기다리는 버스. */
+    public Optional<BusWait> busWait(Player player) {
+        return boarding == null ? Optional.empty() : boarding.view(player);
+    }
+
     /** 표를 쓰고 기다리는 기차. */
     public Optional<TrainMenu.Waiting> train(Player player) {
         return trains == null ? Optional.empty() : trains.waiting(player);
@@ -190,6 +196,14 @@ public final class TransitUse implements Listener {
             messages.send(player, "transit.unavailable");
         } else {
             tickets.buy(player, amount);
+        }
+    }
+
+    public void cancelBus(Player player) {
+        if (boarding == null) {
+            messages.send(player, "transit-use.bus.not-waiting");
+        } else {
+            boarding.cancel(player);
         }
     }
 
