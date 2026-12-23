@@ -140,9 +140,11 @@ final class BusPhases {
             var top = wall.clone().add(0, 2, 0); // 벽 위에 서서 맨 윗줄 블록을 등록하고 그 블록을 누른다
             var set = registerBlock(c, admin, "bus_cityhall_east_map", top);
             stand(c, rider, cityhall.clone().add(8, 0, 0));
-            c.run(rider::take);
+            // 누르면 화면이 열린다. 시험 서버에는 Glyphwork가 없으므로 정류장이 골라졌는지는 글 목록으로 본다
+            var before = c.commandAny(rider, "교통 목록", 5_000, BOARD, "근처에서만");
             useBlock(c, rider, top);
-            boolean listed = c.await(() -> rider.saw("초 뒤 도착") || rider.saw("정차 중"), 5_000);
+            var after = c.commandAny(rider, "교통 목록", 5_000, BOARD, "근처에서만");
+            boolean listed = Ctx.has(before, "근처에서만") && Ctx.has(after, LINE);
             boolean text = c.await(() -> rider.player().getNearbyEntities(12, 6, 12).stream()
                     .filter(org.bukkit.entity.TextDisplay.class::isInstance).map(org.bukkit.entity.Entity::getLocation)
                     .anyMatch(at -> Math.abs(at.getX() - (wall.getX() - 0.7)) < 0.05 && Math.abs(at.getZ() - wall.getZ()) < 0.05), T);
@@ -150,7 +152,7 @@ final class BusPhases {
             boolean model = c.await(() -> cityhall.getNearbyEntities(8, 6, 8).stream()
                     .anyMatch(entity -> entity instanceof Interaction || entity instanceof org.bukkit.entity.ItemDisplay), 15_000);
             c.check("BUS-stop-map", REFS, Ctx.has(set, "이 위치를 쓰는 설정: transit.yml") && listed && text && !model,
-                    "등록=" + set + ", 노선 " + listed + ", 벽 앞 글자 " + text + ", 버스 모델이나 옛 안내 " + model);
+                    "등록=" + set + ", 누르기 전 " + before + ", 누른 뒤 " + after + ", 벽 앞 글자 " + text + ", 버스 모델이나 옛 안내 " + model);
         });
 
         register(c, admin, "bus_interior_south", cabin);
