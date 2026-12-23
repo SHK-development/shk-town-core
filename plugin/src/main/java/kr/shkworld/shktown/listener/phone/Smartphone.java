@@ -153,7 +153,7 @@ public final class Smartphone implements Listener, CommandExecutor {
         this.recent = Objects.requireNonNull(recent);
     }
 
-    boolean isPhone(ItemStack item) {
+    public boolean isPhone(ItemStack item) {
         return item != null && !item.isEmpty() && itemId.equals(CustomItems.id(item));
     }
 

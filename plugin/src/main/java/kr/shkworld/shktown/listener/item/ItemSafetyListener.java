@@ -22,8 +22,11 @@ import org.bukkit.entity.ItemFrame;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * 아이템 안전 규칙 (S13 확정 정책).
@@ -45,6 +48,7 @@ public final class ItemSafetyListener implements Listener {
     private static final String BYPASS = "shktown.item.bypass";
 
     private final Messages messages;
+    private final List<Predicate<ItemStack>> keptInBag = new ArrayList<>();
     private boolean blockDrop;
     private boolean blockTransfer;
 
@@ -61,19 +65,48 @@ public final class ItemSafetyListener implements Listener {
 
     // ---------- ① 자발적 투척 금지 ----------
 
+    /** 가방이 가득 차도 바닥에 떨어뜨리지 않을 물건을 등록한다: 휴대폰, 체포하면 압수할 도난품, 퇴근하면 회수할 물품. */
+    public void keepInBag(Predicate<ItemStack> items) {
+        keptInBag.add(items);
+    }
+
+    private boolean staysInBag(ItemStack item) {
+        return keptInBag.stream().anyMatch(items -> items.test(item));
+    }
+
+    /** 가방의 일반 물건 한 묶음을 빼고 그 자리에 {@code item}을 넣는다. 뺀 물건을 돌려주고, 뺄 것이 없으면 null이다. */
+    private ItemStack swapIntoBag(Player player, ItemStack item) {
+        var inventory = player.getInventory();
+        for (int slot = inventory.getStorageContents().length - 1; slot >= 0; slot--) {
+            var other = inventory.getItem(slot);
+            if (other != null && !other.isEmpty() && !staysInBag(other)) {
+                inventory.setItem(slot, item);
+                return other;
+            }
+        }
+        return null;
+    }
+
     /**
      * 막으면 서버가 물건을 가방에 되돌리는데, 자리가 없으면 그대로 없앤다(가득 찬 가방으로 커서에 물건을 든 채 창을 닫을 때).
-     * 그때는 다른 기능이 막았더라도 발밑에 떨어뜨리고 본인만 줍게 한다.
+     * 그때는 다른 기능이 막았더라도 바닥에 떨어뜨리고 본인만 줍게 한다. {@link #keepInBag}으로 등록한 물건이면 가방에 넣고 일반
+     * 물건을 대신 떨어뜨린다.
      */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDrop(PlayerDropItemEvent event) {
         var player = event.getPlayer();
+        var drop = event.getItemDrop();
+        var item = drop.getItemStack();
+        boolean full = !CustomItems.canReceive(player, item);
         boolean refused = event.isCancelled();
-        if (!refused && (!blockDrop || player.hasPermission(BYPASS))) {
+        if (!refused && (!blockDrop || player.hasPermission(BYPASS)) && !(full && staysInBag(item))) {
             return;
         }
-        var drop = event.getItemDrop();
-        if (!CustomItems.canReceive(player, drop.getItemStack())) {
+        if (full) {
+            var swapped = staysInBag(item) ? swapIntoBag(player, item) : null;
+            if (swapped != null) {
+                drop.setItemStack(swapped);
+            }
             event.setCancelled(false);
             drop.setOwner(player.getUniqueId());
             player.sendActionBar(messages.get("item.dropped-no-room"));

@@ -215,9 +215,8 @@ final class PoliceToolPhases {
             var pawnFree = pawn(c, suspect);
             stun(c, suspect);
             boolean stunned = heldStill(c, suspect);
-            var spill = StackPhases.closeFull(c, suspect, officer, STOLEN);
+            StackPhases.staysInBag(c, suspect, "POL-spill-helpless", STOLEN);
             var pawnStunned = pawn(c, suspect);
-            c.check("POL-spill-helpless", REFS, spill.ok(), "무방비일 때 가득 찬 가방으로 창이 닫혀도 도난품이 남고 남이 못 줍는다: " + spill);
             c.sleep(2_200);
             boolean freed = c.main(() -> dropRefused(suspect, 5)) == Boolean.FALSE;
             c.run(() -> suspect.player().closeInventory());
@@ -258,8 +257,9 @@ final class PoliceToolPhases {
             HealthPhases.hit(c, back.id, 2, null);
             boolean fainted = c.await(() -> HealthPhases.ph(c, back.id, "health_fainted").equals("true"), T);
             boolean closed = c.main(() -> back.player().getOpenInventory().getTopInventory().getSize() != 27);
-            var spilled = StackPhases.closeFull(c, back, officer, STOLEN);
-            c.check("POL-spill-fainted", REFS, spilled.ok(), "기절했을 때 가득 찬 가방으로 창이 닫혀도 도난품이 남고 남이 못 줍는다: " + spilled);
+            StackPhases.staysInBag(c, back, "POL-spill-fainted", STOLEN);
+            StackPhases.staysInBag(c, officer, "POL-spill-duty", TASER);
+            StackPhases.staysInBag(c, officer, "POL-spill-phone", "shktown:service_smartphone");
             boolean loot = c.main(() -> dropRefused(back, 4));
             boolean other = c.main(() -> !dropRefused(back, 5));
             // 상자 27칸 다음은 가방 9~35번 칸(27~53)과 핫바(54~)다

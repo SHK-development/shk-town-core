@@ -55,6 +55,9 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.command.admin.TimeCommands timeCommands;
     private kr.shkworld.shktown.listener.theft.VendingTheft vendingTheft;
     private kr.shkworld.shktown.listener.civil.StolenGoodsGuard stolenGoods;
+    private kr.shkworld.shktown.listener.item.ItemSafetyListener itemSafety;
+    /** 퇴근할 때 회수하는 공무직 전용 물품 ID. */
+    private volatile java.util.Set<String> issuedItems = java.util.Set.of();
     private kr.shkworld.shktown.listener.pawn.Pawnshop pawnshop;
     private TutorialLicenseGrantService tutorialGrants;
     private volatile TutorialLicenseGrantSettings tutorialGrantSettings;
@@ -196,7 +199,7 @@ public class SHKTown extends JavaPlugin {
         // 바닐라 발전 과제·레시피 해금 차단 (POL-067). 서버 설정(spigot.yml '*')과 함께 쓴다. DB와 무관하게 켠다.
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.VanillaAdvancementBlocker(), this);
         // 아이템 안전 규칙(투척 금지·거래 불가 전달 차단)도 DB·설정 오류와 무관하게 켠다.
-        var itemSafety = new kr.shkworld.shktown.listener.item.ItemSafetyListener(
+        itemSafety = new kr.shkworld.shktown.listener.item.ItemSafetyListener(
                 messages, getConfig().getBoolean("item-safety.block-player-drop", true),
                 getConfig().getBoolean("item-safety.block-container-transfer", true));
         getServer().getPluginManager().registerEvents(itemSafety, this);
@@ -248,6 +251,7 @@ public class SHKTown extends JavaPlugin {
                         kr.shkworld.shktown.listener.phone.Smartphone.itemId(getConfig()),
                         kr.shkworld.shktown.listener.phone.Smartphone.menu(getConfig()));
                 smartphone.enable();
+                itemSafety.keepInBag(smartphone::isPhone);
                 configs.registerKeys(smartphone::prepareReload, "phone.item-id", "ui.phone-menu");
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "스마트폰을 초기화하지 못했습니다.", e);
@@ -525,8 +529,9 @@ public class SHKTown extends JavaPlugin {
         });
     }
 
-    /** 공무직 전용 장비에는 인첸트와 개조를 할 수 없다 (ENCH-REQ-002). */
+    /** 공무직 전용 물품은 가방 밖으로 떨어지지 않고, 전용 장비에는 인첸트와 개조를 할 수 없다 (ENCH-REQ-002). */
     private void issuedGear(java.util.Set<String> items) {
+        issuedItems = items;
         if (equipment != null) {
             equipment.issued(items::contains);
         }
@@ -634,6 +639,8 @@ public class SHKTown extends JavaPlugin {
             new kr.shkworld.shktown.listener.civil.RestraintListener(restraints, messages).enable(this);
             stolenGoods = new kr.shkworld.shktown.listener.civil.StolenGoodsGuard(this::fainted, tools::stolen, messages);
             getServer().getPluginManager().registerEvents(stolenGoods, this);
+            itemSafety.keepInBag(stolenGoods::stolen);
+            itemSafety.keepInBag(item -> issuedItems.contains(kr.shkworld.shktown.integration.craftengine.CustomItems.id(item)));
             if (livingJobs != null && livingJobs.health() != null) {
                 livingJobs.health().downed(stolenGoods::downed);
             }

@@ -101,7 +101,7 @@ final class StackPhases {
         // 창을 닫을 때 커서에 든 물건은 서버가 가방에 넣고, 자리가 없으면 버린다. 버리기 금지가 그 물건을 없애면 안 된다.
         c.scenario("ST-cursor", "S13 버리기 금지", () -> {
             c.clearInventory(p);
-            c.run(() -> closeHolding(p.player(), LOG_E));
+            c.run(() -> closeHolding(p.player(), LOG_E, HELD));
             int room = c.count(p, LOG_E);
             var other = c.join("stk_other");
             var full = closeFull(c, p, other, LOG_E);
@@ -109,7 +109,10 @@ final class StackPhases {
                     "빈 칸 있음=" + room + " / 가득 참 " + full);
 
             c.clearInventory(p);
-            c.run(() -> p.player().getInventory().setItem(0, Ctx.item(LOG_E, 5)));
+            c.run(() -> {
+                fill(p.player());
+                p.player().getInventory().setItem(0, Ctx.item(LOG_E, 5));
+            });
             c.run(() -> p.player().dropItem(false));
             c.run(() -> p.player().dropItem(true));
             int kept = c.count(p, LOG_E);
@@ -122,7 +125,7 @@ final class StackPhases {
                 p.player().setItemOnCursor(null);
                 return click.isCancelled();
             });
-            c.check("ST-drop", "Q, Ctrl+Q, 창 밖 클릭은 그대로 막힌다", kept == 5 && outside, "Q 뒤 남은 수=" + kept + " 창 밖 막힘=" + outside);
+            c.check("ST-drop", "가방이 가득 차도 Q, Ctrl+Q, 창 밖 클릭은 그대로 막힌다", kept == 5 && outside, "Q 뒤 남은 수=" + kept + " 창 밖 막힘=" + outside);
             c.clearInventory(p);
             c.run(other::quit);
         });
@@ -257,23 +260,49 @@ final class StackPhases {
         }
     }
 
-    private static void closeHolding(Player player, String id) {
+    private static void closeHolding(Player player, String id, int amount) {
         player.openInventory(org.bukkit.Bukkit.createInventory(null, 27));
-        player.setItemOnCursor(Ctx.item(id, HELD));
+        player.setItemOnCursor(Ctx.item(id, amount));
         player.closeInventory();
     }
 
+    private static void fill(Player player) {
+        for (int slot = 0; slot < 36; slot++) {
+            player.getInventory().setItem(slot, new ItemStack(Material.STONE, 64));
+        }
+    }
+
+    /** 회수하거나 압수할 물건을 커서에 든 채 가득 찬 가방으로 창을 닫는다. 그 물건은 가방에 남고 돌 한 묶음이 본인 것으로 떨어져야 한다. */
+    static void staysInBag(Ctx c, Bot bot, String check, String id) {
+        var result = c.main(() -> {
+            var player = bot.player();
+            var saved = player.getInventory().getStorageContents();
+            near(player).forEach(Item::remove);
+            fill(player);
+            closeHolding(player, id, 1);
+            var ground = near(player);
+            var fell = ground.stream().map(drop -> drop.getItemStack().getType() + "x" + drop.getItemStack().getAmount()
+                    + (player.getUniqueId().equals(drop.getOwner()) ? " 본인" : " 주인 없음")).toList();
+            int bag = Ctx.count(player, id);
+            int stones = java.util.Arrays.stream(player.getInventory().getStorageContents())
+                    .filter(item -> item != null && item.getType() == Material.STONE).mapToInt(ItemStack::getAmount).sum();
+            ground.forEach(Item::remove);
+            player.getInventory().setStorageContents(saved);
+            return "가방=" + bag + " 돌=" + stones + " 바닥=" + fell;
+        });
+        c.check(check, "S13 버리기 금지", result.equals("가방=1 돌=" + 35 * 64 + " 바닥=[STONEx64 본인]"),
+                "가득 찬 가방으로 창을 닫아도 가방에 남고 일반 물건이 대신 떨어진다: " + id + " " + result);
+    }
+
     /** 가방을 돌로 채우고 커서에 물건을 든 채 창을 닫은 뒤 남과 본인이 차례로 줍게 한다. 가방은 처음대로 되돌린다. */
-    static Dropped closeFull(Ctx c, Bot owner, Bot other, String id) {
+    private static Dropped closeFull(Ctx c, Bot owner, Bot other, String id) {
         return c.main(() -> {
             var player = owner.player();
             var inventory = player.getInventory();
             var saved = inventory.getStorageContents();
             near(player).forEach(Item::remove);
-            for (int slot = 0; slot < 36; slot++) {
-                inventory.setItem(slot, new ItemStack(Material.STONE, 64));
-            }
-            closeHolding(player, id);
+            fill(player);
+            closeHolding(player, id, HELD);
             var ground = near(player).stream().filter(drop -> id.equals(CustomItems.id(drop.getItemStack()))).toList();
             int count = ground.stream().mapToInt(drop -> drop.getItemStack().getAmount()).sum();
             int others = Ctx.count(other.player(), id);

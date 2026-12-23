@@ -52,7 +52,8 @@ public final class StolenGoodsGuard implements Listener {
                 || stolen.get().stream().anyMatch(id -> CustomItems.count(player, id) > 0);
     }
 
-    private boolean stolen(ItemStack item) {
+    /** 체포할 때 없애는 도난품인가. */
+    public boolean stolen(ItemStack item) {
         return item != null && !item.isEmpty() && stolen.get().contains(CustomItems.id(item));
     }
 
@@ -60,7 +61,7 @@ public final class StolenGoodsGuard implements Listener {
         player.sendActionBar(messages.get("civil.tools.stolen-kept"));
     }
 
-    /** 가방에 되돌릴 자리가 없는 물건은 {@link kr.shkworld.shktown.listener.item.ItemSafetyListener}가 본인 것으로 떨어뜨린다. */
+    /** 가방에 되돌릴 자리가 없는 물건은 {@link kr.shkworld.shktown.listener.item.ItemSafetyListener}가 가방의 일반 물건과 바꿔 넣는다. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
         var player = event.getPlayer();
