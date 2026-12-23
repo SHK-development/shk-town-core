@@ -1396,6 +1396,9 @@ public class SHKTown extends JavaPlugin {
             taxis = new kr.shkworld.shktown.service.transit.TaxiRides(this, messages, settings::get, this::transitBlockedStates,
                     payments, mover, returns, alphaData.events());
             getServer().getPluginManager().registerEvents(taxis, this);
+            new kr.shkworld.shktown.service.transit.ReadyNotices(this, java.util.List.of(trains.readyNotice(),
+                    taxis.readyNotice(kr.shkworld.shktown.core.transit.TaxiKind.NORMAL),
+                    taxis.readyNotice(kr.shkworld.shktown.core.transit.TaxiKind.VIP))).enable();
         }
         transitUse = new kr.shkworld.shktown.service.transit.TransitUse(this, messages, settings::get,
                 this::transitBlockedStates, trips, buses, payments, boarding, trains, tickets,

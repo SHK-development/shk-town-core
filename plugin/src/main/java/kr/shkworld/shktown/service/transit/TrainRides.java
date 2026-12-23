@@ -263,9 +263,15 @@ public final class TrainRides implements Listener {
         return true;
     }
 
+    /** 다시 탈 수 있을 때까지 남은 초. */
     private int cooldown(Player player) {
         var used = player.getPersistentDataContainer().get(arrivedKey, PersistentDataType.LONG);
         return used == null ? 0 : TransitUse.secondsLeft(used, config.get().train().cooldownSeconds());
+    }
+
+    /** 다시 탈 수 있게 되면 알린다. */
+    public ReadyNotices.Cooldown readyNotice() {
+        return new ReadyNotices.Cooldown(this::cooldown, player -> messages.send(player, "transit-use.train.ready"));
     }
 
     private void refuse(Player player, String event, String message) {

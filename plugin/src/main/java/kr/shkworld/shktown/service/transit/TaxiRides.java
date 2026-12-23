@@ -152,6 +152,12 @@ public final class TaxiRides implements Listener {
         return used == null ? 0 : TransitUse.secondsLeft(used, config.get().taxi().plan(kind).cooldownSeconds());
     }
 
+    /** 이 종류를 다시 부를 수 있게 되면 알린다. */
+    public ReadyNotices.Cooldown readyNotice(TaxiKind kind) {
+        return new ReadyNotices.Cooldown(player -> cooldown(player, kind),
+                player -> messages.send(player, "transit-use.taxi.ready", "kind", TripRecord.Kind.of(kind).label()));
+    }
+
     private void used(Ride ride) {
         ride.player.getPersistentDataContainer().set(usedKeys.get(ride.kind), PersistentDataType.LONG, System.currentTimeMillis());
     }

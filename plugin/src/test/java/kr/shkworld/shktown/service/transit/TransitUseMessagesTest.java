@@ -35,7 +35,7 @@ class TransitUseMessagesTest {
     @Test
     void playerFlowMessagesExist() {
         for (var key : List.of("players-only", "usage", "not-here", "in-use", "taxi.object", "taxi.use-phone", "taxi.reserved",
-                "taxi.waiting", "taxi.riding", "taxi.arrived", "taxi.arrived-free", "taxi.returned", "taxi.left", "taxi.not-called",
+                "taxi.waiting", "taxi.riding", "taxi.arrived", "taxi.arrived-free", "taxi.ready", "train.ready", "taxi.returned", "taxi.left", "taxi.not-called",
                 "taxi.cannot-cancel", "list-header", "list-line", "list-line-undecided", "list-more", "bus.object",
                 "bus.teleport-object", "bus.board-name", "bus.board-here", "bus.board-coming", "bus.board-by-click",
                 "bus.board-command", "bus.no-line", "bus.waiting", "bus.bell-off", "bus.reserved-action", "bus.last-loop",

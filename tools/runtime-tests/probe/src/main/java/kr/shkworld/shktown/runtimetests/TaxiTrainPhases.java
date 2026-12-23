@@ -32,6 +32,7 @@ import org.bukkit.Material;
  *   <li>TAXI-fail: 내릴 자리가 없으면 부른 곳으로 돌아와 돌려받고 재사용 대기가 없다.</li>
  *   <li>TRAIN-ticket: 판매원 가까이에서만 사고, 산 만큼만 낸다.</li>
  *   <li>TRAIN-ride: 개찰구에서 표 1장을 쓰고 대기 구역에 있다가 다음 출발 때 상대 역으로 간다.</li>
+ *   <li>TRAIN-ready: 재사용 대기가 끝나면 다시 탈 수 있다고 알린다.</li>
  *   <li>TRAIN-cancel: 웅크려 취소 화면을 불러도 기다림은 유지되고, 취소하면 승강장으로 가며 표는 돌려받지 않는다.</li>
  *   <li>TRAIN-quit, TRAIN-fail: 접속 종료는 표를 돌려받지 않고, 이동 실패는 돌려받으며 재사용 대기가 없다.</li>
  *   <li>TRANSIT-recover: 강제 종료 뒤 대기·탑승 중 택시와 기차표는 돌려받고 버스는 정산한다. 두 번 처리하지 않는다.</li>
@@ -41,6 +42,8 @@ import org.bukkit.Material;
 final class TaxiTrainPhases {
     private static final String REFS = "transit.md 10장 (TRANSIT-REQ-080~097)";
     private static final String TICKET = "shktown:transit_train_ticket";
+    /** transit.yml 기본 파일의 기차 재사용 대기 줄. 빈칸 수가 달라 택시 줄과 구분된다. */
+    private static final String TRAIN_COOLDOWN = "cooldown-seconds: 300         #";
     private static final long T = 65_000;
     /** 출발 (400.5, 800.5) → 건물 (430.5, 840.5): 맨해튼 거리 70. */
     private static final long FARE = 4_500 + 10 * 70;
@@ -296,6 +299,11 @@ final class TaxiTrainPhases {
             stand(c, bot, gate);
             useBlock(c, bot, gate);
             boolean cooldown = c.await(() -> bot.saw("뒤에 다시 탈 수 있어요"), 5_000);
+            boolean early = bot.saw("이제 기차를 다시 탈 수 있어요");
+            TransitProbe.edit(c, TRAIN_COOLDOWN, "cooldown-seconds: 5 #");
+            boolean ready = c.await(() -> bot.saw("이제 기차를 다시 탈 수 있어요"), 10_000);
+            TransitProbe.edit(c, "cooldown-seconds: 5 #", TRAIN_COOLDOWN);
+            c.check("TRAIN-ready", REFS, !early && ready, "대기 중 알림 " + early + ", 끝난 뒤 알림 " + ready);
             c.check("TRAIN-ride", REFS, none && waits && kept && there && second <= 1 && closed && cooldown && c.count(bot, TICKET) == 1, "표 없음 " + none + ", 대기 "
                     + waits + ", 벗어나면 되돌림 " + kept + ", 도착 " + there + " (매분 " + second + "초), 기록 [" + TransitProbe.trip(c, bot) + "], 재사용 대기 " + cooldown + ", 표 "
                     + c.count(bot, TICKET) + "장");
