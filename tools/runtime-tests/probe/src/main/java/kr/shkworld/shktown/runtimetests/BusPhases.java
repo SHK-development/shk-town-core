@@ -37,6 +37,7 @@ import org.bukkit.inventory.ItemStack;
  *
  * <ul>
  *   <li>BUS-map-set: 등록만으로 재시작 없이 노선이 생긴다. 정류장이 한 곳뿐이면 운행하지 않는다.</li>
+ *   <li>BUS-stop-map: 정류장에서 떨어진 벽의 노선도를 우클릭해 노선을 고르고, 안내 글자는 벽 앞에 뜬다. 버스 모델은 나타나지 않는다.</li>
  *   <li>BUS-no-cabin: 객실이 없으면 버스는 서지만 신청할 수 없고 요금도 받지 않는다.</li>
  *   <li>BUS-bell: 신청하면 500원을 한 번 내고, 버스가 서 있을 때 객실로 들어간다. 번호를 붙여 등록한 하차벨 버튼을 우클릭하면 다음 정류장에서 내린다.</li>
  *   <li>BUS-wait: 기다리는 동안 고개를 돌려도 유지되고, 웅크리거나 접속을 끊으면 모두 돌려받는다.</li>
@@ -119,10 +120,35 @@ final class BusPhases {
             stand(c, rider, cityhall);
             double before = c.balance(rider);
             c.run(rider::take);
-            boolean came = clickBus(c, rider);
+            boolean came = clickBoard(c, rider);
             var told = c.commandAny(rider, BOARD, 5_000, "아직 준비 중이라 탈 수 없어요");
             c.check("BUS-no-cabin", REFS, came && Ctx.has(told, "아직 준비 중") && c.balance(rider) == before
-                    && trips(c, rider) == 0, "버스 정차 " + came + ", 신청=" + told + ", " + detail(c, rider, before));
+                    && trips(c, rider) == 0, "안내 " + came + ", 신청=" + told + ", " + detail(c, rider, before));
+        });
+
+        c.scenario("BUS-stop-map", REFS, () -> {
+            // 정류장 지점에서 12블록 떨어진 벽 (정류장은 서쪽)
+            var wall = ground(c, world, 412.5, 400.5).add(0, 2, 0);
+            c.run(() -> {
+                for (int z = -1; z <= 1; z++) {
+                    for (int y = -1; y <= 1; y++) {
+                        wall.clone().add(0, y, z).getBlock().setType(Material.STONE, false);
+                    }
+                }
+            });
+            var set = registerBlock(c, admin, "bus_cityhall_map", wall);
+            stand(c, rider, cityhall.clone().add(8, 0, 0));
+            c.run(rider::take);
+            useBlock(c, rider, wall.clone().add(0, 1, 0));
+            boolean listed = c.await(() -> rider.saw("초 뒤 도착") || rider.saw("정차 중"), 5_000);
+            boolean text = c.await(() -> rider.player().getNearbyEntities(12, 6, 12).stream()
+                    .filter(org.bukkit.entity.TextDisplay.class::isInstance).map(org.bukkit.entity.Entity::getLocation)
+                    .anyMatch(at -> Math.abs(at.getX() - (wall.getX() - 0.7)) < 0.05 && Math.abs(at.getZ() - wall.getZ()) < 0.05), T);
+            // 버스가 설 만큼 지나는 동안 모델도, 정류장 자리의 누르는 안내도 없다
+            boolean model = c.await(() -> cityhall.getNearbyEntities(8, 6, 8).stream()
+                    .anyMatch(entity -> entity instanceof Interaction || entity instanceof org.bukkit.entity.ItemDisplay), 15_000);
+            c.check("BUS-stop-map", REFS, Ctx.has(set, "이 위치를 쓰는 설정: transit.yml") && listed && text && !model,
+                    "등록=" + set + ", 노선 " + listed + ", 벽 앞 글자 " + text + ", 버스 모델이나 옛 안내 " + model);
         });
 
         register(c, admin, "bus_interior_south", cabin);
@@ -381,13 +407,13 @@ final class BusPhases {
             var bot = c.join("bus_island2");
             c.setBalance(bot, 10_000);
             stand(c, bot, a);
-            boolean stands = clickBus(c, bot);
+            boolean stands = clickBoard(c, bot);
             var refused = c.commandAny(bot, "교통 이용 bus_cityhall", 5_000, "없어요", "갈 수 없어요", "도착했어요");
             var arrived = c.commandAny(bot, "교통 이용 island2_b", 5_000, "도착했어요");
             boolean there = c.main(() -> near(bot, b));
             c.ticks(20);
             c.check("BUS-teleport", REFS, !opened.equals(shipped) && stands && !Ctx.has(refused, "도착했어요") && there
-                    && 10_000 - c.balance(bot) == 500, "버스 표시 " + stands + ", 1섬 정류장=" + refused + ", 이동=" + arrived + "/" + there
+                    && 10_000 - c.balance(bot) == 500, "안내 " + stands + ", 1섬 정류장=" + refused + ", 이동=" + arrived + "/" + there
                             + ", 기록 [" + trip(c, bot) + "], 낸 돈 " + (10_000 - c.balance(bot)));
             c.run(bot::quit);
         });
@@ -430,10 +456,10 @@ final class BusPhases {
         });
     }
 
-    /** 근처에 버스가 나타나면(우클릭 폭 3.6) 우클릭한다. */
-    private static boolean clickBus(Ctx c, Bot bot) {
+    /** 노선도를 등록하지 않은 정류장의 안내 글자(우클릭 폭 1.6)를 우클릭한다. */
+    private static boolean clickBoard(Ctx c, Bot bot) {
         return c.await(() -> bot.player().getNearbyEntities(12, 6, 12).stream()
-                .filter(entity -> entity instanceof Interaction click && Math.abs(click.getInteractionWidth() - 3.6F) < 0.01)
+                .filter(entity -> entity instanceof Interaction click && Math.abs(click.getInteractionWidth() - 1.6F) < 0.01)
                 .findFirst().map(entity -> {
                     Bukkit.getPluginManager().callEvent(new PlayerInteractEntityEvent(bot.player(), entity, EquipmentSlot.HAND));
                     return true;

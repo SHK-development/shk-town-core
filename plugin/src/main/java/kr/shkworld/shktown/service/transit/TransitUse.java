@@ -205,6 +205,11 @@ public final class TransitUse implements Listener {
         return config.get().train().gateAt(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()).isPresent();
     }
 
+    /** 이 블록을 노선도로 쓰는 버스 정류장. */
+    Optional<Station> stopByMap(Block block) {
+        return config.get().network().stopByMap(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+    }
+
     /** 개찰구나 기차를 우클릭했다. */
     void boardTrain(Player player, Block gate) {
         if (trains == null) {

@@ -1546,7 +1546,7 @@ transit-use:
     board-name: '<white><station></white>'
     board-here: '<aqua><line></aqua> <white>정차 중</white> <gray>· <seconds>초 뒤 출발</gray>'
     board-coming: '<aqua><line></aqua> <gray>·</gray> <white><seconds>초 뒤 도착</white>'
-    board-by-click: '<gray>정류장을 우클릭해 탈 버스를 골라 주세요.</gray>'
+    board-by-click: '<gray>정류장의 노선도나 안내 글자를 우클릭해 탈 버스를 골라 주세요.</gray>'
     board-command: '<gray>타려면 /교통 버스 <id></gray>'
     no-line: '이 정류장에 서는 버스가 아니에요. 정류장에서 탈 버스를 골라 주세요.'
     # 탑승을 신청하고 버스를 기다리는 동안 (액션바)

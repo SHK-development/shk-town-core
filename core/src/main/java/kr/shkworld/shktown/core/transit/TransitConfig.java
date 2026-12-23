@@ -6,6 +6,7 @@ import kr.shkworld.shktown.core.location.Point;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -97,7 +98,7 @@ public record TransitConfig(Optional<Long> busFare, TrainLine train, TaxiRules t
                 objects(section(root, "objects", warnings), warnings),
                 searchRange(section(root, "move", warnings), warnings), blocked(root, warnings),
                 whole(root, "combat-seconds", "", DEFAULT_COMBAT_SECONDS, 0, MAX_COMBAT_SECONDS, warnings),
-                hub(section(bus, "hub", warnings), warnings), new TransitNetwork(stations, routes), warnings);
+                hub(section(bus, "hub", warnings), warnings), new TransitNetwork(stations, routes, stopMaps(stations, registry)), warnings);
     }
 
     // --- 요금 ---
@@ -133,7 +134,7 @@ public record TransitConfig(Optional<Long> busFare, TrainLine train, TaxiRules t
 
     private static TransitObjects objects(Map<?, ?> objects, List<String> warnings) {
         var d = TransitObjects.DEFAULT;
-        return new TransitObjects(size(objects, "view-distance", "objects", d.viewDistance(), 1, 256, warnings),
+        return new TransitObjects(size(objects, "view-distance", "objects", d.viewDistance(), 1, 256, warnings), flag(objects, "show-buses", "objects", d.showBuses(), warnings),
                 size(objects, "side-gap", "objects", d.sideGap(), 0, 32, warnings),
                 look(section(objects, "bus", warnings), "objects.bus", d.bus(), warnings),
                 look(section(objects, "taxi-stand", warnings), "objects.taxi-stand", d.taxiStand(), warnings));
@@ -158,6 +159,15 @@ public record TransitConfig(Optional<Long> busFare, TrainLine train, TaxiRules t
                 (float) size(look, "turn", where, d.turn(), -360, 360, warnings),
                 (float) size(look, "click-width", where, d.clickWidth(), 0.5, 16, warnings),
                 (float) size(look, "click-height", where, d.clickHeight(), 0.5, 16, warnings));
+    }
+
+    private static boolean flag(Map<?, ?> section, String key, String where, boolean fallback, List<String> warnings) {
+        var value = section.get(key);
+        if (value == null || value instanceof Boolean) {
+            return value == null ? fallback : (Boolean) value;
+        }
+        warnings.add(where + "." + key + ": true 또는 false여야 합니다 (" + value + "), " + fallback + " 사용");
+        return fallback;
     }
 
     static double size(Map<?, ?> section, String key, String where, double fallback, double min, double max,
@@ -431,6 +441,20 @@ public record TransitConfig(Optional<Long> busFare, TrainLine train, TaxiRules t
             refs.addAll(numbered);
         }
         return List.copyOf(refs);
+    }
+
+    /** 버스 정류장마다 등록한 노선도 블록: {@code <정류장 ID>_map}, {@code <정류장 ID>_map_2} … 설정에 따로 적지 않는다. */
+    private static Map<String, List<Station>> stopMaps(List<Station> stations, LocationRegistry registry) {
+        var result = new LinkedHashMap<String, List<Station>>();
+        for (var stop : stations) {
+            if (stop.mode() == TransitMode.BUS) {
+                var maps = cabinPoints(withNumbered(stop.id() + LocationRegistry.STOP_MAP, registry), "노선도", stop.island(), registry, new ArrayList<>());
+                if (!maps.isEmpty()) {
+                    result.put(stop.id(), maps);
+                }
+            }
+        }
+        return result;
     }
 
     private static List<Station> cabinPoints(Object value, String name, String island, LocationRegistry registry,

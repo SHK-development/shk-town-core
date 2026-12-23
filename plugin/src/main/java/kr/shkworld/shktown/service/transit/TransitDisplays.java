@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.transit;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -21,6 +22,8 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
@@ -30,12 +33,14 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
 import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
 /**
  * 정류장·승강장에 세워 두는 버스·택시와 도착 안내판, 기차 출발 안내 (TRANSIT-REQ-057·063·094). 등록한 지점만으로 만들므로 따로 설치하지 않는다.
- * 순환 버스는 시간표에서 서 있는 동안에만 보이고, 택시와 순간이동 버스는 늘 서 있다.
+ * 도착 안내는 정류장의 노선도 위에 띄우고, 노선도를 등록하지 않은 정류장에서는 안내를 우클릭해 탄다. 버스 모델은 켰을 때만({@code
+ * objects.show-buses}) 세우며, 순환 버스는 시간표에서 서 있는 동안에만 보인다. 택시 표지판은 늘 서 있다.
  *
  * <p>근처에 플레이어가 있을 때만 엔티티를 만들고 월드에 저장하지 않는다. 우클릭은 {@link TransitClicks}가 받는다.
  */
@@ -44,6 +49,9 @@ public final class TransitDisplays {
     /** 근처에 플레이어가 있는지 보고 도착 안내를 고치는 간격({@link #TICKS} 단위). */
     private static final int SLOW_EVERY = 5;
     private static final double BOARD_HEIGHT = 2.4;
+    /** 벽에 붙은 노선도의 안내를 벽 앞으로 떨어뜨리는 거리 (블록 가운데에서). */
+    private static final double BOARD_FRONT = 0.7;
+    private static final List<BlockFace> SIDES = List.of(BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH, BlockFace.WEST);
 
     /** 우클릭한 대상. {@code route}는 순환 버스일 때만 있다. */
     record Target(Station station, Optional<BusRoute> route) {
@@ -57,18 +65,26 @@ public final class TransitDisplays {
         final TransitObjects.Spot spot;
         final String item;
         final Supplier<Component> label;
+        /** 노선도 위의 안내면 그 정류장. 벽 속에 묻히지 않게 이쪽으로 난 면 앞에 띄운다. */
+        final Optional<Station> map;
         boolean near;
         List<Entity> entities = List.of();
         TextDisplay text;
 
         Place(Optional<Target> target, String world, Optional<TransitObjects.Look> look, TransitObjects.Spot spot, String item,
               Supplier<Component> label) {
+            this(target, world, look, spot, item, label, Optional.empty());
+        }
+
+        Place(Optional<Target> target, String world, Optional<TransitObjects.Look> look, TransitObjects.Spot spot, String item,
+              Supplier<Component> label, Optional<Station> map) {
             this.target = target;
             this.world = world;
             this.look = look;
             this.spot = spot;
             this.item = item;
             this.label = label;
+            this.map = map;
         }
     }
 
@@ -99,9 +115,11 @@ public final class TransitDisplays {
         var next = new ArrayList<Place>();
         for (var stop : network.stations(TransitMode.BUS)) {
             var routes = network.routesServing(stop.id());
-            var standing = new ArrayList<>(routes.stream().filter(BusRoute::scheduled).toList());
-            boolean board = !standing.isEmpty();
-            routes.stream().filter(route -> !route.scheduled()).findFirst().ifPresent(standing::add);
+            var standing = new ArrayList<BusRoute>();
+            if (objects.showBuses()) {
+                routes.stream().filter(BusRoute::scheduled).forEach(standing::add);
+                routes.stream().filter(route -> !route.scheduled()).findFirst().ifPresent(standing::add);
+            }
             for (int slot = 0; slot < standing.size(); slot++) {
                 var route = standing.get(slot);
                 next.add(new Place(Optional.of(new Target(stop, Optional.of(route).filter(BusRoute::scheduled))), stop.world(), Optional.of(objects.bus()),
@@ -109,7 +127,12 @@ public final class TransitDisplays {
                         () -> messages.get(route.scheduled() ? "transit-use.bus.object" : "transit-use.bus.teleport-object",
                                 "line", route.label())));
             }
-            if (board) {
+            var maps = TransitObjects.boards(network.maps(stop.id()));
+            for (var map : maps) {
+                next.add(new Place(Optional.empty(), map.world(), Optional.empty(), new TransitObjects.Spot(Math.floor(map.x()) + 0.5,
+                        Math.floor(map.y()) + 1.1, Math.floor(map.z()) + 0.5, 0), "", () -> arrivals(stop, config.get()), Optional.of(stop)));
+            }
+            if (maps.isEmpty() && (!objects.showBuses() || routes.stream().anyMatch(BusRoute::scheduled))) {
                 next.add(new Place(Optional.of(new Target(stop, Optional.empty())), stop.world(), Optional.empty(),
                         new TransitObjects.Spot(stop.x(), stop.y() + BOARD_HEIGHT, stop.z(), stop.yaw()), "", () -> arrivals(stop, config.get())));
             }
@@ -194,7 +217,9 @@ public final class TransitDisplays {
                         new Vector3f(look.scaleX(), look.scaleY(), look.scaleZ()), new AxisAngle4f()));
             }));
         }
-        place.text = world.spawn(location(world, place, place.look.map(look -> look.clickHeight() + 0.3).orElse(0.0)), TextDisplay.class, display -> {
+        var at = location(world, place, place.look.map(look -> look.clickHeight() + 0.3).orElse(0.0));
+        place.map.ifPresent(stop -> at.add(front(at.clone().subtract(0, 1, 0).getBlock(), stop)));
+        place.text = world.spawn(at, TextDisplay.class, display -> {
             display.setPersistent(false);
             display.text(place.label.get());
             display.setBillboard(Display.Billboard.CENTER);
@@ -203,6 +228,17 @@ public final class TransitDisplays {
         made.add(place.text);
         place.target.ifPresent(target -> made.add(clickBox(world, place, target)));
         place.entities = List.copyOf(made);
+    }
+
+    /** 노선도가 벽 블록이면 비어 있는 옆면 중 정류장에 가까운 쪽으로 옮길 거리. 버튼처럼 벽 앞에 놓인 블록은 그대로 둔다. */
+    private static Vector front(Block map, Station stop) {
+        if (!map.isCollidable()) {
+            return new Vector();
+        }
+        return SIDES.stream().filter(side -> !map.getRelative(side).isCollidable())
+                .min(Comparator.comparingDouble(side -> Math.hypot(map.getX() + 0.5 + side.getModX() - stop.x(),
+                        map.getZ() + 0.5 + side.getModZ() - stop.z())))
+                .map(side -> side.getDirection().multiply(BOARD_FRONT)).orElseGet(Vector::new);
     }
 
     private Entity clickBox(World world, Place place, Target target) {
@@ -226,6 +262,8 @@ public final class TransitDisplays {
             lines.add(messages.get(arrival.here() ? "transit-use.bus.board-here" : "transit-use.bus.board-coming",
                     "line", arrival.route().label(), "seconds", String.valueOf(arrival.seconds())));
         }
+        current.network().routesServing(stop.id()).stream().filter(route -> !route.scheduled())
+                .forEach(route -> lines.add(messages.get("transit-use.bus.teleport-object", "line", route.label())));
         return Component.join(JoinConfiguration.newlines(), lines);
     }
 
