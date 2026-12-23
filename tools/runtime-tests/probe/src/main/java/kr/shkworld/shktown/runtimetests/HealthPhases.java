@@ -344,9 +344,13 @@ final class HealthPhases {
             double afterTeleport = c.main(() -> online(id).getLocation().distance(before));
             boolean workBlocked = !workStart(c, id);
             var zombie = spawnZombie(c, id);
-            double zombieBefore = c.main(zombie::getHealth);
-            c.run(() -> zombie.damage(4, online(id)));
-            double zombieAfter = c.main(zombie::getHealth);
+            var zombieHealth = c.main(() -> { // 햇빛에 타는 피해가 끼지 않게 같은 틱에 잰다
+                double untouched = zombie.getHealth();
+                zombie.damage(4, online(id));
+                return new double[] {untouched, zombie.getHealth()};
+            });
+            double zombieBefore = zombieHealth[0];
+            double zombieAfter = zombieHealth[1];
             c.run(zombie::remove);
             c.check("VH-faint-block", "기절 중 채팅·이동·명령 텔레포트·생활 작업·공격 차단 (채팅은 기획, 나머지는 [임시] 설정)",
                     chatBlocked && moved < 0.01 && !teleported && afterTeleport < 0.01 && workBlocked && zombieAfter == zombieBefore,

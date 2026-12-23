@@ -95,6 +95,8 @@ public class SHKTown extends JavaPlugin {
     /** CraftEngine이 없거나 equipment.yml이 잘못되면 null. */
     private kr.shkworld.shktown.service.equipment.EquipmentService equipment;
     private kr.shkworld.shktown.service.equipment.LookService looks;
+    /** 상자, 서적, 꾸러미 열기가 함께 쓴다. */
+    private final kr.shkworld.shktown.listener.item.OpenGuard openGuard = new kr.shkworld.shktown.listener.item.OpenGuard();
     /** 폰 공지 (notices.yml). */
     private kr.shkworld.shktown.service.notice.Notices notices;
     /** 폰 알바 현황 (프리미엄 전용). 잠수 알바나 프리미엄이 꺼져 있으면 null. */
@@ -428,7 +430,7 @@ public class SHKTown extends JavaPlugin {
     /** 벌목·채광 상자와 낚시 보따리 열기 (loot-boxes.yml). */
     private void enableLootBoxes() {
         try {
-            var boxes = new kr.shkworld.shktown.listener.item.LootBoxes(this, messages, gate,
+            var boxes = new kr.shkworld.shktown.listener.item.LootBoxes(this, messages, gate, openGuard,
                     kr.shkworld.shktown.config.item.LootBoxConfig.load(
                             kr.shkworld.shktown.config.ServerYaml.load(this, "loot-boxes.yml")));
             boxes.enable();
@@ -450,7 +452,7 @@ public class SHKTown extends JavaPlugin {
         bench.enable();
         var mods = new kr.shkworld.shktown.listener.equipment.ModBench(this, messages, equipment, gate);
         mods.enable();
-        new kr.shkworld.shktown.listener.equipment.ScrollOpener(this, messages, equipment, gate, mods).enable();
+        new kr.shkworld.shktown.listener.equipment.ScrollOpener(this, messages, equipment, gate, mods, openGuard).enable();
         var testWear = new kr.shkworld.shktown.listener.equipment.TestWearMenu(this, messages);
         testWear.enable();
         npcMenu("마법부여장", bench::open);

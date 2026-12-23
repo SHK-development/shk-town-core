@@ -1904,6 +1904,7 @@ gear-bench:
   take: '<green>눌러서 받기'
   closed: '<#B8434E>지금은 이용할 수 없습니다'
   not-allowed: '<#B8434E>이 장비에는 쓸 수 없습니다'
+  not-gear: '<#B8434E>여기에는 올릴 수 없습니다'
   broken: '<#B8434E>파괴된 장비에는 쓸 수 없습니다'
   need-repair: '<#B8434E>수리한 뒤에 올려 주세요'
   changed: '<#B8434E>올린 물건을 다시 확인해 주세요'

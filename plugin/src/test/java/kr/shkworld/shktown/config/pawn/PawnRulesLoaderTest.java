@@ -37,7 +37,7 @@ class PawnRulesLoaderTest {
         assertEquals(96_500, smallMean, 1e-6);
 
         var bag = rules.appraisals().get("shktown:theft_vinyl_bag");
-        var goods = bag.independent().stream().filter(p -> !p.item().equals("shktown:mod_booster")).toList(); // 촉진제는 임시로 더한 줄
+        var goods = bag.independent();
         assertEquals(8, goods.size(), "통조림이 황도·꽁치 두 줄이 됐다 (POL-103)");
         assertEquals(22, goods.stream().mapToInt(p -> p.rolls()).sum(), "총 판정 22회 (통조림 3회가 두 품목 3회씩)");
         assertEquals(60.0, bag.independent().stream().filter(p -> p.item().startsWith("shktown:facility_") && p.item().endsWith("_can"))

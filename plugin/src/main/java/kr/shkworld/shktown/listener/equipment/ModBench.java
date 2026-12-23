@@ -230,6 +230,7 @@ public final class ModBench extends GearBench {
         }
         var gear = equipment.gear(item).orElse(null);
         if (gear == null) {
+            show(player, session, messages.get("gear-bench.not-gear"));
             return;
         }
         var refusal = refusal(gear, scroll(player));

@@ -33,12 +33,14 @@ public final class LootBoxes implements Listener {
     private final JavaPlugin plugin;
     private final Messages messages;
     private final ServiceGate gate;
+    private final OpenGuard guard;
     private LootBoxConfig config;
 
-    public LootBoxes(JavaPlugin plugin, Messages messages, ServiceGate gate, LootBoxConfig config) {
+    public LootBoxes(JavaPlugin plugin, Messages messages, ServiceGate gate, OpenGuard guard, LootBoxConfig config) {
         this.plugin = plugin;
         this.messages = messages;
         this.gate = gate;
+        this.guard = guard;
         this.config = config;
     }
 
@@ -62,6 +64,9 @@ public final class LootBoxes implements Listener {
         }
         event.setCancelled(true);
         var player = event.getPlayer();
+        if (guard.justOpened(player)) {
+            return;
+        }
         if (!gate.accepting()) {
             messages.show(player, gate.refusal());
             return;
@@ -82,6 +87,7 @@ public final class LootBoxes implements Listener {
         for (var item : items) {
             CustomItems.give(player, item);
         }
+        guard.opened(player);
         player.saveData();
         plugin.getLogger().info("[상자] player=" + player.getUniqueId() + ", box=" + id + " → " + prizes);
         show(player, id, items);
