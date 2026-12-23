@@ -209,9 +209,9 @@ taxi:
     - {ref: building_05, name: 상어종합운동장}
     - {ref: building_06, name: 정부청사·시청}
     - {ref: building_07, name: 상어고등학교}
-    - {ref: building_08, name: 아파트2차 북단지 동쪽 입구}
+    - {ref: building_08, name: 아파트2차 북단지 동문}
     - {ref: building_09, name: 제작소}
-    - {ref: building_10, name: 아파트1차 동쪽 입구}
+    - {ref: building_10, name: 아파트1차 동문}
     - {ref: building_11, name: 서부주택단지}
     - {ref: building_12, name: 목공가구점}
     - {ref: building_13, name: 가구점}
@@ -228,13 +228,13 @@ taxi:
     - {ref: building_24, name: 미정 7, open: false}
     - {ref: building_25, name: 미정 8, open: false}
     - {ref: building_26, name: 제련소}
-    - {ref: building_27, name: 아파트1차 북쪽 입구}
-    - {ref: building_28, name: 아파트1차 서쪽 입구}
-    - {ref: building_29, name: 아파트1차 남쪽 입구}
-    - {ref: building_30, name: 아파트2차 북단지 서쪽 입구}
-    - {ref: building_31, name: 아파트2차 북단지 남쪽 입구}
-    - {ref: building_32, name: 아파트2차 남단지 서쪽 입구}
-    - {ref: building_33, name: 아파트2차 남단지 동쪽 입구}
+    - {ref: building_27, name: 아파트1차 북문}
+    - {ref: building_28, name: 아파트1차 서문}
+    - {ref: building_29, name: 아파트1차 남문}
+    - {ref: building_30, name: 아파트2차 북단지 서문}
+    - {ref: building_31, name: 아파트2차 북단지 남문}
+    - {ref: building_32, name: 아파트2차 남단지 서문}
+    - {ref: building_33, name: 아파트2차 남단지 동문}
     - {ref: building_34, name: 미정 9, open: false}
     - {ref: building_35, name: 미정 10, open: false}
     - {ref: building_36, name: 미정 11, open: false}
