@@ -225,9 +225,9 @@ final class Ctx {
             var economy = Bukkit.getServicesManager().load(Economy.class);
             double now = economy.getBalance(bot.player());
             if (now > target) {
-                economy.withdrawPlayer(bot.player(), now - target);
+                economy.withdrawPlayer(bot.player(), Math.round((now - target) * 100) / 100.0);
             } else if (now < target) {
-                economy.depositPlayer(bot.player(), target - now);
+                economy.depositPlayer(bot.player(), Math.round((target - now) * 100) / 100.0);
             }
         });
     }

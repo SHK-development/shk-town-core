@@ -909,7 +909,7 @@ final class FarmingPhases {
             c.check("FARM-P4-claim-imported", "FARMING-REQ-002", c.await(() -> owned(c, "F1") == 1, T), "F1 소유=" + owned(c, "F1"));
 
             // 구역을 옮겨 밖에 남은 밭: 농사는 farming.yml을 거절하지만 /shkmap plots로 정리할 수 있다. 주인이 있으면 빼지 않는다.
-            c.run(() -> builtField(1098, 1020, WET_POT));
+            c.run(() -> builtField(1080, 1026, WET_POT));
             var good = Files.readString(file, StandardCharsets.UTF_8);
             Files.writeString(file, good.replaceFirst("(?m)^plots:.*$",
                     "$0\n  - {id: OUT1, x: 10, y: -61, z: 10}\n  - {id: OUT2, x: 20, y: -61, z: 10}"), StandardCharsets.UTF_8);
