@@ -59,6 +59,7 @@ final class BusPhases {
     private static final long T = 25_000;
     private static final String LINE = "남부 순환";
     private static final String BOARD = "교통 버스 south_loop";
+    private static final String TICKET = "shktown:service_inventory_expand_1";
     /** 500원 가운데 절반이 국고로 간다. */
     private static final String PAID = "BUS COMPLETED 500 0 250";
     private static final String CANCELLED = "BUS CANCELLED 500 500 0";
@@ -176,15 +177,22 @@ final class BusPhases {
             useBlock(c, rider, bell.clone().add(0, 1, 0));
             boolean quiet = c.main(() -> !rider.saw("음식과 회복 아이템만") && !rider.saw("스마트폰을 쓸 수 없어요"));
             boolean pressed = c.main(() -> ((org.bukkit.block.data.Powerable) bell.getBlock().getBlockData()).isPowered());
+            // 우클릭하면 바로 쓰이는 아이템(추가 인벤토리 확장권)은 벨을 눌러도 줄지 않고, 내린 뒤에는 쓰인다
+            c.run(() -> rider.player().getInventory().addItem(Ctx.item(TICKET, 1)));
+            boolean ticket = WorkbenchPhases.holdFrom(c, rider, TICKET);
+            useBlock(c, rider, bell.clone().add(0, 1, 0));
+            boolean kept = ticket && c.count(rider, TICKET) == 1;
             boolean rang = c.await(() -> rider.saw("하차벨을 눌렀어요") || rider.saw("에서 내렸어요"), 5_000);
             boolean alighted = c.await(() -> rider.saw("에서 내렸어요"), T);
             c.ticks(10);
             boolean there = c.main(() -> near(rider, workshop) || near(rider, cityhall));
+            useBlock(c, rider, bell.clone().add(0, 1, 0));
+            boolean spent = c.await(() -> c.count(rider, TICKET) == 0, 5_000);
             boolean paid = ended(c, rider, PAID, before, 500) && trips(c, rider) == 1;
             long treasury = TransitProbe.treasury(c, rider);
-            c.check("BUS-bell", REFS, inside && phone && pressed && quiet && rang && alighted && there && paid && treasury == 250
+            c.check("BUS-bell", REFS, inside && phone && kept && spent && pressed && quiet && rang && alighted && there && paid && treasury == 250
                             && Ctx.has(bellSet, "이 위치를 쓰는 설정: transit.yml"),
-                    "벨 등록=" + bellSet + ", 객실 " + inside + ", 벨 " + rang + "(버튼 눌림 " + pressed + ", 휴대폰 들고 " + phone + ", 아이템 안내 없음 " + quiet + ")" + ", 하차 " + alighted + "/" + there + ", " + detail(c, rider, before)
+                    "벨 등록=" + bellSet + ", 객실 " + inside + ", 벨 " + rang + "(버튼 눌림 " + pressed + ", 휴대폰 들고 " + phone + ", 아이템 안내 없음 " + quiet + "), 확장권 타는 동안 남음 " + kept + ", 내린 뒤 쓰임 " + spent + ", 하차 " + alighted + "/" + there + ", " + detail(c, rider, before)
                             + ", 국고 원장 " + treasury);
         });
 
