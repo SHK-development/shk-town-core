@@ -123,8 +123,8 @@ final class VitalsPhases {
             c.ticks(2);
             var ate = body(c, id);
             var value = hunger(c, p);
-            c.check("VT-empty", "0이면 허기 6·감속·작업 거부, 건빵으로 회복하면 풀림 (V2)",
-                    loaded && empty.equals("6 slow") && nodeBlocked && fishBlocked && ate.equals("19 normal")
+            c.check("VT-empty", "0이면 허기 6(달리기 불가)이고 생활 작업은 된다, 건빵으로 회복하면 풀림 (V2)",
+                    loaded && empty.equals("6 normal") && !nodeBlocked && !fishBlocked && ate.equals("19 normal")
                             && value.equals("hunger 5/100 (low)"), // 건빵 5(POL-109)는 낮음 기준(20) 이하
                     "읽음=" + loaded + " 0일때=[" + empty + "] 노드거부=" + nodeBlocked + " 낚시거부=" + fishBlocked
                             + " 먹은뒤=[" + ate + "] 값=[" + value + "]");
@@ -138,8 +138,8 @@ final class VitalsPhases {
             set(c, p, BOT, 50);
             dieAndRespawn(c, id);
             var normalAfter = body(c, id);
-            c.check("VT-respawn", "리스폰해도 0이면 허기 6·감속, 정상이면 허기 19 (V3)",
-                    emptyAfter.equals("6 slow") && normalAfter.equals("19 normal"),
+            c.check("VT-respawn", "리스폰해도 0이면 허기 6, 정상이면 허기 19 (V3)",
+                    emptyAfter.equals("6 normal") && normalAfter.equals("19 normal"),
                     "0 리스폰=[" + emptyAfter + "] 50 리스폰=[" + normalAfter + "]");
         });
 
