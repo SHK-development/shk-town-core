@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TransitMode;
 import org.bukkit.Tag;
@@ -30,12 +31,15 @@ public final class TransitClicks implements Listener {
     private final TransitUse use;
     private final TransitScreens screens;
     private final TransitDisplays displays;
+    private final Predicate<Player> holdingPhone;
     private final Map<UUID, Integer> clicked = new HashMap<>();
 
-    public TransitClicks(TransitUse use, TransitScreens screens, TransitDisplays displays) {
+    /** @param holdingPhone 손에 휴대폰을 들었는가. 그러면 같은 우클릭으로 휴대폰이 열리므로 휴대폰을 열라고 안내하지 않는다 */
+    public TransitClicks(TransitUse use, TransitScreens screens, TransitDisplays displays, Predicate<Player> holdingPhone) {
         this.use = use;
         this.screens = screens;
         this.displays = displays;
+        this.holdingPhone = holdingPhone;
     }
 
     @EventHandler
@@ -49,7 +53,9 @@ public final class TransitClicks implements Listener {
                 return;
             }
             if (target.get().station().mode() == TransitMode.TAXI) {
-                use.pointToPhone(player);
+                if (!holdingPhone.test(player)) {
+                    use.pointToPhone(player);
+                }
                 return;
             }
             use.focus(player, target.get().station());

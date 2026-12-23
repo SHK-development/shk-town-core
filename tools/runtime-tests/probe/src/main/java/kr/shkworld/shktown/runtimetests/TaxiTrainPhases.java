@@ -15,16 +15,22 @@ import static kr.shkworld.shktown.runtimetests.TransitProbe.useBlock;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.entity.Interaction;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * 택시와 기차 (transit.md 10장, 교통 기획서 3장·6장 가항). {@code taxi-train}은 마지막에 네 가지 이용을 도중에 둔 채 강제 종료하고,
  * {@code after-taxi-train}이 재시작 복구를 본다. 칸 수와 기차 간격은 배포 기본값 그대로다.
  *
  * <ul>
+ *   <li>TAXI-sign: 승차장 표지판을 우클릭하면 휴대폰을 열라고 안내한다. 휴대폰을 들고 있으면 안내하지 않는다.</li>
  *   <li>TAXI-call: 승차장 밖에서는 부를 수 없다. 부르면 3초 뒤 칸에 타고 거리만큼 지나 도착하며, 같은 종류만 재사용 대기가 걸린다.</li>
  *   <li>TAXI-full: 21명이 같은 틱에 부르면 20명만 타고, 일반 칸이 다 차면 일반만 거절하고 VIP는 부를 수 있다.</li>
  *   <li>TAXI-vip: 프리미엄과 도로가 있어야 부른다. 2초에 움직이면 모두 돌려받고 재사용 대기가 없다.</li>
@@ -98,7 +104,31 @@ final class TaxiTrainPhases {
 
     // --- 택시 ---
 
+    /** 승차장 표지판을 우클릭하고 받은 말. 표지판이 없으면 null. */
+    private static List<String> clickSign(Ctx c, Bot bot, ItemStack hand) {
+        boolean clicked = c.await(() -> bot.player().getNearbyEntities(8, 6, 8).stream().filter(Interaction.class::isInstance)
+                .findFirst().map(sign -> {
+                    bot.take();
+                    bot.player().getInventory().setItemInMainHand(hand);
+                    Bukkit.getPluginManager().callEvent(new PlayerInteractEntityEvent(bot.player(), sign, EquipmentSlot.HAND));
+                    return true;
+                }).orElse(false), 5_000);
+        c.ticks(10);
+        return clicked ? c.main(bot::take) : null;
+    }
+
     private static void taxi(Ctx c, Bot admin, Location stand, Location building, Location cell, Location vipCell) {
+        c.scenario("TAXI-sign", REFS, () -> {
+            var bot = c.join("tt_sign");
+            stand(c, bot, stand.clone().add(2, 0, 0));
+            c.ticks(30); // 접속하고 받는 휴대폰
+            var bare = clickSign(c, bot, null);
+            var phone = clickSign(c, bot, Ctx.item("shktown:service_smartphone", 1));
+            c.check("TAXI-sign", REFS + " 표지판을 우클릭하면 휴대폰을 열라고 안내하고, 휴대폰을 들고 있으면 안내하지 않는다",
+                    Ctx.has(bare, "택시 앱을 열어") && phone != null && !Ctx.has(phone, "택시 앱을 열어"), "맨손=" + bare + ", 휴대폰=" + phone);
+            c.run(bot::quit);
+        });
+
         c.scenario("TAXI-call", REFS, () -> {
             var bot = c.join("tt_call");
             c.setBalance(bot, 100_000);

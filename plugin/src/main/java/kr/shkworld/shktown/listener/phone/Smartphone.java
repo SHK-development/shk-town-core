@@ -144,6 +144,11 @@ public final class Smartphone implements Listener, CommandExecutor {
         return item != null && !item.isEmpty() && itemId.equals(CustomItems.id(item));
     }
 
+    /** 어느 손에든 휴대폰을 들고 있다. 우클릭하면 휴대폰이 열린다. */
+    public boolean holding(Player player) {
+        return isPhone(player.getInventory().getItemInMainHand()) || isPhone(player.getInventory().getItemInOffHand());
+    }
+
     // ---------------------------------------------------------------- 지급
 
     @EventHandler
