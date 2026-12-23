@@ -1534,6 +1534,7 @@ public class SHKTown extends JavaPlugin {
                 () -> locations.registry().zones()), this);
         if (smartphone != null) {
             smartphone.aboard(transitUse::aboard);
+            smartphone.fixture((player, block) -> kr.shkworld.shktown.service.transit.TransitClicks.fixture(transitUse, player, block));
         }
         taxiDesk = new kr.shkworld.shktown.service.transit.TaxiDesk(this, messages, transitUse, taxis, this::transitBlockedStates,
                 player -> premium != null && premium.status().isPremium(player.getUniqueId()), fares, currency, alphaData.events());

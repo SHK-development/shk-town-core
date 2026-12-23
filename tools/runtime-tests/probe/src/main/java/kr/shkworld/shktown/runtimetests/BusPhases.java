@@ -141,14 +141,10 @@ final class BusPhases {
                 rider.player().performCommand(BOARD);
             });
             boolean inside = c.await(() -> rider.saw("버스를 탔어요") && near(rider, cabin), T);
-            c.run(() -> { // 휴대폰처럼 타고 있는 동안 못 쓰는 아이템을 든 채로 누른다
-                var inventory = rider.player().getInventory();
-                if (inventory.getItemInMainHand().isEmpty()) {
-                    inventory.setItemInMainHand(new org.bukkit.inventory.ItemStack(Material.STICK));
-                }
-            });
+            // 타고 있는 동안 못 쓰는 아이템(휴대폰)을 든 채로 누른다
+            boolean phone = WorkbenchPhases.holdFrom(c, rider, "shktown:service_smartphone");
             useBlock(c, rider, bell.clone().add(0, 1, 0));
-            boolean quiet = c.main(() -> !rider.saw("음식과 회복 아이템만"));
+            boolean quiet = c.main(() -> !rider.saw("음식과 회복 아이템만") && !rider.saw("스마트폰을 쓸 수 없어요"));
             boolean pressed = c.main(() -> ((org.bukkit.block.data.Powerable) bell.getBlock().getBlockData()).isPowered());
             boolean rang = c.await(() -> rider.saw("하차벨을 눌렀어요") || rider.saw("에서 내렸어요"), 5_000);
             boolean alighted = c.await(() -> rider.saw("에서 내렸어요"), T);
@@ -156,9 +152,9 @@ final class BusPhases {
             boolean there = c.main(() -> near(rider, workshop) || near(rider, cityhall));
             boolean paid = ended(c, rider, PAID, before, 500) && trips(c, rider) == 1;
             long treasury = TransitProbe.treasury(c, rider);
-            c.check("BUS-bell", REFS, inside && pressed && quiet && rang && alighted && there && paid && treasury == 250
+            c.check("BUS-bell", REFS, inside && phone && pressed && quiet && rang && alighted && there && paid && treasury == 250
                             && Ctx.has(bellSet, "이 위치를 쓰는 설정: transit.yml"),
-                    "벨 등록=" + bellSet + ", 객실 " + inside + ", 벨 " + rang + "(버튼 눌림 " + pressed + ", 아이템 안내 없음 " + quiet + ")" + ", 하차 " + alighted + "/" + there + ", " + detail(c, rider, before)
+                    "벨 등록=" + bellSet + ", 객실 " + inside + ", 벨 " + rang + "(버튼 눌림 " + pressed + ", 휴대폰 들고 " + phone + ", 아이템 안내 없음 " + quiet + ")" + ", 하차 " + alighted + "/" + there + ", " + detail(c, rider, before)
                             + ", 국고 원장 " + treasury);
         });
 
