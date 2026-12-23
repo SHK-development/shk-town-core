@@ -9,7 +9,7 @@ items:
   repair-protection: 'shktown:repair_protection'
   durability-protection: 'shktown:durability_protection'
 
-# 마법부여: 걸리는 시간(초)과 등급별 비용(원), 그중 국고로 가는 금액(원). 나머지는 사라진다 [임시: 원문 "별도 결정"].
+# 마법부여: 걸리는 시간(초)과 등급별 비용(원), 그중 국고로 가는 금액(원). 나머지는 사라진다.
 enchanting:
   seconds: 3
   fees: [10000, 30000, 50000, 100000]

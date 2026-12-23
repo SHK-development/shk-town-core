@@ -1889,14 +1889,13 @@ scroll:
   # 인첸트와 개조의 색. 서적과 개조서의 이름, 장비 이름의 수식어, 효과 줄이 모두 이 색을 쓴다
   color-enchant: '<#5B8CFF><text>'
   color-mod: '<#FF5A5A><text>'
-  book-name: '<name> 인첸트 서적'
-  book-target: '<gray><category>용'
+  book-name: '[<category>] <name>'
   mod-name: '개조서: <name>'
   mod-target: '<gray><slot>용'
   mod-left: '<gray>남은 횟수 <white><left> / <tries>'
   opened: '<item>'
-  no-space: '가방에 자리가 없습니다'
-  use-book: '마법부여소에서 사용합니다'
+  no-space: '인벤토리에 빈칸이 필요합니다.'
+  use-book: '마법부여장에서 사용합니다'
   unknown: '사용할 수 없는 개조서입니다'
 
 # 마법부여와 개조 창이 함께 쓰는 문구. 제목 폭은 한글 18자 정도다
@@ -1912,7 +1911,7 @@ gear-bench:
   held: '<#B8434E>운영진이 결제를 확인합니다'
   record-failed: '<#B8434E>운영진에게 알려 주세요'
 
-# 마법부여소
+# 마법부여장
 enchant-bench:
   frame: '<white><shift:-8><image:shktown:gui/enchant_anvil><shift:-169><#2F4F94><text>'
   title: '마법부여'
@@ -1921,11 +1920,12 @@ enchant-bench:
   done: '<#2E7D4F>마법부여 완료'
   empty: '<#B8434E>장비와 서적을 올려 주세요'
   no-money: '<#B8434E>돈이 부족합니다   <fee>원'
-  already: '<#B8434E>인첸트를 먼저 제거해 주세요'
+  already: '<#B8434E>기존 인첸트를 먼저 제거해 주세요.'
   wrong-book: '<#B8434E><category>용 서적만 넣을 수 있습니다'
   wrong-gear: '<#B8434E><category>만 넣을 수 있습니다'
   start: '<yellow>마법부여 시작'
-  start-fee: '<gray><fee>원'
+  start-here: '<green>눌러서 마법부여'
+  fee: '<gray>비용 <white><fee>원'
 
 # 개조
 mod-bench:
@@ -2023,13 +2023,13 @@ buff-name:
   success_appraisal: '감정 성공률 <up>%p'
   protect_magnifier: '돋보기 파괴 확률 <down>%p'
   protect_appraisal: '감정 대상 아이템 파괴 확률 <down>%p'
-  max_health: '최대 체력 <up>HP'
+  max_health: '최대 체력 <up> HP'
   speed: '이동속도 <up>'
   max_hunger: '최대 허기 <up>'
   max_thirst: '최대 갈증 <up>'
   restore_hunger: '음식 허기 회복량 <up>%'
   restore_thirst: '음료 갈증 회복량 <up>%'
-  regen: '자연회복량 <up>HP'
+  regen: '자연회복량 <up> HP'
   damage_melee: '근접 공격력 <up>'
   damage_gun: '총기 공격력 <up>'
   success_repair: '수리 성공률 <up>%p'

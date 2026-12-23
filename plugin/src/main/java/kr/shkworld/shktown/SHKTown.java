@@ -441,7 +441,7 @@ public class SHKTown extends JavaPlugin {
         }
     }
 
-    /** 마법부여소와 개조 창, 서적과 꾸러미 열기, 시험용 옷. NPC를 눌러서만 여는 창은 명령으로 치면 거절한다. */
+    /** 마법부여장과 개조 창, 서적과 꾸러미 열기, 시험용 옷. NPC를 눌러서만 여는 창은 명령으로 치면 거절한다. */
     private void enableEnchantBenches(kr.shkworld.shktown.listener.equipment.GearPayments payments) {
         var bench = new kr.shkworld.shktown.listener.equipment.EnchantBench(this, messages, equipment, gate, payments, player -> {
             var vault = getServer().getServicesManager().getRegistration(net.milkbowl.vault.economy.Economy.class);
@@ -453,7 +453,7 @@ public class SHKTown extends JavaPlugin {
         new kr.shkworld.shktown.listener.equipment.ScrollOpener(this, messages, equipment, gate, mods).enable();
         var testWear = new kr.shkworld.shktown.listener.equipment.TestWearMenu(this, messages);
         testWear.enable();
-        npcMenu("마법부여소", bench::open);
+        npcMenu("마법부여장", bench::open);
         npcMenu("시험옷", testWear::open);
     }
 

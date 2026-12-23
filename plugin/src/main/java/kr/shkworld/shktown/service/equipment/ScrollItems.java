@@ -95,8 +95,8 @@ public final class ScrollItems {
             data.set(OPTION, PersistentDataType.STRING, book.enchant().id());
             data.set(GRADE, PersistentDataType.INTEGER, book.grade());
             data.set(TARGET, PersistentDataType.STRING, book.category().name());
-            describe(meta, tooltip.enchant(messages.get("scroll.book-name", "name", book.title())),
-                    messages.get("scroll.book-target", "category", tooltip.category(book.category())),
+            describe(meta, tooltip.enchant(messages.get("scroll.book-name", "category", tooltip.category(book.category()),
+                    "name", book.title())),
                     tooltip.enchant(tooltip.range(book.enchant().effect(), book.enchant().range(book.grade()))));
         });
         return item;

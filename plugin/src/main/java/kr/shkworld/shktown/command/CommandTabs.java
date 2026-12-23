@@ -109,7 +109,7 @@ public final class CommandTabs {
                 Map.entry("shknpc", at()),
                 Map.entry("shkdeliver", at()),
                 Map.entry("경찰장비", at()),
-                Map.entry("마법부여소", at()),
+                Map.entry("마법부여장", at()),
                 Map.entry("시험옷", at()),
                 Map.entry("장비", at(List.of("착용", "해제"), Arrays.stream(kr.shkworld.shktown.core.equipment.EquipSlot.values())
                         .map(kr.shkworld.shktown.core.equipment.EquipSlot::label).toList())),

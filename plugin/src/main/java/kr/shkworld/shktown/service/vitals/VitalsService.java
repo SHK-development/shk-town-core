@@ -79,12 +79,12 @@ import java.util.logging.Level;
  * <p>값은 메인 스레드가 바꾸고 PlaceholderAPI·BetterHud 스레드는 읽기만 한다(불변 값을 동시 맵에 둔다).
  */
 public final class VitalsService implements Listener, BuffLookup {
-    /** 능력치 하나에 걸리는 버프: 최대치 증가와 회복량 증가율. 표에 없는 능력치는 버프가 없다. */
-    private record VitalBuffs(BuffEffect max, BuffEffect restore) {}
+    /** 능력치 하나에 걸리는 버프: 최대치 증가, 회복량 증가율, 소모 감소율. 표에 없는 능력치는 버프가 없다. */
+    private record VitalBuffs(BuffEffect max, BuffEffect restore, BuffEffect save) {}
 
     private static final Map<String, VitalBuffs> VITAL_BUFFS = Map.of(
-            "hunger", new VitalBuffs(BuffEffect.MAX_HUNGER, BuffEffect.RESTORE_HUNGER),
-            "thirst", new VitalBuffs(BuffEffect.MAX_THIRST, BuffEffect.RESTORE_THIRST));
+            "hunger", new VitalBuffs(BuffEffect.MAX_HUNGER, BuffEffect.RESTORE_HUNGER, BuffEffect.SAVE_HUNGER),
+            "thirst", new VitalBuffs(BuffEffect.MAX_THIRST, BuffEffect.RESTORE_THIRST, BuffEffect.SAVE_THIRST));
 
     static final int NORMAL_FOOD_LEVEL = 19;
     static final int BLOCK_SPRINT_FOOD_LEVEL = 6;
@@ -311,7 +311,7 @@ public final class VitalsService implements Listener, BuffLookup {
     }
 
     /**
-     * 켜진 이동속도 버프 합을 이동속도 속성에 더한다 (core/buffs.md). 합이 0이면 수정치를 걷는다.
+     * 켜진 이동속도 버프 합을 이동속도 속성에 더한다 (core/buffs.md, 개조의 페널티는 음수). 합이 0이면 수정치를 걷는다.
      * 저장되지 않는 수정치라 접속 종료·서버 종료 뒤 남지 않고, 리스폰·월드 이동으로 지워져도 매초 다시 맞춘다.
      */
     private void syncBuffSpeed(Player player) {
@@ -321,7 +321,7 @@ public final class VitalsService implements Listener, BuffLookup {
         }
         double wanted = allBuffs.total(player.getUniqueId(), BuffEffect.SPEED);
         var current = speed.getModifier(buffSpeedKey);
-        if (wanted <= 0) {
+        if (wanted == 0) {
             if (current != null) {
                 speed.removeModifier(buffSpeedKey);
             }
@@ -411,8 +411,10 @@ public final class VitalsService implements Listener, BuffLookup {
             if (step.isEmpty() || old == null) {
                 continue;
             }
+            var buff = VITAL_BUFFS.get(rule.id());
+            double used = buff == null ? quantity : BuffMath.saved(quantity, allBuffs.total(id, buff.save()));
             int amount = counters.computeIfAbsent(id, key -> new HashMap<>())
-                    .computeIfAbsent(rule.id(), key -> new DecayCounters()).add(action, step.get(), quantity);
+                    .computeIfAbsent(rule.id(), key -> new DecayCounters()).add(action, step.get(), used);
             if (amount > 0 && !old.empty()) {
                 changed.put(rule.id(), old.change(-amount));
             }

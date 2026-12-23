@@ -145,6 +145,7 @@ public final class LivingBootstrap {
             healthService.buffs(buffs);
         }
         this.vitals = enableVitals(source, messages, tutorial);
+        new kr.shkworld.shktown.service.vitals.BodyEffects(plugin, buffs).enable();
         this.resourceNodes.buffs(buffs());
         if (healthConfig != null) {
             warnUnknownRegen(healthConfig);

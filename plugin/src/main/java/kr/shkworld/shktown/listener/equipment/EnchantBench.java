@@ -21,7 +21,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * 마법부여소 (enchant-mod.md 2절): 장비와 개봉한 서적을 올리고 단추를 누르면 몇 초 뒤 반드시 성공한다. 비용은 끝날 때 내고, 그 전에 창을
+ * 마법부여장 (enchant-mod.md 2절): 장비와 개봉한 서적을 올리고 결과물이나 단추를 누르면 몇 초 뒤 반드시 성공한다. 비용은 끝날 때 내고, 그 전에 창을
  * 닫으면 장비와 서적, 비용이 모두 그대로다. 끝난 장비는 결과 칸에 있고 누르거나 창을 닫으면 가방으로 온다.
  */
 public final class EnchantBench extends GearBench {
@@ -73,12 +73,15 @@ public final class EnchantBench extends GearBench {
         if (result != null) {
             session.put(RESULT, described(result, List.of(messages.get("gear-bench.take"))));
         } else if (gear != null && book != null && !session.working()) {
-            session.put(RESULT, described(tray.get(player, Spot.GEAR), List.of(equipment.tooltip().enchant(
-                    equipment.tooltip().range(book.enchant().effect(), book.enchant().range(book.grade()))))));
+            session.put(RESULT, described(tray.get(player, Spot.GEAR), List.of(
+                    equipment.tooltip().enchant(Component.text(book.title())),
+                    equipment.tooltip().enchant(equipment.tooltip().range(book.enchant().effect(), book.enchant().range(book.grade()))),
+                    messages.get("enchant-bench.fee", "fee", Won.format(equipment.options().fee(book.grade()).amount())),
+                    messages.get("enchant-bench.start-here"))));
         }
         if (!session.working()) {
             session.put(START, button("shktown:enchant_start", Material.ANVIL, messages.get("enchant-bench.start"),
-                    gear == null || book == null ? List.of() : List.of(messages.get("enchant-bench.start-fee", "fee",
+                    gear == null || book == null ? List.of() : List.of(messages.get("enchant-bench.fee", "fee",
                             Won.format(equipment.options().fee(book.grade()).amount())))));
         }
     }
@@ -90,7 +93,13 @@ public final class EnchantBench extends GearBench {
         switch (slot) {
             case GEAR -> back(player, session, Spot.GEAR);
             case BOOK -> back(player, session, Spot.BOOK);
-            case RESULT -> back(player, session, Spot.RESULT);
+            case RESULT -> {
+                if (tray.count(player, Spot.RESULT) > 0) {
+                    back(player, session, Spot.RESULT);
+                } else if (gear(player) != null && book(player) != null) {
+                    start(player, session);
+                }
+            }
             case START -> start(player, session);
             default -> { }
         }

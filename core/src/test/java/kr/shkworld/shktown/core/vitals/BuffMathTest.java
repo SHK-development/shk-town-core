@@ -70,11 +70,11 @@ class BuffMathTest {
     }
 
     @Test
-    void timeNeverReachesZeroOrGrows() {
+    void timeNeverReachesZeroAndGrowsOnlyByPenalty() {
         assertEquals(2, BuffMath.reducedTicks(400, 20, 0), "고정 감소가 기본 시간 이상이어도 0.1초는 남는다");
         assertEquals(2, BuffMath.reducedTicks(400, 50, 300));
         assertEquals(1, BuffMath.reducedTicks(1, 0, 10), "기본 시간보다 길어지지 않는다");
-        assertEquals(400, BuffMath.reducedTicks(400, -5, -5), "음수는 단축 없음");
+        assertEquals(420, BuffMath.reducedTicks(400, -5, -5), "감소율이 음수면(개조 페널티) 길어지고, 고정 감소는 음수를 쓰지 않는다");
     }
 
     @Test

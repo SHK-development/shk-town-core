@@ -7,6 +7,7 @@ import kr.shkworld.shktown.core.health.HealthRules;
 import kr.shkworld.shktown.core.health.HealthRules.FaintBlock;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
+import kr.shkworld.shktown.core.vitals.BuffMath;
 import kr.shkworld.shktown.listener.living.LivingWorkEvent;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.alpha.PlayEvents;
@@ -296,7 +297,11 @@ public final class HealthService implements Listener {
         if (exempt.test(player)) {
             return; // 도축 세션: 세션 체력은 도축이 든다. 세션 중 다른 피해는 무시한다 [임시]
         }
-        hurt(player, rules.scale(vanilla), event.getCause().name().toLowerCase(Locale.ROOT));
+        double damage = rules.scale(vanilla);
+        if (event.getCause() == EntityDamageEvent.DamageCause.FALL) {
+            damage = BuffMath.saved(damage, buffs.total(player.getUniqueId(), BuffEffect.FALL_GUARD));
+        }
+        hurt(player, damage, event.getCause().name().toLowerCase(Locale.ROOT));
     }
 
     /**
