@@ -180,8 +180,50 @@ taxi:
     cooldown-seconds: 1800  # [확정]
     base-seconds: 3         # [확정]
     blocks-per-second: 100  # [확정]
-    # 도로로 볼 블록 ID 목록. 예: ['shktown:asphalt', 'minecraft:gray_concrete']. 비어 있으면 VIP 택시를 부를 수 없다.
-    roads: []
+    # 도로로 볼 블록 ID 목록. CraftEngine 블록과 minecraft 블록을 적을 수 있다. 비어 있으면 VIP 택시를 부를 수 없다.
+    roads:
+      - customblock:road_0
+      - customblock:road_1
+      - customblock:road_2
+      - customblock:road_3
+      - customblock:road_4
+      - customblock:road_5
+      - customblock:road_6
+      - customblock:road_7
+      - customblock:road_8
+      - customblock:road_9
+      - customblock:road_10
+      - customblock:road_11
+      - customblock:road_12
+      - customblock:road_13
+      - customblock:road_14
+      - customblock:road_15
+      - customblock:road_16
+      - customblock:road_17
+      - customblock:road_18
+      - customblock:road_19
+      - customblock:road_20
+      - customblock:road_21
+      - customblock:road_22
+      - customblock:road_23
+      - customblock:road_24
+      - customblock:road_25
+      - customblock:road_26
+      - customblock:road_27
+      - customblock:road_28
+      - customblock:road_29
+      - customblock:road_30
+      - customblock:road_31
+      - customblock:road_32
+      - customblock:road_33
+      - customblock:road_34
+      - customblock:road_35
+      - customblock:road_36
+      - customblock:road_37
+      - customblock:road_38
+      - customblock:road_39
+      - customblock:road_40
+      - customblock:road_41
     road-range: 3           # [확정] 도로 블록에서 이만큼(블록) 안
     road-height: 2          # 발밑에서 위아래로 이만큼(블록)까지의 도로를 찾는다
     cells: {first: taxi_vip_cabin_1, second: taxi_vip_cabin_2, next-row: taxi_vip_cabin_row2, count: 20, per-row: 10}
@@ -286,7 +328,7 @@ taxi:
     - {ref: building_48, name: 명예의전당 동쪽}
     - {ref: building_49, name: 남부공원}
     - {ref: building_50, name: 법원 남쪽}
-    - {ref: building_51, name: 국회의사당}
+    - {ref: building_51, name: 경찰청 동쪽}
     - {ref: building_52, name: 상어항 동부구역}
     - {ref: building_53, name: 항만 물류서쪽}
     - {ref: building_54, name: 항만 물류동쪽}

@@ -22,6 +22,7 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.Inventory;
@@ -30,6 +31,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -52,6 +55,8 @@ public final class Smartphone implements Listener, CommandExecutor {
     private static final Set<InventoryType> OWN = EnumSet.of(InventoryType.CRAFTING, InventoryType.PLAYER,
             InventoryType.CREATIVE);
     private static final long JOIN_DELAY_TICKS = 20L;
+    /** 이 틱 안에 이어지는 우클릭은 같은 것으로 본다. */
+    private static final int REPEAT_TICKS = 8;
 
     private final JavaPlugin plugin;
     private final Messages messages;
@@ -59,6 +64,8 @@ public final class Smartphone implements Listener, CommandExecutor {
     private volatile String menu;
     private volatile Predicate<UUID> fainted = player -> false;
     private volatile Predicate<Player> aboard = player -> false;
+    /** 우클릭으로 마지막에 누른 틱. 한 번 누른 것이 여러 신호로 오거나 누르고 있을 때 다시 열리지 않게 한다. */
+    private final Map<UUID, Integer> clicked = new HashMap<>();
     private volatile BiPredicate<Player, Block> fixture = (player, block) -> false;
     /** 최근 앱 기록 ({@code /폰 최근 <앱>}). 연결 전이면 무시한다. */
     private volatile BiConsumer<Player, String> recent = (player, app) -> { };
@@ -144,9 +151,30 @@ public final class Smartphone implements Listener, CommandExecutor {
         return item != null && !item.isEmpty() && itemId.equals(CustomItems.id(item));
     }
 
-    /** 어느 손에든 휴대폰을 들고 있다. 우클릭하면 휴대폰이 열린다. */
-    public boolean holding(Player player) {
-        return isPhone(player.getInventory().getItemInMainHand()) || isPhone(player.getInventory().getItemInOffHand());
+    /**
+     * 어느 손에든 휴대폰을 들고 표지판 같은 엔티티를 우클릭했으면 연다. 클라이언트가 이어서 물건을 쓴 신호까지 보내도 한 번만 열린다.
+     *
+     * @return 휴대폰을 들고 있었으면 true
+     */
+    public boolean openHeld(Player player) {
+        if (!isPhone(player.getInventory().getItemInMainHand()) && !isPhone(player.getInventory().getItemInOffHand())) {
+            return false;
+        }
+        openOnce(player);
+        return true;
+    }
+
+    private void openOnce(Player player) {
+        int now = plugin.getServer().getCurrentTick();
+        var last = clicked.put(player.getUniqueId(), now);
+        if (last == null || now - last > REPEAT_TICKS) {
+            open(player);
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        clicked.remove(event.getPlayer().getUniqueId());
     }
 
     // ---------------------------------------------------------------- 지급
@@ -314,7 +342,7 @@ public final class Smartphone implements Listener, CommandExecutor {
         if (hand == org.bukkit.inventory.EquipmentSlot.OFF_HAND && isPhone(player.getInventory().getItemInMainHand())) {
             return;
         }
-        open(player);
+        openOnce(player);
     }
 
     /** Shift+F: 웅크린 채 손 바꾸기 키. 폰을 들지 않아도 열고, 손 바꾸기는 취소한다. */

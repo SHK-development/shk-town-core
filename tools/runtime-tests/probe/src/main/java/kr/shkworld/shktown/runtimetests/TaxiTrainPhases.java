@@ -16,12 +16,17 @@ import static kr.shkworld.shktown.runtimetests.TransitProbe.useBlock;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
+import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
+import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Interaction;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
@@ -49,6 +54,8 @@ import org.bukkit.inventory.ItemStack;
 final class TaxiTrainPhases {
     private static final String REFS = "transit.md 10장 (TRANSIT-REQ-080~097)";
     private static final String TICKET = "shktown:transit_train_ticket";
+    /** 기본 transit.yml의 taxi.vip.roads에 있는 도로 블록. */
+    private static final Key ROAD = Key.of("customblock:road_7");
     /** transit.yml 기본 파일의 기차 재사용 대기 줄. 빈칸 수가 달라 택시 줄과 구분된다. */
     private static final String TRAIN_COOLDOWN = "cooldown-seconds: 300         #";
     private static final long T = 65_000;
@@ -104,17 +111,25 @@ final class TaxiTrainPhases {
 
     // --- 택시 ---
 
-    /** 승차장 표지판을 우클릭하고 받은 말. 표지판이 없으면 null. */
-    private static List<String> clickSign(Ctx c, Bot bot, ItemStack hand) {
+    /** 승차장 표지판을 우클릭하고 받은 말. 표지판이 없으면 null. itemToo면 클라이언트가 물건을 쓴 신호까지 보낸 것으로 한다. */
+    private static List<String> clickSign(Ctx c, Bot bot, ItemStack hand, boolean itemToo) {
         boolean clicked = c.await(() -> bot.player().getNearbyEntities(8, 6, 8).stream().filter(Interaction.class::isInstance)
                 .findFirst().map(sign -> {
                     bot.take();
                     bot.player().getInventory().setItemInMainHand(hand);
                     Bukkit.getPluginManager().callEvent(new PlayerInteractEntityEvent(bot.player(), sign, EquipmentSlot.HAND));
+                    if (itemToo) {
+                        Bukkit.getPluginManager().callEvent(new PlayerInteractEvent(bot.player(), Action.RIGHT_CLICK_AIR, hand, null,
+                                BlockFace.SELF, EquipmentSlot.HAND));
+                    }
                     return true;
                 }).orElse(false), 5_000);
         c.ticks(10);
         return clicked ? c.main(bot::take) : null;
+    }
+
+    private static long phonesOpened(List<String> told) {
+        return told == null ? -1 : told.stream().filter(line -> line.contains("스마트폰 화면이 아직 준비되지")).count();
     }
 
     private static void taxi(Ctx c, Bot admin, Location stand, Location building, Location cell, Location vipCell) {
@@ -122,10 +137,14 @@ final class TaxiTrainPhases {
             var bot = c.join("tt_sign");
             stand(c, bot, stand.clone().add(2, 0, 0));
             c.ticks(30); // 접속하고 받는 휴대폰
-            var bare = clickSign(c, bot, null);
-            var phone = clickSign(c, bot, Ctx.item("shktown:service_smartphone", 1));
-            c.check("TAXI-sign", REFS + " 표지판을 우클릭하면 휴대폰을 열라고 안내하고, 휴대폰을 들고 있으면 안내하지 않는다",
-                    Ctx.has(bare, "택시 앱을 열어") && phone != null && !Ctx.has(phone, "택시 앱을 열어"), "맨손=" + bare + ", 휴대폰=" + phone);
+            var bare = clickSign(c, bot, null, false);
+            // 이 단계의 설정에는 폰 메뉴가 없어, 휴대폰이 열릴 때마다 준비되지 않았다는 안내가 한 번 온다
+            var phone = clickSign(c, bot, Ctx.item("shktown:service_smartphone", 1), false);
+            var both = clickSign(c, bot, Ctx.item("shktown:service_smartphone", 1), true);
+            c.check("TAXI-sign", REFS + " 표지판을 우클릭하면 휴대폰을 열라고 안내하고, 휴대폰을 들고 있으면 휴대폰이 한 번 열린다",
+                    Ctx.has(bare, "택시 앱을 열어") && phonesOpened(bare) == 0 && !Ctx.has(phone, "택시 앱을 열어") && phonesOpened(phone) == 1
+                            && !Ctx.has(both, "택시 앱을 열어") && phonesOpened(both) == 1,
+                    "맨손=" + bare + ", 휴대폰=" + phone + ", 물건 신호까지=" + both);
             c.run(bot::quit);
         });
 
@@ -165,13 +184,16 @@ final class TaxiTrainPhases {
             c.setBalance(bot, 100_000);
             var road = stand.clone().add(0, 0, -12);
             stand(c, bot, road);
+            edit(c, "    roads:", "    roads: []\n    old-roads:");
             var closed = choose(c, bot, "VIP");
-            edit(c, "roads: []", "roads: ['minecraft:gray_concrete']");
+            edit(c, "    roads: []\n    old-roads:", "    roads:");
             var normal = choose(c, bot, "VIP");
             c.console("shkpremium give tt_vip 1 " + Ctx.ADMIN_REASON);
             c.ticks(40);
             var noRoad = choose(c, bot, "VIP");
-            c.run(() -> road.clone().add(2, -1, 0).getBlock().setType(Material.GRAY_CONCRETE, false));
+            c.run(() -> CraftEngineBlocks.place(road.clone().add(5, -1, 0), ROAD, false));
+            var far = choose(c, bot, "VIP");
+            c.run(() -> CraftEngineBlocks.place(road.clone().add(2, -1, 0), ROAD, false));
             boolean called = callVip(c, bot);
             c.ticks(40);
             boolean held = 100_000 - c.balance(bot) > VIP_FARE - 1;
@@ -182,8 +204,8 @@ final class TaxiTrainPhases {
             boolean inside = c.await(() -> near(bot, vipCell), 6_000);
             boolean there = c.await(() -> bot.saw("에 도착했습니다"), 10_000);
             var record = detail(c, bot, 100_000);
-            c.check("TAXI-vip", REFS, Ctx.has(closed, "지금은 부를 수 없는 택시") && Ctx.has(normal, "프리미엄 이용자만") && Ctx.has(noRoad, "도로 가까이에서") && called && held && told && refunded
-                    && noCooldown && inside && there, "도로 목록이 비면=" + closed + ", 일반 이용자=" + normal + ", 도로 없음=" + noRoad + ", 호출 " + called + ", 2초에 이동 환불 " + told + "/"
+            c.check("TAXI-vip", REFS, Ctx.has(closed, "지금은 부를 수 없는 택시") && Ctx.has(normal, "프리미엄 이용자만") && Ctx.has(noRoad, "도로 가까이에서") && Ctx.has(far, "도로 가까이에서") && called && held && told && refunded
+                    && noCooldown && inside && there, "도로 목록이 비면=" + closed + ", 일반 이용자=" + normal + ", 도로 없음=" + noRoad + ", 도로가 5블록 밖=" + far + ", 호출 " + called + ", 2초에 이동 환불 " + told + "/"
                             + refunded + ", 바로 다시 부름 " + noCooldown + ", 탑승 " + inside + ", 도착 " + there + ", " + record);
             c.run(bot::quit);
         });
