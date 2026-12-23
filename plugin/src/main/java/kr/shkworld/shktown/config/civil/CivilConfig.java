@@ -140,7 +140,8 @@ public final class CivilConfig {
                         equipment.getStringList("armories"), equipment.getBoolean("kick-chief", e.kickChief())),
                 armory == null ? a : new PoliceRules.EmergencyArmory(armory.getString("required-level", a.requiredLevel()),
                         armory.getInt("max-grade", a.maxGrade())),
-                crime == null ? c : new PoliceRules.SystemCrime(crime.getInt("min-on-duty", c.minOnDuty())));
+                crime == null ? c : new PoliceRules.SystemCrime(crime.getInt("min-on-duty", c.minOnDuty())),
+                node.getBoolean("clock-at-hq", base.clockAtHq()));
     }
 
     private static int value(ConfigurationSection defaults, String key, int fallback) {

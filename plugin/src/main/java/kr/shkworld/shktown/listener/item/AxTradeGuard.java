@@ -11,6 +11,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * AxTrade 거래 불가 차단의 두 번째 방어선 (첫 번째는 {@link ItemSafetyListener}의 GUI 입력 차단).
@@ -21,13 +22,17 @@ public final class AxTradeGuard implements Listener {
     private final JavaPlugin plugin;
     private final Messages messages;
 
-    private AxTradeGuard(JavaPlugin plugin, Messages messages) {
+    private final Predicate<ItemStack> kept;
+
+    private AxTradeGuard(JavaPlugin plugin, Messages messages, Predicate<ItemStack> kept) {
         this.plugin = plugin;
         this.messages = messages;
+        this.kept = kept;
     }
 
-    public static void register(JavaPlugin plugin, Messages messages) {
-        plugin.getServer().getPluginManager().registerEvents(new AxTradeGuard(plugin, messages), plugin);
+    /** @param kept 거래 불가 표식은 없지만 경찰 직업 밖으로 유출되지 않게 거래를 막는 아이템 (경찰 장비, 경찰 기획서) */
+    public static void register(JavaPlugin plugin, Messages messages, Predicate<ItemStack> kept) {
+        plugin.getServer().getPluginManager().registerEvents(new AxTradeGuard(plugin, messages, kept), plugin);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -52,7 +57,7 @@ public final class AxTradeGuard implements Listener {
         }
     }
 
-    private static boolean hasUntradable(List<ItemStack> items) {
-        return items.stream().anyMatch(Untradable::is);
+    private boolean hasUntradable(List<ItemStack> items) {
+        return items.stream().anyMatch(item -> Untradable.is(item) || kept.test(item));
     }
 }

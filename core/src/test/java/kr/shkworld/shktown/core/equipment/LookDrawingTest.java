@@ -13,7 +13,7 @@ class LookDrawingTest {
         assertEquals(Optional.of(List.of("", "glasses", "", "mask")),
                 LookDrawing.FACE.layers(Map.of(EquipSlot.MOUTH, "mask", EquipSlot.EYES, "glasses")));
         var body = LookDrawing.BODY.layers(Map.of(EquipSlot.HANDS, "glove", EquipSlot.TOP, "shirt")).orElseThrow();
-        assertEquals("shirt.-.glove.-.-", LookDrawing.fileName(body));
+        assertEquals("shirt.-.-.glove.-.-", LookDrawing.fileName(body));
     }
 
     @Test

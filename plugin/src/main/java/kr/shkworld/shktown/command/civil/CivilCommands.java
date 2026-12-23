@@ -125,8 +125,10 @@ public final class CivilCommands {
                 case "정보" -> info(player, me);
                 case "출근" -> clockIn(player);
                 case "퇴근" -> {
-                    if (!service.clockOut(player)) {
-                        messages.send(player, me.head() ? "civil.head-no-clock" : "civil.not-on-duty");
+                    switch (service.clockOut(player)) {
+                        case OK -> { } // 퇴근 안내는 서비스가 한다
+                        case NOT_ON_DUTY -> messages.send(player, me.head() ? "civil.head-no-clock" : "civil.not-on-duty");
+                        case WRONG_PLACE -> messages.send(player, "civil.clock-out-at-hq");
                     }
                 }
                 case "목록" -> list(player, me.agency());
@@ -205,6 +207,7 @@ public final class CivilCommands {
             case NO_DUTY -> messages.send(player, "civil.no-duty");
             case FULL -> messages.send(player, "civil.full", "cap", service.cap(session.agency().id()));
             case CLOSED -> messages.send(player, "civil.closed");
+            case WRONG_PLACE -> messages.send(player, "civil.clock-in-at-hq");
             case NOT_MEMBER -> messages.send(player, "civil.not-member");
         }
     }

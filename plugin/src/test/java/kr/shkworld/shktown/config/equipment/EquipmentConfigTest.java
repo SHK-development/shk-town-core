@@ -30,14 +30,18 @@ class EquipmentConfigTest {
     }
 
     @Test
-    void bundledFileHasTheConfirmedFeesAndNoItemsYet() throws Exception {
+    void bundledFileHasTheConfirmedFeesAndOnlyPoliceItems() throws Exception {
         try (var reader = Files.newBufferedReader(Path.of("src/main/resources/equipment.yml"), StandardCharsets.UTF_8)) {
             var config = EquipmentConfig.load(YamlConfiguration.loadConfiguration(reader));
             var clothing = config.services().get(EquipCategory.CLOTHING);
             var accessory = config.services().get(EquipCategory.ACCESSORY);
             assertEquals("3000/2000/1500 5500/4500/2750", clothing.fee(false) + "/" + clothing.fee(true) + "/" + clothing.treasury()
                     + " " + accessory.fee(false) + "/" + accessory.fee(true) + "/" + accessory.treasury());
-            assertTrue(config.items().isEmpty() && config.enchants().isEmpty() && config.mods().isEmpty());
+            assertTrue(config.enchants().isEmpty() && config.mods().isEmpty());
+            var police = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/civil-service.yml").toFile())
+                    .getStringList("police.equipment.items");
+            assertEquals(java.util.Set.copyOf(police), config.items().keySet(), "퇴근할 때 사라지는 목록과 같다");
+            config.items().values().forEach(item -> assertEquals(java.util.Map.of(BuffEffect.MAX_HEALTH, 5.0), item.buffs(), item.itemId()));
         }
     }
 

@@ -35,7 +35,7 @@ public final class AppearanceRules {
                 shown.add(piece);
             }
         }
-        shown.removeIf(piece -> piece.slots().stream().noneMatch(EquipSlot::appearance)
+        shown.removeIf(piece -> piece.slots().stream().noneMatch(EquipSlot::visible)
                 || (!onDuty && !Collections.disjoint(piece.slots(), hidden)));
         if (shown.stream().anyMatch(Piece::coversTop)) {
             shown.removeIf(piece -> piece.slots().equals(Set.of(EquipSlot.TOP)));

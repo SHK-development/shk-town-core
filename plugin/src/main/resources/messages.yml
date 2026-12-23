@@ -985,6 +985,9 @@ civil:
   head-no-clock: '기관장은 출퇴근 없이 접속 중 활동 시간이 근무로 누적돼요.'
   already-on-duty: '이미 출근해 있어요.'
   not-on-duty: '출근해 있지 않아요.'
+  # 일반 경찰은 본부에서만 직접 출퇴근한다 (CIVIL-REQ-004)
+  clock-in-at-hq: '경찰 본부에서 출근할 수 있습니다.'
+  clock-out-at-hq: '경찰 본부에서 퇴근할 수 있습니다.'
   full: '동시 출근 한도(<cap>명)가 찼어요. 자리가 나면 다시 출근해 주세요.'
   closed: '서버 종료를 준비 중이라 출근할 수 없어요.'
   clocked-in: '[<agency>] 출근했어요. 오늘 근무 <worked>'
@@ -1035,6 +1038,7 @@ civil:
   equipment:
     kicked: '<red>경찰 장비는 경찰 무기고에만 보관할 수 있어요.'
     blocked: '<red>경찰 장비는 경찰 무기고에만 보관할 수 있어요.'
+    armory-closed: '근무 중인 경찰만 무기고를 열 수 있습니다.'
   # 비상 무기고 (/공무 비상무기고, CIVIL-REQ-028)
   armory:
     state: '비상 무기고는 지금 <state> 상태예요. (위험 단계: <level>) · /공무 비상무기고 [개방|폐쇄|기록]'
@@ -1751,9 +1755,9 @@ equipment:
   line-revivable: '<gray>부활권으로 복구합니다.'
   line-dead: '<gray>더 이상 복구할 수 없습니다.'
   broken-name: '<red><item> (파괴됨)'
-  # 장비창. <image:...>는 리소스팩의 배경 그림이다
-  title: '<shift:-8><image:shktown:gui/equip_wear><shift:-169><#2F4F94>착용 장비: 효과가 적용됩니다'
-  title-notice: '<shift:-8><image:shktown:gui/equip_wear><shift:-169><#B8434E><text>'
+  # 장비창. <image:...>는 리소스팩의 배경 그림이다. 창 제목의 기본색이 그림에 곱해져 어두워지므로 그림 앞에 <white>를 둔다
+  title: '<white><shift:-8><image:shktown:gui/equip_wear><shift:-169><#2F4F94>착용 장비: 효과가 적용됩니다'
+  title-notice: '<white><shift:-8><image:shktown:gui/equip_wear><shift:-169><#B8434E><text>'
   # 창 제목에 잠깐 보이는 실패 이유. 제목 폭은 한글 18자 정도다
   notice:
     not_equipment: '착용할 수 있는 장비가 아닙니다'
@@ -1797,11 +1801,11 @@ equipment:
 # 외형 장비창. 결과와 실패 이유는 창 제목에 보여 준다
 equipment-look:
   title:
-    locked: '<shift:-8><image:shktown:gui/equip_look_locked><shift:-169><#7A3F96>외형: 효과는 바뀌지 않습니다'
-    open: '<shift:-8><image:shktown:gui/equip_look_open><shift:-169><#7A3F96>외형: 효과는 바뀌지 않습니다'
+    locked: '<white><shift:-8><image:shktown:gui/equip_look_locked><shift:-169><#7A3F96>외형: 효과는 바뀌지 않습니다'
+    open: '<white><shift:-8><image:shktown:gui/equip_look_open><shift:-169><#7A3F96>외형: 효과는 바뀌지 않습니다'
   title-notice:
-    locked: '<shift:-8><image:shktown:gui/equip_look_locked><shift:-169><#B8434E><text>'
-    open: '<shift:-8><image:shktown:gui/equip_look_open><shift:-169><#B8434E><text>'
+    locked: '<white><shift:-8><image:shktown:gui/equip_look_locked><shift:-169><#B8434E><text>'
+    open: '<white><shift:-8><image:shktown:gui/equip_look_open><shift:-169><#B8434E><text>'
   notice:
     on-duty: '출근 중에는 적용되지 않습니다'
     confirm: '한 번 더 누르면 <price> CD를 씁니다'
@@ -1828,16 +1832,16 @@ equipment-desk:
     enchant: '       인첸트를 붙일 장비 선택'
     mod: '       개조서를 쓸 장비 선택'
   confirm:
-    repair: '<shift:-8><image:shktown:gui/equip_repair><shift:-169><#2F4F94>장비 수리'
-    remove: '<shift:-8><image:shktown:gui/equip_repair><shift:-169><#2F4F94>인첸트 제거'
-    revive: '<shift:-8><image:shktown:gui/equip_revive><shift:-169><#2F4F94>장비 부활'
-    enchant: '<shift:-8><image:shktown:gui/equip_revive><shift:-169><#2F4F94>인첸트 적용'
-    mod: '<shift:-8><image:shktown:gui/equip_revive><shift:-169><#2F4F94>개조서 사용'
+    repair: '<white><shift:-8><image:shktown:gui/equip_repair><shift:-169><#2F4F94>장비 수리'
+    remove: '<white><shift:-8><image:shktown:gui/equip_repair><shift:-169><#2F4F94>인첸트 제거'
+    revive: '<white><shift:-8><image:shktown:gui/equip_revive><shift:-169><#2F4F94>장비 부활'
+    enchant: '<white><shift:-8><image:shktown:gui/equip_revive><shift:-169><#2F4F94>인첸트 적용'
+    mod: '<white><shift:-8><image:shktown:gui/equip_revive><shift:-169><#2F4F94>개조서 사용'
   # 결과와 실패 이유를 창 제목에 보여 준다. 제목 폭은 한글 18자 정도다
   title-notice:
     select: '<#B8434E><text>'
-    paid: '<shift:-8><image:shktown:gui/equip_repair><shift:-169><#B8434E><text>'
-    use: '<shift:-8><image:shktown:gui/equip_revive><shift:-169><#B8434E><text>'
+    paid: '<white><shift:-8><image:shktown:gui/equip_repair><shift:-169><#B8434E><text>'
+    use: '<white><shift:-8><image:shktown:gui/equip_revive><shift:-169><#B8434E><text>'
   notice:
     changed: '장비나 비용이 바뀌었습니다'
     closed: '지금은 이용할 수 없습니다'

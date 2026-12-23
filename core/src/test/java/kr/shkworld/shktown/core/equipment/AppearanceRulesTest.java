@@ -28,6 +28,7 @@ class AppearanceRulesTest {
     @Test
     void lookReplacesOnlyTheSamePartsAndNecklacesAreNeverShown() {
         assertEquals(Set.of("안경", "셔츠"), visible(List.of(MASK, SHIRT, NECKLACE), List.of(GLASSES), Set.of(), false));
+        assertEquals(Set.of("방탄복"), visible(List.of(piece("방탄복", EquipSlot.VEST)), List.of(), Set.of(), false), "외형 칸은 없어도 보인다");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.equipment;
 
 import kr.shkworld.shktown.core.equipment.EquipSlot;
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -184,6 +185,24 @@ public final class EquipmentStore {
         var entries = new ArrayList<>(entries(player));
         entries.remove(index);
         saveMail(player, entries);
+    }
+
+    /** 이 아이템 ID의 우편을 지운다. @return 지운 아이템 개수 */
+    int removeMail(Player player, java.util.Collection<String> itemIds) {
+        int removed = 0;
+        var kept = new ArrayList<PersistentDataContainer>();
+        for (var entry : entries(player)) {
+            var item = read(entry.getOrDefault(ITEM, PersistentDataType.BYTE_ARRAY, new byte[0]), player, "우편");
+            if (item != null && itemIds.contains(CustomItems.id(item))) {
+                removed += item.getAmount();
+            } else {
+                kept.add(entry);
+            }
+        }
+        if (removed > 0) {
+            saveMail(player, kept);
+        }
+        return removed;
     }
 
     private static List<PersistentDataContainer> entries(Player player) {

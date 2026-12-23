@@ -84,6 +84,10 @@ public final class CivilService implements Listener {
     private final java.util.List<java.util.function.Consumer<UUID>> dutyEndListeners = new java.util.ArrayList<>();
     /** 출근했을 때 알릴 곳. 근무용 물품 지급 등. */
     private final java.util.List<java.util.function.Consumer<Player>> dutyStartListeners = new java.util.ArrayList<>();
+    /** 직접 출퇴근할 수 있는 자리인지. 자동·강제 퇴근은 보지 않는다. */
+    private java.util.function.BiPredicate<Player, Session> clockPlace = (player, session) -> true;
+    /** 인벤토리 밖(장비창, 외형 칸, 장비 우편)에 있는 물품을 없애고 개수를 돌려준다. */
+    private java.util.function.ToIntBiFunction<Player, java.util.Collection<String>> wornRemover = (player, items) -> 0;
     private final java.util.List<java.util.function.Consumer<Player>> dutyResumeListeners = new java.util.ArrayList<>();
     /** 흉조 상태인지 (POL-108). 절도가 꺼져 있으면 아무도 아니다. */
     private java.util.function.Predicate<UUID> omen = id -> false;
@@ -465,6 +469,11 @@ public final class CivilService implements Listener {
         sessions.put(id, session);
         applyPermissions(session, player);
         payDue(session); // 지난번 지급이 실패해 남은 시간이 있으면 이어서
+        if (previous != null && previous.onDuty && !keep) { // 근무 중에 기관이 바뀌거나 기관장이 됐다
+            for (var listener : dutyEndListeners) {
+                listener.accept(id);
+            }
+        }
         if (held != null && keep) {
             messages.send(player, "civil.rejoined");
             for (var listener : dutyResumeListeners) {
@@ -640,7 +649,17 @@ public final class CivilService implements Listener {
 
     // ---- 출퇴근 ----
 
-    public enum ClockIn { OK, NOT_MEMBER, NO_DUTY, HEAD, ALREADY, FULL, CLOSED }
+    public enum ClockIn { OK, NOT_MEMBER, NO_DUTY, HEAD, ALREADY, FULL, CLOSED, WRONG_PLACE }
+
+    public enum ClockOut { OK, NOT_ON_DUTY, WRONG_PLACE }
+
+    public void clockPlace(java.util.function.BiPredicate<Player, Session> place) {
+        clockPlace = place;
+    }
+
+    public void wornRemover(java.util.function.ToIntBiFunction<Player, java.util.Collection<String>> remover) {
+        wornRemover = remover;
+    }
 
     public ClockIn clockIn(Player player) {
         var session = sessions.get(player.getUniqueId());
@@ -655,6 +674,9 @@ public final class CivilService implements Listener {
         }
         if (session.onDuty) {
             return ClockIn.ALREADY;
+        }
+        if (!clockPlace.test(player, session)) {
+            return ClockIn.WRONG_PLACE;
         }
         if (!gate.accepting()) {
             return ClockIn.CLOSED;
@@ -673,15 +695,18 @@ public final class CivilService implements Listener {
         return ClockIn.OK;
     }
 
-    /** 본인 퇴근. @return 출근 중이었으면 true */
-    public boolean clockOut(Player player) {
+    /** 본인 퇴근. */
+    public ClockOut clockOut(Player player) {
         var session = sessions.get(player.getUniqueId());
         if (session == null || !session.onDuty) {
-            return false;
+            return ClockOut.NOT_ON_DUTY;
+        }
+        if (!clockPlace.test(player, session)) {
+            return ClockOut.WRONG_PLACE;
         }
         endDuty(session, player, "civil.clocked-out");
         plugin.getLogger().info("[공무직] 퇴근: " + player.getName() + " " + session.agency.id());
-        return true;
+        return ClockOut.OK;
     }
 
     /** 강제 퇴근 (관리 직급). 유예 중인 대상도 끝낸다. @return 출근 중이었으면 true */
@@ -906,7 +931,7 @@ public final class CivilService implements Listener {
     }
 
     /**
-     * 기관 전용 물품을 인벤토리(장비·보조 손 포함)에서 없앤다 (시청 기획서: 퇴근 시 소지·착용분 소멸). 기관 창고로 돌려주지
+     * 기관 전용 물품을 인벤토리(장비·보조 손 포함)와 장비창에서 없앤다 (시청 기획서: 퇴근 시 소지·착용분 소멸). 기관 창고로 돌려주지
      * 않는다(의료대원 타.④). {@code head}는 지금 그 기관의 기관장인지: 기관이 {@code head-keeps-items}면 없애지 않는다.
      */
     private void removeItems(Player player, Agency agency, boolean head) {
@@ -929,15 +954,23 @@ public final class CivilService implements Listener {
             player.setItemOnCursor(null);
         }
         var top = player.getOpenInventory().getTopInventory();
-        if (top.getType() == org.bukkit.event.inventory.InventoryType.CRAFTING) { // 인벤토리 화면의 2x2 제작칸
+        if (TEMPORARY.contains(top.getType())) { // 닫으면 인벤토리로 돌아온다
             removed += removeFrom(top, items);
         }
+        removed += wornRemover.applyAsInt(player, items);
         removed += removeFrom(player.getInventory(), items);
         if (removed > 0) {
             messages.send(player, "civil.items-removed", "count", removed);
             plugin.getLogger().info("[공무직] 퇴근 물품 회수: " + player.getName() + " " + removed + "개");
         }
     }
+
+    private static final java.util.Set<org.bukkit.event.inventory.InventoryType> TEMPORARY = java.util.EnumSet.of(
+            org.bukkit.event.inventory.InventoryType.CRAFTING, org.bukkit.event.inventory.InventoryType.WORKBENCH,
+            org.bukkit.event.inventory.InventoryType.ANVIL, org.bukkit.event.inventory.InventoryType.SMITHING,
+            org.bukkit.event.inventory.InventoryType.STONECUTTER, org.bukkit.event.inventory.InventoryType.GRINDSTONE,
+            org.bukkit.event.inventory.InventoryType.ENCHANTING, org.bukkit.event.inventory.InventoryType.LOOM,
+            org.bukkit.event.inventory.InventoryType.CARTOGRAPHY);
 
     private static int removeFrom(org.bukkit.inventory.Inventory inventory, java.util.Collection<String> items) {
         var contents = inventory.getContents();

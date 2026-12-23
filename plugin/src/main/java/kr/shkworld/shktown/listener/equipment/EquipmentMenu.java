@@ -43,6 +43,7 @@ public final class EquipmentMenu implements Listener {
     static {
         cells(11, EquipSlot.HEAD, EquipSlot.OUTER, EquipSlot.LEGS, EquipSlot.FEET);
         cells(12, EquipSlot.TOP, EquipSlot.HANDS, EquipSlot.WAIST, EquipSlot.BACK);
+        cells(40, EquipSlot.VEST);
         cells(14, EquipSlot.EYES, EquipSlot.NOSE, EquipSlot.MOUTH);
         cells(16, EquipSlot.NECK, EquipSlot.EARRING, EquipSlot.EAR, EquipSlot.WRIST);
         cells(17, EquipSlot.INDEX, EquipSlot.RING, EquipSlot.BADGE);

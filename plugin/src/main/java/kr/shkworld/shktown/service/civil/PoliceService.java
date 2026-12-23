@@ -20,6 +20,17 @@ public final class PoliceService implements SystemCrimeGate {
         rules = next;
     }
 
+    /** 무기고에만 둘 수 있는 경찰 장비인가 (CIVIL-REQ-027). */
+    public boolean keptInArmory(org.bukkit.inventory.ItemStack item) {
+        return item != null && !item.isEmpty()
+                && rules.equipment().isEquipment(kr.shkworld.shktown.integration.craftengine.CustomItems.id(item));
+    }
+
+    /** 일반 경찰은 본부에서만 직접 출퇴근한다 (CIVIL-REQ-004). @param atHq 등록한 본부가 없으면 비어 있다 */
+    public boolean canClock(CivilService.Session session, java.util.Optional<Boolean> atHq) {
+        return !rules.clockAtHq() || !session.agency().id().equals(rules.agency()) || atHq.orElse(true);
+    }
+
     /** 실제 출근 경찰 수: 청장·접속 종료 유예 중인 출근자는 넣고 AFK 중인 경찰은 뺀다 (CIVIL-REQ-029, POL-097 D-022). */
     public int onDutyCount() {
         return civil.active(rules.agency());

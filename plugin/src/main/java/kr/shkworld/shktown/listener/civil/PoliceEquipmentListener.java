@@ -8,16 +8,25 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.civil.CivilService;
 import org.bukkit.Location;
+import org.bukkit.block.DecoratedPot;
 import org.bukkit.block.DoubleChest;
+import org.bukkit.block.Shelf;
+import org.bukkit.entity.Allay;
+import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -29,7 +38,9 @@ import java.util.Set;
 /**
  * 경찰 장비 보관 제한 (CIVIL-REQ-027): 장비는 경찰 무기고에만 보관한다. 무기고가 아닌 보관 공간에 넣는 이동은 취소하고 그
  * 플레이어를 서버에서 내보낸다. 판정은 {@link PoliceRules.Equipment#check}가 하고, 여기서는 이벤트를 "어떤 아이템이 어떤
- * 인벤토리로 가는가"로 바꾼다. 장비 ID 목록({@code police.equipment.items})이 비어 있으면 아무것도 하지 않는다 (장비·무기고 기획 전).
+ * 인벤토리로 가는가"로 바꾼다. 장비 ID 목록({@code police.equipment.items})이 비어 있으면 이동을 막지 않는다.
+ * 무기고({@code police.equipment.armories})는 근무 중인 경찰과 청장만 연다. 액자, 갑옷 거치대, 알레이처럼 창 없이 맡기는 곳도 막는다:
+ * 경찰 기획서의 "경찰 직업 외부로 장비가 유출되는 것을 방지한다"에 따른 것이고, 플레이어 거래는 {@code AxTradeGuard}가 막는다.
  *
  * <p>보관 공간은 블록·큰 상자·엔티티(상자 수레 등)의 인벤토리, 엔더 상자, 가상 보관함({@code VirtualStorage})이다. 메뉴 GUI
  * (설정·휴대폰·상점 등, 홀더가 이 중 무엇도 아닌 창)는 넣은 아이템이 남지 않으므로 판정하지 않는다. 칸 구성이 정해진 창(화로 등)이나
@@ -73,6 +84,63 @@ public final class PoliceEquipmentListener implements Listener {
     public void enable() {
         warnUnknownArmories();
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        civil.onDutyEnd(id -> {
+            var player = plugin.getServer().getPlayer(id);
+            if (player != null && !mayOpen(player) && classify(player.getOpenInventory().getTopInventory()) == Place.ARMORY) {
+                player.closeInventory();
+            }
+        });
+    }
+
+    private boolean mayOpen(Player player) {
+        return civil.working(player, rules.agency()) || player.hasPermission(BYPASS);
+    }
+
+    /** 무기고는 근무 중인 경찰과 청장만 연다. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onOpen(InventoryOpenEvent event) {
+        if (event.getPlayer() instanceof Player player && !mayOpen(player) && classify(event.getInventory()) == Place.ARMORY) {
+            event.setCancelled(true);
+            messages.send(player, "civil.equipment.armory-closed");
+        }
+    }
+
+    /** 창을 열지 않고 아이템을 맡기는 곳: 액자, 갑옷 거치대, 알레이. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntity(PlayerInteractEntityEvent event) {
+        if (event.getRightClicked() instanceof ItemFrame || event.getRightClicked() instanceof Allay) {
+            refuseHeld(event.getPlayer(), event, event.getPlayer().getInventory().getItem(event.getHand()));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onArmorStand(PlayerArmorStandManipulateEvent event) {
+        refuseHeld(event.getPlayer(), event, event.getPlayerItem());
+    }
+
+    /** 창을 열지 않고 아이템을 넣는 블록: 장식된 도자기, 선반(핫바 전체를 바꿀 수 있다). */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onBlock(PlayerInteractEvent event) {
+        if (idle() || event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getClickedBlock() == null) {
+            return;
+        }
+        var state = event.getClickedBlock().getState(false);
+        if (state instanceof DecoratedPot) {
+            refuseHeld(event.getPlayer(), event, event.getItem());
+        } else if (state instanceof Shelf) {
+            var hotbar = new ItemStack[9];
+            for (int slot = 0; slot < hotbar.length; slot++) {
+                hotbar[slot] = event.getPlayer().getInventory().getItem(slot);
+            }
+            refuseHeld(event.getPlayer(), event, hotbar);
+            refuseHeld(event.getPlayer(), event, event.getItem());
+        }
+    }
+
+    private void refuseHeld(Player player, org.bukkit.event.Cancellable event, ItemStack... items) {
+        if (!player.hasPermission(BYPASS) && java.util.Arrays.stream(items).anyMatch(this::equipment)) {
+            apply(player, Verdict.CANCEL, event);
+        }
     }
 
     private void warnUnknownArmories() {

@@ -43,8 +43,8 @@ class EquipmentRulesTest {
     }
 
     @Test
-    void eighteenSlotsAndElevenAppearanceSlots() {
-        assertEquals(18, EquipSlot.values().length);
+    void nineteenSlotsAndElevenAppearanceSlots() {
+        assertEquals(19, EquipSlot.values().length);
         assertEquals(11, Arrays.stream(EquipSlot.values()).filter(EquipSlot::appearance).count());
         assertEquals(EnumSet.range(EquipSlot.HEAD, EquipSlot.FEET),
                 EnumSet.copyOf(Arrays.stream(EquipSlot.values()).filter(EquipSlot::armor).toList()));

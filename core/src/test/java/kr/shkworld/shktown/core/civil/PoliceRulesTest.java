@@ -26,7 +26,7 @@ class PoliceRulesTest {
         var rules = PoliceRules.defaults();
         assertEquals(new PoliceRules.Sprint("speed", 1, 3, 30, 2, 500), rules.sprint(), "속도 II·3초·대기 30초");
         assertEquals(3, rules.systemCrime().minOnDuty());
-        assertTrue(rules.equipment().items().isEmpty(), "장비 기획 전에는 비어 있다");
+        assertEquals(6, rules.equipment().items().size(), "방탄복과 제복 다섯 부위");
         assertEquals("emergency", rules.emergencyArmory().requiredLevel());
     }
 
@@ -98,7 +98,7 @@ class PoliceRulesTest {
         assertThrows(IllegalArgumentException.class, () -> new PoliceRules.SystemCrime(-1));
         assertThrows(IllegalArgumentException.class, () -> new PoliceRules.EmergencyArmory("", 1));
         assertThrows(IllegalArgumentException.class, () -> new PoliceRules("Police!", PoliceRules.defaults().sprint(),
-                EQUIPMENT, PoliceRules.defaults().emergencyArmory(), PoliceRules.defaults().systemCrime()));
+                EQUIPMENT, PoliceRules.defaults().emergencyArmory(), PoliceRules.defaults().systemCrime(), true));
     }
 
     @Test
@@ -118,7 +118,7 @@ class PoliceRulesTest {
         assertTrue(rules.canStartSystemCrime(3), "3명이면 시작할 수 있다");
         assertTrue(rules.canStartSystemCrime(10));
         var stricter = new PoliceRules("police", rules.sprint(), rules.equipment(), rules.emergencyArmory(),
-                new PoliceRules.SystemCrime(5));
+                new PoliceRules.SystemCrime(5), true);
         assertFalse(stricter.canStartSystemCrime(4));
         assertTrue(stricter.canStartSystemCrime(5));
     }

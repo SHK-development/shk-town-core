@@ -13,7 +13,8 @@ public enum LookDrawing {
     /** 머리 칸 모델. 순서는 custom_model_data의 문자열 순서다. */
     FACE(EquipSlot.HEAD, EquipSlot.HEAD, EquipSlot.EYES, EquipSlot.NOSE, EquipSlot.MOUTH),
     /** 겉옷 칸 옷 그림. 순서는 아래에서 위로 겹치는 순서이자 파일 이름의 순서다. */
-    BODY(EquipSlot.OUTER, EquipSlot.TOP, EquipSlot.OUTER, EquipSlot.HANDS, EquipSlot.WAIST, EquipSlot.BACK);
+    BODY(EquipSlot.OUTER, EquipSlot.TOP, EquipSlot.OUTER, EquipSlot.VEST, EquipSlot.HANDS, EquipSlot.WAIST,
+            EquipSlot.BACK);
 
     /** 그림 ID가 없는 부위의 파일 이름 자리. */
     private static final String EMPTY = "-";

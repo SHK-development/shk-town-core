@@ -41,6 +41,7 @@ class CivilPoliceConfigTest {
         yaml.set("police.equipment.items", List.of("shktown:police_pistol"));
         yaml.set("police.equipment.armories", List.of("police_armory"));
         yaml.set("police.equipment.kick-chief", false);
+        yaml.set("police.clock-at-hq", false);
         var police = CivilConfig.police(yaml);
         assertEquals(new PoliceRules.Sprint("speed", 1, 5, 60, 3, 800), police.sprint());
         assertEquals(4, police.systemCrime().minOnDuty());
@@ -48,6 +49,7 @@ class CivilPoliceConfigTest {
         assertEquals(Set.of("shktown:police_pistol"), police.equipment().items());
         assertEquals(List.of("police_armory"), police.equipment().armories());
         assertEquals(false, police.equipment().kickChief());
+        assertEquals(false, police.clockAtHq());
     }
 
     @Test
@@ -62,8 +64,10 @@ class CivilPoliceConfigTest {
     }
 
     @Test
-    void withoutEquipmentThePoliceRemovalIsUnchanged() throws Exception {
-        var duty = CivilConfig.parse(defaults()).agency("police").orElseThrow().duty().orElseThrow();
+    void withoutEquipmentOnlyTheRadioIsRemoved() throws Exception {
+        var yaml = defaults();
+        yaml.set("police.equipment.items", List.of());
+        var duty = CivilConfig.parse(yaml).agency("police").orElseThrow().duty().orElseThrow();
         assertEquals(List.of("shktown:police_radio"), duty.itemsToRemove(false));
         assertEquals(List.of("shktown:police_radio"), duty.itemsToRemove(true), "청장도 무전기는 퇴근하면 회수");
     }
@@ -96,8 +100,10 @@ class CivilPoliceConfigTest {
         assertEquals(30, gear.items().get("heavy_ammo").amount());
         // 가격이 있는 장비는 모두 지급할 경찰 아이템이 있다 (방패만 구매 불가)
         for (var item : gear.items().values()) {
-            assertTrue(item.item().startsWith("shktown:police_"), item.id() + " -> " + item.item());
+            assertTrue(!item.items().isEmpty() && item.items().stream().allMatch(id -> id.startsWith("shktown:police_")),
+                    item.id() + " -> " + item.items());
         }
+        assertEquals(5, gear.items().get("uniform").total(), "제복 한 세트는 5개");
         assertEquals(Set.of("shield"), gear.items().values().stream().filter(item -> !item.forSale())
                 .map(item -> item.id()).collect(java.util.stream.Collectors.toSet()));
         assertTrue(CivilConfig.policeGear(new YamlConfiguration(), warnings).items().isEmpty(), "구역이 없으면 장비 없음");

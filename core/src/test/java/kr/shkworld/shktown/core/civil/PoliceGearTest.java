@@ -60,6 +60,17 @@ class PoliceGearTest {
     }
 
     @Test
+    void oneSetGivesSeveralItems() {
+        var config = PoliceGear.parse(node(Map.of("uniform", Map.of("name", "제복 세트", "price", 20000, "items",
+                List.of("shktown:police_uniform_head", "shktown:police_uniform_top")))), new ArrayList<>());
+        var uniform = config.items().get("uniform");
+        assertEquals(List.of("shktown:police_uniform_head", "shktown:police_uniform_top"), uniform.items());
+        assertEquals(2, uniform.total());
+        assertTrue(uniform.ready());
+        assertFalse(sample(new ArrayList<>()).items().get("pistol_ammo").ready(), "지급할 아이템이 없으면 살 수 없다");
+    }
+
+    @Test
     void refreshSecondsMustBePositive() {
         var warnings = new ArrayList<String>();
         var node = new LinkedHashMap<String, Object>();

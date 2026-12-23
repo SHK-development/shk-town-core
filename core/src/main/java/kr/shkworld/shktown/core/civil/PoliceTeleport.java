@@ -266,6 +266,13 @@ public final class PoliceTeleport {
             }
             return Optional.ofNullable(best);
         }
+
+        /** 본부 안인가. 등록한 본부가 없으면 비어 있다. */
+        public Optional<Boolean> atHeadquarters(String world, double x, double y, double z) {
+            var headquarters = places.stream().filter(place -> place.kind() == Kind.HQ).toList();
+            return headquarters.isEmpty() ? Optional.empty()
+                    : Optional.of(headquarters.stream().anyMatch(place -> place.contains(world, x, y, z)));
+        }
     }
 
     /** 설정의 시설을 locations.yml로 푼다. 없는 키나 지점·구역이 아닌 키는 경고하고 그 시설만 건너뛴다. */

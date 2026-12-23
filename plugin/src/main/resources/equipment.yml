@@ -1,9 +1,10 @@
 # 장비 (docs specs/core/equipment.md). 바꾼 뒤 /shktown reload equipment <사유>로 반영한다. 플레이어가 이미 가진 장비의
 # 내구도와 인첸트·개조서 수치는 아이템에 저장되어 있어 이 파일을 바꿔도 그대로다. 기본 버프는 이 파일의 값을 따른다.
 
-# 장비 품목 [기획 대기: 목록과 수치]. CraftEngine 아이템 ID마다 다음을 적는다.
+# items, enchants, mods에 적을 것이 없으면 {} 없이 비워 둔다. {}라고 적으면 업데이트로 들어오는 새 목록을 받지 않겠다는 뜻이 된다.
+# 장비 품목. 경찰 장비 말고는 [기획 대기: 목록과 수치]다. CraftEngine 아이템 ID마다 다음을 적는다.
 #   slots: 점유 부위(모두 비어 있어야 착용). 머리 head, 겉옷 outer, 하의 legs, 신발 feet, 상의 top, 장갑 hands, 허리 waist, 등 back,
-#          목걸이 neck, 귀걸이 earring, 귀 피어싱 ear, 손목 wrist, 검지 index, 약지 ring, 뱃지 badge, 눈 eyes, 코 nose, 입 mouth
+#          목걸이 neck, 귀걸이 earring, 귀 피어싱 ear, 손목 wrist, 검지 index, 약지 ring, 뱃지 badge, 눈 eyes, 코 nose, 입 mouth, 방탄복 vest
 #   category: 수리·인첸트 분류. clothing(의류) 또는 accessory(악세사리). 안경과 코·입 피어싱은 accessory, 마스크는 clothing
 #   buffs: 기본 버프. 효과 이름과 단위는 vitals.yml의 buffs와 같다. 없으면 적지 않는다
 #   look: 착용한 모습을 겹쳐 그릴 그림 ID (영문 소문자·숫자·밑줄). 상의·겉옷·장갑·허리·등은 옷 그림, 머리·눈·코·입은 모델이다.
@@ -16,14 +17,21 @@
 #     slots: [eyes, nose, mouth]
 #     category: clothing
 #     buffs: {max_health: 5}
-items: {}
+items:
+  # 경찰 장비 (EQUIP-REQ-070~074). 구매와 퇴근할 때 사라지는 규칙은 civil-service.yml police에 있다.
+  'shktown:police_body_armor': {slots: [vest], category: clothing, look: police_body_armor, buffs: {max_health: 5}}
+  'shktown:police_uniform_head': {slots: [head], category: clothing, buffs: {max_health: 5}}
+  'shktown:police_uniform_top': {slots: [top], category: clothing, look: police_uniform, buffs: {max_health: 5}}
+  'shktown:police_uniform_legs': {slots: [legs], category: clothing, buffs: {max_health: 5}}
+  'shktown:police_uniform_feet': {slots: [feet], category: clothing, buffs: {max_health: 5}}
+  'shktown:police_uniform_outer': {slots: [outer], category: clothing, look: police_uniform, buffs: {max_health: 5}}
 
 # 인첸트 [기획 대기]. ID마다 name(표시 이름), item(들고 우클릭해서 쓰는 아이템 ID), category(clothing/accessory), buffs를 적는다.
 # buffs의 값은 한 숫자(5)나 범위(3~5)다. 범위면 붙일 때 한 번 뽑아 장비에 저장한다. 3~5는 3·4·5, 0.01~0.03은 0.01 간격으로 뽑는다.
-enchants: {}
+enchants:
 
 # 개조서 [기획 대기]. ID마다 name, item, slots(쓸 수 있는 부위), buffs를 적는다. buffs는 인첸트와 같다.
-mods: {}
+mods:
 
 # 장비 부활권 아이템 ID (기획서 3.사: 크레딧 상점 500 CD). 들고 우클릭하면 파괴된 장비를 고른다. [임시 ID]
 revive-item: 'shktown:equipment_revival'

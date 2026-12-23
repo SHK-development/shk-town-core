@@ -944,6 +944,8 @@ function Invoke-Phase([string]$Phase) {
 }
 
 $coreData = Join-Path $Server 'plugins\SHKTown'
+# equipment.yml의 items 구간 전체 (다음 빈 줄까지). 시험 단계가 자기 품목으로 바꾼다.
+$EquipItems = '(?ms)^items:.*?\r?\n(?=\r?\n)'
 $shopJar = Join-Path $Server 'plugins\UltimateShop-5.4.0.jar'
 # 단계 하나의 준비·실행·복원. 준비 중 예외는 아래 반복문이 ENV_BLOCKED로 기록한다.
 function Invoke-PhaseStep([string]$phase) {
@@ -1074,11 +1076,11 @@ function Invoke-PhaseStep([string]$phase) {
                 Write-Text $farmingYml $farm
             }
             if ($phase -eq 'farming') {
-                # 씨앗 소모 방지 버프를 주는 시험 장비 하나 (장비 품목은 기획 대기라 비어 있다).
+                # 씨앗 소모 방지 버프를 주는 시험 장비 하나 (장비 품목은 경찰 장비 말고는 기획 대기다).
                 $seedGear = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\equipment.yml'), [System.Text.Encoding]::UTF8)
                 $seedItem = "items:`n  'shktown:facility_hardtack': {slots: [eyes, nose, mouth], category: clothing, buffs: {keep_seed: 100}}"
-                if ($seedGear -notmatch '(?m)^items: \{\}') { throw 'equipment.yml 치환 실패: items' }
-                Write-Text (Join-Path $coreData 'equipment.yml') ($seedGear -replace '(?m)^items: \{\}', $seedItem)
+                if ($seedGear -notmatch $EquipItems) { throw 'equipment.yml 치환 실패: items' }
+                Write-Text (Join-Path $coreData 'equipment.yml') ($seedGear -replace $EquipItems, "$seedItem`n")
             }
             try { Invoke-Phase $phase } finally {
                 Remove-RtPath (Join-Path $coreData 'equipment.yml')
@@ -1313,7 +1315,7 @@ function Invoke-PhaseStep([string]$phase) {
             }
         }
         { $_ -in 'equipment', 'after-equipment', 'look', 'after-look' } {
-            # 장비 품목은 기획 대기라 비어 있다. 있는 아이템을 이 샌드박스의 equipment.yml에만 장비로 적는다.
+            # 경찰 장비 말고는 장비 품목이 기획 대기다. 있는 아이템을 이 샌드박스의 equipment.yml에만 장비로 적는다.
             Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar') -Force
             $equipYml = Join-Path $coreData 'equipment.yml'
             $text = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\equipment.yml'), [System.Text.Encoding]::UTF8)
@@ -1327,9 +1329,9 @@ function Invoke-PhaseStep([string]$phase) {
                 "  'shktown:woodworking_lumber_e': {slots: [ring], category: accessory, wedding: true}"
             ) -join "`n"
             $changes = [ordered]@{
-                '(?m)^items: \{\}' = $items
-                '(?m)^enchants: \{\}' = "enchants:`n  test_health: {name: '시험 인첸트', item: 'shktown:log_c', category: clothing, buffs: {max_health: 3~5}}"
-                '(?m)^mods: \{\}' = "mods:`n  test_top: {name: '시험 개조서', item: 'shktown:log_b', slots: [top], buffs: {max_health: 2}}"
+                $EquipItems = "$items`n"
+                '(?m)^enchants:\r?$' = "enchants:`n  test_health: {name: '시험 인첸트', item: 'shktown:log_c', category: clothing, buffs: {max_health: 3~5}}"
+                '(?m)^mods:\r?$' = "mods:`n  test_top: {name: '시험 개조서', item: 'shktown:log_b', slots: [top], buffs: {max_health: 2}}"
                 '(?m)^revive-item: .*$' = "revive-item: 'shktown:log_d'"
             }
             foreach ($change in $changes.GetEnumerator()) {
@@ -1338,6 +1340,18 @@ function Invoke-PhaseStep([string]$phase) {
             }
             Write-Text $equipYml $text
             try { Invoke-Phase $phase } finally { Remove-RtPath $equipYml }
+        }
+        'police' {
+            # 배포 기본 설정에 본부 시설 한 곳과 짧은 접속 종료 유예만 더한다. 지점은 시험이 /shkmap으로 등록한다.
+            Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar') -Force
+            $civilYml = Join-Path $coreData 'civil-service.yml'
+            $text = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\civil-service.yml'), [System.Text.Encoding]::UTF8)
+            if ($text -notmatch '(?m)^    facilities: \[\]') { throw 'civil-service.yml 치환 실패: facilities' }
+            $text = $text -replace '(?m)^    facilities: \[\]', "    facilities:`n      - {ref: police_hq, name: '본부', kind: hq}"
+            $text = $text -replace 'disconnect-grace-minutes: 5', 'disconnect-grace-minutes: 1'
+            Remove-RtPath (Join-Path $coreData 'equipment.yml')
+            Write-Text $civilYml $text
+            try { Invoke-Phase $phase } finally { Remove-RtPath $civilYml }
         }
         'deposit-fail' {
             # D-005 F 입금 실패 주입(T-CORE-021): 전당포는 기본 꺼짐이라 이 단계에서만 켠다.

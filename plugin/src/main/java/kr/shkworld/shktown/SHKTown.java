@@ -242,7 +242,8 @@ public class SHKTown extends JavaPlugin {
             }
         }
         if (getServer().getPluginManager().isPluginEnabled("AxTrade")) {
-            kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, messages);
+            kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, messages,
+                    item -> police != null && police.keptInArmory(item));
             kr.shkworld.shktown.listener.item.AxTradeLedger.register(this);
         }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
@@ -459,6 +460,10 @@ public class SHKTown extends JavaPlugin {
                 licenses.headCheck(kr.shkworld.shktown.service.civil.CivilHeads.check(service::rules, storage));
             }
             civil.enable();
+            if (equipment != null) {
+                // 인벤토리 밖의 기관 장비도 퇴근하면 사라진다 (EQUIP-REQ-074)
+                civil.wornRemover((player, items) -> equipment.remove(player, items) + looks.remove(player, items));
+            }
             if (looks != null) {
                 looks.onDuty(id -> service.session(id).filter(session -> session.onDuty()).isPresent());
                 service.onDutyStart(looks::update);
@@ -543,6 +548,25 @@ public class SHKTown extends JavaPlugin {
         warnings.forEach(warning -> getLogger().warning("경찰 이동 설정: " + warning));
         var resolved = kr.shkworld.shktown.core.civil.PoliceTeleport.resolve(config, locations.registry());
         resolved.warnings().forEach(warning -> getLogger().warning("경찰 이동 설정: " + warning));
+        var live = new java.util.concurrent.atomic.AtomicReference<>(config);
+        java.util.function.Supplier<kr.shkworld.shktown.core.civil.PoliceTeleport.Resolved> places =
+                () -> kr.shkworld.shktown.core.civil.PoliceTeleport.resolve(live.get(), locations.registry());
+        var known = new java.util.concurrent.atomic.AtomicReference<java.util.List<String>>(java.util.List.copyOf(warnings));
+        configs.register("civil-service", next -> {
+            var problems = new java.util.ArrayList<String>();
+            var nextConfig = kr.shkworld.shktown.config.civil.CivilConfig.policeTeleport(next, problems);
+            LiveConfigs.rejectNew("경찰 이동 설정", known.get(), problems);
+            return LiveConfigs.Change.of(() -> {
+                live.set(nextConfig);
+                known.set(java.util.List.copyOf(problems));
+            });
+        });
+        var policeService = police;
+        civil.clockPlace((player, session) -> {
+            var at = player.getLocation();
+            return policeService.canClock(session, places.get().atHeadquarters(player.getWorld().getName(), at.getX(), at.getY(),
+                    at.getZ()));
+        });
         var currency = getConfig().getString("economy.currency", "").trim();
         var fares = economy.policeTeleportFees();
         if (fares == null || currency.isEmpty()) {
@@ -556,22 +580,10 @@ public class SHKTown extends JavaPlugin {
             }
             return;
         }
-        var live = new java.util.concurrent.atomic.AtomicReference<>(config);
-        var service = new kr.shkworld.shktown.service.civil.PoliceTeleportService(this, tasks, fares, live::get,
-                () -> kr.shkworld.shktown.core.civil.PoliceTeleport.resolve(live.get(), locations.registry()),
+        var service = new kr.shkworld.shktown.service.civil.PoliceTeleportService(this, tasks, fares, live::get, places,
                 player -> civil.working(player, policeRules.agency()), this::transitBlockedStates,
                 new kr.shkworld.shktown.service.transit.SafeTeleportMover(this), currency);
         new kr.shkworld.shktown.command.civil.PoliceTeleportCommand(this, service, messages).enable();
-        var known = new java.util.concurrent.atomic.AtomicReference<java.util.List<String>>(java.util.List.copyOf(warnings));
-        configs.register("civil-service", next -> {
-            var problems = new java.util.ArrayList<String>();
-            var nextConfig = kr.shkworld.shktown.config.civil.CivilConfig.policeTeleport(next, problems);
-            LiveConfigs.rejectNew("경찰 이동 설정", known.get(), problems);
-            return LiveConfigs.Change.of(() -> {
-                live.set(nextConfig);
-                known.set(java.util.List.copyOf(problems));
-            });
-        });
         if (livingJobs != null) {
             livingJobs.placeholders(new kr.shkworld.shktown.service.civil.PoliceTeleportPlaceholders(service)::placeholder,
                     kr.shkworld.shktown.service.civil.PoliceTeleportPlaceholders.PREFIX);
@@ -626,7 +638,7 @@ public class SHKTown extends JavaPlugin {
             livingJobs.placeholders(values::placeholder, kr.shkworld.shktown.service.civil.PoliceGearPlaceholders.GEAR_PREFIX,
                     kr.shkworld.shktown.service.civil.PoliceGearPlaceholders.FUND_PREFIX);
         }
-        long ready = config.items().values().stream().filter(item -> item.forSale() && !item.item().isEmpty()).count();
+        long ready = config.items().values().stream().filter(kr.shkworld.shktown.core.civil.PoliceGear.Item::ready).count();
         getLogger().info("경찰 장비: " + config.items().size() + "종, 지금 살 수 있는 장비 " + ready + "종 (공금 " + fund + ")");
     }
 

@@ -429,6 +429,25 @@ public final class EquipmentService implements BuffLookup {
         }
     }
 
+    /**
+     * 착용 중이거나 우편에 있는 이 아이템들을 없앤다 (공무직 퇴근). 소지품은 건드리지 않는다.
+     *
+     * @return 없앤 개수
+     */
+    public int remove(Player player, Collection<String> itemIds) {
+        int removed = 0;
+        for (var worn : worn(player)) {
+            if (itemIds.contains(CustomItems.id(worn.item()))) {
+                put(player, worn.home(), null);
+                removed += worn.item().getAmount();
+            }
+        }
+        if (removed > 0) {
+            refresh(player);
+        }
+        return removed + store.removeMail(player, itemIds);
+    }
+
     /** 소지품에 넣고, 자리가 없으면 우편으로 보낸다. 바닥에 떨어뜨리지 않는다. */
     public void give(Player player, ItemStack item) {
         if (CustomItems.canReceive(player, item)) {

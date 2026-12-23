@@ -9,10 +9,11 @@ import java.util.Set;
  * 경찰 기능의 설정 규칙 (civil-service.md 3-3, CIVIL-REQ-025·027·028·029). {@code civil-service.yml}의 {@code police} 구역.
  * Bukkit을 모른다: 효과 이름·위치 키·아이템 ID는 문자열로 들고, 실제 해석은 plugin이 한다.
  *
- * @param agency 이 규칙이 붙는 기관 ID (기본 {@code police})
+ * @param agency    이 규칙이 붙는 기관 ID (기본 {@code police})
+ * @param clockAtHq 일반 경찰이 본부에서만 직접 출퇴근하는가 (CIVIL-REQ-004). 등록한 본부가 없으면 어디서나 한다
  */
 public record PoliceRules(String agency, Sprint sprint, Equipment equipment, EmergencyArmory emergencyArmory,
-                          SystemCrime systemCrime) {
+                          SystemCrime systemCrime, boolean clockAtHq) {
     public PoliceRules {
         if (agency == null || !agency.matches("[a-z0-9_]{1,24}")) {
             throw new IllegalArgumentException("police.agency는 영문 소문자·숫자·밑줄 1~24자: " + agency);
@@ -21,8 +22,11 @@ public record PoliceRules(String agency, Sprint sprint, Equipment equipment, Eme
 
     /** 설정이 없을 때 쓰는 값. 기본 파일(civil-service.yml)과 같다. */
     public static PoliceRules defaults() {
-        return new PoliceRules("police", new Sprint("speed", 1, 3, 30, 2, 500), new Equipment(Set.of(), List.of(), true),
-                new EmergencyArmory("emergency", 1), new SystemCrime(3));
+        return new PoliceRules("police", new Sprint("speed", 1, 3, 30, 2, 500), new Equipment(
+                Set.of("shktown:police_body_armor", "shktown:police_uniform_head", "shktown:police_uniform_top",
+                        "shktown:police_uniform_legs", "shktown:police_uniform_feet", "shktown:police_uniform_outer"),
+                List.of("police_armory_hq", "police_armory_office"), true),
+                new EmergencyArmory("emergency", 1), new SystemCrime(3), true);
     }
 
     /**
@@ -70,7 +74,7 @@ public record PoliceRules(String agency, Sprint sprint, Equipment equipment, Eme
     public enum Verdict { ALLOW, CANCEL, CANCEL_AND_KICK }
 
     /**
-     * 장비 보관 제한 (CIVIL-REQ-027). 장비 아이템과 무기고 블록이 정의되기 전에는 {@code items}가 비어 있어 아무것도 막지 않는다.
+     * 장비 보관 제한 (CIVIL-REQ-027). {@code items}가 비어 있으면 아무것도 막지 않는다.
      *
      * @param items     경찰 장비 CraftEngine ID. 퇴근 때 일반 경찰의 인벤토리에서 없어진다 (CIVIL-REQ-022 off-duty-items에 더해짐)
      * @param armories  무기고 위치 키: locations.yml의 지점·구역 ID

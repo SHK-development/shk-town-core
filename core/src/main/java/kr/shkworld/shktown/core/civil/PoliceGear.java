@@ -47,10 +47,23 @@ public final class PoliceGear {
      * @param id     장비 ID
      * @param name   안내에 보일 이름
      * @param price  가격(원). 비면 구매 불가
-     * @param item   지급할 CraftEngine 아이템 ID. 비면 아직 살 수 없다(준비 중)
-     * @param amount 한 번에 주는 수 (탄약 30발 등)
+     * @param items  지급할 CraftEngine 아이템 ID. 제복처럼 여러 개가 한 세트일 수 있다. 비면 아직 살 수 없다(준비 중)
+     * @param amount 아이템마다 한 번에 주는 수 (탄약 30발 등)
      */
-    public record Item(String id, String name, OptionalLong price, String item, int amount) {
+    public record Item(String id, String name, OptionalLong price, List<String> items, int amount) {
+        public Item {
+            items = List.copyOf(items);
+        }
+
+        /** 한 번 사면 받는 개수. */
+        public int total() {
+            return items.size() * amount;
+        }
+
+        public boolean ready() {
+            return forSale() && !items.isEmpty();
+        }
+
         public boolean forSale() {
             return price.isPresent();
         }
@@ -129,7 +142,14 @@ public final class PoliceGear {
             }
             price = OptionalLong.of(number.longValue());
         }
-        var item = fields.get("item") == null ? "" : String.valueOf(fields.get("item")).trim();
+        var items = new java.util.ArrayList<String>();
+        var rawItems = fields.get("items") == null ? fields.get("item") : fields.get("items");
+        for (var raw : rawItems instanceof List<?> list ? list : java.util.Collections.singletonList(rawItems)) {
+            var item = raw == null ? "" : String.valueOf(raw).trim();
+            if (!item.isEmpty()) {
+                items.add(item);
+            }
+        }
         int amount = 1;
         var rawAmount = fields.get("amount");
         if (rawAmount != null) {
@@ -138,7 +158,7 @@ public final class PoliceGear {
             }
             amount = number.intValue();
         }
-        put.accept(id, new Item(id, name, price, item, amount));
+        put.accept(id, new Item(id, name, price, items, amount));
         return null;
     }
 
@@ -154,7 +174,7 @@ public final class PoliceGear {
         if (!item.forSale()) {
             return new Result(item, Refusal.NOT_FOR_SALE);
         }
-        if (item.item().isEmpty()) {
+        if (!item.ready()) {
             return new Result(item, Refusal.NOT_READY);
         }
         return new Result(item, null);
@@ -188,7 +208,7 @@ public final class PoliceGear {
         }
         if (key.startsWith("gear_ready_")) {
             var item = config.items().get(key.substring("gear_ready_".length()));
-            return item == null ? null : item.forSale() && !item.item().isEmpty() ? "yes" : "";
+            return item == null ? null : item.ready() ? "yes" : "";
         }
         if (!key.startsWith("gear_price_")) {
             return null;

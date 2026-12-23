@@ -222,6 +222,15 @@ class PoliceTeleportTest {
     }
 
     @Test
+    void onlyARegisteredHeadquartersDecidesWhereToClock() {
+        var resolved = resolved(config(THREE));
+        assertEquals(Optional.of(true), resolved.atHeadquarters("world", 3, 64, 0));
+        assertEquals(Optional.of(false), resolved.atHeadquarters("world", 100, 64, 0), "경찰서는 본부가 아니다");
+        assertEquals(Optional.empty(), resolved(config(List.of(facility("police_office", "경찰서", "office"))))
+                .atHeadquarters("world", 100, 64, 0), "본부를 등록하지 않았다");
+    }
+
+    @Test
     void emptyListIsIdleAndCountIsZero() {
         var config = PoliceTeleport.defaults();
         var resolved = resolved(config);

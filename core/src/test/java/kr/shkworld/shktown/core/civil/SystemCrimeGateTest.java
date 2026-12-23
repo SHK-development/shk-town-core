@@ -45,7 +45,7 @@ class SystemCrimeGateTest {
     void zeroMinimumOpensWithoutPoliceForTesting() {
         var defaults = PoliceRules.defaults();
         var open = new PoliceRules(defaults.agency(), defaults.sprint(), defaults.equipment(), defaults.emergencyArmory(),
-                new PoliceRules.SystemCrime(0));
+                new PoliceRules.SystemCrime(0), true);
         assertTrue(canStart(open, List.of()), "min-on-duty 0이면 경찰 없이도 시작 (개발 서버 시험용)");
     }
 

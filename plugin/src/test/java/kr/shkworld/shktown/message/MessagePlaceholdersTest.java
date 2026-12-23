@@ -68,6 +68,18 @@ class MessagePlaceholdersTest {
         assertTrue(bad.isEmpty(), "{이름} 형식은 자리표시자가 아니다. <이름>을 쓴다: " + bad);
     }
 
+    /** 창 제목의 기본색(어두운 회색)이 그림에 곱해지지 않게 한다. */
+    @Test
+    void picturesAreDrawnInWhite() throws IOException {
+        var bad = new TreeSet<String>();
+        templates().forEach((key, template) -> {
+            if (template.contains("<image:") && !template.startsWith("<white>")) {
+                bad.add(key + ": " + template);
+            }
+        });
+        assertTrue(bad.isEmpty(), "그림 앞에 <white>가 없어 어둡게 보인다: " + bad);
+    }
+
     @Test
     void everyPlaceholderInATemplateIsPassedByItsLiteralCallSites() throws IOException {
         var templates = templates();

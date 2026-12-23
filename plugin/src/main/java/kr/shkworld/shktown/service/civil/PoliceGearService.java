@@ -117,17 +117,17 @@ public final class PoliceGearService {
             messages.send(player, "police-gear.busy");
             return;
         }
-        ItemStack stack;
+        ItemStack[] stacks;
         try {
-            stack = CustomItems.create(gear.item(), gear.amount());
+            stacks = gear.items().stream().map(item -> CustomItems.create(item, gear.amount())).toArray(ItemStack[]::new);
         } catch (RuntimeException e) {
             buying.remove(player.getUniqueId());
             plugin.getLogger().warning("[경찰 장비] 아이템을 만들지 못했습니다 (CraftEngine 정의 확인): " + gear.id() + " -> "
-                    + gear.item());
+                    + gear.items());
             refuse(player, PoliceGear.Refusal.NOT_READY, gear);
             return;
         }
-        if (!CustomItems.canReceive(player, stack)) {
+        if (!CustomItems.canReceive(player, stacks)) {
             buying.remove(player.getUniqueId());
             messages.send(player, "police-gear.no-space");
             return;
@@ -135,7 +135,7 @@ public final class PoliceGearService {
         long price = gear.price().getAsLong();
         var buyer = player.getUniqueId();
         var ref = "police-gear:" + UUID.randomUUID();
-        var note = gear.name() + " " + gear.amount() + "개, 구매 " + player.getName() + " (" + buyer + ")";
+        var note = gear.name() + " " + gear.total() + "개, 구매 " + player.getName() + " (" + buyer + ")";
         plugin.getLogger().info("[경찰 장비] 구매 처리 시작: " + ref + ", " + note + ", " + price + "원");
         tasks.run(buyer, connection -> JdbcTransaction.run(connection, c -> {
             var out = treasury.withdraw(c, fundAccount, price, Kind.WITHDRAW, ref, "police-gear", note,
@@ -153,9 +153,11 @@ public final class PoliceGearService {
                 refund(ref, price, note);
                 return;
             }
-            int dropped;
+            int dropped = 0;
             try {
-                dropped = CustomItems.give(online, stack);
+                for (var stack : stacks) {
+                    dropped += CustomItems.give(online, stack);
+                }
             } catch (RuntimeException e) {
                 // 출금·장부는 반영됐다: 지급 여부를 확인해 수동 보정한다
                 plugin.getLogger().log(Level.SEVERE, "[경찰 장비] 공금은 나갔는데 지급 중 오류, 수동 확인 필요: " + ref + ", "
@@ -165,7 +167,7 @@ public final class PoliceGearService {
             }
             plugin.getLogger().info("[경찰 장비] 구매: " + ref + ", " + note + ", " + price + "원, 남은 공금 "
                     + out.balanceAfter() + (dropped > 0 ? ", 발밑 " + dropped + "개" : ""));
-            messages.send(online, "police-gear.bought", "name", gear.name(), "amount", gear.amount(),
+            messages.send(online, "police-gear.bought", "name", gear.name(), "amount", gear.total(),
                     "price", PoliceGear.grouped(price), "fund", PoliceGear.grouped(out.balanceAfter()));
             if (dropped > 0) {
                 messages.send(online, "police-gear.dropped", "count", dropped);

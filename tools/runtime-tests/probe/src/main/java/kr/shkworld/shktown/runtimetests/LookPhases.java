@@ -79,7 +79,7 @@ final class LookPhases {
             c.clearInventory(p);
             hold(c, p, SHIRT, 1, "장비 착용", "착용했습니다");
             var worn = show(c, p);
-            c.check("LOOK-worn-shown", "갑옷 칸이 아닌 부위의 장비도 겉옷 칸에 그려 보인다", line(worn, "- 보이는 모습 겉옷", "look/shirt.-.-.-.-"),
+            c.check("LOOK-worn-shown", "갑옷 칸이 아닌 부위의 장비도 겉옷 칸에 그려 보인다", line(worn, "- 보이는 모습 겉옷", "look/shirt.-.-.-.-.-"),
                     worn.toString());
 
             c.run(() -> p.player().getInventory().setItem(0, Ctx.item(MASK, 1)));

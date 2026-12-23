@@ -164,6 +164,22 @@ public final class LookService {
         return Outcome.of(Result.DONE);
     }
 
+    /** 외형 칸에 있는 이 아이템들을 없앤다 (공무직 퇴근). @return 없앤 개수 */
+    public int remove(Player player, Collection<String> itemIds) {
+        int removed = 0;
+        for (var look : looks(player)) {
+            if (itemIds.contains(CustomItems.id(look.item()))) {
+                closet(player).looks.remove(look.home());
+                store.saveLook(player, look.home(), null);
+                removed += look.item().getAmount();
+            }
+        }
+        if (removed > 0) {
+            update(player);
+        }
+        return removed;
+    }
+
     // ---------------------------------------------------------------- 숨기기
 
     public boolean hidden(Player player, EquipSlot slot) {
