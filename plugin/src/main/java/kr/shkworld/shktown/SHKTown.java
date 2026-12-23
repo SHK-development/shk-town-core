@@ -1606,9 +1606,11 @@ public class SHKTown extends JavaPlugin {
                 transitUse::using, messages, adminAudit).enable();
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.service.transit.TransitRules(this, messages,
                 transitUse::aboard, item -> livingJobs != null && livingJobs.healing() != null && livingJobs.healing().heals(item),
+                (player, block) -> kr.shkworld.shktown.service.transit.TransitClicks.fixture(transitUse, player, block),
                 () -> locations.registry().zones()), this);
         if (smartphone != null) {
             smartphone.aboard(transitUse::aboard);
+            smartphone.fixture((player, block) -> kr.shkworld.shktown.service.transit.TransitClicks.fixture(transitUse, player, block));
         }
         taxiDesk = new kr.shkworld.shktown.service.transit.TaxiDesk(this, messages, transitUse, taxis, this::transitBlockedStates,
                 player -> premium != null && premium.status().isPremium(player.getUniqueId()), fares, currency, alphaData.events());

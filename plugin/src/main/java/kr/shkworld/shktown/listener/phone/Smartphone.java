@@ -4,10 +4,12 @@ import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.item.Untradable;
+import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -32,6 +34,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -56,6 +59,7 @@ public final class Smartphone implements Listener, CommandExecutor {
     private volatile String menu;
     private volatile Predicate<UUID> fainted = player -> false;
     private volatile Predicate<Player> aboard = player -> false;
+    private volatile BiPredicate<Player, Block> fixture = (player, block) -> false;
     /** 최근 앱 기록 ({@code /폰 최근 <앱>}). 연결 전이면 무시한다. */
     private volatile BiConsumer<Player, String> recent = (player, app) -> { };
     /** CraftEngine 아이템이 준비되기 전에는 지급하지 않는다. */
@@ -124,6 +128,11 @@ public final class Smartphone implements Listener, CommandExecutor {
     /** 교통을 타고 있는 동안에는 음식과 회복 아이템만 쓸 수 있다 (TRANSIT-REQ-086, TransitUse.aboard). */
     public void aboard(Predicate<Player> aboard) {
         this.aboard = Objects.requireNonNull(aboard);
+    }
+
+    /** 하차벨, 노선도, 개찰구처럼 폰을 든 채 우클릭해도 폰이 열리지 않고 블록이 눌리는 곳 (TransitClicks.fixture). */
+    public void fixture(BiPredicate<Player, Block> fixture) {
+        this.fixture = Objects.requireNonNull(fixture);
     }
 
     /** 폰 메뉴가 앱을 열 때 보내는 {@code /폰 최근 <앱 이름>}을 받을 곳 (RecentApps.record). */
@@ -287,6 +296,10 @@ public final class Smartphone implements Listener, CommandExecutor {
             return;
         }
         if (!isPhone(event.getItem())) {
+            return;
+        }
+        if (event.getAction() == Action.RIGHT_CLICK_BLOCK && fixture.test(event.getPlayer(), event.getClickedBlock())) {
+            event.setUseItemInHand(Event.Result.DENY);
             return;
         }
         event.setCancelled(true);
