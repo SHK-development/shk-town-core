@@ -33,6 +33,7 @@ import net.momirealms.customcrops.api.event.CropPlantEvent;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Tag;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -919,26 +920,30 @@ public final class FarmingListener implements Listener {
         }
     }
 
-    /** 농지 바닥을 확인해 쓸 수 없는 칸을 콘솔에 알린다. 블록은 바꾸지 않는다. */
+    /** 농지 바닥을 확인해 쓸 수 없는 칸을 콘솔에 알린다. 블록은 바꾸지 않는다. 밭이 많아도 멈추지 않게 청크는 비동기로 불러온다. */
     private void inspectPlots() {
         for (var plot : rules.plots()) {
             var world = plugin.getServer().getWorld(plot.world());
             if (world == null) {
                 continue;
             }
-            if (owners.containsKey(plot.id())) {
-                var cells = PlotGround.unplantable(world, plot);
-                if (!cells.isEmpty()) {
-                    plugin.getLogger().warning("주인이 있는 농지 " + plot.id() + "에 심을 수 없는 칸이 있습니다: "
-                            + PlotGround.describe(cells) + ". 블록은 바꾸지 않았습니다.");
-                }
-            } else {
-                var cells = PlotGround.blocked(world, plot, rules);
-                if (!cells.isEmpty()) {
-                    plugin.getLogger().warning("농지 " + plot.id() + "은(는) 등록할 수 없습니다. 바닥이 흙·화분이 아닌 칸: "
-                            + PlotGround.describe(cells) + ". 블록은 바꾸지 않았습니다.");
-                }
+            PlotGround.load(world, plot).thenRun(() -> inspect(world, plot));
+        }
+    }
+
+    private void inspect(World world, FarmingRules.Plot plot) {
+        if (owners.containsKey(plot.id())) {
+            var cells = PlotGround.unplantable(world, plot);
+            if (!cells.isEmpty()) {
+                plugin.getLogger().warning("주인이 있는 농지 " + plot.id() + "에 심을 수 없는 칸이 있습니다: "
+                        + PlotGround.describe(cells) + ". 블록은 바꾸지 않았습니다.");
             }
+            return;
+        }
+        var cells = PlotGround.blocked(world, plot, rules);
+        if (!cells.isEmpty()) {
+            plugin.getLogger().warning("농지 " + plot.id() + "은(는) 등록할 수 없습니다. 바닥이 흙·화분이 아닌 칸: "
+                    + PlotGround.describe(cells) + ". 블록은 바꾸지 않았습니다.");
         }
     }
 

@@ -2,6 +2,7 @@ package kr.shkworld.shktown.listener.living;
 
 import kr.shkworld.shktown.core.living.farming.FarmingRules;
 import kr.shkworld.shktown.core.living.farming.FarmingRules.Plot;
+import kr.shkworld.shktown.core.living.farming.PlotFinder;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.customcrops.api.BukkitCustomCropsPlugin;
@@ -16,6 +17,7 @@ import org.bukkit.block.data.Waterlogged;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 /**
@@ -48,6 +50,28 @@ final class PlotGround {
     /** 이미 등록된 농지에서 심을 수 없는 칸: 우리 화분이 아닌 칸. 가운데 칸은 물이나 화분이면 된다. */
     static List<Cell> unplantable(World world, Plot plot) {
         return cells(world, plot, (block, center) -> POTS.contains(id(block)) || center && isWater(block));
+    }
+
+    /** 밭 찾기용: 이 칸을 농지 바닥으로 쓸 수 있으면 그 종류, 아니면 null. {@link #blocked}와 같은 기준이다. */
+    static PlotFinder.Cell cell(Block block, FarmingRules rules) {
+        if (block.getType().isAir()) {
+            return null;
+        }
+        var id = id(block);
+        return POTS.contains(id) || rules.potSoil().contains(id) ? PlotFinder.Cell.SOIL
+                : isWater(block) ? PlotFinder.Cell.WATER : null;
+    }
+
+    /** 밭이 걸친 청크를 비동기로 불러온다. 뒤따르는 작업은 메인 스레드에서 이어진다. */
+    static CompletableFuture<Void> load(World world, Plot plot) {
+        int end = FarmingRules.PLOT_SIZE - 1;
+        var chunks = new ArrayList<CompletableFuture<?>>();
+        for (int x = plot.x() >> 4; x <= plot.x() + end >> 4; x++) {
+            for (int z = plot.z() >> 4; z <= plot.z() + end >> 4; z++) {
+                chunks.add(world.getChunkAtAsync(x, z));
+            }
+        }
+        return CompletableFuture.allOf(chunks.toArray(CompletableFuture[]::new));
     }
 
     static String describe(List<Cell> cells) {

@@ -290,6 +290,8 @@ commands:
       /shkmap list [앞글자] | tp <ID>
       /shkmap node <woodcutting|mining> <사유...>   (바라보는 블록 위)
       /shkmap node remove <사유...>
+      /shkmap plots   (농사 구역에 지어진 밭을 모두 찾기만 한다)
+      /shkmap plots 등록 <사유...>   (찾은 밭을 farming.yml에 저장하고 바로 적용)
       /shkmap pos1|pos2   (바라보는 블록)
       아래는 파일을 바꾸지 않고 설정 조각만 보여 준다
       /shkmap zone

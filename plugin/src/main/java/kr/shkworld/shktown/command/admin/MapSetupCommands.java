@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.command.admin;
 
 import kr.shkworld.shktown.config.location.Locations;
+import kr.shkworld.shktown.core.living.farming.FarmingRules;
 import kr.shkworld.shktown.core.location.Point;
 import kr.shkworld.shktown.core.location.Zone;
 import kr.shkworld.shktown.core.mapsetup.MapSnippets;
@@ -34,8 +35,9 @@ import java.util.stream.Stream;
  * {@code /shkmap}: 운영진이 맵에서 콘텐츠 위치를 정한다.
  * <ul>
  *   <li>{@code set}·{@code setblock}·{@code setzone}·{@code delete}: locations.yml의 지점·구역을 저장하고 바로 다시 읽는다
- *       (LOC-REQ-010). 그 ID를 쓰는 교통·내비·작업대·납품 구역·도축 우리 등이 재시작 없이 새 위치를 쓴다.</li>
+ *       (LOC-REQ-010). 그 ID를 쓰는 교통·내비·작업대·농사 구역·도축 우리 등이 재시작 없이 새 위치를 쓴다.</li>
  *   <li>{@code node}: 벌목·채광 노드를 세우고 치운다.</li>
+ *   <li>{@code plots}: 농사 구역에 지어진 밭을 모두 찾아 farming.yml에 등록한다 ({@link PlotImport}).</li>
  *   <li>{@code list}·{@code tp}: 저장된 위치를 본다.</li>
  *   <li>나머지(S14): 파일을 바꾸지 않고 채팅·콘솔에 YAML 조각만 낸다 (farming.yml 밭, skinning.yml 새 우리 등).</li>
  * </ul>
@@ -47,10 +49,11 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
     private static final String RELOAD_PERMISSION = "shktown.admin";
     private static final String AUDIT_LOCATION = "map.location";
     private static final String AUDIT_NODE = "map.node";
+    private static final String AUDIT_PLOTS = "map.plots";
     private static final double NODE_REMOVE_RADIUS = 3;
     private static final int LIST_LIMIT = 30;
     private static final List<String> SUBCOMMANDS = List.of("set", "setblock", "setzone", "delete", "list", "tp", "node",
-            "pos1", "pos2", "point", "zone", "plot", "spawn", "entry", "exit", "pen", "clear");
+            "plots", "pos1", "pos2", "point", "zone", "plot", "spawn", "entry", "exit", "pen", "clear");
     /** 구역 kind 후보. 다른 kind도 직접 쓸 수 있다. */
     private static final List<String> ZONE_KINDS = List.of("fishing", "mining", "woodcutting", "farming", "slaughter",
             "cityhall", "train", "transit_safe");
@@ -67,13 +70,16 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
     private final AdminAudit audit;
     /** 생활 콘텐츠가 꺼져 있으면 null을 준다. */
     private final Supplier<NodePlacement> nodes;
+    private final PlotImport plots;
     private final Map<UUID, Marks> marks = new ConcurrentHashMap<>();
 
-    public MapSetupCommands(JavaPlugin plugin, Locations locations, AdminAudit audit, Supplier<NodePlacement> nodes) {
+    public MapSetupCommands(JavaPlugin plugin, Locations locations, AdminAudit audit, Supplier<NodePlacement> nodes,
+                            Supplier<FarmingRules> farming) {
         this.plugin = plugin;
         this.locations = locations;
         this.audit = audit;
         this.nodes = nodes;
+        this.plots = new PlotImport(plugin, farming, locations::refs, audit);
     }
 
     public void enable() {
@@ -86,6 +92,7 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         marks.remove(event.getPlayer().getUniqueId());
+        plots.forget(event.getPlayer().getUniqueId());
     }
 
     @Override
@@ -123,6 +130,7 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
             case "list" -> list(player, args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "");
             case "tp" -> teleport(player, args);
             case "node" -> node(player, args);
+            case "plots" -> plots(player, args);
             case "pos1", "pos2" -> {
                 var block = target(player);
                 marks.put(id, sub.equals("pos1") ? current.with(block, null, null, null, null, world)
@@ -341,6 +349,26 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
         player.teleportAsync(target.get());
     }
 
+    /** {@code /shkmap plots}: 지어진 밭 찾기. {@code /shkmap plots 등록 <사유...>}: 찾은 밭을 저장하고 바로 적용. */
+    private void plots(Player player, String[] args) {
+        if (args.length == 1) {
+            plots.preview(player);
+            return;
+        }
+        if (!args[1].equals(PlotImport.CONFIRM)) {
+            player.sendMessage("/shkmap plots (찾기만 함) 다음 /shkmap plots " + PlotImport.CONFIRM + " <사유...>");
+            return;
+        }
+        if (!player.hasPermission(RELOAD_PERMISSION)) {
+            player.sendMessage("밭을 저장하려면 " + RELOAD_PERMISSION + " 권한도 필요합니다.");
+            return;
+        }
+        var request = audit.request(player, AUDIT_PLOTS, args, 2);
+        if (request != null && plots.confirm(player, request)) {
+            plugin.getServer().dispatchCommand(player, "shktown reload farming " + request.reason());
+        }
+    }
+
     /** {@code /shkmap node <직업> <사유...>}·{@code /shkmap node remove <사유...>}. */
     private void node(Player player, String[] args) {
         var placement = nodes.get();
@@ -424,6 +452,8 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
                         : startingWith(Stream.concat(placement == null ? Stream.of() : placement.jobs().stream(),
                         Stream.of("remove")), args[1]);
             }
+            case "plots" -> args.length == 2 ? startingWith(Stream.of(PlotImport.CONFIRM), args[1])
+                    : audit.completeReason(AUDIT_PLOTS, args, 2);
             case "zone" -> args.length == 3 ? startingWith(ZONE_KINDS.stream(), args[2]) : List.of();
             case "pen" -> args.length == 3 ? startingWith(Stream.of("chicken", "pig", "cow"), args[2]) : List.of();
             default -> List.of();

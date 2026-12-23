@@ -749,6 +749,11 @@ public final class LivingBootstrap {
     }
 
     /** 공통 체력 (health.yml을 읽지 못했으면 null). 경제·공무직 연결용. */
+    /** 지금 적용된 농사 규칙 (농사가 꺼져 있으면 null). */
+    public FarmingRules farmingRules() {
+        return farmingRules;
+    }
+
     /** 농사가 켜져 있고 이 칸이 농사 구역 안인가 (농사 구역은 농사 규칙이 본인 농지만 편집을 허용한다). */
     public boolean inFarmingZone(String world, int x, int y, int z) {
         var rules = farmingRules;

@@ -867,6 +867,48 @@ final class FarmingPhases {
                     "작물 데이터 있었음=" + planted + " 지워짐=" + data + " 남은 블록=" + left);
         });
 
+        // 지어진 밭 일괄 등록: 공중에 온전한 밭 둘과 모서리가 나무인 밭 하나를 짓고 /shkmap plots로 찾는다.
+        c.scenario("FARM-P1-plots-import", "farming.md (지어진 밭 일괄 등록)", () -> {
+            var admin = c.join("s8fp_admin" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)),
+                    "shktown.mapsetup", "shktown.admin");
+            var file = Bukkit.getPluginManager().getPlugin("SHKTown").getDataFolder().toPath().resolve("farming.yml");
+            var before = Files.readString(file, StandardCharsets.UTF_8);
+            c.run(() -> {
+                builtField(1080, 1020, WET_POT);
+                builtField(1086, 1020, Key.of("customcrops:dry_pot"));
+                builtField(1092, 1020, WET_POT);
+                CraftEngineBlocks.remove(world().getBlockAt(1092, BUILT_Y, 1020));
+                world().getBlockAt(1092, BUILT_Y, 1020).setType(Material.OAK_LOG);
+            });
+            var map = c.main(FarmingPhases::builtIds);
+            var preview = c.commandAny(admin, "shkmap plots", 60_000, "새 밭을 등록하려면", "밭을 찾지 못했습니다");
+            var untouched = Files.readString(file, StandardCharsets.UTF_8).equals(before);
+            boolean near = c.serverLog().contains("- 1092, " + BUILT_Y + ", 1020의 밭: 1칸 1092," + BUILT_Y + ",1020(OAK_LOG)");
+            c.check("FARM-P1-preview", "farming.md", Ctx.has(preview, "새로 찾은 밭 2개, 이미 등록된 밭 16개") && near && untouched,
+                    "안내=" + preview + " 빠진 밭 좌표=" + near + " 파일 그대로=" + untouched);
+
+            c.commandAny(admin, "shkmap plots 등록 " + Ctx.ADMIN_REASON, 30_000, "개를 farming.yml에 저장", "저장하지 않았습니다");
+            c.ticks(60);
+            var after = Files.readString(file, StandardCharsets.UTF_8);
+            var added = after.lines().filter(line -> !before.contains(line)).toList();
+            var kept = before.lines().allMatch(after.lines().toList()::contains);
+            boolean same = map.equals(c.main(FarmingPhases::builtIds));
+            c.check("FARM-P2-import", "farming.md, 맵 덮어쓰기 금지", added.size() == 2 && added.getFirst().contains("F1")
+                            && added.getLast().contains("F2") && kept && same,
+                    "더한 줄=" + added + " 나머지 줄 유지=" + kept + " 맵 그대로=" + same);
+
+            var again = c.commandAny(admin, "shkmap plots", 60_000, "새로 찾은 밭", "밭을 찾지 못했습니다");
+            c.ticks(20);
+            c.check("FARM-P3-applied", "farming.md", Ctx.has(again, "새로 찾은 밭 0개, 이미 등록된 밭 18개"), "다시 찾기=" + again);
+
+            var p = farmer(c, "s8fp_buy", 9, 0);
+            c.setBalance(p, 10_000);
+            c.command(p, "농지 서류구매 1", "샀어요", T);
+            hold(c, p, c.main(() -> firstDeed(p.player())));
+            useDeed(c, p, new Location(world(), 1080.5, BUILT_Y + 1, 1020.5));
+            c.check("FARM-P4-claim-imported", "FARMING-REQ-002", c.await(() -> owned(c, "F1") == 1, T), "F1 소유=" + owned(c, "F1"));
+        });
+
         // 재시작 준비: 주인 있는 밭 바닥을 다른 블록으로 바꿔 둔다. 켤 때 되돌리거나 화분을 깔면 안 된다 (FARM-M4).
         c.scenario("FARM-M0-restart-prep", "FARMING-REQ-002 (맵 덮어쓰기 금지)", () -> {
             var p = farmer(c, "s8fm_keep", 9, 0);
@@ -949,6 +991,33 @@ final class FarmingPhases {
                 true, EquipmentSlot.HAND);
         Bukkit.getPluginManager().callEvent(event);
         return event.isCancelled();
+    }
+
+    /** 밭 찾기 시험용 밭의 높이. 농사 구역 안의 공중이라 땅의 흙과 이어지지 않는다. */
+    private static final int BUILT_Y = -56;
+
+    private static void builtField(int x, int z, Key pot) {
+        for (int dx = 0; dx < 5; dx++) {
+            for (int dz = 0; dz < 5; dz++) {
+                var block = world().getBlockAt(x + dx, BUILT_Y, z + dz);
+                if (dx == 2 && dz == 2) {
+                    world().getBlockAt(x + dx, BUILT_Y - 1, z + dz).setType(Material.STONE);
+                    block.setType(Material.WATER, false);
+                } else {
+                    CraftEngineBlocks.place(block.getLocation(), pot, false);
+                }
+            }
+        }
+    }
+
+    private static String builtIds() {
+        var ids = new StringBuilder();
+        for (int x = 1079; x <= 1097; x++) {
+            for (int z = 1019; z <= 1025; z++) {
+                ids.append(blockId(world().getBlockAt(x, BUILT_Y, z))).append(' ');
+            }
+        }
+        return ids.toString();
     }
 
     private static org.bukkit.block.Block ground(int plot, int dx, int dz) {
