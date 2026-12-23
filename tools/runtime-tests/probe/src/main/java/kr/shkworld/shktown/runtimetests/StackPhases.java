@@ -223,6 +223,8 @@ final class StackPhases {
                     "거래불가(새/이전/다른 표식 아이템) 장수 4장차감 남음 3장차감 남음 = " + result);
             c.clearInventory(p);
         });
+        quitHolding(c, "ST-quit", LOG_E, false);
+        quitHolding(c, "ST-quit-phone", "shktown:service_smartphone", true);
         FontPhases.run(c);
         PrefPhases.run(c);
         HudPlaceholderPhases.run(c);
@@ -292,6 +294,64 @@ final class StackPhases {
         });
         c.check(check, "S13 버리기 금지", result.equals("가방=1 돌=" + 35 * 64 + " 바닥=[STONEx64 본인]"),
                 "가득 찬 가방으로 창을 닫아도 가방에 남고 일반 물건이 대신 떨어진다: " + id + " " + result);
+    }
+
+    /**
+     * 작업 칸이나 커서에 물건을 둔 채 접속을 끊고 다시 들어와 가방과 바닥을 센다. 서버는 커서를 저장 전에, 본인 작업 칸은 저장 뒤에
+     * 비운다. 어느 쪽이든 없어지거나 늘어난 물건이 없어야 하고, {@code keeps}인 물건은 가방에 있어야 한다.
+     */
+    static void quitHolding(Ctx c, String check, String id, boolean keeps) {
+        c.scenario(check, "S13 버리기 금지", () -> {
+            var wrong = new ArrayList<String>();
+            var seen = new ArrayList<String>();
+            for (boolean full : new boolean[] {true, false}) {
+                for (var place : List.of("작업 칸", "커서", "둘 다")) {
+                    int held = place.equals("둘 다") ? 2 : 1;
+                    int stones = (full ? 36 : 30) * 64;
+                    c.run(() -> {
+                        var bot = Bot.join("stk_quit", org.bukkit.Bukkit.getWorlds().getFirst(), c.plugin);
+                        var player = bot.player();
+                        near(player).forEach(Item::remove);
+                        fill(player);
+                        for (int slot = 0; !full && slot < 6; slot++) {
+                            player.getInventory().setItem(slot, null);
+                        }
+                        if (!place.equals("커서")) {
+                            player.getOpenInventory().getTopInventory().setItem(1, Ctx.item(id, 1));
+                        }
+                        if (!place.equals("작업 칸")) {
+                            player.setItemOnCursor(Ctx.item(id, 1));
+                        }
+                        bot.quit();
+                    });
+                    c.ticks(5);
+                    var result = c.main(() -> {
+                        var bot = Bot.join("stk_quit", org.bukkit.Bukkit.getWorlds().getFirst(), c.plugin);
+                        var player = bot.player();
+                        var ground = near(player).stream().map(Item::getItemStack).toList();
+                        int bag = Ctx.count(player, id);
+                        int down = ground.stream().filter(item -> id.equals(CustomItems.id(item))).mapToInt(ItemStack::getAmount).sum();
+                        int bagStones = stones(java.util.Arrays.asList(player.getInventory().getStorageContents()));
+                        int downStones = stones(ground);
+                        near(player).forEach(Item::remove);
+                        player.getInventory().clear();
+                        bot.quit();
+                        var text = (full ? "가득" : "여유") + " " + place + ": 가방 " + bag + " 바닥 " + down + ", 돌 가방 " + bagStones
+                                + " 바닥 " + downStones;
+                        if (bag + down != held || bagStones + downStones != stones || (keeps || !full) && down > 0) {
+                            wrong.add(text);
+                        }
+                        return text;
+                    });
+                    seen.add(result);
+                }
+            }
+            c.check(check, "S13 버리기 금지", wrong.isEmpty(), "물건을 둔 채 접속을 끊어도 없어지거나 늘지 않는다. 잘못된 것 " + wrong + " / 전체 " + seen);
+        });
+    }
+
+    private static int stones(List<ItemStack> items) {
+        return items.stream().filter(item -> item != null && item.getType() == Material.STONE).mapToInt(ItemStack::getAmount).sum();
     }
 
     /** 가방을 돌로 채우고 커서에 물건을 든 채 창을 닫은 뒤 남과 본인이 차례로 줍게 한다. 가방은 처음대로 되돌린다. */
