@@ -24,7 +24,8 @@ public final class FarmingStorage {
 
     public record Owner(UUID player, int slot) {}
 
-    public record CropRecord(Pos pos, String plot, UUID player, String crop, long plantedAt) {}
+    /** @param seedKept 심을 때 씨앗 소모 방지로 씨앗을 이미 돌려받았다. 자라던 작물을 부숴도 다시 주지 않는다 */
+    public record CropRecord(Pos pos, String plot, UUID player, String crop, long plantedAt, boolean seedKept) {}
 
     /** 수확 결과: 실제 적립 경험치(0 이상)와 적립 후 진행도. */
     public record Harvest(int granted, LifeLicenseRepository.Progress progress) {}
@@ -55,11 +56,12 @@ public final class FarmingStorage {
     public List<CropRecord> crops(Connection connection) throws SQLException {
         var crops = new ArrayList<CropRecord>();
         try (var statement = connection.prepareStatement(
-                "SELECT world, x, y, z, plot_id, player_uuid, crop_id, planted_at FROM farm_crops");
+                "SELECT world, x, y, z, plot_id, player_uuid, crop_id, planted_at, seed_kept FROM farm_crops");
              var rows = statement.executeQuery()) {
             while (rows.next()) {
                 crops.add(new CropRecord(new Pos(rows.getString(1), rows.getInt(2), rows.getInt(3), rows.getInt(4)),
-                        rows.getString(5), UUID.fromString(rows.getString(6)), rows.getString(7), rows.getLong(8)));
+                        rows.getString(5), UUID.fromString(rows.getString(6)), rows.getString(7), rows.getLong(8),
+                        rows.getBoolean(9)));
             }
         }
         return crops;
@@ -117,14 +119,15 @@ public final class FarmingStorage {
         try {
             delete(connection, record.pos());
             try (var statement = connection.prepareStatement("""
-                    INSERT INTO farm_crops (world, x, y, z, plot_id, player_uuid, crop_id, planted_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO farm_crops (world, x, y, z, plot_id, player_uuid, crop_id, planted_at, seed_kept)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """)) {
                 bind(statement, record.pos());
                 statement.setString(5, record.plot());
                 statement.setString(6, record.player().toString());
                 statement.setString(7, record.crop());
                 statement.setLong(8, record.plantedAt());
+                statement.setBoolean(9, record.seedKept());
                 statement.executeUpdate();
             }
             connection.commit();

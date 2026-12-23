@@ -50,6 +50,7 @@ public record CreditProduct(String key, String name, long price, String itemId, 
                         "shktown:service_inventory_expand_4", 1, true),
                 new CreditProduct("life_insurance", "의료보험 10개", 300, "shktown:service_life_insurance", 10, false),
                 new CreditProduct("slaughter_pass_5", "도축 추가 도전권 5장", 500, SLAUGHTER_EXTRA_TICKET, 5, true),
-                new CreditProduct("slaughter_pass_10", "도축 추가 도전권 10장", 900, SLAUGHTER_EXTRA_TICKET, 10, true));
+                new CreditProduct("slaughter_pass_10", "도축 추가 도전권 10장", 900, SLAUGHTER_EXTRA_TICKET, 10, true),
+                new CreditProduct("equipment_revival", "장비 부활권", 500, "shktown:equipment_revival", 1, false));
     }
 }

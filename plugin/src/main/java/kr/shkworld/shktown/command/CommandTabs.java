@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
@@ -109,6 +110,8 @@ public final class CommandTabs {
                 Map.entry("shkshopqty", at()),
                 Map.entry("shktransitqty", at()),
                 Map.entry("shkshoptrade", at()),
+                Map.entry("장비", at(List.of("착용", "해제"), Arrays.stream(kr.shkworld.shktown.core.equipment.EquipSlot.values())
+                        .map(kr.shkworld.shktown.core.equipment.EquipSlot::label).toList())),
                 Map.entry("선물함", at(List.of("목록", "받기", "모두받기"))),
                 Map.entry("시청", at(List.of("주간"), List.of("기록"), List.of("지난주"))),
                 Map.entry("시청도움", at(List.of("취소"))),
@@ -187,6 +190,9 @@ public final class CommandTabs {
                 Map.entry("shkstore", sub(Map.of("sell", List.of(List.of(PLAYER))))),
                 Map.entry("shkpawn", sub(Map.of("open", List.of(List.of(PLAYER))))),
                 Map.entry("shkrepair", sub(Map.of("open", List.of(List.of("station", "merchant", "police", "medical", "cityhall", "broadcast"), List.of(PLAYER))))),
+                Map.entry("shkequip", sub(Map.of("show", List.of(List.of(PLAYER)),
+                        "give", List.of(List.of(PLAYER), List.of(), reason("equipment.give")),
+                        "durability", List.of(List.of(PLAYER), List.of("10"), List.of("10"), reason("equipment.durability"))))),
                 Map.entry("shkvitals", sub(Map.of("get", List.of(List.of(PLAYER)),
                         "set", List.of(List.of(PLAYER), List.of("health", "hunger", "thirst"), List.of("100", "50", "0"), reason("vitals.set")),
                         "buff", List.of(List.of(PLAYER), List.of(), List.of(), reason("vitals.buff")), "buffs", List.of(List.of(PLAYER))))),

@@ -1,0 +1,34 @@
+# 장비 (docs specs/core/equipment.md). 바꾼 뒤 /shktown reload equipment <사유>로 반영한다. 플레이어가 이미 가진 장비의
+# 내구도와 인첸트·개조서 수치는 아이템에 저장되어 있어 이 파일을 바꿔도 그대로다. 기본 버프는 이 파일의 값을 따른다.
+
+# 장비 품목 [기획 대기: 목록과 수치]. CraftEngine 아이템 ID마다 다음을 적는다.
+#   slots: 점유 부위(모두 비어 있어야 착용). 머리 head, 겉옷 outer, 하의 legs, 신발 feet, 상의 top, 장갑 hands, 허리 waist, 등 back,
+#          목걸이 neck, 귀걸이 earring, 귀 피어싱 ear, 손목 wrist, 검지 index, 약지 ring, 뱃지 badge, 눈 eyes, 코 nose, 입 mouth
+#   category: 수리·인첸트 분류. clothing(의류) 또는 accessory(악세사리). 안경과 코·입 피어싱은 accessory, 마스크는 clothing
+#   buffs: 기본 버프. 효과 이름과 단위는 vitals.yml의 buffs와 같다. 없으면 적지 않는다
+#   wedding: true면 결혼반지(약지 전용, 내구도·인첸트·개조서·부활 없음)
+# 예:
+#   'shktown:<아이템 ID>':
+#     slots: [eyes, nose, mouth]
+#     category: clothing
+#     buffs: {max_health: 5}
+items: {}
+
+# 인첸트 [기획 대기]. ID마다 name(표시 이름), item(들고 우클릭해서 쓰는 아이템 ID), category(clothing/accessory), buffs를 적는다.
+# buffs의 값은 한 숫자(5)나 범위(3~5)다. 범위면 붙일 때 한 번 뽑아 장비에 저장한다. 3~5는 3·4·5, 0.01~0.03은 0.01 간격으로 뽑는다.
+enchants: {}
+
+# 개조서 [기획 대기]. ID마다 name, item, slots(쓸 수 있는 부위), buffs를 적는다. buffs는 인첸트와 같다.
+mods: {}
+
+# 장비 부활권 아이템 ID (기획서 3.사: 크레딧 상점 500 CD). 들고 우클릭하면 파괴된 장비를 고른다. [임시 ID]
+revive-item: 'shktown:equipment_revival'
+
+# 파괴된 장비를 우편(/선물함)에 보관하는 날 수 (기획서, 확정값). 지나면 지운다. 바꾼 값은 그 뒤에 보관하는 장비부터 적용된다.
+broken-mail-days: 3
+
+# 수리와 인첸트 제거 (기획서 3.마·바, 확정값). 비용은 원, 확률은 %.
+#   treasury: 국고 귀속액. 할인을 받아도 같다.  wear-rate: 실패했을 때 내구도 1이 줄어들 확률 (버프로 줄지 않는다)
+services:
+  clothing: {fee: 3000, premium-fee: 2000, treasury: 1500, success-rate: 60, wear-rate: 10}
+  accessory: {fee: 5500, premium-fee: 4500, treasury: 2750, success-rate: 60, wear-rate: 20}

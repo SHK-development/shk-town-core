@@ -81,6 +81,7 @@ public final class HealthService implements Listener {
     /** 자연 회복 조건의 능력치 값 확인 (VITAL-REQ-004). 능력치가 꺼져 있거나 없는 ID면 늘 false. */
     private final VitalGate vitalGate;
     private BuffLookup buffs = BuffLookup.NONE;
+    private java.util.function.Consumer<Player> death = player -> { };
     /** 자연 회복 조건이 계속 맞은 초 (메인 스레드만 다룬다). 조건이 끊기거나 회복하면 지운다. */
     private final Map<UUID, Integer> regenWaited = new java.util.HashMap<>();
     /** 피해를 따로 처리하는 콘텐츠 중인가 (도축 세션: 세션 체력을 도축이 든다). */
@@ -149,6 +150,20 @@ public final class HealthService implements Listener {
     /** 기절(faint)·구조(revive)·사망(death)·실제 사망(vanilla_death)을 알파 데이터로 기록한다. */
     public void playEvents(PlayEvents events) {
         this.events = Objects.requireNonNull(events);
+    }
+
+    /** 사망할 때마다 할 일을 더한다 (장비 내구도). 기절 중 접속 종료의 사망도 포함하며, 그때는 플레이어 저장 직전이다. */
+    public void onDeath(java.util.function.Consumer<Player> action) {
+        this.death = this.death.andThen(action);
+    }
+
+    /** 사망 연동이 실패해도 부활 처리는 끝낸다. */
+    private void notifyDeath(Player player) {
+        try {
+            death.accept(player);
+        } catch (RuntimeException e) {
+            plugin.getLogger().log(Level.SEVERE, "사망 연동 처리 실패: " + player.getUniqueId(), e);
+        }
     }
 
     /** 경제 연결 뒤 사망 페널티를 붙인다 (경제가 꺼져 있으면 페널티 없음). */
@@ -373,6 +388,7 @@ public final class HealthService implements Listener {
         }
         events.record(player, "death", cause);
         penalty.apply(player, cause);
+        notifyDeath(player);
         mark(player, false);
         health.set(id, rules.reviveHealth());
         // 용암·불에서 기절했다가 부활하자마자 다시 피해를 받는 반복을 막는다 (QA)
@@ -565,6 +581,7 @@ public final class HealthService implements Listener {
         }
         events.record(player, "death", "quit-while-fainted");
         penalty.apply(player, "quit-while-fainted");
+        notifyDeath(player);
         health.set(id, rules.reviveHealth());
         var data = player.getPersistentDataContainer();
         data.remove(faintMark);

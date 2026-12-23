@@ -188,6 +188,11 @@ final class Bot {
         }
     }
 
+    /** 매 틱 장비 칸의 변화를 살펴 장비 변경 이벤트를 낸다. 실제 접속은 연결이 플레이어를 틱하면서 하는 일이다. */
+    void detectEquipment() {
+        handle.detectEquipmentUpdates();
+    }
+
     void quit() {
         if (online()) {
             var reason = net.minecraft.network.chat.Component.literal("S8 종료");

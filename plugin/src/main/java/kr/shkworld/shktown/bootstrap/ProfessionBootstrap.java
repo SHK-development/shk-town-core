@@ -286,7 +286,7 @@ public final class ProfessionBootstrap {
         try {
             var workbenchYaml = load("workbench.yml");
             stations = WorkbenchConfig.load(workbenchYaml, refs.get());
-            // 제작·가공·제련 파괴 방지 버프 반영 여부 (COOK-REQ-042 적용안이라 기본 꺼짐)
+            // 제작·가공·제련 파괴 방지 버프 반영 여부 (기본 켜짐)
             buffProtection = workbenchYaml.getBoolean("buff-protection", true);
             try {
                 benchConfig = BenchConfig.load(workbenchYaml);

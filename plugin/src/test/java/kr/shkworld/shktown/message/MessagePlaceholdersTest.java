@@ -41,7 +41,9 @@ class MessagePlaceholdersTest {
             "yellow", "white", "color", "colour", "c", "bold", "b", "italic", "i", "em", "underlined", "u", "strikethrough",
             "st", "obfuscated", "obf", "reset", "click", "hover", "key", "keybind", "lang", "translate", "tr", "insert",
             "insertion", "font", "gradient", "rainbow", "transition", "newline", "br", "selector", "sel", "score", "nbt",
-            "data", "pride", "shadow", "sprite", "head");
+            "data", "pride", "shadow", "sprite", "head",
+            // CraftEngine이 화면 제목을 보낼 때 바꾸는 태그 (리소스팩 그림)
+            "image", "shift");
 
     private static Map<String, String> templates() throws IOException {
         var yaml = YamlConfiguration.loadConfiguration(Files.newBufferedReader(

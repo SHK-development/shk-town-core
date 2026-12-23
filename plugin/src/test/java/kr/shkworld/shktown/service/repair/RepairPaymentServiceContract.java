@@ -114,6 +114,29 @@ abstract class RepairPaymentServiceContract {
         }
     }
 
+    /** 의류·악세사리 수리 (EQUIP-REQ-043): 프리미엄 2,000원을 내도 국고에는 할인 전의 절반 1,500원이 들어간다. */
+    @Test
+    void fixedTreasuryAmountIsCreditedOnlyWhenApplied() throws Exception {
+        var request = new Request(player, "equipment-repair", "shktown:shirt", 9, new BigDecimal("2000"), "money", 1_500);
+        long before = treasuryBalance();
+        payments.next = DebitOutcome.DEBITED;
+        try (var c = db.getConnection()) {
+            var started = assertInstanceOf(Start.Started.class, service.start(c, request));
+            assertEquals(Result.CONFIRMED, finish(started, new CountingDelivery()));
+        }
+        assertEquals(before + 1_500, treasuryBalance());
+
+        var gone = new CountingDelivery();
+        gone.online = false;
+        try (var c = db.getConnection()) {
+            var started = assertInstanceOf(Start.Started.class, service.start(c, request));
+            assertEquals(Result.REFUNDED, finish(started, gone));
+        }
+        assertEquals(before + 1_500, treasuryBalance(), "환불하면 국고에 들어가지 않는다");
+        assertThrows(IllegalArgumentException.class,
+                () -> new Request(player, "x", "x", 0, new BigDecimal("2000"), "money", 2_001));
+    }
+
     @Test
     void debitedThenAppliesExactlyOnceAndConfirms() throws Exception {
         payments.next = DebitOutcome.DEBITED;

@@ -87,6 +87,17 @@ commands:
   선물함:
     description: 이벤트 선물 확인·수령
     usage: /선물함 [목록|받기 <번호>|모두받기]
+  장비:
+    description: 장비창 열기, 장비 착용·해제
+    usage: /장비 [착용|해제 <부위>]
+  shkequip:
+    description: 장비 확인·지급·내구도 보정 (운영진)
+    usage: |-
+      /shkequip show <플레이어>
+      /shkequip give <플레이어> <아이템ID> <사유...>
+      /shkequip durability <플레이어> <내구도> <최대> <사유...> (손에 든 장비)
+    permission: shktown.equipment.admin
+    permission-message: 권한이 없습니다.
   shkgift:
     description: 선물함 지급·조회 (관리자)
     usage: |-
@@ -481,6 +492,9 @@ permissions:
     default: false
   shktown.gift.admin:
     description: 선물함 지급·조회 (/shkgift)
+    default: op
+  shktown.equipment.admin:
+    description: 장비 확인·지급·내구도 보정 (/shkequip)
     default: op
   shktown.treasury.admin:
     description: 국고·기관 예산 계정 조회·이체·보정 (/shktreasury)

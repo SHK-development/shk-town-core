@@ -307,15 +307,15 @@ public final class FarmingListener implements Listener {
         var player = event.getPlayer();
         var pos = pos(event.location());
         var plot = rules.plotAt(pos.world(), pos.x(), pos.y(), pos.z()).orElseThrow();
-        var record = new CropRecord(pos, plot.id(), player.getUniqueId(), event.cropConfig().id(), clock.millis());
+        // 씨앗 소모 방지 버프: 심는 순간 판정하고, 심은 기록이 저장된 뒤 씨앗을 돌려준다 (창작 모드는 씨앗이 줄지 않는다)
+        boolean keepSeed = player.getGameMode() != org.bukkit.GameMode.CREATIVE && BuffMath.chance(
+                work(player.getUniqueId()).value(WorkBuffs.Part.KEEP), ThreadLocalRandom.current());
+        var record = new CropRecord(pos, plot.id(), player.getUniqueId(), event.cropConfig().id(), clock.millis(), keepSeed);
         crops.put(pos, record);
         visuals.play(player, location(pos).add(0.5, 0, 0.5), "plant");
         events.record(player, "farm_plant", record.crop());
         LivingWorkEvent.done(player, kr.shkworld.shktown.core.vitals.Work.FARMING);
         var seed = rules.crop(record.crop()).orElseThrow().seed();
-        // 씨앗 소모 방지 버프: 심는 순간 판정하고, 심은 기록이 저장된 뒤 씨앗을 돌려준다 (창작 모드는 씨앗이 줄지 않는다)
-        boolean keepSeed = player.getGameMode() != org.bukkit.GameMode.CREATIVE && BuffMath.chance(
-                work(player.getUniqueId()).value(WorkBuffs.Part.KEEP), ThreadLocalRandom.current());
         tasks.run(player, connection -> {
             storage.plant(connection, record);
             return true;
@@ -432,11 +432,14 @@ public final class FarmingListener implements Listener {
         readied.remove(pos);
         if (unripeBreaks.remove(pos)) {
             // 자라던 작물을 부순 것: 경험치·수확물 없이 기록만 지우고 씨앗 1개를 돌려준다 (캐시에서 이미 빼서 한 번만 돌려준다).
+            // 심을 때 이미 돌려받은 작물은 다시 주지 않는다: 심고 부수기를 되풀이해 씨앗을 늘릴 수 없다.
             // 파티클은 수확 연출이라 내지 않는다.
             player.swingMainHand();
             events.record(player, "farm_remove", record.crop() + ":" + (clock.millis() - record.plantedAt()));
-            CustomItems.give(player, CustomItems.create(rules.crop(record.crop()).orElseThrow().seed(), 1));
-            player.sendActionBar(messages.get("living.farming.unripe-removed"));
+            if (!record.seedKept()) {
+                CustomItems.give(player, CustomItems.create(rules.crop(record.crop()).orElseThrow().seed(), 1));
+            }
+            player.sendActionBar(messages.get(record.seedKept() ? "living.farming.unripe-removed-kept" : "living.farming.unripe-removed"));
             tasks.run(player, connection -> {
                 storage.forget(connection, record);
                 return true;

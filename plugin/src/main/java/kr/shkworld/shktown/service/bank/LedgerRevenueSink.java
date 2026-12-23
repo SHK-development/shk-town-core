@@ -41,15 +41,26 @@ public final class LedgerRevenueSink implements RevenueSink {
     @Override
     public long credit(Connection c, UUID txId, String source, BigDecimal paid, Instant now) throws SQLException {
         long credited = delegate.credit(c, txId, source, paid, now);
+        append(c, txId, source, paid);
+        return credited;
+    }
+
+    @Override
+    public long creditFixed(Connection c, UUID txId, String source, BigDecimal paid, long treasury, Instant now) throws SQLException {
+        long credited = delegate.creditFixed(c, txId, source, paid, treasury, now);
+        append(c, txId, source, paid);
+        return credited;
+    }
+
+    private void append(Connection c, UUID txId, String source, BigDecimal paid) throws SQLException {
         var kind = KINDS.get(source);
         if (kind == null || paid.signum() <= 0) {
-            return credited;
+            return;
         }
         var row = journal.find(c, txId);
         if (row.isEmpty()) {
-            return credited;
+            return;
         }
         ledger.append(c, row.get().playerId(), kind, paid.negate(), null, "tx:" + txId, null);
-        return credited;
     }
 }

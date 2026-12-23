@@ -566,6 +566,8 @@ credit-shop:
     life_insurance: {name: '의료보험 10개', price-cd: 300, kind: ITEM, item: 'shktown:service_life_insurance', amount: 10, on-sale: false}
     slaughter_pass_5: {name: '도축 추가 도전권 5장', price-cd: 500, kind: ITEM, item: 'shktown:slaughter_ticket_extra', amount: 5}
     slaughter_pass_10: {name: '도축 추가 도전권 10장', price-cd: 900, kind: ITEM, item: 'shktown:slaughter_ticket_extra', amount: 10}
+    # 장비 품목이 정해져 쓸 곳이 생기면 켠다 (EQUIP-REQ-050). 아이템은 equipment.yml revive-item과 같아야 한다.
+    equipment_revival: {name: '장비 부활권', price-cd: 500, kind: ITEM, item: 'shktown:equipment_revival', amount: 1, on-sale: false}
 
 # 추가 인벤토리 (크레딧 기획서 §3.다, economy.md 7.11). /가방으로 연다. 확장권을 들고 우클릭하면 1개를 쓰고 줄이 영구로 는다(최대 6줄).
 extra-inventory:

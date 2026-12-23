@@ -16,4 +16,13 @@ public interface RevenueSink {
 
     /** @return 국고에 귀속한 금액. 귀속하지 않았으면 0 */
     long credit(Connection c, UUID txId, String source, BigDecimal paid, Instant now) throws SQLException;
+
+    /**
+     * 국고로 가는 금액이 비율이 아니라 정해진 액수인 수입 (장비 수리: 할인을 받아도 같은 금액, EQUIP-REQ-043).
+     *
+     * @return 국고에 귀속한 금액. 국고에 연결하지 않은 구현은 0
+     */
+    default long creditFixed(Connection c, UUID txId, String source, BigDecimal paid, long treasury, Instant now) throws SQLException {
+        return 0;
+    }
 }

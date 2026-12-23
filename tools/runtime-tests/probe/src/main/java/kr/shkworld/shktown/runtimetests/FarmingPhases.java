@@ -615,6 +615,37 @@ final class FarmingPhases {
                             + " 안내=" + offText + " / " + onText);
         });
 
+        c.scenario("FARM-F3-seed-kept", "씨앗 소모 방지 버프 (core/buffs.md 15번)", () -> {
+            // 시험 장비가 씨앗 소모 방지 100%를 준다. 심을 때 돌려받은 작물은 부숴도 씨앗이 다시 나오지 않아야 한다.
+            var at = crop(0, 3, 1);
+            c.command(owner, "농사보호 끄기", "껐어요", T);
+            c.clearInventory(owner);
+            hold(c, owner, Ctx.item("shktown:facility_hardtack", 1));
+            c.command(owner, "장비 착용", "착용했습니다", T);
+            hold(c, owner, Ctx.item(SOY_SEED, 2));
+            boolean planted = plant(c, owner, at, "soybean");
+            boolean returned = c.await(() -> Ctx.count(owner.player(), SOY_SEED) == 2, T);
+            harvest(c, owner, at);
+            c.ticks(10);
+            boolean removed = point(c, at) < 0;
+            int afterKept = c.count(owner, SOY_SEED);
+
+            c.command(owner, "장비 해제 눈", "벗었습니다", T);
+            c.clearInventory(owner);
+            hold(c, owner, Ctx.item(SOY_SEED, 2));
+            boolean again = plant(c, owner, at, "soybean");
+            c.ticks(10);
+            int planting = c.count(owner, SOY_SEED);
+            harvest(c, owner, at);
+            boolean plain = c.await(() -> Ctx.count(owner.player(), SOY_SEED) == 2, T);
+            c.check("FARM-F3-seed-kept", "방지에 성공한 작물은 부숴도 씨앗이 늘지 않고, 보통 작물은 1개를 돌려받는다",
+                    planted && returned && removed && afterKept == 2 && again && planting == 1 && plain,
+                    "심기=" + planted + " 방지=" + returned + " 제거=" + removed + " 부순 뒤=" + afterKept + " / 보통 심기=" + again
+                            + " 심은 뒤=" + planting + " 부순 뒤 2개=" + plain);
+            c.clearInventory(owner);
+            c.command(owner, "농사보호 켜기", "켰어요", T);
+        });
+
         c.scenario("FARM-G1-promotion", "FARMING-REQ-008", () -> {
             var p = farmer(c, "s8fm_promo", 9, 2500);
             c.give(p, SOY, 30);

@@ -32,7 +32,7 @@ public final class RecentApps implements Listener {
     public static final int MAX = 4;
     /** 폰 메뉴의 앱 이름. 이 밖의 이름은 무시한다(아무 문자열이나 저장되지 않게). */
     public static final Set<String> APPS = Set.of("수첩", "은행", "연락처", "119", "크레딧", "알바", "프리미엄", "시청", "공지",
-            "내비", "택시", "설정", "도감", "선물함", "순위", "공무직");
+            "내비", "택시", "설정", "도감", "선물함", "순위", "공무직", "장비");
 
     private final JavaPlugin plugin;
     private final PlayerTasks tasks;

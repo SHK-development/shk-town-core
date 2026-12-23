@@ -1,0 +1,671 @@
+package kr.shkworld.shktown.runtimetests;
+
+import static kr.shkworld.shktown.runtimetests.Phases.T;
+
+import java.util.List;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * 장비 착용·사망·보관 (core/equipment.md). 장비 품목은 아직 없어서 run.ps1이 있는 아이템을 이 시험 서버의 equipment.yml에만 장비로
+ * 적는다. 확인하는 것은 규칙과 아이템 수의 보존이고, 화면 모양과 외형은 실제 클라이언트로 본다.
+ */
+final class EquipmentPhases {
+    private static final String REFS = "equipment.md";
+    private static final String BOT = "equipbot";
+    /** 의류, 머리, 최대 체력 +10 */
+    private static final String HAT = "shktown:woodworking_lumber_d";
+    /** 의류, 겉옷+상의, 최대 체력 +20 */
+    private static final String COAT = "shktown:woodworking_lumber_c";
+    /** 의류, 상의 */
+    private static final String SHIRT = "shktown:log_a";
+    /** 의류, 눈+코+입, 최대 체력 +5 */
+    private static final String MASK = "shktown:facility_hardtack";
+    /** 악세사리, 눈. 겹쳐 쌓이는 아이템 */
+    private static final String GLASSES = "shktown:log_e";
+    /** 결혼반지, 약지 */
+    private static final String RING = "shktown:woodworking_lumber_e";
+
+    /** 이 시험 서버에서만 쓰는 부활권·인첸트·개조서 아이템 (run.ps1) */
+    private static final String REVIVE = "shktown:log_d";
+    private static final String ENCHANT = "shktown:log_c";
+    private static final String MOD = "shktown:log_b";
+
+    private EquipmentPhases() {}
+
+    static String run(Ctx c) {
+        if (c.phase.equals("after-equipment")) {
+            afterRestart(c);
+            return "stop";
+        }
+        var p = join(c);
+        c.run(() -> p.player().setGameMode(GameMode.SURVIVAL));
+        wear(c, p);
+        armor(c, p);
+        menu(c, p);
+        desk(c, p);
+        death(c, p);
+        var last = rejoin(c, p);
+        beforeRestart(c, last);
+        return "stop";
+    }
+
+    private static Bot join(Ctx c) {
+        var bot = c.join(BOT, "shktown.equipment.admin", "shktown.vitals.admin");
+        c.run(() -> Bukkit.getScheduler().runTaskTimer(c.plugin, task -> {
+            if (Bukkit.getPlayer(bot.id) != bot.player()) {
+                task.cancel(); // 나갔거나 다시 접속했다
+            } else {
+                bot.detectEquipment();
+            }
+        }, 1, 1));
+        return bot;
+    }
+
+    /** {@code /shkequip show}의 줄. */
+    private static List<String> show(Ctx c, Bot p) {
+        return c.command(p, "shkequip show " + BOT, "착용 장비", T);
+    }
+
+    private static boolean wearing(List<String> show, String item, String state) {
+        return show.stream().anyMatch(line -> line.contains(item) && line.contains(state));
+    }
+
+    private static int worn(List<String> show) {
+        return (int) show.stream().filter(line -> line.startsWith("- ")).count();
+    }
+
+    private static String max(Ctx c, Bot p) {
+        var health = HealthPhases.ph(c, p.id, "health");
+        return health.substring(health.indexOf('/') + 1);
+    }
+
+    private static List<String> hold(Ctx c, Bot p, String item, int amount, String command, String expect) {
+        c.run(() -> {
+            p.player().getInventory().setHeldItemSlot(0);
+            p.player().getInventory().setItem(0, item == null ? null : Ctx.item(item, amount));
+        });
+        c.ticks(3);
+        return c.command(p, command, expect, T);
+    }
+
+    private static ItemStack at(Ctx c, Bot p, int slot) {
+        return c.main(() -> {
+            var item = p.player().getInventory().getItem(slot);
+            return item == null ? ItemStack.empty() : item.clone();
+        });
+    }
+
+    private static void wear(Ctx c, Bot p) {
+        c.scenario("EQ-wear", REFS, () -> {
+            c.clearInventory(p);
+            var on = hold(c, p, MASK, 1, "장비 착용", "착용했습니다");
+            var shown = show(c, p);
+            boolean buffed = c.await(() -> max(c, p).equals("105"), T);
+            c.check("EQ-wear", "마스크를 착용하면 소지품에서 사라지고 눈·코·입을 차지하며 최대 체력 +5",
+                    Ctx.has(on, "착용했습니다") && c.count(p, MASK) == 0 && wearing(shown, MASK, "10/10")
+                            && Ctx.has(shown, "눈, 코, 입") && buffed, shown + " 최대체력=" + max(c, p));
+
+            var blocked = hold(c, p, GLASSES, 3, "장비 착용", "차지한 부위");
+            c.check("EQ-blocked", "마스크를 쓴 채 안경은 거절, 아이템은 그대로 3개", Ctx.has(blocked, "눈")
+                    && c.count(p, GLASSES) == 3 && worn(show(c, p)) == 1, blocked.toString());
+
+            var off = c.command(p, "장비 해제 입", "벗었습니다", T);
+            c.check("EQ-off", "차지한 부위 아무 곳으로나 벗을 수 있고 아이템 1개가 돌아오며 효과가 사라진다", Ctx.has(off, "벗었습니다")
+                    && c.count(p, MASK) == 1 && worn(show(c, p)) == 0 && c.await(() -> max(c, p).equals("100"), T),
+                    off + " 최대체력=" + max(c, p));
+
+            var split = c.command(p, "장비 착용", "착용했습니다", T);
+            c.check("EQ-stack", "겹친 안경 3개에서 하나만 착용", Ctx.has(split, "착용했습니다") && c.count(p, GLASSES) == 2
+                    && wearing(show(c, p), GLASSES, "10/10"), "남은 안경=" + c.count(p, GLASSES));
+            c.run(() -> {
+                for (int slot = 0; slot < 36; slot++) {
+                    p.player().getInventory().setItem(slot, new ItemStack(Material.STONE, 64));
+                }
+            });
+            var full = c.command(p, "장비 해제 눈", "빈 칸", T);
+            c.check("EQ-off-full", "소지품이 가득 차면 벗지 않는다", Ctx.has(full, "빈 칸") && worn(show(c, p)) == 1, full.toString());
+            c.clearInventory(p);
+            c.command(p, "장비 해제 눈", "벗었습니다", T);
+        });
+    }
+
+    /** 장비창을 거치지 않고 갑옷 칸에 들어온 경우. 인벤토리 API로 직접 넣는다: 우클릭·숫자키·발사기도 결과는 같은 칸 변경이다. */
+    private static void armor(Ctx c, Bot p) {
+        c.scenario("EQ-armor", REFS, () -> {
+            c.clearInventory(p);
+            c.run(() -> p.player().getInventory().setHelmet(Ctx.item(HAT, 1)));
+            boolean buffed = c.await(() -> max(c, p).equals("110"), T);
+            var hat = at(c, p, 39);
+            var shown = show(c, p);
+            c.check("EQ-armor", "모자를 갑옷 칸에 바로 넣어도 착용으로 보고 효과를 준다. 원본은 갑옷 칸 하나",
+                    buffed && worn(shown) == 1 && wearing(shown, HAT, "10/10") && hat.getItemMeta().isUnbreakable()
+                            && c.count(p, HAT) == 0, shown + " 최대체력=" + max(c, p));
+
+            // 같은 번호의 사본(인벤토리 복원으로 생길 수 있다)
+            c.run(() -> p.player().getInventory().setItem(0, hat));
+            c.command(p, "장비 해제 머리", "벗었습니다", T);
+            c.run(() -> p.player().getInventory().clear());
+            c.run(() -> p.player().getInventory().setHelmet(hat));
+            c.ticks(3);
+
+            c.run(() -> p.player().getInventory().setLeggings(Ctx.item(MASK, 1)));
+            boolean returned = c.await(() -> Ctx.count(p.player(), MASK) == 1, T);
+            c.check("EQ-armor-wrong", "마스크를 하의 칸에 넣으면 소지품으로 돌려준다", returned && at(c, p, 37).isEmpty()
+                    && worn(show(c, p)) == 1, "하의칸=" + at(c, p, 37).getType());
+
+            c.clearInventory(p);
+            hold(c, p, SHIRT, 1, "장비 착용", "착용했습니다");
+            c.run(() -> p.player().getInventory().setChestplate(Ctx.item(COAT, 1)));
+            boolean refused = c.await(() -> Ctx.count(p.player(), COAT) == 1, T);
+            c.check("EQ-armor-overlap", "상의를 입은 채 겉옷+상의 장비를 갑옷 칸에 넣으면 나중 것을 돌려준다", refused
+                    && at(c, p, 38).isEmpty() && wearing(show(c, p), SHIRT, "10/10"), show(c, p).toString());
+            c.command(p, "장비 해제 상의", "벗었습니다", T);
+
+            c.clearInventory(p);
+            c.run(() -> p.player().getInventory().setChestplate(new ItemStack(Material.IRON_CHESTPLATE)));
+            c.ticks(3);
+            var plain = hold(c, p, COAT, 1, "장비 착용", "차지한 부위");
+            c.check("EQ-armor-plain", "목록에 없는 철 흉갑은 그대로 두고 겉옷 칸만 차지한다", Ctx.has(plain, "겉옷")
+                    && at(c, p, 38).getType() == Material.IRON_CHESTPLATE && c.count(p, COAT) == 1, plain.toString());
+            c.clearInventory(p);
+        });
+        c.scenario("EQ-duplicate", REFS, () -> {
+            hold(c, p, MASK, 1, "장비 착용", "착용했습니다");
+            c.command(p, "장비 해제 눈", "벗었습니다", T);
+            var copy = c.main(() -> {
+                for (var item : p.player().getInventory().getStorageContents()) {
+                    if (item != null) {
+                        return item.clone();
+                    }
+                }
+                return ItemStack.empty();
+            });
+            c.clearInventory(p);
+            c.run(() -> p.player().getInventory().setItem(0, copy));
+            c.command(p, "장비 착용", "착용했습니다", T);
+            c.run(() -> p.player().getInventory().setItem(0, copy));
+            var again = c.command(p, "장비 착용", "이미 착용", T);
+            c.check("EQ-duplicate", "번호가 같은 사본은 함께 착용할 수 없다", Ctx.has(again, "같은 장비를 이미 착용")
+                    && worn(show(c, p)) == 1, again.toString());
+            c.clearInventory(p);
+            c.command(p, "장비 해제 눈", "벗었습니다", T);
+            c.clearInventory(p);
+        });
+    }
+
+    private static void menu(Ctx c, Bot p) {
+        c.scenario("EQ-menu", REFS, () -> {
+            c.clearInventory(p);
+            c.run(() -> p.player().getInventory().setItem(9, Ctx.item(MASK, 1)));
+            c.run(() -> p.player().performCommand("장비"));
+            c.ticks(3);
+            boolean opened = c.main(() -> p.player().getOpenInventory().getTopInventory().getSize() == 54);
+            boolean cancelled = click(c, p, 54, ClickType.SHIFT_LEFT); // 소지품 첫 줄(인벤토리 9번)
+            c.ticks(3);
+            int afterShift = worn(show(c, p));
+            click(c, p, 54, ClickType.LEFT);
+            c.ticks(3);
+            var on = show(c, p);
+            var shown = c.main(() -> p.player().getOpenInventory().getTopInventory().getItem(14));
+            boolean noseTaken = c.main(() -> {
+                var item = p.player().getOpenInventory().getTopInventory().getItem(23);
+                return item != null && Ctx.count(p.player(), MASK) == 0;
+            });
+            click(c, p, 32, ClickType.LEFT); // 입 칸: 마스크가 차지한 칸
+            c.ticks(3);
+            var off = show(c, p);
+            c.check("EQ-menu", "장비창에서 소지품을 눌러 착용하고, 차지한 칸을 눌러 벗는다. Shift 클릭은 막히고 아무 일도 없다",
+                    opened && cancelled && afterShift == 0 && worn(on) == 1 && shown != null && noseTaken && worn(off) == 0
+                            && c.count(p, MASK) == 1,
+                    "열림=" + opened + " 취소=" + cancelled + " Shift뒤=" + afterShift + " 착용=" + on + " 벗은뒤=" + off
+                            + " 마스크=" + c.count(p, MASK));
+            c.run(() -> p.player().getInventory().setItem(10, Ctx.item(MASK, 1)));
+            c.run(() -> p.player().getInventory().setItem(11, Ctx.item(GLASSES, 1)));
+            click(c, p, 55, ClickType.LEFT);
+            c.ticks(3);
+            click(c, p, 56, ClickType.LEFT);
+            c.ticks(3);
+            var refused = title(c, p);
+            click(c, p, 32, ClickType.LEFT);
+            c.ticks(3);
+            var cleared = title(c, p);
+            c.check("EQ-menu-notice", "실패 이유가 열린 창의 제목에 보이고 다음 동작이 성공하면 원래 제목으로 돌아온다",
+                    refused.contains("먼저 착용 중인 장비를") && cleared.contains("착용 장비:"), refused + " / " + cleared);
+            c.run(() -> p.player().closeInventory());
+            c.clearInventory(p);
+        });
+    }
+
+    private static String title(Ctx c, Bot p) {
+        return c.main(() -> titleNow(p));
+    }
+
+    private static String titleNow(Bot p) {
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(p.player().getOpenInventory().title());
+    }
+
+    private static boolean click(Ctx c, Bot p, int raw, ClickType type) {
+        return c.main(() -> {
+            var view = p.player().getOpenInventory();
+            var event = new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, raw, type, InventoryAction.PICKUP_ALL);
+            Bukkit.getPluginManager().callEvent(event);
+            return event.isCancelled();
+        });
+    }
+
+    // ---------------------------------------------------------------- 수리·인첸트 제거, 부활권·인첸트·개조서 사용
+
+    private static void desk(Ctx c, Bot p) {
+        c.scenario("EQ-options", REFS, () -> {
+            c.clearInventory(p);
+            hold(c, p, COAT, 1, "장비 착용", "착용했습니다");
+            boolean plain = c.await(() -> max(c, p).equals("120"), T);
+            use(c, p, ENCHANT);
+            var enchanted = pick(c, p, "인첸트를 붙였습니다");
+            c.await(() -> !max(c, p).equals("120"), T); // 최대 체력은 1초마다 다시 계산한다
+            int maxEnchanted = Integer.parseInt(max(c, p));
+            c.check("EQ-enchant", "착용한 의류에 인첸트를 붙이면 범위(3~5) 안의 최대 체력이 더해지고 아이템 1개만 쓴다", plain
+                    && Ctx.has(enchanted, "인첸트를 붙였습니다") && maxEnchanted >= 123 && maxEnchanted <= 125 && c.count(p, ENCHANT) == 1,
+                    enchanted + " 최대체력=" + maxEnchanted + " 남은 인첸트=" + c.count(p, ENCHANT));
+
+            use(c, p, ENCHANT);
+            var refused = pick(c, p, null);
+            c.check("EQ-enchant-twice", "인첸트가 있는 장비에는 다시 붙일 수 없고 아이템도 그대로", !Ctx.has(refused, "붙였습니다")
+                    && c.count(p, ENCHANT) == 2 && max(c, p).equals(String.valueOf(maxEnchanted)), refused.toString());
+
+            use(c, p, MOD);
+            var modified = pick(c, p, "개조서를 썼습니다");
+            use(c, p, MOD);
+            var again = pick(c, p, "개조서를 썼습니다");
+            c.await(() -> max(c, p).equals(String.valueOf(maxEnchanted + 2)), T);
+            c.check("EQ-mod", "개조서(+2)를 쓰고 다시 덧바르면 더해지지 않고 바뀐다. 한 번에 1개씩 쓴다", Ctx.has(modified, "개조서를 썼습니다")
+                    && Ctx.has(again, "개조서를 썼습니다") && max(c, p).equals(String.valueOf(maxEnchanted + 2)) && c.count(p, MOD) == 1,
+                    modified + " / " + again + " 최대체력=" + max(c, p) + " 남은 개조서=" + c.count(p, MOD));
+            c.command(p, "장비 해제 상의", "벗었습니다", T);
+            c.clearInventory(p);
+        });
+        c.scenario("EQ-revive", REFS, () -> {
+            c.clearInventory(p);
+            durability(c, p, MASK, 0, 10);
+            var broken = at(c, p, 0);
+            useWith(c, p, REVIVE, broken);
+            var revived = pick(c, p, "되살렸습니다");
+            c.run(() -> p.player().getInventory().setItem(0, p.player().getInventory().getItem(1)));
+            c.run(() -> p.player().getInventory().setItem(1, null));
+            c.command(p, "장비 착용", "착용했습니다", T);
+            c.check("EQ-revive", "파괴된 장비를 부활권 1개로 되살리면 최대 내구도 8, 내구도 8이고 다시 착용할 수 있다",
+                    Ctx.has(revived, "되살렸습니다") && wearing(show(c, p), MASK, "8/8"), revived + " " + show(c, p));
+            c.command(p, "장비 해제 눈", "벗었습니다", T);
+
+            c.clearInventory(p);
+            durability(c, p, MASK, 0, 2);
+            useWith(c, p, REVIVE, at(c, p, 0));
+            var dead = pick(c, p, null);
+            c.check("EQ-revive-dead", "최대 내구도가 2면 되살릴 수 없고 부활권도 그대로", !Ctx.has(dead, "되살렸습니다")
+                    && c.count(p, REVIVE) == 2, dead + " 남은 부활권=" + c.count(p, REVIVE));
+            c.clearInventory(p);
+        });
+        c.scenario("EQ-repair", REFS, () -> {
+            var tries = new Tries();
+            for (int i = 0; i < 40 && !(tries.success > 0 && tries.failed > 0); i++) {
+                repair(c, p, tries, false);
+            }
+            c.check("EQ-repair", "의류 수리: 매번 3,000원이 빠지고 국고에 1,500원. 성공하면 +1, 실패하면 그대로이거나 -1", tries.wrong.isEmpty()
+                    && tries.success > 0 && tries.failed > 0, tries.toString());
+
+            tries = new Tries();
+            for (int i = 0; i < 40 && !(tries.success > 0 && tries.failed > 0); i++) {
+                repair(c, p, tries, true);
+            }
+            c.check("EQ-remove-enchant", "인첸트 제거: 같은 비용. 성공하면 인첸트만 사라지고 내구도는 그대로, 실패하면 인첸트가 남는다",
+                    tries.wrong.isEmpty() && tries.success > 0 && tries.failed > 0, tries.toString());
+
+            c.clearInventory(p);
+            durability(c, p, MASK, 5, 10);
+            c.setBalance(p, 100);
+            openStation(c, p);
+            click(c, p, 0, ClickType.LEFT);
+            c.ticks(3);
+            var poor = clickReply(c, p, 15, "돈은 빠지지 않았어요");
+            boolean told = c.await(() -> titleNow(p).contains("비용이 부족해"), T);
+            c.check("EQ-repair-poor", "돈이 모자라면 수리되지 않고 잔액과 장비가 그대로이며 창 제목에 이유가 보인다", told && c.balance(p) == 100
+                    && state(at(c, p, 0)).contains("5 / 10"), poor + " 잔액=" + c.balance(p) + " " + state(at(c, p, 0)));
+
+            // 확정한 뒤 결과가 나오기 전에 장비가 사라지면 환불한다
+            c.setBalance(p, 10_000);
+            openStation(c, p);
+            click(c, p, 0, ClickType.LEFT);
+            c.ticks(3);
+            long before = treasury(c);
+            long cancelled = cancelled(c, p);
+            c.run(() -> {
+                var view = p.player().getOpenInventory();
+                Bukkit.getPluginManager().callEvent(new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, 15,
+                        ClickType.LEFT, InventoryAction.PICKUP_ALL));
+                // 확정은 다음 틱에 처리한다. 그 직후 장비를 치운다
+                Bukkit.getScheduler().runTaskLater(c.plugin, () -> p.player().getInventory().setItem(0, null), 1);
+            });
+            boolean refunded = c.await(() -> cancelled(c, p) == cancelled + 1, 10_000);
+            c.check("EQ-repair-gone", "결제하는 사이 장비가 없어지면 돈을 돌려주고 국고에도 들어가지 않는다", refunded
+                    && c.await(() -> c.balance(p) == 10_000, T) && treasury(c) == before,
+                    "잔액=" + c.balance(p) + " 국고변화=" + (treasury(c) - before));
+            c.run(() -> p.player().closeInventory());
+            c.clearInventory(p);
+        });
+    }
+
+    private static final class Tries {
+        private int success;
+        private int failed;
+        private final List<String> wrong = new java.util.ArrayList<>();
+
+        @Override
+        public String toString() {
+            return "성공 " + success + ", 실패 " + failed + ", 어긋남 " + wrong;
+        }
+    }
+
+    /** 수리 한 번(또는 인첸트 제거 한 번)을 하고 돈·국고·내구도가 결과와 맞는지 적는다. */
+    private static void repair(Ctx c, Bot p, Tries tries, boolean enchant) {
+        c.clearInventory(p);
+        if (enchant) {
+            c.run(() -> p.player().getInventory().setItem(1, Ctx.item(COAT, 1)));
+            use(c, p, ENCHANT);
+            pick(c, p, "인첸트를 붙였습니다");
+            c.run(() -> {
+                p.player().getInventory().setItem(0, p.player().getInventory().getItem(1));
+                p.player().getInventory().setItem(1, null);
+            });
+        } else {
+            durability(c, p, MASK, 5, 10);
+        }
+        c.setBalance(p, 10_000);
+        long before = treasury(c);
+        openStation(c, p);
+        click(c, p, 0, ClickType.LEFT);
+        c.ticks(3);
+        var reply = clickReply(c, p, 15, enchant ? "인첸트를 제거했습니다" : "수리에 성공했습니다", "실패");
+        boolean success = Ctx.has(reply, "제거했습니다") || Ctx.has(reply, "성공했습니다");
+        var item = state(at(c, p, 0));
+        boolean worn = Ctx.has(reply, "1 줄었습니다");
+        var expected = enchant ? (worn ? "9 / 10" : "10 / 10") : success ? "6 / 10" : worn ? "4 / 10" : "5 / 10";
+        boolean paid = c.await(() -> c.balance(p) == 7_000 && treasury(c) - before == 1_500, 5_000);
+        boolean enchantOk = !enchant || item.contains("인첸트: 없음") == success;
+        if (!paid || !item.contains(expected) || !enchantOk || !(success || Ctx.has(reply, "실패"))) {
+            tries.wrong.add(reply + " 잔액=" + c.balance(p) + " 국고+" + (treasury(c) - before) + " " + item);
+        }
+        if (success) {
+            tries.success++;
+        } else {
+            tries.failed++;
+        }
+        c.run(() -> p.player().closeInventory());
+        c.ticks(2);
+    }
+
+    private static long cancelled(Ctx c, Bot p) {
+        return c.coreScalar("SELECT COUNT(*) FROM economy_transactions WHERE tx_type = 'REPAIR_FEE' AND state = 'CANCELLED'"
+                + " AND player_uuid = ?", p.id.toString());
+    }
+
+    private static long treasury(Ctx c) {
+        return c.coreScalar("SELECT COALESCE(SUM(delta), 0) FROM treasury_entries WHERE account_id = 'treasury'");
+    }
+
+    /** 수리 스테이션의 도구 수리 화면에서 의류·악세사리 수리로 넘어간다. */
+    private static void openStation(Ctx c, Bot p) {
+        c.console("shkrepair open station " + BOT);
+        c.ticks(3);
+        click(c, p, 49, ClickType.LEFT);
+        c.ticks(3);
+    }
+
+    /** 아이템 설명의 글자. */
+    private static String state(ItemStack item) {
+        if (item.isEmpty() || item.lore() == null) {
+            return "(없음)";
+        }
+        var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        return item.lore().stream().map(plain::serialize).collect(java.util.stream.Collectors.joining(" | "));
+    }
+
+    private static void use(Ctx c, Bot p, String item) {
+        useWith(c, p, item, null);
+    }
+
+    /** 0번 칸에 든 아이템 2개를 허공에 우클릭한다. {@code target}은 1번 칸에 둘 장비. */
+    private static void useWith(Ctx c, Bot p, String item, ItemStack target) {
+        c.run(() -> {
+            var inventory = p.player().getInventory();
+            inventory.setHeldItemSlot(0);
+            inventory.setItem(0, Ctx.item(item, 2));
+            if (target != null) {
+                inventory.setItem(1, target);
+            }
+            Bukkit.getPluginManager().callEvent(new org.bukkit.event.player.PlayerInteractEvent(p.player(),
+                    org.bukkit.event.block.Action.RIGHT_CLICK_AIR, inventory.getItem(0), null, org.bukkit.block.BlockFace.SELF,
+                    org.bukkit.inventory.EquipmentSlot.HAND));
+        });
+        c.ticks(3);
+    }
+
+    /** 목록의 첫 장비를 고르고 확정한다. */
+    private static List<String> pick(Ctx c, Bot p, String expect) {
+        click(c, p, 0, ClickType.LEFT);
+        c.ticks(3);
+        var reply = clickReply(c, p, 15, expect == null ? new String[0] : new String[] {expect});
+        c.run(() -> p.player().closeInventory());
+        c.ticks(2);
+        return reply;
+    }
+
+    private static List<String> clickReply(Ctx c, Bot p, int slot, String... expects) {
+        int from = p.messages.size();
+        click(c, p, slot, ClickType.LEFT);
+        if (expects.length == 0) {
+            c.ticks(10);
+        } else {
+            c.await(() -> java.util.Arrays.stream(expects).anyMatch(e -> Ctx.has(since(p, from), e)), T);
+        }
+        return since(p, from);
+    }
+
+    private static List<String> since(Bot p, int from) {
+        var all = p.messages;
+        return List.copyOf(all.subList(Math.min(from, all.size()), all.size()));
+    }
+
+    private static void die(Ctx c, Bot p) {
+        HealthPhases.set(c, p, "health", 5);
+        c.sleep(3_200); // 접속·부활 직후 무적
+        HealthPhases.hit(c, p.id, 2, null);
+        HealthPhases.hit(c, p.id, 2, null);
+        HealthPhases.hit(c, p.id, 2, null);
+        c.await(() -> HealthPhases.ph(c, p.id, "health_fainted").equals("false")
+                && HealthPhases.ph(c, p.id, "health_current").startsWith("1"), T);
+    }
+
+    private static void durability(Ctx c, Bot p, String item, int now, int max) {
+        hold(c, p, item, 1, "shkequip durability " + BOT + " " + now + " " + max + " " + Ctx.ADMIN_REASON, "바꿨습니다");
+    }
+
+    private static void death(Ctx c, Bot p) {
+        c.scenario("EQ-death", REFS, () -> {
+            c.clearInventory(p);
+            hold(c, p, RING, 1, "장비 착용", "착용했습니다");
+            hold(c, p, MASK, 1, "장비 착용", "착용했습니다");
+            c.run(() -> p.player().getInventory().setHelmet(Ctx.item(HAT, 1)));
+            hold(c, p, GLASSES, 1, "장비 착용", "차지한 부위"); // 소지품에 둔 장비는 닳지 않아야 한다
+            die(c, p);
+            var shown = show(c, p);
+            c.check("EQ-death", "사망하면 착용한 장비만 각각 1 닳고 결혼반지와 소지품은 그대로", wearing(shown, MASK, "9/10")
+                    && wearing(shown, HAT, "9/10") && wearing(shown, RING, "10/10") && worn(shown) == 3
+                    && c.count(p, GLASSES) == 1, shown.toString());
+
+            c.command(p, "장비 해제 눈", "벗었습니다", T);
+            c.command(p, "장비 해제 머리", "벗었습니다", T);
+            c.clearInventory(p);
+            durability(c, p, MASK, 1, 10);
+            c.command(p, "장비 착용", "착용했습니다", T);
+            durability(c, p, HAT, 1, 10);
+            c.command(p, "장비 착용", "착용했습니다", T);
+            // 빈 칸을 하나만 남긴다: 하나는 소지품, 하나는 보관
+            c.run(() -> {
+                for (int slot = 1; slot < 36; slot++) {
+                    p.player().getInventory().setItem(slot, new ItemStack(Material.STONE, 64));
+                }
+            });
+            die(c, p);
+            var broken = show(c, p);
+            int carried = c.count(p, MASK) + c.count(p, HAT);
+            c.check("EQ-break", "내구도가 0이 되면 벗겨져 빈 칸 하나에 들어가고 나머지는 보관된다. 바닥에 떨어지지 않는다",
+                    worn(broken) == 1 && carried == 1 && Ctx.has(broken, "우편 1개") && c.await(() -> max(c, p).equals("100"), T)
+                            && dropped(c, p) == 0, broken + " 소지=" + carried + " 최대체력=" + max(c, p));
+
+            var refuse = c.command(p, "장비 착용", "파괴된", T);
+            var full = c.command(p, "선물함 모두받기", "부족", T);
+            boolean kept = Ctx.has(show(c, p), "우편 1개");
+            c.run(() -> p.player().getInventory().setItem(5, null));
+            var claimed = c.command(p, "선물함 모두받기", "받았", T);
+            c.check("EQ-mail", "파괴된 장비는 착용 거절, 가득 차면 보관 유지, 칸이 생기면 한 번만 받는다", Ctx.has(refuse, "파괴된")
+                    && kept && Ctx.has(show(c, p), "우편 0개") && c.count(p, MASK) + c.count(p, HAT) == 2,
+                    refuse + " / " + full + " / " + claimed);
+            c.command(p, "장비 해제 약지", null, 300);
+            c.clearInventory(p);
+        });
+        c.scenario("EQ-mail-expire", REFS, () -> {
+            breakIntoMail(c, p);
+            // 갑옷 칸에서 돌려받은 멀쩡한 장비도 우편에 넣는다
+            c.run(() -> p.player().getInventory().setLeggings(Ctx.item(HAT, 1)));
+            boolean both = c.await(() -> mails(p).size() == 2, T);
+            c.clearInventory(p);
+            c.run(() -> p.player().performCommand("선물함"));
+            boolean opened = c.await(() -> p.player().getOpenInventory().getTopInventory().getSize() == 54
+                    && p.player().getOpenInventory().getTopInventory().getItem(1) != null, T);
+            expire(c, p); // 화면을 연 뒤 기한이 지났다
+            click(c, p, 0, ClickType.LEFT);
+            c.ticks(5);
+            var after = show(c, p);
+            c.check("EQ-mail-expire", "기한이 지난 파괴 장비는 받는 순간에도 지워지고 나오지 않는다. 멀쩡한 장비는 기한 없이 남는다", both && opened
+                            && Ctx.has(after, "우편 1개") && c.count(p, MASK) == 0 && c.count(p, HAT) == 0,
+                    "둘 다 보관=" + both + " 화면=" + opened + " " + after + " 마스크=" + c.count(p, MASK) + " 모자=" + c.count(p, HAT));
+            c.run(() -> p.player().closeInventory());
+            c.command(p, "선물함 모두받기", "받았", T);
+            c.check("EQ-mail-intact", "남은 장비는 그대로 한 번 받는다", c.count(p, HAT) == 1 && Ctx.has(show(c, p), "우편 0개"),
+                    "모자=" + c.count(p, HAT));
+
+            // 기한 안에 받으면 한 번만 나오고, 그 뒤 기한이 지나도 받은 장비는 남는다
+            breakIntoMail(c, p);
+            c.clearInventory(p);
+            c.run(() -> {
+                p.player().performCommand("선물함 모두받기");
+                p.player().performCommand("선물함 모두받기");
+            });
+            boolean once = c.await(() -> Ctx.count(p.player(), MASK) == 1, T);
+            expire(c, p);
+            c.ticks(5);
+            c.check("EQ-mail-claim-once", "기한 안에 두 번 눌러 받아도 하나만 나오고 받은 장비는 지워지지 않는다", once && c.count(p, MASK) == 1
+                    && Ctx.has(show(c, p), "우편 0개"), "마스크=" + c.count(p, MASK));
+            c.clearInventory(p);
+        });
+    }
+
+    private static final org.bukkit.NamespacedKey MAIL = new org.bukkit.NamespacedKey("shktown", "equipment_mail");
+    private static final org.bukkit.NamespacedKey UNTIL = new org.bukkit.NamespacedKey("shktown", "until");
+
+    private static List<org.bukkit.persistence.PersistentDataContainer> mails(Bot p) {
+        return p.player().getPersistentDataContainer().getOrDefault(MAIL,
+                org.bukkit.persistence.PersistentDataType.LIST.dataContainers(), List.of());
+    }
+
+    /** 소지품이 가득 찬 채 마스크를 파괴시켜 우편으로 보낸다. */
+    private static void breakIntoMail(Ctx c, Bot p) {
+        c.clearInventory(p);
+        durability(c, p, MASK, 1, 10);
+        c.command(p, "장비 착용", "착용했습니다", T);
+        c.run(() -> {
+            for (int slot = 0; slot < 36; slot++) {
+                p.player().getInventory().setItem(slot, new ItemStack(Material.STONE, 64));
+            }
+        });
+        die(c, p);
+        c.await(() -> mails(p).size() == 1, T);
+    }
+
+    /** 기한이 있는 우편의 기한을 지난 것으로 바꾼다. */
+    private static void expire(Ctx c, Bot p) {
+        c.run(() -> {
+            var entries = new java.util.ArrayList<>(mails(p));
+            for (var entry : entries) {
+                if (entry.has(UNTIL)) {
+                    entry.set(UNTIL, org.bukkit.persistence.PersistentDataType.LONG, System.currentTimeMillis() - 1);
+                }
+            }
+            if (!entries.isEmpty()) {
+                p.player().getPersistentDataContainer().set(MAIL,
+                        org.bukkit.persistence.PersistentDataType.LIST.dataContainers(), entries);
+            }
+        });
+    }
+
+    private static int dropped(Ctx c, Bot p) {
+        return c.main(() -> p.player().getWorld().getEntitiesByClass(org.bukkit.entity.Item.class).size());
+    }
+
+    private static Bot rejoin(Ctx c, Bot p) {
+        c.scenario("EQ-rejoin", REFS, () -> {
+            c.clearInventory(p);
+            c.command(p, "장비 해제 약지", null, 300);
+            c.clearInventory(p);
+            hold(c, p, MASK, 1, "장비 착용", "착용했습니다");
+            c.run(p::quit);
+            var back = join(c);
+            var shown = show(c, back);
+            boolean buffed = c.await(() -> max(c, back).equals("105"), T);
+            c.check("EQ-rejoin", "다시 접속해도 장비 하나와 효과가 그대로", worn(shown) == 1 && wearing(shown, MASK, "10/10")
+                    && c.count(back, MASK) == 0 && buffed, shown + " 최대체력=" + max(c, back));
+
+            // 기절 중 접속 종료 = 사망: 1만 닳는다
+            HealthPhases.set(c, back, "health", 5);
+            c.sleep(3_200);
+            HealthPhases.hit(c, back.id, 2, null);
+            boolean fainted = HealthPhases.ph(c, back.id, "health_fainted").equals("true");
+            c.run(back::quit);
+            c.sleep(1_000);
+            var again = join(c);
+            var after = show(c, again);
+            c.check("EQ-quit-death", "기절 중 나가면 사망으로 1 닳는다", fainted && worn(after) == 1 && wearing(after, MASK, "9/10"),
+                    "기절=" + fainted + " " + after);
+        });
+        return c.bots().getLast();
+    }
+
+    private static void beforeRestart(Ctx c, Bot p) {
+        c.scenario("EQ-restart-set", REFS, () -> {
+            c.clearInventory(p);
+            c.run(() -> p.player().getInventory().setHelmet(Ctx.item(HAT, 1)));
+            c.ticks(3);
+            var shown = show(c, p);
+            c.check("EQ-restart-set", "재시작 전: 마스크 9/10과 모자 10/10", worn(shown) == 2 && wearing(shown, MASK, "9/10")
+                    && wearing(shown, HAT, "10/10"), shown.toString());
+        });
+    }
+
+    private static void afterRestart(Ctx c) {
+        c.scenario("EQ-restart", REFS, () -> {
+            var p = join(c);
+            var shown = show(c, p);
+            c.check("EQ-restart", "재시작해도 장비 두 개와 내구도, 효과가 그대로이고 소지품에 사본이 없다", worn(shown) == 2
+                    && wearing(shown, MASK, "9/10") && wearing(shown, HAT, "10/10") && c.count(p, MASK) + c.count(p, HAT) == 0
+                    && c.await(() -> max(c, p).equals("115"), T), shown + " 최대체력=" + max(c, p));
+        });
+    }
+}

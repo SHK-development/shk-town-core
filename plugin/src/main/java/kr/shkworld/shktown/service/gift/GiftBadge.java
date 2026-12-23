@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.gift;
 
 import kr.shkworld.shktown.persistence.gift.GiftStorage;
+import kr.shkworld.shktown.service.equipment.EquipmentService;
 import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.event.EventHandler;
@@ -24,11 +25,14 @@ public final class GiftBadge implements Listener {
 
     private final JavaPlugin plugin;
     private final GiftStorage storage;
+    /** 보관 중인 장비도 함께 센다. 장비 기능이 꺼져 있으면 null. */
+    private final EquipmentService equipment;
     private final PlayerTasks tasks;
     private final Map<UUID, Count> counts = new ConcurrentHashMap<>();
     private final Set<UUID> reading = ConcurrentHashMap.newKeySet();
 
-    public GiftBadge(JavaPlugin plugin, GiftStorage storage, PlayerTasks tasks) {
+    public GiftBadge(JavaPlugin plugin, GiftStorage storage, EquipmentService equipment, PlayerTasks tasks) {
+        this.equipment = equipment;
         this.plugin = plugin;
         this.storage = storage;
         this.tasks = tasks;
@@ -65,8 +69,9 @@ public final class GiftBadge implements Listener {
         try {
             tasks.run(id, c -> storage.claimable(c, id, System.currentTimeMillis(), firstSeen).size(), count -> {
                 reading.remove(id);
-                if (plugin.getServer().getPlayer(id) != null) {
-                    counts.put(id, new Count(count, System.currentTimeMillis()));
+                var online = plugin.getServer().getPlayer(id);
+                if (online != null) {
+                    counts.put(id, new Count(count + (equipment == null ? 0 : equipment.mailCount(online)), System.currentTimeMillis()));
                 }
             }, () -> reading.remove(id));
         } catch (RuntimeException e) {

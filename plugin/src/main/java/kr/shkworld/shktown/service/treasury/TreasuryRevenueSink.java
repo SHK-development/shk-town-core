@@ -27,7 +27,11 @@ public final class TreasuryRevenueSink implements RevenueSink {
 
     @Override
     public long credit(Connection c, UUID txId, String source, BigDecimal paid, Instant now) throws SQLException {
-        long amount = share.amount(source, paid);
+        return creditFixed(c, txId, source, paid, share.amount(source, paid), now);
+    }
+
+    @Override
+    public long creditFixed(Connection c, UUID txId, String source, BigDecimal paid, long amount, Instant now) throws SQLException {
         if (amount <= 0) {
             return 0;
         }

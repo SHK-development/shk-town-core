@@ -91,6 +91,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.transit.TransitDisplays transitDisplays;
     /** 폰 배지: 받을 수 있는 선물 수. 선물함이 꺼져 있으면 null. */
     private kr.shkworld.shktown.service.gift.GiftBadge giftBadge;
+    /** CraftEngine이 없거나 equipment.yml이 잘못되면 null. */
+    private kr.shkworld.shktown.service.equipment.EquipmentService equipment;
     /** 폰 공지 (notices.yml). */
     private kr.shkworld.shktown.service.notice.Notices notices;
     /** 폰 알바 현황 (프리미엄 전용). 잠수 알바나 프리미엄이 꺼져 있으면 null. */
@@ -362,6 +364,28 @@ public class SHKTown extends JavaPlugin {
             return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> flow.drainLead(next));
         }, DRAIN_LEAD);
         new kr.shkworld.shktown.command.admin.MaintenanceCommands(this, flow, Clock.systemUTC(), adminAudit).enable();
+    }
+
+    /** 장비 (equipment.yml). 설정이 잘못되면 장비만 끈다. 이미 착용한 장비는 플레이어 데이터에 그대로 남는다. */
+    private void enableEquipment() {
+        try {
+            var service = new kr.shkworld.shktown.service.equipment.EquipmentService(this, messages,
+                    kr.shkworld.shktown.config.equipment.EquipmentConfig.load(
+                            kr.shkworld.shktown.config.ServerYaml.load(this, "equipment.yml")));
+            new kr.shkworld.shktown.listener.equipment.EquipmentListener(this, service).enable();
+            var menu = new kr.shkworld.shktown.listener.equipment.EquipmentMenu(this, messages, service);
+            menu.enable();
+            new kr.shkworld.shktown.command.equipment.EquipmentCommands(this, messages, service, menu, adminAudit).enable();
+            configs.register("equipment", yaml -> {
+                var next = kr.shkworld.shktown.config.equipment.EquipmentConfig.load(yaml);
+                return LiveConfigs.Change.of(() -> service.reload(next));
+            });
+            equipment = service;
+            getLogger().info("[장비] 품목 " + service.config().items().size() + "종, 인첸트 " + service.config().enchants().size()
+                    + "종, 개조서 " + service.config().mods().size() + "종");
+        } catch (IOException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "장비를 초기화하지 못했습니다(equipment.yml 확인).", e);
+        }
     }
 
     /** 공통 체력의 사망 페널티를 경제에 연결한다 (영수증 검증된 MeowEco가 없으면 페널티 없음). 비율은 사망할 때마다 읽는다. */
@@ -914,13 +938,14 @@ public class SHKTown extends JavaPlugin {
             partTimeBoard.enable();
         }
         if (plugins.isPluginEnabled("CraftEngine")) {
+            enableEquipment();
             try {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
                 gifts.initialize(licenseDatabase);
                 var giftTasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
-                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages, adminAudit)
+                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages, adminAudit, equipment)
                         .source(licenseDatabase).enable();
-                giftBadge = new kr.shkworld.shktown.service.gift.GiftBadge(this, gifts,
+                giftBadge = new kr.shkworld.shktown.service.gift.GiftBadge(this, gifts, equipment,
                         new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase)); // 배지를 읽는 동안에도 /선물함이 열리게 따로 둔다
                 giftBadge.enable();
             } catch (IOException | SQLException | RuntimeException e) {
@@ -937,6 +962,14 @@ public class SHKTown extends JavaPlugin {
                         locations, adminAudit, alphaData.events(),
                         tutorialProgress, configs);
                 connectDeathPenalty(currency);
+                if (equipment != null) {
+                    livingJobs.buffs().add(equipment);
+                    if (livingJobs.health() != null) {
+                        livingJobs.health().onDeath(equipment::died);
+                    } else {
+                        getLogger().severe("[장비] 체력 규칙이 꺼져 있어 사망해도 장비 내구도가 줄지 않습니다.");
+                    }
+                }
                 if (livingJobs.health() != null) {
                     livingJobs.health().playEvents(alphaData.events());
                 }
@@ -1148,6 +1181,14 @@ public class SHKTown extends JavaPlugin {
                             deficitAlerts, new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), locations.refs(),
                             currency);
                     repair.enable();
+                    if (equipment != null) {
+                        var desk = new kr.shkworld.shktown.listener.equipment.EquipmentDesk(this, messages, equipment, gate,
+                                economy.repairPayments(), new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), currency,
+                                id -> premium != null && premium.status().isPremium(id),
+                                livingJobs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : livingJobs.buffs());
+                        desk.enable();
+                        repair.wearables(desk::openRepair);
+                    }
                     configs.registerLocated("repair", yaml -> {
                         var next = kr.shkworld.shktown.config.repair.RepairSettingsLoader.load(yaml);
                         var refs = locations.refs();

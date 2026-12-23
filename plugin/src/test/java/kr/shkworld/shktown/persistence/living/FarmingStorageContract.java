@@ -66,7 +66,7 @@ abstract class FarmingStorageContract {
     }
 
     CropRecord crop(String plot, int x, long plantedAt) {
-        return new CropRecord(new Pos("farm", x, 65, 10), plot, player, "soybean", plantedAt);
+        return new CropRecord(new Pos("farm", x, 65, 10), plot, player, "soybean", plantedAt, false);
     }
 
     void plant(CropRecord record) throws SQLException {
@@ -177,10 +177,18 @@ abstract class FarmingStorageContract {
         plant(replanted);
         assertEquals(List.of(replanted), crops(), "같은 칸 재심기는 기록을 바꾼다");
         assertTrue(harvest(first).isEmpty());
-        assertTrue(harvest(new CropRecord(replanted.pos(), "A1", UUID.randomUUID(), "soybean", 2000)).isEmpty(),
+        assertTrue(harvest(new CropRecord(replanted.pos(), "A1", UUID.randomUUID(), "soybean", 2000, false)).isEmpty(),
                 "다른 플레이어");
         assertEquals(0, progress(player).orElseThrow().experience());
         assertTrue(harvest(replanted).isPresent());
+    }
+
+    /** 씨앗을 이미 돌려받은 작물은 재시작한 뒤에도 구분된다. */
+    @Test
+    void keptSeedIsRemembered() throws Exception {
+        var kept = new CropRecord(new Pos("farm", 11, 65, 10), "A1", player, "soybean", 1000, true);
+        plant(kept);
+        assertEquals(List.of(kept), crops());
     }
 
     /** 경험치를 저장할 수 없으면(라이센스 없음) 기록도 지우지 않는다. */

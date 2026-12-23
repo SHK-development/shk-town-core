@@ -6,6 +6,8 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.gift.GiftStorage;
 import kr.shkworld.shktown.persistence.gift.GiftStorage.Gift;
+import kr.shkworld.shktown.service.equipment.EquipmentService;
+import kr.shkworld.shktown.service.equipment.EquipmentStore.Mail;
 import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -31,8 +33,12 @@ public final class GiftCommands {
     private final PlayerTasks tasks;
     private final Messages messages;
     private final kr.shkworld.shktown.service.audit.AdminAudit audit;
+    /** 소지품이 가득 차 보관한 장비 (EQUIP-REQ-032). 장비 기능이 꺼져 있으면 null. */
+    private final EquipmentService equipment;
 
-    public GiftCommands(JavaPlugin plugin, GiftStorage storage, PlayerTasks tasks, Messages messages, kr.shkworld.shktown.service.audit.AdminAudit audit) {
+    public GiftCommands(JavaPlugin plugin, GiftStorage storage, PlayerTasks tasks, Messages messages, kr.shkworld.shktown.service.audit.AdminAudit audit,
+                        EquipmentService equipment) {
+        this.equipment = equipment;
         this.audit = audit;
         this.plugin = plugin;
         this.storage = storage;
@@ -57,24 +63,33 @@ public final class GiftCommands {
     static final int CLOSE_SLOT = 53;
 
     private static final class Menu implements org.bukkit.inventory.InventoryHolder {
+        /** 보관 중인 장비. 선물보다 앞에 보인다. */
+        private final List<Mail> mails;
         private final List<Gift> gifts;
         /** 0부터. 화면을 연 뒤 바뀌는 것은 쪽 번호뿐이고, 선물 목록은 수령 뒤 화면을 다시 열 때 새로 읽는다. */
         private int page;
         private org.bukkit.inventory.Inventory inventory;
 
-        private Menu(List<Gift> gifts, int page) {
+        private Menu(List<Mail> mails, List<Gift> gifts, int page) {
+            this.mails = mails;
             this.gifts = gifts;
             this.page = page;
         }
 
         private int pages() {
-            return Math.max(1, (gifts.size() + GIFT_SLOTS - 1) / GIFT_SLOTS);
+            return Math.max(1, (mails.size() + gifts.size() + GIFT_SLOTS - 1) / GIFT_SLOTS);
         }
 
         /** 이 쪽의 화면 칸에 있는 선물, 없으면 null. */
         private Gift at(int slot) {
+            int index = page * GIFT_SLOTS + slot - mails.size();
+            return slot >= 0 && slot < GIFT_SLOTS && index >= 0 && index < gifts.size() ? gifts.get(index) : null;
+        }
+
+        /** 이 쪽의 화면 칸에 있는 보관 장비의 순번, 없으면 -1. */
+        private int mailAt(int slot) {
             int index = page * GIFT_SLOTS + slot;
-            return slot >= 0 && slot < GIFT_SLOTS && index < gifts.size() ? gifts.get(index) : null;
+            return slot >= 0 && slot < GIFT_SLOTS && index < mails.size() ? index : -1;
         }
 
         @Override
@@ -93,7 +108,8 @@ public final class GiftCommands {
             if (!player.isOnline()) {
                 return;
             }
-            if (gifts.isEmpty()) {
+            var mails = mails(player);
+            if (gifts.isEmpty() && mails.isEmpty()) {
                 if (player.getOpenInventory().getTopInventory().getHolder() instanceof Menu) {
                     player.closeInventory();
                 }
@@ -102,9 +118,9 @@ public final class GiftCommands {
                 }
                 return;
             }
-            var menu = new Menu(List.copyOf(gifts), 0);
+            var menu = new Menu(mails, List.copyOf(gifts), 0);
             menu.page = Math.max(0, Math.min(page, menu.pages() - 1));
-            menu.inventory = plugin.getServer().createInventory(menu, 54, messages.get("gift.menu-title", "count", gifts.size()));
+            menu.inventory = plugin.getServer().createInventory(menu, 54, messages.get("gift.menu-title", "count", mails.size() + gifts.size()));
             render(menu);
             player.openInventory(menu.inventory);
         }, () -> messages.send(player, "gift.unavailable"));
@@ -115,8 +131,11 @@ public final class GiftCommands {
         menu.inventory.clear();
         for (int slot = 0; slot < GIFT_SLOTS; slot++) {
             var gift = menu.at(slot);
+            int mail = menu.mailAt(slot);
             if (gift != null) {
                 menu.inventory.setItem(slot, icon(gift));
+            } else if (mail >= 0) {
+                menu.inventory.setItem(slot, icon(menu.mails.get(mail)));
             }
         }
         var filler = button(org.bukkit.Material.GRAY_STAINED_GLASS_PANE, null, null);
@@ -133,6 +152,57 @@ public final class GiftCommands {
         }
         menu.inventory.setItem(CLAIM_ALL_SLOT, button(org.bukkit.Material.CHEST, "gift.menu-claim-all", null));
         menu.inventory.setItem(CLOSE_SLOT, button(org.bukkit.Material.BARRIER, "gift.menu-close", null));
+    }
+
+    private List<Mail> mails(Player player) {
+        return equipment == null ? List.of() : equipment.mail(player);
+    }
+
+    private ItemStack icon(Mail mail) {
+        if (mail.item() == null) {
+            return button(org.bukkit.Material.BARRIER, "equipment.menu-unreadable", null);
+        }
+        var item = mail.item().clone();
+        item.editMeta(meta -> {
+            var lore = meta.lore() == null ? new ArrayList<net.kyori.adventure.text.Component>() : new ArrayList<>(meta.lore());
+            for (var line : List.of(mailHint(mail), messages.get("gift.menu-claim-hint"))) {
+                lore.add(line.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+            }
+            meta.lore(lore);
+        });
+        return item;
+    }
+
+    private net.kyori.adventure.text.Component mailHint(Mail mail) {
+        if (mail.until() == Mail.FOREVER) {
+            return messages.get("equipment.mail-hint");
+        }
+        long hours = Math.max(1, java.time.Duration.ofMillis(mail.until() - System.currentTimeMillis()).toHours());
+        return messages.get("equipment.mail-hint-until", "days", hours / 24, "hours", hours % 24);
+    }
+
+    /** 보관 장비 하나를 받는다. 플레이어 데이터 안에서 옮기는 일이라 DB를 거치지 않는다. */
+    private EquipmentService.Result claimMail(Player player, int index, Mail mail) {
+        var result = equipment.claimMail(player, index, mail.at());
+        switch (result) {
+            case DONE -> messages.send(player, "gift.claimed", "count", 1);
+            case NO_SPACE -> messages.send(player, "gift.no-space");
+            case UNREADABLE -> messages.send(player, "equipment.menu-unreadable");
+            default -> messages.send(player, "gift.not-found");
+        }
+        return result;
+    }
+
+    /** 받을 수 있는 보관 장비를 모두 받는다. 앞에서부터 지우므로 뒤에서부터 센다. */
+    private int claimMails(Player player) {
+        int claimed = 0;
+        var mails = mails(player);
+        for (int index = mails.size() - 1; index >= 0; index--) {
+            if (equipment.claimMail(player, index, mails.get(index).at()) == EquipmentService.Result.DONE) {
+                claimed++;
+            }
+        }
+        return claimed;
     }
 
     /** 화면 표시용 아이콘 (실제 아이템이 아니다: 화면의 모든 클릭을 취소하므로 꺼낼 수 없다). */
@@ -224,6 +294,16 @@ public final class GiftCommands {
             } else if (menu.at(slot) != null) {
                 // 클릭한 칸은 지금 쪽의 선물 ID로 바꾼다 (쪽을 넘긴 뒤에도 정확히 그 선물)
                 target = menu.at(slot).id();
+            } else if (menu.mailAt(slot) >= 0) {
+                int index = menu.mailAt(slot);
+                int mailPage = menu.page;
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == menu
+                            && claimMail(player, index, menu.mails.get(index)) == EquipmentService.Result.DONE) {
+                        open(player, true, mailPage);
+                    }
+                });
+                return;
             } else {
                 return;
             }
@@ -238,7 +318,11 @@ public final class GiftCommands {
                     return;
                 }
                 player.closeInventory();
-                claim(player, target, true, page);
+                if (target == null) {
+                    claimAll(player, true, page);
+                } else {
+                    claim(player, target, true, page);
+                }
             });
         }
     }
@@ -261,7 +345,7 @@ public final class GiftCommands {
             } else if (args[0].equals("목록")) {
                 list(player);
             } else if (args[0].equals("모두받기")) {
-                claim(player, null, false, 0);
+                claimAll(player, false, 0);
             } else if (args[0].equals("받기") && args.length == 2 && args[1].matches("\\d{1,18}")) {
                 claim(player, Long.parseLong(args[1]), false, 0);
             } else {
@@ -274,11 +358,16 @@ public final class GiftCommands {
     private void list(Player player) {
         long firstSeen = player.getFirstPlayed();
         tasks.run(player, c -> storage.claimable(c, player.getUniqueId(), System.currentTimeMillis(), firstSeen), gifts -> {
-            if (gifts.isEmpty()) {
+            var mails = mails(player);
+            if (gifts.isEmpty() && mails.isEmpty()) {
                 messages.send(player, "gift.empty");
                 return;
             }
-            messages.send(player, "gift.list-header", "count", gifts.size());
+            messages.send(player, "gift.list-header", "count", mails.size() + gifts.size());
+            for (var mail : mails) {
+                messages.send(player, "equipment.mail-entry", "item", mail.item() == null ? messages.get("equipment.menu-unreadable")
+                        : mail.item().effectiveName());
+            }
             for (var gift : gifts) {
                 messages.send(player, "gift.list-entry", "id", gift.id(), "item", gift.itemId(),
                         "amount", gift.amount(), "memo", gift.memo() == null ? "" : gift.memo());
@@ -286,12 +375,31 @@ public final class GiftCommands {
         }, () -> messages.send(player, "gift.unavailable"));
     }
 
+    /** 보관 장비를 먼저 받고 선물을 받는다. 장비만 받았으면 "선물이 없다"는 안내는 하지 않는다. */
+    private void claimAll(Player player, boolean reopen, int page) {
+        int claimed = claimMails(player);
+        if (claimed > 0) {
+            messages.send(player, "gift.claimed", "count", claimed);
+        }
+        int left = mails(player).size();
+        if (left > 0) {
+            messages.send(player, "gift.no-space");
+            return; // 소지품이 가득 차 선물도 받을 수 없다
+        }
+        claim(player, null, reopen, page, claimed > 0);
+    }
+
+    private void claim(Player player, Long onlyId, boolean reopen, int page) {
+        claim(player, onlyId, reopen, page, false);
+    }
+
     /**
+     * @param quiet 받을 선물이 없어도 알리지 않는다
      * @param onlyId null이면 받을 수 있는 선물 전부 (공간이 되는 만큼)
      * @param reopen GUI에서 받았으면 처리 뒤 남은 선물로 화면을 다시 연다 (남은 게 없으면 열지 않는다)
      * @param page 다시 열 쪽 (보던 쪽, 비면 앞쪽으로 당김)
      */
-    private void claim(Player player, Long onlyId, boolean reopen, int page) {
+    private void claim(Player player, Long onlyId, boolean reopen, int page, boolean quiet) {
         Runnable after = reopen ? () -> {
             if (player.isOnline()) {
                 open(player, true, page);
@@ -302,7 +410,9 @@ public final class GiftCommands {
         tasks.run(player, c -> storage.claimable(c, uid, System.currentTimeMillis(), firstSeen), gifts -> {
             var candidates = onlyId == null ? gifts : gifts.stream().filter(g -> g.id() == onlyId).toList();
             if (candidates.isEmpty()) {
-                messages.send(player, onlyId == null ? "gift.empty" : "gift.not-found");
+                if (!quiet) {
+                    messages.send(player, onlyId == null ? "gift.empty" : "gift.not-found");
+                }
                 after.run();
                 return;
             }

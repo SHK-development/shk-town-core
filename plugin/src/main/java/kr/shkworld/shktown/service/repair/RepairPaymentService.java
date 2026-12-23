@@ -43,8 +43,9 @@ import java.util.function.Supplier;
  * 출금이 확인됐지만 장비를 바꾸기 <b>전에</b> 어긋남이 드러나면(장비 이동·내구도 변화, 플레이어 퇴장) 수리비를 환불하고 취소한다
  * ({@link Settlement.Refund}, TripFareService와 같은 방식: 환불 요청 → 영수증 REFUNDED 확인 → 닫기, 확인하지 못하면 보류).
  * 장비를 바꾼 <b>뒤</b>의 실패는 환불하면 수리가 공짜가 되므로 {@link #APPLY_FAILED}로 보류한다.
- * 같은 플레이어의 진행 중인 수리는 하나뿐이다 (scopeKey). 수리비는 성공·보존·파괴 모두 차감하며 국고로 귀속하지 않는다:
- * 귀속 비율 {@code treasury.revenue-percent.REPAIR_FEE}를 정하기 전까지 없다. 자동 환불·재시도는 하지 않는다 (운영진 확인).
+ * 같은 플레이어의 진행 중인 수리는 하나뿐이다 (scopeKey). 수리비는 성공·보존·파괴 모두 차감한다. 도구
+ * 수리비는 귀속 비율 {@code treasury.revenue-percent.REPAIR_FEE}를 정하기 전까지 국고로 가지 않고, 의류·악세사리 수리비는 정해진
+ * 금액({@link Request#treasury})이 간다. 자동 환불·재시도는 하지 않는다 (운영진 확인).
  */
 public final class RepairPaymentService {
     public static final String TX_TYPE = "REPAIR_FEE";
@@ -66,8 +67,14 @@ public final class RepairPaymentService {
         return "repair:" + playerId;
     }
 
-    /** @param facility 시설 ID (station, merchant), @param itemId 장비 CraftEngine ID(바닐라면 빈 문자열), @param count 수리 전 누적 성공 */
-    public record Request(UUID playerId, String facility, String itemId, long count, BigDecimal fee, String currency) {
+    /** @param facility 시설 ID (station, merchant), @param itemId 장비 CraftEngine ID(바닐라면 빈 문자열), @param count 수리 전 누적 성공(의류·악세사리는 수리 전 내구도),
+     *  @param treasury 국고 귀속액. 0이면 전부 소멸한다 */
+    public record Request(UUID playerId, String facility, String itemId, long count, BigDecimal fee, String currency, long treasury) {
+        /** 도구 수리: 국고로 가는 몫이 없다. */
+        public Request(UUID playerId, String facility, String itemId, long count, BigDecimal fee, String currency) {
+            this(playerId, facility, itemId, count, fee, currency, 0);
+        }
+
         public Request {
             Objects.requireNonNull(playerId, "playerId");
             Objects.requireNonNull(facility, "facility");
@@ -76,6 +83,9 @@ public final class RepairPaymentService {
             Objects.requireNonNull(currency, "currency");
             if (fee.signum() <= 0) {
                 throw new IllegalArgumentException("수리비는 0보다 커야 합니다.");
+            }
+            if (treasury < 0 || BigDecimal.valueOf(treasury).compareTo(fee) > 0) {
+                throw new IllegalArgumentException("국고 귀속액은 0 이상, 수리비 이하여야 합니다.");
             }
         }
     }
@@ -236,7 +246,12 @@ public final class RepairPaymentService {
                     require(journal.transition(c, tx, 1, new Change.Append(), debitEvent, now), tx);
                     require(journal.transition(c, tx, 2, new Change.Close(TransactionState.CONFIRMED),
                             Event.system("REPAIR_APPLIED", Outcome.OK, null, truncate(applied.summary())), now), tx);
-                    revenue.credit(c, tx, TX_TYPE, started.request().fee(), now);
+                    var request = started.request();
+                    if (request.treasury() > 0) {
+                        revenue.creditFixed(c, tx, TX_TYPE, request.fee(), request.treasury(), now);
+                    } else {
+                        revenue.credit(c, tx, TX_TYPE, request.fee(), now);
+                    }
                     return Result.CONFIRMED;
                 }
                 case Settlement.Refund ignored -> throw new IllegalStateException("환불은 따로 처리합니다");
@@ -314,6 +329,9 @@ public final class RepairPaymentService {
         params.put("count", request.count());
         params.put("fee", request.fee().toPlainString());
         params.put("currency", request.currency());
+        if (request.treasury() > 0) {
+            params.put("treasury", request.treasury());
+        }
         return GSON.toJson(params);
     }
 

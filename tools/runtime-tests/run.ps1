@@ -1073,7 +1073,15 @@ function Invoke-PhaseStep([string]$phase) {
                 $farm = $farm -replace '(?m)^pot-soil: \[\]', 'pot-soil: [FARMLAND, DIRT, COARSE_DIRT, GRASS_BLOCK]'
                 Write-Text $farmingYml $farm
             }
+            if ($phase -eq 'farming') {
+                # 씨앗 소모 방지 버프를 주는 시험 장비 하나 (장비 품목은 기획 대기라 비어 있다).
+                $seedGear = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\equipment.yml'), [System.Text.Encoding]::UTF8)
+                $seedItem = "items:`n  'shktown:facility_hardtack': {slots: [eyes, nose, mouth], category: clothing, buffs: {keep_seed: 100}}"
+                if ($seedGear -notmatch '(?m)^items: \{\}') { throw 'equipment.yml 치환 실패: items' }
+                Write-Text (Join-Path $coreData 'equipment.yml') ($seedGear -replace '(?m)^items: \{\}', $seedItem)
+            }
             try { Invoke-Phase $phase } finally {
+                Remove-RtPath (Join-Path $coreData 'equipment.yml')
                 # 다른 단계는 기본 farming.yml(구역 없음)로 돌아간다. after-farming은 farming과 같은 설정을 쓴다.
                 if ($phase -ne 'farming') { Remove-RtPath $farmingYml }
                 Remove-RtPath $shop
@@ -1297,6 +1305,33 @@ function Invoke-PhaseStep([string]$phase) {
                     if (Test-Path $papi) { Start-Sleep -Seconds 2 }
                 }
             }
+        }
+        { $_ -in 'equipment', 'after-equipment' } {
+            # 장비 품목은 기획 대기라 비어 있다. 있는 아이템을 이 샌드박스의 equipment.yml에만 장비로 적는다.
+            Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar') -Force
+            $equipYml = Join-Path $coreData 'equipment.yml'
+            $text = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\equipment.yml'), [System.Text.Encoding]::UTF8)
+            $items = @(
+                'items:'
+                "  'shktown:woodworking_lumber_d': {slots: [head], category: clothing, buffs: {max_health: 10}}"
+                "  'shktown:woodworking_lumber_c': {slots: [outer, top], category: clothing, buffs: {max_health: 20}}"
+                "  'shktown:log_a': {slots: [top], category: clothing}"
+                "  'shktown:facility_hardtack': {slots: [eyes, nose, mouth], category: clothing, buffs: {max_health: 5}}"
+                "  'shktown:log_e': {slots: [eyes], category: accessory}"
+                "  'shktown:woodworking_lumber_e': {slots: [ring], category: accessory, wedding: true}"
+            ) -join "`n"
+            $changes = [ordered]@{
+                '(?m)^items: \{\}' = $items
+                '(?m)^enchants: \{\}' = "enchants:`n  test_health: {name: '시험 인첸트', item: 'shktown:log_c', category: clothing, buffs: {max_health: 3~5}}"
+                '(?m)^mods: \{\}' = "mods:`n  test_top: {name: '시험 개조서', item: 'shktown:log_b', slots: [top], buffs: {max_health: 2}}"
+                '(?m)^revive-item: .*$' = "revive-item: 'shktown:log_d'"
+            }
+            foreach ($change in $changes.GetEnumerator()) {
+                if ($text -notmatch $change.Key) { throw "equipment.yml 치환 실패: $($change.Key)" }
+                $text = $text -replace $change.Key, $change.Value
+            }
+            Write-Text $equipYml $text
+            try { Invoke-Phase $phase } finally { Remove-RtPath $equipYml }
         }
         'deposit-fail' {
             # D-005 F 입금 실패 주입(T-CORE-021): 전당포는 기본 꺼짐이라 이 단계에서만 켠다.

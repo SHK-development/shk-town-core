@@ -49,6 +49,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 /**
  * 수리 화면 (repair.md): 수리상인·수리 스테이션·기관 수리 NPC가 {@code /shkrepair open <시설> <플레이어>}로 연다.
@@ -70,6 +71,9 @@ public final class RepairStation implements Listener, CommandExecutor {
     private static final int CONFIRM_OK = 15;
     private static final int CONFIRM_PROTECT = 22;
     private static final int SELECT_SIZE = 54;
+    /** 의류·악세사리 수리로 가는 단추 (수리 스테이션만) */
+    private static final int SELECT_WEARABLES = 49;
+    private static final String WEARABLES_FACILITY = "station";
 
     private enum Page { SELECT, CONFIRM }
 
@@ -116,6 +120,8 @@ public final class RepairStation implements Listener, CommandExecutor {
      * 장비를 버리거나 보조 손으로 옮기는 것을 막는다. 그래도 바뀐 장비(피격으로 줄어든 내구도 등)는 반영 직전 검증이 환불로 처리한다.
      */
     private final Map<UUID, Menu> processing = new ConcurrentHashMap<>();
+    /** 의류·악세사리 수리 화면을 여는 일. 장비 기능이 없으면 null */
+    private Consumer<Player> wearables;
 
     public RepairStation(JavaPlugin plugin, Messages messages, ServiceGate gate, RepairSettings settings,
                          RepairPaymentService payments, RepairBudget budget, DeficitAlerts alerts, PlayerTasks tasks,
@@ -130,6 +136,11 @@ public final class RepairStation implements Listener, CommandExecutor {
         this.tasks = tasks;
         this.locations = locations;
         this.currency = currency;
+    }
+
+    /** 수리 스테이션에서 의류·악세사리 수리로 갈 수 있게 한다. 도구와 규칙이 달라 화면을 나눈다 (equipment.md 2장). */
+    public void wearables(Consumer<Player> open) {
+        wearables = open;
     }
 
     public void enable() {
@@ -227,7 +238,14 @@ public final class RepairStation implements Listener, CommandExecutor {
         if (shown == 0) {
             menu.inventory.setItem(22, button(Material.BARRIER, "repair.select-empty"));
         }
+        if (wearablesHere(facility)) {
+            menu.inventory.setItem(SELECT_WEARABLES, button(Material.LEATHER_CHESTPLATE, "repair.select-wearables"));
+        }
         player.openInventory(menu.inventory);
+    }
+
+    private boolean wearablesHere(Facility facility) {
+        return wearables != null && facility.id().equals(WEARABLES_FACILITY);
     }
 
     private void openConfirm(Player player, Facility facility, int slot, boolean protect) {
@@ -339,6 +357,10 @@ public final class RepairStation implements Listener, CommandExecutor {
         }
         int slot = event.getRawSlot();
         if (menu.page == Page.SELECT) {
+            if (slot == SELECT_WEARABLES && wearablesHere(menu.facility)) {
+                wearables.accept(player);
+                return;
+            }
             var inventorySlot = menu.choices.get(slot);
             if (inventorySlot != null) {
                 openConfirm(player, menu.facility, inventorySlot, false);

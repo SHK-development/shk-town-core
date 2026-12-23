@@ -173,11 +173,24 @@ abstract class SchemaMigrationsContract {
         sql("ALTER TABLE treasury_accounts ADD CONSTRAINT chk_treasury_balance CHECK (balance >= 0)");
         sql("INSERT INTO treasury_accounts VALUES ('treasury', '국고', 500, 1)");
 
-        var result = SchemaMigrations.migrate(db, SchemaHistory.MIGRATIONS, NOW);
+        var result = SchemaMigrations.migrate(db, SchemaHistory.MIGRATIONS.subList(0, 1), NOW);
         sql("UPDATE treasury_accounts SET balance = -1 WHERE account_id = 'treasury'");
 
         assertEquals(List.of(1), result.applied());
         assertEquals(List.of("treasury|국고|-1"), rows("SELECT account_id, display_name, balance FROM treasury_accounts"));
+    }
+
+    /** 운영 중인 서버의 심기 기록은 그대로 남고, 씨앗을 돌려받지 않은 작물로 본다. */
+    @Test
+    void existingCropsAreMarkedAsNotReturned() throws Exception {
+        sql("CREATE TABLE farm_crops (world VARCHAR(64) NOT NULL, x INT NOT NULL, y INT NOT NULL, z INT NOT NULL,"
+                + " plot_id VARCHAR(64) NOT NULL, player_uuid CHAR(36) NOT NULL, crop_id VARCHAR(64) NOT NULL,"
+                + " planted_at BIGINT NOT NULL, PRIMARY KEY (world, x, y, z))");
+        sql("INSERT INTO farm_crops VALUES ('farm', 1, 2, 3, 'A1', 'p', 'soybean', 10)");
+
+        SchemaMigrations.migrate(db, SchemaHistory.MIGRATIONS, NOW);
+
+        assertEquals(1, rows("SELECT x FROM farm_crops WHERE seed_kept = FALSE AND planted_at = 10").size());
     }
 
     @Test

@@ -11,5 +11,7 @@ public final class SchemaHistory {
 
     public static final List<Migration> MIGRATIONS = List.of(
             new Migration(1, "국고 적자 허용: S14 treasury_accounts의 balance >= 0 제약 제거",
-                    change -> change.dropCheck("treasury_accounts", "chk_treasury_balance")));
+                    change -> change.dropCheck("treasury_accounts", "chk_treasury_balance")),
+            new Migration(2, "심을 때 씨앗을 돌려받은 작물 표시: farm_crops.seed_kept",
+                    change -> change.addColumn("farm_crops", "seed_kept", "BOOLEAN NOT NULL DEFAULT FALSE")));
 }
