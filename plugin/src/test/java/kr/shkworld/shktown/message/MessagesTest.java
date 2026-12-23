@@ -126,7 +126,6 @@ class MessagesTest {
     @Test
     void escapedAnglesAndPlaceholdersRenderOriginalText() {
         assertEquals("사용법: /벌목 <STATUS|BUY>", plain("living.job.usage", "command", "벌목", "choices", "STATUS|BUY"));
-        assertEquals("사용법: /농지, /농지 서류구매 <1|2>", plain("living.farming.plot-usage"));
         assertEquals("사용법: /농지관리 정보 <농지ID>, /농지관리 회수 <농지ID> <사유...>", plain("living.farming.admin-usage"));
         assertEquals("벌목 3급 · 120 XP", plain("living.job.status", "job", "벌목", "grade", 3, "xp", 120));
         // 2차 검수: 튜토리얼 안내는 실제 지급한 라이센스만 보여 주고 농사·도축을 적지 않는다

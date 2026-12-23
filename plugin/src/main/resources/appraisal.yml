@@ -1,6 +1,6 @@
 # 감정 (전문 라이센스). 근거: 감정 라이센스 기획서 2026.12.18판 (상태 [검토 중]), 전당포 시스템 기획서 12.18 개정 (상태 확정).
 # [임시] 감정 라이센스 기획서가 확정 전이라 이 파일의 수치는 모두 기획서 값을 임시로 쓴다 (POL-096). 확정 정책이 아니다.
-# 자격증은 전당포 [구매] 메뉴에서 산다 (/감정 라이센스구매도 같은 조건). 슬롯 1칸 = config.yml license.professional.occupancy.appraisal [임시].
+# 자격증은 전당포 [구매] 메뉴에서 산다 (NPC 창의 구매 단추도 같은 조건). 슬롯 1칸 = config.yml license.professional.occupancy.appraisal [임시].
 # 감정 판정(대상별 성공률·파괴율·경험치, 돋보기, 3초)은 pawnshop.yml appraisal에 있다 (전당포 대리 감정과 같은 표).
 name: 감정
 certificate-item: 'shktown:appraisal_license'

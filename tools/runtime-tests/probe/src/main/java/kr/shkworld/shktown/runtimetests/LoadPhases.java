@@ -193,7 +193,7 @@ final class LoadPhases {
                 // 그래서 경로마다 "모든 봇이 같은 틱에" 실행하고, 잠금이 풀리도록 경로 사이를 띄운다.
                 for (var command : List.of(MINING.name() + " " + MINING.toolBuy(), MINING.name() + "교환 " + MINING.exMoney(),
                         MINING.name() + "납품 " + MINING.t1())) {
-                    c.run(() -> bots.forEach(bot -> bot.player().performCommand(command)));
+                    c.run(() -> bots.forEach(bot -> Ctx.act(bot, command)));
                     c.ticks(30);
                 }
                 c.run(() -> {
@@ -328,7 +328,7 @@ final class LoadPhases {
                     var bot = bots.get(i);
                     switch (i % 3) {
                         case 0 -> bot.player().performCommand(MINING.name() + "승급");
-                        case 1 -> bot.player().performCommand(MINING.name() + "납품 " + MINING.t1());
+                        case 1 -> Ctx.act(bot, MINING.name() + "납품 " + MINING.t1());
                         default -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
                                 "shkshoptrade " + bot.name + " sell shk_woodworking A 1");
                     }
@@ -473,7 +473,7 @@ final class LoadPhases {
 
     /** 모든 봇이 같은 틱에 명령을 실행한다. */
     static void sameTick(Ctx c, List<Bot> bots, String command) {
-        c.run(() -> bots.forEach(bot -> bot.player().performCommand(command)));
+        c.run(() -> bots.forEach(bot -> Ctx.act(bot, command)));
     }
 
     /** 작업대는 봇 단위(재료 소진까지 연속 생산), 나머지는 봇×회 단위로 실패를 센다. */

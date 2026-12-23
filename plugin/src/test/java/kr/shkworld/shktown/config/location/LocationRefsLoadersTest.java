@@ -1,7 +1,6 @@
 package kr.shkworld.shktown.config.location;
 
 import kr.shkworld.shktown.config.living.FarmingRulesLoader;
-import kr.shkworld.shktown.config.living.LivingJobOffers;
 import kr.shkworld.shktown.config.living.SlaughterRulesLoader;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.core.location.LocationRegistry;
@@ -17,7 +16,6 @@ import java.util.Map;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,66 +49,6 @@ class LocationRefsLoadersTest {
             yaml.load(reader);
         }
         return yaml;
-    }
-
-    @Test
-    void 납품_장소는_구역_ref로_받고_없는_ref는_그_장소만_건너뛴다() throws Exception {
-        var offers = LivingJobOffers.load(yaml("""
-                delivery:
-                  timezone: Asia/Seoul
-                  ends:
-                    a: {item: 'shktown:x', amount: 1, money: 1}
-                  places:
-                    - {name: '낚시터', ref: lake}
-                    - {name: '없는곳', ref: nowhere}
-                    - {name: '인라인', world: w, min: [0, 0, 0], max: [1, 1, 1]}
-                """), refs, "fishing");
-
-        var delivery = offers.delivery().orElseThrow();
-        assertEquals(2, delivery.places().size());
-        assertTrue(delivery.atPlace("real_world", 5, 65, 5), "구역은 min·max 순서와 무관하게 정규화");
-        assertFalse(delivery.atPlace("real_world", 11, 65, 5));
-        assertTrue(delivery.atPlace("w", 1, 1, 1), "인라인 좌표는 그대로");
-        assertEquals(1, warnings.size());
-        assertTrue(warnings.getFirst().contains("nowhere"), warnings.getFirst());
-    }
-
-    @Test
-    void 구역_kind가_기대와_달라도_경고만_하고_쓴다() throws Exception {
-        var offers = LivingJobOffers.load(yaml("""
-                delivery:
-                  timezone: Asia/Seoul
-                  ends:
-                    a: {item: 'shktown:x', amount: 1, money: 1}
-                  places:
-                    - {name: '밭', ref: farm}
-                """), refs, "mining");
-
-        assertTrue(offers.delivery().orElseThrow().atPlace("real_world", 50, 65, 50));
-        assertEquals(1, warnings.size());
-        assertTrue(warnings.getFirst().contains("farming") && warnings.getFirst().contains("mining"), warnings.getFirst());
-    }
-
-    @Test
-    void 납품_장소_ref에도_이름은_필요하고_지점_ref는_거부한다() throws Exception {
-        assertThrows(IllegalArgumentException.class, () -> LivingJobOffers.load(yaml("""
-                delivery:
-                  timezone: Asia/Seoul
-                  ends:
-                    a: {item: 'shktown:x', amount: 1, money: 1}
-                  places:
-                    - {ref: lake}
-                """), refs, "fishing"));
-        var offers = LivingJobOffers.load(yaml("""
-                delivery:
-                  timezone: Asia/Seoul
-                  ends:
-                    a: {item: 'shktown:x', amount: 1, money: 1}
-                  places:
-                    - {name: '지점', ref: pen_spawn}
-                """), refs, "fishing");
-        assertTrue(offers.delivery().orElseThrow().places().isEmpty());
-        assertTrue(warnings.getFirst().contains("지점"), warnings.getFirst());
     }
 
     @Test

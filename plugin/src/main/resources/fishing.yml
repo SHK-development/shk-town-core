@@ -47,10 +47,7 @@ promotions:
 # FISHING-REQ-010, 기획 §3.바. 보따리 구성품은 미정 (FISHING-OPEN-002)
 delivery:
   timezone: Asia/Seoul
-  # 납품 장소 (POLICIES-POL-093 ③, RESOURCE-NODE-REQ-015~017). 이 안에 서 있을 때만 납품한다. 비어 있으면 납품을 받지 않는다.
-  # 예: - {name: '낚시터', world: world, min: [100, -64, 200], max: [180, 120, 260]}
-  # 좌표 대신 locations.yml 구역을 가리킬 수도 있다: - {name: 납품소, ref: <구역 id>}
-  places: []
+  # 납품은 NPC 창에서만 한다 (POLICIES-POL-093 ③). 장소 설정(places)은 더 이상 쓰지 않는다.
   ends:
     '농어': {item: 'shktown:fishing_perch', amount: 30, money: 15000}
     '잉어': {item: 'shktown:fishing_carp', amount: 10, money: 15000, box: 'shktown:fishing_box'}

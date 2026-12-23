@@ -1,14 +1,11 @@
 package kr.shkworld.shktown.config.living;
 
 import kr.shkworld.shktown.config.ServerYaml;
-import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.core.license.LicenseType;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -37,47 +34,14 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
     }
 
     /**
-     * quests의 키는 소문자 (명령 인자를 소문자로 바꿔 찾는다). places는 납품할 수 있는 장소이며 비어 있으면 납품을 받지 않는다
-     * (POLICIES-POL-093 ③, RESOURCE-NODE-REQ-015~017).
+     * 일일 납품. quests의 키는 소문자다 (퀘스트 이름을 소문자로 바꿔 찾는다). 납품은 NPC 창에서만 하므로 장소 설정은 없다
+     * (POLICIES-POL-093 ③). 예전 서버 설정에 남은 {@code places}는 읽지 않는다.
      */
-    public record Delivery(ZoneId zone, Map<String, Trade> quests, List<Place> places) {
-        /** 블록 좌표가 어느 납품 장소 안에 있는가. */
-        public boolean atPlace(String world, int x, int y, int z) {
-            return places.stream().anyMatch(place -> place.contains(world, x, y, z));
-        }
+    public record Delivery(ZoneId zone, Map<String, Trade> quests) {}
 
-        /** 안내 문구용 장소 이름 (설정 순서, 같은 이름은 한 번). */
-        public String placeNames() {
-            return String.join(", ", places.stream().map(Place::name).distinct().toList());
-        }
-    }
-
-    /** 납품 장소 하나: 이름과 직육면체(양 끝 포함). 좌표는 어느 쪽이 작아도 된다. */
-    public record Place(String name, String world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        public Place {
-            int x0 = Math.min(minX, maxX), x1 = Math.max(minX, maxX);
-            int y0 = Math.min(minY, maxY), y1 = Math.max(minY, maxY);
-            int z0 = Math.min(minZ, maxZ), z1 = Math.max(minZ, maxZ);
-            minX = x0; maxX = x1; minY = y0; maxY = y1; minZ = z0; maxZ = z1;
-        }
-
-        public boolean contains(String world, int x, int y, int z) {
-            return this.world.equals(world) && x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ;
-        }
-    }
-
-    /** 위치 레지스트리 없이 읽는다: 납품 장소의 {@code ref:}는 풀리지 않는다 (인라인 좌표만). */
     public static LivingJobOffers load(ConfigurationSection config) {
-        return load(config, LocationRefs.none(), "");
-    }
-
-    /**
-     * @param refs 납품 장소 {@code ref:}를 푸는 위치 레지스트리
-     * @param kind 납품 장소 구역에 기대하는 locations.yml kind (다르면 경고만, 빈 문자열이면 검사 안 함)
-     */
-    public static LivingJobOffers load(ConfigurationSection config, LocationRefs refs, String kind) {
         return new LivingJobOffers(tool(config), promotions(config), trades(ServerYaml.written(config, "exchanges"), false),
-                delivery(config, refs, kind), purchase(config));
+                delivery(config), purchase(config));
     }
 
     /** {@code basic-axe}는 이미 배포된 벌목 설정 파일을 위한 이전 키다 (새 키가 없을 때만 읽음, 파일은 수정하지 않음). */
@@ -150,7 +114,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
                 materials(section)));
     }
 
-    private static Optional<Delivery> delivery(ConfigurationSection config, LocationRefs refs, String kind) {
+    private static Optional<Delivery> delivery(ConfigurationSection config) {
         var section = ServerYaml.written(config, "delivery");
         if (section == null) {
             return Optional.empty();
@@ -160,52 +124,7 @@ public record LivingJobOffers(Optional<Tool> tool, Map<Integer, Promotion> promo
         if (quests.isEmpty()) {
             throw new IllegalArgumentException("납품 퀘스트가 비어 있습니다: " + path(section, "ends"));
         }
-        return Optional.of(new Delivery(zone, quests, places(section, refs, kind)));
-    }
-
-    /**
-     * {@code places: [{name, world, min: [x,y,z], max: [x,y,z]}, ...]}. 좌표 대신 {@code {name, ref: <구역 id>}}도 쓴다
-     * (locations.md). 풀 수 없는 ref는 경고하고 그 장소만 건너뛴다. 없으면 빈 목록 (납품 받지 않음).
-     */
-    private static List<Place> places(ConfigurationSection section, LocationRefs refs, String kind) {
-        var result = new ArrayList<Place>();
-        var list = section.getMapList("places");
-        for (int i = 0; i < list.size(); i++) {
-            var entry = list.get(i);
-            var where = path(section, "places") + "[" + i + "]";
-            var name = String.valueOf(entry.get("name")).trim();
-            if (entry.containsKey("ref")) {
-                if (!entry.containsKey("name") || name.isEmpty()) {
-                    throw new IllegalArgumentException(where + ": name이 있어야 합니다");
-                }
-                refs.zone(String.valueOf(entry.get("ref")).trim(), where, kind).ifPresent(zone -> result.add(
-                        new Place(name, zone.world(), zone.minX(), zone.minY(), zone.minZ(), zone.maxX(), zone.maxY(),
-                                zone.maxZ())));
-                continue;
-            }
-            var world = String.valueOf(entry.get("world")).trim();
-            if (!entry.containsKey("name") || name.isEmpty() || !entry.containsKey("world") || world.isEmpty()) {
-                throw new IllegalArgumentException(where + ": name과 world가 있어야 합니다");
-            }
-            var min = point(entry.get("min"), where + ".min");
-            var max = point(entry.get("max"), where + ".max");
-            result.add(new Place(name, world, min[0], min[1], min[2], max[0], max[1], max[2]));
-        }
-        return List.copyOf(result);
-    }
-
-    private static int[] point(Object value, String where) {
-        if (!(value instanceof List<?> list) || list.size() != 3) {
-            throw new IllegalArgumentException(where + ": [x, y, z] 세 정수여야 합니다");
-        }
-        var point = new int[3];
-        for (int i = 0; i < 3; i++) {
-            if (!(list.get(i) instanceof Number number) || number.doubleValue() != Math.floor(number.doubleValue())) {
-                throw new IllegalArgumentException(where + ": [x, y, z] 세 정수여야 합니다");
-            }
-            point[i] = number.intValue();
-        }
-        return point;
+        return Optional.of(new Delivery(zone, quests));
     }
 
     private static Map<String, Trade> trades(ConfigurationSection section, boolean lowerCaseKeys) {

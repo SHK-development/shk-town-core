@@ -18,31 +18,27 @@ commands:
     permission: shktown.tutorial.complete
     permission-message: 권한이 없습니다.
   벌목:
-    usage: /벌목 [도끼구매]
+    usage: /벌목
   벌목승급:
     usage: /벌목승급
   벌목교환:
-    usage: /벌목교환 <나무열매|묘목|버섯>
-  벌목납품:
-    usage: /벌목납품 <E|D|C>
+    description: 벌목 부산물 교환 (NPC 창에서만)
+    usage: NPC 창에서 교환해요.
   채광:
-    usage: /채광 [곡괭이구매]
+    usage: /채광
   채광승급:
     usage: /채광승급
   채광교환:
-    usage: /채광교환 <유황|자수정>
-  채광납품:
-    usage: /채광납품 <석탄|구리|철>
+    description: 채광 부산물 교환 (NPC 창에서만)
+    usage: NPC 창에서 교환해요.
   낚시:
-    usage: /낚시 [낚싯대구매]
+    usage: /낚시
   낚시승급:
     usage: /낚시승급
   낚시교환:
     usage: /낚시교환
-  낚시납품:
-    usage: /낚시납품 <농어|잉어|연어>
   농사:
-    usage: /농사 [낫구매|라이센스구매]
+    usage: /농사
   농사승급:
     usage: /농사승급
   라이센스:
@@ -51,10 +47,8 @@ commands:
       /라이센스
       /라이센스 승급 <벌목|채광|낚시|농사|도축|목공|제련|제작|재활용|요리|절도|감정>
   농지:
-    description: 내 농지 확인, 농지 구매 서류 구매
-    usage: |-
-      /농지
-      /농지 서류구매 <1|2>
+    description: 내 농지 확인 (서류는 NPC 창에서 구매)
+    usage: /농지
   설정:
     description: 개인 설정 메뉴 (켜짐/꺼짐 설정을 한곳에서 바꿉니다)
     usage: /설정 [상자 | <항목ID> <켜기|끄기>]
@@ -69,15 +63,13 @@ commands:
     permission: shktown.farming.admin
     permission-message: 권한이 없습니다.
   도축:
-    usage: /도축 [칼구매|라이센스구매]
+    usage: /도축
   도축승급:
     usage: /도축승급
   도축장:
-    description: 도축장 입장권 구매·입장·나가기
+    description: 도축장 정보·나가기 (입장권 구매와 입장은 NPC 창에서만)
     usage: |-
       /도축장 정보
-      /도축장 입장권구매 <기본|추가> [수량]
-      /도축장 입장 <닭|돼지|소>
       /도축장 나가기
   도축장관리:
     description: 추가 도전권 지급·오늘 입장 횟수 초기화 (운영진)
@@ -334,22 +326,22 @@ commands:
     permission-message: 권한이 없습니다.
   목공:
     description: 목공 정보·라이센스 구매·승급 (전문 라이센스)
-    usage: /목공 [정보|라이센스구매|승급]
+    usage: /목공 [정보|승급]
   제련:
     description: 제련 정보·라이센스 구매·승급 (전문 라이센스)
-    usage: /제련 [정보|라이센스구매|승급]
+    usage: /제련 [정보|승급]
   제작:
     description: 제작 정보·라이센스 구매·승급 (전문 라이센스)
-    usage: /제작 [정보|라이센스구매|승급]
+    usage: /제작 [정보|승급]
   요리:
     description: 요리 정보·라이센스 구매·승급 (전문 라이센스)
-    usage: /요리 [정보|라이센스구매|승급]
+    usage: /요리 [정보|승급]
   절도:
     description: 절도 정보·라이센스 구매·승급 (전문 라이센스)
-    usage: /절도 [정보|라이센스구매|승급]
+    usage: /절도 [정보|승급]
   감정:
     description: 감정 정보·라이센스 구매·승급 (전문 라이센스, 전당포 구매 메뉴에서도 산다)
-    usage: /감정 [정보|라이센스구매|승급]
+    usage: /감정 [정보|승급]
   시청:
     description: 시청 주간 안내 기록 조회 (시청장·1급 시청관리관, 결과는 쓴 사람에게만)
     usage: /시청 주간 기록 [지난주]
@@ -395,7 +387,7 @@ commands:
     permission: shktown.civil.admin
   재활용:
     description: 재활용 정보·라이센스 구매·승급 (전문 라이센스)
-    usage: /재활용 [정보|라이센스구매|승급]
+    usage: /재활용 [정보|승급]
   전문라이센스:
     description: 전문 라이센스 슬롯·장착 목록, 해제, 슬롯 확장(크레딧)
     usage: /전문라이센스 [해제 <이름> [확인] | 슬롯확장 [확인]]
@@ -420,6 +412,16 @@ commands:
   shktransitqty:
     description: 기차표 구매 화면이 고른 수량을 알려 주는 콘솔 명령
     usage: /shktransitqty <플레이어> <수량>
+    permission: shkshop.admin
+    permission-message: 권한이 없습니다.
+  shknpc:
+    description: NPC 창의 단추와 NPC가 거래를 부르는 콘솔 명령 (구매·교환·입장·창고)
+    usage: /shknpc <플레이어> <명령...>
+    permission: shkshop.admin
+    permission-message: 권한이 없습니다.
+  shkdeliver:
+    description: NPC 창이 일일 납품을 부르는 콘솔 명령
+    usage: /shkdeliver <플레이어> <woodcutting|mining|fishing> <퀘스트>
     permission: shkshop.admin
     permission-message: 권한이 없습니다.
   shkshoptrade:
@@ -482,7 +484,7 @@ permissions:
     description: 글꼴별 UI 메뉴 열기 명령 (shkui)
     default: op
   shkshop.admin:
-    description: 상점·기차표 화면용 명령 (shkshopqty, shkshoptrade, shktransitqty)
+    description: 상점·기차표·NPC 화면용 명령 (shkshopqty, shkshoptrade, shktransitqty, shknpc, shkdeliver)
     default: op
   shktown.dev:
     description: 개발 서버 전용 테스트 명령 (/shkdev)

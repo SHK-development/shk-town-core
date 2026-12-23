@@ -52,10 +52,8 @@ points: {}
 #
 # 예:
 # zones:
-#   lake_delivery: {kind: fishing, world: city, min: [100, 60, 200], max: [110, 70, 210], note: 낚시 납품 장소}
 #   farm_area: {kind: farming, world: city, min: [300, 60, 300], max: [380, 80, 380]}
 #
 # 이 구역을 쓰는 곳 (좌표 대신 ref):
-#   fishing.yml·mining.yml·woodcutting.yml  delivery.places: - {name: 낚시 납품소, ref: lake_delivery}
 #   farming.yml     zone: {ref: farm_area}
 zones: {}

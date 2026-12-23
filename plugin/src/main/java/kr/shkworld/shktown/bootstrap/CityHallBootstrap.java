@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.bootstrap;
 
+import kr.shkworld.shktown.command.npc.NpcDeals;
 import kr.shkworld.shktown.command.civil.CityHallWeeklyCommand;
 import kr.shkworld.shktown.command.civil.CivilCommands;
 import kr.shkworld.shktown.config.ServerYaml;
@@ -48,15 +49,17 @@ public final class CityHallBootstrap {
     private final Locations locations;
     private final PlayEvents events;
     private final LiveConfigs configs;
+    private final NpcDeals npc;
 
     public CityHallBootstrap(JavaPlugin plugin, DataSource database, Messages messages, Locations locations,
-                             PlayEvents events, LiveConfigs configs) {
+                             PlayEvents events, LiveConfigs configs, NpcDeals npc) {
         this.plugin = plugin;
         this.database = database;
         this.messages = messages;
         this.locations = locations;
         this.events = events;
         this.configs = configs;
+        this.npc = npc;
     }
 
     /** 시청 전입 위치: 인라인 위치 또는 {ref: <지점 id>}. 없거나 ref를 풀 수 없으면 null (옮기지 않음, 풀 수 없으면 경고). */
@@ -260,7 +263,7 @@ public final class CityHallBootstrap {
         }
         stock.initialize(database);
         var shop = new AgencyShop(plugin, messages, gate, profile, settings, civil, new PlayerTasks(plugin, database),
-                new ShopPurchases(treasury, stock, refPrefix), stock, alerts);
+                new ShopPurchases(treasury, stock, refPrefix), stock, alerts, npc);
         shop.enable();
         // 공무직 설정에서 상점 물품이 퇴근 회수 목록을 벗어나면 그 변경을 거절한다
         configs.register("civil-service", yaml -> {

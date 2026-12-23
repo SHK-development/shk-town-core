@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.living;
 
+import kr.shkworld.shktown.command.npc.NpcDeals;
 import kr.shkworld.shktown.core.living.farming.FarmingRules;
 import kr.shkworld.shktown.integration.customcrops.FarmingGuard;
 import kr.shkworld.shktown.listener.living.FarmingListener;
@@ -54,10 +55,17 @@ public final class FarmingModule {
         this.audit = audit;
     }
 
+    /** 농지 서류는 NPC 창에서만 판다. */
+    public void npc(NpcDeals npc) {
+        this.npc = npc;
+    }
+
     public void purchases(kr.shkworld.shktown.service.economy.ItemPurchases purchases, String currency) {
         this.purchases = purchases;
         this.currency = currency;
     }
+
+    private NpcDeals npc;
 
     private FarmingModule(JavaPlugin plugin, FarmingRules rules, FarmingStorage storage, PlayerTasks tasks,
                           ServiceGate gate, FarmingListener listener, LifeLicenseRepository licenses, Messages messages) {
@@ -230,7 +238,9 @@ public final class FarmingModule {
             return;
         }
         if (args.length == 2 && args[0].equals("서류구매")) {
-            buyDeed(player, args[1]);
+            if (!npc.refuses(player)) {
+                buyDeed(player, args[1]);
+            }
             return;
         }
         if (args.length != 0) {

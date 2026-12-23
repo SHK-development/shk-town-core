@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.living;
 
+import kr.shkworld.shktown.command.npc.NpcDeals;
 import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.common.Preference;
 import kr.shkworld.shktown.core.common.Preferences;
@@ -133,8 +134,15 @@ public final class SlaughterModule {
     /** 즉사 처리: 서버 공통 사망(페널티·병원 부활). 없으면 퇴장 위치로만 보낸다(공통 체력이 꺼진 경우). */
     private Consumer<Player> deathHandler;
 
+    private NpcDeals npc;
+
     public void deathHandler(Consumer<Player> handler) {
         this.deathHandler = handler;
+    }
+
+    /** 입장권 구매와 입장은 NPC 창에서만 한다. */
+    public void npc(NpcDeals npc) {
+        this.npc = npc;
     }
 
     public void virtualHealth(VirtualHealth health) {
@@ -250,9 +258,13 @@ public final class SlaughterModule {
         if (args.length == 0 || (args.length == 1 && args[0].equals("정보"))) {
             info(player);
         } else if (args[0].equals("입장권구매") && (args.length == 2 || args.length == 3)) {
-            ticketSales.buy(player, args[1], args.length == 3 ? args[2] : "1");
+            if (!npc.refuses(player)) {
+                ticketSales.buy(player, args[1], args.length == 3 ? args[2] : "1");
+            }
         } else if (args[0].equals("입장") && args.length == 2) {
-            enter(player, args[1]);
+            if (!npc.refuses(player)) {
+                enter(player, args[1]);
+            }
         } else {
             messages.send(player, "living.slaughter.usage");
         }

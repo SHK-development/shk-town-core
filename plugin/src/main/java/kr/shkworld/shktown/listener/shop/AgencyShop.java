@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.shop;
 
+import kr.shkworld.shktown.command.npc.NpcDeals;
 import kr.shkworld.shktown.config.shop.ShopSettings;
 import kr.shkworld.shktown.core.common.Won;
 import kr.shkworld.shktown.core.civil.CivilRules;
@@ -46,7 +47,7 @@ import java.util.UUID;
  * <ul>
  *   <li>주문 명령 {@code <상품> [수량]} → {@code 확인}: 근무 중이고 주문 직급인 직원이 기관 공금으로 주문한다
  *       ({@link ShopPurchases}: 공금 차감과 창고 입고가 한 트랜잭션). 직원 지갑에서는 돈이 나가지 않는다.</li>
- *   <li>창고 명령: 근무 중인 직원이 재고를 꺼낸다. 재고는 DB의 수량이라 상자·호퍼로 샐 길이 없고, 꺼낸 물품은 공무직
+ *   <li>창고 명령(NPC로만 연다): 근무 중인 직원이 재고를 꺼낸다. 재고는 DB의 수량이라 상자·호퍼로 샐 길이 없고, 꺼낸 물품은 공무직
  *       설정({@code own-inventory-only}·{@code off-duty-items})에 따라 본인 인벤토리에만 있고 퇴근하면 없어진다.
  *       {@link ShopSettings#allowReturn()}이면 창고에 등록된 물품을 인벤토리에서 창고로 돌려넣을 수도 있다 (119).</li>
  * </ul>
@@ -93,6 +94,7 @@ public final class AgencyShop implements Listener {
     private final ShopPurchases purchases;
     private final AgencyStockStorage stock;
     private final DeficitAlerts alerts;
+    private final NpcDeals npc;
     private final String fundAccount;
     private final Map<UUID, Pending> pending = new HashMap<>();
     private final PendingReturns pendingReturns = new PendingReturns();
@@ -107,7 +109,7 @@ public final class AgencyShop implements Listener {
      */
     public AgencyShop(JavaPlugin plugin, Messages messages, ServiceGate gate, Profile profile, ShopSettings settings,
                       CivilService civil, PlayerTasks tasks, ShopPurchases purchases, AgencyStockStorage stock,
-                      DeficitAlerts alerts) {
+                      DeficitAlerts alerts, NpcDeals npc) {
         this.plugin = plugin;
         this.messages = messages;
         this.gate = gate;
@@ -118,6 +120,7 @@ public final class AgencyShop implements Listener {
         this.purchases = purchases;
         this.stock = stock;
         this.alerts = alerts;
+        this.npc = npc;
         CivilRules rules = civil.rules();
         var problems = settings.problems(rules);
         if (!problems.isEmpty()) {
@@ -332,6 +335,9 @@ public final class AgencyShop implements Listener {
                 return true;
             }
             var player = (Player) sender;
+            if (npc.refuses(player)) {
+                return true;
+            }
             if (!mayUse(player)) {
                 messages.show(player, text("storage-staff-only"));
                 return true;

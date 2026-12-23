@@ -137,7 +137,7 @@ final class Ctx {
     /** 명령 실행 후 문구 중 하나가 올 때까지 기다린다. */
     List<String> commandAny(Bot bot, String line, long timeoutMillis, String... expects) {
         run(bot::take);
-        run(() -> bot.player().performCommand(withReason(line)));
+        run(() -> act(bot, withReason(line)));
         await(() -> {
             for (var expect : expects) {
                 if (bot.saw(expect)) {
@@ -161,7 +161,7 @@ final class Ctx {
     /** 명령을 실행하고 문구가 오거나 시간이 지날 때까지 기다린 뒤 받은 문구를 돌려준다. */
     List<String> command(Bot bot, String line, String expect, long timeoutMillis) {
         run(bot::take);
-        run(() -> bot.player().performCommand(withReason(line)));
+        run(() -> act(bot, withReason(line)));
         if (expect != null) {
             await(() -> bot.saw(expect), timeoutMillis);
         } else {
@@ -182,6 +182,28 @@ final class Ctx {
     static String withReason(String line) {
         var bare = line.startsWith("/") ? line.substring(1) : line;
         return REASON_REQUIRED.stream().anyMatch(bare::startsWith) ? line + " " + ADMIN_REASON : line;
+    }
+
+    /**
+     * NPC 창에서만 하는 거래 (POLICIES-POL-093 ③). 유저가 직접 친 명령은 거절되므로 메뉴 단추처럼 콘솔의 shknpc·shkdeliver로 부른다.
+     * 거절 자체는 {@code E0-npc-only}가 확인한다.
+     */
+    private static final java.util.regex.Pattern DEAL = java.util.regex.Pattern.compile(
+            "(\\S+ (도끼|곡괭이|낚싯대|낫|칼|라이센스)구매|(벌목|채광|낚시)교환 .*|농지 서류구매 .*|도축장 (입장권구매|입장) .*|경찰장비 구매 .*|(시청|119)창고)");
+    private static final java.util.Map<String, String> DELIVERY = java.util.Map.of(
+            "벌목납품", "woodcutting", "채광납품", "mining", "낚시납품", "fishing");
+
+    /** 플레이어가 한 행동 하나를 실행한다. 메인 스레드에서 부른다. */
+    static void act(Bot bot, String line) {
+        var words = line.split(" ", 2);
+        var license = DELIVERY.get(words[0]);
+        if (license != null) {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "shkdeliver " + bot.player().getName() + " " + license + " " + words[1]);
+        } else if (DEAL.matcher(line).matches()) {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "shknpc " + bot.player().getName() + " " + line);
+        } else {
+            bot.player().performCommand(line);
+        }
     }
 
     void console(String line) {

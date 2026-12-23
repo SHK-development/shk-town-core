@@ -16,6 +16,10 @@ common:
   draining: '서버 종료를 준비 중이라 새 요청을 받지 않아요. 잠시 후 다시 이용해 주세요.'
   no-permission: '권한이 없어요.'
 
+npc:
+  # NPC 창에서만 하는 거래(구매·교환·입장·창고)를 채팅 명령으로 쳤을 때
+  only: 'NPC에게 직접 가서 이용해 주세요.'
+
 maintenance:
   # /shkmaint 점검 직전(신규 요청 차단) 거절 문구. 접속 거절·명령·상점 거절이 모두 이 문구를 쓴다 (POL-100 합니다체)
   draining: '곧 서버 점검을 시작해 새 요청을 받지 않습니다. 점검이 끝난 뒤 다시 이용해 주세요.'
@@ -384,7 +388,7 @@ living:
     how-to-get:
       tutorial: '마을 안내 NPC에게 안내를 받으면 <job> 라이센스를 받을 수 있어요.'
       license: '<job> 라이센스가 필요해요.'
-      purchase: '<job> 라이센스가 없어요. 도축 관리인에게서 구매할 수 있어요. (/<job> 라이센스구매)'
+      purchase: '<job> 라이센스가 없어요. 도축 관리인에게서 구매할 수 있어요.'
     status: '<job> <grade>급 · <xp> XP'
     tool-purchase-failed: '기본 <tool> 구매에 실패했어요. 잔액을 확인해주세요.'
     tool-purchased: '기본 <job> 도구(<tool>)를 구매했어요.'
@@ -392,9 +396,6 @@ living:
     delivery-materials-missing: '납품할 재료(<material>)가 부족해요.'
     # <reset>: 다음 초기화 시각 (time.yml reset.daily-quest 기준. 24h면 00:00)
     delivery-already-done: '<job> 납품은 이미 완료했어요. <reset>에 초기화돼요.'
-    # 일일 납품은 현장에서만 (POL-093 ③). <places>: 설정의 장소 이름들
-    delivery-wrong-place: '<job> 납품은 <places>에서 할 수 있어요.'
-    delivery-no-place: '<job> 납품 장소가 아직 정해지지 않았어요.'
     delivery-done: '일일 <job> 납품을 완료했어요.'
     materials-missing: '필요한 재료가 부족해요.'
     box-no-space: '보상 상자를 받을 인벤토리 공간을 비워주세요.'
@@ -496,7 +497,7 @@ living:
   fishing:
     # 낚시 초기화 전·실패 시 CustomFishing 낚시를 막을 때 (액션바)
     guard-inactive: '낚시 기능이 준비되지 않았어요.'
-    rod-required: '낚시 라이센스 전용 낚싯대로만 낚시할 수 있어요. (/낚시 낚싯대구매)'
+    rod-required: '낚시 라이센스 전용 낚싯대로만 낚시할 수 있어요.'
     checking-license: '낚시 라이센스를 확인하는 중이에요. 잠시 후 다시 던져주세요.'
     no-space: '인벤토리가 가득 차 낚시를 할 수 없어요. 공간을 비워주세요.'
     float-missing: '낚시찌가 없어 일반 낚시로 진행해요.'
@@ -519,7 +520,7 @@ living:
     license-required: '농사 라이센스가 필요해요.'
     no-space: '인벤토리가 가득 차 수확(제거)할 수 없어요. 공간을 비워주세요.'
     deed-no-space: '서류를 받을 인벤토리 공간이 없어요. 공간을 비우고 다시 시도해주세요. (비용은 차감되지 않았어요)'
-    plot-usage: '사용법: /농지, /농지 서류구매 \<1|2>'
+    plot-usage: '사용법: /농지'
     plot-slot: '<slot>번째 농지: <plot> (<world> <x>, <y>, <z> 부터 5×5)'
     plot-slot-empty: '<slot>번째 농지: 없음'
     plot-here-free: '지금 선 곳: 농지 <plot> · 주인 없음 (구매 가능)'
@@ -527,7 +528,7 @@ living:
     plot-here-other: '지금 선 곳: 농지 <plot> · 다른 플레이어 소유'
     plot-claimed: '농지를 구매했어요 (<plot>). 이 농지에서 작물을 재배할 수 있어요.'
     claim-failed: '농지 구매를 처리하지 못했어요. 서류는 그대로예요. 잠시 후 다시 시도해주세요.'
-    deed-usage: '사용법: /농지 서류구매 \<1|2>'
+    deed-usage: '살 수 있는 농지 구매 서류가 아니에요.'
     deed-grade: '농사 <grade>급 이상이어야 <slot>번째 농지 구매 서류를 살 수 있어요.'
     deed-purchase-failed: '농지 구매 서류를 사지 못했어요. 잔액을 확인해주세요.'
     deed-purchased: '<slot>번째 농지 구매 서류를 샀어요 (<price>원). 농사 구역의 빈 농지를 우클릭해 사용하세요.'
@@ -554,7 +555,7 @@ living:
     hint-harvest: '좌클릭 · 수확'
     hint-harvest-needs-sickle: '낫으로 수확할 수 있어요'
     hint-growing: '<time>'
-    harvest-needs-sickle: '농작물은 낫으로 수확해요. (/농사 낫구매)'
+    harvest-needs-sickle: '농작물은 낫으로 수확해요.'
     harvest-unknown-crop: '설정에서 빠진 작물이라 수확할 수 없어요. 운영진에게 알려주세요.'
     harvest-growing: '아직 자라는 중이에요. 남은 시간 <time>'
     harvest-protected: '자라는 중인 작물은 보호 중이에요. Shift+좌클릭으로 제거하거나 /농사보호 끄기로 해제하세요.'
@@ -582,7 +583,7 @@ living:
 
   # 도축장 (/도축장, /도축장관리, 액션바)
   slaughter:
-    usage: '사용법: /도축장 [정보], /도축장 입장권구매 \<기본|추가> [수량], /도축장 입장 \<닭장|돼지|소>, /도축장 나가기'
+    usage: '사용법: /도축장 [정보], /도축장 나가기'
     info: '입장권 <tickets>장 · 추가 도전권 <passes>장 · 입장 <entries>/<entry-limit>회 · 기본 입장권 구매 <bought>/<buy-limit>장 (<reset>에 초기화)'
     info-pen: '<pen>: 입장권 <tickets>장 · 빈 우리 <free>개'
     # 세션 없이 우리 안에서 접속했을 때 (서버 비정상 종료 뒤 등). 출구로 옮긴다
@@ -630,7 +631,7 @@ license-notebook:
 
 # 전문 직업 (S16: 목공·제련). <job>은 직업 이름.
 profession:
-  usage: '/<command> [정보|라이센스구매|승급]'
+  usage: '/<command> [정보|승급]'
   info: '<job> <grade> · 경험치 <xp>/<need> · <state>'
   info-none: '<job> 라이센스가 없어요. <job> NPC 상점에서 구매할 수 있어요.'
   state-equipped: '장착 중'
@@ -1135,7 +1136,7 @@ cityhall:
   # 시청 업무 물품 상점 (CITYHALL-REQ-013·014·018·019). 시청 공금(국고)으로 결제하고 시청 창고에 입고한다
   shop-disabled: '시청 물품 상점은 아직 운영하지 않아요.'
   shop-orderer-only: '시청 물품은 근무 중이고 주문 권한이 있는 직원만 주문할 수 있어요.'
-  shop-header: '<gold>[시청 물품] <gray>시청 공금으로 결제해 시청 창고(/시청창고)에 들어와요.'
+  shop-header: '<gold>[시청 물품] <gray>시청 공금으로 결제해 시청 창고에 들어와요.'
   shop-line: '<white><name> <gray>(<product>) <gold><price>원<gray>/개'
   shop-usage: '<gray>주문: /시청주문 <상품> [수량] → 확인: /시청주문 확인'
   shop-unknown: '모르는 상품이에요: <product>'
@@ -1171,7 +1172,7 @@ cityhall:
 medical-store:
   shop-disabled: '119 창고는 아직 운영하지 않아요.'
   shop-orderer-only: '119 물품은 근무 중인 의료청장만 주문할 수 있어요.'
-  shop-header: '<gold>[119 창고] <gray>119 공금으로 결제해 119 창고(/119창고)에 들어와요.'
+  shop-header: '<gold>[119 창고] <gray>119 공금으로 결제해 119 창고에 들어와요.'
   shop-line: '<white><name> <gray>(<product>) <gold><price>원<gray>/개'
   shop-usage: '<gray>주문: /119주문 <상품> [수량] → 확인: /119주문 확인'
   shop-unknown: '모르는 상품이에요: <product>'
@@ -1474,7 +1475,7 @@ police-tp:
 
 # 경찰 장비 구매 (CIVIL-REQ-023). 거절은 모두 공금을 빼기 전이다
 police-gear:
-  usage: '/경찰장비 구매 <장비 ID> (경찰 장비 메뉴에서 고르면 자동으로 입력돼요)'
+  usage: '경찰 장비 화면에서 구매할 수 있어요.'
   players-only: '플레이어만 쓸 수 있어요.'
   bought: '<green><name> <amount>개를 샀어요.</green> <gray>경찰 공금에서 <price>원, 남은 공금 <fund>원</gray>'
   dropped: '<yellow>인벤토리가 가득 차 <count>개를 발밑에 떨어뜨렸어요.</yellow>'

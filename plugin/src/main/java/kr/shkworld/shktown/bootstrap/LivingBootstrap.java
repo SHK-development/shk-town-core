@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.bootstrap;
 
 import kr.shkworld.shktown.command.living.LivingJobCommands;
+import kr.shkworld.shktown.command.npc.NpcDeals;
 import kr.shkworld.shktown.config.living.FarmingRulesLoader;
 import kr.shkworld.shktown.config.living.FishingRulesLoader;
 import kr.shkworld.shktown.config.living.LivingJobOffers;
@@ -58,6 +59,7 @@ public final class LivingBootstrap {
     private kr.shkworld.shktown.integration.modelengine.NodeModelRepair nodeModels;
     private final ServiceGate gate;
     private final Messages messages;
+    private final NpcDeals npc;
     private final kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu;
     private final kr.shkworld.shktown.service.living.JobXpHud xpHud;
     private kr.shkworld.shktown.service.living.JobXpPlaceholders xpPlaceholders;
@@ -71,7 +73,7 @@ public final class LivingBootstrap {
     private kr.shkworld.shktown.persistence.living.LifeRecords lifeRecords;
     private kr.shkworld.shktown.service.living.DexRecorder dex = kr.shkworld.shktown.service.living.DexRecorder.NONE;
     private final kr.shkworld.shktown.core.common.Preferences preferences;
-    /** 위치 레지스트리: 납품 장소·농사 구역·도축 우리의 {@code ref:}를 푼다 (locations.md). */
+    /** 위치 레지스트리: 농사 구역·도축 우리의 {@code ref:}를 푼다 (locations.md). */
     private final kr.shkworld.shktown.config.location.Locations locations;
     private final kr.shkworld.shktown.service.health.VirtualHealth health;
     private final kr.shkworld.shktown.service.health.VirtualHealthHud healthHud;
@@ -100,9 +102,10 @@ public final class LivingBootstrap {
                            kr.shkworld.shktown.service.audit.AdminAudit audit,
                            kr.shkworld.shktown.service.alpha.PlayEvents events,
                            kr.shkworld.shktown.service.license.TutorialProgress tutorial,
-                           LiveConfigs configs)
+                           LiveConfigs configs, NpcDeals npc)
             throws IOException, SQLException {
         this.configs = configs;
+        this.npc = npc;
         this.audit = audit;
         this.events = events;
         this.plugin = plugin;
@@ -324,7 +327,7 @@ public final class LivingBootstrap {
         try {
             // 설정 오류는 시작 시점에 바로 알린다.
             yaml = load(file);
-            offers = LivingJobOffers.load(yaml, locations.refs(), "fishing");
+            offers = LivingJobOffers.load(yaml);
             FishingRulesLoader.load(yaml);
             xpHud.register(profile, offers);
             limitExperience(profile, offers);
@@ -342,12 +345,12 @@ public final class LivingBootstrap {
                 module.preferences(preferences);
                 module.buffs(buffs());
                 var commands = new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,
-                        deliveries, gate, messages);
+                        deliveries, gate, messages, npc);
                 commands.enable();
                 module.start(guard);
                 fishing = module;
                 configs.registerLocated(profile.license().getId(), next -> {
-                    var nextOffers = LivingJobOffers.load(next, locations.refs(), "fishing");
+                    var nextOffers = LivingJobOffers.load(next);
                     var rules = module.reload(next);
                     return LiveConfigs.Change.of(() -> {
                         rules.run();
@@ -376,7 +379,7 @@ public final class LivingBootstrap {
         var playerSettings = new kr.shkworld.shktown.persistence.PlayerSettingsStorage();
         try {
             var yaml = load(file);
-            offers = LivingJobOffers.load(yaml, locations.refs(), "farming");
+            offers = LivingJobOffers.load(yaml);
             xpHud.register(profile, offers);
             limitExperience(profile, offers);
             rules = FarmingRulesLoader.load(yaml, locations.refs());
@@ -397,6 +400,7 @@ public final class LivingBootstrap {
                 module.dex(dex);
                 module.playEvents(events);
                 module.purchases(purchases, currency);
+                module.npc(npc);
                 module.audit(audit);
                 module.settings(settingsMenu);
                 if (xpPlaceholders != null) {
@@ -404,10 +408,10 @@ public final class LivingBootstrap {
                 }
                 farmingRules = rules;
                 var commands = new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,
-                        deliveries, gate, messages);
+                        deliveries, gate, messages, npc);
                 module.start(guard, commands::enable);
                 configs.registerLocated(profile.license().getId(), yaml -> {
-                    var nextOffers = LivingJobOffers.load(yaml, locations.refs(), "farming");
+                    var nextOffers = LivingJobOffers.load(yaml);
                     var nextRules = FarmingRulesLoader.load(yaml, locations.refs());
                     var apply = module.reload(nextRules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()));
                     return LiveConfigs.Change.of(() -> {
@@ -436,7 +440,7 @@ public final class LivingBootstrap {
         var slaughterStorage = new SlaughterStorage();
         try {
             var yaml = load(file);
-            offers = LivingJobOffers.load(yaml, locations.refs(), "slaughter");
+            offers = LivingJobOffers.load(yaml);
             xpHud.register(profile, offers);
             limitExperience(profile, offers);
             rules = SlaughterRulesLoader.load(yaml, locations.refs());
@@ -464,12 +468,13 @@ public final class LivingBootstrap {
                     module.deathHandler(player -> healthService.kill(player, "slaughter"));
                 }
                 module.purchases(purchases, currency);
+                module.npc(npc);
                 module.verifyItems();
                 for (var name : java.util.List.of("도축장", "도축장관리")) {
                     java.util.Objects.requireNonNull(plugin.getCommand(name), "plugin.yml에 없는 명령: " + name);
                 }
                 var commands = new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, false,
-                        gate, messages);
+                        gate, messages, npc);
                 commands.enable();
                 plugin.getCommand("도축장").setExecutor((sender, command, label, args) -> {
                     module.command(sender, args);
@@ -484,7 +489,7 @@ public final class LivingBootstrap {
                 module.start();
                 slaughter = module;
                 configs.registerLocated(profile.license().getId(), yaml -> {
-                    var nextOffers = LivingJobOffers.load(yaml, locations.refs(), "slaughter");
+                    var nextOffers = LivingJobOffers.load(yaml);
                     var nextRules = SlaughterRulesLoader.load(yaml, locations.refs());
                     var apply = module.reload(nextRules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()),
                             kr.shkworld.shktown.service.living.SlaughterPresentation.load(yaml));
@@ -630,7 +635,7 @@ public final class LivingBootstrap {
     private void enableJob(LivingJobCommands.Profile profile, YamlConfiguration yaml, PromotionService promotions,
                            String currency, boolean deliveries, ServiceGate gate) {
         var rules = ResourceNodeRulesLoader.load(profile.license(), yaml);
-        var offers = LivingJobOffers.load(yaml, locations.refs(), profile.license().getId());
+        var offers = LivingJobOffers.load(yaml);
         xpHud.register(profile, offers);
         limitExperience(profile, offers);
         status.register(profile.license(), offers);
@@ -640,7 +645,7 @@ public final class LivingBootstrap {
             }
         }
         var commands = new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers, deliveries,
-                gate, messages);
+                gate, messages, npc);
         commands.enable();
         resourceNodes.addTools(rules, kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger()));
         if (nodeModels != null) {
@@ -648,7 +653,7 @@ public final class LivingBootstrap {
         }
         configs.registerLocated(profile.license().getId(), next -> {
             var nextRules = ResourceNodeRulesLoader.load(profile.license(), next);
-            var nextOffers = LivingJobOffers.load(next, locations.refs(), profile.license().getId());
+            var nextOffers = LivingJobOffers.load(next);
             var visuals = kr.shkworld.shktown.listener.living.Visuals.load(next, plugin.getLogger());
             resourceNodes.checkTools(nextRules);
             return LiveConfigs.Change.of(() -> {

@@ -417,24 +417,28 @@ final class Phases {
         var doubleAc = job == MINING ? "MINING-AC-002" : "WOODCUTTING-AC-002";
         var deliver = job.name + "납품";
         var done = "일일 " + job.name + " 납품을 완료했";
-        c.scenario("E0-deliver-wrong-place-" + job.license, "RESOURCE-NODE-REQ-015, POLICIES-POL-093", () -> {
-            // 실행기는 world의 y 300 이하만 납품 장소로 넣는다 (run.ps1 Set-DeliveryPlaces). 그 위는 장소 밖이다.
+        c.scenario("E0-npc-only-" + job.license, "POLICIES-POL-093", () -> {
+            // 유저가 채팅에 직접 치면 돈·재료·납품 기록이 그대로여야 한다 (NPC 창은 콘솔로 부른다)
             clearDeliveries(c, p);
             c.clearInventory(p);
-            c.setBalance(p, 0);
+            c.setBalance(p, 50_000);
             c.give(p, job.m1, 30);
-            var back = c.main(() -> p.player().getLocation());
-            c.run(() -> p.player().teleport(back.clone().add(0, 310 - back.getY(), 0)));
-            List<String> lines;
-            try {
-                lines = c.command(p, deliver + " " + job.t1, "에서 할 수 있", T);
-            } finally {
-                c.run(() -> p.player().teleport(back));
-            }
-            c.check("E0-deliver-wrong-place-" + job.license, "RESOURCE-NODE-REQ-015, POLICIES-POL-093",
-                    Ctx.has(lines, "에서 할 수 있") && c.balance(p) == 0 && c.count(p, job.m1) == 30
+            c.give(p, job.exMoneyItem, 20);
+            c.run(p::take);
+            c.run(() -> {
+                p.player().performCommand(job.name + " " + job.toolBuy);
+                p.player().performCommand(job.name + "교환 " + job.exMoney);
+                p.player().performCommand("shkdeliver " + p.player().getName() + " " + job.license + " " + job.t1);
+                p.player().performCommand("shknpc " + p.player().getName() + " " + job.name + " " + job.toolBuy);
+            });
+            Ctx.sleep(2_000);
+            var lines = c.main(p::take);
+            long told = lines.stream().filter(l -> l.contains("NPC에게 직접")).count();
+            boolean gone = c.main(() -> Bukkit.getPluginCommand(deliver) == null);
+            c.check("E0-npc-only-" + job.license, "POLICIES-POL-093", told == 2 && gone && c.balance(p) == 50_000
+                            && c.count(p, job.m1) == 30 && c.count(p, job.exMoneyItem) == 20 && c.count(p, job.tool) == 0
                             && deliveryRows(c, p, job.license, job.t1) == 0,
-                    "응답=" + lines + " 잔액=" + c.balance(p) + " 재료=" + c.count(p, job.m1));
+                    "응답=" + lines + " 납품 명령 없음=" + gone + " 잔액=" + c.balance(p) + " 재료=" + c.count(p, job.m1));
         });
         c.scenario("E1-deliver-" + job.license, "ECONOMY-AC-010, " + jobAc, () -> {
             clearDeliveries(c, p);
@@ -486,8 +490,8 @@ final class Phases {
             c.give(p, job.m1, 60);
             c.run(p::take);
             c.run(() -> {
-                p.player().performCommand(deliver + " " + job.t1);
-                p.player().performCommand(deliver + " " + job.t1);
+                Ctx.act(p, deliver + " " + job.t1);
+                Ctx.act(p, deliver + " " + job.t1);
             });
             c.await(() -> p.saw(done), T);
             Ctx.sleep(1500);
@@ -563,8 +567,8 @@ final class Phases {
             c.give(p, WOODCUTTING.m1, 30);
             c.run(p::take);
             c.run(() -> {
-                p.player().performCommand("채광납품 석탄");
-                p.player().performCommand("벌목납품 e");
+                Ctx.act(p, "채광납품 석탄");
+                Ctx.act(p, "벌목납품 e");
             });
             Ctx.sleep(5000);
             var lines = c.main(p::take);
@@ -593,8 +597,8 @@ final class Phases {
             c.run(p::take);
             for (int i = 0; i < 12; i++) {
                 c.run(() -> {
-                    p.player().performCommand("채광교환 유황");
-                    p.player().performCommand("벌목교환 묘목");
+                    Ctx.act(p, "채광교환 유황");
+                    Ctx.act(p, "벌목교환 묘목");
                 });
             }
             Ctx.sleep(2000);
@@ -1381,7 +1385,7 @@ final class Phases {
             boolean playerNotAlerted = !player.saw("아이템 구매 차단 중");
             int before = player.online() ? c.count(player, SlaughterPhases.KNIFE) : -1;
             if (player.online()) {
-                c.run(() -> player.player().performCommand("도축 칼구매"));
+                c.run(() -> Ctx.act(player, "도축 칼구매"));
             }
             boolean refused = c.await(() -> player.saw("결제 확인 기능을 쓸 수 없어") && player.saw("돈은 빠지지 않았"), 5000);
             int after = player.online() ? c.count(player, SlaughterPhases.KNIFE) : -1;

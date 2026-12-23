@@ -9,6 +9,7 @@ import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.PromotionInventory;
 import kr.shkworld.shktown.service.license.PromotionService;
 import kr.shkworld.shktown.core.common.ServiceGate;
+import kr.shkworld.shktown.command.npc.NpcDeals;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.economy.ItemPurchaseService;
 import kr.shkworld.shktown.service.economy.ItemPurchases;
@@ -27,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * 채광·벌목 공통 명령: 현황·기본 도구 구매, 승급, 교환, 일일 납품 (RESOURCE-NODE-DEC-004 A안). 직업 차이는
@@ -34,11 +36,11 @@ import java.util.UUID;
  */
 public final class LivingJobCommands {
     /**
-     * @param name         명령 이름의 기준 ({@code name}, {@code name+"승급"}, {@code name+"교환"}, {@code name+"납품"})
+     * @param name         명령 이름의 기준 ({@code name}, {@code name+"승급"}, {@code name+"교환"})
      * @param material     재료를 부르는 말 (안내 문구)
      * @param tool         기본 도구 이름 (안내 문구)
      * @param toolPurchase 기본 도구 구매 하위 명령
-     * @param trades       교환·일일 납품 명령이 있는가 (농사는 기획에 없다: 농사 기획서 §1.다)
+     * @param trades       교환 명령과 일일 납품이 있는가 (농사는 기획에 없다: 농사 기획서 §1.다)
      * @param howToGet     라이센스가 없을 때 안내 문구 키 (튜토리얼 지급 3종과 NPC 취득 종목이 다르다, POLICIES-POL-022)
      */
     public record Profile(LicenseType license, String name, String material, String tool, String toolPurchase,
@@ -55,7 +57,7 @@ public final class LivingJobCommands {
         static final String LICENSE_PURCHASE = "라이센스구매";
 
         public List<String> commands() {
-            return trades ? List.of(name, name + "승급", name + "교환", name + "납품") : List.of(name, name + "승급");
+            return trades ? List.of(name, name + "승급", name + "교환") : List.of(name, name + "승급");
         }
     }
 
@@ -73,10 +75,11 @@ public final class LivingJobCommands {
     private final boolean deliveries;
     private final ServiceGate gate;
     private final Messages messages;
+    private final NpcDeals npc;
 
     public LivingJobCommands(JavaPlugin plugin, Profile profile, LivingDeliveryStorage storage, PromotionService promotions,
                 ItemPurchases purchases, String currency, PlayerTasks tasks, LivingJobOffers offers, boolean deliveries, ServiceGate gate,
-                Messages messages) {
+                Messages messages, NpcDeals npc) {
         this.plugin = plugin;
         this.profile = profile;
         this.storage = storage;
@@ -88,6 +91,7 @@ public final class LivingJobCommands {
         this.deliveries = deliveries;
         this.gate = gate;
         this.messages = messages;
+        this.npc = npc;
     }
 
     /** 다시 읽은 가격·승급·교환·납품으로 바꾼다. 이미 시작한 처리는 시작할 때의 값으로 끝난다. */
@@ -105,7 +109,8 @@ public final class LivingJobCommands {
         bind(names.get(1), this::promote);
         if (profile.trades()) {
             bind(names.get(2), this::exchange);
-            bind(names.get(3), this::delivery);
+            // 납품은 유저용 명령이 없고 NPC 창에서만 한다 (POL-093 ③)
+            npc.delivery(profile.license().getId(), (player, quest) -> guarded(player, () -> delivery(player, quest)));
         }
         var off = new java.util.ArrayList<String>();
         offers.tool().ifPresentOrElse(tool -> {}, () -> off.add("기본 도구 구매"));
@@ -117,11 +122,6 @@ public final class LivingJobCommands {
         }
         if (profile.trades() && offers.delivery().isEmpty()) {
             off.add("일일 납품");
-        }
-        if (deliveries && offers.delivery().filter(d -> d.places().isEmpty()).isPresent()) {
-            // 일일 납품은 현장에서만 한다 (POL-093 ③). 장소가 없으면 납품을 받지 않으므로 운영진이 알아야 한다.
-            plugin.getLogger().warning(profile.name() + " 납품 장소(delivery.places)가 없어 일일 납품을 받지 않습니다 (서버의 "
-                    + profile.license().getId() + ".yml에 장소를 넣으세요)");
         }
         if (!off.isEmpty()) {
             // 기획에 없어 일부러 비운 기능(예: 낚시 교환)도 있으므로 경고가 아니라 안내로 남긴다 (25565 배포 문의, 12-16)
@@ -142,26 +142,36 @@ public final class LivingJobCommands {
                         messages.send(sender, "common.player-only");
                         return true;
                     }
-                    if (!gate.accepting()) {
-                        messages.show(player, gate.refusal());
-                        return true;
-                    }
-                    if (tasks.busy(player.getUniqueId())) {
-                        messages.send(sender, "common.busy");
-                        return true;
-                    }
-                    try {
-                        return handler.handle(player, args);
-                    } catch (IllegalStateException error) {
-                        messages.show(player, error.getMessage());
-                        return true;
-                    }
+                    return guarded(player, () -> handler.handle(player, args));
                 });
+    }
+
+    /** 종료 준비 중이거나 이전 요청을 처리 중이면 실행하지 않는다. */
+    private boolean guarded(Player player, BooleanSupplier work) {
+        if (!gate.accepting()) {
+            messages.show(player, gate.refusal());
+            return true;
+        }
+        if (tasks.busy(player.getUniqueId())) {
+            messages.send(player, "common.busy");
+            return true;
+        }
+        try {
+            return work.getAsBoolean();
+        } catch (IllegalStateException error) {
+            messages.show(player, error.getMessage());
+            return true;
+        }
     }
 
     private boolean overview(Player player, String[] args) {
         if (args.length == 1 && args[0].equals(Profile.LICENSE_PURCHASE) && offers.purchase().isPresent()) {
-            purchaseLicense(player);
+            if (!npc.refuses(player)) {
+                purchaseLicense(player);
+            }
+            return true;
+        }
+        if (args.length == 1 && args[0].equals(profile.toolPurchase()) && npc.refuses(player)) {
             return true;
         }
         // 도축 칼은 라이센스 없이 돈만 있으면 산다 (도축업 기획 §3.바: 라이센스는 입장권·입장에만 필요).
@@ -233,6 +243,9 @@ public final class LivingJobCommands {
     }
 
     private boolean exchange(Player player, String[] args) {
+        if (npc.refuses(player)) {
+            return true;
+        }
         if (offers.exchanges().isEmpty()) {
             notReady(player);
             return true;
@@ -246,35 +259,18 @@ public final class LivingJobCommands {
         return true;
     }
 
-    /** 납품 장소 안인가. 아니면 안내한다 (POL-093 ③, RESOURCE-NODE-REQ-015·017). 메인 스레드. */
-    private boolean atDeliveryPlace(Player player, LivingJobOffers.Delivery delivery) {
-        if (delivery.places().isEmpty()) {
-            messages.send(player, "living.job.delivery-no-place", "job", profile.name());
-            return false;
-        }
-        var at = player.getLocation();
-        if (delivery.atPlace(at.getWorld().getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ())) {
-            return true;
-        }
-        messages.send(player, "living.job.delivery-wrong-place", "job", profile.name(), "places",
-                delivery.placeNames());
-        return false;
-    }
-
-    private boolean delivery(Player player, String[] args) {
+    private boolean delivery(Player player, String quest) {
         var delivery = offers.delivery();
         if (delivery.isEmpty() || !deliveries) {
             notReady(player);
             return true;
         }
         var quests = delivery.get().quests();
-        String tier = args.length == 1 ? args[0].toLowerCase(Locale.ROOT) : "";
+        String tier = quest.toLowerCase(Locale.ROOT);
         var rule = quests.get(tier);
         if (rule == null) {
-            usage(player, profile.name() + "납품", quests);
-            return true;
-        }
-        if (!atDeliveryPlace(player, delivery.get())) {
+            plugin.getLogger().warning(profile.name() + " 납품에 없는 퀘스트: " + quest + " (있는 것: " + quests.keySet() + ")");
+            notReady(player);
             return true;
         }
         var id = player.getUniqueId();
@@ -283,10 +279,6 @@ public final class LivingJobCommands {
         long day = deliveryPeriod(zone);
         // 오늘 이미 완료했으면 재료 확인보다 먼저 "완료"를 안내한다.
         tasks.run(player, connection -> storage.doneToday(connection, id, profile.license(), tier, day), done -> {
-            if (!atDeliveryPlace(player, delivery.get())) {
-                // DB 확인 사이에 장소를 벗어났다: 납품권을 예약하지 않는다
-                return;
-            }
             if (done) {
                 messages.send(player, "living.job.delivery-already-done", "job", profile.name(),
                         "reset", TimeSettings.dailyQuest().resetText(java.time.Instant.now(), zone));

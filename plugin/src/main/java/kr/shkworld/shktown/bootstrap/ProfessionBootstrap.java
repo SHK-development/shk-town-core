@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.bootstrap;
 
+import kr.shkworld.shktown.command.npc.NpcDeals;
 import kr.shkworld.shktown.command.admin.ProfessionalAdminCommands;
 import kr.shkworld.shktown.command.profession.ProfessionCommands;
 import kr.shkworld.shktown.command.profession.ProfessionalLicenseCommands;
@@ -250,7 +251,7 @@ public final class ProfessionBootstrap {
     public ProfessionBootstrap(JavaPlugin plugin, DataSource database, PromotionService promotions, String currency,
                                ServiceGate gate, Messages messages, TreasuryStorage treasury,
                                ProfessionalSlotSettings slots, kr.shkworld.shktown.service.audit.AdminAudit audit,
-                               Supplier<LocationRefs> refs, LiveConfigs configs)
+                               Supplier<LocationRefs> refs, LiveConfigs configs, NpcDeals npc)
             throws IOException, SQLException {
         this.plugin = plugin;
         this.refs = refs;
@@ -324,7 +325,7 @@ public final class ProfessionBootstrap {
         for (var profession : professions.values()) {
             var license = profession.license();
             new ProfessionCommands(plugin, license, () -> professions.get(license.getId()), promotions, progress, certificates, tasks, gate, messages, currency,
-                    type -> profession(type).map(ProfessionConfig::name).orElse(type.getId()))
+                    type -> profession(type).map(ProfessionConfig::name).orElse(type.getId()), npc)
                     .enable(COMMANDS.get(license));
         }
         // 슬롯 확장(크레딧 차감)용. 테이블 생성은 멱등이라 편의시설이 꺼져 있어도 확장이 동작한다.

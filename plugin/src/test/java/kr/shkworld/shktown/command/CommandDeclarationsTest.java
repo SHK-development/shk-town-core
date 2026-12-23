@@ -122,7 +122,8 @@ class CommandDeclarationsTest {
         // 목적: 인자 없는 명령에 플레이어 이름 같은 엉뚱한 후보가 나오지 않는다.
         var completers = CommandTabs.completers();
         for (var name : List.of("크레딧", "벌목승급", "채광승급", "낚시승급", "농사승급", "도축승급", "낚시교환",
-                "shktown-tutorial-complete", "shkshopqty", "shkshoptrade")) {
+                "shktown-tutorial-complete", "shkshopqty", "shkshoptrade",
+                "shknpc", "shkdeliver", "벌목", "벌목교환", "채광교환", "농지", "경찰장비")) {
             assertTrue(complete(completers.get(name), true, "").isEmpty(), name);
             assertTrue(complete(completers.get(name), true, "x", "").isEmpty(), name + " 둘째 인자");
         }
@@ -141,9 +142,9 @@ class CommandDeclarationsTest {
     @Test
     void completionFiltersByTypedPrefix() {
         var completers = CommandTabs.completers();
-        assertEquals(List.of("도끼구매"), complete(completers.get("벌목"), true, "도"));
         assertEquals(List.of("승급"), complete(completers.get("목공"), true, "승"));
-        assertEquals(List.of("입장", "입장권구매"), complete(completers.get("도축장"), true, "입장").stream().sorted().toList());
+        assertEquals(List.of("나가기"), complete(completers.get("도축장"), true, "나"));
+        assertEquals(List.of(), complete(completers.get("도축장"), true, "입"), "NPC 창에서만 하는 거래는 후보가 아니다");
     }
 
     private static List<String> complete(TabCompleter completer, boolean allPermissions, String... args) {

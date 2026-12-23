@@ -470,7 +470,8 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 if (slot == SLOT_LICENSE) {
                     // 전문 라이센스 공통 구매 절차 (슬롯·재료·결제 확인). 결과는 명령이 알린다.
                     player.closeInventory();
-                    player.performCommand(LICENSE_COMMAND);
+                    plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),
+                            "shknpc " + player.getName() + " " + LICENSE_COMMAND);
                 } else {
                     buyMagnifier(player);
                 }

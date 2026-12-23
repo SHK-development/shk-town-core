@@ -43,52 +43,47 @@ public final class CommandTabs {
     /**
      * 이 플러그인이 plugin.yml에 선언한 모든 명령의 탭 완성 (예외: 글꼴·shkui는 PlayerFont, 설정은 SettingsMenu, shkdev는
      * DevCommands가 직접 등록 — shkdev 후보는 CraftEngine 등록 아이템 등 서버 상태에서 만든다. 공무·shkcivil은
-     * CivilCommands가 직접 등록 — 후보가 civil-service.yml의 기관·직급에서 나온다. 119는 EmergencyCommands가 직접 등록 — 후보가 접속자 이름. 경찰이동은 PoliceTeleportCommand가 직접 등록 — 후보가 locations.yml에서 풀린 시설 ID. 경찰장비는 PoliceGearCommand가 직접 등록 — 후보가 civil-service.yml 장비 ID. shktransit은 TransitCommands가 직접 등록 — 후보가 노선 설정의 역 ID. 전당포는 PawnCommand가 직접 등록 — 후보가 pawnshop.yml 품목·플레이어의 현금다발).
+     * CivilCommands가 직접 등록 — 후보가 civil-service.yml의 기관·직급에서 나온다. 119는 EmergencyCommands가 직접 등록 — 후보가 접속자 이름. 경찰이동은 PoliceTeleportCommand가 직접 등록 — 후보가 locations.yml에서 풀린 시설 ID. shktransit은 TransitCommands가 직접 등록 — 후보가 노선 설정의 역 ID. 전당포는 PawnCommand가 직접 등록 — 후보가 pawnshop.yml 품목·플레이어의 현금다발).
      * shktown은 ReloadCommand가 직접 등록한다 (설정 이름 후보). shkmap은 MapSetupCommands가 직접 등록한다 (저장된 위치 ID 후보).
      * 후보는 실제로 입력할 수 있는 값만 둔다. {@code <사유>}처럼 설명용 자리표시 문자열은 후보로 넣지 않는다.
      */
-    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정", "shkdev", "공무", "shkcivil", "경찰무전", "시청무전", "119", "구급", "경찰이동", "경찰장비", "교통", "shkmaint", "shktransit", "전당포", "shktown", "shkmap");
+    public static final java.util.Set<String> EXTERNALLY_REGISTERED = java.util.Set.of("글꼴", "shkui", "설정", "shkdev", "공무", "shkcivil", "경찰무전", "시청무전", "119", "구급", "경찰이동", "교통", "shkmaint", "shktransit", "전당포", "shktown", "shkmap");
 
     static Map<String, TabCompleter> completers() {
         return Map.ofEntries(
-                Map.entry("벌목", at(List.of("도끼구매"))),
-                Map.entry("채광", at(List.of("곡괭이구매"))),
-                Map.entry("낚시", at(List.of("낚싯대구매"))),
-                Map.entry("농사", at(List.of("낫구매", "라이센스구매"))),
-                Map.entry("도축", at(List.of("칼구매", "라이센스구매"))),
+                Map.entry("벌목", at()),
+                Map.entry("채광", at()),
+                Map.entry("낚시", at()),
+                Map.entry("농사", at()),
+                Map.entry("도축", at()),
                 Map.entry("벌목승급", at()),
                 Map.entry("채광승급", at()),
                 Map.entry("낚시승급", at()),
                 Map.entry("농사승급", at()),
                 Map.entry("도축승급", at()),
                 Map.entry("낚시교환", at()),
-                Map.entry("벌목교환", at(List.of("나무열매", "묘목", "버섯"))),
-                Map.entry("채광교환", at(List.of("유황", "자수정"))),
-                Map.entry("벌목납품", at(List.of("E", "D", "C"))),
-                Map.entry("채광납품", at(List.of("석탄", "구리", "철"))),
-                Map.entry("낚시납품", at(List.of("농어", "잉어", "연어"))),
+                Map.entry("벌목교환", at()),
+                Map.entry("채광교환", at()),
                 Map.entry("농사보호", at(List.of("켜기", "끄기"))),
                 Map.entry("라이센스", at(List.of("승급"),
                         kr.shkworld.shktown.command.license.LicenseNotebookCommand.JOBS)),
-                Map.entry("농지", at(List.of("서류구매"), List.of("1", "2"))),
+                Map.entry("농지", at()),
                 Map.entry("농지관리", sub(Map.of(
                         "정보", List.of(),
                         "회수", List.of(List.of(), reason("farming.revoke"))))),
                 Map.entry("도축장", sub(Map.of(
                         "정보", List.of(),
-                        "나가기", List.of(),
-                        "입장권구매", List.of(List.of("기본", "추가"), List.of("1", "5", "10")),
-                        "입장", List.of(List.of("닭", "돼지", "소"))))),
+                        "나가기", List.of()))),
                 Map.entry("도축장관리", sub(Map.of(
                         "도전권지급", List.of(List.of(PLAYER), List.of("1", "5"), reason("slaughter.grant")),
                         "입장초기화", List.of(List.of(PLAYER), reason("slaughter.reset"))))),
-                Map.entry("목공", at(List.of("정보", "라이센스구매", "승급"))),
-                Map.entry("제련", at(List.of("정보", "라이센스구매", "승급"))),
-                Map.entry("제작", at(List.of("정보", "라이센스구매", "승급"))),
-                Map.entry("재활용", at(List.of("정보", "라이센스구매", "승급"))),
-                Map.entry("요리", at(List.of("정보", "라이센스구매", "승급"))),
-                Map.entry("절도", at(List.of("정보", "라이센스구매", "승급"))),
-                Map.entry("감정", at(List.of("정보", "라이센스구매", "승급"))),
+                Map.entry("목공", at(List.of("정보", "승급"))),
+                Map.entry("제련", at(List.of("정보", "승급"))),
+                Map.entry("제작", at(List.of("정보", "승급"))),
+                Map.entry("재활용", at(List.of("정보", "승급"))),
+                Map.entry("요리", at(List.of("정보", "승급"))),
+                Map.entry("절도", at(List.of("정보", "승급"))),
+                Map.entry("감정", at(List.of("정보", "승급"))),
                 Map.entry("전문라이센스", at(List.of("해제", "슬롯확장"),
                         List.of("목공", "제련", "제작", "재활용", "요리", "절도", "감정", "확인"),
                         List.of("확인"))),
@@ -110,6 +105,10 @@ public final class CommandTabs {
                 Map.entry("shkshopqty", at()),
                 Map.entry("shktransitqty", at()),
                 Map.entry("shkshoptrade", at()),
+                // NPC 창이 콘솔로 부른다. 유저가 직접 치면 거래하지 않는 명령(구매·교환·입장·창고)은 후보에 넣지 않는다.
+                Map.entry("shknpc", at()),
+                Map.entry("shkdeliver", at()),
+                Map.entry("경찰장비", at()),
                 Map.entry("장비", at(List.of("착용", "해제"), Arrays.stream(kr.shkworld.shktown.core.equipment.EquipSlot.values())
                         .map(kr.shkworld.shktown.core.equipment.EquipSlot::label).toList())),
                 Map.entry("선물함", at(List.of("목록", "받기", "모두받기"))),

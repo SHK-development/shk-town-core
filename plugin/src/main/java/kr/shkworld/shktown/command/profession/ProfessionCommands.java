@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.profession;
 
+import kr.shkworld.shktown.command.npc.NpcDeals;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
@@ -43,12 +44,13 @@ public final class ProfessionCommands implements CommandExecutor {
     private final String currency;
     /** 다른 전문 직업의 표시 이름 (선행 이력 안내용). 설정의 name을 읽는다. */
     private final java.util.function.Function<LicenseType, String> professionNames;
+    private final NpcDeals npc;
 
     public ProfessionCommands(JavaPlugin plugin, LicenseType license, Supplier<ProfessionConfig> current,
                               PromotionService promotions,
                               ProfessionalProgressRepository progress, Certificates certificates, PlayerTasks tasks,
                               ServiceGate gate, Messages messages, String currency,
-                              java.util.function.Function<LicenseType, String> professionNames) {
+                              java.util.function.Function<LicenseType, String> professionNames, NpcDeals npc) {
         this.plugin = plugin;
         this.license = license;
         this.current = current;
@@ -60,6 +62,7 @@ public final class ProfessionCommands implements CommandExecutor {
         this.messages = messages;
         this.currency = currency;
         this.professionNames = professionNames;
+        this.npc = npc;
     }
 
     public void enable(String command) {
@@ -87,7 +90,11 @@ public final class ProfessionCommands implements CommandExecutor {
         String sub = args.length == 0 ? "정보" : args[0];
         switch (sub) {
             case "정보" -> info(player);
-            case "라이센스구매" -> purchase(player);
+            case "라이센스구매" -> {
+                if (!npc.refuses(player)) {
+                    purchase(player);
+                }
+            }
             case "승급" -> promote(player);
             default -> messages.send(player, "profession.usage", "command", label);
         }

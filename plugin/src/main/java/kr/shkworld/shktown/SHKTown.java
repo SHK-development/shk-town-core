@@ -114,6 +114,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.medical.UniformSpeedService uniformSpeed;
     private MarketBootstrap market;
     private EconomyBootstrap economy;
+    private kr.shkworld.shktown.command.npc.NpcDeals npcDeals;
     /** 시작할 때 한 번만 읽는다 (옛 키 경고가 모듈마다 반복 출력되지 않게). */
     private Messages messages;
     /** 관리 행위 사유·기록 (POL-101). 점검·안전 종료가 DB보다 먼저 켜지므로 DB는 나중에 붙인다. */
@@ -144,6 +145,8 @@ public class SHKTown extends JavaPlugin {
         // 안전 종료 거절 문구 (채팅·액션바·상점 거절 사유가 모두 문자열로 쓴다)
         gate.refusal(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                 .serialize(messages.get("common.draining")));
+        npcDeals = new kr.shkworld.shktown.command.npc.NpcDeals(this, messages);
+        npcDeals.enable();
         economy = new EconomyBootstrap(this);
         adminAudit = kr.shkworld.shktown.service.audit.AdminAudit.load(this, messages);
         configs = new kr.shkworld.shktown.config.reload.LiveConfigs(
@@ -616,14 +619,13 @@ public class SHKTown extends JavaPlugin {
                     messages.send(sender, "police-gear.unavailable");
                     return true;
                 });
-                command.setTabCompleter((sender, cmd, label, args) -> java.util.List.of());
             }
             return;
         }
         var service = new kr.shkworld.shktown.service.civil.PoliceGearService(this, civil, policeRules.agency(), fund,
                 treasury, alerts, tasks, messages, config, gate);
         service.enable();
-        new kr.shkworld.shktown.command.civil.PoliceGearCommand(this, service, messages).enable();
+        new kr.shkworld.shktown.command.civil.PoliceGearCommand(this, service, messages, npcDeals).enable();
         var known = new java.util.concurrent.atomic.AtomicReference<java.util.List<String>>(java.util.List.copyOf(warnings));
         configs.register("civil-service", next -> {
             var problems = new java.util.ArrayList<String>();
@@ -1008,7 +1010,7 @@ public class SHKTown extends JavaPlugin {
                         plugins.isPluginEnabled("MythicMobs"), fishingGuard, farmingGuard, messages, settingsMenu,
                         playerPreferences == null ? kr.shkworld.shktown.core.common.Preferences.DEFAULTS : playerPreferences,
                         locations, adminAudit, alphaData.events(),
-                        tutorialProgress, configs);
+                        tutorialProgress, configs, npcDeals);
                 connectDeathPenalty(currency);
                 if (equipment != null) {
                     livingJobs.buffs().add(equipment);
@@ -1097,7 +1099,7 @@ public class SHKTown extends JavaPlugin {
             try {
                 professions = new kr.shkworld.shktown.bootstrap.ProfessionBootstrap(this, licenseDatabase,
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots,
-                        adminAudit, locations::refs, configs);
+                        adminAudit, locations::refs, configs, npcDeals);
                 professions.buffs(livingJobs == null ? null : livingJobs.buffs());
                 professions.playEvents(alphaData.events());
                 if (livingJobs != null) {
@@ -1138,7 +1140,7 @@ public class SHKTown extends JavaPlugin {
             }
             var civilExtensions = new java.util.HashMap<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension>();
             var cityHallFeatures = new kr.shkworld.shktown.bootstrap.CityHallBootstrap(this, licenseDatabase, messages,
-                    locations, alphaData.events(), configs);
+                    locations, alphaData.events(), configs, npcDeals);
             cityHallFeatures.arrivals(civilExtensions);
             cityHallFeatures.taxi();
             enableCivilService(treasuryStorage, deficitAlerts, civilExtensions);
