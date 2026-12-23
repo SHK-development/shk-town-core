@@ -60,12 +60,11 @@ public final class StolenGoodsGuard implements Listener {
         player.sendActionBar(messages.get("civil.tools.stolen-kept"));
     }
 
-    /** 가방에 되돌릴 자리가 없으면 물건이 사라지므로 막지 않는다. */
+    /** 가방에 되돌릴 자리가 없는 물건은 {@link kr.shkworld.shktown.listener.item.ItemSafetyListener}가 본인 것으로 떨어뜨린다. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
         var player = event.getPlayer();
-        var item = event.getItemDrop().getItemStack();
-        if (keeps(player, item) && CustomItems.canReceive(player, item)) {
+        if (keeps(player, event.getItemDrop().getItemStack())) {
             event.setCancelled(true);
             tell(player);
         }
