@@ -4,10 +4,12 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.message.Messages;
+import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -53,7 +55,25 @@ public final class TransitReturns implements Listener {
         player.getPersistentDataContainer().remove(key);
     }
 
-    /** 지금 돌려보내는 중인가. 기절해서 다른 이동이 막힌 사람도 내부 공간에서는 꺼내야 한다. */
+    /** 내부 공간에서 정류장으로 꺼낸다. 기절한 사람도 옮긴다. */
+    void takeOut(Player player, Station to, Consumer<TripFareService.Move> done) {
+        returning.add(player.getUniqueId());
+        mover.move(player, to, config.get().searchRange(), moved -> {
+            returning.remove(player.getUniqueId());
+            done.accept(moved);
+        });
+    }
+
+    /** 안전한 자리를 찾지 않고 그 자리로 꺼낸다. {@code done}은 메인 스레드에서 불린다. */
+    void takeOut(Player player, Location to, Consumer<Boolean> done) {
+        returning.add(player.getUniqueId());
+        player.teleportAsync(to).whenComplete((moved, error) -> plugin.getServer().getScheduler().runTask(plugin, () -> {
+            returning.remove(player.getUniqueId());
+            done.accept(error == null && moved);
+        }));
+    }
+
+    /** 지금 꺼내는 중인가. 기절해서 다른 이동이 막힌 사람도 내부 공간에서는 꺼내야 한다. */
     public boolean returning(Player player) {
         return returning.contains(player.getUniqueId());
     }
@@ -99,13 +119,11 @@ public final class TransitReturns implements Listener {
     }
 
     private void returnToSpawn(Player player, String message) {
-        player.teleportAsync(player.getWorld().getSpawnLocation()).whenComplete((moved, error) ->
-                plugin.getServer().getScheduler().runTask(plugin, () -> {
-                    returning.remove(player.getUniqueId());
-                    if (error == null && moved && player.isOnline()) {
-                        returned(player, message);
-                    }
-                }));
+        takeOut(player, player.getWorld().getSpawnLocation(), moved -> {
+            if (moved && player.isOnline()) {
+                returned(player, message);
+            }
+        });
     }
 
     private void returned(Player player, String message) {

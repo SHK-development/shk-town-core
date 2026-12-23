@@ -146,6 +146,7 @@ taxi:
     enabled: true
     # first: 첫 칸의 지점. 앞 95, 뒤 60, 좌우 30, 위 34블록에 아무것도 없는 하늘이어야 한다. 나머지 칸은 동쪽(+x)으로 per-row개,
     # 남쪽(+z)으로 줄을 바꿔 가며 spacing블록마다 놓인다. count는 일반과 VIP 각각의 칸 수이고 시험 운행용 한 칸이 더 있다.
+    # 이 값이면 첫 칸에서 동쪽 1440, 남쪽 640블록까지 쓴다. spacing이 플레이어가 보이는 거리(128)보다 작으면 옆 칸 승객이 보인다.
     cells: {first: taxi_scene_1, spacing: 160, count: 20, per-row: 10}
     speed: 10               # 거리가 흐르는 속도(블록/초)
     eye: {right: 0.6, up: 1.55, forward: -0.02}  # 승객의 눈 위치

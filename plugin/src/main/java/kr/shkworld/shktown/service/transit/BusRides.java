@@ -272,7 +272,7 @@ public final class BusRides implements Listener {
     /** 더 탈 수 없게 되었다: 마지막으로 선 정류장에 내린다. */
     private void putOff(Ride ride, String reason) {
         ride.moving = true;
-        mover.move(ride.player, ride.stop, config.get().searchRange(), moved -> {
+        returns.takeOut(ride.player, ride.stop, moved -> {
             ride.moving = false;
             if (riding.get(ride.player.getUniqueId()) != ride) {
                 return;
@@ -292,17 +292,16 @@ public final class BusRides implements Listener {
 
     private void returnToBoarding(Ride ride) {
         ride.moving = true;
-        ride.player.teleportAsync(ride.boardedAt).whenComplete((moved, error) ->
-                plugin.getServer().getScheduler().runTask(plugin, () -> {
-                    ride.moving = false;
-                    if (riding.get(ride.player.getUniqueId()) != ride) {
-                        return;
-                    }
-                    if (error == null && Boolean.TRUE.equals(moved)) {
-                        messages.send(ride.player, "transit-use.bus.returned");
-                        giveBack(ride, SafeTeleportMover.NO_SAFE_SPOT);
-                    } // 실패하면 다음 정류장에서 다시 내린다
-                }));
+        returns.takeOut(ride.player, ride.boardedAt, moved -> {
+            ride.moving = false;
+            if (riding.get(ride.player.getUniqueId()) != ride) {
+                return;
+            }
+            if (moved) {
+                messages.send(ride.player, "transit-use.bus.returned");
+                giveBack(ride, SafeTeleportMover.NO_SAFE_SPOT);
+            } // 실패하면 다음 정류장에서 다시 내린다
+        });
     }
 
     private void settle(Ride ride, String stopId, String reason) {

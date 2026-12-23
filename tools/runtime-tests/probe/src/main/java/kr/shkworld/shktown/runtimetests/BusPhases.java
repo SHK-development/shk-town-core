@@ -45,6 +45,7 @@ import org.bukkit.inventory.ItemStack;
  *   <li>BUS-rules: 객실에서는 음식만 쓸 수 있고 공격과 명령어를 막는다.</li>
  *   <li>BUS-combat: 보호구역 안에서는 때릴 수 없고, 밖에서 맞은 직후에는 신청할 수 없다.</li>
  *   <li>BUS-quit: 객실에서 접속을 끊으면 요금은 그대로이고 다음 접속 때 정류장으로 돌아온다.</li>
+ *   <li>BUS-faint: 객실에서 기절하면 기절한 채 정류장에 내리고 요금은 그대로다. 그 뒤의 텔레포트는 막힌다.</li>
  *   <li>BUS-left: 운영자가 객실 밖으로 옮기면 돌려주고, 걸어서 나가면 돌려주지 않는다.</li>
  *   <li>BUS-reload: 탑승 중 노선이 바뀌면 정류장에 내려 주고 돌려준다.</li>
  *   <li>BUS-teleport: 순간이동 노선(2섬 임시 버스)은 같은 섬의 정류장을 골라 바로 이동한다.</li>
@@ -295,6 +296,20 @@ final class BusPhases {
                     "객실 " + inside + ", 재접속 뒤 정류장 " + back + ", 안내 " + told + ", 다시 접속하면 옮기지 않음 " + once + ", "
                             + detail(c, third, 10_000));
             c.run(third::quit);
+        });
+
+        c.scenario("BUS-faint", REFS, () -> {
+            var bot = c.join("bus_faint");
+            c.setBalance(bot, 10_000);
+            stand(c, bot, cityhall);
+            boolean inside = board(c, bot, cabin);
+            c.console("shkvitals set bus_faint health 0");
+            boolean told = c.await(() -> bot.saw("탈 수 없는 상태라"), 5_000);
+            boolean out = c.main(() -> near(bot, cityhall) || near(bot, workshop) || near(bot, furniture));
+            boolean held = c.main(() -> !bot.player().teleport(cabin));
+            c.check("BUS-faint", REFS, inside && told && out && held && ended(c, bot, PAID, 10_000, 500), "객실 " + inside + ", 안내 " + told + ", 정류장 "
+                    + out + ", 기절한 채라 그 뒤 텔레포트는 막힘 " + held + ", " + detail(c, bot, 10_000));
+            c.run(bot::quit);
         });
 
         c.scenario("BUS-left", REFS, () -> {
