@@ -107,7 +107,10 @@ public final class ProfessionBootstrap {
         profession.promotions().forEach((grade, rule) -> rules.put(grade.number(),
                 new LivingStatus.Rule(rule.xp(), rule.price(), rule.materials(), rule.available())));
         var repository = progress;
-        status.registerProfession(license, rules, (connection, player) -> repository.find(connection, player, license)
+        var offer = profession.purchase()
+                .map(purchase -> new LivingStatus.Offer(purchase.price(), purchase.materials())).orElse(null);
+        status.registerProfession(license, rules, offer,
+                (connection, player) -> repository.historyMet(connection, player, license), (connection, player) -> repository.find(connection, player, license)
                 .filter(ProfessionalProgressRepository.Progress::owned)
                 .map(found -> new LivingStatus.Progress(found.grade().number(), found.experience())));
     }

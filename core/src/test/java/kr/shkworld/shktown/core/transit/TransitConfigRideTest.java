@@ -85,6 +85,37 @@ class TransitConfigRideTest {
     }
 
     @Test
+    void busModelsAreOffUnlessTurnedOn() {
+        assertFalse(config(Map.of()).objects().showBuses());
+        assertTrue(config(Map.of("objects", Map.of("show-buses", true))).objects().showBuses());
+        var wrong = config(Map.of("objects", Map.of("show-buses", "켬")));
+        assertFalse(wrong.objects().showBuses());
+        assertEquals(1, wrong.warnings().size());
+    }
+
+    /** 붙어 있는 블록으로 만든 노선도에는 안내가 하나, 떨어진 노선도에는 저마다 하나다. */
+    @Test
+    void oneBoardForEachMapOnTheWall() {
+        var wall = new java.util.ArrayList<Station>();
+        for (int x : new int[]{0, 1, 2}) {
+            for (int y : new int[]{64, 65}) {
+                wall.add(map("wall_" + x + "_" + y, x, y));
+            }
+        }
+        wall.add(map("far", 30, 64));
+        assertEquals(Set.of("wall_1_65", "far"),
+                TransitObjects.boards(wall).stream().map(Station::id).collect(java.util.stream.Collectors.toSet()));
+        // 양 끝을 먼저 등록하고 사이를 나중에 등록해도 한 장이다
+        assertEquals(List.of("middle"), TransitObjects.boards(List.of(map("left", 0, 64), map("right", 6, 64), map("middle", 3, 64)))
+                .stream().map(Station::id).toList());
+        assertEquals(List.of(), TransitObjects.boards(List.of()));
+    }
+
+    private static Station map(String id, double x, double y) {
+        return new Station(id, TransitMode.BUS, id, "world", x, y, 0, 0, 0, java.util.Optional.empty());
+    }
+
+    @Test
     void objectLooksAreReadAndBadSizesFallBack() {
         var config = config(Map.of("objects", Map.of("side-gap", 6, "bus", Map.of("item", "shktown:bus", "scale", List.of(1, 1, 1)),
                 "taxi-stand", Map.of("scale", List.of(1, 1), "click-width", 99))));

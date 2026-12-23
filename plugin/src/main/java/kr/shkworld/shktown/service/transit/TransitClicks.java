@@ -20,7 +20,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
 /**
- * 교통 우클릭: 서 있는 버스·도착 안내판·택시 승차장 표지판({@link TransitDisplays})과, 객실의 하차벨·노선도 블록, 기차 개찰구 (TRANSIT-REQ-058~060·063·094).
+ * 교통 우클릭: 정류장의 노선도 블록, 서 있는 버스·도착 안내판·택시 승차장 표지판({@link TransitDisplays})과, 객실의 하차벨·노선도 블록, 기차 개찰구 (TRANSIT-REQ-058~060·063·094).
  * 객실과 역은 보호된 건축물이라 다른 곳에서 우클릭을 먼저 막아도 동작해야 하므로 취소된 이벤트도 본다.
  */
 public final class TransitClicks implements Listener {
@@ -68,7 +68,7 @@ public final class TransitClicks implements Listener {
     public void onBlock(PlayerInteractEvent event) {
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK && event.getHand() == EquipmentSlot.HAND
                 && blockUse(event.getPlayer(), event.getClickedBlock())) {
-            if (!Tag.BUTTONS.isTagged(event.getClickedBlock().getType())) { // 하차벨로 놓은 버튼은 눌리는 모습과 소리를 그대로 둔다
+            if (!Tag.BUTTONS.isTagged(event.getClickedBlock().getType())) { // 하차벨이나 노선도로 놓은 버튼은 눌리는 모습과 소리를 그대로 둔다
                 event.setUseInteractedBlock(Event.Result.DENY);
             }
             event.setUseItemInHand(Event.Result.DENY);
@@ -84,6 +84,14 @@ public final class TransitClicks implements Listener {
         if (cabinUse(player, block)) {
             return true;
         }
+        var stop = use.stopByMap(block);
+        if (stop.isPresent()) {
+            if (!repeated(player)) {
+                use.focus(player, stop.get());
+                screens.open(player);
+            }
+            return true;
+        }
         if (!use.gate(block)) {
             return false;
         }
@@ -93,9 +101,9 @@ public final class TransitClicks implements Listener {
         return true;
     }
 
-    /** 타고 있는 객실의 하차벨이나 노선도, 또는 기차 개찰구인가. */
+    /** 정류장의 노선도, 타고 있는 객실의 하차벨이나 노선도, 또는 기차 개찰구인가. */
     public static boolean fixture(TransitUse use, Player player, Block block) {
-        return use.gate(block) || use.buses().cabin(player)
+        return use.gate(block) || use.stopByMap(block).isPresent() || use.buses().cabin(player)
                 .filter(cabin -> contains(cabin.bells(), block) || contains(cabin.maps(), block)).isPresent();
     }
 
@@ -120,9 +128,7 @@ public final class TransitClicks implements Listener {
     }
 
     private static boolean contains(List<Station> spots, Block block) {
-        return spots.stream().anyMatch(spot -> spot.world().equals(block.getWorld().getName())
-                && (int) Math.floor(spot.x()) == block.getX() && (int) Math.floor(spot.y()) == block.getY()
-                && (int) Math.floor(spot.z()) == block.getZ());
+        return spots.stream().anyMatch(spot -> spot.isBlock(block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
     }
 
     private boolean repeated(Player player) {

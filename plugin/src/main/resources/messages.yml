@@ -497,6 +497,7 @@ living:
   fishing:
     # 낚시 초기화 전·실패 시 CustomFishing 낚시를 막을 때 (액션바)
     guard-inactive: '낚시 기능이 준비되지 않았어요.'
+    outside: '낚시터에서만 낚시할 수 있습니다.'
     rod-required: '낚시 라이센스 전용 낚싯대로만 낚시할 수 있어요.'
     checking-license: '낚시 라이센스를 확인하는 중이에요. 잠시 후 다시 던져주세요.'
     no-space: '인벤토리가 가득 차 낚시를 할 수 없어요. 공간을 비워주세요.'
@@ -1523,7 +1524,7 @@ transit:
 # 교통 이용 흐름 (/교통, 이용 메뉴). ~습니다로 끝나는 문구는 기획서 원문이다.
 transit-use:
   players-only: '플레이어만 쓸 수 있는 명령이에요.'
-  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 버스 <노선 ID> | /교통 하차 [정류장 ID] | /교통 기차표 <수량> | /교통 기차취소 | /교통 택시 <일반|VIP|취소></gray>'
+  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 버스 <노선 ID> | /교통 버스취소 | /교통 하차 [정류장 ID] | /교통 기차표 <수량> | /교통 기차취소 | /교통 택시 <일반|VIP|취소></gray>'
   not-here: '버스 정류장 근처에서만 이용할 수 있어요.'
   in-use: '이미 이용 중이에요. 잠시만 기다려 주세요.'
   list-header: '<gold><station></gold> <gray>에서 갈 수 있는 곳 <count>곳</gray>'
@@ -1546,10 +1547,12 @@ transit-use:
     board-name: '<white><station></white>'
     board-here: '<aqua><line></aqua> <white>정차 중</white> <gray>· <seconds>초 뒤 출발</gray>'
     board-coming: '<aqua><line></aqua> <gray>·</gray> <white><seconds>초 뒤 도착</white>'
-    board-by-click: '<gray>정류장을 우클릭해 탈 버스를 골라 주세요.</gray>'
+    board-by-click: '<gray>정류장의 노선도나 안내 글자를 우클릭해 탈 버스를 골라 주세요.</gray>'
     board-command: '<gray>타려면 /교통 버스 <id></gray>'
     no-line: '이 정류장에 서는 버스가 아니에요. 정류장에서 탈 버스를 골라 주세요.'
     # 탑승을 신청하고 버스를 기다리는 동안 (액션바)
+    not-waiting: '예약한 버스가 없어요.'
+    cancel-command: '<gray>버스 예약을 취소하려면 /교통 버스취소</gray>'
     waiting: '<yellow>버스 도착까지 <seconds>초 남았습니다.</yellow> <gray>웅크리면 대기를 취소합니다.</gray>'
     # 대기를 취소하고 요금을 돌려준 뒤 (RideWait.Cancel 키)
     wait-cancel:

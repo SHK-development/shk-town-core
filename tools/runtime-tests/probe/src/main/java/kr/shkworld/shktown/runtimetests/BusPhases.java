@@ -33,13 +33,15 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * 버스 (transit.md 9~10장, 교통 기획서 3장). 배포 기본 transit.yml을 고치지 않고, 개발자가 하는 대로 {@code /shkmap}으로 지점만 등록해
- * 운행시킨다. 남부 순환 가운데 세 곳(시청·중앙광장 → 아파트1차·제작소 → 아파트1차·가구점)만 등록하므로 한 바퀴는 15초다.
+ * 운행시킨다. 남부 순환 가운데 세 곳(시청역 동쪽 → 제작소앞 → 아파트1차·가구점)만 등록하므로 한 바퀴는 15초다.
  *
  * <ul>
  *   <li>BUS-map-set: 등록만으로 재시작 없이 노선이 생긴다. 정류장이 한 곳뿐이면 운행하지 않는다.</li>
+ *   <li>BUS-stop-map: 정류장에서 떨어진 벽의 노선도를 우클릭해 노선을 고르고, 안내 글자는 벽 앞에 뜬다. 버스 모델은 나타나지 않는다.</li>
  *   <li>BUS-no-cabin: 객실이 없으면 버스는 서지만 신청할 수 없고 요금도 받지 않는다.</li>
  *   <li>BUS-bell: 신청하면 500원을 한 번 내고, 버스가 서 있을 때 객실로 들어간다. 번호를 붙여 등록한 하차벨 버튼을 우클릭하면 다음 정류장에서 내린다.</li>
  *   <li>BUS-wait: 기다리는 동안 고개를 돌려도 유지되고, 웅크리거나 접속을 끊으면 모두 돌려받는다.</li>
+ *   <li>BUS-cancel: 표지판으로 된 노선도를 다시 우클릭하면 예약이 보이고(글 편집 창은 뜨지 않는다), 취소하면 500원을 돌려받는다.</li>
  *   <li>BUS-hub: 벨을 누르지 않으면 기점 두 번째 도착에 경고하고 세 번째에 내린다. 함께 탄 사람은 저마다 센다.</li>
  *   <li>BUS-premium: 정류장 예약은 프리미엄만 된다. 예약 중 벨은 예약을 풀고 하차를 신청하고, 이동 중에 다시 누르면 하차도 취소한다.</li>
  *   <li>BUS-rules: 객실에서는 음식만 쓸 수 있고 공격과 명령어를 막는다.</li>
@@ -93,7 +95,7 @@ final class BusPhases {
         c.setBalance(rider, 100_000);
 
         c.scenario("BUS-map-set", REFS, () -> {
-            var first = register(c, admin, "bus_cityhall", cityhall);
+            var first = register(c, admin, "bus_cityhall_east", cityhall);
             stand(c, rider, cityhall);
             var alone = c.commandAny(rider, "교통 목록", 5_000, "갈 수 있는 곳", "근처에서만");
             register(c, admin, "bus_workshop", workshop);
@@ -119,10 +121,38 @@ final class BusPhases {
             stand(c, rider, cityhall);
             double before = c.balance(rider);
             c.run(rider::take);
-            boolean came = clickBus(c, rider);
+            boolean came = clickBoard(c, rider);
             var told = c.commandAny(rider, BOARD, 5_000, "아직 준비 중이라 탈 수 없어요");
             c.check("BUS-no-cabin", REFS, came && Ctx.has(told, "아직 준비 중") && c.balance(rider) == before
-                    && trips(c, rider) == 0, "버스 정차 " + came + ", 신청=" + told + ", " + detail(c, rider, before));
+                    && trips(c, rider) == 0, "안내 " + came + ", 신청=" + told + ", " + detail(c, rider, before));
+        });
+
+        c.scenario("BUS-stop-map", REFS, () -> {
+            // 정류장 지점에서 12블록 떨어진 벽 (정류장은 서쪽)
+            var wall = ground(c, world, 412.5, 400.5).add(0, 2, 0);
+            c.run(() -> {
+                for (int z = -1; z <= 1; z++) {
+                    for (int y = -1; y <= 1; y++) {
+                        wall.clone().add(0, y, z).getBlock().setType(Material.STONE, false);
+                    }
+                }
+            });
+            var top = wall.clone().add(0, 2, 0); // 벽 위에 서서 맨 윗줄 블록을 등록하고 그 블록을 누른다
+            var set = registerBlock(c, admin, "bus_cityhall_east_map", top);
+            stand(c, rider, cityhall.clone().add(8, 0, 0));
+            // 누르면 화면이 열린다. 시험 서버에는 Glyphwork가 없으므로 정류장이 골라졌는지는 글 목록으로 본다
+            var before = c.commandAny(rider, "교통 목록", 5_000, BOARD, "근처에서만");
+            useBlock(c, rider, top);
+            var after = c.commandAny(rider, "교통 목록", 5_000, BOARD, "근처에서만");
+            boolean listed = Ctx.has(before, "근처에서만") && Ctx.has(after, LINE);
+            boolean text = c.await(() -> rider.player().getNearbyEntities(12, 6, 12).stream()
+                    .filter(org.bukkit.entity.TextDisplay.class::isInstance).map(org.bukkit.entity.Entity::getLocation)
+                    .anyMatch(at -> Math.abs(at.getX() - (wall.getX() - 0.7)) < 0.05 && Math.abs(at.getZ() - wall.getZ()) < 0.05), T);
+            // 버스가 설 만큼 지나는 동안 모델도, 정류장 자리의 누르는 안내도 없다
+            boolean model = c.await(() -> cityhall.getNearbyEntities(8, 6, 8).stream()
+                    .anyMatch(entity -> entity instanceof Interaction || entity instanceof org.bukkit.entity.ItemDisplay), 15_000);
+            c.check("BUS-stop-map", REFS, Ctx.has(set, "이 위치를 쓰는 설정: transit.yml") && listed && text && !model,
+                    "등록=" + set + ", 누르기 전 " + before + ", 누른 뒤 " + after + ", 벽 앞 글자 " + text + ", 버스 모델이나 옛 안내 " + model);
         });
 
         register(c, admin, "bus_interior_south", cabin);
@@ -179,6 +209,28 @@ final class BusPhases {
             c.check("BUS-wait", REFS, far && kept && sneaked && again && returned, "예약 " + far + "/" + again + ", 고개를 돌려도 유지 " + kept
                     + ", 웅크려 취소 " + sneaked + " " + first + ", 접속 종료 환불 " + returned + " " + detail(c, back, 10_000));
             c.run(back::quit);
+        });
+
+        c.scenario("BUS-cancel", REFS, () -> {
+            var sign = ground(c, world, 402.5, 402.5);
+            c.run(() -> sign.getBlock().setType(Material.OAK_SIGN, false));
+            registerBlock(c, admin, "bus_cityhall_east_map_2", sign);
+            stand(c, rider, cityhall);
+            double before = c.balance(rider);
+            boolean far = reserveFar(c, rider);
+            boolean shown = c.main(() -> value(rider, "wait_state").equals("waiting") && value(rider, "wait_fare").equals("500")
+                    && Integer.parseInt(value(rider, "wait_eta")) > 0);
+            boolean noEdit = c.main(() -> {
+                var event = new PlayerInteractEvent(rider.player(), Action.RIGHT_CLICK_BLOCK, null, sign.getBlock(), BlockFace.UP, EquipmentSlot.HAND);
+                Bukkit.getPluginManager().callEvent(event);
+                return event.useInteractedBlock() == Event.Result.DENY;
+            });
+            c.run(() -> rider.player().performCommand("교통 버스취소"));
+            boolean cancelled = c.await(() -> rider.saw("버스 대기를 취소했어요"), 5_000) && ended(c, rider, CANCELLED, before, 0);
+            boolean none = c.main(() -> value(rider, "wait_state").equals("none"));
+            var again = c.commandAny(rider, "교통 버스취소", 5_000, "예약한 버스가 없어요");
+            c.check("BUS-cancel", REFS, far && shown && noEdit && cancelled && none && Ctx.has(again, "예약한 버스가 없어요"), "예약 " + far
+                    + ", 화면 값 " + shown + ", 표지판 편집 막음 " + noEdit + ", 취소 " + cancelled + "/" + none + ", " + detail(c, rider, before));
         });
 
         c.scenario("BUS-hub", REFS, () -> {
@@ -364,7 +416,7 @@ final class BusPhases {
             c.ticks(5);
             history.addAll(c.main(admin::take));
             var totals = c.commandAny(admin, "shktransit totals", 5_000, "모두: 요금");
-            c.check("BUS-admin", REFS, Ctx.has(history, "bus_cityhall") && Ctx.has(history, "번호 ") && Ctx.has(totals, "버스 완료")
+            c.check("BUS-admin", REFS, Ctx.has(history, "bus_cityhall_east") && Ctx.has(history, "번호 ") && Ctx.has(totals, "버스 완료")
                     && Ctx.has(totals, "버스 취소"), "이력=" + history + ", 합계=" + totals);
         });
 
@@ -381,17 +433,21 @@ final class BusPhases {
             var bot = c.join("bus_island2");
             c.setBalance(bot, 10_000);
             stand(c, bot, a);
-            boolean stands = clickBus(c, bot);
-            var refused = c.commandAny(bot, "교통 이용 bus_cityhall", 5_000, "없어요", "갈 수 없어요", "도착했어요");
+            boolean stands = clickBoard(c, bot);
+            var refused = c.commandAny(bot, "교통 이용 bus_cityhall_east", 5_000, "없어요", "갈 수 없어요", "도착했어요");
             var arrived = c.commandAny(bot, "교통 이용 island2_b", 5_000, "도착했어요");
             boolean there = c.main(() -> near(bot, b));
             c.ticks(20);
             c.check("BUS-teleport", REFS, !opened.equals(shipped) && stands && !Ctx.has(refused, "도착했어요") && there
-                    && 10_000 - c.balance(bot) == 500, "버스 표시 " + stands + ", 1섬 정류장=" + refused + ", 이동=" + arrived + "/" + there
+                    && 10_000 - c.balance(bot) == 500, "안내 " + stands + ", 1섬 정류장=" + refused + ", 이동=" + arrived + "/" + there
                             + ", 기록 [" + trip(c, bot) + "], 낸 돈 " + (10_000 - c.balance(bot)));
             c.run(bot::quit);
         });
         c.run(admin::quit);
+    }
+
+    private static String value(Bot bot, String key) {
+        return me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(bot.player(), "%shktown_transit_" + key + "%");
     }
 
     /** 신청하고 버스가 설 때까지 기다려 객실에 들어갔는지 본다. */
@@ -430,10 +486,10 @@ final class BusPhases {
         });
     }
 
-    /** 근처에 버스가 나타나면(우클릭 폭 3.6) 우클릭한다. */
-    private static boolean clickBus(Ctx c, Bot bot) {
+    /** 노선도를 등록하지 않은 정류장의 안내 글자(우클릭 폭 1.6)를 우클릭한다. */
+    private static boolean clickBoard(Ctx c, Bot bot) {
         return c.await(() -> bot.player().getNearbyEntities(12, 6, 12).stream()
-                .filter(entity -> entity instanceof Interaction click && Math.abs(click.getInteractionWidth() - 3.6F) < 0.01)
+                .filter(entity -> entity instanceof Interaction click && Math.abs(click.getInteractionWidth() - 1.6F) < 0.01)
                 .findFirst().map(entity -> {
                     Bukkit.getPluginManager().callEvent(new PlayerInteractEntityEvent(bot.player(), entity, EquipmentSlot.HAND));
                     return true;

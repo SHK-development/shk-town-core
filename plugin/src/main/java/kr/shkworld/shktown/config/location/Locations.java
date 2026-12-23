@@ -29,6 +29,8 @@ public final class Locations {
     private static final List<String> NUMBERED_FILES = List.of("workbench.yml", "repair.yml", "navigation.yml");
     /** transit.yml에서는 객실의 하차벨과 노선도만 번호를 붙인 지점도 쓴다 (정류장·승강장은 적은 지점만). */
     private static final Pattern CABIN_LINE = Pattern.compile("(?<![A-Za-z0-9_-])(?:bell|map)\\s*:");
+    /** 버스 정류장의 노선도 블록. transit.yml의 bus에 정류장만 적혀 있으면 된다. */
+    private static final Pattern STOP_MAP_ID = Pattern.compile("(.+)" + LocationRegistry.STOP_MAP + "(?:_(?:[2-9]|[1-9][0-9]{1,2}))?");
     private static final Pattern NUMBERED_ID = Pattern.compile("(.+)_(?:[2-9]|[1-9][0-9]{1,2})");
 
     private final JavaPlugin plugin;
@@ -142,6 +144,8 @@ public final class Locations {
         var word = word(Pattern.quote(id));
         var numbered = NUMBERED_ID.matcher(id);
         var family = numbered.matches() ? word(Pattern.quote(numbered.group(1)) + "(?:_1)?") : word;
+        var stopMap = STOP_MAP_ID.matcher(id);
+        var stop = withNumbered && stopMap.matches() ? word(Pattern.quote(stopMap.group(1))) : null;
         var result = new ArrayList<String>();
         try (var files = Files.list(plugin.getDataFolder().toPath())) {
             for (var file : files.filter(each -> each.toString().endsWith(".yml")).sorted().toList()) {
@@ -149,7 +153,8 @@ public final class Locations {
                 boolean byName = name.equals("skinning.yml") && PenRooms.isRoomPoint(id);
                 boolean cabins = name.equals("transit.yml");
                 var uses = withNumbered && (cabins || NUMBERED_FILES.contains(name)) ? family : word;
-                if (byName || !name.equals(FILE) && Files.readString(file).lines()
+                if (byName || cabins && stop != null && busLines(Files.readString(file)).anyMatch(line -> stop.matcher(line).find())
+                        || !name.equals(FILE) && Files.readString(file).lines()
                         .anyMatch(line -> !line.strip().startsWith("#")
                                 && (word.matcher(line).find() || (!cabins || CABIN_LINE.matcher(line).find()) && uses.matcher(line).find()))) {
                     result.add(name);
@@ -159,6 +164,13 @@ public final class Locations {
             plugin.getLogger().log(Level.WARNING, "위치 ID를 쓰는 설정을 찾지 못했습니다: " + id, error);
         }
         return result;
+    }
+
+    /** transit.yml의 {@code bus:} 구간에서 주석이 아닌 줄. */
+    static java.util.stream.Stream<String> busLines(String yaml) {
+        return yaml.lines().dropWhile(line -> !line.startsWith("bus:")).skip(1)
+                .takeWhile(line -> line.isBlank() || line.startsWith(" ") || line.startsWith("#"))
+                .filter(line -> !line.strip().startsWith("#"));
     }
 
     private static Pattern word(String regex) {

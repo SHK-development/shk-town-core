@@ -131,6 +131,8 @@ class LocationRegistryTest {
         assertFalse(lake.contains("world", 31, 65, 30));
         assertFalse(lake.contains("other", 20, 65, 30));
         assertEquals(1, registry.zones().size());
+        assertEquals(List.of(lake), registry.zones("fishing"));
+        assertEquals(List.of(), registry.zones("mining"));
         assertEquals(5, registry.warnings().size(), registry.warnings().toString());
     }
 

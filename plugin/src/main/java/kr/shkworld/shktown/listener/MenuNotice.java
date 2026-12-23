@@ -35,6 +35,8 @@ public final class MenuNotice implements Listener {
     private static final int JOIN_TICKS = 10;
     /** 메뉴를 닫고 처리한 뒤 결과를 알리고 다시 여는 메뉴(선물함)를 기다리는 시간. */
     private static final int REOPEN_TICKS = 40;
+    /** 클릭 한 번에 오는 신호들은 이 안에 온다. */
+    private static final int CLICK_TICKS = 3;
     private static final String COLOR = "§x§2§F§4§F§9§4";
 
     private final JavaPlugin plugin;
@@ -156,6 +158,19 @@ public final class MenuNotice implements Listener {
                     draw(player, current);
                 }
             });
+        }
+    }
+
+    /**
+     * 블록이나 NPC를 클릭했다. 창이 닫혀 있다는 뜻이므로 그전 안내는 이제 열릴 창에 보이지 않게 한다. 같은 클릭으로 방금 온 안내는 남긴다.
+     */
+    public void clicked(UUID id) {
+        int now = plugin.getServer().getCurrentTick();
+        closed.computeIfPresent(id, (key, tick) -> now - tick > CLICK_TICKS ? null : tick);
+        waiting.computeIfPresent(id, (key, late) -> late.until() - REOPEN_TICKS < now - CLICK_TICKS ? null : late);
+        var current = showing.get(id);
+        if (current != null && now - current.lastTick > CLICK_TICKS) {
+            stop(id);
         }
     }
 

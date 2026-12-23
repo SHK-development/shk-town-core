@@ -135,6 +135,10 @@ public class SHKTown extends JavaPlugin {
             phoneToast.sent(player, message);
             menuNotice.sent(player, message);
         });
+        getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.StaleNotice(player -> {
+            phoneToast.clicked(player);
+            menuNotice.clicked(player);
+        }), this);
         // 시간 배율·리셋 주기(time.yml): 활동 코드가 시간을 쓰는 순간 읽으므로 가장 먼저 읽어 둔다.
         kr.shkworld.shktown.config.time.TimeSettings.reload(this);
         timeVersion = new kr.shkworld.shktown.config.time.TimeConfigVersion(this);
@@ -254,7 +258,7 @@ public class SHKTown extends JavaPlugin {
         }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
-            fishingGuard = FishingGuard.register(this, messages);
+            fishingGuard = FishingGuard.register(this, messages, locations);
         }
         // 농사 차단기도 같다: 초기화가 실패하면 CustomCrops 심기·수확이 막힌 채로 남는다 (farming.md).
         if (getServer().getPluginManager().isPluginEnabled("CustomCrops")) {
@@ -1574,7 +1578,10 @@ public class SHKTown extends JavaPlugin {
                 player -> premium != null && premium.status().isPremium(player.getUniqueId()));
         getServer().getPluginManager().registerEvents(buses, this);
         var boarding = payments == null ? null : new kr.shkworld.shktown.service.transit.BusBoarding(this, messages, settings::get,
-                this::transitBlockedStates, payments, mover, returns, buses, alphaData.events());
+                this::transitBlockedStates, payments, mover, returns, buses, alphaData.events(),
+                getServer().getPluginManager().isPluginEnabled("Glyphwork")
+                        ? kr.shkworld.shktown.service.transit.StopScreen.glyphwork(() -> settings.get().menus().busStop())
+                        : kr.shkworld.shktown.service.transit.StopScreen.NONE);
         if (boarding != null) {
             getServer().getPluginManager().registerEvents(boarding, this);
         }

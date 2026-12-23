@@ -15,6 +15,11 @@ public record Station(String id, TransitMode mode, String name, String island, S
         this(id, mode, name, world, world, x, y, z, yaw, pitch, side);
     }
 
+    /** 이 지점이 가리키는 블록인가. */
+    public boolean isBlock(String world, int x, int y, int z) {
+        return this.world.equals(world) && (int) Math.floor(this.x) == x && (int) Math.floor(this.y) == y && (int) Math.floor(this.z) == z;
+    }
+
     public enum Side {
         CITY, COUNTRYSIDE;
 

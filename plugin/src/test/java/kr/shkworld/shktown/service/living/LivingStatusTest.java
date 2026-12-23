@@ -34,9 +34,10 @@ class LivingStatusTest {
         status.registerProfession(LicenseType.WOODWORKING, java.util.Map.of(
                         5, new LivingStatus.Rule(1000, 800_000, java.util.Map.of()),
                         4, new LivingStatus.Rule(3500, 1_200_000, java.util.Map.of())),
+                new LivingStatus.Offer(500_000, java.util.Map.of("shktown:log_e", 16)), LivingStatus.HistoryReader.NOT_NEEDED,
                 (connection, player) -> player.equals(owner) ? java.util.Optional.of(new LivingStatus.Progress(4, 700))
                         : java.util.Optional.empty());
-        status.registerProfession(LicenseType.SMELTING, java.util.Map.of(),
+        status.registerProfession(LicenseType.SMELTING, java.util.Map.of(), null, (connection, player) -> player.equals(owner),
                 (connection, player) -> java.util.Optional.of(new LivingStatus.Progress(1, 99)));
 
         var values = status.read(null, owner, NOW);
@@ -50,10 +51,13 @@ class LivingStatusTest {
         assertEquals("1급", values.get("smelting_grade"));
         assertEquals("", values.get("smelting_xp_next_raw"), "최고 등급이면 다음 승급 경험치가 비어 있다");
         assertEquals("living.xp.max", values.get("smelting_xp"));
+        assertEquals("yes", values.get("woodworking_license_history"));
+        assertEquals("yes", values.get("smelting_license_history"));
 
         var stranger = status.read(null, UUID.randomUUID(), NOW);
         assertEquals("living.status.not-owned", stranger.get("woodworking_owned"), "내려놓았거나 없는 전문 라이센스");
         assertEquals("-", stranger.get("woodworking_grade"));
+        assertEquals("no", stranger.get("smelting_license_history"));
     }
 
     @Test

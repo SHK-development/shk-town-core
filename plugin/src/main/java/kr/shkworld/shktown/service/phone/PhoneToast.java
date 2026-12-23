@@ -27,6 +27,7 @@ public final class PhoneToast {
     static final double WIDE_LINE_WIDTH = 20;
     private static final Pattern SIZED = Pattern.compile("msg_(phone|wide)_([1-9])_([1-9])");
     private static final long JOIN_MILLIS = 1_000;
+    private static final long SAME_CLICK_MILLIS = 150;
     /** 한참 지난 안내는 지운다(퇴장 처리 없이 맵이 커지지 않게). 메뉴는 6초까지만 쓴다. */
     private static final long KEEP_MILLIS = 60_000;
 
@@ -56,6 +57,15 @@ public final class PhoneToast {
             return new Toast(joined, PhoneText.wrap(joined, LINES), now);
         });
         toasts.entrySet().removeIf(entry -> now - entry.getValue().at() > KEEP_MILLIS);
+    }
+
+    /**
+     * 블록이나 NPC를 클릭했다. 화면이 닫혀 있다는 뜻이므로 그전에 받은 안내는 이제 열릴 화면의 것이 아니다. 같은 클릭으로 방금 온 안내는
+     * 남긴다 (클릭 한 번에 신호가 여러 번 온다).
+     */
+    public void clicked(UUID player) {
+        long now = clock.millis();
+        toasts.computeIfPresent(player, (id, toast) -> now - toast.at() > SAME_CLICK_MILLIS ? null : toast);
     }
 
     /** {@code msg_line_<n>}, {@code msg_age}. 다른 키는 null. */

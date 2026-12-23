@@ -58,6 +58,12 @@ public final class ProfessionalProgressRepository {
         }
     }
 
+    /** 이 라이센스를 살 이력이 있는가 ({@link LicenseType#requiredHistory()}). 성장 기록은 라이센스를 해제해도 남는다. */
+    public boolean historyMet(Connection c, UUID playerId, LicenseType type) throws SQLException {
+        var required = type.requiredHistory();
+        return required.isEmpty() || find(c, playerId, required.get()).isPresent();
+    }
+
     /**
      * 보유를 기록하고 성장 기록이 없을 때만 3급·0 XP로 만든다 (재취득은 기존 등급·경험치 유지). 이미 보유하면 바뀌지 않는다.
      *

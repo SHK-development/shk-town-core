@@ -2,10 +2,8 @@ package kr.shkworld.shktown.service.living;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
@@ -28,8 +26,8 @@ final class PromotionChecklist {
     private static final java.util.regex.Pattern MATERIAL_FIELD =
             java.util.regex.Pattern.compile("promote_material_(\\d{1,2})(_state)?");
 
-    /** 재료 하나: 표시 이름, 가진 수, 필요한 수. */
-    record Material(String name, int have, int need) {
+    /** 재료 하나: 아이템 ID, 표시 이름, 가진 수, 필요한 수. */
+    record Material(String id, String name, int have, int need) {
         boolean met() {
             return have >= need;
         }
@@ -78,11 +76,8 @@ final class PromotionChecklist {
         if (rule == null) {
             return new Evaluation(null, xp, balance, List.of());
         }
-        // 많이 필요한 재료부터 보여 준다 (설정 Map은 순서를 보장하지 않는다).
-        var materials = rule.materials().entrySet().stream()
-                .sorted(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder())
-                        .thenComparing(Map.Entry.comparingByKey()))
-                .map(entry -> new Material(itemName.apply(entry.getKey()), held.applyAsInt(entry.getKey()), entry.getValue()))
+        var materials = OfferValues.ordered(rule.materials()).stream()
+                .map(entry -> new Material(entry.getKey(), itemName.apply(entry.getKey()), held.applyAsInt(entry.getKey()), entry.getValue()))
                 .toList();
         return new Evaluation(rule, xp, balance, materials);
     }
@@ -136,8 +131,7 @@ final class PromotionChecklist {
      * @return 모르는 field면 null
      */
     String notebook(String field, Evaluation evaluation) {
-        String state = evaluation == null ? NONE : evaluation.rule() == null ? MAX
-                : evaluation.locked() ? LOCKED : evaluation.ready() ? READY : SHORT;
+        String state = state(evaluation);
         switch (field) {
             case "promote":
                 return line(switch (state) { // 키를 그대로 적어 MessagesTest가 누락을 잡게 한다 (QA T-QA-033)
@@ -190,6 +184,12 @@ final class PromotionChecklist {
                 yield line("living.status.promote.materials-line", "materials", String.join(", ", parts));
             }
         };
+    }
+
+    /** @param evaluation 미보유면 null */
+    static String state(Evaluation evaluation) {
+        return evaluation == null ? NONE : evaluation.rule() == null ? MAX
+                : evaluation.locked() ? LOCKED : evaluation.ready() ? READY : SHORT;
     }
 
     private static String met(boolean met) {

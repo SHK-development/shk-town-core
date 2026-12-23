@@ -113,6 +113,24 @@ class BusRouteConfigTest {
         assertTrue(config.warnings().stream().noneMatch(w -> w.contains("객실")), "없는 번호는 경고하지 않는다: " + config.warnings());
     }
 
+    /** 정류장의 노선도는 정류장 ID에 _map을 붙여 등록하기만 하면 되고, 정류장 자리는 그대로다. */
+    @Test
+    void stopMapsAreFoundByTheStopId() {
+        Map<String, Object> points = new java.util.HashMap<>(Map.of("a", A, "b", B));
+        points.put("a_map", TransitTestNetwork.point("world", -5, 65, 3));
+        points.put("a_map_3", TransitTestNetwork.point("world", 40, 65, 3));
+        points.put("b_map_2", TransitTestNetwork.point("world", 9, 66, 3));
+        points.put("a_mapping", TransitTestNetwork.point("world", 1, 65, 3));
+
+        var network = parse(points, Map.of("fare", 500, "routes", List.of(Map.of("id", "r1", "mode", "teleport", "stops", List.of("a", "b"))))).network();
+        assertEquals(List.of("a_map", "a_map_3"), network.maps("a").stream().map(Station::id).toList());
+        assertEquals("a", network.stopByMap("world", -5, 65, 3).orElseThrow().id());
+        assertEquals("b", network.stopByMap("world", 9, 66, 3).orElseThrow().id());
+        assertEquals(Optional.empty(), network.stopByMap("world", -5, 66, 3));
+        assertEquals(Optional.empty(), network.stopByMap("world2", -5, 65, 3));
+        assertEquals(0, network.station(TransitMode.BUS, "a").orElseThrow().x());
+    }
+
     @Test
     void onlyDirectRoutesHaveAFareBetweenStopsAndTheCheapestWins() {
         var config = parse(Map.of("a", A, "b", B, "c", C), Map.of("fare", 500, "routes", List.of(
