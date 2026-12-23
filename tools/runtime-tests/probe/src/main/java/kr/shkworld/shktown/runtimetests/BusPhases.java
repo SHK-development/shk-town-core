@@ -172,16 +172,22 @@ final class BusPhases {
                 rider.player().performCommand(BOARD);
             });
             boolean inside = c.await(() -> rider.saw("버스를 탔어요") && near(rider, cabin), T);
-            // 타고 있는 동안 못 쓰는 아이템(휴대폰)을 든 채로 누른다
+            // 타고 있는 동안 못 쓰는 아이템(휴대폰)을 든 채로 누른다. 우클릭하면 바로 쓰이는 아이템(추가 인벤토리 확장권)으로도
+            // 누르는데, 벨을 누르면 금방 내리므로 같은 틱에 이어서 누른다
             boolean phone = WorkbenchPhases.holdFrom(c, rider, "shktown:service_smartphone");
-            useBlock(c, rider, bell.clone().add(0, 1, 0));
+            c.ticks(15);
+            boolean kept = c.main(() -> {
+                var inventory = rider.player().getInventory();
+                var held = inventory.getItemInMainHand();
+                rider.useOn(bell.getBlock());
+                inventory.setItemInMainHand(Ctx.item(TICKET, 1));
+                rider.useOn(bell.getBlock());
+                boolean left = inventory.getItemInMainHand().equals(Ctx.item(TICKET, 1)) && !rider.saw("에서 내렸어요");
+                inventory.addItem(held);
+                return left;
+            });
             boolean quiet = c.main(() -> !rider.saw("음식과 회복 아이템만") && !rider.saw("스마트폰을 쓸 수 없어요"));
             boolean pressed = c.main(() -> ((org.bukkit.block.data.Powerable) bell.getBlock().getBlockData()).isPowered());
-            // 우클릭하면 바로 쓰이는 아이템(추가 인벤토리 확장권)은 벨을 눌러도 줄지 않고, 내린 뒤에는 쓰인다
-            c.run(() -> rider.player().getInventory().addItem(Ctx.item(TICKET, 1)));
-            boolean ticket = WorkbenchPhases.holdFrom(c, rider, TICKET);
-            useBlock(c, rider, bell.clone().add(0, 1, 0));
-            boolean kept = ticket && c.count(rider, TICKET) == 1;
             boolean rang = c.await(() -> rider.saw("하차벨을 눌렀어요") || rider.saw("에서 내렸어요"), 5_000);
             boolean alighted = c.await(() -> rider.saw("에서 내렸어요"), T);
             c.ticks(10);
