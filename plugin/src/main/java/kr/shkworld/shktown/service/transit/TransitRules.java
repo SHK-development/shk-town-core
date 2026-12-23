@@ -7,14 +7,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import kr.shkworld.shktown.command.TransitCommand;
 import kr.shkworld.shktown.core.location.Zone;
 import kr.shkworld.shktown.message.Messages;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -33,8 +36,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * 버스·택시 안과 기차를 기다리는 동안의 제한 (TRANSIT-REQ-086), 정류장·역의 PvP 보호구역 (081).
  *
  * <p>타고 있는 동안에는 음식과 회복 아이템만 쓸 수 있고 공격, 설치, 다른 사람과의 거래, 직접 친 명령어를 막는다. 걷기와 점프는 막지
- * 않는다. 하차벨과 노선도({@link TransitClicks})는 취소된 우클릭도 받으므로 그대로 동작한다. 다른 기능이 먼저 반응하지 않게 가장
- * 먼저 판정한다.
+ * 않는다. 하차벨, 노선도, 개찰구({@link TransitClicks})는 아이템을 들고 눌러도 되고 손에 든 것만 쓰이지 않는다. 다른 기능이 먼저
+ * 반응하지 않게 가장 먼저 판정한다.
  */
 public final class TransitRules implements Listener {
     /** 다른 사람을 공격할 수 없는 구역의 종류 (/shkmap setzone). train은 기차 개찰구와 대기 구역이다. */
@@ -45,6 +48,7 @@ public final class TransitRules implements Listener {
     private final Messages messages;
     private final Predicate<Player> aboard;
     private final Predicate<ItemStack> healing;
+    private final BiPredicate<Player, Block> fixture;
     private final Supplier<List<Zone>> zones;
     private final Set<String> commands = new HashSet<>();
     private final Map<UUID, Integer> noticed = new HashMap<>();
@@ -52,13 +56,15 @@ public final class TransitRules implements Listener {
     /**
      * @param aboard  버스·택시 안이거나 기차를 기다리는가
      * @param healing 회복 아이템인가
+     * @param fixture 하차벨, 노선도, 개찰구처럼 타고 있는 동안 누르는 블록인가
      * @param zones   등록된 구역
      */
     public TransitRules(JavaPlugin plugin, Messages messages, Predicate<Player> aboard, Predicate<ItemStack> healing,
-                        Supplier<List<Zone>> zones) {
+                        BiPredicate<Player, Block> fixture, Supplier<List<Zone>> zones) {
         this.messages = messages;
         this.aboard = aboard;
         this.healing = healing;
+        this.fixture = fixture;
         this.zones = zones;
         var command = plugin.getCommand(TransitCommand.NAME);
         if (command != null) {
@@ -83,6 +89,10 @@ public final class TransitRules implements Listener {
     public void onUse(PlayerInteractEvent event) {
         if (event.getAction() != Action.PHYSICAL && event.getItem() != null && aboard.test(event.getPlayer())
                 && !allowed(event.getItem())) {
+            if (event.getAction() == Action.RIGHT_CLICK_BLOCK && fixture.test(event.getPlayer(), event.getClickedBlock())) {
+                event.setUseItemInHand(Event.Result.DENY); // 휴대폰을 든 채 벨을 눌러도 버튼은 눌리고 안내는 하지 않는다
+                return;
+            }
             refuse(event.getPlayer(), event, "item");
         }
     }

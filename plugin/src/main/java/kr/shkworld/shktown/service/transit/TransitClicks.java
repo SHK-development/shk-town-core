@@ -93,6 +93,12 @@ public final class TransitClicks implements Listener {
         return true;
     }
 
+    /** 타고 있는 객실의 하차벨이나 노선도, 또는 기차 개찰구인가. */
+    public static boolean fixture(TransitUse use, Player player, Block block) {
+        return use.gate(block) || use.buses().cabin(player)
+                .filter(cabin -> contains(cabin.bells(), block) || contains(cabin.maps(), block)).isPresent();
+    }
+
     /** @return 타고 있는 객실의 하차벨이나 노선도였으면 true */
     private boolean cabinUse(Player player, Block block) {
         var cabin = use.buses().cabin(player).orElse(null);

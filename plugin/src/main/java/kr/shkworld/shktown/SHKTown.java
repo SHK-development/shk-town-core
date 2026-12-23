@@ -1530,6 +1530,7 @@ public class SHKTown extends JavaPlugin {
                 transitUse::using, messages, adminAudit).enable();
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.service.transit.TransitRules(this, messages,
                 transitUse::aboard, item -> livingJobs != null && livingJobs.healing() != null && livingJobs.healing().heals(item),
+                (player, block) -> kr.shkworld.shktown.service.transit.TransitClicks.fixture(transitUse, player, block),
                 () -> locations.registry().zones()), this);
         if (smartphone != null) {
             smartphone.aboard(transitUse::aboard);
