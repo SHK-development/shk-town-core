@@ -18,6 +18,8 @@ public final class VirtualHealth {
     private final int max;
     /** 최대치가 아닌 플레이어만 둔다. 없으면 최대치. */
     private final Map<UUID, Double> current = new ConcurrentHashMap<>();
+    /** 플레이어별 추가 최대치 (최대 체력 증가 버프). */
+    private final Map<UUID, Integer> bonus = new ConcurrentHashMap<>();
 
     public VirtualHealth(int max) {
         if (max <= 0) {
@@ -30,9 +32,27 @@ public final class VirtualHealth {
         return max;
     }
 
+    /** 버프를 더한 이 플레이어의 최대치. */
+    public int max(UUID player) {
+        return max + bonus.getOrDefault(player, 0);
+    }
+
+    /**
+     * 추가 최대치를 바꾼다. 최대치가 달라지면 현재 체력의 비율을 유지한다 (POL-048). 늘렸다 줄이면 원래 값으로 돌아오므로
+     * 껐다 켜며 회복할 수 없다.
+     */
+    public void bonus(UUID player, int amount) {
+        int before = max(player);
+        bonus.put(player, Math.max(0, amount));
+        int after = max(player);
+        if (after != before) {
+            current.computeIfPresent(player, (id, value) -> value * after / before);
+        }
+    }
+
     /** 소수 값. */
     public double value(UUID player) {
-        return current.getOrDefault(player, (double) max);
+        return current.getOrDefault(player, (double) max(player));
     }
 
     /** 화면 값: 올림한 정수. */
@@ -42,6 +62,7 @@ public final class VirtualHealth {
 
     /** 0~최대치로 맞춰 저장한다. */
     public void set(UUID player, double value) {
+        int max = max(player);
         double clamped = Double.isNaN(value) ? max : Math.max(0, Math.min(max, value));
         if (clamped >= max) {
             current.remove(player);
@@ -58,9 +79,9 @@ public final class VirtualHealth {
     /** {@code %shktown_<key>%} 값. health = "80/100", health_current = "80", health_max = "100". 그 밖은 빈 값. */
     public String placeholder(UUID player, String key) {
         return switch (key) {
-            case "health" -> current(player) + "/" + max;
+            case "health" -> current(player) + "/" + max(player);
             case "health_current" -> String.valueOf(current(player));
-            case "health_max" -> String.valueOf(max);
+            case "health_max" -> String.valueOf(max(player));
             default -> "";
         };
     }

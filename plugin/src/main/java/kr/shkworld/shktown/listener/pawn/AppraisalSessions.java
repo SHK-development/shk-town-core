@@ -9,6 +9,8 @@ import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.pawn.AppraisalRules;
 import kr.shkworld.shktown.core.pawn.AppraisalRules.Verdict;
 import kr.shkworld.shktown.core.pawn.PawnRules;
+import kr.shkworld.shktown.core.vitals.BuffLookup;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
@@ -143,6 +145,7 @@ public final class AppraisalSessions implements Listener {
     private final Predicate<String> available;
     /** 감정 보상 지급 (현금다발 원금 기록 포함). 지급한 것의 표시 목록을 돌려준다. */
     private final BiFunction<Player, Map<String, Integer>, List<String>> give;
+    private BuffLookup buffs = BuffLookup.NONE;
     private final PlayerTasks tasks;
     private final Services services;
     /** 대리 감정 화면의 [뒤로] (전당포 첫 화면). */
@@ -172,6 +175,11 @@ public final class AppraisalSessions implements Listener {
         this.tasks = tasks;
         this.services = services;
         this.back = back;
+    }
+
+    /** 직접 감정에 적용할 버프 (core/buffs.md). 대리 감정에는 쓰지 않는다. */
+    public void buffs(BuffLookup buffs) {
+        this.buffs = buffs;
     }
 
     /** 다시 읽은 조건으로 바꾼다. 이미 열린 화면과 진행 중인 감정은 이전 조건으로 끝난다. */
@@ -593,7 +601,8 @@ public final class AppraisalSessions implements Listener {
         var odds = appraisal.odds().get(session.target);
         var table = session.screen.terms.pawn().appraisals().get(session.target);
         var mode = session.screen.mode;
-        var verdict = AppraisalRules.judge(odds, table, mode == Mode.DIRECT ? session.bonus : 0, ThreadLocalRandom.current());
+        var work = mode == Mode.DIRECT ? WorkBuffs.of(buffs, id, LicenseType.APPRAISAL) : WorkBuffs.NONE;
+        var verdict = AppraisalRules.judge(odds, table, mode == Mode.DIRECT ? session.bonus : 0, work, ThreadLocalRandom.current());
         var magnifier = appraisal.magnifierItem();
         String targetName = CustomItems.displayName(session.target);
         List<String> got = List.of();
@@ -613,7 +622,7 @@ public final class AppraisalSessions implements Listener {
             }
         }
         player.saveData();
-        int xp = mode == Mode.DIRECT ? appraisal.experience(session.target, verdict) : 0;
+        int xp = mode == Mode.DIRECT ? work.experience(appraisal.experience(session.target, verdict)) : 0;
         events.record(player, "appraisal_done", (mode == Mode.PROXY ? "proxy:" : "direct:")
                 + (verdict instanceof Verdict.Success ? "ok:" : "fail:") + xp + ":" + session.elapsedTicks + ":" + session.target);
         plugin.getLogger().info("[감정] " + (mode == Mode.PROXY ? "대리" : "직접(" + session.grade + ")") + ": player="

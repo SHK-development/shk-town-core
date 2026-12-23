@@ -49,6 +49,13 @@ public final class Production {
         }
     }
 
+    /** 다음 주기부터 쓸 시간. 주기 중간에는 바꾸지 않는다 (버프가 켜지거나 꺼져도 시작한 주기는 그 시간대로 끝난다). */
+    public void cycleTicks(long ticks) {
+        if (elapsed == 0) {
+            cycleTicks = Math.max(1, ticks);
+        }
+    }
+
     /** 진행 중인 주기는 버린다 (아직 아무것도 차감하지 않았다). */
     public void stop(StopReason reason) {
         if (state == State.RUNNING) {

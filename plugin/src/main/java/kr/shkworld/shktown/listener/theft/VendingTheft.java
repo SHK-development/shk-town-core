@@ -4,9 +4,8 @@ import kr.shkworld.shktown.config.location.LocationRefs;
 import kr.shkworld.shktown.config.theft.TheftSettings;
 import kr.shkworld.shktown.config.theft.TheftSiteList;
 import kr.shkworld.shktown.config.time.TimeSettings;
-import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
-import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.theft.Facility;
@@ -262,8 +261,12 @@ public final class VendingTheft implements Listener {
         var id = player.getUniqueId();
         player.sendActionBar(messages.get("theft.lockpicking"));
         var task = plugin.getServer().getScheduler().runTaskLater(plugin, () -> finishLockpick(player, key),
-                Math.max(1, settings.lockpickMillis() / 50));
+                work(id).ticks((int) Math.max(1, settings.lockpickMillis() / 50)));
         picking.put(id, new Picking(key, player.getLocation(), task));
+    }
+
+    private WorkBuffs work(UUID player) {
+        return WorkBuffs.of(buffs, player, LicenseType.THEFT);
     }
 
     private void finishLockpick(Player player, String key) {
@@ -286,7 +289,7 @@ public final class VendingTheft implements Listener {
         CustomItems.take(player, new HashMap<>(Map.of(vending.lockpickItem(), 1)));
         player.saveData();
         var grade = grades.getOrDefault(id, kr.shkworld.shktown.core.license.ProfessionalGrade.GRADE_3);
-        if (!settings.odds().roll(grade, ThreadLocalRandom.current())) {
+        if (!settings.odds().roll(grade, work(id).value(WorkBuffs.Part.SUCCESS), ThreadLocalRandom.current())) {
             events.record(player, "theft", "lockpick_fail");
             messages.send(player, "theft.lockpick-failed");
             return;
@@ -360,14 +363,15 @@ public final class VendingTheft implements Listener {
             return;
         }
         var grade = grades.getOrDefault(id, kr.shkworld.shktown.core.license.ProfessionalGrade.GRADE_3);
-        boolean stolen = settings.odds().roll(grade, random);
+        var work = work(id);
+        boolean stolen = settings.odds().roll(grade, work.value(WorkBuffs.Part.SUCCESS), random);
         events.record(player, "theft", stolen ? "stolen" : "steal_fail");
-        grantXp(id, stolen ? vending.xpSuccess() : vending.xpFailure());
+        grantXp(id, work.experience(stolen ? vending.xpSuccess() : vending.xpFailure()));
         if (stolen) {
-            // 절도 추가 획득 버프 (COOK-REQ-043): 성공했을 때만 판정하며, 실패에는 영향이 없다. 같은 보상에 1개를 더한다.
-            int extra = BuffMath.chance(buffs.total(id, BuffEffect.EXTRA_THEFT), random) ? 1 : 0;
+            // 추가 획득(+1) 뒤 2배 획득을 판정한다. 성공했을 때만 판정하며 같은 보상의 수량만 늘린다 (core/buffs.md).
+            int amount = work.doubled(vending.rewardAmount() + (work.extra(random) ? 1 : 0), random);
             long rewardDelay = TimeSettings.millis("theft-reward", vending.rewardDelayMillis());
-            rewards.add(id, vending.rewardItem(), vending.rewardAmount() + extra, now + rewardDelay);
+            rewards.add(id, vending.rewardItem(), amount, now + rewardDelay);
             plugin.getLogger().info("[절도] 자판기 절도 성공: player=" + id + ", site=" + key);
             messages.send(player, "theft.stolen", "minutes", Math.max(1, (rewardDelay + 59_999) / 60_000));
         } else {

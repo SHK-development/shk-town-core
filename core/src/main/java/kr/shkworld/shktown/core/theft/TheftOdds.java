@@ -21,7 +21,8 @@ public record TheftOdds(double basePercent, double stepPercent) {
         return basePercent + stepPercent * (ProfessionalGrade.GRADE_3.number() - grade.number());
     }
 
-    public boolean roll(ProfessionalGrade grade, RandomGenerator random) {
-        return random.nextDouble() * 100 < percent(grade);
+    /** @param bonus 성공률에 더하는 버프 %p */
+    public boolean roll(ProfessionalGrade grade, double bonus, RandomGenerator random) {
+        return random.nextDouble() * 100 < percent(grade) + bonus;
     }
 }

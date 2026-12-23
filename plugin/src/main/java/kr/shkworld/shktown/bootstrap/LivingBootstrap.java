@@ -52,6 +52,7 @@ public final class LivingBootstrap {
     /** 영수증 결제를 쓸 수 없으면 null (아이템 구매는 기존 출금 경로). */
     private final kr.shkworld.shktown.service.economy.ItemPurchases purchases;
     private final ResourceNodeRespawns respawns;
+    private final kr.shkworld.shktown.core.vitals.BuffSources buffs = new kr.shkworld.shktown.core.vitals.BuffSources();
     private final ResourceNodeListener resourceNodes;
     /** ModelEngine이 있을 때만. 모델 등록 전에 로드된 노드의 모델을 다시 씌운다. */
     private kr.shkworld.shktown.integration.modelengine.NodeModelRepair nodeModels;
@@ -130,6 +131,9 @@ public final class LivingBootstrap {
         this.healthService = healthConfig == null ? null : new kr.shkworld.shktown.service.health.HealthService(plugin, health,
                 healthConfig, messages, (id, vital, min) -> this.vitals != null && this.vitals.atLeast(id, vital, min),
                 player -> slaughter != null && slaughter.inSession(player));
+        if (healthService != null) {
+            healthService.buffs(buffs);
+        }
         this.vitals = enableVitals(source, messages, tutorial);
         this.resourceNodes.buffs(buffs());
         if (healthConfig != null) {
@@ -506,7 +510,7 @@ public final class LivingBootstrap {
     private void enableMelee() {
         try {
             var rules = kr.shkworld.shktown.config.combat.MeleeRulesLoader.load(plugin.getConfig());
-            var listener = new kr.shkworld.shktown.listener.combat.MeleeListener(rules);
+            var listener = new kr.shkworld.shktown.listener.combat.MeleeListener(rules, buffs);
             plugin.getServer().getPluginManager().registerEvents(listener, plugin);
             configs.registerKeys(yaml -> {
                 var next = kr.shkworld.shktown.config.combat.MeleeRulesLoader.load(yaml);
@@ -546,9 +550,9 @@ public final class LivingBootstrap {
         }
     }
 
-    /** 요리 버프 값을 읽는 창구. 능력치 기능을 켜지 못했으면 버프 없음(NONE). */
-    public kr.shkworld.shktown.core.vitals.BuffLookup buffs() {
-        return vitals == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : vitals;
+    /** 모든 출처를 더한 버프 (core/buffs.md). 능력치 기능을 켜지 못했으면 음식·음료 버프만 빠진다. */
+    public kr.shkworld.shktown.core.vitals.BuffSources buffs() {
+        return buffs;
     }
 
     /**
@@ -562,11 +566,19 @@ public final class LivingBootstrap {
             var vitalsStorage = new kr.shkworld.shktown.persistence.vitals.PlayerVitalsStorage();
             vitalsStorage.initialize(source);
             var service = new kr.shkworld.shktown.service.vitals.VitalsService(plugin, source, vitalsStorage, config, messages, health,
-                    tutorial);
+                    tutorial, buffs);
             service.enable();
+            buffs.add(service);
+            buffs.caps(config.buffCaps());
             new kr.shkworld.shktown.command.admin.VitalsCommands(plugin, service, healthService, messages, audit).enable();
-            configs.register("vitals", yaml -> LiveConfigs.Change.of(
-                    service.reload(kr.shkworld.shktown.config.vitals.VitalsConfig.load(yaml))));
+            configs.register("vitals", yaml -> {
+                var next = kr.shkworld.shktown.config.vitals.VitalsConfig.load(yaml);
+                var apply = service.reload(next);
+                return LiveConfigs.Change.of(() -> {
+                    buffs.caps(next.buffCaps());
+                    apply.run();
+                });
+            });
             return service;
         } catch (IOException | SQLException | RuntimeException error) {
             plugin.getLogger().log(Level.SEVERE, "능력치(배고픔·목마름)를 켜지 못했습니다 (vitals.yml·player_vitals 확인). "

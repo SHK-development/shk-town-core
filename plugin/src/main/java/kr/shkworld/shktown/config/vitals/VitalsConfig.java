@@ -24,8 +24,10 @@ import java.util.Set;
  * @param buffs     버프 종류 ID → 표시 정보
  * @param huds      Core가 플레이어마다 켜고 끄는 BetterHud 상시 HUD (체력·능력치와 버프 칸)
  * @param pause     감소를 멈추는 조건 (VITAL-REQ-010)
+ * @param buffCaps  효과별 합계 상한. 없는 효과는 상한 없음
  */
-public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs, List<String> huds, Pause pause) {
+public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs, List<String> huds, Pause pause,
+                           Map<BuffEffect, Double> buffCaps) {
     /**
      * 감소 정지 조건. 창작·관전 모드와 오프라인(접속 중이 아님)은 늘 멈춘다. 잠수 알바·기절·교도소 수감 중에는 멈추지 않는다.
      *
@@ -45,6 +47,7 @@ public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs,
         buffs = Collections.unmodifiableMap(new LinkedHashMap<>(buffs));
         huds = List.copyOf(huds);
         Objects.requireNonNull(pause, "pause");
+        buffCaps = Map.copyOf(buffCaps);
     }
 
     public static VitalsConfig load(ConfigurationSection config) {
@@ -67,18 +70,37 @@ public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs,
                 var effectName = buffSection.getString(key + ".effect");
                 BuffEffect effect = null;
                 if (effectName != null) {
-                    try {
-                        effect = BuffEffect.valueOf(effectName.toUpperCase(Locale.ROOT));
-                    } catch (IllegalArgumentException error) {
-                        throw new IllegalArgumentException("vitals.yml buffs." + key + ".effect를 알 수 없습니다: " + effectName);
-                    }
+                    effect = effect(effectName, "vitals.yml buffs." + key + ".effect를");
                 }
                 buffs.put(key, new BuffKind(key, label, icon, effect, buffSection.getDouble(key + ".value")));
             }
         }
         var huds = config.isList("huds") ? config.getStringList("huds") : List.of("shk_vitals_hud");
         var pause = new Pause(config.getBoolean("pause.tutorial", true), config.getString("pause.permission", ""), Set.copyOf(config.getStringList("pause.worlds")));
-        return new VitalsConfig(vitals, buffs, huds.stream().filter(hud -> !hud.isBlank()).distinct().toList(), pause);
+        return new VitalsConfig(vitals, buffs, huds.stream().filter(hud -> !hud.isBlank()).distinct().toList(), pause, caps(config));
+    }
+
+    private static BuffEffect effect(String name, String where) {
+        try {
+            return BuffEffect.valueOf(name.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException(where + " 알 수 없습니다: " + name);
+        }
+    }
+
+    private static Map<BuffEffect, Double> caps(ConfigurationSection config) {
+        var caps = new EnumMap<BuffEffect, Double>(BuffEffect.class);
+        var section = config.getConfigurationSection("buff-caps");
+        if (section != null) {
+            for (var key : section.getKeys(false)) {
+                double cap = section.getDouble(key, -1);
+                if (cap < 0) {
+                    throw new IllegalArgumentException("vitals.yml buff-caps." + key + "는 0 이상의 숫자여야 합니다: " + section.get(key));
+                }
+                caps.put(effect(key, "vitals.yml buff-caps의 효과를"), cap);
+            }
+        }
+        return caps;
     }
 
     /** PlaceholderAPI에서 능력치보다 먼저 쓰인 이름 (%shktown_&lt;id&gt;% 충돌 방지). health는 VitalRules가 막는다. */

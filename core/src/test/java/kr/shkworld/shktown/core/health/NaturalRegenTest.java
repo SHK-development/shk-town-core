@@ -16,7 +16,7 @@ class NaturalRegenTest {
     private static NaturalRegen.Step seconds(NaturalRegen regen, double health, int waited, boolean ok, int count) {
         var step = new NaturalRegen.Step(health, waited);
         for (int i = 0; i < count; i++) {
-            step = regen.step(step.health(), step.waited(), ok);
+            step = regen.step(step.health(), step.waited(), ok, 0);
         }
         return step;
     }
@@ -39,7 +39,7 @@ class NaturalRegenTest {
         assertEquals(10, seconds(REGEN, 10, 0, false, 100).health(), "목마름 79 (조건 불충족)");
         var waited = seconds(REGEN, 10, 0, true, 9);
         assertEquals(9, waited.waited());
-        var cut = REGEN.step(waited.health(), waited.waited(), false);
+        var cut = REGEN.step(waited.health(), waited.waited(), false, 0);
         assertEquals(0, cut.waited(), "끊기면 0부터");
         assertEquals(10, seconds(REGEN, cut.health(), cut.waited(), true, 9).health(), "다시 10초가 필요하다");
         assertEquals(11, seconds(REGEN, cut.health(), cut.waited(), true, 10).health());
@@ -54,5 +54,12 @@ class NaturalRegenTest {
         assertThrows(IllegalArgumentException.class, () -> new NaturalRegen(List.of(), 80, 30, 1, 0));
         assertThrows(IllegalArgumentException.class, () -> new NaturalRegen(List.of(), -1, 30, 1, 10));
         assertThrows(IllegalArgumentException.class, () -> new NaturalRegen(List.of(), 80, 30, -1, 10));
+    }
+
+    @Test
+    void buffAddsToAmountButNotToTheCeiling() {
+        assertEquals(30, REGEN.step(28, 9, true, 3).health(), "버프 통합표 예시: 28 + (1 + 3) → 상한 30");
+        assertEquals(24, REGEN.step(20, 9, true, 3).health());
+        assertEquals(50, REGEN.step(50, 9, true, 3).health(), "30보다 높으면 버프가 있어도 오르지 않는다");
     }
 }

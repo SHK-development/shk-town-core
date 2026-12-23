@@ -82,6 +82,10 @@ vitals:
       'shktown:facility_water': 35          # 생수 [확정] 요리 라이센스 12-17판 3.바, COOK-REQ-030
       'shktown:facility_canned_drink': 20   # 캔음료 [임시, 기획 대기] (CraftEngine에 마시기 동작이 정의되면 적용된다)
 
+# 버프 합계 상한 (효과별). 효과 이름은 buffs의 effect와 같고, 값의 단위도 그 효과와 같다. 적지 않은 효과는 상한이 없다.
+# 획득·소모 방지 확률은 여기에 적지 않아도 100%에서 멈추고, 작업 시간은 0.1초 아래로 줄지 않는다. 예: { worktime_wood: 50, success_craft: 20 }
+buff-caps: {}
+
 # 버프 종류 (요리 명세 COOK-REQ-040~046). label = HUD 이름, icon = HUD 아이콘 키(없는 키는 buff_unknown으로 보인다),
 # effect = 판정 효과(BuffEffect), value = 효과 값(%p·%·이동속도). effect가 없으면 표시만 한다.
 # 같은 ID를 다시 받으면 남은 시간·횟수를 더하고, 같은 효과·다른 수치(다른 ID)는 각자 시간을 유지하며 겹치는 동안 값을 더한다 (COOK-REQ-045).

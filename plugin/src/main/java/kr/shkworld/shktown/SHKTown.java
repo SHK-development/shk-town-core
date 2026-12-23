@@ -1116,6 +1116,7 @@ public class SHKTown extends JavaPlugin {
                         new kr.shkworld.shktown.listener.pawn.Pawnshop.Appraising(appraisalRules, appraisalServices,
                                 economy.pawnPurchases()));
                 pawnshop.playEvents(alphaData.events());
+                pawnshop.buffs(livingJobs == null ? null : livingJobs.buffs());
                 pawnshop.screen(pawnScreen(getConfig(), getLogger()::warning));
                 pawnshop.enable();
                 var pawn = pawnshop;

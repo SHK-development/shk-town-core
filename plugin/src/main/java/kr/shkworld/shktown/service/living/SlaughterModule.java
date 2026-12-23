@@ -10,8 +10,8 @@ import kr.shkworld.shktown.core.living.slaughter.SlaughterEntryPlan;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterRules;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession;
 import kr.shkworld.shktown.core.living.slaughter.SlaughterSession.End;
-import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.integration.mythicmobs.MythicSpawner;
 import kr.shkworld.shktown.listener.living.LifeExperienceGainedEvent;
@@ -146,11 +146,10 @@ public final class SlaughterModule {
         this.buffs = buffs == null ? BuffLookup.NONE : buffs;
     }
 
-    /** 처치 보상 판정. 고기 추가 확률에 기본 산출물 추가 버프를 더해 판정하는 순간의 값으로 한 번 굴린다 (COOK-REQ-040). */
+    /** 처치 보상 판정. 판정하는 순간의 버프를 더한다 (core/buffs.md). */
     private Map<String, Integer> rollRewards(SlaughterRules.Animal animal, int grade,
                                              UUID player) {
-        return rules.rewards(animal, grade, buffs.total(player,
-                BuffEffect.EXTRA_SLAUGHTER), ThreadLocalRandom.current());
+        return rules.rewards(animal, grade, WorkBuffs.of(buffs, player, LicenseType.SKINNING), ThreadLocalRandom.current());
     }
 
     /** 개인 설정(효과음·힌트)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
@@ -718,11 +717,12 @@ public final class SlaughterModule {
         var id = owner.getUniqueId();
         // 경험치는 DB(비동기), 아이템은 즉시. 공간은 마지막 공격 전에 검증했고(blockLethalHit), 그래도 부족하면 초과분만 발밑에 떨어진다.
         active.pendingRewards++;
+        int xp = WorkBuffs.of(buffs, id, LicenseType.SKINNING).experience(animal.xp());
         // 상한(현재 등급 승급 기준, 5급은 experience-cap)은 저장소가 적용한다 (LivingBootstrap에서 등록)
-        tasks.run(id, connection -> licenses.grantExperience(connection, id, LicenseType.SKINNING, animal.xp()), granted -> {
+        tasks.run(id, connection -> licenses.grantExperience(connection, id, LicenseType.SKINNING, xp), granted -> {
             active.pendingRewards--;
             if (granted < 0) {
-                plugin.getLogger().warning("도축 경험치 미반영 (라이센스 기록 없음): player=" + id + ", xp=" + animal.xp());
+                plugin.getLogger().warning("도축 경험치 미반영 (라이센스 기록 없음): player=" + id + ", xp=" + xp);
                 return;
             }
             if (granted > 0) {
@@ -731,7 +731,7 @@ public final class SlaughterModule {
             }
         }, () -> {
             active.pendingRewards--;
-            plugin.getLogger().severe("도축 경험치 기록 실패: player=" + id + ", xp=" + animal.xp());
+            plugin.getLogger().severe("도축 경험치 기록 실패: player=" + id + ", xp=" + xp);
         });
         var rolled = active.rolled.remove(deadAnimal);
         var rewards = rolled != null ? rolled : rollRewards(animal, active.grade, owner.getUniqueId());

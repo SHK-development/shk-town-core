@@ -8,9 +8,8 @@ import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.treasury.TreasuryTypes;
-import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
-import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.core.workbench.ClickCounter;
 import kr.shkworld.shktown.core.workbench.CraftRoll;
 import kr.shkworld.shktown.core.workbench.Production;
@@ -39,11 +38,13 @@ import org.bukkit.scheduler.BukkitTask;
 import javax.sql.DataSource;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.random.RandomGenerator;
 import java.util.function.Function;
 import java.util.logging.Level;
 
@@ -79,13 +80,13 @@ public final class WorkbenchEngine {
     private final Map<UUID, WorkbenchMaterials> materials = new ConcurrentHashMap<>();
     private final Map<String, WorkbenchMaterials.Look> looks = new HashMap<>();
     private BukkitTask ticker;
-    /** 버프 값을 읽는 창구 (능력치 기능이 꺼졌으면 NONE). 판정하는 순간 읽는다 (COOK-REQ-042·044). */
+    /** 버프 값을 읽는 창구 (능력치 기능이 꺼졌으면 NONE). 판정하는 순간 읽는다 (core/buffs.md). */
     private BuffLookup buffs = BuffLookup.NONE;
     /** 알파 플레이 기록 (alpha-data.md): 생산 결과·멈춘 이유. 꺼져 있으면 NONE. */
     private volatile PlayEvents events = PlayEvents.NONE;
     /** 클릭 조리 중 재료 부족 등으로 클릭이 막힌 것을 이번 생산에서 이미 기록한 플레이어 (메인 스레드). 클릭마다 남기지 않는다. */
     private final java.util.Set<UUID> clickBlockNoted = new java.util.HashSet<>();
-    /** 제작·가공·제련 파괴 방지 버프를 반영할지 (COOK-REQ-042 적용안이라 설정 스위치, 기본 꺼짐). */
+    /** 실패할 때 재료 파괴 확률을 줄이는 버프를 반영할지 (workbench.yml buff-protection). */
     private boolean buffProtection;
     /** 요리 추가 획득 대상이면 추가 1회분 (COOK-REQ-044). 요리가 꺼졌으면 항상 비어 있다. */
     private Function<Recipe, Optional<ExtraCooking.Batch>> extraCooking = recipe -> Optional.empty();
@@ -266,6 +267,7 @@ public final class WorkbenchEngine {
             }
             var session = new WorkbenchSession(id, placed, profession, anchor.clone(), view, opening.grade());
             session.quick(opening.quick());
+            session.work(() -> WorkBuffs.of(buffs, id, profession.license()));
             if (sessions.containsKey(id) || full(placed)) {
                 messages.send(player, "workbench.station-busy", "station", placed.station().name());
                 return;
@@ -444,6 +446,7 @@ public final class WorkbenchEngine {
         }
         boolean wasRunning = session.production().state() == Production.State.RUNNING;
         session.production().start();
+        session.production().cycleTicks(session.cycleTicks(recipe.get()));
         if (wasRunning) {
             refresh(player, session);
         } else {
@@ -747,36 +750,33 @@ public final class WorkbenchEngine {
             return;
         }
         var stock = stock(player, session);
+        var work = session.work();
+        var random = ThreadLocalRandom.current();
         boolean success;
         var produced = new java.util.TreeMap<String, Integer>(); // 도감에 남길, 실제로 지급한 산출물
         if (recipe.rewardTable()) {
             // 보상표(재활용): 대상·망치는 결과와 관계없이 소모하고, 보상마다 독립 판정한 것만 준다. 하나라도 얻으면 성공.
-            var got = CraftRoll.rollRewards(recipe, session.rewardBonus(), ThreadLocalRandom.current());
+            var got = CraftRoll.rollRewards(recipe, session.rewardBonus(), random);
             stock.take(recipe.inputs());
-            for (var stack : WorkbenchItems.stacks(got)) {
-                stock.give(stack);
-            }
+            var doubled = work.doubled(got, random);
+            give(stock, receivable(stock, doubled) ? doubled : got);
             success = !got.isEmpty();
             if (!success) {
                 messages.send(player, "workbench.reward-failed");
             }
-        } else if (CraftRoll.roll(recipe, buffedSuccessRate(player, session, recipe), buffedProtection(player, session),
-                ThreadLocalRandom.current()) instanceof CraftRoll.Outcome.Failure failure) {
+        } else if (CraftRoll.roll(recipe, session.successRate(recipe),
+                buffProtection ? work.value(WorkBuffs.Part.PROTECT) : 0, random) instanceof CraftRoll.Outcome.Failure failure) {
             success = false;
             if (!failure.destroy().isEmpty()) {
                 stock.take(failure.destroy());
             }
         } else {
             success = true;
-            stock.take(recipe.inputs());
-            for (var stack : WorkbenchItems.outputs(recipe)) {
-                stock.give(stack);
-            }
-            recipe.successItems().forEach((id, amount) -> produced.merge(id, amount, Integer::sum));
-            giveExtraCooking(player, stock, recipe).forEach((id, amount) -> produced.merge(id, amount, Integer::sum));
+            stock.take(CraftRoll.consumed(recipe.inputs(), work.value(WorkBuffs.Part.KEEP), random));
+            produced.putAll(giveProducts(session, stock, recipe, work, random));
         }
         recipe.tool().ifPresent(tool -> items.wearTool(player, tool));
-        if (CraftRoll.hammerConsumed(recipe, success, ThreadLocalRandom.current())) {
+        if (CraftRoll.hammerConsumed(recipe, success, work.value(WorkBuffs.Part.PROTECT_TOOL), random)) {
             CustomItems.take(player, new HashMap<>(Map.of(recipe.hammer().orElseThrow().item(), 1)));
         }
         if (recipe.blueprint().isPresent()) {
@@ -798,7 +798,8 @@ public final class WorkbenchEngine {
         session.production().completeCycle(success);
         // 세부 {@code <레시피 ID>:<1회 생산 틱 수>} (시간 배율 적용): 생산 횟수 x 틱으로 작업대에서 보낸 시간을 계산한다
         events.record(player, success ? "craft_ok" : "craft_fail", recipe.id() + ":" + session.production().cycleTicks());
-        int xp = success ? recipe.successXp() : recipe.failureXp();
+        session.production().cycleTicks(session.cycleTicks(recipe)); // 다음 주기부터 지금 버프로 줄인 시간을 쓴다
+        int xp = work.experience(success ? recipe.successXp() : recipe.failureXp());
         if (xp > 0) {
             grantXp(session, xp);
         }
@@ -816,52 +817,47 @@ public final class WorkbenchEngine {
         blocker(player, session, recipe).ifPresent(reason -> halt(player, session, reason));
     }
 
-    /** 성공률 버프 (COOK-REQ-042): 레시피·등급·작업대 성공률에 이 직업의 성공률 버프 %p를 더한다. 판정하는 순간 읽는다. */
-    private double buffedSuccessRate(Player player, WorkbenchSession session, Recipe recipe) {
-        double rate = session.successRate(recipe);
-        var effect = switch (session.profession().license()) {
-            case CRAFTING -> BuffEffect.SUCCESS_CRAFT;
-            case WOODWORKING -> BuffEffect.SUCCESS_PROCESS;
-            case SMELTING -> BuffEffect.SUCCESS_SMELT;
-            default -> null;
-        };
-        return effect == null ? rate : BuffMath.successRate(rate, buffs.total(player.getUniqueId(), effect));
-    }
-
-    /** 파괴 방지 버프 %p (COOK-REQ-042). 설정 스위치가 꺼져 있거나 해당 직업이 아니면 0. */
-    private double buffedProtection(Player player, WorkbenchSession session) {
-        if (!buffProtection) {
-            return 0;
-        }
-        var effect = switch (session.profession().license()) {
-            case CRAFTING -> BuffEffect.PROTECT_CRAFT;
-            case WOODWORKING -> BuffEffect.PROTECT_PROCESS;
-            case SMELTING -> BuffEffect.PROTECT_SMELT;
-            default -> null;
-        };
-        return effect == null ? 0 : buffs.total(player.getUniqueId(), effect);
-    }
-
     /**
-     * 요리 추가 획득 (COOK-REQ-044): 완성 음식 성공 회차마다 EXTRA_COOKING% 확률로 같은 음식 1개를 더 준다. 추가분은 석탄·
-     * 그릇을 1개씩 더 쓰고, 재료가 없거나 받을 자리가 없으면 기본 산출만 한다. 경험치는 다시 주지 않는다.
+     * 성공 산출물을 준다 (core/buffs.md): 추가 획득으로 기본 결과물 1개를 더한 뒤 종류마다 2배를 판정한다. 요리의 추가 획득은
+     * 완성 음식만이고 석탄·그릇을 1개씩 더 쓴다 (COOK-REQ-044). 늘어난 수량을 받을 자리가 없으면 기본 수량만 준다.
      *
-     * @return 추가로 지급한 산출물 (지급하지 않았으면 빈 맵)
+     * @return 실제로 지급한 산출물
      */
-    private Map<String, Integer> giveExtraCooking(Player player, WorkbenchStock stock, Recipe recipe) {
-        var batch = extraCooking.apply(recipe);
-        if (batch.isEmpty() || !BuffMath.chance(buffs.total(player.getUniqueId(), BuffEffect.EXTRA_COOKING),
-                ThreadLocalRandom.current())) {
-            return Map.of();
+    private Map<String, Integer> giveProducts(WorkbenchSession session, WorkbenchStock stock, Recipe recipe, WorkBuffs work,
+                                              RandomGenerator random) {
+        var items = new LinkedHashMap<>(recipe.maxOutputs());
+        Map<String, Integer> extraInputs = Map.of();
+        if (work.extra(random)) {
+            if (session.profession().license() == LicenseType.COOKING) {
+                var batch = extraCooking.apply(recipe).filter(extra -> stock.has(extra.inputs()));
+                if (batch.isPresent()) {
+                    extraInputs = batch.get().inputs();
+                    batch.get().outputs().forEach((id, amount) -> items.merge(id, amount, Integer::sum));
+                }
+            } else {
+                items.merge(items.firstEntry().getKey(), 1, Integer::sum);
+            }
         }
-        var extra = batch.get();
-        var stacks = WorkbenchItems.stacks(extra.outputs());
-        if (!stock.has(extra.inputs()) || !stock.canReceive(stacks.toArray(ItemStack[]::new))) {
-            return Map.of();
+        var bonus = work.doubled(items, random);
+        recipe.returns().forEach((id, amount) -> bonus.merge(id, amount, Integer::sum)); // 돌려받는 그릇은 늘지 않는다
+        var base = recipe.successItems();
+        if (bonus.equals(base) || !receivable(stock, bonus)) {
+            give(stock, base);
+            return base;
         }
-        stock.take(extra.inputs());
-        stacks.forEach(stock::give);
-        return extra.outputs();
+        if (!extraInputs.isEmpty()) {
+            stock.take(extraInputs);
+        }
+        give(stock, bonus);
+        return bonus;
+    }
+
+    private static boolean receivable(WorkbenchStock stock, Map<String, Integer> items) {
+        return stock.canReceive(WorkbenchItems.stacks(items).toArray(ItemStack[]::new));
+    }
+
+    private static void give(WorkbenchStock stock, Map<String, Integer> items) {
+        WorkbenchItems.stacks(items).forEach(stock::give);
     }
 
     /**

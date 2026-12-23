@@ -6,6 +6,8 @@ import kr.shkworld.shktown.core.pawn.AppraisalRules.Verdict;
 import kr.shkworld.shktown.core.pawn.PawnRules.Appraisal;
 import kr.shkworld.shktown.core.pawn.PawnRules.Prize;
 import kr.shkworld.shktown.core.pawn.PawnRules.Weighted;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
+import kr.shkworld.shktown.core.vitals.WorkBuffs.Part;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
@@ -50,7 +52,7 @@ class AppraisalRulesTest {
     @Test
     void successDrawsRewardTableAndGivesXpOnce() {
         // 기획서 3.마.f: 중형 성공 후 USB가 두 번 → USB 2개, 경험치 4 한 번
-        var verdict = AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, rolls(0.59, 0.5, 0.5));
+        var verdict = AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, WorkBuffs.NONE, rolls(0.59, 0.5, 0.5));
         assertEquals(new Verdict.Success(Map.of("usb", 2)), verdict);
         assertEquals(4, RULES.experience(MEDIUM, verdict));
     }
@@ -59,16 +61,16 @@ class AppraisalRulesTest {
     void emptyRewardIsStillSuccess() {
         // 소형 꽝: 성공으로 처리, 파괴 판정 없음, 성공 경험치
         var dud = new Appraisal(List.of(), 1, List.of(new Weighted<>(null, 100)));
-        var verdict = AppraisalRules.judge(new Odds(65, 15, 35, 3), dud, 0, rolls(0.1, 0.3));
+        var verdict = AppraisalRules.judge(new Odds(65, 15, 35, 3), dud, 0, WorkBuffs.NONE, rolls(0.1, 0.3));
         assertEquals(new Verdict.Success(Map.of()), verdict);
     }
 
     @Test
     void failureRollsTargetAndMagnifierIndependently() {
         // 실패(0.60 ≥ 60%) 뒤 대상 0.19 < 20% 파괴, 돋보기 0.40 ≥ 40% 반환
-        assertEquals(new Verdict.Failure(true, false), AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, rolls(0.60, 0.19, 0.40)));
-        assertEquals(new Verdict.Failure(false, true), AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, rolls(0.99, 0.20, 0.39)));
-        var verdict = AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, rolls(0.99, 0.0, 0.0));
+        assertEquals(new Verdict.Failure(true, false), AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, WorkBuffs.NONE, rolls(0.60, 0.19, 0.40)));
+        assertEquals(new Verdict.Failure(false, true), AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, WorkBuffs.NONE, rolls(0.99, 0.20, 0.39)));
+        var verdict = AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, WorkBuffs.NONE, rolls(0.99, 0.0, 0.0));
         assertEquals(new Verdict.Failure(true, true), verdict);
         assertEquals(1, RULES.experience(MEDIUM, verdict));
     }
@@ -77,8 +79,8 @@ class AppraisalRulesTest {
     void gradeBonusRaisesSuccessOnlyForDirectAppraisal() {
         // 2급 직접 +3%p → 63%. 0.62는 대리(60%)면 실패, 직접이면 성공
         assertEquals(63, MEDIUM_ODDS.success(3), 1e-9);
-        assertInstanceOf(Verdict.Failure.class, AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, rolls(0.62, 0.5, 0.5)));
-        assertInstanceOf(Verdict.Success.class, AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 3, rolls(0.62, 0.5, 0.5)));
+        assertInstanceOf(Verdict.Failure.class, AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, WorkBuffs.NONE, rolls(0.62, 0.5, 0.5)));
+        assertInstanceOf(Verdict.Success.class, AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 3, WorkBuffs.NONE, rolls(0.62, 0.5, 0.5)));
         assertEquals(100, new Odds(99, 0, 0, 1).success(3), 1e-9);
     }
 
@@ -88,7 +90,7 @@ class AppraisalRulesTest {
         var random = new SplittableRandom(18);
         int n = 200_000, failures = 0, both = 0;
         for (int i = 0; i < n; i++) {
-            if (AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, random) instanceof Verdict.Failure f) {
+            if (AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, WorkBuffs.NONE, random) instanceof Verdict.Failure f) {
                 failures++;
                 if (f.targetDestroyed() && f.magnifierDestroyed()) {
                     both++;
@@ -109,5 +111,25 @@ class AppraisalRulesTest {
         assertThrows(IllegalArgumentException.class, () -> new AppraisalRules("m", 500, 0, 1, new Bundle(5, 1000), Map.of()));
         assertThrows(IllegalArgumentException.class, () -> RULES.requireSameTargets(Map.of("other", USB_TWICE)));
         assertDoesNotThrow(() -> RULES.requireSameTargets(Map.of(MEDIUM, USB_TWICE)));
+    }
+
+    @Test
+    void buffsAddToSuccessAndReduceDestruction() {
+        var success = WorkBuffs.of(Map.of(Part.SUCCESS, 5.0));
+        assertInstanceOf(Verdict.Success.class, AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 3, success, rolls(0.67, 0.5, 0.5)),
+                "60% + 등급 3%p + 버프 5%p = 68%");
+        var protect = WorkBuffs.of(Map.of(Part.PROTECT, 5.0, Part.PROTECT_TOOL, 10.0));
+        assertEquals(new Verdict.Failure(false, false),
+                AppraisalRules.judge(MEDIUM_ODDS, USB_TWICE, 0, protect, rolls(0.99, 0.15, 0.30)), "20% − 5%p, 40% − 10%p");
+    }
+
+    @Test
+    void extraGoesToOneKindAndDoublingToEach() {
+        var buffs = WorkBuffs.of(Map.of(Part.EXTRA, 100.0, Part.DOUBLE, 100.0));
+        var verdict = AppraisalRules.judge(new Odds(100, 0, 0, 1), USB_TWICE, 0, buffs, new SplittableRandom(3));
+        assertEquals(new Verdict.Success(Map.of("usb", 6)), verdict, "(2 + 1) × 2");
+        var dud = new Appraisal(List.of(), 1, List.of(new Weighted<>(null, 100)));
+        assertEquals(new Verdict.Success(Map.of()),
+                AppraisalRules.judge(new Odds(100, 0, 0, 1), dud, 0, buffs, new SplittableRandom(3)), "꽝은 늘어나지 않는다");
     }
 }

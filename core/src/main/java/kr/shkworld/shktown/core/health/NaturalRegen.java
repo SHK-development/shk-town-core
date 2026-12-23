@@ -36,14 +36,15 @@ public record NaturalRegen(List<String> vitals, int minVital, double cap, double
      * 간격에 닿을 때 {@code amount}만큼 올린다 (상한을 넘기지 않는다).
      *
      * @param vitalsOk {@link #vitals}가 모두 {@link #minVital} 이상인가
+     * @param bonus    한 번에 더 오르는 체력 (자연회복량 버프). 상한은 그대로다
      */
-    public Step step(double health, int waited, boolean vitalsOk) {
+    public Step step(double health, int waited, boolean vitalsOk, double bonus) {
         if (!enabled() || !vitalsOk || health >= cap) {
             return new Step(health, 0);
         }
         if (waited + 1 < intervalSeconds) {
             return new Step(health, waited + 1);
         }
-        return new Step(Math.min(cap, health + amount), 0);
+        return new Step(Math.min(cap, health + amount + bonus), 0);
     }
 }

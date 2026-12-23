@@ -1,6 +1,6 @@
 package kr.shkworld.shktown.core.living.fishing;
 
-import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -45,9 +45,17 @@ public record FishingRules(Set<String> rods, int baseWait, Map<Integer, Integer>
         return Math.min(MAX_GRADE, Math.max(MIN_GRADE, grade));
     }
 
-    /** CustomFishing 대기 효과에 더할 틱 (0 이하). */
-    public int waitAdder(int grade) {
-        return waitTicks.get(clamp(grade)) - baseWait;
+    /**
+     * 미니게임이 뜨기까지의 대기가 버프를 반영한 시간이 되도록 CustomFishing 대기 효과에 넣을 가산 틱. CustomFishing은 대기를
+     * 기본({@link #baseWait}) × 배율 + 가산으로 정한다.
+     *
+     * @param multiplier 지금 배율 (낚싯대·미끼 효과)
+     * @param adder      지금 가산 틱
+     */
+    public double waitAdder(int grade, double multiplier, double adder, WorkBuffs buffs) {
+        double wanted = adder + waitTicks.get(clamp(grade)) - baseWait;
+        int before = (int) Math.round(baseWait * multiplier + wanted);
+        return wanted + buffs.ticks(before) - before;
     }
 
     /** 어종 판정. roll은 0~99. */
@@ -65,24 +73,24 @@ public record FishingRules(Set<String> rods, int baseWait, Map<Integer, Integer>
 
     /**
      * 미니게임 성공 1회의 보상 (FISHING-REQ-009 계산 순서): 기본 물고기 1개 → 추가·희귀 아이템 독립 판정(각 1개) →
-     * (다른 획득량 증가 효과는 아직 없음) → 낚시찌가 있으면 모든 수량 × floatFactor. 판정 확률은 낚시찌와 무관하다.
+     * 낚시찌가 있으면 모든 수량 × floatFactor. 판정 확률은 낚시찌와 무관하다.
      */
     public List<Reward> roll(int grade, boolean withFloat, RandomGenerator random) {
-        return roll(grade, withFloat, 0, random);
+        return roll(grade, withFloat, WorkBuffs.NONE, random);
     }
 
     /**
-     * 버프를 더한 보상 (COOK-REQ-040). 기본 물고기에는 확률이 없으므로 {@code extraBuffPercent}%로 같은 물고기를 1개 더
-     * 판정하고(희귀 아이템 판정보다 앞, 낚시찌 배수보다 먼저), 나머지 계산은 {@link #roll(int, boolean, RandomGenerator)}와 같다.
+     * 버프를 더한 보상 (core/buffs.md). 추가 획득은 기본 물고기에만 1개, 2배 획득은 얻은 종류마다 따로 판정한다. 낚시찌 배수는
+     * 버프가 아니라 소모품 효과라 마지막에 곱한다.
      */
-    public List<Reward> roll(int grade, boolean withFloat, double extraBuffPercent, RandomGenerator random) {
+    public List<Reward> roll(int grade, boolean withFloat, WorkBuffs buffs, RandomGenerator random) {
         int factor = withFloat ? floatFactor : 1;
         var rewards = new ArrayList<Reward>();
-        int base = 1 + (BuffMath.chance(extraBuffPercent, random) ? 1 : 0);
+        int base = buffs.doubled(buffs.extra(random) ? 2 : 1, random);
         rewards.add(new Reward(fish(grade, random.nextInt(100)), base * factor));
         for (var extra : extras.entrySet()) {
             if (random.nextInt(EXTRA_SCALE) < extra.getValue()) {
-                rewards.add(new Reward(extra.getKey(), factor));
+                rewards.add(new Reward(extra.getKey(), buffs.doubled(1, random) * factor));
             }
         }
         return List.copyOf(rewards);

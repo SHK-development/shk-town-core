@@ -3,12 +3,15 @@ package kr.shkworld.shktown.core.vitals;
 import java.util.random.RandomGenerator;
 
 /**
- * 버프 값을 판정 수치에 반영하는 순수 계산 (요리 명세 COOK-REQ-040~044). 버프 값({@link BuffLookup#total})은 %p·%이며,
+ * 버프 값을 판정 수치에 반영하는 순수 계산 (버프 통합표 2026-12-23, core/buffs.md). 버프 값({@link BuffLookup#total})은 %p·%이며,
  * 각 콘텐츠는 판정하는 순간 읽은 값을 이 계산으로 기존 확률·시간에 더하거나 곱한다.
  */
 public final class BuffMath {
     /** 만분율 한 단위 = 0.01%p. 생활 직업의 추가 획득 확률이 이 단위로 판정한다. */
     public static final int SCALE = 10_000;
+
+    /** 버림 직전에 더하는 값: 0.1처럼 이진 소수로 딱 떨어지지 않는 값이 한 단위 아래로 버려지지 않게 한다. */
+    private static final double ROUNDING = 1e-9;
 
     private BuffMath() {}
 
@@ -28,15 +31,33 @@ public final class BuffMath {
         return bp > 0 && random.nextInt(SCALE) < bp;
     }
 
-    /** 작업 시간 단축: 시간 × (1 − 단축%/100). 단축은 0~100으로 자르고, 결과는 최소 1틱. */
-    public static int shortenedTicks(int ticks, double reducePercent) {
-        double factor = 1 - Math.max(0, Math.min(100, reducePercent)) / 100;
-        return Math.max(1, (int) Math.round(ticks * factor));
+    /**
+     * 작업 시간: (기본 − 고정 감소) ÷ (1 + 감소율), 초의 소수점 둘째 자리부터 버린다. 줄이는 효과가 없으면 기본 시간 그대로이고,
+     * 감소가 아무리 커도 0.1초는 남는다.
+     */
+    public static int reducedTicks(int ticks, double cutSeconds, double percent) {
+        double cut = Math.max(0, cutSeconds);
+        double rate = Math.max(0, percent);
+        if (cut == 0 && rate == 0) {
+            return ticks;
+        }
+        double tenths = (ticks / 2.0 - cut * 10) / (1 + rate / 100);
+        return Math.min(ticks, (int) Math.max(1, Math.floor(tenths + ROUNDING)) * 2);
     }
 
-    /** 시간에 곱하는 배율 (1 − 단축%/100), 0~1로 자른다. */
-    public static double timeFactor(double reducePercent) {
-        return 1 - Math.max(0, Math.min(100, reducePercent)) / 100;
+    /** 기본값에 상대 증가율(%)의 합을 한 번 곱하고 소수점 이하를 버린다 (경험치, 음식·음료 회복량). */
+    public static int increased(int base, double percent) {
+        return (int) Math.floor(base * (100 + Math.max(0, percent)) / 100 + ROUNDING);
+    }
+
+    /** 기본 확률(만분율)에 상대 증가율(%)을 곱한다. 기본 10%에 20%면 12%. */
+    public static int scaledChance(int basisPoints, double percent) {
+        return (int) Math.round(basisPoints * (100 + Math.max(0, percent)) / 100);
+    }
+
+    /** 한 번의 공격(근접) 또는 투사체 하나(총기)의 피해: 기본 + 증가량, 소수점 이하를 버린다. */
+    public static double damage(double base, double bonus) {
+        return bonus > 0 ? Math.floor(base + bonus + ROUNDING) : base;
     }
 
     /** 제작 성공률(%)에 버프 %p를 더하고 0~100으로 자른다. */

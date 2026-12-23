@@ -5,6 +5,8 @@ import kr.shkworld.shktown.config.health.HealthConfig;
 import kr.shkworld.shktown.core.health.FaintClock;
 import kr.shkworld.shktown.core.health.HealthRules;
 import kr.shkworld.shktown.core.health.HealthRules.FaintBlock;
+import kr.shkworld.shktown.core.vitals.BuffEffect;
+import kr.shkworld.shktown.core.vitals.BuffLookup;
 import kr.shkworld.shktown.listener.living.LivingWorkEvent;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.alpha.PlayEvents;
@@ -78,6 +80,7 @@ public final class HealthService implements Listener {
     private final Messages messages;
     /** 자연 회복 조건의 능력치 값 확인 (VITAL-REQ-004). 능력치가 꺼져 있거나 없는 ID면 늘 false. */
     private final VitalGate vitalGate;
+    private BuffLookup buffs = BuffLookup.NONE;
     /** 자연 회복 조건이 계속 맞은 초 (메인 스레드만 다룬다). 조건이 끊기거나 회복하면 지운다. */
     private final Map<UUID, Integer> regenWaited = new java.util.HashMap<>();
     /** 피해를 따로 처리하는 콘텐츠 중인가 (도축 세션: 세션 체력을 도축이 든다). */
@@ -200,14 +203,14 @@ public final class HealthService implements Listener {
             return false;
         }
         mark(player, false);
-        health.set(id, Math.max(1, health.max() * percent / 100.0));
+        health.set(id, Math.max(1, health.max(id) * percent / 100.0));
         events.record(player, "revive", "rescue");
         return true;
     }
 
     /** 현재 체력의 최대 체력 대비 % (0~100). 일반 치료비 판정에 쓴다 (의료대원 기획서 자). */
     public double percent(UUID player) {
-        return health.value(player) * 100.0 / health.max();
+        return health.value(player) * 100.0 / health.max(player);
     }
 
     /** 일반 치료: 최대 체력으로 채운다. 기절 중이면 false(치료가 아니라 응급구조 대상). */
@@ -215,8 +218,13 @@ public final class HealthService implements Listener {
         if (fainted.containsKey(player.getUniqueId())) {
             return false;
         }
-        health.set(player.getUniqueId(), health.max());
+        health.set(player.getUniqueId(), health.max(player.getUniqueId()));
         return true;
+    }
+
+    /** 최대 체력·자연회복량 버프를 읽는 창구 (core/buffs.md). */
+    public void buffs(BuffLookup buffs) {
+        this.buffs = buffs;
     }
 
     public HealthConfig config() {
@@ -415,6 +423,7 @@ public final class HealthService implements Listener {
             try {
                 fillVanilla(player);
                 var id = player.getUniqueId();
+                health.bonus(id, (int) buffs.total(id, BuffEffect.MAX_HEALTH));
                 var faint = fainted.get(id);
                 if (faint != null) {
                     regenWaited.remove(id);
@@ -445,7 +454,8 @@ public final class HealthService implements Listener {
         double current = health.value(id);
         boolean vitalsOk = !creative(player) && regen.vitals().stream()
                 .allMatch(vital -> vitalGate.atLeast(id, vital, regen.minVital()));
-        var step = regen.step(current, regenWaited.getOrDefault(id, 0), vitalsOk);
+        var step = regen.step(current, regenWaited.getOrDefault(id, 0), vitalsOk,
+                buffs.total(id, BuffEffect.REGEN));
         if (step.waited() == 0) {
             regenWaited.remove(id);
         } else {

@@ -5,6 +5,7 @@ import kr.shkworld.shktown.core.living.fishing.FishingRules;
 import kr.shkworld.shktown.core.living.fishing.Stacks;
 
 import org.bukkit.configuration.file.YamlConfiguration;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -47,9 +48,9 @@ class FishingRulesTest {
     @Test
     void waitTicksShortenByHalfSecondPerGrade() throws Exception {
         var rules = rules(YAML);
-        assertEquals(List.of(0, -10, -20, -30, -40),
-                List.of(rules.waitAdder(9), rules.waitAdder(8), rules.waitAdder(7), rules.waitAdder(6), rules.waitAdder(5)));
-        assertEquals(-40, rules.waitAdder(3), "5급보다 높은 등급은 5급 규칙");
+        assertEquals(List.of(0.0, -10.0, -20.0, -30.0, -40.0),
+                List.of(rules.waitAdder(9, 1, 0, WorkBuffs.NONE), rules.waitAdder(8, 1, 0, WorkBuffs.NONE), rules.waitAdder(7, 1, 0, WorkBuffs.NONE), rules.waitAdder(6, 1, 0, WorkBuffs.NONE), rules.waitAdder(5, 1, 0, WorkBuffs.NONE)));
+        assertEquals(-40, rules.waitAdder(3, 1, 0, WorkBuffs.NONE), "5급보다 높은 등급은 5급 규칙");
     }
 
     @Test
@@ -118,7 +119,7 @@ class FishingRulesTest {
             config.load(reader);
         }
         var rules = FishingRulesLoader.load(config);
-        assertEquals(-40, rules.waitAdder(5));
+        assertEquals(-40, rules.waitAdder(5, 1, 0, WorkBuffs.NONE));
         assertEquals(2, rules.experience());
         assertEquals(5, rules.extras().size());
         assertEquals(30, rules.extras().get("shktown:fishing_aquamarine"), "0.3% = 30/10000");

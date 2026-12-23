@@ -136,4 +136,17 @@ class VitalsConfigTest {
         assertTrue(config.vitals().getFirst().step(DecayAction.JUMP).isEmpty());
         assertFalse(config.vitals().getFirst().empty().blockWork(), "효과를 적지 않으면 0이어도 막지 않는다");
     }
+
+    @Test
+    void buffCapsAreOptionalAndValidated() throws IOException {
+        var yaml = new YamlConfiguration();
+        assertTrue(VitalsConfig.load(yaml).buffCaps().isEmpty(), "적지 않으면 상한 없음");
+        yaml.set("buff-caps.worktime_wood", 50);
+        assertEquals(java.util.Map.of(BuffEffect.WORKTIME_WOOD, 50.0), VitalsConfig.load(yaml).buffCaps());
+        yaml.set("buff-caps.worktime_wood", "많이");
+        assertThrows(IllegalArgumentException.class, () -> VitalsConfig.load(yaml));
+        yaml.set("buff-caps.worktime_wood", null);
+        yaml.set("buff-caps.no_such_effect", 5);
+        assertThrows(IllegalArgumentException.class, () -> VitalsConfig.load(yaml));
+    }
 }

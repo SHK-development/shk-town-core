@@ -190,7 +190,7 @@ public final class ProfessionBootstrap {
             var clicks = ClickBoardSettings.load(yaml.getConfigurationSection("click-board"), warning -> {
                 throw new IllegalArgumentException(warning);
             });
-            boolean protection = yaml.getBoolean("buff-protection", false);
+            boolean protection = yaml.getBoolean("buff-protection", true);
             return LiveConfigs.Change.of(() -> {
                 stations = next;
                 engine.config(workbenches(next, cooking));
@@ -216,7 +216,7 @@ public final class ProfessionBootstrap {
     }
 
     /**
-     * 요리 버프 연동 (COOK-REQ-042·044). 제작·가공·제련 성공률·파괴 방지와 요리 추가 획득이 판정하는 순간 값을 읽는다.
+     * 버프 연동 (core/buffs.md). 작업대가 판정하는 순간 값을 읽는다.
      * 버프가 없는 환경(null)이면 버프 없이 동작한다.
      */
     public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
@@ -287,7 +287,7 @@ public final class ProfessionBootstrap {
             var workbenchYaml = load("workbench.yml");
             stations = WorkbenchConfig.load(workbenchYaml, refs.get());
             // 제작·가공·제련 파괴 방지 버프 반영 여부 (COOK-REQ-042 적용안이라 기본 꺼짐)
-            buffProtection = workbenchYaml.getBoolean("buff-protection", false);
+            buffProtection = workbenchYaml.getBoolean("buff-protection", true);
             try {
                 benchConfig = BenchConfig.load(workbenchYaml);
             } catch (IllegalArgumentException e) { // 조리대 화면 설정 오류는 그 화면만 끄고 작업대는 기존 화면으로 연다

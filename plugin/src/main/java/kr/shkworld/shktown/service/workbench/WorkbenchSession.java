@@ -5,6 +5,8 @@ import kr.shkworld.shktown.core.common.QuickAccess;
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
+import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.core.workbench.ClickCounter;
 import kr.shkworld.shktown.core.workbench.CraftRoll;
 import kr.shkworld.shktown.core.workbench.Production;
@@ -16,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /** 한 플레이어가 연 작업대 (메인 스레드 전용). */
 public final class WorkbenchSession {
@@ -31,6 +34,7 @@ public final class WorkbenchSession {
     private boolean protect;
     /** 클릭 조리 작업대(도마·믹싱볼)의 클릭 상태. 시간제 작업대면 null. 세션이 사라지면 함께 사라져 이어받지 않는다. */
     private final ClickCounter clicks;
+    private Supplier<WorkBuffs> work = () -> WorkBuffs.NONE;
     private long hudClock;
     /** 요리 조리대의 투입물 (재료·결과물 보관처). 없으면 플레이어 인벤토리를 쓴다. */
     private SlotStock stock;
@@ -127,10 +131,19 @@ public final class WorkbenchSession {
         return placed.station().usableBy(grade.number()) && recipe.unlockedFor(grade.number());
     }
 
-    /** 이 레시피 1회 생산 틱 수. 현재 등급의 직업별 시간(요리 6.5초·6초)과 작업대 속도를 반영한다. */
+    /** 이 작업대 직업의 판정에 쓸 버프를 읽는 창구. 부를 때마다 지금 값을 읽는다. */
+    void work(Supplier<WorkBuffs> work) {
+        this.work = work;
+    }
+
+    WorkBuffs work() {
+        return work.get();
+    }
+
+    /** 이 레시피 1회 생산 틱 수. 현재 등급의 직업별 시간(요리 6.5초·6초)과 작업대 속도에 버프, 시간 배율을 차례로 반영한다. */
     public long cycleTicks(Recipe recipe) {
-        return TimeSettings.ticks(profession.license().getId(),
-                (int) Math.min(Integer.MAX_VALUE, placed.station().cycleTicks(profession.seconds(grade, recipe))));
+        int base = (int) Math.min(Integer.MAX_VALUE, placed.station().cycleTicks(profession.seconds(grade, recipe)));
+        return TimeSettings.ticks(profession.license().getId(), work().ticks(base));
     }
 
     /** 보상표 판정에 더하는 %p (등급 보너스 + 작업대 보너스, 누적·중복 없음). */
@@ -138,8 +151,10 @@ public final class WorkbenchSession {
         return profession.bonus(grade) + placed.station().successBonus();
     }
 
+    /** 등급·작업대·버프를 더한 성공률(%). 화면에 보이는 값과 판정에 쓰는 값이 같다. */
     public double successRate(Recipe recipe) {
-        return CraftRoll.successRate(recipe, profession.bonus(grade), placed.station());
+        return BuffMath.successRate(CraftRoll.successRate(recipe, profession.bonus(grade), placed.station()),
+                work().value(WorkBuffs.Part.SUCCESS));
     }
 
     /** 이 작업대 유형의 즐겨찾기·최근 사용. */

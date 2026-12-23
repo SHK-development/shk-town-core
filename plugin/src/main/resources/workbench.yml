@@ -12,9 +12,8 @@ max-distance: 8
 # 이용료를 넣을 국고·기관 계정 ID (/shktreasury). treasury = 국고.
 fee-account: treasury
 
-# 제작·가공·제련 "파괴 방지" 버프(요리, COOK-REQ-042)를 실패 시 낱개 파괴 확률에서 차감할지.
-# 파괴 방지 수치는 요리 기획서가 "적용안"이라 확정 전까지 꺼 둔다 (성공률 버프는 확정이라 항상 반영한다).
-buff-protection: false
+# 실패할 때 재료 낱개의 파괴 확률을 줄이는 버프(버프 통합표 22·29·35·47번)를 반영할지. false면 이 버프만 무시한다.
+buff-protection: true
 
 stations:
   # max-users: 동시 이용 인원 (0 = 제한 없음. 목공·제련은 제한 없음)

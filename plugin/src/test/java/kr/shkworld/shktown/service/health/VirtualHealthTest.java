@@ -49,6 +49,23 @@ class VirtualHealthTest {
     }
 
     @Test
+    void bonusMaximumKeepsTheRatioAndDoesNotHeal() {
+        var health = new VirtualHealth(100);
+        health.bonus(player, 14);
+        assertEquals("114/114", health.placeholder(player, "health"), "가득 찬 체력은 가득 찬 채로");
+        health.set(player, 57);
+        for (int i = 0; i < 100; i++) { // 장비를 벗었다 입기를 되풀이한다
+            health.bonus(player, 0);
+            assertEquals(50, health.value(player), 1e-6);
+            health.bonus(player, 14);
+        }
+        assertEquals(57, health.value(player), 1e-6, "되풀이해도 회복되지 않는다");
+        health.set(player, 200);
+        assertEquals(114, health.value(player), "늘어난 최대치에서 멈춘다");
+        assertEquals(100, health.max(), "공통 최대치는 그대로");
+    }
+
+    @Test
     void maximumMustBePositive() {
         assertThrows(IllegalArgumentException.class, () -> new VirtualHealth(0));
     }

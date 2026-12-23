@@ -3,8 +3,8 @@ package kr.shkworld.shktown.listener.living;
 import kr.shkworld.shktown.config.time.TimeSettings;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.living.resource.ResourceNodeRules;
-import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
@@ -429,12 +429,14 @@ public final class ResourceNodeListener implements Listener {
         return session.rules.license() == kr.shkworld.shktown.core.license.LicenseType.MINING;
     }
 
-    /** 이번 주기의 작업 시간(틱). 시작하는 순간의 작업 시간 단축 버프를 반영한다 (COOK-REQ-041). */
+    private WorkBuffs work(Player player, Session session) {
+        return WorkBuffs.of(buffs, player.getUniqueId(), session.rules.license());
+    }
+
+    /** 이번 주기의 작업 시간(틱). 시작하는 순간의 작업 시간 단축 버프를 반영한다 (core/buffs.md). */
     private int workTicks(Player player, Session session) {
         int ticks = session.rules.duration(session.grade, session.rules.tools().get(session.tool));
-        double reduce = buffs.total(player.getUniqueId(),
-                mining(session) ? BuffEffect.WORKTIME_MINE : BuffEffect.WORKTIME_WOOD);
-        return TimeSettings.ticks(session.rules.license().getId(), BuffMath.shortenedTicks(ticks, reduce));
+        return TimeSettings.ticks(session.rules.license().getId(), work(player, session).ticks(ticks));
     }
 
     /** 새 작업 주기를 시작한다 (최초 시작과 재생성 뒤 재개 공통). */
@@ -602,9 +604,10 @@ public final class ResourceNodeListener implements Listener {
     private void complete(Player player, Entity node, ResourceNodeRules rules, Session session) {
         var playerId = player.getUniqueId();
         var random = ThreadLocalRandom.current();
-        // 도구 추가 획득 확률에 기본 산출물 추가 버프를 더해 한 번 판정한다 (COOK-REQ-040, 최대 +1개)
-        double extraBuff = buffs.total(playerId, mining(session) ? BuffEffect.EXTRA_MINE : BuffEffect.EXTRA_WOOD);
-        int quantity = rules.quantity(random.nextInt(BuffMath.SCALE), rules.tools().get(session.tool), extraBuff);
+        // 도구 추가 획득 확률에 버프를 더해 +1을 한 번 판정한 뒤, 얻은 종류마다 2배를 따로 판정한다 (core/buffs.md)
+        var work = work(player, session);
+        int quantity = work.doubled(rules.quantity(random.nextInt(BuffMath.SCALE), rules.tools().get(session.tool),
+                work.value(WorkBuffs.Part.EXTRA)), random);
         var rewards = new ArrayList<ItemStack>();
         try {
             rewards.add(CustomItems.create(rules.drop(session.grade, random.nextInt(100)), quantity));
@@ -616,7 +619,7 @@ public final class ResourceNodeListener implements Listener {
         for (var extra : rules.extras().entrySet()) {
             if (ResourceNodeRules.extraDrops(extra.getValue(), random.nextInt(ResourceNodeRules.EXTRA_SCALE))) {
                 try {
-                    rewards.add(CustomItems.create(extra.getKey(), 1));
+                    rewards.add(CustomItems.create(extra.getKey(), work.doubled(1, random)));
                 } catch (IllegalStateException error) {
                     // 추가 아이템이 등록되지 않았으면 그 아이템만 건너뛴다 (주 보상과 경험치는 그대로).
                     if (missingExtras.add(extra.getKey())) {
@@ -635,7 +638,7 @@ public final class ResourceNodeListener implements Listener {
         session.state = State.BUSY;
         var location = node.getLocation();
         rewardingNodes.add(node.getUniqueId());
-        int xp = rules.experience();
+        int xp = work.experience(rules.experience());
         // 실제 적립량: 현재 등급의 승급 기준을 넘지 않는다(이미 기준이면 0, 보상은 그대로). 라이센스 기록이 없으면 -1
         tasks.run(player, connection -> licenses.grantExperience(connection, playerId, rules.license(), xp), granted -> {
             rewardingNodes.remove(node.getUniqueId());

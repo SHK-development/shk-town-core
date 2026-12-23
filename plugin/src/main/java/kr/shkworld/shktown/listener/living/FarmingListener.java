@@ -17,6 +17,8 @@ import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
+import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
@@ -311,10 +313,18 @@ public final class FarmingListener implements Listener {
         events.record(player, "farm_plant", record.crop());
         LivingWorkEvent.done(player, kr.shkworld.shktown.core.vitals.Work.FARMING);
         var seed = rules.crop(record.crop()).orElseThrow().seed();
+        // 씨앗 소모 방지 버프: 심는 순간 판정하고, 심은 기록이 저장된 뒤 씨앗을 돌려준다 (창작 모드는 씨앗이 줄지 않는다)
+        boolean keepSeed = player.getGameMode() != org.bukkit.GameMode.CREATIVE && BuffMath.chance(
+                work(player.getUniqueId()).value(WorkBuffs.Part.KEEP), ThreadLocalRandom.current());
         tasks.run(player, connection -> {
             storage.plant(connection, record);
             return true;
-        }, ok -> {}, () -> {
+        }, ok -> {
+            var online = keepSeed ? plugin.getServer().getPlayer(record.player()) : null;
+            if (online != null) {
+                CustomItems.give(online, CustomItems.create(seed, 1));
+            }
+        }, () -> {
             // 기록하지 못한 작물은 보상 근거가 없으므로 되돌린다: 작물 제거, 씨앗 반환 (farming.md 3.4).
             if (record.equals(crops.get(pos))) {
                 crops.remove(pos);
@@ -442,7 +452,8 @@ public final class FarmingListener implements Listener {
         // 보상과는 무관한 연출이라 DB 저장을 기다리지 않는다.
         player.swingMainHand();
         visuals.play(player, location.clone().add(0.5, 0, 0.5), "harvest-" + crop.id(), "harvest");
-        tasks.run(player, connection -> storage.harvest(connection, record, crop.xp()), harvest -> {
+        int xp = work(record.player()).experience(crop.xp());
+        tasks.run(player, connection -> storage.harvest(connection, record, xp), harvest -> {
             var online = plugin.getServer().getPlayer(record.player());
             var progress = harvest.map(FarmingStorage.Harvest::progress);
             if (progress.isEmpty()) {
@@ -459,9 +470,9 @@ public final class FarmingListener implements Listener {
                 return;
             }
             grades.put(online.getUniqueId(), grade);
-            // 기본 산출물 추가 버프(COOK-REQ-040)는 낫 추가 획득 확률에 더해 한 번 판정한다. 한도 칸은 성공 여부와 관계없이 칸마다 차감한다.
+            // 추가 획득 버프는 낫 확률에, 2배 획득 버프는 등급 확률에 더해 판정한다 (core/buffs.md). 한도 칸은 성공 여부와 관계없이 칸마다 차감한다.
             var playerId = online.getUniqueId();
-            int amount = rules.amount(grade, sickle, buffs.total(playerId, BuffEffect.EXTRA_FARM), ThreadLocalRandom.current());
+            int amount = rules.amount(grade, sickle, work(playerId), ThreadLocalRandom.current());
             buffs.spendUse(playerId, BuffEffect.EXTRA_FARM);
             int dropped = CustomItems.give(online, CustomItems.create(crop.item(), amount));
             if (dropped > 0) {
@@ -484,6 +495,10 @@ public final class FarmingListener implements Listener {
                 online.sendActionBar(messages.get("living.farming.harvest-save-failed"));
             }
         });
+    }
+
+    private WorkBuffs work(UUID player) {
+        return WorkBuffs.of(buffs, player, LicenseType.FARMING);
     }
 
     private static void deny(CropBreakEvent event, Player player, Component message) {

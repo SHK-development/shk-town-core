@@ -9,8 +9,7 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.core.license.LicenseType;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.core.common.ServiceGate;
-import kr.shkworld.shktown.core.vitals.BuffEffect;
-import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
@@ -210,20 +209,16 @@ public final class FishingListener implements Listener {
             return;
         }
         var effect = event.getEffect();
-        effect.waitTimeAdder(effect.waitTimeAdder() + rules.waitAdder(session.grade));
-        // 시간 배율: 대기(기본 + 등급 가감)에만 곱하고 미니게임 제한 시간은 건드리지 않는다. 대기는 CustomFishing config의
+        // 등급 가감과 대기 시간 감소 버프 (core/buffs.md): 미니게임이 뜨기까지의 대기만 줄이고 미니게임 제한 시간(gameTime)은
+        // 건드리지 않는다. CustomFishing 2.3.28 VanillaMechanic은 대기를 max(100, 기본×배율 + 가산)틱으로 정한다.
+        effect.waitTimeAdder(rules.waitAdder(session.grade, effect.waitTimeMultiplier(), effect.waitTimeAdder(),
+                WorkBuffs.of(buffs, player.getUniqueId(), LicenseType.FISHING)));
+        // 시간 배율은 버프 계산 뒤에 건다: 대기(기본 + 등급 가감 − 버프)에만 곱하고 미니게임 제한 시간은 건드리지 않는다. 대기는 CustomFishing config의
         // final-min-wait-time 밑으로는 내려가지 않는다.
         double scale = TimeSettings.factor("fishing");
         if (scale != 1.0) {
             effect.waitTimeMultiplier(effect.waitTimeMultiplier() * scale);
             effect.waitTimeAdder(effect.waitTimeAdder() * scale);
-        }
-        // 낚시 대기 시간 단축 버프 (COOK-REQ-041): 미니게임이 뜨기까지의 대기(기본 + 등급 가감)만 줄이고, 미니게임 제한 시간
-        // (gameTime)은 건드리지 않는다. CustomFishing 2.3.28 VanillaMechanic은 대기를 max(100, 기본×배율 + 가산)틱으로 정한다.
-        double factor = BuffMath.timeFactor(buffs.total(player.getUniqueId(), BuffEffect.FISH_WAIT));
-        if (factor < 1) {
-            effect.waitTimeMultiplier(effect.waitTimeMultiplier() * factor);
-            effect.waitTimeAdder(effect.waitTimeAdder() * factor);
         }
         if (session.wantsFloat && !session.floatChecked) {
             session.floatChecked = true;
@@ -281,7 +276,7 @@ public final class FishingListener implements Listener {
     /** 경험치 저장(비동기)이 성공한 뒤에만 지급한다. 판정은 저장과 같은 시점의 DB 등급을 쓴다. */
     private void reward(Player player, boolean withFloat) {
         var id = player.getUniqueId();
-        int requested = rules.experience();
+        int requested = WorkBuffs.of(buffs, id, LicenseType.FISHING).experience(rules.experience());
         // 실제 적립량(현재 등급 승급 기준을 넘지 않는다)을 함께 읽는다. 라이센스가 없으면 빈 값
         record Saved(int granted, LifeLicenseRepository.Progress progress) {}
         tasks.run(player, connection -> {
@@ -314,7 +309,8 @@ public final class FishingListener implements Listener {
                 return;
             }
             grades.put(id, grade);
-            var rewards = rules.roll(grade, withFloat, buffs.total(id, BuffEffect.EXTRA_FISH), ThreadLocalRandom.current());
+            var rewards = rules.roll(grade, withFloat, WorkBuffs.of(buffs, id, LicenseType.FISHING),
+                    ThreadLocalRandom.current());
             int given = 0;
             var caught = new java.util.HashMap<String, Integer>();
             for (var item : rewards) {

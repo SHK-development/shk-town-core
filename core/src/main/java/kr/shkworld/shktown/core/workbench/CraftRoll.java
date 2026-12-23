@@ -41,12 +41,35 @@ public final class CraftRoll {
     /**
      * 제작 망치를 이번 판정에서 쓰는가 (CRAFT-REQ-010): 성공하면 항상 1개, 실패하면 {@code failureConsume}% 확률로만 1개.
      * 망치 판정은 재료·성공 판정과 독립이다. 망치가 없는 레시피는 false.
+     *
+     * @param protectPercent 실패할 때 파괴 확률에서 빼는 버프 %p (하한 0%)
      */
-    public static boolean hammerConsumed(Recipe recipe, boolean success, RandomGenerator random) {
+    public static boolean hammerConsumed(Recipe recipe, boolean success, double protectPercent, RandomGenerator random) {
         if (recipe.hammer().isEmpty()) {
             return false;
         }
-        return success || random.nextDouble() * 100 < recipe.hammer().get().failureConsume();
+        return success || random.nextDouble() * 100
+                < BuffMath.protectedDestroy(recipe.hammer().get().failureConsume(), protectPercent);
+    }
+
+    /** 성공했을 때 실제로 쓰는 재료: 낱개마다 {@code keepPercent}% 확률로 쓰지 않고 남긴다. */
+    public static Map<String, Integer> consumed(Map<String, Integer> inputs, double keepPercent, RandomGenerator random) {
+        if (keepPercent <= 0) {
+            return inputs;
+        }
+        var used = new LinkedHashMap<String, Integer>();
+        inputs.forEach((item, amount) -> {
+            int left = 0;
+            for (int i = 0; i < amount; i++) {
+                if (!BuffMath.chance(keepPercent, random)) {
+                    left++;
+                }
+            }
+            if (left > 0) {
+                used.put(item, left);
+            }
+        });
+        return used;
     }
 
     /**

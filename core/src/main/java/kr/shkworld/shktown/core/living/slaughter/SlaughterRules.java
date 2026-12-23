@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.core.living.slaughter;
 
 import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -118,20 +119,23 @@ public record SlaughterRules(Map<String, Animal> animals, Map<Integer, Integer> 
      * 같은 아이템은 합친다. 순서는 고기 → 부산물 (설정 순서).
      */
     public Map<String, Integer> rewards(Animal animal, int grade, RandomGenerator random) {
-        return rewards(animal, grade, 0, random);
+        return rewards(animal, grade, WorkBuffs.NONE, random);
     }
 
-    /** 버프 %p를 고기 추가 확률에 더한 보상 (COOK-REQ-040). 부산물 판정은 그대로다. */
-    public Map<String, Integer> rewards(Animal animal, int grade, double buffPercent, RandomGenerator random) {
+    /**
+     * 버프를 더한 보상 (core/buffs.md). 추가 획득은 고기 추가 확률에 더해 한 번 판정하고, 부산물은 기본 확률에 증가율을 곱한다.
+     * 2배 획득은 얻은 종류마다 따로 판정한다.
+     */
+    public Map<String, Integer> rewards(Animal animal, int grade, WorkBuffs buffs, RandomGenerator random) {
         var result = new LinkedHashMap<String, Integer>();
-        int extraChance = BuffMath.addBasisPoints(extraMeat.getOrDefault(clamp(grade), 0), buffPercent);
+        int extraChance = BuffMath.addBasisPoints(extraMeat.getOrDefault(clamp(grade), 0), buffs.value(WorkBuffs.Part.EXTRA));
         result.merge(animal.meat(), 1 + (random.nextInt(SCALE) < extraChance ? 1 : 0), Integer::sum);
         for (var byProduct : animal.byProducts()) {
-            if (random.nextInt(SCALE) < byProduct.chance()) {
+            if (random.nextInt(SCALE) < BuffMath.scaledChance(byProduct.chance(), buffs.value(WorkBuffs.Part.BYPRODUCT))) {
                 result.merge(byProduct.item(), 1, Integer::sum);
             }
         }
-        return result;
+        return buffs.doubled(result, random);
     }
 
     /** 최고 등급에서만 상한이 있다. 그 아래 등급은 승급 조건을 넘어 계속 쌓인다 (다른 생활 직업과 같음). */

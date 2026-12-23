@@ -6,7 +6,7 @@ import java.util.random.RandomGenerator;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** 버프 값을 판정 수치에 반영하는 순수 계산 (COOK-REQ-040~044). 경계: 0, 합산, 하한 0, 상한 100. */
+/** 버프 값을 판정 수치에 반영하는 순수 계산 (버프 통합표 2026-12-23). 경계: 0, 합산, 하한 0, 상한 100. */
 class BuffMathTest {
     private static RandomGenerator intRoll(int value) {
         return new RandomGenerator() {
@@ -60,20 +60,44 @@ class BuffMathTest {
     }
 
     @Test
-    void shortenedTicksFollowOneMinusPercent() {
-        assertEquals(400, BuffMath.shortenedTicks(400, 0));
-        assertEquals(388, BuffMath.shortenedTicks(400, 3), "3% 단축");
-        assertEquals(380, BuffMath.shortenedTicks(400, 5));
-        assertEquals(1, BuffMath.shortenedTicks(400, 100), "100%여도 최소 1틱");
-        assertEquals(1, BuffMath.shortenedTicks(400, 250), "100% 초과는 100%로 자른다");
-        assertEquals(400, BuffMath.shortenedTicks(400, -5), "음수는 단축 없음");
+    void timeSubtractsSecondsThenDividesByOnePlusRate() {
+        assertEquals(294, BuffMath.reducedTicks(400, 3, 15), "버프 통합표 예시: (20초 − 3초) ÷ 1.15 = 14.7초");
+        assertEquals(400, BuffMath.reducedTicks(400, 0, 0));
+        assertEquals(388, BuffMath.reducedTicks(400, 0, 3), "20 ÷ 1.03 = 19.41… → 19.4초");
+        assertEquals(200, BuffMath.reducedTicks(400, 0, 100), "100%는 절반");
+        assertEquals(125, BuffMath.reducedTicks(125, 0, 0), "버프가 없으면 0.1초 단위로 버리지 않는다");
+        assertEquals(340, BuffMath.reducedTicks(400, 3, 0), "고정 감소만");
     }
 
     @Test
-    void timeFactorIsClamped() {
-        assertEquals(0.95, BuffMath.timeFactor(5), 1e-9);
-        assertEquals(1.0, BuffMath.timeFactor(0), 1e-9);
-        assertEquals(0.0, BuffMath.timeFactor(150), 1e-9);
+    void timeNeverReachesZeroOrGrows() {
+        assertEquals(2, BuffMath.reducedTicks(400, 20, 0), "고정 감소가 기본 시간 이상이어도 0.1초는 남는다");
+        assertEquals(2, BuffMath.reducedTicks(400, 50, 300));
+        assertEquals(1, BuffMath.reducedTicks(1, 0, 10), "기본 시간보다 길어지지 않는다");
+        assertEquals(400, BuffMath.reducedTicks(400, -5, -5), "음수는 단축 없음");
+    }
+
+    @Test
+    void relativeIncreaseMultipliesOnceAndFloors() {
+        assertEquals(16, BuffMath.increased(13, 10 + 15), "버프 통합표 예시: EXP 13 × 1.25 = 16.25 → 16");
+        assertEquals(110, BuffMath.increased(100, 10), "딱 떨어지는 값이 109로 버려지지 않는다");
+        assertEquals(13, BuffMath.increased(13, 0));
+        assertEquals(1200, BuffMath.scaledChance(1000, 20), "버프 통합표 예시: 10% × 1.2 = 12%");
+    }
+
+    @Test
+    void damageAddsThenFloors() {
+        assertEquals(4, BuffMath.damage(1, 3), "버프 통합표 예시: 맨손 1 + 3");
+        assertEquals(60, BuffMath.damage(10, 2) * 5, "버프 통합표 예시: 총기 (10 + 2) × 5발");
+        assertEquals(3, BuffMath.damage(1.5, 2), "소수점 이하는 버린다");
+        assertEquals(1.5, BuffMath.damage(1.5, 0), "버프가 없으면 기존 피해 그대로");
+    }
+
+    @Test
+    void repairSuccessAddsToBase() {
+        assertEquals(70, BuffMath.successRate(60, 10), 1e-9, "버프 통합표 예시: 의류·악세사리 기본 60% + 10%p");
+        assertEquals(3, (100 - BuffMath.successRate(60, 10)) * 0.1, 1e-9, "의류 내구도 감소 확률 3%");
+        assertEquals(6, (100 - BuffMath.successRate(60, 10)) * 0.2, 1e-9, "악세사리 내구도 감소 확률 6%");
     }
 
     @Test

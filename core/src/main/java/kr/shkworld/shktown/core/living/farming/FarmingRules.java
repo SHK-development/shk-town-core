@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.core.living.farming;
 
 import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -118,13 +119,15 @@ public record FarmingRules(Map<String, Crop> crops, Map<Integer, Integer> chance
     }
 
     public int amount(int grade, String sickle, RandomGenerator random) {
-        return amount(grade, sickle, 0, random);
+        return amount(grade, sickle, WorkBuffs.NONE, random);
     }
 
-    /** 버프 %p를 낫 추가 획득 확률에 더한 수확 수량 (COOK-REQ-040). 낫 추가 판정 하나에 합쳐 최대 +1개이고, 등급 2배 수확은 그대로다. */
-    public int amount(int grade, String sickle, double buffPercent, RandomGenerator random) {
-        boolean extra = random.nextInt(SCALE) < BuffMath.addBasisPoints(sickles.getOrDefault(sickle, 0), buffPercent);
-        boolean doubled = random.nextInt(SCALE) < chances.get(clamp(grade));
+    /** 버프를 더한 수확 수량 (core/buffs.md). 추가 획득은 낫 확률에, 2배 획득은 등급 확률에 더해 각각 한 번만 판정한다. */
+    public int amount(int grade, String sickle, WorkBuffs buffs, RandomGenerator random) {
+        boolean extra = random.nextInt(SCALE) < BuffMath.addBasisPoints(sickles.getOrDefault(sickle, 0),
+                buffs.value(WorkBuffs.Part.EXTRA));
+        boolean doubled = random.nextInt(SCALE) < BuffMath.addBasisPoints(chances.get(clamp(grade)),
+                buffs.value(WorkBuffs.Part.DOUBLE));
         return amount(extra, doubled);
     }
 

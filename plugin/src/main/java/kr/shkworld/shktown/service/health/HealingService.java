@@ -162,7 +162,7 @@ public final class HealingService implements Listener {
         }
         var id = player.getUniqueId();
         var session = sessions.computeIfAbsent(id, key -> new HealingSession(config.rules()));
-        var result = session.start(kind.get(), health.value(id), health.max(), tick);
+        var result = session.start(kind.get(), health.value(id), health.max(id), tick);
         switch (result) {
             case STARTED -> {
                 uses.put(id, new Use(player.getInventory().getHeldItemSlot(), itemId));
@@ -339,7 +339,7 @@ public final class HealingService implements Listener {
             use = null;
         }
         if (use != null) {
-            var done = session.poll(tick, health.value(id), health.max());
+            var done = session.poll(tick, health.value(id), health.max(id));
             if (done.isPresent()) {
                 endUse(player);
                 finish(player, use, done.get());
@@ -347,7 +347,7 @@ public final class HealingService implements Listener {
         }
         if (session.healing()) {
             double now = health.value(id);
-            double next = session.advance(now, TICK_SECONDS, health.max());
+            double next = session.advance(now, TICK_SECONDS, health.max(id));
             if (next != now) {
                 health.set(id, next);
             }

@@ -2,6 +2,9 @@ package kr.shkworld.shktown.listener.combat;
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import kr.shkworld.shktown.core.combat.MeleeRules;
+import kr.shkworld.shktown.core.vitals.BuffEffect;
+import kr.shkworld.shktown.core.vitals.BuffLookup;
+import kr.shkworld.shktown.core.vitals.BuffMath;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -19,8 +22,10 @@ import org.bukkit.event.player.PlayerQuitEvent;
 public final class MeleeListener implements Listener {
     private MeleeRules rules;
     private MeleeRules.Gate gate;
+    private final BuffLookup buffs;
 
-    public MeleeListener(MeleeRules rules) {
+    public MeleeListener(MeleeRules rules, BuffLookup buffs) {
+        this.buffs = buffs;
         rules(rules);
     }
 
@@ -38,7 +43,7 @@ public final class MeleeListener implements Listener {
         }
     }
 
-    /** 휩쓸기는 대상을 늘리므로 막고, 직접 공격은 크리티컬·쿨다운 배율 없이 표의 피해로 고정한다. */
+    /** 휩쓸기는 대상을 늘리므로 막고, 직접 공격은 크리티컬·쿨다운 배율 없이 표의 피해에 근접 공격력 버프를 더한 값으로 고정한다. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onDamage(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof Player player)) {
@@ -52,7 +57,8 @@ public final class MeleeListener implements Listener {
             return;
         }
         var held = player.getInventory().getItemInMainHand();
-        rules.damageFor(held.isEmpty(), CustomItems.id(held)).ifPresent(event::setDamage);
+        rules.damageFor(held.isEmpty(), CustomItems.id(held)).ifPresent(damage -> event.setDamage(
+                BuffMath.damage(damage, buffs.total(player.getUniqueId(), BuffEffect.DAMAGE_MELEE))));
     }
 
     @EventHandler

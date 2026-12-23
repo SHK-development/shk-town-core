@@ -104,11 +104,17 @@ public final class Pawnshop implements Listener, CommandExecutor {
     private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
     private PawnScreenSettings screen = PawnScreenSettings.DEFAULTS;
     private volatile PawnAccess access;
+    private kr.shkworld.shktown.core.vitals.BuffLookup buffs = kr.shkworld.shktown.core.vitals.BuffLookup.NONE;
     private volatile PawnBoard board;
 
     /** 알파 플레이 이벤트 (감정 결과·취소). {@link #enable()} 전에 지정한다. */
     public void playEvents(kr.shkworld.shktown.service.alpha.PlayEvents events) {
         this.events = events == null ? kr.shkworld.shktown.service.alpha.PlayEvents.NONE : events;
+    }
+
+    /** 직접 감정에 적용할 버프. {@link #enable()} 전에 지정한다. */
+    public void buffs(kr.shkworld.shktown.core.vitals.BuffLookup buffs) {
+        this.buffs = buffs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : buffs;
     }
 
     /** 화면 종류와 플레이어 명령 사용 조건 (config.yml pawnshop). {@link #enable()} 전에 지정한다. */
@@ -163,6 +169,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 id -> !service.missing().contains(id), service::give, tasks, appraising.sessions(),
                 player -> open(player, Page.MAIN));
         sessions.playEvents(events);
+        sessions.buffs(buffs);
         sessions.enable();
         if (tasks != null && appraising.purchases() != null) {
             purchases = new ItemPurchases(plugin, tasks, appraising.purchases());

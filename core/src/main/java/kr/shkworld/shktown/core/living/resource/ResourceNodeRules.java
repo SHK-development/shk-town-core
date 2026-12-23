@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.core.living.resource;
 
 import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.core.license.LicenseType;
 
 import java.util.List;
@@ -64,7 +65,7 @@ public record ResourceNodeRules(LicenseType license, String mob, String tag, int
         return xp;
     }
 
-    /** 작업 시간(틱). 버프로 줄인 시간은 {@link BuffMath#shortenedTicks}를 거쳐 쓴다 (COOK-REQ-041). */
+    /** 작업 시간(틱). 버프로 줄이는 시간은 {@link WorkBuffs#ticks}가 이 값에서 계산한다. */
     public int duration(int grade, Tool tool) {
         return ticks - (9 - Math.max(5, grade)) * rankSpeed - tool.speed();
     }

@@ -2,8 +2,11 @@ package kr.shkworld.shktown.core.pawn;
 
 import kr.shkworld.shktown.core.pawn.PawnRules.Appraisal;
 
+import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.random.RandomGenerator;
@@ -88,14 +91,29 @@ public record AppraisalRules(String magnifierItem, long proxyFee, double seconds
      * 성공 여부를 한 번 판정하고, 성공이면 보상을 추첨하고 실패면 대상·돋보기 파괴를 각각 판정한다.
      *
      * @param bonus 직접 감정의 등급 보너스(%p). 대리 감정은 0
+     * @param buffs 직접 감정에 적용할 버프. 대리 감정은 {@link WorkBuffs#NONE} (APPR-REQ-010)
      */
-    public static Verdict judge(Odds odds, Appraisal rewards, double bonus, RandomGenerator random) {
-        if (random.nextDouble() * 100 < odds.success(bonus)) {
-            return new Verdict.Success(rewards.roll(random));
+    public static Verdict judge(Odds odds, Appraisal rewards, double bonus, WorkBuffs buffs, RandomGenerator random) {
+        if (random.nextDouble() * 100 < odds.success(bonus + buffs.value(WorkBuffs.Part.SUCCESS))) {
+            return new Verdict.Success(buffed(rewards.roll(random), buffs, random));
         }
-        boolean target = random.nextDouble() * 100 < odds.destroyTarget();
-        boolean magnifier = random.nextDouble() * 100 < odds.destroyMagnifier();
+        boolean target = random.nextDouble() * 100
+                < BuffMath.protectedDestroy(odds.destroyTarget(), buffs.value(WorkBuffs.Part.PROTECT));
+        boolean magnifier = random.nextDouble() * 100
+                < BuffMath.protectedDestroy(odds.destroyMagnifier(), buffs.value(WorkBuffs.Part.PROTECT_TOOL));
         return new Verdict.Failure(target, magnifier);
+    }
+
+    /** 추가 획득은 얻은 것 가운데 한 종류에 +1개, 2배 획득은 종류마다 따로 판정한다. 꽝이면 늘릴 것이 없다. */
+    private static Map<String, Integer> buffed(Map<String, Integer> contents, WorkBuffs buffs, RandomGenerator random) {
+        if (contents.isEmpty()) {
+            return contents;
+        }
+        var result = new LinkedHashMap<>(contents);
+        if (buffs.extra(random)) {
+            result.merge(List.copyOf(contents.keySet()).get(random.nextInt(contents.size())), 1, Integer::sum);
+        }
+        return buffs.doubled(result, random);
     }
 
     /** 직접 감정 경험치: 성공이면 대상의 성공 경험치(보상 추첨 횟수와 무관하게 한 번), 실패면 {@link #failureXp}. */
