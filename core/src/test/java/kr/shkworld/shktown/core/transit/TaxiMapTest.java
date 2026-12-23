@@ -134,4 +134,22 @@ class TaxiMapTest {
         }
         assertEquals(8, boxes.getLast().x(), "지도 칸 밖으로 나가지 않는다");
     }
+
+    /** 대학교처럼 건물이 많은 구역: 스무 곳이 거의 같은 자리에 몰려도 서로 가리지 않는다. */
+    @Test
+    void twentyCrowdedMarksDoNotCoverEachOther() {
+        var view = new TaxiMap.Area(-100, -100, 132, 60);
+        var marks = new ArrayList<TaxiMapPlan.Mark>();
+        for (int i = 0; i < 20; i++) {
+            marks.add(new TaxiMapPlan.Mark(i, TransitTestNetwork.stop("s" + i, "world", 40 + i % 7), Tab.BUILDING, "m", "1"));
+        }
+
+        var boxes = TaxiMapPlan.place(marks, view, FRAME).stream().map(TaxiMapPlan.Placed::box).toList();
+
+        for (int i = 0; i < boxes.size(); i++) {
+            for (int j = 0; j < i; j++) {
+                assertTrue(!boxes.get(i).overlaps(boxes.get(j)), boxes.toString());
+            }
+        }
+    }
 }
