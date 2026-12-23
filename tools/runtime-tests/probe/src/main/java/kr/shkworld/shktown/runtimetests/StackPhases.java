@@ -36,7 +36,16 @@ final class StackPhases {
                     Map.entry("shktown:slaughter_raw_beef", 20), Map.entry("shktown:facility_water", 20),
                     Map.entry(LUMBER_E, 20), Map.entry("shktown:smelting_iron_ingot", 20), Map.entry(APPLE, 20),
                     Map.entry("shktown:logging_axe_basic", 1), Map.entry("shktown:logging_license", 1),
-                    Map.entry(WorkbenchPhases.WOOD_CERT, 1));
+                    Map.entry(WorkbenchPhases.WOOD_CERT, 1),
+                    // 값이 빠져 64까지 쌓이던 품목 (2026-12-23). 도면은 낱개마다 남은 기회가 달라 1이다 (CRAFT-REQ-014)
+                    Map.entry("shktown:recycling_plastic", 20), Map.entry("shktown:crafting_bandage", 20),
+                    Map.entry("shktown:crafting_hammer_d", 20), Map.entry("shktown:crafting_lockpick_old", 20),
+                    Map.entry("shktown:gunsmith_ammo_357", 20), Map.entry("shktown:service_premium_pass", 20),
+                    Map.entry("shktown:blueprint_axe_e", 1), Map.entry("shktown:cityhall_uniform_chest", 1),
+                    Map.entry("shktown:police_taser", 1), Map.entry("shktown:cooking_license", 1),
+                    Map.entry("shktown:mining_pickaxe_d", 1),
+                    // 기획 문서에 따로 정한 값
+                    Map.entry("shktown:transit_train_ticket", 10), Map.entry("shktown:cityhall_taxi_ticket", 16));
             var wrong = new ArrayList<String>();
             c.run(() -> expect.forEach((id, max) -> {
                 int got = Ctx.item(id, 1).getMaxStackSize();
