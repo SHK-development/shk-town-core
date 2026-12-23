@@ -19,15 +19,20 @@ public final class PhoneText {
      * {@code maxLines}줄을 넘으면 마지막 줄 끝을 "…"로 줄인다.
      */
     public static List<String> wrap(String text, int maxLines) {
+        return wrap(text, maxLines, LINE_WIDTH);
+    }
+
+    /** {@link #wrap(String, int)}와 같고 한 줄이 {@code lineWidth}칸이다. */
+    static List<String> wrap(String text, int maxLines, double lineWidth) {
         var lines = new ArrayList<String>();
         for (var paragraph : text.strip().split("\\R")) {
-            wrapParagraph(paragraph.strip(), lines);
+            wrapParagraph(paragraph.strip(), lines, lineWidth);
         }
         if (lines.size() <= maxLines) {
             return List.copyOf(lines);
         }
         var kept = new ArrayList<>(lines.subList(0, maxLines - 1));
-        kept.add(shorten(lines.get(maxLines - 1)));
+        kept.add(shorten(lines.get(maxLines - 1), lineWidth));
         return List.copyOf(kept);
     }
 
@@ -37,7 +42,7 @@ public final class PhoneText {
         return n >= 1 && n <= lines.size() ? lines.get(n - 1) : "";
     }
 
-    private static void wrapParagraph(String text, List<String> lines) {
+    private static void wrapParagraph(String text, List<String> lines, double lineWidth) {
         if (text.isEmpty()) {
             lines.add("");
             return;
@@ -47,7 +52,7 @@ public final class PhoneText {
         for (var word : text.split(" +")) {
             double wordWidth = word.codePoints().mapToDouble(PhoneText::width).sum();
             double needed = line.isEmpty() ? wordWidth : used + width(' ') + wordWidth;
-            if (needed <= LINE_WIDTH) {
+            if (needed <= lineWidth) {
                 if (!line.isEmpty()) {
                     line.append(' ');
                 }
@@ -62,7 +67,7 @@ public final class PhoneText {
             }
             for (var it = word.codePoints().iterator(); it.hasNext(); ) {
                 int cp = it.next();
-                if (used + width(cp) > LINE_WIDTH) {
+                if (used + width(cp) > lineWidth) {
                     lines.add(line.toString());
                     line.setLength(0);
                     used = 0;
@@ -74,12 +79,12 @@ public final class PhoneText {
         lines.add(line.toString());
     }
 
-    private static String shorten(String line) {
+    private static String shorten(String line, double lineWidth) {
         var result = new StringBuilder();
         double used = 0;
         for (var it = line.codePoints().iterator(); it.hasNext(); ) {
             int cp = it.next();
-            if (used + width(cp) > LINE_WIDTH - 1) {
+            if (used + width(cp) > lineWidth - 1) {
                 break;
             }
             result.appendCodePoint(cp);

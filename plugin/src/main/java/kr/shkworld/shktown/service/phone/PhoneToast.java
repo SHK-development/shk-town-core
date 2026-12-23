@@ -10,16 +10,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
  * 폰 안내 창 (PM 2026-12-22, UI/UX 6fbb87a): 폰·상점 화면이 채팅을 가리므로 Core가 방금 보낸 안내(Messages.send)를 화면 안에 보여 준다.
  * PAPI {@code msg_line_1~3}(한 줄 한글 {@value PhoneText#LINE_WIDTH}자, ASCII는 반 칸), {@code msg_age}(받은 뒤 지난 초, 없으면 빈 값).
+ * 긴 안내가 잘리지 않도록 줄 수를 메뉴가 정하는 키도 있다: 폰은 {@code msg_phone_<줄 수>_<n>}, 넓은 창은
+ * {@code msg_wide_<줄 수>_<n>}(한 줄 한글 {@value #WIDE_LINE_WIDTH}자). 줄 수를 넘으면 마지막 줄 끝이 "…"다.
  * 메뉴가 {@code msg_age <= 6}일 때만 보인다. 1초 안에 연달아 온 안내는 이어 붙인다(견적 두 줄 같은 경우).
  */
 public final class PhoneToast {
     public static final String PREFIX = "msg_";
     static final double LINE_WIDTH = 14;
     static final int LINES = 3;
+    /** 안쪽 폭 216px인 안내 칸에 두 글꼴 모두 들어가는 칸 수. */
+    static final double WIDE_LINE_WIDTH = 20;
+    private static final Pattern SIZED = Pattern.compile("msg_(phone|wide)_([1-9])_([1-9])");
     private static final long JOIN_MILLIS = 1_000;
     /** 한참 지난 안내는 지운다(퇴장 처리 없이 맵이 커지지 않게). 메뉴는 6초까지만 쓴다. */
     private static final long KEEP_MILLIS = 60_000;
@@ -58,6 +64,11 @@ public final class PhoneToast {
         if (params.equals("msg_age")) {
             return toast == null ? "" : String.valueOf((clock.millis() - toast.at()) / 1000);
         }
+        var sized = SIZED.matcher(params);
+        if (sized.matches()) {
+            return toast == null ? "" : line(PhoneText.wrap(toast.text(), Integer.parseInt(sized.group(2)),
+                    sized.group(1).equals("wide") ? WIDE_LINE_WIDTH : LINE_WIDTH), Integer.parseInt(sized.group(3)));
+        }
         if (!params.startsWith("msg_line_")) {
             return null;
         }
@@ -70,6 +81,10 @@ public final class PhoneToast {
         if (n < 1 || n > LINES) {
             return null;
         }
-        return toast == null || n > toast.lines().size() ? "" : toast.lines().get(n - 1);
+        return toast == null ? "" : line(toast.lines(), n);
+    }
+
+    private static String line(List<String> lines, int n) {
+        return n > lines.size() ? "" : lines.get(n - 1);
     }
 }

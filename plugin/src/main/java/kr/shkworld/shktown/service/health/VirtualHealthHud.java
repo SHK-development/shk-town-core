@@ -2,10 +2,12 @@ package kr.shkworld.shktown.service.health;
 
 import kr.shkworld.shktown.core.common.Preference;
 import kr.shkworld.shktown.core.common.Preferences;
+import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -18,7 +20,8 @@ import java.util.logging.Level;
 
 /**
  * 공통 능력치 HUD (POLICIES-POL-058·089, BetterHud 상시 HUD: vitals.yml huds, 능력치를 끄면 {@link #FALLBACK_HUDS}).
- * 도축 HUD와 별개로 도축 중에도 함께 뜬다. HUD 설정({@code ui.hud})을 끈 플레이어에게는 띄우지 않는다.
+ * 도축 HUD와 별개로 도축 중에도 함께 뜬다. HUD 설정({@code ui.hud})을 끈 플레이어와
+ * 크리에이티브·관전 모드인 플레이어에게는 띄우지 않는다(개발자 2026-12-23: 지금 게임 모드를 구분할 수 있게).
  * BetterHud의 default-hud에는 넣지 않는다: 플레이어마다 {@code hud hud add/remove}로 켜고 끈다.
  */
 public final class VirtualHealthHud implements Listener {
@@ -68,6 +71,30 @@ public final class VirtualHealthHud implements Listener {
         }, JOIN_DELAY_TICKS);
     }
 
+    /** 모드가 실제로 바뀐 다음 틱에 맞춘다: 이벤트 때는 아직 이전 모드다. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGameModeChange(PlayerGameModeChangeEvent event) {
+        var player = event.getPlayer();
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (visibleIn(player.getGameMode())) {
+                show(player);
+            } else {
+                hide(player);
+            }
+        });
+    }
+
+    static boolean visibleIn(GameMode mode) {
+        return mode != GameMode.CREATIVE && mode != GameMode.SPECTATOR;
+    }
+
+    private boolean wanted(Player player) {
+        return visibleIn(player.getGameMode()) && preferences.enabled(player.getUniqueId(), Preference.HUD);
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         var id = event.getPlayer().getUniqueId();
@@ -75,19 +102,18 @@ public final class VirtualHealthHud implements Listener {
         shown.remove(id);
     }
 
-    /** 접속 직후: 설정대로 맞춘다. BetterHud가 지난 접속의 HUD 목록을 되살렸을 수 있어, 끈 플레이어에게서도 한 번 뺀다. */
+    /** 접속 직후: 설정대로 맞춘다. BetterHud가 지난 접속의 HUD 목록을 되살렸을 수 있어, 띄우지 않을 플레이어에게서도 한 번 뺀다. */
     private void sync(Player player) {
-        if (preferences.enabled(player.getUniqueId(), Preference.HUD)) {
+        if (wanted(player)) {
             show(player);
         } else if (available()) {
             each("remove", player);
         }
     }
 
-    /** HUD 설정이 켜져 있고 BetterHud가 있으면 띄운다. 이미 떠 있으면 그대로 둔다. */
+    /** HUD 설정이 켜져 있고 서바이벌·모험 모드이며 BetterHud가 있으면 띄운다. 이미 떠 있으면 그대로 둔다. */
     public void show(Player player) {
-        if (shown.contains(player.getUniqueId()) || !available()
-                || !preferences.enabled(player.getUniqueId(), Preference.HUD)) {
+        if (shown.contains(player.getUniqueId()) || !available() || !wanted(player)) {
             return;
         }
         if (each("add", player)) {

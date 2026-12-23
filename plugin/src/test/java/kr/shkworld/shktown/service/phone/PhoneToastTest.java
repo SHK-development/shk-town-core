@@ -77,6 +77,26 @@ class PhoneToastTest {
         assertEquals(null, toast.placeholder((OfflinePlayer) player, "msg_other"));
     }
 
+    /** 개발자 2026-12-23: 라이센스 구매 안내가 넓은 창에서 세 줄에 잘렸다. */
+    @Test
+    void wideAndTallBoxesShowTheWholeMessage() {
+        var toast = new PhoneToast(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+        var id = UUID.randomUUID();
+        var text = "감정 라이센스 구매 재료가 부족해요: 고장난 시계 0/1, 고장난 카메라 0/1, 고장난 휴대전화 0/1, 렌즈 0/3. 1,000,000원은 빠지지 않았어요.";
+        toast.sent(id, text);
+        var player = (OfflinePlayer) Proxy.newProxyInstance(OfflinePlayer.class.getClassLoader(), new Class<?>[]{OfflinePlayer.class},
+                (p, m, a) -> m.getName().equals("getUniqueId") ? id : null);
+        assertEquals(text, joined(toast, player, "msg_wide_4_", 4));
+        assertEquals(text, joined(toast, player, "msg_phone_6_", 6));
+        assertTrue(toast.placeholder(player, "msg_wide_3_3").endsWith("…"), "줄 수를 넘으면 마지막 줄에 표시한다");
+        assertEquals("", toast.placeholder(player, "msg_wide_3_4"));
+    }
+
+    private static String joined(PhoneToast toast, OfflinePlayer player, String key, int lines) {
+        return java.util.stream.IntStream.rangeClosed(1, lines).mapToObj(n -> toast.placeholder(player, key + n))
+                .filter(line -> !line.isEmpty()).collect(java.util.stream.Collectors.joining(" "));
+    }
+
     @Test
     void messagesWithinOneSecondAreJoined() {
         var toast = new PhoneToast(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
