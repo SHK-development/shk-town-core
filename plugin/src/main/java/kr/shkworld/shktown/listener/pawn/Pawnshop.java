@@ -104,12 +104,18 @@ public final class Pawnshop implements Listener, CommandExecutor {
     private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
     private PawnScreenSettings screen = PawnScreenSettings.DEFAULTS;
     private volatile PawnAccess access;
+    private java.util.function.Predicate<org.bukkit.entity.Player> helpless = player -> false;
     private kr.shkworld.shktown.core.vitals.BuffLookup buffs = kr.shkworld.shktown.core.vitals.BuffLookup.NONE;
     private volatile PawnBoard board;
 
     /** 알파 플레이 이벤트 (감정 결과·취소). {@link #enable()} 전에 지정한다. */
     public void playEvents(kr.shkworld.shktown.service.alpha.PlayEvents events) {
         this.events = events == null ? kr.shkworld.shktown.service.alpha.PlayEvents.NONE : events;
+    }
+
+    /** 기절했거나 무방비, 체포 상태인 사람. 도난품을 팔거나 열어 압수를 피하지 못한다 (CIVIL-REQ-032). {@link #enable()} 전에 지정한다. */
+    public void helpless(java.util.function.Predicate<org.bukkit.entity.Player> helpless) {
+        this.helpless = helpless;
     }
 
     /** 직접 감정에 적용할 버프. {@link #enable()} 전에 지정한다. */
@@ -149,7 +155,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 task -> plugin.getServer().getScheduler().runTask(plugin, task), System::currentTimeMillis, BOARD_TTL_MILLIS);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         Objects.requireNonNull(plugin.getCommand("shkpawn"), "plugin.yml에 없는 명령: shkpawn").setExecutor(this);
-        new PawnCommand(plugin, messages, service, access, () -> sessions).register();
+        new PawnCommand(plugin, messages, service, access, () -> sessions, helpless).register();
         var rules = desk.rules();
         tasks = service.load(database);
         if (appraising.appraisal() != null) {

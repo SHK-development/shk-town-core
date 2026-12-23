@@ -24,6 +24,7 @@ final class PoliceToolPhases {
     private static final String TASER = "shktown:police_taser";
     private static final String CARTRIDGE = "shktown:police_taser_cartridge";
     private static final String CUFFS = "shktown:police_handcuff";
+    private static final String HELPLESS = "전당포를 이용할 수 없습니다";
     private static final String STOLEN = "shktown:theft_vinyl_bag";
     /** 퇴근할 때 사라져야 하는 도구 전부. */
     static final List<String> TOOLS = List.of(CUFFS, STUN_GUN, TASER, CARTRIDGE, "shktown:police_baton", "shktown:police_pistol",
@@ -181,6 +182,15 @@ final class PoliceToolPhases {
         });
     }
 
+    private static List<String> pawn(Ctx c, Bot bot) {
+        c.run(() -> {
+            bot.take();
+            bot.player().performCommand("전당포 개봉 " + STOLEN);
+        });
+        c.ticks(3);
+        return c.main(bot::take);
+    }
+
     private static void cuffs(Ctx c, Bot officer, Bot suspect) {
         c.scenario("POL-cuff", REFS, () -> {
             stand(c, officer, 0, 0);
@@ -200,8 +210,10 @@ final class PoliceToolPhases {
             c.check("POL-cuff-innocent", REFS, Ctx.has(innocent, "흉조가 걸려 있지 않아") && c.count(officer, CUFFS) == 2
                     && c.count(suspect, STOLEN) == 3, "흉조가 없으면 체포하지 못하고 수갑이 남는다: " + innocent);
 
+            var pawnFree = pawn(c, suspect);
             stun(c, suspect);
             boolean stunned = heldStill(c, suspect);
+            var pawnStunned = pawn(c, suspect);
             c.sleep(2_200);
             boolean freed = c.main(() -> dropRefused(suspect, 5)) == Boolean.FALSE;
             c.run(() -> suspect.player().closeInventory());
@@ -251,6 +263,10 @@ final class PoliceToolPhases {
             c.check("POL-faint-goods", REFS, fainted && closed && loot && other && moveLoot && !moveOther && c.count(back, STOLEN) == 3,
                     "기절하면 보관함이 닫히고 도난품만 버리거나 옮길 수 없다: 닫힘=" + closed + " 도난품 버리기 막힘=" + loot + " 빵 버림=" + other
                             + " 도난품 옮기기 막힘=" + moveLoot + " 빵 옮기기 막힘=" + moveOther);
+            var pawnFainted = pawn(c, back);
+            c.check("POL-pawn-helpless", REFS, !pawnFree.isEmpty() && !Ctx.has(pawnFree, HELPLESS) && Ctx.has(pawnStunned, HELPLESS)
+                    && Ctx.has(pawnFainted, HELPLESS), "무방비이거나 기절한 동안에는 전당포 명령을 받지 않는다: 평소=" + pawnFree + " 무방비="
+                    + pawnStunned + " 기절=" + pawnFainted);
             var down = cuff(c, officer, back);
             c.check("POL-cuff-fainted", REFS, fainted && Ctx.has(down, "체포했습니다") && c.count(officer, CUFFS) == 0 && c.count(back, STOLEN) == 0
                     && !omens(c).containsKey(back.id), "기절한 사람도 체포한다: 기절=" + fainted + " " + down);

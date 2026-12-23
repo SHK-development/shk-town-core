@@ -15,6 +15,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -33,14 +34,16 @@ final class PawnCommand implements CommandExecutor, TabCompleter {
     private final PawnService service;
     private final PawnAccess access;
     private final Supplier<AppraisalSessions> sessions;
+    private final Predicate<Player> helpless;
 
     PawnCommand(JavaPlugin plugin, Messages messages, PawnService service, PawnAccess access,
-                Supplier<AppraisalSessions> sessions) {
+                Supplier<AppraisalSessions> sessions, Predicate<Player> helpless) {
         this.plugin = plugin;
         this.messages = messages;
         this.service = service;
         this.access = access;
         this.sessions = sessions;
+        this.helpless = helpless;
     }
 
     void register() {
@@ -58,6 +61,10 @@ final class PawnCommand implements CommandExecutor, TabCompleter {
         var request = PawnCommandLine.parse(args);
         if (request == Request.Usage.INSTANCE) {
             messages.send(player, "pawnshop.cmd-usage");
+            return true;
+        }
+        if (helpless.test(player)) {
+            messages.send(player, "pawnshop.cmd-helpless");
             return true;
         }
         if (service.refuseIfClosed(player) || !allowed(player)) {

@@ -1361,6 +1361,8 @@ public class SHKTown extends JavaPlugin {
                                 economy.pawnPurchases()));
                 pawnshop.playEvents(alphaData.events());
                 pawnshop.buffs(livingJobs == null ? null : livingJobs.buffs());
+                pawnshop.helpless(player -> fainted(player.getUniqueId()) || restraints.state(player.getUniqueId(),
+                        System.currentTimeMillis()) != kr.shkworld.shktown.core.civil.Restraints.State.FREE);
                 pawnshop.screen(pawnScreen(getConfig(), getLogger()::warning));
                 pawnshop.enable();
                 var pawn = pawnshop;
