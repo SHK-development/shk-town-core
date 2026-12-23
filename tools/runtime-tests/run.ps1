@@ -1337,11 +1337,19 @@ function Invoke-PhaseStep([string]$phase) {
             try { Invoke-Phase $phase } finally { Remove-RtPath $civilYml }
         }
         'profile' {
-            # 상대 프로필 창: 거래 신청까지 보려고 AxTrade를 이 단계에서만 넣는다. 설정은 JAR 기본값.
+            # 상대 프로필 창: 거래 신청까지 보려고 AxTrade를 이 단계에서만 넣는다. 설정은 ItemsBranch 값에서
+            # AxTrade 자체의 웅크리고 우클릭 신청만 끈다. 켜 두면 같은 동작을 AxTrade가 먼저 가져간다.
             $axTrade = 'plugins\AxTrade-1.28.2.jar'
             Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar') -Force
             Copy-Item (Join-Path $ServerRepo $axTrade) (Join-Path $Server $axTrade) -Force
-            try { Invoke-Phase $phase } finally { Remove-RtPath (Join-Path $Server $axTrade); Remove-RtPath (Join-Path $Server 'plugins\AxTrade') }
+            $axConfig = git -C $ServerRepo show "${ItemsBranch}:plugins/AxTrade/config.yml" | Out-String
+            if ($axConfig -notmatch 'shift-click-send-request:') { throw 'AxTrade config.yml에 shift-click-send-request가 없습니다' }
+            Write-Text (Join-Path $Server 'plugins\AxTrade\config.yml') ($axConfig -replace 'shift-click-send-request: true', 'shift-click-send-request: false')
+            Write-CoreConfig $coreUrl -Extra "ui:`n  transfer-menu: 'shk-transfer'"
+            try { Invoke-Phase $phase } finally {
+                Write-CoreConfig $coreUrl
+                Remove-RtPath (Join-Path $Server $axTrade); Remove-RtPath (Join-Path $Server 'plugins\AxTrade')
+            }
         }
         'deposit-fail' {
             # D-005 F 입금 실패 주입(T-CORE-021): 전당포는 기본 꺼짐이라 이 단계에서만 켠다.

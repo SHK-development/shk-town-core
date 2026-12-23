@@ -221,11 +221,18 @@ final class ProfilePhases {
 
     private static void transfer(Ctx c, Bot seer, Bot other) {
         c.scenario("PROF-transfer", REFS, () -> {
+            // 화면을 여는 명령은 Glyphwork가 있을 때만 동작한다. 격리 서버에는 없으므로 받은 명령만 적어 둔다
+            var opened = new java.util.ArrayList<String>();
+            var opener = Bukkit.getPluginCommand("shkui");
+            var original = opener.getExecutor();
+            c.run(() -> opener.setExecutor((sender, command, label, args) -> opened.add(String.join(" ", args))));
             openNear(c, seer, other);
             EquipmentPhases.click(c, seer, 48, ClickType.LEFT);
             boolean closed = c.await(() -> !EquipmentPhases.titleNow(seer).contains(OTHER), T);
             var target = c.main(() -> me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(seer.player(), "%shktown_bank_target%"));
-            c.check("PROF-transfer", REFS, closed && target.equals(OTHER), "창 닫힘 " + closed + ", 받는 사람 '" + target + "', 제목 '"
+            c.run(() -> opener.setExecutor(original));
+            c.check("PROF-transfer", REFS, closed && target.equals(OTHER) && opened.equals(List.of("open shk-transfer " + SEER)),
+                    "연 화면 " + opened + ", 창 닫힘 " + closed + ", 받는 사람 '" + target + "', 제목 '"
                     + title(c, seer) + "'");
         });
     }

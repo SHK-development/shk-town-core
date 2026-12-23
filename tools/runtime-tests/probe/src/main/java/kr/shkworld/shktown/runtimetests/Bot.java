@@ -141,6 +141,7 @@ final class Bot {
         var pos = handle.position();
         handle.connection.handleMovePlayer(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos(
                 pos.x + dx, pos.y, pos.z + dz, true, false));
+        endClientTick();
     }
 
     /** 높이와 착지 여부까지 정하는 이동 패킷 (점프 재현용). */
@@ -149,6 +150,12 @@ final class Bot {
         var pos = handle.position();
         handle.connection.handleMovePlayer(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos(
                 pos.x + dx, pos.y + dy, pos.z + dz, onGround, false));
+        endClientTick();
+    }
+
+    /** 클라이언트가 틱마다 끝에 보내는 패킷. 이것 없이 위치를 두 번 보내면 서버가 잘못된 이동으로 보고 내보낸다. */
+    private void endClientTick() {
+        handle.connection.handleClientTickEnd(net.minecraft.network.protocol.game.ServerboundClientTickEndPacket.INSTANCE);
     }
 
     /** 시점만 바꾸는 패킷. */
@@ -245,14 +252,20 @@ final class Bot {
         }
         return "read=" + read + " open=" + channel.isOpen() + " connected=" + handle.connection.connection.isConnected()
                 + " sameChannel=" + (handle.connection.connection.channel == channel) + " pending=" + pending
-                + " types=" + types;
+                + " kick=" + kickReason + " recent=" + recent;
     }
+
+    private final java.util.ArrayDeque<String> recent = new java.util.ArrayDeque<>();
 
     private void collect(Object packet) {
         if (packet instanceof io.netty.buffer.ByteBuf) {
             return;
         }
         read++;
+        recent.add(packet.getClass().getSimpleName());
+        if (recent.size() > 14) {
+            recent.removeFirst();
+        }
         if (packet instanceof net.minecraft.network.protocol.common.ClientboundShowDialogPacket) {
             dialogs++;
         }
