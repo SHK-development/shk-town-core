@@ -6,7 +6,7 @@ import java.util.Set;
 /**
  * 작업대 한 종류 (예: 목재 가공대, 개선 가공대, 공용 용광로). 위치는 플러그인 쪽 설정이 갖는다.
  *
- * @param maxUsers     동시 이용 인원. 0이면 제한 없음 (목공·제련은 제한 없음, 제작·재활용은 1)
+ * @param maxUsers     동시 이용 인원. 0이면 제한 없음 (공용 용광로만 0, 나머지는 1)
  * @param minRank      이용 최소 등급 번호 ({@link Recipe#ANY_RANK}이면 제한 없음. 개선 가공대는 2급=3)
  * @param successBonus 이 작업대에서 더하는 성공률(%p)
  * @param speed        생산 속도 배율 (2.0이면 시간 절반)

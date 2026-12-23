@@ -269,7 +269,9 @@ public final class ClickCookingBoard {
     public void afterLeftClick(Player player, Block block, WorkbenchConfig.Placed placed, boolean counted) {
         var session = boardSession(player.getUniqueId(), block.getLocation().toCenterLocation());
         if (session.isEmpty()) {
-            if (!counted) {
+            if (engine.full(placed, block.getLocation())) {
+                player.sendActionBar(messages.get("workbench.station-busy", "station", placed.station().name()));
+            } else if (!counted) {
                 player.sendActionBar(messages.get("workbench.board.not-ready"));
             }
             return;
@@ -326,14 +328,17 @@ public final class ClickCookingBoard {
         display.show(player, session, displayText(session));
     }
 
-    /** 점검: 세션이 있는 플레이어는 글자를 맞추고, 없는 플레이어는 지운다. 처음 다가온 플레이어에게는 사용법을 알린다. */
+    /** 점검: 세션이 있는 플레이어는 글자를 맞추고, 없는 플레이어는 지운다. 올린 재료가 없으면
+     * 다음 사람이 쓸 수 있게 자리를 비운다 (1대당 1명). 처음 다가온 플레이어에게는 사용법을 알린다. */
     private void sweep() {
         sweeps++;
         boolean guideDue = sweeps % 2 == 0;
         for (var player : plugin.getServer().getOnlinePlayers()) {
             var id = player.getUniqueId();
             var session = engine.session(id).filter(s -> s.clickCooking() && s.stock() != null);
-            if (session.isPresent()) {
+            if (session.isPresent() && session.get().stock().contents().isEmpty()) {
+                engine.close(id, StopReason.CLOSED, true);
+            } else if (session.isPresent()) {
                 refreshDisplay(player, session.get());
             } else {
                 display.clear(id);

@@ -1134,10 +1134,14 @@ function Invoke-PhaseStep([string]$phase) {
             $bench = [System.IO.File]::ReadAllText((Join-Path $res 'workbench.yml'), [System.Text.Encoding]::UTF8)
             $bench = $bench -replace '(?s)(woodworking_basic:.*?blocks: )\[\]', '${1}["world,3,-60,3"]'
             # 맵에 놓고 등록하는 작업대(BenchPlacePhases): 지점 ID만 적어 두고 시험 안에서 /shkmap setblock으로 등록한다.
-            foreach ($id in @('recycling_bench', 'smelting_furnace')) {
+            foreach ($id in @('recycling_bench', 'smelting_furnace', 'cooking_cutting_board')) {
                 $placed = "(?s)(\n  ${id}:.*?blocks: )\[\]"
                 if ($bench -notmatch $placed) { throw "workbench.yml 치환 실패: $id" }
                 $bench = $bench -replace $placed, ('${1}[{ref: wb_' + $id + '}]')
+            }
+            if ($phase -eq 'load-workbench') {
+                # 부하 시험은 여러 봇이 블록 없이 같은 작업대를 함께 연다.
+                $bench = $bench -replace '(?s)(\n  woodworking_basic:.*?max-users: )1\b', '${1}0'
             }
             # 레시피 페이지 검증: 제련 전체 레시피 화면을 2칸으로 줄인다 (기본 설정에는 gui 항목이 없다).
             $bench += "`ngui:`n  layouts:`n    smelting:`n      list:`n        recipes: [9, 10]`n"

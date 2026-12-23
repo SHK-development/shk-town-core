@@ -287,14 +287,17 @@ public final class WorkbenchEngine {
     private record Opening(ProfessionalGrade grade, QuickAccess quick) {}
 
     /** 이용 인원은 작업대 한 대(블록)마다 센다. 블록 없이 연 작업대(명령)는 같은 종류끼리 센다. */
-    private boolean full(WorkbenchConfig.Placed placed, Location anchor) {
+    boolean full(WorkbenchConfig.Placed placed, Location anchor) {
         int max = placed.station().maxUsers();
-        var bench = placed.benchAt(anchor.getWorld().getName(), anchor.getBlockX(), anchor.getBlockY(), anchor.getBlockZ());
+        var bench = bench(placed, anchor);
         return max > 0 && sessions.values().stream()
                 .filter(s -> s.placed().station().id().equals(placed.station().id()))
-                .filter(s -> bench.equals(placed.benchAt(s.anchor().getWorld().getName(), s.anchor().getBlockX(),
-                        s.anchor().getBlockY(), s.anchor().getBlockZ())))
+                .filter(s -> bench.equals(bench(placed, s.anchor())))
                 .count() >= max;
+    }
+
+    private static String bench(WorkbenchConfig.Placed placed, Location at) {
+        return placed.benchAt(at.getWorld().getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ());
     }
 
     /** 작업대 이용 자격. 없으면 필요한 조건을 모두 알린다. {@code grade}가 null이면 라이선스를 장착하지 않은 것이다. */
@@ -492,13 +495,18 @@ public final class WorkbenchEngine {
     /**
      * 클릭 조리 작업대를 좌클릭했다. 재료가 갖춰진 클릭만 세고, 정해진 횟수째에 한 회차를 판정한다 ({@link ClickCounter}).
      *
-     * @param stationId 클릭한 블록의 작업대 ID. 내 세션의 작업대와 다르면 무시한다
+     * @param placed 클릭한 블록의 작업대
+     * @param at     클릭한 블록. 내가 연 작업대가 아니면(같은 종류의 옆 작업대 포함) 무시한다
      * @return 이 클릭을 처리했으면 true (호출자가 이벤트를 취소한다)
      */
-    public boolean click(Player player, String stationId) {
+    public boolean click(Player player, WorkbenchConfig.Placed placed, Location at) {
         var session = sessions.get(player.getUniqueId());
-        if (session == null || !session.clickCooking() || !session.placed().station().id().equals(stationId)
+        if (session == null || !session.clickCooking() || !session.placed().station().id().equals(placed.station().id())
                 || session.production().state() != Production.State.RUNNING) {
+            return false;
+        }
+        var mine = bench(placed, session.anchor());
+        if (!mine.isEmpty() && !mine.equals(bench(placed, at))) {
             return false;
         }
         var recipe = session.production().recipe().orElseThrow();

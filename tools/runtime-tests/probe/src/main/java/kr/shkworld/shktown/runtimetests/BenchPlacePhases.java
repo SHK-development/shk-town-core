@@ -6,14 +6,21 @@ import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.*;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.BlockFace;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 
 /**
  * 맵에 놓은 작업대 (workbench 단계). 개발자가 하는 대로 원래 화면이 있는 블록을 놓고 {@code /shkmap setblock}으로 등록한다.
- * run.ps1은 workbench.yml의 blocks에 {@code {ref: wb_recycling_bench}}와 {@code {ref: wb_smelting_furnace}}만 적는다.
+ * run.ps1은 workbench.yml의 blocks에 {@code {ref: wb_recycling_bench}}, {@code wb_smelting_furnace}, {@code wb_cooking_cutting_board}만
+ * 적는다.
  */
 final class BenchPlacePhases {
     private static final String REFS = "재활용·제작 기획서 작업대 1대당 1명, workbench.md";
+
+    private static final String CARROT = "shktown:farming_carrot";
 
     private BenchPlacePhases() {}
 
@@ -43,6 +50,43 @@ final class BenchPlacePhases {
             use(c, b, first);
             c.check("BENCH-free", "앞사람이 닫으면 그 작업대를 쓸 수 있다", opened(c, b), "");
             c.command(b, "작업대 닫기", null, 300);
+        });
+
+        c.scenario("BENCH-board", "WORKBENCH-DEC-004, COOK-REQ-010", () -> {
+            var one = worker(c, "bench_d", "cooking");
+            var two = worker(c, "bench_e", "cooking");
+            var board = place(c, admin, "wb_cooking_cutting_board", TransitProbe.ground(c, world, 49.5, 40.5), Material.SMOOTH_STONE_SLAB);
+            var other = place(c, admin, "wb_cooking_cutting_board_2", TransitProbe.ground(c, world, 52.5, 40.5), Material.SMOOTH_STONE_SLAB);
+            c.give(one, CARROT, 4);
+            c.give(two, CARROT, 4);
+            use(c, one, board);
+            boolean first1 = opened(c, one);
+            c.run(two::take);
+            use(c, two, board);
+            boolean refused = c.await(() -> two.saw("사용 중"), T) && wb(c, two, "state").equals("closed");
+            c.run(two::take);
+            hit(c, two, board);
+            boolean told = c.await(() -> two.saw("사용 중"), T);
+            use(c, two, other);
+            boolean apart = opened(c, two) && opened(c, one);
+            c.command(two, "작업대 닫기", null, 300);
+            c.run(() -> one.player().teleport(board.clone().add(20, 0, 0)));
+            boolean left = c.await(() -> wb(c, one, "state").equals("closed"), T);
+            use(c, two, board);
+            boolean next = opened(c, two);
+            c.run(two::quit);
+            use(c, one, board);
+            boolean quit = opened(c, one);
+            c.command(one, "작업대 닫기", null, 300);
+            c.clearInventory(one);
+            c.run(() -> one.player().getInventory().setItemInMainHand(new org.bukkit.inventory.ItemStack(Material.STICK)));
+            use(c, one, board);
+            c.ticks(40);
+            boolean empty = wb(c, one, "state").equals("closed");
+            c.check("BENCH-board", "도마 한 대는 한 명만 쓰고, 다른 사람에게는 우클릭·좌클릭 모두 사용 중이라고 알리며, 멀어지거나 나가거나 올린 재료가 없으면 비워진다",
+                    first1 && refused && told && apart && left && next && quit && empty,
+                    "첫 사람=" + first1 + " 우클릭 거절=" + refused + " 좌클릭 안내=" + told + " 옆 도마=" + apart + " 멀어진 뒤=" + left + "/" + next
+                            + " 나간 뒤=" + quit + " 재료 없이=" + empty);
         });
 
         c.scenario("MENU-click", "상자 메뉴 클릭 소리", () -> {
@@ -119,6 +163,11 @@ final class BenchPlacePhases {
     private static void use(Ctx c, Bot bot, Location bench) {
         c.run(() -> bot.player().teleport(bench.clone().add(0, 0, 1.5)));
         TransitProbe.useBlock(c, bot, bench.clone().add(0, 1, 0));
+    }
+
+    private static void hit(Ctx c, Bot bot, Location bench) {
+        c.main(() -> new PlayerInteractEvent(bot.player(), Action.LEFT_CLICK_BLOCK, bot.player().getInventory().getItemInMainHand(),
+                bench.getBlock(), BlockFace.UP, EquipmentSlot.HAND).callEvent());
     }
 
     private static int slot(Ctx c, Bot bot, int size, boolean pane) {

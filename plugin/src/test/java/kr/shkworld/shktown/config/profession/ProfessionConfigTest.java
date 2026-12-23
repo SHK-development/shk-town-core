@@ -138,7 +138,8 @@ class ProfessionConfigTest {
         var config = WorkbenchConfig.load(bundled("workbench.yml"));
         var improved = config.station("woodworking_improved").orElseThrow().station();
         assertEquals(ProfessionalGrade.GRADE_2.number(), improved.minRank());
-        assertEquals(0, config.station("smelting_furnace").orElseThrow().station().maxUsers(), "동시 이용 제한 없음");
+        config.stations().forEach((id, placed) -> assertEquals(id.equals("smelting_furnace") ? 0 : 1, placed.station().maxUsers(),
+                id + ": 여러 명이 함께 쓰는 작업대는 용광로뿐이다 (WORKBENCH-DEC-004)"));
         assertEquals("treasury", config.feeAccount());
     }
 

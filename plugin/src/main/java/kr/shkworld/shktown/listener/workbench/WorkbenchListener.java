@@ -42,7 +42,7 @@ public final class WorkbenchListener implements Listener {
         var block = event.getClickedBlock();
         var key = WorkbenchConfig.blockKey(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
         engine.config().at(key).ifPresent(placed -> {
-            if (engine.click(event.getPlayer(), placed.station().id())) {
+            if (engine.click(event.getPlayer(), placed, block.getLocation())) {
                 event.setCancelled(true);
             }
         });
