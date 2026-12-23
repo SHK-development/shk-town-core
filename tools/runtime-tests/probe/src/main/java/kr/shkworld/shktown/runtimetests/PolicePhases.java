@@ -88,13 +88,13 @@ final class PolicePhases {
     private static void clock(Ctx c, Bot p) {
         c.scenario("POL-clock", REFS, () -> {
             go(c, p, away);
-            var far = c.commandAny(p, "공무 출근", 5_000, "본부에서", "출근했어요");
+            var far = c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했어요");
             go(c, p, headquarters);
-            var near = c.commandAny(p, "공무 출근", 5_000, "본부에서", "출근했어요");
+            var near = c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했어요");
             go(c, p, away);
-            var out = c.commandAny(p, "공무 퇴근", 5_000, "본부에서", "퇴근했어요");
-            c.check("POL-clock", "일반 경찰은 본부 밖에서 출근도 퇴근도 못 하고 본부에서는 된다", Ctx.has(far, "본부에서 출근")
-                    && Ctx.has(near, "출근했어요") && Ctx.has(out, "본부에서 퇴근"), far + " / " + near + " / " + out);
+            var out = c.commandAny(p, "공무 퇴근", 5_000, "경찰청에서", "퇴근했어요");
+            c.check("POL-clock", "일반 경찰은 본부 밖에서 출근도 퇴근도 못 하고 본부에서는 된다", Ctx.has(far, "경찰청에서 출근")
+                    && Ctx.has(near, "출근했어요") && Ctx.has(out, "경찰청에서 퇴근"), far + " / " + near + " / " + out);
         });
     }
 
@@ -201,7 +201,7 @@ final class PolicePhases {
                 p.player().setItemOnCursor(Ctx.item(UNIFORM.get(1), 1));
             });
             go(c, p, headquarters);
-            var out = c.commandAny(p, "공무 퇴근", 5_000, "본부에서", "퇴근했어요");
+            var out = c.commandAny(p, "공무 퇴근", 5_000, "경찰청에서", "퇴근했어요");
             var after = show(c, p);
             boolean cursor = c.main(() -> p.player().getItemOnCursor().isEmpty());
             boolean normal = c.await(() -> max(c, p).equals("100"), T);
@@ -212,7 +212,7 @@ final class PolicePhases {
             var chest = c.main(() -> ((Container) armory.getBlock().getState(false)).getInventory());
             c.check("POL-armory-off", "퇴근한 경찰은 무기고를 열지 못한다", !opens(c, p, chest), "");
 
-            c.commandAny(p, "공무 출근", 5_000, "출근했어요", "본부에서");
+            c.commandAny(p, "공무 출근", 5_000, "출근했어요", "경찰청에서");
             hold(c, p, VEST, 1, "장비 착용", "착용했습니다");
             go(c, p, away);
             c.command(chief, "공무 강제퇴근 " + OFFICER, null, 500);
@@ -225,7 +225,7 @@ final class PolicePhases {
     private static void offline(Ctx c, Bot p) {
         c.scenario("POL-offline", REFS, () -> {
             go(c, p, headquarters);
-            var in = c.commandAny(p, "공무 출근", 5_000, "출근했어요", "본부에서");
+            var in = c.commandAny(p, "공무 출근", 5_000, "출근했어요", "경찰청에서");
             c.clearInventory(p);
             hold(c, p, VEST, 1, "장비 착용", "착용했습니다");
             int worn = worn(show(c, p));

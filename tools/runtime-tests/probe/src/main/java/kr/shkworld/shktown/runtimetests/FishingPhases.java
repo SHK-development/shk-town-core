@@ -270,7 +270,7 @@ final class FishingPhases {
             var cast = cast(c, p);
             double adder = waitStart(c, p, cast.hook());
             boolean cancelled = result(c, p, cast.hook(), true);
-            c.await(() -> xp(c, p) == 2, T);
+            c.await(() -> xp(c, p) == 2 && rewards(c, p) >= 1, T); // 경험치 저장 뒤 다음 틱에 아이템을 준다
             int got = rewards(c, p);
             c.check("FISH-D1-wait-adder", "FISHING-REQ-004", adder == -40, "5급 대기 보정 틱 = " + adder);
             c.check("FISH-D2-success", "FISHING-REQ-002·006, DEC-001", cancelled && xp(c, p) == 2 && got >= 1

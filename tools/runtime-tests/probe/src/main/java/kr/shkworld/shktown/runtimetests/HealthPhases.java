@@ -213,6 +213,16 @@ final class HealthPhases {
 
     private static void damage(Ctx c, Bot p) {
         var id = p.id;
+        // 구매 확인창은 이 값과 가격을 숫자로 비교한다. 소수 잔액에서도 쉼표 없는 숫자여야 한다.
+        c.scenario("MONEY-balance-text", "메뉴 잔액 비교", () -> {
+            var texts = new java.util.ArrayList<String>();
+            for (double balance : new double[] {1_000, 1_000.5, 999.99, 1_234_567.25}) {
+                c.setBalance(p, balance);
+                texts.add(c.main(() -> PlaceholderAPI.setPlaceholders(Bukkit.getOfflinePlayer(id), "%vault_eco_balance%")));
+            }
+            c.check("MONEY-balance-text", "메뉴 잔액 비교", texts.equals(java.util.List.of("1000", "1000.5", "999.99", "1234567.25")),
+                    "값=" + texts);
+        });
         c.scenario("VH-damage", REFS, () -> {
             boolean ready = set(c, p, "hunger", 50) && set(c, p, "health", 100); // 배고픔 50: 자연 회복 없음
             hit(c, id, 2, null);                                                       // 일반 2 → 10
