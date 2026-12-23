@@ -133,6 +133,10 @@ public class SHKTown extends JavaPlugin {
             phoneToast.sent(player, message);
             menuNotice.sent(player, message);
         });
+        getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.StaleNotice(player -> {
+            phoneToast.clicked(player);
+            menuNotice.clicked(player);
+        }), this);
         // 시간 배율·리셋 주기(time.yml): 활동 코드가 시간을 쓰는 순간 읽으므로 가장 먼저 읽어 둔다.
         kr.shkworld.shktown.config.time.TimeSettings.reload(this);
         timeVersion = new kr.shkworld.shktown.config.time.TimeConfigVersion(this);
