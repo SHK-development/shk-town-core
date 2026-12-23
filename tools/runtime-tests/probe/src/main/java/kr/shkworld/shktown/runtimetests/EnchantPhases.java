@@ -49,6 +49,8 @@ final class EnchantPhases {
     private static final int E_RESULT = 14;
     private static final int E_START = 16;
     private static final int M_START = 16;
+    private static final int M_YES = 23;
+    private static final int M_NO = 25;
     private static final int M_LESS = 28;
     private static final int M_BOOSTER = 29;
 
@@ -233,7 +235,8 @@ final class EnchantPhases {
             put(c, p, 0, Ctx.item("shktown:mod_pack_2", 2));
             rightClick(c, p);
             rightClick(c, p);
-            c.check("EN-open-pack", "꾸러미 2개를 열면 개조서가 겹치지 않고 2칸에 생긴다", slots(c, p, SCROLL) == 2 && c.count(p, SCROLL) == 2,
+            c.check("EN-open-pack", "꾸러미 2개를 열면 개조서가 겹치지 않고 2칸에 생기며 이름에 부위가, 설명에 남은 횟수와 성공률이 있다", slots(c, p, SCROLL) == 2 && c.count(p, SCROLL) == 2
+                            && describe(find(c, p, SCROLL)).matches("\\[[^]]+] .+ 개조서 \\|.*남은 횟수 3 / 3 \\| 성공률 30%"),
                     describe(find(c, p, SCROLL)));
             c.clearInventory(p);
             var one = scroll("p1_mine_01", "top", 3);
@@ -484,8 +487,8 @@ final class EnchantPhases {
             // 개조 한 번을 실패한 직후 꺼진다
             config(c, 0, 0);
             c.clearInventory(p);
-            put(c, p, 0, scroll("p1_mine_01", "head", 3));
-            put(c, p, 9, Ctx.item(HAT, 1));
+            put(c, p, 0, scroll("p1_mine_01", "top", 3));
+            put(c, p, 9, Ctx.item(EquipmentPhases.SHIRT, 1));
             put(c, p, 10, Ctx.item(BOOSTER, 5));
             rightClick(c, p);
             press(c, p, M_BOOSTER); // 촉진제를 빼면 성공률이 0%다
@@ -497,7 +500,7 @@ final class EnchantPhases {
             p = revert(c, p, file, saved);
             last[0] = p;
             var paper = describe(find(c, p, SCROLL));
-            c.check("EN-crash-mod", "개조 시도 직후 꺼져도 장비, 개조서(남은 2회), 촉진제가 한 번씩 돌아온다", failed && c.count(p, HAT) == 1
+            c.check("EN-crash-mod", "개조 시도 직후 꺼져도 장비, 개조서(남은 2회), 촉진제가 한 번씩 돌아온다", failed && c.count(p, EquipmentPhases.SHIRT) == 1
                     && c.count(p, SCROLL) == 1 && paper.contains("2 / 3") && c.count(p, BOOSTER) == 5, paper + " 촉진제=" + c.count(p, BOOSTER));
             c.clearInventory(p);
         });
@@ -510,8 +513,8 @@ final class EnchantPhases {
         c.scenario("EN-mod", REFS, () -> {
             config(c, 100, 0);
             c.clearInventory(p);
-            put(c, p, 0, scroll("p1_mine_01", "head", 3));
-            put(c, p, 9, Ctx.item(HAT, 1));
+            put(c, p, 0, scroll("p1_mine_01", "top", 3));
+            put(c, p, 9, Ctx.item(EquipmentPhases.SHIRT, 1));
             put(c, p, 10, Ctx.item(BOOSTER, 25));
             put(c, p, 11, Ctx.item(BOOSTER, 25));
             rightClick(c, p);
@@ -530,12 +533,12 @@ final class EnchantPhases {
             close(c, p);
             c.sleep(3_000);
             var untouched = describe(find(c, p, SCROLL));
-            c.check("EN-mod-cancel", "진행 중에 닫으면 그 시도만 취소되고 횟수와 촉진제가 그대로다", c.count(p, BOOSTER) == 50 && c.count(p, HAT) == 1
+            c.check("EN-mod-cancel", "진행 중에 닫으면 그 시도만 취소되고 횟수와 촉진제가 그대로다", c.count(p, BOOSTER) == 50 && c.count(p, EquipmentPhases.SHIRT) == 1
                     && c.count(p, SCROLL) == 1 && !untouched.contains("2 / 3"), untouched + " 촉진제=" + c.count(p, BOOSTER));
 
             c.clearInventory(p);
-            put(c, p, 0, scroll("p1_mine_01", "head", 3));
-            put(c, p, 9, Ctx.item(HAT, 1));
+            put(c, p, 0, scroll("p1_mine_01", "top", 3));
+            put(c, p, 9, Ctx.item(EquipmentPhases.SHIRT, 1));
             put(c, p, 10, Ctx.item(BOOSTER, 99));
             var original = describe(at(c, p, 9)).split(" \\| ")[0];
             rightClick(c, p);
@@ -543,31 +546,58 @@ final class EnchantPhases {
             press(c, p, M_START);
             boolean success = c.await(() -> titleNow(p).contains("개조 성공"), 10_000);
             close(c, p);
-            var first = describe(find(c, p, HAT));
+            var first = describe(find(c, p, EquipmentPhases.SHIRT));
             c.check("EN-mod-success", "성공하면 99개 묶음에서 40개만 쓰고 개조서가 사라지며 이름 앞에 수식어가 붙는다", success
                     && c.count(p, BOOSTER) == 59 && c.count(p, SCROLL) == 0 && first.startsWith("뾰족한 " + original)
                     && first.contains("채광 작업시간"), first + " 촉진제=" + c.count(p, BOOSTER));
 
             c.run(() -> {
-                var gear = first(p, HAT);
+                var gear = first(p, EquipmentPhases.SHIRT);
                 p.player().getInventory().clear();
                 p.player().getInventory().setItem(9, gear);
             });
-            put(c, p, 0, scroll("p1_mine_04", "head", 3));
+            put(c, p, 0, scroll("p1_mine_04", "top", 3));
+            var paper = scroll("p1_mine_04", "top", 3);
+            put(c, p, 10, paper);
             rightClick(c, p);
             pressBag(c, p, 45, 9);
             press(c, p, M_START);
+            var asked = title(c, p);
+            var sentence = describe(top(c, p, M_START));
+            press(c, p, M_START); // 두 번 눌러도 시작하지 않는다
+            press(c, p, 12); // 올린 장비도 빠지지 않는다
+            var still = title(c, p);
+            press(c, p, M_NO);
+            var refused = title(c, p);
+            press(c, p, M_START);
+            close(c, p); // 묻는 중에 닫는다
+            c.sleep(3_500);
+            var kept = describe(find(c, p, EquipmentPhases.SHIRT));
+            c.check("EN-mod-confirm", "이미 개조한 장비는 시작하기 전에 묻고, 취소하거나 창을 닫으면 장비와 개조서가 그대로 남는다",
+                    asked.contains("기존 개조가 사라집니다") && sentence.contains("개조에 성공하면 | 기존 개조 효과가 사라집니다. | 계속하시겠습니까?") && still.equals(asked)
+                            && !refused.contains("사라집니다") && kept.startsWith("뾰족한 " + original) && c.count(p, EquipmentPhases.SHIRT) == 1
+                            && c.count(p, SCROLL) == 2, asked + " / " + sentence + " / " + refused + " / " + kept + " 개조서=" + c.count(p, SCROLL));
+            c.run(() -> {
+                var gear = first(p, EquipmentPhases.SHIRT);
+                p.player().getInventory().clear();
+                p.player().getInventory().setItem(9, gear);
+                p.player().getInventory().setItem(0, paper);
+            });
+            rightClick(c, p);
+            pressBag(c, p, 45, 9);
+            press(c, p, M_START);
+            press(c, p, M_YES);
             c.await(() -> titleNow(p).contains("개조 성공"), 10_000);
             close(c, p);
-            var second = describe(find(c, p, HAT));
+            var second = describe(find(c, p, EquipmentPhases.SHIRT));
             c.check("EN-mod-replace", "다시 개조하면 효과와 수식어가 바뀌고 전의 것은 남지 않는다", second.startsWith("은은한 " + original)
                     && !second.contains("뾰족한") && !second.contains("작업시간") && second.contains("채광 2배"), second);
 
             // 촉진제 없이 성공률 0%, 감소 확률 100%
             config(c, 0, 100);
             c.clearInventory(p);
-            put(c, p, 0, scroll("p1_mine_01", "head", 3));
-            put(c, p, 9, Ctx.item(HAT, 1));
+            put(c, p, 0, scroll("p1_mine_01", "top", 3));
+            put(c, p, 9, Ctx.item(EquipmentPhases.SHIRT, 1));
             put(c, p, 10, Ctx.item(TICKET, 2));
             rightClick(c, p);
             pressBag(c, p, 45, 9);
@@ -581,34 +611,34 @@ final class EnchantPhases {
             c.await(() -> titleNow(p).contains("최대 내구도가 1"), 10_000);
             var worn = title(c, p);
             press(c, p, M_START);
-            c.await(() -> titleNow(p).contains("개조서가 사라졌습니다"), 10_000);
+            c.await(() -> titleNow(p).contains("마지막 실패"), 10_000);
             var spent = title(c, p);
             close(c, p);
-            var tired = describe(find(c, p, HAT));
+            var tired = describe(find(c, p, EquipmentPhases.SHIRT));
             c.check("EN-mod-fail", "실패하면 보호권이 감소를 막고 1장만 줄고, 보호권이 없으면 최대 내구도가 1씩 준다. 3번 실패하면 개조서가 사라진다",
-                    saved.contains("보호권 1장") && tickets == 1 && worn.contains("1 줄었습니다") && spent.contains("3번") && tired.contains("8 / 8")
+                    saved.contains("보호권 1장") && tickets == 1 && worn.contains("1 줄었습니다") && spent.contains("내구도 1 감소") && tired.contains("8 / 8")
                             && c.count(p, SCROLL) == 0 && c.count(p, TICKET) == 1, saved + " / " + worn + " / " + spent + " / " + tired);
 
             c.clearInventory(p);
-            hold(c, p, HAT, 1, "shkequip durability " + p.name + " 1 1 " + Ctx.ADMIN_REASON, "바꿨습니다");
+            hold(c, p, EquipmentPhases.SHIRT, 1, "shkequip durability " + p.name + " 1 1 " + Ctx.ADMIN_REASON, "바꿨습니다");
             c.run(() -> {
                 p.player().getInventory().setItem(9, p.player().getInventory().getItem(0));
                 p.player().getInventory().setItem(0, null);
             });
-            put(c, p, 0, scroll("p1_mine_01", "head", 3));
+            put(c, p, 0, scroll("p1_mine_01", "top", 3));
             rightClick(c, p);
             pressBag(c, p, 45, 9);
             press(c, p, M_START);
             c.await(() -> titleNow(p).contains("부서져"), 10_000);
             var broke = title(c, p);
             close(c, p);
-            var ruin = describe(find(c, p, HAT));
+            var ruin = describe(find(c, p, EquipmentPhases.SHIRT));
             c.check("EN-mod-break", "1/1 장비는 0/0으로 파괴되어 돌아오고 개조서도 사라지며 되살릴 수 없다고 보인다", broke.contains("부서져")
-                    && ruin.contains("(파괴됨)") && ruin.contains("0 / 0") && c.count(p, SCROLL) == 0 && c.count(p, HAT) == 1, broke + " / " + ruin);
+                    && ruin.contains("(파괴됨)") && ruin.contains("0 / 0") && c.count(p, SCROLL) == 0 && c.count(p, EquipmentPhases.SHIRT) == 1, broke + " / " + ruin);
 
             c.clearInventory(p);
             put(c, p, 0, scroll("p1_mine_01", "feet", 3));
-            put(c, p, 9, Ctx.item(HAT, 1));
+            put(c, p, 9, Ctx.item(EquipmentPhases.SHIRT, 1));
             put(c, p, 10, Ctx.item(GLASSES, 1));
             put(c, p, 11, Ctx.item(POLICE, 1));
             rightClick(c, p);
@@ -620,7 +650,7 @@ final class EnchantPhases {
             var police = title(c, p);
             close(c, p);
             c.check("EN-mod-refuse", "부위가 다른 장비, 악세사리, 경찰 장비는 올라가지 않는다", part.contains("만 넣을 수 있습니다")
-                    && accessory.contains("쓸 수 없습니다") && police.contains("쓸 수 없습니다") && c.count(p, HAT) == 1 && c.count(p, GLASSES) == 1
+                    && accessory.contains("쓸 수 없습니다") && police.contains("쓸 수 없습니다") && c.count(p, EquipmentPhases.SHIRT) == 1 && c.count(p, GLASSES) == 1
                     && c.count(p, POLICE) == 1 && c.count(p, SCROLL) == 1, part + " / " + accessory + " / " + police);
             c.clearInventory(p);
         });

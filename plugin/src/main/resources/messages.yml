@@ -1890,9 +1890,9 @@ scroll:
   color-enchant: '<#5B8CFF><text>'
   color-mod: '<#FF5A5A><text>'
   book-name: '[<category>] <name>'
-  mod-name: '개조서: <name>'
-  mod-target: '<gray><slot>용'
+  mod-name: '[<slot>] <name> 개조서'
   mod-left: '<gray>남은 횟수 <white><left> / <tries>'
+  mod-rate: '<gray>성공률 <white><rate>%'
   opened: '<item>'
   no-space: '인벤토리에 빈칸이 필요합니다.'
   use-book: '마법부여장에서 사용합니다'
@@ -1938,6 +1938,8 @@ mod-bench:
   failed-saved: '<#B8434E>실패, 보호권 1장을 썼습니다'
   failed-worn: '<#B8434E>실패, 최대 내구도가 <lost> 줄었습니다'
   failed-spent: '<#B8434E><tries>번 실패해 개조서가 사라졌습니다'
+  failed-spent-worn: '<#B8434E>마지막 실패, 최대 내구도 <lost> 감소'
+  failed-spent-saved: '<#B8434E>마지막 실패, 보호권 1장 사용'
   failed-broken: '<#B8434E>장비가 부서져 개조서도 사라졌습니다'
   empty: '<#B8434E>장비와 개조서를 올려 주세요'
   wrong-target: '<#B8434E><target>만 넣을 수 있습니다'
@@ -1948,7 +1950,13 @@ mod-bench:
   more: '<white>촉진제 늘리기'
   odds-success: '<gray>성공 <green><rate>%'
   odds-wear: '<gray>실패하면 <red><wear>%</red> 확률로 최대 내구도 감소'
-  replaces: '<red>지금 개조는 사라집니다.'
+  # 이미 개조한 장비를 다시 개조할 때의 확인. confirm은 창 제목, confirm-1~3은 망치 단추의 글이다
+  confirm: '<#B8434E>성공하면 기존 개조가 사라집니다'
+  confirm-1: '<red>개조에 성공하면'
+  confirm-2: '<red>기존 개조 효과가 사라집니다.'
+  confirm-3: '<white>계속하시겠습니까?'
+  confirm-yes: '<green>예'
+  confirm-no: '<white>아니오'
 
 # 시험용 옷 창
 test-wear:

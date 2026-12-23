@@ -117,11 +117,12 @@ public final class ScrollItems {
             data.set(TARGET, PersistentDataType.STRING, scroll.target().id());
             data.set(LEFT, PersistentDataType.INTEGER, scroll.left());
             var lines = new ArrayList<Component>();
-            lines.add(messages.get("scroll.mod-target", "slot", scroll.target().label()));
             new java.util.TreeMap<>(scroll.mod().buffs()).forEach((effect, range) ->
                     lines.add(tooltip.mod(tooltip.range(effect, range))));
             lines.add(messages.get("scroll.mod-left", "left", scroll.left(), "tries", Math.max(scroll.left(), config.modding().tries())));
-            describe(meta, tooltip.mod(messages.get("scroll.mod-name", "name", scroll.mod().name())), lines.toArray(Component[]::new));
+            lines.add(messages.get("scroll.mod-rate", "rate", EquipmentTooltip.number(config.modding().rate(0))));
+            describe(meta, tooltip.mod(messages.get("scroll.mod-name", "slot", scroll.target().label(), "name", scroll.mod().name())),
+                    lines.toArray(Component[]::new));
         });
     }
 

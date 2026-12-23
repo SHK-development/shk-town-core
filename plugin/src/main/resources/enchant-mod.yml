@@ -31,8 +31,8 @@ packs:
   '2': 'shktown:mod_pack_2'
   '3': 'shktown:mod_pack_3'
 
-# 개조 대상 "의류"에 드는 부위 [임시: 원문은 부위 목록을 적지 않았다]. 장비 품목의 분류도 clothing이어야 한다.
-clothing-slots: [head, outer, legs, feet, top, hands, waist, back, mouth]
+# 개조하는 의류 부위: 상의, 겉옷, 하의, 신발 (개조서 기획서 1장). 장비 품목의 분류도 clothing이어야 한다. 인첸트는 의류 전체에 된다.
+clothing-slots: [top, outer, legs, feet]
 
 # === 목록 시작 (기획 원문 "26-12-24 개조서 인첸트 목록"). tools/content/enchant_mod.py가 쓰고 원문과 대조한다.
 # 인첸트. chance = 그 종류를 얻은 뒤 등급이 나올 확률(%), values = 붙일 때 정하는 수치와 확률(%)을 "수치=확률"로 적은 것.

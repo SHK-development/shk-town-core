@@ -46,6 +46,10 @@ public abstract class GearBench implements Listener {
         int failed;
         /** 한 번이라도 시도했다 (개조) */
         boolean tried;
+        /** 기존 개조가 사라진다고 묻는 중이다 (개조) */
+        boolean asking;
+        /** 지금 올린 장비와 개조서로 기존 개조가 사라져도 된다고 했다 (개조) */
+        boolean agreed;
 
         private Session(GearBench bench) {
             this.bench = bench;

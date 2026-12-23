@@ -25,12 +25,16 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * 개조 (enchant-mod.md 3절): 개조서를 들고 우클릭하면 열린다. 단추를 누를 때마다 몇 초 뒤 한 번 판정한다. 촉진제는 결과와 관계없이 쓰고,
  * 내구도 보호권은 최대 내구도 감소를 실제로 막았을 때만 1장을 쓴다. 판정 전에 창을 닫으면 그 시도만 취소되고 아무것도 쓰지 않는다.
+ * 이미 개조한 장비는 같은 창에서 먼저 확인을 받는다. 묻는 동안에는 예와 아니오만 눌리고 올린 물건은 그대로 있다. 장비나 개조서를 바꾸면 다시 묻는다.
  */
 public final class ModBench extends GearBench {
     private static final int[] TRIES = {3, 4, 5};
     private static final int SCROLL = 10;
     private static final int GEAR = 12;
     private static final int START = 16;
+    /** 확인을 받는 동안에만 보이는 단추. 시작을 두 번 눌러 넘어가지 않게 시작 단추와 다른 칸이다. */
+    private static final int YES = 23;
+    private static final int NO = 25;
     private static final int LESS = 28;
     private static final int BOOSTER = 29;
     private static final int MORE = 30;
@@ -103,15 +107,17 @@ public final class ModBench extends GearBench {
         session.put(MORE, button("shktown:equip_blank", Material.PAPER, messages.get("mod-bench.more"), List.of()));
         session.put(BOOSTER, counted(tray.get(player, Spot.BOOSTER)));
         session.put(TICKET, tray.get(player, Spot.TICKET));
-        if (!session.working()) {
+        if (session.asking) {
+            session.put(START, button("shktown:mod_start", Material.SMITHING_TABLE, messages.get("mod-bench.confirm-1"),
+                    List.of(messages.get("mod-bench.confirm-2"), messages.get("mod-bench.confirm-3"))));
+            session.put(YES, button("shktown:mod_yes", Material.LIME_DYE, messages.get("mod-bench.confirm-yes"), List.of()));
+            session.put(NO, button("shktown:mod_no", Material.RED_DYE, messages.get("mod-bench.confirm-no"), List.of()));
+        } else if (!session.working()) {
             var lines = new ArrayList<Component>();
             if (gear != null && scroll != null) {
                 lines.add(messages.get("mod-bench.odds-success", "rate", EquipmentTooltip.number(rate(player))));
                 lines.add(messages.get("mod-bench.odds-wear", "wear",
                         EquipmentTooltip.number(equipment.options().modding().wearRate())));
-                if (gear.state().mod() != null) {
-                    lines.add(messages.get("mod-bench.replaces"));
-                }
             }
             boolean again = session.tried && scroll != null;
             session.put(START, button(again ? "shktown:mod_again" : "shktown:mod_start", Material.SMITHING_TABLE,
@@ -134,6 +140,17 @@ public final class ModBench extends GearBench {
 
     @Override
     protected void press(Player player, Session session, int slot, boolean shift) {
+        if (session.asking) {
+            if (slot == YES) {
+                session.asking = false;
+                session.agreed = true;
+                start(player, session);
+            } else if (slot == NO) {
+                session.asking = false;
+                show(player, session, null);
+            }
+            return;
+        }
         int max = equipment.options().modding().boosterMax();
         int now = tray.count(player, Spot.BOOSTER);
         int step = shift ? LEAP : 1;
@@ -151,6 +168,7 @@ public final class ModBench extends GearBench {
 
     private void back(Player player, Session session, Spot spot) {
         if (tray.count(player, spot) > 0) {
+            session.agreed &= spot == Spot.TICKET;
             tray.giveBack(player, spot);
             show(player, session, null);
         }
@@ -180,6 +198,9 @@ public final class ModBench extends GearBench {
 
     @Override
     protected void pick(Player player, Session session, int inventorySlot, ItemStack item) {
+        if (session.asking) {
+            return;
+        }
         var options = equipment.options();
         var id = CustomItems.id(item);
         if (id.equals(options.items().booster())) {
@@ -201,6 +222,7 @@ public final class ModBench extends GearBench {
             place(player, Spot.SCROLL, inventorySlot);
             session.failed = 0;
             session.tried = false;
+            session.agreed = false;
             fill(player, session);
             show(player, session, null);
             return;
@@ -216,6 +238,7 @@ public final class ModBench extends GearBench {
         }
         placeGear(player, inventorySlot, gear);
         session.tried = false;
+        session.agreed = false;
         show(player, session, null);
     }
 
@@ -247,6 +270,11 @@ public final class ModBench extends GearBench {
         var refusal = refusal(gear, scroll);
         if (refusal != null) {
             show(player, session, refusal);
+            return;
+        }
+        if (gear.state().mod() != null && !session.agreed) {
+            session.asking = true;
+            show(player, session, messages.get("mod-bench.confirm"));
             return;
         }
         if (accepting(player, session)) {
@@ -302,6 +330,7 @@ public final class ModBench extends GearBench {
                 + ", 남은 횟수=" + (spent ? 0 : after.left()) + ", 촉진제=" + boosters);
 
         session.tried = true;
+        session.agreed &= !spent;
         session.failed = spent && result != Result.SUCCESS ? TRIES.length : 0;
         show(player, session, title(player, result, saved, gear, state.broken(), spent, state.max()));
     }
@@ -312,6 +341,12 @@ public final class ModBench extends GearBench {
         }
         if (broken) {
             return messages.get("mod-bench.failed-broken");
+        }
+        if (spent && saved) {
+            return messages.get("mod-bench.failed-spent-saved");
+        }
+        if (spent && result == Result.WORN) {
+            return messages.get("mod-bench.failed-spent-worn", "lost", before.state().max() - max);
         }
         if (spent) {
             return messages.get("mod-bench.failed-spent", "tries", equipment.options().modding().tries());

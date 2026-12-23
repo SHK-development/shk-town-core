@@ -37,6 +37,17 @@ class EnchantModConfigTest {
                 + config.fee(4).amount() + "/" + config.fee(4).treasury());
     }
 
+    /** 개조서 기획서 1장: 의류는 상의, 겉옷, 하의, 신발만 개조한다. */
+    @Test
+    void clothingModsAreOnlyForTheFourPlannedSlots() throws Exception {
+        var slots = java.util.EnumSet.noneOf(kr.shkworld.shktown.core.equipment.EquipSlot.class);
+        for (var mod : EnchantModConfig.load(yaml("enchant-mod.yml")).mods().values()) {
+            mod.targets().stream().map(kr.shkworld.shktown.core.equipment.ModTarget::slot).filter(java.util.Objects::nonNull).forEach(slots::add);
+        }
+        assertEquals(java.util.EnumSet.of(kr.shkworld.shktown.core.equipment.EquipSlot.TOP, kr.shkworld.shktown.core.equipment.EquipSlot.OUTER,
+                kr.shkworld.shktown.core.equipment.EquipSlot.LEGS, kr.shkworld.shktown.core.equipment.EquipSlot.FEET), slots);
+    }
+
     @Test
     void theSameNameInOnePackIsStillTwoDifferentMods() throws Exception {
         var pack = EnchantModConfig.load(yaml("enchant-mod.yml")).packs().get("shktown:mod_pack_2");
