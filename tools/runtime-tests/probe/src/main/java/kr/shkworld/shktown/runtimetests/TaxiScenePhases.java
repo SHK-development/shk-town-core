@@ -8,6 +8,7 @@ import static kr.shkworld.shktown.runtimetests.TransitProbe.stand;
 import static kr.shkworld.shktown.runtimetests.TransitProbe.trips;
 
 import org.bukkit.Location;
+import org.bukkit.WeatherType;
 import org.bukkit.entity.ItemDisplay;
 
 /**
@@ -25,8 +26,8 @@ import org.bukkit.entity.ItemDisplay;
  */
 final class TaxiScenePhases {
     private static final String REFS = "transit.yml taxi.scene";
-    /** 좌석 1, 차 안 1, 하늘 1, 거리 3. */
-    private static final int ENTITIES = 6;
+    /** 좌석 1, 차 안 1, 먼 풍경 1, 거리 3, 옆 차로의 차 세 줄에 3씩. */
+    private static final int ENTITIES = 15;
 
     private TaxiScenePhases() {
     }
@@ -52,10 +53,12 @@ final class TaxiScenePhases {
             c.run(control::quit);
 
             var bot = caller(c, "ts_ride", stand);
+            c.run(() -> base.getWorld().setStorm(true));
             boolean seated = TaxiTrainPhases.call(c, bot, "building_01") && c.await(() -> bot.player().isInsideVehicle(), 8_000);
             var eye = c.main(() -> bot.player().getEyeLocation().subtract(base).toVector());
             boolean placed = Math.abs(eye.getX() + 0.6) < 0.05 && Math.abs(eye.getY() - 1.55) < 0.05 && Math.abs(eye.getZ() + 0.02) < 0.05;
             int made = displays(c, base);
+            boolean clear = c.main(() -> bot.player().getPlayerWeather() == WeatherType.CLEAR && admin.player().getPlayerWeather() == null);
             boolean hidden = c.main(() -> base.getWorld().getNearbyEntitiesByType(ItemDisplay.class, base, 8).stream()
                     .noneMatch(display -> admin.player().canSee(display) || !bot.player().canSee(display)));
             c.run(() -> bot.player().setSneaking(true));
@@ -66,8 +69,10 @@ final class TaxiScenePhases {
             c.ticks(5);
             int left = displays(c, base);
             boolean out = c.main(() -> !bot.player().isInsideVehicle());
-            c.check("SCENE-ride", REFS, leaves && seated && placed && made == ENTITIES && hidden && stayed && there && paid && out && left == 0,
-                    "대조(다른 탈것은 내려짐) " + leaves + ", 앉음 " + seated + ", 눈 " + eye + ", 엔티티 " + made + ", 남에게 안 보임 " + hidden + ", 웅크려도 유지 " + stayed + ", 도착 " + there + "/내림 "
+            boolean rain = c.main(() -> bot.player().getPlayerWeather() == null);
+            c.run(() -> base.getWorld().setStorm(false));
+            c.check("SCENE-ride", REFS, leaves && seated && placed && made == ENTITIES && hidden && clear && rain && stayed && there && paid && out && left == 0,
+                    "대조(다른 탈것은 내려짐) " + leaves + ", 앉음 " + seated + ", 눈 " + eye + ", 엔티티 " + made + ", 남에게 안 보임 " + hidden + ", 비 올 때 승객만 맑음 " + clear + "/내린 뒤 원래 날씨 " + rain + ", 웅크려도 유지 " + stayed + ", 도착 " + there + "/내림 "
                             + out + ", 남은 엔티티 " + left + ", " + detail(c, bot, 100_000));
             c.run(bot::quit);
         });
@@ -141,14 +146,16 @@ final class TaxiScenePhases {
             stand(c, admin, origin);
             c.command(admin, "shktransit cabin 밤", null, 300);
             boolean seated = c.await(() -> admin.player().isInsideVehicle(), 8_000);
+            boolean night = c.main(() -> admin.player().getPlayerTime() % 24_000 >= 13_000);
             long began = System.currentTimeMillis();
             boolean back = c.await(() -> admin.saw("시험 운행을 마쳤습니다") && near(admin, origin), 30_000);
             long rode = System.currentTimeMillis() - began;
             c.ticks(5);
             boolean clean = c.main(() -> base.getWorld().getEntitiesByClass(ItemDisplay.class).stream()
                     .noneMatch(display -> display.getLocation().getY() > 150));
-            c.check("SCENE-preview", REFS, seated && back && rode >= 22_000 && rode <= 25_000 && clean && trips(c, admin) == 0,
-                    "앉음 " + seated + ", 원래 자리 " + back + " " + rode + "ms, 남은 엔티티 없음 " + clean + ", 이용 기록 " + trips(c, admin));
+            boolean day = c.main(() -> admin.player().isPlayerTimeRelative() && admin.player().getPlayerTimeOffset() == 0);
+            c.check("SCENE-preview", REFS, seated && night && day && back && rode >= 22_000 && rode <= 25_000 && clean && trips(c, admin) == 0,
+                    "앉음 " + seated + ", 낮에도 밤 하늘 " + night + "/마친 뒤 원래 시각 " + day + ", 원래 자리 " + back + " " + rode + "ms, 남은 엔티티 없음 " + clean + ", 이용 기록 " + trips(c, admin));
         });
     }
 

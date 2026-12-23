@@ -16,6 +16,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Location;
+import org.bukkit.WeatherType;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
@@ -34,7 +35,7 @@ import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
 /**
- * 택시 뒷좌석 연출({@link TaxiScene}): 빈 하늘의 좌석에 앉히고 그 승객에게만 차 안과 거리, 하늘을 보여 준다. 엔티티는 모두 기준점에
+ * 택시 뒷좌석 연출({@link TaxiScene}): 빈 하늘의 좌석에 앉히고 그 승객에게만 차 안과 거리, 먼 풍경을 보여 준다. 엔티티는 모두 기준점에
  * 두고 변환으로만 옮기므로 추적 거리에 걸리지 않으며, 월드에 저장하지 않는다. 언제 태우고 내릴지는 부른 쪽이 정한다.
  */
 public final class TaxiScenes implements Listener {
@@ -53,17 +54,44 @@ public final class TaxiScenes implements Listener {
     private final Set<String> missingItems = new HashSet<>();
     private BukkitTask task;
 
-    /** 거리 조각. {@code endsAt}은 뒤쪽 끝에 닿는 틱이다. */
+    /** 거리와 옆 차로의 차의 조각. {@code endsAt}은 뒤쪽 끝에 닿는 틱이다. */
     private static final class Piece {
         final ItemDisplay display;
+        final TaxiScene.Flow flow;
         final double start;
         double endsAt;
         /** 앞으로 되돌려 놓았고 아직 움직이기 전이다. */
         boolean waiting;
 
-        Piece(ItemDisplay display, double start) {
+        Piece(ItemDisplay display, TaxiScene.Flow flow, double start) {
             this.display = display;
+            this.flow = flow;
             this.start = start;
+        }
+    }
+
+    /** 승객에게만 보이는 날씨와 시각. 칸은 실제 하늘 아래에 있어 비가 차 안에 내리고, 시각이 모델의 낮밤과 다를 수 있다. */
+    private record Sky(WeatherType weather, long time, boolean relative) {
+        private static final long NOON = 6_000;
+        private static final long MIDNIGHT = 18_000;
+
+        /** 맑게 바꾸고 모델의 낮밤에 맞춘다. 바꾸기 전 모습을 돌려준다. */
+        static Sky clear(Player player, TaxiScene.Night rules, boolean night) {
+            var before = new Sky(player.getPlayerWeather(), player.getPlayerTimeOffset(), player.isPlayerTimeRelative());
+            player.setPlayerWeather(WeatherType.CLEAR);
+            if (rules.at(player.getPlayerTime() % 24_000) != night) {
+                player.setPlayerTime(night ? MIDNIGHT : NOON, false);
+            }
+            return before;
+        }
+
+        void restore(Player player) {
+            if (weather == null) {
+                player.resetPlayerWeather();
+            } else {
+                player.setPlayerWeather(weather);
+            }
+            player.setPlayerTime(time, relative);
         }
     }
 
@@ -74,6 +102,7 @@ public final class TaxiScenes implements Listener {
         final List<Entity> entities;
         final List<Piece> street;
         final long madeAt;
+        final Sky before;
         /** 승객에게 모델이 전달되어 거리가 흐르기 시작했다. */
         boolean running;
         /** 이용이 끝났다. 다른 곳으로 옮겨져 자리를 뜨면 정리한다. */
@@ -81,13 +110,14 @@ public final class TaxiScenes implements Listener {
         /** 다른 곳으로 옮겨지는 중이라 자리에서 일어나도 된다. */
         boolean leaving;
 
-        Scene(Player player, TaxiScene rules, Entity seat, List<Entity> entities, List<Piece> street, long madeAt) {
+        Scene(Player player, TaxiScene rules, Entity seat, List<Entity> entities, List<Piece> street, long madeAt, Sky before) {
             this.player = player;
             this.rules = rules;
             this.seat = seat;
             this.entities = entities;
             this.street = street;
             this.madeAt = madeAt;
+            this.before = before;
         }
 
         boolean seated() {
@@ -159,18 +189,21 @@ public final class TaxiScenes implements Listener {
             model(player, base, rules, rules.cabin(), suffix, 0, entities);
             model(player, base, rules, rules.sky(), suffix, 0, entities);
             var street = new ArrayList<Piece>();
-            for (int i = 0; i < rules.street().count(); i++) {
-                double start = rules.start(i);
-                var display = model(player, base, rules, rules.street().part(), suffix, start, entities);
-                if (display != null) {
-                    street.add(new Piece(display, start));
+            for (var flow : rules.flows()) {
+                for (int i = 0; i < rules.street().count(); i++) {
+                    double start = rules.start(i);
+                    var display = model(player, base, rules, flow.part(), suffix, start, entities);
+                    if (display != null) {
+                        street.add(new Piece(display, flow, start));
+                    }
                 }
             }
             if (!seat.addPassenger(player)) {
                 entities.forEach(Entity::remove);
                 return new TripFareService.Move.Failed(SEAT_REFUSED);
             }
-            scenes.put(player.getUniqueId(), new Scene(player, rules, seat, List.copyOf(entities), List.copyOf(street), now()));
+            scenes.put(player.getUniqueId(), new Scene(player, rules, seat, List.copyOf(entities), List.copyOf(street), now(),
+                    Sky.clear(player, rules.night(), night)));
         } catch (RuntimeException e) {
             entities.forEach(Entity::remove);
             return failed(player, SEAT_REFUSED, e);
@@ -245,6 +278,7 @@ public final class TaxiScenes implements Listener {
         var scene = scenes.remove(player.getUniqueId());
         if (scene != null) {
             scene.entities.forEach(Entity::remove);
+            scene.before.restore(player);
         }
     }
 
@@ -262,7 +296,7 @@ public final class TaxiScenes implements Listener {
                 // 승객의 화면에 모델이 생긴 뒤에 움직여야 처음부터 흐른다
                 scene.running = true;
                 scene.street.forEach(piece -> {
-                    piece.endsAt = now + scene.rules.ticksToEnd(piece.start);
+                    piece.endsAt = now + piece.flow.ticksToEnd(piece.start);
                     glide(scene.rules, piece, now);
                 });
                 if (!scene.released) {
@@ -287,19 +321,19 @@ public final class TaxiScenes implements Listener {
             glide(rules, piece, now);
         } else if (now >= piece.endsAt) {
             piece.waiting = true;
-            piece.endsAt += rules.ticksToEnd(rules.street().reach());
-            move(rules, piece, rules.offset(piece.endsAt - now - 1), 0);
+            piece.endsAt += piece.flow.ticksToEnd(piece.flow.reach());
+            move(rules, piece, piece.flow.offset(piece.endsAt - now - 1), 0);
         }
     }
 
     private static void glide(TaxiScene rules, Piece piece, long now) {
-        move(rules, piece, -rules.street().reach(), (int) Math.max(1, Math.round(piece.endsAt - now)));
+        move(rules, piece, -piece.flow.reach(), (int) Math.max(1, Math.round(piece.endsAt - now)));
     }
 
     private static void move(TaxiScene rules, Piece piece, double forward, int ticks) {
         piece.display.setInterpolationDelay(0);
         piece.display.setInterpolationDuration(ticks);
-        piece.display.setTransformation(placed(rules, rules.street().part(), forward));
+        piece.display.setTransformation(placed(rules, piece.flow.part(), forward));
     }
 
     /** 옮기려면 먼저 자리에서 일어나야 한다. 이 이벤트가 하차보다 먼저 온다. */

@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.core.transit;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,22 +38,40 @@ final class TaxiSceneParser {
         var fade = TransitConfig.section(scene, "fade", warnings);
         var night = TransitConfig.section(scene, "night", warnings);
         return Optional.of(new TaxiScene(all.subList(0, count), all.subList(count, count * 2), all.getLast(),
-                TransitConfig.size(scene, "speed", WHERE, 10, 0.1, 100, warnings),
+                TransitConfig.size(scene, "speed", WHERE, 15, 0.1, 100, warnings),
                 (float) TransitConfig.size(scene, "turn", WHERE, 180, -360, 360, warnings),
                 TransitConfig.whole(scene, "brightness", PREFIX, 15, 0, 15, warnings),
                 new TaxiScene.Eye(TransitConfig.size(eye, "right", PREFIX + "eye", 0.6, -8, 8, warnings),
                         TransitConfig.size(eye, "up", PREFIX + "eye", 1.55, -8, 8, warnings),
                         TransitConfig.size(eye, "forward", PREFIX + "eye", -0.02, -8, 8, warnings)),
-                part(scene, "cabin", new TaxiScene.Part("shktown:taxi_cabin", 1.2, 1.17, 2), warnings),
+                part(scene, "cabin", new TaxiScene.Part("shktown:taxi_cabin", 1.2, 1.17, 2.25f), warnings),
                 part(scene, "sky", new TaxiScene.Part("shktown:taxi_sky", 17.5, 16, 52), warnings),
-                new TaxiScene.Street(part(scene, "street", new TaxiScene.Part("shktown:taxi_street", 0, 7.5, 21.3333f), warnings),
-                        TransitConfig.size(street, "length", PREFIX + "street", 64, 1, 256, warnings),
-                        TransitConfig.whole(street, "count", PREFIX + "street.", 4, 2, 16, warnings)),
+                new TaxiScene.Street(part(scene, "street", new TaxiScene.Part("shktown:taxi_street", 0, 11.25, 32), warnings),
+                        TransitConfig.size(street, "length", PREFIX + "street", 96, 1, 256, warnings),
+                        TransitConfig.whole(street, "count", PREFIX + "street.", 3, 2, 16, warnings)),
+                traffic(scene, warnings),
                 new TaxiScene.Fade((int) Math.round(TransitConfig.size(fade, "seconds", PREFIX + "fade", 1, 0, 5, warnings) * 20),
                         TransitConfig.text(fade.get("text"))),
                 new TaxiScene.Night(night.containsKey("suffix") ? TransitConfig.text(night.get("suffix")) : "_night",
                         TransitConfig.whole(night, "from", PREFIX + "night.", 13_000, 0, DAY_TICKS, warnings),
                         TransitConfig.whole(night, "to", PREFIX + "night.", 23_000, 0, DAY_TICKS, warnings))));
+    }
+
+    /** 옆 차로의 차. 없거나 비어 있으면 차 없이 달린다. */
+    private static List<TaxiScene.Traffic> traffic(Map<?, ?> scene, List<String> warnings) {
+        var cars = new ArrayList<TaxiScene.Traffic>();
+        if (scene.get("traffic") instanceof List<?> list) {
+            for (var entry : list) {
+                var where = PREFIX + "traffic[" + cars.size() + "]";
+                var item = entry instanceof Map<?, ?> car ? TransitConfig.text(car.get("item")) : "";
+                if (item.isEmpty()) {
+                    warnings.add(where + ": item이 없는 항목은 빼고 보여 줍니다");
+                    continue;
+                }
+                cars.add(new TaxiScene.Traffic(item, TransitConfig.size((Map<?, ?>) entry, "speed", where, 15, 0.1, 100, warnings)));
+            }
+        }
+        return cars;
     }
 
     private static TaxiScene.Part part(Map<?, ?> scene, String key, TaxiScene.Part d, List<String> warnings) {

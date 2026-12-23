@@ -52,10 +52,26 @@ class TaxiSceneTest {
     void streetPiecesCoverTheWholeRangeAndReachTheEndAtTheSetSpeed() {
         var scene = with(Map.of("enabled", true, "cells", Map.of("first", "bus_a"))).taxi().scene().orElseThrow();
 
-        assertEquals(List.of(128.0, 64.0, 0.0, -64.0), Stream.of(0, 1, 2, 3).map(scene::start).toList());
-        assertEquals(512, scene.ticksToEnd(128), 1e-9, "256블록을 초당 10블록으로");
-        assertEquals(128, scene.offset(512), 1e-9);
-        assertEquals(-128, scene.offset(0), 1e-9);
+        assertEquals(List.of(144.0, 48.0, -48.0), Stream.of(0, 1, 2).map(scene::start).toList());
+        assertEquals(1, scene.flows().size(), "traffic이 없으면 거리만 흐른다");
+        var street = scene.flows().getFirst();
+        assertEquals(384, street.ticksToEnd(144), 1e-9, "288블록을 초당 15블록으로");
+        assertEquals(144, street.offset(384), 1e-9);
+        assertEquals(-144, street.offset(0), 1e-9);
+    }
+
+    @Test
+    void trafficFollowsTheStreetLayoutAtItsOwnSpeed() {
+        var config = with(Map.of("enabled", true, "cells", Map.of("first", "bus_a"), "street", Map.of("up", 3, "scale", 4),
+                "traffic", List.of(Map.of("item", "shktown:car", "speed", 30), Map.of("speed", 5))));
+        var flows = config.taxi().scene().orElseThrow().flows();
+
+        assertEquals(2, flows.size(), "item이 없는 항목은 뺀다");
+        assertTrue(String.join(" ", config.warnings()).contains("traffic"));
+        var car = flows.getLast();
+        assertEquals(new TaxiScene.Part("shktown:car", 0, 3, 4), car.part());
+        assertEquals(192, car.ticksToEnd(144), 1e-9, "288블록을 초당 30블록으로");
+        assertEquals(flows.getFirst().reach(), car.reach());
     }
 
     @Test
