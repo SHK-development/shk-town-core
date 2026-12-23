@@ -517,13 +517,13 @@ final class LoadPhases {
         for (int i = 0; i < n; i++) {
             var bot = c.join("lw" + n + "_" + i);
             c.clearInventory(bot);
-            c.console("shkpro grant " + bot.name + " woodworking");
+            c.console("shkpro grant " + bot.name + " woodworking " + Ctx.ADMIN_REASON);
             bots.add(bot);
         }
         boolean licensed = true;
         for (var bot : bots) {
             licensed &= c.await(() -> WorkbenchPhases.owned(c, bot, "woodworking") == 1, T);
-            c.console("shkpro equip " + bot.name + " woodworking");
+            c.console("shkpro equip " + bot.name + " woodworking " + Ctx.ADMIN_REASON);
         }
         for (var bot : bots) {
             licensed &= c.await(() -> WorkbenchPhases.active(c, bot, "woodworking") == 1, T);
