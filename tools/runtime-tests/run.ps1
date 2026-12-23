@@ -1165,7 +1165,15 @@ function Invoke-PhaseStep([string]$phase) {
         { $_ -in 'bus', 'taxi-train' } {
             # 교통 요금의 국고 몫은 배포 기본 config.yml과 같게 둔다
             Write-CoreConfig $coreUrl 30 "treasury:`n  revenue-percent:`n    TRANSIT_RIDE: 50`n    TRANSIT_TICKET: 50`n"
-            if ($phase -eq 'taxi-train') { Invoke-Phase $phase; continue }
+            if ($phase -eq 'taxi-train') {
+                # VIP 택시의 도로 블록(customblock:road_*)이 쓰는 기본 팩의 템플릿과 블록 상태 배치
+                foreach ($pack in @('default', 'internal')) {
+                    robocopy (Join-Path $ServerRepo "plugins\CraftEngine\resources\$pack") `
+                        (Join-Path $Server "plugins\CraftEngine\resources\$pack") /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+                }
+                Invoke-Phase $phase
+                continue
+            }
             Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar') -Force
             # 기존 설치 갱신 (rep-pc-apply 2절): 옛 transit.yml은 이름을 바꿔 치우고, 옛 지점이 든 locations.yml은 그대로 두고 켠다.
             New-Item -ItemType Directory -Force $coreData | Out-Null
