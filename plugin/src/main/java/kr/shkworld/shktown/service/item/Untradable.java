@@ -26,6 +26,8 @@ public final class Untradable {
     private static final List<Predicate<Inventory>> SAFE_STORAGE = new CopyOnWriteArrayList<>();
     /** 본인 기본 인벤토리·장비 칸에만 둘 수 있는 CraftEngine 아이템 ID (공무직 {@code own-inventory-only} 기관의 전용 물품). */
     private static volatile Set<String> ownInventoryOnly = Set.of();
+    /** 표식이 없어도 항상 거래할 수 없는 CraftEngine 아이템 ID (생활 상자의 수련서). */
+    private static volatile Set<String> byItemId = Set.of();
 
     public static final Component LORE = Component.text("거래 불가", NamedTextColor.RED)
             .decoration(TextDecoration.ITALIC, false);
@@ -58,6 +60,9 @@ public final class Untradable {
         if (ownInventoryOnly(item)) {
             return true; // 본인 인벤토리 전용은 당연히 거래할 수 없다
         }
+        if (!byItemId.isEmpty() && byItemId.contains(CustomItems.id(item))) {
+            return true;
+        }
         if (!item.hasItemMeta()) {
             return false;
         }
@@ -72,6 +77,11 @@ public final class Untradable {
     public static boolean ownInventoryOnly(ItemStack item) {
         var ids = ownInventoryOnly;
         return !ids.isEmpty() && item != null && !item.isEmpty() && ids.contains(CustomItems.id(item));
+    }
+
+    /** 항상 거래할 수 없는 아이템 ID를 바꾼다 (loot-boxes.yml을 읽을 때). */
+    public static void byItemId(Set<String> itemIds) {
+        byItemId = Set.copyOf(itemIds);
     }
 
     /** 본인 인벤토리 전용 아이템 ID를 바꾼다 (공무직 설정을 읽을 때). */

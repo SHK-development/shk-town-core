@@ -389,7 +389,7 @@ final class FishingPhases {
             var carp = c.command(p, "낚시납품 잉어", "납품을 완료했", T);
             c.check("FISH-G1-delivery", "FISHING-REQ-010", c.balance(p) == 30_000 && c.count(p, PERCH) == 30
                             && c.count(p, CARP) == 0 && c.count(p, "shktown:fishing_box") == 1,
-                    "잔액=" + c.balance(p) + " 농어=" + c.count(p, PERCH) + " 보따리=" + c.count(p, "shktown:fishing_box")
+                    "잔액=" + c.balance(p) + " 농어=" + c.count(p, PERCH) + " 상자=" + c.count(p, "shktown:fishing_box")
                             + " 재납품=" + again + " " + perch + carp);
         });
 

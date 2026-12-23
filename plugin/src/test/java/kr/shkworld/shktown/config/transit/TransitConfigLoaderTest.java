@@ -124,8 +124,8 @@ class TransitConfigLoaderTest {
         assertEquals(Optional.of("shktown:transit_bus_south"), southRoute.item());
         assertEquals(List.of("taxi_01", "taxi_35"),
                 config.network().stations(TransitMode.TAXI).stream().map(station -> station.id()).toList());
-        // 기차역은 건물 목적지에도 같은 지점으로 들어가고, 열지 않은 건물은 좌표가 있어도 숨긴다
-        assertEquals(List.of("building_01", "train_station", "building_17"),
+        // 기차역은 건물 목적지에도 같은 지점으로 들어가고, 좌표를 찍은 건물만 나온다
+        assertEquals(List.of("building_01", "train_station", "building_17", "building_55"),
                 config.network().stations(TransitMode.BUILDING).stream().map(station -> station.id()).toList());
     }
 
