@@ -18,11 +18,14 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.entity.ItemFrame;
+import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -74,8 +77,14 @@ public final class ItemSafetyListener implements Listener {
         return keptInBag.stream().anyMatch(items -> items.test(item));
     }
 
-    /** 가방의 일반 물건 한 묶음을 빼고 그 자리에 {@code item}을 넣는다. 뺀 물건을 돌려주고, 뺄 것이 없으면 null이다. */
-    private ItemStack swapIntoBag(Player player, ItemStack item) {
+    /**
+     * 가득 찬 가방에서 넘친 {@code item} 대신 바닥에 떨어뜨릴 물건. 가방에 남아야 하는 물건이면 뒤쪽 칸의 일반 물건 한 묶음과
+     * 자리를 바꾸고 그 묶음을 돌려준다. 바꿀 것이 없으면 {@code item} 그대로다.
+     */
+    private ItemStack overflow(Player player, ItemStack item) {
+        if (!staysInBag(item)) {
+            return item;
+        }
         var inventory = player.getInventory();
         for (int slot = inventory.getStorageContents().length - 1; slot >= 0; slot--) {
             var other = inventory.getItem(slot);
@@ -84,7 +93,36 @@ public final class ItemSafetyListener implements Listener {
                 return other;
             }
         }
-        return null;
+        return item;
+    }
+
+    /**
+     * 커서와 본인 작업 칸(2x2)의 물건을 가방으로 옮기고, 자리가 없으면 본인만 줍게 떨어뜨린다. 서버는 나가는 사람의 작업 칸을 저장이
+     * 끝난 뒤에 비우므로, 그대로 두면 가방에 돌아간 물건은 없어지고 {@link #overflow}로 바꾼 물건은 두 개가 된다.
+     */
+    public void putAway(Player player) {
+        var held = new ArrayList<ItemStack>();
+        held.add(player.getItemOnCursor());
+        player.setItemOnCursor(null);
+        if (player.getOpenInventory().getTopInventory() instanceof CraftingInventory grid && grid.getType() == InventoryType.CRAFTING) {
+            held.addAll(Arrays.asList(grid.getMatrix()));
+            grid.setMatrix(new ItemStack[grid.getMatrix().length]);
+        }
+        for (var item : held) {
+            if (item == null || item.isEmpty()) {
+                continue;
+            }
+            if (CustomItems.canReceive(player, item)) {
+                CustomItems.give(player, item);
+            } else {
+                player.getWorld().dropItem(player.getEyeLocation(), overflow(player, item), drop -> drop.setOwner(player.getUniqueId()));
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onQuit(PlayerQuitEvent event) {
+        putAway(event.getPlayer());
     }
 
     /**
@@ -103,10 +141,7 @@ public final class ItemSafetyListener implements Listener {
             return;
         }
         if (full) {
-            var swapped = staysInBag(item) ? swapIntoBag(player, item) : null;
-            if (swapped != null) {
-                drop.setItemStack(swapped);
-            }
+            drop.setItemStack(overflow(player, item));
             event.setCancelled(false);
             drop.setOwner(player.getUniqueId());
             player.sendActionBar(messages.get("item.dropped-no-room"));

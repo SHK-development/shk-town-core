@@ -1450,6 +1450,13 @@ public class SHKTown extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (itemSafety != null) {
+            try {
+                getServer().getOnlinePlayers().forEach(itemSafety::putAway); // 꺼진 뒤에는 나가는 사람의 이벤트를 받지 못한다
+            } catch (RuntimeException e) {
+                getLogger().log(Level.SEVERE, "접속자의 작업 칸 물건을 가방으로 옮기지 못했습니다.", e);
+            }
+        }
         if (gm != null) {
             gm.close();
             gm = null;

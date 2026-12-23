@@ -259,6 +259,7 @@ final class PoliceToolPhases {
             boolean closed = c.main(() -> back.player().getOpenInventory().getTopInventory().getSize() != 27);
             StackPhases.staysInBag(c, back, "POL-spill-fainted", STOLEN);
             StackPhases.staysInBag(c, officer, "POL-spill-duty", TASER);
+            StackPhases.quitHolding(c, "POL-quit-stolen", STOLEN, true);
             StackPhases.staysInBag(c, officer, "POL-spill-phone", "shktown:service_smartphone");
             boolean loot = c.main(() -> dropRefused(back, 4));
             boolean other = c.main(() -> !dropRefused(back, 5));
