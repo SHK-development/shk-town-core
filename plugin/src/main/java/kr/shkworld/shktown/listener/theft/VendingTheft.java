@@ -504,6 +504,16 @@ public final class VendingTheft implements Listener {
         return omen != null && omen.active(System.currentTimeMillis());
     }
 
+    /** 체포: 흉조와 대기 보상을 없애고, 하던 절도를 그만두게 한다. 아직 하지 않은 신고도 취소한다 (CIVIL-REQ-032). */
+    public void arrested(Player player) {
+        var id = player.getUniqueId();
+        cancelPick(player, false);
+        voidRewards(id, "체포");
+        reports.remove(id);
+        omens.remove(id);
+        player.removePotionEffect(PotionEffectType.BAD_OMEN);
+    }
+
     /** 흉조를 표시용 Bad Omen으로 주므로 마을 습격(Raid Omen)으로 바뀌지 않게 막는다. */
     @EventHandler(ignoreCancelled = true)
     public void onRaidOmen(EntityPotionEffectEvent event) {

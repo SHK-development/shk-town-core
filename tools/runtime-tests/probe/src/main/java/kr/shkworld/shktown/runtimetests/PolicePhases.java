@@ -49,6 +49,7 @@ final class PolicePhases {
         buy(c, chief);
         wear(c, officer);
         storage(c, admin, officer);
+        PoliceToolPhases.run(c, officer, away);
         leave(c, chief, officer);
         offline(c, officer);
         return "stop";
@@ -177,7 +178,7 @@ final class PolicePhases {
     }
 
     /** 입고 있는 갑옷 칸은 두고 소지품만 비운다. */
-    private static void emptyBag(Ctx c, Bot p) {
+    static void emptyBag(Ctx c, Bot p) {
         c.run(() -> p.player().getInventory().setStorageContents(new ItemStack[36]));
     }
 
@@ -198,6 +199,9 @@ final class PolicePhases {
             emptyBag(c, p);
             c.run(() -> {
                 p.player().getInventory().setItem(3, Ctx.item(VEST, 1));
+                for (int i = 0; i < PoliceToolPhases.TOOLS.size(); i++) {
+                    p.player().getInventory().setItem(10 + i, Ctx.item(PoliceToolPhases.TOOLS.get(i), 1));
+                }
                 p.player().setItemOnCursor(Ctx.item(UNIFORM.get(1), 1));
             });
             go(c, p, headquarters);
@@ -205,6 +209,8 @@ final class PolicePhases {
             var after = show(c, p);
             boolean cursor = c.main(() -> p.player().getItemOnCursor().isEmpty());
             boolean normal = c.await(() -> max(c, p).equals("100"), T);
+            var tools = PoliceToolPhases.TOOLS.stream().filter(item -> c.count(p, item) > 0).toList();
+            c.check("POL-leave-tools", "퇴근하면 가방의 경찰 도구도 모두 사라진다", tools.isEmpty(), "남은 도구=" + tools);
             c.check("POL-leave", "퇴근하면 가방, 커서, 장비창, 우편의 파괴된 장비까지 사라지고 최대 체력이 돌아온다", Ctx.has(before, "우편 1개")
                     && worn(before) == 5 && Ctx.has(out, "퇴근했어요") && worn(after) == 0 && Ctx.has(after, "우편 0개")
                     && carried(c, p) == 0 && cursor && normal, before + " → " + after + " 최대체력=" + max(c, p));

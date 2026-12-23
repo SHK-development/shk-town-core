@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.config.civil;
 
 import kr.shkworld.shktown.core.civil.PoliceRules;
+import kr.shkworld.shktown.core.civil.PoliceTools;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +28,15 @@ class CivilPoliceConfigTest {
     void theShippedFileHasTheSameValuesAsTheBuiltInDefaults() throws Exception {
         assertEquals(PoliceRules.defaults(), CivilConfig.police(defaults()));
         assertEquals(PoliceRules.defaults(), CivilConfig.police(new YamlConfiguration()), "구역이 없어도 같다");
+    }
+
+    @Test
+    void theShippedToolValuesAreTheBuiltInDefaults() throws Exception {
+        assertEquals(PoliceTools.defaults(), CivilConfig.policeTools(defaults()));
+        assertEquals(PoliceTools.defaults(), CivilConfig.policeTools(new YamlConfiguration()), "구역이 없어도 같다");
+        var yaml = defaults();
+        yaml.set("police.tools.taser.range", 0);
+        assertThrows(IllegalArgumentException.class, () -> CivilConfig.policeTools(yaml));
     }
 
     @Test

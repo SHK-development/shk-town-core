@@ -10,7 +10,9 @@ import java.util.Optional;
 public enum BlockedState {
     FAINTED("fainted"), SLAUGHTER_SESSION("slaughter-session"),
     /** 다른 플레이어와 싸운 지 얼마 되지 않았다 ({@link CombatClock}). */
-    COMBAT("combat");
+    COMBAT("combat"),
+    /** 경찰 도구에 맞았거나 체포돼 움직일 수 없다. */
+    RESTRAINED("restrained");
 
     private final String key;
 
@@ -18,9 +20,9 @@ public enum BlockedState {
         this.key = key;
     }
 
-    /** 타고 있는 동안 이 상태가 되면 내려야 하는가. 전투 상태는 신청할 때만 본다. */
+    /** 타고 있는 동안 이 상태가 되면 내려야 하는가. 전투 상태와 묶인 상태는 신청할 때만 본다. */
     public boolean endsRide() {
-        return this != COMBAT;
+        return this != COMBAT && this != RESTRAINED;
     }
 
     public String key() {

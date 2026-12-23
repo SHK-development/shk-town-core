@@ -26,7 +26,7 @@ class PoliceRulesTest {
         var rules = PoliceRules.defaults();
         assertEquals(new PoliceRules.Sprint("speed", 1, 3, 30, 2, 500), rules.sprint(), "속도 II·3초·대기 30초");
         assertEquals(3, rules.systemCrime().minOnDuty());
-        assertEquals(6, rules.equipment().items().size(), "방탄복과 제복 다섯 부위");
+        assertEquals(15, rules.equipment().items().size(), "방탄복과 제복 다섯 부위, 무기와 도구 9종");
         assertEquals("emergency", rules.emergencyArmory().requiredLevel());
     }
 
@@ -46,7 +46,7 @@ class PoliceRulesTest {
 
     @Test
     void anEmptyEquipmentListRestrictsNothing() {
-        var none = PoliceRules.defaults().equipment();
+        var none = new PoliceRules.Equipment(Set.of(), List.of("police_armory"), true);
         assertEquals(Verdict.ALLOW, none.check(GUN, Place.STORAGE, false));
     }
 

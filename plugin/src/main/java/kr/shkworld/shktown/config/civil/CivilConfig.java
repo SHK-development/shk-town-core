@@ -5,6 +5,7 @@ import kr.shkworld.shktown.core.civil.CivilRules.Agency;
 import kr.shkworld.shktown.core.civil.CivilRules.Duty;
 import kr.shkworld.shktown.core.civil.CivilRules.Rank;
 import kr.shkworld.shktown.core.civil.PoliceRules;
+import kr.shkworld.shktown.core.civil.PoliceTools;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.time.Duration;
@@ -142,6 +143,26 @@ public final class CivilConfig {
                         armory.getInt("max-grade", a.maxGrade())),
                 crime == null ? c : new PoliceRules.SystemCrime(crime.getInt("min-on-duty", c.minOnDuty())),
                 node.getBoolean("clock-at-hq", base.clockAtHq()));
+    }
+
+    /** 전기충격기, 테이저건, 수갑 ({@code police.tools}). 빠진 값은 기본값을 쓴다. */
+    public static PoliceTools policeTools(ConfigurationSection yaml) {
+        var base = PoliceTools.defaults();
+        var root = "police.tools.";
+        var stun = base.stunGun();
+        var taser = base.taser();
+        var cuff = base.handcuff();
+        return new PoliceTools(yaml.getInt(root + "cooldown-seconds", base.cooldownSeconds()),
+                yaml.getInt(root + "helpless-seconds", base.helplessSeconds()),
+                new PoliceTools.StunGun(yaml.getString(root + "stun-gun.item", stun.item()),
+                        yaml.getDouble(root + "stun-gun.range", stun.range()), yaml.getInt(root + "stun-gun.uses", stun.uses())),
+                new PoliceTools.Taser(yaml.getString(root + "taser.item", taser.item()),
+                        yaml.getString(root + "taser.cartridge", taser.cartridge()),
+                        yaml.getDouble(root + "taser.range", taser.range()), yaml.getDouble(root + "taser.speed", taser.speed())),
+                new PoliceTools.Handcuff(yaml.getString(root + "handcuff.item", cuff.item()),
+                        yaml.getInt(root + "handcuff.hold-seconds", cuff.holdSeconds()),
+                        yaml.isList(root + "handcuff.confiscate") ? yaml.getStringList(root + "handcuff.confiscate")
+                                : cuff.confiscate()));
     }
 
     private static int value(ConfigurationSection defaults, String key, int fallback) {

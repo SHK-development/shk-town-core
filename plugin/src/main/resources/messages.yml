@@ -1041,6 +1041,21 @@ civil:
     kicked: '<red>경찰 장비는 경찰 무기고에만 보관할 수 있어요.'
     blocked: '<red>경찰 장비는 경찰 무기고에만 보관할 수 있어요.'
     armory-closed: '근무 중인 경찰만 무기고를 열 수 있습니다.'
+  # 전기충격기, 테이저건, 수갑 (CIVIL-REQ-031·032)
+  tools:
+    not-police: '근무 중인 경찰만 쓸 수 있습니다.'
+    cooldown: '<seconds>초 뒤에 다시 쓸 수 있습니다.'
+    no-cartridge: '카트리지가 없습니다.'
+    missed: '빗나갔습니다.'
+    hit: '<yellow><target>님을 맞혔습니다.'
+    helpless: '<red>움직일 수 없습니다. <seconds>초'
+    held: '<red>체포되어 움직일 수 없습니다. <seconds>초'
+    stun-gun-spent: '전기충격기를 다 썼습니다.'
+    not-helpless: '무방비이거나 기절한 사람만 체포할 수 있습니다.'
+    no-omen: '<target>님은 흉조가 걸려 있지 않아 체포할 수 없습니다.'
+    already-arrested: '<target>님은 이미 체포되었습니다.'
+    arrested: '<green><target>님을 체포했습니다.'
+    arrested-target: '<red><officer>님에게 체포되었습니다. <seconds>초 동안 움직일 수 없습니다.'
   # 비상 무기고 (/공무 비상무기고, CIVIL-REQ-028)
   armory:
     state: '비상 무기고는 지금 <state> 상태예요. (위험 단계: <level>) · /공무 비상무기고 [개방|폐쇄|기록]'
@@ -1464,6 +1479,7 @@ police-tp:
   blocked:
     fainted: '기절한 상태에서는 쓸 수 없어요.'
     slaughter-session: '도축 중에는 쓸 수 없어요.'
+    restrained: '지금은 움직일 수 없습니다.'
   insufficient-funds: '잔액이 부족해요. 이용료는 <fee>원이에요.'
   busy: '이전 이동이 처리 중이에요.'
   pending-earlier: '이 구간에 확인이 끝나지 않은 이전 이동이 있어 쓸 수 없어요. 관리자에게 문의해 주세요 (닉네임과 시각을 알려주세요).'
@@ -1509,6 +1525,7 @@ transit:
     fainted: '기절한 상태에서는 탈 수 없어요.'
     slaughter-session: '도축 중에는 탈 수 없어요.'
     combat: '전투가 끝난 지 얼마 되지 않았어요. 잠시 후 다시 이용해 주세요.'
+    restrained: '지금은 움직일 수 없습니다.'
   busy: '이전 이동이 처리 중이에요.'
   pending-earlier: '이 구간에 확인이 끝나지 않은 이전 이동이 있어 탈 수 없어요. 관리자에게 문의해 주세요 (닉네임과 시각을 알려주세요).'
   unavailable: '지금은 교통을 이용할 수 없어요. 돈은 빠지지 않았어요. 운영진에게 알려 주세요.'

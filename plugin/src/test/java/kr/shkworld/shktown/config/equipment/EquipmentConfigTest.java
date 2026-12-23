@@ -35,7 +35,9 @@ class EquipmentConfigTest {
             assertEquals("3000/2000/1500 5500/4500/2750", clothing.fee(false) + "/" + clothing.fee(true) + "/" + clothing.treasury()
                     + " " + accessory.fee(false) + "/" + accessory.fee(true) + "/" + accessory.treasury());
             var police = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/civil-service.yml").toFile())
-                    .getStringList("police.equipment.items");
+                    .getStringList("police.equipment.items").stream()
+                    .filter(id -> id.equals("shktown:police_body_armor") || id.startsWith("shktown:police_uniform_")).toList();
+            assertEquals(6, police.size());
             assertTrue(config.items().keySet().containsAll(police));
             config.items().values().forEach(item -> assertEquals(police.contains(item.itemId())
                     ? Map.of(BuffEffect.MAX_HEALTH, 5.0) : Map.of(), item.buffs(), item.itemId()));

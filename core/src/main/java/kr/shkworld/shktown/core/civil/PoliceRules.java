@@ -24,7 +24,10 @@ public record PoliceRules(String agency, Sprint sprint, Equipment equipment, Eme
     public static PoliceRules defaults() {
         return new PoliceRules("police", new Sprint("speed", 1, 3, 30, 2, 500), new Equipment(
                 Set.of("shktown:police_body_armor", "shktown:police_uniform_head", "shktown:police_uniform_top",
-                        "shktown:police_uniform_legs", "shktown:police_uniform_feet", "shktown:police_uniform_outer"),
+                        "shktown:police_uniform_legs", "shktown:police_uniform_feet", "shktown:police_uniform_outer",
+                        "shktown:police_handcuff", "shktown:police_stun_gun", "shktown:police_taser",
+                        "shktown:police_taser_cartridge", "shktown:police_baton", "shktown:police_pistol",
+                        "shktown:police_pistol_ammo", "shktown:police_heavy_pistol", "shktown:police_heavy_pistol_ammo"),
                 List.of("police_armory_hq", "police_armory_office"), true),
                 new EmergencyArmory("emergency", 1), new SystemCrime(3), true);
     }

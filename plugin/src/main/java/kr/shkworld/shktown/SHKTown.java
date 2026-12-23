@@ -111,6 +111,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.civil.CivilService civil;
     /** 경찰 조회 (시스템 범죄 인원 조건 등). 공무직이 꺼져 있으면 null. */
     private kr.shkworld.shktown.service.civil.PoliceService police;
+    /** 전기충격기에 맞았거나 체포돼 움직이지 못하는 사람. */
+    private final kr.shkworld.shktown.core.civil.Restraints restraints = new kr.shkworld.shktown.core.civil.Restraints();
     private kr.shkworld.shktown.service.medical.EmergencyDispatch emergency;
     private kr.shkworld.shktown.service.medical.MedicalTreatments treatments;
     private kr.shkworld.shktown.service.medical.UniformSpeedService uniformSpeed;
@@ -601,6 +603,18 @@ public class SHKTown extends JavaPlugin {
                     radio.reload(nextChannels);
                     alert.reload(nextAlerts);
                     commands.rankQuotas(nextQuotas);
+            var tools = new kr.shkworld.shktown.listener.civil.PoliceToolListener(this,
+                    kr.shkworld.shktown.config.civil.CivilConfig.policeTools(yaml), restraints,
+                    new kr.shkworld.shktown.listener.civil.PoliceToolListener.Checks(
+                            player -> service.working(player, policeRules.agency()), this::fainted,
+                            id -> vendingTheft != null && vendingTheft.omened(id)), messages,
+                    (officer, suspect) -> {
+                        if (vendingTheft != null) {
+                            vendingTheft.arrested(suspect);
+                        }
+                    });
+            getServer().getPluginManager().registerEvents(tools, this);
+            new kr.shkworld.shktown.listener.civil.RestraintListener(restraints, messages).enable(this);
                     policeService.reload(nextPolice);
                     sprint.reload(nextPolice);
                     equipment.reload(nextPolice);
@@ -629,6 +643,7 @@ public class SHKTown extends JavaPlugin {
         resolved.warnings().forEach(warning -> getLogger().warning("경찰 이동 설정: " + warning));
         var live = new java.util.concurrent.atomic.AtomicReference<>(config);
         java.util.function.Supplier<kr.shkworld.shktown.core.civil.PoliceTeleport.Resolved> places =
+                var nextTools = kr.shkworld.shktown.config.civil.CivilConfig.policeTools(next);
                 () -> kr.shkworld.shktown.core.civil.PoliceTeleport.resolve(live.get(), locations.registry());
         var known = new java.util.concurrent.atomic.AtomicReference<java.util.List<String>>(java.util.List.copyOf(warnings));
         configs.register("civil-service", next -> {
@@ -639,6 +654,7 @@ public class SHKTown extends JavaPlugin {
                 live.set(nextConfig);
                 known.set(java.util.List.copyOf(problems));
             });
+                    tools.reload(nextTools);
         });
         var policeService = police;
         civil.clockPlace((player, session) -> {
@@ -1691,4 +1707,7 @@ public class SHKTown extends JavaPlugin {
         }
         return TutorialLicenseGrantSettings.from(section.getValues(false));
     }
+        if (restraints.state(player.getUniqueId(), System.currentTimeMillis()) != kr.shkworld.shktown.core.civil.Restraints.State.FREE) {
+            states.add(kr.shkworld.shktown.core.transit.BlockedState.RESTRAINED);
+        }
 }

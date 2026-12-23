@@ -161,8 +161,33 @@ police:
       - 'shktown:police_uniform_legs'
       - 'shktown:police_uniform_feet'
       - 'shktown:police_uniform_outer'
+      - 'shktown:police_handcuff'
+      - 'shktown:police_stun_gun'
+      - 'shktown:police_taser'
+      - 'shktown:police_taser_cartridge'
+      - 'shktown:police_baton'
+      - 'shktown:police_pistol'
+      - 'shktown:police_pistol_ammo'
+      - 'shktown:police_heavy_pistol'
+      - 'shktown:police_heavy_pistol_ammo'
     armories: [police_armory_hq, police_armory_office]
     kick-chief: true
+  # 손에 들고 우클릭해 쓰는 도구 (CIVIL-REQ-031·032). 근무 중인 경찰과 청장만 쓴다. 피해는 주지 않는다.
+  # cooldown-seconds: 전기충격기와 테이저건이 함께 쓰는 재사용 대기시간. 빗나가도 대기시간, 사용 횟수, 카트리지가 든다.
+  # helpless-seconds: 맞은 사람이 무방비로 움직이지 못하는 시간. 시민도 같다.
+  # stun-gun: 누르는 즉시 맞는다. range 닿는 거리(블록), uses 이만큼 쓰면 사라진다. 벽 너머는 맞지 않는다.
+  # taser: 카트리지 1개로 1발을 쏜다. range 최대 사거리(블록), speed 투사체 속도(블록/틱, 1틱 = 0.05초) [임시].
+  # handcuff: 무방비이거나 기절한 사람 가운데 흉조가 걸린 사람을 체포한다(1회용). hold-seconds는 체포된 사람이 움직이지 못하는
+  #   시간 [임시], confiscate는 체포할 때 없애는 도난품. 흉조와 아직 받지 않은 절도 보상도 함께 없어진다.
+  tools:
+    cooldown-seconds: 5
+    helpless-seconds: 2
+    stun-gun: {item: 'shktown:police_stun_gun', range: 2, uses: 10}
+    taser: {item: 'shktown:police_taser', cartridge: 'shktown:police_taser_cartridge', range: 15, speed: 2}
+    handcuff:
+      item: 'shktown:police_handcuff'
+      hold-seconds: 60
+      confiscate: ['shktown:theft_vinyl_bag', 'shktown:theft_small_goods', 'shktown:theft_medium_goods']
   # 비상 무기고 (CIVIL-REQ-028): /공무 비상무기고 <개방|폐쇄>. 개방은 required-level 단계(alert-levels의 코드)에서만, 폐쇄는 언제나.
   # max-grade: 이 급 번호 이하(치안정감 = 1 이상)만 쓴다. 개방·폐쇄는 그 기관 무전(근무 중인 경찰)에 알리고 기록한다(civil_armory_log).
   # 이 상태는 위 equipment.armories의 무기고를 여는 데 영향을 주지 않는다 [임시].
@@ -183,8 +208,8 @@ police:
     departure-radius: 8
     # 도착 지점에서 서 있을 안전한 자리를 찾는 위아래 범위(블록, 0~16). 안전한 자리가 없으면 이동하지 않고 이용료를 돌려준다 [임시] 3.
     search-range: 3
-    # 이용할 수 없는 상태: fainted(기절), slaughter-session(도축 중). 이동 직전에 다시 확인하고 막히면 이용료를 돌려준다 [임시].
-    blocked-states: [fainted, slaughter-session]
+    # 이용할 수 없는 상태: fainted(기절), slaughter-session(도축 중), restrained(묶임). 이동 직전에 다시 확인하고 막히면 이용료를 돌려준다 [임시].
+    blocked-states: [fainted, slaughter-session, restrained]
     # 시설 목록. ref(locations.yml ID), name(메뉴·안내에 보이는 이름, 생략하면 ref), kind(hq|office|post),
     # 선택 radius(이 시설만 거리를 따로 정할 때).
     # 예:
