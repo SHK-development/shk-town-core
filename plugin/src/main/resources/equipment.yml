@@ -51,3 +51,16 @@ broken-mail-days: 3
 services:
   clothing: {fee: 3000, premium-fee: 2000, treasury: 1500, success-rate: 60, wear-rate: 10}
   accessory: {fee: 5500, premium-fee: 4500, treasury: 2750, success-rate: 60, wear-rate: 20}
+  # 휴대 장비는 인첸트 제거에만 쓴다. 도구 수리는 repair.yml이다
+  handheld: {fee: 3000, premium-fee: 2000, treasury: 1500, success-rate: 60, wear-rate: 10}
+
+# 휴대 장비가 개조나 인첸트 제거에 실패해 최대 내구도가 줄 때의 양 (처음 최대 내구도의 %, 소수점 이하 버림, 최소 1).
+handheld-wear-percent: 5
+
+# 인첸트를 붙일 수 있는 휴대 장비. 개조는 곡괭이, 도끼, 낚싯대, 근접무기만 된다. 공무직 전용 장비는 적어도 되지 않는다.
+handhelds:
+  pickaxe: ['shktown:mining_pickaxe_basic', 'shktown:mining_pickaxe_e', 'shktown:mining_pickaxe_d']
+  axe: ['shktown:logging_axe_basic', 'shktown:logging_axe_e', 'shktown:logging_axe_d']
+  rod: ['shktown:fishing_rod_basic', 'shktown:fishing_rod_e', 'shktown:fishing_rod_d']
+  sickle: ['shktown:farming_sickle_basic', 'shktown:farming_sickle_e', 'shktown:farming_sickle_d']
+  melee: ['shktown:slaughter_knife', 'shktown:crafting_dagger']

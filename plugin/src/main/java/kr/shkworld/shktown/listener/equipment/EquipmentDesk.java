@@ -217,8 +217,15 @@ public final class EquipmentDesk implements Listener {
 
     /** 목록에 보일 장비. 부활은 파괴된 장비만, 나머지는 파괴되지 않은 장비만 본다. */
     private static boolean listed(Work work, Gear gear) {
-        return (work.mode() == Mode.REVIVE) == gear.broken()
-                && (work.mode() != Mode.REPAIR || gear.state().repairable() || gear.state().enchant() != null);
+        if (work.mode() == Mode.REVIVE) {
+            return gear.broken() && !gear.handheld();
+        }
+        return !gear.broken() && (work.mode() != Mode.REPAIR || repairable(gear) || gear.state().enchant() != null);
+    }
+
+    /** 여기서 수리하는 장비인가. 휴대 장비는 도구 수리에서 고친다. */
+    private static boolean repairable(Gear gear) {
+        return !gear.handheld() && gear.state().repairable();
     }
 
     /** 이 일을 할 수 없는 장비면 이유 문구의 키, 할 수 있으면 null. */
@@ -228,7 +235,7 @@ public final class EquipmentDesk implements Listener {
             return "equipment-desk.refuse-changed";
         }
         return switch (work.mode()) {
-            case REPAIR -> state.repairable() ? null : "equipment-desk.refuse-full";
+            case REPAIR -> gear.handheld() ? "equipment-desk.refuse-tool" : state.repairable() ? null : "equipment-desk.refuse-full";
             case REMOVE -> state.enchant() != null ? null : "equipment-desk.refuse-no-enchant";
             case REVIVE -> state.revivable() ? null : "equipment-desk.refuse-dead";
         };
@@ -259,8 +266,8 @@ public final class EquipmentDesk implements Listener {
 
     private void confirmPage(Player player, Work work, UUID uid, Component notice) {
         var held = equipment.held(player, uid).orElse(null);
-        if (held != null && work.mode() == Mode.REPAIR && !held.gear().state().repairable() && held.gear().state().enchant() != null) {
-            work = new Work(Mode.REMOVE, null); // 내구도가 가득한 장비는 인첸트 제거만 할 수 있다
+        if (held != null && work.mode() == Mode.REPAIR && !repairable(held.gear()) && held.gear().state().enchant() != null) {
+            work = new Work(Mode.REMOVE, null); // 내구도가 가득한 장비와 휴대 장비는 인첸트 제거만 할 수 있다
         }
         if (held == null || refusal(work, held.gear()) != null) {
             messages.send(player, "equipment-desk.changed");
@@ -307,7 +314,8 @@ public final class EquipmentDesk implements Listener {
         }
         lines.add(messages.get("equipment-desk.odds-success", "success", EquipmentTooltip.number(quote.success())));
         lines.add(messages.get("equipment-desk.odds-wear", "wear", EquipmentTooltip.number(service.wearRate())));
-        lines.add(messages.get(quote.ticket().isEmpty() ? "equipment-desk.odds-lost" : "equipment-desk.odds-protected"));
+        lines.add(quote.ticket().isEmpty() ? messages.get("equipment-desk.odds-lost", "lost", equipment.loss(gear))
+                : messages.get("equipment-desk.odds-protected"));
         return lines;
     }
 
@@ -577,7 +585,8 @@ public final class EquipmentDesk implements Listener {
         var result = service.roll(menu.quote.success() - service.successRate(), ThreadLocalRandom.current());
         boolean saved = result == Result.WORN && ticket != null;
         var counted = saved ? Result.KEPT : result;
-        var next = menu.work.mode() == Mode.REPAIR ? EquipmentRules.repair(state, counted) : EquipmentRules.removeEnchant(state, counted);
+        var next = menu.work.mode() == Mode.REPAIR ? EquipmentRules.repair(state, counted)
+                : EquipmentRules.removeEnchant(state, counted, equipment.loss(held.gear()));
         if (saved) {
             tray.set(player, Spot.TICKET, ticket.asQuantity(ticket.getAmount() - 1));
         }
@@ -595,9 +604,10 @@ public final class EquipmentDesk implements Listener {
             case KEPT -> "failed";
             case WORN -> applied.saved() ? "failed-saved" : applied.state().broken() ? "failed-broken" : "failed-worn";
         };
+        int lost = menu.quote.state().max() - applied.state().max();
         messages.send(player, "equipment-desk." + key, "item", applied.item(), "now", applied.state().durability(),
-                "max", applied.state().max());
-        return notice(key, "now", applied.state().durability(), "max", applied.state().max());
+                "max", applied.state().max(), "lost", lost);
+        return notice(key, "now", applied.state().durability(), "max", applied.state().max(), "lost", lost);
     }
 
     /** 결과를 제목에 보여 준다. 같은 일을 더 할 수 있는 장비면 확인 화면에 남고, 아니면 선택 화면으로 돌아간다. */

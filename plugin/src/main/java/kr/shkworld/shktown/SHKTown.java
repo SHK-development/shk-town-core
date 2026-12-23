@@ -1349,7 +1349,11 @@ public class SHKTown extends JavaPlugin {
                         var refs = locations.refs();
                         return LiveConfigs.Change.of(() -> repair.reload(next, refs));
                     });
-                    new kr.shkworld.shktown.listener.repair.BrokenTools(this, messages).enable();
+                    var brokenTools = new kr.shkworld.shktown.listener.repair.BrokenTools(this, messages);
+                    if (equipment != null) {
+                        brokenTools.keepDurability(equipment::keepDurability);
+                    }
+                    brokenTools.enable();
                 } catch (java.io.IOException | RuntimeException e) {
                     getLogger().log(Level.SEVERE, "수리를 초기화하지 못했습니다(repair.yml 확인).", e);
                 }
