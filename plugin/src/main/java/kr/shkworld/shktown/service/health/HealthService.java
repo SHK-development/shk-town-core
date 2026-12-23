@@ -87,6 +87,7 @@ public final class HealthService implements Listener {
     /** 피해를 따로 처리하는 콘텐츠 중인가 (도축 세션: 세션 체력을 도축이 든다). */
     private final Predicate<Player> exempt;
     private final Map<UUID, Faint> fainted = new ConcurrentHashMap<>();
+    private final BloodEffects blood = new BloodEffects();
     private volatile IntSupplier activeMedics = () -> 0;
     private volatile DeathPenalty penalty = DeathPenalty.NONE;
     private volatile Consumer<Player> emergencyCall;
@@ -317,11 +318,12 @@ public final class HealthService implements Listener {
         return event.isApplicable(modifier) ? event.getDamage(modifier) : 0; // 흡수 수정치는 0 이하
     }
 
-    /** 가상 피해. 기절 중이면 기절 체력에서 깎는다. {@code cause}는 기록용 원인 (예: fall). */
+    /** 가상 피해. 기절 중이면 기절 체력에서 깎는다. {@code cause}는 피해 원인 (예: fall). */
     public void hurt(Player player, double amount, String cause) {
         if (!(amount > 0)) {
             return;
         }
+        blood.splash(player, config.blood(), cause, amount);
         var id = player.getUniqueId();
         var faint = fainted.get(id);
         if (faint != null) {
@@ -576,6 +578,7 @@ public final class HealthService implements Listener {
         var player = event.getPlayer();
         var id = player.getUniqueId();
         regenWaited.remove(id);
+        blood.forget(id);
         var faint = fainted.remove(id);
         if (faint == null) {
             return;

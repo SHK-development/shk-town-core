@@ -107,6 +107,7 @@ final class HealthPhases {
             }
         }, c.plugin));
         damage(c, p);
+        blood(c, p);
         noDeath(c, p, deaths);
         regen(c, p);
         quitDeath(c, p);
@@ -233,6 +234,62 @@ final class HealthPhases {
                     "준비=" + ready + " 일반=" + afterGeneric + " 낙하=" + afterFall + " 몹=" + afterMob + " 흡수중=" + afterAbsorb
                             + " 바닐라=[" + body + "]");
         });
+    }
+
+    /** 피 효과: 원인별로 나고 안 나는지, 조각 수, 간격, 보는 사람의 범위. */
+    private static void blood(Ctx c, Bot p) {
+        var id = p.id;
+        c.scenario("VH-blood", REFS, () -> {
+            var near = c.join("hblood_near");
+            var far = c.join("hblood_far");
+            var hidden = c.join("hblood_hidden");
+            c.run(() -> {
+                var at = online(id).getLocation();
+                near.player().teleport(at.clone().add(5, 0, 0));
+                hidden.player().teleport(at.clone().add(5, 0, 2));
+                far.player().teleport(at.clone().add(60, 0, 0));
+                hidden.player().hidePlayer(c.plugin, online(id));
+            });
+            boolean ready = set(c, p, "hunger", 50) && set(c, p, "health", 100);
+            c.ticks(20);
+            far.blood.clear();
+            hidden.blood.clear();
+            var fall = splashed(c, p, near, 4, DamageType.FALL);          // 20 → 6 + 8
+            var own = java.util.List.copyOf(p.blood);
+            var big = splashed(c, p, near, 13, DamageType.FALL);          // 65 → 6 + 26 = 32, 상한 30
+            set(c, p, "health", 100);
+            var drown = splashed(c, p, near, 2, DamageType.DROWN);
+            var starve = splashed(c, p, near, 2, DamageType.STARVE);
+            near.blood.clear();
+            hit(c, id, 1, DamageSource.builder(DamageType.FALL).build());
+            hit(c, id, 1, DamageSource.builder(DamageType.FALL).build()); // 2틱 뒤라 간격(5틱) 안
+            var twice = java.util.List.copyOf(near.blood);
+            set(c, p, "health", 5);
+            var faint = splashed(c, p, near, 2, DamageType.FALL);         // 이 피해로 기절
+            var fainted = ph(c, id, "health_fainted");
+            var whileFainted = splashed(c, p, near, 1, DamageType.FALL);  // 기절 체력 20 → 15
+            c.check("VH-blood", "피 효과: 낙하에 나고 익사·굶주림에 나지 않음, 피해에 따라 늘고 상한 30, 간격 제한, 기절 중에도 남, 가까운 사람에게만",
+                    ready && fall.equals(java.util.List.of(14)) && own.equals(fall) && big.equals(java.util.List.of(30))
+                            && drown.isEmpty() && starve.isEmpty() && twice.equals(java.util.List.of(8))
+                            && faint.equals(java.util.List.of(10)) && fainted.equals("true") && whileFainted.equals(java.util.List.of(8))
+                            && far.blood.isEmpty() && hidden.blood.isEmpty(),
+                    "낙하=" + fall + " 본인=" + own + " 큰 낙하=" + big + " 익사=" + drown + " 굶주림=" + starve + " 연속=" + twice + " 기절시킨 피해="
+                            + faint + " 기절=" + fainted + " 기절 중=" + whileFainted + " 60블록 밖=" + far.blood + " 다친 사람이 숨겨진 사람=" + hidden.blood);
+            c.run(() -> {
+                near.quit();
+                far.quit();
+                hidden.quit();
+            });
+            set(c, p, "health", 100);
+        });
+    }
+
+    private static java.util.List<Integer> splashed(Ctx c, Bot hurt, Bot viewer, double amount, DamageType type) {
+        c.ticks(10);
+        hurt.blood.clear();
+        viewer.blood.clear();
+        hit(c, hurt.id, amount, DamageSource.builder(type).build());
+        return java.util.List.copyOf(viewer.blood);
     }
 
     private static boolean workStart(Ctx c, UUID id) {

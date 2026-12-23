@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.config.health;
 
+import kr.shkworld.shktown.core.health.BloodRules;
 import kr.shkworld.shktown.core.health.FaintRules;
 import kr.shkworld.shktown.core.health.HealRule;
 import kr.shkworld.shktown.core.health.HealthRules;
@@ -8,9 +9,11 @@ import kr.shkworld.shktown.core.health.NaturalRegen;
 import kr.shkworld.shktown.core.health.WeaponDamage;
 import kr.shkworld.shktown.core.navigation.NavDestinations;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -22,9 +25,10 @@ import java.util.Map;
  * @param hospitals      병원 위치 (설정 순서)
  * @param hospitalName   내비 목록에 보일 병원 이름
  * @param fallbackHospitalWorld 죽은 월드에 병원이 없을 때 대신 쓸 병원의 월드 (빈 문자열이면 쓰지 않는다)
+ * @param blood          다칠 때 피가 튀는 효과
  * @param penaltyPercent 사망 페널티: 보유 돈의 몇 %를 잃는가 (0~100, [임시] 5)
  */
-public record HealthConfig(HealthRules rules, List<Spot> hospitals, String hospitalName, String fallbackHospitalWorld,
+public record HealthConfig(HealthRules rules, BloodRules blood, List<Spot> hospitals, String hospitalName, String fallbackHospitalWorld,
                            java.math.BigDecimal penaltyPercent) {
     /** 월드 이름과 좌표. 월드는 쓸 때 찾는다 (기동 순서와 무관하게). */
     public record Spot(String world, double x, double y, double z, float yaw, float pitch) {
@@ -106,7 +110,25 @@ public record HealthConfig(HealthRules rules, List<Spot> hospitals, String hospi
         }
         var penalty = new java.math.BigDecimal(config.getString("death.penalty-percent", "5").trim());
         var fallback = config.getString("death.fallback-hospital-world", "").trim();
-        return new HealthConfig(rules, hospitals, config.getString("death.hospital-name", "병원"), fallback.isEmpty() ? "" : realWorld.apply(fallback), penalty);
+        return new HealthConfig(rules, blood(config), hospitals, config.getString("death.hospital-name", "병원"),
+                fallback.isEmpty() ? "" : realWorld.apply(fallback), penalty);
+    }
+
+    private static BloodRules blood(ConfigurationSection config) {
+        if (!config.getBoolean("blood.enabled", false)) {
+            return BloodRules.OFF;
+        }
+        var causes = new HashSet<String>();
+        for (var cause : config.getStringList("blood.causes")) {
+            try {
+                DamageCause.valueOf(cause.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException error) {
+                throw new IllegalArgumentException("health.yml blood.causes의 알 수 없는 피해 원인: " + cause, error);
+            }
+            causes.add(cause.toLowerCase(Locale.ROOT));
+        }
+        return new BloodRules(causes, config.getInt("blood.min", 6), config.getDouble("blood.per-damage", 0.4),
+                config.getInt("blood.max", 30), (int) Math.round(config.getDouble("blood.interval-seconds", 0.25) * 20));
     }
 
     /** 자연 회복 (VITAL-REQ-004). 옛 형식(cap-ratio·per-second·vital)은 조용히 무시하지 않고 알린다. */

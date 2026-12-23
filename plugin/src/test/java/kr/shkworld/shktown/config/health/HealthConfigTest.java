@@ -88,6 +88,19 @@ class HealthConfigTest {
     }
 
     @Test
+    void bloodSplashesOnHitsAndFallsOnly() throws IOException {
+        var blood = shipped().blood();
+        assertEquals(java.util.Set.of("entity_attack", "entity_sweep_attack", "projectile", "entity_explosion", "block_explosion", "fall"),
+                blood.causes());
+        assertEquals(5, blood.intervalTicks(), "0.25초");
+        assertEquals(0, HealthConfig.load(new YamlConfiguration()).blood().count("fall", 20), "설정이 없으면 끈다");
+        var yaml = new YamlConfiguration();
+        yaml.set("blood.enabled", true);
+        yaml.set("blood.causes", java.util.List.of("falling"));
+        assertThrows(IllegalArgumentException.class, () -> HealthConfig.load(yaml));
+    }
+
+    @Test
     void rejectsUnknownBlockAndBadHospital() {
         var unknown = new YamlConfiguration();
         unknown.set("faint.block.fly", true);

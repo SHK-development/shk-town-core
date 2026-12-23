@@ -25,6 +25,20 @@ weapon-damage:
   baton: 25
   taser: 0
 
+# 플레이어의 체력이 깎일 때 몸통에서 피가 튀는 효과 [확정, 개발자 2026-12-23]. 아래 값은 모두 [임시값].
+# 기절 중에 맞아도 나고, 도축 중처럼 체력이 깎이지 않는 피해에는 나지 않는다. 32블록 안의 사람에게 보인다.
+blood:
+  enabled: true
+  # 효과를 낼 피해 원인: 근접(entity_attack, entity_sweep_attack), 투사체, 폭발(entity_explosion, block_explosion), 낙하.
+  # 더 넣을 수 있는 예: thorns, magic, fire, fire_tick, lava, drowning, starvation, poison, wither, contact, falling_block
+  causes: [entity_attack, entity_sweep_attack, projectile, entity_explosion, block_explosion, fall]
+  # 조각 수 = min + 가상 체력 피해 × per-damage, max까지
+  min: 6
+  per-damage: 0.4
+  max: 30
+  # 같은 사람에게 다시 내기까지의 간격
+  interval-seconds: 0.25
+
 # 자연 회복 [확정, VITAL-REQ-004]: 아래 능력치가 모두 min-vital 이상이고 체력이 cap 미만이면 interval-seconds마다 amount씩 cap까지.
 # 전투 중에도 적용하고 피격 뒤 대기는 없다. amount 0이면 끈다. 능력치 ID는 vitals.yml의 것이다 (없는 ID면 회복이 되지 않는다).
 natural-regen:
