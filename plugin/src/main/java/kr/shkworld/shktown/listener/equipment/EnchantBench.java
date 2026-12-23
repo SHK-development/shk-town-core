@@ -128,6 +128,7 @@ public final class EnchantBench extends GearBench {
         }
         var gear = equipment.read(item).orElse(null);
         if (gear == null) {
+            show(player, session, messages.get("gear-bench.not-gear"));
             return;
         }
         var refusal = refusal(gear, book(player));

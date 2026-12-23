@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.listener.item.OpenGuard;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.equipment.EquipmentService;
 import kr.shkworld.shktown.service.equipment.ScrollItems;
@@ -27,13 +28,16 @@ public final class ScrollOpener implements Listener {
     private final EquipmentService equipment;
     private final ServiceGate gate;
     private final ModBench bench;
+    private final OpenGuard guard;
 
-    public ScrollOpener(JavaPlugin plugin, Messages messages, EquipmentService equipment, ServiceGate gate, ModBench bench) {
+    public ScrollOpener(JavaPlugin plugin, Messages messages, EquipmentService equipment, ServiceGate gate, ModBench bench,
+                        OpenGuard guard) {
         this.plugin = plugin;
         this.messages = messages;
         this.equipment = equipment;
         this.gate = gate;
         this.bench = bench;
+        this.guard = guard;
     }
 
     public void enable() {
@@ -51,6 +55,11 @@ public final class ScrollOpener implements Listener {
             return;
         }
         var player = event.getPlayer();
+        boolean marked = id.equals(options.items().scroll()) || id.equals(options.items().book());
+        if (guard.justOpened(player) && (marked || options.books().containsKey(id) || options.packs().containsKey(id))) {
+            event.setCancelled(true);
+            return;
+        }
         if (id.equals(options.items().scroll())) {
             event.setCancelled(true);
             if (ScrollItems.scroll(event.getItem(), options).isEmpty()) {
@@ -101,6 +110,7 @@ public final class ScrollOpener implements Listener {
             player.sendActionBar(messages.get("scroll.no-space"));
             return;
         }
+        guard.opened(player);
         player.saveData();
         player.sendActionBar(messages.get("scroll.opened", "item", content.effectiveName()));
         plugin.getLogger().info("[장비] 개봉 player=" + player.getUniqueId() + ", item=" + id + " → " + note);

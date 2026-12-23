@@ -182,15 +182,26 @@ final class EnchantPhases {
         c.ticks(3);
     }
 
-    private static void rightClick(Ctx c, Bot p) {
+    /** 블록을 보며 한 번 누른 것처럼 같은 틱에 두 번 신호를 보낸다. */
+    private static void rightClickTwice(Ctx c, Bot p) {
         c.run(() -> {
+            signal(p);
+            signal(p);
+        });
+        c.ticks(3);
+    }
+
+    private static void rightClick(Ctx c, Bot p) {
+        c.run(() -> signal(p));
+        c.ticks(3);
+    }
+
+    private static void signal(Bot p) {
             var inventory = p.player().getInventory();
             inventory.setHeldItemSlot(0);
             Bukkit.getPluginManager().callEvent(new org.bukkit.event.player.PlayerInteractEvent(p.player(),
                     org.bukkit.event.block.Action.RIGHT_CLICK_AIR, inventory.getItem(0), null, org.bukkit.block.BlockFace.SELF,
                     org.bukkit.inventory.EquipmentSlot.HAND));
-        });
-        c.ticks(3);
     }
 
     private static void stones(Ctx c, Bot p, int from) {
@@ -231,6 +242,16 @@ final class EnchantPhases {
             c.check("EN-open-book", "서적 3권을 열면 개봉한 서적이 겹치지 않고 3칸에 생기며 이름에 분류와 등급이 있다",
                     c.count(p, "shktown:enchant_book_1") == 0 && slots(c, p, BOOK) == 3 && opened.matches("\\[(의류|악세사리)] .+ (I|II|III|IV) \\|.*"),
                     opened + " 칸=" + slots(c, p, BOOK));
+            c.clearInventory(p);
+            put(c, p, 0, Ctx.item("shktown:mod_pack_2", 2));
+            rightClick(c, p);
+            rightClick(c, p);
+            boolean apart = slots(c, p, SCROLL) == 2 && c.count(p, SCROLL) == 2;
+            c.clearInventory(p);
+            put(c, p, 0, Ctx.item("shktown:mod_pack_2", 1));
+            rightClickTwice(c, p);
+            c.check("EN-open-last", "마지막 꾸러미를 열 때 신호가 두 번 와도 개조서 1장만 생기고 개조 창이 바로 열리지 않는다", apart && c.count(p, SCROLL) == 1
+                    && !title(c, p).contains("개조"), "개조서=" + c.count(p, SCROLL) + " 제목=" + title(c, p));
             c.clearInventory(p);
             put(c, p, 0, Ctx.item("shktown:mod_pack_2", 2));
             rightClick(c, p);
@@ -642,7 +663,10 @@ final class EnchantPhases {
             put(c, p, 9, Ctx.item(EquipmentPhases.SHIRT, 1));
             put(c, p, 10, Ctx.item(GLASSES, 1));
             put(c, p, 11, Ctx.item(POLICE, 1));
+            put(c, p, 12, Ctx.item("shktown:recycling_battery", 1));
             rightClick(c, p);
+            pressBag(c, p, 45, 12);
+            var other = title(c, p);
             pressBag(c, p, 45, 9);
             var part = title(c, p);
             pressBag(c, p, 45, 10);
@@ -650,9 +674,9 @@ final class EnchantPhases {
             pressBag(c, p, 45, 11);
             var police = title(c, p);
             close(c, p);
-            c.check("EN-mod-refuse", "부위가 다른 장비, 악세사리, 경찰 장비는 올라가지 않는다", part.contains("만 넣을 수 있습니다")
+            c.check("EN-mod-refuse", "부위가 다른 장비, 악세사리, 경찰 장비, 장비가 아닌 물건은 올라가지 않고 이유가 보인다", other.contains("올릴 수 없습니다") && part.contains("만 넣을 수 있습니다")
                     && accessory.contains("쓸 수 없습니다") && police.contains("쓸 수 없습니다") && c.count(p, EquipmentPhases.SHIRT) == 1 && c.count(p, GLASSES) == 1
-                    && c.count(p, POLICE) == 1 && c.count(p, SCROLL) == 1, part + " / " + accessory + " / " + police);
+                    && c.count(p, POLICE) == 1 && c.count(p, SCROLL) == 1, other + " / " + part + " / " + accessory + " / " + police);
             c.clearInventory(p);
         });
     }
@@ -694,8 +718,31 @@ final class EnchantPhases {
         return 90 - (int) Double.parseDouble(HealthPhases.ph(c, p.id, "hunger").split("/")[0]);
     }
 
+    /** 봇의 틱을 돌리면 몬스터에 닿을 때도 다친다. 저절로 생기는 몬스터를 없애고, 남은 피해는 원인을 적는다. */
+    private static void calm(Ctx c, Bot p) {
+        c.run(() -> {
+            var world = p.player().getWorld();
+            world.setGameRule(org.bukkit.GameRules.SPAWN_MOBS, false);
+            var enemies = world.getEntitiesByClass(org.bukkit.entity.Enemy.class);
+            c.plugin.getLogger().info("[시험] 없앤 몬스터: " + enemies.stream()
+                    .collect(java.util.stream.Collectors.groupingBy(e -> e.getType().name(), java.util.stream.Collectors.counting())));
+            enemies.forEach(org.bukkit.entity.Entity::remove);
+            Bukkit.getPluginManager().registerEvents(new Listener() {
+                @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
+                public void onDamage(org.bukkit.event.entity.EntityDamageEvent event) {
+                    if (event.getEntity().getUniqueId().equals(p.id)) {
+                        var source = event.getDamageSource().getCausingEntity();
+                        c.plugin.getLogger().info("[시험] 받은 피해: " + event.getCause() + " " + event.getDamage()
+                                + (source == null ? "" : " " + source.getType()));
+                    }
+                }
+            }, c.plugin);
+        });
+    }
+
     private static void effects(Ctx c, Bot p) {
         c.console("shktown-tutorial-complete " + p.id); // 튜토리얼 중에는 배고픔이 줄지 않는다
+        calm(c, p);
         c.scenario("EN-effects", REFS, () -> {
             c.run(() -> Bukkit.getScheduler().runTaskTimer(c.plugin, task -> {
                 if (Bukkit.getPlayer(p.id) != p.player()) {
