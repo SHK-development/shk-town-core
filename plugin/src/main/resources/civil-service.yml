@@ -27,7 +27,7 @@ agencies:
       approvers: [mayor]
       afk-notify: []
       # 시청 업무용 물품 (시청 기획서 아.·CITYHALL-REQ-013·014·018·019): 근무 중에만 쓰고 퇴근하면 없앤다.
-      # 본인 인벤토리·장비 칸에서만 옮길 수 있고(거래·상자·엔더창고 불가) 보관은 시청 창고(/시청창고)뿐이다.
+      # 본인 인벤토리·장비 칸에서만 옮길 수 있고(거래·상자·엔더창고 불가) 보관은 시청 창고뿐이다.
       # 택시권·시청복 ID는 [임시]이고 시청복은 외형만 있다(능력 없음, MEDICAL-OPEN-003). cityhall.shop 상품은 모두 여기 있어야 한다.
       off-duty-items:
         - 'shktown:cityhall_travel_ticket'
@@ -192,7 +192,7 @@ police:
     #   - { ref: police_office, name: 경찰서, kind: office }
     #   - { ref: police_post_a, name: A 파출소,    kind: post }
     facilities: []
-  # 경찰 장비 구매 (CIVIL-REQ-023): /경찰장비 구매 <장비 ID>. 경찰청장(경찰청 기관장)만 사고, 값은 경찰 공금(police.duty.fund)에서
+  # 경찰 장비 구매 (CIVIL-REQ-023): 경찰 장비 메뉴에서만 산다. 경찰청장(경찰청 기관장)만 사고, 값은 경찰 공금(police.duty.fund)에서
   # 나간다. 공금이 모자라도 산다(적자가 될 수 있다, 적자 경고 기준은 config.yml treasury). 메뉴(shk-police-gear)가 같은 줄에서
   # "공금에서 N원"으로 한 번 더 묻고 이 명령을 실행한다. 출금은 국고 장부(경찰 공금 계정)에 장비 이름·수·구매자와 함께 남는다.
   # items: 장비 ID(메뉴 단추·%shktown_police_gear_price_<ID>%에 쓰는 이름, 영문 소문자·숫자·_)마다
