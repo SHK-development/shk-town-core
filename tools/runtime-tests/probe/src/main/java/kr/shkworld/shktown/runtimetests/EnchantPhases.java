@@ -64,8 +64,9 @@ final class EnchantPhases {
         enchant(c, p);
         var back = crash(c, p);
         mod(c, back);
+        calm(c, back); // 뒤의 시험은 오래 걸려 몬스터에게 쓰러지면 창이 닫힌다
         held(c, back);
-        dagger(c);
+        dagger(c, back);
         effects(c, back);
         combat(c, back);
         config(c, 30, 25);
@@ -776,6 +777,9 @@ final class EnchantPhases {
             c.await(() -> titleNow(p).contains("마법부여 완료"), 15_000);
             close(c, p);
             var enchanted = describe(find(c, p, PICKAXE));
+            // 돌아온 곡괭이가 이미 손에 있을 수 있으므로 빈 칸으로 옮기고, 효과가 꺼질 시간을 준 뒤 잰다
+            c.run(() -> p.player().getInventory().setHeldItemSlot(5));
+            c.ticks(5);
             double before = value(c, p, Attribute.MOVEMENT_SPEED);
             c.run(() -> {
                 var tool = first(p, PICKAXE);
@@ -822,35 +826,31 @@ final class EnchantPhases {
         return org.bukkit.craftbukkit.inventory.CraftItemStack.asBukkitCopy(stack);
     }
 
-    private static void dagger(Ctx c) {
+    private static void dagger(Ctx c, Bot p) {
         c.scenario("EN-held-dagger", REFS, () -> {
-            var p = c.join("en_dagger");
-            var old = c.main(() -> {
-                p.player().getInventory().setItem(0, oldDagger());
-                return p.player().getInventory().getItem(0).toString();
-            });
-            c.run(p::quit);
-            c.sleep(1_000);
-            var q = c.join("en_dagger");
-            c.ticks(20);
+            // 접속할 때의 갱신은 CraftEngine이 봇의 연결을 몰라 건너뛴다. 그때 부르는 갱신을 직접 부른다
             var updated = c.main(() -> {
-                var meta = (org.bukkit.inventory.meta.Damageable) first(q, DAGGER).getItemMeta();
+                var meta = (org.bukkit.inventory.meta.Damageable) Ctx.updated(oldDagger()).getItemMeta();
                 return meta.hasMaxDamage() ? meta.getMaxDamage() - meta.getDamage() + " / " + meta.getMaxDamage() : "내구도 없음";
             });
-            c.run(() -> {
-                var inventory = q.player().getInventory();
+            var target = c.main(() -> {
+                var inventory = p.player().getInventory();
                 inventory.clear();
                 inventory.setHeldItemSlot(0);
                 inventory.setItem(0, Ctx.item(DAGGER, 1));
-                q.player().setGameMode(org.bukkit.GameMode.SURVIVAL);
-                var zombie = q.player().getWorld().spawn(q.player().getLocation().add(1, 0, 0), org.bukkit.entity.Zombie.class);
-                q.player().attack(zombie);
-                zombie.remove();
+                return p.player().getWorld().spawn(p.player().getLocation().add(1, 0, 0), org.bukkit.entity.Pig.class, pig -> pig.setAI(false));
             });
-            int worn = damage(c, q);
-            c.check("EN-held-dagger", "예전 단검은 접속할 때 가득 찬 내구도 500을 받고, 단검으로 때리면 1 닳는다",
-                    updated.equals("500 / 500") && worn == 1, "예전=" + old + " → " + updated + " / 때린 뒤 닳은 양=" + worn);
-            c.run(q::quit);
+            c.ticks(25);
+            double hurt = c.main(() -> {
+                double before = target.getHealth();
+                p.player().attack(target);
+                return before - target.getHealth();
+            });
+            c.run(target::remove);
+            int worn = damage(c, p);
+            c.check("EN-held-dagger", "예전 단검을 갱신하면 가득 찬 내구도 500을 받고, 단검으로 때리면 1 닳는다",
+                    updated.equals("500 / 500") && worn == 1, "예전 → " + updated + " / 피해=" + hurt + " 닳은 양=" + worn);
+            c.clearInventory(p);
         });
     }
 
@@ -919,7 +919,6 @@ final class EnchantPhases {
 
     private static void effects(Ctx c, Bot p) {
         c.console("shktown-tutorial-complete " + p.id); // 튜토리얼 중에는 배고픔이 줄지 않는다
-        calm(c, p);
         c.scenario("EN-effects", REFS, () -> {
             c.run(() -> Bukkit.getScheduler().runTaskTimer(c.plugin, task -> {
                 if (Bukkit.getPlayer(p.id) != p.player()) {

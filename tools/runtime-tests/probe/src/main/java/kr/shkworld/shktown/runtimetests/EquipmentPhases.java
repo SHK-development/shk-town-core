@@ -555,6 +555,11 @@ final class EquipmentPhases {
             c.command(p, "장비 착용", "착용했습니다", T);
             durability(c, p, HAT, 1, 10);
             c.command(p, "장비 착용", "착용했습니다", T);
+            var litter = c.main(() -> {
+                var items = p.player().getWorld().getEntitiesByClass(org.bukkit.entity.Item.class);
+                items.forEach(org.bukkit.entity.Entity::remove);
+                return items.stream().map(item -> item.getItemStack().getType() + " x" + item.getItemStack().getAmount()).toList();
+            });
             // 빈 칸을 하나만 남긴다: 하나는 소지품, 하나는 보관
             c.run(() -> {
                 for (int slot = 1; slot < 36; slot++) {
@@ -566,7 +571,8 @@ final class EquipmentPhases {
             int carried = c.count(p, MASK) + c.count(p, HAT);
             c.check("EQ-break", "내구도가 0이 되면 벗겨져 빈 칸 하나에 들어가고 나머지는 보관된다. 바닥에 떨어지지 않는다",
                     worn(broken) == 1 && carried == 1 && Ctx.has(broken, "우편 1개") && c.await(() -> max(c, p).equals("100"), T)
-                            && dropped(c, p) == 0, broken + " 소지=" + carried + " 최대체력=" + max(c, p));
+                            && dropped(c, p) == 0, broken + " 소지=" + carried + " 최대체력=" + max(c, p)
+                            + " 떨어진 것=" + dropped(c, p) + " 전에 있던 것=" + litter);
 
             var refuse = c.command(p, "장비 착용", "파괴된", T);
             var full = c.command(p, "선물함 모두받기", "부족", T);
