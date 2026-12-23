@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -184,9 +185,18 @@ public final class ItemSafetyListener implements Listener {
         }
     }
 
+    /** 자리가 없어 떨어진 본인 물건({@link #onDrop})은 호퍼와 몹도 가져가지 못한다. */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onHopperPickup(InventoryPickupItemEvent event) {
-        if (blockTransfer && refuses(event.getInventory(), event.getItem().getItemStack())) {
+        var item = event.getItem();
+        if (item.getOwner() != null || blockTransfer && refuses(event.getInventory(), item.getItemStack())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onMobPickup(EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player) && event.getItem().getOwner() != null) {
             event.setCancelled(true);
         }
     }

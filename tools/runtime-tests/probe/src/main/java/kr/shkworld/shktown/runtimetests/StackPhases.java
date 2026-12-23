@@ -98,14 +98,33 @@ final class StackPhases {
             c.clearInventory(p);
         });
 
-        // 상자에서 집은 물건을 커서에 든 채 창을 닫으면 서버가 가방에 넣고, 자리가 없으면 버린다. 버리기 금지가 그 물건을 없애면 안 된다.
+        // 창을 닫을 때 커서에 든 물건은 서버가 가방에 넣고, 자리가 없으면 버린다. 버리기 금지가 그 물건을 없애면 안 된다.
         c.scenario("ST-cursor", "S13 버리기 금지", () -> {
-            var room = closeHolding(c, p, true);
-            var full = closeHolding(c, p, false);
-            c.check("ST-cursor", "커서에 든 채 창 닫기: 자리가 있으면 가방으로, 없어도 사라지지 않음",
-                    room[0] == 5 && room[1] == 0 && full[0] == 0 && full[1] == 5 && full[2] == 5,
-                    "빈 칸 있음 가방=" + room[0] + " 바닥=" + room[1] + " / 가득 참 가방=" + full[0] + " 바닥=" + full[1] + " 본인만 줍기=" + full[2]);
             c.clearInventory(p);
+            c.run(() -> closeHolding(p.player(), LOG_E));
+            int room = c.count(p, LOG_E);
+            var other = c.join("stk_other");
+            var full = closeFull(c, p, other, LOG_E);
+            c.check("ST-cursor", "커서에 든 채 창 닫기: 자리가 있으면 가방으로, 없으면 발밑에 떨어지고 본인만 줍는다", room == HELD && full.ok(),
+                    "빈 칸 있음=" + room + " / 가득 참 " + full);
+
+            c.clearInventory(p);
+            c.run(() -> p.player().getInventory().setItem(0, Ctx.item(LOG_E, 5)));
+            c.run(() -> p.player().dropItem(false));
+            c.run(() -> p.player().dropItem(true));
+            int kept = c.count(p, LOG_E);
+            boolean outside = c.main(() -> {
+                p.player().setItemOnCursor(Ctx.item(LOG_E, 1));
+                var click = new org.bukkit.event.inventory.InventoryClickEvent(p.player().getOpenInventory(),
+                        org.bukkit.event.inventory.InventoryType.SlotType.OUTSIDE, -999, org.bukkit.event.inventory.ClickType.LEFT,
+                        org.bukkit.event.inventory.InventoryAction.DROP_ALL_CURSOR);
+                org.bukkit.Bukkit.getPluginManager().callEvent(click);
+                p.player().setItemOnCursor(null);
+                return click.isCancelled();
+            });
+            c.check("ST-drop", "Q, Ctrl+Q, 창 밖 클릭은 그대로 막힌다", kept == 5 && outside, "Q 뒤 남은 수=" + kept + " 창 밖 막힘=" + outside);
+            c.clearInventory(p);
+            c.run(other::quit);
         });
 
         c.scenario("ST-gift", REFS, () -> {
@@ -224,28 +243,64 @@ final class StackPhases {
         });
     }
 
-    /** 원목 5개를 커서에 든 채 상자를 닫고 {가방에 있는 수, 바닥에 있는 수, 그중 본인만 줍는 수}를 센다. */
-    private static int[] closeHolding(Ctx c, Bot p, boolean room) {
-        c.clearInventory(p);
-        c.run(() -> {
-            var player = p.player();
-            near(player).forEach(Item::remove);
-            for (int slot = room ? 1 : 0; slot < 36; slot++) {
-                player.getInventory().setItem(slot, new ItemStack(Material.STONE, 64));
-            }
-            player.openInventory(org.bukkit.Bukkit.createInventory(null, 27));
-            player.setItemOnCursor(Ctx.item(LOG_E, 5));
-            player.closeInventory();
-        });
-        c.ticks(5);
+    private static final int HELD = 5;
+
+    /** 가득 찬 가방으로 커서에 물건을 든 채 창을 닫은 결과. */
+    record Dropped(int ground, int toOther, int whileFull, int back, boolean hopper) {
+        boolean ok() {
+            return ground == HELD && toOther == 0 && whileFull == 0 && back == HELD && hopper;
+        }
+
+        @Override
+        public String toString() {
+            return "바닥=" + ground + " 남이 주운 수=" + toOther + " 가득 찬 채 주운 수=" + whileFull + " 빈 칸 뒤 주운 수=" + back + " 호퍼 막힘=" + hopper;
+        }
+    }
+
+    private static void closeHolding(Player player, String id) {
+        player.openInventory(org.bukkit.Bukkit.createInventory(null, 27));
+        player.setItemOnCursor(Ctx.item(id, HELD));
+        player.closeInventory();
+    }
+
+    /** 가방을 돌로 채우고 커서에 물건을 든 채 창을 닫은 뒤 남과 본인이 차례로 줍게 한다. 가방은 처음대로 되돌린다. */
+    static Dropped closeFull(Ctx c, Bot owner, Bot other, String id) {
         return c.main(() -> {
-            var ground = near(p.player()).stream().filter(drop -> LOG_E.equals(CustomItems.id(drop.getItemStack()))).toList();
+            var player = owner.player();
+            var inventory = player.getInventory();
+            var saved = inventory.getStorageContents();
+            near(player).forEach(Item::remove);
+            for (int slot = 0; slot < 36; slot++) {
+                inventory.setItem(slot, new ItemStack(Material.STONE, 64));
+            }
+            closeHolding(player, id);
+            var ground = near(player).stream().filter(drop -> id.equals(CustomItems.id(drop.getItemStack()))).toList();
             int count = ground.stream().mapToInt(drop -> drop.getItemStack().getAmount()).sum();
-            int own = ground.stream().filter(drop -> p.player().getUniqueId().equals(drop.getOwner()))
-                    .mapToInt(drop -> drop.getItemStack().getAmount()).sum();
+            int others = Ctx.count(other.player(), id);
+            touch(ground, other.player());
+            int toOther = Ctx.count(other.player(), id) - others;
+            boolean hopper = ground.stream().allMatch(drop -> !new org.bukkit.event.inventory.InventoryPickupItemEvent(
+                    org.bukkit.Bukkit.createInventory(null, org.bukkit.event.inventory.InventoryType.HOPPER), drop).callEvent());
+            touch(ground, player);
+            int whileFull = Ctx.count(player, id);
+            inventory.setItem(0, null);
+            touch(ground, player);
+            int back = Ctx.count(player, id);
             ground.forEach(Item::remove);
-            return new int[] {Ctx.count(p.player(), LOG_E), count, own};
+            inventory.setStorageContents(saved);
+            return new Dropped(count, toOther, whileFull, back, hopper);
         });
+    }
+
+    /** 바닥의 물건에 몸이 닿았을 때 서버가 하는 줍기. */
+    private static void touch(List<Item> ground, Player player) {
+        for (var drop : ground) {
+            drop.setPickupDelay(0);
+            if (drop.isValid()) {
+                ((org.bukkit.craftbukkit.entity.CraftItem) drop).getHandle()
+                        .playerTouch(((org.bukkit.craftbukkit.entity.CraftPlayer) player).getHandle());
+            }
+        }
     }
 
     static int sum(List<Integer> list) {
