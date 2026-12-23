@@ -14,6 +14,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -170,7 +171,7 @@ public final class CivilRadio implements Listener {
     /** 무전기 우클릭 = 명령만 입력한 것과 같다(무전 채팅 켜기·끄기). */
     @EventHandler(priority = EventPriority.HIGH)
     public void onUse(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()) {
+        if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick() || event.useItemInHand() == Event.Result.DENY) {
             return;
         }
         var id = CustomItems.id(event.getItem());

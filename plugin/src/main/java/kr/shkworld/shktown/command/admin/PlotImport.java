@@ -206,6 +206,9 @@ final class PlotImport {
         if (!now.outside().equals(change.dropped()) || now.outside().stream().anyMatch(plot -> owned.containsKey(plot.id()))) {
             throw new IllegalArgumentException("찾은 뒤에 구역 밖의 밭이 바뀌었습니다");
         }
+        if (change.added().stream().anyMatch(plot -> owned.containsKey(plot.id()))) {
+            throw new IllegalArgumentException("새 밭에 붙일 번호를 이미 누가 가지고 있습니다");
+        }
         var changed = PlotFileEdit.change(now.text(), change.dropped().stream().map(Plot::id).toList(), change.added());
         var expected = new ArrayList<>(now.rules().plots());
         expected.addAll(change.added());

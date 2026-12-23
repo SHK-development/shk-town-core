@@ -1708,7 +1708,8 @@ public class SHKTown extends JavaPlugin {
         settings.onReload(transitDisplays::reload);
         transitDisplays.reload();
         getServer().getPluginManager().registerEvents(
-                new kr.shkworld.shktown.service.transit.TransitClicks(transitUse, screens, transitDisplays), this);
+                new kr.shkworld.shktown.service.transit.TransitClicks(transitUse, screens, transitDisplays,
+                        player -> smartphone != null && smartphone.openHeld(player)), this);
         new kr.shkworld.shktown.command.TransitCommand(this, transitUse, taxiDesk, screens, messages).enable();
     }
 

@@ -10,7 +10,6 @@ import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -39,9 +38,10 @@ public final class CertificateListener implements Listener {
         this.messages = messages;
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    /** 버스·택시 안이나 기절한 동안처럼 다른 기능이 아이템 사용을 막았으면 쓰지 않는다. */
+    @EventHandler
     public void onUse(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND
+        if (event.getHand() != EquipmentSlot.HAND || event.useItemInHand() == Event.Result.DENY
                 || (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK)) {
             return;
         }

@@ -68,7 +68,8 @@ class TransitConfigLoaderTest {
         assertEquals(1800, taxi.vip().cooldownSeconds(), "VIP 재사용 30분 [확정]");
         assertEquals(16, taxi.normal().rideSeconds(650));
         assertEquals(9, taxi.vip().rideSeconds(650));
-        assertEquals(Set.of(), taxi.road().blocks(), "도로 블록은 정해질 때까지 비워 둔다");
+        assertEquals(java.util.stream.IntStream.rangeClosed(0, 41).mapToObj(i -> "customblock:road_" + i).collect(java.util.stream.Collectors.toSet()),
+                taxi.road().blocks(), "맵에 깔린 도로 블록 42종");
         assertEquals(kr.shkworld.shktown.core.transit.TransitObjects.DEFAULT, config.objects());
     }
 
@@ -160,7 +161,7 @@ class TransitConfigLoaderTest {
         assertEquals(20, taxi.normal().cells().size());
         assertTrue(taxi.open(TaxiKind.NORMAL));
         assertEquals(1, taxi.vip().cells().size(), "간격을 모르면 첫 칸만 쓴다");
-        assertTrue(!taxi.open(TaxiKind.VIP), "도로 블록을 정하기 전에는 부를 수 없다");
+        assertTrue(taxi.open(TaxiKind.VIP));
     }
 
     @Test
