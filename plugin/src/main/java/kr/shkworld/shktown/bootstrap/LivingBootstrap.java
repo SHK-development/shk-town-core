@@ -36,7 +36,12 @@ import javax.sql.DataSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 /**
@@ -84,7 +89,9 @@ public final class LivingBootstrap {
     /** 치료 아이템 사용 (VITAL-REQ-005~007). health.yml·healing.yml 중 하나라도 읽지 못하면 null */
     private kr.shkworld.shktown.service.health.HealingService healing;
     /** 농사가 켜진 뒤의 농사 규칙. 월드 보호(WorldBuildGuard)가 농사 구역을 빼는 데 쓴다. 켜지기 전·실패 시 null */
+    private static final UUID FARM_OWNERS = new UUID(0, 0);
     private volatile FarmingRules farmingRules;
+    private Supplier<CompletableFuture<Map<String, UUID>>> farmOwners;
 
     /**
      * @param promotions   영수증 결제를 쓸 수 없으면 null (승급만 비활성)
@@ -378,13 +385,22 @@ public final class LivingBootstrap {
         var farmStorage = new FarmingStorage(licenses);
         var playerSettings = new kr.shkworld.shktown.persistence.PlayerSettingsStorage();
         try {
+            farmStorage.initialize(source); // 설정이 잘못돼 농사가 꺼져도 /shkmap plots가 주인을 확인할 수 있어야 한다
+            farmOwners = () -> {
+                var found = new CompletableFuture<Map<String, UUID>>();
+                tasks.run(FARM_OWNERS, farmStorage::owners, owners -> {
+                    var players = new HashMap<String, UUID>();
+                    owners.forEach((plot, owner) -> players.put(plot, owner.player()));
+                    found.complete(players);
+                }, () -> found.completeExceptionally(new IllegalStateException("농지 주인을 확인하지 못했습니다")));
+                return found;
+            };
             var yaml = load(file);
             offers = LivingJobOffers.load(yaml);
             xpHud.register(profile, offers);
             limitExperience(profile, offers);
             rules = FarmingRulesLoader.load(yaml, locations.refs());
             visuals = kr.shkworld.shktown.listener.living.Visuals.load(yaml, plugin.getLogger());
-            farmStorage.initialize(source);
             playerSettings.initialize(source);
             status.register(profile.license(), offers);
         } catch (IOException | SQLException | RuntimeException error) {
@@ -741,6 +757,12 @@ public final class LivingBootstrap {
     /** 메뉴·라이센스 수첩 상태 값. 전문 직업도 여기에 등록한다 (LICENSE-REQ-032). */
     public kr.shkworld.shktown.service.living.LivingStatus status() {
         return status;
+    }
+
+    /** 농지 ID마다 주인 (DB, 메인 스레드에서 끝난다). DB를 쓸 수 없으면 실패한다. */
+    public CompletableFuture<Map<String, UUID>> farmOwners() {
+        return farmOwners == null ? CompletableFuture.failedFuture(new IllegalStateException("농지 주인을 확인하지 못했습니다"))
+                : farmOwners.get();
     }
 
     /** 능력치(배고픔·목마름·버프). vitals.yml을 읽지 못했으면 null. 요리 섭취가 쓴다. */

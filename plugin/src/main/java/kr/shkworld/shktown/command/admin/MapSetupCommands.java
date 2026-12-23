@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -74,12 +75,12 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
     private final Map<UUID, Marks> marks = new ConcurrentHashMap<>();
 
     public MapSetupCommands(JavaPlugin plugin, Locations locations, AdminAudit audit, Supplier<NodePlacement> nodes,
-                            Supplier<FarmingRules> farming) {
+                            Supplier<FarmingRules> farming, Supplier<CompletableFuture<Map<String, UUID>>> farmOwners) {
         this.plugin = plugin;
         this.locations = locations;
         this.audit = audit;
         this.nodes = nodes;
-        this.plots = new PlotImport(plugin, farming, locations::refs, audit);
+        this.plots = new PlotImport(plugin, farming, locations::refs, farmOwners, audit);
     }
 
     public void enable() {
@@ -364,8 +365,9 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
             return;
         }
         var request = audit.request(player, AUDIT_PLOTS, args, 2);
-        if (request != null && plots.confirm(player, request)) {
-            plugin.getServer().dispatchCommand(player, "shktown reload farming " + request.reason());
+        if (request != null) {
+            plots.confirm(player, request, () -> plugin.getServer().dispatchCommand(player,
+                    "shktown reload farming " + request.reason()));
         }
     }
 

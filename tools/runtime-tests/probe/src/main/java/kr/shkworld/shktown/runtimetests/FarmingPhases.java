@@ -907,6 +907,40 @@ final class FarmingPhases {
             hold(c, p, c.main(() -> firstDeed(p.player())));
             useDeed(c, p, new Location(world(), 1080.5, BUILT_Y + 1, 1020.5));
             c.check("FARM-P4-claim-imported", "FARMING-REQ-002", c.await(() -> owned(c, "F1") == 1, T), "F1 소유=" + owned(c, "F1"));
+
+            // 구역을 옮겨 밖에 남은 밭: 농사는 farming.yml을 거절하지만 /shkmap plots로 정리할 수 있다. 주인이 있으면 빼지 않는다.
+            c.run(() -> builtField(1098, 1020, WET_POT));
+            var good = Files.readString(file, StandardCharsets.UTF_8);
+            Files.writeString(file, good.replaceFirst("(?m)^plots:.*$",
+                    "$0\n  - {id: OUT1, x: 10, y: -61, z: 10}\n  - {id: OUT2, x: 20, y: -61, z: 10}"), StandardCharsets.UTF_8);
+            try (var core = c.core()) {
+                for (var plot : java.util.List.of("OUT2", "F3")) { // F3: 목록에는 없고 주인 기록만 남은 ID
+                    Ctx.update(core, "INSERT INTO farm_plot_owners (plot_id, player_uuid, slot, acquired_at) VALUES (?, ?, 1, 0)",
+                            plot, java.util.UUID.randomUUID().toString());
+                }
+            }
+            var rejected = c.commandAny(admin, "shktown reload farming " + Ctx.ADMIN_REASON, 30_000, "[실패]", "[적용]");
+            var ownedOutside = c.commandAny(admin, "shkmap plots", 60_000, "주인이 있는 밭이 구역 밖에", "밭을 등록하려면", "밭을 찾지 못했습니다");
+            var refused = c.commandAny(admin, "shkmap plots 등록 " + Ctx.ADMIN_REASON, 30_000, "먼저 /shkmap plots", "개를 farming.yml에 저장");
+            boolean stays = Files.readString(file, StandardCharsets.UTF_8).contains("OUT2");
+            c.check("FARM-P5-owned-outside-kept", "FARMING-DEC-013", Ctx.has(rejected, "OUT1") && stays
+                            && Ctx.has(ownedOutside, "빼지 않는 밭 1개: OUT2") && Ctx.has(refused, "먼저 /shkmap plots"),
+                    "다시 읽기=" + rejected + " 찾기=" + ownedOutside + " 등록=" + refused + " 목록에 남음=" + stays);
+
+            try (var core = c.core()) {
+                Ctx.update(core, "DELETE FROM farm_plot_owners WHERE plot_id = ?", "OUT2");
+            }
+            var freeOutside = c.commandAny(admin, "shkmap plots", 60_000, "새 밭을 등록하려면", "주인이 있는 밭이", "밭을 찾지 못했습니다");
+            c.commandAny(admin, "shkmap plots 등록 " + Ctx.ADMIN_REASON, 30_000, "개는 뺐습니다", "저장하지 않았습니다");
+            c.ticks(60);
+            var cleaned = Files.readString(file, StandardCharsets.UTF_8);
+            var extra = cleaned.lines().filter(line -> !good.contains(line)).toList();
+            var last = c.commandAny(admin, "shkmap plots", 60_000, "새로 찾은 밭", "밭을 찾지 못했습니다");
+            var reload = c.commandAny(admin, "shktown reload farming " + Ctx.ADMIN_REASON, 30_000, "[실패]", "[적용]");
+            c.check("FARM-P6-unowned-outside-dropped", "farming.md", Ctx.has(freeOutside, "목록에서 빼는 밭 2개: OUT1") && !cleaned.contains("OUT")
+                            && good.lines().allMatch(cleaned.lines().toList()::contains) && extra.size() == 1 && extra.getFirst().contains("F4")
+                            && Ctx.has(last, "새로 찾은 밭 0개, 이미 등록된 밭 19개") && !Ctx.has(reload, "[실패]"),
+                    "찾기=" + freeOutside + " 더한 줄=" + extra + " 다시 찾기=" + last + " 다시 읽기=" + reload);
         });
 
         // 재시작 준비: 주인 있는 밭 바닥을 다른 블록으로 바꿔 둔다. 켤 때 되돌리거나 화분을 깔면 안 된다 (FARM-M4).

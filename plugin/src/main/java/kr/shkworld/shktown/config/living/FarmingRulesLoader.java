@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /** {@link FarmingRules}를 설정 파일에서 읽고 검증한다. 규칙 판정은 core의 FarmingRules가 맡는다. */
 public final class FarmingRulesLoader {
@@ -26,6 +27,14 @@ public final class FarmingRulesLoader {
 
     /** @param refs {@code zone: {ref: <구역 id>}}를 푸는 위치 레지스트리. 풀 수 없으면 경고하고 zone 없이 읽는다 (plots가 있으면 예외). */
     public static FarmingRules load(ConfigurationSection config, LocationRefs refs) {
+        return load(config, refs, plot -> {
+            throw new IllegalArgumentException("농지가 농사 구역(zone) 밖에 있습니다: " + plot.id()
+                    + " (/shkmap plots로 구역 밖의 밭을 빼고 다시 등록할 수 있습니다)");
+        });
+    }
+
+    /** @param outside 농사 구역 밖에 있어 규칙에 넣지 않은 밭을 받는다 ({@code /shkmap plots}가 구역을 옮긴 뒤 정리할 때 쓴다) */
+    public static FarmingRules load(ConfigurationSection config, LocationRefs refs, Consumer<Plot> outside) {
         var crops = new LinkedHashMap<String, Crop>();
         var seeds = new HashSet<String>();
         var section = require(config, "crops");
@@ -112,7 +121,8 @@ public final class FarmingRulesLoader {
             }
             if (!zone.contains(zone.world(), x, y, z)
                     || !zone.contains(zone.world(), x + PLOT_SIZE - 1, y + 1, z + PLOT_SIZE - 1)) {
-                throw new IllegalArgumentException("농지가 농사 구역(zone) 밖에 있습니다: " + id);
+                outside.accept(plot);
+                continue;
             }
             for (var other : plots) {
                 if (plot.overlaps(other)) {

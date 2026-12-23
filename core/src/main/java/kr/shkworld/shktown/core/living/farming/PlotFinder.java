@@ -5,10 +5,10 @@ import kr.shkworld.shktown.core.living.farming.FarmingRules.Plot;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -45,12 +45,14 @@ public final class PlotFinder {
     /**
      * @param cells    농사 구역 안에서 읽은 밭 블록과 물
      * @param existing 지금 설정에 있는 밭. ID와 자리를 그대로 두고, 그 자리와 겹치는 밭은 새로 넣지 않는다
+     * @param reserved 새 밭에 붙이지 않을 ID (설정에서 빠졌어도 주인 기록이 남은 ID를 다시 쓰면 새 밭이 그 사람 것이 된다)
      */
-    public static Result find(Map<At, Cell> cells, FarmingRules.Zone zone, Collection<Plot> existing) {
-        return new PlotFinder(cells, zone).find(existing);
+    public static Result find(Map<At, Cell> cells, FarmingRules.Zone zone, Collection<Plot> existing,
+                              Collection<String> reserved) {
+        return new PlotFinder(cells, zone).find(existing, reserved);
     }
 
-    private Result find(Collection<Plot> existing) {
+    private Result find(Collection<Plot> existing, Collection<String> reserved) {
         var taken = new ArrayList<Plot>(existing);
         int matched = (int) existing.stream().filter(plot -> usable(corner(plot)) == SIZE * SIZE).count();
         var candidates = corners();
@@ -72,7 +74,7 @@ public final class PlotFinder {
         }
         var near = near(candidates, taken);
         found.sort(ORDER);
-        return new Result(named(found, existing), near, List.copyOf(ambiguous), matched);
+        return new Result(named(found, existing, reserved), near, List.copyOf(ambiguous), matched);
     }
 
     /** 온전한 밭과 겹치지 않는 곳에서, 섞인 칸이 적은 자리부터 고른다 (같으면 가운데가 물인 자리). */
@@ -153,13 +155,14 @@ public final class PlotFinder {
     private static final Comparator<Plot> ORDER = Comparator.comparingInt(Plot::y).thenComparingInt(Plot::z).thenComparingInt(Plot::x);
 
     /** 쓰지 않은 번호를 F1부터 북쪽·서쪽 순서로 붙인다. 이미 있는 밭의 ID는 바뀌지 않는다. */
-    private static List<Plot> named(List<Plot> found, Collection<Plot> existing) {
-        var used = new HashMap<String, Plot>();
-        existing.forEach(plot -> used.put(plot.id().toUpperCase(java.util.Locale.ROOT), plot));
+    private static List<Plot> named(List<Plot> found, Collection<Plot> existing, Collection<String> reserved) {
+        var used = new HashSet<String>();
+        existing.forEach(plot -> used.add(plot.id().toUpperCase(Locale.ROOT)));
+        reserved.forEach(id -> used.add(id.toUpperCase(Locale.ROOT)));
         var named = new ArrayList<Plot>();
         int number = 1;
         for (var plot : found) {
-            while (used.containsKey("F" + number)) {
+            while (used.contains("F" + number)) {
                 number++;
             }
             named.add(new Plot("F" + number++, plot.world(), plot.x(), plot.y(), plot.z()));

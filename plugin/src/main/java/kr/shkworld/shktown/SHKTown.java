@@ -820,7 +820,9 @@ public class SHKTown extends JavaPlugin {
         }
         new kr.shkworld.shktown.command.admin.MapSetupCommands(this, locations, adminAudit,
                 () -> livingJobs == null ? null : livingJobs.nodePlacement(),
-                () -> livingJobs == null ? null : livingJobs.farmingRules()).enable();
+                () -> livingJobs == null ? null : livingJobs.farmingRules(),
+                () -> livingJobs == null ? java.util.concurrent.CompletableFuture.failedFuture(
+                        new IllegalStateException("농지 주인을 확인하지 못했습니다")) : livingJobs.farmOwners()).enable();
         // 설정 메뉴·글꼴·환영 화면·개인 설정. 글꼴·개인 설정은 실패해도 다른 기능은 그대로 시작한다.
         var playerSettings = kr.shkworld.shktown.bootstrap.PlayerSettingsBootstrap.start(this, licenseDatabase, messages,
                 alphaData.events(), configs);

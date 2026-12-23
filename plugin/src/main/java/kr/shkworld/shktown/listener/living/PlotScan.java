@@ -8,6 +8,7 @@ import org.bukkit.World;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,15 +27,17 @@ public final class PlotScan {
     private final JavaPlugin plugin;
     private final World world;
     private final FarmingRules rules;
+    private final Collection<String> reserved;
     private final Map<PlotFinder.At, PlotFinder.Cell> cells = new HashMap<>();
     private final CompletableFuture<Found> done = new CompletableFuture<>();
     private final List<int[]> chunks = new ArrayList<>();
     private int nextChunk;
 
-    private PlotScan(JavaPlugin plugin, World world, FarmingRules rules) {
+    private PlotScan(JavaPlugin plugin, World world, FarmingRules rules, Collection<String> reserved) {
         this.plugin = plugin;
         this.world = world;
         this.rules = rules;
+        this.reserved = reserved;
         var zone = rules.zone();
         for (int x = zone.minX() >> 4; x <= zone.maxX() >> 4; x++) {
             for (int z = zone.minZ() >> 4; z <= zone.maxZ() >> 4; z++) {
@@ -43,9 +46,13 @@ public final class PlotScan {
         }
     }
 
-    /** @param rules 농사 구역이 있는 규칙 */
-    public static CompletableFuture<Found> run(JavaPlugin plugin, World world, FarmingRules rules) {
-        var scan = new PlotScan(plugin, world, rules);
+    /**
+     * @param rules    농사 구역이 있는 규칙
+     * @param reserved 새 밭에 붙이지 않을 ID
+     */
+    public static CompletableFuture<Found> run(JavaPlugin plugin, World world, FarmingRules rules,
+                                               Collection<String> reserved) {
+        var scan = new PlotScan(plugin, world, rules, reserved);
         scan.load();
         return scan.done;
     }
@@ -100,7 +107,7 @@ public final class PlotScan {
     private void finish() {
         var scheduler = plugin.getServer().getScheduler();
         scheduler.runTaskAsynchronously(plugin, () -> guarded(() -> {
-            var result = PlotFinder.find(cells, rules.zone(), rules.plots());
+            var result = PlotFinder.find(cells, rules.zone(), rules.plots(), reserved);
             scheduler.runTask(plugin, () -> guarded(() -> describe(result)));
         }));
     }

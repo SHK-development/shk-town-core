@@ -32,7 +32,7 @@ class PlotFinderTest {
     }
 
     private PlotFinder.Result find(Plot... existing) {
-        return PlotFinder.find(cells, ZONE, List.of(existing));
+        return PlotFinder.find(cells, ZONE, List.of(existing), List.of());
     }
 
     @Test
@@ -102,12 +102,34 @@ class PlotFinderTest {
     void appendsAfterTheListAndKeepsEverythingElse() {
         var plots = List.of(new Plot("F1", "w", 1, 64, 2));
         assertEquals("a: 1 # x\r\nplots:\r\n  - {id: F1, x: 1, y: 64, z: 2}\r\n\r\n# 다음\r\nb: 2\r\n",
-                PlotFileEdit.append("a: 1 # x\r\nplots: []\r\n\r\n# 다음\r\nb: 2\r\n", plots));
+                append("a: 1 # x\r\nplots: []\r\n\r\n# 다음\r\nb: 2\r\n", plots));
         assertEquals("plots: # 밭\n# 첫 줄\n- {id: A1, x: 9, y: 64, z: 9} # 주인 있음\n- {id: F1, x: 1, y: 64, z: 2}\n\n# 다음\nb: 2",
-                PlotFileEdit.append("plots: # 밭\n# 첫 줄\n- {id: A1, x: 9, y: 64, z: 9} # 주인 있음\n\n# 다음\nb: 2", plots));
+                append("plots: # 밭\n# 첫 줄\n- {id: A1, x: 9, y: 64, z: 9} # 주인 있음\n\n# 다음\nb: 2", plots));
         assertEquals("plots:\n  - id: A1\n    x: 9\n  - {id: F1, x: 1, y: 64, z: 2}",
-                PlotFileEdit.append("plots:\n  - id: A1\n    x: 9", plots));
-        assertThrows(IllegalArgumentException.class, () -> PlotFileEdit.append("plots: [{id: A1}]", plots));
-        assertThrows(IllegalArgumentException.class, () -> PlotFileEdit.append("b: 2", plots));
+                append("plots:\n  - id: A1\n    x: 9", plots));
+        assertThrows(IllegalArgumentException.class, () -> append("plots: [{id: A1}]", plots));
+        assertThrows(IllegalArgumentException.class, () -> append("b: 2", plots));
+    }
+
+    /** 구역 밖에 남은 밭을 뺀다. 다른 밭의 줄과 주석은 그대로다. */
+    @Test
+    void dropsOnlyTheNamedPlots() {
+        var text = "zone: {ref: z}\nplots: # 밭\n  # 옛 밭\n  - {id: A1, x: 1, y: 64, z: 2} # A2 옆\n  - x: 9\n    id: 'A2'\n"
+                + "  - {x: 3, id: A12, y: 64, z: 9}\nb: 2";
+        assertEquals("zone: {ref: z}\nplots: # 밭\n  # 옛 밭\n  - {x: 3, id: A12, y: 64, z: 9}\n  - {id: F1, x: 1, y: 64, z: 2}\nb: 2",
+                PlotFileEdit.change(text, List.of("A1", "A2"), List.of(new Plot("F1", "w", 1, 64, 2))));
+        assertEquals("zone: {ref: z}\nplots: [] # 밭\n  # 옛 밭\nb: 2", PlotFileEdit.change(text, List.of("A1", "A2", "A12"), List.of()));
+    }
+
+    /** 주인 기록이 남은 ID를 새 밭에 붙이면 그 밭이 옛 주인 것이 된다. */
+    @Test
+    void skipsReservedIds() {
+        plot(10, 10);
+        var added = PlotFinder.find(cells, ZONE, List.of(), List.of("f1", "F2")).added();
+        assertEquals(List.of("F3"), added.stream().map(Plot::id).toList());
+    }
+
+    private static String append(String text, List<Plot> plots) {
+        return PlotFileEdit.change(text, List.of(), plots);
     }
 }

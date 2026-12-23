@@ -46,6 +46,23 @@ class FarmingRulesTest {
         return FarmingRulesLoader.load(yaml);
     }
 
+    /** 구역을 옮기면 밖에 남은 밭 때문에 농사는 설정을 거절하지만, /shkmap plots는 그 밭만 따로 받아 정리한다. */
+    @Test
+    void plotsOutsideTheZoneCanBeCollectedInsteadOfRejected() throws Exception {
+        var yaml = defaults();
+        var extra = new YamlConfiguration();
+        extra.loadFromString(ZONE + "  - {id: OLD, x: 10, y: -61, z: 10}\n");
+        yaml.set("zone.world", "farm");
+        yaml.set("zone.min", extra.get("zone.min"));
+        yaml.set("zone.max", extra.get("zone.max"));
+        yaml.set("plots", extra.get("plots"));
+        assertThrows(IllegalArgumentException.class, () -> FarmingRulesLoader.load(yaml));
+        var outside = new java.util.ArrayList<FarmingRules.Plot>();
+        var rules = FarmingRulesLoader.load(yaml, kr.shkworld.shktown.config.location.LocationRefs.none(), outside::add);
+        assertEquals(java.util.List.of("A1", "A2"), rules.plots().stream().map(FarmingRules.Plot::id).toList());
+        assertEquals(java.util.List.of("OLD"), outside.stream().map(FarmingRules.Plot::id).toList());
+    }
+
     /** 고정 순서로 값을 돌려주는 난수 (낫 판정, 2배 판정 순). */
     private static RandomGenerator fixed(int... values) {
         var iterator = java.util.Arrays.stream(values).iterator();
