@@ -983,6 +983,7 @@ function Invoke-PhaseStep([string]$phase) {
             $shop = Join-Path $Server 'plugins\UltimateShop\shops\shk_fishing.yml'
             $fishingYml = Join-Path $coreData 'fishing.yml'
             Copy-Item (Join-Path $Server 'plugins-extra\CustomFishing-2.3.28.jar') $cfJar -Force
+            Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar') -Force
             foreach ($f in @('config.yml', 'loot-conditions.yml', 'game-conditions.yml', 'contents/item/shk.yml')) {
                 Write-FromRepo "plugins/CustomFishing/$f" (Join-Path $Server ("plugins\CustomFishing\$f" -replace '/', '\'))
             }
@@ -1165,6 +1166,7 @@ function Invoke-PhaseStep([string]$phase) {
             # 교통 요금의 국고 몫은 배포 기본 config.yml과 같게 둔다
             Write-CoreConfig $coreUrl 30 "treasury:`n  revenue-percent:`n    TRANSIT_RIDE: 50`n    TRANSIT_TICKET: 50`n"
             if ($phase -eq 'taxi-train') { Invoke-Phase $phase; continue }
+            Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar') -Force
             # 기존 설치 갱신 (rep-pc-apply 2절): 옛 transit.yml은 이름을 바꿔 치우고, 옛 지점이 든 locations.yml은 그대로 두고 켠다.
             New-Item -ItemType Directory -Force $coreData | Out-Null
             $transitYml = Join-Path $coreData 'transit.yml'

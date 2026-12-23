@@ -137,10 +137,11 @@ final class BusPhases {
                     }
                 }
             });
-            var set = registerBlock(c, admin, "bus_cityhall_east_map", wall);
+            var top = wall.clone().add(0, 2, 0); // 벽 위에 서서 맨 윗줄 블록을 등록하고 그 블록을 누른다
+            var set = registerBlock(c, admin, "bus_cityhall_east_map", top);
             stand(c, rider, cityhall.clone().add(8, 0, 0));
             c.run(rider::take);
-            useBlock(c, rider, wall.clone().add(0, 1, 0));
+            useBlock(c, rider, top);
             boolean listed = c.await(() -> rider.saw("초 뒤 도착") || rider.saw("정차 중"), 5_000);
             boolean text = c.await(() -> rider.player().getNearbyEntities(12, 6, 12).stream()
                     .filter(org.bukkit.entity.TextDisplay.class::isInstance).map(org.bukkit.entity.Entity::getLocation)
