@@ -95,6 +95,24 @@ class BusRouteConfigTest {
         assertTrue(with.warnings().stream().anyMatch(w -> w.contains("r2") && w.contains("웅크리기")));
     }
 
+    /** 하차벨과 노선도는 설정을 고치지 않고 번호를 붙여 등록하는 것만으로 늘어난다. */
+    @Test
+    void numberedBellAndMapPointsBelongToTheSameCabin() {
+        Map<String, Object> bus = Map.of("fare", 500, "routes", List.of(Map.of("id", "r1", "stops", List.of("a", "b"),
+                "cabin", Map.of("spot", "cab", "bell", List.of("bell", "bell_2"), "map", "map"))));
+        Map<String, Object> points = new java.util.HashMap<>(Map.of("a", A, "b", B));
+        for (var id : List.of("cab", "cab_2", "bell", "bell_2", "bell_4", "map_2")) {
+            points.put(id, TransitTestNetwork.point("world", 500 + points.size(), 80, 500));
+        }
+
+        var config = parse(points, bus);
+        var cabin = config.network().routes().getFirst().cabin().orElseThrow();
+        assertEquals("cab", cabin.spot().id());
+        assertEquals(List.of("bell", "bell_2", "bell_4"), cabin.bells().stream().map(Station::id).toList());
+        assertEquals(List.of("map_2"), cabin.maps().stream().map(Station::id).toList());
+        assertTrue(config.warnings().stream().noneMatch(w -> w.contains("객실")), "없는 번호는 경고하지 않는다: " + config.warnings());
+    }
+
     @Test
     void onlyDirectRoutesHaveAFareBetweenStopsAndTheCheapestWins() {
         var config = parse(Map.of("a", A, "b", B, "c", C), Map.of("fare", 500, "routes", List.of(

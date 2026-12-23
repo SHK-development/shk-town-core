@@ -27,6 +27,8 @@ public final class Locations {
     static final String FILE = "locations.yml";
     /** 번호를 붙인 지점도 함께 쓰는 설정 (작업대, 수리 시설, 내비). */
     private static final List<String> NUMBERED_FILES = List.of("workbench.yml", "repair.yml", "navigation.yml");
+    /** transit.yml에서는 객실의 하차벨과 노선도만 번호를 붙인 지점도 쓴다 (정류장·승강장은 적은 지점만). */
+    private static final Pattern CABIN_LINE = Pattern.compile("(?<![A-Za-z0-9_-])(?:bell|map)\\s*:");
     private static final Pattern NUMBERED_ID = Pattern.compile("(.+)_(?:[2-9]|[1-9][0-9]{1,2})");
 
     private final JavaPlugin plugin;
@@ -145,10 +147,11 @@ public final class Locations {
             for (var file : files.filter(each -> each.toString().endsWith(".yml")).sorted().toList()) {
                 var name = file.getFileName().toString();
                 boolean byName = name.equals("skinning.yml") && PenRooms.isRoomPoint(id);
-                var uses = withNumbered && NUMBERED_FILES.contains(name) ? family : word;
+                boolean cabins = name.equals("transit.yml");
+                var uses = withNumbered && (cabins || NUMBERED_FILES.contains(name)) ? family : word;
                 if (byName || !name.equals(FILE) && Files.readString(file).lines()
                         .anyMatch(line -> !line.strip().startsWith("#")
-                                && (word.matcher(line).find() || uses.matcher(line).find()))) {
+                                && (word.matcher(line).find() || (!cabins || CABIN_LINE.matcher(line).find()) && uses.matcher(line).find()))) {
                     result.add(name);
                 }
             }

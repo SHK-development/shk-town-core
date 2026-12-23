@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TransitMode;
+import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Hanging;
 import org.bukkit.entity.Player;
@@ -67,7 +68,9 @@ public final class TransitClicks implements Listener {
     public void onBlock(PlayerInteractEvent event) {
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK && event.getHand() == EquipmentSlot.HAND
                 && blockUse(event.getPlayer(), event.getClickedBlock())) {
-            event.setUseInteractedBlock(Event.Result.DENY);
+            if (!Tag.BUTTONS.isTagged(event.getClickedBlock().getType())) { // 하차벨로 놓은 버튼은 눌리는 모습과 소리를 그대로 둔다
+                event.setUseInteractedBlock(Event.Result.DENY);
+            }
             event.setUseItemInHand(Event.Result.DENY);
         }
     }

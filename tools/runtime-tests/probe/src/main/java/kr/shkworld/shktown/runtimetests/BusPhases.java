@@ -38,7 +38,7 @@ import org.bukkit.inventory.ItemStack;
  * <ul>
  *   <li>BUS-map-set: 등록만으로 재시작 없이 노선이 생긴다. 정류장이 한 곳뿐이면 운행하지 않는다.</li>
  *   <li>BUS-no-cabin: 객실이 없으면 버스는 서지만 신청할 수 없고 요금도 받지 않는다.</li>
- *   <li>BUS-bell: 신청하면 500원을 한 번 내고, 버스가 서 있을 때 객실로 들어간다. 하차벨 블록을 우클릭하면 다음 정류장에서 내린다.</li>
+ *   <li>BUS-bell: 신청하면 500원을 한 번 내고, 버스가 서 있을 때 객실로 들어간다. 번호를 붙여 등록한 하차벨 버튼을 우클릭하면 다음 정류장에서 내린다.</li>
  *   <li>BUS-wait: 기다리는 동안 고개를 돌려도 유지되고, 웅크리거나 접속을 끊으면 모두 돌려받는다.</li>
  *   <li>BUS-hub: 벨을 누르지 않으면 기점 두 번째 도착에 경고하고 세 번째에 내린다. 함께 탄 사람은 저마다 센다.</li>
  *   <li>BUS-premium: 정류장 예약은 프리미엄만 된다. 예약 중 벨은 예약을 풀고 하차를 신청하고, 이동 중에 다시 누르면 하차도 취소한다.</li>
@@ -126,7 +126,10 @@ final class BusPhases {
         });
 
         register(c, admin, "bus_interior_south", cabin);
-        var bellSet = registerBlock(c, admin, "bus_bell_south", bell);
+        registerBlock(c, admin, "bus_bell_south", ground(c, world, 406.5, 600.5));
+        // 두 번째 하차벨은 바닥에 놓은 버튼이고 2번을 비워 둔 채 3번으로 등록한다. transit.yml은 고치지 않는다.
+        c.run(() -> bell.getBlock().setBlockData(Bukkit.createBlockData("minecraft:stone_button[face=floor]"), false));
+        var bellSet = registerBlock(c, admin, "bus_bell_south_3", bell);
 
         c.scenario("BUS-bell", REFS, () -> {
             stand(c, rider, cityhall);
@@ -138,15 +141,17 @@ final class BusPhases {
                 rider.player().performCommand(BOARD);
             });
             boolean inside = c.await(() -> rider.saw("버스를 탔어요") && near(rider, cabin), T);
-            useBlock(c, rider, bell);
+            useBlock(c, rider, bell.clone().add(0, 1, 0));
+            boolean pressed = c.main(() -> ((org.bukkit.block.data.Powerable) bell.getBlock().getBlockData()).isPowered());
             boolean rang = c.await(() -> rider.saw("하차벨을 눌렀어요") || rider.saw("에서 내렸어요"), 5_000);
             boolean alighted = c.await(() -> rider.saw("에서 내렸어요"), T);
             c.ticks(10);
             boolean there = c.main(() -> near(rider, workshop) || near(rider, cityhall));
             boolean paid = ended(c, rider, PAID, before, 500) && trips(c, rider) == 1;
             long treasury = TransitProbe.treasury(c, rider);
-            c.check("BUS-bell", REFS, inside && rang && alighted && there && paid && treasury == 250,
-                    "벨 등록=" + bellSet + ", 객실 " + inside + ", 벨 " + rang + ", 하차 " + alighted + "/" + there + ", " + detail(c, rider, before)
+            c.check("BUS-bell", REFS, inside && pressed && rang && alighted && there && paid && treasury == 250
+                            && Ctx.has(bellSet, "이 위치를 쓰는 설정: transit.yml"),
+                    "벨 등록=" + bellSet + ", 객실 " + inside + ", 벨 " + rang + "(버튼 눌림 " + pressed + ")" + ", 하차 " + alighted + "/" + there + ", " + detail(c, rider, before)
                             + ", 국고 원장 " + treasury);
         });
 

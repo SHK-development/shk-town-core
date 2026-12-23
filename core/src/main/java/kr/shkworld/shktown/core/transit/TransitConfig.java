@@ -397,6 +397,7 @@ public record TransitConfig(Optional<Long> busFare, TrainLine train, TaxiRules t
 
     /**
      * 객실: 지점 ID 하나이거나 {@code {spot, bell, map}}이다. bell과 map은 지점 ID 하나 또는 목록이고 우클릭할 블록을 가리킨다.
+     * 번호를 붙여 저장한 지점({@link LocationRegistry#numbered}, 예: bus_bell_north_2)도 같은 객실의 것으로 쓴다.
      * spot이 등록되지 않았으면 비어 있다.
      */
     private static Optional<BusRoute.Cabin> cabin(Object value, String where, double radius, String island,
@@ -404,8 +405,8 @@ public record TransitConfig(Optional<Long> busFare, TrainLine train, TaxiRules t
         var parts = value instanceof Map<?, ?> map ? map : Map.of("spot", text(value));
         var missing = new ArrayList<String>();
         var spot = cabinPoints(parts.get("spot"), "버스 객실", island, registry, missing);
-        var bells = cabinPoints(parts.get("bell"), "하차벨", island, registry, missing);
-        var maps = cabinPoints(parts.get("map"), "노선도", island, registry, missing);
+        var bells = cabinPoints(withNumbered(parts.get("bell"), registry), "하차벨", island, registry, missing);
+        var maps = cabinPoints(withNumbered(parts.get("map"), registry), "노선도", island, registry, missing);
         if (spot.isEmpty()) {
             warnings.add(where + ": 객실이 없어 버스는 돌지만 탈 수 없습니다" + unregistered(missing));
             return Optional.empty();
@@ -416,6 +417,20 @@ public record TransitConfig(Optional<Long> busFare, TrainLine train, TaxiRules t
             warnings.add(where + ": 객실에 등록하지 않은 지점이 있습니다" + unregistered(missing));
         }
         return Optional.of(new BusRoute.Cabin(spot.getFirst(), radius, bells, maps));
+    }
+
+    /** 적은 지점마다 번호를 붙인 지점을 더한다. 번호를 붙인 지점만 등록했으면 적은 지점이 없어도 된다. */
+    private static List<String> withNumbered(Object value, LocationRegistry registry) {
+        var refs = new LinkedHashSet<String>();
+        for (var item : value instanceof List<?> list ? list : List.of(text(value))) {
+            var ref = text(item);
+            var numbered = registry.numbered(ref);
+            if (numbered.isEmpty() || registry.point(ref).isPresent()) {
+                refs.add(ref);
+            }
+            refs.addAll(numbered);
+        }
+        return List.copyOf(refs);
     }
 
     private static List<Station> cabinPoints(Object value, String name, String island, LocationRegistry registry,

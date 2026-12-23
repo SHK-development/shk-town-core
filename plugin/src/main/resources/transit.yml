@@ -44,6 +44,7 @@ bus:
   #   number: 노선 번호, island: 다니는 섬, enabled: false면 운행하지 않는다.
   #   mode: loop(순환) | shuttle(왕복) | teleport(시간표 없이 정류장을 골라 바로 이동)
   #   cabin: 객실. spot은 승객이 서는 자리, bell은 하차벨 블록, map은 노선도 블록이다 (bell·map은 [a, b]처럼 여러 개도 된다).
+  #          bus_bell_north_2, bus_bell_north_3처럼 번호를 붙여 등록한 지점은 여기 적지 않아도 같은 객실의 하차벨이 된다. 노선도도 같다.
   #          spot을 등록하지 않은 노선은 버스가 돌기만 하고 탈 수 없다. bell이 없으면 웅크리기가 하차벨이다. teleport에는 필요 없다.
   #   item: 정류장에 세울 버스 아이템. 없으면 objects.bus.item
   routes:
