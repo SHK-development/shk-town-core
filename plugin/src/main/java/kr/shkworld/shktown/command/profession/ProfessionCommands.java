@@ -254,7 +254,8 @@ public final class ProfessionCommands implements CommandExecutor {
                 case PURCHASED -> messages.send(player, "profession.purchased", "job", profession().name());
                 case PROMOTED -> messages.send(player, "profession.promoted", "job", profession().name(),
                         "grade", ProfessionalGrade.ofNumber(started.request().grade() - 1).label());
-                case CANCELLED -> messages.send(player, "living.job.promotion-cancelled");
+                case CANCELLED -> messages.send(player, started.request().kind() == PromotionService.Kind.PURCHASE
+                        ? "living.job.license-cancelled" : "living.job.promotion-cancelled");
                 case HELD -> messages.send(player, "living.job.promotion-held", "tx", started.txId());
             }
         }, () -> {

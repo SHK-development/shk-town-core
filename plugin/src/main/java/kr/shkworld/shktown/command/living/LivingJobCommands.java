@@ -573,7 +573,8 @@ public final class LivingJobCommands {
                         "grade", started.request().grade());
                 case PROMOTED -> messages.send(player, "living.job.promoted", "job", profile.name(),
                         "grade", started.request().grade() - 1);
-                case CANCELLED -> messages.send(player, "living.job.promotion-cancelled");
+                case CANCELLED -> messages.send(player, started.request().kind() == PromotionService.Kind.PURCHASE
+                        ? "living.job.license-cancelled" : "living.job.promotion-cancelled");
                 case HELD -> messages.send(player, "living.job.promotion-held", "tx", started.txId());
             }
         }, () -> {
