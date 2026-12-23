@@ -279,16 +279,21 @@ final class ProfilePhases {
             });
             c.ticks(5);
             boolean vending = Ctx.has(c.main(seer::take), "락픽");
+            // 웅크리고 누른 작업대와 도마는 그 블록의 원래 동작을 막는다. 등록되지 않은 블록이면 막히지 않는다.
+            var blocks = new java.util.ArrayList<String>();
+            c.run(() -> Bukkit.getPluginManager().registerEvent(org.bukkit.event.player.PlayerInteractEvent.class, counter,
+                    org.bukkit.event.EventPriority.MONITOR, (listener, event) -> blocks.add(
+                            ((org.bukkit.event.player.PlayerInteractEvent) event).useInteractedBlock().name()), c.plugin));
+            for (int z : new int[] {3, 7, 9}) {
+                c.run(() -> seer.useOn(Bukkit.getWorlds().getFirst().getBlockAt(3, -60, z)));
+                c.ticks(5);
+            }
             sneak(c, seer, false);
-            c.run(() -> seer.useOn(Bukkit.getWorlds().getFirst().getBlockAt(3, -60, 3)));
-            c.ticks(20);
-            opens.clear();
-            var bench = title(c, seer);
             c.run(() -> org.bukkit.event.HandlerList.unregisterAll(counter));
             c.run(() -> seer.player().closeInventory());
-            c.check("PROF-behind", REFS, wrong.isEmpty() && vending && !bench.contains(OTHER),
+            c.check("PROF-behind", REFS, wrong.isEmpty() && vending && blocks.equals(List.of("DENY", "DENY", "ALLOW")),
                     "작업대, 도마, 자판기 앞의 사람을 3.5블록에서 누르면 프로필만 한 번 열린다. 잘못된 것 " + wrong
-                            + " / 사람이 없으면 자판기 반응 " + vending + ", 작업대 화면 '" + bench + "'");
+                            + " / 사람이 없으면 자판기 반응 " + vending + ", 작업대, 도마, 등록하지 않은 블록 " + blocks);
         });
     }
 
