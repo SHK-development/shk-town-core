@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import kr.shkworld.shktown.core.transit.Station;
@@ -67,7 +68,13 @@ public final class TransitReturns implements Listener {
     /** 안전한 자리를 찾지 않고 그 자리로 꺼낸다. {@code done}은 메인 스레드에서 불린다. */
     void takeOut(Player player, Location to, Consumer<Boolean> done) {
         returning.add(player.getUniqueId());
-        player.teleportAsync(to).whenComplete((moved, error) -> plugin.getServer().getScheduler().runTask(plugin, () -> {
+        CompletableFuture<Boolean> move;
+        try {
+            move = player.teleportAsync(to);
+        } catch (RuntimeException e) { // 그 월드가 내려갔다
+            move = CompletableFuture.failedFuture(e);
+        }
+        move.whenComplete((moved, error) -> plugin.getServer().getScheduler().runTask(plugin, () -> {
             returning.remove(player.getUniqueId());
             done.accept(error == null && moved);
         }));
