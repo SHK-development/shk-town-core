@@ -157,12 +157,12 @@ public final class EquipmentMenu implements Listener {
     }
 
     /** 배경에 그려진 단추 위에 올리는 투명 아이템. */
-    static ItemStack blank(Component name, List<Component> lore) {
+    public static ItemStack blank(Component name, List<Component> lore) {
         return icon("shktown:equip_blank", Material.PAPER, name, lore);
     }
 
     /** @param fallback 리소스팩 아이템이 아직 없는 서버에서 대신 보일 재질 */
-    static ItemStack icon(String id, Material fallback, Component name, List<Component> lore) {
+    public static ItemStack icon(String id, Material fallback, Component name, List<Component> lore) {
         ItemStack item;
         try {
             item = CustomItems.create(id, 1);
@@ -176,7 +176,7 @@ public final class EquipmentMenu implements Listener {
         return item;
     }
 
-    static Component plain(Component text) {
+    public static Component plain(Component text) {
         return text.decoration(TextDecoration.ITALIC, false);
     }
 

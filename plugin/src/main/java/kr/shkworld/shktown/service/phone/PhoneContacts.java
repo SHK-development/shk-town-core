@@ -33,6 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -186,6 +187,21 @@ public final class PhoneContacts implements Listener {
             views.remove(me);
             messages.send(player, key, "name", name, "max", settings.maxContacts());
         }, () -> messages.send(player, "phone.unavailable"));
+    }
+
+    /** 프로필 창의 연락처 추가. 결과를 화면이 보여 주므로 여기서는 안내하지 않는다. */
+    public void add(Player player, UUID other, Consumer<PhoneStorage.Add> done, Runnable failed) {
+        var me = player.getUniqueId();
+        tasks.run(player, c -> storage.addContact(c, me, other, settings.maxContacts(), System.currentTimeMillis()), result -> {
+            views.remove(me);
+            done.accept(result);
+        }, failed);
+    }
+
+    /** 이미 연락처에 있는 사람인지 읽는다. 읽지 못하면 부르지 않는다. */
+    public void known(Player player, UUID other, Consumer<Boolean> done) {
+        tasks.run(player, c -> storage.contacts(c, player.getUniqueId()).stream()
+                .anyMatch(contact -> !contact.blocked() && contact.contact().equals(other)), done, () -> { });
     }
 
     private void list(Player player) {

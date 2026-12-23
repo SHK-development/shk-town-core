@@ -72,7 +72,7 @@ public final class PlayerFont implements Listener, TabExecutor {
      */
     public record Rules(FontChoices choices, Map<String, List<String>> hooks, String menuCommand, boolean hooksOnJoin) {
         private static final List<String> MENU_KEYS = List.of("ui.settings-menu", "ui.license-menu", "ui.phone-menu",
-                "ui.welcome-menu");
+                "ui.transfer-menu", "ui.welcome-menu");
 
         /** 잘못된 값은 예외로 알린다. */
         public static Rules read(ConfigurationSection ui) {

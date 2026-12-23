@@ -1816,6 +1816,28 @@ equipment:
   mail-hint-until: '<gray>보관한 파괴 장비입니다. <red><days>일 <hours>시간 뒤 삭제됩니다.'
   usage: '/장비, /장비 외형, /장비 착용 (손에 든 장비), /장비 해제 <부위>'
 
+# 상대 프로필 창. 결과와 실패 이유는 창 제목에 보여 준다
+profile:
+  title: '<white><shift:-8><image:shktown:gui/profile><shift:-169><#404040><name>'
+  title-done: '<white><shift:-8><image:shktown:gui/profile><shift:-169><#2E7D32><text>'
+  title-failed: '<white><shift:-8><image:shktown:gui/profile><shift:-169><#B8434E><text>'
+  trade: '<white>거래 신청'
+  transfer: '<white>송금하기'
+  contact: '<white>연락처 추가'
+  contact-known: '<gray>연락처에 있습니다'
+  notice:
+    offline: '상대가 접속을 종료했습니다'
+    far: '상대가 너무 멀리 있습니다'
+    trade-sent: '거래를 신청했습니다'
+    trade-refused: '지금은 거래할 수 없습니다'
+    transfer-unavailable: '지금은 송금할 수 없습니다'
+    contact-added: '연락처에 추가했습니다'
+    contact-already: '이미 연락처에 있습니다'
+    contact-full: '연락처가 가득 찼습니다'
+    contact-blocked: '차단한 사람입니다'
+    contact-unavailable: '지금은 추가할 수 없습니다'
+  trade-by-profile: '<yellow>거래는 상대에게 다가가 Shift+우클릭으로 신청합니다.'
+
 # 외형 장비창. 결과와 실패 이유는 창 제목에 보여 준다
 equipment-look:
   title:

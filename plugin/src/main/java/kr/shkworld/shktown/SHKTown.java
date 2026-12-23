@@ -418,6 +418,41 @@ public class SHKTown extends JavaPlugin {
         }
     }
 
+    /** 상대 프로필 창 (config.yml profile). */
+    private void enableProfile() {
+        if (equipment == null) {
+            return;
+        }
+        var trades = new kr.shkworld.shktown.listener.profile.TradeRequests(this, messages);
+        trades.enable();
+        var transfers = bank == null ? null : bank.transfers();
+        if (transfers != null) {
+            transfers.menu(getConfig().getString("ui.transfer-menu", ""));
+            configs.registerKeys(yaml -> LiveConfigs.Change.of(
+                    () -> transfers.menu(yaml.getString("ui.transfer-menu", ""))), "ui.transfer-menu");
+        }
+        var menu = new kr.shkworld.shktown.listener.profile.ProfileMenu(this, messages, equipment, trades, transfers, phoneContacts,
+                profileRange(getConfig()));
+        configs.registerKeys(yaml -> {
+            double range = profileRange(yaml);
+            return LiveConfigs.Change.of(() -> menu.range(range));
+        }, "profile.range");
+        getServer().getPluginManager().registerEvents(menu, this);
+        getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.profile.ProfileOpener(this, menu,
+                this::usedOnPeople), this);
+    }
+
+    private static double profileRange(org.bukkit.configuration.ConfigurationSection config) {
+        return Math.clamp(config.getDouble("profile.range", 5), 1, 6);
+    }
+
+    /** 치료 도구나 경찰 장비처럼 사람에게 쓰는 물건인가. */
+    private boolean usedOnPeople(org.bukkit.inventory.ItemStack item) {
+        var id = kr.shkworld.shktown.integration.craftengine.CustomItems.id(item);
+        return id != null && (treatments != null && treatments.uses(id) || emergency != null && emergency.uses(id)
+                || police != null && police.keptInArmory(item));
+    }
+
     /** 인첸트와 개조 (enchant-mod.yml). 잘못되면 둘만 끄고 장비는 그대로 쓴다. */
     private kr.shkworld.shktown.config.equipment.EnchantModConfig enchantMods() {
         try {
@@ -568,6 +603,18 @@ public class SHKTown extends JavaPlugin {
             var equipment = new kr.shkworld.shktown.listener.civil.PoliceEquipmentListener(this, civil, policeRules,
                     locations, messages);
             equipment.enable();
+            var tools = new kr.shkworld.shktown.listener.civil.PoliceToolListener(this,
+                    kr.shkworld.shktown.config.civil.CivilConfig.policeTools(yaml), restraints,
+                    new kr.shkworld.shktown.listener.civil.PoliceToolListener.Checks(
+                            player -> service.working(player, policeRules.agency()), this::fainted,
+                            id -> vendingTheft != null && vendingTheft.omened(id)), messages,
+                    (officer, suspect) -> {
+                        if (vendingTheft != null) {
+                            vendingTheft.arrested(suspect);
+                        }
+                    });
+            getServer().getPluginManager().registerEvents(tools, this);
+            new kr.shkworld.shktown.listener.civil.RestraintListener(restraints, messages).enable(this);
             var armory = new kr.shkworld.shktown.service.civil.CivilArmory(this, storage, tasks, radio, alert, messages,
                     policeRules);
             armory.enable();
@@ -596,6 +643,7 @@ public class SHKTown extends JavaPlugin {
                     throw new IllegalArgumentException("police.agency는 재시작해야 바꿀 수 있습니다: " + nextPolice.agency());
                 }
                 kr.shkworld.shktown.listener.civil.PoliceSprintListener.effect(nextPolice);
+                var nextTools = kr.shkworld.shktown.config.civil.CivilConfig.policeTools(next);
                 return LiveConfigs.Change.of(() -> {
                     service.reload(nextRules);
                     kr.shkworld.shktown.service.item.Untradable.ownInventoryOnly(nextRules.ownInventoryOnlyItems());
@@ -603,21 +651,10 @@ public class SHKTown extends JavaPlugin {
                     radio.reload(nextChannels);
                     alert.reload(nextAlerts);
                     commands.rankQuotas(nextQuotas);
-            var tools = new kr.shkworld.shktown.listener.civil.PoliceToolListener(this,
-                    kr.shkworld.shktown.config.civil.CivilConfig.policeTools(yaml), restraints,
-                    new kr.shkworld.shktown.listener.civil.PoliceToolListener.Checks(
-                            player -> service.working(player, policeRules.agency()), this::fainted,
-                            id -> vendingTheft != null && vendingTheft.omened(id)), messages,
-                    (officer, suspect) -> {
-                        if (vendingTheft != null) {
-                            vendingTheft.arrested(suspect);
-                        }
-                    });
-            getServer().getPluginManager().registerEvents(tools, this);
-            new kr.shkworld.shktown.listener.civil.RestraintListener(restraints, messages).enable(this);
                     policeService.reload(nextPolice);
                     sprint.reload(nextPolice);
                     equipment.reload(nextPolice);
+                    tools.reload(nextTools);
                     armory.reload(nextPolice);
                 });
             });
@@ -643,7 +680,6 @@ public class SHKTown extends JavaPlugin {
         resolved.warnings().forEach(warning -> getLogger().warning("경찰 이동 설정: " + warning));
         var live = new java.util.concurrent.atomic.AtomicReference<>(config);
         java.util.function.Supplier<kr.shkworld.shktown.core.civil.PoliceTeleport.Resolved> places =
-                var nextTools = kr.shkworld.shktown.config.civil.CivilConfig.policeTools(next);
                 () -> kr.shkworld.shktown.core.civil.PoliceTeleport.resolve(live.get(), locations.registry());
         var known = new java.util.concurrent.atomic.AtomicReference<java.util.List<String>>(java.util.List.copyOf(warnings));
         configs.register("civil-service", next -> {
@@ -654,7 +690,6 @@ public class SHKTown extends JavaPlugin {
                 live.set(nextConfig);
                 known.set(java.util.List.copyOf(problems));
             });
-                    tools.reload(nextTools);
         });
         var policeService = police;
         civil.clockPlace((player, session) -> {
@@ -1083,6 +1118,7 @@ public class SHKTown extends JavaPlugin {
         }
         if (plugins.isPluginEnabled("CraftEngine")) {
             enableEquipment();
+            enableProfile();
             enableLootBoxes();
             try {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
@@ -1671,6 +1707,9 @@ public class SHKTown extends JavaPlugin {
         if (combat != null && combat.fighting(player)) {
             states.add(kr.shkworld.shktown.core.transit.BlockedState.COMBAT);
         }
+        if (restraints.state(player.getUniqueId(), System.currentTimeMillis()) != kr.shkworld.shktown.core.civil.Restraints.State.FREE) {
+            states.add(kr.shkworld.shktown.core.transit.BlockedState.RESTRAINED);
+        }
         var living = livingJobs;
         if (living != null) {
             var health = living.health();
@@ -1707,7 +1746,4 @@ public class SHKTown extends JavaPlugin {
         }
         return TutorialLicenseGrantSettings.from(section.getValues(false));
     }
-        if (restraints.state(player.getUniqueId(), System.currentTimeMillis()) != kr.shkworld.shktown.core.civil.Restraints.State.FREE) {
-            states.add(kr.shkworld.shktown.core.transit.BlockedState.RESTRAINED);
-        }
 }

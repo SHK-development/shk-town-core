@@ -236,6 +236,11 @@ public final class EmergencyDispatch implements Listener {
 
     // ---------------------------------------------------------------- AED 응급구조
 
+    /** 환자에게 쓰는 물건인가. */
+    public boolean uses(String itemId) {
+        return config.aedItem().equals(itemId);
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInteractEntity(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND || !(event.getRightClicked() instanceof Player target)) {

@@ -22,6 +22,7 @@ import java.text.NumberFormat;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -67,6 +68,9 @@ public final class BankTransfers implements Listener {
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
     private final Set<UUID> sending = ConcurrentHashMap.newKeySet();
     private final Map<UUID, View> views = new ConcurrentHashMap<>();
+    /** 프로필에서 정한 받는 사람의 닉네임 */
+    private final Map<UUID, String> targets = new HashMap<>();
+    private String menu = "";
 
     public BankTransfers(JavaPlugin plugin, DataSource database, PlayerTasks tasks, BankStorage storage,
                          BankTransferService service, MoneyLedger ledger, Messages messages, String currency,
@@ -131,6 +135,27 @@ public final class BankTransfers implements Listener {
                 (long) Math.floor(balance) - amount.get() - fee, System.currentTimeMillis() + CONFIRM_MILLIS));
         sender.sendMessage(text("bank.transfer.confirm", "name", name, "amount", won(amount.get()), "fee", won(fee),
                 "after", won((long) Math.floor(balance) - amount.get() - fee)));
+    }
+
+    /** 받는 사람을 정해 둔 송금 화면({@code ui.transfer-menu})의 이름. 비우면 열지 않는다. */
+    public void menu(String name) {
+        menu = name.trim();
+    }
+
+    /**
+     * 받는 사람을 정해 두고 송금 화면을 연다. 화면은 {@code %shktown_bank_target%}으로 받는 사람을 알고, 금액 확인부터는 폰과 같다.
+     *
+     * @return 송금이나 화면을 쓸 수 없으면 false
+     */
+    public boolean open(Player sender, Player target) {
+        var opener = plugin.getServer().getPluginCommand("shkui");
+        if (menu.isEmpty() || !service.available() || opener == null || opener.getExecutor() == plugin) {
+            return false;
+        }
+        targets.put(sender.getUniqueId(), target.getName());
+        sender.closeInventory();
+        plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), "shkui open " + menu + " " + sender.getName());
+        return true;
     }
 
     /** {@code /송금 확인}. 메인 스레드. */
@@ -270,6 +295,7 @@ public final class BankTransfers implements Listener {
         var id = event.getPlayer().getUniqueId();
         pending.remove(id);
         views.remove(id);
+        targets.remove(id);
     }
 
     /** 접속 직후: 기타 입출금 감지, 부재 중 받은 송금 알림, 표시 값 읽기. */
@@ -334,6 +360,8 @@ public final class BankTransfers implements Listener {
         var view = views.getOrDefault(id, View.EMPTY);
         var rules = service.rules();
         switch (key) {
+            case "bank_target":
+                return targets.getOrDefault(id, "");
             case "bank_balance":
                 return legacy(won((long) Math.floor(balance(player))));
             case "bank_balance_raw":

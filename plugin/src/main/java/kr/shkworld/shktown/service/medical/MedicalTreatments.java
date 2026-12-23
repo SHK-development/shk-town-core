@@ -89,6 +89,11 @@ public final class MedicalTreatments implements Listener {
 
     // ---------------------------------------------------------------- 제안
 
+    /** 환자에게 쓰는 물건인가. */
+    public boolean uses(String itemId) {
+        return config.syringeItem().equals(itemId);
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInteractEntity(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND || !(event.getRightClicked() instanceof Player target)) {
