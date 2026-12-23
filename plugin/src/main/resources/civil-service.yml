@@ -132,7 +132,7 @@ alert-levels:
 # 경찰 기능 (docs/specs/public/civil-service.md 3-3). agency: 이 설정이 붙는 기관 ID.
 police:
   agency: police
-  # 일반 경찰은 경찰 본부에서만 /공무 출근·퇴근을 한다 (CIVIL-REQ-004). 본부는 아래 teleport.facilities의 kind: hq 시설이고, 지점이면 그
+  # 일반 경찰은 경찰청(본부)에서만 /공무 출근·퇴근을 한다 (CIVIL-REQ-004). 본부는 아래 teleport.facilities의 kind: hq 시설이고, 지점이면 그
   # 시설의 거리(radius, 없으면 departure-radius) 안이다. 등록한 본부가 없으면 어디서나 한다. 자동·강제 퇴근은 장소를 보지 않는다.
   clock-at-hq: true
   # 전력질주 (CIVIL-REQ-025): 출근 중인 경찰(청장 포함)이 Shift를 연달아 누르면 효과를 받고, 끝나면 대기시간이 지난 뒤에 다시 쓴다.
@@ -188,8 +188,8 @@ police:
     # 시설 목록. ref(locations.yml ID), name(메뉴·안내에 보이는 이름, 생략하면 ref), kind(hq|office|post),
     # 선택 radius(이 시설만 거리를 따로 정할 때).
     # 예:
-    #   - { ref: police_hq,     name: 경찰청 본부, kind: hq }
-    #   - { ref: police_office, name: 중앙 경찰서, kind: office }
+    #   - { ref: police_hq,     name: 경찰청, kind: hq }
+    #   - { ref: police_office, name: 경찰서, kind: office }
     #   - { ref: police_post_a, name: A 파출소,    kind: post }
     facilities: []
   # 경찰 장비 구매 (CIVIL-REQ-023): /경찰장비 구매 <장비 ID>. 경찰청장(경찰청 기관장)만 사고, 값은 경찰 공금(police.duty.fund)에서

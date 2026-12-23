@@ -54,7 +54,7 @@ final class NavPhases {
             var busThere = list(c, p, "bus");
             c.check("NAV-island1", "1섬에서는 1섬 목적지만 나오고, 여러 곳인 상점은 가까운 한 곳이 한 줄로, 버스는 노선별 한 줄로 나온다",
                     shops.equals("1: mart|마트|식료품") && near.equals("mart") && other.equals("mart_2")
-                            && bus.contains("01번 버스|시청역") && bus.contains("route_north_loop") && busThere.contains("01번 버스|대학교동문"),
+                            && bus.contains("01번 버스|시청·중앙광장") && bus.contains("route_north_loop") && busThere.contains("01번 버스|대학교"),
                     "상점=" + shops + " 버스=" + bus + " 옮긴 뒤 버스=" + busThere + " 안내=" + near + " → " + other);
 
             go(c, p, at(c, world, FIRST, 0));
@@ -64,8 +64,8 @@ final class NavPhases {
             go(c, p, at(c, world, FIRST + 60, 0));
             var otherHospital = guide(c, p, "hospital");
             c.check("NAV-common", "병원은 가까운 한 곳이 한 줄, 찍은 수리 스테이션과 건물도 나오고 찍지 않은 생산지는 나오지 않는다",
-                    places.split("hospital", -1).length == 2 && places.contains("|병원|") && places.contains("repair_station|수리 스테이션")
-                            && !places.contains("site_mine") && buildings.startsWith("1: building_01|항구")
+                    places.split("hospital", -1).length == 2 && places.contains("|상어중앙병원|") && places.contains("repair_station|수리 스테이션")
+                            && !places.contains("site_mine") && buildings.startsWith("1: building_01|상어항")
                             && hospital.equals("hospital") && otherHospital.equals("hospital_2"),
                     "공공=" + places + " 건물=" + buildings + " 병원=" + hospital + " → " + otherHospital);
 
@@ -75,8 +75,8 @@ final class NavPhases {
             var direct = ph(c, p, "shktown_nav_target");
             var shopsFar = list(c, p, "shop");
             var busFar = list(c, p, "bus");
-            c.check("NAV-cross", "다른 섬으로 안내하면 지금 섬의 기차역을 가리키다가 경계를 넘으면 목적지를 가리키고 목록도 바뀐다",
-                    viaStation.contains("기차역") && direct.equals("건너편 상점") && shopsFar.startsWith("1: far|") && busFar.startsWith("0:"),
+            c.check("NAV-cross", "다른 섬으로 안내하면 지금 섬의 역을 가리키다가 경계를 넘으면 목적지를 가리키고 목록도 바뀐다",
+                    viaStation.contains("중앙역") && direct.equals("건너편 상점") && shopsFar.startsWith("1: far|") && busFar.startsWith("0:"),
                     "1섬=" + viaStation + " 2섬=" + direct + " 상점=" + shopsFar + " 버스=" + busFar);
             c.command(p, "내비 취소", null, 300);
             Files.writeString(file, text, StandardCharsets.UTF_8);

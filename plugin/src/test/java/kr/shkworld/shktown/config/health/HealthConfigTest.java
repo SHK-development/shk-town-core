@@ -68,6 +68,9 @@ class HealthConfigTest {
         assertEquals(90f, config.hospitals().get(1).yaw());
         assertEquals(java.util.List.of("hospital", "hospital_2"),
                 config.navEntries().stream().map(entry -> entry.get("id")).toList(), "병원마다 내비 목적지 하나");
+        assertEquals("병원", config.navEntries().getFirst().get("name"), "이름을 적지 않으면 병원");
+        yaml.set("death.hospital-name", "상어중앙병원");
+        assertEquals("상어중앙병원", HealthConfig.load(yaml).navEntries().getFirst().get("name"));
         yaml.set("death.fallback-hospital-world", " island_main ");
         assertEquals("island_main", HealthConfig.load(yaml).fallbackHospitalWorld(), "앞뒤 공백은 지운다");
     }

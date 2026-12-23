@@ -20,10 +20,11 @@ import java.util.Map;
  * health.yml (POLICIES-POL-048). 잘못된 값은 예외로 알린다 (기동 로그, 체력 규칙만 끈다).
  *
  * @param hospitals      병원 위치 (설정 순서)
+ * @param hospitalName   내비 목록에 보일 병원 이름
  * @param fallbackHospitalWorld 죽은 월드에 병원이 없을 때 대신 쓸 병원의 월드 (빈 문자열이면 쓰지 않는다)
  * @param penaltyPercent 사망 페널티: 보유 돈의 몇 %를 잃는가 (0~100, [임시] 5)
  */
-public record HealthConfig(HealthRules rules, List<Spot> hospitals, String fallbackHospitalWorld,
+public record HealthConfig(HealthRules rules, List<Spot> hospitals, String hospitalName, String fallbackHospitalWorld,
                            java.math.BigDecimal penaltyPercent) {
     /** 월드 이름과 좌표. 월드는 쓸 때 찾는다 (기동 순서와 무관하게). */
     public record Spot(String world, double x, double y, double z, float yaw, float pitch) {
@@ -56,8 +57,8 @@ public record HealthConfig(HealthRules rules, List<Spot> hospitals, String fallb
         var result = new ArrayList<Map<String, Object>>();
         for (var spot : hospitals) {
             var id = result.isEmpty() ? "hospital" : "hospital_" + (result.size() + 1);
-            result.add(Map.of("id", id, "name", "병원", "category", "public", "world", spot.world(), "x", spot.x(), "y", spot.y(),
-                    "z", spot.z(), NavDestinations.GROUPS, List.of(Map.of("id", "hospital", "name", "병원"))));
+            result.add(Map.of("id", id, "name", hospitalName, "category", "public", "world", spot.world(), "x", spot.x(), "y", spot.y(),
+                    "z", spot.z(), NavDestinations.GROUPS, List.of(Map.of("id", "hospital", "name", hospitalName))));
         }
         return result;
     }
@@ -105,7 +106,7 @@ public record HealthConfig(HealthRules rules, List<Spot> hospitals, String fallb
         }
         var penalty = new java.math.BigDecimal(config.getString("death.penalty-percent", "5").trim());
         var fallback = config.getString("death.fallback-hospital-world", "").trim();
-        return new HealthConfig(rules, hospitals, fallback.isEmpty() ? "" : realWorld.apply(fallback), penalty);
+        return new HealthConfig(rules, hospitals, config.getString("death.hospital-name", "병원"), fallback.isEmpty() ? "" : realWorld.apply(fallback), penalty);
     }
 
     /** 자연 회복 (VITAL-REQ-004). 옛 형식(cap-ratio·per-second·vital)은 조용히 무시하지 않고 알린다. */
