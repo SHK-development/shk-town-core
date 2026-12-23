@@ -3,6 +3,7 @@ package kr.shkworld.shktown.command.equipment;
 import kr.shkworld.shktown.core.equipment.EquipSlot;
 import kr.shkworld.shktown.core.equipment.EquipmentState;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.listener.equipment.CombatGear;
 import kr.shkworld.shktown.listener.equipment.EquipmentMenu;
 import kr.shkworld.shktown.listener.equipment.LookMenu;
 import kr.shkworld.shktown.message.Messages;
@@ -28,16 +29,18 @@ public final class EquipmentCommands {
     private final EquipmentMenu menu;
     private final LookService looks;
     private final LookMenu lookMenu;
+    private final CombatGear combat;
     private final AdminAudit audit;
 
     public EquipmentCommands(JavaPlugin plugin, Messages messages, EquipmentService equipment, EquipmentMenu menu,
-                             LookService looks, LookMenu lookMenu, AdminAudit audit) {
+                             LookService looks, LookMenu lookMenu, CombatGear combat, AdminAudit audit) {
         this.plugin = plugin;
         this.messages = messages;
         this.equipment = equipment;
         this.menu = menu;
         this.looks = looks;
         this.lookMenu = lookMenu;
+        this.combat = combat;
         this.audit = audit;
     }
 
@@ -49,6 +52,9 @@ public final class EquipmentCommands {
     private boolean player(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
             messages.send(sender, "common.player-only");
+            return true;
+        }
+        if (combat.refuses(player)) {
             return true;
         }
         if (args.length == 0) {
@@ -117,7 +123,7 @@ public final class EquipmentCommands {
     private static String describe(EquipmentState state) {
         return state.durability() + "/" + state.max()
                 + (state.enchant() == null ? "" : " 인첸트 " + state.enchant().id())
-                + (state.mod() == null ? "" : " 개조서 " + state.mod().id());
+                + (state.mod() == null ? "" : " 개조 " + state.mod().id());
     }
 
     private boolean give(CommandSender sender, Player target, String[] args) {

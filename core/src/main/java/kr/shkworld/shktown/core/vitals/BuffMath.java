@@ -33,21 +33,27 @@ public final class BuffMath {
 
     /**
      * 작업 시간: (기본 − 고정 감소) ÷ (1 + 감소율), 초의 소수점 둘째 자리부터 버린다. 줄이는 효과가 없으면 기본 시간 그대로이고,
-     * 감소가 아무리 커도 0.1초는 남는다.
+     * 감소가 아무리 커도 0.1초는 남는다. 감소율의 합이 음수면(개조의 시간 증가 페널티) 그만큼 길어진다: × (1 + 증가율).
      */
     public static int reducedTicks(int ticks, double cutSeconds, double percent) {
         double cut = Math.max(0, cutSeconds);
-        double rate = Math.max(0, percent);
-        if (cut == 0 && rate == 0) {
+        if (cut == 0 && percent == 0) {
             return ticks;
         }
-        double tenths = (ticks / 2.0 - cut * 10) / (1 + rate / 100);
-        return Math.min(ticks, (int) Math.max(1, Math.floor(tenths + ROUNDING)) * 2);
+        double left = ticks / 2.0 - cut * 10;
+        double tenths = percent >= 0 ? left / (1 + percent / 100) : left * (1 - percent / 100);
+        int result = (int) Math.max(1, Math.floor(tenths + ROUNDING)) * 2;
+        return percent >= 0 ? Math.min(ticks, result) : result;
     }
 
     /** 기본값에 상대 증가율(%)의 합을 한 번 곱하고 소수점 이하를 버린다 (경험치, 음식·음료 회복량). */
     public static int increased(int base, double percent) {
         return (int) Math.floor(base * (100 + Math.max(0, percent)) / 100 + ROUNDING);
+    }
+
+    /** 줄어드는 비율(%)을 뺀 양 (소모, 낙하 피해). 100%를 넘게 줄여도 0이고, 음수면 그만큼 늘어난다. */
+    public static double saved(double base, double percent) {
+        return base * Math.max(0, 1 - percent / 100);
     }
 
     /** 기본 확률(만분율)에 상대 증가율(%)을 곱한다. 기본 10%에 20%면 12%. */

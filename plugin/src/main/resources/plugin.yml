@@ -82,6 +82,12 @@ commands:
   장비:
     description: 장비창·외형 장비창 열기, 장비 착용·해제
     usage: /장비 [외형|착용|해제 <부위>]
+  마법부여장:
+    description: 마법부여장 열기 (NPC 전용)
+    usage: /npc command add shknpc <p> 마법부여장
+  시험옷:
+    description: 시험용 옷 받기 (NPC 전용, 알파 시험용)
+    usage: /npc command add shknpc <p> 시험옷
   shkequip:
     description: 장비 확인·지급·내구도 보정 (운영진)
     usage: |-

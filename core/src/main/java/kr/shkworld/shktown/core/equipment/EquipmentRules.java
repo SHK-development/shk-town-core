@@ -2,6 +2,7 @@ package kr.shkworld.shktown.core.equipment;
 
 import java.util.Collection;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.random.RandomGenerator;
@@ -31,7 +32,7 @@ public final class EquipmentRules {
      * @param premiumFee  프리미엄 이용자 비용(원)
      * @param treasury    국고 귀속액(원). 할인 여부와 관계없다
      * @param successRate 기본 성공률(%)
-     * @param wearRate    실패했을 때 내구도 1이 줄어들 확률(%)
+     * @param wearRate    실패했을 때 최대 내구도 1이 줄어들 확률(%)
      */
     public record Service(long fee, long premiumFee, long treasury, double successRate, double wearRate) {
         public Service {
@@ -62,14 +63,14 @@ public final class EquipmentRules {
         }
     }
 
-    /** 성공 / 실패했지만 내구도 유지 / 실패하고 내구도 1 감소. */
+    /** 성공 / 실패했지만 내구도 유지 / 실패하고 최대 내구도 1 감소. */
     public enum Result { SUCCESS, KEPT, WORN }
 
     public static EquipmentState repair(EquipmentState state, Result result) {
         return switch (result) {
             case SUCCESS -> state.repaired();
             case KEPT -> state;
-            case WORN -> state.worn();
+            case WORN -> state.lessened();
         };
     }
 
@@ -78,13 +79,13 @@ public final class EquipmentRules {
         return switch (result) {
             case SUCCESS -> state.withoutEnchant();
             case KEPT -> state;
-            case WORN -> state.worn();
+            case WORN -> state.lessened();
         };
     }
 
     /** 분류별 비용표가 모두 있는지 확인한다. */
     public static Map<EquipCategory, Service> checked(Map<EquipCategory, Service> services) {
-        for (var category : EquipCategory.values()) {
+        for (var category : List.of(EquipCategory.CLOTHING, EquipCategory.ACCESSORY)) {
             if (!services.containsKey(category)) {
                 throw new IllegalArgumentException("수리 비용이 없는 분류입니다: " + category.label());
             }

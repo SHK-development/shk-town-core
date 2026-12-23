@@ -1,9 +1,11 @@
 package kr.shkworld.shktown.service.equipment;
 
+import kr.shkworld.shktown.config.equipment.EnchantModConfig;
 import kr.shkworld.shktown.config.equipment.EquipmentConfig;
 import kr.shkworld.shktown.core.equipment.EquipSlot;
 import kr.shkworld.shktown.core.equipment.EquipmentRules;
 import kr.shkworld.shktown.core.equipment.EquipmentState;
+import kr.shkworld.shktown.core.living.fishing.Stacks;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
@@ -25,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -104,13 +107,19 @@ public final class EquipmentService implements BuffLookup {
     private final Map<UUID, Wardrobe> wardrobes = new HashMap<>();
     private Consumer<Player> onChange = player -> {};
     private EquipmentConfig config;
+    private EnchantModConfig options;
+    private final GearTray tray;
+    /** 공무직 전용 장비인가. 인첸트와 개조를 할 수 없다 (ENCH-REQ-002). */
+    private Predicate<String> issued = item -> false;
 
-    public EquipmentService(JavaPlugin plugin, Messages messages, EquipmentConfig config) {
+    public EquipmentService(JavaPlugin plugin, Messages messages, EquipmentConfig config, EnchantModConfig options) {
         this.plugin = plugin;
         this.messages = messages;
         this.config = config;
         this.store = new EquipmentStore(plugin.getLogger());
-        this.tooltip = new EquipmentTooltip(messages, () -> this.config);
+        this.options = options;
+        this.tooltip = new EquipmentTooltip(messages, () -> this.options);
+        this.tray = new GearTray(plugin.getLogger(), this::give);
     }
 
     /** 착용한 것이 바뀔 때마다 부를 것 (보이는 모습 갱신). */
@@ -124,6 +133,29 @@ public final class EquipmentService implements BuffLookup {
 
     public EquipmentConfig config() {
         return config;
+    }
+
+    /** 인첸트와 개조의 목록과 규칙. 설정을 읽지 못했으면 {@link EnchantModConfig#NONE}. */
+    public EnchantModConfig options() {
+        return options;
+    }
+
+    public void reload(EnchantModConfig next) {
+        options = next;
+    }
+
+    /** 창에 올려 둔 물건. */
+    public GearTray tray() {
+        return tray;
+    }
+
+    public void issued(Predicate<String> issued) {
+        this.issued = issued;
+    }
+
+    /** 인첸트나 개조를 할 수 있는 장비인가: 결혼반지와 공무직 전용 장비는 안 된다 (ENCH-REQ-002). */
+    public boolean customizable(Gear gear) {
+        return gear.type().durable() && !issued.test(gear.type().itemId());
     }
 
     /** 효과와 분류의 표시 이름. */
@@ -141,6 +173,7 @@ public final class EquipmentService implements BuffLookup {
 
     public void join(Player player) {
         wardrobes.put(player.getUniqueId(), new Wardrobe(store.load(player)));
+        tray.giveBack(player); // 창에 올려 둔 채 서버가 꺼졌던 물건
         check(player, Set.of());
     }
 
@@ -260,7 +293,7 @@ public final class EquipmentService implements BuffLookup {
     }
 
     /** 소지품 칸에서 장비 하나를 떼어 낸다. 겹쳐 있던 장비는 떼어 낸 하나에 새 번호를 준다. */
-    ItemStack takeOne(Player player, int inventorySlot, Gear gear) {
+    public ItemStack takeOne(Player player, int inventorySlot, Gear gear) {
         var item = player.getInventory().getItem(inventorySlot);
         int left = item.getAmount() - 1;
         var piece = item.asOne();
@@ -448,8 +481,15 @@ public final class EquipmentService implements BuffLookup {
         return removed + store.removeMail(player, itemIds);
     }
 
-    /** 소지품에 넣고, 자리가 없으면 우편으로 보낸다. 바닥에 떨어뜨리지 않는다. */
+    /** 소지품에 넣고, 자리가 없으면 우편으로 보낸다. 바닥에 떨어뜨리지 않는다. 최대 스택보다 많으면 나눠 준다. */
     public void give(Player player, ItemStack item) {
+        int limit = Math.max(1, item.getMaxStackSize());
+        if (item.getAmount() > limit) {
+            for (int amount : Stacks.split(item.getAmount(), limit)) {
+                give(player, item.asQuantity(amount));
+            }
+            return;
+        }
         if (CustomItems.canReceive(player, item)) {
             CustomItems.give(player, item);
             return;

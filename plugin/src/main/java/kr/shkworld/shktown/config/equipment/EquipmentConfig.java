@@ -22,15 +22,12 @@ import java.util.random.RandomGenerator;
 import java.util.regex.Pattern;
 
 /**
- * equipment.yml (equipment.md). 품목·인첸트·개조서는 모두 이 파일에 두고 코드에는 없다.
+ * equipment.yml (equipment.md). 품목은 모두 이 파일에 두고 코드에는 없다. 인첸트와 개조는 {@link EnchantModConfig}다.
  *
  * @param items    장비 품목. 아이템 ID → 품목
- * @param enchants 인첸트. ID → 목록 값
- * @param mods     개조서. ID → 목록 값
  * @param services 분류별 수리·인첸트 제거 비용과 확률
  */
-public record EquipmentConfig(Map<String, EquipmentType> items, Map<String, Enchant> enchants, Map<String, Mod> mods,
-                              Map<EquipCategory, Service> services, String reviveItem, Duration mailKeep,
+public record EquipmentConfig(Map<String, EquipmentType> items, Map<EquipCategory, Service> services, String reviveItem, Duration mailKeep,
                               Map<String, Look> looks, long lookPrice) {
     /** 옷 그림 파일 이름에 그대로 들어간다. */
     private static final Pattern LOOK_ID = Pattern.compile("[a-z0-9_]+");
@@ -45,35 +42,8 @@ public record EquipmentConfig(Map<String, EquipmentType> items, Map<String, Ench
         public static final Look NONE = new Look("", false);
     }
 
-    /**
-     * 인첸트: 의류용과 악세사리용을 나눈다 (EQUIP-REQ-022).
-     *
-     * @param item 들고 우클릭해서 쓰는 CraftEngine 아이템 ID
-     */
-    public record Enchant(String id, String name, String item, EquipCategory category, Map<BuffEffect, BuffRange> buffs) {
-        public EquipOption roll(RandomGenerator random) {
-            return EquipmentConfig.roll(id, buffs, random);
-        }
-    }
-
-    /** 개조서: 장비가 점유하는 부위 가운데 하나라도 맞아야 쓴다 (EQUIP-REQ-023). */
-    public record Mod(String id, String name, String item, Set<EquipSlot> slots, Map<BuffEffect, BuffRange> buffs) {
-        public EquipOption roll(RandomGenerator random) {
-            return EquipmentConfig.roll(id, buffs, random);
-        }
-    }
-
-    /** 붙이는 순간의 수치를 뽑는다. 장비에는 이 값이 남는다. */
-    private static EquipOption roll(String id, Map<BuffEffect, BuffRange> buffs, RandomGenerator random) {
-        var values = new EnumMap<BuffEffect, Double>(BuffEffect.class);
-        buffs.forEach((effect, range) -> values.put(effect, range.roll(random)));
-        return new EquipOption(id, values);
-    }
-
     public EquipmentConfig {
         items = Map.copyOf(items);
-        enchants = Map.copyOf(enchants);
-        mods = Map.copyOf(mods);
         looks = Map.copyOf(looks);
         services = EquipmentRules.checked(services);
     }
@@ -86,12 +56,6 @@ public record EquipmentConfig(Map<String, EquipmentType> items, Map<String, Ench
                     item.getBoolean("wedding", false)));
             looks.put(id, look(item, at));
         });
-        var enchants = new LinkedHashMap<String, Enchant>();
-        each(config, "enchants", (id, at, item) -> enchants.put(id,
-                new Enchant(id, item.getString("name", id), usedItem(item, at), category(item, at), ranges(item, at))));
-        var mods = new LinkedHashMap<String, Mod>();
-        each(config, "mods", (id, at, item) -> mods.put(id,
-                new Mod(id, item.getString("name", id), usedItem(item, at), slots(item, at), ranges(item, at))));
         var services = new EnumMap<EquipCategory, Service>(EquipCategory.class);
         each(config, "services", (id, at, item) -> services.put(category(id, at), new Service(item.getLong("fee"),
                 item.getLong("premium-fee"), item.getLong("treasury"), item.getDouble("success-rate", -1),
@@ -104,7 +68,7 @@ public record EquipmentConfig(Map<String, EquipmentType> items, Map<String, Ench
         if (lookPrice < 1) {
             throw new IllegalArgumentException("equipment.yml look-price: 1 이상이어야 합니다: " + lookPrice);
         }
-        return new EquipmentConfig(items, enchants, mods, services, config.getString("revive-item", ""), Duration.ofDays(days),
+        return new EquipmentConfig(items, services, config.getString("revive-item", ""), Duration.ofDays(days),
                 looks, lookPrice);
     }
 
@@ -163,14 +127,6 @@ public record EquipmentConfig(Map<String, EquipmentType> items, Map<String, Ench
         } catch (IllegalArgumentException error) {
             throw new IllegalArgumentException(at + ": clothing 또는 accessory여야 합니다: " + name);
         }
-    }
-
-    private static String usedItem(ConfigurationSection option, String at) {
-        var item = option.getString("item", "");
-        if (item.isBlank()) {
-            throw new IllegalArgumentException(at + ".item: 사용하는 아이템 ID를 적어야 합니다.");
-        }
-        return item;
     }
 
     private static Map<BuffEffect, Double> buffs(ConfigurationSection item, String at) {

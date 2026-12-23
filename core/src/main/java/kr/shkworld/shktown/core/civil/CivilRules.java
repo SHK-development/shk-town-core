@@ -60,6 +60,15 @@ public record CivilRules(Map<String, Agency> agencies, Duration afkAfter, ZoneId
         return agency(agencyId).flatMap(agency -> agency.rank(rankCode)).map(Rank::head).orElse(false);
     }
 
+    /** 모든 기관의 기관 전용 물품 ID (퇴근할 때 없애는 물품). */
+    public java.util.Set<String> issuedItems() {
+        var ids = new java.util.LinkedHashSet<String>();
+        for (var agency : agencies.values()) {
+            agency.duty().ifPresent(duty -> ids.addAll(duty.offDutyItems()));
+        }
+        return java.util.Collections.unmodifiableSet(ids);
+    }
+
     /** 본인 인벤토리에서만 옮길 수 있는 기관 전용 물품 ID: {@code own-inventory-only} 기관의 {@code off-duty-items}. */
     public java.util.Set<String> ownInventoryOnlyItems() {
         var ids = new java.util.LinkedHashSet<String>();

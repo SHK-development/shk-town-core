@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.equipment;
 
-import kr.shkworld.shktown.config.equipment.EquipmentConfig;
+import kr.shkworld.shktown.config.equipment.EnchantModConfig;
+import kr.shkworld.shktown.core.equipment.BuffRange;
 import kr.shkworld.shktown.core.equipment.EquipCategory;
 import kr.shkworld.shktown.core.equipment.EquipOption;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
@@ -16,17 +17,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 
 /** 장비 설명 줄과 효과 표기 (EQUIP-REQ-013). 문구는 messages.yml의 equipment·buff-name에 있다. */
 public final class EquipmentTooltip {
     private final Messages messages;
-    private final Supplier<EquipmentConfig> config;
+    private final Supplier<EnchantModConfig> options;
 
-    EquipmentTooltip(Messages messages, Supplier<EquipmentConfig> config) {
+    EquipmentTooltip(Messages messages, Supplier<EnchantModConfig> options) {
         this.messages = messages;
-        this.config = config;
+        this.options = options;
     }
 
     List<Component> lines(Gear gear) {
@@ -35,10 +37,13 @@ public final class EquipmentTooltip {
         var lines = new ArrayList<Component>();
         lines.add(messages.get("equipment.line-slot", "slots", EquipmentService.labels(type.slots()),
                 "category", category(type.category())));
-        lines.add(messages.get("equipment.line-base", "buffs", buffs(type.buffs())));
+        if (!type.buffs().isEmpty()) {
+            lines.add(messages.get("equipment.line-base", "buffs", buffs(type.buffs())));
+        }
         if (type.durable()) {
-            lines.add(option("equipment.line-enchant", state.enchant(), name(config.get().enchants(), state.enchant())));
-            lines.add(option("equipment.line-mod", state.mod(), name(config.get().mods(), state.mod())));
+            // 개조는 빨간색, 인첸트는 파란색 (ENCH-REQ-013·027)
+            effects(state.mod()).forEach(effect -> lines.add(mod(effect)));
+            effects(state.enchant()).forEach(effect -> lines.add(enchant(effect)));
             lines.add(messages.get(state.durability() <= 1 ? "equipment.line-durability-low" : "equipment.line-durability",
                     "now", state.durability(), "max", state.max()));
             if (state.broken()) {
@@ -51,29 +56,48 @@ public final class EquipmentTooltip {
         return lines.stream().map(line -> line.decoration(TextDecoration.ITALIC, false)).toList();
     }
 
-    Component brokenName(String item) {
-        return messages.get("equipment.broken-name", "item", item).decoration(TextDecoration.ITALIC, false);
+    private List<Component> effects(EquipOption option) {
+        return option == null ? List.of() : each(option.buffs());
+    }
+
+    /** 인첸트의 색을 입힌다. */
+    public Component enchant(Component text) {
+        return messages.get("scroll.color-enchant", "text", text);
+    }
+
+    /** 개조의 색을 입힌다. */
+    public Component mod(Component text) {
+        return messages.get("scroll.color-mod", "text", text);
+    }
+
+    /**
+     * 개조 수식어와 파괴 표시를 붙인 이름. 둘 다 없으면 비어 있고 아이템의 원래 이름을 쓴다 (ENCH-REQ-005·027).
+     *
+     * @param original 색까지 있는 원래 이름. 여기에 붙이므로 다시 개조해도 전의 수식어나 색이 남지 않는다
+     */
+    Optional<Component> name(Gear gear, Component original, String plain) {
+        var prefix = Optional.ofNullable(gear.state().mod()).flatMap(mod -> options.get().modName(mod));
+        if (prefix.isEmpty() && !gear.broken()) {
+            return Optional.empty();
+        }
+        var name = gear.broken()
+                ? messages.get("equipment.broken-name", "item", prefix.map(word -> word + " " + plain).orElse(plain))
+                : messages.get("equipment.modded-name", "prefix", mod(Component.text(prefix.get())), "item", original);
+        return Optional.of(name.decoration(TextDecoration.ITALIC, false));
     }
 
     public Component category(EquipCategory category) {
         return messages.get("equipment.category." + category.name().toLowerCase(Locale.ROOT));
     }
 
-    private Component option(String key, EquipOption option, String name) {
-        return messages.get(key, "option", option == null ? messages.get("equipment.none")
-                : messages.get("equipment.option", "name", name, "buffs", buffs(option.buffs())));
-    }
-
-    /** 목록에서 지운 인첸트·개조서는 ID를 그대로 보여 준다. */
-    private static String name(Map<String, ?> list, EquipOption option) {
-        if (option == null) {
-            return "";
-        }
-        return switch (list.get(option.id())) {
-            case EquipmentConfig.Enchant enchant -> enchant.name();
-            case EquipmentConfig.Mod mod -> mod.name();
-            case null, default -> option.id();
-        };
+    /** 붙이기 전의 범위: "이동속도 +0.002~0.004", "채광 작업시간 -0.5~1.5%". */
+    public Component range(BuffEffect effect, BuffRange range) {
+        double min = range.min().doubleValue();
+        double max = range.max().doubleValue();
+        boolean penalty = max < 0;
+        var text = range.fixed() ? number(max) : penalty ? number(max) + "~" + number(min) : number(min) + "~" + number(max);
+        return messages.get("buff-name." + effect.name().toLowerCase(Locale.ROOT),
+                "up", (penalty ? "-" : "+") + text, "down", (penalty ? "+" : "-") + text);
     }
 
     /** "최대 체력 +5HP, 이동속도 +0.01". 없으면 "없음". */

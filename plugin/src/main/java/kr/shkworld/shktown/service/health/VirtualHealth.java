@@ -39,11 +39,11 @@ public final class VirtualHealth {
 
     /**
      * 추가 최대치를 바꾼다. 최대치가 달라지면 현재 체력의 비율을 유지한다 (POL-048). 늘렸다 줄이면 원래 값으로 돌아오므로
-     * 껐다 켜며 회복할 수 없다.
+     * 껐다 켜며 회복할 수 없다. 음수(최대 체력 페널티)여도 최대치는 1 아래로 내려가지 않는다.
      */
     public void bonus(UUID player, int amount) {
         int before = max(player);
-        bonus.put(player, Math.max(0, amount));
+        bonus.put(player, Math.max(1 - max, amount));
         int after = max(player);
         if (after != before) {
             current.computeIfPresent(player, (id, value) -> value * after / before);

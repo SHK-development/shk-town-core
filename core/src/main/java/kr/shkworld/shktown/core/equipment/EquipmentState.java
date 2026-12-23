@@ -9,7 +9,7 @@ import java.util.Map;
  * 장비 한 개의 바뀌는 값 (EQUIP-REQ-022·023·030·031·040·041·051). 규칙은 새 상태를 돌려주고 아이템에는 호출자가 쓴다.
  *
  * @param durability 현재 내구도. 0이면 파괴 상태
- * @param max        최대 내구도. 부활할 때마다 2씩 줄어든다
+ * @param max        최대 내구도. 부활할 때마다 2씩, 수리·인첸트 제거·개조가 실패하면 1씩 줄어든다. 0이면 되살릴 수 없다
  * @param enchant    인첸트, 없으면 null
  * @param mod        개조서, 없으면 null
  */
@@ -18,7 +18,7 @@ public record EquipmentState(int durability, int max, EquipOption enchant, Equip
     public static final int REVIVE_COST = 2;
 
     public EquipmentState {
-        if (max < 1 || durability < 0 || durability > max) {
+        if (max < 0 || durability < 0 || durability > max) {
             throw new IllegalArgumentException("내구도가 범위를 벗어났습니다: " + durability + "/" + max);
         }
     }
@@ -31,9 +31,18 @@ public record EquipmentState(int durability, int max, EquipOption enchant, Equip
         return durability == 0;
     }
 
-    /** 사망, 수리 실패, 인첸트 제거 실패로 내구도 1을 잃는다. */
+    /** 사망으로 현재 내구도 1을 잃는다. */
     public EquipmentState worn() {
         return new EquipmentState(Math.max(0, durability - 1), max, enchant, mod);
+    }
+
+    /**
+     * 수리·인첸트 제거·개조 실패로 최대 내구도 1을 잃는다 (ENCH-REQ-031). 현재 내구도는 새 최대치를 넘지 않는다:
+     * 5/10 → 5/9, 10/10 → 9/9, 1/1 → 0/0(파괴).
+     */
+    public EquipmentState lessened() {
+        int next = Math.max(0, max - 1);
+        return new EquipmentState(Math.min(durability, next), next, enchant, mod);
     }
 
     /** 일반 수리 대상: 파괴되지 않았고 닳은 장비. */

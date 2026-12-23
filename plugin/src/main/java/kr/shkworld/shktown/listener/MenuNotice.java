@@ -2,6 +2,7 @@ package kr.shkworld.shktown.listener;
 
 import kr.shkworld.shktown.listener.equipment.EquipmentDesk;
 import kr.shkworld.shktown.listener.equipment.EquipmentMenu;
+import kr.shkworld.shktown.listener.equipment.GearBench;
 import kr.shkworld.shktown.listener.equipment.LookMenu;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -198,7 +199,7 @@ public final class MenuNotice implements Listener {
     private static boolean noticeable(InventoryView view) {
         var holder = view.getTopInventory().getHolder(false);
         return MenuClickSound.ownMenu(holder) && !EquipmentMenu.owns(holder) && !EquipmentDesk.owns(holder)
-                && !LookMenu.owns(holder);
+                && !LookMenu.owns(holder) && !GearBench.owns(holder);
     }
 
     /** 문장이 끝나는 곳에서 먼저 나누고, 한 문장이 한 줄을 넘으면 낱말 단위로 나눈다. 짧은 문장은 한 줄에 함께 둔다. */

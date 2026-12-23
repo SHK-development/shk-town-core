@@ -57,8 +57,9 @@ public final class MeleeListener implements Listener {
             return;
         }
         var held = player.getInventory().getItemInMainHand();
-        rules.damageFor(held.isEmpty(), CustomItems.id(held)).ifPresent(damage -> event.setDamage(
-                BuffMath.damage(damage, buffs.total(player.getUniqueId(), BuffEffect.DAMAGE_MELEE))));
+        double bonus = buffs.total(player.getUniqueId(), BuffEffect.DAMAGE_MELEE)
+                + (held.isEmpty() ? buffs.total(player.getUniqueId(), BuffEffect.DAMAGE_FIST) : 0);
+        rules.damageFor(held.isEmpty(), CustomItems.id(held)).ifPresent(damage -> event.setDamage(BuffMath.damage(damage, bonus)));
     }
 
     @EventHandler

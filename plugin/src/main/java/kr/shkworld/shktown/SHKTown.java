@@ -95,6 +95,8 @@ public class SHKTown extends JavaPlugin {
     /** CraftEngine이 없거나 equipment.yml이 잘못되면 null. */
     private kr.shkworld.shktown.service.equipment.EquipmentService equipment;
     private kr.shkworld.shktown.service.equipment.LookService looks;
+    /** 상자, 서적, 꾸러미 열기가 함께 쓴다. */
+    private final kr.shkworld.shktown.listener.item.OpenGuard openGuard = new kr.shkworld.shktown.listener.item.OpenGuard();
     /** 폰 공지 (notices.yml). */
     private kr.shkworld.shktown.service.notice.Notices notices;
     /** 폰 알바 현황 (프리미엄 전용). 잠수 알바나 프리미엄이 꺼져 있으면 null. */
@@ -386,7 +388,7 @@ public class SHKTown extends JavaPlugin {
         try {
             var service = new kr.shkworld.shktown.service.equipment.EquipmentService(this, messages,
                     kr.shkworld.shktown.config.equipment.EquipmentConfig.load(
-                            kr.shkworld.shktown.config.ServerYaml.load(this, "equipment.yml")));
+                            kr.shkworld.shktown.config.ServerYaml.load(this, "equipment.yml")), enchantMods());
             new kr.shkworld.shktown.listener.equipment.EquipmentListener(this, service).enable();
             var menu = new kr.shkworld.shktown.listener.equipment.EquipmentMenu(this, messages, service);
             menu.enable();
@@ -394,18 +396,89 @@ public class SHKTown extends JavaPlugin {
             var lookMenu = new kr.shkworld.shktown.listener.equipment.LookMenu(this, messages, service, looks, menu, lookUnlock(),
                     new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase));
             lookMenu.enable();
+            // 전투 판정은 뒤에서 만든다
+            var combatGear = new kr.shkworld.shktown.listener.equipment.CombatGear(this, messages,
+                    player -> combat != null && combat.fighting(player));
+            combatGear.enable();
             new kr.shkworld.shktown.listener.equipment.LookListener(this, looks, lookMenu).enable();
-            new kr.shkworld.shktown.command.equipment.EquipmentCommands(this, messages, service, menu, looks, lookMenu, adminAudit)
+            new kr.shkworld.shktown.command.equipment.EquipmentCommands(this, messages, service, menu, looks, lookMenu, combatGear,
+                    adminAudit)
                     .enable();
             configs.register("equipment", yaml -> {
                 var next = kr.shkworld.shktown.config.equipment.EquipmentConfig.load(yaml);
                 return LiveConfigs.Change.of(() -> service.reload(next));
             });
+            configs.register("enchant-mod", yaml -> {
+                var next = kr.shkworld.shktown.config.equipment.EnchantModConfig.load(yaml);
+                return LiveConfigs.Change.of(() -> service.reload(next));
+            });
             equipment = service;
-            getLogger().info("[장비] 품목 " + service.config().items().size() + "종, 인첸트 " + service.config().enchants().size()
-                    + "종, 개조서 " + service.config().mods().size() + "종");
+            getLogger().info("[장비] 품목 " + service.config().items().size() + "종, 인첸트 " + service.options().enchants().size()
+                    + "종, 개조 " + service.options().mods().size() + "종");
         } catch (IOException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "장비를 초기화하지 못했습니다(equipment.yml 확인).", e);
+        }
+    }
+
+    /** 인첸트와 개조 (enchant-mod.yml). 잘못되면 둘만 끄고 장비는 그대로 쓴다. */
+    private kr.shkworld.shktown.config.equipment.EnchantModConfig enchantMods() {
+        try {
+            return kr.shkworld.shktown.config.equipment.EnchantModConfig.load(
+                    kr.shkworld.shktown.config.ServerYaml.load(this, "enchant-mod.yml"));
+        } catch (IOException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "인첸트와 개조를 초기화하지 못했습니다(enchant-mod.yml 확인).", e);
+            return kr.shkworld.shktown.config.equipment.EnchantModConfig.NONE;
+        }
+    }
+
+    /** 벌목·채광 상자와 낚시 보따리 열기 (loot-boxes.yml). */
+    private void enableLootBoxes() {
+        try {
+            var boxes = new kr.shkworld.shktown.listener.item.LootBoxes(this, messages, gate, openGuard,
+                    kr.shkworld.shktown.config.item.LootBoxConfig.load(
+                            kr.shkworld.shktown.config.ServerYaml.load(this, "loot-boxes.yml")));
+            boxes.enable();
+            configs.register("loot-boxes", yaml -> {
+                var next = kr.shkworld.shktown.config.item.LootBoxConfig.load(yaml);
+                return LiveConfigs.Change.of(() -> boxes.reload(next));
+            });
+        } catch (IOException | RuntimeException e) {
+            getLogger().log(Level.SEVERE, "상자 열기를 초기화하지 못했습니다(loot-boxes.yml 확인).", e);
+        }
+    }
+
+    /** 마법부여장과 개조 창, 서적과 꾸러미 열기, 시험용 옷. NPC를 눌러서만 여는 창은 명령으로 치면 거절한다. */
+    private void enableEnchantBenches(kr.shkworld.shktown.listener.equipment.GearPayments payments) {
+        var bench = new kr.shkworld.shktown.listener.equipment.EnchantBench(this, messages, equipment, gate, payments, player -> {
+            var vault = getServer().getServicesManager().getRegistration(net.milkbowl.vault.economy.Economy.class);
+            return vault == null ? 0 : vault.getProvider().getBalance(player);
+        });
+        bench.enable();
+        var mods = new kr.shkworld.shktown.listener.equipment.ModBench(this, messages, equipment, gate);
+        mods.enable();
+        new kr.shkworld.shktown.listener.equipment.ScrollOpener(this, messages, equipment, gate, mods, openGuard).enable();
+        var testWear = new kr.shkworld.shktown.listener.equipment.TestWearMenu(this, messages);
+        testWear.enable();
+        npcMenu("마법부여장", bench::open);
+        npcMenu("시험옷", testWear::open);
+    }
+
+    /** NPC가 여는 창의 명령. */
+    private void npcMenu(String name, java.util.function.Consumer<org.bukkit.entity.Player> open) {
+        java.util.Objects.requireNonNull(getCommand(name), "plugin.yml에 없는 명령: " + name).setExecutor((sender, command, label, args) -> {
+            if (!(sender instanceof org.bukkit.entity.Player player)) {
+                messages.send(sender, "common.player-only");
+            } else if (!npcDeals.refuses(player)) {
+                open.accept(player);
+            }
+            return true;
+        });
+    }
+
+    /** 공무직 전용 장비에는 인첸트와 개조를 할 수 없다 (ENCH-REQ-002). */
+    private void issuedGear(java.util.Set<String> items) {
+        if (equipment != null) {
+            equipment.issued(items::contains);
         }
     }
 
@@ -451,6 +524,7 @@ public class SHKTown extends JavaPlugin {
             var rules = kr.shkworld.shktown.config.civil.CivilConfig.parse(yaml);
             // 의료청 [의료] 물품은 본인 기본 인벤토리·장비 칸에서만 옮긴다 (MEDICAL-REQ-014)
             kr.shkworld.shktown.service.item.Untradable.ownInventoryOnly(rules.ownInventoryOnlyItems());
+            issuedGear(rules.issuedItems());
             var channels = kr.shkworld.shktown.service.civil.CivilRadio.parse(yaml.getConfigurationSection("radio"), rules);
             var alertLevels = kr.shkworld.shktown.service.civil.CivilAlert.parse(yaml.getConfigurationSection("alert-levels"),
                     rules);
@@ -527,6 +601,7 @@ public class SHKTown extends JavaPlugin {
                 return LiveConfigs.Change.of(() -> {
                     service.reload(nextRules);
                     kr.shkworld.shktown.service.item.Untradable.ownInventoryOnly(nextRules.ownInventoryOnlyItems());
+                    issuedGear(nextRules.issuedItems());
                     radio.reload(nextChannels);
                     alert.reload(nextAlerts);
                     commands.rankQuotas(nextQuotas);
@@ -996,6 +1071,7 @@ public class SHKTown extends JavaPlugin {
         }
         if (plugins.isPluginEnabled("CraftEngine")) {
             enableEquipment();
+            enableLootBoxes();
             try {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
                 gifts.initialize(licenseDatabase);
@@ -1238,11 +1314,13 @@ public class SHKTown extends JavaPlugin {
             }
             // 수리 · 수리 스테이션 (수리 기획서). 시설 요금은 repair.yml, 기관 NPC 값은 [임시]. BrokenTools는 CustomItems(CraftEngine)를 호출하므로 CraftEngine이 있을 때만 켠다.
             if (plugins.isPluginEnabled("CraftEngine")) {
-                // 부활권·인첸트·개조서는 repair.yml이 잘못되어 수리 스테이션이 꺼져도 쓸 수 있다
+                // 부활권·마법부여·개조는 repair.yml이 잘못되어 수리 스테이션이 꺼져도 쓸 수 있다
                 kr.shkworld.shktown.listener.equipment.EquipmentDesk desk = null;
                 if (equipment != null) {
-                    desk = new kr.shkworld.shktown.listener.equipment.EquipmentDesk(this, messages, equipment, gate,
-                            economy.repairPayments(), new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), currency,
+                    var gearPayments = new kr.shkworld.shktown.listener.equipment.GearPayments(this, economy.repairPayments(),
+                            new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), currency);
+                    enableEnchantBenches(gearPayments);
+                    desk = new kr.shkworld.shktown.listener.equipment.EquipmentDesk(this, messages, equipment, gate, gearPayments,
                             id -> premium != null && premium.status().isPremium(id),
                             livingJobs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : livingJobs.buffs());
                     desk.enable();

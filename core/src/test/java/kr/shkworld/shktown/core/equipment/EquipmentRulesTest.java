@@ -90,6 +90,13 @@ class EquipmentRulesTest {
     }
 
     @Test
+    void failureLowersTheMaximumAndCapsTheCurrentValue() {
+        assertEquals(new EquipmentState(5, 9, null, null), new EquipmentState(5, 10, null, null).lessened());
+        assertEquals(new EquipmentState(9, 9, null, null), EquipmentState.fresh().lessened());
+        assertEquals(new EquipmentState(0, 0, null, null), new EquipmentState(1, 1, null, null).lessened());
+    }
+
+    @Test
     void reviveLowersMaximumByTwoAndKeepsOptions() {
         var enchant = new EquipOption("e", Map.of(BuffEffect.SPEED, 0.001));
         var mod = new EquipOption("m", Map.of());
@@ -123,7 +130,7 @@ class EquipmentRulesTest {
         assertEquals(2750, ACCESSORY.treasury());
         var glasses = new EquipmentState(3, 8, null, null);
         assertEquals(4, EquipmentRules.repair(glasses, ACCESSORY.roll(0, rolls(0.599))).durability());
-        assertEquals(2, EquipmentRules.repair(glasses, ACCESSORY.roll(0, rolls(0.6, 0.199))).durability());
+        assertEquals(new EquipmentState(3, 7, null, null), EquipmentRules.repair(glasses, ACCESSORY.roll(0, rolls(0.6, 0.199))));
         assertEquals(3, EquipmentRules.repair(glasses, ACCESSORY.roll(0, rolls(0.6, 0.2))).durability());
         assertThrows(IllegalStateException.class, () -> new EquipmentState(0, 8, null, null).repaired());
     }
@@ -131,13 +138,14 @@ class EquipmentRulesTest {
     @Test
     void failedEnchantRemovalKeepsTheEnchantEvenWhenBroken() {
         var enchant = new EquipOption("e", Map.of());
-        var mask = new EquipmentState(1, 10, enchant, enchant);
+        var mask = new EquipmentState(1, 1, enchant, enchant);
         var worn = EquipmentRules.removeEnchant(mask, CLOTHING.roll(0, rolls(0.9, 0.099)));
+        assertEquals(new EquipmentState(0, 0, enchant, enchant), worn, "1/1은 0/0이 되어 파괴된다");
         assertTrue(worn.broken());
-        assertEquals(enchant, worn.enchant());
+        assertFalse(worn.revivable());
         assertEquals(mask, EquipmentRules.removeEnchant(mask, CLOTHING.roll(0, rolls(0.9, 0.1))));
         var removed = EquipmentRules.removeEnchant(mask, Result.SUCCESS);
-        assertEquals(new EquipmentState(1, 10, null, enchant), removed, "개조서와 내구도는 그대로");
+        assertEquals(new EquipmentState(1, 1, null, enchant), removed, "개조서와 내구도는 그대로");
     }
 
     @Test
