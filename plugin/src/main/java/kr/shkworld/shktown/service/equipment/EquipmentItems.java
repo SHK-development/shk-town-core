@@ -70,7 +70,7 @@ public final class EquipmentItems {
         if (data == null) {
             return Optional.of(new Gear(type, EquipmentState.fresh(), null));
         }
-        int max = Math.max(1, data.getOrDefault(MAX, PersistentDataType.INTEGER, EquipmentState.NEW_DURABILITY));
+        int max = Math.max(0, data.getOrDefault(MAX, PersistentDataType.INTEGER, EquipmentState.NEW_DURABILITY));
         int now = Math.clamp(data.getOrDefault(NOW, PersistentDataType.INTEGER, max), 0, max);
         var uid = data.get(UID, PersistentDataType.STRING);
         return Optional.of(new Gear(type, new EquipmentState(now, max, option(data, ENCHANT), option(data, MOD)),
@@ -88,8 +88,9 @@ public final class EquipmentItems {
 
     /** 상태를 아이템에 쓰고 설명 줄을 새로 붙인다. 번호가 없던 장비는 이때 번호를 받는다. */
     public static void write(ItemStack item, Gear gear, EquipmentTooltip tooltip) {
-        var brokenName = gear.broken() ? tooltip.brokenName(CustomItems.displayName(gear.type().itemId())) : null;
+        var plain = CustomItems.displayName(gear.type().itemId());
         item.editMeta(meta -> {
+            var name = tooltip.name(gear, meta.hasItemName() ? meta.itemName() : Component.text(plain), plain);
             var data = meta.getPersistentDataContainer();
             var state = data.getAdapterContext().newPersistentDataContainer();
             state.set(UID, PersistentDataType.STRING, (gear.uid() == null ? UUID.randomUUID() : gear.uid()).toString());
@@ -106,8 +107,8 @@ public final class EquipmentItems {
             }
             tooltip.lines(gear).forEach(line -> lore.add(line.insertion(LINE)));
             meta.lore(lore);
-            if (gear.broken()) {
-                meta.customName(brokenName.insertion(LINE));
+            if (name.isPresent()) {
+                meta.customName(name.get().insertion(LINE));
             } else if (meta.hasCustomName() && LINE.equals(meta.customName().insertion())) {
                 meta.customName(null);
             }

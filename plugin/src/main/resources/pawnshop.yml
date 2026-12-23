@@ -65,7 +65,12 @@ appraisals:
       - {item: 'shktown:facility_water', percent: 40, rolls: 3}          # 생수
       - {item: 'shktown:recycling_empty_bottle', percent: 40, rolls: 3}  # 빈 생수통
       - {item: 'shktown:theft_cash_small', percent: 10, rolls: 1}        # 작은 현금다발
+      - {item: 'shktown:mod_booster', percent: 5, rolls: 1}              # 개조 촉진제 [임시] 확률은 기획 대기
   'shktown:theft_small_goods':   # 소형 도난품 (주택 절도 보상), 1회 추첨
+    independent:   # [임시] 도난품에서 나오는 인첸트·개조 물품. 확률은 기획 대기다. 아래 표와 별개로 추첨한다
+      - {item: 'shktown:enchant_book_1', percent: 5, rolls: 1}
+      - {item: 'shktown:mod_pack_1', percent: 5, rolls: 1}
+      - {item: 'shktown:mod_booster', percent: 10, rolls: 1, amount: 2}
     draws: 1
     table:
       - {item: 'shktown:recycling_battery', percent: 1}  # 건전지
@@ -94,6 +99,12 @@ appraisals:
       - {item: 'shktown:theft_cash_medium', percent: 1}  # 중형 현금다발
       - {item: none, percent: 15}  # 꽝
   'shktown:theft_medium_goods':  # 중형 도난품 (주택 절도 보상), 2회 독립 추첨
+    independent:   # [임시] 도난품에서 나오는 인첸트·개조 물품. 확률은 기획 대기다. 아래 표와 별개로 추첨한다
+      - {item: 'shktown:enchant_book_2', percent: 5, rolls: 1}
+      - {item: 'shktown:mod_pack_2', percent: 5, rolls: 1}
+      - {item: 'shktown:mod_booster', percent: 15, rolls: 1, amount: 4}
+      - {item: 'shktown:repair_protection', percent: 2, rolls: 1}
+      - {item: 'shktown:durability_protection', percent: 2, rolls: 1}
     draws: 2
     table:
       - {item: 'shktown:recycling_battery', percent: 2}  # 건전지

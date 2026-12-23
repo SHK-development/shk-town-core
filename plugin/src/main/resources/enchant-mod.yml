@@ -1,0 +1,438 @@
+# 개조서와 인첸트 (docs specs/core/enchant-mod.md). 바꾼 뒤 /shktown reload enchant-mod <사유>로 반영한다.
+# 이미 장비에 붙은 수치와 개봉한 서적·개조서의 종류는 아이템에 저장되어 있어 이 파일을 바꿔도 그대로다.
+
+# 개봉한 서적과 개조서, 촉진제와 보호권의 아이템 ID. repair 보호권은 수리에서만, durability 보호권은 수리·인첸트 제거·개조에서 최대 내구도 감소를 막는다.
+items:
+  book: 'shktown:enchant_book'
+  scroll: 'shktown:mod_scroll'
+  booster: 'shktown:mod_booster'
+  repair-protection: 'shktown:repair_protection'
+  durability-protection: 'shktown:durability_protection'
+
+# 마법부여: 걸리는 시간(초)과 등급별 비용(원), 그중 국고로 가는 금액(원). 나머지는 사라진다 [임시: 원문 "별도 결정"].
+enchanting:
+  seconds: 3
+  fees: [10000, 30000, 50000, 100000]
+  treasury: [5000, 15000, 25000, 50000]
+
+# 개조: 한 번에 걸리는 시간(초), 개조서 한 장의 시도 횟수, 기본 성공률(%), 촉진제 1개당 더하는 성공률(%p), 한 번에 쓰는 최대 촉진제,
+# 실패했을 때 최대 내구도가 줄어들 확률(%)
+modding:
+  seconds: 3
+  tries: 3
+  success-rate: 30
+  booster-rate: 0.5
+  booster-max: 40
+  wear-rate: 25
+
+# 개조서 꾸러미의 아이템 ID. 나오는 개조는 아래 mods의 pack이 정한다.
+packs:
+  '1': 'shktown:mod_pack_1'
+  '2': 'shktown:mod_pack_2'
+  '3': 'shktown:mod_pack_3'
+
+# 개조 대상 "의류"에 드는 부위 [임시: 원문은 부위 목록을 적지 않았다]. 장비 품목의 분류도 clothing이어야 한다.
+clothing-slots: [head, outer, legs, feet, top, hands, waist, back, mouth]
+
+# === 목록 시작 (기획 원문 "26-12-24 개조서 인첸트 목록"). tools/content/enchant_mod.py가 쓰고 원문과 대조한다.
+# 인첸트. chance = 그 종류를 얻은 뒤 등급이 나올 확률(%), values = 붙일 때 정하는 수치와 확률(%)을 "수치=확률"로 적은 것.
+enchants:
+  health:
+    name: '체력'
+    effect: max_health
+    grades:
+      - {chance: 50, values: ['1=60', '2=40']}
+      - {chance: 28, values: ['2=50', '3=30', '4=20']}
+      - {chance: 15, values: ['4=55', '5=30', '6=15']}
+      - {chance: 7, values: ['6=55', '7=35', '8=10']}
+  speed:
+    name: '이동속도'
+    effect: speed
+    grades:
+      - {chance: 65, values: ['0.001=55', '0.002=45']}
+      - {chance: 35, values: ['0.002=65', '0.003=30', '0.004=5']}
+  weakness:
+    name: '나약함'
+    effect: max_health
+    grades:
+      - {chance: 55, values: ['-1=50', '-2=30', '-3=20']}
+      - {chance: 30, values: ['-3=55', '-4=30', '-5=15']}
+      - {chance: 15, values: ['-5=55', '-6=35', '-7=10']}
+  smash:
+    name: '강타'
+    effect: damage_fist
+    grades:
+      - {chance: 65, values: ['1=70', '2=30']}
+      - {chance: 35, values: ['2=85', '3=15']}
+  wood_speed:
+    name: '벌목 속도'
+    effect: worktime_wood
+    grades:
+      - {chance: 55, values: ['0.5=60', '1=40']}
+      - {chance: 30, values: ['1=55', '1.5=30', '2=10', '2.5=5']}
+      - {chance: 15, values: ['2.5=50', '3=35', '3.5=10', '4=5']}
+  wood_luck:
+    name: '벌목 행운'
+    effect: extra_wood
+    grades:
+      - {chance: 65, values: ['0.5=50', '1=30', '1.5=20']}
+      - {chance: 35, values: ['1.5=50', '2=30', '2.5=15', '3=5']}
+  mine_speed:
+    name: '채광 속도'
+    effect: worktime_mine
+    grades:
+      - {chance: 55, values: ['0.5=60', '1=40']}
+      - {chance: 30, values: ['1=55', '1.5=30', '2=10', '2.5=5']}
+      - {chance: 15, values: ['2.5=50', '3=35', '3.5=10', '4=5']}
+  mine_luck:
+    name: '채광 행운'
+    effect: extra_mine
+    grades:
+      - {chance: 65, values: ['0.5=50', '1=30', '1.5=20']}
+      - {chance: 35, values: ['1.5=50', '2=30', '2.5=15', '3=5']}
+  fish_speed:
+    name: '낚시 속도'
+    effect: fish_wait
+    grades:
+      - {chance: 55, values: ['0.5=60', '1=40']}
+      - {chance: 30, values: ['1=55', '1.5=30', '2=10', '2.5=5']}
+      - {chance: 15, values: ['2.5=50', '3=35', '3.5=10', '4=5']}
+  fish_luck:
+    name: '낚시 행운'
+    effect: extra_fish
+    grades:
+      - {chance: 65, values: ['0.5=50', '1=30', '1.5=20']}
+      - {chance: 35, values: ['1.5=50', '2=30', '2.5=15', '3=5']}
+  glutton:
+    name: '대식가'
+    effect: restore_hunger
+    grades:
+      - {chance: 65, values: ['2=45', '3=30', '4=15', '5=10']}
+      - {chance: 35, values: ['5=50', '6=30', '7=15', '8=5']}
+  hydration:
+    name: '수분 보충'
+    effect: restore_thirst
+    grades:
+      - {chance: 65, values: ['2=45', '3=30', '4=15', '5=10']}
+      - {chance: 35, values: ['5=50', '6=30', '7=15', '8=5']}
+  fasting:
+    name: '절식'
+    effect: save_hunger
+    grades:
+      - {chance: 65, values: ['2=45', '3=30', '4=15', '5=10']}
+      - {chance: 35, values: ['5=50', '6=30', '7=15', '8=5']}
+  retention:
+    name: '수분 유지'
+    effect: save_thirst
+    grades:
+      - {chance: 65, values: ['2=45', '3=30', '4=15', '5=10']}
+      - {chance: 35, values: ['5=50', '6=30', '7=15', '8=5']}
+  swim:
+    name: '수영 속도'
+    effect: swim_speed
+    grades:
+      - {chance: 65, values: ['0.5=30', '1=25', '1.5=20', '2=12', '2.5=8', '3=5']}
+      - {chance: 35, values: ['3=40', '3.5=25', '4=20', '4.5=10', '5=5']}
+  dive:
+    name: '잠수'
+    effect: dive_speed
+    grades:
+      - {chance: 65, values: ['0.5=30', '1=25', '1.5=20', '2=12', '2.5=8', '3=5']}
+      - {chance: 35, values: ['3=40', '3.5=25', '4=20', '4.5=10', '5=5']}
+  breath:
+    name: '호흡'
+    effect: breath
+    grades:
+      - {chance: 55, values: ['1=50', '2=30', '3=20']}
+      - {chance: 30, values: ['3=50', '4=30', '5=15', '6=5']}
+      - {chance: 15, values: ['6=40', '7=25', '8=20', '9=10', '10=5']}
+  climb:
+    name: '등반'
+    effect: climb_speed
+    grades:
+      - {chance: 65, values: ['1=40', '2=28', '3=19', '4=10', '5=3']}
+      - {chance: 35, values: ['5=38', '6=27', '7=18', '8=10', '9=5.5', '10=1.5']}
+  stealth:
+    name: '은신'
+    effect: sneak_speed
+    grades:
+      - {chance: 55, values: ['0.5=30', '1=25', '1.5=20', '2=12', '2.5=8', '3=5']}
+      - {chance: 30, values: ['3=40', '3.5=25', '4=20', '4.5=10', '5=5']}
+      - {chance: 15, values: ['5=30', '5.5=25', '6=18', '6.5=12', '7=8', '7.5=5', '8=2']}
+  backstep:
+    name: '역행'
+    effect: back_speed
+    grades:
+      - {chance: 55, values: ['0.5=30', '1=25', '1.5=20', '2=12', '2.5=8', '3=5']}
+      - {chance: 30, values: ['3=30', '3.5=25', '4=18', '4.5=12', '5=8', '5.5=5', '6=2']}
+      - {chance: 15, values: ['6=25', '6.5=20', '7=15', '7.5=12', '8=10', '8.5=7', '9=5', '9.5=4', '10=2']}
+  landing:
+    name: '낙법'
+    effect: fall_guard
+    grades:
+      - {chance: 55, values: ['2=50', '3=30', '4=20']}
+      - {chance: 30, values: ['4=50', '5=30', '6=15', '7=5']}
+      - {chance: 15, values: ['7=55', '8=30', '9=10', '10=5']}
+  sharpness:
+    name: '날카로움'
+    effect: damage_melee
+    grades:
+      - {chance: 65, values: ['1=55', '2=35', '3=10']}
+      - {chance: 35, values: ['3=65', '4=30', '5=5']}
+  durability:
+    name: '내구성'
+    effect: keep_durability
+    grades:
+      - {chance: 50, values: ['1=40', '2=28', '3=17', '4=10', '5=5']}
+      - {chance: 28, values: ['5=35', '6=25', '7=18', '8=12', '9=7', '10=3']}
+      - {chance: 15, values: ['10=38', '11=27', '12=17', '13=10', '14=5', '15=3']}
+      - {chance: 7, values: ['15=40', '16=28', '17=17', '18=9', '19=4', '20=2']}
+  push:
+    name: '밀치기'
+    effect: knockback
+    grades:
+      - {chance: 65, values: ['5=35', '6=25', '7=18', '8=12', '9=7', '10=3']}
+      - {chance: 35, values: ['10=35', '12=25', '14=18', '16=12', '18=7', '20=3']}
+  slaughter_luck:
+    name: '도축 행운'
+    effect: extra_slaughter
+    grades:
+      - {chance: 65, values: ['0.5=40', '1=28', '1.5=17', '2=10', '2.5=5']}
+      - {chance: 35, values: ['2.5=40', '3=25', '3.5=17', '4=10', '4.5=5', '5=3']}
+  lightness:
+    name: '가벼움'
+    effect: held_speed
+    grades:
+      - {chance: 65, values: ['1=65', '1.5=30', '2=5']}
+      - {chance: 35, values: ['2=55', '2.5=25', '3=13', '3.5=5', '4=2']}
+
+# 알 수 없는 인첸트 서적. categories = 장비 분류의 확률(%), enchants = 종류의 확률(%).
+books:
+  '1':
+    item: 'shktown:enchant_book_1'
+    categories: {clothing: 70, accessory: 30}
+    enchants:
+      health: 8
+      weakness: 20
+      glutton: 16
+      fasting: 15
+      hydration: 16
+      retention: 15
+      landing: 10
+  '2':
+    item: 'shktown:enchant_book_2'
+    categories: {clothing: 70, accessory: 30}
+    enchants:
+      speed: 8
+      swim: 20
+      dive: 21
+      climb: 22
+      stealth: 12
+      backstep: 17
+  '3':
+    item: 'shktown:enchant_book_3'
+    categories: {clothing: 70, accessory: 30}
+    enchants:
+      wood_speed: 11
+      wood_luck: 7
+      mine_speed: 11
+      mine_luck: 7
+      glutton: 16
+      fasting: 16
+      hydration: 16
+      retention: 16
+  '4':
+    item: 'shktown:enchant_book_4'
+    categories: {clothing: 70, accessory: 30}
+    enchants:
+      smash: 11
+      speed: 8
+      hydration: 16
+      retention: 16
+      breath: 14
+      fish_speed: 11
+      fish_luck: 7
+      weakness: 17
+  '5':
+    item: 'shktown:enchant_book_5'
+    categories: {handheld: 100}
+    enchants:
+      sharpness: 7
+      durability: 12
+      push: 14
+      slaughter_luck: 6
+      lightness: 2
+      wood_speed: 7
+      wood_luck: 5
+      mine_speed: 7
+      mine_luck: 5
+      fish_speed: 7
+      fish_luck: 5
+      fasting: 12
+      retention: 11
+
+# 개조. pack = 나오는 꾸러미, name = 장비 이름 앞에 붙는 수식어, grade = 내부 등급(유저에게 보이지 않는다),
+# targets = 적용 부위 (clothing은 clothing-slots 전체, -feet은 신발 제외). chance가 없는 개조는 꾸러미의 남은 확률을 똑같이 나눈다.
+# buffs의 음수는 페널티다. 1.0~3.0은 0.1 간격, 1~3은 1 간격으로 뽑는다. ID는 플레이어의 개조서에 저장되므로 바꾸지 않는다.
+mods:
+  p1_mine_01: {pack: '1', name: '뾰족한', kind: '채광', grade: 'I', targets: [pickaxe, clothing], buffs: {worktime_mine: 0.5~1.5}}
+  p1_mine_02: {pack: '1', name: '날 선', kind: '채광', grade: 'II', targets: [pickaxe, clothing], buffs: {worktime_mine: 0.5~3.0}}
+  p1_mine_03: {pack: '1', name: '강력한', kind: '채광', grade: 'III', targets: [pickaxe, clothing], buffs: {worktime_mine: 0.5~5.0}}
+  p1_mine_04: {pack: '1', name: '은은한', kind: '채광', grade: 'I', targets: [pickaxe, clothing, -feet], buffs: {double_mine: 0.5~1.5}}
+  p1_mine_05: {pack: '1', name: '영롱한', kind: '채광', grade: 'II', targets: [pickaxe, clothing, -feet], buffs: {double_mine: 0.5~2.5}}
+  p1_mine_06: {pack: '1', name: '찬란한', kind: '채광', grade: 'III', targets: [pickaxe, clothing, -feet], buffs: {double_mine: 0.5~3.5}}
+  p1_mine_07: {pack: '1', name: '성급한', kind: '채광', grade: 'I', targets: [pickaxe, clothing], buffs: {worktime_mine: 0.5~1.5, save_hunger: -3.0~-1.0}}
+  p1_mine_08: {pack: '1', name: '다급한', kind: '채광', grade: 'II', targets: [pickaxe, clothing], buffs: {worktime_mine: 0.5~3.0, save_hunger: -5.0~-1.0}}
+  p1_mine_09: {pack: '1', name: '저돌적인', kind: '채광', grade: 'III', targets: [pickaxe, clothing], buffs: {worktime_mine: 0.5~5.0, save_hunger: -8.0~-1.0}}
+  p1_mine_10: {pack: '1', name: '욕심 많은', kind: '채광', grade: 'I', targets: [pickaxe, clothing, -feet], buffs: {double_mine: 0.5~1.5, save_hunger: -3.0~-1.0}}
+  p1_mine_11: {pack: '1', name: '탐욕스러운', kind: '채광', grade: 'II', targets: [pickaxe, clothing, -feet], buffs: {double_mine: 0.5~2.5, save_hunger: -5.0~-1.0}}
+  p1_mine_12: {pack: '1', name: '끝없는', kind: '채광', grade: 'III', targets: [pickaxe, clothing, -feet], buffs: {double_mine: 0.5~3.5, save_hunger: -8.0~-1.0}}
+  p1_mine_13: {pack: '1', name: '서두르는', kind: '채광', grade: 'I', targets: [pickaxe, clothing, -feet], buffs: {worktime_mine: 0.5~1.5, double_mine: -0.5}}
+  p1_mine_14: {pack: '1', name: '조급한', kind: '채광', grade: 'II', targets: [pickaxe, clothing, -feet], buffs: {worktime_mine: 0.5~3.0, double_mine: -1.0~-0.5}}
+  p1_mine_15: {pack: '1', name: '무자비한', kind: '채광', grade: 'III', targets: [pickaxe, clothing, -feet], buffs: {worktime_mine: 0.5~5.0, double_mine: -1.5~-0.5}}
+  p1_mine_16: {pack: '1', name: '신중한', kind: '채광', grade: 'I', targets: [pickaxe, clothing, -feet], buffs: {double_mine: 0.5~1.5, worktime_mine: -1.0~-0.5}}
+  p1_mine_17: {pack: '1', name: '꼼꼼한', kind: '채광', grade: 'II', targets: [pickaxe, clothing, -feet], buffs: {double_mine: 0.5~2.5, worktime_mine: -2.0~-0.5}}
+  p1_mine_18: {pack: '1', name: '완고한', kind: '채광', grade: 'III', targets: [pickaxe, clothing, -feet], buffs: {double_mine: 0.5~3.5, worktime_mine: -3.0~-0.5}}
+  p1_mine_19: {pack: '1', name: '부지런한', kind: '채광', grade: 'I', targets: [clothing], buffs: {worktime_mine: 0.5~1.5, max_health: -3~-1}}
+  p1_mine_20: {pack: '1', name: '근면한', kind: '채광', grade: 'II', targets: [clothing], buffs: {worktime_mine: 0.5~3.0, max_health: -5~-1}}
+  p1_mine_21: {pack: '1', name: '분주한', kind: '채광', grade: 'III', targets: [clothing], buffs: {worktime_mine: 0.5~5.0, max_health: -8~-1}}
+  p1_mine_22: {pack: '1', name: '집요한', kind: '채광', grade: 'I', targets: [clothing, -feet], buffs: {double_mine: 0.5~1.5, max_health: -3~-1}}
+  p1_mine_23: {pack: '1', name: '끈질긴', kind: '채광', grade: 'II', targets: [clothing, -feet], buffs: {double_mine: 0.5~2.5, max_health: -5~-1}}
+  p1_mine_24: {pack: '1', name: '고집 센', kind: '채광', grade: 'III', targets: [clothing, -feet], buffs: {double_mine: 0.5~3.5, max_health: -8~-1}}
+  p1_mine_25: {pack: '1', name: '지친', kind: '채광', grade: 'I', targets: [pickaxe, clothing, -feet], buffs: {worktime_mine: 0.5~1.5, double_mine: 0.5~1.5, save_hunger: -5.0~-1.0}}
+  p1_mine_26: {pack: '1', name: '고달픈', kind: '채광', grade: 'II', targets: [pickaxe, clothing, -feet], buffs: {worktime_mine: 0.5~3.0, double_mine: 0.5~2.5, save_hunger: -10.0~-1.0}}
+  p1_mine_27: {pack: '1', name: '혹독한', kind: '채광', grade: 'III', targets: [pickaxe, clothing, -feet], buffs: {worktime_mine: 0.5~5.0, double_mine: 0.5~3.5, save_hunger: -15.0~-1.0}}
+  p1_mine_28: {pack: '1', name: '필사적인', kind: '채광', grade: 'I', targets: [clothing, -feet], buffs: {worktime_mine: 0.5~1.5, double_mine: 0.5~1.5, max_health: -5~-1}}
+  p1_mine_29: {pack: '1', name: '맹렬한', kind: '채광', grade: 'II', targets: [clothing, -feet], buffs: {worktime_mine: 0.5~3.0, double_mine: 0.5~2.5, max_health: -10~-1}}
+  p1_mine_30: {pack: '1', name: '광적인', kind: '채광', grade: 'III', targets: [clothing, -feet], buffs: {worktime_mine: 0.5~5.0, double_mine: 0.5~3.5, max_health: -15~-1}}
+  p1_mine_31: {pack: '1', name: '풍성한', kind: '채광', grade: 'I', targets: [pickaxe, clothing, -feet], buffs: {worktime_mine: 0.5~1.5, double_mine: 0.5~1.5}}
+  p1_mine_32: {pack: '1', name: '풍요로운', kind: '채광', grade: 'II', targets: [pickaxe, clothing, -feet], buffs: {worktime_mine: 0.5~3.0, double_mine: 0.5~2.5}}
+  p1_mine_33: {pack: '1', name: '완벽한', kind: '채광', grade: 'III', targets: [pickaxe, clothing, -feet], buffs: {worktime_mine: 0.5~5.0, double_mine: 0.5~3.5}}
+  p1_health_01: {pack: '1', name: '튼튼한', kind: '체력', grade: 'I', targets: [clothing], buffs: {max_health: 1~5}}
+  p1_health_02: {pack: '1', name: '단단한', kind: '체력', grade: 'II', targets: [clothing], buffs: {max_health: 1~10}}
+  p1_health_03: {pack: '1', name: '강인한', kind: '체력', grade: 'III', targets: [clothing], buffs: {max_health: 1~15}}
+  p1_move_01: {pack: '1', name: '허약한', kind: '이동', grade: 'I', targets: [clothing], buffs: {speed: 0.001~0.003, max_health: -3~-1}}
+  p1_move_02: {pack: '1', name: '위태로운', kind: '이동', grade: 'II', targets: [clothing], buffs: {speed: 0.001~0.005, max_health: -6~-1}}
+  p1_move_03: {pack: '1', name: '무모한', kind: '이동', grade: 'III', targets: [clothing], buffs: {speed: 0.001~0.007, max_health: -10~-1}}
+  p1_health_04: {pack: '1', name: '묵직한', kind: '체력', grade: 'I', targets: [clothing], buffs: {max_health: 1~10, speed: -0.002~-0.001}}
+  p1_health_05: {pack: '1', name: '무거운', kind: '체력', grade: 'II', targets: [clothing], buffs: {max_health: 1~15, speed: -0.003~-0.001}}
+  p1_health_06: {pack: '1', name: '육중한', kind: '체력', grade: 'III', targets: [clothing], buffs: {max_health: 1~20, speed: -0.005~-0.001}}
+  p1_health_07: {pack: '1', name: '초월적인', kind: '체력', grade: '특수', chance: 0.2, targets: [top, outer], buffs: {max_health: 1~20, speed: 0.001~0.005}}
+  p1_move_04: {pack: '1', name: '가벼운', kind: '이동', grade: 'I', targets: [clothing, -top], buffs: {speed: 0.001~0.002}}
+  p1_move_05: {pack: '1', name: '날렵한', kind: '이동', grade: 'II', targets: [clothing, -top], buffs: {speed: 0.001~0.003}}
+  p1_move_06: {pack: '1', name: '신속한', kind: '이동', grade: 'III', targets: [clothing, -top], buffs: {speed: 0.001~0.004}}
+  p1_hunger_01: {pack: '1', name: '검소한', kind: '배고픔', grade: 'I', targets: [clothing], buffs: {save_hunger: 1.0~3.0}}
+  p1_hunger_02: {pack: '1', name: '알뜰한', kind: '배고픔', grade: 'II', targets: [clothing], buffs: {save_hunger: 1.0~5.0}}
+  p1_hunger_03: {pack: '1', name: '절제된', kind: '배고픔', grade: 'III', targets: [clothing], buffs: {save_hunger: 1.0~8.0}}
+  p1_thirst_01: {pack: '1', name: '촉촉한', kind: '갈증', grade: 'I', targets: [clothing], buffs: {save_thirst: 1.0~3.0}}
+  p1_thirst_02: {pack: '1', name: '시원한', kind: '갈증', grade: 'II', targets: [clothing], buffs: {save_thirst: 1.0~5.0}}
+  p1_thirst_03: {pack: '1', name: '청량한', kind: '갈증', grade: 'III', targets: [clothing], buffs: {save_thirst: 1.0~8.0}}
+  p2_fish_01: {pack: '2', name: '유연한', kind: '낚시', grade: 'I', targets: [rod, clothing], buffs: {fish_wait: 0.5~1.5}}
+  p2_fish_02: {pack: '2', name: '능숙한', kind: '낚시', grade: 'II', targets: [rod, clothing], buffs: {fish_wait: 0.5~3.0}}
+  p2_fish_03: {pack: '2', name: '노련한', kind: '낚시', grade: 'III', targets: [rod, clothing], buffs: {fish_wait: 0.5~5.0}}
+  p2_fish_04: {pack: '2', name: '잔잔한', kind: '낚시', grade: 'I', targets: [rod, clothing, -feet], buffs: {double_fish: 0.5~1.5}}
+  p2_fish_05: {pack: '2', name: '깊은', kind: '낚시', grade: 'II', targets: [rod, clothing, -feet], buffs: {double_fish: 0.5~2.5}}
+  p2_fish_06: {pack: '2', name: '드넓은', kind: '낚시', grade: 'III', targets: [rod, clothing, -feet], buffs: {double_fish: 0.5~3.5}}
+  p2_fish_07: {pack: '2', name: '성급한', kind: '낚시', grade: 'I', targets: [rod, clothing], buffs: {fish_wait: 0.5~1.5, save_hunger: -3.0~-1.0}}
+  p2_fish_08: {pack: '2', name: '다급한', kind: '낚시', grade: 'II', targets: [rod, clothing], buffs: {fish_wait: 0.5~3.0, save_hunger: -5.0~-1.0}}
+  p2_fish_09: {pack: '2', name: '저돌적인', kind: '낚시', grade: 'III', targets: [rod, clothing], buffs: {fish_wait: 0.5~5.0, save_hunger: -8.0~-1.0}}
+  p2_fish_10: {pack: '2', name: '욕심 많은', kind: '낚시', grade: 'I', targets: [rod, clothing, -feet], buffs: {double_fish: 0.5~1.5, save_hunger: -3.0~-1.0}}
+  p2_fish_11: {pack: '2', name: '탐욕스러운', kind: '낚시', grade: 'II', targets: [rod, clothing, -feet], buffs: {double_fish: 0.5~2.5, save_hunger: -5.0~-1.0}}
+  p2_fish_12: {pack: '2', name: '끝없는', kind: '낚시', grade: 'III', targets: [rod, clothing, -feet], buffs: {double_fish: 0.5~3.5, save_hunger: -8.0~-1.0}}
+  p2_fish_13: {pack: '2', name: '서두르는', kind: '낚시', grade: 'I', targets: [rod, clothing, -feet], buffs: {fish_wait: 0.5~1.5, double_fish: -0.5}}
+  p2_fish_14: {pack: '2', name: '조급한', kind: '낚시', grade: 'II', targets: [rod, clothing, -feet], buffs: {fish_wait: 0.5~3.0, double_fish: -1.0~-0.5}}
+  p2_fish_15: {pack: '2', name: '무자비한', kind: '낚시', grade: 'III', targets: [rod, clothing, -feet], buffs: {fish_wait: 0.5~5.0, double_fish: -1.5~-0.5}}
+  p2_fish_16: {pack: '2', name: '신중한', kind: '낚시', grade: 'I', targets: [rod, clothing, -feet], buffs: {double_fish: 0.5~1.5, fish_wait: -1.0~-0.5}}
+  p2_fish_17: {pack: '2', name: '꼼꼼한', kind: '낚시', grade: 'II', targets: [rod, clothing, -feet], buffs: {double_fish: 0.5~2.5, fish_wait: -2.0~-0.5}}
+  p2_fish_18: {pack: '2', name: '완고한', kind: '낚시', grade: 'III', targets: [rod, clothing, -feet], buffs: {double_fish: 0.5~3.5, fish_wait: -3.0~-0.5}}
+  p2_fish_19: {pack: '2', name: '부지런한', kind: '낚시', grade: 'I', targets: [clothing], buffs: {fish_wait: 0.5~1.5, max_health: -3~-1}}
+  p2_fish_20: {pack: '2', name: '근면한', kind: '낚시', grade: 'II', targets: [clothing], buffs: {fish_wait: 0.5~3.0, max_health: -5~-1}}
+  p2_fish_21: {pack: '2', name: '분주한', kind: '낚시', grade: 'III', targets: [clothing], buffs: {fish_wait: 0.5~5.0, max_health: -8~-1}}
+  p2_fish_22: {pack: '2', name: '집요한', kind: '낚시', grade: 'I', targets: [clothing, -feet], buffs: {double_fish: 0.5~1.5, max_health: -3~-1}}
+  p2_fish_23: {pack: '2', name: '끈질긴', kind: '낚시', grade: 'II', targets: [clothing, -feet], buffs: {double_fish: 0.5~2.5, max_health: -5~-1}}
+  p2_fish_24: {pack: '2', name: '고집 센', kind: '낚시', grade: 'III', targets: [clothing, -feet], buffs: {double_fish: 0.5~3.5, max_health: -8~-1}}
+  p2_fish_25: {pack: '2', name: '지친', kind: '낚시', grade: 'I', targets: [rod, clothing, -feet], buffs: {fish_wait: 0.5~1.5, double_fish: 0.5~1.5, save_hunger: -5.0~-1.0}}
+  p2_fish_26: {pack: '2', name: '고달픈', kind: '낚시', grade: 'II', targets: [rod, clothing, -feet], buffs: {fish_wait: 0.5~3.0, double_fish: 0.5~2.5, save_hunger: -10.0~-1.0}}
+  p2_fish_27: {pack: '2', name: '혹독한', kind: '낚시', grade: 'III', targets: [rod, clothing, -feet], buffs: {fish_wait: 0.5~5.0, double_fish: 0.5~3.5, save_hunger: -15.0~-1.0}}
+  p2_fish_28: {pack: '2', name: '필사적인', kind: '낚시', grade: 'I', targets: [clothing, -feet], buffs: {fish_wait: 0.5~1.5, double_fish: 0.5~1.5, max_health: -5~-1}}
+  p2_fish_29: {pack: '2', name: '맹렬한', kind: '낚시', grade: 'II', targets: [clothing, -feet], buffs: {fish_wait: 0.5~3.0, double_fish: 0.5~2.5, max_health: -10~-1}}
+  p2_fish_30: {pack: '2', name: '광적인', kind: '낚시', grade: 'III', targets: [clothing, -feet], buffs: {fish_wait: 0.5~5.0, double_fish: 0.5~3.5, max_health: -15~-1}}
+  p2_fish_31: {pack: '2', name: '풍성한', kind: '낚시', grade: 'I', targets: [rod, clothing, -feet], buffs: {fish_wait: 0.5~1.5, double_fish: 0.5~1.5}}
+  p2_fish_32: {pack: '2', name: '풍요로운', kind: '낚시', grade: 'II', targets: [rod, clothing, -feet], buffs: {fish_wait: 0.5~3.0, double_fish: 0.5~2.5}}
+  p2_fish_33: {pack: '2', name: '완벽한', kind: '낚시', grade: 'III', targets: [rod, clothing, -feet], buffs: {fish_wait: 0.5~5.0, double_fish: 0.5~3.5}}
+  p2_move_01: {pack: '2', name: '가벼운', kind: '이동', grade: 'I', targets: [clothing, -top], buffs: {speed: 0.001~0.002}}
+  p2_move_02: {pack: '2', name: '날렵한', kind: '이동', grade: 'II', targets: [clothing, -top], buffs: {speed: 0.001~0.003}}
+  p2_move_03: {pack: '2', name: '신속한', kind: '이동', grade: 'III', targets: [clothing, -top], buffs: {speed: 0.001~0.004}}
+  p2_attack_01: {pack: '2', name: '날 선', kind: '공격', grade: 'I', targets: [melee], buffs: {damage_melee: 1~2}}
+  p2_attack_02: {pack: '2', name: '날카로운', kind: '공격', grade: 'II', targets: [melee], buffs: {damage_melee: 1~3}}
+  p2_attack_03: {pack: '2', name: '치명적인', kind: '공격', grade: 'III', targets: [melee], buffs: {damage_melee: 1~5}}
+  p2_attack_04: {pack: '2', name: '거친', kind: '공격', grade: 'I', targets: [melee], buffs: {damage_melee: 1~3, save_hunger: -5.0~-1.0}}
+  p2_attack_05: {pack: '2', name: '난폭한', kind: '공격', grade: 'II', targets: [melee], buffs: {damage_melee: 1~5, save_hunger: -10.0~-1.0}}
+  p2_swim_01: {pack: '2', name: '잔잔한', kind: '수영', grade: 'I', targets: [clothing], buffs: {swim_speed: 0.5~2.0}}
+  p2_swim_02: {pack: '2', name: '물결치는', kind: '수영', grade: 'II', targets: [clothing], buffs: {swim_speed: 0.5~3.5}}
+  p2_sneak_01: {pack: '2', name: '조용한', kind: '은신', grade: 'I', targets: [feet, legs], buffs: {sneak_speed: 0.5~1.5}}
+  p2_sneak_02: {pack: '2', name: '은밀한', kind: '은신', grade: 'II', targets: [feet, legs], buffs: {sneak_speed: 0.5~2.5}}
+  p2_sneak_03: {pack: '2', name: '소리 없는', kind: '은신', grade: 'III', targets: [feet, legs], buffs: {sneak_speed: 0.5~3.5}}
+  p2_hunger_01: {pack: '2', name: '검소한', kind: '배고픔', grade: 'I', targets: [clothing], buffs: {save_hunger: 1.0~3.0}}
+  p2_hunger_02: {pack: '2', name: '알뜰한', kind: '배고픔', grade: 'II', targets: [clothing], buffs: {save_hunger: 1.0~5.0}}
+  p2_hunger_03: {pack: '2', name: '절제된', kind: '배고픔', grade: 'III', targets: [clothing], buffs: {save_hunger: 1.0~8.0}}
+  p2_thirst_01: {pack: '2', name: '촉촉한', kind: '갈증', grade: 'I', targets: [clothing], buffs: {save_thirst: 1.0~3.0}}
+  p2_thirst_02: {pack: '2', name: '시원한', kind: '갈증', grade: 'II', targets: [clothing], buffs: {save_thirst: 1.0~5.0}}
+  p2_thirst_03: {pack: '2', name: '청량한', kind: '갈증', grade: 'III', targets: [clothing], buffs: {save_thirst: 1.0~8.0}}
+  p3_wood_01: {pack: '3', name: '예리한', kind: '벌목', grade: 'I', targets: [axe, clothing], buffs: {worktime_wood: 0.5~1.5}}
+  p3_wood_02: {pack: '3', name: '날카로운', kind: '벌목', grade: 'II', targets: [axe, clothing], buffs: {worktime_wood: 0.5~3.0}}
+  p3_wood_03: {pack: '3', name: '매서운', kind: '벌목', grade: 'III', targets: [axe, clothing], buffs: {worktime_wood: 0.5~5.0}}
+  p3_wood_04: {pack: '3', name: '푸른', kind: '벌목', grade: 'I', targets: [axe, clothing, -feet], buffs: {double_wood: 0.5~1.5}}
+  p3_wood_05: {pack: '3', name: '무성한', kind: '벌목', grade: 'II', targets: [axe, clothing, -feet], buffs: {double_wood: 0.5~2.5}}
+  p3_wood_06: {pack: '3', name: '울창한', kind: '벌목', grade: 'III', targets: [axe, clothing, -feet], buffs: {double_wood: 0.5~3.5}}
+  p3_wood_07: {pack: '3', name: '성급한', kind: '벌목', grade: 'I', targets: [axe, clothing], buffs: {worktime_wood: 0.5~1.5, save_hunger: -3.0~-1.0}}
+  p3_wood_08: {pack: '3', name: '다급한', kind: '벌목', grade: 'II', targets: [axe, clothing], buffs: {worktime_wood: 0.5~3.0, save_hunger: -5.0~-1.0}}
+  p3_wood_09: {pack: '3', name: '저돌적인', kind: '벌목', grade: 'III', targets: [axe, clothing], buffs: {worktime_wood: 0.5~5.0, save_hunger: -8.0~-1.0}}
+  p3_wood_10: {pack: '3', name: '욕심 많은', kind: '벌목', grade: 'I', targets: [axe, clothing, -feet], buffs: {double_wood: 0.5~1.5, save_hunger: -3.0~-1.0}}
+  p3_wood_11: {pack: '3', name: '탐욕스러운', kind: '벌목', grade: 'II', targets: [axe, clothing, -feet], buffs: {double_wood: 0.5~2.5, save_hunger: -5.0~-1.0}}
+  p3_wood_12: {pack: '3', name: '끝없는', kind: '벌목', grade: 'III', targets: [axe, clothing, -feet], buffs: {double_wood: 0.5~3.5, save_hunger: -8.0~-1.0}}
+  p3_wood_13: {pack: '3', name: '서두르는', kind: '벌목', grade: 'I', targets: [axe, clothing, -feet], buffs: {worktime_wood: 0.5~1.5, double_wood: -0.5}}
+  p3_wood_14: {pack: '3', name: '조급한', kind: '벌목', grade: 'II', targets: [axe, clothing, -feet], buffs: {worktime_wood: 0.5~3.0, double_wood: -1.0~-0.5}}
+  p3_wood_15: {pack: '3', name: '무자비한', kind: '벌목', grade: 'III', targets: [axe, clothing, -feet], buffs: {worktime_wood: 0.5~5.0, double_wood: -1.5~-0.5}}
+  p3_wood_16: {pack: '3', name: '신중한', kind: '벌목', grade: 'I', targets: [axe, clothing, -feet], buffs: {double_wood: 0.5~1.5, worktime_wood: -1.0~-0.5}}
+  p3_wood_17: {pack: '3', name: '꼼꼼한', kind: '벌목', grade: 'II', targets: [axe, clothing, -feet], buffs: {double_wood: 0.5~2.5, worktime_wood: -2.0~-0.5}}
+  p3_wood_18: {pack: '3', name: '완고한', kind: '벌목', grade: 'III', targets: [axe, clothing, -feet], buffs: {double_wood: 0.5~3.5, worktime_wood: -3.0~-0.5}}
+  p3_wood_19: {pack: '3', name: '부지런한', kind: '벌목', grade: 'I', targets: [clothing], buffs: {worktime_wood: 0.5~1.5, max_health: -3~-1}}
+  p3_wood_20: {pack: '3', name: '근면한', kind: '벌목', grade: 'II', targets: [clothing], buffs: {worktime_wood: 0.5~3.0, max_health: -5~-1}}
+  p3_wood_21: {pack: '3', name: '분주한', kind: '벌목', grade: 'III', targets: [clothing], buffs: {worktime_wood: 0.5~5.0, max_health: -8~-1}}
+  p3_wood_22: {pack: '3', name: '집요한', kind: '벌목', grade: 'I', targets: [clothing, -feet], buffs: {double_wood: 0.5~1.5, max_health: -3~-1}}
+  p3_wood_23: {pack: '3', name: '끈질긴', kind: '벌목', grade: 'II', targets: [clothing, -feet], buffs: {double_wood: 0.5~2.5, max_health: -5~-1}}
+  p3_wood_24: {pack: '3', name: '고집 센', kind: '벌목', grade: 'III', targets: [clothing, -feet], buffs: {double_wood: 0.5~3.5, max_health: -8~-1}}
+  p3_wood_25: {pack: '3', name: '지친', kind: '벌목', grade: 'I', targets: [axe, clothing, -feet], buffs: {worktime_wood: 0.5~1.5, double_wood: 0.5~1.5, save_hunger: -5.0~-1.0}}
+  p3_wood_26: {pack: '3', name: '고달픈', kind: '벌목', grade: 'II', targets: [axe, clothing, -feet], buffs: {worktime_wood: 0.5~3.0, double_wood: 0.5~2.5, save_hunger: -10.0~-1.0}}
+  p3_wood_27: {pack: '3', name: '혹독한', kind: '벌목', grade: 'III', targets: [axe, clothing, -feet], buffs: {worktime_wood: 0.5~5.0, double_wood: 0.5~3.5, save_hunger: -15.0~-1.0}}
+  p3_wood_28: {pack: '3', name: '필사적인', kind: '벌목', grade: 'I', targets: [clothing, -feet], buffs: {worktime_wood: 0.5~1.5, double_wood: 0.5~1.5, max_health: -5~-1}}
+  p3_wood_29: {pack: '3', name: '맹렬한', kind: '벌목', grade: 'II', targets: [clothing, -feet], buffs: {worktime_wood: 0.5~3.0, double_wood: 0.5~2.5, max_health: -10~-1}}
+  p3_wood_30: {pack: '3', name: '광적인', kind: '벌목', grade: 'III', targets: [clothing, -feet], buffs: {worktime_wood: 0.5~5.0, double_wood: 0.5~3.5, max_health: -15~-1}}
+  p3_wood_31: {pack: '3', name: '풍성한', kind: '벌목', grade: 'I', targets: [axe, clothing, -feet], buffs: {worktime_wood: 0.5~1.5, double_wood: 0.5~1.5}}
+  p3_wood_32: {pack: '3', name: '풍요로운', kind: '벌목', grade: 'II', targets: [axe, clothing, -feet], buffs: {worktime_wood: 0.5~3.0, double_wood: 0.5~2.5}}
+  p3_wood_33: {pack: '3', name: '완벽한', kind: '벌목', grade: 'III', targets: [axe, clothing, -feet], buffs: {worktime_wood: 0.5~5.0, double_wood: 0.5~3.5}}
+  p3_slaughter_01: {pack: '3', name: '능숙한', kind: '도축', grade: 'I', targets: [melee, clothing, -feet], buffs: {double_slaughter: 0.5~1.5}}
+  p3_slaughter_02: {pack: '3', name: '노련한', kind: '도축', grade: 'II', targets: [melee, clothing, -feet], buffs: {double_slaughter: 0.5~2.5}}
+  p3_slaughter_03: {pack: '3', name: '숙련된', kind: '도축', grade: 'III', targets: [melee, clothing, -feet], buffs: {double_slaughter: 0.5~3.5}}
+  p3_slaughter_04: {pack: '3', name: '거친', kind: '도축', grade: 'I', targets: [melee, clothing, -feet], buffs: {double_slaughter: 0.5~1.5, save_hunger: -3.0~-1.0}}
+  p3_slaughter_05: {pack: '3', name: '난폭한', kind: '도축', grade: 'II', targets: [melee, clothing, -feet], buffs: {double_slaughter: 0.5~2.5, save_hunger: -5.0~-1.0}}
+  p3_slaughter_06: {pack: '3', name: '잔혹한', kind: '도축', grade: 'III', targets: [melee, clothing, -feet], buffs: {double_slaughter: 0.5~3.5, save_hunger: -8.0~-1.0}}
+  p3_slaughter_07: {pack: '3', name: '집중한', kind: '도축', grade: 'I', targets: [clothing, -feet], buffs: {double_slaughter: 0.5~1.5, max_health: -3~-1}}
+  p3_slaughter_08: {pack: '3', name: '전념하는', kind: '도축', grade: 'II', targets: [clothing, -feet], buffs: {double_slaughter: 0.5~2.5, max_health: -5~-1}}
+  p3_slaughter_09: {pack: '3', name: '몰두하는', kind: '도축', grade: 'III', targets: [clothing, -feet], buffs: {double_slaughter: 0.5~3.5, max_health: -8~-1}}
+  p3_push_01: {pack: '3', name: '거센', kind: '밀치기', grade: 'I', targets: [melee], buffs: {knockback: 1.0~5.0}}
+  p3_push_02: {pack: '3', name: '강력한', kind: '밀치기', grade: 'II', targets: [melee], buffs: {knockback: 1.0~10.0}}
+  p3_push_03: {pack: '3', name: '압도적인', kind: '밀치기', grade: 'III', targets: [melee], buffs: {knockback: 1.0~15.0}}
+  p3_landing_01: {pack: '3', name: '안정적인', kind: '낙법', grade: 'I', targets: [feet, legs], buffs: {fall_guard: 1.0~3.0}}
+  p3_landing_02: {pack: '3', name: '유연한', kind: '낙법', grade: 'II', targets: [feet, legs], buffs: {fall_guard: 1.0~5.0}}
+  p3_landing_03: {pack: '3', name: '사뿐한', kind: '낙법', grade: 'III', targets: [feet, legs], buffs: {fall_guard: 1.0~8.0}}
+  p3_climb_01: {pack: '3', name: '익숙한', kind: '등반', grade: 'I', targets: [clothing], buffs: {climb_speed: 0.5~2.0}}
+  p3_climb_02: {pack: '3', name: '능란한', kind: '등반', grade: 'II', targets: [clothing], buffs: {climb_speed: 0.5~3.5}}
+  p3_hunger_01: {pack: '3', name: '검소한', kind: '배고픔', grade: 'I', targets: [clothing], buffs: {save_hunger: 1.0~3.0}}
+  p3_hunger_02: {pack: '3', name: '알뜰한', kind: '배고픔', grade: 'II', targets: [clothing], buffs: {save_hunger: 1.0~5.0}}
+  p3_hunger_03: {pack: '3', name: '절제된', kind: '배고픔', grade: 'III', targets: [clothing], buffs: {save_hunger: 1.0~8.0}}
+  p3_thirst_01: {pack: '3', name: '촉촉한', kind: '갈증', grade: 'I', targets: [clothing], buffs: {save_thirst: 1.0~3.0}}
+  p3_thirst_02: {pack: '3', name: '시원한', kind: '갈증', grade: 'II', targets: [clothing], buffs: {save_thirst: 1.0~5.0}}
+  p3_thirst_03: {pack: '3', name: '청량한', kind: '갈증', grade: 'III', targets: [clothing], buffs: {save_thirst: 1.0~8.0}}
+# === 목록 끝

@@ -1,0 +1,78 @@
+# 벌목·채광 상자와 낚시 보따리를 우클릭하면 나오는 물품. 바꾼 뒤 /shktown reload loot-boxes <사유>로 반영한다.
+# [임시] 상자의 내용물과 확률은 기획 대기다 (enchant-mod.md). 아래 값은 알파에서 인첸트와 개조를 시험하기 위한 임시값이다.
+#   draws: 뽑는 횟수 (1~7). 소지품에 빈 칸이 이만큼 있어야 열린다
+#   items: 한 번 뽑을 때의 표. percent의 합은 100이어야 한다. amount는 적지 않으면 1개
+# items를 비우면 그 상자는 열리지 않고 사라지지도 않는다.
+boxes:
+  'shktown:logging_box':   # 벌목 상자
+    draws: 1
+    items:
+      - {item: 'shktown:enchant_book_1', percent: 20}         # 알 수 없는 인첸트 서적 1
+      - {item: 'shktown:enchant_book_2', percent: 8}
+      - {item: 'shktown:enchant_book_3', percent: 2}
+      - {item: 'shktown:mod_pack_1', percent: 20}             # 개조서 꾸러미 1
+      - {item: 'shktown:mod_pack_2', percent: 8}
+      - {item: 'shktown:mod_pack_3', percent: 2}
+      - {item: 'shktown:mod_booster', percent: 36, amount: 2}  # 개조 촉진제
+      - {item: 'shktown:repair_protection', percent: 2}      # 수리 보호권
+      - {item: 'shktown:durability_protection', percent: 2}  # 내구도 감소 보호권
+  'shktown:logging_rare_box':   # 희귀한 벌목 상자
+    draws: 2
+    items:
+      - {item: 'shktown:enchant_book_1', percent: 12}         # 알 수 없는 인첸트 서적 1
+      - {item: 'shktown:enchant_book_2', percent: 12}
+      - {item: 'shktown:enchant_book_3', percent: 6}
+      - {item: 'shktown:mod_pack_1', percent: 12}             # 개조서 꾸러미 1
+      - {item: 'shktown:mod_pack_2', percent: 12}
+      - {item: 'shktown:mod_pack_3', percent: 6}
+      - {item: 'shktown:mod_booster', percent: 30, amount: 4}  # 개조 촉진제
+      - {item: 'shktown:repair_protection', percent: 5}      # 수리 보호권
+      - {item: 'shktown:durability_protection', percent: 5}  # 내구도 감소 보호권
+  'shktown:mining_box':   # 채광 상자
+    draws: 1
+    items:
+      - {item: 'shktown:enchant_book_1', percent: 20}         # 알 수 없는 인첸트 서적 1
+      - {item: 'shktown:enchant_book_2', percent: 8}
+      - {item: 'shktown:enchant_book_3', percent: 2}
+      - {item: 'shktown:mod_pack_1', percent: 20}             # 개조서 꾸러미 1
+      - {item: 'shktown:mod_pack_2', percent: 8}
+      - {item: 'shktown:mod_pack_3', percent: 2}
+      - {item: 'shktown:mod_booster', percent: 36, amount: 2}  # 개조 촉진제
+      - {item: 'shktown:repair_protection', percent: 2}      # 수리 보호권
+      - {item: 'shktown:durability_protection', percent: 2}  # 내구도 감소 보호권
+  'shktown:mining_rare_box':   # 희귀한 채광 상자
+    draws: 2
+    items:
+      - {item: 'shktown:enchant_book_1', percent: 12}         # 알 수 없는 인첸트 서적 1
+      - {item: 'shktown:enchant_book_2', percent: 12}
+      - {item: 'shktown:enchant_book_3', percent: 6}
+      - {item: 'shktown:mod_pack_1', percent: 12}             # 개조서 꾸러미 1
+      - {item: 'shktown:mod_pack_2', percent: 12}
+      - {item: 'shktown:mod_pack_3', percent: 6}
+      - {item: 'shktown:mod_booster', percent: 30, amount: 4}  # 개조 촉진제
+      - {item: 'shktown:repair_protection', percent: 5}      # 수리 보호권
+      - {item: 'shktown:durability_protection', percent: 5}  # 내구도 감소 보호권
+  'shktown:fishing_box':   # 낚시 보따리
+    draws: 1
+    items:
+      - {item: 'shktown:enchant_book_1', percent: 20}         # 알 수 없는 인첸트 서적 1
+      - {item: 'shktown:enchant_book_2', percent: 8}
+      - {item: 'shktown:enchant_book_3', percent: 2}
+      - {item: 'shktown:mod_pack_1', percent: 20}             # 개조서 꾸러미 1
+      - {item: 'shktown:mod_pack_2', percent: 8}
+      - {item: 'shktown:mod_pack_3', percent: 2}
+      - {item: 'shktown:mod_booster', percent: 36, amount: 2}  # 개조 촉진제
+      - {item: 'shktown:repair_protection', percent: 2}      # 수리 보호권
+      - {item: 'shktown:durability_protection', percent: 2}  # 내구도 감소 보호권
+  'shktown:fishing_rare_box':   # 희귀한 낚시 보따리
+    draws: 2
+    items:
+      - {item: 'shktown:enchant_book_1', percent: 12}         # 알 수 없는 인첸트 서적 1
+      - {item: 'shktown:enchant_book_2', percent: 12}
+      - {item: 'shktown:enchant_book_3', percent: 6}
+      - {item: 'shktown:mod_pack_1', percent: 12}             # 개조서 꾸러미 1
+      - {item: 'shktown:mod_pack_2', percent: 12}
+      - {item: 'shktown:mod_pack_3', percent: 6}
+      - {item: 'shktown:mod_booster', percent: 30, amount: 4}  # 개조 촉진제
+      - {item: 'shktown:repair_protection', percent: 5}      # 수리 보호권
+      - {item: 'shktown:durability_protection', percent: 5}  # 내구도 감소 보호권
