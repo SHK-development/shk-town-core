@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -18,6 +19,12 @@ import java.util.regex.Pattern;
  */
 public final class NavDestinations {
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,32}");
+
+    /** 항목에서 묶음({@link NavDestination#groups})을 적는 키. 교통 설정이 만드는 항목({@code NavStations})이 쓴다. */
+    public static final String GROUPS = "groups";
+    private static final Set<Optional<NavCategory>> TRANSIT =
+            Set.of(Optional.of(NavCategory.BUS), Optional.of(NavCategory.TAXI), Optional.of(NavCategory.TRAIN),
+                    Optional.of(NavCategory.BUILDING));
 
     private final Map<String, NavDestination> byId;
     private final List<String> warnings;
@@ -40,6 +47,45 @@ public final class NavDestinations {
     }
 
     /**
+     * 같은 시설을 번호로 여러 곳에 저장했으면({@link LocationRegistry#numbered}) 그만큼 목적지를 더하고 한 묶음으로 둔다: 이름은
+     * 같고 id 뒤에 번호가 붙는다. 목록에 이미 있는 id나 ref는 더하지 않는다. 교통 지점은 번호가 다른 역·승차장을 뜻하므로 늘리지 않는다.
+     */
+    private static List<Map<?, ?>> withNumbered(List<? extends Map<?, ?>> entries, LocationRegistry locations) {
+        var ids = new java.util.HashSet<String>();
+        var refs = new java.util.HashSet<String>();
+        for (var entry : entries) {
+            ids.add(text(entry, "id").toLowerCase(java.util.Locale.ROOT));
+            refs.add(text(entry, "ref").toLowerCase(java.util.Locale.ROOT));
+        }
+        var result = new ArrayList<Map<?, ?>>();
+        for (var entry : entries) {
+            var added = new ArrayList<Map<?, ?>>();
+            boolean numbered = entry.containsKey("ref") && !TRANSIT.contains(NavCategory.parse(text(entry, "category")));
+            var group = List.of(Map.of("id", text(entry, "id"), "name", text(entry, "name")));
+            for (var ref : numbered ? locations.numbered(text(entry, "ref")) : List.<String>of()) {
+                var number = ref.substring(ref.lastIndexOf('_') + 1);
+                var id = text(entry, "id") + "_" + number;
+                if (refs.add(ref) && ids.add(id.toLowerCase(java.util.Locale.ROOT))) {
+                    var copy = new LinkedHashMap<Object, Object>(entry);
+                    copy.put("id", id);
+                    copy.put("ref", ref);
+                    copy.put(GROUPS, group);
+                    added.add(copy);
+                }
+            }
+            if (added.isEmpty()) {
+                result.add(entry);
+            } else {
+                var first = new LinkedHashMap<Object, Object>(entry);
+                first.put(GROUPS, group);
+                result.add(first);
+                result.addAll(added);
+            }
+        }
+        return result;
+    }
+
+    /**
      * @param locations {@code ref}를 풀 레지스트리. ref가 있는 항목은 world·x·y·z 대신 그 지점을 쓴다.
      */
     public static NavDestinations parse(List<? extends Map<?, ?>> entries, Predicate<String> knownWorld,
@@ -47,7 +93,7 @@ public final class NavDestinations {
         var byId = new LinkedHashMap<String, NavDestination>();
         var warnings = new ArrayList<String>();
         int index = 0;
-        for (var entry : entries) {
+        for (var entry : withNumbered(entries, locations)) {
             index++;
             var where = "destinations[" + index + "]";
             var id = text(entry, "id");
@@ -99,9 +145,21 @@ public final class NavDestinations {
                 }
             }
             byId.put(id.toLowerCase(java.util.Locale.ROOT),
-                    new NavDestination(id, name, category.get(), text(entry, "sub"), world, x, y, z));
+                    new NavDestination(id, name, category.get(), text(entry, "sub"), world, x, y, z, groups(entry)));
         }
         return new NavDestinations(byId, warnings);
+    }
+
+    private static List<NavDestination.Group> groups(Map<?, ?> entry) {
+        var result = new ArrayList<NavDestination.Group>();
+        if (entry.get(GROUPS) instanceof List<?> list) {
+            for (var each : list) {
+                if (each instanceof Map<?, ?> group && !text(group, "id").isEmpty() && !text(group, "name").isEmpty()) {
+                    result.add(new NavDestination.Group(text(group, "id"), text(group, "name")));
+                }
+            }
+        }
+        return result;
     }
 
     private static String text(Map<?, ?> entry, String key) {
@@ -141,12 +199,43 @@ public final class NavDestinations {
         return Optional.ofNullable(byId.get(id.toLowerCase(java.util.Locale.ROOT)));
     }
 
-    /** 같은 월드에 있는 그 분류의 목적지, 가까운 순. */
-    public List<NavDestination> nearby(NavCategory category, String world, double x, double y, double z) {
-        return byId.values().stream()
-                .filter(destination -> destination.category() == category && destination.world().equals(world))
+    /** 목록 한 줄. 묶음이면 id와 이름은 묶음의 것이고 {@code destination}은 그중 가장 가까운 곳이다. */
+    public record Row(String id, String name, NavDestination destination) {
+        /** 묶음 줄이 가리키는 곳의 이름(예: 01번 버스 → 시청역). 줄 이름과 같으면 세부 분류. */
+        public String sub() {
+            return destination.name().equals(name) ? destination.sub() : destination.name();
+        }
+    }
+
+    /** 같은 섬에 있는 그 분류의 목적지, 가까운 순. 묶음은 가장 가까운 한 곳만 한 줄로 나온다. */
+    public List<Row> nearby(NavCategory category, NavIslands islands, String world, double x, double y, double z) {
+        var rows = new LinkedHashMap<String, Row>();
+        byId.values().stream()
+                .filter(destination -> destination.category() == category
+                        && islands.same(world, x, destination.world(), destination.x()))
                 .sorted(java.util.Comparator.comparingDouble(destination -> destination.distanceSquared(x, y, z)))
-                .toList();
+                .forEach(destination -> {
+                    if (destination.groups().isEmpty()) {
+                        rows.putIfAbsent(key(destination.id()), new Row(destination.id(), destination.name(), destination));
+                    }
+                    for (var group : destination.groups()) {
+                        rows.putIfAbsent(key(group.id()), new Row(group.id(), group.name(), destination));
+                    }
+                });
+        return List.copyOf(rows.values());
+    }
+
+    /** 명령에 적은 ID의 목적지. 묶음 ID면 같은 섬에서 가장 가까운 곳, 이 섬에 없으면 ID가 같은 목적지. */
+    public Optional<NavDestination> resolve(String id, NavIslands islands, String world, double x, double y, double z) {
+        return byId.values().stream()
+                .filter(destination -> destination.groups().stream().anyMatch(group -> group.id().equalsIgnoreCase(id))
+                        && islands.same(world, x, destination.world(), destination.x()))
+                .min(java.util.Comparator.comparingDouble(destination -> destination.distanceSquared(x, y, z)))
+                .or(() -> find(id));
+    }
+
+    private static String key(String id) {
+        return id.toLowerCase(java.util.Locale.ROOT);
     }
 
     /**

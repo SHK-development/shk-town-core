@@ -66,6 +66,8 @@ class HealthConfigTest {
         assertEquals(EnumSet.of(FaintBlock.CHAT, FaintBlock.ITEM_USE), EnumSet.copyOf(config.rules().faintBlocks()));
         assertEquals(new HealthConfig.Spot("world", 10.5, 64, -3, 0, 0), config.hospitals().get(0));
         assertEquals(90f, config.hospitals().get(1).yaw());
+        assertEquals(java.util.List.of("hospital", "hospital_2"),
+                config.navEntries().stream().map(entry -> entry.get("id")).toList(), "병원마다 내비 목적지 하나");
         yaml.set("death.fallback-hospital-world", " island_main ");
         assertEquals("island_main", HealthConfig.load(yaml).fallbackHospitalWorld(), "앞뒤 공백은 지운다");
     }

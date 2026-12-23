@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.core.transit;
 
+import kr.shkworld.shktown.core.navigation.NavIslands;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -32,15 +34,17 @@ public final class TransitOptions {
     }
 
     /**
-     * 반경과 상관없이 그 월드에서 다른 섬으로 가는 수단의 가장 가까운 곳: 기차역, 섬 간 택시를 켰으면 택시 승강장도
-     * (내비가 다른 월드 목적지 대신 안내할 곳). 없으면 비어 있다.
+     * 반경과 상관없이 지금 섬에서 다른 섬으로 가는 수단의 가장 가까운 곳: 기차역, 섬 간 택시를 켰으면 택시 승강장도
+     * (내비가 다른 섬 목적지 대신 안내할 곳). 없으면 비어 있다.
      */
-    public static Optional<Here> nearestInWorld(TransitConfig config, String world, double x, double y, double z) {
+    public static Optional<Here> nearestOnIsland(TransitConfig config, NavIslands islands, String world, double x, double y,
+                                                 double z) {
         var stations = new ArrayList<>(config.network().stations(TransitMode.TRAIN));
         config.train().ends().stream().map(TrainLine.End::platform).forEach(stations::add);
         if (config.taxi().interIsland()) {
             stations.addAll(config.network().stations(TransitMode.TAXI));
         }
+        stations.removeIf(station -> !islands.same(world, x, station.world(), station.x()));
         return nearest(stations, world, x, y, z, Double.POSITIVE_INFINITY);
     }
 

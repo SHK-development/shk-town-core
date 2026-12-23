@@ -103,7 +103,9 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
         if (!confirmed || pending == null || !pending.license().equals(license.getId())
                 || pending.until() < System.currentTimeMillis()) {
             confirmations.put(id, new Pending(license.getId(), System.currentTimeMillis() + CONFIRM_MILLIS));
-            messages.send(player, "professional.confirm-relinquish", "job", profession.get().name());
+            if (args.length < 3 || !args[2].equals(CreditShopCommands.QUIET)) {   // 조용히: 폰이 자기 확인 화면을 쓴다
+                messages.send(player, "professional.confirm-relinquish", "job", profession.get().name());
+            }
             return true;
         }
         confirmations.remove(id);

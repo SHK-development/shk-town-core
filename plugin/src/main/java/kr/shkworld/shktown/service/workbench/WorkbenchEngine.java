@@ -268,7 +268,7 @@ public final class WorkbenchEngine {
             var session = new WorkbenchSession(id, placed, profession, anchor.clone(), view, opening.grade());
             session.quick(opening.quick());
             session.work(() -> WorkBuffs.of(buffs, id, profession.license()));
-            if (sessions.containsKey(id) || full(placed)) {
+            if (sessions.containsKey(id) || full(placed, anchor)) {
                 messages.send(player, "workbench.station-busy", "station", placed.station().name());
                 return;
             }
@@ -286,10 +286,15 @@ public final class WorkbenchEngine {
 
     private record Opening(ProfessionalGrade grade, QuickAccess quick) {}
 
-    private boolean full(WorkbenchConfig.Placed placed) {
+    /** 이용 인원은 작업대 한 대(블록)마다 센다. 블록 없이 연 작업대(명령)는 같은 종류끼리 센다. */
+    private boolean full(WorkbenchConfig.Placed placed, Location anchor) {
         int max = placed.station().maxUsers();
+        var bench = placed.benchAt(anchor.getWorld().getName(), anchor.getBlockX(), anchor.getBlockY(), anchor.getBlockZ());
         return max > 0 && sessions.values().stream()
-                .filter(s -> s.placed().station().id().equals(placed.station().id())).count() >= max;
+                .filter(s -> s.placed().station().id().equals(placed.station().id()))
+                .filter(s -> bench.equals(placed.benchAt(s.anchor().getWorld().getName(), s.anchor().getBlockX(),
+                        s.anchor().getBlockY(), s.anchor().getBlockZ())))
+                .count() >= max;
     }
 
     /** 작업대 이용 자격. 없으면 필요한 조건을 모두 알린다. {@code grade}가 null이면 라이선스를 장착하지 않은 것이다. */

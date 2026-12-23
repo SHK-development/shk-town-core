@@ -4,7 +4,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * 내비가 지금 어디를 가리킬지 고른다 (Bukkit 없음). 목적지와 같은 월드에 있으면 목적지, 다른 월드에 있으면 그 월드에서
+ * 내비가 지금 어디를 가리킬지 고른다 (Bukkit 없음). 목적지와 같은 섬에 있으면 목적지, 다른 섬에 있으면 지금 섬에서
  * 가장 가까운 섬 간 이동 승강장(기차·택시, 버스 제외 POL-104), 승강장도 없으면 안내할 곳이 없다 (POL-102). 정류장 도착은 최종 도착이 아니므로 안내는 끝나지 않는다.
  */
 public final class NavGuide {
@@ -21,7 +21,7 @@ public final class NavGuide {
         }
     }
 
-    /** DESTINATION은 같은 월드의 목적지, STATION은 다른 월드라서 대신 가리키는 정류장, NONE은 가리킬 곳이 없는 경우. */
+    /** DESTINATION은 같은 섬의 목적지, STATION은 다른 섬이라서 대신 가리키는 정류장, NONE은 가리킬 곳이 없는 경우. */
     public enum Kind {
         DESTINATION, STATION, NONE
     }
@@ -30,10 +30,10 @@ public final class NavGuide {
     }
 
     /**
-     * @param station 플레이어가 있는 월드에서 섬 간 이동이 되는 가장 가까운 승강장(기차역·택시 승강장). 다른 월드일 때만 부른다 (교통이 꺼져 있으면 비어 있어도 된다).
+     * @param station 플레이어가 있는 섬에서 섬 간 이동이 되는 가장 가까운 승강장(기차역·택시 승강장). 다른 섬일 때만 부른다 (교통이 꺼져 있으면 비어 있어도 된다).
      */
-    public static Target target(String playerWorld, NavDestination destination, Supplier<Optional<Waypoint>> station) {
-        if (playerWorld.equals(destination.world())) {
+    public static Target target(boolean sameIsland, NavDestination destination, Supplier<Optional<Waypoint>> station) {
+        if (sameIsland) {
             return new Target(Kind.DESTINATION, Optional.of(
                     new Waypoint(destination.name(), destination.x(), destination.y(), destination.z())));
         }

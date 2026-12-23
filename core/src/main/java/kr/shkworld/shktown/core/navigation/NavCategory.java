@@ -5,7 +5,7 @@ import java.util.Optional;
 
 /** 내비 목적지 분류 (navigation.md NAV-REQ-001). 설정·명령·상태 값에는 소문자 ID를 쓴다. */
 public enum NavCategory {
-    TAXI, BUS, TRAIN, DELIVERY, SHOP, PUBLIC, STORAGE, PARTTIME;
+    TAXI, BUS, TRAIN, DELIVERY, SHOP, PUBLIC, STORAGE, PARTTIME, BUILDING;
 
     public String id() {
         return name().toLowerCase(Locale.ROOT);

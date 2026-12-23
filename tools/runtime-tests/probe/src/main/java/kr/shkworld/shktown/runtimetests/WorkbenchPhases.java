@@ -929,6 +929,9 @@ final class WorkbenchPhases {
         });
 
         RecyclingPhases.run(c);
+        BenchPlacePhases.run(c);
+        NavPhases.run(c);
+        NoticePhases.run(c);
         // 주기 저장 통계 (R0-②, QA G-4): 이 단계의 모든 생산 주기에서 saveData에 걸린 시간. 결과 JSON에 남겨 측정한다.
         c.scenario("WB-save-timing", "R0-② 주기 저장, QA G-4", () -> {
             String stats = c.main(() -> PlaceholderAPI.setPlaceholders((org.bukkit.OfflinePlayer) null, "%shkworkbench_save_stats%"));

@@ -132,13 +132,17 @@ public final class Notices implements Listener {
         } catch (NumberFormatException e) {
             index = -1;
         }
-        if (args.length != 1 || index < 1 || index > current.size()) {
+        // "조용히": 폰은 본문을 자기 화면에 보여 주므로 읽음 표시만 한다
+        boolean quiet = args.length == 2 && args[1].equals("조용히");
+        if (args.length != 1 && !quiet || index < 1 || index > current.size()) {
             messages.send(player, "notice.usage", "count", current.size());
             return;
         }
         var notice = current.get(index - 1);
-        messages.send(player, "notice.title", "title", notice.title(), "date", notice.date());
-        if (!notice.body().isEmpty()) {
+        if (!quiet) {
+            messages.send(player, "notice.title", "title", notice.title(), "date", notice.date());
+        }
+        if (!quiet && !notice.body().isEmpty()) {
             messages.send(player, "notice.body", "body", notice.body());
         }
         markRead(player.getUniqueId(), notice.id());

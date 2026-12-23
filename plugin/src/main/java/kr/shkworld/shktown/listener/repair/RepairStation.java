@@ -200,7 +200,7 @@ public final class RepairStation implements Listener, CommandExecutor {
             return true;
         }
         double limit = settings.openDistance() * settings.openDistance();
-        for (var ref : facility.refs()) {
+        for (var ref : facility.refs().stream().flatMap(each -> locations.all(each).stream()).toList()) {
             var location = locations.location(ref, "repair.yml " + facility.id() + ".refs");
             if (location.isPresent() && location.get().getWorld() == player.getWorld()
                     && location.get().distanceSquared(player.getLocation()) <= limit) {

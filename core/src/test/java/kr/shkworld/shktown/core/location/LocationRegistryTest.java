@@ -45,6 +45,19 @@ class LocationRegistryTest {
     }
 
     @Test
+    void 번호를_붙인_같은_시설의_지점을_번호_순서로_찾는다() {
+        var points = new LinkedHashMap<String, Object>();
+        for (var id : List.of("bench_10", "bench_2", "bench", "bench_1", "bench_02", "bench_old", "bench_2_spawn", "shop_1", "shop_3")) {
+            points.put(id, point("city", 1));
+        }
+        var registry = parse(points, Map.of());
+
+        assertEquals(List.of("bench_2", "bench_10"), registry.numbered("bench"));
+        assertEquals(List.of("shop_3"), registry.numbered("shop_1"), "_1로 끝나면 떼고 찾는다");
+        assertEquals(List.of(), registry.numbered("nope"));
+    }
+
+    @Test
     void unsplitIslandsShareOneWorldByCoordinates() {
         var worlds = new java.util.LinkedHashMap<String, String>();
         worlds.put("island1", "other");

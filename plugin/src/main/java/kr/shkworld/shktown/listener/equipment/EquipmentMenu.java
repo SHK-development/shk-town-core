@@ -57,6 +57,11 @@ public final class EquipmentMenu implements Listener {
         }
     }
 
+    /** 이 창은 안내를 자기 제목으로 보여 준다 ({@code MenuNotice}가 건너뛴다). */
+    public static boolean owns(InventoryHolder holder) {
+        return holder instanceof Menu;
+    }
+
     private static final class Menu implements InventoryHolder {
         private Inventory inventory;
         /** 제목에 실패 이유가 떠 있다 */

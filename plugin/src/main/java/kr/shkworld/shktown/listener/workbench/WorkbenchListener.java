@@ -5,6 +5,7 @@ import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.service.workbench.WorkbenchView;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -50,7 +51,7 @@ public final class WorkbenchListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getHand() != EquipmentSlot.HAND
-                || event.getClickedBlock() == null || event.getPlayer().isSneaking()
+                || event.getClickedBlock() == null
                 || handledElsewhere.test(event.getPlayer().getInventory().getItemInMainHand())) {
             return;
         }
@@ -59,6 +60,11 @@ public final class WorkbenchListener implements Listener {
         engine.config().at(key).ifPresent(placed -> {
             if (placed.station().clickCooking()) {
                 return; // 도마·믹싱볼은 화면 없이 ClickCookingListener가 우클릭을 처리한다
+            }
+            if (event.getPlayer().isSneaking()) {
+                // 화로·조합대처럼 원래 화면이 있는 블록을 작업대로 써도 그 화면은 열리지 않게 한다.
+                event.setUseInteractedBlock(Event.Result.DENY);
+                return;
             }
             event.setCancelled(true);
             engine.open(event.getPlayer(), placed.station().id(), block.getLocation().toCenterLocation(), view);

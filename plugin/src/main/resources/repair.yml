@@ -22,7 +22,7 @@ destroy-step: 10
 open-distance: 12
 
 # 일반 시설. fees는 구간별 수리비(원), 성공·보존·파괴 모두 차감한다 (싱크, 국고로 가지 않는다).
-# refs: locations.yml 지점 ID 목록 (선택). 적으면 그 지점 근처에서만 열린다.
+# refs: locations.yml 지점 ID 목록 (선택). 적으면 그 지점 근처에서만 열린다. repair_merchant_1을 적으면 repair_merchant_2, _3 …도 쓴다.
 facilities:
   station:
     fees: { green: 1000, yellow: 2500, red: 5000, black: 5000 }

@@ -267,7 +267,7 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
             player.sendMessage("/shkmap delete <ID> <사유...>  (저장된 ID는 /shkmap list로 봅니다)");
             return;
         }
-        var users = locations.usedBy(id);
+        var users = locations.namedBy(id);
         if (!users.isEmpty()) {
             player.sendMessage(id + "을(를) 쓰는 설정이 있어 지우지 않았습니다: " + String.join(", ", users));
             return;

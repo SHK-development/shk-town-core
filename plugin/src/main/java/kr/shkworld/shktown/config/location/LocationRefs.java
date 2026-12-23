@@ -84,6 +84,11 @@ public final class LocationRefs {
                 + (int) Math.floor(point.y()) + "," + (int) Math.floor(point.z()));
     }
 
+    /** {@code ref}와, 같은 시설로 번호를 붙여 저장한 지점들 ({@link LocationRegistry#numbered}). */
+    public java.util.List<String> all(String ref) {
+        return java.util.stream.Stream.concat(java.util.stream.Stream.of(ref), registry.numbered(ref).stream()).toList();
+    }
+
     /** 지점을 Bukkit 위치로. 그 월드가 지금 로드돼 있지 않으면 경고하고 비어 있다. */
     public Optional<Location> location(String ref, String where) {
         return point(ref, where).flatMap(point -> {

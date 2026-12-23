@@ -52,6 +52,11 @@ public final class LookMenu implements Listener {
         }
     }
 
+    /** 이 창은 안내를 자기 제목으로 보여 준다 ({@code MenuNotice}가 건너뛴다). */
+    public static boolean owns(InventoryHolder holder) {
+        return holder instanceof Menu;
+    }
+
     private static final class Menu implements InventoryHolder {
         private Inventory inventory;
         private boolean notice;

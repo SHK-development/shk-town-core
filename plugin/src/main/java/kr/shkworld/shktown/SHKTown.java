@@ -125,7 +125,12 @@ public class SHKTown extends JavaPlugin {
         long enableStartedNanos = System.nanoTime();
         saveDefaultConfig();
         messages = Messages.load(this);
-        messages.onSent(phoneToast::sent);
+        var menuNotice = new kr.shkworld.shktown.listener.MenuNotice(this);
+        getServer().getPluginManager().registerEvents(menuNotice, this);
+        messages.onSent((player, message) -> {
+            phoneToast.sent(player, message);
+            menuNotice.sent(player, message);
+        });
         // 시간 배율·리셋 주기(time.yml): 활동 코드가 시간을 쓰는 순간 읽으므로 가장 먼저 읽어 둔다.
         kr.shkworld.shktown.config.time.TimeSettings.reload(this);
         timeVersion = new kr.shkworld.shktown.config.time.TimeConfigVersion(this);
@@ -1003,6 +1008,11 @@ public class SHKTown extends JavaPlugin {
                 if (livingJobs.health() != null) {
                     livingJobs.health().playEvents(alphaData.events());
                 }
+                if (navigation != null && livingJobs.health() != null) {
+                    var health = livingJobs.health();
+                    navigation.extra(() -> health.config().navEntries());
+                    livingJobs.onHealthReloaded(navigation::refresh);
+                }
                 if (livingJobs.healing() != null) {
                     livingJobs.healing().playEvents(alphaData.events());
                 }
@@ -1406,6 +1416,12 @@ public class SHKTown extends JavaPlugin {
         return true;
     }
 
+    /** 꾸밈 없는 글자로 바꾼 문구. */
+    private String plain(String key, Object... values) {
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(messages.get(key, values));
+    }
+
     /**
      * 교통 (transit.md): 설정·정류장 읽기, 결제와 이동, 버스 승객, 정류장의 버스와 택시 승차장, 이용 명령과 화면 값.
      * 결제 확인(MeowEco 검증)을 쓸 수 없으면 서비스만 만들지 않고 설정·목록 명령은 열어 둔다.
@@ -1425,16 +1441,20 @@ public class SHKTown extends JavaPlugin {
         }
         if (navigation != null) {
             // 정류장·역·승강장은 따로 적지 않아도 내비 목적지가 된다 (TRANSIT-REQ-055)
-            navigation.extra(() -> kr.shkworld.shktown.core.transit.NavStations.entries(settings.get()));
+            navigation.extra(() -> kr.shkworld.shktown.core.transit.NavStations.entries(settings.get(),
+                    new kr.shkworld.shktown.core.transit.NavStations.Names(
+                            number -> plain("navigation.group-bus-route", "number", number),
+                            plain("navigation.group-bus"), plain("navigation.group-taxi"))));
             settings.onReload(navigation::refresh);
-            // 다른 월드 목적지는 그 월드에서 섬 간 이동이 되는 가장 가까운 승강장(기차·택시)까지 안내한다 (POL-102, POL-104). 교통 설정을 다시 읽어도 따라간다.
+            // 다른 섬 목적지는 지금 섬에서 섬 간 이동이 되는 가장 가까운 승강장(기차·택시)까지 안내한다 (POL-102, POL-104). 교통 설정을 다시 읽어도 따라간다.
             navigation.stations(location -> {
                 var world = location.getWorld();
                 if (world == null) {
                     return java.util.Optional.empty();
                 }
                 return kr.shkworld.shktown.core.transit.TransitOptions
-                        .nearestInWorld(settings.get(), world.getName(), location.getX(), location.getY(), location.getZ())
+                        .nearestOnIsland(settings.get(), navigation.islands(), world.getName(), location.getX(), location.getY(),
+                                location.getZ())
                         .map(here -> new kr.shkworld.shktown.core.navigation.NavGuide.Waypoint(here.station().name(),
                                 here.station().x(), here.station().y(), here.station().z()));
             });

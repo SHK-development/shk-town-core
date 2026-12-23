@@ -220,6 +220,8 @@ final class Bot {
         }
     }
 
+    /** 이 플레이어에게 들린 소리 ID. */
+    final List<String> sounds = new java.util.concurrent.CopyOnWriteArrayList<>();
     private int read;
     private final java.util.Set<String> types = new java.util.TreeSet<>();
 
@@ -252,6 +254,8 @@ final class Bot {
         switch (packet) {
             case ClientboundSystemChatPacket chat -> messages.add((chat.overlay() ? "[bar] " : "") + chat.content().getString());
             case ClientboundSetActionBarTextPacket bar -> messages.add("[bar] " + bar.text().getString());
+            case net.minecraft.network.protocol.game.ClientboundSoundPacket sound ->
+                    sounds.add(sound.getSound().value().location().toString());
             case ClientboundDisconnectPacket disconnect -> kickReason = disconnect.reason().getString();
             case BundlePacket<?> bundle -> bundle.subPackets().forEach(this::collect);
             default -> {

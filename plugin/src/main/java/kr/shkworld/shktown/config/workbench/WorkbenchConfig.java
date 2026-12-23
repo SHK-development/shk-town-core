@@ -29,7 +29,13 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
     }
 
     /** 작업대 정의와 설치된 블록 위치들. 블록 키는 "world,x,y,z". 설정에서는 이 문자열이나 {@code {ref: <지점 id>}}로 적는다. */
-    public record Placed(Station station, List<String> blocks) {}
+    public record Placed(Station station, List<String> blocks) {
+        /** 그 자리에 놓인 작업대의 블록 키. 이 종류의 작업대 블록이 아니면 빈 문자열. */
+        public String benchAt(String world, int x, int y, int z) {
+            var key = blockKey(world, x, y, z);
+            return blocks.contains(key) ? key : "";
+        }
+    }
 
     public WorkbenchLayout layout(String profession) {
         return layouts.getOrDefault(profession, WorkbenchLayout.DEFAULT);
@@ -103,7 +109,7 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
                     if (station.profession().isBlank()) {
                         throw new IllegalArgumentException("profession이 필요합니다.");
                     }
-                    var blocks = new ArrayList<String>();
+                    var blocks = new java.util.LinkedHashSet<String>();
                     for (var raw : s.getList("blocks", List.of())) {
                         var ref = LocationRefs.refOf(raw);
                         if (raw == null || (ref == null && raw instanceof java.util.Map<?, ?>)) {
@@ -112,7 +118,9 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
                         } else if (ref == null) {
                             blocks.add(normalize(String.valueOf(raw)));
                         } else {
-                            refs.blockKey(ref, "workbench.yml stations." + id + ".blocks").ifPresent(blocks::add);
+                            for (var each : refs.all(ref)) {
+                                refs.blockKey(each, "workbench.yml stations." + id + ".blocks").ifPresent(blocks::add);
+                            }
                         }
                     }
                     stations.put(id, new Placed(station, List.copyOf(blocks)));

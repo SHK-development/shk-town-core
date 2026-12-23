@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.bootstrap;
 
+import kr.shkworld.shktown.core.common.Preferences;
+import kr.shkworld.shktown.listener.MenuClickSound;
 import kr.shkworld.shktown.command.settings.SettingsMenu;
 import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.listener.onboarding.FirstJoinWelcome;
@@ -36,6 +38,8 @@ public record PlayerSettingsBootstrap(SettingsMenu menu, PlayerFont font, Player
         var font = font(plugin, database, messages, events, settingsMenu);
         welcome(plugin, configs);
         var preferences = preferences(plugin, database, messages, settingsMenu, configs);
+        plugin.getServer().getPluginManager().registerEvents(
+                new MenuClickSound(preferences == null ? Preferences.DEFAULTS : preferences), plugin);
         settingsScreen(plugin, plugin.getConfig(), settingsMenu, font, preferences);
         if (font != null) {
             configs.registerKeys(yaml -> {

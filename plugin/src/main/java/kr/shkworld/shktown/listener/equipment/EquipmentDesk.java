@@ -90,6 +90,11 @@ public final class EquipmentDesk implements Listener {
     /** 확인 화면에 보여 준 값. 확정할 때 달라졌으면 다시 보여 준다. */
     private record Quote(UUID uid, EquipmentState state, long fee, double success) {}
 
+    /** 이 창은 안내를 자기 제목으로 보여 준다 ({@code MenuNotice}가 건너뛴다). */
+    public static boolean owns(InventoryHolder holder) {
+        return holder instanceof Menu;
+    }
+
     private static final class Menu implements InventoryHolder {
         private final Work work;
         /** 선택 화면: 칸 → 장비 번호 */

@@ -25,6 +25,9 @@ import java.util.regex.Pattern;
  */
 public final class Locations {
     static final String FILE = "locations.yml";
+    /** 번호를 붙인 지점도 함께 쓰는 설정 (작업대, 수리 시설, 내비). */
+    private static final List<String> NUMBERED_FILES = List.of("workbench.yml", "repair.yml", "navigation.yml");
+    private static final Pattern NUMBERED_ID = Pattern.compile("(.+)_(?:[2-9]|[1-9][0-9]{1,2})");
 
     private final JavaPlugin plugin;
     private volatile LocationRegistry registry = LocationRegistry.empty();
@@ -121,17 +124,31 @@ public final class Locations {
 
     /**
      * 이 ID를 쓰는 설정 파일 이름 (주석 줄 제외). 새 ID를 아무 설정도 가리키지 않으면 운영자에게 알리려고 쓴다. 도축 방 지점은
-     * 설정에 ID를 적지 않고 정해진 이름으로 찾으므로 이름만 보고 안다.
+     * 설정에 ID를 적지 않고 정해진 이름으로 찾으므로 이름만 보고 안다. 번호를 붙인 지점({@link LocationRegistry#numbered})은
+     * 번호를 뗀 ID를 쓰는 {@link #NUMBERED_FILES}도 쓰는 것으로 본다.
      */
     public List<String> usedBy(String id) {
-        var word = Pattern.compile("(?<![A-Za-z0-9_-])" + Pattern.quote(id) + "(?![A-Za-z0-9_-])");
+        return usedBy(id, true);
+    }
+
+    /** 이 ID를 그대로 적은 설정 파일 이름. 번호를 붙인 지점은 지워도 나머지 지점이 남으므로 번호를 뗀 ID는 보지 않는다. */
+    public List<String> namedBy(String id) {
+        return usedBy(id, false);
+    }
+
+    private List<String> usedBy(String id, boolean withNumbered) {
+        var word = word(Pattern.quote(id));
+        var numbered = NUMBERED_ID.matcher(id);
+        var family = numbered.matches() ? word(Pattern.quote(numbered.group(1)) + "(?:_1)?") : word;
         var result = new ArrayList<String>();
         try (var files = Files.list(plugin.getDataFolder().toPath())) {
             for (var file : files.filter(each -> each.toString().endsWith(".yml")).sorted().toList()) {
                 var name = file.getFileName().toString();
                 boolean byName = name.equals("skinning.yml") && PenRooms.isRoomPoint(id);
+                var uses = withNumbered && NUMBERED_FILES.contains(name) ? family : word;
                 if (byName || !name.equals(FILE) && Files.readString(file).lines()
-                        .anyMatch(line -> !line.strip().startsWith("#") && word.matcher(line).find())) {
+                        .anyMatch(line -> !line.strip().startsWith("#")
+                                && (word.matcher(line).find() || uses.matcher(line).find()))) {
                     result.add(name);
                 }
             }
@@ -139,6 +156,10 @@ public final class Locations {
             plugin.getLogger().log(Level.WARNING, "위치 ID를 쓰는 설정을 찾지 못했습니다: " + id, error);
         }
         return result;
+    }
+
+    private static Pattern word(String regex) {
+        return Pattern.compile("(?<![A-Za-z0-9_-])" + regex + "(?![A-Za-z0-9_-])");
     }
 
     /**

@@ -22,6 +22,7 @@ class BlockListRefsTest {
     private static LocationRegistry registry() {
         return LocationRegistry.parse(Map.of("island1", "real_world"), Map.of(
                         "bench_a", Map.of("world", "island1", "x", 10.5, "y", 64, "z", 20.9),
+                        "bench_a_2", Map.of("world", "island1", "x", 30, "y", 64, "z", 20),
                         "bench_neg", Map.of("world", "island1", "x", -0.5, "y", 64, "z", -3.2),
                         "vending_a", Map.of("world", "island1", "x", 5, "y", 70, "z", 6)),
                 Map.of(), world -> world.equals("real_world"));
@@ -47,9 +48,19 @@ class BlockListRefsTest {
     void 작업대_ref는_좌표_문자열과_같은_블록_키가_된다() throws Exception {
         var config = workbench("[{ref: bench_a}, {ref: bench_neg}, 'real_world,10,64,20']");
 
-        assertEquals(List.of("real_world,10,64,20", "real_world,-1,64,-4", "real_world,10,64,20"),
+        assertEquals(List.of("real_world,10,64,20", "real_world,30,64,20", "real_world,-1,64,-4"),
                 config.station("bench").orElseThrow().blocks());
         assertEquals("bench", config.at(WorkbenchConfig.blockKey("real_world", 10, 64, 20)).orElseThrow().station().id());
+        assertEquals(List.of(), warnings);
+    }
+
+    @Test
+    void 번호를_붙인_작업대는_한_대씩_따로_센다() throws Exception {
+        var bench = workbench("[{ref: bench_a}]").station("bench").orElseThrow();
+
+        assertEquals("real_world,10,64,20", bench.benchAt("real_world", 10, 64, 20));
+        assertEquals("real_world,30,64,20", bench.benchAt("real_world", 30, 64, 20));
+        assertEquals("", bench.benchAt("real_world", 11, 64, 20), "작업대 블록이 아닌 자리");
         assertEquals(List.of(), warnings);
     }
 
@@ -57,7 +68,8 @@ class BlockListRefsTest {
     void 작업대_없는_ref는_경고하고_그_항목만_건너뛴다() throws Exception {
         var config = workbench("[{ref: nope}, 'real_world, 1, 2, 3', {ref: bench_a}]");
 
-        assertEquals(List.of("real_world,1,2,3", "real_world,10,64,20"), config.station("bench").orElseThrow().blocks());
+        assertEquals(List.of("real_world,1,2,3", "real_world,10,64,20", "real_world,30,64,20"),
+                config.station("bench").orElseThrow().blocks());
         assertEquals(1, warnings.size());
         assertTrue(warnings.get(0).contains("workbench.yml stations.bench.blocks"), warnings.get(0));
         assertTrue(warnings.get(0).contains("nope"), warnings.get(0));

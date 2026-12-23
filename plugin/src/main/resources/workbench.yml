@@ -16,7 +16,8 @@ fee-account: treasury
 buff-protection: true
 
 stations:
-  # max-users: 동시 이용 인원 (0 = 제한 없음. 목공·제련은 제한 없음)
+  # max-users: 작업대 한 대(블록 하나)의 동시 이용 인원 (0 = 제한 없음. 목공·제련은 제한 없음)
+  # blocks에 {ref: wb_recycling_bench}라고 적으면 wb_recycling_bench_2, _3 …으로 저장한 지점도 같은 작업대가 된다.
   # min-grade: 이용 최소 등급 (any = 제한 없음), success-bonus: 성공률 보너스(%p), speed: 속도 배율
   # recipes: 이 작업대에서 쓸 레시피 ID (비우면 그 직업의 전부)
   woodworking_basic:
@@ -38,7 +39,7 @@ stations:
     profession: smelting
     max-users: 0
     blocks: []
-  # 공용 제작대: 1대당 1명 (제작 기획서 다, CRAFT-REQ-007). 무적존 위치는 건축팀 좌표를 받은 뒤 blocks에 넣는다.
+  # 공용 제작대: 1대당 1명 (제작 기획서 다, CRAFT-REQ-007). 인원은 블록마다 센다. 무적존 위치는 건축팀 좌표를 받은 뒤 blocks에 넣는다.
   crafting_public:
     name: 공용 제작대
     profession: crafting
@@ -51,7 +52,7 @@ stations:
     max-users: 1
     blocks: []
   # 요리 조리대 (요리 기획서 COOK-REQ-010~012). 어느 레시피를 만드는지는 cooking.yml 레시피의 station 키가 정한다.
-  # max-users는 같은 ID 조리대 전체의 동시 이용 인원이라 0(제한 없음). 조리대 한 대에 한 명은 위치별 점유가 필요해 아직 없다.
+  # max-users 0: 조리대 한 대를 여러 명이 함께 쓴다 (기획서에 인원 제한이 없다).
   # 도마·믹싱볼(클릭 조리, COOK-REQ-010)은 clicks: 시간 대신 작업대를 그 횟수만큼 좌클릭해야 한 번 판정한다. click-gap-ticks보다
   # 빠른 클릭은 세지 않는다. 취사용 스토브(COOK-REQ-012)는 시간제라 다른 조리대와 같다. 두 클릭 조리대는 준2급부터 레시피가 열린다.
   # blocks는 맵 확정 뒤 건축팀 좌표를 받아 채운다 (그 전에는 이 조리대들을 쓸 수 없다).

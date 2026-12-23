@@ -4,6 +4,7 @@ import kr.shkworld.shktown.core.navigation.NavCategory;
 import kr.shkworld.shktown.core.navigation.NavDestination;
 import kr.shkworld.shktown.core.navigation.NavDestinations;
 import kr.shkworld.shktown.core.navigation.NavGuide;
+import kr.shkworld.shktown.core.navigation.NavIslands;
 import kr.shkworld.shktown.message.Messages;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
@@ -22,9 +23,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * 내비 (navigation.md). 목적지는 {@code plugins/SHKTown/navigation.yml}에서 읽는다. 상태는 메인 스레드에서 바꾼다.
@@ -43,6 +46,8 @@ public final class Navigation implements Listener {
     private final File file;
     private volatile NavDestinations destinations = NavDestinations.empty();
     private volatile double arrivalRadius = 5;
+    /** 두 섬을 나누는 기준 (navigation.yml island-border-x). */
+    private volatile NavIslands islands = NavIslands.BY_WORLD;
     private final Map<UUID, NavDestination> active = new ConcurrentHashMap<>();
     /** BetterHud 안내 팝업 (NAV-OPEN-001, UI/UX 7663a3a): 화면 위 가운데 한 줄, 값은 nav_arrow·target·distance. */
     static final String POPUP = "shk_nav";
@@ -53,7 +58,7 @@ public final class Navigation implements Listener {
     /** navigation.yml 밖에서 오는 목적지 (교통 정류장, 알바 자리 T-CORE-045). 같은 ID가 앞에 있으면 넣지 않는다: 파일, 붙인 순서. */
     private final List<java.util.function.Supplier<List<? extends Map<?, ?>>>> extras = new java.util.ArrayList<>();
     /**
-     * 플레이어가 있는 월드에서 섬 간 이동이 되는 수단(기차·택시)의 가장 가까운 승강장. 목적지가 다른 월드에 있을 때 대신
+     * 플레이어가 있는 섬에서 섬 간 이동이 되는 수단(기차·택시)의 가장 가까운 승강장. 목적지가 다른 섬에 있을 때 대신
      * 안내할 곳이다 (POL-102, POL-104: 버스 정류장은 섬 간 이동이 안 되므로 가리키지 않는다). 교통이 꺼져 있으면 늘 비어 있다.
      */
     private Function<Location, Optional<NavGuide.Waypoint>> stations = location -> Optional.empty();
@@ -81,7 +86,7 @@ public final class Navigation implements Listener {
         reload(plugin.getServer().getConsoleSender());
     }
 
-    /** 다른 월드 목적지 대신 안내할 정류장 찾기를 연결한다 (교통 설정, SHKTown에서). 메인 스레드. */
+    /** 다른 섬 목적지 대신 안내할 정류장 찾기를 연결한다 (교통 설정, SHKTown에서). 메인 스레드. */
     public void stations(Function<Location, Optional<NavGuide.Waypoint>> stations) {
         this.stations = Objects.requireNonNull(stations);
     }
@@ -89,6 +94,11 @@ public final class Navigation implements Listener {
     /** 지금 읽어 둔 내비 목적지 (교통 택시 목적지가 쓴다). 다시 읽으면 새 값을 돌려준다. */
     public NavDestinations destinations() {
         return destinations;
+    }
+
+    /** 지금 읽어 둔 섬 기준. 다시 읽으면 새 값을 돌려준다. */
+    public NavIslands islands() {
+        return islands;
     }
 
     public void enable() {
@@ -125,12 +135,23 @@ public final class Navigation implements Listener {
             radius = 5;
         }
         var entries = new java.util.ArrayList<Map<?, ?>>(yaml.getMapList("destinations"));
-        var ids = new java.util.HashSet<String>();
-        entries.forEach(entry -> ids.add(String.valueOf(entry.get("id")).toLowerCase(Locale.ROOT)));
-        for (var extra : extras) {
-            for (var entry : extra.get()) {
-                if (ids.add(String.valueOf(entry.get("id")).toLowerCase(Locale.ROOT))) {
+        var written = new java.util.HashMap<String, Integer>();
+        for (int i = 0; i < entries.size(); i++) {
+            written.putIfAbsent(idKey(entries.get(i)), i);
+        }
+        // 여러 서버가 함께 쓰는 기본 목적지. 아직 자리를 찍지 않은 곳은 경고 없이 뺀다.
+        var common = yaml.getMapList("common").stream()
+                .filter(entry -> locations.registry().point(String.valueOf(entry.get("ref"))).isPresent()).toList();
+        for (var extra : Stream.<List<? extends Map<?, ?>>>concat(Stream.of(common), extras.stream().map(java.util.function.Supplier::get)).toList()) {
+            for (var entry : extra) {
+                var index = written.putIfAbsent(idKey(entry), entries.size());
+                if (index == null) {
                     entries.add(entry);
+                } else if (entry.containsKey(NavDestinations.GROUPS)) {
+                    // 파일에 직접 적은 정류장도 목록에서는 노선별로 묶이게 한다. 이름과 위치는 파일의 것을 쓴다.
+                    var merged = new java.util.LinkedHashMap<Object, Object>(entries.get(index));
+                    merged.put(NavDestinations.GROUPS, entry.get(NavDestinations.GROUPS));
+                    entries.set(index, merged);
                 }
             }
         }
@@ -138,6 +159,11 @@ public final class Navigation implements Listener {
                 world -> plugin.getServer().getWorld(world) != null, locations.registry());
         loaded.warnings().forEach(warning -> plugin.getLogger().warning("navigation.yml " + warning));
         arrivalRadius = radius;
+        if (yaml.isSet("island-border-x") && !(yaml.get("island-border-x") instanceof Number)) {
+            plugin.getLogger().warning("navigation.yml island-border-x가 숫자가 아니어서 섬을 월드로만 나눕니다: " + yaml.get("island-border-x"));
+        }
+        islands = yaml.get("island-border-x") instanceof Number
+                ? new NavIslands(OptionalDouble.of(yaml.getDouble("island-border-x"))) : NavIslands.BY_WORLD;
         destinations = loaded;
         for (var entry : active.entrySet()) {
             var updated = loaded.find(entry.getValue().id());
@@ -153,6 +179,10 @@ public final class Navigation implements Listener {
         if (sender instanceof Player) {
             sender.sendMessage(summary);
         }
+    }
+
+    private static String idKey(Map<?, ?> entry) {
+        return String.valueOf(entry.get("id")).toLowerCase(Locale.ROOT);
     }
 
     // ---------------------------------------------------------------- 명령
@@ -184,17 +214,19 @@ public final class Navigation implements Listener {
                 return;
             }
             var location = player.getLocation();
-            var nearest = destinations.nearby(category.get(), player.getWorld().getName(),
+            var nearest = destinations.nearby(category.get(), islands, player.getWorld().getName(),
                     location.getX(), location.getY(), location.getZ());
             if (nearest.isEmpty()) {
                 messages.send(player, "navigation.none-nearby");
                 return;
             }
-            start(player, nearest.get(0));
+            start(player, nearest.get(0).destination());
             return;
         }
         if (args.length == 1) {
-            var destination = destinations.find(args[0]);
+            var location = player.getLocation();
+            var destination = destinations.resolve(args[0], islands, player.getWorld().getName(), location.getX(),
+                    location.getY(), location.getZ());
             if (destination.isEmpty()) {
                 messages.send(player, "navigation.unknown", "id", args[0]);
                 return;
@@ -205,18 +237,18 @@ public final class Navigation implements Listener {
         messages.send(player, "navigation.usage");
     }
 
-    /** 다른 월드 목적지도 안내를 시작한다. 그 월드에 들어올 때까지는 이 월드의 가까운 정류장을 가리킨다. */
+    /** 다른 섬 목적지도 안내를 시작한다. 그 섬에 들어올 때까지는 이 섬의 가까운 기차역을 가리킨다. */
     private void start(Player player, NavDestination destination) {
         active.put(player.getUniqueId(), destination);
         showPopup(player);
         messages.show(player, guideMessage(player, destination, "navigation.started"));
     }
 
-    /** 안내 시작·현재 안내 문구. 같은 월드면 목적지까지, 다른 월드면 정류장까지(또는 정류장이 없다는) 문구. */
-    private net.kyori.adventure.text.Component guideMessage(Player player, NavDestination destination, String sameWorldKey) {
+    /** 안내 시작·현재 안내 문구. 같은 섬이면 목적지까지, 다른 섬이면 정류장까지(또는 정류장이 없다는) 문구. */
+    private net.kyori.adventure.text.Component guideMessage(Player player, NavDestination destination, String sameIslandKey) {
         var target = target(player, destination);
         return switch (target.kind()) {
-            case DESTINATION -> messages.get(sameWorldKey, "name", destination.name(),
+            case DESTINATION -> messages.get(sameIslandKey, "name", destination.name(),
                     "distance", distanceText(player, target));
             case STATION -> messages.get("navigation.other-world-station", "name", destination.name(),
                     "station", target.point().orElseThrow().name(), "distance", distanceText(player, target));
@@ -347,9 +379,9 @@ public final class Navigation implements Listener {
      * params 전체({@code nav_...}). 모르는 키는 null.
      * <ul>
      *   <li>안내 중: {@code nav_active}(true/false), {@code nav_target}(이름), {@code nav_target_id}, {@code nav_distance}
-     *       (블록, 정수), {@code nav_distance_text}(단위를 붙인 거리 navigation.hud-distance, 거리가 없으면 빈 값), {@code nav_arrow}(시선 기준 8방향 화살표). 목적지가 다른 월드면 이 월드에서 가장 가까운 교통
+     *       (블록, 정수), {@code nav_distance_text}(단위를 붙인 거리 navigation.hud-distance, 거리가 없으면 빈 값), {@code nav_arrow}(시선 기준 8방향 화살표). 목적지가 다른 섬이면 이 섬에서 가장 가까운 교통
      *       정류장 기준이고 {@code nav_target}은 "다른 섬" 문구다. 정류장도 없으면 거리·화살표는 빈 값.</li>
-     *   <li>목록: {@code nav_<분류>_count}, {@code nav_<분류>_<n>_id|name|sub|distance} (같은 월드, 가까운 순)</li>
+     *   <li>목록: {@code nav_<분류>_count}, {@code nav_<분류>_<n>_id|name|sub|distance} (같은 섬, 가까운 순, 묶음은 한 줄)</li>
      * </ul>
      */
     public String placeholder(OfflinePlayer offline, String params) {
@@ -393,8 +425,8 @@ public final class Navigation implements Listener {
             return "";
         }
         var location = player.getLocation();
-        var list = destinations.nearby(category.get(), player.getWorld().getName(), location.getX(), location.getY(),
-                location.getZ());
+        var list = destinations.nearby(category.get(), islands, player.getWorld().getName(), location.getX(),
+                location.getY(), location.getZ());
         if (parts.length == 2 && parts[1].equals("count")) {
             return String.valueOf(list.size());
         }
@@ -413,22 +445,23 @@ public final class Navigation implements Listener {
         if (index > list.size()) {
             return "";
         }
-        var destination = list.get(index - 1);
+        var row = list.get(index - 1);
         return switch (parts[2]) {
-            case "id" -> destination.id();
-            case "name" -> destination.name();
-            case "sub" -> destination.sub();
-            case "distance" -> distanceText(player, target(player, destination));
+            case "id" -> row.id();
+            case "name" -> row.name();
+            case "sub" -> row.sub();
+            case "distance" -> distanceText(player, target(player, row.destination()));
             default -> null;
         };
     }
 
     private NavGuide.Target target(Player player, NavDestination destination) {
-        return NavGuide.target(player.getWorld().getName(), destination,
-                () -> stations.apply(player.getLocation()));
+        var location = player.getLocation();
+        return NavGuide.target(islands.same(player.getWorld().getName(), location.getX(), destination.world(), destination.x()),
+                destination, () -> stations.apply(location));
     }
 
-    /** HUD 목적지 이름. 다른 월드면 "다른 섬" 문구에 정류장(없으면 목적지) 이름을 넣는다. */
+    /** HUD 목적지 이름. 다른 섬이면 "다른 섬" 문구에 정류장(없으면 목적지) 이름을 넣는다. */
     private String targetName(Player player, NavDestination destination) {
         var target = target(player, destination);
         if (target.kind() == NavGuide.Kind.DESTINATION) {

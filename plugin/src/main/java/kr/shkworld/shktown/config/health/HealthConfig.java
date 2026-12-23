@@ -6,6 +6,7 @@ import kr.shkworld.shktown.core.health.HealthRules;
 import kr.shkworld.shktown.core.health.HealthRules.FaintBlock;
 import kr.shkworld.shktown.core.health.NaturalRegen;
 import kr.shkworld.shktown.core.health.WeaponDamage;
+import kr.shkworld.shktown.core.navigation.NavDestinations;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * health.yml (POLICIES-POL-048). 잘못된 값은 예외로 알린다 (기동 로그, 체력 규칙만 끈다).
@@ -47,6 +49,17 @@ public record HealthConfig(HealthRules rules, List<Spot> hospitals, String fallb
         if (penaltyPercent.signum() < 0 || penaltyPercent.compareTo(java.math.BigDecimal.valueOf(100)) > 0) {
             throw new IllegalArgumentException("health.yml death.penalty-percent는 0~100이어야 합니다: " + penaltyPercent);
         }
+    }
+
+    /** 병원을 내비 목적지로 (형식은 navigation.yml 항목). 여러 곳이면 한 묶음이라 목록에는 가까운 병원만 나온다. */
+    public List<Map<String, Object>> navEntries() {
+        var result = new ArrayList<Map<String, Object>>();
+        for (var spot : hospitals) {
+            var id = result.isEmpty() ? "hospital" : "hospital_" + (result.size() + 1);
+            result.add(Map.of("id", id, "name", "병원", "category", "public", "world", spot.world(), "x", spot.x(), "y", spot.y(),
+                    "z", spot.z(), NavDestinations.GROUPS, List.of(Map.of("id", "hospital", "name", "병원"))));
+        }
+        return result;
     }
 
     public static HealthConfig load(ConfigurationSection config) {

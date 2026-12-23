@@ -689,6 +689,8 @@ public final class LivingBootstrap {
      * health.yml을 다시 읽는다. 최대 체력은 저장된 체력·표시의 기준이라 재시작해야 바뀐다. 치료 아이템(healing.yml)은 이 파일의 회복
      * 규칙을 참조하므로 함께 다시 확인한다.
      */
+    private Runnable healthReloaded = () -> {};
+
     private LiveConfigs.Change reloadHealth(YamlConfiguration yaml) throws IOException {
         var restart = new java.util.ArrayList<String>();
         if (yaml.getInt("max", 100) != health.max()) {
@@ -704,7 +706,13 @@ public final class LivingBootstrap {
             if (nextHealing != null) {
                 healing.config(nextHealing);
             }
+            healthReloaded.run();
         }, restart);
+    }
+
+    /** health.yml을 다시 읽은 뒤 할 일을 정한다 (내비의 병원 목적지). */
+    public void onHealthReloaded(Runnable healthReloaded) {
+        this.healthReloaded = healthReloaded;
     }
 
     private void warnUnknownRegen(kr.shkworld.shktown.config.health.HealthConfig config) {

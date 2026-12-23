@@ -4,6 +4,7 @@ import static kr.shkworld.shktown.core.transit.TransitTestNetwork.config;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import kr.shkworld.shktown.core.navigation.NavIslands;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -37,18 +38,18 @@ class TransitOptionsTest {
     }
 
     @Test
-    void nearestInWorldIgnoresTheRadiusButStaysInTheWorld() {
+    void nearestOnIslandIgnoresTheRadiusButStaysInTheWorld() {
         var config = config(Map.of("board-radius", 8, "taxi", Map.of("stands", List.of("stand_a", "stand_b"), "inter-island", true)));
 
-        assertEquals("stand_b", TransitOptions.nearestInWorld(config, "world", 500, 64, 0).orElseThrow().station().id(),
+        assertEquals("stand_b", TransitOptions.nearestOnIsland(config, NavIslands.BY_WORLD, "world", 500, 64, 0).orElseThrow().station().id(),
                 "반경 밖이어도 그 월드에서 가장 가까운 정류장");
-        var far = TransitOptions.nearestInWorld(config, "world", 0, 64, 300).orElseThrow();
+        var far = TransitOptions.nearestOnIsland(config, NavIslands.BY_WORLD, "world", 0, 64, 300).orElseThrow();
         assertEquals("train_city", far.station().id());
         assertEquals(0, far.distance(), 1e-9);
-        assertEquals("train_farm", TransitOptions.nearestInWorld(config, "world_country", 60, 64, 0).orElseThrow().station().id(),
+        assertEquals("train_farm", TransitOptions.nearestOnIsland(config, NavIslands.BY_WORLD, "world_country", 60, 64, 0).orElseThrow().station().id(),
                 "월드가 다르면 그 월드의 정류장만");
-        assertTrue(TransitOptions.nearestInWorld(config, "nether", 0, 64, 0).isEmpty(), "정류장이 없는 월드");
-        assertTrue(TransitOptions.nearestInWorld(TransitConfig.empty(), "world", 0, 64, 0).isEmpty(), "교통 설정이 비어 있음");
+        assertTrue(TransitOptions.nearestOnIsland(config, NavIslands.BY_WORLD, "nether", 0, 64, 0).isEmpty(), "정류장이 없는 월드");
+        assertTrue(TransitOptions.nearestOnIsland(TransitConfig.empty(), NavIslands.BY_WORLD, "world", 0, 64, 0).isEmpty(), "교통 설정이 비어 있음");
     }
 
     @Test
@@ -110,7 +111,11 @@ class TransitOptionsTest {
                 "좌표 없는 건물은 빠지고, 역과 자리가 같은 건물은 두 목록에 모두 나온다");
         assertTrue(String.join("", config.warnings()).contains("not_registered"));
         assertTrue(TransitOptions.nearest(config, "world", 40, 64, 0).filter(h -> h.station().mode() == TransitMode.BUILDING).isEmpty());
-        assertTrue(NavStations.entries(config).stream().noneMatch(entry -> entry.get("name").equals("시청")));
+        var nav = NavStations.entries(config, new NavStations.Names(number -> number, "", "")).stream()
+                .collect(java.util.stream.Collectors.groupingBy(entry -> entry.get("ref"),
+                        java.util.stream.Collectors.mapping(entry -> entry.get("category"), java.util.stream.Collectors.toList())));
+        assertEquals(List.of("train"), nav.get("train_city"), "역과 자리가 같은 건물은 역으로만 넣는다");
+        assertEquals(List.of("bus"), nav.get("bus_b"), "정류장과 자리가 같은 건물은 정류장으로만 넣는다");
     }
 
     @Test
@@ -123,15 +128,15 @@ class TransitOptionsTest {
     }
 
     @Test
-    void nearestInWorldOnlyPointsAtStationsThatCrossIslands() {
+    void nearestOnIslandOnlyPointsAtStationsThatCrossIslands() {
         var config = config(Map.of("board-radius", 8));
 
         // bus_d(90,64,0) 바로 옆이어도 버스와 (섬 간 택시를 끈) 택시는 다른 섬으로 가지 않으므로 기차역을 가리킨다
-        assertEquals("train_city", TransitOptions.nearestInWorld(config, "world", 90, 64, 0).orElseThrow().station().id());
+        assertEquals("train_city", TransitOptions.nearestOnIsland(config, NavIslands.BY_WORLD, "world", 90, 64, 0).orElseThrow().station().id());
         // 버스 정류장만 있는 월드에는 안내할 곳이 없다
         var busOnly = TransitConfig.parse(Map.of("bus", Map.of("fare", 300, "routes", List.of(
                 Map.of("id", "r", "stops", List.of("bus_a", "bus_b"))))), TransitTestNetwork.REGISTRY);
-        assertTrue(TransitOptions.nearestInWorld(busOnly, "world", 0, 64, 0).isEmpty());
+        assertTrue(TransitOptions.nearestOnIsland(busOnly, NavIslands.BY_WORLD, "world", 0, 64, 0).isEmpty());
         assertTrue(TransitOptions.nearest(busOnly, "world", 10, 64, 0).isPresent(), "일반 이용 안내는 버스 정류장도 본다");
     }
 
@@ -144,5 +149,18 @@ class TransitOptionsTest {
                 List.of(TransitTestNetwork.route(BusRoute.Mode.TELEPORT, "bus_a", "bus_x", "bus_b"))));
 
         assertEquals(List.of("bus_b"), ids(TransitOptions.destinations(config, near)));
+    }
+
+    /** 한 월드에 두 섬이 있으면 직선으로 더 가까운 건너편 역이 아니라 지금 섬의 역을 가리킨다. */
+    @Test
+    void nearestOnIslandStaysOnThisSideOfTheBorder() {
+        var config = TransitTestNetwork.with(new TransitNetwork(List.of(
+                new Station("train_east", TransitMode.TRAIN, "1섬", "island1", "world", 300, 64, 0, 0, 0, java.util.Optional.empty()),
+                new Station("train_west", TransitMode.TRAIN, "2섬", "island2", "world", -20, 64, 0, 0, 0, java.util.Optional.empty())),
+                List.of()));
+        var islands = new NavIslands(java.util.OptionalDouble.of(0));
+
+        assertEquals("train_east", TransitOptions.nearestOnIsland(config, islands, "world", 5, 64, 0).orElseThrow().station().id());
+        assertEquals("train_west", TransitOptions.nearestOnIsland(config, islands, "world", -5, 64, 0).orElseThrow().station().id());
     }
 }

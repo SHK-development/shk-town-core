@@ -18,6 +18,8 @@ import java.util.regex.Pattern;
 public final class LocationRegistry {
     private static final Pattern ID = Pattern.compile("[a-z0-9_-]{1,48}");
     private static final Pattern KIND = Pattern.compile("[a-z0-9_-]{1,32}");
+    /** {@link #numbered}가 보는 번호 2~999 (앞에 0을 붙이지 않는다). */
+    private static final Pattern NUMBER = Pattern.compile("[2-9]|[1-9][0-9]{1,2}");
     /** NPC와 지점이 이만큼(블록)보다 멀면 경고한다 (LOC-REQ-007). */
     public static final double NPC_TOLERANCE = 2.0;
 
@@ -231,6 +233,20 @@ public final class LocationRegistry {
     /** ID는 대소문자를 가리지 않는다. */
     public Optional<Point> point(String id) {
         return Optional.ofNullable(points.get(key(id)));
+    }
+
+    /**
+     * 같은 시설을 여러 곳에 둘 때 {@code id}에 번호를 붙여 저장한 나머지 지점 ID: {@code <id>_2}, {@code <id>_3} … 번호 순서.
+     * {@code id}가 {@code _1}로 끝나면 {@code _1}을 뗀 이름에 번호를 붙인다 (repair_merchant_1 → repair_merchant_2). 번호가 비어도
+     * 저장된 것을 모두 찾는다. {@code id} 자신은 넣지 않는다.
+     */
+    public List<String> numbered(String id) {
+        var first = key(id);
+        var prefix = (first.endsWith("_1") ? first.substring(0, first.length() - 2) : first) + "_";
+        return points.keySet().stream()
+                .filter(each -> each.startsWith(prefix) && NUMBER.matcher(each.substring(prefix.length())).matches())
+                .sorted(java.util.Comparator.comparingInt(each -> Integer.parseInt(each.substring(prefix.length()))))
+                .toList();
     }
 
     public Optional<Zone> zone(String id) {
