@@ -1332,7 +1332,7 @@ bank:
     SETTLEMENT_GRANT: '정착 지원금'
     TRANSFER_OUT: '송금 보냄'
     TRANSFER_IN: '송금 받음'
-    DEATH_PENALTY: '사망 패널티'
+    DEATH_PENALTY: '사망 벌금'
     ADMIN: '운영 조정'
     TRADE: '플레이어 거래'
     VOTE_REWARD: '투표 보상'

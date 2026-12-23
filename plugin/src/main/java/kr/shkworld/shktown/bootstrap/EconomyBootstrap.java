@@ -118,7 +118,7 @@ public final class EconomyBootstrap {
             kr.shkworld.shktown.service.health.DeathInsurance insurance) {
         return !verified ? null : new kr.shkworld.shktown.service.economy.DeathPenaltyService(plugin,
                 journal, payments, inFlight, new kr.shkworld.shktown.task.PlayerTasks(plugin, database), messages, currency,
-                percent, insurance, Clock.systemUTC());
+                percent, insurance, moneyLedger, Clock.systemUTC());
     }
 
     public kr.shkworld.shktown.service.economy.ItemPurchaseService itemPurchases() {

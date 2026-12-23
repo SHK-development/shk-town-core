@@ -46,6 +46,7 @@ final class PolicePhases {
         c.console("shkcivil 임명 " + OFFICER + " police officer");
         c.ticks(40);
         clock(c, officer);
+        wage(c, officer);
         buy(c, chief);
         wear(c, officer);
         storage(c, admin, officer);
@@ -96,6 +97,35 @@ final class PolicePhases {
             var out = c.commandAny(p, "공무 퇴근", 5_000, "경찰청에서", "퇴근했어요");
             c.check("POL-clock", "일반 경찰은 본부 밖에서 출근도 퇴근도 못 하고 본부에서는 된다", Ctx.has(far, "경찰청에서 출근")
                     && Ctx.has(near, "출근했어요") && Ctx.has(out, "경찰청에서 퇴근"), far + " / " + near + " / " + out);
+        });
+    }
+
+    /** 근무 시간을 DB에서 한 시간으로 맞춘 뒤 퇴근해 급여를 받고 거래 내역을 본다. */
+    private static void wage(Ctx c, Bot p) {
+        c.scenario("POL-wage-history", REFS, () -> {
+            c.console("shktreasury deposit police 150000 runtime-police");
+            go(c, p, headquarters);
+            c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했어요");
+            c.command(p, "거래내역", "잔액", T);
+            c.sleep(1_500);
+            double before = c.balance(p);
+            try (var core = c.core()) {
+                Ctx.update(core, """
+                        INSERT INTO civil_work_days (player_uuid, work_day, agency, worked_seconds, updated_at) VALUES (?, ?, 'police', 3600, 0)
+                        ON DUPLICATE KEY UPDATE worked_seconds = 3600""", p.id.toString(),
+                        java.sql.Date.valueOf(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))));
+            }
+            c.commandAny(p, "공무 퇴근", 5_000, "경찰청에서", "퇴근했어요");
+            boolean paid = c.await(() -> c.balance(p) > before, T);
+            long pay = Math.round(c.balance(p) - before);
+            c.sleep(1_500);
+            var history = c.command(p, "거래내역", "잔액", T);
+            c.sleep(500);
+            history.addAll(c.main(p::take));
+            c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했어요"); // 다음 시험은 근무 중인 상태에서 시작한다
+            go(c, p, away);
+            c.check("POL-wage-history", "거래 내역에 공무직 급여가 그 이름과 금액으로 한 번 남는다", paid && history.stream().filter(line ->
+                    line.contains("공무직 급여") && line.contains(String.format("%,d", pay))).count() == 1, "지급 " + pay + " " + history);
         });
     }
 

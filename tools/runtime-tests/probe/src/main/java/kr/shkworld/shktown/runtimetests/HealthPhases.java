@@ -134,6 +134,8 @@ final class HealthPhases {
                     reg.getProvider().depositPlayer(online(id), 100_000);
                 }
             });
+            c.command(p, "거래내역", "잔액", T); // 앞의 입금을 기타 입출금으로 먼저 정리한다
+            c.sleep(1_500);
             double before = balance(c, id);
             // 기절 중에는 텔레포트가 막히므로 기절 전에 스폰에서 떨어뜨린다 (병원 = 스폰으로 옮겨졌는지 보려고)
             c.run(() -> online(id).teleport(online(id).getWorld().getSpawnLocation().clone().add(30, 0, 30)));
@@ -142,7 +144,7 @@ final class HealthPhases {
             boolean faintedBefore = ph(c, id, "health_fainted").equals("true");
             c.run(p::quit);
             c.sleep(2_000);
-            c.join(BOT, ADMIN);
+            var again = c.join(BOT, ADMIN);
             boolean revived = c.await(() -> online(id) != null && ph(c, id, "health_fainted").equals("false")
                     && ph(c, id, "health_current").equals("100"), 5_000);
             double spawnDistance = c.main(() -> online(id).getLocation().distance(online(id).getWorld().getSpawnLocation()));
@@ -156,6 +158,10 @@ final class HealthPhases {
                     faintedBefore && revived && spawnDistance < 3 && markCleared && penalty,
                     "기절=" + faintedBefore + " 부활=" + revived + " 스폰거리=" + spawnDistance + " 표시지움=" + markCleared
                             + " 잔액=" + before + "→" + after + "(기대 " + expected + ")");
+            c.sleep(1_500);
+            var history = c.command(again, "거래내역", "입출금", T);
+            c.check("VH-penalty-history", "거래 내역에 사망 벌금이 그 이름과 금액으로 한 번 남는다", before > 0 && history.stream().filter(line ->
+                    line.contains("사망 벌금") && line.contains(String.format("%,d", (long) (before - after)))).count() == 1, history.toString());
         });
     }
 

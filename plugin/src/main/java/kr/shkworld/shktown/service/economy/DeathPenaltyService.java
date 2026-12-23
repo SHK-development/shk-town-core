@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.economy;
 
+import kr.shkworld.shktown.core.bank.LedgerKind;
 import kr.shkworld.shktown.core.economy.EconomyTypes.ActorType;
 import kr.shkworld.shktown.core.economy.EconomyTypes.Change;
 import kr.shkworld.shktown.core.economy.EconomyTypes.Event;
@@ -17,6 +18,7 @@ import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.economy.EconomyTransactionRepository;
 import kr.shkworld.shktown.persistence.economy.EconomyTransactionRepository.BeginResult;
+import kr.shkworld.shktown.service.bank.LedgerHook;
 import kr.shkworld.shktown.service.health.DeathInsurance;
 import kr.shkworld.shktown.service.health.DeathPenalty;
 import kr.shkworld.shktown.task.PlayerTasks;
@@ -60,11 +62,12 @@ public final class DeathPenaltyService implements DeathPenalty {
     /** 사망할 때마다 읽는다 (health.yml, 다시 읽기로 바뀐다). 0이면 페널티가 없다. */
     private final Supplier<BigDecimal> percent;
     private final DeathInsurance insurance;
+    private final LedgerHook ledger;
     private final Clock clock;
 
     public DeathPenaltyService(JavaPlugin plugin, EconomyTransactionRepository journal, ReceiptPayments payments,
                                InFlightTransactions inFlight, PlayerTasks tasks, Messages messages, String currency,
-                               Supplier<BigDecimal> percent, DeathInsurance insurance, Clock clock) {
+                               Supplier<BigDecimal> percent, DeathInsurance insurance, LedgerHook ledger, Clock clock) {
         this.plugin = plugin;
         this.journal = journal;
         this.payments = payments;
@@ -74,6 +77,7 @@ public final class DeathPenaltyService implements DeathPenalty {
         this.currency = currency;
         this.percent = Objects.requireNonNull(percent);
         this.insurance = Objects.requireNonNull(insurance);
+        this.ledger = Objects.requireNonNull(ledger);
         this.clock = clock;
     }
 
@@ -159,6 +163,7 @@ public final class DeathPenaltyService implements DeathPenalty {
                 return switch (debit.outcome()) {
                     case DEBITED -> {
                         require(journal.transition(c, tx, 1, new Change.Close(TransactionState.CONFIRMED), event, now), tx);
+                        ledger.append(c, player, LedgerKind.DEATH_PENALTY, amount.negate(), null, "tx:" + tx, null);
                         yield Result.CHARGED;
                     }
                     case NOT_DEBITED, NOT_ATTEMPTED -> {

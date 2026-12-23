@@ -2,6 +2,7 @@ package kr.shkworld.shktown.service.civil;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
 import kr.shkworld.shktown.config.time.TimeSettings;
+import kr.shkworld.shktown.core.bank.LedgerKind;
 import kr.shkworld.shktown.core.civil.ActiveHeadcount;
 import kr.shkworld.shktown.core.civil.CivilRules;
 import kr.shkworld.shktown.core.civil.CivilRules.Agency;
@@ -18,6 +19,7 @@ import kr.shkworld.shktown.persistence.civil.CivilStorage;
 import kr.shkworld.shktown.persistence.civil.CivilStorage.Member;
 import kr.shkworld.shktown.persistence.civil.CivilStorage.WorkDay;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
+import kr.shkworld.shktown.service.bank.LedgerHook;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import net.milkbowl.vault.economy.Economy;
@@ -872,7 +874,8 @@ public final class CivilService implements Listener {
     private void deposit(Session session, UUID id, String ref, CivilRules.Pay pay, String fund, int hour) {
         var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
         var offline = plugin.getServer().getOfflinePlayer(id);
-        if (registration == null || !registration.getProvider().depositPlayer(offline, pay.net()).transactionSuccess()) {
+        if (registration == null || !LedgerHook.of(plugin).move(id, LedgerKind.WAGE_CIVIL, pay.net(), null, ref,
+                () -> registration.getProvider().depositPlayer(offline, pay.net()).transactionSuccess())) {
             refund(id, ref, pay, fund);
             return;
         }
