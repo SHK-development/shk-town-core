@@ -18,7 +18,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 갑옷 칸이 아닌 부위의 장비와 우편 장비를 플레이어 데이터(PDC)에 둔다. 인벤토리와 같은 파일에 한 번에 저장되므로 서버가 비정상
+ * 갑옷 칸이 아닌 부위의 장비, 프리셋에 보관한 장비와 우편 장비를 플레이어 데이터(PDC)에 둔다. 인벤토리와 같은 파일에 한 번에 저장되므로 서버가 비정상
  * 종료돼도 "인벤토리에는 있고 장비창에도 있는" 상태나 양쪽 모두 없는 상태가 생기지 않는다. DB에 따로 두면 저장 시점이 어긋난다.
  *
  * <p>읽지 못한 아이템은 지우지 않고 원본 바이트를 남긴 채 기록만 한다. 그 부위는 사용 중으로 본다.
@@ -27,6 +27,8 @@ public final class EquipmentStore {
     private static final NamespacedKey WORN = new NamespacedKey("shktown", "equipment_worn");
     private static final NamespacedKey LOOKS = new NamespacedKey("shktown", "equipment_looks");
     private static final NamespacedKey HIDDEN = new NamespacedKey("shktown", "equipment_hidden");
+    private static final NamespacedKey PRESETS = new NamespacedKey("shktown", "equipment_presets");
+    private static final NamespacedKey PRESET = new NamespacedKey("shktown", "equipment_preset");
     private static final NamespacedKey MAIL = new NamespacedKey("shktown", "equipment_mail");
     private static final NamespacedKey ITEM = new NamespacedKey("shktown", "item");
     private static final NamespacedKey AT = new NamespacedKey("shktown", "at");
@@ -62,10 +64,48 @@ public final class EquipmentStore {
         return load(player, LOOKS);
     }
 
+    /** 지금 입고 있는 프리셋 번호. */
+    int preset(Player player) {
+        return player.getPersistentDataContainer().getOrDefault(PRESET, PersistentDataType.INTEGER, 1);
+    }
+
+    void preset(Player player, int number) {
+        player.getPersistentDataContainer().set(PRESET, PersistentDataType.INTEGER, number);
+    }
+
+    /** 프리셋에 보관한 장비. 지금 번호의 장비는 입고 있으므로 비어 있다. */
+    Worn loadPreset(Player player, int number) {
+        var presets = player.getPersistentDataContainer().get(PRESETS, PersistentDataType.TAG_CONTAINER);
+        return presets == null ? new Worn(Map.of(), Set.of()) : load(presets, player, preset(number));
+    }
+
+    /** 보관한 장비 하나를 바꾼다. {@code item}이 null이면 비운다. */
+    void savePreset(Player player, int number, EquipSlot slot, ItemStack item) {
+        var data = player.getPersistentDataContainer();
+        var presets = data.get(PRESETS, PersistentDataType.TAG_CONTAINER);
+        if (presets == null) {
+            presets = data.getAdapterContext().newPersistentDataContainer();
+        }
+        save(presets, preset(number), slot, item);
+        if (presets.isEmpty()) {
+            data.remove(PRESETS);
+        } else {
+            data.set(PRESETS, PersistentDataType.TAG_CONTAINER, presets);
+        }
+    }
+
+    private static NamespacedKey preset(int number) {
+        return new NamespacedKey("shktown", "preset_" + number);
+    }
+
     private Worn load(Player player, NamespacedKey place) {
+        return load(player.getPersistentDataContainer(), player, place);
+    }
+
+    private Worn load(PersistentDataContainer data, Player player, NamespacedKey place) {
         var items = new EnumMap<EquipSlot, ItemStack>(EquipSlot.class);
         var unreadable = EnumSet.noneOf(EquipSlot.class);
-        var worn = player.getPersistentDataContainer().get(place, PersistentDataType.TAG_CONTAINER);
+        var worn = data.get(place, PersistentDataType.TAG_CONTAINER);
         if (worn != null) {
             for (var slot : EquipSlot.values()) {
                 var bytes = worn.get(key(slot), PersistentDataType.BYTE_ARRAY);
@@ -85,15 +125,14 @@ public final class EquipmentStore {
 
     /** 한 부위만 바꾼다. {@code item}이 null이면 비운다. */
     void save(Player player, EquipSlot slot, ItemStack item) {
-        save(player, WORN, slot, item);
+        save(player.getPersistentDataContainer(), WORN, slot, item);
     }
 
     void saveLook(Player player, EquipSlot slot, ItemStack item) {
-        save(player, LOOKS, slot, item);
+        save(player.getPersistentDataContainer(), LOOKS, slot, item);
     }
 
-    private static void save(Player player, NamespacedKey place, EquipSlot slot, ItemStack item) {
-        var data = player.getPersistentDataContainer();
+    private static void save(PersistentDataContainer data, NamespacedKey place, EquipSlot slot, ItemStack item) {
         var worn = data.get(place, PersistentDataType.TAG_CONTAINER);
         if (worn == null) {
             worn = data.getAdapterContext().newPersistentDataContainer();

@@ -2,6 +2,9 @@ package kr.shkworld.shktown.runtimetests;
 
 import static kr.shkworld.shktown.runtimetests.Phases.T;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -47,6 +50,7 @@ final class EquipmentPhases {
         wear(c, p);
         armor(c, p);
         menu(c, p);
+        presets(c, p);
         desk(c, p);
         var next = EnchantPhases.run(c, p);
         death(c, next);
@@ -242,6 +246,75 @@ final class EquipmentPhases {
             c.check("EQ-menu-notice", "실패 이유가 열린 창의 제목에 보이고 다음 동작이 성공하면 원래 제목으로 돌아온다",
                     refused.contains("먼저 착용 중인 장비를") && cleared.contains("착용 장비:"), refused + " / " + cleared);
             c.run(() -> p.player().closeInventory());
+            c.clearInventory(p);
+        });
+    }
+
+    /** 장비창 첫 줄의 프리셋 번호를 누른다. 창은 열어 둔다. */
+    static void choose(Ctx c, Bot p, int number) {
+        c.run(() -> p.player().performCommand("장비"));
+        c.ticks(3);
+        click(c, p, number - 1, ClickType.LEFT);
+        c.ticks(3);
+    }
+
+    /** 이 프리셋에 보관했다고 나오는 줄. 없으면 "". */
+    private static String kept(List<String> show, int number) {
+        return show.stream().filter(line -> line.startsWith("프리셋 " + number + "번")).findFirst().orElse("");
+    }
+
+    private static void openPresets(Ctx c, int count) {
+        var file = c.main(() -> Bukkit.getPluginManager().getPlugin("SHKTown").getDataFolder().toPath().resolve("equipment.yml"));
+        try {
+            Files.writeString(file, Files.readString(file, StandardCharsets.UTF_8)
+                    .replaceAll("(?m)^open-presets: .*$", "open-presets: " + count), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        c.console("shktown reload equipment " + Ctx.ADMIN_REASON);
+        c.ticks(10);
+    }
+
+    private static void presets(Ctx c, Bot p) {
+        c.scenario("EQ-preset", REFS + " EQUIP-REQ-080~084", () -> {
+            c.clearInventory(p);
+            hold(c, p, MASK, 1, "장비 착용", "착용했습니다");
+            c.run(() -> p.player().getInventory().setHelmet(Ctx.item(HAT, 1)));
+            c.await(() -> max(c, p).equals("115"), T);
+            choose(c, p, 2);
+            var empty = show(c, p);
+            boolean bare = c.main(() -> p.player().getInventory().getHelmet().isEmpty());
+            c.check("EQ-preset-store", "2번을 누르면 입던 것이 모두 1번에 들어가고 효과가 사라진다. 가방에는 들어오지 않는다",
+                    worn(empty) == 0 && bare && kept(empty, 1).contains(MASK) && kept(empty, 1).contains(HAT)
+                            && c.count(p, MASK) + c.count(p, HAT) == 0 && c.await(() -> max(c, p).equals("100"), T),
+                    empty + " 최대체력=" + max(c, p));
+
+            hold(c, p, GLASSES, 1, "장비 착용", "착용했습니다");
+            die(c, p);
+            choose(c, p, 1);
+            var back = show(c, p);
+            c.check("EQ-preset-swap", "1번으로 돌아오면 그대로 입고, 보관하는 동안 사망한 것은 닳지 않는다. 입고 있던 2번 장비만 닳았다",
+                    worn(back) == 2 && wearing(back, MASK, "10/10") && wearing(back, HAT, "10/10") && kept(back, 1).isEmpty()
+                            && kept(back, 2).contains(GLASSES) && c.await(() -> max(c, p).equals("115"), T), back + " 최대체력=" + max(c, p));
+
+            choose(c, p, 4);
+            var refused = title(c, p);
+            choose(c, p, 1);
+            c.check("EQ-preset-locked", "잠긴 4번은 창 안의 안내와 함께 거절되고 지금 번호를 다시 눌러도 그대로다",
+                    refused.contains("아직 사용할 수 없는") && show(c, p).equals(back), refused + " / " + show(c, p));
+
+            openPresets(c, 1);
+            choose(c, p, 2);
+            var taken = title(c, p);
+            var after = show(c, p);
+            c.check("EQ-preset-take", "다시 잠긴 번호를 누르면 보관한 장비를 가방으로 한 번 꺼내고 입은 것은 그대로다",
+                    taken.contains("가방으로 꺼냈") && kept(after, 2).isEmpty() && c.count(p, GLASSES) == 1 && worn(after) == 2,
+                    taken + " / " + after + " 안경=" + c.count(p, GLASSES));
+            openPresets(c, 3);
+
+            c.run(() -> p.player().closeInventory());
+            c.command(p, "장비 해제 입", "벗었습니다", T);
+            c.command(p, "장비 해제 머리", "벗었습니다", T);
             c.clearInventory(p);
         });
     }
@@ -622,10 +695,14 @@ final class EquipmentPhases {
     private static void beforeRestart(Ctx c, Bot p) {
         c.scenario("EQ-restart-set", REFS, () -> {
             c.clearInventory(p);
+            choose(c, p, 3);
+            hold(c, p, GLASSES, 1, "장비 착용", "착용했습니다");
+            choose(c, p, 1);
+            c.run(() -> p.player().closeInventory());
             c.run(() -> p.player().getInventory().setHelmet(Ctx.item(HAT, 1)));
             c.ticks(3);
             var shown = show(c, p);
-            c.check("EQ-restart-set", "재시작 전: 마스크 9/10과 모자 10/10", worn(shown) == 2 && wearing(shown, MASK, "9/10")
+            c.check("EQ-restart-set", "재시작 전: 마스크 9/10과 모자 10/10, 3번에 안경", kept(shown, 3).contains(GLASSES) && worn(shown) == 2 && wearing(shown, MASK, "9/10")
                     && wearing(shown, HAT, "10/10"), shown.toString());
         });
     }
@@ -637,6 +714,10 @@ final class EquipmentPhases {
             c.check("EQ-restart", "재시작해도 장비 두 개와 내구도, 효과가 그대로이고 소지품에 사본이 없다", worn(shown) == 2
                     && wearing(shown, MASK, "9/10") && wearing(shown, HAT, "10/10") && c.count(p, MASK) + c.count(p, HAT) == 0
                     && c.await(() -> max(c, p).equals("115"), T), shown + " 최대체력=" + max(c, p));
+            choose(c, p, 3);
+            var third = show(c, p);
+            c.check("EQ-restart-preset", "재시작해도 3번에 보관한 안경이 남아 있어 갈아입는다", worn(third) == 1 && wearing(third, GLASSES, "10/10")
+                    && kept(third, 1).contains(MASK) && kept(third, 1).contains(HAT), third.toString());
         });
     }
 }

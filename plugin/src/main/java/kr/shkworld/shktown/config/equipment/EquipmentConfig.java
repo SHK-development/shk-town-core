@@ -29,11 +29,14 @@ import java.util.regex.Pattern;
  * @param handhelds 휴대 장비 품목. 아이템 ID → 품목
  * @param handheldWear 휴대 장비가 실패 한 번에 잃는 양 (처음 최대 내구도의 %)
  * @param services 분류별 수리·인첸트 제거 비용과 확률
+ * @param openPresets 누구나 쓸 수 있는 프리셋 수. 1번부터 센다
  */
 public record EquipmentConfig(Map<String, EquipmentType> items, Map<String, EquipmentType> handhelds, double handheldWear,
                               Map<EquipCategory, Service> services, String reviveItem, Duration mailKeep,
-                              Map<String, Look> looks, long lookPrice) {
+                              Map<String, Look> looks, long lookPrice, int openPresets) {
     /** 옷 그림 파일 이름에 그대로 들어간다. */
+    /** 프리셋 번호는 1부터 이 수까지다. */
+    public static final int PRESETS = 9;
     private static final Pattern LOOK_ID = Pattern.compile("[a-z0-9_]+");
 
     /**
@@ -73,8 +76,12 @@ public record EquipmentConfig(Map<String, EquipmentType> items, Map<String, Equi
         if (lookPrice < 1) {
             throw new IllegalArgumentException("equipment.yml look-price: 1 이상이어야 합니다: " + lookPrice);
         }
+        int openPresets = config.getInt("open-presets", 3);
+        if (openPresets < 1 || openPresets > PRESETS) {
+            throw new IllegalArgumentException("equipment.yml open-presets: 1에서 " + PRESETS + " 사이여야 합니다: " + openPresets);
+        }
         return new EquipmentConfig(items, handhelds(config, items), handheldWear(config), services, config.getString("revive-item", ""), Duration.ofDays(days),
-                looks, lookPrice);
+                looks, lookPrice, openPresets);
     }
 
     private static Map<String, EquipmentType> handhelds(ConfigurationSection config, Map<String, EquipmentType> items) {

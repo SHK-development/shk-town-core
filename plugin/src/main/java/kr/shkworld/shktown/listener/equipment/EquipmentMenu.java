@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.equipment;
 
+import kr.shkworld.shktown.config.equipment.EquipmentConfig;
 import kr.shkworld.shktown.core.equipment.EquipSlot;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
@@ -130,6 +131,9 @@ public final class EquipmentMenu implements Listener {
                         messages.get("equipment.menu-empty", "slot", slot.label()), List.of(messages.get("equipment.menu-empty-hint"))));
             }
         });
+        for (int number = 1; number <= EquipmentConfig.PRESETS; number++) {
+            inventory.setItem(number - 1, preset(player, number));
+        }
         for (int cell : WEAR_TAB) {
             inventory.setItem(cell, blank(messages.get("equipment.menu-wear-tab"), List.of()));
         }
@@ -142,6 +146,46 @@ public final class EquipmentMenu implements Listener {
         for (int cell : EFFECTS) {
             inventory.setItem(cell, blank(messages.get("equipment.menu-effects"),
                     effects.isEmpty() ? List.of(messages.get("equipment.none")) : effects));
+        }
+    }
+
+    /** 첫 줄의 프리셋 번호 (EQUIP-REQ-080). 번호 숫자는 배경에 그려져 있다. */
+    private ItemStack preset(Player player, int number) {
+        var items = equipment.preset(player, number);
+        var lore = new ArrayList<Component>();
+        for (var item : items) {
+            lore.add(messages.get("equipment.preset-item", "item", item.effectiveName()));
+        }
+        if (number == equipment.preset(player)) {
+            return icon("shktown:preset_cloth_on", Material.LIME_STAINED_GLASS_PANE, messages.get("equipment.preset-now", "number", number), lore);
+        }
+        if (!equipment.presetOpen(number)) {
+            if (!items.isEmpty()) {
+                lore.add(messages.get("equipment.preset-take"));
+            }
+            return icon("shktown:preset_lock", Material.BLACK_STAINED_GLASS_PANE, messages.get("equipment.preset-closed", "number", number), lore);
+        }
+        var name = messages.get("equipment.preset", "number", number);
+        if (items.isEmpty()) {
+            return blank(name, List.of(messages.get("equipment.preset-empty"), messages.get("equipment.preset-pick")));
+        }
+        lore.add(messages.get("equipment.preset-pick"));
+        return icon("shktown:preset_cloth", Material.WHITE_STAINED_GLASS_PANE, name, lore);
+    }
+
+    private void choose(Player player, Menu menu, int number) {
+        var result = equipment.choose(player, number).result();
+        var notice = switch (result) {
+            case LOCKED -> messages.get("equipment.notice.preset-locked");
+            case TAKEN_OUT -> messages.get("equipment.notice.preset-taken-out");
+            case NO_SPACE -> messages.get("equipment.notice.no_space");
+            case UNREADABLE -> messages.get("equipment.notice.unreadable");
+            default -> null;
+        };
+        if (notice != null || menu.notice) {
+            open(player, notice);
+        } else {
+            draw(player, menu.inventory);
         }
     }
 
@@ -217,6 +261,9 @@ public final class EquipmentMenu implements Listener {
                     return;
                 }
                 outcome = unequip(player, SLOTS.get(cell));
+            } else if (cell < EquipmentConfig.PRESETS) {
+                choose(player, menu, cell + 1);
+                return;
             } else {
                 if (looks != null && (cell == LOOK_TAB[0] || cell == LOOK_TAB[1])) {
                     looks.accept(player);
@@ -256,7 +303,7 @@ public final class EquipmentMenu implements Listener {
             case EMPTY -> "equipment.nothing-worn";
             case UNREADABLE -> "equipment.unreadable";
             case NO_SPACE -> "equipment.no-space";
-            case NOT_LOOK, LOCKED -> throw new IllegalStateException("착용에 없는 결과입니다: " + outcome.result());
+            case NOT_LOOK, LOCKED, TAKEN_OUT -> throw new IllegalStateException("착용에 없는 결과입니다: " + outcome.result());
         };
         messages.send(player, key, "item", item, "slots", EquipmentService.labels(outcome.slots()));
         return outcome;
