@@ -76,6 +76,7 @@ final class Phases {
             case "farming", "after-farming", "farming-bad" -> FarmingPhases.run(c);
             case "workbench", "workbench-crash", "after-workbench-crash" -> WorkbenchPhases.run(c);
             case "stack" -> StackPhases.run(c);
+            case "bag-stop", "after-bag-stop" -> StackPhases.stop(c);
             case "facility" -> FacilityPhases.run(c);
             case "slaughter" -> SlaughterPhases.run(c);
             case "storage-stop", "after-storage-stop", "storage-crash", "after-storage-crash" -> StoragePhases.run(c);

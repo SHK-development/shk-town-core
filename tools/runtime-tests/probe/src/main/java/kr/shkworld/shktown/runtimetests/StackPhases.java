@@ -350,6 +350,67 @@ final class StackPhases {
         });
     }
 
+    /** 서버를 끄는 순간의 상태: 이름, 물건, 가방이 가득 찼는지, 작업 칸에 두었는지(아니면 커서). */
+    private record Holding(String name, String id, boolean full, boolean grid) {}
+
+    private static final List<Holding> HOLDINGS = List.of(
+            new Holding("stk_stop1", "shktown:service_smartphone", true, true),
+            new Holding("stk_stop2", "shktown:service_smartphone", false, false),
+            new Holding("stk_stop3", "shktown:theft_vinyl_bag", true, false),
+            new Holding("stk_stop4", "shktown:theft_vinyl_bag", false, true),
+            new Holding("stk_stop5", LOG_E, true, true),
+            new Holding("stk_stop6", LOG_E, false, true));
+
+    /**
+     * 접속해 있는 채로 서버를 정지한다. 접속 종료보다 플러그인이 먼저 꺼지는 경로다. {@code bag-stop}이 물건을 둔 채 끝나면
+     * 프로브가 서버를 정지하고, {@code after-bag-stop}이 다시 들어와 센다.
+     */
+    static String stop(Ctx c) {
+        boolean before = c.phase.equals("bag-stop");
+        c.scenario(before ? "ST-stop-setup" : "ST-stop", "S13 버리기 금지", () -> {
+            var seen = new ArrayList<String>();
+            boolean right = true;
+            for (int i = 0; i < HOLDINGS.size(); i++) {
+                var holding = HOLDINGS.get(i);
+                var player = c.join(holding.name()).player();
+                int stones = (holding.full() ? 36 : 30) * 64;
+                if (before) {
+                    int x = 300 + 20 * i;
+                    c.run(() -> {
+                        var world = player.getWorld();
+                        player.teleport(new org.bukkit.Location(world, x + 0.5, world.getHighestBlockYAt(x, 0) + 1, 0.5));
+                    });
+                    c.ticks(5);
+                    c.run(() -> {
+                        near(player).forEach(Item::remove);
+                        fill(player);
+                        for (int slot = 0; !holding.full() && slot < 6; slot++) {
+                            player.getInventory().setItem(slot, null);
+                        }
+                        if (holding.grid()) {
+                            player.getOpenInventory().getTopInventory().setItem(1, Ctx.item(holding.id(), 1));
+                        } else {
+                            player.setItemOnCursor(Ctx.item(holding.id(), 1));
+                        }
+                    });
+                } else {
+                    c.ticks(40); // 바닥의 물건이 있는 청크를 읽을 때까지
+                }
+                int[] count = c.main(() -> {
+                    var ground = near(player).stream().map(Item::getItemStack).toList();
+                    return new int[] {Ctx.count(player, holding.id()),
+                            ground.stream().filter(item -> holding.id().equals(CustomItems.id(item))).mapToInt(ItemStack::getAmount).sum(),
+                            stones(java.util.Arrays.asList(player.getInventory().getStorageContents())), stones(ground)};
+                });
+                right &= before ? count[0] + count[1] == 0 && count[2] == stones && count[3] == 0
+                        : count[0] + count[1] == 1 && count[2] + count[3] == stones && (count[0] == 1 || holding.full() && holding.id().equals(LOG_E));
+                seen.add(holding + ": 가방 " + count[0] + " 바닥 " + count[1] + ", 돌 가방 " + count[2] + " 바닥 " + count[3]);
+            }
+            c.check(before ? "ST-stop-setup" : "ST-stop", "S13 버리기 금지", right, (before ? "정지 전 가방 " : "작업 칸이나 커서에 물건을 둔 채 서버를 정지해도 없어지거나 늘지 않고, 휴대폰과 도난품은 가방에 남는다 ") + seen);
+        });
+        return "stop";
+    }
+
     private static int stones(List<ItemStack> items) {
         return items.stream().filter(item -> item != null && item.getType() == Material.STONE).mapToInt(ItemStack::getAmount).sum();
     }
