@@ -296,18 +296,20 @@ final class WorkbenchPhases {
             c.run(stranger::quit);
         });
 
-        // 3. 슬롯 부족 (재활용 2칸을 DB에 직접 장착해 3/3을 만든다) → 자격증 유지 → 비우고 다시 장착
+        // 3. 슬롯 부족 (재활용과 절도 1칸씩을 DB에 직접 장착해 3/3을 만든다) → 자격증 유지 → 비우고 다시 장착
         c.scenario("WB-slots", "LICENSE-REQ-013, WORKBENCH-DEC-005", () -> {
-            sql(c, "INSERT INTO player_licenses (player_uuid, license_id) VALUES (?, 'recycling')", p.id.toString());
-            sql(c, "INSERT INTO active_professional_licenses (player_uuid, license_id) VALUES (?, 'recycling')", p.id.toString());
+            for (var license : List.of("recycling", "theft")) {
+                sql(c, "INSERT INTO player_licenses (player_uuid, license_id) VALUES (?, ?)", p.id.toString(), license);
+                sql(c, "INSERT INTO active_professional_licenses (player_uuid, license_id) VALUES (?, ?)", p.id.toString(), license);
+            }
             c.console("shkpro grant " + p.name + " smelting " + Ctx.ADMIN_REASON);
             c.await(() -> c.count(p, SMELT_CERT) == 1, T);
             var shortLines = useCertificate(c, p, SMELT_CERT, "칸 부족", "장착했");
             c.check("WB-slots-short", "WORKBENCH-DEC-005", Ctx.has(shortLines, "슬롯이 1칸 부족")
                             && c.count(p, SMELT_CERT) == 1 && active(c, p, "smelting") == 0,
                     "3/3에서 1칸짜리 장착: " + shortLines + " 자격증=" + c.count(p, SMELT_CERT));
-            sql(c, "DELETE FROM active_professional_licenses WHERE player_uuid = ? AND license_id = 'recycling'", p.id.toString());
-            sql(c, "DELETE FROM player_licenses WHERE player_uuid = ? AND license_id = 'recycling'", p.id.toString());
+            sql(c, "DELETE FROM active_professional_licenses WHERE player_uuid = ? AND license_id IN ('recycling', 'theft')", p.id.toString());
+            sql(c, "DELETE FROM player_licenses WHERE player_uuid = ? AND license_id IN ('recycling', 'theft')", p.id.toString());
             var ok = useCertificate(c, p, SMELT_CERT, "장착했", "부족");
             c.check("WB-slots-after", "LICENSE-REQ-013", Ctx.has(ok, "장착했") && c.count(p, SMELT_CERT) == 0
                             && active(c, p, "smelting") == 1,

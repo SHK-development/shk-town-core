@@ -142,7 +142,7 @@ final class CraftingPhases {
             c.command(p, "작업대 닫기", null, 300);
         });
 
-        // 실패 연속(pickaxe_e 0%, 재료 파괴·망치 소모 0%): 2장 묶음(기회 3)에서 1장만 떼어 기회를 깎고, 남은 기회가 적은 도면부터
+        // 실패 연속(pickaxe_e 0%, 재료 파괴·망치 소모 0%): 도면 2장(1장씩 따로 든다, 기회 3)에서 1장만 기회를 깎고, 남은 기회가 적은 도면부터
         // 쓴다(fewest-first). 3→2→1→파괴를 두 장 모두 거쳐 6주기 뒤 도면 없음으로 멈춘다. 재료·망치는 그대로, 이용료 600, XP 12.
         c.scenario("CR-lower-split", "CRAFT-REQ-014·017, blueprint.pick fewest-first", () -> {
             c.clearInventory(p);
@@ -167,7 +167,7 @@ final class CraftingPhases {
             String reason = wb(c, p, "reason");
             boolean xpOk = c.await(() -> xp(c, p, "crafting") - xp0 == 12, 5_000);
             boolean feeOk = c.await(() -> treasuryDelta(c, p, fee0, 6, 600), 5_000);
-            var expectedTrail = List.of("-x2", "-x1 2x1", "-x1 1x1", "-x1", "2x1", "1x1", NONE);
+            var expectedTrail = List.of("-x1 -x1", "-x1 2x1", "-x1 1x1", "-x1", "2x1", "1x1", NONE);
             c.check("CR-lower-split", "CRAFT-REQ-014·017", stopped && reason.equals("no_blueprint")
                             && wbInt(c, p, "failed") == 6 && wbInt(c, p, "produced") == 0 && trail.equals(expectedTrail)
                             && said.equals(List.of("L2", "L1", "D", "L2", "L1", "D")) && c.count(p, HAMMER_E) == 1
@@ -179,7 +179,7 @@ final class CraftingPhases {
             c.command(p, "작업대 닫기", null, 300);
         });
 
-        // 쌓인 도면의 공간 확인(QA C-5, Core d406ef5): 성공하면 결과물만, 실패하면 묶음에서 뗀 도면 1장만 받으므로 둘을 따로 확인한다.
+        // 쌓인 도면(도면을 1개씩만 쌓게 바꾸기 전에 받은 묶음)의 공간 확인(QA C-5, Core d406ef5): 성공하면 결과물만, 실패하면 묶음에서 뗀 도면 1장만 받으므로 둘을 따로 확인한다.
         // 결과물(낡은 락픽 5개)이 기존 묶음에 들어가 빈칸이 필요 없을 때가 원래 결함 경로다: 빈칸 0개면 뗀 도면이 바닥에 떨어지는 대신
         // 시작 전에 공간 없음으로 거절하고 아무것도 차감하지 않는다. 빈칸 1개면 6주기를 다 돌고 바닥에 떨어진 도면이 없다.
         // 샌드박스에서 lockpick_old는 3급 해금·성공 0%·재료 파괴 0%·망치 소모 0% (run.ps1).
@@ -188,7 +188,7 @@ final class CraftingPhases {
             c.give(p, COPPER, 5);
             c.give(p, SCRAP, 15);
             c.give(p, HAMMER_D, 1);
-            c.give(p, BP_LOCKPICK, 2);
+            giveOldBundle(c, p, BP_LOCKPICK);
             c.give(p, LOCKPICK, 5);
             c.setBalance(p, 10_000);
             int filled = fillExcept(c, p, 0);
@@ -236,7 +236,7 @@ final class CraftingPhases {
             c.give(p, COPPER, 3);
             c.give(p, LUMBER, 3);
             c.give(p, HAMMER_E, 1);
-            c.give(p, BP_PICKAXE, 2);
+            giveOldBundle(c, p, BP_PICKAXE);
             c.setBalance(p, 10_000);
             int filled = fillExcept(c, p, 1);
             long dropped0 = dropped(c, p, BP_PICKAXE);
@@ -397,6 +397,16 @@ final class CraftingPhases {
         }
         Collections.sort(out);
         return out;
+    }
+
+    /** 도면을 1개씩만 쌓게 바꾸기 전에 받은 2장 묶음: 아이템에 옛 최대 스택이 남아 있다. */
+    private static void giveOldBundle(Ctx c, Bot p, String blueprint) {
+        c.run(() -> {
+            var bundle = Ctx.item(blueprint, 1);
+            bundle.editMeta(meta -> meta.setMaxStackSize(64));
+            bundle.setAmount(2);
+            p.player().getInventory().addItem(bundle);
+        });
     }
 
     /** 빈 저장 칸을 keep개만 남기고 흙 64개로 채운다. 채운 칸 수를 돌려준다. */
