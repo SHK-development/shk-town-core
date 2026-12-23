@@ -256,7 +256,7 @@ public class SHKTown extends JavaPlugin {
         }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
-            fishingGuard = FishingGuard.register(this, messages);
+            fishingGuard = FishingGuard.register(this, messages, locations);
         }
         // 농사 차단기도 같다: 초기화가 실패하면 CustomCrops 심기·수확이 막힌 채로 남는다 (farming.md).
         if (getServer().getPluginManager().isPluginEnabled("CustomCrops")) {
