@@ -1325,6 +1325,7 @@ bank:
     REPAIR_FEE: '수리비'
     POLICE_TELEPORT_FEE: '경찰 이동 이용료'
     PAWN_APPRAISAL: '전당포 대리 감정'
+    LOOT_BOX: '생활 상자'
 
 # 스마트폰 (smartphone.md)
 phone:
@@ -1971,10 +1972,19 @@ test-wear:
   all: '<yellow>모두 받기'
   no-space: '가방에 자리가 없습니다'
 
-# 벌목·채광 상자, 낚시 보따리를 열었을 때의 창
+# 벌목·채광·낚시 상자를 열었을 때의 창
 loot-box:
   title: '<white><shift:-8><image:shktown:gui/loot_box><shift:-169><#2F4F94><box>에서 나온 물품'
   no-space: '가방에 자리가 없습니다'
+  money: '<white><money>원'
+  failed: '지금은 열 수 없습니다. 상자는 그대로 있습니다'
+
+# 상자에서 나온 수련서와 아직 기능이 없는 물품
+life-manual:
+  no-license: '같은 분야의 생활 라이센스가 있어야 사용할 수 있습니다'
+  full: '경험치가 가득 찼습니다. 승급한 뒤 사용해 주세요'
+  failed: '지금은 사용할 수 없습니다. 수련서는 그대로 있습니다'
+  locked: '아직 사용할 수 없는 물품입니다'
 
 # 전투 중 장비창
 equipment-combat:

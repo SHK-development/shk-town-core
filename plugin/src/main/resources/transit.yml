@@ -205,7 +205,7 @@ taxi:
     - {ref: taxi_06, name: 대학교남문}
     - {ref: taxi_07, name: 역서삼거리}
     - {ref: taxi_08, name: 기차역광장}
-    - {ref: taxi_09, name: 건물 1}
+    - {ref: taxi_09, name: 제련소}
     - {ref: taxi_10, name: 결혼식장·종합경기장}
     - {ref: taxi_11, name: 종합경기장}
     - {ref: taxi_12, name: 시청서문}
@@ -249,18 +249,18 @@ taxi:
     - {ref: building_11, name: 서부주택단지}
     - {ref: building_12, name: 목공가구점}
     - {ref: building_13, name: 가구점}
-    - {ref: building_14, name: 경찰서}
+    - {ref: building_14, name: 경찰청}
     - {ref: building_15, name: 방송국}
     - {ref: building_16, name: 119안전센터}
     - {ref: building_17, name: 병원}
-    - {ref: building_18, name: 미정 1, open: false}
-    - {ref: building_19, name: 미정 2, open: false}
-    - {ref: building_20, name: 미정 3, open: false}
-    - {ref: building_21, name: 미정 4, open: false}
-    - {ref: building_22, name: 미정 5, open: false}
-    - {ref: building_23, name: 미정 6, open: false}
-    - {ref: building_24, name: 미정 7, open: false}
-    - {ref: building_25, name: 미정 8, open: false}
+    - {ref: building_18, name: 상어항 물류센터}
+    - {ref: building_19, name: 대학교 남쪽}
+    - {ref: building_20, name: 중앙상가 동쪽}
+    - {ref: building_21, name: SOSTCO}
+    - {ref: building_22, name: 국회의사당 남쪽}
+    - {ref: building_23, name: 남부상가 서쪽}
+    - {ref: building_24, name: 문화방송원}
+    - {ref: building_25, name: 법원 북쪽}
     - {ref: building_26, name: 제련소}
     - {ref: building_27, name: 아파트단지 북쪽 입구}
     - {ref: building_28, name: 아파트단지 서쪽 입구}
@@ -269,28 +269,28 @@ taxi:
     - {ref: building_31, name: 서부아파트 북단지 남쪽 입구}
     - {ref: building_32, name: 서부아파트 남단지 서쪽 입구}
     - {ref: building_33, name: 서부아파트 남단지 동쪽 입구}
-    - {ref: building_34, name: 미정 9, open: false}
-    - {ref: building_35, name: 미정 10, open: false}
-    - {ref: building_36, name: 미정 11, open: false}
-    - {ref: building_37, name: 미정 12, open: false}
-    - {ref: building_38, name: 미정 13, open: false}
-    - {ref: building_39, name: 미정 14, open: false}
-    - {ref: building_40, name: 미정 15, open: false}
-    - {ref: building_41, name: 미정 16, open: false}
-    - {ref: building_42, name: 미정 17, open: false}
-    - {ref: building_43, name: 미정 18, open: false}
-    - {ref: building_44, name: 미정 19, open: false}
-    - {ref: building_45, name: 미정 20, open: false}
-    - {ref: building_46, name: 미정 21, open: false}
-    - {ref: building_47, name: 미정 22, open: false}
-    - {ref: building_48, name: 미정 23, open: false}
-    - {ref: building_49, name: 미정 24, open: false}
-    - {ref: building_50, name: 미정 25, open: false}
-    - {ref: building_51, name: 미정 26, open: false}
-    - {ref: building_52, name: 미정 27, open: false}
-    - {ref: building_53, name: 미정 28, open: false}
-    - {ref: building_54, name: 미정 29, open: false}
-    - {ref: building_55, name: 미정 30, open: false}
+    - {ref: building_34, name: 역전상가}
+    - {ref: building_35, name: 북부경찰서}
+    - {ref: building_36, name: 대학교 북쪽}
+    - {ref: building_37, name: 대학교 서쪽}
+    - {ref: building_38, name: 대학교 남서쪽}
+    - {ref: building_39, name: 대학교 중앙북쪽}
+    - {ref: building_40, name: 대학교 중앙남쪽}
+    - {ref: building_41, name: 대학교 동남쪽}
+    - {ref: building_42, name: 중앙상가 북서쪽}
+    - {ref: building_43, name: 중앙상가 북동쪽}
+    - {ref: building_44, name: 중앙상가 남쪽}
+    - {ref: building_45, name: 중앙상가 남부구역}
+    - {ref: building_46, name: SBC 서쪽}
+    - {ref: building_47, name: 명예의전당 서쪽}
+    - {ref: building_48, name: 명예의전당 동쪽}
+    - {ref: building_49, name: 남부공원}
+    - {ref: building_50, name: 법원 남쪽}
+    - {ref: building_51, name: 국회의사당}
+    - {ref: building_52, name: 상어항 동부구역}
+    - {ref: building_53, name: 항만 물류서쪽}
+    - {ref: building_54, name: 항만 물류동쪽}
+    - {ref: building_55, name: 대학교 동북쪽}
 
 # 정류장에 서는 버스와 택시 승차장 표지판의 모양. 지점에 서서 바라본 쪽 앞에 놓인다.
 objects:

@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.core.transit;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -12,9 +13,8 @@ import java.util.Optional;
 public final class TaxiMapPlan {
     public static final int MARK_WIDTH = 13;
     public static final int MARK_HEIGHT = 11;
-    /** 표식이 겹칠 때 차례로 시도하는 자리. */
-    private static final int[][] SHIFTS = {{0, 0}, {0, -11}, {0, 11}, {-13, 0}, {13, 0}, {-13, -11}, {13, -11}, {-13, 11},
-            {13, 11}, {0, -22}, {0, 22}, {-26, 0}, {26, 0}};
+    /** 표식이 겹칠 때 가까운 순서로 시도하는 자리. 표식 하나가 막는 자리는 많아야 넷이라 한 구역에 스무 곳이 몰려도 빈자리가 남는다. */
+    private static final List<int[]> SHIFTS = shifts(5);
 
     private final TaxiMap map;
     private final List<Mark> marks;
@@ -143,6 +143,17 @@ public final class TaxiMapPlan {
     }
 
     // --- 자리 계산 ---
+
+    private static List<int[]> shifts(int steps) {
+        var shifts = new ArrayList<int[]>();
+        for (int row = -steps; row <= steps; row++) {
+            for (int column = -steps; column <= steps; column++) {
+                shifts.add(new int[] {column * MARK_WIDTH, row * MARK_HEIGHT});
+            }
+        }
+        shifts.sort(Comparator.comparingInt(shift -> shift[0] * shift[0] + shift[1] * shift[1]));
+        return List.copyOf(shifts);
+    }
 
     /** 표식을 목록 순서대로 놓는다. 먼저 놓인 표식과 겹치면 가까운 빈자리로 옮기고, 모두 차 있으면 제자리에 둔다. */
     public static List<Placed> place(List<Mark> marks, TaxiMap.Area view, Box frame) {
