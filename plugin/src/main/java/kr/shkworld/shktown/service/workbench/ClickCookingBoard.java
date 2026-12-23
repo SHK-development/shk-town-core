@@ -43,11 +43,14 @@ import java.util.stream.IntStream;
  * </ul>
  */
 public final class ClickCookingBoard {
-    /** 열기 요청 뒤 이 틱 동안은 같은 플레이어의 우클릭을 무시한다 (비동기 열기가 끝나기 전 중복 요청 방지). */
+    /** 열기 요청 뒤 이 틱 동안은 같은 조리대의 우클릭을 무시한다 (열리기 전 중복 요청과 거절 안내 도배 방지). 다른 조리대는 바로 쓸 수 있다. */
     private static final long OPEN_GRACE_TICKS = 40;
     /** 조리를 시작하지 못한 상태에서 좌클릭마다 다시 시도할 때의 최소 간격 (안내 도배 방지). */
     private static final long START_RETRY_TICKS = 20;
     private static final long SWEEP_TICKS = 10;
+
+    /** 마지막 열기 요청: 조리대 위치와 우클릭을 무시할 마지막 틱. */
+    private record OpenRequest(org.bukkit.Location bench, long until) {}
 
     private record Spot(String world, double x, double y, double z) {}
 
@@ -57,7 +60,7 @@ public final class ClickCookingBoard {
     private final Messages messages;
     private final BoardDisplay display;
     private final BoardView view = new BoardView();
-    private final Map<UUID, Long> opening = new HashMap<>();
+    private final Map<UUID, OpenRequest> opening = new HashMap<>();
     private final Map<UUID, Long> startTried = new HashMap<>();
     private final Set<UUID> guided = new HashSet<>();
     private List<Spot> spots = List.of();
@@ -154,10 +157,11 @@ public final class ClickCookingBoard {
             return;
         }
         long now = plugin.getServer().getCurrentTick();
-        if (opening.getOrDefault(id, 0L) > now) {
+        var asked = opening.get(id);
+        if (asked != null && asked.until() > now && asked.bench().equals(center)) {
             return;
         }
-        opening.put(id, now + OPEN_GRACE_TICKS);
+        opening.put(id, new OpenRequest(center, now + OPEN_GRACE_TICKS));
         engine.open(player, placed.station().id(), center, view);
     }
 
