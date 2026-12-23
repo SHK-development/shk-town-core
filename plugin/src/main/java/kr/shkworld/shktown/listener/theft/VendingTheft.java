@@ -103,6 +103,7 @@ public final class VendingTheft implements Listener {
     private final Map<UUID, Picking> picking = new HashMap<>();
     private BukkitTask ticker;
     /** 버프 값을 읽는 창구 (COOK-REQ-043). 능력치 기능이 꺼졌으면 NONE. */
+    private java.util.function.Predicate<Player> personFirst = player -> false;
     private BuffLookup buffs = BuffLookup.NONE;
     /** 알파 플레이 기록 (alpha-data.md): 락픽·미니게임·절도 판정 결과. */
     private PlayEvents events = PlayEvents.NONE;
@@ -146,6 +147,11 @@ public final class VendingTheft implements Listener {
     /** 신고를 받을 근무 중 경찰을 알려 주는 곳. 지정하지 않거나 null이면 권한 보유자에게만 간다. */
     public void policeOnDuty(Supplier<? extends Collection<UUID>> onDuty) {
         this.policeOnDuty = onDuty == null ? Set::of : onDuty;
+    }
+
+    /** 자판기 앞에 선 사람을 누른 우클릭이면 자판기는 반응하지 않는다 (프로필). */
+    public void personFirst(java.util.function.Predicate<Player> personFirst) {
+        this.personFirst = personFirst;
     }
 
     /** 버프 연동. 지정하지 않으면 버프 없음. */
@@ -194,7 +200,7 @@ public final class VendingTheft implements Listener {
         }
         String key = key(event.getClickedBlock());
         var site = sites.get(key);
-        if (site == null) {
+        if (site == null || personFirst.test(event.getPlayer())) {
             return;
         }
         event.setCancelled(true);

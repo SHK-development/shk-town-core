@@ -254,7 +254,8 @@ public final class ProfessionBootstrap {
     public ProfessionBootstrap(JavaPlugin plugin, DataSource database, PromotionService promotions, String currency,
                                ServiceGate gate, Messages messages, TreasuryStorage treasury,
                                ProfessionalSlotSettings slots, kr.shkworld.shktown.service.audit.AdminAudit audit,
-                               Supplier<LocationRefs> refs, LiveConfigs configs, NpcDeals npc)
+                               Supplier<LocationRefs> refs, LiveConfigs configs, NpcDeals npc,
+                               java.util.function.Predicate<org.bukkit.entity.Player> personFirst)
             throws IOException, SQLException {
         this.plugin = plugin;
         this.refs = refs;
@@ -319,10 +320,10 @@ public final class ProfessionBootstrap {
         var views = new WorkbenchViews(bench, menu, benchView);
         events.registerEvents(menu, plugin);
         events.registerEvents(benchView, plugin);
-        events.registerEvents(new WorkbenchListener(engine, views, item -> certificates.profession(item).isPresent()), plugin);
+        events.registerEvents(new WorkbenchListener(engine, views, item -> certificates.profession(item).isPresent(), personFirst), plugin);
         board = new ClickCookingBoard(plugin, engine, clickBoard, messages);
         board.enable();
-        events.registerEvents(new ClickCookingListener(board, item -> certificates.profession(item).isPresent()), plugin);
+        events.registerEvents(new ClickCookingListener(board, item -> certificates.profession(item).isPresent(), personFirst), plugin);
         events.registerEvents(new WorkbenchBlockGuard(engine, messages), plugin);
         events.registerEvents(new CertificateListener(plugin, certificates, licenses, tasks, gate, messages), plugin);
         for (var profession : professions.values()) {

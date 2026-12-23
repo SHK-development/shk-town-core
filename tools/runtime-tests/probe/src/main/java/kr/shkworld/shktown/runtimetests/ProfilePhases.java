@@ -55,6 +55,7 @@ final class ProfilePhases {
         open(c, seer, other);
         range(c, seer, other);
         phone(c, seer, other);
+        behind(c, seer, other);
         contact(c, seer, other);
         transfer(c, seer, other);
         trade(c, seer, other);
@@ -238,6 +239,56 @@ final class ProfilePhases {
                             && used.contains(OTHER) && kept && usedFar.contains(OTHER) && keptFar && spent,
                     "휴대폰을 들고 2블록 '" + near + "', 4.5블록 '" + far + "', 그때 열린 폰 " + both + ", 사람이 없을 때 " + alone
                             + ", 확장권을 들고 '" + used + "' 남음 " + kept + ", 4.5블록 '" + usedFar + "' 남음 " + keptFar + ", 사람이 없으면 쓰임 " + spent);
+        });
+    }
+
+    /** 사람 뒤에 작업대, 도마, 자판기가 있어도 프로필만 한 번 열린다. 블록 좌표는 run.ps1의 profile 단계가 등록한다. */
+    private static void behind(Ctx c, Bot seer, Bot other) {
+        c.scenario("PROF-behind", REFS, () -> {
+            var opens = new java.util.ArrayList<String>();
+            var counter = new org.bukkit.event.Listener() { };
+            c.run(() -> Bukkit.getPluginManager().registerEvent(org.bukkit.event.inventory.InventoryOpenEvent.class, counter,
+                    org.bukkit.event.EventPriority.MONITOR, (listener, event) -> opens.add("열림"), c.plugin));
+            var wrong = new java.util.ArrayList<String>();
+            sneak(c, seer, true);
+            for (var place : java.util.Map.of("작업대", 3, "도마", 7, "자판기", 5).entrySet()) {
+                for (var item : java.util.Arrays.asList(PHONE, TICKET, WorkbenchPhases.WOOD_CERT, WorkbenchPhases.LOG_E,
+                        "minecraft:iron_pickaxe", null)) {
+                    face(c, seer, other, 3.5);
+                    c.run(() -> seer.player().getInventory().setItem(0, item == null ? null
+                            : item.startsWith("minecraft:") ? new ItemStack(Material.IRON_PICKAXE) : Ctx.item(item, 1)));
+                    opens.clear();
+                    c.run(() -> {
+                        seer.take();
+                        seer.useOn(Bukkit.getWorlds().getFirst().getBlockAt(3, -60, place.getValue()));
+                        seer.useMainHand();
+                    });
+                    c.ticks(5);
+                    var title = title(c, seer);
+                    var lines = c.main(seer::take);
+                    boolean kept = item == null || c.main(() -> !seer.player().getInventory().getItemInMainHand().isEmpty());
+                    if (!title.contains(OTHER) || opens.size() != 1 || Ctx.has(lines, "락픽") || !kept) {
+                        wrong.add(place.getKey() + " " + item + ": '" + title + "' 열린 수 " + opens.size() + " 남음 " + kept + " " + lines);
+                    }
+                }
+            }
+            face(c, seer, other, 8);
+            c.run(() -> {
+                seer.take();
+                seer.useOn(Bukkit.getWorlds().getFirst().getBlockAt(3, -60, 5));
+            });
+            c.ticks(5);
+            boolean vending = Ctx.has(c.main(seer::take), "락픽");
+            sneak(c, seer, false);
+            c.run(() -> seer.useOn(Bukkit.getWorlds().getFirst().getBlockAt(3, -60, 3)));
+            c.ticks(20);
+            opens.clear();
+            var bench = title(c, seer);
+            c.run(() -> org.bukkit.event.HandlerList.unregisterAll(counter));
+            c.run(() -> seer.player().closeInventory());
+            c.check("PROF-behind", REFS, wrong.isEmpty() && vending && !bench.contains(OTHER),
+                    "작업대, 도마, 자판기 앞의 사람을 3.5블록에서 누르면 프로필만 한 번 열린다. 잘못된 것 " + wrong
+                            + " / 사람이 없으면 자판기 반응 " + vending + ", 작업대 화면 '" + bench + "'");
         });
     }
 

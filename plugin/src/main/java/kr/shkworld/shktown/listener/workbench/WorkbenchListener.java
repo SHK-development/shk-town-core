@@ -5,6 +5,7 @@ import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.service.workbench.WorkbenchView;
+import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -24,9 +25,16 @@ public final class WorkbenchListener implements Listener {
     private final WorkbenchView view;
     private final java.util.function.Predicate<org.bukkit.inventory.ItemStack> handledElsewhere;
 
-    /** @param handledElsewhere 손에 든 아이템을 다른 기능이 우클릭으로 쓰면 true (자격증 장착) */
+    private final java.util.function.Predicate<Player> personFirst;
+
+    /**
+     * @param handledElsewhere 손에 든 아이템을 다른 기능이 우클릭으로 쓰면 true (자격증 장착)
+     * @param personFirst 작업대 앞에 선 사람을 누른 우클릭이면 true (프로필)
+     */
     public WorkbenchListener(WorkbenchEngine engine, WorkbenchView view,
-                             java.util.function.Predicate<org.bukkit.inventory.ItemStack> handledElsewhere) {
+                             java.util.function.Predicate<org.bukkit.inventory.ItemStack> handledElsewhere,
+                             java.util.function.Predicate<Player> personFirst) {
+        this.personFirst = personFirst;
         this.engine = engine;
         this.view = view;
         this.handledElsewhere = handledElsewhere;
@@ -52,7 +60,7 @@ public final class WorkbenchListener implements Listener {
     public void onInteract(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getHand() != EquipmentSlot.HAND
                 || event.getClickedBlock() == null
-                || handledElsewhere.test(event.getPlayer().getInventory().getItemInMainHand())) {
+                || handledElsewhere.test(event.getPlayer().getInventory().getItemInMainHand()) || personFirst.test(event.getPlayer())) {
             return;
         }
         var block = event.getClickedBlock();

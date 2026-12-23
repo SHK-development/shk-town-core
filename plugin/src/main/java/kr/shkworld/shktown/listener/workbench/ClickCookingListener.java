@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.listener.workbench;
 
 import kr.shkworld.shktown.service.workbench.ClickCookingBoard;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -20,15 +21,21 @@ public final class ClickCookingListener implements Listener {
     private final ClickCookingBoard board;
     private final Predicate<ItemStack> handledElsewhere;
 
-    /** @param handledElsewhere 손에 든 아이템을 다른 기능이 우클릭으로 쓰면 true (자격증 장착) */
-    public ClickCookingListener(ClickCookingBoard board, Predicate<ItemStack> handledElsewhere) {
+    private final Predicate<Player> personFirst;
+
+    /**
+     * @param handledElsewhere 손에 든 아이템을 다른 기능이 우클릭으로 쓰면 true (자격증 장착)
+     * @param personFirst 조리대 앞에 선 사람을 누른 우클릭이면 true (프로필)
+     */
+    public ClickCookingListener(ClickCookingBoard board, Predicate<ItemStack> handledElsewhere, Predicate<Player> personFirst) {
+        this.personFirst = personFirst;
         this.board = board;
         this.handledElsewhere = handledElsewhere;
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
-        if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getClickedBlock() == null) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getClickedBlock() == null || personFirst.test(event.getPlayer())) {
             return;
         }
         var block = event.getClickedBlock();

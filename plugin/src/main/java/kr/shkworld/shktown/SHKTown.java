@@ -56,6 +56,8 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.listener.theft.VendingTheft vendingTheft;
     private kr.shkworld.shktown.listener.civil.StolenGoodsGuard stolenGoods;
     private kr.shkworld.shktown.listener.item.ItemSafetyListener itemSafety;
+    /** 지금 우클릭이 앞에 선 사람의 프로필을 여는 것인가. */
+    private java.util.function.Predicate<org.bukkit.entity.Player> profileClick = player -> false;
     /** 퇴근할 때 회수하는 공무직 전용 물품 ID. */
     private volatile java.util.Set<String> issuedItems = java.util.Set.of();
     private kr.shkworld.shktown.listener.pawn.Pawnshop pawnshop;
@@ -450,6 +452,7 @@ public class SHKTown extends JavaPlugin {
         getServer().getPluginManager().registerEvents(menu, this);
         var opener = new kr.shkworld.shktown.listener.profile.ProfileOpener(this, menu, this::usedOnPeople);
         getServer().getPluginManager().registerEvents(opener, this);
+        profileClick = opener::claims;
         if (smartphone != null) {
             smartphone.yields(opener::claims);
         }
@@ -1259,7 +1262,7 @@ public class SHKTown extends JavaPlugin {
             try {
                 professions = new kr.shkworld.shktown.bootstrap.ProfessionBootstrap(this, licenseDatabase,
                         economy.promotions(licenses), currency, gate, messages, treasuryStorage, professionalSlots,
-                        adminAudit, locations::refs, configs, npcDeals);
+                        adminAudit, locations::refs, configs, npcDeals, player -> profileClick.test(player));
                 professions.buffs(livingJobs == null ? null : livingJobs.buffs());
                 professions.playEvents(alphaData.events());
                 if (livingJobs != null) {
@@ -1327,6 +1330,7 @@ public class SHKTown extends JavaPlugin {
                 vendingTheft = new kr.shkworld.shktown.listener.theft.VendingTheft(this, messages, gate, theftSettings,
                         licenseDatabase, () -> professions == null ? null : professions.progress(),
                         getConfig().getBoolean("theft.enabled", false), adminAudit, locations.refs());
+                vendingTheft.personFirst(player -> profileClick.test(player));
                 vendingTheft.buffs(livingJobs == null ? null : livingJobs.buffs());
                 vendingTheft.playEvents(alphaData.events());
                 vendingTheft.police(police);

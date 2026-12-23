@@ -1114,6 +1114,9 @@ function Invoke-PhaseStep([string]$phase) {
                 if ($bench -notmatch $placed) { throw "workbench.yml 치환 실패: $id" }
                 $bench = $bench -replace $placed, ('${1}[{ref: wb_' + $id + '}]')
             }
+            if ($phase -eq 'profile') {
+                $bench = $bench.Replace('{ref: wb_cooking_cutting_board}', '"world,3,-60,7"')
+            }
             if ($phase -eq 'load-workbench') {
                 # 부하 시험은 여러 봇이 블록 없이 같은 작업대를 함께 연다.
                 $bench = $bench -replace '(?s)(\n  woodworking_basic:.*?max-users: )1\b', '${1}0'
@@ -1355,8 +1358,10 @@ function Invoke-PhaseStep([string]$phase) {
             $axConfig = git -C $ServerRepo show "${ItemsBranch}:plugins/AxTrade/config.yml" | Out-String
             if ($axConfig -notmatch 'shift-click-send-request:') { throw 'AxTrade config.yml에 shift-click-send-request가 없습니다' }
             Write-Text (Join-Path $Server 'plugins\AxTrade\config.yml') ($axConfig -replace 'shift-click-send-request: true', 'shift-click-send-request: false')
-            Write-CoreConfig $coreUrl -Extra "ui:`n  transfer-menu: 'shk-transfer'`n  phone-menu: 'shk-phone'"
+            Write-CoreConfig $coreUrl -Extra "ui:`n  transfer-menu: 'shk-transfer'`n  phone-menu: 'shk-phone'`ntheft:`n  enabled: true"
+            Write-Text (Join-Path $coreData 'theft-sites.yml') "vending: ['world,3,-60,5']`n"
             try { Invoke-Phase $phase } finally {
+                Remove-RtPath (Join-Path $coreData 'theft-sites.yml')
                 Write-CoreConfig $coreUrl
                 Remove-RtPath (Join-Path $Server $axTrade); Remove-RtPath (Join-Path $Server 'plugins\AxTrade')
             }

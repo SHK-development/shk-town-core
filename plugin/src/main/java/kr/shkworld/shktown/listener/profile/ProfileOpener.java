@@ -80,9 +80,10 @@ public final class ProfileOpener implements Listener {
         return tick != null && plugin.getServer().getCurrentTick() - tick <= 1;
     }
 
-    /** 이 우클릭은 프로필을 여는 것이다. 휴대폰처럼 먼저 반응하는 물건이 양보한다. */
+    /** 이 우클릭은 프로필을 여는 것이다. 휴대폰처럼 먼저 반응하는 물건과, 사람 뒤에 있는 작업대나 자판기가 양보한다. */
     public boolean claims(Player player) {
-        return justOpened(player) || player.isSneaking() && aimed(player).filter(target -> allowed(player, target)).isPresent();
+        return justOpened(player) || player.isSneaking() && !held(player.getInventory().getItemInMainHand(), player)
+                && aimed(player).filter(target -> allowed(player, target)).isPresent();
     }
 
     /**
@@ -92,8 +93,7 @@ public final class ProfileOpener implements Listener {
     @EventHandler(priority = EventPriority.NORMAL)
     public void beforeUse(PlayerInteractEvent event) {
         yielded = null;
-        if (event.getItem() != null && !(event.getItem().getItemMeta() instanceof Damageable meta && meta.hasMaxDamage())
-                && event.getItem().getType().getMaxDurability() == 0 && farClick(event) && claims(event.getPlayer())) {
+        if (event.getItem() != null && farClick(event) && !durable(event.getItem()) && claims(event.getPlayer())) {
             yielded = event;
             blockUse = event.useInteractedBlock();
             event.setUseItemInHand(Result.DENY);
@@ -110,6 +110,10 @@ public final class ProfileOpener implements Listener {
         }
         var player = event.getPlayer();
         aimed(player).filter(target -> open(player, target)).ifPresent(target -> event.setCancelled(true));
+    }
+
+    private static boolean durable(ItemStack item) {
+        return item.getType().getMaxDurability() > 0 || item.getItemMeta() instanceof Damageable meta && meta.hasMaxDamage();
     }
 
     private static boolean farClick(PlayerInteractEvent event) {
