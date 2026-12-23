@@ -213,6 +213,8 @@ public final class LivingBootstrap {
                 configs.registerKeys(yaml -> LiveConfigs.Change.of(() -> dexValues.totals(dexTotals(yaml))), "dex.totals");
                 xpPlaceholders.extend(dexValues::placeholder, "dex_");
             }
+            xpPlaceholders.extend(kr.shkworld.shktown.integration.placeholder.MoneyPlaceholders::value,
+                    kr.shkworld.shktown.integration.placeholder.MoneyPlaceholders.PREFIX);
             xpPlaceholders.register();
             healthHud.enable(); // 값(PlaceholderAPI)이 있을 때만 HUD를 띄운다
         } else {
