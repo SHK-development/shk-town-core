@@ -310,8 +310,9 @@ final class EnchantPhases {
             close(c, p);
             c.sleep(3_500);
             c.check("EN-cancel", "끝나기 전에 닫으면 장비와 서적이 돌아오고 비용도 없다", working && c.count(p, HAT) == 2 && c.count(p, BOOK) == 1
-                    && c.balance(p) == 150_000 && !trayed(c, p) && !describe(find(c, p, HAT)).contains("체력 +"),
-                    "잔액=" + c.balance(p) + " 모자=" + c.count(p, HAT) + " 서적=" + c.count(p, BOOK));
+                    && c.balance(p) == 150_000 && !trayed(c, p) && !describe(find(c, p, HAT)).contains("| 최대 체력 +"),
+                    "진행=" + working + " 창에 남음=" + trayed(c, p) + " 잔액=" + c.balance(p) + " 모자=" + c.count(p, HAT) + " 서적=" + c.count(p, BOOK)
+                            + " " + describe(find(c, p, HAT)));
 
             c.clearInventory(p);
             put(c, p, 9, Ctx.item(HAT, 1));
@@ -481,7 +482,7 @@ final class EnchantPhases {
             last[0] = p;
             var made = describe(find(c, p, HAT));
             c.check("EN-crash-done", "마법부여가 끝난 직후 꺼져도 붙은 장비가 하나 돌아오고 서적은 되살아나지 않으며 비용도 한 번이다", done
-                    && c.count(p, HAT) == 1 && c.count(p, BOOK) == 0 && made.contains("최대 체력 +") && c.balance(p) == 40_000,
+                    && c.count(p, HAT) == 1 && c.count(p, BOOK) == 0 && made.contains("| 최대 체력 +") && c.balance(p) == 40_000,
                     made + " 서적=" + c.count(p, BOOK) + " 잔액=" + c.balance(p));
 
             // 개조 한 번을 실패한 직후 꺼진다
@@ -694,7 +695,15 @@ final class EnchantPhases {
     }
 
     private static void effects(Ctx c, Bot p) {
+        c.console("shktown-tutorial-complete " + p.id); // 튜토리얼 중에는 배고픔이 줄지 않는다
         c.scenario("EN-effects", REFS, () -> {
+            c.run(() -> Bukkit.getScheduler().runTaskTimer(c.plugin, task -> {
+                if (Bukkit.getPlayer(p.id) != p.player()) {
+                    task.cancel(); // 나갔거나 다시 접속했다
+                } else {
+                    p.tick();
+                }
+            }, 1, 1));
             c.clearInventory(p);
             c.sleep(3_200);
             double plainFall = fall(c, p);
@@ -720,11 +729,12 @@ final class EnchantPhases {
                 spot.setBlockData(Material.LADDER.createBlockData("[facing=south]"));
                 p.player().teleport(spot.getLocation().add(0.5, 0, 0.5));
             });
-            boolean climbing = becomes(c, p, Attribute.GRAVITY, 0.056);
+            boolean climbing = becomes(c, p, Attribute.GRAVITY, 0.044); // 0.08 - 0.12 × 30%
+            var spotType = c.main(() -> spot.getType() + "/" + p.player().getLocation().getBlock().getType() + "/" + p.player().isClimbing());
             c.run(() -> p.player().teleport(home));
             double after = value(c, p, Attribute.GRAVITY);
             boolean stays = c.main(() -> !p.player().isClimbing()) && becomes(c, p, Attribute.GRAVITY, 0.08);
-            c.check("EN-climb", "사다리에 있는 동안만 중력이 줄고 순간이동하면 돌아온다", climbing && stays, "사다리=" + climbing + " 직후=" + after);
+            c.check("EN-climb", "사다리에 있는 동안만 중력이 줄고 순간이동하면 돌아온다", climbing && stays, "사다리=" + climbing + " 직후=" + after + " 블록=" + spotType);
 
             c.run(() -> {
                 spot.setType(Material.WATER, false);
@@ -737,7 +747,7 @@ final class EnchantPhases {
             c.command(p, "장비 해제 허리", "벗었습니다", T);
             boolean off = becomes(c, p, Attribute.WATER_MOVEMENT_EFFICIENCY, 0) && becomes(c, p, Attribute.SNEAKING_SPEED, 0.3)
                     && becomes(c, p, Attribute.OXYGEN_BONUS, 0) && becomes(c, p, Attribute.MOVEMENT_SPEED, 0.1);
-            c.check("EN-swim", "물속에서는 물속 이동 효율이 붙고, 물속에서 장비를 벗으면 모든 값이 원래대로다", surface && off, "효율=" + swim);
+            c.check("EN-swim", "물속에서는 물속 이동 효율이 붙고, 물속에서 장비를 벗으면 모든 값이 원래대로다", surface && off, "효율=" + swim + " 물속=" + surface + " 원래대로=" + off);
 
             hold(c, p, BELT, 1, "장비 착용", "착용했습니다");
             c.await(() -> p.player().getAttribute(Attribute.WATER_MOVEMENT_EFFICIENCY).getValue() > 0, T);
@@ -798,7 +808,7 @@ final class EnchantPhases {
             double fist = punch(c, p, q, null, pushes);
             double strong = pushes.last;
             double tool = punch(c, p, q, "shktown:logging_axe_e", pushes);
-            c.check("EN-fist", "강타 +3은 맨손(1 → 4)에만 더해지고 도구(5)에는 더해지지 않는다", fist == 4 && tool == 5, "맨손=" + fist + " 도구=" + tool);
+            c.check("EN-fist", "강타 +3은 맨손(1 → 4, 체력 20)에만 더해지고 도구(5, 체력 25)에는 더해지지 않는다", fist == 20 && tool == 25, "맨손=" + fist + " 도구=" + tool);
 
             c.run(() -> p.player().getInventory().setItem(9, Ctx.item(HAT, 1)));
             c.run(() -> p.player().performCommand("장비"));

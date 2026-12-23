@@ -188,6 +188,12 @@ final class Bot {
         }
     }
 
+    /** 연결이 매 틱 하는 플레이어 틱. 물에 들어갔는지 같은 상태는 이때 갱신된다. */
+    void tick() {
+        ensureLoaded();
+        handle.doTick();
+    }
+
     /** 매 틱 장비 칸의 변화를 살펴 장비 변경 이벤트를 낸다. 실제 접속은 연결이 플레이어를 틱하면서 하는 일이다. */
     void detectEquipment() {
         handle.detectEquipmentUpdates();
