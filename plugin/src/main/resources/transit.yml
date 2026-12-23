@@ -148,12 +148,12 @@ taxi:
     # 남쪽(+z)으로 줄을 바꿔 가며 spacing블록마다 놓인다. count는 일반과 VIP 각각의 칸 수이고 시험 운행용 한 칸이 더 있다.
     # 이 값이면 첫 칸에서 동쪽 1440, 남쪽 640블록까지 쓴다. spacing이 플레이어가 보이는 거리(128)보다 작으면 옆 칸 승객이 보인다.
     cells: {first: taxi_scene_1, spacing: 160, count: 20, per-row: 10}
-    speed: 10               # 거리가 흐르는 속도(블록/초)
+    speed: 15               # 거리가 흐르는 속도(블록/초)
     eye: {right: 0.6, up: 1.55, forward: -0.02}  # 승객의 눈 위치
     # 모델: 아이템, 기준에서 앞(forward)과 위(up), 배율(scale). 거리는 길이 length인 조각 count개를 이어 돌린다
-    cabin: {item: 'shktown:taxi_cabin', forward: 1.2, up: 1.17, scale: 2}
+    cabin: {item: 'shktown:taxi_cabin', forward: 1.2, up: 1.17, scale: 2.25}
     sky: {item: 'shktown:taxi_sky', forward: 17.5, up: 16, scale: 52}
-    street: {item: 'shktown:taxi_street', up: 7.5, scale: 21.3333, length: 64, count: 4}
+    street: {item: 'shktown:taxi_street', up: 11.25, scale: 32, length: 96, count: 3}
     turn: 180               # 모델의 앞(+z)을 바라보는 방향에 맞추는 회전(도)
     brightness: 15          # 모델의 밝기 (0~15)
     # 타기 전과 도착하기 전 seconds초 동안 어두워지고, 옮긴 뒤 같은 시간 동안 밝아진다. text는 화면을 덮는 글자이고 비우면 어두워지지 않는다
