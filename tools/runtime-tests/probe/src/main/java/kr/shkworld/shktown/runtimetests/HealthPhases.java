@@ -26,7 +26,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
  *   <li>VH-damage: 일반·낙하·몹 피해가 배율(5)만큼 가상 체력에서 깎이고, 바닐라 체력은 가득, %shktown_health_current%가 같다.</li>
  *   <li>VH-nodeath: 0HP가 되어도 실제 사망 없이 기절(기절 체력 20). 기절 중 채팅·이동·공격·생활 작업이 막힌다.
  *       기절 체력이 0이 되면 실제 사망 없이 부활 체력 30.</li>
- *   <li>VH-regen: 배고픔 99면 회복 없음, 100이면 회복하다 30에서 멈춤, 바닐라 회복(SATIATED·REGEN) 취소.</li>
+ *   <li>VH-regen: 배고픔 79면 회복 없음, 90이면 회복하다 30에서 멈춤, 바닐라 회복(SATIATED·REGEN) 취소.</li>
  * </ul>
  * 한계: 피해는 {@code Player#damage}로 낸다(실제 낙하·몹 AI 아님). 기절 제한시간 만료(5분)는 단위 테스트(HealthRulesTest)로 본다.
  * 피격 효과·이동 제한 체감은 클라이언트 검증(L4·L5)이다.
@@ -122,7 +122,7 @@ final class HealthPhases {
 
     /**
      * 기절 중 접속 종료 = 즉시 사망 (개발자 결정 2026-12-16 ③④): 접속 종료 때 페널티(보유 돈 5% [임시]), 다음 접속 때 병원
-     * (설정 없음 → 월드 스폰)에서 체력 30으로 부활. 한계: 서버가 갑자기 꺼진 경우(PDC 기절 표시)는 프로브로 재현하지 않는다.
+     * (설정 없음 → 월드 스폰)에서 체력 100으로 부활. 한계: 서버가 갑자기 꺼진 경우(PDC 기절 표시)는 프로브로 재현하지 않는다.
      */
     private static void quitDeath(Ctx c, Bot p) {
         var id = p.id;
@@ -143,7 +143,7 @@ final class HealthPhases {
             c.sleep(2_000);
             c.join(BOT, ADMIN);
             boolean revived = c.await(() -> online(id) != null && ph(c, id, "health_fainted").equals("false")
-                    && ph(c, id, "health_current").equals("30"), 5_000);
+                    && ph(c, id, "health_current").equals("100"), 5_000);
             double spawnDistance = c.main(() -> online(id).getLocation().distance(online(id).getWorld().getSpawnLocation()));
             boolean markCleared = c.main(() -> online(id).getPersistentDataContainer().getKeys().stream()
                     .noneMatch(k -> k.getKey().equals("revive_at") || k.getKey().equals("faint")));
@@ -151,7 +151,7 @@ final class HealthPhases {
             double after = balance(c, id);
             double expected = before - Math.floor(before * 0.05);
             boolean penalty = before < 0 || Math.abs(after - expected) < 0.01; // Vault 없음이면 판정하지 않음
-            c.check("VH-quit-death", "기절 중 접속 종료 → 사망·페널티 5%, 재접속 시 병원(스폰) 체력 30, 표시 지움",
+            c.check("VH-quit-death", "기절 중 접속 종료 → 사망·페널티 5%, 재접속 시 병원(스폰) 체력 100, 표시 지움",
                     faintedBefore && revived && spawnDistance < 3 && markCleared && penalty,
                     "기절=" + faintedBefore + " 부활=" + revived + " 스폰거리=" + spawnDistance + " 표시지움=" + markCleared
                             + " 잔액=" + before + "→" + after + "(기대 " + expected + ")");
@@ -286,7 +286,7 @@ final class HealthPhases {
                     "채팅차단=" + chatBlocked + " 이동거리=" + moved + " 텔레포트=" + teleported + "(" + afterTeleport + ")"
                             + " 작업차단=" + workBlocked + " 좀비체력=" + zombieBefore + "→" + zombieAfter);
 
-            // 기절 중 피해는 기절 체력에서: 20 → 10 → 0 이면 실제 사망 없이 병원(스폰) 부활 30
+            // 기절 중 피해는 기절 체력에서: 20 → 10 → 0 이면 실제 사망 없이 병원(스폰) 부활 100
             hit(c, id, 2, null);
             var faintLeft = ph(c, id, "health_faint_current");
             c.run(() -> online(id).setFireTicks(200)); // 불이 붙은 채 사망해도 부활 뒤에는 꺼져 있어야 한다 (QA)
@@ -294,8 +294,8 @@ final class HealthPhases {
             boolean revived = c.await(() -> ph(c, id, "health_fainted").equals("false"), 3_000);
             var after = ph(c, id, "health_current");
             int fire = c.main(() -> online(id).getFireTicks());
-            c.check("VH-faint-death", "기절 체력 0이면 실제 사망 없이 부활 체력 30 ([임시] 규칙)",
-                    faintLeft.equals("10") && revived && after.equals("30") && deaths.get() == 0 && fire <= 0
+            c.check("VH-faint-death", "기절 체력 0이면 실제 사망 없이 부활 체력 100",
+                    faintLeft.equals("10") && revived && after.equals("100") && deaths.get() == 0 && fire <= 0
                             && vanilla(c, id).endsWith("dead=false"),
                     "기절체력=" + faintLeft + " 부활=" + revived + " 체력=" + after + " 불=" + fire + " 사망이벤트=" + deaths.get());
         });
@@ -312,26 +312,27 @@ final class HealthPhases {
     private static void regen(Ctx c, Bot p) {
         var id = p.id;
         c.scenario("VH-regen", REFS, () -> {
-            set(c, p, "hunger", 99);
+            // health.yml natural-regen: 배고픔·목마름 80 이상일 때 10초마다 1씩 30까지
+            set(c, p, "hunger", 79);
             set(c, p, "health", 10);
-            c.sleep(3_000);
+            c.sleep(12_000);
             var notFull = ph(c, id, "health_current");
-            set(c, p, "hunger", 100);
-            c.sleep(3_000);
+            set(c, p, "hunger", 90);
+            c.sleep(12_000);
             int rising = Integer.parseInt(ph(c, id, "health_current"));
             set(c, p, "health", 29.9);
-            c.sleep(2_500);
+            c.sleep(12_000);
             var capped = ph(c, id, "health_current");
-            c.sleep(2_000);
+            c.sleep(12_000);
             var stays = ph(c, id, "health_current");
             set(c, p, "health", 50);
-            c.sleep(2_000);
+            c.sleep(12_000);
             var above = ph(c, id, "health_current");
             boolean vanillaBlocked = cancelled(c, id, RegainReason.SATIATED) && cancelled(c, id, RegainReason.REGEN);
-            c.check("VH-regen", "배고픔 99면 회복 없음, 100이면 회복하다 30에서 멈춤(넘은 값은 그대로), 바닐라 회복 취소",
+            c.check("VH-regen", "배고픔 79면 회복 없음, 90이면 회복하다 30에서 멈춤(넘은 값은 그대로), 바닐라 회복 취소",
                     notFull.equals("10") && rising > 10 && capped.equals("30") && stays.equals("30") && above.equals("50")
                             && vanillaBlocked,
-                    "배고픔99=" + notFull + " 배고픔100=" + rising + " 상한=" + capped + "→" + stays + " 50유지=" + above
+                    "배고픔79=" + notFull + " 배고픔90=" + rising + " 상한=" + capped + "→" + stays + " 50유지=" + above
                             + " 바닐라취소=" + vanillaBlocked);
         });
     }
