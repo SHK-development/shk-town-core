@@ -80,7 +80,7 @@ class BusScheduleTest {
 
     @Test
     void secondHubArrivalWarnsAndThirdForcesOffEvenWithAReservation() {
-        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a"), 0, new BusTrip.Hub("hall", 2, 3));
+        var trip = new BusTrip(TransitTestNetwork.loop("hall", "a"), 0, new BusTrip.Hub(2, 3));
         trip.reserve("a");
         trip.reserve("a");
         assertEquals(new BusTrip.Arrival("a", false, false, false), trip.advance(1000).orElseThrow());
@@ -101,7 +101,7 @@ class BusScheduleTest {
     }
 
     private static BusTrip trip(String... stops) {
-        return new BusTrip(TransitTestNetwork.loop(stops), 0, BusTrip.Hub.NONE);
+        return new BusTrip(TransitTestNetwork.loop(stops), 0, new BusTrip.Hub(100, 100));
     }
 
     @Test

@@ -240,9 +240,14 @@ public abstract class GearBench implements Listener {
         }
     }
 
+    /** 내구도가 0인 장비를 올릴 수 없다는 안내. 휴대 장비는 수리하면 된다. */
+    protected Component brokenNotice(Gear gear) {
+        return messages.get(gear.handheld() && gear.state().max() > 0 ? "gear-bench.need-repair" : "gear-bench.broken");
+    }
+
     /** 올려 둔 장비, 없거나 장비 목록에서 빠졌으면 null. */
     protected Gear gear(Player player) {
-        return equipment.read(tray.get(player, Spot.GEAR)).orElse(null);
+        return equipment.gear(tray.get(player, Spot.GEAR)).orElse(null);
     }
 
     // ---------------------------------------------------------------- 진행

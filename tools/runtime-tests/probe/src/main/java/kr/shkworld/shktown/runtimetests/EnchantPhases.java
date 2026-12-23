@@ -37,6 +37,8 @@ final class EnchantPhases {
     private static final String SCROLL = "shktown:mod_scroll";
     private static final String BOOSTER = "shktown:mod_booster";
     private static final String TICKET = "shktown:durability_protection";
+    private static final String DAGGER = "shktown:crafting_dagger";
+    private static final String PICKAXE = "shktown:mining_pickaxe_basic";
     /** 새 효과를 모두 가진 허리띠 (run.ps1). */
     private static final String BELT = "shktown:log_b";
     /** 공무직 전용 장비. */
@@ -59,9 +61,13 @@ final class EnchantPhases {
     /** 마지막에 접속해 있는 유저를 돌려준다. */
     static Bot run(Ctx c, Bot p) {
         open(c, p);
+        LootBoxPhases.run(c, p);
         enchant(c, p);
         var back = crash(c, p);
         mod(c, back);
+        calm(c, back); // 뒤의 시험은 오래 걸려 몬스터에게 쓰러지면 창이 닫힌다
+        held(c, back);
+        dagger(c, back);
         effects(c, back);
         combat(c, back);
         config(c, 30, 25);
@@ -265,21 +271,6 @@ final class EnchantPhases {
             c.run(() -> p.player().getInventory().addItem(one, two));
             c.check("EN-scroll-apart", "수식어, 부위, 남은 횟수가 같은 개조서 두 장도 합쳐지지 않는다", slots(c, p, SCROLL) == 2,
                     "칸=" + slots(c, p, SCROLL));
-
-            c.clearInventory(p);
-            put(c, p, 0, Ctx.item("shktown:logging_rare_box", 2));
-            stones(c, p, 2); // 빈칸 하나: 두 번 뽑는 상자는 열리지 않는다
-            rightClick(c, p);
-            boolean kept = c.count(p, "shktown:logging_rare_box") == 2;
-            c.clearInventory(p);
-            put(c, p, 0, Ctx.item("shktown:logging_rare_box", 2));
-            rightClick(c, p);
-            boolean shown = title(c, p).contains("에서 나온 물품");
-            close(c, p);
-            int got = c.main(() -> (int) java.util.Arrays.stream(p.player().getInventory().getStorageContents())
-                    .filter(item -> item != null && !item.isEmpty()).count());
-            c.check("EN-box", "희귀 상자는 빈칸이 모자라면 그대로이고, 열면 1개만 줄고 물품이 들어오며 창에 보인다", kept && shown && got >= 2
-                    && c.count(p, "shktown:logging_rare_box") == 1, "그대로=" + kept + " 창=" + shown + " 찬 칸=" + got);
 
             c.clearInventory(p);
             c.run(() -> p.player().performCommand("시험옷"));
@@ -681,6 +672,178 @@ final class EnchantPhases {
         });
     }
 
+    // ---------------------------------------------------------------- 휴대 장비
+
+    /** 내구도를 정한 곡괭이. */
+    private static ItemStack pickaxe(int now, int max) {
+        var item = Ctx.item(PICKAXE, 1);
+        item.editMeta(org.bukkit.inventory.meta.Damageable.class, meta -> {
+            meta.setMaxDamage(max);
+            meta.setDamage(max - now);
+        });
+        return item;
+    }
+
+    /** 닳지 않을 확률이 100%인 곡괭이. */
+    private static ItemStack lasting() {
+        var item = pickaxe(100, 100);
+        item.editMeta(meta -> {
+            var data = meta.getPersistentDataContainer();
+            var state = data.getAdapterContext().newPersistentDataContainer();
+            var enchant = data.getAdapterContext().newPersistentDataContainer();
+            enchant.set(key("id"), PersistentDataType.STRING, "durability");
+            enchant.set(key("buffs"), PersistentDataType.STRING, "KEEP_DURABILITY=100.0");
+            state.set(key("enchant"), PersistentDataType.TAG_CONTAINER, enchant);
+            state.set(key("uid"), PersistentDataType.STRING, UUID.randomUUID().toString());
+            data.set(key("equipment"), PersistentDataType.TAG_CONTAINER, state);
+        });
+        return item;
+    }
+
+    /** 가방 9번 칸의 도구를 개조 창에 올리고 한 번 시도한 뒤의 제목. */
+    private static String attempt(Ctx c, Bot p, String target, String wait) {
+        put(c, p, 0, scroll("p1_mine_01", target, 3));
+        rightClick(c, p);
+        pressBag(c, p, 45, 9);
+        press(c, p, M_START);
+        c.await(() -> titleNow(p).contains(wait), 10_000);
+        var title = title(c, p);
+        close(c, p);
+        return title;
+    }
+
+    private static void held(Ctx c, Bot p) {
+        c.scenario("EN-held", REFS, () -> {
+            config(c, 0, 100);
+            c.clearInventory(p);
+            put(c, p, 9, pickaxe(980, 1000));
+            var once = attempt(c, p, "pickaxe", "줄었습니다");
+            var first = describe(find(c, p, PICKAXE));
+            c.run(() -> {
+                var tool = first(p, PICKAXE);
+                p.player().getInventory().clear();
+                p.player().getInventory().setItem(9, tool);
+            });
+            attempt(c, p, "pickaxe", "줄었습니다");
+            var second = describe(find(c, p, PICKAXE));
+            c.check("EN-held-loss", "휴대 장비는 개조에 실패하면 처음 최대 내구도의 5%씩 줄어든다: 980/1000 → 950/950 → 900/900",
+                    first.contains("내구도 950 / 950") && second.contains("내구도 900 / 900"), once + " / " + first + " / " + second);
+
+            c.clearInventory(p);
+            put(c, p, 9, pickaxe(1, 1));
+            attempt(c, p, "pickaxe", "부서져");
+            var ruin = describe(find(c, p, PICKAXE));
+            c.check("EN-held-ruin", "최대 내구도가 0이 된 도구는 사라지지 않고 파괴된 채 남는다", c.count(p, PICKAXE) == 1 && ruin.contains("내구도 0 / 0")
+                    && ruin.contains("수리할 수 없음"), ruin);
+
+            config(c, 100, 0);
+            c.clearInventory(p);
+            put(c, p, 9, pickaxe(50, 100));
+            put(c, p, 10, Ctx.item("shktown:logging_axe_basic", 1));
+            put(c, p, 0, scroll("p1_mine_01", "pickaxe", 3));
+            rightClick(c, p);
+            pressBag(c, p, 45, 10);
+            var wrong = title(c, p);
+            pressBag(c, p, 45, 9);
+            press(c, p, M_START);
+            c.await(() -> titleNow(p).contains("개조 성공"), 10_000);
+            close(c, p);
+            var modded = describe(find(c, p, PICKAXE));
+            c.check("EN-held-mod", "곡괭이 개조서는 도끼에 쓸 수 없고, 곡괭이에 성공하면 수식어와 효과가 붙으며 내구도는 그대로다", wrong.contains("만 넣을 수 있습니다")
+                    && modded.startsWith("뾰족한 ") && modded.contains("채광 작업시간") && modded.contains("내구도 50 / 100"), wrong + " / " + modded);
+
+            c.clearInventory(p);
+            c.setBalance(p, 50_000);
+            put(c, p, 9, pickaxe(100, 100));
+            put(c, p, 10, book("lightness", 1, "HANDHELD"));
+            npc(c, p, "마법부여장");
+            pressBag(c, p, 27, 9);
+            pressBag(c, p, 27, 10);
+            press(c, p, E_START);
+            c.await(() -> titleNow(p).contains("마법부여 완료"), 15_000);
+            close(c, p);
+            var enchanted = describe(find(c, p, PICKAXE));
+            // 돌아온 곡괭이가 이미 손에 있을 수 있으므로 빈 칸으로 옮기고, 효과가 꺼질 시간을 준 뒤 잰다
+            c.run(() -> p.player().getInventory().setHeldItemSlot(5));
+            c.ticks(5);
+            double before = value(c, p, Attribute.MOVEMENT_SPEED);
+            c.run(() -> {
+                var tool = first(p, PICKAXE);
+                p.player().getInventory().clear();
+                p.player().getInventory().setItem(0, tool);
+                p.player().getInventory().setHeldItemSlot(0);
+            });
+            boolean faster = c.await(() -> p.player().getAttribute(Attribute.MOVEMENT_SPEED).getValue() > before + 1e-6, T);
+            c.run(() -> p.player().getInventory().setHeldItemSlot(1));
+            boolean back = becomes(c, p, Attribute.MOVEMENT_SPEED, before);
+            c.check("EN-held-enchant", "휴대 장비 인첸트는 주손에 들고 있는 동안만 켜지고 다른 칸으로 바꾸면 꺼진다", faster && back, enchanted + " 빨라짐=" + faster
+                    + " 돌아옴=" + back);
+
+            c.clearInventory(p);
+            c.run(() -> {
+                var inventory = p.player().getInventory();
+                inventory.setHeldItemSlot(0);
+                inventory.setItem(0, lasting());
+                for (int i = 0; i < 20; i++) {
+                    p.player().damageItemStack(org.bukkit.inventory.EquipmentSlot.HAND, 1);
+                }
+            });
+            int kept = damage(c, p);
+            c.run(() -> {
+                p.player().getInventory().setItem(0, pickaxe(100, 100));
+                for (int i = 0; i < 20; i++) {
+                    p.player().damageItemStack(org.bukkit.inventory.EquipmentSlot.HAND, 1);
+                }
+            });
+            int worn = damage(c, p);
+            c.check("EN-held-keep", "내구성 100%면 20번 써도 닳지 않고, 효과가 없으면 20이 닳는다", kept == 0 && worn == 20, "내구성=" + kept + " 없음=" + worn);
+            c.clearInventory(p);
+        });
+    }
+
+    /** 내구도가 없던 때 만든 단검. CraftEngine이 적은 판 번호를 하나 앞으로 돌린다. */
+    private static ItemStack oldDagger() {
+        var stack = org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(Ctx.item(DAGGER, 1));
+        stack.remove(net.minecraft.core.component.DataComponents.MAX_DAMAGE);
+        stack.remove(net.minecraft.core.component.DataComponents.DAMAGE);
+        stack.remove(net.minecraft.core.component.DataComponents.WEAPON);
+        net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, stack, tag ->
+                List.copyOf(tag.keySet()).stream().filter(key -> key.contains("version")).forEach(key -> tag.putInt(key, 3)));
+        return org.bukkit.craftbukkit.inventory.CraftItemStack.asBukkitCopy(stack);
+    }
+
+    private static void dagger(Ctx c, Bot p) {
+        c.scenario("EN-held-dagger", REFS, () -> {
+            // 접속할 때의 갱신은 CraftEngine이 봇의 연결을 몰라 건너뛴다. 그때 부르는 갱신을 직접 부른다
+            var updated = c.main(() -> {
+                var meta = (org.bukkit.inventory.meta.Damageable) Ctx.updated(oldDagger()).getItemMeta();
+                return meta.hasMaxDamage() ? meta.getMaxDamage() - meta.getDamage() + " / " + meta.getMaxDamage() : "내구도 없음";
+            });
+            var target = c.main(() -> {
+                var inventory = p.player().getInventory();
+                inventory.clear();
+                inventory.setHeldItemSlot(0);
+                inventory.setItem(0, Ctx.item(DAGGER, 1));
+                return p.player().getWorld().spawn(p.player().getLocation().add(1, 0, 0), org.bukkit.entity.Pig.class, pig -> pig.setAI(false));
+            });
+            c.ticks(25);
+            double hurt = c.main(() -> {
+                double before = target.getHealth();
+                p.player().attack(target);
+                return before - target.getHealth();
+            });
+            c.run(target::remove);
+            int worn = damage(c, p);
+            c.check("EN-held-dagger", "예전 단검을 갱신하면 가득 찬 내구도 500을 받고, 단검으로 때리면 1 닳는다",
+                    updated.equals("500 / 500") && worn == 1, "예전 → " + updated + " / 피해=" + hurt + " 닳은 양=" + worn);
+            c.clearInventory(p);
+        });
+    }
+
+    private static int damage(Ctx c, Bot p) {
+        return c.main(() -> ((org.bukkit.inventory.meta.Damageable) p.player().getInventory().getItem(0).getItemMeta()).getDamage());
+    }
+
     // ---------------------------------------------------------------- 새 효과
 
     private static double value(Ctx c, Bot p, Attribute attribute) {
@@ -742,7 +905,6 @@ final class EnchantPhases {
 
     private static void effects(Ctx c, Bot p) {
         c.console("shktown-tutorial-complete " + p.id); // 튜토리얼 중에는 배고픔이 줄지 않는다
-        calm(c, p);
         c.scenario("EN-effects", REFS, () -> {
             c.run(() -> Bukkit.getScheduler().runTaskTimer(c.plugin, task -> {
                 if (Bukkit.getPlayer(p.id) != p.player()) {

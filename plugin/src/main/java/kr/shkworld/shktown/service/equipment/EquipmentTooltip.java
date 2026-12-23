@@ -35,8 +35,10 @@ public final class EquipmentTooltip {
         var type = gear.type();
         var state = gear.state();
         var lines = new ArrayList<Component>();
-        lines.add(messages.get("equipment.line-slot", "slots", EquipmentService.labels(type.slots()),
-                "category", category(type.category())));
+        if (!gear.handheld()) {
+            lines.add(messages.get("equipment.line-slot", "slots", EquipmentService.labels(type.slots()),
+                    "category", category(type.category())));
+        }
         if (!type.buffs().isEmpty()) {
             lines.add(messages.get("equipment.line-base", "buffs", buffs(type.buffs())));
         }
@@ -44,6 +46,8 @@ public final class EquipmentTooltip {
             // 개조는 빨간색, 인첸트는 파란색 (ENCH-REQ-013·027)
             effects(state.mod()).forEach(effect -> lines.add(mod(effect)));
             effects(state.enchant()).forEach(effect -> lines.add(enchant(effect)));
+        }
+        if (type.durable() && !gear.handheld()) { // 휴대 장비의 내구도 줄은 도구 수리가 적는다
             lines.add(messages.get(state.durability() <= 1 ? "equipment.line-durability-low" : "equipment.line-durability",
                     "now", state.durability(), "max", state.max()));
             if (state.broken()) {
@@ -77,10 +81,10 @@ public final class EquipmentTooltip {
      */
     Optional<Component> name(Gear gear, Component original, String plain) {
         var prefix = Optional.ofNullable(gear.state().mod()).flatMap(mod -> options.get().modName(mod));
-        if (prefix.isEmpty() && !gear.broken()) {
+        if (prefix.isEmpty() && !gear.ruined()) {
             return Optional.empty();
         }
-        var name = gear.broken()
+        var name = gear.ruined()
                 ? messages.get("equipment.broken-name", "item", prefix.map(word -> word + " " + plain).orElse(plain))
                 : messages.get("equipment.modded-name", "prefix", mod(Component.text(prefix.get())), "item", original);
         return Optional.of(name.decoration(TextDecoration.ITALIC, false));

@@ -25,11 +25,14 @@ import java.util.regex.Pattern;
  */
 public final class RepairItems {
     static final NamespacedKey COUNT = new NamespacedKey("shktown", "repair_count");
+    /** 최대 내구도가 0까지 줄어 수리할 수 없는 도구. 바닐라 최대 내구도는 1보다 작을 수 없어 따로 적는다 (ENCH-REQ-031) */
+    private static final NamespacedKey RUINED = new NamespacedKey("shktown", "ruined");
     static final NamespacedKey AGENCY = new NamespacedKey("shktown", "agency");
 
     private static final Pattern DURABILITY_LINE = Pattern.compile("^내구도 \\d+ / \\d+$");
     private static final Pattern COUNT_LINE = Pattern.compile("^누적 수리 성공 \\d+회$");
     private static final String BROKEN_LINE = "고장 · 수리 필요";
+    private static final String RUINED_LINE = "파괴됨 · 수리할 수 없음";
 
     private RepairItems() {}
 
@@ -68,7 +71,40 @@ public final class RepairItems {
             return false;
         }
         long max = maxOf(item, meta);
-        return max > 0 && meta.getDamage() >= max;
+        return max > 0 && meta.getDamage() >= max || ruined(meta);
+    }
+
+    /** 도구의 남은 내구도와 최대 내구도. */
+    public record Durability(int now, int max) {}
+
+    /** 내구도가 없거나 부서지지 않는 아이템이면 비어 있다. 수리할 수 없게 된 도구는 0/0이다. */
+    public static Optional<Durability> durability(ItemStack item) {
+        if (!(item.getItemMeta() instanceof Damageable meta) || meta.isUnbreakable()) {
+            return Optional.empty();
+        }
+        int max = (int) maxOf(item, meta);
+        return max > 0 || ruined(meta) ? Optional.of(new Durability(Math.max(0, max - meta.getDamage()), max)) : Optional.empty();
+    }
+
+    /** 남은 내구도와 최대 내구도를 쓰고 설명 줄을 맞춘다. */
+    public static void durability(ItemStack item, int now, int max) {
+        item.editMeta(Damageable.class, meta -> {
+            if (max < 1) {
+                meta.getPersistentDataContainer().set(RUINED, PersistentDataType.BOOLEAN, true);
+                meta.setMaxDamage(1);
+                meta.setDamage(1);
+                return;
+            }
+            if (max != maxOf(item, meta)) {
+                meta.setMaxDamage(max);
+            }
+            meta.setDamage(max - now);
+        });
+        refreshLore(item);
+    }
+
+    private static boolean ruined(Damageable meta) {
+        return meta.getPersistentDataContainer().has(RUINED);
     }
 
     /**
@@ -84,7 +120,7 @@ public final class RepairItems {
     }
 
     private static long maxOf(ItemStack item, Damageable meta) {
-        return meta.hasMaxDamage() ? meta.getMaxDamage() : item.getType().getMaxDurability();
+        return ruined(meta) ? 0 : meta.hasMaxDamage() ? meta.getMaxDamage() : item.getType().getMaxDurability();
     }
 
     /** 수리 결과를 아이템에 반영한다 (파괴·보호권 소모는 호출자가 처리). 성공이면 최대 내구도·횟수 +1, 그 밖에는 횟수 유지. */
@@ -104,7 +140,7 @@ public final class RepairItems {
                 return;
             }
             long max = maxOf(item, meta);
-            if (max <= 0) {
+            if (max <= 0 && !ruined(meta)) {
                 return;
             }
             long durability = Math.max(0, max - meta.getDamage());
@@ -120,14 +156,15 @@ public final class RepairItems {
             lore.add(line("내구도 " + durability + " / " + max, NamedTextColor.GRAY));
             lore.add(line("누적 수리 성공 " + count + "회", NamedTextColor.GRAY));
             if (durability <= 0) {
-                lore.add(line(BROKEN_LINE, NamedTextColor.RED));
+                lore.add(line(ruined(meta) ? RUINED_LINE : BROKEN_LINE, NamedTextColor.RED));
             }
             meta.lore(lore);
         });
     }
 
     static boolean ours(String plain) {
-        return DURABILITY_LINE.matcher(plain).matches() || COUNT_LINE.matcher(plain).matches() || plain.equals(BROKEN_LINE);
+        return DURABILITY_LINE.matcher(plain).matches() || COUNT_LINE.matcher(plain).matches() || plain.equals(BROKEN_LINE)
+                || plain.equals(RUINED_LINE);
     }
 
     private static Component line(String text, NamedTextColor color) {

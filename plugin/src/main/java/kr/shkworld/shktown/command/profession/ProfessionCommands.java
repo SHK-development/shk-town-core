@@ -131,10 +131,7 @@ public final class ProfessionCommands implements CommandExecutor {
         var id = player.getUniqueId();
         tasks.run(player, c -> {
             boolean owned = progress.owns(c, id, license);
-            var required = license.requiredHistory();
-            // 취득 이력 = 성장 기록 존재 (해제해도 남는다)
-            boolean met = required.isEmpty() || progress.find(c, id, required.get()).isPresent();
-            return new PurchaseState(owned, met, required.orElse(null));
+            return new PurchaseState(owned, progress.historyMet(c, id, license), license.requiredHistory().orElse(null));
         }, state -> {
             if (!player.isOnline()) {
                 return;

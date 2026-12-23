@@ -1,10 +1,10 @@
 # 교통 (버스·기차·택시) 설정 (transit.md). 고친 뒤 /shktown reload transit <사유>
 #
 # 이용 방법
-#  - 1섬 버스: 노선마다 한 대가 공통 시간표로 계속 돈다. 정류장의 버스나 도착 안내를 우클릭해 노선을 고르면 요금을 맡아 두고, 버스가 서 있으면
-#    바로, 아니면 도착할 때 객실로 들어간다. 기다리다 움직이거나 맞거나 웅크리면 취소하고 모두 돌려준다. 요금은 내릴 때 정산한다.
+#  - 1섬 버스: 노선마다 한 대가 공통 시간표로 계속 돈다. 정류장의 노선도를 우클릭해 노선을 고르면 요금을 맡아 두고, 버스가 서 있으면
+#    바로, 아니면 도착할 때 객실로 들어간다. 기다리는 동안 노선도를 다시 누르면 취소할 수 있고, 움직이거나 맞거나 웅크리면 취소하고 모두 돌려준다. 요금은 내릴 때 정산한다.
 #    객실에서 하차벨을 누르면 다음 정류장에서 내리고(서 있을 때 누르면 바로) 다시 누르면 꺼진다. 프리미엄은 내릴 정류장을 예약할 수 있다.
-#  - 2섬 버스: 정류장의 버스를 우클릭해 같은 노선의 다른 정류장을 고르면 바로 이동한다. 섬 사이는 다니지 않는다.
+#  - 2섬 버스: 정류장의 노선도를 우클릭해 같은 노선의 다른 정류장을 고르면 바로 이동한다. 섬 사이는 다니지 않는다.
 #  - 택시: 휴대폰 택시 앱에서 부른다. 일반은 승차장 표지판 가까이에서, VIP는 프리미엄 이용자가 도로 가까이에서 부른다. 목적지를 골라
 #    결제하면 빈 칸을 하나 잡고, 잠시 뒤 택시 내부에 탔다가 거리만큼 시간이 지나면 도착한다. 타기 전에 취소하면 모두 돌려준다.
 #  - 기차: 판매원에게서 기차표를 사고, 역의 개찰구나 기차를 우클릭하면 표 한 장을 쓰고 대기 구역으로 들어간다. 매분 00초에 두 역에서 함께
@@ -12,7 +12,12 @@
 #
 # 위치 등록: 아래 ref는 locations.yml의 지점 id다. 게임에서 그 자리에 서서 /shkmap set <지점 id> <사유>로 등록하면 재시작 없이 바로
 # 쓰인다. 하차벨·노선도처럼 우클릭할 블록은 그 블록을 바라보고 /shkmap setblock <지점 id> <사유>로 등록한다. 등록하지 않은 지점은
-# 경고만 하고 목록에서 빠지며 나머지는 정상 동작한다. 버스와 택시 승차장 표지판은 등록한 자리 앞(바라본 쪽)에 저절로 나타난다.
+# 경고만 하고 목록에서 빠지며 나머지는 정상 동작한다. 택시 승차장 표지판은 등록한 자리 앞(바라본 쪽)에 저절로 나타난다.
+#
+# 정류장의 노선도: 벽 블록, 표지판, 버튼, 액자가 걸린 벽 등 어떤 블록이든 바라보고 /shkmap setblock <정류장 id>_map <사유>로 등록한다 (예: bus_cityhall_west_map).
+# 여러 곳이면 bus_cityhall_west_map_2, bus_cityhall_west_map_3 … 으로 늘린다. 여기에는 적지 않는다. 도착 안내 글자가 노선도 위에 뜨고, 노선도를
+# 등록하지 않은 정류장은 정류장 지점 위에 뜬 안내 글자를 우클릭해 탄다. 내리는 자리는 언제나 정류장 지점이다.
+#
 # 등록한 정류장·역·승차장은 내비 목적지에도 자동으로 들어간다 (navigation.yml에 같은 id가 있으면 그쪽을 쓴다).
 #
 # 정류장과 역 건물 안을 PvP 보호구역으로 만들려면 /shkmap pos1, pos2로 두 모서리를 찍고 /shkmap setzone <구역 id> transit_safe <사유>.
@@ -36,8 +41,8 @@ bus:
   move-seconds: 3           # [확정] 정류장 사이 이동 시간(초). 노선에 적으면 그 노선만 다르다
   stop-seconds: 2           # [확정] 정류장에 서 있는 시간(초). 노선에 적으면 그 노선만 다르다
   cabin-radius: 24          # 객실 지점에서 이만큼(블록)보다 멀어지면 버스에서 나간 것으로 본다
-  # 종점. 탄 뒤 이곳에 warn-visits번째 도착하면 알리고 force-visits번째에는 예약과 상관없이 내린다 [확정]. stop을 비우면 제한이 없다.
-  hub: {stop: bus_cityhall, warn-visits: 2, force-visits: 3}
+  # 종점은 노선마다 첫 정류장이다. 탄 뒤 이곳에 warn-visits번째 도착하면 알리고 force-visits번째에는 예약과 상관없이 내린다 [확정].
+  hub: {warn-visits: 2, force-visits: 3}
   stop-menu: shk-bus-stop   # 정류장에서 탈 버스를 고르는 화면
   menu: shk-bus             # 버스 객실(노선도) 화면
   # 노선. 좌표를 등록한 정류장만 적힌 순서대로 다니고, 2곳 미만이면 운행하지 않는다.
@@ -57,12 +62,12 @@ bus:
       enabled: true
       cabin: {spot: bus_interior_north, bell: bus_bell_north, map: bus_map_north}
       stops:
-        - {ref: bus_cityhall, name: 시청·중앙광장}
-        - {ref: bus_univ_east, name: 대학교}
-        - {ref: bus_yeokseo, name: 역전상가}
-        - {ref: bus_station, name: 중앙역}
-        - {ref: bus_wedding_stadium, name: 결혼식장·운동장}
-        - {ref: bus_apartment, name: 아파트1차 북쪽}
+        - {ref: bus_cityhall_west, name: 시청역 서쪽}
+        - {ref: bus_univ_east, name: 대학교동문}
+        - {ref: bus_yeokseo, name: 역서삼거리}
+        - {ref: bus_station, name: 기차역앞}
+        - {ref: bus_wedding_stadium, name: 결혼식장·종합경기장}
+        - {ref: bus_apartment, name: 아파트단지역}
     - id: south_loop
       number: '02'
       name: 남부 순환
@@ -72,16 +77,16 @@ bus:
       item: shktown:transit_bus_south
       cabin: {spot: bus_interior_south, bell: bus_bell_south, map: bus_map_south}
       stops:
-        - {ref: bus_cityhall, name: 시청·중앙광장}
-        - {ref: bus_workshop, name: 아파트1차·제작소}
-        - {ref: bus_furniture, name: 아파트1차·가구점}
-        - {ref: bus_police, name: 경찰청·공소청}
-        - {ref: bus_hospital, name: 중앙병원·의료청}
-        - {ref: bus_south_cross, name: 119·방송국}
-        - {ref: bus_south_plaza, name: 예술협회·명예전당}
-        - {ref: bus_broadcast, name: 공사장·아파트2차}
+        - {ref: bus_cityhall_east, name: 시청역 동쪽}
+        - {ref: bus_workshop, name: 제작소앞}
+        - {ref: bus_furniture, name: 가구점앞}
+        - {ref: bus_police, name: 경찰서앞}
+        - {ref: bus_hospital, name: 병원앞}
+        - {ref: bus_south_cross, name: 남부사거리}
+        - {ref: bus_south_plaza, name: 남부광장}
+        - {ref: bus_broadcast, name: 방송국앞}
         - {ref: bus_west_houses, name: 서부주택단지}
-        - {ref: bus_highschool, name: 고교·아파트2차}
+        - {ref: bus_highschool, name: 고등학교·서부아파트}
     # 2섬 버스 (TRANSIT-REQ-061·062). [임시] 정류장 6곳: 역 + 생산지 5곳. 고르면 요금을 내고 바로 이동한다.
     # 켜는 순서: 새 맵에서 6곳을 모두 /shkmap set으로 찍은 뒤 enabled를 true로 바꾸고 /shktown reload transit <사유>.
     # locations.yml에 옛 맵의 좌표가 남아 있으면 그 자리로 이동하므로, 찍기 전에는 켜지 않는다.
@@ -114,13 +119,13 @@ train:
     #   platform: 취소하거나 접속을 끊은 사람이 나오는 승강장. 상대편 역에서 온 사람도 여기 내린다. 따로 두려면 arrive: <지점 id>를 적는다.
     #   seller: 기차표 판매원 자리      sign: 다음 출발까지 남은 시간을 띄우는 자리
     ends:
-      - {id: island1, name: 중앙역, island: island1, gate: train_gate_1, hall: train_hall_1, area: train_area_1,
+      - {id: island1, name: 1섬 기차역, island: island1, gate: train_gate_1, hall: train_hall_1, area: train_area_1,
          platform: train_platform_1, seller: train_seller_1, sign: train_sign_1}
       - {id: island2, name: 2섬 기차역, island: island2, gate: train_gate_2, hall: train_hall_2, area: train_area_2,
          platform: train_platform_2, seller: train_seller_2, sign: train_sign_2}
   # 내비가 안내하는 기차역이고, 택시 건물 목록의 기차역도 이 지점이다. 위의 두 역과는 따로다. side(city 또는 countryside)는 안내용이며 선택이다.
   stations:
-    - {ref: train_station, name: 중앙역, island: island1, side: city}
+    - {ref: train_station, name: 기차역, island: island1, side: city}
 
 taxi:
   menu: shk-taxi            # 택시 목적지 화면 (목록)
@@ -192,37 +197,37 @@ taxi:
     cross-world-surcharge-percent: 50
   # 승차장 35곳: 표지판이 서고, 목적지로도 고를 수 있다. 표지판 모양은 등록한 자리 앞에 놓인다.
   stands:
-    - {ref: taxi_01, name: 상어항 서문}
-    - {ref: taxi_02, name: 상어항 정문}
-    - {ref: taxi_03, name: 상어항 동문}
-    - {ref: taxi_04, name: 대학교 북문}
-    - {ref: taxi_05, name: 대학교 동문}
-    - {ref: taxi_06, name: 대학교 남문}
-    - {ref: taxi_07, name: 역전상가}
-    - {ref: taxi_08, name: 중앙역광장}
-    - {ref: taxi_09, name: 제련소 (예정)}
-    - {ref: taxi_10, name: 결혼식장·운동장}
-    - {ref: taxi_11, name: 종합운동장 남문}
-    - {ref: taxi_12, name: 시청 서문}
-    - {ref: taxi_13, name: 시청 동문}
-    - {ref: taxi_14, name: 시청·중앙광장}
-    - {ref: taxi_15, name: 고등학교 북문}
-    - {ref: taxi_16, name: 고등학교 정문}
-    - {ref: taxi_17, name: 서부주택단지 입구}
+    - {ref: taxi_01, name: 항구서문}
+    - {ref: taxi_02, name: 항구정문}
+    - {ref: taxi_03, name: 항구동문}
+    - {ref: taxi_04, name: 대학교북문}
+    - {ref: taxi_05, name: 대학교동문}
+    - {ref: taxi_06, name: 대학교남문}
+    - {ref: taxi_07, name: 역서삼거리}
+    - {ref: taxi_08, name: 기차역광장}
+    - {ref: taxi_09, name: 제련소}
+    - {ref: taxi_10, name: 결혼식장·종합경기장}
+    - {ref: taxi_11, name: 종합경기장}
+    - {ref: taxi_12, name: 시청서문}
+    - {ref: taxi_13, name: 시청동문}
+    - {ref: taxi_14, name: 시청역}
+    - {ref: taxi_15, name: 고등학교북문}
+    - {ref: taxi_16, name: 고등학교정문}
+    - {ref: taxi_17, name: 서부주택단지입구}
     - {ref: taxi_18, name: 서부주택단지}
-    - {ref: taxi_19, name: 서부주택단지 남문}
+    - {ref: taxi_19, name: 서부주택단지남문}
     - {ref: taxi_20, name: 중앙상가}
-    - {ref: taxi_21, name: 제작소}
-    - {ref: taxi_22, name: 가구점}
+    - {ref: taxi_21, name: 제작소앞}
+    - {ref: taxi_22, name: 가구점앞}
     - {ref: taxi_23, name: 목공가구점}
-    - {ref: taxi_24, name: 아파트1차 북문}
-    - {ref: taxi_25, name: 아파트1차 동문}
+    - {ref: taxi_24, name: 아파트단지북문}
+    - {ref: taxi_25, name: 아파트단지동문}
     - {ref: taxi_26, name: 동부상가}
-    - {ref: taxi_27, name: 경찰청 앞}
-    - {ref: taxi_28, name: 경찰청 동문}
-    - {ref: taxi_29, name: 중앙병원 앞}
-    - {ref: taxi_30, name: 중앙병원 남문}
-    - {ref: taxi_31, name: SBC 앞}
+    - {ref: taxi_27, name: 경찰서앞}
+    - {ref: taxi_28, name: 경찰서동문}
+    - {ref: taxi_29, name: 병원앞}
+    - {ref: taxi_30, name: 병원남문}
+    - {ref: taxi_31, name: 방송국앞}
     - {ref: taxi_32, name: 남부사거리}
     - {ref: taxi_33, name: 남부광장}
     - {ref: taxi_34, name: 남부상가}
@@ -231,65 +236,66 @@ taxi:
   # name을 바꾸고 open: false를 지운다.
   # 기차역은 기차역 지점(train_station)을 함께 쓴다.
   buildings:
-    - {ref: building_01, name: 상어항}
-    - {ref: train_station, name: 중앙역}
-    - {ref: building_03, name: 상어대학교}
+    - {ref: building_01, name: 항구}
+    - {ref: train_station, name: 기차역}
+    - {ref: building_03, name: 대학교}
     - {ref: building_04, name: 결혼식장}
-    - {ref: building_05, name: 상어종합운동장}
-    - {ref: building_06, name: 정부청사·시청}
-    - {ref: building_07, name: 상어고등학교}
-    - {ref: building_08, name: 아파트2차 북단지 동문}
+    - {ref: building_05, name: 종합경기장}
+    - {ref: building_06, name: 시청}
+    - {ref: building_07, name: 고등학교}
+    - {ref: building_08, name: 서부아파트 북단지 동쪽 입구}
     - {ref: building_09, name: 제작소}
-    - {ref: building_10, name: 아파트1차 동문}
+    - {ref: building_10, name: 아파트단지 동쪽 입구}
     - {ref: building_11, name: 서부주택단지}
     - {ref: building_12, name: 목공가구점}
     - {ref: building_13, name: 가구점}
     - {ref: building_14, name: 경찰청}
-    - {ref: building_15, name: SBC}
+    - {ref: building_15, name: 방송국}
     - {ref: building_16, name: 119안전센터}
-    - {ref: building_17, name: 상어중앙병원}
-    - {ref: building_18, name: 미정 1, open: false}
-    - {ref: building_19, name: 미정 2, open: false}
-    - {ref: building_20, name: 미정 3, open: false}
-    - {ref: building_21, name: 미정 4, open: false}
-    - {ref: building_22, name: 미정 5, open: false}
-    - {ref: building_23, name: 미정 6, open: false}
-    - {ref: building_24, name: 미정 7, open: false}
-    - {ref: building_25, name: 미정 8, open: false}
+    - {ref: building_17, name: 병원}
+    - {ref: building_18, name: 상어항 물류센터}
+    - {ref: building_19, name: 대학교 남쪽}
+    - {ref: building_20, name: 중앙상가 동쪽}
+    - {ref: building_21, name: SOSTCO}
+    - {ref: building_22, name: 국회의사당 남쪽}
+    - {ref: building_23, name: 남부상가 서쪽}
+    - {ref: building_24, name: 문화방송원}
+    - {ref: building_25, name: 법원 북쪽}
     - {ref: building_26, name: 제련소}
-    - {ref: building_27, name: 아파트1차 북문}
-    - {ref: building_28, name: 아파트1차 서문}
-    - {ref: building_29, name: 아파트1차 남문}
-    - {ref: building_30, name: 아파트2차 북단지 서문}
-    - {ref: building_31, name: 아파트2차 북단지 남문}
-    - {ref: building_32, name: 아파트2차 남단지 서문}
-    - {ref: building_33, name: 아파트2차 남단지 동문}
-    - {ref: building_34, name: 미정 9, open: false}
-    - {ref: building_35, name: 미정 10, open: false}
-    - {ref: building_36, name: 미정 11, open: false}
-    - {ref: building_37, name: 미정 12, open: false}
-    - {ref: building_38, name: 미정 13, open: false}
-    - {ref: building_39, name: 미정 14, open: false}
-    - {ref: building_40, name: 미정 15, open: false}
-    - {ref: building_41, name: 미정 16, open: false}
-    - {ref: building_42, name: 미정 17, open: false}
-    - {ref: building_43, name: 미정 18, open: false}
-    - {ref: building_44, name: 미정 19, open: false}
-    - {ref: building_45, name: 미정 20, open: false}
-    - {ref: building_46, name: 미정 21, open: false}
-    - {ref: building_47, name: 미정 22, open: false}
-    - {ref: building_48, name: 미정 23, open: false}
-    - {ref: building_49, name: 미정 24, open: false}
-    - {ref: building_50, name: 미정 25, open: false}
-    - {ref: building_51, name: 미정 26, open: false}
-    - {ref: building_52, name: 미정 27, open: false}
-    - {ref: building_53, name: 미정 28, open: false}
-    - {ref: building_54, name: 미정 29, open: false}
-    - {ref: building_55, name: 미정 30, open: false}
+    - {ref: building_27, name: 아파트단지 북쪽 입구}
+    - {ref: building_28, name: 아파트단지 서쪽 입구}
+    - {ref: building_29, name: 아파트단지 남쪽 입구}
+    - {ref: building_30, name: 서부아파트 북단지 서쪽 입구}
+    - {ref: building_31, name: 서부아파트 북단지 남쪽 입구}
+    - {ref: building_32, name: 서부아파트 남단지 서쪽 입구}
+    - {ref: building_33, name: 서부아파트 남단지 동쪽 입구}
+    - {ref: building_34, name: 역전상가}
+    - {ref: building_35, name: 북부경찰서}
+    - {ref: building_36, name: 대학교 북쪽}
+    - {ref: building_37, name: 대학교 서쪽}
+    - {ref: building_38, name: 대학교 남서쪽}
+    - {ref: building_39, name: 대학교 중앙북쪽}
+    - {ref: building_40, name: 대학교 중앙남쪽}
+    - {ref: building_41, name: 대학교 동남쪽}
+    - {ref: building_42, name: 중앙상가 북서쪽}
+    - {ref: building_43, name: 중앙상가 북동쪽}
+    - {ref: building_44, name: 중앙상가 남쪽}
+    - {ref: building_45, name: 중앙상가 남부구역}
+    - {ref: building_46, name: SBC 서쪽}
+    - {ref: building_47, name: 명예의전당 서쪽}
+    - {ref: building_48, name: 명예의전당 동쪽}
+    - {ref: building_49, name: 남부공원}
+    - {ref: building_50, name: 법원 남쪽}
+    - {ref: building_51, name: 국회의사당}
+    - {ref: building_52, name: 상어항 동부구역}
+    - {ref: building_53, name: 항만 물류서쪽}
+    - {ref: building_54, name: 항만 물류동쪽}
+    - {ref: building_55, name: 대학교 동북쪽}
 
 # 정류장에 서는 버스와 택시 승차장 표지판의 모양. 지점에 서서 바라본 쪽 앞에 놓인다.
 objects:
   view-distance: 48         # 이만큼(블록) 안에 플레이어가 있을 때만 보인다
+  show-buses: false         # true면 정류장에 버스 모델을 세운다 (순환 버스는 서 있는 동안만 보인다)
   side-gap: 5               # 한 정류장에 버스가 둘 이상 설 때 옆으로 떨어뜨리는 간격(블록)
   bus:
     item: shktown:transit_bus_north  # CraftEngine 아이템 또는 바닐라 재질. 없으면 색 블록으로 보인다

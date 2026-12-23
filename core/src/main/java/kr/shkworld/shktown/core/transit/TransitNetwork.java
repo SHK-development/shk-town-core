@@ -17,8 +17,14 @@ public final class TransitNetwork {
 
     private final Map<TransitMode, Map<String, Station>> stations = new LinkedHashMap<>();
     private final List<BusRoute> routes;
+    private final Map<String, List<Station>> maps;
 
     TransitNetwork(List<Station> stations, List<BusRoute> routes) {
+        this(stations, routes, Map.of());
+    }
+
+    /** @param maps 버스 정류장 ID마다 우클릭하는 노선도 블록 */
+    TransitNetwork(List<Station> stations, List<BusRoute> routes, Map<String, List<Station>> maps) {
         for (var mode : TransitMode.values()) {
             this.stations.put(mode, new LinkedHashMap<>());
         }
@@ -26,6 +32,7 @@ public final class TransitNetwork {
             this.stations.get(station.mode()).put(station.id(), station);
         }
         this.routes = List.copyOf(routes);
+        this.maps = Map.copyOf(maps);
     }
 
     public static TransitNetwork empty() {
@@ -42,6 +49,17 @@ public final class TransitNetwork {
 
     public List<Station> stations(TransitMode mode) {
         return List.copyOf(stations.get(mode).values());
+    }
+
+    /** 이 버스 정류장의 노선도 블록 (TRANSIT-REQ-058). 등록하지 않았으면 비어 있다. */
+    public List<Station> maps(String stopId) {
+        return maps.getOrDefault(key(stopId), List.of());
+    }
+
+    /** 이 블록을 노선도로 쓰는 버스 정류장. */
+    public Optional<Station> stopByMap(String world, int x, int y, int z) {
+        return maps.entrySet().stream().filter(entry -> entry.getValue().stream().anyMatch(map -> map.isBlock(world, x, y, z)))
+                .findFirst().flatMap(entry -> station(TransitMode.BUS, entry.getKey()));
     }
 
     public List<BusRoute> routes() {

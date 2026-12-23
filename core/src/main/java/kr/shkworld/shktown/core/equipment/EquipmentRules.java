@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.core.equipment;
 
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +33,7 @@ public final class EquipmentRules {
      * @param premiumFee  프리미엄 이용자 비용(원)
      * @param treasury    국고 귀속액(원). 할인 여부와 관계없다
      * @param successRate 기본 성공률(%)
-     * @param wearRate    실패했을 때 최대 내구도 1이 줄어들 확률(%)
+     * @param wearRate    실패했을 때 최대 내구도가 줄어들 확률(%)
      */
     public record Service(long fee, long premiumFee, long treasury, double successRate, double wearRate) {
         public Service {
@@ -66,30 +67,41 @@ public final class EquipmentRules {
     /** 성공 / 실패했지만 내구도 유지 / 실패하고 최대 내구도 1 감소. */
     public enum Result { SUCCESS, KEPT, WORN }
 
+    /** 휴대 장비가 실패 한 번에 잃는 최대 내구도: 처음 최대 내구도의 몇 %, 소수점 이하는 버리고 최소 1 (ENCH-REQ-032). */
+    public static int loss(int original, double percent) {
+        return Math.max(1, (int) Math.floor(original * percent / 100 + 1e-9));
+    }
+
     public static EquipmentState repair(EquipmentState state, Result result) {
         return switch (result) {
             case SUCCESS -> state.repaired();
             case KEPT -> state;
-            case WORN -> state.lessened();
+            case WORN -> state.lessened(1);
         };
     }
 
-    /** 인첸트 제거. 실패하면 인첸트가 남는다 (EQUIP-REQ-041). */
-    public static EquipmentState removeEnchant(EquipmentState state, Result result) {
+    /**
+     * 인첸트 제거. 실패하면 인첸트가 남는다 (EQUIP-REQ-041).
+     *
+     * @param loss 실패해서 줄어들 때의 양
+     */
+    public static EquipmentState removeEnchant(EquipmentState state, Result result, int loss) {
         return switch (result) {
             case SUCCESS -> state.withoutEnchant();
             case KEPT -> state;
-            case WORN -> state.lessened();
+            case WORN -> state.lessened(loss);
         };
     }
 
-    /** 분류별 비용표가 모두 있는지 확인한다. */
+    /** 분류별 비용표가 모두 있는지 확인한다. 휴대 장비를 적지 않았으면 의류와 같다. */
     public static Map<EquipCategory, Service> checked(Map<EquipCategory, Service> services) {
         for (var category : List.of(EquipCategory.CLOTHING, EquipCategory.ACCESSORY)) {
             if (!services.containsKey(category)) {
                 throw new IllegalArgumentException("수리 비용이 없는 분류입니다: " + category.label());
             }
         }
-        return Map.copyOf(services);
+        var all = new EnumMap<>(services);
+        all.putIfAbsent(EquipCategory.HANDHELD, services.get(EquipCategory.CLOTHING));
+        return Map.copyOf(all);
     }
 }

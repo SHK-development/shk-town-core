@@ -251,6 +251,26 @@ final class Ctx {
         }
     }
 
+    /** CraftEngine이 접속할 때 하는 것처럼 예전 아이템을 최신 정의로 갱신한다. {@link #item}과 같은 이유로 리플렉션을 쓴다. */
+    static ItemStack updated(ItemStack old) {
+        try {
+            var loader = CraftEngineItems.class.getClassLoader();
+            var managerType = Class.forName("net.momirealms.craftengine.bukkit.item.BukkitItemManager", true, loader);
+            var itemType = Class.forName("net.momirealms.craftengine.core.item.Item", true, loader);
+            var empty = Class.forName("net.momirealms.craftengine.core.item.ItemBuildContext", true, loader).getMethod("empty").invoke(null);
+            var manager = managerType.getMethod("instance").invoke(null);
+            var wrapped = managerType.getMethod("wrap", Object.class).invoke(manager,
+                    org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(old));
+            var result = managerType.getMethod("updateItem", itemType, java.util.function.Supplier.class)
+                    .invoke(manager, wrapped, (java.util.function.Supplier<Object>) () -> empty);
+            var item = result.getClass().getMethod("finalItem").invoke(result);
+            return org.bukkit.craftbukkit.inventory.CraftItemStack.asBukkitCopy(
+                    (net.minecraft.world.item.ItemStack) itemType.getMethod("minecraftItem").invoke(item));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("CraftEngine 아이템 갱신 실패", e);
+        }
+    }
+
     static boolean registered(String id) {
         return CraftEngineItems.byId(id) != null;
     }

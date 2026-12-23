@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * 지금 상황에 맞는 교통 화면을 연다: 버스에 타고 있으면 객실, 순환 버스 정류장이면 도착 안내, 바로 이동하는 버스 정류장이면 목적지 선택
+ * 지금 상황에 맞는 교통 화면을 연다: 버스에 타고 있으면 객실, 순환 버스 정류장이거나 버스를 예약했으면 도착 안내, 바로 이동하는 버스 정류장이면 목적지 선택
  * (transit.yml {@code menu}). 휴대폰에서 택시 종류를 고르면 약도(없으면 목적지 목록)를 연다. 화면이 없으면 같은 내용을 글로 보여 준다. 우클릭과 명령이 함께 쓴다.
  */
 public final class TransitScreens {
@@ -38,6 +38,12 @@ public final class TransitScreens {
         if (use.buses().riding(player)) {
             if (!openMenu(player, current.menus().bus())) {
                 messages.send(player, "transit-use.bus.help");
+            }
+            return;
+        }
+        if (use.busWait(player).isPresent()) {
+            if (!openMenu(player, current.menus().busStop())) {
+                messages.send(player, "transit-use.bus.cancel-command");
             }
             return;
         }

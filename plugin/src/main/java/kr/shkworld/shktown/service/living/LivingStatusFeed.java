@@ -20,6 +20,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** {@link LivingStatus}를 {@link StatusCache}로 감싸 서버에 연결한다: 접속 시 미리 읽고, 나가면 버린다. */
 public final class LivingStatusFeed implements Listener {
     static final String PREFIX = "status_";
+    static final String OWNED = "owned_";
     private static final long WARN_MILLIS = 60_000;
 
     /** 승급 버튼의 조건 목록, § 색 코드 (DeluxeMenus lore). */
@@ -104,6 +105,15 @@ public final class LivingStatusFeed implements Listener {
             return promotions.text(player, key,
                     () -> promotion(player, key.substring(0, key.length() - PROMO_MINI.length()), miniChecklist));
         }
+        var next = OfferValues.NEXT.matcher(key);
+        if (next.matches()) {
+            return promotions.text(player, key, () -> next(player, next.group(1), next.group(2)));
+        }
+        var license = OfferValues.LICENSE.matcher(key);
+        if (license.matches()) {
+            var job = status.job(license.group(1));
+            return job == null ? StatusCache.UNKNOWN : OfferValues.license(license.group(2), job.offer());
+        }
         int promote = key.indexOf(PROMOTE);
         if (promote > 0) {
             return promotions.text(player, key, () -> notebook(player, key.substring(0, promote), key.substring(promote + 1)));
@@ -129,6 +139,14 @@ public final class LivingStatusFeed implements Listener {
             }
         }
         return cache.text(player, key);
+    }
+
+    /** 가방에 있는 아이템 수 ({@code %shktown_owned_<아이템 ID>%}). 구매·승급이 재료를 거두는 칸과 같은 칸을 센다. */
+    String owned(UUID id, String item) {
+        return promotions.text(id, OWNED + item, () -> {
+            var player = plugin.getServer().getPlayer(id);
+            return player == null ? StatusCache.UNKNOWN : String.valueOf(CustomItems.count(player, OfferValues.itemId(item)));
+        });
     }
 
     /** 표시용 추가 도전권 수 (메인 스레드에서 실행). 캐시 값이 아직 없거나 알 수 없으면 그대로 돌려준다. */
@@ -194,6 +212,17 @@ public final class LivingStatusFeed implements Listener {
 
     /** 라이센스 수첩 값 하나 (LICENSE-REQ-032). 메인 스레드에서 실행. */
     private String notebook(UUID id, String license, String field) {
+        return judged(id, license, (evaluation, grade) -> checklist.notebook(field, evaluation));
+    }
+
+    /** 다음 승급의 원시 값 하나 ({@link OfferValues}). 메인 스레드에서 실행. */
+    private String next(UUID id, String license, String field) {
+        return judged(id, license, (evaluation, grade) -> OfferValues.next(field, evaluation, grade));
+    }
+
+    /** @param value 승급 판정(미보유면 null)과 다음 등급 이름을 받는다 */
+    private String judged(UUID id, String license,
+                          java.util.function.BiFunction<PromotionChecklist.Evaluation, String, String> value) {
         var job = status.job(license);
         if (job == null || job.rules().isEmpty()) {
             return StatusCache.UNKNOWN;
@@ -203,10 +232,14 @@ public final class LivingStatusFeed implements Listener {
         if (player == null || grade.equals(StatusCache.LOADING)) {
             return StatusCache.LOADING;
         }
-        var evaluation = grade.equals(StatusCache.UNKNOWN) ? null
-                : evaluate(player, job, Integer.parseInt(grade), license);
-        var value = checklist.notebook(field, evaluation);
-        return value == null ? StatusCache.UNKNOWN : value;
+        String text;
+        if (grade.equals(StatusCache.UNKNOWN)) {
+            text = value.apply(null, "");
+        } else {
+            int current = Integer.parseInt(grade);
+            text = value.apply(evaluate(player, job, current, license), current > 1 ? job.gradeLabel().apply(current - 1) : "");
+        }
+        return text == null ? StatusCache.UNKNOWN : text;
     }
 
     private PromotionChecklist.Evaluation evaluate(org.bukkit.entity.Player player, LivingStatus.Job job, int grade,
@@ -214,16 +247,8 @@ public final class LivingStatusFeed implements Listener {
         int xp = Integer.parseInt(cache.text(player.getUniqueId(), license + "_xp_raw"));
         var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
         Double balance = registration == null ? null : registration.getProvider().getBalance(player);
-        var contents = player.getInventory().getStorageContents();
-        return PromotionChecklist.evaluate(xp, job.rules().get(grade), balance, material -> {
-            int count = 0;
-            for (var stack : contents) {
-                if (material.equals(CustomItems.id(stack))) {
-                    count += stack.getAmount();
-                }
-            }
-            return count;
-        }, LivingStatusFeed::itemName);
+        return PromotionChecklist.evaluate(xp, job.rules().get(grade), balance,
+                material -> CustomItems.count(player, material), LivingStatusFeed::itemName);
     }
 
     private static String itemName(String id) {

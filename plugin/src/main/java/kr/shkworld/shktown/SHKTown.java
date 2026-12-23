@@ -138,6 +138,10 @@ public class SHKTown extends JavaPlugin {
             phoneToast.sent(player, message);
             menuNotice.sent(player, message);
         });
+        getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.StaleNotice(player -> {
+            phoneToast.clicked(player);
+            menuNotice.clicked(player);
+        }), this);
         // 시간 배율·리셋 주기(time.yml): 활동 코드가 시간을 쓰는 순간 읽으므로 가장 먼저 읽어 둔다.
         kr.shkworld.shktown.config.time.TimeSettings.reload(this);
         timeVersion = new kr.shkworld.shktown.config.time.TimeConfigVersion(this);
@@ -258,7 +262,7 @@ public class SHKTown extends JavaPlugin {
         }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
-            fishingGuard = FishingGuard.register(this, messages);
+            fishingGuard = FishingGuard.register(this, messages, locations);
         }
         // 농사 차단기도 같다: 초기화가 실패하면 CustomCrops 심기·수확이 막힌 채로 남는다 (farming.md).
         if (getServer().getPluginManager().isPluginEnabled("CustomCrops")) {
@@ -469,16 +473,24 @@ public class SHKTown extends JavaPlugin {
         }
     }
 
-    /** 벌목·채광 상자와 낚시 보따리 열기 (loot-boxes.yml). */
-    private void enableLootBoxes() {
+    /** 벌목·채광·낚시 상자 열기와 상자에서 나온 수련서 쓰기 (loot-boxes.yml). */
+    private void enableLootBoxes(LifeLicenseRepository licenses) {
         try {
-            var boxes = new kr.shkworld.shktown.listener.item.LootBoxes(this, messages, gate, openGuard,
-                    kr.shkworld.shktown.config.item.LootBoxConfig.load(
-                            kr.shkworld.shktown.config.ServerYaml.load(this, "loot-boxes.yml")));
+            var config = kr.shkworld.shktown.config.item.LootBoxConfig.load(
+                    kr.shkworld.shktown.config.ServerYaml.load(this, "loot-boxes.yml"));
+            var boxes = new kr.shkworld.shktown.listener.item.LootBoxes(this, messages, gate, openGuard, config);
+            var manuals = new kr.shkworld.shktown.listener.item.LifeManuals(this, messages, gate,
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), licenses, config);
+            kr.shkworld.shktown.service.item.Untradable.byItemId(config.manuals().keySet());
             boxes.enable();
+            manuals.enable();
             configs.register("loot-boxes", yaml -> {
                 var next = kr.shkworld.shktown.config.item.LootBoxConfig.load(yaml);
-                return LiveConfigs.Change.of(() -> boxes.reload(next));
+                return LiveConfigs.Change.of(() -> {
+                    boxes.reload(next);
+                    manuals.reload(next);
+                    kr.shkworld.shktown.service.item.Untradable.byItemId(next.manuals().keySet());
+                });
             });
         } catch (IOException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "상자 열기를 초기화하지 못했습니다(loot-boxes.yml 확인).", e);
@@ -1129,7 +1141,7 @@ public class SHKTown extends JavaPlugin {
         if (plugins.isPluginEnabled("CraftEngine")) {
             enableEquipment();
             enableProfile();
-            enableLootBoxes();
+            enableLootBoxes(licenses);
             try {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
                 gifts.initialize(licenseDatabase);
@@ -1399,7 +1411,11 @@ public class SHKTown extends JavaPlugin {
                         var refs = locations.refs();
                         return LiveConfigs.Change.of(() -> repair.reload(next, refs));
                     });
-                    new kr.shkworld.shktown.listener.repair.BrokenTools(this, messages).enable();
+                    var brokenTools = new kr.shkworld.shktown.listener.repair.BrokenTools(this, messages);
+                    if (equipment != null) {
+                        brokenTools.keepDurability(equipment::keepDurability);
+                    }
+                    brokenTools.enable();
                 } catch (java.io.IOException | RuntimeException e) {
                     getLogger().log(Level.SEVERE, "수리를 초기화하지 못했습니다(repair.yml 확인).", e);
                 }
@@ -1632,7 +1648,10 @@ public class SHKTown extends JavaPlugin {
                 player -> premium != null && premium.status().isPremium(player.getUniqueId()));
         getServer().getPluginManager().registerEvents(buses, this);
         var boarding = payments == null ? null : new kr.shkworld.shktown.service.transit.BusBoarding(this, messages, settings::get,
-                this::transitBlockedStates, payments, mover, returns, buses, alphaData.events());
+                this::transitBlockedStates, payments, mover, returns, buses, alphaData.events(),
+                getServer().getPluginManager().isPluginEnabled("Glyphwork")
+                        ? kr.shkworld.shktown.service.transit.StopScreen.glyphwork(() -> settings.get().menus().busStop())
+                        : kr.shkworld.shktown.service.transit.StopScreen.NONE);
         if (boarding != null) {
             getServer().getPluginManager().registerEvents(boarding, this);
         }

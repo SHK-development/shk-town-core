@@ -18,6 +18,8 @@ import java.util.regex.Pattern;
 public final class LocationRegistry {
     private static final Pattern ID = Pattern.compile("[a-z0-9_-]{1,48}");
     private static final Pattern KIND = Pattern.compile("[a-z0-9_-]{1,32}");
+    /** 버스 정류장의 노선도 블록 지점은 정류장 ID 뒤에 이것을 붙인다 (bus_cityhall_west_map, 더 있으면 bus_cityhall_west_map_2). */
+    public static final String STOP_MAP = "_map";
     /** {@link #numbered}가 보는 번호 2~999 (앞에 0을 붙이지 않는다). */
     private static final Pattern NUMBER = Pattern.compile("[2-9]|[1-9][0-9]{1,2}");
     /** NPC와 지점이 이만큼(블록)보다 멀면 경고한다 (LOC-REQ-007). */
@@ -228,6 +230,11 @@ public final class LocationRegistry {
 
     public List<Zone> zones() {
         return List.copyOf(zones.values());
+    }
+
+    /** 이 용도의 구역들. 어느 월드의 것인지는 가리지 않는다. */
+    public List<Zone> zones(String kind) {
+        return zones.values().stream().filter(zone -> zone.kind().equals(kind)).toList();
     }
 
     /** ID는 대소문자를 가리지 않는다. */

@@ -26,7 +26,8 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
  * 메뉴용 상태 값 (`%shktown_status_<키>%`). 키는 라이센스 ID로 시작한다:
  * {@code <id>_owned}, {@code <id>_grade}, {@code <id>_xp}, {@code <id>_delivery_<퀘스트>},
  * {@code skinning_entries}, {@code skinning_entries_left}, {@code skinning_passes}. {@code <id>_promo}(승급 조건 목록)와 {@code <id>_promote*}(라이센스 수첩,
- * LICENSE-REQ-032)는 {@link LivingStatusFeed}가 만든다. 전문 직업(켜진 7개 모두)도 {@link #registerProfession}으로 같은 키를 채운다.
+ * LICENSE-REQ-032), 그림 목록에 쓰는 {@code <id>_license_*}·{@code <id>_next_*}({@link OfferValues})는 {@link LivingStatusFeed}가 만든다.
+ * {@code <id>_license_history}는 구매에 필요한 이력이 있으면 yes, 없으면 no다. 전문 직업(켜진 7개 모두)도 {@link #registerProfession}으로 같은 키를 채운다.
  * DB를 읽기만 한다. 기존 Skript 벌목 기록은 여기서 옮기지 않는다 (명령을 처음 쓸 때 옮겨진다).
  */
 public final class LivingStatus {
@@ -55,6 +56,9 @@ public final class LivingStatus {
         }
     }
 
+    /** 라이센스를 살 때 드는 돈과 재료. */
+    public record Offer(long price, Map<String, Integer> materials) {}
+
     /** 보유한 라이센스의 등급 번호(작을수록 높음)와 경험치. */
     public record Progress(int grade, int xp) {}
 
@@ -64,9 +68,21 @@ public final class LivingStatus {
         Optional<Progress> read(Connection connection, UUID player) throws SQLException;
     }
 
-    /** @param rules 지금 등급 번호 → 승급 규칙 (최고 등급은 없음) */
-    record Job(Map<Integer, Rule> rules, Optional<LivingJobOffers.Delivery> delivery, ProgressReader progress,
+    /**
+     * @param rules   지금 등급 번호 → 승급 규칙 (최고 등급은 없음)
+     * @param offer   라이센스 구매 조건. 팔지 않으면 null
+     * @param history 라이센스를 살 이력이 있는가
+     */
+    record Job(Map<Integer, Rule> rules, Offer offer, HistoryReader history, Optional<LivingJobOffers.Delivery> delivery, ProgressReader progress,
                IntFunction<String> gradeLabel) {}
+
+    /** 다른 라이센스를 땄던 이력이 있어야 사는 라이센스(재활용)의 조건 읽기. */
+    @FunctionalInterface
+    public interface HistoryReader {
+        HistoryReader NOT_NEEDED = (connection, player) -> true;
+
+        boolean met(Connection connection, UUID player) throws SQLException;
+    }
 
     private final LivingDeliveryStorage deliveries;
     private final SlaughterStorage slaughter = new SlaughterStorage();
@@ -88,15 +104,17 @@ public final class LivingStatus {
     public void register(LicenseType license, LivingJobOffers offers) {
         var rules = new HashMap<Integer, Rule>();
         offers.promotions().forEach((grade, rule) -> rules.put(grade, new Rule(rule.xp(), rule.price(), rule.materials())));
-        jobs.put(license, new Job(Map.copyOf(rules), offers.delivery(),
+        var offer = offers.purchase().map(purchase -> new Offer(purchase.price(), purchase.materials())).orElse(null);
+        jobs.put(license, new Job(Map.copyOf(rules), offer, HistoryReader.NOT_NEEDED, offers.delivery(),
                 (connection, player) -> deliveries.licenses().findProgress(connection, player, license)
                         .map(progress -> new Progress(progress.grade(), progress.experience())),
                 grade -> plain("living.status.grade", "grade", grade)));
     }
 
     /** 전문 직업 (라이센스 수첩, LICENSE-REQ-032). 등급 이름은 3급·준2급처럼 {@link ProfessionalGrade}를 따른다. 납품은 없다. */
-    public void registerProfession(LicenseType license, Map<Integer, Rule> rules, ProgressReader progress) {
-        jobs.put(license, new Job(Map.copyOf(rules), Optional.empty(), progress,
+    public void registerProfession(LicenseType license, Map<Integer, Rule> rules, Offer offer, HistoryReader history,
+                                   ProgressReader progress) {
+        jobs.put(license, new Job(Map.copyOf(rules), offer, history, Optional.empty(), progress,
                 grade -> ProfessionalGrade.ofNumber(grade).label()));
     }
 
@@ -153,6 +171,7 @@ public final class LivingStatus {
         values.put(key + "_license" + STATE, progress.isPresent() ? OWNED : OPEN);
         values.put(key + "_license" + ACTION, plain(progress.isPresent() ? "living.status.license-action-owned"
                 : "living.status.buy-action-open"));
+        values.put(key + "_license_history", job.history().met(connection, player) ? "yes" : "no");
         if (progress.isEmpty()) {
             values.put(key + "_grade", StatusCache.UNKNOWN);
             values.put(key + "_xp", StatusCache.UNKNOWN);

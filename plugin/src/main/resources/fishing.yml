@@ -44,7 +44,7 @@ promotions:
   '7': {xp: 10000, price: 250000, materials: {'shktown:fishing_perch': 50, 'shktown:fishing_carp': 16}}
   '6': {xp: 25000, price: 500000, materials: {'shktown:fishing_perch': 100, 'shktown:fishing_carp': 32, 'shktown:fishing_salmon': 5}}
 # 교환은 기획에 없다 (exchanges 섹션 없음 → /낚시교환 비활성)
-# FISHING-REQ-010, 기획 §3.바. 보따리 구성품은 미정 (FISHING-OPEN-002)
+# FISHING-REQ-010, 기획 §3.바. 상자 내용물은 loot-boxes.yml
 delivery:
   timezone: Asia/Seoul
   # 납품은 NPC 창에서만 한다 (POLICIES-POL-093 ③). 장소 설정(places)은 더 이상 쓰지 않는다.

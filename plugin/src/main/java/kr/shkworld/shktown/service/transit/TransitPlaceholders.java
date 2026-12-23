@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.transit;
 
 import kr.shkworld.shktown.core.transit.BusView;
+import kr.shkworld.shktown.core.transit.BusWait;
 import kr.shkworld.shktown.core.transit.TaxiMenu;
 import kr.shkworld.shktown.core.transit.TrainMenu;
 import kr.shkworld.shktown.core.transit.TransitMenu;
@@ -12,7 +13,7 @@ import java.util.Optional;
 
 /**
  * 교통 이용 메뉴의 값 ({@code %shktown_transit_...%}, ui/npc-gui.md 8.6). 표시 전용이고 메인 스레드에서만 읽는다. 값의 뜻은
- * {@link TransitMenu}와 {@link BusView}(버스 대기·탑승 화면), {@link TrainMenu}, {@link TaxiMenu}가 정하고, 여기서는 플레이어의 위치와
+ * {@link TransitMenu}, {@link BusWait}(버스 예약), {@link BusView}(버스 객실), {@link TrainMenu}, {@link TaxiMenu}가 정하고, 여기서는 플레이어의 위치와
  * 잔액을 모아 넘긴다. 메뉴 단추는 {@code 교통 이용 %shktown_transit_<n>_id%}를 실행한다.
  */
 public final class TransitPlaceholders {
@@ -38,6 +39,9 @@ public final class TransitPlaceholders {
         var player = offline.getPlayer();
         if (key.startsWith(BusView.PREFIX)) {
             return BusView.value(key, player == null ? Optional.empty() : use.buses().view(player));
+        }
+        if (key.startsWith(BusWait.PREFIX)) {
+            return BusWait.value(key, player == null ? Optional.empty() : use.busWait(player));
         }
         if (TrainMenu.handles(key)) {
             return player == null ? "" : TrainMenu.value(key, use.tickets(player), use.train(player));

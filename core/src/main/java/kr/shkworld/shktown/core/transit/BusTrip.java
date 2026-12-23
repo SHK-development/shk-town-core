@@ -4,18 +4,16 @@ import java.util.Optional;
 
 /**
  * 승객 한 명의 탑승. 어디서 내릴지만 다루고 Bukkit에 의존하지 않는다. 하차벨을 누르거나 내릴 곳을 예약하지 않으면 계속 타고
- * 있다가, 종점({@link Hub})에 정한 횟수만큼 도착하면 내린다 (TRANSIT-REQ-083·084).
+ * 있다가, 노선의 첫 정류장인 종점에 정한 횟수({@link Hub})만큼 도착하면 내린다 (TRANSIT-REQ-083·084).
  */
 public final class BusTrip {
     /**
-     * 종점. 탄 순간은 세지 않는다.
+     * 종점에 도착하는 횟수. 탄 순간은 세지 않는다.
      *
-     * @param stopId      비어 있으면 횟수 제한이 없다
      * @param warnVisits  이만큼 도착하면 다음 도착 때 내린다고 알린다
      * @param forceVisits 이만큼 도착하면 예약과 상관없이 내린다
      */
-    public record Hub(String stopId, int warnVisits, int forceVisits) {
-        public static final Hub NONE = new Hub("", 0, 0);
+    public record Hub(int warnVisits, int forceVisits) {
     }
 
     /**
@@ -78,7 +76,7 @@ public final class BusTrip {
 
     /** 다음에 종점에 도착하면 내리는가. */
     public boolean lastLoop() {
-        return !hub.stopId().isEmpty() && hubVisits >= hub.warnVisits();
+        return hubVisits >= hub.warnVisits();
     }
 
     /** 이 정류장에 다음으로 도착할 때까지 남은 틱. */
@@ -105,7 +103,7 @@ public final class BusTrip {
         }
         leg++;
         var stop = currentStop();
-        boolean atHub = stop.equals(hub.stopId());
+        boolean atHub = stop.equals(route.stops().getFirst());
         hubVisits += atHub ? 1 : 0;
         boolean forced = atHub && hubVisits >= hub.forceVisits();
         return Optional.of(new Arrival(stop, forced || retry || bell || stop.equals(destination), forced,

@@ -308,7 +308,7 @@ repair:
     red: '<red>빨강'
     black: '<dark_gray>검정 (고장)'
   select-empty: '<gray>수리할 장비가 없어요'
-  select-wearables: '<yellow>의류·악세사리 수리, 인첸트 제거'
+  select-wearables: '<yellow>의류와 악세사리 수리, 인첸트 제거'
   select-guide: '<yellow>클릭: 수리 확인 화면 열기'
   gear-durability: '<gray>내구도 <white><current> / <max> <gray>(<tier><gray>)'
   gear-count: '<gray>누적 수리 성공 <white><count>회'
@@ -497,6 +497,7 @@ living:
   fishing:
     # 낚시 초기화 전·실패 시 CustomFishing 낚시를 막을 때 (액션바)
     guard-inactive: '낚시 기능이 준비되지 않았어요.'
+    outside: '낚시터에서만 낚시할 수 있습니다.'
     rod-required: '낚시 라이센스 전용 낚싯대로만 낚시할 수 있어요.'
     checking-license: '낚시 라이센스를 확인하는 중이에요. 잠시 후 다시 던져주세요.'
     no-space: '인벤토리가 가득 차 낚시를 할 수 없어요. 공간을 비워주세요.'
@@ -1340,6 +1341,7 @@ bank:
     REPAIR_FEE: '수리비'
     POLICE_TELEPORT_FEE: '경찰 이동 이용료'
     PAWN_APPRAISAL: '전당포 대리 감정'
+    LOOT_BOX: '생활 상자'
 
 # 스마트폰 (smartphone.md)
 phone:
@@ -1541,7 +1543,7 @@ transit:
 # 교통 이용 흐름 (/교통, 이용 메뉴). ~습니다로 끝나는 문구는 기획서 원문이다.
 transit-use:
   players-only: '플레이어만 쓸 수 있는 명령이에요.'
-  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 버스 <노선 ID> | /교통 하차 [정류장 ID] | /교통 기차표 <수량> | /교통 기차취소 | /교통 택시 <일반|VIP|취소></gray>'
+  usage: '<gray>/교통 이용 <목적지 ID> | /교통 목록 | /교통 열기 | /교통 버스 <노선 ID> | /교통 버스취소 | /교통 하차 [정류장 ID] | /교통 기차표 <수량> | /교통 기차취소 | /교통 택시 <일반|VIP|취소></gray>'
   not-here: '버스 정류장 근처에서만 이용할 수 있어요.'
   in-use: '이미 이용 중이에요. 잠시만 기다려 주세요.'
   list-header: '<gold><station></gold> <gray>에서 갈 수 있는 곳 <count>곳</gray>'
@@ -1564,10 +1566,12 @@ transit-use:
     board-name: '<white><station></white>'
     board-here: '<aqua><line></aqua> <white>정차 중</white> <gray>· <seconds>초 뒤 출발</gray>'
     board-coming: '<aqua><line></aqua> <gray>·</gray> <white><seconds>초 뒤 도착</white>'
-    board-by-click: '<gray>정류장을 우클릭해 탈 버스를 골라 주세요.</gray>'
+    board-by-click: '<gray>정류장의 노선도나 안내 글자를 우클릭해 탈 버스를 골라 주세요.</gray>'
     board-command: '<gray>타려면 /교통 버스 <id></gray>'
     no-line: '이 정류장에 서는 버스가 아니에요. 정류장에서 탈 버스를 골라 주세요.'
     # 탑승을 신청하고 버스를 기다리는 동안 (액션바)
+    not-waiting: '예약한 버스가 없어요.'
+    cancel-command: '<gray>버스 예약을 취소하려면 /교통 버스취소</gray>'
     waiting: '<yellow>버스 도착까지 <seconds>초 남았습니다.</yellow> <gray>웅크리면 대기를 취소합니다.</gray>'
     # 대기를 취소하고 요금을 돌려준 뒤 (RideWait.Cancel 키)
     wait-cancel:
@@ -1891,7 +1895,7 @@ equipment-desk:
     done-repair: '<#2E7D4F>수리 성공, 내구도 <now> / <max>'
     done-remove: '<#2E7D4F>인첸트를 제거했습니다'
     failed: '실패, 장비는 그대로입니다'
-    failed-worn: '실패, 최대 내구도가 1 줄었습니다'
+    failed-worn: '실패, 최대 내구도가 <lost> 줄었습니다'
     failed-saved: '실패, 보호권 1장을 썼습니다'
     failed-broken: '실패, 장비가 파괴됐습니다'
   worn: '<aqua>착용 중'
@@ -1908,10 +1912,11 @@ equipment-desk:
   effect-revive: '<gray>최대 내구도 <white><max> → <next></white>, 그만큼 회복합니다.'
   odds-success: '<gray>성공 <green><success>%'
   odds-wear: '<gray>실패하면 <red><wear>%</red> 확률로'
-  odds-lost: '<gray>최대 내구도 1 감소'
+  odds-lost: '<gray>최대 내구도 <lost> 감소'
   odds-protected: '<gray>보호권이 1장 사라집니다.'
   refuse-changed: '<red>이 장비에는 쓸 수 없습니다.'
   refuse-full: '<gray>내구도가 가득합니다.'
+  refuse-tool: '<gray>도구 수리에서 수리합니다.'
   refuse-no-enchant: '<gray>인첸트가 없습니다.'
   refuse-dead: '<red>최대 내구도가 2 이하라 복구할 수 없습니다.'
   changed: '장비나 비용이 바뀌었습니다. 화면을 다시 확인해 주세요.'
@@ -1920,7 +1925,7 @@ equipment-desk:
   done-remove: '<green><item> 장비의 인첸트를 제거했습니다.'
   done-revive: '<green><item> 장비를 되살렸습니다. 최대 내구도는 <max>입니다.'
   failed: '실패했습니다. <item> 장비는 그대로입니다. 내구도 <now> / <max>'
-  failed-worn: '<red>실패해서 <item> 장비의 최대 내구도가 1 줄었습니다. 내구도 <now> / <max>'
+  failed-worn: '<red>실패해서 <item> 장비의 최대 내구도가 <lost> 줄었습니다. 내구도 <now> / <max>'
   failed-saved: '<item> 장비는 보호권 1장이 막아 그대로입니다. 내구도 <now> / <max>'
   failed-broken: '<red>실패해서 <item> 장비가 파괴됐습니다.'
 
@@ -1945,6 +1950,7 @@ gear-bench:
   not-allowed: '<#B8434E>이 장비에는 쓸 수 없습니다'
   not-gear: '<#B8434E>여기에는 올릴 수 없습니다'
   broken: '<#B8434E>파괴된 장비에는 쓸 수 없습니다'
+  need-repair: '<#B8434E>수리한 뒤에 올려 주세요'
   changed: '<#B8434E>올린 물건을 다시 확인해 주세요'
   unavailable: '<#B8434E>지금은 결제할 수 없습니다'
   busy: '<#B8434E>이전 결제를 처리하고 있습니다'
@@ -2006,10 +2012,19 @@ test-wear:
   all: '<yellow>모두 받기'
   no-space: '가방에 자리가 없습니다'
 
-# 벌목·채광 상자, 낚시 보따리를 열었을 때의 창
+# 벌목·채광·낚시 상자를 열었을 때의 창
 loot-box:
   title: '<white><shift:-8><image:shktown:gui/loot_box><shift:-169><#2F4F94><box>에서 나온 물품'
   no-space: '가방에 자리가 없습니다'
+  money: '<white><money>원'
+  failed: '지금은 열 수 없습니다. 상자는 그대로 있습니다'
+
+# 상자에서 나온 수련서와 아직 기능이 없는 물품
+life-manual:
+  no-license: '같은 분야의 생활 라이센스가 있어야 사용할 수 있습니다'
+  full: '경험치가 가득 찼습니다. 승급한 뒤 사용해 주세요'
+  failed: '지금은 사용할 수 없습니다. 수련서는 그대로 있습니다'
+  locked: '아직 사용할 수 없는 물품입니다'
 
 # 전투 중 장비창
 equipment-combat:

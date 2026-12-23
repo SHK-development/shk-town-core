@@ -24,6 +24,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.ToDoubleFunction;
 
 /**
  * 고장 난 장비(내구도 0)를 쓰지 못하게 막는다 (repair.md 1.5, REPAIR-REQ-050/051). 기획서가 "고장 난 장비는 사라지지 않고 쓸 수만
@@ -37,11 +39,18 @@ public final class BrokenTools implements Listener {
 
     private final JavaPlugin plugin;
     private final Messages messages;
+    /** 휴대 장비가 닳지 않을 확률(%). 장비 기능이 없으면 0 */
+    private ToDoubleFunction<ItemStack> keep = item -> 0;
     private final Map<UUID, Long> lastNotice = new ConcurrentHashMap<>();
 
     public BrokenTools(JavaPlugin plugin, Messages messages) {
         this.plugin = plugin;
         this.messages = messages;
+    }
+
+    /** 내구성 효과를 잇는다 (ENCH-REQ-016). */
+    public void keepDurability(ToDoubleFunction<ItemStack> chance) {
+        keep = chance;
     }
 
     public void enable() {
@@ -114,6 +123,12 @@ public final class BrokenTools implements Listener {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onDamage(PlayerItemDamageEvent event) {
         var item = event.getItem();
+        // 휴대 장비의 효과는 주손에 있을 때만 켜진다 (ENCH-REQ-003)
+        double kept = item.equals(event.getPlayer().getInventory().getItemInMainHand()) ? keep.applyAsDouble(item) : 0;
+        if (kept > 0 && ThreadLocalRandom.current().nextDouble() * 100 < kept) {
+            event.setCancelled(true);
+            return;
+        }
         if (CustomItems.id(item).isEmpty() || !(item.getItemMeta() instanceof Damageable meta) || meta.isUnbreakable()) {
             return;
         }

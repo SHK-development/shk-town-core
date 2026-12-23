@@ -97,6 +97,29 @@ class PhoneToastTest {
                 .filter(line -> !line.isEmpty()).collect(java.util.stream.Collectors.joining(" "));
     }
 
+    /** 개발자 제보 2026-12-24: 창고 NPC의 거절이 다음에 연 NPC의 창에 보였다. */
+    @Test
+    void clickingInTheWorldDropsWhatCameBefore() {
+        var now = new long[]{1_000_000};
+        var toast = new PhoneToast(new Clock() {
+            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return Instant.ofEpochMilli(now[0]); }
+        });
+        var id = UUID.randomUUID();
+        var player = (OfflinePlayer) Proxy.newProxyInstance(OfflinePlayer.class.getClassLoader(), new Class<?>[]{OfflinePlayer.class},
+                (p, m, a) -> m.getName().equals("getUniqueId") ? id : null);
+        toast.sent(id, "공무원만 쓸 수 있습니다.");
+        now[0] += 50;
+        toast.clicked(id);
+        assertEquals("0", toast.placeholder(player, "msg_age"), "같은 클릭에서 온 안내는 남는다");
+        now[0] += 2_000;
+        toast.clicked(id);
+        assertEquals("", toast.placeholder(player, "msg_age"));
+        toast.sent(id, "구매했습니다.");
+        assertEquals("구매했습니다.", toast.placeholder(player, "msg_line_1"));
+    }
+
     @Test
     void messagesWithinOneSecondAreJoined() {
         var toast = new PhoneToast(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
