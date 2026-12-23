@@ -18,6 +18,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
@@ -44,6 +45,9 @@ public final class ProfileOpener implements Listener {
     private final NamespacedKey reach;
     /** 가까운 사람을 눌러 프로필을 연 틱. 클라이언트는 같은 우클릭으로 손에 든 물건을 쓴 신호도 보낸다. */
     private final Map<UUID, Integer> opened = new HashMap<>();
+    /** 손에 든 물건을 쓰지 않게 막아 둔 우클릭과, 그때 블록 쪽의 상태. */
+    private PlayerInteractEvent yielded;
+    private Result blockUse;
 
     public ProfileOpener(JavaPlugin plugin, ProfileMenu menu, Predicate<ItemStack> usedOnPeople) {
         this.plugin = plugin;
@@ -81,15 +85,37 @@ public final class ProfileOpener implements Listener {
         return justOpened(player) || player.isSneaking() && aimed(player).filter(target -> allowed(player, target)).isPresent();
     }
 
-    /** 3블록보다 먼 사람은 물건을 허공이나 뒤의 블록에 쓴 것으로 온다. */
+    /**
+     * 확장권이나 자격증처럼 우클릭하면 바로 쓰이는 물건(HIGH에서 처리)은 프로필을 열 우클릭이면 쓰지 않는다. 내구도가 있는 도구는
+     * 생산 노드처럼 바라보는 것에 먼저 쓴다.
+     */
+    @EventHandler(priority = EventPriority.NORMAL)
+    public void beforeUse(PlayerInteractEvent event) {
+        yielded = null;
+        if (event.getItem() != null && !(event.getItem().getItemMeta() instanceof Damageable meta && meta.hasMaxDamage())
+                && event.getItem().getType().getMaxDurability() == 0 && farClick(event) && claims(event.getPlayer())) {
+            yielded = event;
+            blockUse = event.useInteractedBlock();
+            event.setUseItemInHand(Result.DENY);
+        }
+    }
+
+    /** 3블록보다 먼 사람은 물건을 허공이나 뒤의 블록에 쓴 것으로 온다. 뒤의 블록이 이 우클릭을 썼으면 열지 않는다. */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onUse(PlayerInteractEvent event) {
-        var player = event.getPlayer();
-        if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick() || !player.isSneaking()
-                || event.useItemInHand() == Result.DENY || held(event.getItem(), player)) {
+        boolean open = event == yielded ? event.useInteractedBlock() == blockUse : farClick(event);
+        yielded = null;
+        if (!open) {
             return;
         }
+        var player = event.getPlayer();
         aimed(player).filter(target -> open(player, target)).ifPresent(target -> event.setCancelled(true));
+    }
+
+    private static boolean farClick(PlayerInteractEvent event) {
+        var player = event.getPlayer();
+        return event.getHand() == EquipmentSlot.HAND && event.getAction().isRightClick() && player.isSneaking()
+                && event.useItemInHand() != Result.DENY && !held(event.getItem(), player);
     }
 
     /** 바라보는 사람. 벽 너머는 보지 않는다. */

@@ -202,13 +202,17 @@ public final class PoliceToolListener implements Listener {
     /** 투사체는 피해도 밀치기도 주지 않는다. 사람이 아닌 것에 맞으면 그 자리에서 사라진다. */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onHit(ProjectileHitEvent event) {
-        var shot = shots.remove(event.getEntity().getUniqueId());
+        var shot = shots.get(event.getEntity().getUniqueId());
         if (shot == null) {
             return;
         }
         event.setCancelled(true);
-        event.getEntity().remove();
         var officer = plugin.getServer().getPlayer(shot.officer());
+        if (officer != null && event.getHitEntity() instanceof Player hidden && !officer.canSee(hidden)) {
+            return; // 숨은 운영진은 그대로 지나간다
+        }
+        shots.remove(event.getEntity().getUniqueId());
+        event.getEntity().remove();
         if (officer == null) {
             return;
         }

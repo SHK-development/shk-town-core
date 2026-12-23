@@ -229,11 +229,15 @@ final class ProfilePhases {
             var alone = List.copyOf(opened);
             var used = pressWith(c, seer, other, TICKET, 2);
             boolean kept = c.count(seer, TICKET) == 1;
+            var usedFar = pressWith(c, seer, other, TICKET, 4.5);
+            boolean keptFar = c.count(seer, TICKET) == 1;
+            pressWith(c, seer, other, TICKET, 8);
+            boolean spent = c.await(() -> Ctx.count(seer.player(), TICKET) == 0, 5_000);
             c.run(() -> opener.setExecutor(original));
             c.check("PROF-phone", REFS, near.contains(OTHER) && far.contains(OTHER) && both.isEmpty() && alone.size() == 1
-                            && used.contains(OTHER) && kept,
+                            && used.contains(OTHER) && kept && usedFar.contains(OTHER) && keptFar && spent,
                     "휴대폰을 들고 2블록 '" + near + "', 4.5블록 '" + far + "', 그때 열린 폰 " + both + ", 사람이 없을 때 " + alone
-                            + ", 확장권을 들고 '" + used + "' 남음 " + kept);
+                            + ", 확장권을 들고 '" + used + "' 남음 " + kept + ", 4.5블록 '" + usedFar + "' 남음 " + keptFar + ", 사람이 없으면 쓰임 " + spent);
         });
     }
 

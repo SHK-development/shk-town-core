@@ -179,6 +179,18 @@ final class PoliceToolPhases {
                     entity -> entity instanceof org.bukkit.entity.Snowball).isEmpty(), T);
             c.check("POL-taser-range", REFS, Ctx.has(far, "빗나갔습니다") && walks(c, suspect) && gone && c.count(officer, CARTRIDGE) == 1,
                     "15블록보다 멀면 맞지 않고 투사체가 사라진다: " + far + " 사라짐=" + gone);
+
+            c.sleep(COOLDOWN);
+            stand(c, suspect, 5, 180);
+            c.run(() -> officer.player().hidePlayer(Bukkit.getPluginManager().getPlugin("SHKTown"), suspect.player()));
+            c.run(officer::take);
+            c.run(officer::startUsingMainHand);
+            boolean passed = c.await(() -> floor.getWorld().getNearbyEntities(floor, 30, 10, 30,
+                    entity -> entity instanceof org.bukkit.entity.Snowball && entity.getLocation().distance(floor) > 7).size() == 1, T);
+            c.run(officer::stopUsing);
+            boolean free = walks(c, suspect);
+            c.run(() -> officer.player().showPlayer(Bukkit.getPluginManager().getPlugin("SHKTown"), suspect.player()));
+            c.check("POL-taser-hidden", REFS, passed && free, "숨은 운영진에게는 맞지 않고 그대로 지나간다: 지나감=" + passed + " 움직임=" + free);
         });
     }
 
