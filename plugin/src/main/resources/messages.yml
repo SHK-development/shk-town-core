@@ -1050,6 +1050,7 @@ civil:
     hit: '<yellow><target>님을 맞혔습니다.'
     helpless: '<red>움직일 수 없습니다. <seconds>초'
     held: '<red>체포되어 움직일 수 없습니다. <seconds>초'
+    stolen-kept: '<red>기절한 동안에는 도난품을 옮길 수 없습니다.'
     stun-gun-spent: '전기충격기를 다 썼습니다.'
     not-helpless: '무방비이거나 기절한 사람만 체포할 수 있습니다.'
     no-omen: '<target>님은 흉조가 걸려 있지 않아 체포할 수 없습니다.'

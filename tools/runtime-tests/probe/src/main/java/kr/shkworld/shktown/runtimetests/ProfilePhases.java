@@ -28,6 +28,8 @@ import org.bukkit.inventory.ItemStack;
  */
 final class ProfilePhases {
     private static final String REFS = "player-profile.md PROFILE-REQ-001~009";
+    private static final String PHONE = "shktown:service_smartphone";
+    private static final String TICKET = "shktown:service_inventory_expand_1";
     private static final String SEER = "profseer";
     private static final String OTHER = "profother";
 
@@ -52,6 +54,7 @@ final class ProfilePhases {
         c.sleep(3_200); // 접속 직후 무적과 휴대폰 지급
         open(c, seer, other);
         range(c, seer, other);
+        phone(c, seer, other);
         contact(c, seer, other);
         transfer(c, seer, other);
         trade(c, seer, other);
@@ -192,6 +195,45 @@ final class ProfilePhases {
                             && item.contains(OTHER) && !beyond.contains(OTHER),
                     "누르는 거리 " + normal + "→" + longer + "→" + back + ", 4.5블록 때리기 막힘 " + far + ", 2.5블록 막힘 " + near
                             + ", 빈손 '" + empty + "', 막대기 '" + item + "', 6블록 '" + beyond + "'");
+        });
+    }
+
+    /**
+     * 물건을 든 채 가까운 사람을 누르면 클라이언트는 사람을 누른 신호 바로 뒤에 물건을 쓴 신호도 보낸다. 먼 사람이면 뒤의 것만 온다.
+     */
+    private static String pressWith(Ctx c, Bot seer, Bot other, String item, double distance) {
+        face(c, seer, other, distance);
+        c.run(() -> seer.player().getInventory().setItem(0, Ctx.item(item, 1)));
+        c.run(() -> {
+            seer.take();
+            if (distance < 3) {
+                Bukkit.getPluginManager().callEvent(new PlayerInteractEntityEvent(seer.player(), other.player(), EquipmentSlot.HAND));
+            }
+            seer.useMainHand();
+        });
+        c.ticks(5);
+        return title(c, seer);
+    }
+
+    private static void phone(Ctx c, Bot seer, Bot other) {
+        c.scenario("PROF-phone", REFS, () -> {
+            var opened = new java.util.ArrayList<String>();
+            var opener = Bukkit.getPluginCommand("shkui");
+            var original = opener.getExecutor();
+            c.run(() -> opener.setExecutor((sender, command, label, args) -> opened.add(String.join(" ", args))));
+            sneak(c, seer, true);
+            var near = pressWith(c, seer, other, PHONE, 2);
+            var far = pressWith(c, seer, other, PHONE, 4.5);
+            var both = List.copyOf(opened);
+            pressWith(c, seer, other, PHONE, 8);
+            var alone = List.copyOf(opened);
+            var used = pressWith(c, seer, other, TICKET, 2);
+            boolean kept = c.count(seer, TICKET) == 1;
+            c.run(() -> opener.setExecutor(original));
+            c.check("PROF-phone", REFS, near.contains(OTHER) && far.contains(OTHER) && both.isEmpty() && alone.size() == 1
+                            && used.contains(OTHER) && kept,
+                    "휴대폰을 들고 2블록 '" + near + "', 4.5블록 '" + far + "', 그때 열린 폰 " + both + ", 사람이 없을 때 " + alone
+                            + ", 확장권을 들고 '" + used + "' 남음 " + kept);
         });
     }
 

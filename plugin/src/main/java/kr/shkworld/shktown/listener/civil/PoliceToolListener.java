@@ -26,6 +26,7 @@ import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -71,6 +72,11 @@ public final class PoliceToolListener implements Listener {
 
     public void reload(PoliceTools next) {
         config = next;
+    }
+
+    /** 체포할 때 없애는 도난품. */
+    public List<String> stolen() {
+        return config.handcuff().confiscate();
     }
 
     // ---------------------------------------------------------------- 우클릭
@@ -141,7 +147,7 @@ public final class PoliceToolListener implements Listener {
         var eye = officer.getEyeLocation();
         var world = officer.getWorld();
         var hit = world.rayTrace(eye, eye.getDirection(), config.stunGun().range(), FluidCollisionMode.NEVER, true, 0.2,
-                entity -> !entity.equals(officer) && entity instanceof Player target && hittable(target));
+                entity -> !entity.equals(officer) && entity instanceof Player target && officer.canSee(target) && hittable(target));
         double reach = hit == null ? config.stunGun().range() : hit.getHitPosition().distance(eye.toVector());
         for (double at = 0.5; at <= reach; at += 0.25) {
             world.spawnParticle(Particle.ELECTRIC_SPARK, eye.clone().add(eye.getDirection().multiply(at)), 1, 0, 0, 0, 0);
@@ -216,8 +222,8 @@ public final class PoliceToolListener implements Listener {
 
     private void stun(Player officer, Player target) {
         long now = System.currentTimeMillis();
-        restraints.stun(target.getUniqueId(), now + config.helplessSeconds() * 1000L, now);
         hold(target);
+        restraints.stun(target.getUniqueId(), now + config.helplessSeconds() * 1000L, now);
         var middle = target.getLocation().add(0, target.getHeight() / 2, 0);
         target.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, middle, 25, 0.3, 0.6, 0.3, 0.05);
         target.getWorld().playSound(middle, Sound.ENTITY_BEE_STING, 1, 1.4f);
@@ -225,7 +231,10 @@ public final class PoliceToolListener implements Listener {
         target.sendActionBar(messages.get("civil.tools.helpless", "seconds", config.helplessSeconds()));
     }
 
-    /** 열린 창과 타고 있던 말, 배, 수레에서 떼어 놓는다. 버스와 택시 좌석은 그대로 둔다. */
+    /**
+     * 열린 창과 타고 있던 말, 배, 수레에서 떼어 놓는다. 버스와 택시 좌석은 그대로 둔다. 커서에 든 물건이 가방에 들어가지 못하면
+     * 바닥에 떨어져야 하므로 묶기 전에 부른다.
+     */
     private static void hold(Player target) {
         target.closeInventory();
         if (target.getVehicle() instanceof org.bukkit.entity.Vehicle) {
@@ -255,8 +264,8 @@ public final class PoliceToolListener implements Listener {
         cuffs.setAmount(cuffs.getAmount() - 1);
         officer.getInventory().setItemInMainHand(cuffs);
         int seconds = config.handcuff().holdSeconds();
-        restraints.arrest(suspect.getUniqueId(), now + seconds * 1000L);
         hold(suspect);
+        restraints.arrest(suspect.getUniqueId(), now + seconds * 1000L);
         int goods = 0;
         for (var item : config.handcuff().confiscate()) {
             int count = CustomItems.count(suspect, item);

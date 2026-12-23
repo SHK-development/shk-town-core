@@ -112,14 +112,17 @@ final class Bot {
         ensureLoaded();
         stopUsing();
         var plugin = org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(Bot.class);
-        using = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            // 받은 시각은 패킷을 바이트에서 읽을 때만 채워진다. 그 값이 없으면 서버의 연타 제한에 걸리므로 직렬화를 한 번 거친다.
-            var codec = net.minecraft.network.protocol.game.ServerboundUseItemPacket.STREAM_CODEC;
-            var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
-            codec.encode(buffer, new net.minecraft.network.protocol.game.ServerboundUseItemPacket(InteractionHand.MAIN_HAND,
-                    ++useSequence, handle.getYRot(), handle.getXRot()));
-            handle.connection.handleUseItem(codec.decode(buffer));
-        }, 0L, 4L);
+        using = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, this::useMainHand, 0L, 4L);
+    }
+
+    /** 주손에 든 것을 한 번 쓴다. 메인 스레드에서 호출한다. */
+    void useMainHand() {
+        // 받은 시각은 패킷을 바이트에서 읽을 때만 채워진다. 그 값이 없으면 서버의 연타 제한에 걸리므로 직렬화를 한 번 거친다.
+        var codec = net.minecraft.network.protocol.game.ServerboundUseItemPacket.STREAM_CODEC;
+        var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        codec.encode(buffer, new net.minecraft.network.protocol.game.ServerboundUseItemPacket(InteractionHand.MAIN_HAND,
+                ++useSequence, handle.getYRot(), handle.getXRot()));
+        handle.connection.handleUseItem(codec.decode(buffer));
     }
 
     void stopUsing() {

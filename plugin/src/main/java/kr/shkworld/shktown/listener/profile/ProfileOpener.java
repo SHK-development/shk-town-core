@@ -14,6 +14,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -21,6 +22,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
@@ -37,6 +42,8 @@ public final class ProfileOpener implements Listener {
     /** 사람에게 쓰는 물건인가. */
     private final Predicate<ItemStack> usedOnPeople;
     private final NamespacedKey reach;
+    /** 가까운 사람을 눌러 프로필을 연 틱. 클라이언트는 같은 우클릭으로 손에 든 물건을 쓴 신호도 보낸다. */
+    private final Map<UUID, Integer> opened = new HashMap<>();
 
     public ProfileOpener(JavaPlugin plugin, ProfileMenu menu, Predicate<ItemStack> usedOnPeople) {
         this.plugin = plugin;
@@ -50,8 +57,28 @@ public final class ProfileOpener implements Listener {
         var player = event.getPlayer();
         if (event.getHand() == EquipmentSlot.HAND && player.isSneaking() && event.getRightClicked() instanceof Player target
                 && open(player, target)) {
+            opened.put(player.getUniqueId(), plugin.getServer().getCurrentTick());
             event.setCancelled(true);
         }
+    }
+
+    /** 방금 프로필을 연 우클릭이면 손에 든 물건은 쓰지 않는다. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onSameClick(PlayerInteractEvent event) {
+        if (event.getAction().isRightClick() && justOpened(event.getPlayer())) {
+            event.setUseInteractedBlock(Result.DENY);
+            event.setUseItemInHand(Result.DENY);
+        }
+    }
+
+    private boolean justOpened(Player player) {
+        var tick = opened.get(player.getUniqueId());
+        return tick != null && plugin.getServer().getCurrentTick() - tick <= 1;
+    }
+
+    /** 이 우클릭은 프로필을 여는 것이다. 휴대폰처럼 먼저 반응하는 물건이 양보한다. */
+    public boolean claims(Player player) {
+        return justOpened(player) || player.isSneaking() && aimed(player).filter(target -> allowed(player, target)).isPresent();
     }
 
     /** 3블록보다 먼 사람은 물건을 허공이나 뒤의 블록에 쓴 것으로 온다. */
@@ -62,12 +89,15 @@ public final class ProfileOpener implements Listener {
                 || event.useItemInHand() == Result.DENY || held(event.getItem(), player)) {
             return;
         }
+        aimed(player).filter(target -> open(player, target)).ifPresent(target -> event.setCancelled(true));
+    }
+
+    /** 바라보는 사람. 벽 너머는 보지 않는다. */
+    private Optional<Player> aimed(Player player) {
         var eye = player.getEyeLocation();
         var hit = player.getWorld().rayTrace(eye, eye.getDirection(), menu.range(), FluidCollisionMode.NEVER, true, RAY_SIZE,
-                entity -> !entity.equals(player) && entity instanceof Player other && real(other));
-        if (hit != null && hit.getHitEntity() instanceof Player target && open(player, target)) {
-            event.setCancelled(true);
-        }
+                entity -> !entity.equals(player) && entity instanceof Player other && real(player, other));
+        return hit != null && hit.getHitEntity() instanceof Player target ? Optional.of(target) : Optional.empty();
     }
 
     /** 먹거나 당기는 것처럼 누르고 있어야 하는 물건은 멀리 있는 사람 때문에 막지 않는다. */
@@ -76,18 +106,27 @@ public final class ProfileOpener implements Listener {
     }
 
     private boolean open(Player player, Player target) {
-        if (!real(target) || player.getGameMode() == GameMode.SPECTATOR || !menu.near(player, target)
-                || usedOnPeople.test(player.getInventory().getItemInMainHand())) {
+        if (!allowed(player, target)) {
             return false;
         }
         menu.open(player, target);
         return true;
     }
 
+    private boolean allowed(Player player, Player target) {
+        return real(player, target) && player.getGameMode() != GameMode.SPECTATOR && menu.near(player, target)
+                && !usedOnPeople.test(player.getInventory().getItemInMainHand());
+    }
+
     /** NPC도 플레이어 모습이다. 접속해 있고 보이는 사람만 센다. */
-    private boolean real(Entity entity) {
-        return entity.equals(plugin.getServer().getPlayer(entity.getUniqueId()))
+    private boolean real(Player viewer, Entity entity) {
+        return entity.equals(plugin.getServer().getPlayer(entity.getUniqueId())) && viewer.canSee(entity)
                 && ((Player) entity).getGameMode() != GameMode.SPECTATOR;
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        opened.remove(event.getPlayer().getUniqueId());
     }
 
     // ---------------------------------------------------------------- 빈손으로 누르는 거리

@@ -11,6 +11,10 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
@@ -26,6 +30,8 @@ import java.util.Set;
 
 /**
  * 무방비이거나 체포된 사람을 그 자리에 묶는다 (CIVIL-REQ-031·032). 시선과 채팅은 자유롭다. 접속을 끊으면 풀린다.
+ *
+ * <p>도난품을 버리거나 상자, 거래 창으로 옮겨 압수를 피하지 못하게 물건도 움직이지 못한다.
  */
 public final class RestraintListener implements Listener {
     /** 스스로 벗어나는 순간이동. 버스가 정류장에 내려 주는 것처럼 서버가 옮기는 것은 막지 않는다. */
@@ -133,6 +139,33 @@ public final class RestraintListener implements Listener {
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onConsume(PlayerItemConsumeEvent event) {
         refuse(event.getPlayer(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onDrop(PlayerDropItemEvent event) {
+        refuse(event.getPlayer(), event);
+    }
+
+    /** 창고처럼 클릭을 스스로 처리하는 창도 있으므로 새 창이 열리지 않게 한다. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onOpen(InventoryOpenEvent event) {
+        if (event.getPlayer() instanceof Player player) {
+            refuse(player, event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onClick(InventoryClickEvent event) {
+        if (event.getWhoClicked() instanceof Player player) {
+            refuse(player, event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onDrag(InventoryDragEvent event) {
+        if (event.getWhoClicked() instanceof Player player) {
+            refuse(player, event);
+        }
     }
 
     @EventHandler

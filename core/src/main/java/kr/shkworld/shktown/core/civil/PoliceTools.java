@@ -10,8 +10,8 @@ import java.util.List;
  */
 public record PoliceTools(int cooldownSeconds, int helplessSeconds, StunGun stunGun, Taser taser, Handcuff handcuff) {
     public PoliceTools {
-        if (cooldownSeconds < 0 || cooldownSeconds > 600 || helplessSeconds < 1 || helplessSeconds > 60) {
-            throw new IllegalArgumentException("police.tools 값이 범위를 벗어났습니다: cooldown-seconds 0~600, helpless-seconds 1~60");
+        if (cooldownSeconds < 1 || cooldownSeconds > 600 || helplessSeconds < 1 || helplessSeconds > 60) {
+            throw new IllegalArgumentException("police.tools 값이 범위를 벗어났습니다: cooldown-seconds 1~600, helpless-seconds 1~60");
         }
     }
 

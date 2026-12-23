@@ -54,6 +54,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.config.time.TimeConfigVersion timeVersion;
     private kr.shkworld.shktown.command.admin.TimeCommands timeCommands;
     private kr.shkworld.shktown.listener.theft.VendingTheft vendingTheft;
+    private kr.shkworld.shktown.listener.civil.StolenGoodsGuard stolenGoods;
     private kr.shkworld.shktown.listener.pawn.Pawnshop pawnshop;
     private TutorialLicenseGrantService tutorialGrants;
     private volatile TutorialLicenseGrantSettings tutorialGrantSettings;
@@ -251,7 +252,8 @@ public class SHKTown extends JavaPlugin {
         }
         if (getServer().getPluginManager().isPluginEnabled("AxTrade")) {
             kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, messages,
-                    item -> police != null && police.keptInArmory(item));
+                    (giver, item) -> police != null && police.keptInArmory(item)
+                            || stolenGoods != null && stolenGoods.keeps(giver, item));
             kr.shkworld.shktown.listener.item.AxTradeLedger.register(this);
         }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
@@ -438,8 +440,11 @@ public class SHKTown extends JavaPlugin {
             return LiveConfigs.Change.of(() -> menu.range(range));
         }, "profile.range");
         getServer().getPluginManager().registerEvents(menu, this);
-        getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.profile.ProfileOpener(this, menu,
-                this::usedOnPeople), this);
+        var opener = new kr.shkworld.shktown.listener.profile.ProfileOpener(this, menu, this::usedOnPeople);
+        getServer().getPluginManager().registerEvents(opener, this);
+        if (smartphone != null) {
+            smartphone.yields(opener::claims);
+        }
     }
 
     private static double profileRange(org.bukkit.configuration.ConfigurationSection config) {
@@ -615,6 +620,11 @@ public class SHKTown extends JavaPlugin {
                     });
             getServer().getPluginManager().registerEvents(tools, this);
             new kr.shkworld.shktown.listener.civil.RestraintListener(restraints, messages).enable(this);
+            stolenGoods = new kr.shkworld.shktown.listener.civil.StolenGoodsGuard(this::fainted, tools::stolen, messages);
+            getServer().getPluginManager().registerEvents(stolenGoods, this);
+            if (livingJobs != null && livingJobs.health() != null) {
+                livingJobs.health().downed(stolenGoods::downed);
+            }
             var armory = new kr.shkworld.shktown.service.civil.CivilArmory(this, storage, tasks, radio, alert, messages,
                     policeRules);
             armory.enable();

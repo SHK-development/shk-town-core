@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -199,6 +200,11 @@ final class PoliceToolPhases {
             c.check("POL-cuff-innocent", REFS, Ctx.has(innocent, "흉조가 걸려 있지 않아") && c.count(officer, CUFFS) == 2
                     && c.count(suspect, STOLEN) == 3, "흉조가 없으면 체포하지 못하고 수갑이 남는다: " + innocent);
 
+            stun(c, suspect);
+            boolean stunned = heldStill(c, suspect);
+            c.sleep(2_200);
+            boolean freed = c.main(() -> dropRefused(suspect, 5)) == Boolean.FALSE;
+            c.run(() -> suspect.player().closeInventory());
             omen(c, suspect);
             stun(c, suspect);
             c.run(suspect::take);
@@ -206,6 +212,9 @@ final class PoliceToolPhases {
             boolean told = c.main(() -> suspect.saw("체포되었습니다"));
             c.sleep(2_500); // 무방비 2초가 지나도 묶여 있다
             boolean stuck = !walks(c, suspect);
+            boolean bound = heldStill(c, suspect);
+            c.check("POL-cuff-hold", REFS, stunned && freed && bound, "무방비이거나 체포된 동안 버리기, 창 열기, 클릭을 막고 풀리면 버릴 수 있다: 무방비="
+                    + stunned + " 풀린 뒤=" + freed + " 체포=" + bound);
             var states = blockedStates(c, suspect);
             c.check("POL-cuff-arrest", REFS, Ctx.has(arrested, "체포했습니다") && told && stuck && c.count(officer, CUFFS) == 1
                     && !omens(c).containsKey(suspect.id) && c.count(suspect, STOLEN) == 0 && states.contains("RESTRAINED")
@@ -223,11 +232,27 @@ final class PoliceToolPhases {
             c.check("POL-cuff-rejoin", REFS, walks(c, back), "다시 접속하면 묶여 있지 않다");
 
             omen(c, back);
+            c.run(() -> {
+                back.player().getInventory().setItem(4, Ctx.item(STOLEN, 3));
+                back.player().getInventory().setItem(5, new ItemStack(Material.BREAD, 2));
+                back.player().openInventory(Bukkit.createInventory(null, 27));
+            });
             HealthPhases.set(c, back, "health", 5);
             HealthPhases.hit(c, back.id, 2, null);
             boolean fainted = c.await(() -> HealthPhases.ph(c, back.id, "health_fainted").equals("true"), T);
+            boolean closed = c.main(() -> back.player().getOpenInventory().getTopInventory().getSize() != 27);
+            boolean loot = c.main(() -> dropRefused(back, 4));
+            boolean other = c.main(() -> !dropRefused(back, 5));
+            // 상자 27칸 다음은 가방 9~35번 칸(27~53)과 핫바(54~)다
+            c.run(() -> back.player().openInventory(Bukkit.createInventory(null, 27)));
+            boolean moveLoot = EquipmentPhases.click(c, back, 58, ClickType.SHIFT_LEFT);
+            boolean moveOther = EquipmentPhases.click(c, back, 59, ClickType.SHIFT_LEFT);
+            c.run(() -> back.player().closeInventory());
+            c.check("POL-faint-goods", REFS, fainted && closed && loot && other && moveLoot && !moveOther && c.count(back, STOLEN) == 3,
+                    "기절하면 보관함이 닫히고 도난품만 버리거나 옮길 수 없다: 닫힘=" + closed + " 도난품 버리기 막힘=" + loot + " 빵 버림=" + other
+                            + " 도난품 옮기기 막힘=" + moveLoot + " 빵 옮기기 막힘=" + moveOther);
             var down = cuff(c, officer, back);
-            c.check("POL-cuff-fainted", REFS, fainted && Ctx.has(down, "체포했습니다") && c.count(officer, CUFFS) == 0
+            c.check("POL-cuff-fainted", REFS, fainted && Ctx.has(down, "체포했습니다") && c.count(officer, CUFFS) == 0 && c.count(back, STOLEN) == 0
                     && !omens(c).containsKey(back.id), "기절한 사람도 체포한다: 기절=" + fainted + " " + down);
             c.run(back::quit);
             c.sleep(1_000);
@@ -259,6 +284,29 @@ final class PoliceToolPhases {
             type.getMethod("apply", long.class, long.class).invoke(omen, 600_000L, System.currentTimeMillis());
             return map.put(bot.id, omen);
         });
+    }
+
+    /** 버리기, 상자 열기, 소지품 창 클릭이 모두 막히고 도난품이 그대로인가. */
+    private static boolean heldStill(Ctx c, Bot bot) {
+        int before = c.count(bot, STOLEN);
+        boolean refused = c.main(() -> dropRefused(bot, 4) && dropRefused(bot, 5) && bot.player().openInventory(Bukkit.createInventory(null, 27)) == null);
+        return refused && EquipmentPhases.click(c, bot, 40, ClickType.LEFT) && c.count(bot, STOLEN) == before;
+    }
+
+    /** Q 키로 이 칸에서 한 개를 버려 본다. 버려지면 도로 넣는다. */
+    private static boolean dropRefused(Bot bot, int slot) {
+        var inventory = bot.player().getInventory();
+        inventory.setHeldItemSlot(slot);
+        var before = inventory.getItem(slot);
+        if (before == null) {
+            return false;
+        }
+        var kept = before.clone();
+        bot.player().dropItem(false);
+        var after = inventory.getItem(slot);
+        inventory.setItem(slot, kept);
+        inventory.setHeldItemSlot(0);
+        return kept.equals(after);
     }
 
     /** 무방비로 만든다. 쏘는 경로는 앞에서 보았으므로 대기시간을 기다리지 않는다. */

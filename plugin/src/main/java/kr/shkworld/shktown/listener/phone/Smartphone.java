@@ -60,6 +60,7 @@ public final class Smartphone implements Listener, CommandExecutor {
     private volatile Predicate<UUID> fainted = player -> false;
     private volatile Predicate<Player> aboard = player -> false;
     private volatile BiPredicate<Player, Block> fixture = (player, block) -> false;
+    private volatile Predicate<Player> yields = player -> false;
     /** 최근 앱 기록 ({@code /폰 최근 <앱>}). 연결 전이면 무시한다. */
     private volatile BiConsumer<Player, String> recent = (player, app) -> { };
     /** CraftEngine 아이템이 준비되기 전에는 지급하지 않는다. */
@@ -128,6 +129,11 @@ public final class Smartphone implements Listener, CommandExecutor {
     /** 교통을 타고 있는 동안에는 음식과 회복 아이템만 쓸 수 있다 (TRANSIT-REQ-086, TransitUse.aboard). */
     public void aboard(Predicate<Player> aboard) {
         this.aboard = Objects.requireNonNull(aboard);
+    }
+
+    /** 폰을 든 채 우클릭했지만 다른 화면이 열리는 때 (웅크리고 사람을 눌러 여는 프로필, ProfileOpener.claims). */
+    public void yields(Predicate<Player> yields) {
+        this.yields = Objects.requireNonNull(yields);
     }
 
     /** 하차벨, 노선도, 개찰구처럼 폰을 든 채 우클릭해도 폰이 열리지 않고 블록이 눌리는 곳 (TransitClicks.fixture). */
@@ -296,6 +302,9 @@ public final class Smartphone implements Listener, CommandExecutor {
             return;
         }
         if (!isPhone(event.getItem())) {
+            return;
+        }
+        if (yields.test(event.getPlayer())) {
             return;
         }
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK && fixture.test(event.getPlayer(), event.getClickedBlock())) {

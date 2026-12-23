@@ -11,7 +11,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.List;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 
 /**
  * AxTrade 거래 불가 차단의 두 번째 방어선 (첫 번째는 {@link ItemSafetyListener}의 GUI 입력 차단).
@@ -22,16 +22,16 @@ public final class AxTradeGuard implements Listener {
     private final JavaPlugin plugin;
     private final Messages messages;
 
-    private final Predicate<ItemStack> kept;
+    private final BiPredicate<Player, ItemStack> kept;
 
-    private AxTradeGuard(JavaPlugin plugin, Messages messages, Predicate<ItemStack> kept) {
+    private AxTradeGuard(JavaPlugin plugin, Messages messages, BiPredicate<Player, ItemStack> kept) {
         this.plugin = plugin;
         this.messages = messages;
         this.kept = kept;
     }
 
-    /** @param kept 거래 불가 표식은 없지만 경찰 직업 밖으로 유출되지 않게 거래를 막는 아이템 (경찰 장비, 경찰 기획서) */
-    public static void register(JavaPlugin plugin, Messages messages, Predicate<ItemStack> kept) {
+    /** @param kept 거래 불가 표식은 없지만 내놓은 사람이 넘기면 안 되는 아이템 (경찰 장비, 경찰 기획서, 기절한 사람의 도난품) */
+    public static void register(JavaPlugin plugin, Messages messages, BiPredicate<Player, ItemStack> kept) {
         plugin.getServer().getPluginManager().registerEvents(new AxTradeGuard(plugin, messages, kept), plugin);
     }
 
@@ -40,8 +40,8 @@ public final class AxTradeGuard implements Listener {
         var trade = event.getTrade();
         var first = trade.getPlayer1();
         var second = trade.getPlayer2();
-        if (!hasUntradable(first.getTradeGui().getItems(false))
-                && !hasUntradable(second.getTradeGui().getItems(false))) {
+        if (!hasUntradable(first.getPlayer(), first.getTradeGui().getItems(false))
+                && !hasUntradable(second.getPlayer(), second.getTradeGui().getItems(false))) {
             return;
         }
         event.setCancelled(true);
@@ -57,7 +57,7 @@ public final class AxTradeGuard implements Listener {
         }
     }
 
-    private boolean hasUntradable(List<ItemStack> items) {
-        return items.stream().anyMatch(item -> Untradable.is(item) || kept.test(item));
+    private boolean hasUntradable(Player giver, List<ItemStack> items) {
+        return items.stream().anyMatch(item -> Untradable.is(item) || kept.test(giver, item));
     }
 }

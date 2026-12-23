@@ -193,9 +193,9 @@ public final class HealthService implements Listener {
         this.faintDeath = Objects.requireNonNull(listener);
     }
 
-    /** 기절하거나 사망(가상)해 몸을 쓸 수 없게 된 순간 메인 스레드에서 알린다. 치료 사용·지속 회복 정리용 (VITAL-REQ-006). */
+    /** 기절하거나 사망(가상)해 몸을 쓸 수 없게 된 순간 메인 스레드에서 알린다. 치료 사용·지속 회복 정리용 (VITAL-REQ-006). 여러 곳이 들을 수 있다. */
     public void downed(Consumer<Player> listener) {
-        this.downed = Objects.requireNonNull(listener);
+        this.downed = this.downed.andThen(listener);
     }
 
     /** 남은 기절 시간(밀리초). 기절 중이 아니면 -1. */
