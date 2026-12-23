@@ -1257,9 +1257,9 @@ health:
   # 서버 정지·크래시 뒤 다음 접속에서 기절을 이어 갈 때. <time>: 남은 시간 m:ss
   faint-resumed: '<red>서버가 멈췄을 때 기절해 있었습니다. 기절이 이어집니다 (<time> 남음).'
   died-offline: '<gray>기절한 채 접속을 끊어 사망 처리되었습니다. 병원에서 깨어났습니다.'
-  # 사망 페널티. <amount>: 잃은 돈(천 단위 쉼표)
+  # 사망 벌금. <amount>: 잃은 돈(천 단위 쉼표)
   penalty: '<red>사망으로 <amount>원을 잃었습니다.'
-  penalty-insured: '<gray>의료보험 1개를 사용해 사망 페널티가 면제되었습니다.'
+  penalty-insured: '<gray>의료보험 1개를 사용해 사망 벌금이 면제되었습니다.'
 
 vitals:
   # 0일 때 효과 문구는 vitals.yml empty 기본값(D-026: 달리기만 막음)에 맞춘다. 감속·작업 차단을 다시 켜면 문구도 고친다
