@@ -1657,7 +1657,7 @@ taxi-map:
     normal: '일반 택시'
     vip: 'VIP 택시'
   title: '<kind> 목적지'
-  title-zone: '<kind> 목적지: <zone>'
+  title-zone: '<zone> 목적지'
   title-confirm: '<kind> 목적지 확인'
   tab:
     building: '건물 <count>'
