@@ -195,6 +195,7 @@ final class PoliceToolPhases {
         c.scenario("POL-cuff", REFS, () -> {
             stand(c, officer, 0, 0);
             stand(c, suspect, 1.6, 180);
+            allowDrops(c, suspect);
             c.run(() -> {
                 suspect.player().getInventory().setItem(4, Ctx.item(STOLEN, 3));
                 suspect.player().getInventory().setItem(5, new ItemStack(Material.BREAD, 2));
@@ -210,6 +211,7 @@ final class PoliceToolPhases {
             c.check("POL-cuff-innocent", REFS, Ctx.has(innocent, "흉조가 걸려 있지 않아") && c.count(officer, CUFFS) == 2
                     && c.count(suspect, STOLEN) == 3, "흉조가 없으면 체포하지 못하고 수갑이 남는다: " + innocent);
 
+            c.sleep(2_200);
             var pawnFree = pawn(c, suspect);
             stun(c, suspect);
             boolean stunned = heldStill(c, suspect);
@@ -244,6 +246,7 @@ final class PoliceToolPhases {
             c.check("POL-cuff-rejoin", REFS, walks(c, back), "다시 접속하면 묶여 있지 않다");
 
             omen(c, back);
+            allowDrops(c, back);
             c.run(() -> {
                 back.player().getInventory().setItem(4, Ctx.item(STOLEN, 3));
                 back.player().getInventory().setItem(5, new ItemStack(Material.BREAD, 2));
@@ -305,8 +308,13 @@ final class PoliceToolPhases {
     /** 버리기, 상자 열기, 소지품 창 클릭이 모두 막히고 도난품이 그대로인가. */
     private static boolean heldStill(Ctx c, Bot bot) {
         int before = c.count(bot, STOLEN);
-        boolean refused = c.main(() -> dropRefused(bot, 4) && dropRefused(bot, 5) && bot.player().openInventory(Bukkit.createInventory(null, 27)) == null);
+        boolean refused = c.main(() -> (before == 0 || dropRefused(bot, 4)) && dropRefused(bot, 5) && bot.player().openInventory(Bukkit.createInventory(null, 27)) == null);
         return refused && EquipmentPhases.click(c, bot, 40, ClickType.LEFT) && c.count(bot, STOLEN) == before;
+    }
+
+    /** 이 서버는 버리기를 모두 막으므로, 묶였을 때 막는 것만 보려면 그 제한을 풀어 준다. */
+    private static void allowDrops(Ctx c, Bot bot) {
+        c.run(() -> bot.player().addAttachment(Bukkit.getPluginManager().getPlugin("SHKTown"), "shktown.item.bypass", true));
     }
 
     /** Q 키로 이 칸에서 한 개를 버려 본다. 버려지면 도로 넣는다. */
