@@ -88,6 +88,7 @@ final class Phases {
             case "vitals", "after-vitals" -> VitalsPhases.run(c);
             case "buff" -> BuffPhases.run(c);
             case "equipment", "after-equipment" -> EquipmentPhases.run(c);
+            case "look", "after-look" -> LookPhases.run(c);
             case "health" -> HealthPhases.run(c);
             case "health-stop", "after-health-stop" -> HealthPhases.stop(c);
             case "medical", "medical-crash", "after-medical-crash" -> MedicalPhases.run(c);

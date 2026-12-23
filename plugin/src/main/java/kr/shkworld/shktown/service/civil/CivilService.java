@@ -84,6 +84,7 @@ public final class CivilService implements Listener {
     private final java.util.List<java.util.function.Consumer<UUID>> dutyEndListeners = new java.util.ArrayList<>();
     /** 출근했을 때 알릴 곳. 근무용 물품 지급 등. */
     private final java.util.List<java.util.function.Consumer<Player>> dutyStartListeners = new java.util.ArrayList<>();
+    private final java.util.List<java.util.function.Consumer<Player>> dutyResumeListeners = new java.util.ArrayList<>();
     /** 흉조 상태인지 (POL-108). 절도가 꺼져 있으면 아무도 아니다. */
     private java.util.function.Predicate<UUID> omen = id -> false;
     /** 서버가 마지막으로 본 근무일 (자정 소멸 기록 시점). */
@@ -466,6 +467,9 @@ public final class CivilService implements Listener {
         payDue(session); // 지난번 지급이 실패해 남은 시간이 있으면 이어서
         if (held != null && keep) {
             messages.send(player, "civil.rejoined");
+            for (var listener : dutyResumeListeners) {
+                listener.accept(player);
+            }
         }
         if (!session.onDuty) {
             removeItems(player, agency, rank.head()); // 접속 종료 중 퇴근했으면 다음 접속에 회수 (경찰 기획서)
@@ -716,6 +720,11 @@ public final class CivilService implements Listener {
     /** 출근했을 때 부를 것을 등록한다 (메인 스레드). */
     public void onDutyStart(java.util.function.Consumer<Player> listener) {
         dutyStartListeners.add(listener);
+    }
+
+    /** 출근한 채 나갔다가 유예 안에 돌아와 근무가 이어질 때 부를 것을 등록한다 (메인 스레드). 접속 직후에는 아직 근무 중이 아니다. */
+    public void onDutyResume(java.util.function.Consumer<Player> listener) {
+        dutyResumeListeners.add(listener);
     }
 
     /** 근무가 끝날 때 부를 것을 등록한다 (메인 스레드). */

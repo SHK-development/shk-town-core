@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * 장비창 (상자 화면, 개발자 확정 2026-12-23). 착용 중인 장비를 보여 주기만 하는 화면이다: 칸의 아이템은 표시용 사본이고 모든 클릭을 막는다.
@@ -33,7 +34,8 @@ import java.util.Map;
  */
 public final class EquipmentMenu implements Listener {
     private static final int SIZE = 54;
-    private static final int[] WEAR_TAB = {9, 10};
+    static final int[] WEAR_TAB = {9, 10};
+    static final int[] LOOK_TAB = {27, 28};
     private static final int[] EFFECTS = {47, 48, 49, 50, 51, 52, 53};
     private static final Map<EquipSlot, Integer> CELLS = new EnumMap<>(EquipSlot.class);
     private static final Map<Integer, EquipSlot> SLOTS = new HashMap<>();
@@ -69,6 +71,8 @@ public final class EquipmentMenu implements Listener {
     private final JavaPlugin plugin;
     private final Messages messages;
     private final EquipmentService equipment;
+    /** 외형 탭을 누르면 여는 화면. 없으면 탭이 동작하지 않는다. */
+    private Consumer<Player> looks;
 
     public EquipmentMenu(JavaPlugin plugin, Messages messages, EquipmentService equipment) {
         this.plugin = plugin;
@@ -78,6 +82,10 @@ public final class EquipmentMenu implements Listener {
 
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+    }
+
+    void looks(Consumer<Player> open) {
+        looks = open;
     }
 
     public void open(Player player) {
@@ -119,6 +127,11 @@ public final class EquipmentMenu implements Listener {
         for (int cell : WEAR_TAB) {
             inventory.setItem(cell, blank(messages.get("equipment.menu-wear-tab"), List.of()));
         }
+        if (looks != null) {
+            for (int cell : LOOK_TAB) {
+                inventory.setItem(cell, blank(messages.get("equipment.menu-look-tab"), List.of()));
+            }
+        }
         var effects = equipment.tooltip().each(equipment.buffs(player));
         for (int cell : EFFECTS) {
             inventory.setItem(cell, blank(messages.get("equipment.menu-effects"),
@@ -138,12 +151,12 @@ public final class EquipmentMenu implements Listener {
     }
 
     /** 배경에 그려진 단추 위에 올리는 투명 아이템. */
-    private static ItemStack blank(Component name, List<Component> lore) {
+    static ItemStack blank(Component name, List<Component> lore) {
         return icon("shktown:equip_blank", Material.PAPER, name, lore);
     }
 
     /** @param fallback 리소스팩 아이템이 아직 없는 서버에서 대신 보일 재질 */
-    private static ItemStack icon(String id, Material fallback, Component name, List<Component> lore) {
+    static ItemStack icon(String id, Material fallback, Component name, List<Component> lore) {
         ItemStack item;
         try {
             item = CustomItems.create(id, 1);
@@ -157,7 +170,7 @@ public final class EquipmentMenu implements Listener {
         return item;
     }
 
-    private static Component plain(Component text) {
+    static Component plain(Component text) {
         return text.decoration(TextDecoration.ITALIC, false);
     }
 
@@ -199,6 +212,9 @@ public final class EquipmentMenu implements Listener {
                 }
                 outcome = unequip(player, SLOTS.get(cell));
             } else {
+                if (looks != null && (cell == LOOK_TAB[0] || cell == LOOK_TAB[1])) {
+                    looks.accept(player);
+                }
                 return;
             }
             if (!outcome.done()) {
@@ -234,6 +250,7 @@ public final class EquipmentMenu implements Listener {
             case EMPTY -> "equipment.nothing-worn";
             case UNREADABLE -> "equipment.unreadable";
             case NO_SPACE -> "equipment.no-space";
+            case NOT_LOOK, LOCKED -> throw new IllegalStateException("착용에 없는 결과입니다: " + outcome.result());
         };
         messages.send(player, key, "item", item, "slots", EquipmentService.labels(outcome.slots()));
         return outcome;

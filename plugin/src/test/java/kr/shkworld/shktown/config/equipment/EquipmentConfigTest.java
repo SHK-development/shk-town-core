@@ -57,10 +57,19 @@ class EquipmentConfigTest {
     }
 
     @Test
+    void lookIsReadPerItemAndUnknownItemsHaveNone() {
+        var config = load("items: {'shktown:coat': {slots: [outer], category: clothing, look: coat_1, covers-top: true}}\n");
+        assertEquals(new EquipmentConfig.Look("coat_1", true), config.look("shktown:coat"));
+        assertEquals(EquipmentConfig.Look.NONE, config.look("minecraft:diamond_helmet"));
+        assertEquals(2_500, config.lookPrice());
+    }
+
+    @Test
     void mistakesNameTheEntry() {
         for (var wrong : Map.of(
                 "items: {'shktown:x': {slots: [eyes], category: clothing, buffs: {max_health: 3~5}}}\n", "items.shktown:x.buffs",
                 "items: {'shktown:x': {slots: [tail], category: clothing}}\n", "items.shktown:x.slots",
+                "items: {'shktown:x': {slots: [eyes], category: clothing, look: 'a.b'}}\n", "items.shktown:x.look",
                 "enchants: {e: {category: clothing, buffs: {}}}\n", "enchants.e.item",
                 "mods: {m: {item: 'a:b', slots: [eyes], buffs: {max_health: 많이}}}\n", "mods.m.buffs.max_health").entrySet()) {
             var error = assertThrows(IllegalArgumentException.class, () -> load(wrong.getKey()));

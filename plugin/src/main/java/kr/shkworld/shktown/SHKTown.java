@@ -93,6 +93,7 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.service.gift.GiftBadge giftBadge;
     /** CraftEngine이 없거나 equipment.yml이 잘못되면 null. */
     private kr.shkworld.shktown.service.equipment.EquipmentService equipment;
+    private kr.shkworld.shktown.service.equipment.LookService looks;
     /** 폰 공지 (notices.yml). */
     private kr.shkworld.shktown.service.notice.Notices notices;
     /** 폰 알바 현황 (프리미엄 전용). 잠수 알바나 프리미엄이 꺼져 있으면 null. */
@@ -375,7 +376,13 @@ public class SHKTown extends JavaPlugin {
             new kr.shkworld.shktown.listener.equipment.EquipmentListener(this, service).enable();
             var menu = new kr.shkworld.shktown.listener.equipment.EquipmentMenu(this, messages, service);
             menu.enable();
-            new kr.shkworld.shktown.command.equipment.EquipmentCommands(this, messages, service, menu, adminAudit).enable();
+            looks = new kr.shkworld.shktown.service.equipment.LookService(this, messages, service);
+            var lookMenu = new kr.shkworld.shktown.listener.equipment.LookMenu(this, messages, service, looks, menu, lookUnlock(),
+                    new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase));
+            lookMenu.enable();
+            new kr.shkworld.shktown.listener.equipment.LookListener(this, looks, lookMenu).enable();
+            new kr.shkworld.shktown.command.equipment.EquipmentCommands(this, messages, service, menu, looks, lookMenu, adminAudit)
+                    .enable();
             configs.register("equipment", yaml -> {
                 var next = kr.shkworld.shktown.config.equipment.EquipmentConfig.load(yaml);
                 return LiveConfigs.Change.of(() -> service.reload(next));
@@ -386,6 +393,18 @@ public class SHKTown extends JavaPlugin {
         } catch (IOException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "장비를 초기화하지 못했습니다(equipment.yml 확인).", e);
         }
+    }
+
+    /** 외형 장비창 해금 결제. 크레딧 장부를 준비하지 못하면 null이고 해금만 막는다. */
+    private kr.shkworld.shktown.service.equipment.LookUnlock lookUnlock() throws IOException {
+        var credits = new kr.shkworld.shktown.persistence.credit.CreditStorage();
+        try {
+            credits.initialize(licenseDatabase);
+        } catch (SQLException e) {
+            getLogger().log(Level.SEVERE, "크레딧 장부를 준비하지 못했습니다. 외형 장비창 해금을 막습니다.", e);
+            return null;
+        }
+        return new kr.shkworld.shktown.service.equipment.LookUnlock(licenseDatabase, credits);
     }
 
     /** 공통 체력의 사망 페널티를 경제에 연결한다 (영수증 검증된 MeowEco가 없으면 페널티 없음). 비율은 사망할 때마다 읽는다. */
@@ -435,6 +454,17 @@ public class SHKTown extends JavaPlugin {
                 licenses.headCheck(kr.shkworld.shktown.service.civil.CivilHeads.check(service::rules, storage));
             }
             civil.enable();
+            if (looks != null) {
+                looks.onDuty(id -> service.session(id).filter(session -> session.onDuty()).isPresent());
+                service.onDutyStart(looks::update);
+                service.onDutyResume(looks::update);
+                service.onDutyEnd(id -> {
+                    var player = getServer().getPlayer(id);
+                    if (player != null) {
+                        looks.update(player);
+                    }
+                });
+            }
             var radio = new kr.shkworld.shktown.service.civil.CivilRadio(this, civil, messages, channels);
             radio.enable();
             var alert = new kr.shkworld.shktown.service.civil.CivilAlert(this, storage, tasks, radio, messages, alertLevels);
@@ -1173,6 +1203,15 @@ public class SHKTown extends JavaPlugin {
             }
             // 수리 · 수리 스테이션 (수리 기획서). 시설 요금은 repair.yml, 기관 NPC 값은 [임시]. BrokenTools는 CustomItems(CraftEngine)를 호출하므로 CraftEngine이 있을 때만 켠다.
             if (plugins.isPluginEnabled("CraftEngine")) {
+                // 부활권·인첸트·개조서는 repair.yml이 잘못되어 수리 스테이션이 꺼져도 쓸 수 있다
+                kr.shkworld.shktown.listener.equipment.EquipmentDesk desk = null;
+                if (equipment != null) {
+                    desk = new kr.shkworld.shktown.listener.equipment.EquipmentDesk(this, messages, equipment, gate,
+                            economy.repairPayments(), new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), currency,
+                            id -> premium != null && premium.status().isPremium(id),
+                            livingJobs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : livingJobs.buffs());
+                    desk.enable();
+                }
                 try {
                     var repairSettings = kr.shkworld.shktown.config.repair.RepairSettingsLoader.load(
                             kr.shkworld.shktown.config.ServerYaml.load(this, "repair.yml"));
@@ -1181,12 +1220,7 @@ public class SHKTown extends JavaPlugin {
                             deficitAlerts, new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), locations.refs(),
                             currency);
                     repair.enable();
-                    if (equipment != null) {
-                        var desk = new kr.shkworld.shktown.listener.equipment.EquipmentDesk(this, messages, equipment, gate,
-                                economy.repairPayments(), new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), currency,
-                                id -> premium != null && premium.status().isPremium(id),
-                                livingJobs == null ? kr.shkworld.shktown.core.vitals.BuffLookup.NONE : livingJobs.buffs());
-                        desk.enable();
+                    if (desk != null) {
                         repair.wearables(desk::openRepair);
                     }
                     configs.registerLocated("repair", yaml -> {

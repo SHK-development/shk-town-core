@@ -24,6 +24,8 @@ import java.util.logging.Logger;
  */
 public final class EquipmentStore {
     private static final NamespacedKey WORN = new NamespacedKey("shktown", "equipment_worn");
+    private static final NamespacedKey LOOKS = new NamespacedKey("shktown", "equipment_looks");
+    private static final NamespacedKey HIDDEN = new NamespacedKey("shktown", "equipment_hidden");
     private static final NamespacedKey MAIL = new NamespacedKey("shktown", "equipment_mail");
     private static final NamespacedKey ITEM = new NamespacedKey("shktown", "item");
     private static final NamespacedKey AT = new NamespacedKey("shktown", "at");
@@ -51,9 +53,18 @@ public final class EquipmentStore {
     }
 
     Worn load(Player player) {
+        return load(player, WORN);
+    }
+
+    /** 외형 칸의 장비. */
+    Worn loadLooks(Player player) {
+        return load(player, LOOKS);
+    }
+
+    private Worn load(Player player, NamespacedKey place) {
         var items = new EnumMap<EquipSlot, ItemStack>(EquipSlot.class);
         var unreadable = EnumSet.noneOf(EquipSlot.class);
-        var worn = player.getPersistentDataContainer().get(WORN, PersistentDataType.TAG_CONTAINER);
+        var worn = player.getPersistentDataContainer().get(place, PersistentDataType.TAG_CONTAINER);
         if (worn != null) {
             for (var slot : EquipSlot.values()) {
                 var bytes = worn.get(key(slot), PersistentDataType.BYTE_ARRAY);
@@ -73,8 +84,16 @@ public final class EquipmentStore {
 
     /** 한 부위만 바꾼다. {@code item}이 null이면 비운다. */
     void save(Player player, EquipSlot slot, ItemStack item) {
+        save(player, WORN, slot, item);
+    }
+
+    void saveLook(Player player, EquipSlot slot, ItemStack item) {
+        save(player, LOOKS, slot, item);
+    }
+
+    private static void save(Player player, NamespacedKey place, EquipSlot slot, ItemStack item) {
         var data = player.getPersistentDataContainer();
-        var worn = data.get(WORN, PersistentDataType.TAG_CONTAINER);
+        var worn = data.get(place, PersistentDataType.TAG_CONTAINER);
         if (worn == null) {
             worn = data.getAdapterContext().newPersistentDataContainer();
         }
@@ -84,9 +103,25 @@ public final class EquipmentStore {
             worn.set(key(slot), PersistentDataType.BYTE_ARRAY, item.serializeAsBytes());
         }
         if (worn.isEmpty()) {
-            data.remove(WORN);
+            data.remove(place);
         } else {
-            data.set(WORN, PersistentDataType.TAG_CONTAINER, worn);
+            data.set(place, PersistentDataType.TAG_CONTAINER, worn);
+        }
+    }
+
+    Set<EquipSlot> loadHidden(Player player) {
+        var hidden = EnumSet.noneOf(EquipSlot.class);
+        player.getPersistentDataContainer().getOrDefault(HIDDEN, PersistentDataType.LIST.strings(), List.of())
+                .forEach(id -> EquipSlot.byId(id).ifPresent(hidden::add));
+        return hidden;
+    }
+
+    void saveHidden(Player player, Set<EquipSlot> hidden) {
+        if (hidden.isEmpty()) {
+            player.getPersistentDataContainer().remove(HIDDEN);
+        } else {
+            player.getPersistentDataContainer().set(HIDDEN, PersistentDataType.LIST.strings(),
+                    hidden.stream().map(EquipSlot::id).toList());
         }
     }
 

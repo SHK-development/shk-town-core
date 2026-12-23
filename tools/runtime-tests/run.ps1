@@ -1306,7 +1306,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        { $_ -in 'equipment', 'after-equipment' } {
+        { $_ -in 'equipment', 'after-equipment', 'look', 'after-look' } {
             # 장비 품목은 기획 대기라 비어 있다. 있는 아이템을 이 샌드박스의 equipment.yml에만 장비로 적는다.
             Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar') -Force
             $equipYml = Join-Path $coreData 'equipment.yml'
@@ -1315,8 +1315,8 @@ function Invoke-PhaseStep([string]$phase) {
                 'items:'
                 "  'shktown:woodworking_lumber_d': {slots: [head], category: clothing, buffs: {max_health: 10}}"
                 "  'shktown:woodworking_lumber_c': {slots: [outer, top], category: clothing, buffs: {max_health: 20}}"
-                "  'shktown:log_a': {slots: [top], category: clothing}"
-                "  'shktown:facility_hardtack': {slots: [eyes, nose, mouth], category: clothing, buffs: {max_health: 5}}"
+                "  'shktown:log_a': {slots: [top], category: clothing, look: shirt}"
+                "  'shktown:facility_hardtack': {slots: [eyes, nose, mouth], category: clothing, look: mask, buffs: {max_health: 5}}"
                 "  'shktown:log_e': {slots: [eyes], category: accessory}"
                 "  'shktown:woodworking_lumber_e': {slots: [ring], category: accessory, wedding: true}"
             ) -join "`n"

@@ -1759,6 +1759,10 @@ equipment:
     empty: '착용한 장비가 없습니다'
     unreadable: '불러오지 못한 장비입니다'
     no_space: '소지품에 빈 칸이 필요합니다'
+    not_look: '외형에 넣을 수 없는 장비입니다'
+    locked: '먼저 외형 장비창을 해금해 주세요'
+  # 여러 부위를 겹쳐 그린 모습이 본인 인벤토리의 갑옷 칸에 보일 때의 이름
+  shown-look: '보이는 모습 (장비는 /장비에서 확인)'
   menu-empty: '<gray><slot>'
   menu-empty-hint: '<dark_gray>소지품의 장비를 눌러 착용합니다.'
   menu-blocked: '<gray><item> 장비가 차지한 칸'
@@ -1766,6 +1770,7 @@ equipment:
   menu-take-off: '<yellow>눌러서 벗습니다.'
   menu-effects: '<yellow>적용 중인 장비 효과'
   menu-wear-tab: '<white>착용 장비'
+  menu-look-tab: '<white>외형'
   equipped: '<item> 장비를 착용했습니다.'
   taken-off: '<item> 장비를 벗었습니다.'
   not-equipment: '착용할 수 있는 장비가 아닙니다.'
@@ -1783,7 +1788,32 @@ equipment:
   mail-entry: '- <item> (보관한 장비, /선물함 화면이나 /선물함 모두받기로 받습니다)'
   mail-hint: '<gray>소지품이 가득 차 보관한 장비입니다.'
   mail-hint-until: '<gray>보관한 파괴 장비입니다. <red><days>일 <hours>시간 뒤 삭제됩니다.'
-  usage: '/장비, /장비 착용 (손에 든 장비), /장비 해제 <부위>'
+  usage: '/장비, /장비 외형, /장비 착용 (손에 든 장비), /장비 해제 <부위>'
+
+# 외형 장비창. 결과와 실패 이유는 창 제목에 보여 준다
+equipment-look:
+  title:
+    locked: '<shift:-8><image:shktown:gui/equip_look_locked><shift:-169><#7A3F96>외형: 효과는 바뀌지 않습니다'
+    open: '<shift:-8><image:shktown:gui/equip_look_open><shift:-169><#7A3F96>외형: 효과는 바뀌지 않습니다'
+  title-notice:
+    locked: '<shift:-8><image:shktown:gui/equip_look_locked><shift:-169><#B8434E><text>'
+    open: '<shift:-8><image:shktown:gui/equip_look_open><shift:-169><#B8434E><text>'
+  notice:
+    on-duty: '출근 중에는 적용되지 않습니다'
+    confirm: '한 번 더 누르면 <price> CD를 씁니다'
+    insufficient: '크레딧이 부족합니다'
+    unavailable: '지금은 해금할 수 없습니다'
+    unlocked: '외형 장비창을 해금했습니다'
+  empty-hint: '<dark_gray>소지품의 장비를 눌러 넣습니다.'
+  locked-slot: '<gray><slot> (해금 필요)'
+  take: '<yellow>눌러서 꺼냅니다.'
+  shown: '<green><slot> 보임'
+  shown-hint: '<gray>누르면 숨깁니다.'
+  hidden: '<red><slot> 숨김'
+  hidden-hint: '<gray>누르면 다시 보입니다.'
+  unlock: '<yellow>외형 장비창 해금: <price> CD'
+  unlock-hint: '<gray>한 번 해금하면 계속 쓸 수 있습니다.'
+  bought: '외형 장비창을 해금했습니다. 남은 크레딧은 <balance> CD입니다.'
 
 # 의류·악세사리 수리와 인첸트 제거, 부활권·인첸트·개조서 사용 화면
 equipment-desk:

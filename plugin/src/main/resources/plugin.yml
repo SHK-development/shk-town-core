@@ -88,8 +88,8 @@ commands:
     description: 이벤트 선물 확인·수령
     usage: /선물함 [목록|받기 <번호>|모두받기]
   장비:
-    description: 장비창 열기, 장비 착용·해제
-    usage: /장비 [착용|해제 <부위>]
+    description: 장비창·외형 장비창 열기, 장비 착용·해제
+    usage: /장비 [외형|착용|해제 <부위>]
   shkequip:
     description: 장비 확인·지급·내구도 보정 (운영진)
     usage: |-

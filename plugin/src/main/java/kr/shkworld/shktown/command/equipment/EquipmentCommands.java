@@ -4,9 +4,11 @@ import kr.shkworld.shktown.core.equipment.EquipSlot;
 import kr.shkworld.shktown.core.equipment.EquipmentState;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.listener.equipment.EquipmentMenu;
+import kr.shkworld.shktown.listener.equipment.LookMenu;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.audit.AdminAudit;
 import kr.shkworld.shktown.service.equipment.EquipmentService;
+import kr.shkworld.shktown.service.equipment.LookService;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -24,13 +26,18 @@ public final class EquipmentCommands {
     private final Messages messages;
     private final EquipmentService equipment;
     private final EquipmentMenu menu;
+    private final LookService looks;
+    private final LookMenu lookMenu;
     private final AdminAudit audit;
 
-    public EquipmentCommands(JavaPlugin plugin, Messages messages, EquipmentService equipment, EquipmentMenu menu, AdminAudit audit) {
+    public EquipmentCommands(JavaPlugin plugin, Messages messages, EquipmentService equipment, EquipmentMenu menu,
+                             LookService looks, LookMenu lookMenu, AdminAudit audit) {
         this.plugin = plugin;
         this.messages = messages;
         this.equipment = equipment;
         this.menu = menu;
+        this.looks = looks;
+        this.lookMenu = lookMenu;
         this.audit = audit;
     }
 
@@ -46,6 +53,8 @@ public final class EquipmentCommands {
         }
         if (args.length == 0) {
             menu.open(player);
+        } else if (args.length == 1 && args[0].equals("외형")) {
+            lookMenu.open(player);
         } else if (args.length == 1 && args[0].equals("착용")) {
             menu.equip(player, player.getInventory().getHeldItemSlot());
         } else if (args.length >= 2 && args[0].equals("해제")) {
@@ -96,6 +105,10 @@ public final class EquipmentCommands {
             sender.sendMessage("- " + EquipmentService.labels(worn.slots()) + ": " + CustomItems.id(worn.item())
                     + (worn.gear() == null ? " (장비 목록에 없음)" : " " + describe(worn.gear().state())));
         }
+        for (var look : looks.looks(target)) {
+            sender.sendMessage("- 외형 " + EquipmentService.labels(look.slots()) + ": " + CustomItems.id(look.item()));
+        }
+        looks.describe(target).forEach(line -> sender.sendMessage("- 보이는 모습 " + line));
         for (var slot : equipment.unreadable(target)) {
             sender.sendMessage("- " + slot.label() + ": 읽지 못함 (서버 로그 확인, 원본은 남아 있음)");
         }
@@ -133,9 +146,10 @@ public final class EquipmentCommands {
         int now = Integer.parseInt(args[2]);
         int max = Integer.parseInt(args[3]);
         int slot = target.getInventory().getHeldItemSlot();
-        var gear = equipment.read(target.getInventory().getItem(slot)).orElse(null);
-        if (gear == null || !gear.type().durable()) {
-            sender.sendMessage("손에 내구도가 있는 장비를 들고 있지 않습니다: " + target.getName());
+        var item = target.getInventory().getItem(slot);
+        var gear = equipment.read(item).orElse(null);
+        if (gear == null || !gear.type().durable() || item.getAmount() != 1) {
+            sender.sendMessage("손에 내구도가 있는 장비를 한 개만 들고 있어야 합니다: " + target.getName());
             return true;
         }
         if (max < 1 || max > EquipmentState.NEW_DURABILITY || now > max) {

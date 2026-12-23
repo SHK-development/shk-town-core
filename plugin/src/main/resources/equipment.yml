@@ -6,6 +6,10 @@
 #          목걸이 neck, 귀걸이 earring, 귀 피어싱 ear, 손목 wrist, 검지 index, 약지 ring, 뱃지 badge, 눈 eyes, 코 nose, 입 mouth
 #   category: 수리·인첸트 분류. clothing(의류) 또는 accessory(악세사리). 안경과 코·입 피어싱은 accessory, 마스크는 clothing
 #   buffs: 기본 버프. 효과 이름과 단위는 vitals.yml의 buffs와 같다. 없으면 적지 않는다
+#   look: 착용한 모습을 겹쳐 그릴 그림 ID (영문 소문자·숫자·밑줄). 상의·겉옷·장갑·허리·등은 옷 그림, 머리·눈·코·입은 모델이다.
+#          적지 않으면 머리·겉옷·하의·신발은 아이템 모습 그대로 보이고(그 위에 얼굴·몸통 부위는 겹치지 않는다) 다른 부위는 보이지 않는다.
+#          그림을 더하거나 뺀 뒤에는 서버 폴더에서 python -I tools/ui/gen_equip_looks.py를 실행하고 리소스팩을 다시 만든다
+#   covers-top: true면 이 겉옷을 입었을 때 상의가 보이지 않는다
 #   wedding: true면 결혼반지(약지 전용, 내구도·인첸트·개조서·부활 없음)
 # 예:
 #   'shktown:<아이템 ID>':
@@ -23,6 +27,9 @@ mods: {}
 
 # 장비 부활권 아이템 ID (기획서 3.사: 크레딧 상점 500 CD). 들고 우클릭하면 파괴된 장비를 고른다. [임시 ID]
 revive-item: 'shktown:equipment_revival'
+
+# 외형 장비창 해금 가격 (크레딧, 기획서 3.나 확정값). 한 번 해금하면 계속 쓴다.
+look-price: 2500
 
 # 파괴된 장비를 우편(/선물함)에 보관하는 날 수 (기획서, 확정값). 지나면 지운다. 바꾼 값은 그 뒤에 보관하는 장비부터 적용된다.
 broken-mail-days: 3

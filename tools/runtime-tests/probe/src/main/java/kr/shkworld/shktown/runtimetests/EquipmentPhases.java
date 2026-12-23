@@ -24,13 +24,13 @@ final class EquipmentPhases {
     /** 의류, 겉옷+상의, 최대 체력 +20 */
     private static final String COAT = "shktown:woodworking_lumber_c";
     /** 의류, 상의 */
-    private static final String SHIRT = "shktown:log_a";
+    static final String SHIRT = "shktown:log_a";
     /** 의류, 눈+코+입, 최대 체력 +5 */
-    private static final String MASK = "shktown:facility_hardtack";
+    static final String MASK = "shktown:facility_hardtack";
     /** 악세사리, 눈. 겹쳐 쌓이는 아이템 */
     private static final String GLASSES = "shktown:log_e";
     /** 결혼반지, 약지 */
-    private static final String RING = "shktown:woodworking_lumber_e";
+    static final String RING = "shktown:woodworking_lumber_e";
 
     /** 이 시험 서버에서만 쓰는 부활권·인첸트·개조서 아이템 (run.ps1) */
     private static final String REVIVE = "shktown:log_d";
@@ -57,7 +57,11 @@ final class EquipmentPhases {
     }
 
     private static Bot join(Ctx c) {
-        var bot = c.join(BOT, "shktown.equipment.admin", "shktown.vitals.admin");
+        return join(c, BOT);
+    }
+
+    static Bot join(Ctx c, String name) {
+        var bot = c.join(name, "shktown.equipment.admin", "shktown.vitals.admin");
         c.run(() -> Bukkit.getScheduler().runTaskTimer(c.plugin, task -> {
             if (Bukkit.getPlayer(bot.id) != bot.player()) {
                 task.cancel(); // 나갔거나 다시 접속했다
@@ -78,15 +82,15 @@ final class EquipmentPhases {
     }
 
     private static int worn(List<String> show) {
-        return (int) show.stream().filter(line -> line.startsWith("- ")).count();
+        return (int) show.stream().filter(line -> line.startsWith("- ") && !line.startsWith("- 보이는 모습")).count();
     }
 
-    private static String max(Ctx c, Bot p) {
+    static String max(Ctx c, Bot p) {
         var health = HealthPhases.ph(c, p.id, "health");
         return health.substring(health.indexOf('/') + 1);
     }
 
-    private static List<String> hold(Ctx c, Bot p, String item, int amount, String command, String expect) {
+    static List<String> hold(Ctx c, Bot p, String item, int amount, String command, String expect) {
         c.run(() -> {
             p.player().getInventory().setHeldItemSlot(0);
             p.player().getInventory().setItem(0, item == null ? null : Ctx.item(item, amount));
@@ -247,12 +251,12 @@ final class EquipmentPhases {
         return c.main(() -> titleNow(p));
     }
 
-    private static String titleNow(Bot p) {
+    static String titleNow(Bot p) {
         return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                 .serialize(p.player().getOpenInventory().title());
     }
 
-    private static boolean click(Ctx c, Bot p, int raw, ClickType type) {
+    static boolean click(Ctx c, Bot p, int raw, ClickType type) {
         return c.main(() -> {
             var view = p.player().getOpenInventory();
             var event = new InventoryClickEvent(view, InventoryType.SlotType.CONTAINER, raw, type, InventoryAction.PICKUP_ALL);
@@ -483,7 +487,7 @@ final class EquipmentPhases {
         return List.copyOf(all.subList(Math.min(from, all.size()), all.size()));
     }
 
-    private static void die(Ctx c, Bot p) {
+    static void die(Ctx c, Bot p) {
         HealthPhases.set(c, p, "health", 5);
         c.sleep(3_200); // 접속·부활 직후 무적
         HealthPhases.hit(c, p.id, 2, null);

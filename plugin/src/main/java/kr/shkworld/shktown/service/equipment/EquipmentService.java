@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -38,7 +39,11 @@ public final class EquipmentService implements BuffLookup {
     private static final int OFF_HAND = 40;
 
     /** 착용·해제 결과. */
-    public enum Result { DONE, NOT_EQUIPMENT, BROKEN, BLOCKED, DUPLICATE, EMPTY, UNREADABLE, NO_SPACE }
+    public enum Result { DONE, NOT_EQUIPMENT, BROKEN, BLOCKED, DUPLICATE, EMPTY, UNREADABLE, NO_SPACE,
+        /** 외형 칸이 없는 장비 (목걸이, 반지 등) */
+        NOT_LOOK,
+        /** 외형 장비창을 해금하지 않았다 */
+        LOCKED }
 
     /** @param slots 먼저 비워야 하는 부위 (BLOCKED일 때만) */
     public record Outcome(Result result, Set<EquipSlot> slots) {
@@ -97,6 +102,7 @@ public final class EquipmentService implements BuffLookup {
     private final EquipmentStore store;
     private final EquipmentTooltip tooltip;
     private final Map<UUID, Wardrobe> wardrobes = new HashMap<>();
+    private Consumer<Player> onChange = player -> {};
     private EquipmentConfig config;
 
     public EquipmentService(JavaPlugin plugin, Messages messages, EquipmentConfig config) {
@@ -105,6 +111,15 @@ public final class EquipmentService implements BuffLookup {
         this.config = config;
         this.store = new EquipmentStore(plugin.getLogger());
         this.tooltip = new EquipmentTooltip(messages, () -> this.config);
+    }
+
+    /** 착용한 것이 바뀔 때마다 부를 것 (보이는 모습 갱신). */
+    void onChange(Consumer<Player> listener) {
+        onChange = listener;
+    }
+
+    EquipmentStore store() {
+        return store;
     }
 
     public EquipmentConfig config() {
@@ -228,27 +243,30 @@ public final class EquipmentService implements BuffLookup {
         if (gear == null) {
             return Outcome.of(Result.NOT_EQUIPMENT);
         }
-        int left = item.getAmount() - 1;
-        if (left > 0) {
-            gear = new Gear(gear.type(), gear.state(), null); // 겹쳐 있던 장비는 하나만 떼어 새 번호를 준다
-        }
         if (gear.broken()) {
             return Outcome.of(Result.BROKEN);
         }
         var worn = worn(player);
-        if (wearing(worn, gear)) {
+        if (item.getAmount() == 1 && wearing(worn, gear)) {
             return Outcome.of(Result.DUPLICATE);
         }
         var blocking = EquipmentRules.blocking(gear.type(), occupied(player, worn));
         if (!blocking.isEmpty()) {
             return new Outcome(Result.BLOCKED, blocking);
         }
-        var piece = item.asOne();
-        EquipmentItems.write(piece, gear, tooltip);
-        player.getInventory().setItem(inventorySlot, left > 0 ? item.asQuantity(left) : null);
-        put(player, gear.type().home(), piece);
+        put(player, gear.type().home(), takeOne(player, inventorySlot, gear));
         refresh(player);
         return Outcome.of(Result.DONE);
+    }
+
+    /** 소지품 칸에서 장비 하나를 떼어 낸다. 겹쳐 있던 장비는 떼어 낸 하나에 새 번호를 준다. */
+    ItemStack takeOne(Player player, int inventorySlot, Gear gear) {
+        var item = player.getInventory().getItem(inventorySlot);
+        int left = item.getAmount() - 1;
+        var piece = item.asOne();
+        EquipmentItems.write(piece, left > 0 ? new Gear(gear.type(), gear.state(), null) : gear, tooltip);
+        player.getInventory().setItem(inventorySlot, left > 0 ? item.asQuantity(left) : null);
+        return piece;
     }
 
     /** 이 부위를 차지한 장비를 벗어 소지품에 넣는다. 자리가 없으면 벗지 않는다. */
@@ -361,6 +379,7 @@ public final class EquipmentService implements BuffLookup {
             }
         }
         wardrobe(player).buffs = total;
+        onChange.accept(player);
     }
 
     /** 아직 번호와 설명이 없는 장비 하나. */

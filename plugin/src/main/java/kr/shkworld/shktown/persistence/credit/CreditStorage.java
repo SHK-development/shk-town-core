@@ -43,6 +43,11 @@ public final class CreditStorage {
         return apply(c, player, -amount, kind, refKey, actor, note, now);
     }
 
+    /** 이 참조로 반영된 항목이 있는가 (예: 한 번 사면 계속 쓰는 상품을 이미 샀는지). */
+    public boolean recorded(Connection c, UUID player, String refKey) throws SQLException {
+        return refExists(c, player, refKey);
+    }
+
     /** 최근 항목이 먼저. */
     public List<Entry> recent(Connection c, UUID player, int limit) throws SQLException {
         var entries = new ArrayList<Entry>();

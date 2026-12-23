@@ -74,7 +74,16 @@ public final class EquipmentItems {
         int now = Math.clamp(data.getOrDefault(NOW, PersistentDataType.INTEGER, max), 0, max);
         var uid = data.get(UID, PersistentDataType.STRING);
         return Optional.of(new Gear(type, new EquipmentState(now, max, option(data, ENCHANT), option(data, MOD)),
-                uid == null ? null : UUID.fromString(uid)));
+                uuid(uid)));
+    }
+
+    /** 밖에서 고쳐 깨진 번호는 없는 것으로 본다. 다음에 상태를 쓸 때 새 번호를 받는다. */
+    private static UUID uuid(String text) {
+        try {
+            return text == null ? null : UUID.fromString(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /** 상태를 아이템에 쓰고 설명 줄을 새로 붙인다. 번호가 없던 장비는 이때 번호를 받는다. */
