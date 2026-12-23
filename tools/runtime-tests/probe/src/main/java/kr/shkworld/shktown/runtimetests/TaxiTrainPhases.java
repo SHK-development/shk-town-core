@@ -371,7 +371,7 @@ final class TaxiTrainPhases {
         var world = stand.getWorld();
         var stop = ground(c, world, 400.5, 400.5);
         var cabin = ground(c, world, 400.5, 600.5);
-        register(c, admin, "bus_cityhall", stop);
+        register(c, admin, "bus_cityhall_east", stop);
         register(c, admin, "bus_workshop", ground(c, world, 440.5, 400.5));
         register(c, admin, "bus_interior_south", cabin);
         edit(c, "interval-seconds: 60", "interval-seconds: 3500"); // 종료할 때까지 출발하지 않게 한다

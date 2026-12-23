@@ -217,19 +217,16 @@ class TransitConfigTest {
     @Test
     void hubAndCombatTimeAreConfigurable() {
         var defaults = TransitConfig.parse(root(busWith(List.of()), Map.of("fare", 500), Map.of()), REGISTRY);
-        assertEquals(new BusTrip.Hub("bus_cityhall", 2, 3), defaults.hub());
+        assertEquals(new BusTrip.Hub(2, 3), defaults.hub());
         assertEquals(10, defaults.combatSeconds());
 
-        var bus = Map.of("fare", 300, "routes", List.of(), "hub", Map.of("stop", "Hall", "warn-visits", 4, "force-visits", 0));
+        var bus = Map.of("fare", 300, "routes", List.of(), "hub", Map.of("warn-visits", 4, "force-visits", 0));
         var changed = new LinkedHashMap<>(root(bus, Map.of("fare", 500), Map.of()));
         changed.put("combat-seconds", 15);
         var config = TransitConfig.parse(changed, REGISTRY);
-        assertEquals(new BusTrip.Hub("hall", 4, 3), config.hub(), "잘못된 횟수만 기본값");
+        assertEquals(new BusTrip.Hub(4, 3), config.hub(), "잘못된 횟수만 기본값");
         assertEquals(15, config.combatSeconds());
         assertEquals(1, config.warnings().size());
-
-        var off = Map.of("fare", 300, "routes", List.of(), "hub", Map.of("stop", ""));
-        assertEquals(BusTrip.Hub.NONE, TransitConfig.parse(root(off, Map.of("fare", 500), Map.of()), REGISTRY).hub());
     }
 
     @Test

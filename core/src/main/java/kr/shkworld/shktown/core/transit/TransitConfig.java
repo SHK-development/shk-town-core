@@ -37,7 +37,7 @@ public record TransitConfig(Optional<Long> busFare, TrainLine train, TaxiRules t
     static final double MAX_CABIN_RADIUS = 256;
     static final int DEFAULT_COMBAT_SECONDS = 10;
     static final int MAX_COMBAT_SECONDS = 600;
-    static final BusTrip.Hub DEFAULT_HUB = new BusTrip.Hub("bus_cityhall", 2, 3);
+    static final BusTrip.Hub DEFAULT_HUB = new BusTrip.Hub(2, 3);
     static final int MAX_HUB_VISITS = 100;
 
     /**
@@ -214,13 +214,9 @@ public record TransitConfig(Optional<Long> busFare, TrainLine train, TaxiRules t
 
     private static BusTrip.Hub hub(Map<?, ?> hub, List<String> warnings) {
         var d = DEFAULT_HUB;
-        var stop = hub.containsKey("stop") ? TransitNetwork.key(text(hub.get("stop"))) : d.stopId();
-        if (stop.isEmpty()) {
-            return BusTrip.Hub.NONE;
-        }
         int warn = whole(hub, "warn-visits", "bus.hub.", d.warnVisits(), 1, MAX_HUB_VISITS, warnings);
         int force = whole(hub, "force-visits", "bus.hub.", d.forceVisits(), 1, MAX_HUB_VISITS, warnings);
-        return new BusTrip.Hub(stop, warn, force);
+        return new BusTrip.Hub(warn, force);
     }
 
     /** 범위 안의 정수. 없으면 기본값, 올바르지 않으면 경고하고 기본값. */

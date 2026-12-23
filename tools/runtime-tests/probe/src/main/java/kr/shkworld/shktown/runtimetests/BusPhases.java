@@ -33,7 +33,7 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * 버스 (transit.md 9~10장, 교통 기획서 3장). 배포 기본 transit.yml을 고치지 않고, 개발자가 하는 대로 {@code /shkmap}으로 지점만 등록해
- * 운행시킨다. 남부 순환 가운데 세 곳(시청·중앙광장 → 아파트1차·제작소 → 아파트1차·가구점)만 등록하므로 한 바퀴는 15초다.
+ * 운행시킨다. 남부 순환 가운데 세 곳(시청역 동쪽 → 제작소앞 → 아파트1차·가구점)만 등록하므로 한 바퀴는 15초다.
  *
  * <ul>
  *   <li>BUS-map-set: 등록만으로 재시작 없이 노선이 생긴다. 정류장이 한 곳뿐이면 운행하지 않는다.</li>
@@ -95,7 +95,7 @@ final class BusPhases {
         c.setBalance(rider, 100_000);
 
         c.scenario("BUS-map-set", REFS, () -> {
-            var first = register(c, admin, "bus_cityhall", cityhall);
+            var first = register(c, admin, "bus_cityhall_east", cityhall);
             stand(c, rider, cityhall);
             var alone = c.commandAny(rider, "교통 목록", 5_000, "갈 수 있는 곳", "근처에서만");
             register(c, admin, "bus_workshop", workshop);
@@ -137,7 +137,7 @@ final class BusPhases {
                     }
                 }
             });
-            var set = registerBlock(c, admin, "bus_cityhall_map", wall);
+            var set = registerBlock(c, admin, "bus_cityhall_east_map", wall);
             stand(c, rider, cityhall.clone().add(8, 0, 0));
             c.run(rider::take);
             useBlock(c, rider, wall.clone().add(0, 1, 0));
@@ -211,7 +211,7 @@ final class BusPhases {
         c.scenario("BUS-cancel", REFS, () -> {
             var sign = ground(c, world, 402.5, 402.5);
             c.run(() -> sign.getBlock().setType(Material.OAK_SIGN, false));
-            registerBlock(c, admin, "bus_cityhall_map_2", sign);
+            registerBlock(c, admin, "bus_cityhall_east_map_2", sign);
             stand(c, rider, cityhall);
             double before = c.balance(rider);
             boolean far = reserveFar(c, rider);
@@ -413,7 +413,7 @@ final class BusPhases {
             c.ticks(5);
             history.addAll(c.main(admin::take));
             var totals = c.commandAny(admin, "shktransit totals", 5_000, "모두: 요금");
-            c.check("BUS-admin", REFS, Ctx.has(history, "bus_cityhall") && Ctx.has(history, "번호 ") && Ctx.has(totals, "버스 완료")
+            c.check("BUS-admin", REFS, Ctx.has(history, "bus_cityhall_east") && Ctx.has(history, "번호 ") && Ctx.has(totals, "버스 완료")
                     && Ctx.has(totals, "버스 취소"), "이력=" + history + ", 합계=" + totals);
         });
 
@@ -431,7 +431,7 @@ final class BusPhases {
             c.setBalance(bot, 10_000);
             stand(c, bot, a);
             boolean stands = clickBoard(c, bot);
-            var refused = c.commandAny(bot, "교통 이용 bus_cityhall", 5_000, "없어요", "갈 수 없어요", "도착했어요");
+            var refused = c.commandAny(bot, "교통 이용 bus_cityhall_east", 5_000, "없어요", "갈 수 없어요", "도착했어요");
             var arrived = c.commandAny(bot, "교통 이용 island2_b", 5_000, "도착했어요");
             boolean there = c.main(() -> near(bot, b));
             c.ticks(20);
