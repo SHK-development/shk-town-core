@@ -59,6 +59,7 @@ final class EnchantPhases {
     /** 마지막에 접속해 있는 유저를 돌려준다. */
     static Bot run(Ctx c, Bot p) {
         open(c, p);
+        LootBoxPhases.run(c, p);
         enchant(c, p);
         var back = crash(c, p);
         mod(c, back);
@@ -265,21 +266,6 @@ final class EnchantPhases {
             c.run(() -> p.player().getInventory().addItem(one, two));
             c.check("EN-scroll-apart", "수식어, 부위, 남은 횟수가 같은 개조서 두 장도 합쳐지지 않는다", slots(c, p, SCROLL) == 2,
                     "칸=" + slots(c, p, SCROLL));
-
-            c.clearInventory(p);
-            put(c, p, 0, Ctx.item("shktown:logging_rare_box", 2));
-            stones(c, p, 2); // 빈칸 하나: 두 번 뽑는 상자는 열리지 않는다
-            rightClick(c, p);
-            boolean kept = c.count(p, "shktown:logging_rare_box") == 2;
-            c.clearInventory(p);
-            put(c, p, 0, Ctx.item("shktown:logging_rare_box", 2));
-            rightClick(c, p);
-            boolean shown = title(c, p).contains("에서 나온 물품");
-            close(c, p);
-            int got = c.main(() -> (int) java.util.Arrays.stream(p.player().getInventory().getStorageContents())
-                    .filter(item -> item != null && !item.isEmpty()).count());
-            c.check("EN-box", "희귀 상자는 빈칸이 모자라면 그대로이고, 열면 1개만 줄고 물품이 들어오며 창에 보인다", kept && shown && got >= 2
-                    && c.count(p, "shktown:logging_rare_box") == 1, "그대로=" + kept + " 창=" + shown + " 찬 칸=" + got);
 
             c.clearInventory(p);
             c.run(() -> p.player().performCommand("시험옷"));

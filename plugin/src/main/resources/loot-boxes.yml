@@ -1,72 +1,181 @@
-# 벌목·채광 상자와 낚시 보따리를 우클릭하면 나오는 물품. 바꾼 뒤 /shktown reload loot-boxes <사유>로 반영한다.
-# [임시] 상자의 내용물과 확률은 기획 대기다 (enchant-mod.md). 아래 값은 알파에서 인첸트와 개조를 시험하기 위한 임시값이다.
-#   draws: 뽑는 횟수 (1~7). 소지품에 빈 칸이 이만큼 있어야 열린다
-#   items: 한 번 뽑을 때의 표. percent의 합은 100이어야 한다. amount는 적지 않으면 1개
-# items를 비우면 그 상자는 열리지 않고 사라지지도 않는다.
+# 벌목·채광·낚시 상자를 우클릭하면 나오는 것과 상자에서 나온 수련서. 바꾼 뒤 /shktown reload loot-boxes <사유>로 반영한다.
+# 품목·수량·확률은 기획서 "[확률] 생활 상자"를 줄 순서까지 그대로 옮긴 값이다. 상자마다 한 줄이 나온다.
+#   item·amount: 나오는 물품과 수량. amount는 적지 않으면 1개
+#   money: 물품 대신 소지금으로 들어가는 금액(원)
+#   percent: 확률. 한 상자의 합은 100이어야 한다
+# 가장 큰 묶음이 들어갈 빈칸이 없으면 열리지 않는다. items를 비우면 그 상자는 열리지 않고 사라지지도 않는다.
 boxes:
   'shktown:logging_box':   # 벌목 상자
-    draws: 1
     items:
-      - {item: 'shktown:enchant_book_1', percent: 38}         # 알 수 없는 인첸트 서적 1
-      - {item: 'shktown:enchant_book_2', percent: 8}
-      - {item: 'shktown:enchant_book_3', percent: 2}
-      - {item: 'shktown:mod_pack_1', percent: 38}             # 개조서 꾸러미 1
-      - {item: 'shktown:mod_pack_2', percent: 8}
-      - {item: 'shktown:mod_pack_3', percent: 2}
-      - {item: 'shktown:repair_protection', percent: 2}      # 수리 보호권
-      - {item: 'shktown:durability_protection', percent: 2}  # 내구도 감소 보호권
-  'shktown:logging_rare_box':   # 희귀한 벌목 상자
-    draws: 2
-    items:
-      - {item: 'shktown:enchant_book_1', percent: 27}         # 알 수 없는 인첸트 서적 1
-      - {item: 'shktown:enchant_book_2', percent: 12}
-      - {item: 'shktown:enchant_book_3', percent: 6}
-      - {item: 'shktown:mod_pack_1', percent: 27}             # 개조서 꾸러미 1
-      - {item: 'shktown:mod_pack_2', percent: 12}
-      - {item: 'shktown:mod_pack_3', percent: 6}
-      - {item: 'shktown:repair_protection', percent: 5}      # 수리 보호권
-      - {item: 'shktown:durability_protection', percent: 5}  # 내구도 감소 보호권
+      - {item: 'shktown:mining_garnet', percent: 0.5}                   # 가넷
+      - {item: 'shktown:mining_opal', percent: 0.5}                     # 오팔
+      - {item: 'shktown:mining_topaz', percent: 0.5}                    # 토파즈
+      - {item: 'shktown:fishing_aquamarine', percent: 0.5}              # 아쿠아마린
+      - {item: 'shktown:fishing_ambergris', percent: 0.5}               # 용연향
+      - {item: 'shktown:fishing_pearl', percent: 0.5}                   # 진주
+      - {item: 'shktown:theft_cash_small', percent: 1}                  # 현금다발
+      - {item: 'shktown:mod_pack_3', percent: 1}                        # 개조서 꾸러미 3
+      - {item: 'shktown:enchant_book_5', percent: 1}                    # 알 수 없는 인첸트 서적 5
+      - {item: 'shktown:logging_manual', percent: 2}                    # 벌목 수련서
+      - {item: 'shktown:mod_booster', amount: 5, percent: 2}            # 개조촉진제
+      - {item: 'shktown:logging_mushroom', percent: 2}                  # 버섯
+      - {item: 'shktown:logging_sapling', amount: 10, percent: 5}       # 묘목
+      - {money: 30000, percent: 5}                                      # 현금 30,000원
+      - {item: 'shktown:logging_apple', amount: 10, percent: 10}        # 나무 열매
+      - {money: 10000, percent: 10}                                     # 현금 10,000원
+      - {item: 'shktown:logging_sapling', amount: 5, percent: 15}       # 묘목
+      - {item: 'shktown:logging_sapling', amount: 3, percent: 18}       # 묘목
+      - {item: 'shktown:logging_apple', amount: 5, percent: 25}         # 나무 열매
   'shktown:mining_box':   # 채광 상자
-    draws: 1
     items:
-      - {item: 'shktown:enchant_book_1', percent: 38}         # 알 수 없는 인첸트 서적 1
-      - {item: 'shktown:enchant_book_2', percent: 8}
-      - {item: 'shktown:enchant_book_3', percent: 2}
-      - {item: 'shktown:mod_pack_1', percent: 38}             # 개조서 꾸러미 1
-      - {item: 'shktown:mod_pack_2', percent: 8}
-      - {item: 'shktown:mod_pack_3', percent: 2}
-      - {item: 'shktown:repair_protection', percent: 2}      # 수리 보호권
-      - {item: 'shktown:durability_protection', percent: 2}  # 내구도 감소 보호권
+      - {item: 'shktown:logging_amber', percent: 0.5}                   # 호박석
+      - {item: 'shktown:logging_jet', percent: 0.5}                     # 제트석
+      - {item: 'shktown:logging_petrified_wood', percent: 0.5}          # 규화목
+      - {item: 'shktown:fishing_aquamarine', percent: 0.5}              # 아쿠아마린
+      - {item: 'shktown:fishing_ambergris', percent: 0.5}               # 용연향
+      - {item: 'shktown:fishing_pearl', percent: 0.5}                   # 진주
+      - {item: 'shktown:theft_cash_small', percent: 1}                  # 현금다발
+      - {item: 'shktown:mod_pack_1', percent: 1}                        # 개조서 꾸러미 1
+      - {item: 'shktown:enchant_book_5', percent: 1}                    # 알 수 없는 인첸트 서적 5
+      - {item: 'shktown:mining_manual', percent: 2}                     # 채광 수련서
+      - {item: 'shktown:mod_booster', amount: 5, percent: 2}            # 개조촉진제
+      - {item: 'shktown:mining_amethyst', percent: 2}                   # 자수정
+      - {item: 'shktown:mining_sulfur', amount: 20, percent: 5}         # 유황
+      - {money: 30000, percent: 5}                                      # 현금 30,000원
+      - {item: 'shktown:mining_sulfur', amount: 15, percent: 10}        # 유황
+      - {money: 10000, percent: 10}                                     # 현금 10,000원
+      - {item: 'shktown:mining_sulfur', amount: 10, percent: 15}        # 유황
+      - {item: 'shktown:mining_sulfur', amount: 8, percent: 18}         # 유황
+      - {item: 'shktown:mining_sulfur', amount: 5, percent: 25}         # 유황
+  'shktown:fishing_box':   # 낚시 상자
+    items:
+      - {item: 'shktown:logging_amber', percent: 0.5}                   # 호박석
+      - {item: 'shktown:logging_jet', percent: 0.5}                     # 제트석
+      - {item: 'shktown:logging_petrified_wood', percent: 0.5}          # 규화목
+      - {item: 'shktown:mining_garnet', percent: 0.5}                   # 가넷
+      - {item: 'shktown:mining_opal', percent: 0.5}                     # 오팔
+      - {item: 'shktown:mining_topaz', percent: 0.5}                    # 토파즈
+      - {item: 'shktown:theft_cash_small', percent: 1}                  # 현금다발
+      - {item: 'shktown:mod_pack_2', percent: 1}                        # 개조서 꾸러미 2
+      - {item: 'shktown:enchant_book_5', percent: 1}                    # 알 수 없는 인첸트 서적 5
+      - {item: 'shktown:fishing_manual', percent: 2}                    # 낚시 수련서
+      - {item: 'shktown:mod_booster', amount: 5, percent: 2}            # 개조촉진제
+      - {item: 'shktown:fishing_shrimp', amount: 25, percent: 2}        # 새우
+      - {item: 'shktown:fishing_clam', amount: 20, percent: 5}          # 조개
+      - {money: 30000, percent: 5}                                      # 현금 30,000원
+      - {item: 'shktown:fishing_shrimp', amount: 15, percent: 10}       # 새우
+      - {money: 10000, percent: 10}                                     # 현금 10,000원
+      - {item: 'shktown:fishing_clam', amount: 10, percent: 15}         # 조개
+      - {item: 'shktown:fishing_clam', amount: 5, percent: 18}          # 조개
+      - {item: 'shktown:fishing_shrimp', amount: 10, percent: 25}       # 새우
+  'shktown:logging_rare_box':   # 희귀한 벌목 상자
+    items:
+      - {item: 'shktown:logging_truck_key', percent: 0.01}              # 벌목용 트럭 차키
+      - {item: 'shktown:logging_backpack', percent: 0.45}               # 벌목용 배낭
+      - {item: 'shktown:repair_protection', percent: 0.54}              # 수리보호권
+      - {item: 'shktown:mining_garnet', percent: 1}                     # 가넷
+      - {item: 'shktown:mining_opal', percent: 1}                       # 오팔
+      - {item: 'shktown:mining_topaz', percent: 1}                      # 토파즈
+      - {item: 'shktown:fishing_aquamarine', percent: 1}                # 아쿠아마린
+      - {item: 'shktown:fishing_ambergris', percent: 1}                 # 용연향
+      - {item: 'shktown:fishing_pearl', percent: 1}                     # 진주
+      - {item: 'shktown:logging_rare_manual', percent: 1}               # 희귀한 벌목 수련서
+      - {item: 'shktown:theft_cash_medium', percent: 1}                 # 중형 현금다발
+      - {item: 'shktown:enchant_book_1', percent: 1}                    # 알 수 없는 인첸트 서적 1
+      - {item: 'shktown:enchant_book_2', percent: 1}                    # 알 수 없는 인첸트 서적 2
+      - {item: 'shktown:enchant_book_3', percent: 1}                    # 알 수 없는 인첸트 서적 3
+      - {item: 'shktown:enchant_book_4', percent: 1}                    # 알 수 없는 인첸트 서적 4
+      - {item: 'shktown:mod_pack_1', percent: 2}                        # 개조서 꾸러미 1
+      - {item: 'shktown:logging_manual', percent: 3}                    # 벌목 수련서
+      - {item: 'shktown:mod_booster', amount: 5, percent: 3}            # 개조촉진제
+      - {item: 'shktown:theft_cash_small', percent: 3}                  # 현금다발
+      - {item: 'shktown:logging_mushroom', percent: 3}                  # 버섯
+      - {item: 'shktown:logging_sapling', amount: 20, percent: 3}       # 묘목
+      - {item: 'shktown:logging_box', amount: 3, percent: 5}            # 벌목상자
+      - {item: 'shktown:logging_apple', amount: 20, percent: 5}         # 나무 열매
+      - {money: 50000, percent: 6}                                      # 현금 50,000원
+      - {item: 'shktown:logging_sapling', amount: 15, percent: 7}       # 묘목
+      - {item: 'shktown:logging_sapling', amount: 10, percent: 10}      # 묘목
+      - {item: 'shktown:logging_apple', amount: 10, percent: 10}        # 나무 열매
+      - {item: 'shktown:logging_sapling', amount: 5, percent: 12}       # 묘목
+      - {item: 'shktown:logging_box', amount: 2, percent: 15}           # 벌목상자
   'shktown:mining_rare_box':   # 희귀한 채광 상자
-    draws: 2
     items:
-      - {item: 'shktown:enchant_book_1', percent: 27}         # 알 수 없는 인첸트 서적 1
-      - {item: 'shktown:enchant_book_2', percent: 12}
-      - {item: 'shktown:enchant_book_3', percent: 6}
-      - {item: 'shktown:mod_pack_1', percent: 27}             # 개조서 꾸러미 1
-      - {item: 'shktown:mod_pack_2', percent: 12}
-      - {item: 'shktown:mod_pack_3', percent: 6}
-      - {item: 'shktown:repair_protection', percent: 5}      # 수리 보호권
-      - {item: 'shktown:durability_protection', percent: 5}  # 내구도 감소 보호권
-  'shktown:fishing_box':   # 낚시 보따리
-    draws: 1
+      - {item: 'shktown:mining_truck_key', percent: 0.01}               # 채광용 트럭 차키
+      - {item: 'shktown:mining_backpack', percent: 0.45}                # 채광용 배낭
+      - {item: 'shktown:repair_protection', percent: 0.54}              # 수리보호권
+      - {item: 'shktown:logging_amber', percent: 1}                     # 호박석
+      - {item: 'shktown:logging_jet', percent: 1}                       # 제트석
+      - {item: 'shktown:logging_petrified_wood', percent: 1}            # 규화목
+      - {item: 'shktown:fishing_aquamarine', percent: 1}                # 아쿠아마린
+      - {item: 'shktown:fishing_ambergris', percent: 1}                 # 용연향
+      - {item: 'shktown:fishing_pearl', percent: 1}                     # 진주
+      - {item: 'shktown:mining_rare_manual', percent: 1}                # 희귀한 채광 수련서
+      - {item: 'shktown:theft_cash_medium', percent: 1}                 # 중형 현금다발
+      - {item: 'shktown:enchant_book_1', percent: 1}                    # 알 수 없는 인첸트 서적 1
+      - {item: 'shktown:enchant_book_2', percent: 1}                    # 알 수 없는 인첸트 서적 2
+      - {item: 'shktown:enchant_book_3', percent: 1}                    # 알 수 없는 인첸트 서적 3
+      - {item: 'shktown:enchant_book_4', percent: 1}                    # 알 수 없는 인첸트 서적 4
+      - {item: 'shktown:mod_pack_2', percent: 2}                        # 개조서 꾸러미 2
+      - {item: 'shktown:mining_manual', percent: 3}                     # 채광 수련서
+      - {item: 'shktown:mod_booster', amount: 5, percent: 3}            # 개조촉진제
+      - {item: 'shktown:theft_cash_small', percent: 3}                  # 현금다발
+      - {item: 'shktown:mining_amethyst', percent: 3}                   # 자수정
+      - {item: 'shktown:mining_sulfur', amount: 40, percent: 3}         # 유황
+      - {item: 'shktown:mining_box', amount: 3, percent: 5}             # 채광상자
+      - {item: 'shktown:mining_sulfur', amount: 30, percent: 5}         # 유황
+      - {money: 50000, percent: 6}                                      # 현금 50,000원
+      - {item: 'shktown:mining_sulfur', amount: 25, percent: 7}         # 유황
+      - {item: 'shktown:mining_sulfur', amount: 20, percent: 10}        # 유황
+      - {item: 'shktown:mining_sulfur', amount: 15, percent: 10}        # 유황
+      - {item: 'shktown:mining_sulfur', amount: 10, percent: 12}        # 유황
+      - {item: 'shktown:mining_box', amount: 2, percent: 15}            # 채광상자
+  'shktown:fishing_rare_box':   # 희귀한 낚시 상자
     items:
-      - {item: 'shktown:enchant_book_1', percent: 38}         # 알 수 없는 인첸트 서적 1
-      - {item: 'shktown:enchant_book_2', percent: 8}
-      - {item: 'shktown:enchant_book_3', percent: 2}
-      - {item: 'shktown:mod_pack_1', percent: 38}             # 개조서 꾸러미 1
-      - {item: 'shktown:mod_pack_2', percent: 8}
-      - {item: 'shktown:mod_pack_3', percent: 2}
-      - {item: 'shktown:repair_protection', percent: 2}      # 수리 보호권
-      - {item: 'shktown:durability_protection', percent: 2}  # 내구도 감소 보호권
-  'shktown:fishing_rare_box':   # 희귀한 낚시 보따리
-    draws: 2
-    items:
-      - {item: 'shktown:enchant_book_1', percent: 27}         # 알 수 없는 인첸트 서적 1
-      - {item: 'shktown:enchant_book_2', percent: 12}
-      - {item: 'shktown:enchant_book_3', percent: 6}
-      - {item: 'shktown:mod_pack_1', percent: 27}             # 개조서 꾸러미 1
-      - {item: 'shktown:mod_pack_2', percent: 12}
-      - {item: 'shktown:mod_pack_3', percent: 6}
-      - {item: 'shktown:repair_protection', percent: 5}      # 수리 보호권
-      - {item: 'shktown:durability_protection', percent: 5}  # 내구도 감소 보호권
+      - {item: 'shktown:fishing_truck_key', percent: 0.01}              # 낚시용 트럭 차키
+      - {item: 'shktown:fishing_backpack', percent: 0.45}               # 낚시용 배낭
+      - {item: 'shktown:repair_protection', percent: 0.54}              # 수리보호권
+      - {item: 'shktown:logging_amber', percent: 1}                     # 호박석
+      - {item: 'shktown:logging_jet', percent: 1}                       # 제트석
+      - {item: 'shktown:logging_petrified_wood', percent: 1}            # 규화목
+      - {item: 'shktown:mining_garnet', percent: 1}                     # 가넷
+      - {item: 'shktown:mining_opal', percent: 1}                       # 오팔
+      - {item: 'shktown:mining_topaz', percent: 1}                      # 토파즈
+      - {item: 'shktown:fishing_rare_manual', percent: 1}               # 희귀한 낚시 수련서
+      - {item: 'shktown:theft_cash_medium', percent: 1}                 # 중형 현금다발
+      - {item: 'shktown:enchant_book_1', percent: 1}                    # 알 수 없는 인첸트 서적 1
+      - {item: 'shktown:enchant_book_2', percent: 1}                    # 알 수 없는 인첸트 서적 2
+      - {item: 'shktown:enchant_book_3', percent: 1}                    # 알 수 없는 인첸트 서적 3
+      - {item: 'shktown:enchant_book_4', percent: 1}                    # 알 수 없는 인첸트 서적 4
+      - {item: 'shktown:mod_pack_3', percent: 2}                        # 개조서 꾸러미 3
+      - {item: 'shktown:fishing_manual', percent: 3}                    # 낚시 수련서
+      - {item: 'shktown:mod_booster', amount: 5, percent: 3}            # 개조촉진제
+      - {item: 'shktown:theft_cash_small', percent: 3}                  # 현금다발
+      - {item: 'shktown:fishing_shrimp', amount: 40, percent: 3}        # 새우
+      - {item: 'shktown:fishing_clam', amount: 40, percent: 3}          # 조개
+      - {item: 'shktown:fishing_box', amount: 3, percent: 5}            # 낚시상자
+      - {item: 'shktown:fishing_shrimp', amount: 30, percent: 5}        # 새우
+      - {money: 50000, percent: 6}                                      # 현금 50,000원
+      - {item: 'shktown:fishing_clam', amount: 30, percent: 7}          # 조개
+      - {item: 'shktown:fishing_clam', amount: 20, percent: 10}         # 조개
+      - {item: 'shktown:fishing_shrimp', amount: 20, percent: 10}       # 새우
+      - {item: 'shktown:fishing_clam', amount: 10, percent: 12}         # 조개
+      - {item: 'shktown:fishing_box', amount: 2, percent: 15}           # 낚시상자
+
+# 우클릭하면 1장을 쓰고 그 생활 라이센스의 경험치가 오른다. 여기에 적은 물품은 거래할 수 없다.
+manuals:
+  'shktown:logging_manual': {license: woodcutting, experience: 100}
+  'shktown:logging_rare_manual': {license: woodcutting, experience: 300}
+  'shktown:mining_manual': {license: mining, experience: 100}
+  'shktown:mining_rare_manual': {license: mining, experience: 300}
+  'shktown:fishing_manual': {license: fishing, experience: 100}
+  'shktown:fishing_rare_manual': {license: fishing, experience: 300}
+
+# 아직 기능이 없어 우클릭하면 사용할 수 없다고 알리는 물품
+locked-items:
+  - 'shktown:logging_backpack'
+  - 'shktown:mining_backpack'
+  - 'shktown:fishing_backpack'
+  - 'shktown:logging_truck_key'
+  - 'shktown:mining_truck_key'
+  - 'shktown:fishing_truck_key'
