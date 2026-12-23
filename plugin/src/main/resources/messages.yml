@@ -381,6 +381,7 @@ tutorial:
 
 item:
   drop-blocked: '아이템을 직접 버릴 수 없어요.'
+  dropped-no-room: '가방에 자리가 없어 발밑에 떨어졌습니다.'
   untradable-blocked: '거래 불가 아이템은 상자·호퍼 등에 넣거나 다른 사람에게 전달할 수 없어요.'
 
 living:

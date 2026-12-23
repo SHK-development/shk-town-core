@@ -98,6 +98,16 @@ final class StackPhases {
             c.clearInventory(p);
         });
 
+        // 상자에서 집은 물건을 커서에 든 채 창을 닫으면 서버가 가방에 넣고, 자리가 없으면 버린다. 버리기 금지가 그 물건을 없애면 안 된다.
+        c.scenario("ST-cursor", "S13 버리기 금지", () -> {
+            var room = closeHolding(c, p, true);
+            var full = closeHolding(c, p, false);
+            c.check("ST-cursor", "커서에 든 채 창 닫기: 자리가 있으면 가방으로, 없어도 사라지지 않음",
+                    room[0] == 5 && room[1] == 0 && full[0] == 0 && full[1] == 5 && full[2] == 5,
+                    "빈 칸 있음 가방=" + room[0] + " 바닥=" + room[1] + " / 가득 참 가방=" + full[0] + " 바닥=" + full[1] + " 본인만 줍기=" + full[2]);
+            c.clearInventory(p);
+        });
+
         c.scenario("ST-gift", REFS, () -> {
             c.clearInventory(p);
             c.console("shkgift give " + p.name + " " + LOG_E + " 45 0 stack");
@@ -211,6 +221,30 @@ final class StackPhases {
                 }
             }
             return out;
+        });
+    }
+
+    /** 원목 5개를 커서에 든 채 상자를 닫고 {가방에 있는 수, 바닥에 있는 수, 그중 본인만 줍는 수}를 센다. */
+    private static int[] closeHolding(Ctx c, Bot p, boolean room) {
+        c.clearInventory(p);
+        c.run(() -> {
+            var player = p.player();
+            near(player).forEach(Item::remove);
+            for (int slot = room ? 1 : 0; slot < 36; slot++) {
+                player.getInventory().setItem(slot, new ItemStack(Material.STONE, 64));
+            }
+            player.openInventory(org.bukkit.Bukkit.createInventory(null, 27));
+            player.setItemOnCursor(Ctx.item(LOG_E, 5));
+            player.closeInventory();
+        });
+        c.ticks(5);
+        return c.main(() -> {
+            var ground = near(p.player()).stream().filter(drop -> LOG_E.equals(CustomItems.id(drop.getItemStack()))).toList();
+            int count = ground.stream().mapToInt(drop -> drop.getItemStack().getAmount()).sum();
+            int own = ground.stream().filter(drop -> p.player().getUniqueId().equals(drop.getOwner()))
+                    .mapToInt(drop -> drop.getItemStack().getAmount()).sum();
+            ground.forEach(Item::remove);
+            return new int[] {Ctx.count(p.player(), LOG_E), count, own};
         });
     }
 

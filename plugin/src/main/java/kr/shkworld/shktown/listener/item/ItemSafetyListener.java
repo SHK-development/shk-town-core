@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.item;
 
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.item.Untradable;
 import org.bukkit.entity.Player;
@@ -25,7 +26,7 @@ import java.util.Set;
 
 /**
  * 아이템 안전 규칙 (S13 확정 정책).
- * ① 플레이어의 자발적 투척(Q·Ctrl+Q·창 밖 클릭)은 전면 금지한다. 시스템 드롭(Core 초과분, 몹 드롭 등)은 이벤트를 거치지 않아 허용된다.
+ * ① 플레이어의 자발적 투척(Q·Ctrl+Q·창 밖 클릭)은 전면 금지한다. 가방에 되돌릴 자리가 없는 물건만 본인 것으로 떨어뜨린다. 시스템 드롭(Core 초과분, 몹 드롭 등)은 이벤트를 거치지 않아 허용된다.
  * ② 거래 불가 아이템은 일반 상자·통·호퍼 등 플레이어 간 전달이 가능한 곳에 넣을 수 없다. 본인 전용 보관 공간은
  *    {@link Untradable#registerSafeStorage}로 등록하면 허용한다. 우회 권한 shktown.item.bypass는 운영진 점검용이다.
  * ③ 본인 인벤토리 전용 아이템({@link Untradable#ownInventoryOnly}, 의료청 [의료])은 본인 전용 창고·엔더창고·작업대 등
@@ -59,10 +60,23 @@ public final class ItemSafetyListener implements Listener {
 
     // ---------- ① 자발적 투척 금지 ----------
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    /**
+     * 막으면 서버가 물건을 가방에 되돌리는데, 자리가 없으면 그대로 없앤다(가득 찬 가방으로 커서에 물건을 든 채 창을 닫을 때).
+     * 그때는 다른 기능이 막았더라도 발밑에 떨어뜨리고 본인만 줍게 한다.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onDrop(PlayerDropItemEvent event) {
         var player = event.getPlayer();
-        if (blockDrop && !player.hasPermission(BYPASS)) {
+        boolean refused = event.isCancelled();
+        if (!refused && (!blockDrop || player.hasPermission(BYPASS))) {
+            return;
+        }
+        var drop = event.getItemDrop();
+        if (!CustomItems.canReceive(player, drop.getItemStack())) {
+            event.setCancelled(false);
+            drop.setOwner(player.getUniqueId());
+            player.sendActionBar(messages.get("item.dropped-no-room"));
+        } else if (!refused) {
             event.setCancelled(true);
             player.sendActionBar(messages.get("item.drop-blocked"));
         }
