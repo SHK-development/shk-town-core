@@ -1309,11 +1309,11 @@ function Invoke-PhaseStep([string]$phase) {
                 "  'shktown:facility_hardtack': {slots: [eyes, nose, mouth], category: clothing, look: mask, buffs: {max_health: 5}}"
                 "  'shktown:log_e': {slots: [eyes], category: accessory}"
                 "  'shktown:woodworking_lumber_e': {slots: [ring], category: accessory, wedding: true}"
+                "  'shktown:police_uniform_head': {slots: [head], category: clothing, buffs: {max_health: 5}}"
+                "  'shktown:log_b': {slots: [waist], category: clothing, buffs: {max_health: -8, speed: -0.01, sneak_speed: 20, breath: 100, back_speed: 20, climb_speed: 30, swim_speed: 20, fall_guard: 50, save_hunger: 50, damage_fist: 3, knockback: 50}}"
             ) -join "`n"
             $changes = [ordered]@{
                 $EquipItems = "$items`n"
-                '(?m)^enchants:\r?$' = "enchants:`n  test_health: {name: '시험 인첸트', item: 'shktown:log_c', category: clothing, buffs: {max_health: 3~5}}"
-                '(?m)^mods:\r?$' = "mods:`n  test_top: {name: '시험 개조서', item: 'shktown:log_b', slots: [top], buffs: {max_health: 2}}"
                 '(?m)^revive-item: .*$' = "revive-item: 'shktown:log_d'"
             }
             foreach ($change in $changes.GetEnumerator()) {
@@ -1321,7 +1321,8 @@ function Invoke-PhaseStep([string]$phase) {
                 $text = $text -replace $change.Key, $change.Value
             }
             Write-Text $equipYml $text
-            try { Invoke-Phase $phase } finally { Remove-RtPath $equipYml }
+            # 인첸트 시험은 개조의 확률을 바꿔 가며 다시 읽는다. 끝나면 배포 기본값으로 돌아간다.
+            try { Invoke-Phase $phase } finally { Remove-RtPath $equipYml; Remove-RtPath (Join-Path $coreData 'enchant-mod.yml') }
         }
         'police' {
             # 배포 기본 설정에 본부 시설 한 곳과 짧은 접속 종료 유예만 더한다. 지점은 시험이 /shkmap으로 등록한다.

@@ -274,13 +274,17 @@ final class Ctx {
         int total = 0;
         for (var stack : player.getInventory().getStorageContents()) {
             if (stack != null && !stack.isEmpty()) {
-                var key = CraftEngineItems.getCustomItemId(stack);
-                if (key != null && key.toString().equals(id)) {
+                if (is(stack, id)) {
                     total += stack.getAmount();
                 }
             }
         }
         return total;
+    }
+
+    static boolean is(ItemStack stack, String id) {
+        var key = CraftEngineItems.getCustomItemId(stack);
+        return key != null && key.toString().equals(id);
     }
 
     void clearInventory(Bot bot) {

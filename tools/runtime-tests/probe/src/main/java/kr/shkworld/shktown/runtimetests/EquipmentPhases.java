@@ -20,7 +20,7 @@ final class EquipmentPhases {
     private static final String REFS = "equipment.md";
     private static final String BOT = "equipbot";
     /** 의류, 머리, 최대 체력 +10 */
-    private static final String HAT = "shktown:woodworking_lumber_d";
+    static final String HAT = "shktown:woodworking_lumber_d";
     /** 의류, 겉옷+상의, 최대 체력 +20 */
     private static final String COAT = "shktown:woodworking_lumber_c";
     /** 의류, 상의 */
@@ -32,10 +32,8 @@ final class EquipmentPhases {
     /** 결혼반지, 약지 */
     static final String RING = "shktown:woodworking_lumber_e";
 
-    /** 이 시험 서버에서만 쓰는 부활권·인첸트·개조서 아이템 (run.ps1) */
+    /** 이 시험 서버에서만 쓰는 부활권 아이템 (run.ps1) */
     private static final String REVIVE = "shktown:log_d";
-    private static final String ENCHANT = "shktown:log_c";
-    private static final String MOD = "shktown:log_b";
 
     private EquipmentPhases() {}
 
@@ -50,8 +48,9 @@ final class EquipmentPhases {
         armor(c, p);
         menu(c, p);
         desk(c, p);
-        death(c, p);
-        var last = rejoin(c, p);
+        var next = EnchantPhases.run(c, p);
+        death(c, next);
+        var last = rejoin(c, next);
         beforeRestart(c, last);
         return "stop";
     }
@@ -265,37 +264,9 @@ final class EquipmentPhases {
         });
     }
 
-    // ---------------------------------------------------------------- 수리·인첸트 제거, 부활권·인첸트·개조서 사용
+    // ---------------------------------------------------------------- 수리·인첸트 제거, 부활권 사용
 
     private static void desk(Ctx c, Bot p) {
-        c.scenario("EQ-options", REFS, () -> {
-            c.clearInventory(p);
-            hold(c, p, COAT, 1, "장비 착용", "착용했습니다");
-            boolean plain = c.await(() -> max(c, p).equals("120"), T);
-            use(c, p, ENCHANT);
-            var enchanted = pick(c, p, "인첸트를 붙였습니다");
-            c.await(() -> !max(c, p).equals("120"), T); // 최대 체력은 1초마다 다시 계산한다
-            int maxEnchanted = Integer.parseInt(max(c, p));
-            c.check("EQ-enchant", "착용한 의류에 인첸트를 붙이면 범위(3~5) 안의 최대 체력이 더해지고 아이템 1개만 쓴다", plain
-                    && Ctx.has(enchanted, "인첸트를 붙였습니다") && maxEnchanted >= 123 && maxEnchanted <= 125 && c.count(p, ENCHANT) == 1,
-                    enchanted + " 최대체력=" + maxEnchanted + " 남은 인첸트=" + c.count(p, ENCHANT));
-
-            use(c, p, ENCHANT);
-            var refused = pick(c, p, null);
-            c.check("EQ-enchant-twice", "인첸트가 있는 장비에는 다시 붙일 수 없고 아이템도 그대로", !Ctx.has(refused, "붙였습니다")
-                    && c.count(p, ENCHANT) == 2 && max(c, p).equals(String.valueOf(maxEnchanted)), refused.toString());
-
-            use(c, p, MOD);
-            var modified = pick(c, p, "개조서를 썼습니다");
-            use(c, p, MOD);
-            var again = pick(c, p, "개조서를 썼습니다");
-            c.await(() -> max(c, p).equals(String.valueOf(maxEnchanted + 2)), T);
-            c.check("EQ-mod", "개조서(+2)를 쓰고 다시 덧바르면 더해지지 않고 바뀐다. 한 번에 1개씩 쓴다", Ctx.has(modified, "개조서를 썼습니다")
-                    && Ctx.has(again, "개조서를 썼습니다") && max(c, p).equals(String.valueOf(maxEnchanted + 2)) && c.count(p, MOD) == 1,
-                    modified + " / " + again + " 최대체력=" + max(c, p) + " 남은 개조서=" + c.count(p, MOD));
-            c.command(p, "장비 해제 상의", "벗었습니다", T);
-            c.clearInventory(p);
-        });
         c.scenario("EQ-revive", REFS, () -> {
             c.clearInventory(p);
             durability(c, p, MASK, 0, 10);
@@ -320,16 +291,17 @@ final class EquipmentPhases {
         c.scenario("EQ-repair", REFS, () -> {
             var tries = new Tries();
             for (int i = 0; i < 40 && !(tries.success > 0 && tries.failed > 0); i++) {
-                repair(c, p, tries, false);
+                repair(c, p, tries, null);
             }
-            c.check("EQ-repair", "의류 수리: 매번 3,000원이 빠지고 국고에 1,500원. 성공하면 +1, 실패하면 그대로이거나 -1", tries.wrong.isEmpty()
+            c.check("EQ-repair", "의류 수리: 매번 3,000원이 빠지고 국고에 1,500원. 성공하면 +1, 실패하면 그대로이거나 최대 내구도 -1", tries.wrong.isEmpty()
                     && tries.success > 0 && tries.failed > 0, tries.toString());
 
+            var enchanted = EnchantPhases.enchanted(c, p);
             tries = new Tries();
             for (int i = 0; i < 40 && !(tries.success > 0 && tries.failed > 0); i++) {
-                repair(c, p, tries, true);
+                repair(c, p, tries, enchanted);
             }
-            c.check("EQ-remove-enchant", "인첸트 제거: 같은 비용. 성공하면 인첸트만 사라지고 내구도는 그대로, 실패하면 인첸트가 남는다",
+            c.check("EQ-remove-enchant", "인첸트 제거: 같은 비용. 성공하면 인첸트만 사라지고, 실패하면 인첸트가 남고 그대로이거나 최대 내구도 -1",
                     tries.wrong.isEmpty() && tries.success > 0 && tries.failed > 0, tries.toString());
 
             c.clearInventory(p);
@@ -377,17 +349,12 @@ final class EquipmentPhases {
         }
     }
 
-    /** 수리 한 번(또는 인첸트 제거 한 번)을 하고 돈·국고·내구도가 결과와 맞는지 적는다. */
-    private static void repair(Ctx c, Bot p, Tries tries, boolean enchant) {
+    /** 수리 한 번을 하고 돈·국고·내구도가 결과와 맞는지 적는다. {@code enchanted}(내구도가 가득한 장비)가 있으면 인첸트 제거다. */
+    private static void repair(Ctx c, Bot p, Tries tries, ItemStack enchanted) {
+        boolean enchant = enchanted != null;
         c.clearInventory(p);
-        if (enchant) {
-            c.run(() -> p.player().getInventory().setItem(1, Ctx.item(COAT, 1)));
-            use(c, p, ENCHANT);
-            pick(c, p, "인첸트를 붙였습니다");
-            c.run(() -> {
-                p.player().getInventory().setItem(0, p.player().getInventory().getItem(1));
-                p.player().getInventory().setItem(1, null);
-            });
+        if (enchanted != null) {
+            c.run(() -> p.player().getInventory().setItem(0, enchanted.clone()));
         } else {
             durability(c, p, MASK, 5, 10);
         }
@@ -400,9 +367,9 @@ final class EquipmentPhases {
         boolean success = Ctx.has(reply, "제거했습니다") || Ctx.has(reply, "성공했습니다");
         var item = state(at(c, p, 0));
         boolean worn = Ctx.has(reply, "1 줄었습니다");
-        var expected = enchant ? (worn ? "9 / 10" : "10 / 10") : success ? "6 / 10" : worn ? "4 / 10" : "5 / 10";
+        var expected = enchant ? (worn ? "9 / 9" : "10 / 10") : success ? "6 / 10" : worn ? "5 / 9" : "5 / 10";
         boolean paid = c.await(() -> c.balance(p) == 7_000 && treasury(c) - before == 1_500, 5_000);
-        boolean enchantOk = !enchant || item.contains("인첸트: 없음") == success;
+        boolean enchantOk = !enchant || (item.split("최대 체력 \\+", -1).length == 2) == success;
         if (!paid || !item.contains(expected) || !enchantOk || !(success || Ctx.has(reply, "실패"))) {
             tries.wrong.add(reply + " 잔액=" + c.balance(p) + " 국고+" + (treasury(c) - before) + " " + item);
         }
@@ -441,19 +408,13 @@ final class EquipmentPhases {
         return item.lore().stream().map(plain::serialize).collect(java.util.stream.Collectors.joining(" | "));
     }
 
-    private static void use(Ctx c, Bot p, String item) {
-        useWith(c, p, item, null);
-    }
-
-    /** 0번 칸에 든 아이템 2개를 허공에 우클릭한다. {@code target}은 1번 칸에 둘 장비. */
+    /** 0번 칸에 든 아이템 2개를 허공에 우클릭한다. {@code target}은 1번 칸에 둘 장비다. */
     private static void useWith(Ctx c, Bot p, String item, ItemStack target) {
         c.run(() -> {
             var inventory = p.player().getInventory();
             inventory.setHeldItemSlot(0);
             inventory.setItem(0, Ctx.item(item, 2));
-            if (target != null) {
-                inventory.setItem(1, target);
-            }
+            inventory.setItem(1, target);
             Bukkit.getPluginManager().callEvent(new org.bukkit.event.player.PlayerInteractEvent(p.player(),
                     org.bukkit.event.block.Action.RIGHT_CLICK_AIR, inventory.getItem(0), null, org.bukkit.block.BlockFace.SELF,
                     org.bukkit.inventory.EquipmentSlot.HAND));
