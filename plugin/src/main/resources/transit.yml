@@ -257,7 +257,7 @@ taxi:
     - {ref: building_19, name: 대학교 남쪽}
     - {ref: building_20, name: 중앙상가 동쪽}
     - {ref: building_21, name: SOSTCO}
-    - {ref: building_22, name: 국회의사당 남쪽}
+    - {ref: building_22, name: 법원 주차장}
     - {ref: building_23, name: 남부상가 서쪽}
     - {ref: building_24, name: 문화방송원}
     - {ref: building_25, name: 법원 북쪽}
