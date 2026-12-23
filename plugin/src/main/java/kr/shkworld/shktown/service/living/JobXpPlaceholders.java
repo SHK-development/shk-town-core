@@ -7,6 +7,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * `%shktown_xp_title%`, `%shktown_xp_gain%`, `%shktown_xp_detail%`(글자)와 `%shktown_xp_current%`, `%shktown_xp_need%`(게이지 숫자).
  * BetterHud 팝업이 읽는다. `%shktown_status_*%`는 NPC 메뉴가 읽는 상태 값이다 ({@link LivingStatus}).
+ * `%shktown_owned_<아이템 ID>%`는 가방에 있는 아이템 수다 (ID에서 shktown:은 뺀다).
  * PlaceholderAPI가 있을 때만 이 클래스를 불러온다 (없으면 클래스 로딩 오류가 나지 않게 {@link JobXpHud}가 직접 참조하지 않는다).
  */
 public final class JobXpPlaceholders extends PlaceholderExpansion {
@@ -147,6 +148,9 @@ public final class JobXpPlaceholders extends PlaceholderExpansion {
         if (params.startsWith("setting_")) {
             var name = kr.shkworld.shktown.core.common.Preference.byPlaceholder(params.substring("setting_".length()));
             return name.map(p -> String.valueOf(preferences.enabled(player.getUniqueId(), p))).orElse("");
+        }
+        if (params.startsWith(LivingStatusFeed.OWNED)) {
+            return status.owned(player.getUniqueId(), params.substring(LivingStatusFeed.OWNED.length()));
         }
         return params.startsWith(LivingStatusFeed.PREFIX)
                 ? status.text(player.getUniqueId(), params.substring(LivingStatusFeed.PREFIX.length()))

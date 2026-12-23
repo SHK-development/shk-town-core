@@ -254,6 +254,54 @@ final class FishingPhases {
                     "지급 뒤 첫 던지기(1회): " + cast);
         });
 
+        c.scenario("FISH-ground", "FISHING-REQ-016", () -> {
+            var p = licensed(c, "s8f_ground", 9, 0);
+            var admin = c.join("s8f_ground_adm", "shktown.mapsetup", "shktown.admin");
+            boolean told = c.serverLog().contains("등록한 낚시터가 없어 어디서나 낚시할 수 있습니다");
+            var spot = c.main(() -> p.player().getLocation());
+            TransitProbe.registerZone(c, admin, "fishing_area_1", "fishing", spot.clone().add(-2, -2, -2), spot.clone().add(2, 3, 2));
+            TransitProbe.registerZone(c, admin, "fishing_area_2", "fishing", spot.clone().add(20, -2, -2), spot.clone().add(24, 3, 2));
+            var seen = new java.util.ArrayList<Boolean>();
+            for (int away : new int[]{0, 22, 10}) {
+                TransitProbe.stand(c, p, spot.clone().add(away, 0, 0));
+                hold(c, p, Ctx.item(ROD, 1));
+                var cast = cast(c, p);
+                c.run(() -> cast.hook().remove());
+                seen.add(!cast.cancelled() && !cast.vanillaCancelled());
+                c.ticks(20);
+            }
+            c.commandAny(admin, "shkmap delete fishing_area_1 " + Ctx.ADMIN_REASON, 5_000, "fishing_area_1");
+            c.commandAny(admin, "shkmap delete fishing_area_2 " + Ctx.ADMIN_REASON, 5_000, "fishing_area_2");
+            c.ticks(20);
+            var free = cast(c, p);
+            c.run(() -> free.hook().remove());
+            c.check("FISH-ground", "FISHING-REQ-016", told && seen.equals(List.of(true, true, false)) && !free.cancelled(),
+                    "구역이 없을 때 콘솔 안내=" + told + ", 첫 구역·둘째 구역·바깥에서 던지기=" + seen + ", 구역을 지운 뒤=" + !free.cancelled());
+        });
+
+        // 개발자 제보 2026-12-24: 다른 곳에서 받은 안내가 새로 연 창에 보였다
+        c.scenario("MENU-stale-notice", "PM 2026-12-24", () -> {
+            var p = licensed(c, "s8f_stale", 9, 0);
+            c.command(p, "낚시 승급", "경험치", T);
+            var fresh = c.main(() -> me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(p.player(), "%shktown_msg_line_1%"));
+            c.ticks(20);
+            c.run(() -> p.useOn(p.player().getLocation().getBlock().getRelative(0, -1, 0)));
+            var later = c.main(() -> me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(p.player(), "%shktown_msg_line_1%"));
+            c.check("MENU-stale-notice", "PM 2026-12-24", !fresh.isBlank() && later.isBlank(),
+                    "안내를 받은 직후=" + fresh + ", 블록을 클릭한 뒤=[" + later + "]");
+        });
+
+        c.scenario("MENU-material-values", "PM 2026-12-24", () -> {
+            var p = licensed(c, "s8f_value", 9, 0);
+            var id = c.main(() -> me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(p.player(), "%shktown_status_fishing_next_1_id%"));
+            c.run(() -> p.player().getInventory().addItem(Ctx.item("shktown:" + id, 7)));
+            var values = c.main(() -> me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(p.player(),
+                    "%shktown_owned_" + id + "%/%shktown_status_fishing_next_1_have%/%shktown_status_fishing_next_1_need%"
+                            + "/%shktown_status_fishing_next_state%/%shktown_status_recycling_license_history%"
+                            + "/%shktown_status_recycling_license_count%"));
+            c.check("MENU-material-values", "PM 2026-12-24", values.matches("7/7/[1-9]\\d*/short/no/[1-9]\\d*"), id + " → " + values);
+        });
+
         c.scenario("FISH-C1-cast-gate", "FISHING-REQ-014, 3.1", () -> {
             var p = licensed(c, "s8f_gate", 9, 0);
             var ok = cast(c, p);
