@@ -6,6 +6,7 @@ import kr.shkworld.shktown.core.transit.TaxiKind;
 import kr.shkworld.shktown.core.transit.TransitMode;
 import kr.shkworld.shktown.core.transit.TripRecord;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.transit.TaxiPreview;
 import kr.shkworld.shktown.service.transit.TaxiRides;
 import kr.shkworld.shktown.service.transit.TripMessages;
 import kr.shkworld.shktown.service.transit.TripPayments;
@@ -24,6 +25,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * 교통 운영·시험 명령 (관리자 전용, shktown.transit.admin). 플레이어가 쓰는 흐름은 {@link TransitCommand}(/교통)이고,
@@ -34,11 +36,13 @@ import java.util.Objects;
  *   <li>{@code history <플레이어> [쪽]}: 이용 기록. 문의를 받으면 여기서 식별번호와 결과를 확인한다.</li>
  *   <li>{@code totals [일수]}: 수단과 결과별 건수, 요금, 환불, 국고 귀속.</li>
  *   <li>{@code cells}: 택시 내부 칸의 사용 현황.</li>
+ *   <li>{@code cabin <낮|밤>}: 요금과 승차장 없이 택시 뒷좌석 연출을 23초 보고 원래 자리로 돌아온다.</li>
  *   <li>{@code ride <bus> <출발 id> <도착 id> <사유...>}: 본인이 이용한다.</li>
  * </ul>
  */
 public final class TransitCommands implements CommandExecutor, TabCompleter {
     private static final int PAGE_SIZE = 10;
+    private static final List<String> TIMES = List.of("낮", "밤");
     private static final int MAX_DAYS = 366;
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(SEOUL);
@@ -49,15 +53,18 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
     private final TripService trips;
     private final TripPayments payments;
     private final TaxiRides taxis;
+    private final TaxiPreview preview;
+    private final Predicate<Player> using;
     private final Messages messages;
     private final kr.shkworld.shktown.service.audit.AdminAudit audit;
 
     /**
      * @param trips    결제 확인을 쓸 수 없으면 null (ride는 쓸 수 없다고 알린다)
-     * @param payments 이용 기록을 쓸 수 없으면 null, 이때 {@code taxis}도 null
+     * @param payments 이용 기록을 쓸 수 없으면 null, 이때 {@code taxis}와 {@code preview}도 null
+     * @param using    교통을 이용하는 중인가
      */
     public TransitCommands(JavaPlugin plugin, TransitSettings settings, TripService trips, TripPayments payments,
-                           TaxiRides taxis, Messages messages,
+                           TaxiRides taxis, TaxiPreview preview, Predicate<Player> using, Messages messages,
                            kr.shkworld.shktown.service.audit.AdminAudit audit) {
         this.audit = audit;
         this.plugin = plugin;
@@ -65,6 +72,8 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
         this.trips = trips;
         this.payments = payments;
         this.taxis = taxis;
+        this.preview = preview;
+        this.using = using;
         this.messages = messages;
     }
 
@@ -84,7 +93,8 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
             case "history" -> history(sender, args);
             case "totals" -> totals(sender, args);
             case "cells" -> cells(sender);
-            default -> sender.sendMessage("/shktransit reload <사유...> | list | history <플레이어> [쪽] | totals [일수] | cells | ride <bus> <출발 id> <도착 id> <사유...>");
+            case "cabin" -> cabin(sender, args);
+            default -> sender.sendMessage("/shktransit reload <사유...> | list | history <플레이어> [쪽] | totals [일수] | cells | cabin <낮|밤> | ride <bus> <출발 id> <도착 id> <사유...>");
         }
         return true;
     }
@@ -228,6 +238,25 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
         taxis.describe().forEach(sender::sendMessage);
     }
 
+    private void cabin(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            messages.send(sender, "common.player-only");
+            return;
+        }
+        if (args.length != 2 || !TIMES.contains(args[1])) {
+            sender.sendMessage("/shktransit cabin <낮|밤>");
+            return;
+        }
+        if (unavailable(sender)) {
+            return;
+        }
+        if (using.test(player)) {
+            sender.sendMessage("이용 중인 교통이 끝난 뒤에 시험 운행을 할 수 있습니다.");
+            return;
+        }
+        preview.start(player, args[1].equals("밤")).ifPresent(sender::sendMessage);
+    }
+
     private boolean unavailable(CommandSender sender) {
         if (payments == null) {
             sender.sendMessage("이용 기록을 쓸 수 없습니다 (기동 로그 확인).");
@@ -274,8 +303,9 @@ public final class TransitCommands implements CommandExecutor, TabCompleter {
         }
         var prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
         var candidates = switch (args.length) {
-            case 1 -> List.of("reload", "list", "history", "totals", "cells", "ride");
+            case 1 -> List.of("reload", "list", "history", "totals", "cells", "cabin", "ride");
             case 2 -> args[0].equalsIgnoreCase("ride") ? List.of("bus")
+                    : args[0].equalsIgnoreCase("cabin") ? TIMES
                     : args[0].equalsIgnoreCase("history") ? plugin.getServer().getOnlinePlayers().stream().map(Player::getName).toList()
                     : List.<String>of();
             case 3, 4 -> args[0].equalsIgnoreCase("ride") && TransitMode.of(args[1]).isPresent()

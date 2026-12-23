@@ -14,7 +14,6 @@ import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.core.transit.TransitMode;
 import kr.shkworld.shktown.core.transit.TransitObjects;
-import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
@@ -232,18 +231,12 @@ public final class TransitDisplays {
 
     /** 바닐라 재질 또는 CraftEngine 아이템. 없으면 한 번 알리고 {@code fallback}으로 보여 준다. */
     private ItemStack item(String id, Material fallback) {
-        var vanilla = Material.matchMaterial(id);
-        if (vanilla != null && vanilla.isItem()) {
-            return new ItemStack(vanilla);
-        }
-        try {
-            return CustomItems.create(id, 1);
-        } catch (IllegalStateException e) {
+        return TransitItems.find(id).orElseGet(() -> {
             if (missingItems.add(id)) {
                 plugin.getLogger().warning("교통 오브젝트 아이템 " + id + "이(가) 없어 " + fallback.getKey() + "(으)로 표시합니다.");
             }
             return new ItemStack(fallback);
-        }
+        });
     }
 
     private void remove(Place place) {

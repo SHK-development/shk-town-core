@@ -86,6 +86,7 @@ public class SHKTown extends JavaPlugin {
     /** 내비 (navigation.yml). */
     private kr.shkworld.shktown.service.navigation.Navigation navigation;
     private kr.shkworld.shktown.service.transit.TransitUse transitUse;
+    private kr.shkworld.shktown.service.transit.TransitReturns transitReturns;
     private kr.shkworld.shktown.service.transit.TaxiDesk taxiDesk;
     private kr.shkworld.shktown.listener.combat.CombatTracker combat;
     private kr.shkworld.shktown.service.transit.TransitDisplays transitDisplays;
@@ -1072,6 +1073,9 @@ public class SHKTown extends JavaPlugin {
                 if (transitUse != null) {
                     livingJobs.placeholders(new kr.shkworld.shktown.service.transit.TransitPlaceholders(transitUse, taxiDesk)::placeholder,
                             kr.shkworld.shktown.service.transit.TransitPlaceholders.PREFIX);
+                    if (livingJobs.health() != null) {
+                        livingJobs.health().movable(transitReturns::returning);
+                    }
                 }
                 if (notices != null) {
                     livingJobs.placeholders(notices::placeholder, "notice_", "badge_notice");
@@ -1477,6 +1481,7 @@ public class SHKTown extends JavaPlugin {
         var payments = transitPayments(currency);
         var returns = new kr.shkworld.shktown.service.transit.TransitReturns(this, messages, settings::get, mover);
         returns.enable();
+        transitReturns = returns;
         var buses = new kr.shkworld.shktown.service.transit.BusRides(this, messages, settings::get, this::transitBlockedStates,
                 payments, mover, returns, alphaData.events(),
                 player -> premium != null && premium.status().isPremium(player.getUniqueId()));
@@ -1489,6 +1494,7 @@ public class SHKTown extends JavaPlugin {
         kr.shkworld.shktown.service.transit.TrainRides trains = null;
         kr.shkworld.shktown.service.transit.TrainTickets tickets = null;
         kr.shkworld.shktown.service.transit.TaxiRides taxis = null;
+        kr.shkworld.shktown.service.transit.TaxiPreview preview = null;
         if (payments != null) {
             trains = new kr.shkworld.shktown.service.transit.TrainRides(this, messages, settings::get, this::transitBlockedStates,
                     payments, mover, returns, alphaData.events());
@@ -1500,8 +1506,12 @@ public class SHKTown extends JavaPlugin {
             getServer().getPluginManager().registerEvents(tickets, this);
             java.util.Objects.requireNonNull(getCommand(kr.shkworld.shktown.service.transit.TrainTickets.QUANTITY_COMMAND))
                     .setExecutor(tickets);
+            var scenes = new kr.shkworld.shktown.service.transit.TaxiScenes(this);
+            getServer().getPluginManager().registerEvents(scenes, this);
             taxis = new kr.shkworld.shktown.service.transit.TaxiRides(this, messages, settings::get, this::transitBlockedStates,
-                    payments, mover, returns, alphaData.events());
+                    payments, mover, returns, scenes, alphaData.events());
+            preview = new kr.shkworld.shktown.service.transit.TaxiPreview(this, messages, settings::get, scenes, returns);
+            getServer().getPluginManager().registerEvents(preview, this);
             getServer().getPluginManager().registerEvents(taxis, this);
             new kr.shkworld.shktown.service.transit.ReadyNotices(this, java.util.List.of(trains.readyNotice(),
                     taxis.readyNotice(kr.shkworld.shktown.core.transit.TaxiKind.NORMAL),
@@ -1511,7 +1521,8 @@ public class SHKTown extends JavaPlugin {
                 this::transitBlockedStates, trips, buses, payments, boarding, trains, tickets,
                 taxis, fares, currency, alphaData.events());
         getServer().getPluginManager().registerEvents(transitUse, this);
-        new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, payments, taxis, messages, adminAudit).enable();
+        new kr.shkworld.shktown.command.admin.TransitCommands(this, settings, trips, payments, taxis, preview,
+                transitUse::using, messages, adminAudit).enable();
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.service.transit.TransitRules(this, messages,
                 transitUse::aboard, item -> livingJobs != null && livingJobs.healing() != null && livingJobs.healing().heals(item),
                 () -> locations.registry().zones()), this);

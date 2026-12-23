@@ -21,9 +21,10 @@ import java.util.Set;
  * @param island      호출 위치의 섬을 근처 지점으로 알 수 없을 때 쓰는 섬
  * @param interIsland 다른 섬으로도 가는가
  * @param categories  목적지로 보여 줄 유형 ({@link TransitMode#key})
+ * @param scene       뒷좌석 연출. 있으면 {@link TaxiPlan#cells}가 연출의 칸이고, 없으면 지은 칸이다
  */
 public record TaxiRules(TaxiPlan normal, TaxiPlan vip, int waitSeconds, double standRadius, Road road, String island,
-                        boolean interIsland, Set<String> categories) {
+                        boolean interIsland, Set<String> categories, Optional<TaxiScene> scene) {
     /**
      * @param blocks 도로로 보는 블록 (CraftEngine 또는 바닐라 ID). 비어 있으면 VIP 택시를 부를 수 없다
      * @param range  옆으로 이만큼(블록) 안에 도로가 있어야 한다
@@ -46,7 +47,7 @@ public record TaxiRules(TaxiPlan normal, TaxiPlan vip, int waitSeconds, double s
 
     static final TaxiRules DEFAULT = new TaxiRules(TaxiPlan.NORMAL,
             new TaxiPlan(vipRates(TaxiRates.NORMAL), 1800, 3, 100, List.of()), 3, 4, Road.DEFAULT, "", false,
-            new LinkedHashSet<>(List.of("building", "taxi", "bus")));
+            new LinkedHashSet<>(List.of("building", "taxi", "bus")), Optional.empty());
 
     public TaxiRules {
         categories = Collections.unmodifiableSet(new LinkedHashSet<>(categories));

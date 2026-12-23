@@ -1,6 +1,9 @@
 package kr.shkworld.shktown.service.transit;
 
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TransitConfig;
@@ -26,6 +29,7 @@ public final class TransitReturns implements Listener {
     private final SafeTeleportMover mover;
     /** 버스만 있던 때의 이름. 서버에 남은 값을 읽어야 하므로 바꾸지 않는다. */
     private final NamespacedKey key;
+    private final Set<UUID> returning = new HashSet<>();
 
     public TransitReturns(JavaPlugin plugin, Messages messages, Supplier<TransitConfig> config, SafeTeleportMover mover) {
         this.plugin = plugin;
@@ -47,6 +51,11 @@ public final class TransitReturns implements Listener {
 
     void forget(Player player) {
         player.getPersistentDataContainer().remove(key);
+    }
+
+    /** 지금 돌려보내는 중인가. 기절해서 다른 이동이 막힌 사람도 내부 공간에서는 꺼내야 한다. */
+    public boolean returning(Player player) {
+        return returning.contains(player.getUniqueId());
     }
 
     @EventHandler
@@ -71,6 +80,7 @@ public final class TransitReturns implements Listener {
             return;
         }
         var target = parse(saved);
+        returning.add(player.getUniqueId());
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (target.isEmpty()) {
                 returnToSpawn(player, message);
@@ -81,21 +91,25 @@ public final class TransitReturns implements Listener {
                     returned(player, message);
                 } else if (player.isOnline()) {
                     returnToSpawn(player, message);
+                } else {
+                    returning.remove(player.getUniqueId());
                 }
             });
         });
     }
 
     private void returnToSpawn(Player player, String message) {
-        player.teleportAsync(player.getWorld().getSpawnLocation()).thenAccept(moved ->
+        player.teleportAsync(player.getWorld().getSpawnLocation()).whenComplete((moved, error) ->
                 plugin.getServer().getScheduler().runTask(plugin, () -> {
-                    if (moved && player.isOnline()) {
+                    returning.remove(player.getUniqueId());
+                    if (error == null && moved && player.isOnline()) {
                         returned(player, message);
                     }
                 }));
     }
 
     private void returned(Player player, String message) {
+        returning.remove(player.getUniqueId());
         forget(player);
         messages.send(player, message);
     }

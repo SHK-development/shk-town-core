@@ -92,6 +92,8 @@ public final class HealthService implements Listener {
     private volatile Consumer<Player> emergencyCall;
     private volatile Consumer<UUID> faintDeath = id -> {};
     private volatile Consumer<Player> downed = player -> {};
+    /** 기절해도 옮길 수 있는 사람 (교통이 내부 공간에서 꺼내는 중). */
+    private Predicate<Player> movable = player -> false;
     /** 알파 플레이 데이터 (alpha-data.md ADATA-REQ-004): 기절·구조·사망 기록. 연결하지 않으면 기록하지 않는다. */
     private volatile PlayEvents events = PlayEvents.NONE;
     /** 기절 중 표시 "남은밀리초;기절체력" (서버 정지·크래시 뒤 다음 접속에서 기절을 이어 간다). */
@@ -140,6 +142,11 @@ public final class HealthService implements Listener {
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, TICK, TICK);
+    }
+
+    /** 교통이 내부 공간에서 꺼내는 이동을 연결한다. 이 이동만 기절 중에도 막지 않는다. */
+    public void movable(Predicate<Player> movable) {
+        this.movable = Objects.requireNonNull(movable);
     }
 
     /** 공무직(의료) 작업이 활동 구급대원 수를 연결한다. */
@@ -721,11 +728,11 @@ public final class HealthService implements Listener {
         event.setTo(kept);
     }
 
-    /** 기절은 그 자리에서 구조를 기다린다: 명령·플러그인·진주·포털 등 모든 텔레포트를 막는다 (QA). */
+    /** 기절은 그 자리에서 구조를 기다린다: 명령·플러그인·진주·포털 등 모든 텔레포트를 막는다 (QA). {@link #movable}만 예외다. */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         var player = event.getPlayer();
-        if (blocked(player, FaintBlock.MOVE)) {
+        if (blocked(player, FaintBlock.MOVE) && !movable.test(player)) {
             refuse(player, event);
         }
     }

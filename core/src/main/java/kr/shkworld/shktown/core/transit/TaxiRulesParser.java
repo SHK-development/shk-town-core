@@ -8,10 +8,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import kr.shkworld.shktown.core.location.LocationRegistry;
+import kr.shkworld.shktown.core.location.Point;
 
 /** {@code transit.yml}의 {@code taxi} (승차장·건물·약도는 {@link TransitConfig}와 {@link TaxiMapParser}가 읽는다). */
 final class TaxiRulesParser {
-    private static final int MAX_CELLS = 100;
+    static final int MAX_CELLS = 100;
     private static final int MAX_WAIT_SECONDS = 60;
     private static final int MAX_BASE_SECONDS = 600;
     private static final int MAX_BLOCKS_PER_SECOND = 10_000;
@@ -26,18 +27,22 @@ final class TaxiRulesParser {
         var island = TransitConfig.text(taxi.get("island"));
         var rates = rates(taxi, warnings);
         var ride = TransitConfig.section(taxi, "ride", warnings);
-        var normal = plan(rates, taxi, "taxi.", ride, "taxi.ride.", d.normal(), cells(taxi, "taxi", island, registry, warnings), warnings);
+        var scene = TaxiSceneParser.parse(taxi, island, registry, warnings);
+        var normal = plan(rates, taxi, "taxi.", ride, "taxi.ride.", d.normal(),
+                scene.map(TaxiScene::normal).orElseGet(() -> cells(taxi, "taxi", island, registry, warnings)), warnings);
         var vipSection = TransitConfig.section(taxi, "vip", warnings);
         var fallback = TaxiRules.vipRates(rates);
         var vipRates = new TaxiRates(money(vipSection, VIP, "base-fare", fallback.baseFare(), warnings),
                 nonNegative(vipSection, VIP, "per-block", fallback.perBlock(), warnings), fallback.interIslandDistance(),
                 fallback.crossWorldSurchargePercent(), fallback.minFare(), fallback.maxFare());
-        var vip = plan(vipRates, vipSection, VIP, vipSection, VIP, d.vip(), cells(vipSection, "taxi.vip", island, registry, warnings), warnings);
+        var vip = plan(vipRates, vipSection, VIP, vipSection, VIP, d.vip(),
+                scene.map(TaxiScene::vip).orElseGet(() -> cells(vipSection, "taxi.vip", island, registry, warnings)), warnings);
         var call = TransitConfig.section(taxi, "call", warnings);
         return new TaxiRules(normal, vip,
                 TransitConfig.whole(call, "wait-seconds", "taxi.call.", d.waitSeconds(), 0, MAX_WAIT_SECONDS, warnings),
                 TransitConfig.size(call, "stand-radius", "taxi.call", d.standRadius(), 1, 32, warnings),
-                road(vipSection, warnings), island, Boolean.TRUE.equals(taxi.get("inter-island")), categories(taxi, warnings));
+                road(vipSection, warnings), island, Boolean.TRUE.equals(taxi.get("inter-island")), categories(taxi, warnings),
+                scene);
     }
 
     private static TaxiPlan plan(TaxiRates rates, Map<?, ?> section, String prefix, Map<?, ?> ride, String ridePrefix, TaxiPlan d,
@@ -96,8 +101,12 @@ final class TaxiRulesParser {
         if (point.isEmpty()) {
             missing.add(ref);
         }
-        return point.map(p -> new Station(TransitNetwork.key(p.id()), TransitMode.TAXI, "택시 안", island, p.world(), p.x(), p.y(),
-                p.z(), p.yaw(), p.pitch(), Optional.empty()));
+        return point.map(p -> inside(p, island));
+    }
+
+    static Station inside(Point p, String island) {
+        return new Station(TransitNetwork.key(p.id()), TransitMode.TAXI, "택시 안", island, p.world(), p.x(), p.y(), p.z(), p.yaw(),
+                p.pitch(), Optional.empty());
     }
 
     private static TaxiRules.Road road(Map<?, ?> vip, List<String> warnings) {

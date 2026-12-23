@@ -16,6 +16,7 @@ import static kr.shkworld.shktown.runtimetests.TransitProbe.useBlock;
 import java.io.IOException;
 import java.nio.file.Files;
 import org.bukkit.Bukkit;
+import org.bukkit.Difficulty;
 import org.bukkit.Location;
 import org.bukkit.Material;
 
@@ -60,6 +61,7 @@ final class TaxiTrainPhases {
             return "stop";
         }
         var world = c.main(() -> Bukkit.getWorlds().getFirst());
+        c.run(() -> world.setDifficulty(Difficulty.PEACEFUL)); // 기다리는 봇이 몬스터에게 기절하지 않게
         var admin = c.join("tt_admin", "shktown.mapsetup", "shktown.admin", "shktown.transit.admin");
         var stand = ground(c, world, 400.5, 800.5);
         var building = ground(c, world, 430.5, 840.5);
@@ -77,6 +79,7 @@ final class TaxiTrainPhases {
         register(c, admin, "taxi_vip_cabin_2", ground(c, world, 408.5, 940.5));
         register(c, admin, "taxi_vip_cabin_row2", ground(c, world, 400.5, 948.5));
         taxi(c, admin, stand, building, cell, vipCell);
+        TaxiScenePhases.run(c, admin, stand, building, FARE);
 
         var gate = ground(c, world, 600.5, 600.5);
         var hall = ground(c, world, 620.5, 600.5);
@@ -247,7 +250,7 @@ final class TaxiTrainPhases {
         return c.main(bot::take);
     }
 
-    private static boolean call(Ctx c, Bot bot, String to) {
+    static boolean call(Ctx c, Bot bot, String to) {
         choose(c, bot, "일반");
         return Ctx.has(c.commandAny(bot, "교통 이용 " + to, 5_000, "택시가 예약되었습니다"), "택시가 예약되었습니다");
     }

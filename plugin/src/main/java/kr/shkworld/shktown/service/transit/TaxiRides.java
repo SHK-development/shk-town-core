@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import kr.shkworld.shktown.core.transit.BlockedState;
@@ -16,6 +17,7 @@ import kr.shkworld.shktown.core.transit.RideWait.Cancel;
 import kr.shkworld.shktown.core.transit.Station;
 import kr.shkworld.shktown.core.transit.TaxiKind;
 import kr.shkworld.shktown.core.transit.TaxiMenu;
+import kr.shkworld.shktown.core.transit.TaxiScene;
 import kr.shkworld.shktown.core.transit.TaxiSlots;
 import kr.shkworld.shktown.core.transit.TransitConfig;
 import kr.shkworld.shktown.core.transit.TransitMenu;
@@ -37,7 +39,8 @@ import org.bukkit.scheduler.BukkitTask;
 /**
  * 부른 택시: 칸을 잡고 요금을 확보한 뒤 호출 대기를 거쳐 내부 칸에 태우고, 거리만큼 시간이 지나면 목적지로 옮긴다
  * (TRANSIT-REQ-088~092). 타기 전에 그만두거나 서버가 옮기지 못하면 전액 돌려주고 재사용 대기가 없다. 탄 뒤 접속을 끊으면 요금을
- * 돌려주지 않고 다음 접속 때 출발지로 보낸다. 부를 수 있는지는 {@link TaxiDesk}가 확인한다.
+ * 돌려주지 않고 다음 접속 때 출발지로 보낸다. 부를 수 있는지는 {@link TaxiDesk}가 확인한다. 뒷좌석 연출을 켜면 지은 칸 대신
+ * {@link TaxiScenes}의 좌석에 앉힌다.
  */
 public final class TaxiRides implements Listener {
     private static final int CHECK_TICKS = 2;
@@ -45,6 +48,8 @@ public final class TaxiRides implements Listener {
     private static final double CELL_RANGE = 5;
     /** 이보다 멀면 관리자나 다른 기능이 옮긴 것으로 보고 이용을 끝낸다. */
     private static final double GONE_RANGE = 64;
+    /** 좌석이나 모델이 사라졌을 때 한 번의 이용에서 다시 앉히는 횟수. 넘으면 요금을 돌려주고 끝낸다. */
+    private static final int RESEATS = 3;
 
     private final JavaPlugin plugin;
     private final Messages messages;
@@ -53,6 +58,7 @@ public final class TaxiRides implements Listener {
     private final TripPayments payments;
     private final SafeTeleportMover mover;
     private final TransitReturns returns;
+    private final TaxiScenes scenes;
     private final PlayEvents events;
     private final TaxiSlots slots = new TaxiSlots();
     private final Map<UUID, Ride> rides = new HashMap<>();
@@ -68,6 +74,11 @@ public final class TaxiRides implements Listener {
         final Station cell;
         final RideWait wait;
         final int rideTicks;
+        /** 부를 때의 뒷좌석 연출. 없으면 지은 칸에 탄다. */
+        final Optional<TaxiScene> scene;
+        /** 밤 모델을 쓰는가. 탈 때 정한다. */
+        boolean night;
+        int reseats;
         /** 탈 틱. 요금을 확보하면 정한다. */
         long boardAt;
         /** 도착할 틱. 타면 정한다. */
@@ -75,7 +86,8 @@ public final class TaxiRides implements Listener {
         /** 옮기는 중이다. 이때는 취소할 수 없다. */
         boolean moving;
 
-        Ride(Player player, TaxiKind kind, TripRecord trip, Station from, Station to, Station cell, RideWait wait, int rideTicks) {
+        Ride(Player player, TaxiKind kind, TripRecord trip, Station from, Station to, Station cell, RideWait wait, int rideTicks,
+             Optional<TaxiScene> scene) {
             this.player = player;
             this.kind = kind;
             this.trip = trip;
@@ -84,6 +96,7 @@ public final class TaxiRides implements Listener {
             this.cell = cell;
             this.wait = wait;
             this.rideTicks = rideTicks;
+            this.scene = scene;
         }
 
         boolean boarded() {
@@ -97,7 +110,7 @@ public final class TaxiRides implements Listener {
 
     public TaxiRides(JavaPlugin plugin, Messages messages, Supplier<TransitConfig> config,
                      Function<Player, Set<BlockedState>> activeStates, TripPayments payments, SafeTeleportMover mover,
-                     TransitReturns returns, PlayEvents events) {
+                     TransitReturns returns, TaxiScenes scenes, PlayEvents events) {
         this.plugin = plugin;
         this.messages = messages;
         this.config = config;
@@ -105,6 +118,7 @@ public final class TaxiRides implements Listener {
         this.payments = payments;
         this.mover = mover;
         this.returns = returns;
+        this.scenes = scenes;
         this.events = events;
         // 일반 택시의 키는 종류가 하나이던 때부터 쓰던 이름이다
         this.usedKeys = Map.of(TaxiKind.NORMAL, new NamespacedKey(plugin, "transit_taxi_used"),
@@ -183,7 +197,8 @@ public final class TaxiRides implements Listener {
         trip = trip.withCell(slot.get().cell().id());
         var wait = kind == TaxiKind.VIP ? new RideWait(TransitUse.spot(player), RideWait.STILL)
                 : new RideWait(new RideWait.Spot(from.world(), from.x(), from.y(), from.z()), rules.standRadius());
-        var ride = new Ride(player, kind, trip, from, option.station(), slot.get().cell(), wait, option.seconds().orElseThrow() * 20);
+        var ride = new Ride(player, kind, trip, from, option.station(), slot.get().cell(), wait, option.seconds().orElseThrow() * 20,
+                rules.scene());
         rides.put(player.getUniqueId(), ride);
         if (task == null) {
             task = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1, CHECK_TICKS);
@@ -225,6 +240,7 @@ public final class TaxiRides implements Listener {
     private void end(Ride ride) {
         rides.remove(ride.player.getUniqueId());
         slots.release(ride.player.getUniqueId());
+        scenes.release(ride.player);
     }
 
     // --- 진행 ---
@@ -252,15 +268,28 @@ public final class TaxiRides implements Listener {
         } else if (ride.boardAt > 0 && now() >= ride.boardAt) {
             board(ride);
         } else if (ride.boardAt > 0) {
+            darkenBefore(ride, ride.boardAt);
             ride.player.sendActionBar(messages.get("transit-use.taxi.waiting", "seconds",
                     String.valueOf(BusSchedule.seconds(ride.boardAt - now()))));
         }
     }
 
-    private void board(Ride ride) {
+    /** 옮기기 직전에 화면을 어둡게 한다. 이동 시간은 늘어나지 않는다. */
+    private void darkenBefore(Ride ride, long moveAt) {
+        ride.scene.filter(scene -> moveAt - now() <= scene.fade().ticks()).ifPresent(scene -> scenes.darken(ride.player, scene));
+    }
+
+    /** 뒷좌석이나 지은 칸으로 옮긴다. */
+    private void enter(Ride ride, Consumer<TripFareService.Move> done) {
         ride.moving = true;
+        ride.scene.ifPresentOrElse(scene -> scenes.board(ride.player, ride.cell, scene, ride.night, done),
+                () -> mover.move(ride.player, ride.cell, config.get().searchRange(), done));
+    }
+
+    private void board(Ride ride) {
         returns.remember(ride.player, ride.from);
-        mover.move(ride.player, ride.cell, config.get().searchRange(), moved -> {
+        ride.night = ride.scene.isPresent() && ride.scene.get().night().at(ride.player.getWorld().getTime());
+        enter(ride, moved -> {
             if (rides.get(ride.player.getUniqueId()) != ride) {
                 return; // 그사이 접속을 끊었다
             }
@@ -295,13 +324,30 @@ public final class TaxiRides implements Listener {
             arrive(ride);
             return;
         }
-        if (away > CELL_RANGE) {
-            ride.moving = true;
-            mover.move(player, ride.cell, current.searchRange(), moved -> ride.moving = false);
+        if (ride.scene.isPresent() ? !scenes.seated(player) : away > CELL_RANGE) {
+            putBack(ride);
             return;
         }
+        darkenBefore(ride, ride.arriveAt);
         player.sendActionBar(messages.get("transit-use.taxi.riding", "station", ride.to.name(), "seconds",
                 String.valueOf(BusSchedule.seconds(ride.arriveAt - now()))));
+    }
+
+    /** 칸으로 되돌린다. 뒷좌석은 바닥이 없으므로 다시 앉히지 못하면 떨어지지 않게 이용을 끝낸다. */
+    private void putBack(Ride ride) {
+        if (ride.scene.isPresent() && ++ride.reseats > RESEATS) {
+            fail(ride, TaxiScenes.SEAT_REFUSED);
+            return;
+        }
+        enter(ride, moved -> {
+            if (rides.get(ride.player.getUniqueId()) != ride) {
+                return;
+            }
+            ride.moving = false;
+            if (ride.scene.isPresent() && moved instanceof TripFareService.Move.Failed failed) {
+                fail(ride, failed.reason());
+            }
+        });
     }
 
     private static double away(Player player, Station cell) {
@@ -336,8 +382,10 @@ public final class TaxiRides implements Listener {
     /** 끝까지 태우지 못했다: 요금을 돌려주고 출발지로 보낸다. 재사용 대기는 없다. */
     private void fail(Ride ride, String reason) {
         plugin.getLogger().warning("[교통] 택시 이동을 끝내지 못해 요금을 돌려줍니다: " + ride.trip.id() + " " + ride.player.getName() + " " + reason);
+        // 뒷좌석에 앉히지 못했으면 아직 타지 않았어도 이미 하늘에 있다
+        boolean inside = ride.boarded() || ride.scene.isPresent() && away(ride.player, ride.cell) <= GONE_RANGE;
         end(ride);
-        if (ride.boarded()) {
+        if (inside) {
             returns.bringBack(ride.player, ride.from, "transit-use.taxi.returned");
         } else {
             returns.forget(ride.player); // 아직 출발지에 있다
@@ -380,5 +428,6 @@ public final class TaxiRides implements Listener {
         }
         rides.clear(); // 확보한 요금은 기동 복구가 돌려주고, 타고 있던 사람은 다음 접속 때 출발지로 간다
         slots.clear();
+        scenes.shutdown();
     }
 }
