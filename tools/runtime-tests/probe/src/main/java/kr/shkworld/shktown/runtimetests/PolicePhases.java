@@ -214,10 +214,13 @@ final class PolicePhases {
 
             c.commandAny(p, "공무 출근", 5_000, "출근했어요", "경찰청에서");
             hold(c, p, VEST, 1, "장비 착용", "착용했습니다");
+            EquipmentPhases.choose(c, p, 2); // 입던 방탄복은 1번에 보관된다
+            c.run(() -> p.player().closeInventory());
+            boolean kept = Ctx.has(show(c, p), "프리셋 1번: " + VEST);
             go(c, p, away);
             c.command(chief, "공무 강제퇴근 " + OFFICER, null, 500);
             boolean gone = c.await(() -> worn(show(c, p)) == 0, T);
-            c.check("POL-forced", "강제 퇴근은 본부 밖에서도 되고 장비가 사라진다", gone && carried(c, p) == 0, show(c, p).toString());
+            c.check("POL-forced", "강제 퇴근은 본부 밖에서도 되고 프리셋에 보관한 장비까지 사라진다", kept && gone && carried(c, p) == 0, show(c, p).toString());
             c.check("POL-chief", "청장이 가진 제복은 그대로다", carried(c, chief) == 5, "개수=" + carried(c, chief));
         });
     }

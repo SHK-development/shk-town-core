@@ -45,8 +45,11 @@ public final class EquipmentService implements BuffLookup {
     public enum Result { DONE, NOT_EQUIPMENT, BROKEN, BLOCKED, DUPLICATE, EMPTY, UNREADABLE, NO_SPACE,
         /** 외형 칸이 없는 장비 (목걸이, 반지 등) */
         NOT_LOOK,
-        /** 외형 장비창을 해금하지 않았다 */
-        LOCKED }
+        /** 외형 장비창이나 프리셋 번호를 해금하지 않았다 */
+        LOCKED,
+        /** 잠긴 프리셋에 남아 있던 장비를 소지품으로 꺼냈다 */
+        TAKEN_OUT }
+
 
     /** @param slots 먼저 비워야 하는 부위 (BLOCKED일 때만) */
     public record Outcome(Result result, Set<EquipSlot> slots) {
@@ -348,6 +351,68 @@ public final class EquipmentService implements BuffLookup {
         return Outcome.of(Result.DONE);
     }
 
+    // ---------------------------------------------------------------- 프리셋
+
+    /** 지금 입고 있는 프리셋 번호. */
+    public int preset(Player player) {
+        return store.preset(player);
+    }
+
+    public boolean presetOpen(int number) {
+        return number <= config.openPresets();
+    }
+
+    /** 이 번호의 장비. 지금 번호면 입고 있는 것이다. */
+    public List<ItemStack> preset(Player player, int number) {
+        return number == store.preset(player) ? worn(player).stream().map(Worn::item).toList()
+                : List.copyOf(store.loadPreset(player, number).items().values());
+    }
+
+    /**
+     * 이 번호의 장비로 갈아입는다 (EQUIP-REQ-080~084). 입고 있던 것은 지금 번호에 보관한다. 소지품, 갑옷 칸, 보관함이 모두 한
+     * 플레이어 파일에 있고 한 번에 바뀌므로 도중에 서버가 꺼져도 잃거나 늘지 않는다. 효과는 다 갈아입은 뒤에 한 번만 다시 더한다:
+     * 벗은 순간의 최대 체력이 적용되지 않는다.
+     */
+    public Outcome choose(Player player, int number) {
+        int now = store.preset(player);
+        if (number == now) {
+            return Outcome.of(Result.DONE);
+        }
+        var next = store.loadPreset(player, number);
+        if (!next.unreadable().isEmpty() || !wardrobe(player).unreadable.isEmpty()) {
+            return Outcome.of(Result.UNREADABLE);
+        }
+        if (!presetOpen(number)) {
+            return next.items().isEmpty() ? Outcome.of(Result.LOCKED) : takeOut(player, number, next.items());
+        }
+        var worn = worn(player);
+        worn.forEach(piece -> store.savePreset(player, now, piece.home(), piece.item()));
+        worn.forEach(piece -> put(player, piece.home(), null));
+        next.items().forEach((slot, item) -> {
+            var left = slot.armor() ? player.getInventory().getItem(slot.armorSlot()) : null;
+            put(player, slot, item);
+            if (left != null && !left.isEmpty()) {
+                give(player, left); // 부위 설정이 바뀌어 가려져 있던 갑옷 칸의 물건
+            }
+            store.savePreset(player, number, slot, null);
+        });
+        store.preset(player, number);
+        check(player, Set.of());
+        return Outcome.of(Result.DONE);
+    }
+
+    /** 다시 잠긴 번호에 남은 장비를 소지품으로 꺼낸다. 자리가 모자라면 들어가는 만큼만 꺼낸다. */
+    private Outcome takeOut(Player player, int number, Map<EquipSlot, ItemStack> items) {
+        for (var entry : items.entrySet()) {
+            if (!CustomItems.canReceive(player, entry.getValue())) {
+                return Outcome.of(Result.NO_SPACE);
+            }
+            store.savePreset(player, number, entry.getKey(), null);
+            CustomItems.give(player, entry.getValue());
+        }
+        return Outcome.of(Result.TAKEN_OUT);
+    }
+
     /** 착용 중인 장비의 상태를 바꾼다. 파괴되면 벗겨서 돌려준다. */
     private void replace(Player player, Worn worn, Gear next) {
         var item = worn.item().clone();
@@ -494,7 +559,7 @@ public final class EquipmentService implements BuffLookup {
     }
 
     /**
-     * 착용 중이거나 우편에 있는 이 아이템들을 없앤다 (공무직 퇴근). 소지품은 건드리지 않는다.
+     * 착용 중이거나 프리셋이나 우편에 있는 이 아이템들을 없앤다 (공무직 퇴근). 소지품은 건드리지 않는다.
      *
      * @return 없앤 개수
      */
@@ -508,6 +573,14 @@ public final class EquipmentService implements BuffLookup {
         }
         if (removed > 0) {
             refresh(player);
+        }
+        for (int number = 1; number <= EquipmentConfig.PRESETS; number++) {
+            for (var entry : store.loadPreset(player, number).items().entrySet()) {
+                if (itemIds.contains(CustomItems.id(entry.getValue()))) {
+                    store.savePreset(player, number, entry.getKey(), null);
+                    removed += entry.getValue().getAmount();
+                }
+            }
         }
         return removed + store.removeMail(player, itemIds);
     }

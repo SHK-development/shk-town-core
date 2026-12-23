@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.command.equipment;
 
+import kr.shkworld.shktown.config.equipment.EquipmentConfig;
 import kr.shkworld.shktown.core.equipment.EquipSlot;
 import kr.shkworld.shktown.core.equipment.EquipmentState;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
@@ -18,6 +19,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /** 플레이어 {@code /장비}와 운영진 {@code /shkequip}. 운영진 명령은 접속 중인 플레이어만 대상으로 한다 (장비가 플레이어 파일에 있다). */
 public final class EquipmentCommands {
@@ -110,6 +112,12 @@ public final class EquipmentCommands {
         for (var worn : equipment.worn(target)) {
             sender.sendMessage("- " + EquipmentService.labels(worn.slots()) + ": " + CustomItems.id(worn.item())
                     + (worn.gear() == null ? " (장비 목록에 없음)" : " " + describe(worn.gear().state())));
+        }
+        for (int number = 1; number <= EquipmentConfig.PRESETS; number++) {
+            var kept = equipment.preset(target, number);
+            if (number != equipment.preset(target) && !kept.isEmpty()) {
+                sender.sendMessage("프리셋 " + number + "번: " + kept.stream().map(CustomItems::id).collect(Collectors.joining(", ")));
+            }
         }
         for (var look : looks.looks(target)) {
             sender.sendMessage("- 외형 " + EquipmentService.labels(look.slots()) + ": " + CustomItems.id(look.item()));

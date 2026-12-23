@@ -58,6 +58,16 @@ class EquipmentConfigTest {
     }
 
     @Test
+    void openPresetsAreThreeUnlessSetAndStayWithinTheNumbers() {
+        assertEquals(3, load("").openPresets());
+        assertEquals(1, load("open-presets: 1\n").openPresets());
+        for (int wrong : new int[] {0, 10}) {
+            var error = assertThrows(IllegalArgumentException.class, () -> load("open-presets: " + wrong + "\n"));
+            assertTrue(error.getMessage().contains("open-presets"), error.getMessage());
+        }
+    }
+
+    @Test
     void lookIsReadPerItemAndUnknownItemsHaveNone() {
         var config = load("items: {'shktown:coat': {slots: [outer], category: clothing, look: coat_1, covers-top: true}}\n");
         assertEquals(new EquipmentConfig.Look("coat_1", true), config.look("shktown:coat"));
