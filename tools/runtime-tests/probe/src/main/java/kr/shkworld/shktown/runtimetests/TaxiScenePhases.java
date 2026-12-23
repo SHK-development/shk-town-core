@@ -82,13 +82,18 @@ final class TaxiScenePhases {
             boolean seated = TaxiTrainPhases.call(c, bot, "building_01") && c.await(() -> bot.player().isInsideVehicle(), 8_000);
             int again = 0;
             for (int i = 0; i < 4; i++) {
-                c.run(() -> {
+                var lost = c.main(() -> {
                     var seat = bot.player().getVehicle();
                     if (seat != null) {
                         seat.remove();
                     }
+                    return seat;
                 });
-                again += c.await(() -> bot.player().isInsideVehicle(), 1_000) ? 1 : 0;
+                // 사라진 좌석에 남아 있는 것과 새 좌석에 앉은 것을 구분한다
+                again += lost != null && c.await(() -> {
+                    var seat = bot.player().getVehicle();
+                    return seat != null && !seat.equals(lost);
+                }, 1_000) ? 1 : 0;
             }
             boolean told = c.await(() -> bot.saw("모두 돌려드렸어요"), 5_000);
             boolean back = c.await(() -> near(bot, stand), 5_000);

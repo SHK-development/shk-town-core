@@ -57,10 +57,15 @@ final class BenchPlacePhases {
             var two = worker(c, "bench_e", "cooking");
             var board = place(c, admin, "wb_cooking_cutting_board", TransitProbe.ground(c, world, 49.5, 40.5), Material.SMOOTH_STONE_SLAB);
             var other = place(c, admin, "wb_cooking_cutting_board_2", TransitProbe.ground(c, world, 52.5, 40.5), Material.SMOOTH_STONE_SLAB);
+            c.ticks(20); // 접속 1초 뒤 휴대폰이 들어온다. 그 뒤에 당근을 손에 든다
             c.give(one, CARROT, 4);
             c.give(two, CARROT, 4);
+            boolean held = holdFrom(c, one, CARROT) && holdFrom(c, two, CARROT);
+            c.run(one::take);
             use(c, one, board);
-            boolean first1 = opened(c, one);
+            boolean first1 = held && opened(c, one);
+            c.ticks(20);
+            var said = c.main(one::take);
             c.run(two::take);
             use(c, two, board);
             boolean refused = c.await(() -> two.saw("사용 중"), T) && wb(c, two, "state").equals("closed");
@@ -86,7 +91,7 @@ final class BenchPlacePhases {
             c.check("BENCH-board", "도마 한 대는 한 명만 쓰고, 다른 사람에게는 우클릭·좌클릭 모두 사용 중이라고 알리며, 멀어지거나 나가거나 올린 재료가 없으면 비워진다",
                     first1 && refused && told && apart && left && next && quit && empty,
                     "첫 사람=" + first1 + " 우클릭 거절=" + refused + " 좌클릭 안내=" + told + " 옆 도마=" + apart + " 멀어진 뒤=" + left + "/" + next
-                            + " 나간 뒤=" + quit + " 재료 없이=" + empty);
+                            + " 나간 뒤=" + quit + " 재료 없이=" + empty + " 첫 사람 안내=" + said);
         });
 
         c.scenario("MENU-click", "상자 메뉴 클릭 소리", () -> {
