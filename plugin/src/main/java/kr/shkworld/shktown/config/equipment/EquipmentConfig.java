@@ -7,6 +7,7 @@ import kr.shkworld.shktown.core.equipment.EquipSlot;
 import kr.shkworld.shktown.core.equipment.EquipmentRules;
 import kr.shkworld.shktown.core.equipment.EquipmentRules.Service;
 import kr.shkworld.shktown.core.equipment.EquipmentType;
+import kr.shkworld.shktown.core.equipment.HandheldKind;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
 import org.bukkit.configuration.ConfigurationSection;
 
@@ -24,10 +25,13 @@ import java.util.regex.Pattern;
 /**
  * equipment.yml (equipment.md). 품목은 모두 이 파일에 두고 코드에는 없다. 인첸트와 개조는 {@link EnchantModConfig}다.
  *
- * @param items    장비 품목. 아이템 ID → 품목
+ * @param items    입는 장비 품목. 아이템 ID → 품목
+ * @param handhelds 휴대 장비 품목. 아이템 ID → 품목
+ * @param handheldWear 휴대 장비가 실패 한 번에 잃는 양 (처음 최대 내구도의 %)
  * @param services 분류별 수리·인첸트 제거 비용과 확률
  */
-public record EquipmentConfig(Map<String, EquipmentType> items, Map<EquipCategory, Service> services, String reviveItem, Duration mailKeep,
+public record EquipmentConfig(Map<String, EquipmentType> items, Map<String, EquipmentType> handhelds, double handheldWear,
+                              Map<EquipCategory, Service> services, String reviveItem, Duration mailKeep,
                               Map<String, Look> looks, long lookPrice) {
     /** 옷 그림 파일 이름에 그대로 들어간다. */
     private static final Pattern LOOK_ID = Pattern.compile("[a-z0-9_]+");
@@ -44,6 +48,7 @@ public record EquipmentConfig(Map<String, EquipmentType> items, Map<EquipCategor
 
     public EquipmentConfig {
         items = Map.copyOf(items);
+        handhelds = Map.copyOf(handhelds);
         looks = Map.copyOf(looks);
         services = EquipmentRules.checked(services);
     }
@@ -68,8 +73,35 @@ public record EquipmentConfig(Map<String, EquipmentType> items, Map<EquipCategor
         if (lookPrice < 1) {
             throw new IllegalArgumentException("equipment.yml look-price: 1 이상이어야 합니다: " + lookPrice);
         }
-        return new EquipmentConfig(items, services, config.getString("revive-item", ""), Duration.ofDays(days),
+        return new EquipmentConfig(items, handhelds(config, items), handheldWear(config), services, config.getString("revive-item", ""), Duration.ofDays(days),
                 looks, lookPrice);
+    }
+
+    private static Map<String, EquipmentType> handhelds(ConfigurationSection config, Map<String, EquipmentType> items) {
+        var handhelds = new LinkedHashMap<String, EquipmentType>();
+        var section = config.getConfigurationSection("handhelds");
+        for (var name : section == null ? Set.<String>of() : section.getKeys(false)) {
+            HandheldKind kind;
+            try {
+                kind = HandheldKind.valueOf(name.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException error) {
+                throw new IllegalArgumentException("equipment.yml handhelds: 알 수 없는 종류입니다: " + name);
+            }
+            for (var id : section.getStringList(name)) {
+                if (items.containsKey(id) || handhelds.put(id, EquipmentType.handheld(id, kind)) != null) {
+                    throw new IllegalArgumentException("equipment.yml handhelds." + name + ": 두 번 적은 아이템입니다: " + id);
+                }
+            }
+        }
+        return handhelds;
+    }
+
+    private static double handheldWear(ConfigurationSection config) {
+        double percent = config.getDouble("handheld-wear-percent", 5);
+        if (!(percent > 0 && percent <= 100)) {
+            throw new IllegalArgumentException("equipment.yml handheld-wear-percent: 0보다 크고 100 이하여야 합니다: " + percent);
+        }
+        return percent;
     }
 
     private static Look look(ConfigurationSection item, String at) {

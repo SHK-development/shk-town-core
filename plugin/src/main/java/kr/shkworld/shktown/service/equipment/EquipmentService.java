@@ -93,6 +93,9 @@ public final class EquipmentService implements BuffLookup {
         private final Map<EquipSlot, ItemStack> stored;
         private final Set<EquipSlot> unreadable;
         private Map<BuffEffect, Double> buffs = Map.of();
+        /** 주손에 든 휴대 장비의 효과와 그것을 읽은 틱 */
+        private Map<BuffEffect, Double> hand = Map.of();
+        private int handTick = -1;
 
         private Wardrobe(EquipmentStore.Worn worn) {
             stored = new EnumMap<>(worn.items().isEmpty() ? new EnumMap<>(EquipSlot.class) : worn.items());
@@ -191,6 +194,22 @@ public final class EquipmentService implements BuffLookup {
         return EquipmentItems.read(item, config);
     }
 
+    /** 입는 장비나 휴대 장비. */
+    public Optional<Gear> gear(ItemStack item) {
+        return read(item).or(() -> EquipmentItems.readHandheld(item, config));
+    }
+
+    /** 수리, 인첸트 제거, 개조가 실패해 내구도가 줄 때의 양 (ENCH-REQ-031·032). */
+    public int loss(Gear gear) {
+        return gear.handheld() ? EquipmentRules.loss(gear.original(), config.handheldWear()) : 1;
+    }
+
+    /** 이 휴대 장비가 닳지 않을 확률(%). */
+    public double keepDurability(ItemStack item) {
+        return EquipmentItems.readHandheld(item, config)
+                .map(gear -> gear.state().buffs(gear.type()).getOrDefault(BuffEffect.KEEP_DURABILITY, 0.0)).orElse(0.0);
+    }
+
     /** 착용 중인 것 전부. 부위 순서다. */
     public List<Worn> worn(Player player) {
         var stored = wardrobe(player).stored;
@@ -213,7 +232,7 @@ public final class EquipmentService implements BuffLookup {
         return worn(player).stream().filter(worn -> worn.slots().contains(slot)).findFirst();
     }
 
-    /** 착용 중인 장비와 소지품의 장비. 겹쳐 있는 것은 한 개를 고를 수 없어 뺀다. */
+    /** 착용 중인 장비, 소지품의 장비, 인첸트가 붙은 휴대 장비. 겹쳐 있는 것은 한 개를 고를 수 없어 뺀다. */
     public List<Held> held(Player player) {
         var held = new ArrayList<Held>();
         for (var worn : worn(player)) {
@@ -228,8 +247,8 @@ public final class EquipmentService implements BuffLookup {
             }
             stamp(player, slot);
             var item = inventory.getItem(slot);
-            var gear = read(item).orElse(null);
-            if (gear != null && gear.uid() != null && item.getAmount() == 1) {
+            var gear = gear(item).orElse(null);
+            if (gear != null && gear.uid() != null && item.getAmount() == 1 && (!gear.handheld() || gear.state().enchant() != null)) {
                 held.add(new Held(slot, null, item, gear));
             }
         }
@@ -259,7 +278,19 @@ public final class EquipmentService implements BuffLookup {
     @Override
     public double total(UUID player, BuffEffect effect) {
         var wardrobe = wardrobes.get(player);
-        return wardrobe == null ? 0 : wardrobe.buffs.getOrDefault(effect, 0.0);
+        return wardrobe == null ? 0 : wardrobe.buffs.getOrDefault(effect, 0.0) + hand(player, wardrobe).getOrDefault(effect, 0.0);
+    }
+
+    /** 휴대 장비의 효과는 주손에 있을 때만 켜진다 (ENCH-REQ-003). 손에 든 것은 어디서든 바뀔 수 있어 틱마다 한 번 새로 읽는다. */
+    private Map<BuffEffect, Double> hand(UUID id, Wardrobe wardrobe) {
+        int tick = plugin.getServer().getCurrentTick();
+        if (wardrobe.handTick != tick) {
+            var player = plugin.getServer().getPlayer(id);
+            wardrobe.hand = player == null ? Map.of() : EquipmentItems.readHandheld(player.getInventory().getItemInMainHand(), config)
+                    .map(gear -> gear.state().buffs(gear.type())).orElse(Map.of());
+            wardrobe.handTick = tick;
+        }
+        return wardrobe.hand;
     }
 
     /** 착용한 장비 효과의 합계 (화면용). */
@@ -297,7 +328,7 @@ public final class EquipmentService implements BuffLookup {
         var item = player.getInventory().getItem(inventorySlot);
         int left = item.getAmount() - 1;
         var piece = item.asOne();
-        EquipmentItems.write(piece, left > 0 ? new Gear(gear.type(), gear.state(), null) : gear, tooltip);
+        EquipmentItems.write(piece, left > 0 ? gear.unnumbered() : gear, tooltip);
         player.getInventory().setItem(inventorySlot, left > 0 ? item.asQuantity(left) : null);
         return piece;
     }

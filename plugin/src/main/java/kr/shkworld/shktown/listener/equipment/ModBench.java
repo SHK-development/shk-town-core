@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.equipment.EquipCategory;
+import kr.shkworld.shktown.core.equipment.HandheldKind;
 import kr.shkworld.shktown.core.equipment.EquipmentRules.Result;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
@@ -227,7 +228,7 @@ public final class ModBench extends GearBench {
             show(player, session, null);
             return;
         }
-        var gear = equipment.read(item).orElse(null);
+        var gear = equipment.gear(item).orElse(null);
         if (gear == null) {
             return;
         }
@@ -242,17 +243,19 @@ public final class ModBench extends GearBench {
         show(player, session, null);
     }
 
-    /** 의류만 개조한다. 휴대 장비용 개조서는 휴대 장비에만 맞는다 (ENCH-REQ-021). */
+    /** 개조서의 부위나 휴대 장비 종류가 맞는가 (ENCH-REQ-021). */
     private static boolean fits(Gear gear, Scroll scroll) {
-        return scroll.target().slot() != null && gear.type().slots().contains(scroll.target().slot());
+        return gear.handheld() ? gear.type().handheld() == scroll.target().handheld()
+                : scroll.target().slot() != null && gear.type().slots().contains(scroll.target().slot());
     }
 
     private Component refusal(Gear gear, Scroll scroll) {
-        if (!equipment.customizable(gear) || gear.type().category() != EquipCategory.CLOTHING) {
+        if (!equipment.customizable(gear) || gear.type().category() == EquipCategory.ACCESSORY
+                || gear.type().handheld() == HandheldKind.SICKLE) {
             return messages.get("gear-bench.not-allowed");
         }
         if (gear.broken()) {
-            return messages.get("gear-bench.broken");
+            return brokenNotice(gear);
         }
         return scroll != null && !fits(gear, scroll)
                 ? messages.get("mod-bench.wrong-target", "target", scroll.target().label()) : null;
@@ -299,7 +302,7 @@ public final class ModBench extends GearBench {
         var state = switch (result) {
             case SUCCESS -> gear.state().modified(scroll.mod().roll(random));
             case KEPT -> gear.state();
-            case WORN -> saved ? gear.state() : gear.state().lessened();
+            case WORN -> saved ? gear.state() : gear.state().lessened(equipment.loss(gear));
         };
         var after = scroll.used();
         boolean spent = result == Result.SUCCESS || state.broken() || after.left() < 1;

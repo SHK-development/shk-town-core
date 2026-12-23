@@ -91,9 +91,9 @@ class EquipmentRulesTest {
 
     @Test
     void failureLowersTheMaximumAndCapsTheCurrentValue() {
-        assertEquals(new EquipmentState(5, 9, null, null), new EquipmentState(5, 10, null, null).lessened());
-        assertEquals(new EquipmentState(9, 9, null, null), EquipmentState.fresh().lessened());
-        assertEquals(new EquipmentState(0, 0, null, null), new EquipmentState(1, 1, null, null).lessened());
+        assertEquals(new EquipmentState(5, 9, null, null), new EquipmentState(5, 10, null, null).lessened(1));
+        assertEquals(new EquipmentState(9, 9, null, null), EquipmentState.fresh().lessened(1));
+        assertEquals(new EquipmentState(0, 0, null, null), new EquipmentState(1, 1, null, null).lessened(1));
     }
 
     @Test
@@ -136,15 +136,36 @@ class EquipmentRulesTest {
     }
 
     @Test
+    void handheldLosesAShareOfItsOriginalMaximum() {
+        int loss = EquipmentRules.loss(1000, 5);
+        var once = new EquipmentState(980, 1000, null, null).lessened(loss);
+        assertEquals(new EquipmentState(950, 950, null, null), once);
+        assertEquals(new EquipmentState(900, 900, null, null), once.lessened(loss), "줄어든 값이 아니라 처음 값의 5%");
+        assertEquals(new EquipmentState(100, 129, null, null), new EquipmentState(100, 135, null, null).lessened(EquipmentRules.loss(135, 5)));
+        assertEquals(1, EquipmentRules.loss(10, 5), "최소 1");
+        assertEquals(new EquipmentState(0, 0, null, null), new EquipmentState(3, 4, null, null).lessened(6));
+    }
+
+    @Test
+    void handheldHasNoSlotsAndUsesTheClothingFeesByDefault() {
+        var axe = EquipmentType.handheld("test:axe", HandheldKind.AXE);
+        assertTrue(axe.slots().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> new EquipmentType("test:axe", Set.of(), EquipCategory.HANDHELD, Map.of(), false));
+        assertThrows(IllegalArgumentException.class, () -> new EquipmentType("test:top", Set.of(), EquipCategory.CLOTHING, Map.of(), false));
+        var services = EquipmentRules.checked(Map.of(EquipCategory.CLOTHING, CLOTHING, EquipCategory.ACCESSORY, ACCESSORY));
+        assertEquals(CLOTHING, services.get(EquipCategory.HANDHELD));
+    }
+
+    @Test
     void failedEnchantRemovalKeepsTheEnchantEvenWhenBroken() {
         var enchant = new EquipOption("e", Map.of());
         var mask = new EquipmentState(1, 1, enchant, enchant);
-        var worn = EquipmentRules.removeEnchant(mask, CLOTHING.roll(0, rolls(0.9, 0.099)));
+        var worn = EquipmentRules.removeEnchant(mask, CLOTHING.roll(0, rolls(0.9, 0.099)), 1);
         assertEquals(new EquipmentState(0, 0, enchant, enchant), worn, "1/1은 0/0이 되어 파괴된다");
         assertTrue(worn.broken());
         assertFalse(worn.revivable());
-        assertEquals(mask, EquipmentRules.removeEnchant(mask, CLOTHING.roll(0, rolls(0.9, 0.1))));
-        var removed = EquipmentRules.removeEnchant(mask, Result.SUCCESS);
+        assertEquals(mask, EquipmentRules.removeEnchant(mask, CLOTHING.roll(0, rolls(0.9, 0.1)), 1));
+        var removed = EquipmentRules.removeEnchant(mask, Result.SUCCESS, 1);
         assertEquals(new EquipmentState(1, 1, null, enchant), removed, "개조서와 내구도는 그대로");
     }
 

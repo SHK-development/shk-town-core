@@ -126,7 +126,7 @@ public final class EnchantBench extends GearBench {
             show(player, session, null);
             return;
         }
-        var gear = equipment.read(item).orElse(null);
+        var gear = equipment.gear(item).orElse(null);
         if (gear == null) {
             return;
         }
@@ -146,7 +146,7 @@ public final class EnchantBench extends GearBench {
             return messages.get("gear-bench.not-allowed");
         }
         if (gear.broken()) {
-            return messages.get("gear-bench.broken");
+            return brokenNotice(gear);
         }
         if (gear.state().enchant() != null) {
             return messages.get("enchant-bench.already");
