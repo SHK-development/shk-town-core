@@ -25,8 +25,8 @@ import org.bukkit.entity.ItemDisplay;
  */
 final class TaxiScenePhases {
     private static final String REFS = "transit.yml taxi.scene";
-    /** 좌석 1, 차 안 1, 하늘 1, 거리 4. */
-    private static final int ENTITIES = 7;
+    /** 좌석 1, 차 안 1, 하늘 1, 거리 3. */
+    private static final int ENTITIES = 6;
 
     private TaxiScenePhases() {
     }
