@@ -27,9 +27,9 @@ final class RecyclingPhases {
         var p = c.join("s16_recycle");
         c.scenario("RC-setup", REFS, () -> {
             c.clearInventory(p);
-            c.console("shkpro grant " + p.name + " recycling");
+            c.console("shkpro grant " + p.name + " recycling " + Ctx.ADMIN_REASON);
             c.await(() -> owned(c, p, "recycling") == 1, T);
-            c.console("shkpro equip " + p.name + " recycling");
+            c.console("shkpro equip " + p.name + " recycling " + Ctx.ADMIN_REASON);
             boolean equipped = c.await(() -> active(c, p, "recycling") == 1, T);
             boolean items = c.main(() -> {
                 try {

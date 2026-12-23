@@ -115,9 +115,9 @@ final class StackPhases {
 
         c.scenario("ST-workbench", REFS, () -> {
             c.clearInventory(p);
-            c.console("shkpro grant " + p.name + " woodworking");
+            c.console("shkpro grant " + p.name + " woodworking " + Ctx.ADMIN_REASON);
             c.sleep(1_000);
-            c.console("shkpro equip " + p.name + " woodworking");
+            c.console("shkpro equip " + p.name + " woodworking " + Ctx.ADMIN_REASON);
             c.sleep(1_000);
             c.give(p, LUMBER_E, 18);
             c.give(p, LOG_E, 40);

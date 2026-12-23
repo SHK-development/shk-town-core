@@ -269,7 +269,7 @@ final class WorkbenchPhases {
 
         // 2. 자격증 장착·중복·타인 자격증 (자격증 하나를 복제해 두 장으로 시험)
         c.scenario("WB-equip", "LICENSE-REQ-015", () -> {
-            c.console("shkpro certificate " + p.name + " woodworking");
+            c.console("shkpro certificate " + p.name + " woodworking " + Ctx.ADMIN_REASON);
             c.await(() -> c.count(p, WOOD_CERT) == 1, T);
             var stranger = c.join("s16_other");
             c.clearInventory(stranger);
@@ -300,7 +300,7 @@ final class WorkbenchPhases {
         c.scenario("WB-slots", "LICENSE-REQ-013, WORKBENCH-DEC-005", () -> {
             sql(c, "INSERT INTO player_licenses (player_uuid, license_id) VALUES (?, 'recycling')", p.id.toString());
             sql(c, "INSERT INTO active_professional_licenses (player_uuid, license_id) VALUES (?, 'recycling')", p.id.toString());
-            c.console("shkpro grant " + p.name + " smelting");
+            c.console("shkpro grant " + p.name + " smelting " + Ctx.ADMIN_REASON);
             c.await(() -> c.count(p, SMELT_CERT) == 1, T);
             var shortLines = useCertificate(c, p, SMELT_CERT, "칸 부족", "장착했");
             c.check("WB-slots-short", "WORKBENCH-DEC-005", Ctx.has(shortLines, "슬롯이 1칸 부족")
@@ -983,9 +983,9 @@ final class WorkbenchPhases {
         resetBots(c, "s16_crash");
         var p = c.join("s16_crash");
         c.clearInventory(p);
-        c.console("shkpro grant " + p.name + " woodworking");
+        c.console("shkpro grant " + p.name + " woodworking " + Ctx.ADMIN_REASON);
         c.await(() -> owned(c, p, "woodworking") == 1, T);
-        c.console("shkpro equip " + p.name + " woodworking");
+        c.console("shkpro equip " + p.name + " woodworking " + Ctx.ADMIN_REASON);
         c.await(() -> active(c, p, "woodworking") == 1, T);
         c.clearInventory(p);
         c.give(p, LOG_E, 64);

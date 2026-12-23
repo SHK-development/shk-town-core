@@ -20,5 +20,16 @@ final class HudPlaceholderPhases {
                     && parts[2].matches("\\d+") && parts[0].equals(parts[1] + "/" + parts[2]);
             c.check("HP-placeholder", "접속 직후 체력 값이 비어 있지 않고 현재/최대가 맞다", ok, value);
         });
+        c.scenario("HP-money", "잔액 HUD 축약 값", () -> {
+            var seen = new java.util.ArrayList<String>();
+            for (long balance : new long[]{0, 9_999, 12_999, 1_239_999, 250_000_000}) {
+                c.setBalance(p, balance);
+                // BetterHud처럼 메인 스레드 밖에서 읽는다
+                seen.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> (Bukkit.isPrimaryThread() ? "main:" : "")
+                        + PlaceholderAPI.setPlaceholders(p.player(), "%shktown_money_short%")).get(5, java.util.concurrent.TimeUnit.SECONDS));
+            }
+            c.check("HP-money", "비동기로 읽어도 잔액이 만·억 단위로 나온다",
+                    seen.equals(java.util.List.of("0", "9,999", "1.2만", "123만", "2.5억")), seen.toString());
+        });
     }
 }

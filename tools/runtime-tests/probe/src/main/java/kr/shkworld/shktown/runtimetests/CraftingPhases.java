@@ -73,9 +73,9 @@ final class CraftingPhases {
                 }
             }
             c.clearInventory(p);
-            c.console("shkpro grant " + p.name + " crafting");
+            c.console("shkpro grant " + p.name + " crafting " + Ctx.ADMIN_REASON);
             c.await(() -> owned(c, p, "crafting") == 1, T);
-            c.console("shkpro equip " + p.name + " crafting");
+            c.console("shkpro equip " + p.name + " crafting " + Ctx.ADMIN_REASON);
             boolean equipped = c.await(() -> active(c, p, "crafting") == 1, T);
             c.check("CR-setup", REFS + ", LICENSE-REQ-013", configOk && command && missing.isEmpty() && equipped,
                     "설정 오류 없음=" + configOk + " /제작=" + command + " 미등록 CE=" + missing + " 장착=" + equipped
