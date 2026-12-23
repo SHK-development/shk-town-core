@@ -37,6 +37,7 @@ final class EnchantPhases {
     private static final String SCROLL = "shktown:mod_scroll";
     private static final String BOOSTER = "shktown:mod_booster";
     private static final String TICKET = "shktown:durability_protection";
+    private static final String DAGGER = "shktown:crafting_dagger";
     private static final String PICKAXE = "shktown:mining_pickaxe_basic";
     /** 새 효과를 모두 가진 허리띠 (run.ps1). */
     private static final String BELT = "shktown:log_b";
@@ -64,6 +65,7 @@ final class EnchantPhases {
         var back = crash(c, p);
         mod(c, back);
         held(c, back);
+        dagger(c);
         effects(c, back);
         combat(c, back);
         config(c, 30, 25);
@@ -806,6 +808,49 @@ final class EnchantPhases {
             int worn = damage(c, p);
             c.check("EN-held-keep", "내구성 100%면 20번 써도 닳지 않고, 효과가 없으면 20이 닳는다", kept == 0 && worn == 20, "내구성=" + kept + " 없음=" + worn);
             c.clearInventory(p);
+        });
+    }
+
+    /** 내구도가 없던 때 만든 단검. CraftEngine이 적은 판 번호를 하나 앞으로 돌린다. */
+    private static ItemStack oldDagger() {
+        var stack = org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(Ctx.item(DAGGER, 1));
+        stack.remove(net.minecraft.core.component.DataComponents.MAX_DAMAGE);
+        stack.remove(net.minecraft.core.component.DataComponents.DAMAGE);
+        stack.remove(net.minecraft.core.component.DataComponents.WEAPON);
+        net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, stack, tag ->
+                List.copyOf(tag.keySet()).stream().filter(key -> key.contains("version")).forEach(key -> tag.putInt(key, 3)));
+        return org.bukkit.craftbukkit.inventory.CraftItemStack.asBukkitCopy(stack);
+    }
+
+    private static void dagger(Ctx c) {
+        c.scenario("EN-held-dagger", REFS, () -> {
+            var p = c.join("en_dagger");
+            var old = c.main(() -> {
+                p.player().getInventory().setItem(0, oldDagger());
+                return p.player().getInventory().getItem(0).toString();
+            });
+            c.run(p::quit);
+            c.sleep(1_000);
+            var q = c.join("en_dagger");
+            c.ticks(20);
+            var updated = c.main(() -> {
+                var meta = (org.bukkit.inventory.meta.Damageable) first(q, DAGGER).getItemMeta();
+                return meta.hasMaxDamage() ? meta.getMaxDamage() - meta.getDamage() + " / " + meta.getMaxDamage() : "내구도 없음";
+            });
+            c.run(() -> {
+                var inventory = q.player().getInventory();
+                inventory.clear();
+                inventory.setHeldItemSlot(0);
+                inventory.setItem(0, Ctx.item(DAGGER, 1));
+                q.player().setGameMode(org.bukkit.GameMode.SURVIVAL);
+                var zombie = q.player().getWorld().spawn(q.player().getLocation().add(1, 0, 0), org.bukkit.entity.Zombie.class);
+                q.player().attack(zombie);
+                zombie.remove();
+            });
+            int worn = damage(c, q);
+            c.check("EN-held-dagger", "예전 단검은 접속할 때 가득 찬 내구도 500을 받고, 단검으로 때리면 1 닳는다",
+                    updated.equals("500 / 500") && worn == 1, "예전=" + old + " → " + updated + " / 때린 뒤 닳은 양=" + worn);
+            c.run(q::quit);
         });
     }
 
