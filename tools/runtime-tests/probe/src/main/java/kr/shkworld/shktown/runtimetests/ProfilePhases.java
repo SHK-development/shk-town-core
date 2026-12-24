@@ -355,8 +355,30 @@ final class ProfilePhases {
             c.check("PROF-trade", REFS, sent.contains("거래를 신청했습니다") && twice.contains("지금은 거래할 수 없습니다") && byName && !accept
                     && trading, sent + ", 상대 안내 " + told + ", 두 번째 " + twice + ", 이름 명령 막힘 " + byName + ", 수락 막힘 " + accept
                     + ", 거래 창 " + trading + " '" + title(c, seer) + "'");
+
+            // 거래 불가 아이템은 Shift+클릭으로도 거래 창에 올라가지 않는다. 일반 아이템은 올라간다 (프리알파 35번)
+            var plain = shiftIntoTrade(c, seer, new ItemStack(org.bukkit.Material.OAK_LOG, 3));
+            var bound = shiftIntoTrade(c, seer, kr.shkworld.shktown.service.item.Untradable.mark(new ItemStack(org.bukkit.Material.CLOCK)));
+            c.check("PROF-trade-untradable", "프리알파 35번", plain.equals("칸 0 창 3") && bound.equals("칸 1 창 0"),
+                    "일반: " + plain + ", 거래 불가: " + bound);
             c.run(() -> seer.player().closeInventory());
             c.ticks(5);
+        });
+    }
+
+    /** 가방 9번 칸에 두고 Shift+클릭한 뒤 그 칸과 거래 창에 남은 수. */
+    private static String shiftIntoTrade(Ctx c, Bot bot, ItemStack item) {
+        return c.main(() -> {
+            var view = bot.player().getOpenInventory();
+            int raw = view.getTopInventory().getSize(); // 가방의 첫 칸(9번)
+            bot.player().getInventory().setItem(9, item.clone());
+            Bukkit.getPluginManager().callEvent(new org.bukkit.event.inventory.InventoryClickEvent(view,
+                    org.bukkit.event.inventory.InventoryType.SlotType.CONTAINER, raw, ClickType.SHIFT_LEFT,
+                    org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY));
+            var left = bot.player().getInventory().getItem(9);
+            int up = java.util.Arrays.stream(view.getTopInventory().getContents())
+                    .filter(other -> other != null && other.getType() == item.getType()).mapToInt(ItemStack::getAmount).sum();
+            return "칸 " + (left == null ? 0 : left.getAmount()) + " 창 " + up;
         });
     }
 
