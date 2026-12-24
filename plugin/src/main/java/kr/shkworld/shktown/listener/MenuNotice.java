@@ -257,7 +257,11 @@ public final class MenuNotice implements Listener {
                 var current = showing.get(id);
                 var player = plugin.getServer().getPlayer(id);
                 if (current != null && player != null) {
+                    boolean waited = !current.drawn;
                     draw(player, current);
+                    if (waited && current.drawn) {
+                        later(id, current); // 짧게 다시 묻던 타이머를 한 쪽을 보여 주는 시간으로 바꾼다
+                    }
                 }
             });
         }
