@@ -70,7 +70,7 @@ final class RecyclingPhases {
             c.command(p, "작업대 닫기", null, 300);
         });
 
-        // 결과 칸에는 분해할 물건이 아니라 나올 물건이 한 칸에 하나씩 나올 개수와 함께 보인다 (24, 25번 칸, 나머지는 빈 칸)
+        // 결과 칸에는 분해할 물건이 아니라 나올 물건이 한 칸에 하나씩 나올 개수, 확률과 함께 보인다 (24, 25번 칸, 나머지는 빈 칸)
         c.scenario("RC-ui-outputs", REFS + " GUI", () -> {
             c.console("shkworkbench open " + p.name + " recycling_bench");
             c.await(() -> topSize(p) == 54, T);
@@ -78,7 +78,7 @@ final class RecyclingPhases {
             c.ticks(10);
             String shown = icon(c, p, 24) + "|" + icon(c, p, 25) + "|" + icon(c, p, 26);
             String amounts = lore(c, p, 24) + "|" + lore(c, p, 25);
-            c.check("RC-ui-outputs", REFS + " GUI", shown.equals(PIECE + "|" + INGOT + "|") && amounts.equals("0-1개|0-1개"),
+            c.check("RC-ui-outputs", REFS + " GUI", shown.equals(PIECE + "|" + INGOT + "|") && amounts.matches("0-1개 +\\| [5-9]\\d%\\|0-1개 +\\| \\d+%"),
                     "칸=" + shown + " 설명=" + amounts);
             c.run(() -> p.player().closeInventory());
         });

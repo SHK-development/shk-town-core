@@ -157,11 +157,6 @@ public final class WorkbenchSession {
                 work().value(WorkBuffs.Part.SUCCESS));
     }
 
-    /** 화면에 보이는 성공률(%). 재활용은 하나라도 얻을 확률이다. */
-    public double shownRate(Recipe recipe) {
-        return recipe.rewardTable() ? CraftRoll.anyRewardRate(recipe, rewardBonus()) : successRate(recipe);
-    }
-
     /** 이 작업대 유형의 즐겨찾기·최근 사용. */
     public QuickAccess quick() {
         return quick;

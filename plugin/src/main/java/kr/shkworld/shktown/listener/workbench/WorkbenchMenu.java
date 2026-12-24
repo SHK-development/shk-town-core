@@ -3,6 +3,7 @@ package kr.shkworld.shktown.listener.workbench;
 import kr.shkworld.shktown.config.workbench.WorkbenchLayout;
 import kr.shkworld.shktown.core.common.TextWidth;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
+import kr.shkworld.shktown.core.workbench.CraftRoll;
 import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.RecipeFilter;
 import kr.shkworld.shktown.core.workbench.StopReason;
@@ -230,9 +231,6 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         var startLore = new ArrayList<Component>();
         if (selected != null) {
             var lines = costs(status, selected);
-            // 소수점은 버린다 (99.9%가 100%로 보이지 않게)
-            lines.add(line("recipe-rate", say("workbench.menu.recipe-rate-value", NamedTextColor.WHITE,
-                    "rate", (int) Math.floor(session.shownRate(selected) + 1e-9))));
             lines.addAll(grade(session, selected));
             startLore.addAll(table(lines));
         }
@@ -249,17 +247,16 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     }
 
     /**
-     * 결과 칸. 확률 보상 레시피(재활용)는 나올 물건을 한 칸에 하나씩 개수와 함께 보이고 남는 칸은 비운다. 그 밖에는 결과물 하나를
+     * 결과 칸. 확률 보상 레시피(재활용)는 나올 물건을 한 칸에 하나씩 개수, 확률과 함께 보이고 남는 칸은 비운다. 그 밖에는 결과물 하나를
      * 이번 작업의 생산 수와 함께 보인다.
      */
     private void drawOutput(ItemStack[] contents, WorkbenchLayout layout, WorkbenchSession session, WorkbenchStatus status,
                             Recipe selected) {
         var slots = layout.production().output();
         if (selected.rewardTable() && slots.size() > 1) {
-            for (int i = 0; i < Math.min(slots.size(), selected.rewards().size()); i++) {
-                var reward = selected.rewards().get(i);
-                contents[slots.get(i)] = named(item(reward.item()), null, List.of(say("workbench.menu.output-amount",
-                        NamedTextColor.WHITE, "amount", amount(session, reward))));
+            var outputs = outputs(session, selected);
+            for (int i = 0; i < Math.min(slots.size(), outputs.size()); i++) {
+                contents[slots.get(i)] = named(item(outputs.get(i).item()), null, amounts(outputs.subList(i, i + 1)));
             }
             return;
         }
@@ -268,8 +265,8 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                         "count", status.produced()),
                 say("workbench.menu.failed", BODY, "count", status.failed())));
         if (!selected.rewardTable()) {
-            outputLore.add(say("workbench.menu.per-cycle", BODY,
-                    "count", selected.outputs().get(selected.iconItem())));
+            outputLore.addAll(amounts(outputs(session, selected).stream()
+                    .filter(output -> output.item().equals(selected.iconItem())).toList()));
         }
         // 잠긴 품목도 결과물 아이콘은 그대로 두고 조건만 덧붙인다.
         outputLore.addAll(table(grade(session, selected)));
@@ -511,26 +508,34 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                 say("workbench.menu.recipe-grade-value", BAD, "grade", ProfessionalGrade.ofNumber(rank).label())));
     }
 
-    /** 획득 아이템과 개수. */
-    private List<Line> outputs(WorkbenchSession session, Recipe recipe) {
-        var lines = new ArrayList<Line>();
+    /**
+     * 획득 아이템 하나.
+     *
+     * @param count 한 번에 나올 수 있는 최대 개수
+     * @param rate  나올 확률(%, 등급·작업대·버프 포함). 재활용은 판정 한 번의 확률이다. 100이면 항상 나온다
+     */
+    private record Output(String item, int count, double rate) {}
+
+    private static List<Output> outputs(WorkbenchSession session, Recipe recipe) {
         if (recipe.rewardTable()) {
-            recipe.rewards().forEach(reward -> lines.add(output(reward.item(), amount(session, reward))));
-        } else {
-            boolean certain = session.successRate(recipe) >= 100;
-            recipe.outputs().forEach((id, count) -> lines.add(output(id, (certain ? "" : "0-") + count)));
+            return recipe.rewards().stream().map(reward -> new Output(reward.item(), reward.rolls(),
+                    CraftRoll.rewardChance(reward, session.rewardBonus()))).toList();
         }
-        return lines;
+        double rate = session.successRate(recipe);
+        return recipe.outputs().entrySet().stream()
+                .map(output -> new Output(output.getKey(), output.getValue(), rate)).toList();
     }
 
-    private Line output(String id, String amount) {
-        return new Line(line(displayName(id), NamedTextColor.WHITE),
-                say("workbench.menu.output-amount", NamedTextColor.WHITE, "amount", amount));
-    }
-
-    /** 나올 수 있는 개수: 확률 보상은 "0-판정 횟수", 항상 나오면 그 개수. */
-    private static String amount(WorkbenchSession session, Recipe.Reward reward) {
-        return (reward.chance() + session.rewardBonus() >= 100 ? "" : "0-") + reward.rolls();
+    /** 획득 아이템의 개수와 확률: "0-1개 | 70%", 항상 나오면 "1개". |가 같은 세로 위치에 온다. */
+    private List<Component> amounts(List<Output> outputs) {
+        var lines = outputs.stream().map(output -> new Line(
+                say("workbench.menu.output-amount", NamedTextColor.WHITE,
+                        "amount", (output.rate() >= 100 ? "" : "0-") + output.count()),
+                // 소수점은 버린다 (99.9%가 100%로 보이지 않게)
+                output.rate() >= 100 ? Component.empty() : line("| ", NamedTextColor.GRAY).append(say(
+                        "workbench.menu.output-rate", NamedTextColor.WHITE,
+                        "rate", (int) Math.floor(output.rate() + 1e-9))))).toList();
+        return aligned(lines, TextWidth.column(widths(lines), 4));
     }
 
     /** 이름과 값으로 나뉜 설명 한 줄. */
@@ -594,7 +599,10 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         });
         // 두 묶음의 수가 같은 세로 위치에서 시작한다
         var inputLines = tree(inputs);
-        var outputLines = tree(outputs(session, recipe));
+        var outputs = outputs(session, recipe);
+        var amounts = amounts(outputs);
+        var outputLines = tree(java.util.stream.IntStream.range(0, outputs.size()).mapToObj(i ->
+                new Line(line(displayName(outputs.get(i).item()), NamedTextColor.WHITE), amounts.get(i))).toList());
         var widths = new ArrayList<>(widths(inputLines));
         widths.addAll(widths(outputLines));
         int column = TextWidth.column(widths, 8);

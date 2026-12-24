@@ -21,16 +21,8 @@ public final class CraftRoll {
         return Math.max(0, Math.min(100, recipe.successRate() + gradeBonus + station.successBonus()));
     }
 
-    /** 보상표(재활용)에서 하나라도 얻을 확률(%): 모든 판정이 실패할 확률의 나머지. bonus는 {@link #rollRewards}와 같다. */
-    public static double anyRewardRate(Recipe recipe, double bonus) {
-        double none = 1;
-        for (var reward : recipe.rewards()) {
-            none *= Math.pow(1 - rewardChance(reward, bonus) / 100, reward.rolls());
-        }
-        return (1 - none) * 100;
-    }
-
-    private static double rewardChance(Recipe.Reward reward, double bonus) {
+    /** 보상 하나의 판정 한 번이 성공할 확률(%, 0~100). bonus는 등급·작업대 %p를 더한 값이다. */
+    public static double rewardChance(Recipe.Reward reward, double bonus) {
         return Math.max(0, Math.min(100, reward.chance() + bonus));
     }
 
