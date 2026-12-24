@@ -58,6 +58,7 @@ final class EquipmentPhases {
         presets(c, p);
         desk(c, p);
         toolProtection(c, p);
+        repairButtons(c, p);
         var next = EnchantPhases.run(c, p);
         death(c, next);
         var last = rejoin(c, next);
@@ -471,6 +472,72 @@ final class EquipmentPhases {
             c.run(() -> p.player().closeInventory());
             c.clearInventory(p);
         });
+    }
+
+    /** 수리 창의 나머지 단추: 도구 수리의 보호권 켜기와 끄기, 뒤로. 의류 수리의 수리와 인첸트 제거 바꾸기, 보호권 올리고 빼기, 뒤로. */
+    private static void repairButtons(Ctx c, Bot p) {
+        c.scenario("EQ-repair-buttons", "REPAIR-REQ-040~043, equipment.md", () -> {
+            openProtected(c, p);
+            var on = state(top(c, p, 15)) + state(top(c, p, 22));
+            click(c, p, 22, ClickType.LEFT);
+            c.ticks(3);
+            var off = state(top(c, p, 15)) + state(top(c, p, 22));
+            click(c, p, 22, ClickType.LEFT);
+            c.ticks(3);
+            boolean toggled = !on.equals(off) && on.equals(state(top(c, p, 15)) + state(top(c, p, 22)));
+            click(c, p, 11, ClickType.LEFT);
+            c.ticks(3);
+            boolean back = size(c, p) == 54 && !top(c, p, 0).isEmpty();
+            boolean kept = c.balance(p) == 10_000 && c.count(p, REPAIR_TICKET) == 2 && tool(c, p).equals("0/1000");
+            c.check("EQ-tool-buttons", "도구 수리: 보호권 단추로 끄고 켜며, 뒤로는 고르는 창으로 돌아간다. 돈, 보호권, 도구는 그대로",
+                    toggled && back && kept, "켬=[" + on + "] 끔=[" + off + "] 뒤로=" + back + " 그대로=" + kept);
+            c.run(() -> p.player().closeInventory());
+
+            var enchanted = EnchantPhases.enchanted(c, p);
+            c.clearInventory(p);
+            c.setBalance(p, 10_000);
+            c.run(() -> {
+                p.player().getInventory().setHeldItemSlot(0);
+                p.player().getInventory().setItem(0, enchanted.clone());
+                p.player().getInventory().setItem(1, Ctx.item(REPAIR_TICKET, 2));
+            });
+            c.command(p, "shkequip durability " + BOT + " 5 10 " + Ctx.ADMIN_REASON, "바꿨습니다", T);
+            var gear = state(at(c, p, 0));
+            openStation(c, p);
+            click(c, p, 0, ClickType.LEFT);
+            c.ticks(3);
+            var titles = new java.util.ArrayList<>(List.of(title(c, p)));
+            for (int tab : new int[] {23, 21}) {
+                click(c, p, tab, ClickType.LEFT);
+                c.ticks(3);
+                titles.add(title(c, p));
+            }
+            boolean switched = titles.get(0).contains("수리 3,000원") && titles.get(1).contains("제거 3,000원")
+                    && titles.get(2).contains("수리 3,000원");
+            click(c, p, 27 + 27 + 1, ClickType.LEFT); // 가방 단축 칸 1번의 보호권
+            c.ticks(3);
+            boolean placed = top(c, p, 22).getAmount() == 2 && c.count(p, REPAIR_TICKET) == 0;
+            click(c, p, 22, ClickType.LEFT);
+            c.ticks(3);
+            boolean returned = c.count(p, REPAIR_TICKET) == 2;
+            click(c, p, 27 + 27 + 1, ClickType.LEFT);
+            c.ticks(3);
+            boolean again = c.count(p, REPAIR_TICKET) == 0;
+            click(c, p, 11, ClickType.LEFT);
+            c.ticks(3);
+            boolean list = size(c, p) == 54;
+            c.run(() -> p.player().closeInventory());
+            c.ticks(3);
+            boolean same = c.balance(p) == 10_000 && c.count(p, REPAIR_TICKET) == 2 && state(at(c, p, 0)).equals(gear);
+            c.check("EQ-desk-buttons", "의류 수리: 수리와 인첸트 제거를 단추로 바꾸고, 보호권을 올렸다 빼고, 뒤로는 고르는 창으로 간다. 닫으면 모두 그대로",
+                    switched && placed && returned && again && list && same, "제목=" + titles + " 올림=" + placed + " 뺌=" + returned
+                            + " 다시 올림=" + again + " 뒤로=" + list + " 닫은 뒤 그대로=" + same + " 보호권=" + c.count(p, REPAIR_TICKET));
+            c.clearInventory(p);
+        });
+    }
+
+    private static int size(Ctx c, Bot p) {
+        return c.main(() -> p.player().getOpenInventory().getTopInventory().getSize());
     }
 
     /** 누적 1,000회인 고장 난 도구와 보호권 2장을 들고 확인 화면에서 보호권을 켠다. */
