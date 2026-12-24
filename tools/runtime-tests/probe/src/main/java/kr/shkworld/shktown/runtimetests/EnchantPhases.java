@@ -278,13 +278,17 @@ final class EnchantPhases {
             c.ticks(3);
             boolean refused = !title(c, p).contains("시험용 옷");
             npc(c, p, "시험옷");
+            c.command(p, "작업대 시작", null, 300);
+            c.ticks(5);
+            var noticed = c.main(() -> p.player().getOpenInventory().getTitle());
+            boolean pictured = noticed.contains("<image:shktown:gui/test_wear>") && noticed.contains("작업대가 없습니다");
             press(c, p, 22);
             close(c, p);
             int wear = c.count(p, "shktown:test_wear_top");
             int kinds = c.main(() -> (int) java.util.Arrays.stream(p.player().getInventory().getStorageContents())
                     .filter(item -> item != null && !item.isEmpty()).count());
-            c.check("EN-test-wear", "시험용 옷은 NPC로만 열리고 모두 받기로 9종이 들어온다", refused && wear == 1 && kinds == 9,
-                    "직접=" + !refused + " 종류=" + kinds);
+            c.check("EN-test-wear", "시험용 옷은 NPC로만 열리고 모두 받기로 9종이 들어온다. 안내가 와도 배경 그림이 남는다",
+                    refused && wear == 1 && kinds == 9 && pictured, "직접=" + !refused + " 종류=" + kinds + " 안내 제목=" + noticed);
             c.clearInventory(p);
         });
     }

@@ -74,6 +74,7 @@ final class BenchScreenPhases {
         c.scenario("BS-cooking-list", COOK_REFS, () -> cookingList(c));
         c.scenario("BS-cooking-star", COOK_REFS, () -> cookingStar(c));
         c.scenario("BS-cooking-stations", COOK_REFS, () -> cookingStations(c));
+        c.scenario("BS-cooking-notice", COOK_REFS, () -> cookingNotice(c));
     }
 
     // ---- 목재 가공대, 용광로, 재활용
@@ -405,7 +406,6 @@ final class BenchScreenPhases {
         int row = find(c, cook, "name", "토마토 주스");
         pressAt(c, cook, row(row)[0], row(row)[1]);
         boolean filled = c.await(() -> onBench(cook) && c.count(cook, tomato) == 0, 3_000);
-        // 재료가 떨어졌다는 안내가 제목을 바로 덮으므로 결과를 본 그 틱에 적어 둔다
         var succeeded = new java.util.concurrent.atomic.AtomicBoolean();
         boolean ended = c.await(() -> {
             succeeded.set(title(cook).contains("성공"));
@@ -418,6 +418,51 @@ final class BenchScreenPhases {
         c.check("BS-cooking-stations", COOK_REFS, bad.isEmpty() && row > 0 && filled && ended && (success ? juice == 1 && tomatoes == 0 : juice == 0),
                 "어긋난 조리대=" + bad + " 믹서기: 올림=" + filled + " 결과 표시=" + ended + "(" + (success ? "성공" : "실패") + ") 주스=" + juice
                         + " 남은 토마토=" + tomatoes);
+    }
+
+    /** 안내가 와도 조리대 배경 그림과 진행 막대가 남고, 한 회분이 끝나면 결과가 멈춘 이유보다 먼저 보인다. 틱마다 제목을 적어 센다. */
+    private static void cookingNotice(Ctx c) {
+        var cook = worker(c, "bs_notice", "cooking");
+        c.ticks(20);
+        c.give(cook, "shktown:farming_tomato", 2);
+        c.give(cook, "shktown:facility_water", 1);
+        c.console("shkworkbench open " + cook.name + " cooking_blender");
+        c.await(() -> onBench(cook), T);
+        openList(c, cook);
+        pressAt(c, cook, CRAFTABLE[0], CRAFTABLE[1]);
+        int row = find(c, cook, "name", "토마토 주스");
+        pressAt(c, cook, row(row)[0], row(row)[1]);
+        c.await(() -> onBench(cook) && wb(c, cook, "state").equals("running"), T);
+        var titles = new ArrayList<String>();
+        var recorder = c.main(() -> org.bukkit.Bukkit.getScheduler().runTaskTimer(c.plugin, () -> titles.add(title(cook)), 1L, 1L));
+        c.ticks(30);
+        c.command(cook, "작업대 레시피 없는요리", null, 300);
+        c.await(() -> titles.stream().anyMatch(title -> title.contains("멈췄습니다")), 30_000);
+        c.ticks(60);
+        c.run(recorder::cancel);
+        c.command(cook, "작업대 닫기", null, 300);
+
+        long bare = titles.stream().filter(title -> !title.contains("<image:shktown:gui/cooking_base_blender>")).count();
+        var during = titles.stream().filter(title -> title.contains("없는요리") || title.contains("만들 수 없는")).toList();
+        long withBar = during.stream().filter(title -> title.contains("cooking_bar_")).count();
+        int stopped = first(titles, "멈췄습니다");
+        int result = Math.max(first(titles, "성공"), first(titles, "실패"));
+        long resultTicks = titles.stream().filter(title -> title.contains("성공") || title.contains("실패")).count();
+        long stoppedTicks = titles.stream().filter(title -> title.contains("멈췄습니다")).count();
+        c.check("BS-cooking-notice", COOK_REFS, row > 0 && bare == 0 && during.size() >= 35 && withBar == during.size()
+                        && result >= 0 && result < stopped && resultTicks >= 55 && stoppedTicks >= 35 && !titles.getLast().contains("멈췄습니다"),
+                "적은 틱=" + titles.size() + " 배경 없는 틱=" + bare + " 요리 중 안내 틱=" + during.size() + "(막대 있음 " + withBar + ") 결과 틱="
+                        + resultTicks + " 멈춘 이유 틱=" + stoppedTicks + " 결과가 먼저=" + (result < stopped) + " 안내 제목="
+                        + (during.isEmpty() ? "없음" : during.getFirst()) + " 마지막 제목=" + titles.getLast());
+    }
+
+    private static int first(List<String> titles, String word) {
+        for (int i = 0; i < titles.size(); i++) {
+            if (titles.get(i).contains(word)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     static boolean openList(Ctx c, Bot cook) {
