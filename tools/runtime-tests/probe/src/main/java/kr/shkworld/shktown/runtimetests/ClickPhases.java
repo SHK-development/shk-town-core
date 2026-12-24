@@ -5,8 +5,10 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Entity;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.util.Vector;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -67,7 +69,7 @@ final class ClickPhases {
         c.console("npc create click_npc --at " + at.getX() + "," + at.getY() + "," + at.getZ() + "," + at.getWorld().getName());
         c.await(() -> found(at) != null, T);
         c.console("npc select 0");
-        c.console("npc command add tell <p> " + CLICKED);
+        c.console("npc command add tellraw <p> \"" + CLICKED + "\"");
         c.ticks(20);
         var npc = c.main(() -> found(at));
         c.run(p::take);
@@ -107,7 +109,12 @@ final class ClickPhases {
     }
 
     private static void click(Ctx c, Bot p, Entity target) {
-        c.run(() -> Bukkit.getPluginManager().callEvent(new PlayerInteractEntityEvent(p.player(), target, EquipmentSlot.HAND)));
+        c.run(() -> {
+            // 실제 클릭처럼 닿은 자리 이벤트가 먼저 온다. GSit는 이것만 본다
+            var at = new PlayerInteractAtEntityEvent(p.player(), target, new Vector(0, 1, 0), EquipmentSlot.HAND);
+            Bukkit.getPluginManager().callEvent(at);
+            Bukkit.getPluginManager().callEvent(new PlayerInteractEntityEvent(p.player(), target, EquipmentSlot.HAND));
+        });
     }
 
     private static void stand(Ctx c, Bot bot, Location at, float yaw) {

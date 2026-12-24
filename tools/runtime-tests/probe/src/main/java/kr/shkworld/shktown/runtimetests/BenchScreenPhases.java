@@ -365,7 +365,9 @@ final class BenchScreenPhases {
         press.press("별 끄기", star(1), () -> wb(c, cook, "list_1_id").isEmpty() && listing(cook));
         c.check("BS-cooking-star", COOK_REFS, !id.isEmpty() && press.bad.isEmpty(), "레시피=" + id + " 누른 단추 " + press.count + "번, 어긋난 것 "
                 + press.bad + " 안내=" + said);
+        c.ticks(20); // 별을 누른 직후의 명령은 너무 빠르다고 무시된다
         c.command(cook, "작업대 닫기", null, 300);
+        c.await(() -> wb(c, cook, "state").equals("closed"), T);
     }
 
     private static int[] star(int row) {
@@ -403,10 +405,15 @@ final class BenchScreenPhases {
         int row = find(c, cook, "name", "토마토 주스");
         pressAt(c, cook, row(row)[0], row(row)[1]);
         boolean filled = c.await(() -> onBench(cook) && c.count(cook, tomato) == 0, 3_000);
-        boolean ended = c.await(() -> title(cook).contains("성공") || title(cook).contains("실패"), 30_000);
-        boolean success = c.main(() -> title(cook).contains("성공"));
+        // 재료가 떨어졌다는 안내가 제목을 바로 덮으므로 결과를 본 그 틱에 적어 둔다
+        var succeeded = new java.util.concurrent.atomic.AtomicBoolean();
+        boolean ended = c.await(() -> {
+            succeeded.set(title(cook).contains("성공"));
+            return succeeded.get() || title(cook).contains("실패");
+        }, 30_000);
         c.command(cook, "작업대 닫기", null, 300);
         c.ticks(10);
+        boolean success = succeeded.get();
         int juice = c.count(cook, "shktown:cooking_tomato_juice"), tomatoes = c.count(cook, tomato);
         c.check("BS-cooking-stations", COOK_REFS, bad.isEmpty() && row > 0 && filled && ended && (success ? juice == 1 && tomatoes == 0 : juice == 0),
                 "어긋난 조리대=" + bad + " 믹서기: 올림=" + filled + " 결과 표시=" + ended + "(" + (success ? "성공" : "실패") + ") 주스=" + juice

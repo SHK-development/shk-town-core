@@ -283,8 +283,11 @@ final class PlayedScreenPhases {
     private static void fillThenList(Ctx c, Bot cook) {
         c.give(cook, CARROT, 4);
         c.give(cook, COAL, 4);
+        c.run(cook::take);
         c.console("shkworkbench open " + cook.name + " cooking_pan");
-        c.await(() -> wb(c, cook, "station").equals("cooking_pan") && cook.player().getOpenInventory().getTopInventory().getSize() == 36, T);
+        if (!c.await(() -> wb(c, cook, "station").equals("cooking_pan") && cook.player().getOpenInventory().getTopInventory().getSize() == 36, T)) {
+            throw new IllegalStateException("조리대가 열리지 않음: 안내=" + c.main(cook::take));
+        }
         BenchScreenPhases.openList(c, cook);
         tap(c, cook, 168, 26);
         c.ticks(10);
@@ -345,12 +348,6 @@ final class PlayedScreenPhases {
                 && holder.getClass().getName().contains("shktown"), T);
         c.ticks(20);
         var keeper = lore(c, p);
-        int buy = c.main(() -> slot(p, "해금"));
-        if (buy >= 0) {
-            EquipmentPhases.click(c, p, buy, org.bukkit.event.inventory.ClickType.LEFT);
-            c.ticks(40);
-            keeper = lore(c, p);
-        }
         c.check("PS-commas", "화면 글의 1,000과 1,500 CD와 1,200 CD", life.stream().anyMatch(text -> text.equals("1,000")) && has(pro, "1,500 CD")
                 && has(keeper, "1,200 CD"), "생활=" + life + " 전문=" + pro + " 창고=" + keeper);
         c.run(() -> p.player().closeInventory());
@@ -371,16 +368,6 @@ final class PlayedScreenPhases {
         });
     }
 
-    private static int slot(Bot p, String name) {
-        var items = p.player().getOpenInventory().getTopInventory().getContents();
-        for (int i = 0; i < items.length; i++) {
-            if (items[i] != null && !items[i].isEmpty() && plain(items[i].effectiveName()).contains(name)) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
     private static String plain(net.kyori.adventure.text.Component text) {
         return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(text);
     }
@@ -388,7 +375,7 @@ final class PlayedScreenPhases {
     /** 스토브의 레시피 목록에서 닭고기 덮밥 정식을 찾아 재료가 보이는지 본다. */
     private static void stove(Ctx c) {
         var cook = worker(c, "ps_stove", "cooking");
-        c.console("shklicense grade " + cook.name + " cooking 2 " + Ctx.ADMIN_REASON);
+        c.console("shkpro grade " + cook.name + " cooking grade_2 " + Ctx.ADMIN_REASON);
         c.ticks(20);
         c.console("shkworkbench open " + cook.name + " cooking_stove");
         c.await(() -> wb(c, cook, "station").equals("cooking_stove"), T);
