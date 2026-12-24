@@ -579,9 +579,10 @@ final class SlaughterPhases {
                 .toList());
     }
 
+    /** 이 사람의 세션 동물 (종과 관계없이 주인 표식으로 찾는다). */
     static List<LivingEntity> animalsOf(Ctx c, Bot bot) {
-        var id = c.main(() -> bot.player().getUniqueId().toString());
-        return c.main(() -> animals(c).stream()
+        var id = bot.id.toString();
+        return c.main(() -> Bukkit.getWorlds().getFirst().getLivingEntities().stream()
                 .filter(entity -> id.equals(entity.getPersistentDataContainer().get(OWNER, PersistentDataType.STRING)))
                 .toList());
     }
