@@ -20,11 +20,12 @@ stations:
   # blocks에 {ref: wb_recycling_bench}라고 적으면 wb_recycling_bench_2, _3 …으로 저장한 지점도 같은 작업대가 된다.
   # min-grade: 이용 최소 등급 (any = 제한 없음), success-bonus: 성공률 보너스(%p), speed: 속도 배율
   # recipes: 이 작업대에서 쓸 레시피 ID (비우면 그 직업의 전부)
-  # screen: menu = 상자 화면(기본), glyphwork = 아래 glyphwork의 메뉴 (제작대만)
+  # screen: menu = 상자 화면(기본), glyphwork = 아래 glyphwork의 메뉴 (요리 조리대에는 쓰지 않는다)
   woodworking_basic:
     name: 목재 가공대
     profession: woodworking
     max-users: 1
+    screen: glyphwork
     blocks: []
   # 개선 가공대: 2급부터 이용 (기획서). 추가 효과는 미정이라 성공률 +2%p는 임시.
   woodworking_improved:
@@ -34,11 +35,13 @@ stations:
     min-grade: grade_2
     success-bonus: 2
     speed: 1.0
+    screen: glyphwork
     blocks: []
   smelting_furnace:
     name: 공용 용광로
     profession: smelting
     max-users: 0
+    screen: glyphwork
     blocks: []
   # 공용 제작대: 1대당 1명 (제작 기획서 다, CRAFT-REQ-007). 인원은 블록마다 센다. 무적존 위치는 건축팀 좌표를 받은 뒤 blocks에 넣는다.
   crafting_public:
@@ -52,6 +55,7 @@ stations:
     name: 재활용 작업대
     profession: recycling
     max-users: 1
+    screen: glyphwork
     blocks: []
   # 요리 조리대 (요리 기획서 COOK-REQ-010~012). 어느 레시피를 만드는지는 cooking.yml 레시피의 station 키가 정한다.
   # 도마·믹싱볼(클릭 조리, COOK-REQ-010)은 clicks: 시간 대신 작업대를 그 횟수만큼 좌클릭해야 한 번 판정한다. click-gap-ticks보다

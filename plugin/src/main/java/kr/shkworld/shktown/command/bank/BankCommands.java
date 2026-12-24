@@ -85,8 +85,9 @@ public final class BankCommands implements CommandExecutor {
         }
         if (args.length == 1 && args[0].equals("확인")) {
             transfers.confirm(player);
-        } else if (args.length == 2) {
-            transfers.request(player, args[0], args[1]);
+        } else if (args.length >= 1 && !args[0].isEmpty()) {
+            // 화면의 금액 칸에 "5000 원"처럼 띄어 적거나 비워 두어도 금액으로 읽고, 못 읽으면 금액 안내를 보인다
+            transfers.request(player, args[0], String.join(" ", List.of(args).subList(1, args.length)));
         } else {
             messages.send(player, "bank.transfer.usage", "command", label);
         }

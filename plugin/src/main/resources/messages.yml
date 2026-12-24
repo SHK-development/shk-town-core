@@ -1344,7 +1344,7 @@ bank:
   unavailable: '지금은 은행을 쓸 수 없습니다. 잠시 후 다시 시도해 주세요.'
   transfer:
     usage: '/<command> <플레이어> <금액> 으로 보내고, /<command> 확인 으로 확정합니다.'
-    bad-amount: '보낼 금액은 1원 이상 정수로 적어 주세요.'
+    bad-amount: '보낼 금액을 1 이상의 숫자로 적어 주세요. (예: 5,000)'
     unknown-player: '<name>님을 찾을 수 없습니다. 서버에 접속한 적 있는 이름이어야 합니다.'
     self: '나에게는 보낼 수 없습니다.'
     over-once: '한 번에 <limit>까지 보낼 수 있습니다.'

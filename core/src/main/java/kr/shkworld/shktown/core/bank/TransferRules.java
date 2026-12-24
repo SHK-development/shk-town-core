@@ -3,6 +3,7 @@ package kr.shkworld.shktown.core.bank;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * 송금 한도와 수수료 (bank.md BANK-REQ-002·004). 값은 설정에서 오는 임시값이다 (BANK-OPEN-001).
@@ -15,6 +16,8 @@ import java.util.Optional;
  * @param feeMax     수수료 최대 (0이면 상한 없음)
  */
 public record TransferRules(long maxOnce, long maxDay, BigDecimal feePercent, long feeMin, long feeMax) {
+    private static final Pattern AMOUNT = Pattern.compile("\\p{Nd}+|\\p{Nd}{1,3}([, ]\\p{Nd}{3})+");
+
     public enum Refusal { NOT_POSITIVE, OVER_ONCE, OVER_DAY }
 
     public TransferRules {
@@ -54,13 +57,23 @@ public record TransferRules(long maxOnce, long maxDay, BigDecimal feePercent, lo
         return Optional.empty();
     }
 
-    /** "1,000" "1000" 같은 입력. 숫자가 아니거나 소수·음수 기호가 있으면 비어 있다. */
+    /**
+     * "1,000" "1000" "1 000" "1000원" "1000 원" 같은 입력. 숫자가 아니거나 소수·음수 기호가 있으면 비어 있다.
+     * 쉼표와 띄어쓰기는 세 자리마다 있을 때만 받는다. "1 50"처럼 뜻이 분명하지 않은 것을 붙여 읽으면 다른 금액이 되기 때문이다.
+     */
     public static Optional<Long> parseAmount(String text) {
         if (text == null) {
             return Optional.empty();
         }
-        var digits = text.replace(",", "").trim();
-        if (digits.isEmpty() || digits.length() > 15 || !digits.chars().allMatch(Character::isDigit)) {
+        var number = text.strip();
+        if (number.endsWith("원")) {
+            number = number.substring(0, number.length() - 1).strip();
+        }
+        if (!AMOUNT.matcher(number).matches()) {
+            return Optional.empty();
+        }
+        var digits = number.replaceAll("[, ]", "");
+        if (digits.length() > 15) {
             return Optional.empty();
         }
         return Optional.of(Long.parseLong(digits));

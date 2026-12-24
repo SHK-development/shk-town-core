@@ -41,6 +41,22 @@ class TransferRulesTest {
     }
 
     @Test
+    void readsAmountsTheWayPlayersWriteThem() {
+        for (var text : new String[] {"5000", "5,000", "5 000", "5000원", "5,000원", "5000 원", " 5000  원 "}) {
+            assertEquals(Optional.of(5_000L), TransferRules.parseAmount(text), text);
+        }
+        assertEquals(Optional.of(1_250_000L), TransferRules.parseAmount("1,250,000 원"));
+    }
+
+    /** 붙여 읽으면 적은 사람의 뜻과 다른 금액이 될 수 있는 것은 거절한다. */
+    @Test
+    void neverGuessesAnUnclearAmount() {
+        for (var text : new String[] {"", "원", "1 50", "5 0", "50,00", "1,0000", "5000 1", "홍길동 5000", "5000 홍길동", "5만", "5000원원", "5000 won"}) {
+            assertEquals(Optional.empty(), TransferRules.parseAmount(text), text);
+        }
+    }
+
+    @Test
     void rejectsBadSettings() {
         assertThrows(IllegalArgumentException.class, () -> new TransferRules(0, 1, BigDecimal.ZERO, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new TransferRules(10, 5, BigDecimal.ZERO, 0, 0));
