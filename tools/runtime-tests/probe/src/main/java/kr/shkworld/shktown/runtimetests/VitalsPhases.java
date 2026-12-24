@@ -115,6 +115,15 @@ final class VitalsPhases {
         c.ticks(5); // 리스폰 다음 틱에 다시 건다
     }
 
+    /**
+     * 능력치 상태에 맞춰 고정되는 허기와 이동. 평화로움에서는 허기가 저절로 1씩 오르므로 제품이 1 낮게 둔다
+     * (VitalsService.foodLevel: 20이면 음식을 먹을 수 없고, 7이면 달릴 수 있다).
+     */
+    private static String body(Ctx c, UUID id, int food) {
+        boolean peaceful = c.main(() -> online(id).getWorld().getDifficulty()) == Difficulty.PEACEFUL;
+        return (peaceful ? food - 1 : food) + " normal";
+    }
+
     /** 정한 값에서 접속 중 시간 감소(0.5/분)만큼 줄었을 수 있다: 정한 값 이하, 1 미만 차이. */
     private static boolean near(double stored, double set) {
         return stored <= set && stored > set - 1;
@@ -137,8 +146,8 @@ final class VitalsPhases {
             c.ticks(2);
             var ate = body(c, id);
             var value = hunger(c, p);
-            c.check("VT-empty", "0이면 허기 6(달리기 불가)이고 생활 작업은 된다, 건빵으로 회복하면 풀림 (V2)",
-                    loaded && empty.equals("6 normal") && !nodeBlocked && !fishBlocked && ate.equals("19 normal")
+            c.check("VT-empty", "0이면 허기 6(평화로움 5, 달리기 불가)이고 생활 작업은 된다, 건빵으로 회복하면 풀림 (V2)",
+                    loaded && empty.equals(body(c, id, 6)) && !nodeBlocked && !fishBlocked && ate.equals(body(c, id, 19))
                             && value.equals("hunger 5/100 (low)"), // 건빵 5(POL-109)는 낮음 기준(20) 이하
                     "읽음=" + loaded + " 0일때=[" + empty + "] 노드거부=" + nodeBlocked + " 낚시거부=" + fishBlocked
                             + " 먹은뒤=[" + ate + "] 값=[" + value + "]");
@@ -179,8 +188,8 @@ final class VitalsPhases {
             set(c, p, BOT, 50);
             dieAndRespawn(c, id);
             var normalAfter = body(c, id);
-            c.check("VT-respawn", "리스폰해도 0이면 허기 6, 정상이면 허기 19 (V3)",
-                    emptyAfter.equals("6 normal") && normalAfter.equals("19 normal"),
+            c.check("VT-respawn", "리스폰해도 0이면 허기 6, 정상이면 허기 19, 평화로움은 1씩 낮다 (V3)",
+                    emptyAfter.equals(body(c, id, 6)) && normalAfter.equals(body(c, id, 19)),
                     "0 리스폰=[" + emptyAfter + "] 50 리스폰=[" + normalAfter + "]");
         });
 
@@ -207,12 +216,13 @@ final class VitalsPhases {
             boolean logged = c.await(() -> c.serverLog().contains("능력치를 읽지 못해 이번 접속 동안 능력치를 적용하지 않습니다"), T);
             var refused = c.command(q, "shkvitals set " + other + " hunger 5", "hunger", 3_000);
             var food = body(c, q.id);
+            var normal = body(c, q.id, 19);
             c.docker("start", "core.container");
             c.run(q::quit);
             c.sleep(3_000);
             long rows = c.coreScalar("SELECT COUNT(*) FROM player_vitals WHERE player_uuid = ?", q.id.toString());
-            c.check("VT-loadfail", "읽기 실패: SEVERE, 적용 안 함(허기 19, 설정 거부), 최대치로 저장 안 함 (V4)",
-                    logged && Ctx.has(refused, "읽지 못했거나") && food.equals("19 normal") && rows == 0,
+            c.check("VT-loadfail", "읽기 실패: SEVERE, 적용 안 함(허기 19 또는 평화로움 18, 설정 거부), 최대치로 저장 안 함 (V4)",
+                    logged && Ctx.has(refused, "읽지 못했거나") && food.equals(normal) && rows == 0,
                     "로그=" + logged + " 설정=" + refused + " 몸=[" + food + "] 행=" + rows);
         });
 
