@@ -149,11 +149,11 @@ final class SlaughterTicketSales {
                     }
                     case HELD -> {
                         finished.run();
-                        messages.send(player, "common.purchase-held");
+                        messages.tell(player, "common.purchase-held");
                     }
                     case RECORD_FAILED -> {
                         finished.run();
-                        messages.send(player, "common.purchase-record-failed");
+                        messages.tell(player, "common.purchase-record-failed");
                     }
                 }
             });

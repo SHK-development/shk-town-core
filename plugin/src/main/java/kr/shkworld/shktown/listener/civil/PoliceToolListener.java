@@ -283,7 +283,7 @@ public final class PoliceToolListener implements Listener {
         plugin.getLogger().info("[경찰] 체포: 경찰=" + officer.getUniqueId() + ", 체포된 사람=" + suspect.getUniqueId()
                 + ", 압수한 도난품 " + goods + "개");
         messages.send(officer, "civil.tools.arrested", "target", suspect.getName());
-        messages.send(suspect, "civil.tools.arrested-target", "officer", officer.getName(), "seconds", seconds);
+        messages.tell(suspect, "civil.tools.arrested-target", "officer", officer.getName(), "seconds", seconds);
     }
 
     // ----------------------------------------------------------------

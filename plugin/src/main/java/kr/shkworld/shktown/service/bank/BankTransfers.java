@@ -238,7 +238,7 @@ public final class BankTransfers implements Listener {
                             plugin.getLogger().severe("송금 결과 기록 실패, 거래가 INTENT로 남음: tx=" + started.txId()
                                     + ", " + settlement + ", debit=" + started.debit());
                             outcome(request.sender(), Outcome.HELD);
-                            notify(request.sender(), text("bank.transfer.held"));
+                            tell(request.sender(), text("bank.transfer.held"));
                         });
             }
         }
@@ -260,7 +260,7 @@ public final class BankTransfers implements Listener {
                     messages.show(sender, text("bank.transfer.sent", "name", request.receiverName(), "amount", won(request.amount()),
                             "fee", won(request.fee()), "balance", won((long) Math.floor(balance(sender)))));
                 }
-                notify(request.receiver(), text("bank.transfer.received", "name", request.senderName(),
+                tell(request.receiver(), text("bank.transfer.received", "name", request.senderName(),
                         "amount", won(request.amount())));
                 ledger.committed(request.sender());
                 ledger.committed(request.receiver());
@@ -271,7 +271,7 @@ public final class BankTransfers implements Listener {
                 plugin.getLogger().warning("송금 보류: tx=" + started.txId() + ", sender=" + request.sender()
                         + ", receiver=" + request.receiver() + ", debit=" + started.debit());
                 outcome(request.sender(), Outcome.HELD);
-                notify(request.sender(), text("bank.transfer.held"));
+                tell(request.sender(), text("bank.transfer.held"));
             }
         }
     }
@@ -342,7 +342,7 @@ public final class BankTransfers implements Listener {
                 tasks.run(id, connection -> JdbcTransaction.run(connection, c -> storage.takeUnnotified(c, id)),
                         missed -> {
                             if (missed.count() > 0) {
-                                notify(id, text("bank.transfer.missed", "count", String.valueOf(missed.count()),
+                                tell(id, text("bank.transfer.missed", "count", String.valueOf(missed.count()),
                                         "amount", won(missed.total())));
                             }
                             refreshIfOnline(id);
@@ -556,6 +556,14 @@ public final class BankTransfers implements Listener {
         var player = plugin.getServer().getPlayer(id);
         if (player != null) {
             messages.show(player, message);
+        }
+    }
+
+    /** 받은 돈, 놓친 송금, 보류처럼 채팅에 남겨야 하는 안내. */
+    private void tell(UUID id, Component message) {
+        var player = plugin.getServer().getPlayer(id);
+        if (player != null) {
+            messages.tell(player, message);
         }
     }
 

@@ -54,6 +54,10 @@ class WorkbenchBoardTest {
         assertEquals("58", WorkbenchBoard.percent(0.58 * 100));
         assertEquals("5", WorkbenchBoard.seconds(5));
         assertEquals("4.5", WorkbenchBoard.seconds(4.5));
+        assertEquals("0", WorkbenchBoard.progress(0));
+        assertEquals("33.3", WorkbenchBoard.progress(1 / 3.0));
+        assertEquals("99.9", WorkbenchBoard.progress(0.9999));
+        assertEquals("100", WorkbenchBoard.progress(1));
     }
 
     @Test

@@ -376,7 +376,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 }
                 case TO_REGULAR -> {
                     shift.premium = false;
-                    messages.send(player, "parttime.premium-lapsed", "minutes", pay.maxMinutes(false));
+                    messages.tell(player, "parttime.premium-lapsed", "minutes", pay.maxMinutes(false));
                 }
                 case NONE, EXTEND -> { } // 늘리기는 급여를 준 직후에만 본다
             }
@@ -390,7 +390,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 if (pay.premiumChange(shift.premium, premium.test(player.getUniqueId()), shift.paid)
                         == PartTimePay.PremiumChange.EXTEND) {
                     shift.premium = true;
-                    messages.send(player, "parttime.extended", "minutes", pay.maxMinutes(true));
+                    messages.tell(player, "parttime.extended", "minutes", pay.maxMinutes(true));
                 }
                 if (shift.paid >= pay.maxPeriods(shift.premium)) {
                     end(player, "parttime.finished", true);
@@ -426,7 +426,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
             plugin.getLogger().warning("[알바] 급여를 처리하지 못했습니다: player=" + id + ", " + key);
             var player = plugin.getServer().getPlayer(id);
             if (player != null) {
-                messages.send(player, "parttime.pay-failed");
+                messages.tell(player, "parttime.pay-failed");
             }
         });
     }
@@ -437,7 +437,7 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
                 result -> {
                     var player = plugin.getServer().getPlayer(id);
                     if (player != null) {
-                        messages.send(player, "parttime.pay-failed");
+                        messages.tell(player, "parttime.pay-failed");
                     }
                 },
                 () -> plugin.getLogger().severe("[알바] 국고 반환 실패, 수동 보정 필요: " + key + " " + amount));

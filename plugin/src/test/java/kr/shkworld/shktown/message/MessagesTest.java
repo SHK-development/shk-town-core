@@ -187,4 +187,33 @@ class MessagesTest {
         append(messages.get(key), out);
         return out.toString();
     }
+
+    /** 화면이 맡은 결과는 채팅에 보내지 않고, 채팅에 남길 안내는 화면이 있어도 보낸다 (개발자 2026-12-24). */
+    @Test
+    void resultsTakenByTheScreenStayOutOfChat() {
+        var messages = Messages.defaults();
+        var chat = new java.util.ArrayList<Component>();
+        var shown = new java.util.ArrayList<Component>();
+        var id = java.util.UUID.randomUUID();
+        var player = (org.bukkit.entity.Player) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{org.bukkit.entity.Player.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getUniqueId" -> id;
+                    case "sendMessage" -> {
+                        chat.add((Component) args[0]);
+                        yield null;
+                    }
+                    default -> null;
+                });
+        var open = new boolean[]{true};
+        messages.onSent((who, message) -> shown.add(message));
+        messages.onScreen((who, message) -> open[0]);
+        messages.send(player, "common.no-permission");
+        assertEquals(0, chat.size());
+        messages.tell(player, "common.no-permission");
+        assertEquals(1, chat.size());
+        open[0] = false;
+        messages.send(player, "common.no-permission");
+        assertEquals(2, chat.size());
+        assertEquals(3, shown.size(), "안내 칸에는 셋 다 보인다");
+    }
 }

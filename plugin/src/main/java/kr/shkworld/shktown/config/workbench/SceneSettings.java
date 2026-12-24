@@ -7,11 +7,11 @@ import org.bukkit.configuration.ConfigurationSection;
  * 작업대 Glyphwork 화면 설정 ({@code workbench.yml}의 {@code glyphwork}). 화면을 쓰는 작업대는 {@code stations.<ID>.screen}이 정한다.
  *
  * @param menu          메뉴의 기본 이름. 글꼴에 따라 뒤에 {@code -이름}이 더 붙는다
- * @param redrawTicks   진행 중에 화면을 다시 그리는 간격
+ * @param redrawTicks   진행 중에 화면을 다시 그리는 가장 짧은 간격. 막대가 움직이지 않으면 더 오래 그리지 않는다
  * @param openWaitTicks 열라고 한 뒤 이 시간 안에 화면이 나타나지 않으면 작업대를 닫는다
  */
 public record SceneSettings(String menu, int redrawTicks, int openWaitTicks) {
-    public static final SceneSettings DEFAULT = new SceneSettings("shk-workbench", 10, 40);
+    public static final SceneSettings DEFAULT = new SceneSettings("shk-workbench", 2, 40);
 
     public SceneSettings {
         if (menu.isBlank() || menu.contains(" ")) {

@@ -171,7 +171,7 @@ public final class BusRides implements Listener {
         if (task == null) {
             task = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1, CHECK_TICKS);
         }
-        messages.send(player, "transit-use.bus.boarded", "line", route.label(), "bell", bellHint(cabin));
+        messages.tell(player, "transit-use.bus.boarded", "line", route.label(), "bell", bellHint(cabin));
         events.record(player, TransitUse.EVENT_RIDE, TransitMode.BUS.key());
     }
 
@@ -193,7 +193,7 @@ public final class BusRides implements Listener {
         if (!near(ride.player.getLocation(), ride.cabin.spot(), ride.cabin.radius())) {
             // 걸어서 벗어났다. 지금 자리를 그대로 둔다. 다른 것이 옮긴 경우는 onTeleport가 먼저 처리한다.
             settle(ride, "", "left");
-            messages.send(ride.player, "transit-use.bus.left");
+            messages.tell(ride.player, "transit-use.bus.left");
             return;
         }
         if (activeStates.apply(ride.player).stream().anyMatch(state -> state.endsRide() && current.blocked().contains(state))) {
@@ -220,7 +220,7 @@ public final class BusRides implements Listener {
             }
             passStop(ride, stop, name(current, ride.trip.nextStop()));
             if (arrival.lastVisit()) {
-                messages.send(ride.player, "transit-use.bus.last-loop", "station", stop.name());
+                messages.tell(ride.player, "transit-use.bus.last-loop", "station", stop.name());
             }
         }
         var phase = ride.trip.phase(now());
@@ -254,7 +254,7 @@ public final class BusRides implements Listener {
             }
             if (moved instanceof TripFareService.Move.Moved) {
                 settle(ride, stop.id(), reason);
-                messages.send(player, reason.isEmpty() ? "transit-use.bus.alighted" : "transit-use.bus.last-loop-ended",
+                messages.tell(player, reason.isEmpty() ? "transit-use.bus.alighted" : "transit-use.bus.last-loop-ended",
                         "station", stop.name());
                 chime(player);
                 return;
@@ -278,7 +278,7 @@ public final class BusRides implements Listener {
                 return;
             }
             if (moved instanceof TripFareService.Move.Moved) {
-                messages.send(ride.player, "transit-use.bus.put-off." + reason, "station", ride.stop.name());
+                messages.tell(ride.player, "transit-use.bus.put-off." + reason, "station", ride.stop.name());
                 if (reason.equals("blocked")) {
                     settle(ride, ride.stop.id(), reason);
                 } else {
@@ -298,7 +298,7 @@ public final class BusRides implements Listener {
                 return;
             }
             if (moved) {
-                messages.send(ride.player, "transit-use.bus.returned");
+                messages.tell(ride.player, "transit-use.bus.returned");
                 giveBack(ride, SafeTeleportMover.NO_SAFE_SPOT);
             } // 실패하면 다음 정류장에서 다시 내린다
         });
@@ -389,7 +389,7 @@ public final class BusRides implements Listener {
     public void onTeleport(PlayerTeleportEvent event) {
         var ride = riding.get(event.getPlayer().getUniqueId());
         if (ride != null && !ride.moving && !near(event.getTo(), ride.cabin.spot(), ride.cabin.radius())) {
-            messages.send(ride.player, "transit-use.bus.left");
+            messages.tell(ride.player, "transit-use.bus.left");
             giveBack(ride, "moved-away");
         }
     }

@@ -198,7 +198,7 @@ final class CustodyJournal {
             }
             items.forEach(item -> giveOrDrop(player, item));
             player.saveData();
-            messages.send(player, "workbench.custody.returned");
+            messages.tell(player, "workbench.custody.returned");
             plugin.getLogger().info("요리 투입물 반환: player=" + playerId + ", station=" + saved.get().stationId()
                     + ", " + items.size() + "묶음");
             ready.add(playerId);

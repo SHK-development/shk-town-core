@@ -3,12 +3,14 @@ package kr.shkworld.shktown.listener.equipment;
 import kr.shkworld.shktown.config.equipment.EquipmentConfig;
 import kr.shkworld.shktown.core.equipment.EquipSlot;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.listener.OwnNotice;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.equipment.EquipmentService;
 import kr.shkworld.shktown.service.equipment.EquipmentService.Outcome;
 import kr.shkworld.shktown.service.equipment.EquipmentService.Worn;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -64,14 +66,19 @@ public final class EquipmentMenu implements Listener {
         return holder instanceof Menu;
     }
 
-    private static final class Menu implements InventoryHolder {
+    private static final class Menu implements InventoryHolder, OwnNotice {
         private Inventory inventory;
         /** 제목에 실패 이유가 떠 있다 */
-        private boolean notice;
+        private int noticedAt = -1;
 
         @Override
         public Inventory getInventory() {
             return inventory;
+        }
+
+        @Override
+        public int noticedAt() {
+            return noticedAt;
         }
     }
 
@@ -102,7 +109,7 @@ public final class EquipmentMenu implements Listener {
     /** @param notice 제목에 보일 실패 이유. 창이 열려 있으면 채팅을 읽을 수 없어 제목으로 알린다. 없으면 null */
     private void open(Player player, Component notice) {
         var menu = new Menu();
-        menu.notice = notice != null;
+        menu.noticedAt = notice == null ? -1 : Bukkit.getCurrentTick();
         menu.inventory = plugin.getServer().createInventory(menu, SIZE, notice == null ? messages.get("equipment.title")
                 : messages.get("equipment.title-notice", "text", notice));
         draw(player, menu.inventory);
@@ -182,7 +189,7 @@ public final class EquipmentMenu implements Listener {
             case UNREADABLE -> messages.get("equipment.notice.unreadable");
             default -> null;
         };
-        if (notice != null || menu.notice) {
+        if (notice != null || menu.noticedAt >= 0) {
             open(player, notice);
         } else {
             draw(player, menu.inventory);
@@ -272,7 +279,7 @@ public final class EquipmentMenu implements Listener {
             }
             if (!outcome.done()) {
                 open(player, messages.get("equipment.notice." + outcome.result().name().toLowerCase(Locale.ROOT)));
-            } else if (menu.notice) {
+            } else if (menu.noticedAt >= 0) {
                 open(player);
             } else {
                 draw(player, menu.inventory);

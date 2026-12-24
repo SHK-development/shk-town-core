@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import kr.shkworld.shktown.core.credit.CreditTypes;
 import kr.shkworld.shktown.core.equipment.EquipSlot;
+import kr.shkworld.shktown.listener.OwnNotice;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.equipment.EquipmentService;
 import kr.shkworld.shktown.service.equipment.EquipmentService.Outcome;
@@ -16,6 +17,7 @@ import kr.shkworld.shktown.service.equipment.LookService;
 import kr.shkworld.shktown.service.equipment.LookUnlock;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -57,15 +59,20 @@ public final class LookMenu implements Listener {
         return holder instanceof Menu;
     }
 
-    private static final class Menu implements InventoryHolder {
+    private static final class Menu implements InventoryHolder, OwnNotice {
         private Inventory inventory;
-        private boolean notice;
+        private int noticedAt = -1;
         /** 한 번 눌러 확인을 기다리는 해금 가격. 아직 누르지 않았으면 0 */
         private long confirming;
 
         @Override
         public Inventory getInventory() {
             return inventory;
+        }
+
+        @Override
+        public int noticedAt() {
+            return noticedAt;
         }
     }
 
@@ -113,7 +120,7 @@ public final class LookMenu implements Listener {
 
     private void open(Player player, Component notice, long confirming) {
         var menu = new Menu();
-        menu.notice = notice != null;
+        menu.noticedAt = notice == null ? -1 : Bukkit.getCurrentTick();
         menu.confirming = confirming;
         var state = looks.unlocked(player) ? "open" : "locked";
         menu.inventory = plugin.getServer().createInventory(menu, SIZE, notice == null ? messages.get("equipment-look.title." + state)
@@ -237,7 +244,7 @@ public final class LookMenu implements Listener {
     private void show(Player player, Menu menu, Outcome outcome) {
         if (!outcome.done()) {
             open(player, messages.get("equipment.notice." + outcome.result().name().toLowerCase(Locale.ROOT)), 0);
-        } else if (menu.notice) {
+        } else if (menu.noticedAt >= 0) {
             open(player);
         } else {
             draw(player, menu.inventory);

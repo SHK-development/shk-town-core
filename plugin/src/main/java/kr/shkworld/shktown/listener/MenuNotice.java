@@ -36,7 +36,8 @@ public final class MenuNotice implements Listener {
     /** 상자 창 제목에 들어가는 폭(픽셀). 창 176에서 양쪽 여백 8씩을 뺀 값보다 조금 좁다. */
     static final int TITLE_WIDTH = 158;
     private static final long PAGE_TICKS = 40;
-    private static final int JOIN_TICKS = 10;
+    /** 거의 동시에 온 안내로 보는 간격. 연달아 누른 단추의 결과까지 이어 붙이면 앞의 결과가 남아 보인다. */
+    private static final int JOIN_TICKS = 3;
     /** 메뉴를 닫고 처리한 뒤 결과를 알리고 다시 여는 메뉴(선물함)를 기다리는 시간. */
     private static final int REOPEN_TICKS = 40;
     /** 클릭 한 번에 오는 신호들은 이 안에 온다. */
@@ -221,9 +222,18 @@ public final class MenuNotice implements Listener {
         }
     }
 
-    /** 안내를 제목에 보여 주는 창을 보고 있는가. */
-    public static boolean showsTo(Player player) {
-        return noticeable(player.getOpenInventory());
+    /** 우리 창을 보고 있거나, 결과를 알린 뒤 다시 열 창을 방금 닫았는가. 메인 스레드. */
+    boolean near(Player player) {
+        var closedAt = closed.get(player.getUniqueId());
+        var holder = player.getOpenInventory().getTopInventory().getHolder(false);
+        return noticeable(player.getOpenInventory()) || holder instanceof OwnNotice
+                || closedAt != null && plugin.getServer().getCurrentTick() - closedAt <= REOPEN_TICKS;
+    }
+
+    /** {@code sentAt} 틱에 보낸 안내가 보고 있는 창에 보이는가. */
+    static boolean showsTo(Player player, int sentAt) {
+        var view = player.getOpenInventory();
+        return noticeable(view) || view.getTopInventory().getHolder(false) instanceof OwnNotice own && own.noticedAt() >= sentAt;
     }
 
     private static boolean noticeable(InventoryView view) {

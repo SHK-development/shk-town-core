@@ -8,6 +8,7 @@ import kr.shkworld.shktown.persistence.gift.GiftStorage;
 import kr.shkworld.shktown.persistence.gift.GiftStorage.Gift;
 import kr.shkworld.shktown.service.equipment.EquipmentService;
 import kr.shkworld.shktown.service.equipment.EquipmentStore.Mail;
+import kr.shkworld.shktown.service.gift.GiftBadge;
 import kr.shkworld.shktown.task.PlayerTasks;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * 선물함: 플레이어 {@code /선물함 [받기 <번호>|모두받기]}, 관리자 {@code /shkgift <give|list>}.
@@ -35,9 +37,14 @@ public final class GiftCommands {
     private final kr.shkworld.shktown.service.audit.AdminAudit audit;
     /** 소지품이 가득 차 보관한 장비 (EQUIP-REQ-032). 장비 기능이 꺼져 있으면 null. */
     private final EquipmentService equipment;
+    private final GiftBadge badge;
+    /** 폰 화면이 열려 있는가. 폰의 선물함 쪽은 받을 선물이 없다는 글을 스스로 보인다. */
+    private final Predicate<Player> onPhone;
 
     public GiftCommands(JavaPlugin plugin, GiftStorage storage, PlayerTasks tasks, Messages messages, kr.shkworld.shktown.service.audit.AdminAudit audit,
-                        EquipmentService equipment) {
+                        EquipmentService equipment, GiftBadge badge, Predicate<Player> onPhone) {
+        this.badge = badge;
+        this.onPhone = onPhone;
         this.equipment = equipment;
         this.audit = audit;
         this.plugin = plugin;
@@ -114,7 +121,7 @@ public final class GiftCommands {
                     player.closeInventory();
                 }
                 if (!refresh) { // 다 받은 뒤 다시 열 때는 "받았습니다" 안내만 남긴다
-                    messages.result(player, "gift.empty");
+                    empty(player);
                 }
                 return;
             }
@@ -154,6 +161,14 @@ public final class GiftCommands {
         menu.inventory.setItem(CLOSE_SLOT, button(org.bukkit.Material.BARRIER, "gift.menu-close", null));
     }
 
+    /** 받을 것이 없다. */
+    private void empty(Player player) {
+        badge.recount(player);
+        if (!onPhone.test(player)) {
+            messages.send(player, "gift.empty");
+        }
+    }
+
     private List<Mail> mails(Player player) {
         return equipment == null ? List.of() : equipment.mail(player);
     }
@@ -190,6 +205,7 @@ public final class GiftCommands {
             case UNREADABLE -> messages.send(player, "equipment.menu-unreadable");
             default -> messages.send(player, "gift.not-found");
         }
+        badge.recount(player);
         return result;
     }
 
@@ -360,16 +376,16 @@ public final class GiftCommands {
         tasks.run(player, c -> storage.claimable(c, player.getUniqueId(), System.currentTimeMillis(), firstSeen), gifts -> {
             var mails = mails(player);
             if (gifts.isEmpty() && mails.isEmpty()) {
-                messages.result(player, "gift.empty");
+                empty(player);
                 return;
             }
-            messages.send(player, "gift.list-header", "count", mails.size() + gifts.size());
+            messages.tell(player, "gift.list-header", "count", mails.size() + gifts.size());
             for (var mail : mails) {
-                messages.send(player, "equipment.mail-entry", "item", mail.item() == null ? messages.get("equipment.menu-unreadable")
+                messages.tell(player, "equipment.mail-entry", "item", mail.item() == null ? messages.get("equipment.menu-unreadable")
                         : mail.item().effectiveName());
             }
             for (var gift : gifts) {
-                messages.send(player, "gift.list-entry", "id", gift.id(), "item", gift.itemId(),
+                messages.tell(player, "gift.list-entry", "id", gift.id(), "item", gift.itemId(),
                         "amount", gift.amount(), "memo", gift.memo() == null ? "" : gift.memo());
             }
         }, () -> messages.send(player, "gift.unavailable"));
@@ -411,7 +427,11 @@ public final class GiftCommands {
             var candidates = onlyId == null ? gifts : gifts.stream().filter(g -> g.id() == onlyId).toList();
             if (candidates.isEmpty()) {
                 if (!quiet) {
-                    messages.result(player, onlyId == null ? "gift.empty" : "gift.not-found");
+                    if (onlyId == null) {
+                        empty(player);
+                    } else {
+                        messages.send(player, "gift.not-found");
+                    }
                 }
                 after.run();
                 return;
@@ -490,6 +510,7 @@ public final class GiftCommands {
             }
         }
         player.saveData();
+        badge.recount(player);
         messages.send(player, "gift.claimed", "count", given);
         if (skipped > 0) {
             messages.send(player, "gift.left-over", "count", skipped);
@@ -584,7 +605,8 @@ public final class GiftCommands {
                     var notice = messages.get("gift.arrived");
                     for (var p : plugin.getServer().getOnlinePlayers()) {
                         if (finalTarget == null || p.getUniqueId().equals(finalTarget)) {
-                            messages.show(p, notice);
+                            badge.recount(p);
+                            messages.tell(p, notice);
                         }
                     }
                 });

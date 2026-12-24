@@ -12,7 +12,7 @@ import java.util.Locale;
 
 /**
  * {@code %shkworkbench_<키>%}: 열린 작업대의 읽기 전용 상태 (UI 연동 규약, workbench.md).
- * state(closed|idle|running|stopped), station, station_name, recipe, recipe_name, progress(0~100 정수),
+ * state(closed|idle|running|stopped), station, station_name, recipe, recipe_name, progress(0~100, 소수 첫째 자리까지),
  * elapsed, remaining(초, 소수 1자리), duration(초, 정수면 소수 없이), produced, failed, rate(성공률 %, 소수점 버림), reason,
  * last(success|failure),
  * input_<1~10>_(material|name|required|owned), output_material, output_name ({@link WorkbenchMaterials}).
@@ -73,7 +73,7 @@ public final class WorkbenchPlaceholders extends PlaceholderExpansion {
             case "station_name" -> s.stationName();
             case "recipe" -> s.recipe();
             case "recipe_name" -> s.recipeName();
-            case "progress" -> String.valueOf((int) Math.floor(s.progress() * 100));
+            case "progress" -> WorkbenchBoard.progress(s.progress());
             case "elapsed" -> one(s.elapsedSeconds());
             case "duration" -> WorkbenchBoard.seconds(s.cycleSeconds());
             case "remaining" -> one(Math.max(0, s.cycleSeconds() - s.elapsedSeconds()));

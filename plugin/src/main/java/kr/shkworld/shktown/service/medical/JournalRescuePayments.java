@@ -245,7 +245,7 @@ public final class JournalRescuePayments implements RescuePayments {
     private void send(UUID player, Component message) {
         var online = plugin.getServer().getPlayer(player);
         if (online != null) {
-            messages.show(online, message);
+            messages.tell(online, message);
         }
     }
 

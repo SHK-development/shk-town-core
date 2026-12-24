@@ -125,25 +125,25 @@ public final class ProfessionalLicenseCommands implements CommandExecutor {
         var id = player.getUniqueId();
         record View(ProfessionalLicenseService.SlotUsage usage, List<ProfessionalLicenseService.EquippedLicense> equipped) {}
         tasks.runSelfConnecting(id, () -> new View(licenses.getSlotUsage(id), licenses.getEquippedLicenses(id)), view -> {
-            messages.send(player, "professional.slots", "used", view.usage().used(),
+            messages.tell(player, "professional.slots", "used", view.usage().used(),
                     "capacity", view.usage().capacity());
             if (view.usage().head()) {
-                messages.send(player, "professional.head-slots", "capacity", view.usage().capacity());
+                messages.tell(player, "professional.head-slots", "capacity", view.usage().capacity());
             }
             if (view.equipped().isEmpty()) {
-                messages.send(player, "professional.none-equipped");
+                messages.tell(player, "professional.none-equipped");
             }
             var names = new ArrayList<String>();
             for (var equipped : view.equipped()) {
                 var profession = professions.get(equipped.licenseId());
                 String name = profession == null ? equipped.licenseId() : profession.name();
                 names.add(name);
-                messages.send(player, "professional.entry", "job", name,
+                messages.tell(player, "professional.entry", "job", name,
                         "grade", ProfessionalGrade.ofCode(equipped.gradeCode()).label(), "xp", equipped.experience(),
                         "slots", profession == null ? 1 : licenses.occupancy(profession.license()));
             }
             if (!names.isEmpty()) {
-                messages.send(player, "professional.relinquish-hint");
+                messages.tell(player, "professional.relinquish-hint");
             }
         }, () -> messages.send(player, "professional.unavailable"));
     }

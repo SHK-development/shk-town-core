@@ -160,7 +160,7 @@ public final class CityHallArrivals implements Listener {
         if (settings.waitingLocation() != null) {
             player.teleport(settings.waitingLocation());
         }
-        messages.send(player, "cityhall.arrival-waiting", "minutes", minutes(waitMillis()), "time", time(waitMillis()));
+        messages.tell(player, "cityhall.arrival-waiting", "minutes", minutes(waitMillis()), "time", time(waitMillis()));
         var alert = messages.get("cityhall.arrival-staff-alert", "player", player.getName());
         for (var staff : plugin.getServer().getOnlinePlayers()) {
             if (onDuty.test(staff)) {
@@ -191,7 +191,7 @@ public final class CityHallArrivals implements Listener {
                 waiting.put(id, arrival);
                 long left = arrival.remainingMillis(System.currentTimeMillis(), waitMillis());
                 if (left > 0) {
-                    messages.send(online, "cityhall.arrival-resume", "minutes", minutes(left), "time", time(left));
+                    messages.tell(online, "cityhall.arrival-resume", "minutes", minutes(left), "time", time(left));
                 } // 이미 지났으면 다음 판정에서 바로 심화 (AC-004)
             });
         }, () -> plugin.getLogger().warning("[시청 전입] 상태 읽기 실패: " + id));
@@ -287,7 +287,7 @@ public final class CityHallArrivals implements Listener {
         }
         String playerName = player == null ? plugin.getServer().getOfflinePlayer(id).getName() : player.getName();
         if (player != null) {
-            messages.send(player, "cityhall.arrival-welcomed", "player", staffName);
+            messages.tell(player, "cityhall.arrival-welcomed", "player", staffName);
             events.record(player, "arrival", "guided");
         }
         if (staff != null) {

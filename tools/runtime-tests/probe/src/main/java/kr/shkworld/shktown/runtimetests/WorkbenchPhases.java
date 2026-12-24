@@ -459,7 +459,7 @@ final class WorkbenchPhases {
         c.scenario("WB-external-ui", "workbench.md 4장", () -> {
             c.give(p, LOG_E, 64);
             startRecipe(c, p, "lumber_e");
-            c.await(() -> wbInt(c, p, "progress") > 0, 5_000);
+            c.await(() -> Double.parseDouble(wb(c, p, "progress")) > 0, 5_000);
             var values = c.main(() -> {
                 var map = new java.util.LinkedHashMap<String, String>();
                 for (var key : List.of("state", "station", "station_name", "recipe", "recipe_name", "progress", "elapsed",

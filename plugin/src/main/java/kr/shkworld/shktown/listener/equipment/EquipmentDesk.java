@@ -8,6 +8,7 @@ import kr.shkworld.shktown.core.equipment.EquipmentState;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.listener.OwnNotice;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.equipment.EquipmentItems.Gear;
 import kr.shkworld.shktown.service.equipment.EquipmentService;
@@ -17,6 +18,7 @@ import kr.shkworld.shktown.service.equipment.GearTray;
 import kr.shkworld.shktown.service.equipment.GearTray.Spot;
 import kr.shkworld.shktown.service.repair.RepairPaymentService.ItemUntouchedException;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -97,16 +99,23 @@ public final class EquipmentDesk implements Listener {
         return holder instanceof Menu;
     }
 
-    private static final class Menu implements InventoryHolder {
+    private static final class Menu implements InventoryHolder, OwnNotice {
         private final Work work;
         /** 선택 화면: 칸 → 장비 번호 */
         private final Map<Integer, UUID> choices = new HashMap<>();
         /** 확인 화면이면 값이 있다 */
         private Quote quote;
         private Inventory inventory;
+        private final int noticedAt;
 
-        private Menu(Work work) {
+        private Menu(Work work, Component notice) {
             this.work = work;
+            this.noticedAt = notice == null ? -1 : Bukkit.getCurrentTick();
+        }
+
+        @Override
+        public int noticedAt() {
+            return noticedAt;
         }
 
         @Override
@@ -178,7 +187,7 @@ public final class EquipmentDesk implements Listener {
     /** @param notice 제목에 보일 결과나 실패 이유. 창이 열려 있으면 채팅을 읽을 수 없어 제목으로 알린다. 없으면 null */
     private void select(Player player, Work work, Component notice) {
         tray.giveBack(player, Spot.TICKET);
-        var menu = new Menu(work);
+        var menu = new Menu(work, notice);
         menu.inventory = plugin.getServer().createInventory(menu, SELECT_SIZE, notice == null
                 ? messages.get("equipment-desk.select." + work.mode().key()) : messages.get("equipment-desk.title-notice.select", "text", notice));
         int shown = 0;
@@ -279,7 +288,7 @@ public final class EquipmentDesk implements Listener {
         if (ticket != null && !protects(work, CustomItems.id(ticket))) {
             tray.giveBack(player, Spot.TICKET);
         }
-        var menu = new Menu(work);
+        var menu = new Menu(work, notice);
         menu.quote = quote(player, work, gear);
         menu.inventory = plugin.getServer().createInventory(menu, CONFIRM_SIZE, notice == null
                 ? messages.get("equipment-desk.confirm." + work.mode().key(), "fee", Won.format(menu.quote.fee()),

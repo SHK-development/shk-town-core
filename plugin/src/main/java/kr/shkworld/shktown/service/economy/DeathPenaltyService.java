@@ -203,7 +203,7 @@ public final class DeathPenaltyService implements DeathPenalty {
     private void notify(UUID id, String key, BigDecimal amount) {
         var player = plugin.getServer().getPlayer(id);
         if (player != null) {
-            messages.show(player, amount == null ? messages.get(key)
+            messages.tell(player, amount == null ? messages.get(key)
                     : messages.get(key, "amount", String.format("%,d", amount.longValue())));
         }
     }

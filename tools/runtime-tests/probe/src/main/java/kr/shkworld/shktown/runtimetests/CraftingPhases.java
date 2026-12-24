@@ -302,14 +302,14 @@ final class CraftingPhases {
             c.give(p, PROTECT, 2);
             c.setBalance(p, 10_000);
             long xp0 = xp(c, p, "crafting");
-            c.console("shkworkbench open " + p.name + " " + STATION);
+            c.console("shkworkbench open " + p.name + " " + STATION + " menu");
             boolean opened = c.await(() -> c.main(() -> topSize(p)) == 54, T);
             c.command(p, "작업대 레시피 rod_e", null, 300);
             boolean selected = c.await(() -> wb(c, p, "recipe").equals("rod_e"), 3_000);
             String offIcon = type(c, p, PROTECT_SLOT);
             click(c, p, PROTECT_SLOT, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
             String onIcon = type(c, p, PROTECT_SLOT);
-            boolean onSaid = Ctx.has(c.main(p::take), "보호권을 쓰도록");
+            boolean onSaid = Ctx.has(c.main(p::take), "보호권 1개로 도면 기회를 지킵니다");
 
             List<String> trail;
             List<String> said;
@@ -460,12 +460,12 @@ final class CraftingPhases {
     private static List<String> notices(List<String> lines) {
         var out = new ArrayList<String>();
         for (var line : lines) {
-            if (line.contains("도면 보호권으로")) {
+            if (line.contains("도면 기회를 지켰습니다")) {
                 out.add("P");
-            } else if (line.contains("도면이 파괴됐습니다")) {
+            } else if (line.contains("도면 기회를 다 써 파괴됐습니다")) {
                 out.add("D");
-            } else if (line.contains("남은 기회가")) {
-                var m = java.util.regex.Pattern.compile("남은 기회가 (\\d+)회로").matcher(line);
+            } else if (line.contains("도면 기회가")) {
+                var m = java.util.regex.Pattern.compile("도면 기회가 (\\d+)회 남았").matcher(line);
                 out.add(m.find() ? "L" + m.group(1) : "L?");
             }
         }

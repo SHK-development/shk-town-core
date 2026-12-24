@@ -260,14 +260,14 @@ public final class ProfessionCommands implements CommandExecutor {
                         "grade", ProfessionalGrade.ofNumber(started.request().grade() - 1).label());
                 case CANCELLED -> messages.send(player, started.request().kind() == PromotionService.Kind.PURCHASE
                         ? "living.job.license-cancelled" : "living.job.promotion-cancelled");
-                case HELD -> messages.send(player, "living.job.promotion-held", "tx", started.txId());
+                case HELD -> messages.tell(player, "living.job.promotion-held", "tx", started.txId());
             }
         }, () -> {
             plugin.getLogger().severe(profession().name() + " 결과 기록 실패, 거래가 INTENT로 남음: tx=" + started.txId()
                     + ", player=" + playerId + ", " + settlement + ", debit=" + started.debit());
             var player = plugin.getServer().getPlayer(playerId);
             if (player != null) {
-                messages.send(player, "living.job.promotion-record-failed", "tx", started.txId());
+                messages.tell(player, "living.job.promotion-record-failed", "tx", started.txId());
             }
         });
     }

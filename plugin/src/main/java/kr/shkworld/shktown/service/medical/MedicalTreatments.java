@@ -148,7 +148,7 @@ public final class MedicalTreatments implements Listener {
                 .clickEvent(ClickEvent.runCommand("/구급 치료수락"));
         var reject = messages.get("medical.treatment-button-reject")
                 .clickEvent(ClickEvent.runCommand("/구급 치료거절"));
-        messages.send(target, "medical.treatment-offer", "medic", medic.getName(),
+        messages.tell(target, "medical.treatment-offer", "medic", medic.getName(),
                 "hp", (int) Math.floor(health.percent(target.getUniqueId())), "fee", won(split.total()),
                 "heal", config.millis() / 1000, "seconds", seconds, "accept", accept, "reject", reject);
         var server = plugin.getServer();
@@ -234,7 +234,7 @@ public final class MedicalTreatments implements Listener {
         anchors.put(targetId, target.getLocation());
         long seconds = config.millis() / 1000;
         messages.send(medic, "medical.treatment-start", "target", target.getName(), "seconds", seconds);
-        messages.send(target, "medical.treatment-start-target", "medic", medic.getName(),
+        messages.tell(target, "medical.treatment-start-target", "medic", medic.getName(),
                 "fee", won(split.total()), "seconds", seconds);
     }
 
@@ -306,7 +306,7 @@ public final class MedicalTreatments implements Listener {
                 + treatment.split().total() + "원");
         messages.send(medic, "medical.treated-medic", "target", target.getName(),
                 "share", won(treatment.split().medic()));
-        messages.send(target, "medical.treated", "medic", medic.getName(),
+        messages.tell(target, "medical.treated", "medic", medic.getName(),
                 "fee", won(treatment.split().total()));
     }
 
@@ -445,7 +445,7 @@ public final class MedicalTreatments implements Listener {
     private void send(UUID player, Component message) {
         var online = plugin.getServer().getPlayer(player);
         if (online != null) {
-            messages.show(online, message);
+            messages.tell(online, message);
         }
     }
 

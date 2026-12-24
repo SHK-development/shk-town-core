@@ -169,7 +169,7 @@ public final class TaxiRides implements Listener {
     /** 이 종류를 다시 부를 수 있게 되면 알린다. */
     public ReadyNotices.Cooldown readyNotice(TaxiKind kind) {
         return new ReadyNotices.Cooldown(player -> cooldown(player, kind),
-                player -> messages.send(player, "transit-use.taxi.ready", "kind", TripRecord.Kind.of(kind).label()));
+                player -> messages.tell(player, "transit-use.taxi.ready", "kind", TripRecord.Kind.of(kind).label()));
     }
 
     private void used(Ride ride) {
@@ -311,7 +311,7 @@ public final class TaxiRides implements Listener {
             // 스스로는 이만큼 나갈 수 없다(걸어 나가면 되돌리고 이동 수단은 막는다). 다른 것이 옮긴 것이므로 지금 자리에 두고 돌려준다.
             end(ride);
             returns.forget(player);
-            messages.send(player, "transit-use.taxi.left");
+            messages.tell(player, "transit-use.taxi.left");
             payments.giveBack(player, ride.trip, TripRecord.State.FAILED, "moved-away", "transit.refunded");
             events.record(player, TransitUse.EVENT_REFUSED, "taxi_failed");
             return;
@@ -373,7 +373,7 @@ public final class TaxiRides implements Listener {
             used(ride);
             payments.settle(ride.trip, ride.to.id(), "arrived");
             int cooldown = cooldown(player, ride.kind);
-            messages.send(player, cooldown > 0 ? "transit-use.taxi.arrived" : "transit-use.taxi.arrived-free", "station",
+            messages.tell(player, cooldown > 0 ? "transit-use.taxi.arrived" : "transit-use.taxi.arrived-free", "station",
                     ride.to.name(), "kind", ride.label(), "time", TransitMenu.duration(cooldown));
             events.record(player, TransitUse.EVENT_RIDE, "taxi_" + ride.kind.key());
         });

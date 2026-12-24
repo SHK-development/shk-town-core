@@ -163,7 +163,7 @@ public class SHKTown extends JavaPlugin {
             showOnScreen(player);
         });
         messages.onRefused(menuNotice::refused);
-        messages.onScreen(player -> openScreen.open(player) || kr.shkworld.shktown.listener.MenuNotice.showsTo(player));
+        messages.onScreen(new kr.shkworld.shktown.listener.ScreenNotices(this, openScreen, menuNotice)::take);
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.StaleNotice(player -> {
             phoneToast.clicked(player);
             menuNotice.clicked(player);
@@ -1154,6 +1154,7 @@ public class SHKTown extends JavaPlugin {
                         (id, app) -> !app.equals("공무직") || civil != null && civil.session(id).isPresent());
                 recentApps.enable();
                 smartphone.recentApps(recentApps::record);
+                smartphone.clearNotice(phoneToast::clicked);
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "폰 최근 앱을 초기화하지 못했습니다.", e);
             }
@@ -1183,11 +1184,13 @@ public class SHKTown extends JavaPlugin {
                 var gifts = new kr.shkworld.shktown.persistence.gift.GiftStorage();
                 gifts.initialize(licenseDatabase);
                 var giftTasks = new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase);
-                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages, adminAudit, equipment)
-                        .source(licenseDatabase).enable();
                 giftBadge = new kr.shkworld.shktown.service.gift.GiftBadge(this, gifts, equipment,
-                        new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase)); // 배지를 읽는 동안에도 /선물함이 열리게 따로 둔다
+                        new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), // 배지를 읽는 동안에도 /선물함이 열리게 따로 둔다
+                        openScreen::redraw);
                 giftBadge.enable();
+                new kr.shkworld.shktown.command.gift.GiftCommands(this, gifts, giftTasks, messages, adminAudit, equipment, giftBadge,
+                        player -> openScreen.showing(player, kr.shkworld.shktown.listener.phone.Smartphone.menu(getConfig())))
+                        .source(licenseDatabase).enable();
             } catch (IOException | SQLException | RuntimeException e) {
                 getLogger().log(Level.SEVERE, "선물함을 초기화하지 못했습니다.", e);
             }

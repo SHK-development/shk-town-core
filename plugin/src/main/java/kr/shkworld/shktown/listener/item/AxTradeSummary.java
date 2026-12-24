@@ -53,7 +53,7 @@ public final class AxTradeSummary implements Listener {
 
     private void send(Player player, String key, List<Component> parts) {
         if (!parts.isEmpty() && player.isOnline()) {
-            messages.send(player, key, "list", Component.join(JoinConfiguration.commas(true), parts));
+            messages.tell(player, key, "list", Component.join(JoinConfiguration.commas(true), parts));
         }
     }
 

@@ -88,7 +88,7 @@ public final class SettlementPayout {
         }
         var online = plugin.getServer().getPlayer(playerId);
         if (online != null) {
-            messages.show(online, result == SettlementGrants.Deposit.PAID
+            messages.tell(online, result == SettlementGrants.Deposit.PAID
                     ? messages.get("tutorial.settlement", "amount", String.format("%,d", amount.longValue()))
                     : messages.get("tutorial.settlement-failed"));
         }

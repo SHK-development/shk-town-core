@@ -17,6 +17,7 @@ import org.bukkit.inventory.ItemStack;
 
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 작업대 Glyphwork 화면의 안전성 (workbench.md, workbench.yml glyphwork). 실제 Glyphwork로 화면을 열고, 생산 중에 화면을 떠나는
@@ -73,11 +74,12 @@ final class WorkbenchScenePhases {
             boolean stays = showing(c, p);
             var gained = wb(c, p, "gained");
             int redraws = p.dialogs - before;
+            var chat = List.copyOf(p.chat);
             c.command(p, "작업대 중단", null, 300);
             c.ticks(30);
             var books = books(c, p, wbInt(c, p, "produced"));
-            c.check("WS-cycle", REFS, twice && stays && !gained.isBlank() && redraws >= 4 && books.ok && showing(c, p),
-                    "2회 생산=" + twice + " 화면 유지=" + stays + " 얻은 것=[" + gained + "] 다시 그림=" + redraws + " " + books.text);
+            c.check("WS-cycle", REFS, twice && stays && !gained.isBlank() && redraws >= 16 && chat.isEmpty() && books.ok && showing(c, p),
+                    "2회 생산=" + twice + " 화면 유지=" + stays + " 얻은 것=[" + gained + "] 다시 그림=" + redraws + " 채팅=" + chat + " " + books.text);
             c.command(p, "작업대 닫기", null, 300);
         });
 
@@ -87,7 +89,7 @@ final class WorkbenchScenePhases {
 
         leave(c, p, "WS-esc", "ESC(대화창의 닫기 동작을 클라이언트처럼 보냄)", p::escape,
                 () -> Glyphwork.get().openScene(p.player()) == null && !p.dialogOpen());
-        // 다시 그리기(10틱마다)와 엇갈리는 때를 모두 지나도록 누르는 시점을 한 틱씩 옮긴다.
+        // 다시 그리기(2틱마다)와 엇갈리는 때를 모두 지나도록 누르는 시점을 한 틱씩 옮긴다.
         c.scenario("WS-esc-timing", REFS, () -> {
             var bad = new ArrayList<String>();
             int crossed = 0;
@@ -289,6 +291,7 @@ final class WorkbenchScenePhases {
         supply(c, p);
         open(c, p);
         int before = p.dialogs;
+        c.run(p::take);
         startRecipe(c, p, "axe_e");
         return before;
     }

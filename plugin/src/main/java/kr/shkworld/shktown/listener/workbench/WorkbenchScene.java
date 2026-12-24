@@ -38,6 +38,10 @@ import java.util.stream.Collectors;
 public final class WorkbenchScene implements WorkbenchView {
     /** 닫는 신호와 다시 그리는 신호가 엇갈려 화면이 남는 일을 막으려고, 닫힌 뒤 이만큼 지나 한 번 더 닫는다. */
     private static final long GHOST_TICKS = 5;
+    /** 가방이 바뀌었는지 살피는 간격. */
+    private static final long LOOK_TICKS = 10;
+    /** 진행 막대의 칸 수. 막대가 한 칸도 움직이지 않으면 화면을 다시 보내지 않는다. */
+    private static final int BAR_PIXELS = 216;
 
     private final JavaPlugin plugin;
     private final Messages messages;
@@ -55,6 +59,8 @@ public final class WorkbenchScene implements WorkbenchView {
         private boolean shown;
         private boolean due;
         private long checkedAt;
+        private long drawnAt;
+        private int drawnBar;
         private Object seen;
         private CycleResult result;
 
@@ -171,16 +177,24 @@ public final class WorkbenchScene implements WorkbenchView {
                 continue;
             }
             state.shown = true;
-            if (now - state.checkedAt >= settings.redrawTicks()) {
+            if (now - state.checkedAt >= LOOK_TICKS) {
                 var before = boards.get(id);
                 look(player, state);
-                state.due |= state.session.production().state() == Production.State.RUNNING || !boards.get(id).equals(before);
+                state.due |= !boards.get(id).equals(before);
             }
+            int bar = bar(state.session);
+            state.due |= bar != state.drawnBar && now - state.drawnAt >= settings.redrawTicks();
             if (state.due) {
                 state.due = false;
+                state.drawnAt = now;
+                state.drawnBar = bar;
                 screens.redraw(player);
             }
         }
+    }
+
+    private static int bar(WorkbenchSession session) {
+        return session.production().state() == Production.State.RUNNING ? (int) (session.status().progress() * BAR_PIXELS) : 0;
     }
 
     private boolean visible(Player player) {
@@ -197,11 +211,14 @@ public final class WorkbenchScene implements WorkbenchView {
             messages.send(player, "workbench.unavailable");
         }
         engine.screenClosed(id);
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            if (player.isOnline() && !screens.open(player) && player.getOpenInventory().getType() == InventoryType.CRAFTING) {
-                player.closeDialog();
-            }
-        }, GHOST_TICKS);
+        closeGhost(player);
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> closeGhost(player), GHOST_TICKS);
+    }
+
+    private void closeGhost(Player player) {
+        if (player.isOnline() && !screens.open(player) && player.getOpenInventory().getType() == InventoryType.CRAFTING) {
+            player.closeDialog();
+        }
     }
 
     private void forget(UUID playerId) {

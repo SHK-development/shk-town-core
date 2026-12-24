@@ -264,13 +264,13 @@ public final class PlayerFont implements Listener, TabExecutor {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
                 runHooks(online, saved);
-                messages.result(online, "ui-font.changed", "font", displayName(saved));
+                messages.send(online, "ui-font.changed", "font", displayName(saved));
             }
             done.run();
         }, () -> {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
-                messages.result(online, "ui-font.save-failed");
+                messages.send(online, "ui-font.save-failed");
                 saveFailed.accept(online);
             }
         });

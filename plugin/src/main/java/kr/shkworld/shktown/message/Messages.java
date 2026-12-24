@@ -27,7 +27,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -43,11 +43,11 @@ public final class Messages {
 
     /** {@link #reload}가 통째로 바꾼다 (부분 적용 없음). */
     private volatile Map<String, String> templates;
-    /** 플레이어에게 {@link #send}로 보낸 문구를 받는 곳 (폰 안내 창 PhoneToast). 어느 스레드에서나 불릴 수 있다. */
+    /** 플레이어에게 {@link #send}나 {@link #tell}로 보낸 문구를 받는 곳 (폰 안내 창 PhoneToast). 어느 스레드에서나 불릴 수 있다. */
     private volatile BiConsumer<UUID, Component> sent = (player, message) -> { };
     private volatile BiConsumer<Player, Component> refused = (player, message) -> { };
-    /** 안내를 화면 안에 보여 주는 창이 열려 있는가. */
-    private volatile Predicate<Player> onScreen = player -> false;
+    /** 안내를 열린 화면이 맡는가 (ScreenNotices). 맡으면 채팅에는 보내지 않는다. */
+    private volatile BiPredicate<Player, Component> screen = (player, message) -> false;
 
     private Messages(Map<String, String> templates) {
         this.templates = Map.copyOf(templates);
@@ -175,11 +175,23 @@ public final class Messages {
     }
 
     /**
-     * {@code to.sendMessage(get(key, placeholders))}와 같고, 받는 쪽이 플레이어면 {@link #onSent}에 알린다
-     * (폰 화면이 채팅을 가리므로 방금 온 안내를 화면 안에 다시 보여 준다).
+     * 받는 사람이 한 일의 결과나 거절. 안내를 보여 주는 화면이 열려 있으면 그 화면에만 보이고 채팅에는 남기지 않는다. 화면이 없으면 채팅이다.
+     * 본인이 한 일의 결과가 아니거나 채팅에 남아야 하는 것은 {@link #tell}로 보낸다.
      */
     public void send(CommandSender to, String key, Object... placeholders) {
-        var message = get(key, placeholders);
+        show(to, get(key, placeholders));
+    }
+
+    /**
+     * 화면이 열려 있어도 채팅에 남기는 안내: 다른 사람이나 서버가 보낸 것, 여러 줄 목록, 채팅에 입력하라는 안내, 나중에 문의할 때 필요한
+     * 결제 보류와 기록 실패. 열린 화면에도 함께 보인다.
+     */
+    public void tell(CommandSender to, String key, Object... placeholders) {
+        tell(to, get(key, placeholders));
+    }
+
+    /** 이미 만든 안내를 {@link #tell(CommandSender, String, Object...)}처럼 보낸다. */
+    public void tell(CommandSender to, Component message) {
         to.sendMessage(message);
         if (to instanceof Player player) {
             sent.accept(player.getUniqueId(), message);
@@ -198,26 +210,21 @@ public final class Messages {
         refused.accept(to, message);
     }
 
-    /** {@link #result}가 채팅을 남길지 정할 때 본다. */
-    public void onScreen(Predicate<Player> showing) {
-        onScreen = Objects.requireNonNull(showing);
+    /** 열린 화면이 안내를 맡을지 정하는 곳. true면 그쪽이 화면에 보이거나, 보일 수 없게 되면 채팅으로 보낸다. */
+    public void onScreen(BiPredicate<Player, Component> taking) {
+        screen = Objects.requireNonNull(taking);
     }
 
-    /** 화면의 단추로도 명령으로도 하는 일의 결과. 화면이 열려 있으면 화면 안에만 보이고 채팅에는 남기지 않는다. 메인 스레드. */
-    public void result(Player to, String key, Object... placeholders) {
-        if (onScreen.test(to)) {
-            sent.accept(to.getUniqueId(), get(key, placeholders));
-        } else {
-            send(to, key, placeholders);
-        }
-    }
-
-    /** 이미 만든 안내를 보낸다. {@link #send}처럼 폰 안내 창에도 보인다 (목록처럼 여러 줄인 채팅 출력에는 쓰지 않는다). */
+    /** 이미 만든 안내를 {@link #send}처럼 보낸다. */
     public void show(CommandSender to, Component message) {
-        to.sendMessage(message);
-        if (to instanceof Player player) {
-            sent.accept(player.getUniqueId(), message);
+        if (!(to instanceof Player player)) {
+            to.sendMessage(message);
+            return;
         }
+        if (!screen.test(player, message)) {
+            player.sendMessage(message);
+        }
+        sent.accept(player.getUniqueId(), message);
     }
 
     /** {@link #show(CommandSender, Component)}와 같다. 태그가 없는 글자 그대로 보낸다. */

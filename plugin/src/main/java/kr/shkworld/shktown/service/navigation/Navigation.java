@@ -312,7 +312,7 @@ public final class Navigation implements Listener {
                 }
             } else if (active.remove(entry.getKey(), destination)) {
                 hidePopup(entry.getKey());
-                messages.send(player, "navigation.arrived", "name", destination.name());
+                messages.tell(player, "navigation.arrived", "name", destination.name());
                 player.showTitle(Title.title(messages.get("navigation.arrived-title"),
                         messages.get("navigation.arrived-subtitle", "name", destination.name()), ARRIVAL_TIMES));
             }

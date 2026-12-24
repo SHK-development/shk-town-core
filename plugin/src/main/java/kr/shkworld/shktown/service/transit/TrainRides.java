@@ -168,7 +168,7 @@ public final class TrainRides implements Listener {
             payments.boarded(ride.trip);
             ride.departure = new TrainClock(config.get().train().intervalSeconds()).nextDeparture(System.currentTimeMillis());
             ride.moving = false;
-            messages.send(ride.player, "transit-use.train.boarded", "station", name(ride.trip.toId()), "seconds",
+            messages.tell(ride.player, "transit-use.train.boarded", "station", name(ride.trip.toId()), "seconds",
                     String.valueOf(TrainClock.secondsUntil(ride.departure, System.currentTimeMillis())));
             if (task == null) {
                 task = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, CHECK_TICKS, CHECK_TICKS);
@@ -227,7 +227,7 @@ public final class TrainRides implements Listener {
             arrived(player, System.currentTimeMillis());
             player.saveData();
             payments.close(ride.trip, TripRecord.State.COMPLETED, "arrived");
-            messages.send(player, "transit-use.train.arrived", "station", to.get().name(), "time",
+            messages.tell(player, "transit-use.train.arrived", "station", to.get().name(), "time",
                     TransitMenu.duration(current.train().cooldownSeconds()));
             events.record(player, TransitUse.EVENT_RIDE, "train");
         });
@@ -271,7 +271,7 @@ public final class TrainRides implements Listener {
 
     /** 다시 탈 수 있게 되면 알린다. */
     public ReadyNotices.Cooldown readyNotice() {
-        return new ReadyNotices.Cooldown(this::cooldown, player -> messages.send(player, "transit-use.train.ready"));
+        return new ReadyNotices.Cooldown(this::cooldown, player -> messages.tell(player, "transit-use.train.ready"));
     }
 
     private void refuse(Player player, String event, String message) {

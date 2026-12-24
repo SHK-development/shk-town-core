@@ -163,12 +163,12 @@ public final class CreditShopCommands implements CommandExecutor, Listener {
     private void list(Player player) {
         var id = player.getUniqueId();
         tasks.runSelfConnecting(id, () -> shop.balance(id), balance -> {
-            messages.send(player, "credit-shop.header", "balance", number(balance));
+            messages.tell(player, "credit-shop.header", "balance", number(balance));
             for (var product : shop.products()) {
-                messages.send(player, product.onSale() ? "credit-shop.line" : "credit-shop.line-soon",
+                messages.tell(player, product.onSale() ? "credit-shop.line" : "credit-shop.line-soon",
                         "name", product.name(), "price", number(product.price()), "key", product.key());
             }
-            messages.send(player, "credit-shop.others");
+            messages.tell(player, "credit-shop.others");
         }, () -> messages.send(player, "credit-shop.unavailable"));
     }
 

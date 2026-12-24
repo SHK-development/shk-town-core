@@ -106,7 +106,7 @@ public final class TransitScreens {
         for (var arrival : view.arrivals()) {
             player.sendMessage(messages.get(arrival.here() ? "transit-use.bus.board-here" : "transit-use.bus.board-coming",
                     "line", arrival.route().label(), "seconds", String.valueOf(arrival.seconds())));
-            messages.send(player, "transit-use.bus.board-command", "id", arrival.route().id());
+            messages.tell(player, "transit-use.bus.board-command", "id", arrival.route().id());
         }
         if (TransitUse.scheduledStop(use.config(), station)) {
             return;
@@ -115,7 +115,7 @@ public final class TransitScreens {
     }
 
     private void options(Player player, Station from, List<TransitOptions.Option> options) {
-        messages.send(player, "transit-use.list-header", "station", from.name(), "count", String.valueOf(options.size()));
+        messages.tell(player, "transit-use.list-header", "station", from.name(), "count", String.valueOf(options.size()));
         for (var option : options.subList(0, Math.min(LIST_LIMIT, options.size()))) {
             player.sendMessage(option.fare().isPresent()
                     ? messages.get("transit-use.list-line", "id", option.station().id(), "name", option.station().name(),
@@ -123,7 +123,7 @@ public final class TransitScreens {
                     : messages.get("transit-use.list-line-undecided", "id", option.station().id(), "name", option.station().name()));
         }
         if (options.size() > LIST_LIMIT) {
-            messages.send(player, "transit-use.list-more", "count", String.valueOf(options.size() - LIST_LIMIT));
+            messages.tell(player, "transit-use.list-more", "count", String.valueOf(options.size() - LIST_LIMIT));
         }
     }
 }

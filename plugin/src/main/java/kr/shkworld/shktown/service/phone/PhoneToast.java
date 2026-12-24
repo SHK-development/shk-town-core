@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
  * PAPI {@code msg_line_1~3}(한 줄 한글 {@value PhoneText#LINE_WIDTH}자, ASCII는 반 칸), {@code msg_age}(받은 뒤 지난 초, 없으면 빈 값).
  * 긴 안내가 잘리지 않도록 줄 수를 메뉴가 정하는 키도 있다: 폰은 {@code msg_phone_<줄 수>_<n>}, 넓은 창은
  * {@code msg_wide_<줄 수>_<n>}(한 줄 한글 {@value #WIDE_LINE_WIDTH}자). 줄 수를 넘으면 마지막 줄 끝이 "…"다.
- * 메뉴가 {@code msg_age <= 6}일 때만 보인다. 화면은 누를 때만 다시 그려지므로 안내가 오면 바로, 보일 시간이 지나면 다시 그리게 한다. 1초 안에 연달아 온 안내는 이어 붙인다(견적 두 줄 같은 경우).
+ * 메뉴가 {@code msg_age <= 6}일 때만 보인다. 화면은 누를 때만 다시 그려지므로 안내가 오면 바로, 보일 시간이 지나면 다시 그리게 한다. 한 번 눌러 함께 온 안내는
+ * 이어 붙이고, 그 뒤에 온 안내는 앞의 것을 바로 갈아치운다.
  */
 public final class PhoneToast {
     public static final String PREFIX = "msg_";
@@ -26,7 +27,7 @@ public final class PhoneToast {
     /** 안쪽 폭 216px인 안내 칸에 두 글꼴 모두 들어가는 칸 수. */
     static final double WIDE_LINE_WIDTH = 20;
     private static final Pattern SIZED = Pattern.compile("msg_(phone|wide)_([1-9])_([1-9])");
-    private static final long JOIN_MILLIS = 1_000;
+    /** 한 번 누른 결과로 보는 간격. 더 길면 연달아 누를 때 앞의 결과가 남아 한 박자 늦어 보인다. */
     private static final long SAME_CLICK_MILLIS = 150;
     /** 한참 지난 안내는 지운다(퇴장 처리 없이 맵이 커지지 않게). 메뉴는 6초까지만 쓴다. */
     private static final long KEEP_MILLIS = 60_000;
@@ -55,7 +56,7 @@ public final class PhoneToast {
         }
         long now = clock.millis();
         toasts.compute(player, (id, previous) -> {
-            var joined = previous != null && now - previous.at() < JOIN_MILLIS ? previous.text() + " " + text : text;
+            var joined = previous != null && now - previous.at() < SAME_CLICK_MILLIS ? previous.text() + " " + text : text;
             return new Toast(joined, PhoneText.wrap(joined, LINES), now);
         });
         toasts.entrySet().removeIf(entry -> now - entry.getValue().at() > KEEP_MILLIS);
@@ -68,6 +69,11 @@ public final class PhoneToast {
     public void clicked(UUID player) {
         long now = clock.millis();
         toasts.computeIfPresent(player, (id, toast) -> now - toast.at() > SAME_CLICK_MILLIS ? null : toast);
+    }
+
+    /** 안내가 {@code msg_(phone|wide)_<lines>_<n>} 칸 안에서 잘리지 않는가. */
+    public static boolean fits(String text, boolean wide, int lines) {
+        return PhoneText.wrap(text.replace('\n', ' ').strip(), lines + 1, wide ? WIDE_LINE_WIDTH : LINE_WIDTH).size() <= lines;
     }
 
     /** {@code msg_line_<n>}, {@code msg_age}. 다른 키는 null. */

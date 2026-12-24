@@ -128,22 +128,22 @@ public final class CityHallWeeklyCommand implements CommandExecutor {
         if (sender instanceof Player player && !player.isOnline()) {
             return;
         }
-        messages.send(sender, "cityhall.weekly-header",
+        messages.tell(sender, "cityhall.weekly-header",
                 "from", DATE.format(week.start()), "to", DATE.format(week.end()));
-        messages.send(sender, "cityhall.weekly-total", "count", report.total());
+        messages.tell(sender, "cityhall.weekly-total", "count", report.total());
         long wait = waitSeconds.getAsLong();
         for (var reason : Arrival.AdvanceReason.values()) {
-            messages.send(sender, "cityhall.weekly-reason",
+            messages.tell(sender, "cityhall.weekly-reason",
                     "reason", messages.get("cityhall.weekly-reason-" + reason.key(),
                             "minutes", Math.max(1, (wait + 59) / 60), "time", DurationText.ofSeconds(wait)),
                     "count", report.byReason().get(reason));
         }
-        messages.send(sender, "cityhall.weekly-delays-header");
+        messages.tell(sender, "cityhall.weekly-delays-header");
         if (report.delays().isEmpty()) {
-            messages.send(sender, "cityhall.weekly-delays-none");
+            messages.tell(sender, "cityhall.weekly-delays-none");
         }
         for (var delay : report.delays()) {
-            messages.send(sender, "cityhall.weekly-delay", "name", delay.name(), "count", delay.count());
+            messages.tell(sender, "cityhall.weekly-delay", "name", delay.name(), "count", delay.count());
         }
     }
 }

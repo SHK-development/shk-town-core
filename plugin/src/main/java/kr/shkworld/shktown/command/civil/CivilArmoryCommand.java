@@ -68,9 +68,9 @@ public final class CivilArmoryCommand implements CivilCommands.Extension {
                 messages.send(player, "civil.armory.log-empty");
                 return;
             }
-            messages.send(player, "civil.armory.log-header", "count", entries.size());
+            messages.tell(player, "civil.armory.log-header", "count", entries.size());
             for (var entry : entries) {
-                messages.send(player, "civil.armory.log-line", "time", TIME.format(Instant.ofEpochMilli(entry.at())),
+                messages.tell(player, "civil.armory.log-line", "time", TIME.format(Instant.ofEpochMilli(entry.at())),
                         "player", entry.actorName(), "action", entry.open() ? "개방" : "폐쇄", "level", entry.alertLevel());
             }
         }, () -> messages.send(player, "civil.unavailable"));

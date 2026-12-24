@@ -180,6 +180,14 @@ class CraftingConfigTest {
         assertEquals(1, station.maxUsers());
     }
 
+    /** 제작대 블록을 누르면 새 화면이 열린다 (개발자 승인 2026-12-24). {@code screen: menu}로 되돌릴 수 있다. */
+    @Test
+    void publicCraftingStationOpensTheSceneByDefault() {
+        assertEquals("glyphwork", bundled("workbench.yml").getString("stations.crafting_public.screen"));
+        assertEquals(kr.shkworld.shktown.config.workbench.SceneSettings.DEFAULT,
+                kr.shkworld.shktown.config.workbench.SceneSettings.load(bundled("workbench.yml").getConfigurationSection("glyphwork")));
+    }
+
     @Test
     void experienceLimitOnAPromotableGradeIsRejected() {
         // 목적: 승급 경로가 있는 등급의 상한은 promotions의 xp다. 두 값이 어긋나는 설정은 기동 때 거부한다.

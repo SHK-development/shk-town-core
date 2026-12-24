@@ -92,6 +92,11 @@ public record WorkbenchBoard(String filter, int page, int pages, int count, List
         return String.valueOf((int) Math.floor(value + 1e-9));
     }
 
+    /** 진행률(0.0~1.0)을 0~100으로. 막대가 부드럽게 차도록 소수 첫째 자리까지 적고 그 아래는 버린다. */
+    public static String progress(double value) {
+        return seconds(Math.floor(value * 1000 + 1e-9) / 10);
+    }
+
     /** 화면 그림 이름: 아이템 ID에서 이름공간을 뗀 것. */
     public static String icon(String itemId) {
         return itemId.substring(itemId.indexOf(':') + 1);

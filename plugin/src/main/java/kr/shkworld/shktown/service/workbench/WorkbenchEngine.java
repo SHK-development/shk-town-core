@@ -458,7 +458,8 @@ public final class WorkbenchEngine {
         var blocked = blocker(player, session, recipe.get());
         if (blocked.isPresent()) {
             events.record(player, "craft_refuse", stopDetail(recipe.get().id(), blocked.get()));
-            messages.send(player, "workbench.stop." + key(blocked.get()));
+            messages.send(player, blocked.get() == StopReason.NO_PROTECTION ? "workbench.blueprint.protect-none"
+                    : "workbench.stop." + key(blocked.get()));
             session.production().refuse(blocked.get());
             refresh(player, session);
             return false;
@@ -575,7 +576,9 @@ public final class WorkbenchEngine {
             return false;
         }
         boolean on = session.toggleProtect();
-        messages.send(player, on ? "workbench.blueprint.protect-on" : "workbench.blueprint.protect-off");
+        boolean none = on && blueprintStatus(player, session).filter(status -> status.tickets() == 0).isPresent();
+        messages.send(player, none ? "workbench.blueprint.protect-none"
+                : on ? "workbench.blueprint.protect-on" : "workbench.blueprint.protect-off");
         refresh(player, session);
         return on;
     }
@@ -1003,11 +1006,7 @@ public final class WorkbenchEngine {
         session.production().recipe().ifPresent(recipe -> events.record(player, "craft_stop",
                 stopDetail(recipe.id(), reason)));
         session.production().stop(reason);
-        if (session.result().isPresent()) {
-            player.sendMessage(messages.get("workbench.stop." + key(reason))); // 창 제목은 방금 끝난 결과를 보여 주는 중이다
-        } else {
-            notify(player.getUniqueId(), reason);
-        }
+        notify(player.getUniqueId(), reason);
         refresh(player, session);
     }
 

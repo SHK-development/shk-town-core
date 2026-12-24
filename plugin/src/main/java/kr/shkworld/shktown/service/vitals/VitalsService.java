@@ -474,7 +474,7 @@ public final class VitalsService implements Listener, BuffLookup {
             var previous = old.get(entry.getKey());
             var rule = rules.get(entry.getKey());
             if (previous != null && rule != null && previous.empty() != entry.getValue().empty()) {
-                messages.send(player, entry.getValue().empty() ? "vitals.empty" : "vitals.recovered",
+                messages.tell(player, entry.getValue().empty() ? "vitals.empty" : "vitals.recovered",
                         "vital", rule.name());
             }
         }

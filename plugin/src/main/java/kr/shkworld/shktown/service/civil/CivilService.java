@@ -477,7 +477,7 @@ public final class CivilService implements Listener {
             }
         }
         if (held != null && keep) {
-            messages.send(player, "civil.rejoined");
+            messages.tell(player, "civil.rejoined");
             for (var listener : dutyResumeListeners) {
                 listener.accept(player);
             }
@@ -623,7 +623,7 @@ public final class CivilService implements Listener {
         var duty = session.agency.duty().orElseThrow();
         if (!session.afk) {
             if (session.working()) {
-                messages.send(player, "civil.afk-resumed");
+                messages.tell(player, "civil.afk-resumed");
             }
             return;
         }
@@ -635,7 +635,7 @@ public final class CivilService implements Listener {
         if (!session.working()) {
             return;
         }
-        messages.send(player, "civil.afk-paused");
+        messages.tell(player, "civil.afk-paused");
         if (session.head()) {
             return;
         }
@@ -643,7 +643,7 @@ public final class CivilService implements Listener {
             if (other != session && other.agency == session.agency && duty.afkNotify().contains(other.rank.code())) {
                 var target = plugin.getServer().getPlayer(other.id);
                 if (target != null) {
-                    messages.send(target, "civil.afk-alert", "player", player.getName(), "rank", session.rank.name());
+                    messages.tell(target, "civil.afk-alert", "player", player.getName(), "rank", session.rank.name());
                 }
             }
         }
@@ -905,7 +905,7 @@ public final class CivilService implements Listener {
     private void notify(UUID id, Component message) {
         var player = plugin.getServer().getPlayer(id);
         if (player != null) {
-            messages.show(player, message);
+            messages.tell(player, message);
         }
     }
 
@@ -963,7 +963,7 @@ public final class CivilService implements Listener {
         removed += wornRemover.applyAsInt(player, items);
         removed += removeFrom(player.getInventory(), items);
         if (removed > 0) {
-            messages.send(player, "civil.items-removed", "count", removed);
+            messages.tell(player, "civil.items-removed", "count", removed);
             plugin.getLogger().info("[공무직] 퇴근 물품 회수: " + player.getName() + " " + removed + "개");
         }
     }

@@ -206,7 +206,7 @@ public final class PremiumCommands {
             sender.sendMessage(name + " 프리미엄 +" + length.toDays() + "일, 만료 " + status.until(expires));
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
-                messages.send(online, "premium.granted", "until", status.until(expires));
+                messages.tell(online, "premium.granted", "until", status.until(expires));
             }
         }, () -> sender.sendMessage("프리미엄 지급 실패 (DB). 서버 로그를 확인하세요."));
     }

@@ -118,10 +118,10 @@ public final class Notices implements Listener {
                 return;
             }
             var read = reads.getOrDefault(player.getUniqueId(), Set.of());
-            messages.send(player, "notice.header", "unread", unread(current, read));
+            messages.tell(player, "notice.header", "unread", unread(current, read));
             for (int i = 0; i < Math.min(LIST_LIMIT, current.size()); i++) {
                 var notice = current.get(i);
-                messages.send(player, read.contains(notice.id()) ? "notice.line" : "notice.line-unread",
+                messages.tell(player, read.contains(notice.id()) ? "notice.line" : "notice.line-unread",
                         "number", i + 1, "title", notice.title(), "date", notice.date());
             }
             return;
@@ -140,10 +140,10 @@ public final class Notices implements Listener {
         }
         var notice = current.get(index - 1);
         if (!quiet) {
-            messages.send(player, "notice.title", "title", notice.title(), "date", notice.date());
+            messages.tell(player, "notice.title", "title", notice.title(), "date", notice.date());
         }
         if (!quiet && !notice.body().isEmpty()) {
-            messages.send(player, "notice.body", "body", notice.body());
+            messages.tell(player, "notice.body", "body", notice.body());
         }
         markRead(player.getUniqueId(), notice.id());
     }
@@ -193,7 +193,7 @@ public final class Notices implements Listener {
             reads.get(id).addAll(read);
             int unread = unread(notices, read);
             if (announce && unread > 0) {
-                messages.send(player, "notice.unread-notice", "count", unread);
+                messages.tell(player, "notice.unread-notice", "count", unread);
             }
         }, () -> plugin.getLogger().warning("공지 읽음을 읽지 못했습니다: " + id));
     }

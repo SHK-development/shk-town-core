@@ -43,6 +43,33 @@ final class Ctx {
         checkIsolation();
         // 가짜 플레이어에게 온 패킷을 매 틱 꺼낸다 (채팅·액션바·퇴장 문구 기록).
         Bukkit.getScheduler().runTaskTimer(plugin, () -> bots.forEach(Bot::drain), 1L, 1L);
+        recordScreenNotices();
+    }
+
+    /** 화면이 맡은 안내는 채팅 패킷이 없다. Core가 화면에 넘기는 곳을 감싸 봇에 적는다. */
+    @SuppressWarnings("unchecked")
+    private void recordScreenNotices() {
+        try {
+            var core = Bukkit.getPluginManager().getPlugin("SHKTown");
+            var field = core.getClass().getDeclaredField("messages");
+            field.setAccessible(true);
+            var messages = field.get(core);
+            var screen = messages.getClass().getDeclaredField("screen");
+            screen.setAccessible(true);
+            var original = (java.util.function.BiPredicate<org.bukkit.entity.Player, net.kyori.adventure.text.Component>)
+                    screen.get(messages);
+            screen.set(messages, (java.util.function.BiPredicate<org.bukkit.entity.Player, net.kyori.adventure.text.Component>)
+                    (player, message) -> {
+                        boolean taken = original.test(player, message);
+                        if (taken) {
+                            var text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(message);
+                            bots.stream().filter(bot -> bot.id.equals(player.getUniqueId())).forEach(bot -> bot.onScreen(text));
+                        }
+                        return taken;
+                    });
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("화면 안내를 기록할 수 없음", e);
+        }
     }
 
     Path root() {

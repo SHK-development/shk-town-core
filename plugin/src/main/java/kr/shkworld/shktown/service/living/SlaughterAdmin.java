@@ -105,7 +105,7 @@ public final class SlaughterAdmin {
                 SlaughterExtraTickets.owned(online) + "장"));
         messages.send(sender, "living.slaughter.admin-granted", "player", args[1], "amount", amount,
                 "have", SlaughterExtraTickets.owned(online));
-        messages.send(online, "living.slaughter.passes-received", "amount", amount);
+        messages.tell(online, "living.slaughter.passes-received", "amount", amount);
     }
 
     private void resetEntries(CommandSender sender, OfflinePlayer target, AdminAudit.Request request) {

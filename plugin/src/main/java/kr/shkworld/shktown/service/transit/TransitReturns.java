@@ -136,7 +136,7 @@ public final class TransitReturns implements Listener {
     private void returned(Player player, String message) {
         returning.remove(player.getUniqueId());
         forget(player);
-        messages.send(player, message);
+        messages.tell(player, message);
     }
 
     static String format(Station place) {

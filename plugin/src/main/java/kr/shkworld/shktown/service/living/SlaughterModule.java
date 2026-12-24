@@ -841,7 +841,7 @@ public final class SlaughterModule {
                 if (player.teleport(exit)) {
                     plugin.getLogger().info("[도축] 세션 없이 우리 안에서 접속해 출구로 옮김: player=" + player.getUniqueId()
                             + ", pen=" + pen.id());
-                    messages.send(player, "living.slaughter.moved-out");
+                    messages.tell(player, "living.slaughter.moved-out");
                 }
                 return;
             }
@@ -996,7 +996,7 @@ public final class SlaughterModule {
                 case DIED -> "living.slaughter.end.died";
                 case SHUTDOWN, QUIT -> "living.slaughter.end.shutdown";
             };
-            messages.send(player, key, "killed", session.killed(), "count", active.expected);
+            messages.tell(player, key, "killed", session.killed(), "count", active.expected);
         }
     }
 

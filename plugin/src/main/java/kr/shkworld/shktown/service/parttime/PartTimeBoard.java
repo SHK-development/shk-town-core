@@ -52,11 +52,11 @@ public final class PartTimeBoard {
             return;
         }
         var board = shifts.board();
-        messages.send(player, "parttime.board.header", "vacant",
+        messages.tell(player, "parttime.board.header", "vacant",
                 board.stream().filter(PartTimeShifts.SeatStatus::vacant).count(), "count", board.size());
         for (var status : board) {
             var seat = status.seat();
-            messages.send(player, status.vacant() ? "parttime.board.line-vacant" : "parttime.board.line-busy",
+            messages.tell(player, status.vacant() ? "parttime.board.line-vacant" : "parttime.board.line-busy",
                     "place", place(seat.facility(), seat.branch()),
                     "facility", seat.facility(), "branch", seat.branch(), "job", seat.job());
         }

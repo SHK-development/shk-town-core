@@ -233,8 +233,8 @@ public final class LivingJobCommands {
                     case CANCELLED, UNAVAILABLE -> messages.send(player, "living.job.tool-purchase-failed",
                             "tool", profile.tool());
                     case DUPLICATE -> messages.send(player, "common.busy");
-                    case HELD -> messages.send(player, "common.purchase-held");
-                    case RECORD_FAILED -> messages.send(player, "common.purchase-record-failed");
+                    case HELD -> messages.tell(player, "common.purchase-held");
+                    case RECORD_FAILED -> messages.tell(player, "common.purchase-record-failed");
                 }
             });
         } catch (IllegalStateException error) {
@@ -537,7 +537,7 @@ public final class LivingJobCommands {
         if (start instanceof PromotionService.Start.Duplicate duplicate) {
             var player = plugin.getServer().getPlayer(playerId);
             if (player != null) {
-                messages.show(player, duplicate.existing()
+                messages.tell(player, duplicate.existing()
                         .map(tx -> messages.get("living.job.promotion-duplicate-with-id", "tx", tx))
                         .orElseGet(() -> messages.get("living.job.promotion-duplicate")));
             }
@@ -567,7 +567,7 @@ public final class LivingJobCommands {
                         "grade", started.request().grade() - 1);
                 case CANCELLED -> messages.send(player, started.request().kind() == PromotionService.Kind.PURCHASE
                         ? "living.job.license-cancelled" : "living.job.promotion-cancelled");
-                case HELD -> messages.send(player, "living.job.promotion-held", "tx", started.txId());
+                case HELD -> messages.tell(player, "living.job.promotion-held", "tx", started.txId());
             }
         }, () -> {
             // DEC-007: 결과를 기록하지 못하면 거래는 INTENT로 남고 관리자 확인 대상이 된다. 자동 환불하지 않는다.
@@ -575,7 +575,7 @@ public final class LivingJobCommands {
                     + ", player=" + playerId + ", " + settlement + ", debit=" + started.debit());
             var player = plugin.getServer().getPlayer(playerId);
             if (player != null) {
-                messages.send(player, "living.job.promotion-record-failed", "tx", started.txId());
+                messages.tell(player, "living.job.promotion-record-failed", "tx", started.txId());
             }
         });
     }

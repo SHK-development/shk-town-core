@@ -120,15 +120,34 @@ class PhoneToastTest {
         assertEquals("구매했습니다.", toast.placeholder(player, "msg_line_1"));
     }
 
+    /** 한 번 누른 결과로 이어 온 안내만 붙인다. 다시 눌러 온 안내는 앞의 것을 갈아치운다 (개발자 2026-12-24: 안내가 한 박자 늦다). */
     @Test
-    void messagesWithinOneSecondAreJoined() {
-        var toast = new PhoneToast(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+    void onlyMessagesOfOneClickAreJoined() {
+        var now = new long[]{1_000_000};
+        var toast = new PhoneToast(new Clock() {
+            @Override public ZoneOffset getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return Instant.ofEpochMilli(now[0]); }
+        });
         var id = UUID.randomUUID();
-        toast.sent(id, "견적: 100 CD");
-        toast.sent(id, "30초 안에 확인");
         var player = (OfflinePlayer) Proxy.newProxyInstance(OfflinePlayer.class.getClassLoader(), new Class<?>[]{OfflinePlayer.class},
                 (p, m, a) -> m.getName().equals("getUniqueId") ? id : null);
+        toast.sent(id, "견적: 100 CD");
+        now[0] += 50;
+        toast.sent(id, "30초 안에 확인");
         assertEquals("견적: 100 CD 30초 안에 확인", toast.placeholder(player, "msg_line_1"));
         assertEquals("", toast.placeholder(player, "msg_line_2"));
+        now[0] += 300;
+        toast.sent(id, "구매했습니다.");
+        assertEquals("구매했습니다.", toast.placeholder(player, "msg_line_1"));
+    }
+
+    @Test
+    void fitsOnlyWhenNothingIsCut() {
+        var text = "가나다라마바사아자차카타파하 가나다라마바사아자차카타파하";
+        assertTrue(PhoneToast.fits(text, false, 2));
+        assertTrue(!PhoneToast.fits(text, false, 1));
+        assertTrue(!PhoneToast.fits(text, true, 1));
+        assertTrue(PhoneToast.fits("짧은 안내", true, 1));
     }
 }

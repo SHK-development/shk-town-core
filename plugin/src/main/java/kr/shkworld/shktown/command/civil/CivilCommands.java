@@ -183,14 +183,14 @@ public final class CivilCommands {
 
     private void info(Player player, Session me) {
         var duty = me.duty();
-        messages.send(player, "civil.info", "agency", me.agency().name(), "rank", me.rank().name(),
+        messages.tell(player, "civil.info", "agency", me.agency().name(), "rank", me.rank().name(),
                 "state", me.head() && duty.isPresent() ? "기관장(출퇴근 없음)" : duty.isEmpty() ? "근무 없음"
                         : me.onDuty() ? "출근" : "퇴근");
         if (duty.isEmpty()) {
             return;
         }
         var d = duty.get();
-        messages.send(player, "civil.info-today", "worked", hm(me.workedSeconds()), "paid", me.paidHours(),
+        messages.tell(player, "civil.info-today", "worked", hm(me.workedSeconds()), "paid", me.paidHours(),
                 "max", d.basicHours() + (me.overtimeAllowed() ? d.overtimeHours() : 0),
                 "unit", CivilRules.hourLabel(service.hourSeconds()),
                 "overtime", me.overtimeAllowed() ? "허용" : "승인 필요", "afk", me.afk() ? " (AFK: 시간 정지)" : "");
@@ -214,14 +214,14 @@ public final class CivilCommands {
 
     private void list(Player player, Agency agency) {
         tasks.run(player, c -> storage.members(c, agency.id()), members -> {
-            messages.send(player, "civil.list-header", "agency", agency.name(), "count", members.size(),
+            messages.tell(player, "civil.list-header", "agency", agency.name(), "count", members.size(),
                     "duty", service.staffOnDuty(agency.id()), "cap", service.cap(agency.id()));
             for (var member : members) {
                 var rank = agency.rank(member.rank()).map(Rank::name).orElse(member.rank());
                 var online = plugin.getServer().getPlayer(member.id());
                 var state = online == null ? "미접속" : service.session(member.id()).map(s -> s.working()
                         ? (s.afk() ? "근무 중(AFK)" : "근무 중") : "접속").orElse("접속");
-                messages.send(player, "civil.list-line", "rank", rank, "player", member.name(), "state", state);
+                messages.tell(player, "civil.list-line", "rank", rank, "player", member.name(), "state", state);
             }
         }, () -> messages.send(player, "civil.unavailable"));
     }
@@ -391,7 +391,7 @@ public final class CivilCommands {
             messages.send(player, "civil.overtime-approved", "player", member.get().name());
             var target = plugin.getServer().getPlayer(member.get().id());
             if (target != null) {
-                messages.send(target, "civil.overtime-granted", "player", player.getName());
+                messages.tell(target, "civil.overtime-granted", "player", player.getName());
             }
             plugin.getLogger().info("[공무직] 추가근무 승인: " + member.get().name() + " " + day + " by " + player.getName());
         }, () -> messages.send(player, "civil.unavailable"));
@@ -555,9 +555,9 @@ public final class CivilCommands {
                 }
                 return lines;
             }, lines -> {
-                messages.send(player, "civil.rank-quota.header", "agency", agency.name());
+                messages.tell(player, "civil.rank-quota.header", "agency", agency.name());
                 for (var line : lines) {
-                    messages.send(player, "civil.rank-quota.line", "rank", line.rank().name(),
+                    messages.tell(player, "civil.rank-quota.line", "rank", line.rank().name(),
                             "count", line.count(), "quota", line.quota() <= 0
                                     ? plain(messages.get("civil.rank-quota.unlimited")) : String.valueOf(line.quota()));
                 }
@@ -641,9 +641,9 @@ public final class CivilCommands {
         messages.send(sender, successKey, "player", name, "rank", rank.name(), "agency", agency.name());
         var online = plugin.getServer().getPlayer(target);
         if (online != null && !Objects.equals(online, sender)) {
-            messages.send(online, "civil.appointed", "agency", agency.name(), "rank", rank.name());
+            messages.tell(online, "civil.appointed", "agency", agency.name(), "rank", rank.name());
             if (rank.head()) {
-                messages.send(online, "civil.head-slots-notice");
+                messages.tell(online, "civil.head-slots-notice");
             }
         }
         plugin.getLogger().info("[공무직] 인사: " + name + " → " + agency.id() + " " + rank.code() + " by " + sender.getName());
@@ -809,10 +809,10 @@ public final class CivilCommands {
 
     private void adminList(CommandSender sender, Agency agency) {
         tasks.run(SYSTEM, c -> storage.members(c, agency.id()), members -> {
-            messages.send(sender, "civil.list-header", "agency", agency.name(), "count", members.size(),
+            messages.tell(sender, "civil.list-header", "agency", agency.name(), "count", members.size(),
                     "duty", service.staffOnDuty(agency.id()), "cap", service.cap(agency.id()));
             for (var member : members) {
-                messages.send(sender, "civil.list-line", "rank",
+                messages.tell(sender, "civil.list-line", "rank",
                         agency.rank(member.rank()).map(Rank::name).orElse(member.rank()), "player", member.name(),
                         "state", plugin.getServer().getPlayer(member.id()) == null ? "미접속" : "접속");
             }

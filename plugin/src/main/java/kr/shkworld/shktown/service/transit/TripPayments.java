@@ -145,7 +145,7 @@ public final class TripPayments {
                 plugin.getLogger().severe("[교통] 환불을 확인하지 못했습니다: " + describe(trip));
             }
             if (player.isOnline() && result != Result.NOT_OPEN) {
-                messages.show(player, messages.get(result == Result.HELD ? "transit.refund-held" : message, "fare",
+                messages.tell(player, messages.get(result == Result.HELD ? "transit.refund-held" : message, "fare",
                         String.format("%,d", trip.fare())));
             }
         });

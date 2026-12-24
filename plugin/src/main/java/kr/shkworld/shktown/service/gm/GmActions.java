@@ -153,7 +153,7 @@ public final class GmActions implements Listener {
         var started = pending.start(gm.getUniqueId(), spec, lookup.target(), lookup.targetName(), args, clock.getAsLong());
         if (started.stage() == GmPendingActions.Stage.INPUT) {
             gm.closeInventory();
-            messages.send(gm, "gm.action.input-prompt", "prompt", spec.prompt(), "content", content(started),
+            messages.tell(gm, "gm.action.input-prompt", "prompt", spec.prompt(), "content", content(started),
                     "cancel", cancelWord);
             return;
         }
@@ -170,7 +170,7 @@ public final class GmActions implements Listener {
         if (choice.equalsIgnoreCase("type")) {
             pending.typeReason(gm.getUniqueId(), clock.getAsLong());
             gm.closeInventory();
-            messages.send(gm, "gm.action.reason-prompt", "cancel", cancelWord);
+            messages.tell(gm, "gm.action.reason-prompt", "cancel", cancelWord);
             return;
         }
         int index;

@@ -553,7 +553,7 @@ public final class EquipmentService implements BuffLookup {
         }
         refresh(player);
         if (!broken.isEmpty()) {
-            messages.send(player, "equipment.destroyed", "items", String.join(", ", broken));
+            messages.tell(player, "equipment.destroyed", "items", String.join(", ", broken));
             plugin.getLogger().info("[장비] 사망으로 파괴: " + player.getUniqueId() + " " + broken);
         }
     }
@@ -625,7 +625,7 @@ public final class EquipmentService implements BuffLookup {
     private void expireMail(Player player) {
         var expired = store.removeExpired(player, System.currentTimeMillis());
         if (!expired.isEmpty()) {
-            messages.send(player, "equipment.mail-expired", "count", expired.size());
+            messages.tell(player, "equipment.mail-expired", "count", expired.size());
             plugin.getLogger().info("[장비] 보관 기한이 지나 삭제: " + player.getUniqueId() + " " + expired);
         }
     }

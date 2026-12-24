@@ -197,7 +197,7 @@ public final class PhoneContacts implements Listener {
             default -> storage.unblock(c, me, other) ? "phone.contacts.unblocked" : "phone.contacts.not-blocked";
         }, key -> {
             changed(me);
-            messages.result(player, key, "name", name, "max", settings.maxContacts());
+            messages.send(player, key, "name", name, "max", settings.maxContacts());
         }, () -> messages.send(player, "phone.unavailable"));
     }
 
@@ -222,16 +222,16 @@ public final class PhoneContacts implements Listener {
             var shown = sorted(all.stream().filter(contact -> !contact.blocked()).map(PhoneStorage.Contact::contact).toList());
             var blocked = all.stream().filter(PhoneStorage.Contact::blocked)
                     .map(contact -> name(plugin.getServer().getOfflinePlayer(contact.contact()))).toList();
-            messages.send(player, "phone.contacts.header", "count", shown.size(), "max", settings.maxContacts());
+            messages.tell(player, "phone.contacts.header", "count", shown.size(), "max", settings.maxContacts());
             if (shown.isEmpty()) {
-                messages.send(player, "phone.contacts.empty");
+                messages.tell(player, "phone.contacts.empty");
             }
             for (var contact : shown) {
-                messages.send(player, online(contact) ? "phone.contacts.line-online" : "phone.contacts.line",
+                messages.tell(player, online(contact) ? "phone.contacts.line-online" : "phone.contacts.line",
                         "name", name(plugin.getServer().getOfflinePlayer(contact)));
             }
             if (!blocked.isEmpty()) {
-                messages.send(player, "phone.contacts.blocked-line", "names", String.join(", ", blocked));
+                messages.tell(player, "phone.contacts.blocked-line", "names", String.join(", ", blocked));
             }
         }, () -> messages.send(player, "phone.unavailable"));
     }
@@ -268,7 +268,7 @@ public final class PhoneContacts implements Listener {
         target(player, name).ifPresent(target -> {
             var draft = new Draft(target.getUniqueId(), System.nanoTime());
             drafts.put(player.getUniqueId(), draft);
-            messages.send(player, "phone.sms.write", "name", name(target), "cancel", CANCEL,
+            messages.tell(player, "phone.sms.write", "name", name(target), "cancel", CANCEL,
                     "seconds", DRAFT_SECONDS);
             // 끝났음을 알리지 않으면 늦게 쓴 문자가 공개 채팅으로 나간다.
             plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
@@ -343,7 +343,7 @@ public final class PhoneContacts implements Listener {
                 return;
             }
             // 접속 중이면 바로 보여 주고 읽음으로 남긴다.
-            messages.send(receiver, "phone.sms.received", "name", player.getName(), "body", text);
+            messages.tell(receiver, "phone.sms.received", "name", player.getName(), "body", text);
             tasks.run(to, c -> {
                 storage.markRead(c, to, List.of(id), System.currentTimeMillis());
                 return null;
@@ -372,16 +372,16 @@ public final class PhoneContacts implements Listener {
                 messages.send(player, "phone.sms.inbox-empty");
                 return;
             }
-            messages.send(player, page.unread() ? "phone.sms.inbox-unread" : "phone.sms.inbox-recent",
+            messages.tell(player, page.unread() ? "phone.sms.inbox-unread" : "phone.sms.inbox-recent",
                     "count", page.messages().size());
             var lines = page.unread() ? page.messages() : page.messages().reversed();
             for (var message : lines) {
-                messages.send(player, "phone.sms.inbox-line",
+                messages.tell(player, "phone.sms.inbox-line",
                         "time", TIME.format(Instant.ofEpochMilli(message.createdAt()).atZone(zone)),
                         "name", name(plugin.getServer().getOfflinePlayer(message.sender())), "body", message.body());
             }
             if (page.left() > 0) {
-                messages.send(player, "phone.sms.inbox-more", "count", page.left());
+                messages.tell(player, "phone.sms.inbox-more", "count", page.left());
             }
         }, () -> messages.send(player, "phone.unavailable"));
     }
@@ -399,7 +399,7 @@ public final class PhoneContacts implements Listener {
             }
             tasks.run(player, c -> storage.unread(c, id), count -> {
                 if (count > 0) {
-                    messages.send(player, "phone.sms.unread-notice", "count", count);
+                    messages.tell(player, "phone.sms.unread-notice", "count", count);
                 }
             }, () -> { });
         }, 40L);

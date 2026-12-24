@@ -158,7 +158,7 @@ public final class CityHallHelp implements Listener {
             int alerted = 0;
             for (var online : plugin.getServer().getOnlinePlayers()) {
                 if (online != player && onDuty.test(online)) {
-                    messages.send(online, "cityhall.help-alert", "player", player.getName());
+                    messages.tell(online, "cityhall.help-alert", "player", player.getName());
                     alerted++;
                 }
             }
@@ -374,7 +374,7 @@ public final class CityHallHelp implements Listener {
             requests.remove(targetId);
         }
         messages.send(staff, "cityhall.visited", "player", target.getName());
-        messages.send(target, "cityhall.staff-arrived", "player", staff.getName());
+        messages.tell(target, "cityhall.staff-arrived", "player", staff.getName());
         plugin.getServer().broadcast(messages.get("cityhall.visit-announce", "player", target.getName(), "staff", staff.getName()));
     }
 }

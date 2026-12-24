@@ -210,7 +210,7 @@ public final class StoragePurchaseMenu implements Listener {
                 case CONFIRMED -> bought(player, site, 1);
                 case CANCELLED -> messages.send(player, "storage.money-short");
                 case DUPLICATE -> messages.send(player, "common.busy");
-                case HELD, RECORD_FAILED -> messages.send(player, "common.purchase-held");
+                case HELD, RECORD_FAILED -> messages.tell(player, "common.purchase-held");
                 case UNAVAILABLE -> messages.send(player, "storage.unavailable");
             }
         });

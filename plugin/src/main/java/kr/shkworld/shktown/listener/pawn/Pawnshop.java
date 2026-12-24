@@ -570,9 +570,9 @@ public final class Pawnshop implements Listener, CommandExecutor {
                             "count", shop.amount(), "price", Won.format(shop.price()));
                 }
                 case CANCELLED -> messages.send(player, "pawnshop.buy-insufficient", "price", Won.format(shop.price()));
-                case HELD -> messages.send(player, "common.purchase-held");
+                case HELD -> messages.tell(player, "common.purchase-held");
                 case DUPLICATE -> messages.send(player, "common.busy");
-                case RECORD_FAILED -> messages.send(player, "common.purchase-record-failed");
+                case RECORD_FAILED -> messages.tell(player, "common.purchase-record-failed");
                 case UNAVAILABLE -> messages.send(player, "common.purchase-unavailable");
             }
         });

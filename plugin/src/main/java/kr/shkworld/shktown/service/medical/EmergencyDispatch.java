@@ -210,11 +210,11 @@ public final class EmergencyDispatch implements Listener {
             case ACCEPTED -> {
                 plugin.getLogger().info("[119] 수락: " + medic.getName() + " → " + target.getName());
                 messages.send(medic, "medical.accepted", "target", target.getName());
-                messages.send(target, "medical.coming", "medic", medic.getName());
+                messages.tell(target, "medical.coming", "medic", medic.getName());
                 var notice = messages.get("medical.taken-by", "target", target.getName(), "medic", medic.getName());
                 for (var other : medics()) {
                     if (!other.equals(medic)) {
-                        messages.show(other, notice);
+                        messages.tell(other, notice);
                     }
                 }
             }
@@ -272,7 +272,7 @@ public final class EmergencyDispatch implements Listener {
         rescues.put(medic.getUniqueId(), new Rescue(target.getUniqueId(), System.currentTimeMillis()));
         health.pauseFaint(target.getUniqueId(), true);
         messages.send(medic, "medical.rescue-start", "seconds", config.rescueMillis() / 1000);
-        messages.send(target, "medical.rescue-start-target", "medic", medic.getName());
+        messages.tell(target, "medical.rescue-start-target", "medic", medic.getName());
     }
 
     /** 구조 취소: 기절 시간 재개, AED 소모 없음 (아). reasonKey가 null이면 알리지 않는다. */
@@ -314,7 +314,7 @@ public final class EmergencyDispatch implements Listener {
         plugin.getLogger().info("[119] 구조 성공(구조 횟수 +1): " + medic.getName() + " → " + target.getName());
         messages.send(medic, "medical.rescued-medic", "target", target.getName(),
                 "share", won(split.medic()));
-        messages.send(target, "medical.rescued", "medic", medic.getName());
+        messages.tell(target, "medical.rescued", "medic", medic.getName());
     }
 
     // ---------------------------------------------------------------- 상태 감시
@@ -534,7 +534,7 @@ public final class EmergencyDispatch implements Listener {
     private void send(UUID player, net.kyori.adventure.text.Component message) {
         var online = plugin.getServer().getPlayer(player);
         if (online != null) {
-            messages.show(online, message);
+            messages.tell(online, message);
         }
     }
 

@@ -33,7 +33,11 @@ final class Bot {
     final UUID id;
     private final EmbeddedChannel channel = new EmbeddedChannel();
     private final ServerPlayer handle;
+    /** 플레이어에게 간 글: 채팅, 화면의 안내 칸, 액션바([bar]). */
     final List<String> messages = new CopyOnWriteArrayList<>();
+    /** 채팅 창에 실제로 온 글만. */
+    final List<String> chat = new CopyOnWriteArrayList<>();
+    private final List<String> onScreen = new CopyOnWriteArrayList<>();
     volatile String kickReason;
     /** 받은 대화창(Glyphwork 화면) 수. */
     volatile int dialogs;
@@ -348,7 +352,13 @@ final class Bot {
             types.add(packet.getClass().getSimpleName());
         }
         switch (packet) {
-            case ClientboundSystemChatPacket chat -> messages.add((chat.overlay() ? "[bar] " : "") + chat.content().getString());
+            case ClientboundSystemChatPacket line -> {
+                if (line.overlay()) {
+                    messages.add("[bar] " + line.content().getString());
+                } else {
+                    chatted(line.content().getString());
+                }
+            }
             case ClientboundSetActionBarTextPacket bar -> messages.add("[bar] " + bar.text().getString());
             case net.minecraft.network.protocol.game.ClientboundSoundPacket sound ->
                     sounds.add(sound.getSound().value().location().toString());
@@ -374,9 +384,25 @@ final class Bot {
         }
     }
 
+    /** 안내를 채팅 대신 화면이 맡았다. {@link #messages}에는 함께 적고, 화면에 안 보여 뒤늦게 채팅으로 오면 겹쳐 적지 않는다. */
+    void onScreen(String text) {
+        messages.add(text);
+        onScreen.add(text);
+    }
+
+    private void chatted(String text) {
+        chat.add(text);
+        if (!onScreen.remove(text)) {
+            messages.add(text);
+        }
+    }
+
+    /** 채팅과 화면에 온 안내를 모두 꺼낸다. */
     List<String> take() {
         var copy = new ArrayList<>(messages);
         messages.clear();
+        chat.clear();
+        onScreen.clear();
         return copy;
     }
 

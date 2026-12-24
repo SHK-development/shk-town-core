@@ -9,6 +9,7 @@ import kr.shkworld.shktown.core.repair.RepairQuote;
 import kr.shkworld.shktown.core.repair.RepairResolution;
 import kr.shkworld.shktown.core.repair.RepairTier;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.listener.OwnNotice;
 import kr.shkworld.shktown.listener.equipment.EquipmentMenu;
 import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
 import kr.shkworld.shktown.message.LoreTable;
@@ -23,6 +24,7 @@ import kr.shkworld.shktown.service.repair.RepairPaymentService.Start;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -92,7 +94,7 @@ public final class RepairStation implements Listener, CommandExecutor {
         return holder instanceof Menu;
     }
 
-    private static final class Menu implements InventoryHolder {
+    private static final class Menu implements InventoryHolder, OwnNotice {
         private final Page page;
         private final Facility facility;
         /** 선택 화면: 메뉴 칸 → 인벤토리 칸 */
@@ -100,10 +102,17 @@ public final class RepairStation implements Listener, CommandExecutor {
         private Target target;
         private boolean protect;
         private Inventory inventory;
+        private final int noticedAt;
 
-        Menu(Page page, Facility facility) {
+        Menu(Page page, Facility facility, Component notice) {
             this.page = page;
             this.facility = facility;
+            this.noticedAt = notice == null ? -1 : Bukkit.getCurrentTick();
+        }
+
+        @Override
+        public int noticedAt() {
+            return noticedAt;
         }
 
         @Override
@@ -221,7 +230,7 @@ public final class RepairStation implements Listener, CommandExecutor {
 
     /** @param notice 제목에 보일 결과나 실패 이유. 창이 열려 있으면 채팅을 읽을 수 없어 제목으로 알린다. 없으면 null */
     private void openSelect(Player player, Facility facility, Component notice) {
-        var menu = new Menu(Page.SELECT, facility);
+        var menu = new Menu(Page.SELECT, facility, notice);
         var inventory = player.getInventory();
         var icons = new ArrayList<ItemStack>();
         // 0~35 소지품, 36~39 방어구, 40 보조 손
@@ -268,7 +277,7 @@ public final class RepairStation implements Listener, CommandExecutor {
             openSelect(player, facility, notice != null ? notice : notice("changed"));
             return;
         }
-        var menu = new Menu(Page.CONFIRM, facility);
+        var menu = new Menu(Page.CONFIRM, facility, notice);
         menu.target = new Target(slot, gear.customId(), gear.durability(), gear.max(), gear.count());
         boolean canProtect = protectionAvailable(facility);
         int held = canProtect ? CustomItems.count(player, settings.protectionItem()) : 0;
@@ -653,7 +662,7 @@ public final class RepairStation implements Listener, CommandExecutor {
                 yield notice("held");
             }
             case Settlement.Hold hold -> {
-                messages.send(player, "repair.held");
+                messages.tell(player, "repair.held");
                 plugin.getLogger().severe("[수리] 결제 보류(운영진 확인 필요): player=" + id + ", tx=" + started.txId() + ", reason="
                         + hold.reason() + ", fee=" + quote.fee() + ", note=" + hold.note());
                 yield notice("held");
@@ -662,13 +671,17 @@ public final class RepairStation implements Listener, CommandExecutor {
         tasks.run(id, connection -> payments.record(connection, started, settlement), result -> {
             boolean refunded = settlement instanceof Settlement.Refund && result == RepairPaymentService.Result.REFUNDED;
             if (settlement instanceof Settlement.Refund) {
-                messages.show(player, refunded ? messages.get("repair.refunded", "fee", quote.fee()) : messages.get("repair.held"));
+                if (refunded) {
+                    messages.send(player, "repair.refunded", "fee", quote.fee());
+                } else {
+                    messages.tell(player, "repair.held");
+                }
             }
             finish(player, menu, refunded ? notice("refunded") : notice);
         }, () -> {
             plugin.getLogger().severe("[수리] 결과 기록 실패(거래 점검 필요): player=" + id + ", tx=" + started.txId()
                     + ", settlement=" + settlement);
-            messages.send(player, "repair.record-failed");
+            messages.tell(player, "repair.record-failed");
             finish(player, menu, notice("record-failed"));
         });
     }
@@ -706,7 +719,7 @@ public final class RepairStation implements Listener, CommandExecutor {
                         // 장비를 바꾼 뒤의 실패: 되돌리면 공짜 수리가 되므로 예산은 두고 운영진이 확인한다.
                         plugin.getLogger().log(java.util.logging.Level.SEVERE, "[수리] 기관 수리 반영 중 실패(장비 상태 확인 필요, 예산 미반환): "
                                 + refKey + " player=" + id + " fee=" + fee, e);
-                        messages.send(player, "repair.record-failed");
+                        messages.tell(player, "repair.record-failed");
                         notice = notice("record-failed");
                     }
                     finish(player, menu, notice);
