@@ -323,11 +323,11 @@ final class WorkbenchScenePhases {
         presses.press("별 끄기", 1, () -> wb(c, p, "favorite").equals("no"));
         presses.press("보호권 켜기", 2, () -> wb(c, p, "protect").equals("on"));
         presses.press("보호권 끄기", 2, () -> wb(c, p, "protect").equals("off"));
-        // 1초에 하나씩 만드는 동안 단추를 다 누를 만큼 더 준다
-        c.give(p, COPPER, 90);
-        c.give(p, LUMBER, 90);
-        c.give(p, HAMMER_E, 30);
-        c.give(p, BP_AXE, 30);
+        // 1초에 하나씩 만드는 동안 단추를 다 누를 만큼 더 준다. 망치와 도면은 겹치지 않아 많이 주면 가방이 찬다
+        c.give(p, COPPER, 15);
+        c.give(p, LUMBER, 15);
+        c.give(p, HAMMER_E, 5);
+        c.give(p, BP_AXE, 5);
         presses.press("시작", -1, () -> wb(c, p, "state").equals("running"));
         // 만드는 중에는 목록 단추가 없다: 별, 보호권, 중단
         presses.press("만드는 중 별 켜기", 0, () -> wb(c, p, "favorite").equals("yes"));
