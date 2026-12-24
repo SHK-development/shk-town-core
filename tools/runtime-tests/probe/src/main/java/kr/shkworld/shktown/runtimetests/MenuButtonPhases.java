@@ -115,9 +115,26 @@ final class MenuButtonPhases {
         c.setBalance(p, 0);
         c.console("glyphwork menu shk-woodworking-shop " + p.name);
         c.await(() -> spotNow(c, p, 8, 64), T);
+        // 시세 그래프: 목록에서 열고, 구분과 기간을 바꾸고, 목록으로 돌아온다
+        pressAt(c, p, 61, 68);
+        boolean graph = c.await(() -> spotNow(c, p, 52, 48) && spotNow(c, p, 188, 48), T);
+        if (graph) {
+            pressAt(c, p, 52, 48);
+            pressAt(c, p, 188, 48);
+            graph = !spotNow(c, p, 52, 48) && !spotNow(c, p, 188, 48) && spotNow(c, p, 8, 48) && spotNow(c, p, 144, 48);
+            pressAt(c, p, 8, 20);
+            graph &= c.await(() -> spotNow(c, p, 8, 64), T);
+        }
+        boolean graphed = graph;
         pressAt(c, p, 8, 64);
         boolean detail = c.await(() -> spotNow(c, p, 208, 76), T);
         boolean none = !spotNow(c, p, 128, 114); // 수량 0이면 팔 수 없다
+        pressAt(c, p, 208, 76);
+        pressAt(c, p, 16, 76);
+        boolean minus = !spotNow(c, p, 128, 114);
+        pressAt(c, p, 128, 94);
+        boolean over = !spotNow(c, p, 128, 114); // 가진 것보다 많으면 팔 수 없다
+        pressAt(c, p, 72, 94);
         pressAt(c, p, 208, 76);
         boolean sell = c.await(() -> spotNow(c, p, 128, 114), T);
         c.run(p::take);
@@ -133,8 +150,8 @@ final class MenuButtonPhases {
         c.ticks(20);
         double total = c.balance(p);
         c.check("MB-shop-sell", "파는 단추는 고른 수만, 모두 팔기는 남은 것을 팔고 그만큼 돈이 들어온다",
-                detail && none && sell && sold && money > 0 && emptied && total == money * 3,
-                "상품 화면=" + detail + " 수량 0이면 단추 없음=" + none + " 단추=" + sell + " 1개 팔림=" + sold + "(" + money + "원) 모두 팔기=" + emptied
+                graphed && detail && none && minus && over && sell && sold && money > 0 && emptied && total == money * 3,
+                "시세 그래프=" + graphed + " 수량 빼기=" + minus + " 가진 것보다 많음=" + over + " 상품 화면=" + detail + " 수량 0이면 단추 없음=" + none + " 단추=" + sell + " 1개 팔림=" + sold + "(" + money + "원) 모두 팔기=" + emptied
                         + "(합계 " + total + "원) 안내=" + c.main(() -> List.copyOf(p.take())));
         c.run(() -> de.flyingfinger.glyphwork.api.Glyphwork.get().close(p.player()));
     }
