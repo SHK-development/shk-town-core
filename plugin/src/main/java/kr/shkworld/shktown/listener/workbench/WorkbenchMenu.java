@@ -9,6 +9,8 @@ import kr.shkworld.shktown.core.workbench.RecipeFilter;
 import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.message.LoreTable;
+import kr.shkworld.shktown.message.LoreTable.Line;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.workbench.BlueprintItems;
 import kr.shkworld.shktown.service.workbench.RecipeList;
@@ -231,7 +233,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
                 fill(contents, slots.protect(), button(layout, session.protect() ? "protect-on" : "protect-off",
                         name(session.protect() ? "workbench.blueprint.menu.protect-on" : "workbench.blueprint.menu.protect-off",
                                 session.protect() ? OK : BAD),
-                        table(List.of(new Line(say("workbench.blueprint.menu.owned", NamedTextColor.GRAY),
+                        LoreTable.of(List.of(new Line(say("workbench.blueprint.menu.owned", NamedTextColor.GRAY),
                                 say("workbench.blueprint.menu.protect-count", NamedTextColor.WHITE, "count", blueprint.tickets()))))));
             });
             boolean favorite = session.quick().favorite(selected.id());
@@ -246,7 +248,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
             contents[slots.bar().get(i)] = bar;
         }
         fill(contents, slots.info(), button(layout, "info", Component.text(session.placed().station().name()),
-                table(List.of(line("info-label", say("workbench.menu.info", NamedTextColor.WHITE,
+                LoreTable.of(List.of(line("info-label", say("workbench.menu.info", NamedTextColor.WHITE,
                         "profession", session.profession().name(), "grade", session.grade().label()))))));
 
         // 시작·중단이 같은 칸이면 상태에 맞는 버튼 하나를 보여 준다.
@@ -266,7 +268,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
         switch (status.state()) {
             case "running" -> {
                 title = name("workbench.state.running", EMPHASIS);
-                lore.addAll(table(List.of(line("progress-label", say("workbench.menu.progress", NamedTextColor.WHITE,
+                lore.addAll(LoreTable.of(List.of(line("progress-label", say("workbench.menu.progress", NamedTextColor.WHITE,
                         "elapsed", String.format("%.1f", status.elapsedSeconds()),
                         "cycle", String.format("%.1f", status.cycleSeconds()))))));
             }
@@ -277,7 +279,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
                     title = name("workbench.menu.stopped-title", BAD);
                     // 직접 멈춘 작업에는 이유를 적지 않는다
                     if (!status.reason().equals("stopped")) {
-                        lore.addAll(table(List.of(line("stopped-reason",
+                        lore.addAll(LoreTable.of(List.of(line("stopped-reason",
                                 say("workbench.reason." + status.reason().replace('_', '-'), BAD)))));
                     }
                 }
@@ -304,7 +306,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
             lore.add(Component.empty());
         }
         lore.add(say("workbench.menu.this-work", NamedTextColor.GRAY));
-        lore.addAll(table(lines));
+        lore.addAll(LoreTable.of(lines));
         return lore;
     }
 
@@ -318,16 +320,16 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
             return button(layout, "start-disabled", name("workbench.menu.select-first", MUTED), List.of());
         }
         if (!session.unlocked(selected)) {
-            return button(layout, "start-disabled", name("workbench.menu.start-disabled", BAD), table(grade(session, selected)));
+            return button(layout, "start-disabled", name("workbench.menu.start-disabled", BAD), LoreTable.of(grade(session, selected)));
         }
         var blocked = running ? List.<StopReason>of() : engine.blockedReasons(player);
         if (!blocked.isEmpty()) {
             var reasons = blocked.stream().map(WorkbenchMenu::blockedText).distinct()
                     .map(key -> new Line(say(key, NamedTextColor.WHITE), Component.empty())).toList();
             return button(layout, "start-disabled", name("workbench.menu.start-disabled", BAD),
-                    tree(reasons).stream().map(Line::label).toList());
+                    LoreTable.tree(reasons).stream().map(Line::label).toList());
         }
-        return button(layout, "start", name("workbench.menu.start", OK), table(costs(status, selected)));
+        return button(layout, "start", name("workbench.menu.start", OK), LoreTable.of(costs(status, selected)));
     }
 
     /** 시작 버튼에 적는 이유. 망치는 재료 칸에 함께 보이므로 재료로 적는다. */
@@ -371,7 +373,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
         var grade = grade(session, selected);
         if (!grade.isEmpty()) {
             outputLore.add(Component.empty());
-            outputLore.addAll(table(grade));
+            outputLore.addAll(LoreTable.of(grade));
         }
         var output = named(item(selected.iconItem()), null, outputLore);
         output.setAmount(Math.max(1, Math.min(output.getMaxStackSize(), status.produced())));
@@ -398,7 +400,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
             lines.add(new Line(say("workbench.blueprint.menu.next", NamedTextColor.GRAY),
                     say("workbench.menu.times", NamedTextColor.WHITE, "count", status.next())));
         }
-        return table(lines);
+        return LoreTable.of(lines);
     }
 
     private void drawRecipes(ItemStack[] contents, Holder holder, Player player, WorkbenchSession session) {
@@ -647,55 +649,17 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
                 output.rate() >= 100 ? Component.empty() : line("| ", NamedTextColor.GRAY).append(say(
                         "workbench.menu.output-rate", NamedTextColor.WHITE,
                         "rate", (int) Math.floor(output.rate() + 1e-9))))).toList();
-        return aligned(lines, TextWidth.column(widths(lines), 4));
+        return LoreTable.aligned(lines, TextWidth.column(LoreTable.widths(lines), 4));
     }
 
     /** 결과 칸의 "└ 획득 | 0-1개 | 60%". */
     private List<Component> obtained(List<Output> outputs) {
-        return table(amounts(outputs).stream().map(amount -> line("output-label", amount)).toList());
+        return LoreTable.of(amounts(outputs).stream().map(amount -> line("output-label", amount)).toList());
     }
-
-    /** 이름과 값으로 나뉜 설명 한 줄. */
-    private record Line(Component label, Component value) {}
 
     /** 이름이 문구 {@code workbench.menu.<key>}인 줄. */
     private Line line(String key, Component value) {
         return new Line(say("workbench.menu." + key, NamedTextColor.GRAY), value);
-    }
-
-    /** "├ 이름 | 값" 줄들. |와 값이 각각 같은 세로 위치에 온다. */
-    private static List<Component> table(List<Line> lines) {
-        var bar = line("| ", NamedTextColor.GRAY);
-        var branched = tree(lines.stream().map(line -> new Line(line.label(), bar.append(line.value()))).toList());
-        return aligned(branched, TextWidth.column(widths(branched), 4));
-    }
-
-    /** 줄마다 앞에 가지 모양을 붙인다 (마지막 줄은 └). */
-    private static List<Line> tree(List<Line> lines) {
-        var branched = new ArrayList<Line>();
-        for (int i = 0; i < lines.size(); i++) {
-            var line = lines.get(i);
-            branched.add(new Line(line(i == lines.size() - 1 ? "└ " : "├ ", NamedTextColor.GRAY).append(line.label()),
-                    line.value()));
-        }
-        return branched;
-    }
-
-    private static List<Integer> widths(List<Line> lines) {
-        return lines.stream().map(line -> TextWidth.of(plain(line.label()))).toList();
-    }
-
-    /** 값이 모두 {@code column}px에서 시작하도록 이름 뒤를 빈칸으로 채운다 (보통 빈칸 4px, 굵은 빈칸 5px). */
-    private static List<Component> aligned(List<Line> lines, int column) {
-        var result = new ArrayList<Component>();
-        for (var line : lines) {
-            var gap = TextWidth.gap(column - TextWidth.of(plain(line.label())));
-            result.add(Component.empty().decoration(TextDecoration.ITALIC, false).append(line.label())
-                    .append(Component.text(" ".repeat(gap.plain())))
-                    .append(Component.text(" ".repeat(gap.bold())).decorate(TextDecoration.BOLD))
-                    .append(line.value()));
-        }
-        return result;
     }
 
     private ItemStack recipeIcon(WorkbenchLayout layout, Player player, WorkbenchSession session, Recipe recipe,
@@ -715,23 +679,23 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
                     say("workbench.menu.recipe-input", color, "have", have, "count", need)));
         });
         // 두 묶음의 수가 같은 세로 위치에서 시작한다
-        var inputLines = tree(inputs);
+        var inputLines = LoreTable.tree(inputs);
         var outputs = outputs(session, recipe);
         var amounts = amounts(outputs);
-        var outputLines = tree(java.util.stream.IntStream.range(0, outputs.size()).mapToObj(i ->
+        var outputLines = LoreTable.tree(java.util.stream.IntStream.range(0, outputs.size()).mapToObj(i ->
                 new Line(line(displayName(outputs.get(i).item()), NamedTextColor.WHITE), amounts.get(i))).toList());
-        var widths = new ArrayList<>(widths(inputLines));
-        widths.addAll(widths(outputLines));
+        var widths = new ArrayList<>(LoreTable.widths(inputLines));
+        widths.addAll(LoreTable.widths(outputLines));
         int column = TextWidth.column(widths, 8);
         lore.add(say("workbench.menu.recipe-inputs", NamedTextColor.GRAY));
-        lore.addAll(aligned(inputLines, column));
+        lore.addAll(LoreTable.aligned(inputLines, column));
         lore.add(Component.empty());
         lore.add(say("workbench.menu.recipe-outputs", NamedTextColor.GRAY));
-        lore.addAll(aligned(outputLines, column));
+        lore.addAll(LoreTable.aligned(outputLines, column));
         var grade = grade(session, recipe);
         if (!grade.isEmpty()) {
             lore.add(Component.empty());
-            lore.addAll(table(grade));
+            lore.addAll(LoreTable.of(grade));
         }
         // 선택(초록 이름과 반짝임)과 즐겨찾기(금색 ★)는 서로 독립이다.
         var color = !unlocked ? MUTED : selected ? SELECTED : EMPHASIS;

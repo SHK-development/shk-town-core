@@ -18,19 +18,37 @@ public final class LoreTable {
     /** 이름과 값으로 나뉜 한 줄. */
     public record Line(Component label, Component value) {}
 
+    /** "├ 이름 | 값" 줄들. */
     public static List<Component> of(List<Line> lines) {
-        var labels = new ArrayList<Component>();
+        var bar = Component.text("| ", NamedTextColor.GRAY);
+        var branched = tree(lines.stream().map(line -> new Line(line.label(), bar.append(line.value()))).toList());
+        return aligned(branched, TextWidth.column(widths(branched), GAP));
+    }
+
+    /** 줄마다 앞에 가지 모양을 붙인다 (마지막 줄은 └). */
+    public static List<Line> tree(List<Line> lines) {
+        var branched = new ArrayList<Line>();
         for (int i = 0; i < lines.size(); i++) {
-            labels.add(Component.text(i == lines.size() - 1 ? "└ " : "├ ", NamedTextColor.GRAY).append(lines.get(i).label()));
+            var branch = Component.text(i == lines.size() - 1 ? "└ " : "├ ", NamedTextColor.GRAY);
+            branched.add(new Line(branch.append(lines.get(i).label()), lines.get(i).value()));
         }
-        int column = TextWidth.column(labels.stream().map(LoreTable::width).toList(), GAP);
+        return branched;
+    }
+
+    /** 줄마다 이름의 폭(픽셀). 여러 묶음을 같은 세로 위치에 맞출 때 {@link TextWidth#column}에 함께 넘긴다. */
+    public static List<Integer> widths(List<Line> lines) {
+        return lines.stream().map(line -> width(line.label())).toList();
+    }
+
+    /** 값이 모두 {@code column}px에서 시작하도록 이름 뒤를 빈칸으로 채운다 (보통 빈칸 4px, 굵은 빈칸 5px). */
+    public static List<Component> aligned(List<Line> lines, int column) {
         var result = new ArrayList<Component>();
-        for (int i = 0; i < lines.size(); i++) {
-            var gap = TextWidth.gap(column - width(labels.get(i)));
-            result.add(Component.empty().decoration(TextDecoration.ITALIC, false).append(labels.get(i))
+        for (var line : lines) {
+            var gap = TextWidth.gap(column - width(line.label()));
+            result.add(Component.empty().decoration(TextDecoration.ITALIC, false).append(line.label())
                     .append(Component.text(" ".repeat(gap.plain())))
                     .append(Component.text(" ".repeat(gap.bold())).decorate(TextDecoration.BOLD))
-                    .append(Component.text("| ", NamedTextColor.GRAY)).append(lines.get(i).value()));
+                    .append(line.value()));
         }
         return result;
     }

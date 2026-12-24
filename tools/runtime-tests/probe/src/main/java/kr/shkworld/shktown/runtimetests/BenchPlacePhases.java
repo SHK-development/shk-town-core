@@ -3,7 +3,6 @@ package kr.shkworld.shktown.runtimetests;
 import static kr.shkworld.shktown.runtimetests.Phases.T;
 import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.*;
 
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -114,18 +113,25 @@ final class BenchPlacePhases {
             boolean filled = picked && c.await(() -> topSize(cook) != 54 && count(cook, CARROT) == 3, T);
             c.ticks(5);
             int models = models(c, board);
-            c.run(cook::take);
-            for (int i = 0; i < 5; i++) {
-                hit(c, cook, board);
-                c.ticks(6);
+            // 실패해도 재료가 부서지지 않으면 도마에 남아 이어서 조리한다. 재료가 없어질 때까지 다섯 번씩 친다
+            boolean told = true, stayed = true, spent = false;
+            for (int round = 0; round < 12 && told && !spent; round++) {
+                c.run(cook::take);
+                for (int i = 0; i < 5; i++) {
+                    hit(c, cook, board);
+                    c.ticks(6);
+                }
+                told = c.await(() -> cook.saw("성공, ") || cook.saw("실패, "), T);
+                spent = c.main(() -> cook.saw("성공, ") || cook.saw("잃음"));
+                stayed &= spent || models(c, board) == 1;
             }
-            boolean told = c.await(() -> cook.saw("성공, ") || cook.saw("실패, "), T);
             c.ticks(80); // 결과를 보인 뒤 빈 도마를 비운다
             boolean freed = wb(c, cook, "state").equals("closed") && models(c, board) == 0;
             int carrots = c.main(() -> count(cook, CARROT));
             c.check("BENCH-board-list", "빈손으로 우클릭하면 레시피 목록이 열리고, 고르면 재료 한 회분이 도마에 올라가 보이며, 다섯 번 치면 성공·실패를 알린다",
-                    filled && models == 1 && told && freed && carrots == 3,
+                    filled && models == 1 && told && spent && stayed && freed && carrots == 3,
                     "목록=" + listed + " 고름=" + picked + " 올림=" + filled + " 실물=" + models + " 결과 안내=" + told
+                            + " 재료 씀=" + spent + " 남은 재료 유지=" + stayed
                             + " 비워짐=" + freed + " 남은 당근=" + carrots);
         });
 
@@ -289,7 +295,8 @@ final class BenchPlacePhases {
     }
 
     private static String title(Bot bot) {
-        return PlainTextComponentSerializer.plainText().serialize(bot.player().getOpenInventory().title());
+        // title()은 창을 연 때의 제목이다. 바뀐 제목은 getTitle()에만 있다
+        return org.bukkit.ChatColor.stripColor(bot.player().getOpenInventory().getTitle());
     }
 
     private static void hit(Ctx c, Bot bot, Location bench) {
