@@ -5,6 +5,7 @@ import cn.superiormc.ultimateshop.managers.ConfigManager;
 import cn.superiormc.ultimateshop.methods.Product.SellProductMethod;
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.momirealms.craftengine.bukkit.api.CraftEngineItems;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
@@ -198,6 +199,37 @@ final class WorkbenchPhases {
         return c.main(() -> {
             var stack = bot.player().getOpenInventory().getTopInventory().getItem(slot);
             return stack == null || stack.isEmpty() ? "" : stack.getType().name();
+        });
+    }
+
+    /** 열린 화면의 칸 설명 줄. */
+    static String lore(Ctx c, Bot bot, int slot) {
+        return c.main(() -> {
+            var stack = bot.player().getOpenInventory().getTopInventory().getItem(slot);
+            var lines = stack == null ? null : stack.lore();
+            return lines == null ? "" : String.join("|",
+                    lines.stream().map(PlainTextComponentSerializer.plainText()::serialize).toList());
+        });
+    }
+
+    /** 열린 화면의 칸 버튼: CraftEngine ID, 바닐라면 재질 이름. */
+    static String icon(Ctx c, Bot bot, int slot) {
+        return c.main(() -> {
+            var stack = bot.player().getOpenInventory().getTopInventory().getItem(slot);
+            if (stack == null || stack.isEmpty()) {
+                return "";
+            }
+            var id = CraftEngineItems.getCustomItemId(stack);
+            return id == null ? stack.getType().name() : id.toString();
+        });
+    }
+
+    /** 열린 화면의 칸에 지정된 item_model. 없으면 "". */
+    static String model(Ctx c, Bot bot, int slot) {
+        return c.main(() -> {
+            var stack = bot.player().getOpenInventory().getTopInventory().getItem(slot);
+            var model = stack == null || stack.isEmpty() ? null : stack.getItemMeta().getItemModel();
+            return model == null ? "" : model.toString();
         });
     }
 
@@ -460,6 +492,13 @@ final class WorkbenchPhases {
             });
             c.check("WB-ui-layout", "workbench.md GUI", layout.equals("true true true true true true"),
                     "0·1(빈)·7·18·19(빈)·25=" + layout);
+            // 여러 칸 버튼은 가운데 칸만 그림이 보이고, 시작 버튼과 정보 칸에 제작 시간이 있다
+            String side = model(c, p, 47), middle = model(c, p, 49);
+            String startLore = lore(c, p, 49), infoLore = lore(c, p, 46);
+            c.check("WB-ui-buttons", "workbench.md GUI", side.equals("shktown:gui/empty") && !middle.equals(side)
+                            && label(c, p, 47).equals(label(c, p, 49)) && startLore.contains("제작 시간")
+                            && infoLore.contains("제작 시간") && !infoLore.contains("대기"),
+                    "옆 칸=" + side + " 가운데=" + middle + " 시작=" + startLore + " 정보=" + infoLore);
             boolean blocked = click(c, p, 24, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
                     && click(c, p, 18, ClickType.NUMBER_KEY, InventoryAction.HOTBAR_SWAP, 0)
                     && click(c, p, 72, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
@@ -570,11 +609,7 @@ final class WorkbenchPhases {
             click(c, p, 1, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
             boolean detail = c.await(() -> wb(c, p, "recipe").equals("lumber_c"), 3_000);
             String outputType = type(c, p, 25);
-            String lore = c.main(() -> {
-                var lines = p.player().getOpenInventory().getTopInventory().getItem(25).lore();
-                return lines == null ? "" : String.join("|",
-                        lines.stream().map(PlainTextComponentSerializer.plainText()::serialize).toList());
-            });
+            String lore = lore(c, p, 25);
             c.check("WB-locked-icon", "workbench.md GUI", detail && listType.equals(outputType)
                             && !listType.isEmpty() && lore.contains("부터 가능"),
                     "목록 아이콘=" + listType + " 결과 아이콘=" + outputType + " 설명=" + lore);
@@ -618,7 +653,7 @@ final class WorkbenchPhases {
             // 잠긴 C를 상세로: 시작 버튼은 비활성 아이콘이고 눌러도 시작하지 않는다
             click(c, p, 9, left, pick, -1);
             boolean lockedSel = c.await(() -> wb(c, p, "recipe").equals("lumber_c"), 3_000);
-            String disabled = type(c, p, 47) + "/" + type(c, p, 45);
+            String disabled = icon(c, p, 47) + "/" + icon(c, p, 45);
             click(c, p, 47, left, pick, -1);
             c.ticks(10);
             boolean notStarted = !wb(c, p, "state").equals("running");
@@ -627,14 +662,14 @@ final class WorkbenchPhases {
             click(c, p, 0, left, pick, -1);
             click(c, p, 9, left, pick, -1);
             boolean openSel = c.await(() -> wb(c, p, "recipe").equals("lumber_e"), 3_000);
-            String enabled = type(c, p, 47) + "/" + type(c, p, 45);
+            String enabled = icon(c, p, 47) + "/" + icon(c, p, 45);
             click(c, p, 45, left, pick, -1);
             c.ticks(5);
-            String eOff = type(c, p, 45);
+            String eOff = icon(c, p, 45);
             click(c, p, 7, left, pick, -1);
             click(c, p, 11, left, pick, -1);
             c.ticks(5);
-            String cOn = type(c, p, 45);
+            String cOn = icon(c, p, 45);
             // 정리: 남은 즐겨찾기를 우클릭으로 모두 해제
             click(c, p, 7, left, pick, -1);
             click(c, p, 3, left, pick, -1);
@@ -647,9 +682,9 @@ final class WorkbenchPhases {
                             && none.contains("없습니다") && none.endsWith("BARRIER") && craft.contains("E급") && onlyOpen && kept
                             && added.matches("[^|]*D급[^|]*\\|[^|]*C급[^|]*\\|[^|]*E급[^|]*")
                             && moved.matches("[^|]*C급[^|]*\\|[^|]*D급[^|]*\\|[^|]*E급[^|]*")
-                            && lockedSel && disabled.equals("GRAY_CONCRETE/NETHER_STAR") && notStarted
-                            && openSel && enabled.equals("LIME_CONCRETE/NETHER_STAR") && eOff.equals("GRAY_DYE")
-                            && cOn.equals("NETHER_STAR") && empty.contains("없습니다"),
+                            && lockedSel && disabled.equals("shktown:icons/wb_start_disabled/shktown:icons/wb_favorite_on") && notStarted
+                            && openSel && enabled.equals("shktown:icons/wb_start/shktown:icons/wb_favorite_on") && eOff.equals("shktown:icons/wb_favorite_off")
+                            && cOn.equals("shktown:icons/wb_favorite_on") && empty.contains("없습니다"),
                     "즐겨찾기=" + fav + " 제작가능(재료없음)=" + none + " 제작가능=" + craft + " 잠김없음=" + onlyOpen
                             + " 필터유지=" + kept + " 우클릭등록=" + added + " 순서이동=" + moved + " 잠긴시작/별="
                             + disabled + " 미시작=" + notStarted + " 열린시작/별=" + enabled + " E별해제=" + eOff

@@ -70,6 +70,19 @@ final class RecyclingPhases {
             c.command(p, "작업대 닫기", null, 300);
         });
 
+        // 결과 칸에는 분해할 물건이 아니라 나올 물건이 한 칸에 하나씩 확률과 함께 보인다 (24, 25번 칸, 나머지는 빈 칸)
+        c.scenario("RC-ui-outputs", REFS + " GUI", () -> {
+            c.console("shkworkbench open " + p.name + " recycling_bench");
+            c.await(() -> topSize(p) == 54, T);
+            c.command(p, "작업대 레시피 empty_can", null, 300);
+            c.ticks(10);
+            String shown = icon(c, p, 24) + "|" + icon(c, p, 25) + "|" + icon(c, p, 26);
+            String chances = lore(c, p, 24) + "|" + lore(c, p, 25);
+            c.check("RC-ui-outputs", REFS + " GUI", shown.equals(PIECE + "|" + INGOT + "|") && chances.contains("50%")
+                            && chances.contains("10%"), "칸=" + shown + " 설명=" + chances);
+            c.run(() -> p.player().closeInventory());
+        });
+
         // 3급은 준2급 품목(타이어)을 시작할 수 없다 → 재료 그대로
         c.scenario("RC-grade-lock", REFS + " 다", () -> {
             c.clearInventory(p);

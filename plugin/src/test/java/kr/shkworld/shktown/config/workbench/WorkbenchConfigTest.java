@@ -29,7 +29,15 @@ class WorkbenchConfigTest {
         var config = WorkbenchConfig.load(yaml);
 
         assertEquals(List.of(), config.warnings());
-        assertEquals(WorkbenchLayout.DEFAULT, config.layout("woodworking"));
+        for (var profession : List.of("woodworking", "smelting", "recycling", "crafting", "cooking")) {
+            var layout = config.layout(profession);
+            assertEquals("shktown:gui/locked/{recipe}", layout.lockedModel(), profession);
+            assertEquals("shktown:gui/empty", layout.blankModel(), profession);
+            assertEquals(List.of(46), layout.production().info(), profession);
+            assertTrue(layout.production().titleGlyph().contains("workbench_" + profession + "_production"), profession);
+        }
+        // 재활용은 나올 물건을 한 칸에 하나씩 보인다
+        assertEquals(6, config.layout("recycling").production().output().size());
     }
 
     @Test

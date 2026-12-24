@@ -22,10 +22,11 @@ import java.util.stream.IntStream;
  * @param favoriteModel 즐겨찾기한 레시피의 빠른 접근 아이콘에 지정할 item_model (형식은 {@code lockedModel}과 같다)
  * @param shortModel    보유 수량이 모자란 재료 칸에 지정할 item_model. {@code {item}}은 재료 ID의 콜론 뒤 부분이다. 비면 지정하지 않는다
  * @param shortItems    {@code shortModel}이 있는 재료 ID 목록. 비면 모든 재료에 적용하고, 목록에 없는 재료는 기존 아이콘을 유지한다
+ * @param blankModel    여러 칸 버튼에서 가운데가 아닌 칸에 지정할 item_model. 비면 모든 칸에 같은 아이콘을 보인다
  */
 public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScreen list, Map<String, Icon> icons,
                               String lockedModel, String favoriteModel, String shortModel,
-                              List<String> shortItems) {
+                              List<String> shortItems, String blankModel) {
     public static final int MAX_INPUTS = 10;
 
     /**
@@ -34,6 +35,7 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
      * @param quick       빠른 접근(즐겨찾기·최근 사용) 칸. 앞 칸부터 채운다
      * @param openList    전체 레시피 화면으로 가는 버튼
      * @param inputs      재료 칸 (레시피 설정 순서, 최대 {@link #MAX_INPUTS})
+     * @param output      결과 칸. 확률 보상 레시피(재활용)는 나올 물건을 한 칸에 하나씩 보인다
      * @param bar         진행 막대 칸. 진행률만큼 앞 칸부터 채운다
      * @param favorite    선택한 레시피의 즐겨찾기 등록·해제 버튼
      * @param start       시작 버튼. {@code stop}과 겹치면 겹친 칸은 대기 중에는 시작, 생산 중에는 중단이다
@@ -84,7 +86,7 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
                     List.of(26), ""),
             new RecipeScreen(range(45, 46), range(9, 44), List.of(51), List.of(52), List.of(53), range(0, 2), range(3, 5),
                     range(6, 8), ""),
-            DEFAULT_ICONS, "", "", "", List.of());
+            DEFAULT_ICONS, "", "", "", List.of(), "");
 
     public WorkbenchLayout {
         if (rows < 1 || rows > 6) {
@@ -95,6 +97,7 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
         favoriteModel = favoriteModel == null ? "" : favoriteModel;
         shortModel = shortModel == null ? "" : shortModel;
         shortItems = shortItems == null ? List.of() : List.copyOf(shortItems);
+        blankModel = blankModel == null ? "" : blankModel;
         var p = production;
         if (p.inputs().isEmpty() || p.inputs().size() > MAX_INPUTS) {
             throw new IllegalArgumentException("production.inputs는 1~" + MAX_INPUTS + "칸이어야 합니다.");
@@ -173,7 +176,7 @@ public record WorkbenchLayout(int rows, ProductionScreen production, RecipeScree
         }
         return new WorkbenchLayout(kr.shkworld.shktown.config.ConfigInts.optional(s, "rows", DEFAULT.rows), production, list, icons,
                 s.getString("locked-model", ""), s.getString("favorite-model", ""), s.getString("short-model", ""),
-                s.getStringList("short-items"));
+                s.getStringList("short-items"), s.getString("blank-model", ""));
     }
 
     private static List<Integer> slots(ConfigurationSection s, String key, List<Integer> fallback) {

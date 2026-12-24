@@ -158,7 +158,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             var recipe = holder.quick.get(i);
             contents[slots.quick().get(i)] = recipeIcon(layout, player, session, recipe, recipe == selected, Row.QUICK);
         }
-        fill(contents, slots.openList(), button(layout, "open-list", name("workbench.menu.open-list", EMPHASIS),
+        fillButton(contents, layout, slots.openList(), button(layout, "open-list", name("workbench.menu.open-list", EMPHASIS),
                 List.of(say("workbench.menu.recipe-kinds", BODY, "count", session.recipes().size()))));
         if (selected != null) {
             int slot = 0;
@@ -181,27 +181,19 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                 }
                 contents[slots.inputs().get(slot++)] = material;
             }
-            var outputLore = new ArrayList<>(List.of(
-                    say(selected.rewardTable() ? "workbench.menu.produced-rolls" : "workbench.menu.produced-count", BODY,
-                            "count", status.produced()),
-                    say("workbench.menu.failed", BODY, "count", status.failed())));
-            if (!selected.rewardTable()) {
-                outputLore.add(say("workbench.menu.per-cycle", BODY,
-                        "count", selected.outputs().get(selected.iconItem())));
+            drawOutput(contents, layout, session, status, selected);
+            var progressLore = new ArrayList<Component>();
+            if (selected.rewardTable()) {
+                progressLore.add(say("workbench.menu.reward-bonus", BODY, "bonus", format(session.rewardBonus())));
+                progressLore.add(say("workbench.menu.produced-rolls", BODY, "count", status.produced()));
+                progressLore.add(say("workbench.menu.failed", BODY, "count", status.failed()));
+            } else {
+                progressLore.add(say("workbench.menu.success-rate", BODY, "rate", format(status.successRate())));
             }
-            outputLore.addAll(chances(session, selected));
-            // 잠긴 품목도 결과물 아이콘은 그대로 두고 조건만 덧붙인다.
-            outputLore.addAll(requirements(session, selected));
-            var output = named(item(selected.iconItem()), null, outputLore);
-            output.setAmount(Math.max(1, Math.min(output.getMaxStackSize(), status.produced())));
-            fill(contents, slots.output(), output);
+            progressLore.add(line(stateText(status), HINT));
             fill(contents, slots.progress(), button(layout, "progress",
                     name("workbench.menu.progress", null, "elapsed", String.format("%.1f", status.elapsedSeconds()),
-                            "cycle", String.format("%.1f", status.cycleSeconds())),
-                    List.of(selected.rewardTable()
-                                    ? say("workbench.menu.reward-bonus", BODY, "bonus", format(session.rewardBonus()))
-                                    : say("workbench.menu.success-rate", BODY, "rate", format(status.successRate())),
-                            line(stateText(status), HINT))));
+                            "cycle", String.format("%.1f", status.cycleSeconds())), progressLore));
             engine.blueprintStatus(player, session).ifPresent(blueprint -> {
                 fill(contents, slots.blueprint(), button(layout, "blueprint",
                         name("workbench.blueprint.menu.title", EMPHASIS, "item", displayName(selected.blueprint().orElseThrow())),
@@ -227,18 +219,18 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         var info = new ArrayList<>(List.of(say("workbench.menu.info", BODY, "profession", session.profession().name(),
                 "grade", session.grade().label())));
         if (selected != null) {
-            info.add(say("workbench.menu.recipe-time", BODY, "seconds", format(status.cycleSeconds())));
-            if (selected.fee() > 0) {
-                info.add(say("workbench.menu.recipe-fee", BODY, "fee", selected.fee()));
-            }
+            info.addAll(costs(status, selected));
         }
-        info.add(line(stateText(status), HINT));
+        if (!status.state().equals("idle")) {
+            info.add(line(stateText(status), HINT));
+        }
         fill(contents, slots.info(), button(layout, "info", Component.text(session.placed().station().name()), info));
 
         // 시작·중단이 같은 칸이면 상태에 맞는 버튼 하나를 보여 준다.
         boolean running = status.state().equals("running");
         var startLore = new ArrayList<Component>();
         if (selected != null) {
+            startLore.addAll(costs(status, selected));
             startLore.addAll(requirements(session, selected));
         }
         // 잠겼거나 고르지 않았으면 시작 버튼을 비활성 아이콘으로 바꾼다 (서버는 시작 때 자격을 다시 확인한다).
@@ -247,15 +239,50 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                 : button(layout, "start-disabled", name("workbench.menu.start-disabled", BAD),
                         selected == null ? List.of(say("workbench.menu.select-first", BODY)) : startLore);
         var stop = button(layout, "stop", name("workbench.menu.stop", BAD), List.of());
-        for (int slot : slots.start()) {
-            contents[slot] = running && slots.stop().contains(slot) ? stop.clone() : start.clone();
-        }
-        for (int slot : slots.stop()) {
-            if (!slots.start().contains(slot)) {
-                contents[slot] = stop.clone();
-            }
-        }
+        fillButton(contents, layout, slots.stop(), stop);
+        fillButton(contents, layout, running ? slots.start().stream().filter(slot -> !slots.stop().contains(slot)).toList()
+                : slots.start(), start);
         fill(contents, slots.close(), button(layout, "close", name("workbench.menu.close", null), List.of()));
+    }
+
+    /**
+     * 결과 칸. 확률 보상 레시피(재활용)는 나올 물건을 한 칸에 하나씩 확률과 함께 보이고 남는 칸은 비운다. 그 밖에는 결과물 하나를
+     * 이번 작업의 생산 수와 함께 보인다.
+     */
+    private void drawOutput(ItemStack[] contents, WorkbenchLayout layout, WorkbenchSession session, WorkbenchStatus status,
+                            Recipe selected) {
+        var slots = layout.production().output();
+        if (selected.rewardTable() && slots.size() > 1) {
+            for (int i = 0; i < Math.min(slots.size(), selected.rewards().size()); i++) {
+                var reward = selected.rewards().get(i);
+                contents[slots.get(i)] = named(item(reward.item()), null, List.of(chance(session, reward)));
+            }
+            return;
+        }
+        var outputLore = new ArrayList<>(List.of(
+                say(selected.rewardTable() ? "workbench.menu.produced-rolls" : "workbench.menu.produced-count", BODY,
+                        "count", status.produced()),
+                say("workbench.menu.failed", BODY, "count", status.failed())));
+        if (!selected.rewardTable()) {
+            outputLore.add(say("workbench.menu.per-cycle", BODY,
+                    "count", selected.outputs().get(selected.iconItem())));
+        }
+        outputLore.addAll(chances(session, selected));
+        // 잠긴 품목도 결과물 아이콘은 그대로 두고 조건만 덧붙인다.
+        outputLore.addAll(requirements(session, selected));
+        var output = named(item(selected.iconItem()), null, outputLore);
+        output.setAmount(Math.max(1, Math.min(output.getMaxStackSize(), status.produced())));
+        fill(contents, slots, output);
+    }
+
+    /** 고른 레시피의 제작 시간과 이용료 (이용료가 없으면 시간만). */
+    private List<Component> costs(WorkbenchStatus status, Recipe selected) {
+        var lines = new ArrayList<Component>();
+        lines.add(say("workbench.menu.recipe-time", BODY, "seconds", format(status.cycleSeconds())));
+        if (selected.fee() > 0) {
+            lines.add(say("workbench.menu.recipe-fee", BODY, "fee", selected.fee()));
+        }
+        return lines;
     }
 
     /** 도면 상태 칸 설명: 보유 장수와 다음에 쓸 도면의 남은 기회. 도면이 없으면 안내만 한다. */
@@ -285,7 +312,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                     name(emptyKey(holder.filter), BODY), List.of()));
         }
         Object[] position = {"page", holder.page + 1, "pages", pages};
-        fill(contents, slots.back(), button(layout, "back", name("workbench.menu.back", null), List.of()));
+        fillButton(contents, layout, slots.back(), button(layout, "back", name("workbench.menu.back", null), List.of()));
         fill(contents, slots.prev(), button(layout, "prev", name("workbench.menu.prev", null),
                 List.of(say("workbench.menu.page", BODY, position))));
         fill(contents, slots.next(), button(layout, "next", name("workbench.menu.next", null),
@@ -309,7 +336,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         if (active) {
             stack.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
         }
-        fill(contents, slots, stack);
+        fillButton(contents, holder.layout, slots, stack);
     }
 
     private static String emptyKey(RecipeFilter filter) {
@@ -488,15 +515,16 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         if (!recipe.rewardTable()) {
             return List.of(say("workbench.menu.success-rate", BODY, "rate", format(session.successRate(recipe))));
         }
-        var lines = new ArrayList<Component>();
-        for (var reward : recipe.rewards()) {
-            double chance = Math.max(0, Math.min(100, reward.chance() + session.rewardBonus()));
-            lines.add(reward.rolls() > 1
-                    ? say("workbench.menu.reward-rolls", BODY, "item", displayName(reward.item()), "chance", format(chance),
-                            "rolls", reward.rolls())
-                    : say("workbench.menu.reward", BODY, "item", displayName(reward.item()), "chance", format(chance)));
-        }
-        return lines;
+        return recipe.rewards().stream().map(reward -> chance(session, reward)).toList();
+    }
+
+    /** 나올 물건과 확률 한 줄 (작업대 확률 보너스 포함). */
+    private Component chance(WorkbenchSession session, Recipe.Reward reward) {
+        double chance = Math.max(0, Math.min(100, reward.chance() + session.rewardBonus()));
+        return reward.rolls() > 1
+                ? say("workbench.menu.reward-rolls", BODY, "item", displayName(reward.item()), "chance", format(chance),
+                        "rolls", reward.rolls())
+                : say("workbench.menu.reward", BODY, "item", displayName(reward.item()), "chance", format(chance));
     }
 
     private ItemStack recipeIcon(WorkbenchLayout layout, Player player, WorkbenchSession session, Recipe recipe,
@@ -572,6 +600,20 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     private static void fill(ItemStack[] contents, List<Integer> slots, ItemStack stack) {
         for (int slot : slots) {
             contents[slot] = stack.clone();
+        }
+    }
+
+    /** 버튼을 칸마다 놓는다. blank-model이 있으면 가운데 칸만 아이콘을 보이고 나머지는 이름과 설명만 남긴다. */
+    private static void fillButton(ItemStack[] contents, WorkbenchLayout layout, List<Integer> slots, ItemStack stack) {
+        fill(contents, slots, stack);
+        var blank = layout.blankModel().isEmpty() ? null : NamespacedKey.fromString(layout.blankModel());
+        if (blank == null) {
+            return;
+        }
+        for (int i = 0; i < slots.size(); i++) {
+            if (i != slots.size() / 2) {
+                contents[slots.get(i)].editMeta(meta -> meta.setItemModel(blank));
+            }
         }
     }
 
