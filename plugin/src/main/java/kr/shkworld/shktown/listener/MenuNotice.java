@@ -197,6 +197,11 @@ public final class MenuNotice implements Listener {
         }
     }
 
+    /** 안내를 제목에 보여 주는 창을 보고 있는가. */
+    public static boolean showsTo(Player player) {
+        return noticeable(player.getOpenInventory());
+    }
+
     private static boolean noticeable(InventoryView view) {
         var holder = view.getTopInventory().getHolder(false);
         return MenuClickSound.ownMenu(holder) && !EquipmentMenu.owns(holder) && !EquipmentDesk.owns(holder)

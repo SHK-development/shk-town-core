@@ -83,10 +83,9 @@ public final class PlayerFont implements Listener, TabExecutor {
             var hookSection = ui == null ? null : ui.getConfigurationSection("font-hooks");
             if (hookSection != null) {
                 for (var font : hookSection.getKeys(false)) {
-                    if (!choices.valid(font)) {
-                        throw new IllegalArgumentException("ui.font-hooks에 글꼴 목록에 없는 ID가 있습니다: " + font);
+                    if (choices.valid(font)) { // 지금 쓰지 않는 글꼴의 명령은 남겨 둘 수 있다
+                        hooks.put(font, List.copyOf(hookSection.getStringList(font)));
                     }
-                    hooks.put(font, List.copyOf(hookSection.getStringList(font)));
                 }
             }
             var menuCommand = ui == null ? "glyphwork menu {menu} {player}"
@@ -116,7 +115,7 @@ public final class PlayerFont implements Listener, TabExecutor {
         }
     }
 
-    /** 다시 읽기(/shktown reload config). 목록에서 빠진 글꼴을 고른 플레이어는 기본 글꼴로 보인다 (저장값은 그대로). */
+    /** 다시 읽기(/shktown reload config). 목록에서 빠진 글꼴을 고른 플레이어는 기본 글꼴로 보이고, 다음 접속 때 저장값도 기본 글꼴이 된다. */
     public void reload(Rules rules) {
         this.rules = rules;
         syncToggle();
@@ -221,10 +220,31 @@ public final class PlayerFont implements Listener, TabExecutor {
             var font = rules.choices().resolve(value.orElse(null));
             value.ifPresent(v -> cache.put(id, v));
             var online = plugin.getServer().getPlayer(id);
-            if (online != null && rules.hooksOnJoin()) {
+            if (online == null) {
+                return;
+            }
+            if (value.isPresent() && !rules.choices().valid(value.get())) {
+                dropUnusedFont(online, font);
+            } else if (rules.hooksOnJoin()) {
                 runHooks(online, font);
             }
         }, () -> plugin.getLogger().warning("글꼴 설정을 불러오지 못해 기본 글꼴을 씁니다: " + player.getName()));
+    }
+
+    /** 더 쓰지 않는 글꼴을 골라 둔 사람을 기본 글꼴로 돌린다. 글꼴 팩을 한 번만 끄도록 저장값도 바꾼다. */
+    private void dropUnusedFont(Player player, String font) {
+        var id = player.getUniqueId();
+        long now = clock.millis();
+        tasks.run(id, connection -> {
+            storage.save(connection, id, KEY, font, now);
+            return font;
+        }, saved -> {
+            cache.put(id, saved);
+            var online = plugin.getServer().getPlayer(id);
+            if (online != null) {
+                runHooks(online, saved);
+            }
+        }, () -> plugin.getLogger().warning("쓰지 않는 글꼴 설정을 기본 글꼴로 바꾸지 못했습니다: " + id));
     }
 
     // ---------- 변경 ----------
@@ -244,13 +264,13 @@ public final class PlayerFont implements Listener, TabExecutor {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
                 runHooks(online, saved);
-                messages.send(online, "ui-font.changed", "font", displayName(saved));
+                messages.result(online, "ui-font.changed", "font", displayName(saved));
             }
             done.run();
         }, () -> {
             var online = plugin.getServer().getPlayer(id);
             if (online != null) {
-                messages.send(online, "ui-font.save-failed");
+                messages.result(online, "ui-font.save-failed");
                 saveFailed.accept(online);
             }
         });
@@ -278,9 +298,8 @@ public final class PlayerFont implements Listener, TabExecutor {
             messages.send(sender, "common.player-only");
             return true;
         }
-        if (args.length == 0) {
-            messages.send(player, "ui-font.current", "font", displayName(font(player.getUniqueId())),
-                    "fonts", String.join(", ", displayNames()));
+        if (args.length == 0 || rules.choices().fonts().size() == 1) {
+            player.performCommand("설정"); // 글꼴은 설정 화면에서 고른다. 고를 글꼴이 하나면 바꿀 것도 없다
             return true;
         }
         var chosen = args.length == 1 ? fromInput(args[0]) : null;

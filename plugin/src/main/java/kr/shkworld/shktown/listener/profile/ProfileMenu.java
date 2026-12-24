@@ -131,15 +131,8 @@ public final class ProfileMenu implements Listener {
         if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof Menu now && now.target.equals(target.getUniqueId())) {
             return;
         }
-        var menu = show(player, target, messages.get("profile.title", "name", target.getName()), false);
-        if (contacts != null) {
-            contacts.known(player, target.getUniqueId(), known -> {
-                if (known && viewing(player, menu)) {
-                    menu.known = true;
-                    drawContact(menu);
-                }
-            });
-        }
+        boolean known = contacts != null && contacts.has(player.getUniqueId(), target.getUniqueId());
+        show(player, target, messages.get("profile.title", "name", target.getName()), known);
     }
 
     private Menu show(Player player, Player target, Component title, boolean known) {

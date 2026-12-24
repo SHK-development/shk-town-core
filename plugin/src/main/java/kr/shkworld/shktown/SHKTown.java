@@ -127,10 +127,27 @@ public class SHKTown extends JavaPlugin {
     private kr.shkworld.shktown.command.npc.NpcDeals npcDeals;
     /** 시작할 때 한 번만 읽는다 (옛 키 경고가 모듈마다 반복 출력되지 않게). */
     private Messages messages;
+    /** 플레이어가 보고 있는 Glyphwork 화면. */
+    private kr.shkworld.shktown.integration.glyphwork.OpenScreen openScreen = kr.shkworld.shktown.integration.glyphwork.OpenScreen.NONE;
     /** 관리 행위 사유·기록 (POL-101). 점검·안전 종료가 DB보다 먼저 켜지므로 DB는 나중에 붙인다. */
     private kr.shkworld.shktown.service.audit.AdminAudit adminAudit;
     /** 서버를 끄지 않고 다시 읽는 설정 (/shktown reload). 기능을 켜는 쪽이 자기 파일을 등록한다. */
     private kr.shkworld.shktown.config.reload.LiveConfigs configs;
+
+    /** 열린 화면에 방금 온 안내를 보여 주고, 보일 시간이 지나면 지운다. 어느 스레드에서나 불린다. */
+    private void showOnScreen(java.util.UUID id) {
+        if (!isEnabled()) {
+            return;
+        }
+        Runnable redraw = () -> {
+            var player = getServer().getPlayer(id);
+            if (player != null) {
+                openScreen.redraw(player);
+            }
+        };
+        getServer().getScheduler().runTask(this, redraw);
+        getServer().getScheduler().runTaskLater(this, redraw, kr.shkworld.shktown.service.phone.PhoneToast.SHOWN_TICKS);
+    }
 
     @Override
     public void onEnable() {
@@ -139,10 +156,13 @@ public class SHKTown extends JavaPlugin {
         messages = Messages.load(this);
         var menuNotice = new kr.shkworld.shktown.listener.MenuNotice(this);
         getServer().getPluginManager().registerEvents(menuNotice, this);
+        openScreen = kr.shkworld.shktown.integration.glyphwork.OpenScreen.of(this);
         messages.onSent((player, message) -> {
             phoneToast.sent(player, message);
             menuNotice.sent(player, message);
+            showOnScreen(player);
         });
+        messages.onScreen(player -> openScreen.open(player) || kr.shkworld.shktown.listener.MenuNotice.showsTo(player));
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.StaleNotice(player -> {
             phoneToast.clicked(player);
             menuNotice.clicked(player);
@@ -317,7 +337,7 @@ public class SHKTown extends JavaPlugin {
         var contacts = new kr.shkworld.shktown.service.phone.PhoneContacts(this, licenseDatabase,
                 new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), storage, messages,
                 kr.shkworld.shktown.service.phone.PhoneContacts.Settings.load(getConfig()),
-                kr.shkworld.shktown.bootstrap.BankBootstrap.ZONE, this::fainted);
+                kr.shkworld.shktown.bootstrap.BankBootstrap.ZONE, this::fainted, openScreen);
         configs.registerKeys(contacts::prepareReload, "phone.contacts", "phone.sms");
         contacts.enable();
         return contacts;
@@ -1124,7 +1144,8 @@ public class SHKTown extends JavaPlugin {
                 var recentStorage = new kr.shkworld.shktown.persistence.PlayerSettingsStorage();
                 recentStorage.initialize(licenseDatabase);
                 recentApps = new kr.shkworld.shktown.service.phone.RecentApps(this,
-                        new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), recentStorage, java.time.Clock.systemUTC());
+                        new kr.shkworld.shktown.task.PlayerTasks(this, licenseDatabase), recentStorage, java.time.Clock.systemUTC(),
+                        (id, app) -> !app.equals("공무직") || civil != null && civil.session(id).isPresent());
                 recentApps.enable();
                 smartphone.recentApps(recentApps::record);
             } catch (IOException | SQLException | RuntimeException e) {
@@ -1284,11 +1305,14 @@ public class SHKTown extends JavaPlugin {
             } catch (RuntimeException e) {
                 getLogger().log(Level.SEVERE, "라이센스 수첩 명령을 켜지 못했습니다.", e);
             }
+            // 공무직은 아래에서 켜지므로 판정할 때마다 본다.
+            var cityHallStaff = kr.shkworld.shktown.listener.cityhall.CityHallHelp.staffOnDuty(this, id -> civil != null
+                    && civil.session(id).filter(session -> session.working() && session.agency().id().equals("cityhall")).isPresent());
             // 시청 도움 요청·이동권 (POL-053). 근무 판정은 권한 노드(기본: 공무직 시청 근무 shktown.civil.cityhall.duty), 기본 꺼짐.
             try {
                 var cityHall = new kr.shkworld.shktown.listener.cityhall.CityHallHelp(this, messages,
                         kr.shkworld.shktown.listener.cityhall.CityHallHelp.Settings.parse(getConfig()),
-                        kr.shkworld.shktown.listener.cityhall.CityHallHelp.staffOnDuty(this));
+                        cityHallStaff);
                 cityHall.enable();
                 configs.registerKeys(yaml -> {
                     var next = kr.shkworld.shktown.listener.cityhall.CityHallHelp.Settings.parse(yaml);
@@ -1303,7 +1327,7 @@ public class SHKTown extends JavaPlugin {
             }
             var civilExtensions = new java.util.HashMap<String, kr.shkworld.shktown.command.civil.CivilCommands.Extension>();
             var cityHallFeatures = new kr.shkworld.shktown.bootstrap.CityHallBootstrap(this, licenseDatabase, messages,
-                    locations, alphaData.events(), configs, npcDeals);
+                    locations, alphaData.events(), configs, npcDeals, cityHallStaff);
             cityHallFeatures.arrivals(civilExtensions);
             cityHallFeatures.taxi();
             enableCivilService(treasuryStorage, deficitAlerts, civilExtensions);

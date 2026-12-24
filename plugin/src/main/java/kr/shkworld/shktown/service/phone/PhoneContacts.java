@@ -3,6 +3,7 @@ package kr.shkworld.shktown.service.phone;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.core.phone.SmsRules;
+import kr.shkworld.shktown.integration.glyphwork.OpenScreen;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.phone.PhoneStorage;
@@ -26,6 +27,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,12 +37,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * 폰 연락처·문자 앱 (contacts.md, 시험적 임시안). 명령 {@code /연락처 [추가|삭제|차단|차단해제 <플레이어>]},
  * {@code /문자 <플레이어> <내용>}, {@code /문자 쓰기 <플레이어>}(다음 채팅 한 줄을 문자로 보낸다, 폰 화면용),
  * {@code /문자 읽음 <번호>}(폰 화면에서 연 문자를 안내 없이 읽음 처리), {@code /문자함},
- * 상태 값 {@code %shktown_phone_*%}, {@code %shktown_sms_*%}.
+ * 상태 값 {@code %shktown_phone_*%}, {@code %shktown_sms_*%}. 접속할 때 미리 읽고, 새로 읽은 값이 달라졌으면 열린 화면을 다시 그린다.
  *
  * <p>운영진 열람·신고 기능은 두지 않는다 (CONTACTS-REQ-008). 문자는 보관 기간이 지나면 지운다.
  */
@@ -61,7 +64,12 @@ public final class PhoneContacts implements Listener {
     }
 
     /** @param recent 최근 문자, 새것부터 {@value #SCREEN_MESSAGES}개까지 */
-    private record View(List<UUID> contacts, int unread, int stored, List<PhoneStorage.Message> recent, long readAt) {}
+    private record View(List<UUID> contacts, List<UUID> blocked, int unread, int stored, List<PhoneStorage.Message> recent, long readAt) {
+        private boolean sameAs(View other) {
+            return other != null && contacts.equals(other.contacts) && blocked.equals(other.blocked) && unread == other.unread
+                    && stored == other.stored && recent.equals(other.recent);
+        }
+    }
 
     /** {@code /문자 쓰기} 뒤 다음 채팅을 기다리는 상대. {@code startedAt}은 다시 시작한 것과 구분한다. */
     private record Draft(UUID to, long startedAt) {}
@@ -95,9 +103,12 @@ public final class PhoneContacts implements Listener {
     private final Map<UUID, Draft> drafts = new ConcurrentHashMap<>();
     private final Map<UUID, View> views = new ConcurrentHashMap<>();
     private final Set<UUID> reading = ConcurrentHashMap.newKeySet();
+    /** 읽는 동안 값이 바뀌어 한 번 더 읽을 플레이어. 메인 스레드에서만 쓴다. */
+    private final Set<UUID> changed = new HashSet<>();
+    private final OpenScreen screen;
 
     public PhoneContacts(JavaPlugin plugin, DataSource database, PlayerTasks tasks, PhoneStorage storage,
-                         Messages messages, Settings settings, ZoneId zone, Predicate<UUID> silenced) {
+                         Messages messages, Settings settings, ZoneId zone, Predicate<UUID> silenced, OpenScreen screen) {
         this.plugin = plugin;
         this.database = database;
         this.tasks = tasks;
@@ -107,6 +118,7 @@ public final class PhoneContacts implements Listener {
         this.rules = new SmsRules(settings.maxLength(), settings.perMinute());
         this.zone = zone;
         this.silenced = silenced;
+        this.screen = screen;
     }
 
     /** config.yml 다시 읽기. 저장된 연락처·문자와 최근 보낸 기록은 그대로다. */
@@ -184,8 +196,8 @@ public final class PhoneContacts implements Listener {
             case "차단" -> storage.block(c, me, other, now) ? "phone.contacts.blocked" : "phone.contacts.already-blocked";
             default -> storage.unblock(c, me, other) ? "phone.contacts.unblocked" : "phone.contacts.not-blocked";
         }, key -> {
-            views.remove(me);
-            messages.send(player, key, "name", name, "max", settings.maxContacts());
+            changed(me);
+            messages.result(player, key, "name", name, "max", settings.maxContacts());
         }, () -> messages.send(player, "phone.unavailable"));
     }
 
@@ -193,15 +205,15 @@ public final class PhoneContacts implements Listener {
     public void add(Player player, UUID other, Consumer<PhoneStorage.Add> done, Runnable failed) {
         var me = player.getUniqueId();
         tasks.run(player, c -> storage.addContact(c, me, other, settings.maxContacts(), System.currentTimeMillis()), result -> {
-            views.remove(me);
+            changed(me);
             done.accept(result);
         }, failed);
     }
 
-    /** 이미 연락처에 있는 사람인지 읽는다. 읽지 못하면 부르지 않는다. */
-    public void known(Player player, UUID other, Consumer<Boolean> done) {
-        tasks.run(player, c -> storage.contacts(c, player.getUniqueId()).stream()
-                .anyMatch(contact -> !contact.blocked() && contact.contact().equals(other)), done, () -> { });
+    /** 이미 연락처에 있는 사람인가. 접속할 때 읽어 둔 값을 본다. 아직 읽지 못했으면 false. */
+    public boolean has(UUID me, UUID other) {
+        var view = views.get(me);
+        return view != null && view.contacts().contains(other);
     }
 
     private void list(Player player) {
@@ -301,7 +313,7 @@ public final class PhoneContacts implements Listener {
         tasks.run(player, c -> {
             storage.markRead(c, me, List.of(id), System.currentTimeMillis());
             return null;
-        }, ignored -> refresh(me), () -> plugin.getLogger().warning("문자 읽음을 저장하지 못했습니다: " + me + " " + id));
+        }, ignored -> changed(me), () -> plugin.getLogger().warning("문자 읽음을 저장하지 못했습니다: " + me + " " + id));
     }
 
     private void deliver(Player player, OfflinePlayer target, String raw) {
@@ -335,7 +347,7 @@ public final class PhoneContacts implements Listener {
             tasks.run(to, c -> {
                 storage.markRead(c, to, List.of(id), System.currentTimeMillis());
                 return null;
-            }, ignored -> views.remove(to), () -> { });
+            }, ignored -> changed(to), () -> { });
         }, () -> messages.send(player, "phone.unavailable"));
     }
 
@@ -355,7 +367,7 @@ public final class PhoneContacts implements Listener {
             storage.markRead(c, me, unread.stream().map(PhoneStorage.Message::id).toList(), System.currentTimeMillis());
             return new Page(unread, true, storage.unread(c, me));
         }, page -> {
-            views.remove(me);
+            changed(me);
             if (page.messages().isEmpty()) {
                 messages.send(player, "phone.sms.inbox-empty");
                 return;
@@ -379,6 +391,7 @@ public final class PhoneContacts implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         var id = event.getPlayer().getUniqueId();
+        refresh(id);
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             var player = plugin.getServer().getPlayer(id);
             if (player == null) {
@@ -396,13 +409,15 @@ public final class PhoneContacts implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         var id = event.getPlayer().getUniqueId();
         views.remove(id);
+        changed.remove(id);
         drafts.remove(id);
         rules.forget(id);
     }
 
     /**
      * params 전체({@code phone_...}, {@code badge_sms}): {@code phone_unread}(= {@code badge_sms}), {@code phone_contact_count},
-     * {@code phone_contact_<n>}(이름), {@code phone_contact_<n>_online}(true/false). 접속 중 먼저, 이름순. 모르는 키는 null.
+     * {@code phone_contact_<n>}(이름), {@code phone_contact_<n>_online}(true/false). 접속 중 먼저, 이름순. 차단한 사람은
+     * {@code phone_blocked_count}, {@code phone_blocked_<n>}(이름순). 모르는 키는 null.
      * 최근 받은 문자는 {@code sms_count}(보관 수), {@code sms_<1~4>_from|time|read|line_<1~3>}(1이 가장 새것).
      * 3초 캐시라 바뀐 직후 몇 초 늦을 수 있다.
      */
@@ -412,7 +427,7 @@ public final class PhoneContacts implements Listener {
         }
         // 폰 배지 %shktown_badge_sms%는 읽지 않은 문자 수와 같다.
         var key = params.equals("badge_sms") ? "unread" : params.substring("phone_".length());
-        if (!key.equals("unread") && !key.startsWith("contact_")) {
+        if (!key.equals("unread") && !key.startsWith("contact_") && !key.startsWith("blocked_")) {
             return null;
         }
         var id = player.getUniqueId();
@@ -426,8 +441,12 @@ public final class PhoneContacts implements Listener {
         if (key.equals("contact_count")) {
             return String.valueOf(view.contacts().size());
         }
-        var rest = key.substring("contact_".length());
-        boolean onlineKey = rest.endsWith("_online");
+        if (key.equals("blocked_count")) {
+            return String.valueOf(view.blocked().size());
+        }
+        boolean blocked = key.startsWith("blocked_");
+        var rest = key.substring(key.indexOf('_') + 1);
+        boolean onlineKey = !blocked && rest.endsWith("_online");
         if (onlineKey) {
             rest = rest.substring(0, rest.length() - "_online".length());
         }
@@ -437,7 +456,7 @@ public final class PhoneContacts implements Listener {
         } catch (NumberFormatException e) {
             return null;
         }
-        var contacts = sorted(view.contacts());
+        var contacts = blocked ? view.blocked().stream().sorted(byName()).toList() : sorted(view.contacts());
         if (index < 1 || index > contacts.size()) {
             return index >= 1 ? "" : null;
         }
@@ -483,6 +502,15 @@ public final class PhoneContacts implements Listener {
         return view;
     }
 
+    /** 방금 바뀐 값을 다시 읽는다. 읽던 중이면 옛 값일 수 있어 끝난 뒤 한 번 더 읽는다. 메인 스레드. */
+    private void changed(UUID id) {
+        if (reading.contains(id)) {
+            changed.add(id);
+        } else {
+            refresh(id);
+        }
+    }
+
     private void refresh(UUID id) {
         if (!plugin.getServer().isPrimaryThread()) {
             // PlaceholderAPI를 비동기로 부르는 플러그인(HUD 등)도 있다. 읽기 예약은 메인 스레드에서 한다.
@@ -493,14 +521,27 @@ public final class PhoneContacts implements Listener {
             return;
         }
         try {
-            tasks.run(id, c -> new View(storage.contacts(c, id).stream().filter(contact -> !contact.blocked())
-                    .map(PhoneStorage.Contact::contact).toList(), storage.unread(c, id), storage.count(c, id),
-                    storage.recent(c, id, SCREEN_MESSAGES), System.currentTimeMillis()), view -> {
+            tasks.run(id, c -> {
+                var split = storage.contacts(c, id).stream().collect(Collectors.partitioningBy(PhoneStorage.Contact::blocked,
+                        Collectors.mapping(PhoneStorage.Contact::contact, Collectors.toList())));
+                return new View(split.get(false), split.get(true), storage.unread(c, id), storage.count(c, id),
+                        storage.recent(c, id, SCREEN_MESSAGES), System.currentTimeMillis());
+            }, view -> {
                 reading.remove(id);
-                if (plugin.getServer().getPlayer(id) != null) {
-                    views.put(id, view);
+                var player = plugin.getServer().getPlayer(id);
+                if (player == null) {
+                    return;
                 }
-            }, () -> reading.remove(id));
+                if (!view.sameAs(views.put(id, view))) {
+                    screen.redraw(player);
+                }
+                if (changed.remove(id)) {
+                    refresh(id);
+                }
+            }, () -> {
+                reading.remove(id);
+                changed.remove(id);
+            });
         } catch (RuntimeException e) {
             reading.remove(id);
             throw e;
@@ -510,9 +551,11 @@ public final class PhoneContacts implements Listener {
     // ---------------------------------------------------------------- 도우미
 
     private List<UUID> sorted(List<UUID> contacts) {
-        return contacts.stream().sorted(Comparator.comparing((UUID contact) -> !online(contact))
-                .thenComparing(contact -> name(plugin.getServer().getOfflinePlayer(contact)), String.CASE_INSENSITIVE_ORDER))
-                .toList();
+        return contacts.stream().sorted(Comparator.comparing((UUID contact) -> !online(contact)).thenComparing(byName())).toList();
+    }
+
+    private Comparator<UUID> byName() {
+        return Comparator.comparing(id -> name(plugin.getServer().getOfflinePlayer(id)), String.CASE_INSENSITIVE_ORDER);
     }
 
     private boolean online(UUID player) {

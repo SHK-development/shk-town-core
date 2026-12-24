@@ -20,11 +20,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiPredicate;
 
 /**
  * 폰 최근 앱 (UI/UX 2026-12-22): 폰 메뉴가 앱을 열 때 {@code /폰 최근 <앱 이름>}을 조용히 보내면 앞에 기록한다.
  * 플레이어별 최대 {@value #MAX}개, 이미 있으면 맨 앞으로 옮긴다(중복 없음). player_settings 키 {@value #KEY}에 쉼표로 저장해
- * 다시 접속해도 남는다. PAPI {@code phone_recent_1~4}는 앱 이름(1이 가장 최근, 없으면 빈 값).
+ * 다시 접속해도 남는다. PAPI {@code phone_recent_1~4}는 앱 이름(1이 가장 최근, 없으면 빈 값). 공무직에서 나간 사람처럼 지금 볼 수
+ * 없는 앱은 빼고 앞으로 당긴다(기록은 남아 다시 임명되면 보인다).
  */
 public final class RecentApps implements Listener {
     public static final String KEY = "phone.recent";
@@ -38,13 +40,17 @@ public final class RecentApps implements Listener {
     private final PlayerTasks tasks;
     private final PlayerSettingsStorage storage;
     private final Clock clock;
+    private final BiPredicate<UUID, String> visible;
     private final Map<UUID, List<String>> cache = new ConcurrentHashMap<>();
 
-    public RecentApps(JavaPlugin plugin, PlayerTasks tasks, PlayerSettingsStorage storage, Clock clock) {
+    /** @param visible 이 플레이어의 폰에 지금 보이는 앱인가 */
+    public RecentApps(JavaPlugin plugin, PlayerTasks tasks, PlayerSettingsStorage storage, Clock clock,
+                      BiPredicate<UUID, String> visible) {
         this.plugin = plugin;
         this.tasks = tasks;
         this.storage = storage;
         this.clock = clock;
+        this.visible = visible;
     }
 
     public void enable() {
@@ -101,7 +107,8 @@ public final class RecentApps implements Listener {
         } catch (NumberFormatException e) {
             return null;
         }
-        var apps = cache.getOrDefault(player.getUniqueId(), List.of());
+        var id = player.getUniqueId();
+        var apps = cache.getOrDefault(id, List.of()).stream().filter(app -> visible.test(id, app)).toList();
         return n >= 1 && n <= apps.size() ? apps.get(n - 1) : "";
     }
 

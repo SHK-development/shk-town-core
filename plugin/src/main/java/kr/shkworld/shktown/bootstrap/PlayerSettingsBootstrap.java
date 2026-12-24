@@ -62,7 +62,7 @@ public record PlayerSettingsBootstrap(SettingsMenu menu, PlayerFont font, Player
     private static void settingsScreen(JavaPlugin plugin, ConfigurationSection config, SettingsMenu menu, PlayerFont font,
                                        PlayerPreferences preferences) {
         var base = config.getString("ui.settings-menu", "").trim();
-        boolean external = font != null && !base.isEmpty();
+        boolean external = font != null && !base.isEmpty() && plugin.getServer().getPluginManager().isPluginEnabled("Glyphwork");
         Consumer<Player> open = player -> plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),
                 "shkui open " + base + " " + player.getName());
         Consumer<Player> reopen = external ? open : player -> { };

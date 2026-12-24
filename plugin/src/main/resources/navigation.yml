@@ -16,11 +16,11 @@
 arrival-radius: 5
 
 # 두 섬이 한 월드에 있을 때 나누는 x 좌표. 이보다 작으면 2섬, 크면 1섬이다 [확정 2026-12-23]. 목록에는 지금 있는 섬의 목적지만
-# 나온다. 이 줄을 지우면 월드로만 나눈다.
+# 나온다. 월드로만 나누려면 ''로 둔다. 이 줄이 없으면 이 기본값을 쓴다.
 island-border-x: -2278
 
 # 다른 설정에서 찍은 자리를 그대로 쓰는 목적지. 자리를 아직 찍지 않은 곳은 목록에 나오지 않는다. destinations에 같은 id가 있으면
-# 그쪽을 쓴다. 병원(health.yml), 정류장·승차장·역·택시 건물(transit.yml), 알바 자리는 적지 않아도 들어간다.
+# 그쪽을 쓴다. 쓰지 않으려면 []로 둔다. 병원(health.yml), 정류장·승차장·역·택시 건물(transit.yml), 알바 자리는 적지 않아도 들어간다.
 common:
   - {id: repair_station, name: 수리 스테이션, category: public, ref: repair_station_1}
   - {id: site_lumberyard, name: 벌목장, category: public, sub: 생산지, ref: bus_lumberyard}

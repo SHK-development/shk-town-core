@@ -97,9 +97,13 @@ public final class CityHallHelp implements Listener {
         return player -> player.isPermissionSet(node) && player.hasPermission(node);
     }
 
-    /** config.yml {@code cityhall.staff-permission}을 쓸 때마다 읽는다 (설정을 다시 읽으면 바로 따라간다). */
-    public static Predicate<Player> staffOnDuty(JavaPlugin plugin) {
-        return player -> CityHallHelp.<Player>staffOnDuty(Settings.staffPermission(plugin.getConfig())).test(player);
+    /**
+     * config.yml {@code cityhall.staff-permission}을 쓸 때마다 읽는다 (설정을 다시 읽으면 바로 따라간다). LuckPerms에서 {@code *}를
+     * 받은 운영자는 노드가 켜져 보이므로, 실제로 임명되어 근무 중인지({@code working})도 본다.
+     */
+    public static Predicate<Player> staffOnDuty(JavaPlugin plugin, Predicate<UUID> working) {
+        return player -> working.test(player.getUniqueId())
+                && CityHallHelp.<Player>staffOnDuty(Settings.staffPermission(plugin.getConfig())).test(player);
     }
 
     public CityHallHelp(JavaPlugin plugin, Messages messages, Settings settings, Predicate<Player> onDuty) {

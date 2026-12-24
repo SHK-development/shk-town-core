@@ -126,7 +126,6 @@ ui-font:
   setting-desc: '<gray>켜면 <font> 글꼴을 쓰고, 끄면 기본 글꼴을 써요.'
   changed: '글꼴을 바꿨어요: <font>'
   save-failed: '글꼴을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
-  current: '현재 글꼴: <font> (선택 가능: <fonts>)'
   usage: '/글꼴 [<fonts>]'
   # 채팅에 보이는 글꼴 이름. 내부 ID(vanilla, galmuri)는 보여 주지 않는다.
   names:
@@ -1132,9 +1131,10 @@ cityhall:
   arrival-waiting: '시청에 도착했어요. 근무 중인 시청 공무원이 전입을 안내해 드릴 거예요. (최대 <time>)'
   arrival-resume: '시청 공무원의 전입 안내를 기다리고 있어요. (남은 시간 약 <time>)'
   arrival-staff-alert: '[시청] 새 시민 <player> 님이 전입 안내를 기다립니다. (/공무 안내 <player>)'
-  arrival-guided: '<player> 님의 안내로 전입을 마쳤어요. SHK TOWN에 오신 걸 환영해요!'
+  arrival-welcomed: '<player> 님의 안내로 전입을 마쳤어요. SHK TOWN에 오신 걸 환영해요!'
   arrival-guide-done: '<player> 님의 전입 안내를 마쳤어요.'
-  arrival-advanced: '안내할 시청 공무원이 없어 심화 튜토리얼로 이동해요.'
+  # 근무 중인 공무원이 없거나 대기 시간이 지났을 때. 도착 자리(cityhall.arrival.advanced-location)는 운영자가 바꾸므로 장소를 적지 않는다
+  arrival-moved: '전입을 마쳤어요. 다음 안내를 받을 곳으로 이동해요.'
   arrival-not-waiting: '<player> 님은 전입 안내를 기다리는 시민이 아니에요.'
   arrival-guide-usage: '사용법: /공무 안내 <이름>'
   # 시청 주간 안내 기록 (/시청 주간 기록 [지난주], 시청 기획서 2.바). 명령을 쓴 사람에게만 보인다
@@ -1437,8 +1437,8 @@ premium:
 # 내비 (navigation.md). 안내 방식은 UI가 %shktown_nav_*% 값으로 정한다.
 navigation:
   usage: '/내비 <목적지ID>, /내비 nearest <분류>, /내비 취소'
-  current: '<name>까지 안내 중이에요. 남은 거리 <distance>블록'
-  started: '<name>까지 안내를 시작해요. 거리 <distance>블록'
+  current: '<name>까지 안내 중이에요. 남은 거리 <distance>m'
+  started: '<name>까지 안내를 시작해요. 거리 <distance>m'
   arrived: '<green><name>에 도착했어요.</green>'
   cancelled: '안내를 멈췄어요.'
   none: '안내 중인 목적지가 없어요.'
@@ -1450,10 +1450,10 @@ navigation:
   group-bus: '버스 정류장'
   group-taxi: '택시 승차장'
   other-world: '<name>은(는) 다른 섬에 있어요. 이 섬에는 안내할 기차역이나 택시 승차장이 없어요.'
-  other-world-station: '<name>은(는) 다른 섬에 있어요. 먼저 <station>까지 안내해요. 거리 <distance>블록'
+  other-world-station: '<name>은(는) 다른 섬에 있어요. 먼저 <station>까지 안내해요. 거리 <distance>m'
   hud-other-world: '다른 섬 · <name>'
   # HUD 거리 %shktown_nav_distance_text%. 거리가 없으면 이 문구 없이 빈 값
-  hud-distance: '<distance>칸'
+  hud-distance: '<distance>m'
 
 # 공지 (notices.yml)
 notice:
@@ -1835,9 +1835,9 @@ equipment:
 
 # 상대 프로필 창. 결과와 실패 이유는 창 제목에 보여 준다
 profile:
-  title: '<white><shift:-8><image:shktown:gui/profile><shift:-169><#404040><name>'
-  title-done: '<white><shift:-8><image:shktown:gui/profile><shift:-169><#2E7D32><text>'
-  title-failed: '<white><shift:-8><image:shktown:gui/profile><shift:-169><#B8434E><text>'
+  title: '<white><shift:-8><image:shktown:gui/profile><shift:-165><#404040><name>'
+  title-done: '<white><shift:-8><image:shktown:gui/profile><shift:-165><#2E7D32><text>'
+  title-failed: '<white><shift:-8><image:shktown:gui/profile><shift:-165><#B8434E><text>'
   trade: '<white>거래 신청'
   transfer: '<white>송금하기'
   contact: '<white>연락처 추가'

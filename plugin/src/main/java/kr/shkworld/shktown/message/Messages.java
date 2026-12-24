@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -37,6 +38,8 @@ public final class Messages {
     private volatile Map<String, String> templates;
     /** 플레이어에게 {@link #send}로 보낸 문구를 받는 곳 (폰 안내 창 PhoneToast). 어느 스레드에서나 불릴 수 있다. */
     private volatile BiConsumer<UUID, Component> sent = (player, message) -> { };
+    /** 안내를 화면 안에 보여 주는 창이 열려 있는가. */
+    private volatile Predicate<Player> onScreen = player -> false;
 
     private Messages(Map<String, String> templates) {
         this.templates = Map.copyOf(templates);
@@ -172,6 +175,20 @@ public final class Messages {
         to.sendMessage(message);
         if (to instanceof Player player) {
             sent.accept(player.getUniqueId(), message);
+        }
+    }
+
+    /** {@link #result}가 채팅을 남길지 정할 때 본다. */
+    public void onScreen(Predicate<Player> showing) {
+        onScreen = Objects.requireNonNull(showing);
+    }
+
+    /** 화면의 단추로도 명령으로도 하는 일의 결과. 화면이 열려 있으면 화면 안에만 보이고 채팅에는 남기지 않는다. 메인 스레드. */
+    public void result(Player to, String key, Object... placeholders) {
+        if (onScreen.test(to)) {
+            sent.accept(to.getUniqueId(), get(key, placeholders));
+        } else {
+            send(to, key, placeholders);
         }
     }
 

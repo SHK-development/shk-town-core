@@ -23,6 +23,7 @@ import kr.shkworld.shktown.service.license.TutorialProgress;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.GameMode;
+import org.bukkit.Difficulty;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
@@ -67,7 +68,8 @@ import java.util.logging.Level;
  *
  * <p><b>바닐라 허기</b>는 쓰지 않는다. 값을 고정해 바닐라 규칙만 빌린다: 평소 {@link #NORMAL_FOOD_LEVEL}(20 미만이라 언제든
  * 먹을 수 있고 6 초과라 달릴 수 있다), 달리기를 막을 때 {@link #BLOCK_SPRINT_FOOD_LEVEL}(클라이언트가 스스로 달리기를 멈춘다).
- * 허기 줄 그림은 UI 리소스팩이 숨긴다.
+ * 허기 줄 그림은 UI 리소스팩이 숨긴다. 난이도가 평화로움이면 서버가 이벤트 없이 허기를 0.5초마다 1씩 올리므로 {@link #holdFoodLevel}이
+ * 같은 간격으로 되돌린다.
  *
  * <p><b>저장</b>: 접속 때 비동기로 읽고, 읽기 전에는 줄지도 막지도 않는다. 5분마다 바뀐 값을, 접속 종료 때 그 플레이어를
  * 저장 전용 스레드 하나에서 차례로 저장하고(늦게 만든 값이 먼저 쓰인 값에 덮이지 않게), 플러그인 종료 때 남은 값을 동기로 저장한다. 경제 자산이 아니라 강제 종료 때 마지막 저장 이후 변화는 잃는다.
@@ -88,6 +90,8 @@ public final class VitalsService implements Listener, BuffLookup {
 
     static final int NORMAL_FOOD_LEVEL = 19;
     static final int BLOCK_SPRINT_FOOD_LEVEL = 6;
+    /** 평화로움 난이도에서 서버가 허기를 올리는 간격과 같다. */
+    private static final long HOLD_FOOD_TICKS = 10;
     private static final long NOTICE_MILLIS = 3_000;
     /** HUD 버프 칸 수 (UI/UX 2026-12-16). 넘는 수는 buff_more로 알린다. */
     static final int SHOWN_BUFFS = 6;
@@ -185,6 +189,7 @@ public final class VitalsService implements Listener, BuffLookup {
         server.getPluginManager().registerEvents(this, plugin);
         server.getOnlinePlayers().forEach(this::load);
         server.getScheduler().runTaskTimer(plugin, this::tick, 20, 20);
+        server.getScheduler().runTaskTimer(plugin, this::holdFoodLevel, HOLD_FOOD_TICKS, HOLD_FOOD_TICKS);
         server.getScheduler().runTaskTimer(plugin, this::saveDirty, SAVE_PERIOD_TICKS, SAVE_PERIOD_TICKS);
         plugin.getLogger().info("능력치: " + String.join(", ", rules.keySet()) + ", 버프 종류 " + config.buffs().size() + "개");
     }
@@ -482,7 +487,22 @@ public final class VitalsService implements Listener, BuffLookup {
         if (effects.sprintBlock().isPresent()) {
             player.setSprinting(false);
         }
-        player.setFoodLevel(effects.sprintBlock().isPresent() ? BLOCK_SPRINT_FOOD_LEVEL : NORMAL_FOOD_LEVEL);
+        player.setFoodLevel(foodLevel(player, effects));
+    }
+
+    /** 고정할 허기 값. 평화로움에서는 다음에 맞출 때까지 1이 오르므로 1 낮게 둔다 (20이 되면 음식을 먹을 수 없고, 7이 되면 달릴 수 있다). */
+    private static int foodLevel(Player player, VitalEffects effects) {
+        int level = effects.sprintBlock().isPresent() ? BLOCK_SPRINT_FOOD_LEVEL : NORMAL_FOOD_LEVEL;
+        return player.getWorld().getDifficulty() == Difficulty.PEACEFUL ? level - 1 : level;
+    }
+
+    private void holdFoodLevel() {
+        for (var player : plugin.getServer().getOnlinePlayers()) {
+            int level = foodLevel(player, effects(player.getUniqueId()));
+            if (player.getFoodLevel() != level) {
+                player.setFoodLevel(level);
+            }
+        }
     }
 
     private void removeSlowness(Player player) {
@@ -598,8 +618,7 @@ public final class VitalsService implements Listener, BuffLookup {
     public void onFoodLevel(FoodLevelChangeEvent event) {
         if (event.getEntity() instanceof Player player) {
             event.setCancelled(false);
-            event.setFoodLevel(effects(player.getUniqueId()).sprintBlock().isPresent()
-                    ? BLOCK_SPRINT_FOOD_LEVEL : NORMAL_FOOD_LEVEL);
+            event.setFoodLevel(foodLevel(player, effects(player.getUniqueId())));
         }
     }
 

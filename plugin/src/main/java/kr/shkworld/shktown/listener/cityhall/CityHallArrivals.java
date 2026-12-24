@@ -287,7 +287,7 @@ public final class CityHallArrivals implements Listener {
         }
         String playerName = player == null ? plugin.getServer().getOfflinePlayer(id).getName() : player.getName();
         if (player != null) {
-            messages.send(player, "cityhall.arrival-guided", "player", staffName);
+            messages.send(player, "cityhall.arrival-welcomed", "player", staffName);
             events.record(player, "arrival", "guided");
         }
         if (staff != null) {
@@ -307,7 +307,7 @@ public final class CityHallArrivals implements Listener {
         if (settings.advancedLocation() != null) {
             player.teleport(settings.advancedLocation());
         }
-        messages.send(player, "cityhall.arrival-advanced");
+        messages.send(player, "cityhall.arrival-moved");
         events.record(player, "arrival", "advanced");
         if (settings.advancedCommandDelayTicks() == 0) {
             run(settings.advancedCommands(), player.getName(), "");

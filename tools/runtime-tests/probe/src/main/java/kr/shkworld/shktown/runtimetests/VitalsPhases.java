@@ -4,6 +4,7 @@ import static kr.shkworld.shktown.runtimetests.Phases.T;
 
 import java.util.UUID;
 import org.bukkit.Bukkit;
+import org.bukkit.Difficulty;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
@@ -51,6 +52,19 @@ final class VitalsPhases {
             var speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
             return player.getFoodLevel() + " " + (speed != null && speed.getModifier(SLOW) != null ? "slow" : "normal");
         });
+    }
+
+    /** 3초 동안 플레이어를 매 틱 돌리며 본 허기 가운데 가장 높은 값. 평화로움의 허기 증가와 먹기는 이 틱에서 일어난다. */
+    private static int highestFood(Ctx c, Bot p) {
+        int highest = 0;
+        for (int i = 0; i < 60; i++) {
+            c.ticks(1);
+            highest = Math.max(highest, c.main(() -> {
+                p.tick();
+                return online(p.id).getFoodLevel();
+            }));
+        }
+        return highest;
     }
 
     /** {@code /shkvitals get}의 hunger 부분 (예: "hunger 37/100 (normal)"). */
@@ -129,6 +143,33 @@ final class VitalsPhases {
                     "읽음=" + loaded + " 0일때=[" + empty + "] 노드거부=" + nodeBlocked + " 낚시거부=" + fishBlocked
                             + " 먹은뒤=[" + ate + "] 값=[" + value + "]");
             c.check("VT-work-ok", "0이 아니면 작업 시작 가능", workStart(c, id, "MINING"), "");
+        });
+
+        c.scenario("VT-peaceful", REFS, () -> {
+            var before = c.main(() -> online(id).getWorld().getDifficulty());
+            c.run(() -> online(id).getWorld().setDifficulty(Difficulty.PEACEFUL));
+            try {
+                set(c, p, BOT, 0);
+                int blocked = highestFood(c, p);
+                set(c, p, BOT, 50);
+                int normal = highestFood(c, p);
+                c.run(() -> {
+                    online(id).getInventory().setItemInMainHand(Ctx.item("shktown:facility_hardtack", 2));
+                    p.tick();
+                    p.useMainHand();
+                });
+                highestFood(c, p); // 3초 동안 먹는다 (1.6초 걸린다)
+                boolean eaten = c.main(() -> online(id).getInventory().getItemInMainHand().getAmount()) == 1;
+                var value = hunger(c, p);
+                c.check("VT-peaceful", "평화로움에서 허기가 올라도 0이면 6까지, 평소 20 미만이고 건빵이 실제로 먹힌다",
+                        blocked == 6 && normal > 6 && normal < 20 && eaten && value.startsWith("hunger 55/"),
+                        "0일때 최고=" + blocked + " 평소 최고=" + normal + " 먹음=" + eaten + " 값=[" + value + "]");
+            } finally {
+                c.run(() -> {
+                    online(id).getInventory().setItemInMainHand(null);
+                    online(id).getWorld().setDifficulty(before);
+                });
+            }
         });
 
         c.scenario("VT-respawn", REFS, () -> {

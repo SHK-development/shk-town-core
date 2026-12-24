@@ -114,7 +114,7 @@ public final class GiftCommands {
                     player.closeInventory();
                 }
                 if (!refresh) { // 다 받은 뒤 다시 열 때는 "받았습니다" 안내만 남긴다
-                    messages.send(player, "gift.empty");
+                    messages.result(player, "gift.empty");
                 }
                 return;
             }
@@ -360,7 +360,7 @@ public final class GiftCommands {
         tasks.run(player, c -> storage.claimable(c, player.getUniqueId(), System.currentTimeMillis(), firstSeen), gifts -> {
             var mails = mails(player);
             if (gifts.isEmpty() && mails.isEmpty()) {
-                messages.send(player, "gift.empty");
+                messages.result(player, "gift.empty");
                 return;
             }
             messages.send(player, "gift.list-header", "count", mails.size() + gifts.size());
@@ -411,7 +411,7 @@ public final class GiftCommands {
             var candidates = onlyId == null ? gifts : gifts.stream().filter(g -> g.id() == onlyId).toList();
             if (candidates.isEmpty()) {
                 if (!quiet) {
-                    messages.send(player, onlyId == null ? "gift.empty" : "gift.not-found");
+                    messages.result(player, onlyId == null ? "gift.empty" : "gift.not-found");
                 }
                 after.run();
                 return;

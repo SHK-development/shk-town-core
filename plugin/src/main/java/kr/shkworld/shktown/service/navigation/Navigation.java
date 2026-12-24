@@ -18,6 +18,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -129,6 +131,9 @@ public final class Navigation implements Listener {
     private void reload(CommandSender sender) {
         locations.reload();
         var yaml = YamlConfiguration.loadConfiguration(file);
+        // 대표님 PC의 navigation.yml은 현장 파일이라 업데이트가 고치지 않는다. 나중에 생긴 줄(섬 경계, 공통 목적지)은 JAR 기본값을 쓴다.
+        yaml.setDefaults(YamlConfiguration.loadConfiguration(
+                new InputStreamReader(Objects.requireNonNull(plugin.getResource("navigation.yml")), StandardCharsets.UTF_8)));
         double radius = yaml.getDouble("arrival-radius", 5);
         if (radius <= 0) {
             plugin.getLogger().warning("navigation.yml arrival-radius는 0보다 커야 합니다 (" + radius + "). 5를 씁니다.");
@@ -159,11 +164,11 @@ public final class Navigation implements Listener {
                 world -> plugin.getServer().getWorld(world) != null, locations.registry());
         loaded.warnings().forEach(warning -> plugin.getLogger().warning("navigation.yml " + warning));
         arrivalRadius = radius;
-        if (yaml.isSet("island-border-x") && !(yaml.get("island-border-x") instanceof Number)) {
-            plugin.getLogger().warning("navigation.yml island-border-x가 숫자가 아니어서 섬을 월드로만 나눕니다: " + yaml.get("island-border-x"));
+        var border = yaml.get("island-border-x");
+        if (!(border instanceof Number) && !"".equals(border)) {
+            plugin.getLogger().warning("navigation.yml island-border-x가 숫자가 아니어서 섬을 월드로만 나눕니다: " + border);
         }
-        islands = yaml.get("island-border-x") instanceof Number
-                ? new NavIslands(OptionalDouble.of(yaml.getDouble("island-border-x"))) : NavIslands.BY_WORLD;
+        islands = border instanceof Number number ? new NavIslands(OptionalDouble.of(number.doubleValue())) : NavIslands.BY_WORLD;
         destinations = loaded;
         for (var entry : active.entrySet()) {
             var updated = loaded.find(entry.getValue().id());

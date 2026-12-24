@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 
 /**
@@ -50,9 +51,10 @@ public final class CityHallBootstrap {
     private final PlayEvents events;
     private final LiveConfigs configs;
     private final NpcDeals npc;
+    private final Predicate<Player> staffOnDuty;
 
     public CityHallBootstrap(JavaPlugin plugin, DataSource database, Messages messages, Locations locations,
-                             PlayEvents events, LiveConfigs configs, NpcDeals npc) {
+                             PlayEvents events, LiveConfigs configs, NpcDeals npc, Predicate<Player> staffOnDuty) {
         this.plugin = plugin;
         this.database = database;
         this.messages = messages;
@@ -60,6 +62,7 @@ public final class CityHallBootstrap {
         this.events = events;
         this.configs = configs;
         this.npc = npc;
+        this.staffOnDuty = staffOnDuty;
     }
 
     /** 시청 전입 위치: 인라인 위치 또는 {ref: <지점 id>}. 없거나 ref를 풀 수 없으면 null (옮기지 않음, 풀 수 없으면 경고). */
@@ -94,7 +97,7 @@ public final class CityHallBootstrap {
             var storage = new ArrivalStorage();
             storage.initialize(database);
             var arrivals = new CityHallArrivals(plugin, messages, settings, storage, new PlayerTasks(plugin, database),
-                    CityHallHelp.staffOnDuty(plugin));
+                    staffOnDuty);
             arrivals.playEvents(events);
             arrivals.enable();
             civil.put("안내", new CivilCommands.Extension() {
@@ -181,7 +184,7 @@ public final class CityHallBootstrap {
                 plugin.getLogger().warning("시청 택시권: cityhall.arrival.waiting-location이 없어 택시권은 안내만 합니다.");
             }
             var taxi = new CityHallTaxi(plugin, messages, settings,
-                    CityHallHelp.staffOnDuty(plugin),
+                    staffOnDuty,
                     new SafeTeleportMover(plugin), destination);
             taxi.playEvents(events);
             taxi.enable();
