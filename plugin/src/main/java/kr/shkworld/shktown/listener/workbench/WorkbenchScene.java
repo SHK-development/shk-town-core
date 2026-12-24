@@ -103,7 +103,7 @@ public final class WorkbenchScene implements WorkbenchView {
         states.put(player.getUniqueId(), state);
         look(player, state);
         plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),
-                "shkui open " + settings.menu() + " " + player.getName());
+                "shkui open " + menu(session) + " " + player.getName());
     }
 
     @Override
@@ -125,8 +125,9 @@ public final class WorkbenchScene implements WorkbenchView {
 
     @Override
     public void close(Player player, StopReason reason) {
+        var state = states.get(player.getUniqueId());
         forget(player.getUniqueId());
-        if (screens.showing(player, settings.menu())) {
+        if (state != null && screens.showing(player, menu(state.session))) {
             screens.close(player);
         }
     }
@@ -170,7 +171,7 @@ public final class WorkbenchScene implements WorkbenchView {
                 forget(id);
                 continue;
             }
-            if (!visible(player)) {
+            if (!visible(player, state.session)) {
                 if (state.shown || now >= state.deadline) {
                     left(player, state);
                 }
@@ -197,9 +198,13 @@ public final class WorkbenchScene implements WorkbenchView {
         return session.production().state() == Production.State.RUNNING ? (int) (session.status().progress() * BAR_PIXELS) : 0;
     }
 
-    private boolean visible(Player player) {
+    private String menu(WorkbenchSession session) {
+        return settings.menu(session.profession().license().getId());
+    }
+
+    private boolean visible(Player player, WorkbenchSession session) {
         var top = player.getOpenInventory().getType();
-        return (top == InventoryType.CRAFTING || top == InventoryType.CREATIVE) && screens.showing(player, settings.menu());
+        return (top == InventoryType.CRAFTING || top == InventoryType.CREATIVE) && screens.showing(player, menu(session));
     }
 
     /** 플레이어가 화면을 떠났거나 화면이 끝내 열리지 않았다. */
@@ -207,7 +212,7 @@ public final class WorkbenchScene implements WorkbenchView {
         var id = player.getUniqueId();
         forget(id);
         if (!state.shown) {
-            plugin.getLogger().warning("[작업대] " + settings.menu() + " 화면이 열리지 않아 작업대를 닫습니다: player=" + id);
+            plugin.getLogger().warning("[작업대] " + menu(state.session) + " 화면이 열리지 않아 작업대를 닫습니다: player=" + id);
             messages.send(player, "workbench.unavailable");
         }
         engine.screenClosed(id);
@@ -256,7 +261,8 @@ public final class WorkbenchScene implements WorkbenchView {
             case FAVORITES -> "favorite";
             case CRAFTABLE -> "craftable";
         }, state.page + 1, pages, recipes.size(), rows,
-                inputs, detail(player, state, selected.orElse(null), inputs));
+                inputs, selected.map(recipe -> rewards(session, recipe)).orElse(List.of()),
+                detail(player, state, selected.orElse(null), inputs));
     }
 
     /** 1회 생산에 드는 것 모두: 재료, 망치, 도면. */
@@ -298,6 +304,12 @@ public final class WorkbenchScene implements WorkbenchView {
         return result;
     }
 
+    private List<WorkbenchBoard.Reward> rewards(WorkbenchSession session, Recipe recipe) {
+        return WorkbenchMenu.outputs(session, recipe).stream().map(output -> new WorkbenchBoard.Reward(
+                WorkbenchBoard.icon(output.item()), engine.itemName(output.item()), WorkbenchMenu.count(output),
+                messages.showsChances() ? WorkbenchBoard.percent(output.rate()) : "")).toList();
+    }
+
     private Map<String, String> detail(Player player, State state, Recipe recipe, List<WorkbenchBoard.Input> inputs) {
         var session = state.session;
         var detail = new HashMap<String, String>();
@@ -317,6 +329,8 @@ public final class WorkbenchScene implements WorkbenchView {
         // 다른 레시피를 고르면 지난 결과를 지운다
         var result = session.production().lastSuccess().isPresent() ? state.result : null;
         detail.put("gained", result == null ? "" : items(result.gained()));
+        detail.put("gained_1", result == null ? "" : items(result.gained(), 0, 2));
+        detail.put("gained_2", result == null ? "" : items(result.gained(), 2, Integer.MAX_VALUE));
         detail.put("lost", result == null ? "" : items(result.lost()));
         // 한 줄에 두 종류까지만 들어간다. 이름이 긴 도면은 첫 줄에 혼자 둔다
         int first = result != null && recipe != null && recipe.blueprint().filter(result.lost()::containsKey).isPresent() ? 1 : 2;

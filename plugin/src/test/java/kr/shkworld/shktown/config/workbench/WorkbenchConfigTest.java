@@ -62,8 +62,11 @@ class WorkbenchConfigTest {
     void sceneSettingsFallBackWhenTheSectionIsMissing() throws InvalidConfigurationException {
         var yaml = new YamlConfiguration();
         assertEquals(SceneSettings.DEFAULT, SceneSettings.load(yaml));
-        yaml.loadFromString("glyphwork: {redraw-ticks: 20}");
-        assertEquals(new SceneSettings("shk-workbench", 20, 40), SceneSettings.load(yaml));
+        yaml.loadFromString("glyphwork: {redraw-ticks: 20, menus: {recycling: shk-workbench-recycling}}");
+        var settings = SceneSettings.load(yaml);
+        assertEquals(20, settings.redrawTicks());
+        assertEquals("shk-workbench-recycling", settings.menu("recycling"));
+        assertEquals("shk-workbench", settings.menu("crafting"));
     }
 
     @Test

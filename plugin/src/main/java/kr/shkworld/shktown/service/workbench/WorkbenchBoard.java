@@ -13,15 +13,18 @@ import java.util.regex.Pattern;
  * @param count  지금 필터에 맞는 레시피 수
  * @param rows   이 쪽의 레시피
  * @param inputs 고른 레시피에 드는 것 (망치와 도면 포함)
+ * @param rewards 고른 레시피에서 나올 수 있는 것
  * @param detail 고른 레시피와 방금 끝난 회차의 값. 열쇠는 placeholder 이름과 같다
  */
 public record WorkbenchBoard(String filter, int page, int pages, int count, List<Row> rows, List<Input> inputs,
-                             Map<String, String> detail) {
+                             List<Reward> rewards, Map<String, String> detail) {
     /** 한 쪽에 보이는 레시피 수. 화면 메뉴의 줄 수와 같다. */
     public static final int ROWS = 6;
 
     private static final Pattern ROW = Pattern.compile("list_([1-9])_(id|icon|name|status|note|favorite)");
     private static final Pattern INPUT = Pattern.compile("input_([1-9]|10)_(icon|name|required|owned|enough)");
+
+    private static final Pattern REWARD = Pattern.compile("reward_([1-9])_(icon|name|count|rate)");
 
     public enum Status { OK, SHORT, LOCKED }
 
@@ -33,9 +36,16 @@ public record WorkbenchBoard(String filter, int page, int pages, int count, List
         }
     }
 
+    /**
+     * @param count 나올 개수. 항상 나오면 "1", 아니면 "0-3"
+     * @param rate  확률(%). 확률을 숨기는 설정이면 빈 글
+     */
+    public record Reward(String icon, String name, String count, String rate) {}
+
     public WorkbenchBoard {
         rows = List.copyOf(rows);
         inputs = List.copyOf(inputs);
+        rewards = List.copyOf(rewards);
         detail = Map.copyOf(detail);
     }
 
@@ -51,12 +61,18 @@ public record WorkbenchBoard(String filter, int page, int pages, int count, List
             int index = Integer.parseInt(input.group(1)) - 1;
             return index < inputs.size() ? value(inputs.get(index), input.group(2)) : "";
         }
+        var reward = REWARD.matcher(key);
+        if (reward.matches()) {
+            int index = Integer.parseInt(reward.group(1)) - 1;
+            return index < rewards.size() ? value(rewards.get(index), reward.group(2)) : "";
+        }
         return switch (key) {
             case "filter" -> filter;
             case "page" -> String.valueOf(page);
             case "pages" -> String.valueOf(pages);
             case "list_count" -> String.valueOf(count);
             case "input_count" -> String.valueOf(inputs.size());
+            case "reward_count" -> String.valueOf(rewards.size());
             default -> detail.get(key);
         };
     }
@@ -79,6 +95,15 @@ public record WorkbenchBoard(String filter, int page, int pages, int count, List
             case "required" -> String.valueOf(input.required());
             case "owned" -> String.valueOf(input.owned());
             default -> input.lacking() == 0 ? "yes" : "no";
+        };
+    }
+
+    private static String value(Reward reward, String field) {
+        return switch (field) {
+            case "icon" -> reward.icon();
+            case "name" -> reward.name();
+            case "count" -> reward.count();
+            default -> reward.rate();
         };
     }
 

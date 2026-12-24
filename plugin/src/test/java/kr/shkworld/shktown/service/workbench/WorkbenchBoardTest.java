@@ -15,6 +15,7 @@ class WorkbenchBoardTest {
                     new WorkbenchBoard.Row("axe_d", "logging_axe_d", "D급 도끼", WorkbenchBoard.Status.LOCKED, "필요 등급 준2급", false)),
             List.of(new WorkbenchBoard.Input("smelting_copper_ingot", "구리 주괴", 3, 38),
                     new WorkbenchBoard.Input("crafting_hammer_e", "E급 망치", 1, 0)),
+            List.of(new WorkbenchBoard.Reward("scrap_metal", "고철", "0-3", ""), new WorkbenchBoard.Reward("plastic", "플라스틱", "1", "")),
             Map.of("fee", "100", "protect", "off"));
 
     @Test
@@ -39,6 +40,16 @@ class WorkbenchBoardTest {
         assertEquals("yes", board.value("input_1_enough"));
         assertEquals("crafting_hammer_e", board.value("input_2_icon"));
         assertEquals("no", board.value("input_2_enough"));
+    }
+
+    @Test
+    void readsRewardsAndHidesTheirRate() {
+        assertEquals("2", board.value("reward_count"));
+        assertEquals("고철", board.value("reward_1_name"));
+        assertEquals("0-3", board.value("reward_1_count"));
+        assertEquals("", board.value("reward_1_rate"));
+        assertEquals("plastic", board.value("reward_2_icon"));
+        assertEquals("", board.value("reward_3_name"));
     }
 
     @Test

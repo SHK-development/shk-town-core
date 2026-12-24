@@ -122,6 +122,10 @@ click-board:
 # Glyphwork 작업대 화면 (screen: glyphwork).
 glyphwork:
   menu: shk-workbench   # 메뉴의 기본 이름 (글꼴에 따라 뒤에 이름이 더 붙는다)
+  menus:                # 직업마다 따로 쓰는 메뉴. 적지 않은 직업은 위의 menu를 쓴다
+    woodworking: shk-workbench-woodworking
+    smelting: shk-workbench-smelting
+    recycling: shk-workbench-recycling
   redraw-ticks: 2       # 진행 중에 화면을 다시 그리는 가장 짧은 간격 (틱). 막대가 움직였을 때만 그린다
   open-wait-ticks: 40   # 화면이 이 시간 안에 열리지 않으면 작업대를 닫는다 (틱)
 
