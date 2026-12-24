@@ -56,6 +56,14 @@ class HealthConfigTest {
     }
 
     @Test
+    void emergencyCallStaysAllowedWhenTheSiteFileHasNoCommandList() {
+        assertEquals(java.util.Set.of("119", "shkvitals"), HealthConfig.load(new YamlConfiguration()).faintCommands());
+        var yaml = new YamlConfiguration();
+        yaml.set("faint.allowed-commands", java.util.List.of(" SHKvitals "));
+        assertEquals(java.util.Set.of("shkvitals"), HealthConfig.load(yaml).faintCommands());
+    }
+
+    @Test
     void faintBlocksCanBeTurnedOffOneByOne() {
         var yaml = new YamlConfiguration();
         yaml.set("faint.block.chat", true);

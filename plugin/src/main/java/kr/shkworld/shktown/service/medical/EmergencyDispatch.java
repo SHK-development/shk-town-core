@@ -94,6 +94,15 @@ public final class EmergencyDispatch implements Listener {
 
     // ---------------------------------------------------------------- 신고
 
+    /** 기절한 본인의 신고 (/119). 기절하지 않았으면 false. */
+    public boolean reportSelf(Player player) {
+        if (!health.isFainted(player.getUniqueId())) {
+            return false;
+        }
+        report(player, player);
+        return true;
+    }
+
     /** 직접 신고(target == reporter, 기절 중 "119") 또는 대리 신고(/119 이름). */
     public void report(Player target, Player reporter) {
         var id = target.getUniqueId();

@@ -8,6 +8,7 @@ import kr.shkworld.shktown.core.health.HealthRules.FaintBlock;
 import kr.shkworld.shktown.core.vitals.BuffEffect;
 import kr.shkworld.shktown.core.vitals.BuffLookup;
 import kr.shkworld.shktown.core.vitals.BuffMath;
+import kr.shkworld.shktown.integration.glyphwork.OpenScreen;
 import kr.shkworld.shktown.listener.living.LivingWorkEvent;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.alpha.PlayEvents;
@@ -17,6 +18,7 @@ import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Bukkit;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.Cancellable;
@@ -25,15 +27,25 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -89,6 +101,8 @@ public final class HealthService implements Listener {
     private final Predicate<Player> exempt;
     private final Map<UUID, Faint> fainted = new ConcurrentHashMap<>();
     private final BloodEffects blood = new BloodEffects();
+    private final FaintedBody body;
+    private OpenScreen screens = OpenScreen.NONE;
     private volatile IntSupplier activeMedics = () -> 0;
     private volatile DeathPenalty penalty = DeathPenalty.NONE;
     private volatile Consumer<Player> emergencyCall;
@@ -128,6 +142,7 @@ public final class HealthService implements Listener {
         this.messages = messages;
         this.vitalGate = Objects.requireNonNull(vitalGate);
         this.exempt = Objects.requireNonNull(exempt);
+        this.body = new FaintedBody(plugin);
         this.faintMark = new NamespacedKey(plugin, "faint");
         this.reviveMark = new NamespacedKey(plugin, "revive_at");
     }
@@ -144,6 +159,11 @@ public final class HealthService implements Listener {
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, TICK, TICK);
+    }
+
+    /** 기절하는 순간 보고 있던 화면을 닫을 수 있게 연결한다. */
+    public void screens(OpenScreen screens) {
+        this.screens = Objects.requireNonNull(screens);
     }
 
     /** 교통이 내부 공간에서 꺼내는 이동을 연결한다. 이 이동만 기절 중에도 막지 않는다. */
@@ -226,6 +246,7 @@ public final class HealthService implements Listener {
         if (fainted.remove(id) == null) {
             return false;
         }
+        body.raise(player);
         mark(player, false);
         health.set(id, Math.max(1, health.max(id) * percent / 100.0));
         events.record(player, "revive", "rescue");
@@ -268,6 +289,7 @@ public final class HealthService implements Listener {
         var id = player.getUniqueId();
         if (value > 0) {
             if (fainted.remove(id) != null) {
+                body.raise(player);
                 mark(player, false);
                 events.record(player, "revive", "set");
             }
@@ -385,19 +407,43 @@ public final class HealthService implements Listener {
         var faint = new Faint(clock, rules.faint().health());
         fainted.put(player.getUniqueId(), faint);
         writeMark(player, faint, System.currentTimeMillis());
+        layDown(player);
         player.saveData();
-        if (rules.blocks(FaintBlock.MOVE) && player.isInsideVehicle()) {
-            player.leaveVehicle(); // 탈것으로 자리를 벗어나지 못하게
-        }
         messages.send(player, "health.fainted", "minutes", Math.round(clock.limitMillis() / 60_000.0));
         plugin.getLogger().info("기절: " + player.getName() + " 제한 " + clock.limitMillis() / 1000 + "초");
         events.record(player, "faint", cause);
         downed.accept(player);
     }
 
+    /** 쓰러뜨리고 하던 일을 멈춘다. */
+    private void layDown(Player player) {
+        if (rules.blocks(FaintBlock.MOVE)) {
+            if (player.isInsideVehicle()) {
+                player.leaveVehicle(); // 탈것으로 자리를 벗어나지 못하게
+            }
+            body.lay(player);
+        }
+        if (rules.blocks(FaintBlock.ITEM_USE)) {
+            player.closeInventory(); // 열린 것이 소지품인지 서버는 모르므로 늘 닫는다
+        }
+        closeScreens(player);
+    }
+
+    /** 창과 화면을 닫는다. 화면 단추는 명령 이벤트를 거치지 않아 열려 있으면 기절 중에도 눌린다. */
+    private void closeScreens(Player player) {
+        if (!rules.blocks(FaintBlock.ITEM_USE)) {
+            return;
+        }
+        screens.close(player);
+        if (player.getOpenInventory().getType() != InventoryType.CRAFTING && player.getOpenInventory().getType() != InventoryType.CREATIVE) {
+            player.closeInventory();
+        }
+    }
+
     private void die(Player player, String cause) {
         var id = player.getUniqueId();
         if (fainted.remove(id) != null) {
+            body.raise(player);
             notifyFaintDeath(id); // 기절 아닌 즉사(kill, 도축장 등)는 알리지 않는다 (QA)
         }
         events.record(player, "death", cause);
@@ -465,6 +511,8 @@ public final class HealthService implements Listener {
                     } else {
                         // 기절 표시를 최신 값으로 (서버 자동 저장이 크래시 대비 "마지막 저장 값"이 된다, 디스크 저장은 하지 않는다)
                         writeMark(player, faint, now);
+                        body.refresh(player);
+                        closeScreens(player);
                         long seconds = (faint.clock.remainingMillis(now) + 999) / 1000;
                         player.sendActionBar(messages.get("health.faint-bar", "time", clock(seconds)));
                     }
@@ -569,6 +617,7 @@ public final class HealthService implements Listener {
         for (var entry : fainted.entrySet()) {
             var player = plugin.getServer().getPlayer(entry.getKey());
             if (player != null) {
+                body.raise(player);
                 writeMark(player, entry.getValue(), now);
                 player.saveData();
                 plugin.getLogger().info("플러그인 종료 중 기절 보존: " + player.getName()); // 정지 순서 확인용 (QA L2)
@@ -588,6 +637,7 @@ public final class HealthService implements Listener {
         if (faint == null) {
             return;
         }
+        body.raise(player);
         if (plugin.getServer().isStopping()) {
             // 서버 정지로 나간 것: 사망이 아니다. 최신 값을 표시에 남기고(접속 종료 저장에 들어간다) 다음 접속 때 이어 간다
             writeMark(player, faint, System.currentTimeMillis());
@@ -637,10 +687,8 @@ public final class HealthService implements Listener {
         fainted.put(id, faint);
         health.set(id, 0);
         writeMark(player, faint, now);
+        layDown(player);
         player.saveData();
-        if (rules.blocks(FaintBlock.MOVE) && player.isInsideVehicle()) {
-            player.leaveVehicle();
-        }
         long seconds = (faint.clock.remainingMillis(now) + 999) / 1000;
         messages.send(player, "health.faint-resumed", "time", clock(seconds));
         plugin.getLogger().info("기절 이어 가기(서버 정지·크래시 뒤): " + player.getName() + " 남은 " + seconds + "초, 기절 체력 "
@@ -736,12 +784,27 @@ public final class HealthService implements Listener {
         event.setTo(kept);
     }
 
-    /** 기절은 그 자리에서 구조를 기다린다: 명령·플러그인·진주·포털 등 모든 텔레포트를 막는다 (QA). {@link #movable}만 예외다. */
+    /**
+     * 기절은 그 자리에서 구조를 기다린다: 명령·플러그인·진주·포털 등 모든 텔레포트를 막는다 (QA). {@link #movable}과 {@link #onMove}가
+     * 되돌린 자리로 맞추는 것만 예외다. 되돌리는 것까지 막으면 본인 화면에서는 걸어 다닌다 (프리알파 결과 75).
+     */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
         var player = event.getPlayer();
-        if (blocked(player, FaintBlock.MOVE) && !movable.test(player)) {
+        if (blocked(player, FaintBlock.MOVE) && !movable.test(player) && !putBack(event.getFrom(), event.getTo())) {
             refuse(player, event);
+        }
+    }
+
+    private static boolean putBack(Location from, Location to) {
+        return Objects.equals(from.getWorld(), to.getWorld())
+                && HealthRules.sameSpot(to.getX() - from.getX(), to.getY() - from.getY(), to.getZ() - from.getZ());
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onFly(PlayerToggleFlightEvent event) {
+        if (event.isFlying() && blocked(event.getPlayer(), FaintBlock.MOVE)) {
+            refuse(event.getPlayer(), event);
         }
     }
 
@@ -781,6 +844,66 @@ public final class HealthService implements Listener {
     public void onInteractEntity(PlayerInteractEntityEvent event) {
         if (blocked(event.getPlayer(), FaintBlock.ITEM_USE)) {
             refuse(event.getPlayer(), event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onInteractAt(PlayerInteractAtEntityEvent event) {
+        if (blocked(event.getPlayer(), FaintBlock.ITEM_USE)) {
+            refuse(event.getPlayer(), event);
+        }
+    }
+
+    /** 운영자도 막는다. 화면 단추가 부르는 명령은 이 이벤트를 거치지 않으므로 {@link #closeScreens}가 화면을 닫아 둔다. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onCommand(PlayerCommandPreprocessEvent event) {
+        if (!fainted.containsKey(event.getPlayer().getUniqueId())) {
+            return;
+        }
+        var label = event.getMessage().substring(1).split(" ", 2)[0].toLowerCase(Locale.ROOT);
+        var command = plugin.getServer().getCommandMap().getCommand(label);
+        if (!config.faintCommands().contains(command == null ? label : command.getName().toLowerCase(Locale.ROOT))) {
+            event.setCancelled(true);
+            messages.send(event.getPlayer(), "health.faint-blocked");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onOpen(InventoryOpenEvent event) {
+        refuseHands(event.getPlayer(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onClick(InventoryClickEvent event) {
+        refuseHands(event.getWhoClicked(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onDrag(InventoryDragEvent event) {
+        refuseHands(event.getWhoClicked(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onDrop(PlayerDropItemEvent event) {
+        refuseHands(event.getPlayer(), event);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onSwap(PlayerSwapHandItemsEvent event) {
+        refuseHands(event.getPlayer(), event);
+    }
+
+    /** 옆에 떨어진 물건을 저절로 줍지 않는다. 계속 불리므로 알리지 않는다. */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onPickup(EntityPickupItemEvent event) {
+        if (event.getEntity() instanceof Player player && blocked(player, FaintBlock.ITEM_USE)) {
+            event.setCancelled(true);
+        }
+    }
+
+    private void refuseHands(HumanEntity who, Cancellable event) {
+        if (who instanceof Player player && blocked(player, FaintBlock.ITEM_USE)) {
+            refuse(player, event);
         }
     }
 

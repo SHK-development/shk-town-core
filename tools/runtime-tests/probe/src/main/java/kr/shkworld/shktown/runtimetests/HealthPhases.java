@@ -336,7 +336,6 @@ final class HealthPhases {
 
             var before = c.main(() -> p.player().getLocation().clone());
             c.run(p.corrections::clear);
-
             for (int i = 0; i < 5; i++) {
                 c.run(() -> p.sendMove(0.2, 0));
                 c.ticks(2);
@@ -344,7 +343,7 @@ final class HealthPhases {
             double moved = c.main(() -> p.player().getLocation().distance(before));
             var corrected = java.util.List.copyOf(p.corrections);
             boolean told = corrected.size() == 5 && corrected.stream().allMatch(at -> at.distance(before.toVector()) < 0.01);
-            float speed = c.main(() -> p.player().getWalkSpeed());
+            float speed = c.main(p.player()::getWalkSpeed);
             double jump = c.main(() -> p.player().getAttribute(org.bukkit.attribute.Attribute.JUMP_STRENGTH).getValue());
             c.check("VH-downed-move", "기절하면 제자리에 있고, 움직이려 할 때마다 클라이언트에도 위치 교정이 간다",
                     fainted && moved < 0.01 && told && speed == 0 && jump == 0,
@@ -378,17 +377,17 @@ final class HealthPhases {
 
             var blocked = new java.util.ArrayList<String>();
             for (var line : new String[] {"송금", "스마트폰", "거래", "minecraft:help", "spawn"}) {
-                var said = c.command(p, line, "기절한 상태", 1_500);
+                var said = typed(c, p, line, "기절한 상태");
                 if (Ctx.has(said, "기절한 상태")) {
                     blocked.add(line);
                 }
             }
-            var call = c.command(p, "119", "구급대원", 3_000);
+            var call = typed(c, p, "119", "구급대원");
             boolean reported = !Ctx.has(call, "기절한 상태") && !Ctx.has(call, "사용법");
             c.check("VH-downed-commands", "기절하면 OP도 명령을 쓸 수 없고, 119 신고만 된다", blocked.size() == 5 && reported,
                     "막힌 명령=" + blocked + " 119=" + call);
 
-            var up = c.command(p, "shkvitals set vh_downed health 100", null, 1_000);
+            var up = typed(c, p, "shkvitals set vh_downed health 100 시험", "health");
             boolean awake = c.await(() -> ph(c, p.id, "health_fainted").equals("false"), 5_000);
             c.ticks(3);
             boolean standing = c.main(() -> p.player().getPose()) == org.bukkit.entity.Pose.STANDING
@@ -402,6 +401,14 @@ final class HealthPhases {
             c.run(() -> p.player().setOp(false));
             c.run(p::quit);
         });
+    }
+
+    /** 채팅창에 직접 친 명령. 명령을 막는 이벤트까지 실제 경로를 탄다. */
+    private static java.util.List<String> typed(Ctx c, Bot p, String line, String expect) {
+        c.run(p::take);
+        c.run(() -> p.player().chat("/" + line));
+        c.await(() -> p.saw(expect), 2_000);
+        return c.main(p::take);
     }
 
     private static void noDeath(Ctx c, Bot p, AtomicInteger deaths) {

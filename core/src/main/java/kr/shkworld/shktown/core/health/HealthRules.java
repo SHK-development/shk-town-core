@@ -58,6 +58,11 @@ public record HealthRules(int max, double damageScale, NaturalRegen regen, Faint
         return Math.max(0, vanillaDamage) * damageScale;
     }
 
+    /** 되돌린 자리로 맞추는 이동인가: 옆으로는 한 발짝도 안 되고, 아래로는 한 번에 떨어지는 만큼만. 이동량(블록)으로 본다. */
+    public static boolean sameSpot(double dx, double dy, double dz) {
+        return dx * dx + dz * dz < 0.25 * 0.25 && dy < 0.25 && dy > -4;
+    }
+
     public boolean blocks(FaintBlock block) {
         return faintBlocks.contains(block);
     }

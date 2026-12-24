@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * health.yml (POLICIES-POL-048). 잘못된 값은 예외로 알린다 (기동 로그, 체력 규칙만 끈다).
@@ -26,10 +27,14 @@ import java.util.Map;
  * @param hospitalName   내비 목록에 보일 병원 이름
  * @param fallbackHospitalWorld 죽은 월드에 병원이 없을 때 대신 쓸 병원의 월드 (빈 문자열이면 쓰지 않는다)
  * @param blood          다칠 때 피가 튀는 효과
+ * @param faintCommands  기절 중에도 쓸 수 있는 명령 이름 (소문자)
  * @param penaltyPercent 사망 페널티: 보유 돈의 몇 %를 잃는가 (0~100, [임시] 5)
  */
 public record HealthConfig(HealthRules rules, BloodRules blood, List<Spot> hospitals, String hospitalName, String fallbackHospitalWorld,
-                           java.math.BigDecimal penaltyPercent) {
+                           java.math.BigDecimal penaltyPercent, Set<String> faintCommands) {
+    /** 119 신고와 운영자의 체력 명령. 현장 설정에 줄이 없으면 이 값을 쓴다. */
+    private static final List<String> FAINT_COMMANDS = List.of("119", "shkvitals");
+
     /** 월드 이름과 좌표. 월드는 쓸 때 찾는다 (기동 순서와 무관하게). */
     public record Spot(String world, double x, double y, double z, float yaw, float pitch) {
         static Spot parse(String text, java.util.function.UnaryOperator<String> realWorld) {
@@ -50,6 +55,7 @@ public record HealthConfig(HealthRules rules, BloodRules blood, List<Spot> hospi
 
     public HealthConfig {
         hospitals = List.copyOf(hospitals);
+        faintCommands = Set.copyOf(faintCommands);
         fallbackHospitalWorld = fallbackHospitalWorld.trim();
         if (penaltyPercent.signum() < 0 || penaltyPercent.compareTo(java.math.BigDecimal.valueOf(100)) > 0) {
             throw new IllegalArgumentException("health.yml death.penalty-percent는 0~100이어야 합니다: " + penaltyPercent);
@@ -109,9 +115,13 @@ public record HealthConfig(HealthRules rules, BloodRules blood, List<Spot> hospi
             hospitals.add(Spot.parse(text, realWorld));
         }
         var penalty = new java.math.BigDecimal(config.getString("death.penalty-percent", "5").trim());
+        var faintCommands = new HashSet<String>();
+        for (var name : config.isList("faint.allowed-commands") ? config.getStringList("faint.allowed-commands") : FAINT_COMMANDS) {
+            faintCommands.add(name.trim().toLowerCase(Locale.ROOT));
+        }
         var fallback = config.getString("death.fallback-hospital-world", "").trim();
         return new HealthConfig(rules, blood(config), hospitals, config.getString("death.hospital-name", "병원"),
-                fallback.isEmpty() ? "" : realWorld.apply(fallback), penalty);
+                fallback.isEmpty() ? "" : realWorld.apply(fallback), penalty, faintCommands);
     }
 
     private static BloodRules blood(ConfigurationSection config) {

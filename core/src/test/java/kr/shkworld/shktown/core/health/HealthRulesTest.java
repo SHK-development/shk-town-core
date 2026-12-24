@@ -138,4 +138,15 @@ class HealthRulesTest {
         }
         assertEquals(0, HealthRules.normalDifficulty(0, HealthRules.Difficulty.PEACEFUL));
     }
+
+    /** 기절한 사람을 되돌리는 이동은 통과하고, 자리를 옮기는 텔레포트는 아무리 가까워도 통과하지 않는다. */
+    @Test
+    void onlyPuttingBackCountsAsTheSameSpot() {
+        assertTrue(HealthRules.sameSpot(0, 0, 0));
+        assertTrue(HealthRules.sameSpot(0.06, 0, -0.06), "알림 없이 밀린 만큼 되돌린다");
+        assertTrue(HealthRules.sameSpot(0, -3, 0), "떨어지는 중");
+        assertFalse(HealthRules.sameSpot(0.5, 0, 0));
+        assertFalse(HealthRules.sameSpot(0, 1, 0));
+        assertFalse(HealthRules.sameSpot(0, -20, 0));
+    }
 }

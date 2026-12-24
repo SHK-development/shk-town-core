@@ -55,13 +55,16 @@ faint:
   minutes-with-medics: 10
   minutes-without-medics: 5
   min-grace-seconds: 60
-  # 기절 중 막는 행동. chat은 [확정, 3.바 ①]. 나머지는 [임시, 개발자 확인 대기]. 명령어는 막지 않는다.
+  # 기절 중 막는 행동. chat은 [확정, 3.바 ①]. 나머지는 [확정, 개발자 2026-12-24]: 쓰러져서 거의 움직일 수 없다.
+  # move는 이동·점프·텔레포트·탈것, item-use는 물건 쓰기와 소지품 옮기기·버리기·줍기, 창과 스마트폰 열기를 막는다.
   block:
     chat: true
     move: true
     attack: true
     work: true
     item-use: true
+  # 기절 중에도 쓸 수 있는 명령 (운영자도 같다). 그 밖의 명령은 모두 막는다.
+  allowed-commands: ['119', shkvitals]
 
 death:
   # 병원 부활 체력 [확정, VITAL-REQ-002]. 배고픔·목마름은 사망 전 값을 그대로 둔다.

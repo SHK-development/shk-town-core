@@ -273,6 +273,7 @@ public class SHKTown extends JavaPlugin {
                 smartphone = new kr.shkworld.shktown.listener.phone.Smartphone(this, messages,
                         kr.shkworld.shktown.listener.phone.Smartphone.itemId(getConfig()),
                         kr.shkworld.shktown.listener.phone.Smartphone.menu(getConfig()));
+                smartphone.fainted(this::fainted);
                 smartphone.enable();
                 itemSafety.keepInBag(smartphone::isPhone);
                 configs.registerKeys(smartphone::prepareReload, "phone.item-id", "ui.phone-menu");
@@ -1211,6 +1212,7 @@ public class SHKTown extends JavaPlugin {
                 }
                 if (livingJobs.health() != null) {
                     livingJobs.health().playEvents(alphaData.events());
+                    livingJobs.health().screens(openScreen);
                 }
                 if (navigation != null && livingJobs.health() != null) {
                     var health = livingJobs.health();

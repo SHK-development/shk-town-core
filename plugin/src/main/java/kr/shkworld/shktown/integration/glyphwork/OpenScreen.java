@@ -19,12 +19,19 @@ public interface OpenScreen {
         @Override
         public void redraw(Player player) {
         }
+
+        @Override
+        public void close(Player player) {
+        }
     };
 
     boolean open(Player player);
 
     /** 열린 화면이 있으면 지금 값으로 다시 그린다. */
     void redraw(Player player);
+
+    /** 열린 화면이 있으면 닫는다. */
+    void close(Player player);
 
     /** SHKTown이 켜진 뒤에 Glyphwork가 켜지거나 꺼질 수 있어 부를 때마다 확인한다. */
     static OpenScreen of(JavaPlugin plugin) {
@@ -38,6 +45,13 @@ public interface OpenScreen {
             public void redraw(Player player) {
                 if (open(player)) {
                     Screens.redraw(player);
+                }
+            }
+
+            @Override
+            public void close(Player player) {
+                if (open(player)) {
+                    Screens.close(player);
                 }
             }
         };
@@ -54,6 +68,10 @@ public interface OpenScreen {
 
         private static void redraw(Player player) {
             Glyphwork.get().redraw(player);
+        }
+
+        private static void close(Player player) {
+            Glyphwork.get().close(player);
         }
     }
 }

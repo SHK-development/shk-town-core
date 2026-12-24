@@ -41,6 +41,9 @@ public final class EmergencyCommands implements TabExecutor {
             messages.send(sender, "common.player-only");
             return true;
         }
+        if (args.length == 0 && dispatch.reportSelf(player)) {
+            return true;
+        }
         boolean response = args.length == 2 && (args[0].equals(ACCEPT) || args[0].equals(REJECT));
         if (!(args.length == 1 || response)) {
             messages.send(player, "medical.usage");
