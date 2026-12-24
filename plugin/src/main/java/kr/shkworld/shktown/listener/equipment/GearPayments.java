@@ -52,16 +52,16 @@ public final class GearPayments {
     /**
      * @param facility 기록에 남는 시설 이름
      * @param apply    거래 번호를 받아 장비를 바꾸고 기록할 요약을 돌려준다. 바꾸기 전에 포기하면 ItemUntouchedException을 던진다
-     * @param done     결과. {@link Outcome#APPLIED}면 장비가 바뀐 뒤다. 기록에 실패했으면 두 번째 값이 false다
+     * @param done     결과. {@link Outcome#APPLIED}면 장비가 바뀐 뒤다. 기록에 실패했으면 두 번째 값이 false다. 거래를 시작하지 못했으면 거래 번호가 null이다
      */
     void charge(Player player, String facility, String itemId, long count, long fee, long treasury,
                 Function<UUID, String> apply, Done done) {
         if (!available()) {
-            done.accept(Outcome.UNAVAILABLE, true);
+            done.accept(Outcome.UNAVAILABLE, true, null);
             return;
         }
         if (busy(player)) {
-            done.accept(Outcome.BUSY, true);
+            done.accept(Outcome.BUSY, true, null);
             return;
         }
         var request = new RepairPaymentService.Request(player.getUniqueId(), facility, itemId, count, BigDecimal.valueOf(fee),
@@ -70,13 +70,13 @@ public final class GearPayments {
             if (start instanceof Start.Started started) {
                 settle(player, started, apply, done);
             } else {
-                done.accept(Outcome.BUSY, true);
+                done.accept(Outcome.BUSY, true, null);
             }
-        }, () -> done.accept(Outcome.UNAVAILABLE, true));
+        }, () -> done.accept(Outcome.UNAVAILABLE, true, null));
     }
 
     interface Done {
-        void accept(Outcome outcome, boolean recorded);
+        void accept(Outcome outcome, boolean recorded, UUID txId);
     }
 
     private void settle(Player player, Start.Started started, Function<UUID, String> apply, Done done) {
@@ -107,11 +107,11 @@ public final class GearPayments {
             }
         };
         Consumer<RepairPaymentService.Result> recorded = result -> done.accept(
-                outcome == Outcome.REFUNDED && result != RepairPaymentService.Result.REFUNDED ? Outcome.HELD : outcome, true);
+                outcome == Outcome.REFUNDED && result != RepairPaymentService.Result.REFUNDED ? Outcome.HELD : outcome, true, started.txId());
         tasks.run(id, connection -> payments.record(connection, started, settlement), recorded, () -> {
             plugin.getLogger().severe("[장비] 결과 기록 실패(거래 점검 필요): player=" + id + ", tx=" + started.txId() + ", settlement="
                     + settlement);
-            done.accept(outcome, false);
+            done.accept(outcome, false, started.txId());
         });
     }
 }

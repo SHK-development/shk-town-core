@@ -133,7 +133,7 @@ final class SlaughterTicketSales {
                     plugin.getLogger().warning("도축 입장권 지급 중 공간 부족 (초과분 드롭): player=" + id + ", dropped=" + overflow);
                 }
                 player.saveData();
-            }, outcome -> {
+            }, (outcome, txId) -> {
                 switch (outcome) {
                     case CONFIRMED -> {
                         finished.run();
@@ -149,11 +149,11 @@ final class SlaughterTicketSales {
                     }
                     case HELD -> {
                         finished.run();
-                        messages.tell(player, "common.purchase-held");
+                        messages.tellPayment(player, txId, "common.purchase-held");
                     }
                     case RECORD_FAILED -> {
                         finished.run();
-                        messages.tell(player, "common.purchase-record-failed");
+                        messages.tellPayment(player, txId, "common.purchase-record-failed");
                     }
                 }
             });

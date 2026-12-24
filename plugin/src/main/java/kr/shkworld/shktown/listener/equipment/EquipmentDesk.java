@@ -554,7 +554,8 @@ public final class EquipmentDesk implements Listener {
                     menu.quote.state().durability(), menu.quote.fee(), service.treasury(), txId -> {
                         applied.set(applyPaid(player, menu, service, txId));
                         return applied.get().result().name();
-                    }, (outcome, recorded) -> finish(player, menu, paid(player, menu, outcome, recorded, applied.get())));
+                    }, (outcome, recorded, txId) -> finish(player, menu,
+                            paid(player, menu, outcome, recorded, txId, applied.get())));
         } catch (RuntimeException e) {
             processing.remove(id);
             throw e;
@@ -562,16 +563,24 @@ public final class EquipmentDesk implements Listener {
     }
 
     /** 결제 결과를 채팅으로 남기고, 화면 제목에 보일 짧은 결과를 돌려준다. */
-    private Component paid(Player player, Menu menu, GearPayments.Outcome outcome, boolean recorded, Applied applied) {
+    private Component paid(Player player, Menu menu, GearPayments.Outcome outcome, boolean recorded, UUID txId,
+                           Applied applied) {
         var notice = switch (outcome) {
             case APPLIED -> report(player, menu, applied);
             case UNAVAILABLE -> told(player, menu, "unavailable");
             case BUSY -> told(player, menu, "busy");
             case CANCELLED -> told(player, menu, "cancelled");
             case REFUNDED -> told(player, menu, "refunded");
-            case HELD -> told(player, menu, "held");
+            case HELD -> {
+                messages.tellPayment(player, txId, "repair.held");
+                yield notice("held");
+            }
         };
-        return recorded ? notice : told(player, menu, "record-failed");
+        if (recorded) {
+            return notice;
+        }
+        messages.tellPayment(player, txId, "repair.record-failed");
+        return notice("record-failed");
     }
 
     private Component told(Player player, Menu menu, String key) {
@@ -579,9 +588,7 @@ public final class EquipmentDesk implements Listener {
             case "unavailable" -> "repair.unavailable";
             case "busy" -> "repair.busy";
             case "cancelled" -> "repair.cancelled";
-            case "refunded" -> "repair.refunded";
-            case "held" -> "repair.held";
-            default -> "repair.record-failed";
+            default -> "repair.refunded";
         }, "fee", menu.quote.fee());
         return notice(key);
     }

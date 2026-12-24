@@ -121,21 +121,21 @@ public final class TrainTickets implements CommandExecutor, Listener {
                 plugin.getLogger().warning("[교통] 기차표를 받을 자리가 부족해 발밑에 떨어뜨렸습니다: " + name + " " + dropped + "장");
             }
             player.saveData();
-        }, new Sale(player.getUniqueId(), name, seller.get().id(), amount, price), outcome -> sold(player, outcome, amount, price));
+        }, new Sale(player.getUniqueId(), name, seller.get().id(), amount, price), (outcome, txId) -> sold(player, outcome, txId, amount, price));
     }
 
-    private void sold(Player player, ItemPurchases.Outcome outcome, int amount, long price) {
-        var key = switch (outcome) {
-            case CONFIRMED -> "transit-use.train.ticket-bought";
-            case CANCELLED -> "transit-use.train.ticket-no-money";
-            case UNAVAILABLE -> "transit.unavailable";
-            case DUPLICATE -> "common.busy";
-            case HELD -> "common.purchase-held";
-            case RECORD_FAILED -> "common.purchase-record-failed";
-        };
-        messages.send(player, key, "amount", String.valueOf(amount), "price", String.format("%,d", price));
-        if (outcome == ItemPurchases.Outcome.CONFIRMED) {
-            events.record(player, "transit_ticket", String.valueOf(amount));
+    private void sold(Player player, ItemPurchases.Outcome outcome, UUID txId, int amount, long price) {
+        switch (outcome) {
+            case CONFIRMED -> {
+                messages.send(player, "transit-use.train.ticket-bought", "amount", String.valueOf(amount),
+                        "price", String.format("%,d", price));
+                events.record(player, "transit_ticket", String.valueOf(amount));
+            }
+            case CANCELLED -> messages.send(player, "transit-use.train.ticket-no-money", "price", String.format("%,d", price));
+            case UNAVAILABLE -> messages.send(player, "transit.unavailable");
+            case DUPLICATE -> messages.send(player, "common.busy");
+            case HELD -> messages.tellPayment(player, txId, "common.purchase-held");
+            case RECORD_FAILED -> messages.tellPayment(player, txId, "common.purchase-record-failed");
         }
     }
 

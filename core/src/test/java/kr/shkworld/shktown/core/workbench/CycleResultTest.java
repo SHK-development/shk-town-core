@@ -13,5 +13,7 @@ class CycleResultTest {
         assertEquals(Map.of("ore", 2), result.lost());
         assertEquals(Map.of("ore", 1, "coal", 1), result.kept());
         assertEquals(Map.of("ore", 2, "hammer", 1), result.alsoLost("hammer", 1).lost());
+        assertEquals(java.util.List.of("blueprint", "ore", "hammer"),
+                java.util.List.copyOf(result.alsoLost("hammer", 1).blueprintLost("blueprint").lost().keySet()));
     }
 }

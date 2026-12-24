@@ -1,8 +1,10 @@
 package kr.shkworld.shktown.service.transit;
 
 import kr.shkworld.shktown.core.transit.Refusal;
+import kr.shkworld.shktown.core.transit.TripRecord;
 import kr.shkworld.shktown.message.Messages;
 import net.kyori.adventure.text.Component;
+import org.bukkit.entity.Player;
 
 import java.util.Locale;
 
@@ -25,8 +27,29 @@ public final class TripMessages {
         };
     }
 
+    /** 결과를 알린다. 확인이 끝나지 않은 결제는 화면이 열려 있어도 채팅에 거래 번호와 함께 남긴다. */
+    static void show(Messages messages, Player player, TripOutcome outcome) {
+        var message = of(messages, outcome);
+        switch (outcome) {
+            case TripOutcome.Held held -> messages.tellPayment(player, held.txId(), message);
+            case TripOutcome.RecordFailed failed -> messages.tellPayment(player, failed.txId(), message);
+            case TripOutcome.PendingEarlier pending -> messages.tellPayment(player, pending.existing().orElse(null), message);
+            default -> messages.show(player, message);
+        }
+    }
+
+    /** 요금을 확보하지 못한 까닭을 알린다. */
+    static void showNotReserved(Messages messages, Player player, TripEscrowService.Reserved reserved, TripRecord trip) {
+        var message = notReserved(messages, reserved, trip.fare());
+        if (reserved instanceof TripEscrowService.Reserved.Unknown) {
+            messages.tellPayment(player, trip.id(), message);
+        } else {
+            messages.show(player, message);
+        }
+    }
+
     /** 요금을 확보하지 못한 까닭. */
-    static Component notReserved(Messages messages, TripEscrowService.Reserved reserved, long fare) {
+    private static Component notReserved(Messages messages, TripEscrowService.Reserved reserved, long fare) {
         return switch (reserved) {
             case TripEscrowService.Reserved.Insufficient ignored ->
                     refused(messages, new TripOutcome.Refused(Refusal.INSUFFICIENT_FUNDS, null, fare));

@@ -142,6 +142,23 @@ class PhoneToastTest {
         assertEquals("구매했습니다.", toast.placeholder(player, "msg_line_1"));
     }
 
+    /** 같은 메뉴도 쪽마다 안내 칸이 다르거나 없다. 메뉴가 실제로 채운 칸으로 판단한다. */
+    @Test
+    void visibleOnlyInTheAreaTheMenuDraws() {
+        var toast = new PhoneToast(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+        var id = UUID.randomUUID();
+        var player = (OfflinePlayer) Proxy.newProxyInstance(OfflinePlayer.class.getClassLoader(), new Class<?>[]{OfflinePlayer.class},
+                (p, m, a) -> m.getName().equals("getUniqueId") ? id : null);
+        var text = "전문 라이센스 슬롯이 3칸이 됐습니다.";
+        toast.sent(id, text);
+        assertTrue(toast.visible(id, text, () -> toast.placeholder(player, "msg_phone_3_1")));
+        assertTrue(!toast.visible(id, text, () -> toast.placeholder(player, "msg_phone_1_1")), "한 줄 칸에서는 잘린다");
+        assertTrue(!toast.visible(id, text, () -> { }), "안내 칸이 없는 쪽");
+        assertTrue(!toast.visible(id, "다른 안내", () -> toast.placeholder(player, "msg_phone_3_1")), "다른 안내로 바뀌었다");
+        toast.sent(id, "남은 크레딧은 1,200 CD이고 다음 확장에는 2,400 CD가 듭니다. 확장은 되돌릴 수 없습니다.");
+        assertTrue(!toast.visible(id, text, () -> toast.placeholder(player, "msg_phone_3_1")), "이어 붙은 안내까지 다 들어가야 한다");
+    }
+
     @Test
     void fitsOnlyWhenNothingIsCut() {
         var text = "가나다라마바사아자차카타파하 가나다라마바사아자차카타파하";

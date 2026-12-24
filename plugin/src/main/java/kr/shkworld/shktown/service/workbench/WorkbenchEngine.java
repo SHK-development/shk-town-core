@@ -806,8 +806,8 @@ public final class WorkbenchEngine {
                 result = result.alsoLost(hammer, 1);
             }
         }
-        if (recipe.blueprint().isPresent()) {
-            items.useBlueprint(player, session, recipe, success);
+        if (recipe.blueprint().isPresent() && items.useBlueprint(player, session, recipe, success)) {
+            result = result.blueprintLost(recipe.blueprint().get());
         }
         // 재료 소모·결과물 지급·도구 마모를 바로 저장한다 (DEC-008, 코드 리뷰 R0-②): 이용료 출금·국고·경험치는 DB에 바로
         // 남으므로, 다음 자동 저장 전에 서버가 죽으면 결과물만 사라지는 일을 막는다. 주기(수 초)마다 한 번이라 부담은 작다.

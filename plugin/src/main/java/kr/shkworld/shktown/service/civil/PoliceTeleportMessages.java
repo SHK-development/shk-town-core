@@ -5,6 +5,7 @@ import kr.shkworld.shktown.core.civil.PoliceTeleport;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.transit.SafeTeleportMover;
 import net.kyori.adventure.text.Component;
+import org.bukkit.entity.Player;
 
 import java.util.Locale;
 
@@ -27,6 +28,17 @@ public final class PoliceTeleportMessages {
             case PoliceTeleportOutcome.Held ignored -> messages.get("police-tp.held");
             case PoliceTeleportOutcome.RecordFailed ignored -> messages.get("police-tp.record-failed");
         };
+    }
+
+    /** 결과를 알린다. 확인이 끝나지 않은 결제는 화면이 열려 있어도 채팅에 거래 번호와 함께 남긴다. */
+    public static void show(Messages messages, Player player, PoliceTeleportOutcome outcome) {
+        var message = of(messages, outcome);
+        switch (outcome) {
+            case PoliceTeleportOutcome.Held held -> messages.tellPayment(player, held.txId(), message);
+            case PoliceTeleportOutcome.RecordFailed failed -> messages.tellPayment(player, failed.txId(), message);
+            case PoliceTeleportOutcome.PendingEarlier pending -> messages.tellPayment(player, pending.existing().orElse(null), message);
+            default -> messages.show(player, message);
+        }
     }
 
     private static Component refused(Messages messages, PoliceTeleportOutcome.Refused refused) {

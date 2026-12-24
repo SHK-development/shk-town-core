@@ -198,6 +198,23 @@ public final class Messages {
         }
     }
 
+    /**
+     * 끝나지 않은 결제의 안내(보류, 기록 실패). {@link #tell}처럼 채팅에 남기고, 채팅에는 운영진이 거래를 찾을 번호를 붙인다. 화면에는 자리가
+     * 좁아 번호를 빼고 보인다.
+     *
+     * @param transaction 거래 번호. 모르면 null
+     */
+    public void tellPayment(Player to, Object transaction, String key, Object... placeholders) {
+        tellPayment(to, transaction, get(key, placeholders));
+    }
+
+    /** 이미 만든 안내를 {@link #tellPayment(Player, Object, String, Object...)}처럼 보낸다. */
+    public void tellPayment(Player to, Object transaction, Component message) {
+        to.sendMessage(transaction == null ? message
+                : Component.textOfChildren(message, Component.space(), get("common.transaction", "tx", transaction)));
+        sent.accept(to.getUniqueId(), message);
+    }
+
     /** {@link #refused}로 보낸 문구를 받을 곳을 정한다 (하나만). */
     public void onRefused(BiConsumer<Player, Component> listener) {
         refused = Objects.requireNonNull(listener);

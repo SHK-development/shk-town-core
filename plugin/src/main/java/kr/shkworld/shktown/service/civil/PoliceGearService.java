@@ -162,7 +162,7 @@ public final class PoliceGearService {
                 // 출금·장부는 반영됐다: 지급 여부를 확인해 수동 보정한다
                 plugin.getLogger().log(Level.SEVERE, "[경찰 장비] 공금은 나갔는데 지급 중 오류, 수동 확인 필요: " + ref + ", "
                         + note + ", " + price + "원", e);
-                messages.send(online, "police-gear.give-failed");
+                messages.tellPayment(online, ref, "police-gear.give-failed");
                 return;
             }
             plugin.getLogger().info("[경찰 장비] 구매: " + ref + ", " + note + ", " + price + "원, 남은 공금 "

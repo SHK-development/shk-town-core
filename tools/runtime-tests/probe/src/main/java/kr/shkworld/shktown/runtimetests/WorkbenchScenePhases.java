@@ -85,6 +85,7 @@ final class WorkbenchScenePhases {
 
         if (realMenu()) {
             c.scenario("WS-buttons", REFS, () -> buttons(c, p));
+            c.scenario("WS-notice", REFS, () -> notices(c, p));
         }
 
         leave(c, p, "WS-esc", "ESC(대화창의 닫기 동작을 클라이언트처럼 보냄)", p::escape,
@@ -272,6 +273,32 @@ final class WorkbenchScenePhases {
         c.check("WS-buttons", REFS, picked && started && twice && stopped && books.ok && again == list && left,
                 "레시피 고름=" + picked + " 가공 시작=" + started + " 2회 생산=" + twice + " 중단=" + stopped + " 닫힘=" + left
                         + " 누를 곳 수 목록=" + list + " 상세=" + detail + " 가공 중=" + running + " 돌아온 목록=" + again + " " + books.text);
+    }
+
+    /** 안내는 화면의 칸에 다 들어가면 화면에만, 넘치거나 칸이 없는 쪽이면 채팅으로 온다 (개발자 2026-12-24). */
+    private static void notices(Ctx c, Bot p) {
+        open(c, p);
+        c.ticks(25);
+        var fits = chatAfter(c, p, "작업대 레시피 notice_unknown");
+        c.ticks(10);
+        var overflows = chatAfter(c, p, "작업대 레시피 " + "notice_unknown_".repeat(8));
+        c.console("shkui open shk-phone-notebook " + p.name);
+        boolean phone = c.await(() -> Glyphwork.get().openScene(p.player()) != null && !showingNow(p), T);
+        c.ticks(10);
+        var noArea = chatAfter(c, p, "작업대 레시피 notice_unknown");
+        c.check("WS-notice", REFS, fits.isEmpty() && overflows.size() == 1 && phone && noArea.size() == 1,
+                "두 줄 칸에 들어가는 안내의 채팅=" + fits + " 넘치는 안내의 채팅=" + overflows + " 안내 칸이 없는 수첩 생활 탭(열림=" + phone
+                        + ")의 채팅=" + noArea);
+        c.run(() -> Glyphwork.get().close(p.player()));
+    }
+
+    private static java.util.List<String> chatAfter(Ctx c, Bot p, String command) {
+        c.run(() -> {
+            p.take();
+            p.player().performCommand(command);
+        });
+        c.ticks(12);
+        return c.main(() -> java.util.List.copyOf(p.chat));
     }
 
     /** @param index 위에서부터 0. 음수면 맨 아래 단추. @return 그때 누를 수 있던 곳의 수 */

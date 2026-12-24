@@ -215,5 +215,11 @@ class MessagesTest {
         messages.send(player, "common.no-permission");
         assertEquals(2, chat.size());
         assertEquals(3, shown.size(), "안내 칸에는 셋 다 보인다");
+        open[0] = true;
+        messages.tellPayment(player, id, "common.purchase-held");
+        var line = new StringBuilder();
+        append(chat.getLast(), line);
+        assertEquals(plain("common.purchase-held") + " 거래 번호: " + id, line.toString(), "끝나지 않은 결제는 번호와 함께 남긴다");
+        assertEquals(messages.get("common.purchase-held"), shown.getLast(), "좁은 화면에는 번호를 뺀다");
     }
 }

@@ -87,7 +87,18 @@ final class NoticePhases {
                 shown.size() >= 3 && text.contains("만들 수 없는") && text.contains("notice_unknown") && shown.getLast().equals(original)
                         && before.equals(items(c, a)),
                 shown + " 아이템 유지=" + before.equals(items(c, a)));
-        c.run(() -> a.player().getOpenInventory().setCursor(null));
+        c.run(() -> {
+            a.player().getOpenInventory().setCursor(null);
+            a.take();
+            a.player().performCommand("작업대 레시피 notice_unknown");
+        });
+        c.ticks(10);
+        boolean quiet = c.main(() -> a.chat.isEmpty());
+        close(c, a);
+        c.ticks(60);
+        var left = c.main(() -> List.copyOf(a.chat));
+        c.check("NOTICE-unread", "다 넘기기 전에 창을 닫으면 못 본 안내가 채팅에 한 번 남는다. 창이 열려 있는 동안에는 채팅에 오지 않는다",
+                quiet && left.stream().filter(line -> line.contains("notice_unknown")).count() == 1, "닫기 전 채팅 없음=" + quiet + " 닫은 뒤=" + left);
     }
 
     /** 제목이 바뀌는 차례. 원래 제목으로 돌아오거나 15초가 지나면 끝난다. */

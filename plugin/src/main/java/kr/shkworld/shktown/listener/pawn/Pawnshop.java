@@ -558,7 +558,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
         purchases.buy(player, request, () -> {
             CustomItems.give(player, CustomItems.create(item, shop.amount()));
             player.saveData();
-        }, outcome -> {
+        }, (outcome, txId) -> {
             if (!player.isOnline()) {
                 return;
             }
@@ -570,9 +570,9 @@ public final class Pawnshop implements Listener, CommandExecutor {
                             "count", shop.amount(), "price", Won.format(shop.price()));
                 }
                 case CANCELLED -> messages.send(player, "pawnshop.buy-insufficient", "price", Won.format(shop.price()));
-                case HELD -> messages.tell(player, "common.purchase-held");
+                case HELD -> messages.tellPayment(player, txId, "common.purchase-held");
                 case DUPLICATE -> messages.send(player, "common.busy");
-                case RECORD_FAILED -> messages.tell(player, "common.purchase-record-failed");
+                case RECORD_FAILED -> messages.tellPayment(player, txId, "common.purchase-record-failed");
                 case UNAVAILABLE -> messages.send(player, "common.purchase-unavailable");
             }
         });

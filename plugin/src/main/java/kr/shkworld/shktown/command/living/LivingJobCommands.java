@@ -223,7 +223,7 @@ public final class LivingJobCommands {
             purchases.buy(player, request, () -> {
                 CustomItems.give(player, tool);
                 player.saveData();
-            }, outcome -> {
+            }, (outcome, txId) -> {
                 if (!player.isOnline()) {
                     return;
                 }
@@ -233,8 +233,8 @@ public final class LivingJobCommands {
                     case CANCELLED, UNAVAILABLE -> messages.send(player, "living.job.tool-purchase-failed",
                             "tool", profile.tool());
                     case DUPLICATE -> messages.send(player, "common.busy");
-                    case HELD -> messages.tell(player, "common.purchase-held");
-                    case RECORD_FAILED -> messages.tell(player, "common.purchase-record-failed");
+                    case HELD -> messages.tellPayment(player, txId, "common.purchase-held");
+                    case RECORD_FAILED -> messages.tellPayment(player, txId, "common.purchase-record-failed");
                 }
             });
         } catch (IllegalStateException error) {

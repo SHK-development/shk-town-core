@@ -160,7 +160,7 @@ public final class CityHallTaxi implements Listener {
             if (!CustomItems.canReceive(player, ticket)) {
                 plugin.getLogger().severe("[시청 택시권] 가방이 차 있어 택시권을 돌려주지 못했습니다, 수동 지급 필요: "
                         + player.getName() + " (" + player.getUniqueId() + ") " + settings.ticketItem());
-                messages.send(player, "cityhall.taxi-refund-full");
+                messages.tell(player, "cityhall.taxi-refund-full");
                 return;
             }
             CustomItems.give(player, ticket);

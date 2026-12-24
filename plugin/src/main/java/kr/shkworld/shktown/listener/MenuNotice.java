@@ -22,14 +22,17 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * 우리 상자 메뉴가 열려 있을 때 온 안내를 창 제목 자리에 보여 준다 (개발자 요청 2026-12-23: 창이 열려 있으면 채팅을 읽을 수 없다).
  * 한 줄보다 긴 안내는 문장·낱말 단위로 나눠 차례로 보여 주고 끝나면 원래 제목으로 돌린다. 아이템은 건드리지 않는다.
- * 결과를 알리고 창을 다시 여는 메뉴가 많아, 보여 주는 동안 새로 열린 창에도 이어서 보인다. 장비 창들은 자기 제목 안내가 있어 뺀다.
+ * 결과를 알리고 창을 다시 여는 메뉴가 많아, 보여 주는 동안 새로 열린 창에도 이어서 보인다. 다 넘기기 전에 창을 닫아 못 본 안내는 채팅에
+ * 한 번 남긴다. 장비 창들은 자기 제목 안내가 있어 뺀다.
  * 아이템을 옮기지 못하게 막은 이유({@link #refused})는 상자나 거래 창처럼 우리 메뉴가 아닌 창에도 보인다.
  */
 public final class MenuNotice implements Listener {
@@ -66,6 +69,11 @@ public final class MenuNotice implements Listener {
         private BukkitTask task;
         /** 우리 메뉴가 아닌 창에도 보인다. */
         private boolean anywhere;
+        /** 안내마다 나뉜 쪽. */
+        private final Map<Component, List<String>> notices = new HashMap<>();
+        private final Set<String> seen = new HashSet<>();
+        /** 채팅에 보내지 않고 이 창이 맡은 안내 ({@link #shows}). */
+        private final Set<Component> onlyHere = new HashSet<>();
     }
 
     public MenuNotice(JavaPlugin plugin) {
@@ -103,6 +111,7 @@ public final class MenuNotice implements Listener {
             return;
         }
         begin(player, pages, false);
+        showing.get(id).notices.put(message, pages);
     }
 
     private void begin(Player player, List<String> pages, boolean anywhere) {
@@ -119,6 +128,9 @@ public final class MenuNotice implements Listener {
         if (!together) {
             current.pages.clear();
             current.page = 0;
+            current.notices.clear();
+            current.seen.clear();
+            current.onlyHere.clear();
         }
         if (!current.pages.containsAll(pages)) {
             current.pages.addAll(pages);
@@ -137,6 +149,9 @@ public final class MenuNotice implements Listener {
             stop(id);
             return;
         }
+        if (!drawable(player.getOpenInventory(), current)) {
+            return; // 창을 닫았다. 곧 다시 열리지 않으면 onClose가 정리한다
+        }
         if (++current.page < current.pages.size()) {
             draw(player, current);
             return;
@@ -148,7 +163,7 @@ public final class MenuNotice implements Listener {
     @SuppressWarnings("deprecation") // 열린 창의 제목을 바꾸는 Paper API는 문자열을 받는 이 메서드뿐이다.
     private static void draw(Player player, Showing current) {
         var view = player.getOpenInventory();
-        if (!noticeable(view) && !(current.anywhere && (view == current.view || current.view == null && plain(view)))) {
+        if (!drawable(view, current)) {
             return;
         }
         // 창이 바뀌었거나 메뉴가 스스로 제목을 바꿨으면 그 제목을 원래 제목으로 삼는다.
@@ -159,6 +174,18 @@ public final class MenuNotice implements Listener {
         }
         view.setTitle(COLOR + current.pages.get(current.page));
         current.shown = view.getTitle();
+        current.seen.add(current.pages.get(current.page));
+    }
+
+    private static boolean drawable(InventoryView view, Showing current) {
+        return noticeable(view) || current.anywhere && (view == current.view || current.view == null && plain(view));
+    }
+
+    /** 창을 닫아 끝까지 보지 못한 안내를 채팅에 남기고 끝낸다. */
+    private void finish(Player player, Showing current) {
+        current.onlyHere.stream().filter(message -> !current.seen.containsAll(current.notices.get(message)))
+                .forEach(player::sendMessage);
+        stop(player.getUniqueId());
     }
 
     @SuppressWarnings("deprecation")
@@ -195,8 +222,9 @@ public final class MenuNotice implements Listener {
         closed.computeIfPresent(id, (key, tick) -> now - tick > CLICK_TICKS ? null : tick);
         waiting.computeIfPresent(id, (key, late) -> late.until() - REOPEN_TICKS < now - CLICK_TICKS ? null : late);
         var current = showing.get(id);
-        if (current != null && now - current.lastTick > CLICK_TICKS) {
-            stop(id);
+        var player = plugin.getServer().getPlayer(id);
+        if (current != null && player != null && now - current.lastTick > CLICK_TICKS) {
+            finish(player, current);
         }
     }
 
@@ -204,6 +232,15 @@ public final class MenuNotice implements Listener {
     public void onClose(InventoryCloseEvent event) {
         if (noticeable(event.getView())) {
             closed.put(event.getPlayer().getUniqueId(), plugin.getServer().getCurrentTick());
+        }
+        var current = showing.get(event.getPlayer().getUniqueId());
+        if (current != null && event.getPlayer() instanceof Player player && plugin.isEnabled()) {
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline() && showing.get(player.getUniqueId()) == current
+                        && !drawable(player.getOpenInventory(), current)) {
+                    finish(player, current);
+                }
+            }, REOPEN_TICKS);
         }
     }
 
@@ -230,10 +267,18 @@ public final class MenuNotice implements Listener {
                 || closedAt != null && plugin.getServer().getCurrentTick() - closedAt <= REOPEN_TICKS;
     }
 
-    /** {@code sentAt} 틱에 보낸 안내가 보고 있는 창에 보이는가. */
-    static boolean showsTo(Player player, int sentAt) {
+    /** {@code sentAt} 틱에 보낸 안내가 보고 있는 창에 보이는가. 그렇다면 다 보여 주기 전에 창이 닫혔을 때 채팅에 남기는 일도 맡는다. */
+    boolean shows(Player player, Component message, int sentAt) {
         var view = player.getOpenInventory();
-        return noticeable(view) || view.getTopInventory().getHolder(false) instanceof OwnNotice own && own.noticedAt() >= sentAt;
+        if (!noticeable(view)) {
+            return view.getTopInventory().getHolder(false) instanceof OwnNotice own && own.noticedAt() >= sentAt;
+        }
+        var current = showing.get(player.getUniqueId());
+        if (current == null || !current.notices.containsKey(message)) {
+            return false;
+        }
+        current.onlyHere.add(message);
+        return true;
     }
 
     private static boolean noticeable(InventoryView view) {

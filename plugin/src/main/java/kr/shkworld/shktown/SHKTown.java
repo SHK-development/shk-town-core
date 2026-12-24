@@ -163,7 +163,7 @@ public class SHKTown extends JavaPlugin {
             showOnScreen(player);
         });
         messages.onRefused(menuNotice::refused);
-        messages.onScreen(new kr.shkworld.shktown.listener.ScreenNotices(this, openScreen, menuNotice)::take);
+        messages.onScreen(new kr.shkworld.shktown.listener.ScreenNotices(this, openScreen, phoneToast, menuNotice)::take);
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.StaleNotice(player -> {
             phoneToast.clicked(player);
             menuNotice.clicked(player);

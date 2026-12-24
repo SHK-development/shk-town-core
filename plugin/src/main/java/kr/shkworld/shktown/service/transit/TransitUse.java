@@ -364,7 +364,7 @@ public final class TransitUse implements Listener {
             if (!player.isOnline()) {
                 return;
             }
-            messages.show(player, TripMessages.of(messages, outcome));
+            TripMessages.show(messages, player, outcome);
             if (outcome instanceof TripOutcome.Arrived) {
                 events.record(player, EVENT_RIDE, from.mode().key());
             } else {

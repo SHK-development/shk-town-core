@@ -710,14 +710,14 @@ public final class AppraisalSessions implements Listener {
                 case HELD -> {
                     plugin.getLogger().warning("[감정] 대리 감정료 보류: tx=" + started.txId() + ", player=" + id + ", "
                             + settlement);
-                    tell(player, messages.get("appraisal.fee-held"));
+                    tellPayment(player, started.txId(), "appraisal.fee-held");
                 }
             }
         }, () -> {
             // 결과를 기록하지 못하면 거래는 INTENT로 남고 점검·관리자 확인 대상이 된다. 자동 환불하지 않는다.
             plugin.getLogger().severe("[감정] 대리 감정료 결과 기록 실패, 거래가 INTENT로 남음: tx=" + started.txId()
                     + ", player=" + id + ", " + settlement + ", debit=" + started.debit());
-            tell(player, messages.get("appraisal.fee-record-failed"));
+            tellPayment(player, started.txId(), "appraisal.fee-record-failed");
         });
     }
 
@@ -827,6 +827,12 @@ public final class AppraisalSessions implements Listener {
     private void tell(Player player, Component message) {
         if (player != null && player.isOnline()) {
             messages.show(player, message);
+        }
+    }
+
+    private void tellPayment(Player player, UUID txId, String key) {
+        if (player != null && player.isOnline()) {
+            messages.tellPayment(player, txId, key);
         }
     }
 

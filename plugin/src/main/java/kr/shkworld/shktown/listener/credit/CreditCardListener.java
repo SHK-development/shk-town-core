@@ -123,7 +123,10 @@ public final class CreditCardListener implements Listener {
             // 3. 반영 여부 불명: 카드를 돌려주지 않는다 (이중 지급 방지)
             plugin.getLogger().severe("[크레딧 카드] 지급 확인 실패(보류, 수동 확인 필요): player=" + id + ", card=" + cardId
                     + ", cd=" + cd + ", ref=" + ref + " — /shkcredit log로 ref가 없으면 지급하세요");
-            notify(id, messages.get("credit.card-pending"));
+            var player = plugin.getServer().getPlayer(id);
+            if (player != null) {
+                messages.tellPayment(player, ref, "credit.card-pending");
+            }
         });
     }
 

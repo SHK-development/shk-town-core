@@ -462,7 +462,7 @@ final class CraftingPhases {
         for (var line : lines) {
             if (line.contains("도면 기회를 지켰습니다")) {
                 out.add("P");
-            } else if (line.contains("도면 기회를 다 써 파괴됐습니다")) {
+            } else if (line.contains("도면이 파괴됐습니다")) {
                 out.add("D");
             } else if (line.contains("도면 기회가")) {
                 var m = java.util.regex.Pattern.compile("도면 기회가 (\\d+)회 남았").matcher(line);

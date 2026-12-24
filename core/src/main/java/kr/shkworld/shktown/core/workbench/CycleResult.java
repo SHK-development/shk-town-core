@@ -8,7 +8,7 @@ import java.util.Map;
  *
  * @param success 성공했다
  * @param gained  실제로 받은 아이템 (돌려받은 그릇 포함). 실패면 비어 있다
- * @param lost    실패해서 없어진 재료와 망치. 성공이면 비어 있다 (정상 소모는 잃은 것이 아니다)
+ * @param lost    실패해서 없어진 도면, 재료, 망치 순서. 성공이면 비어 있다 (정상 소모는 잃은 것이 아니다)
  * @param kept    실패했지만 남은 재료
  */
 public record CycleResult(boolean success, Map<String, Integer> gained, Map<String, Integer> lost, Map<String, Integer> kept) {
@@ -38,6 +38,14 @@ public record CycleResult(boolean success, Map<String, Integer> gained, Map<Stri
     public CycleResult alsoLost(String id, int count) {
         var all = new LinkedHashMap<>(lost);
         all.merge(id, count, Integer::sum);
+        return new CycleResult(success, gained, all, kept);
+    }
+
+    /** 실패해서 파괴된 도면을 잃은 것 맨 앞에 더한다. */
+    public CycleResult blueprintLost(String id) {
+        var all = new LinkedHashMap<String, Integer>();
+        all.put(id, 1);
+        all.putAll(lost);
         return new CycleResult(success, gained, all, kept);
     }
 }

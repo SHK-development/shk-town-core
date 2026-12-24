@@ -317,9 +317,10 @@ public final class WorkbenchScene implements WorkbenchView {
         var result = session.production().lastSuccess().isPresent() ? state.result : null;
         detail.put("gained", result == null ? "" : items(result.gained()));
         detail.put("lost", result == null ? "" : items(result.lost()));
-        // 한 줄에 두 종류까지만 들어간다
-        detail.put("lost_1", result == null ? "" : items(result.lost(), 0, 2));
-        detail.put("lost_2", result == null ? "" : items(result.lost(), 2, Integer.MAX_VALUE));
+        // 한 줄에 두 종류까지만 들어간다. 이름이 긴 도면은 첫 줄에 혼자 둔다
+        int first = result != null && recipe != null && recipe.blueprint().filter(result.lost()::containsKey).isPresent() ? 1 : 2;
+        detail.put("lost_1", result == null ? "" : items(result.lost(), 0, first));
+        detail.put("lost_2", result == null ? "" : items(result.lost(), first, Integer.MAX_VALUE));
         return detail;
     }
 

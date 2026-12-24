@@ -662,7 +662,7 @@ public final class RepairStation implements Listener, CommandExecutor {
                 yield notice("held");
             }
             case Settlement.Hold hold -> {
-                messages.tell(player, "repair.held");
+                messages.tellPayment(player, started.txId(), "repair.held");
                 plugin.getLogger().severe("[수리] 결제 보류(운영진 확인 필요): player=" + id + ", tx=" + started.txId() + ", reason="
                         + hold.reason() + ", fee=" + quote.fee() + ", note=" + hold.note());
                 yield notice("held");
@@ -674,14 +674,14 @@ public final class RepairStation implements Listener, CommandExecutor {
                 if (refunded) {
                     messages.send(player, "repair.refunded", "fee", quote.fee());
                 } else {
-                    messages.tell(player, "repair.held");
+                    messages.tellPayment(player, started.txId(), "repair.held");
                 }
             }
             finish(player, menu, refunded ? notice("refunded") : notice);
         }, () -> {
             plugin.getLogger().severe("[수리] 결과 기록 실패(거래 점검 필요): player=" + id + ", tx=" + started.txId()
                     + ", settlement=" + settlement);
-            messages.tell(player, "repair.record-failed");
+            messages.tellPayment(player, started.txId(), "repair.record-failed");
             finish(player, menu, notice("record-failed"));
         });
     }
@@ -719,13 +719,13 @@ public final class RepairStation implements Listener, CommandExecutor {
                         // 장비를 바꾼 뒤의 실패: 되돌리면 공짜 수리가 되므로 예산은 두고 운영진이 확인한다.
                         plugin.getLogger().log(java.util.logging.Level.SEVERE, "[수리] 기관 수리 반영 중 실패(장비 상태 확인 필요, 예산 미반환): "
                                 + refKey + " player=" + id + " fee=" + fee, e);
-                        messages.tell(player, "repair.record-failed");
+                        messages.tellPayment(player, refKey, "repair.record-failed");
                         notice = notice("record-failed");
                     }
                     finish(player, menu, notice);
                 }, () -> {
                     plugin.getLogger().severe("[수리] 기관 예산 차감 결과를 확인하지 못했습니다(장부 확인 필요): " + refKey);
-                    messages.send(player, "repair.agency-failed");
+                    messages.tellPayment(player, refKey, "repair.record-failed");
                     finish(player, menu, notice("record-failed"));
                 });
     }

@@ -32,13 +32,15 @@ final class WorkbenchItems {
     /**
      * 제작 결과에 따라 도면을 처리한다 (CRAFT-REQ-014·017, {@link Blueprints#apply}). 쓸 도면은 인벤토리에서 자동으로 고른다
      * ([임시, CRAFT-OPEN-001 개발자 확인 대기]). 한 칸에 여러 장이면 한 장만 처리하고 기회가 줄어든 도면은 따로 돌려준다.
+     *
+     * @return 도면이 파괴됐다
      */
-    void useBlueprint(Player player, WorkbenchSession session, Recipe recipe, boolean success) {
+    boolean useBlueprint(Player player, WorkbenchSession session, Recipe recipe, boolean success) {
         var rules = session.profession().blueprint().orElseThrow();
         var itemId = recipe.blueprint().orElseThrow();
         var found = Blueprints.select(blueprints.candidates(player, itemId, rules.chances()), rules.pick());
         if (found.isEmpty()) {
-            return; // 시작 전에 확인했으므로 거의 없다. 도면 없이 성공/실패가 이미 났으니 더 처리할 것이 없다.
+            return false; // 시작 전에 확인했으므로 거의 없다. 도면 없이 성공/실패가 이미 났으니 더 처리할 것이 없다.
         }
         var picked = found.get();
         boolean protect = session.protect() && CustomItems.has(player, Map.of(rules.protectionItem(), 1));
@@ -69,6 +71,7 @@ final class WorkbenchItems {
                         "chances", lowered.remaining());
             }
         }
+        return use instanceof Blueprints.Use.Destroyed;
     }
 
     private static void removeOne(PlayerInventory inventory, int slot, ItemStack stack) {

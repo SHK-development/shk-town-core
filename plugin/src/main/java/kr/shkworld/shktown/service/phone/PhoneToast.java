@@ -36,8 +36,15 @@ public final class PhoneToast {
 
     private record Toast(String text, List<String> lines, long at) { }
 
+    /** 화면에 그려진 안내 칸. {@code lines}가 0이면 그려지지 않았다. */
+    private record Area(boolean wide, int lines) {
+        private static final Area NONE = new Area(false, 0);
+    }
+
     private final Clock clock;
     private final Map<UUID, Toast> toasts = new ConcurrentHashMap<>();
+    /** {@link #visible}이 화면을 다시 그리는 동안만 있다. */
+    private final Map<UUID, Area> drawn = new ConcurrentHashMap<>();
 
     public PhoneToast(Clock clock) {
         this.clock = clock;
@@ -50,7 +57,7 @@ public final class PhoneToast {
 
     /** 글자만 받는다 (테스트 클래스패스는 Adventure 버전이 섞여 PlainTextComponentSerializer를 못 쓴다). */
     void sent(UUID player, String plain) {
-        var text = plain.replace('\n', ' ').strip();
+        var text = flat(plain);
         if (text.isEmpty()) {
             return;
         }
@@ -71,9 +78,31 @@ public final class PhoneToast {
         toasts.computeIfPresent(player, (id, toast) -> now - toast.at() > SAME_CLICK_MILLIS ? null : toast);
     }
 
+    /**
+     * 이 안내가 지금 열린 화면 안에 잘리지 않고 보이는가. 같은 메뉴도 쪽마다 안내 칸의 크기가 다르고 없는 쪽도 있어, 화면을 다시 그리게 해
+     * 메뉴가 실제로 채운 칸을 본다. 메뉴는 숨긴 칸의 값을 묻지 않는다.
+     *
+     * @param redraw 열린 화면을 그 자리에서 다시 그린다. 열린 화면이 없으면 아무것도 하지 않는다
+     */
+    public boolean visible(UUID player, String notice, Runnable redraw) {
+        drawn.put(player, Area.NONE);
+        Area area;
+        try {
+            redraw.run();
+        } finally {
+            area = drawn.remove(player);
+        }
+        var toast = toasts.get(player);
+        return area.lines() > 0 && toast != null && toast.text().contains(flat(notice)) && fits(toast.text(), area.wide(), area.lines());
+    }
+
+    private static String flat(String text) {
+        return text.replace('\n', ' ').strip();
+    }
+
     /** 안내가 {@code msg_(phone|wide)_<lines>_<n>} 칸 안에서 잘리지 않는가. */
-    public static boolean fits(String text, boolean wide, int lines) {
-        return PhoneText.wrap(text.replace('\n', ' ').strip(), lines + 1, wide ? WIDE_LINE_WIDTH : LINE_WIDTH).size() <= lines;
+    static boolean fits(String text, boolean wide, int lines) {
+        return PhoneText.wrap(flat(text), lines + 1, wide ? WIDE_LINE_WIDTH : LINE_WIDTH).size() <= lines;
     }
 
     /** {@code msg_line_<n>}, {@code msg_age}. 다른 키는 null. */
@@ -84,8 +113,10 @@ public final class PhoneToast {
         }
         var sized = SIZED.matcher(params);
         if (sized.matches()) {
-            return toast == null ? "" : line(PhoneText.wrap(toast.text(), Integer.parseInt(sized.group(2)),
-                    sized.group(1).equals("wide") ? WIDE_LINE_WIDTH : LINE_WIDTH), Integer.parseInt(sized.group(3)));
+            var area = new Area(sized.group(1).equals("wide"), Integer.parseInt(sized.group(2)));
+            drawn.replace(player.getUniqueId(), area);
+            return toast == null ? "" : line(PhoneText.wrap(toast.text(), area.lines(), area.wide() ? WIDE_LINE_WIDTH : LINE_WIDTH),
+                    Integer.parseInt(sized.group(3)));
         }
         if (!params.startsWith("msg_line_")) {
             return null;

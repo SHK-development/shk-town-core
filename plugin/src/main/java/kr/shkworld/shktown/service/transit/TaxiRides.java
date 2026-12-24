@@ -213,7 +213,7 @@ public final class TaxiRides implements Listener {
                 return;
             }
             end(ride);
-            messages.show(player, TripMessages.notReserved(messages, reserved, ride.trip.fare()));
+            TripMessages.showNotReserved(messages, player, reserved, ride.trip);
             events.record(player, TransitUse.EVENT_REFUSED, "taxi_" + reserved.getClass().getSimpleName().toLowerCase(Locale.ROOT));
         });
         return true;

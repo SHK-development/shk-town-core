@@ -204,13 +204,13 @@ public final class StoragePurchaseMenu implements Listener {
             if (!boxes.addRow(connection, id, site, 0)) {
                 throw new SQLException("이미 해금된 창고라 해금하지 못했습니다: " + id + " " + site.id());
             }
-        }, outcome -> {
+        }, (outcome, txId) -> {
             buying.remove(id);
             switch (outcome) {
                 case CONFIRMED -> bought(player, site, 1);
                 case CANCELLED -> messages.send(player, "storage.money-short");
                 case DUPLICATE -> messages.send(player, "common.busy");
-                case HELD, RECORD_FAILED -> messages.tell(player, "common.purchase-held");
+                case HELD, RECORD_FAILED -> messages.tellPayment(player, txId, "common.purchase-held");
                 case UNAVAILABLE -> messages.send(player, "storage.unavailable");
             }
         });

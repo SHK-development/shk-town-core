@@ -191,7 +191,7 @@ public final class EnchantBench extends GearBench {
         var fee = equipment.options().fee(book.grade());
         session.settling(true);
         payments.charge(player, "equipment-enchant", gear.type().itemId(), gear.state().durability(), fee.amount(), fee.treasury(),
-                txId -> enchant(player, session, gear, book, fee.amount(), txId), (outcome, recorded) -> {
+                txId -> enchant(player, session, gear, book, fee.amount(), txId), (outcome, recorded, txId) -> {
                     session.settling(false);
                     var key = switch (outcome) {
                         case APPLIED -> "enchant-bench.done";
@@ -205,8 +205,14 @@ public final class EnchantBench extends GearBench {
                         key = "gear-bench.record-failed";
                     }
                     var title = messages.get(key, "fee", Won.format(fee.amount()));
+                    boolean unsettled = !recorded || outcome == GearPayments.Outcome.HELD;
+                    if (unsettled) {
+                        messages.tellPayment(player, txId, recorded ? "repair.held" : "repair.record-failed");
+                    }
                     if (open(player, session)) {
                         show(player, session, title);
+                    } else if (unsettled) {
+                        return;
                     } else if (outcome != GearPayments.Outcome.APPLIED || !recorded) {
                         messages.show(player, title);
                     }

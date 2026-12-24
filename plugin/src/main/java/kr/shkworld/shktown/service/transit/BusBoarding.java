@@ -132,7 +132,7 @@ public final class BusBoarding implements Listener {
             }
             waiting.remove(player.getUniqueId());
             screen.redraw(player);
-            messages.show(player, TripMessages.notReserved(messages, reserved, trip.fare()));
+            TripMessages.showNotReserved(messages, player, reserved, trip);
             events.record(player, TransitUse.EVENT_REFUSED, "bus_" + reserved.getClass().getSimpleName().toLowerCase(Locale.ROOT));
         });
     }

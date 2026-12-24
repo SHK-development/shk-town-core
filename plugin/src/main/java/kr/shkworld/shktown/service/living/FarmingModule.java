@@ -343,7 +343,7 @@ public final class FarmingModule {
                         purchases.buy(player, request, () -> {
                             CustomItems.give(player, deed);
                             player.saveData();
-                        }, outcome -> {
+                        }, (outcome, txId) -> {
                             if (!player.isOnline()) {
                                 return;
                             }
@@ -353,8 +353,8 @@ public final class FarmingModule {
                                 case CANCELLED, UNAVAILABLE -> messages.show(player, 
                                         messages.get("living.farming.deed-purchase-failed"));
                                 case DUPLICATE -> messages.send(player, "common.busy");
-                                case HELD -> messages.tell(player, "common.purchase-held");
-                                case RECORD_FAILED -> messages.tell(player, "common.purchase-record-failed");
+                                case HELD -> messages.tellPayment(player, txId, "common.purchase-held");
+                                case RECORD_FAILED -> messages.tellPayment(player, txId, "common.purchase-record-failed");
                             }
                         });
                     } catch (IllegalStateException error) {
