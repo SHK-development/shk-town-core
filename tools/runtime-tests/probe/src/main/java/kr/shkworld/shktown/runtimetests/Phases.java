@@ -1316,7 +1316,7 @@ final class Phases {
                     e -> e.getScoreboardTags().contains("shk_oak_node")));
             boolean stands = c.await(() -> !trees.get().isEmpty(), 10_000);
             c.run(() -> p.player().getInventory().setItemInMainHand(Ctx.item(WOODCUTTING.tool, 1)));
-            boolean first = harvest(c, p, site, WOODCUTTING.m1, 20_000);
+            boolean first = harvest(c, p, site, WOODCUTTING.m1, 40_000); // 벌목 한 번이 400틱(20초)이다
             int once = damage(c, p);
             c.run(p::startUsingMainHand);
             c.ticks(20);
