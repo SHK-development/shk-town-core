@@ -11,6 +11,7 @@ import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.wb;
 import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.wbInt;
 
 import de.flyingfinger.glyphwork.api.Glyphwork;
+import de.flyingfinger.glyphwork.api.Hitbox;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -87,6 +88,7 @@ final class WorkbenchScenePhases {
             c.scenario("WS-buttons", REFS, () -> buttons(c, p));
             c.scenario("WS-every-button", REFS, () -> everyButton(c, p));
             c.scenario("WS-notice", REFS, () -> notices(c, p));
+            c.scenario("WS-license-tab", "CRAFT-REQ-001", () -> licenseTab(c));
         }
 
         leave(c, p, "WS-esc", "ESC(대화창의 닫기 동작을 클라이언트처럼 보냄)", p::escape,
@@ -384,6 +386,95 @@ final class WorkbenchScenePhases {
                 bad.add(name + ": 안내=" + c.main(() -> List.copyOf(bot.take())));
             }
         }
+    }
+
+    /**
+     * 제작자 상점의 라이센스 탭에서 산다. 명령은 치지 않고 화면의 단추만 누른다. 취소와 돈이 모자랄 때는 아무것도 줄지 않고,
+     * 구매를 같은 순간에 두 번 눌러도 돈과 재료가 한 번만 빠져야 한다.
+     */
+    private static void licenseTab(Ctx c) {
+        String certificate = "shktown:crafting_license";
+        String lumberD = "shktown:woodworking_lumber_d";
+        resetBots(c, "ws_buyer");
+        var p = c.join("ws_buyer");
+        c.clearInventory(p);
+        c.give(p, LUMBER, 60);
+        c.give(p, lumberD, 20);
+        c.give(p, COPPER, 20);
+        c.setBalance(p, 499_999);
+        java.util.function.Supplier<String> state = () -> "잔액 " + c.balance(p) + ", 목재 " + c.count(p, LUMBER) + "/" + c.count(p, lumberD)
+                + ", 구리 " + c.count(p, COPPER) + ", 자격증 " + c.count(p, certificate) + ", 보유 " + owned(c, p, "crafting");
+        c.console("glyphwork menu shk-crafting-shop " + p.name);
+        boolean tab = c.await(() -> c.main(() -> spot(p, 52, 0)) >= 0, T);
+        pressAt(c, p, 52, 0);
+        boolean offered = c.await(() -> c.main(() -> spot(p, 16, 160)) >= 0, T);
+        pressAt(c, p, 16, 160);
+        boolean asked = c.await(() -> c.main(() -> spot(p, 128, 176)) >= 0, T);
+        pressAt(c, p, 128, 176);
+        boolean cancelled = c.await(() -> c.main(() -> spot(p, 128, 176)) < 0 && spotNow(c, p, 16, 160), T);
+        c.ticks(40);
+        var untouched = "잔액 499999.0, 목재 60/20, 구리 20, 자격증 0, 보유 0";
+        var afterCancel = state.get();
+
+        pressAt(c, p, 16, 160);
+        c.await(() -> spotNow(c, p, 48, 176), T);
+        c.run(p::take);
+        pressAt(c, p, 48, 176);
+        c.ticks(60);
+        var poor = state.get();
+        var poorNotice = c.main(() -> List.copyOf(p.take()));
+
+        c.setBalance(p, 1_200_000);
+        c.await(() -> spotNow(c, p, 16, 160), T);
+        pressAt(c, p, 16, 160);
+        c.await(() -> spotNow(c, p, 48, 176), T);
+        c.run(p::take);
+        c.run(() -> {
+            var twice = p.buttons().get(spot(p, 48, 176));
+            p.send(twice);
+            p.send(twice);
+        });
+        boolean bought = c.await(() -> c.count(p, certificate) == 1 && owned(c, p, "crafting") == 1, T);
+        c.ticks(60);
+        var paid = state.get();
+        boolean gone = c.await(() -> !spotNow(c, p, 16, 160), T);
+        c.check("WS-license-tab", "CRAFT-REQ-001", tab && offered && asked && cancelled && afterCancel.equals(untouched)
+                        && poor.equals(untouched) && !poorNotice.isEmpty() && bought && gone
+                        && paid.equals("잔액 700000.0, 목재 10/5, 구리 5, 자격증 1, 보유 1"),
+                "탭=" + tab + " 구매 단추=" + offered + " 확인 창=" + asked + " 취소=" + cancelled + " 취소 뒤 [" + afterCancel
+                        + "] 1원 모자랄 때 [" + poor + "] 안내=" + poorNotice + " 두 번 눌러 산 뒤 [" + paid + "] 구매 단추 사라짐=" + gone
+                        + " 안내=" + c.main(() -> List.copyOf(p.take())));
+    }
+
+    /** 화면에서 이 자리에 있는 단추가 {@link Bot#buttons()}의 몇 번째인가. 없으면 -1. 단추는 위에서 아래, 왼쪽에서 오른쪽 순서다. */
+    private static int spot(Bot p, int x, int y) {
+        var player = p.player();
+        var scene = player == null ? null : Glyphwork.get().openScene(player);
+        if (scene == null) {
+            return -1;
+        }
+        var spots = scene.elements().stream().filter(Hitbox.class::isInstance).map(Hitbox.class::cast)
+                .filter(hitbox -> hitbox.onClick() != null)
+                .sorted(java.util.Comparator.comparingInt(Hitbox::y).thenComparingInt(Hitbox::x)).toList();
+        for (int i = 0; i < spots.size(); i++) {
+            if (spots.get(i).x() == x && spots.get(i).y() == y) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean spotNow(Ctx c, Bot p, int x, int y) {
+        return c.main(() -> spot(p, x, y)) >= 0;
+    }
+
+    private static void pressAt(Ctx c, Bot p, int x, int y) {
+        int at = c.main(() -> spot(p, x, y));
+        if (at < 0) {
+            throw new IllegalStateException("단추가 없습니다: " + x + "," + y);
+        }
+        press(c, p, at);
+        c.ticks(10);
     }
 
     /** 안내는 화면의 칸에 다 들어가면 화면에만, 넘치거나 칸이 없는 쪽이면 채팅으로 온다 (개발자 2026-12-24). */
