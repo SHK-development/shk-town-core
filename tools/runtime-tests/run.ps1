@@ -1410,6 +1410,7 @@ function Invoke-PhaseStep([string]$phase) {
             $axConfig = git -C $ServerRepo show "${ItemsBranch}:plugins/AxTrade/config.yml" | Out-String
             if ($axConfig -notmatch 'shift-click-send-request:') { throw 'AxTrade config.yml에 shift-click-send-request가 없습니다' }
             Write-Text (Join-Path $Server 'plugins\AxTrade\config.yml') ($axConfig -replace 'shift-click-send-request: true', 'shift-click-send-request: false')
+            Write-FromRepo 'plugins/AxTrade/lang.yml' (Join-Path $Server 'plugins\AxTrade\lang.yml') # 한국어 신청 글
             Write-CoreConfig $coreUrl -Extra "ui:`n  transfer-menu: 'shk-transfer'`n  phone-menu: 'shk-phone'`ntheft:`n  enabled: true"
             Write-Text (Join-Path $coreData 'theft-sites.yml') "vending: ['world,3,-60,5']`n"
             $benchYml = Join-Path $coreData 'workbench.yml'
