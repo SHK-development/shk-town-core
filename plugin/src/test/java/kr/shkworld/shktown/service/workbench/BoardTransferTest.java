@@ -38,6 +38,21 @@ class BoardTransferTest {
         }
 
         @Override
+        public boolean isEmpty() {
+            return amount <= 0;
+        }
+
+        @Override
+        public boolean isSimilar(ItemStack other) {
+            return kind.equals(kind(other));
+        }
+
+        @Override
+        public int getMaxStackSize() {
+            return STACK;
+        }
+
+        @Override
         public ItemStack clone() {
             return new Fake(kind, amount);
         }
@@ -82,6 +97,10 @@ class BoardTransferTest {
                     }
                     if (method.getName().equals("getItem")) {
                         return items[(int) args[0]];
+                    }
+                    if (method.getName().equals("setItem")) {
+                        items[(int) args[0]] = (ItemStack) args[1];
+                        return null;
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
@@ -159,5 +178,26 @@ class BoardTransferTest {
         assertEquals(64, result.moved());
         assertNull(result.rest());
         assertEquals(64, stored(inventory, 2));
+    }
+
+    @Test
+    void moveToUsesOnlyTheGivenSlotsAndMergesFirst() {
+        var inventory = slots(4, 5, 60);
+        var result = BoardTransfer.moveTo(inventory, java.util.List.of(1, 2), hand(20), 10);
+        assertEquals(10, result.moved());
+        assertEquals(10, result.rest().getAmount());
+        assertEquals(5, inventory.getItem(0).getAmount());
+        assertEquals(64, inventory.getItem(1).getAmount());
+        assertEquals(6, inventory.getItem(2).getAmount());
+        assertNull(inventory.getItem(3));
+    }
+
+    @Test
+    void moveToKeepsWhatDoesNotFit() {
+        var inventory = slots(3, 5, 60);
+        var result = BoardTransfer.moveTo(inventory, java.util.List.of(1), hand(20), 20);
+        assertEquals(4, result.moved());
+        assertEquals(16, result.rest().getAmount());
+        assertEquals(5 + 64, stored(inventory, 3));
     }
 }

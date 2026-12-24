@@ -12,6 +12,7 @@ import kr.shkworld.shktown.core.vitals.BuffLookup;
 import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.core.workbench.ClickCounter;
 import kr.shkworld.shktown.core.workbench.CraftRoll;
+import kr.shkworld.shktown.core.workbench.CycleResult;
 import kr.shkworld.shktown.core.workbench.Production;
 import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.StopReason;
@@ -78,6 +79,9 @@ public final class WorkbenchEngine {
     private final WorkbenchItems items;
     private final WorkbenchTasks tasks;
     private final CustodyJournal journal;
+    /** 한 회차의 결과를 화면에 보이는 시간. */
+    private static final long RESULT_TICKS = 60;
+
     private final Map<UUID, WorkbenchSession> sessions = new HashMap<>();
     private final Map<UUID, WorkbenchStatus> statuses = new ConcurrentHashMap<>();
     private final Map<UUID, WorkbenchMaterials> materials = new ConcurrentHashMap<>();
@@ -324,7 +328,7 @@ public final class WorkbenchEngine {
         return false;
     }
 
-    private void refuseLocked(Player player, Recipe recipe) {
+    public void refuseLocked(Player player, Recipe recipe) {
         messages.send(player, "workbench.recipe-locked", "recipe", recipe.name(),
                 "grade", ProfessionalGrade.ofNumber(recipe.unlockRank()).label());
     }
@@ -533,7 +537,6 @@ public final class WorkbenchEngine {
             }
             case COUNTED -> clickStatus(player, session, recipe);
             case COMPLETE -> {
-                int rounds = session.production().produced() + session.production().failed();
                 try {
                     cycle(player, session);
                 } catch (RuntimeException e) {
@@ -543,11 +546,6 @@ public final class WorkbenchEngine {
                 }
                 if (session.production().state() == Production.State.RUNNING) {
                     clickStatus(player, session, recipe);
-                }
-                if (session.production().produced() + session.production().failed() > rounds) {
-                    boolean success = session.production().lastSuccess().orElse(false);
-                    messages.send(player, success ? "workbench.click.success" : "workbench.click.failure",
-                            "recipe", recipe.name());
                 }
             }
         }
@@ -773,31 +771,37 @@ public final class WorkbenchEngine {
         var work = session.work();
         var random = ThreadLocalRandom.current();
         boolean success;
+        CycleResult result;
         var produced = new java.util.TreeMap<String, Integer>(); // 도감에 남길, 실제로 지급한 산출물
         if (recipe.rewardTable()) {
             // 보상표(재활용): 대상·망치는 결과와 관계없이 소모하고, 보상마다 독립 판정한 것만 준다. 하나라도 얻으면 성공.
             var got = CraftRoll.rollRewards(recipe, session.rewardBonus(), random);
             stock.take(recipe.inputs());
             var doubled = work.doubled(got, random);
-            give(stock, receivable(stock, doubled) ? doubled : got);
+            var given = receivable(stock, doubled) ? doubled : got;
+            give(stock, given);
             success = !got.isEmpty();
-            if (!success) {
-                messages.send(player, "workbench.reward-failed");
-            }
+            result = success ? CycleResult.succeeded(given) : CycleResult.failed(recipe.inputs(), recipe.inputs());
         } else if (CraftRoll.roll(recipe, session.successRate(recipe),
                 buffProtection ? work.value(WorkBuffs.Part.PROTECT) : 0, random) instanceof CraftRoll.Outcome.Failure failure) {
             success = false;
             if (!failure.destroy().isEmpty()) {
                 stock.take(failure.destroy());
             }
+            result = CycleResult.failed(recipe.inputs(), failure.destroy());
         } else {
             success = true;
             stock.take(CraftRoll.consumed(recipe.inputs(), work.value(WorkBuffs.Part.KEEP), random));
             produced.putAll(giveProducts(session, stock, recipe, work, random));
+            result = CycleResult.succeeded(produced);
         }
         recipe.tool().ifPresent(tool -> items.wearTool(player, tool));
         if (CraftRoll.hammerConsumed(recipe, success, work.value(WorkBuffs.Part.PROTECT_TOOL), random)) {
-            CustomItems.take(player, new HashMap<>(Map.of(recipe.hammer().orElseThrow().item(), 1)));
+            var hammer = recipe.hammer().orElseThrow().item();
+            CustomItems.take(player, new HashMap<>(Map.of(hammer, 1)));
+            if (!success) {
+                result = result.alsoLost(hammer, 1);
+            }
         }
         if (recipe.blueprint().isPresent()) {
             items.useBlueprint(player, session, recipe, success);
@@ -816,6 +820,7 @@ public final class WorkbenchEngine {
             plugin.getLogger().warning("[작업대] 주기 저장이 느림: player=" + player.getUniqueId() + ", " + saveMicros / 1000 + "ms");
         }
         session.production().completeCycle(success);
+        showResult(player, session, result);
         // 세부 {@code <레시피 ID>:<1회 생산 틱 수>} (시간 배율 적용): 생산 횟수 x 틱으로 작업대에서 보낸 시간을 계산한다
         events.record(player, success ? "craft_ok" : "craft_fail", recipe.id() + ":" + session.production().cycleTicks());
         session.production().cycleTicks(session.cycleTicks(recipe)); // 다음 주기부터 지금 버프로 줄인 시간을 쓴다
@@ -835,6 +840,20 @@ public final class WorkbenchEngine {
         }
         // 다음 주기를 못 하면 기다리게 하지 않고 바로 멈춘다.
         blocker(player, session, recipe).ifPresent(reason -> halt(player, session, reason));
+    }
+
+    /** 결과를 화면에 알리고, 잠시 뒤 다음 결과가 오지 않았으면 원래 표시로 돌린다. */
+    private void showResult(Player player, WorkbenchSession session, CycleResult result) {
+        session.result(result);
+        session.view().finished(player, session, result);
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (session.result().orElse(null) == result) {
+                session.result(null);
+                if (sessions.get(player.getUniqueId()) == session) {
+                    refresh(player, session);
+                }
+            }
+        }, RESULT_TICKS);
     }
 
     /**
@@ -984,7 +1003,11 @@ public final class WorkbenchEngine {
         session.production().recipe().ifPresent(recipe -> events.record(player, "craft_stop",
                 stopDetail(recipe.id(), reason)));
         session.production().stop(reason);
-        notify(player.getUniqueId(), reason);
+        if (session.result().isPresent()) {
+            player.sendMessage(messages.get("workbench.stop." + key(reason))); // 창 제목은 방금 끝난 결과를 보여 주는 중이다
+        } else {
+            notify(player.getUniqueId(), reason);
+        }
         refresh(player, session);
     }
 

@@ -3,6 +3,8 @@ package kr.shkworld.shktown.service.workbench;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.List;
+
 /**
  * 손에 든 묶음을 조리대 투입 칸으로 옮기는 한 번의 이동 (COOK-REQ-010). 메인 스레드의 한 호출 안에서 칸에 넣은 만큼만
  * 손에서 줄이므로 복제도 유실도 생기지 않는다: 칸이 받은 개수 + 손에 남는 개수 = 원래 손의 개수.
@@ -31,7 +33,42 @@ final class BoardTransfer {
         for (var rest : slots.addItem(part).values()) {
             left += rest.getAmount();
         }
-        int moved = offered - left;
+        return rest(hand, offered - left);
+    }
+
+    /**
+     * {@code targets} 칸에만 {@code hand}를 최대 {@code count}개 넣는다. 같은 아이템 묶음에 먼저 합치고, 남으면 빈 칸에 놓는다.
+     * 받은 {@code hand}는 바꾸지 않는다.
+     */
+    static Result moveTo(Inventory slots, List<Integer> targets, ItemStack hand, int count) {
+        int offered = Math.min(count, hand.getAmount());
+        int left = offered;
+        for (int slot : targets) {
+            var there = slots.getItem(slot);
+            if (there != null && !there.isEmpty() && there.isSimilar(hand)) {
+                int add = Math.min(left, there.getMaxStackSize() - there.getAmount());
+                if (add > 0) {
+                    var merged = there.clone();
+                    merged.setAmount(there.getAmount() + add);
+                    slots.setItem(slot, merged);
+                    left -= add;
+                }
+            }
+        }
+        for (int slot : targets) {
+            var there = slots.getItem(slot);
+            if (left > 0 && (there == null || there.isEmpty())) {
+                var part = hand.clone();
+                part.setAmount(Math.min(left, hand.getMaxStackSize()));
+                slots.setItem(slot, part);
+                left -= part.getAmount();
+            }
+        }
+        return rest(hand, offered - left);
+    }
+
+    private static Result rest(ItemStack hand, int moved) {
+        int total = hand.getAmount();
         if (moved >= total) {
             return new Result(moved, null);
         }

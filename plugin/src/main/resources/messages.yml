@@ -721,7 +721,8 @@ workbench:
   unknown-station: '사용할 수 없는 작업대입니다.'
   station-busy: '다른 플레이어가 사용 중입니다. (<station>)'
   # 보상표(재활용)에서 모든 판정에 실패했을 때. 대상·망치·이용료는 소모되고 경험치는 지급된다
-  reward-failed: '재활용에 실패해 얻은 재료가 없습니다. 대상은 파괴됐습니다.'
+  # 전체 레시피에서 고른 재료를 올릴 때, 올려 둔 다른 재료를 돌려받을 자리가 없음
+  fill-no-room: '가방에 자리가 없어 올려 둔 재료를 뺄 수 없습니다.'
   station-locked: '이 작업대는 <grade>부터 이용할 수 있습니다. (<station>)'
   license-required: '<license> 라이센스를 장착해야 이용할 수 있습니다.'
   certificate-unused: '<license> 자격증을 손에 들고 우클릭해 장착해 주세요.'
@@ -820,8 +821,15 @@ workbench:
     armed: '<recipe> 조리를 시작했습니다. 조리대를 좌클릭 <clicks>번 하면 만들어집니다. 재료는 마지막 클릭에서 쓰입니다.'
     progress: '<recipe>  재료 <materials>  클릭 <count> / <clicks>'
     blocked: '재료나 공간이 부족해 클릭이 세어지지 않습니다. (<reason>)'
-    success: '<recipe> 조리에 성공했습니다.'
-    failure: '<recipe> 조리에 실패했습니다.'
+  # 한 회차가 끝날 때의 결과. 창 제목(좁으면 count 문구)과 도마, 믹싱볼 위에 보인다
+  result:
+    item: '<item> <count>개'
+    success: '<dark_green>성공, <items>'
+    success-count: '<dark_green>성공, <count>개 획득'
+    failure: '<red>실패, <items> 잃음'
+    failure-count: '<red>실패, 재료 <count>개 잃음'
+    failure-part: '<red>실패, <items> 잃음 <gray>남은 재료 <kept>'
+    failure-kept: '<red>실패, 재료는 그대로입니다'
   # 요리 조리대 화면 (COOK-REQ-011·012, 신규 이용자 안내 design-system 3b) [임시: UI/UX 시안 대기]. 신규 문구는 합니다체
   bench:
     busy: '이전 작업을 정리하고 있습니다. 잠시 후 다시 열어 주세요.'
@@ -866,8 +874,7 @@ workbench:
     status-none-tip: '올린 재료로 만들 수 있는 요리가 없습니다. 재료 조합을 확인해 주세요.'
   # 도마·믹싱볼 우클릭 투입 (COOK-REQ-010) [임시: UI/UX 시안 대기]
   board:
-    guide: '<station> 사용법: 재료를 손에 들고 우클릭하면 조리대에 올립니다. 재료가 갖춰지면 조리대를 좌클릭 <clicks>번 해 조리합니다. 웅크린 채 우클릭하면 올린 재료를 돌려받습니다.'
-    empty-hand: '손에 재료를 들고 우클릭해 올려 주세요.'
+    guide: '<station> 사용법: 빈손으로 우클릭하면 레시피를 볼 수 있습니다. 재료를 손에 들고 우클릭하면 조리대에 올립니다. 재료가 갖춰지면 조리대를 좌클릭 <clicks>번 해 조리합니다. 웅크린 채 우클릭하면 올린 재료를 돌려받습니다.'
     not-ready: '올린 재료가 없습니다. 손에 재료를 들고 조리대를 우클릭해 올려 주세요.'
     inserted: '<item> <count>개를 올렸습니다.'
     not-ingredient: '<item> 아이템은 이 조리대에서 쓰는 재료가 아닙니다.'

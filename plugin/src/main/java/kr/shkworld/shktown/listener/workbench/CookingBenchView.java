@@ -5,6 +5,7 @@ import kr.shkworld.shktown.core.workbench.BenchClicks;
 import kr.shkworld.shktown.core.workbench.BenchDiagnosis;
 import kr.shkworld.shktown.core.workbench.BenchScreens;
 import kr.shkworld.shktown.core.workbench.BenchSlots;
+import kr.shkworld.shktown.core.workbench.BoardInput;
 import kr.shkworld.shktown.core.workbench.Production;
 import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.StopReason;
@@ -13,6 +14,9 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.workbench.CookingBench;
 import kr.shkworld.shktown.service.workbench.PlayerStock;
+import kr.shkworld.shktown.service.workbench.RecipeFill;
+import kr.shkworld.shktown.service.workbench.RecipeList;
+import kr.shkworld.shktown.service.workbench.ResultText;
 import kr.shkworld.shktown.service.workbench.SlotStock;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.service.workbench.WorkbenchSession;
@@ -20,6 +24,7 @@ import kr.shkworld.shktown.service.workbench.WorkbenchView;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -63,14 +68,18 @@ public final class CookingBenchView implements WorkbenchView, Listener {
     private final Messages messages;
     private final WorkbenchEngine engine;
     private final CookingBench bench;
+    private final RecipeList list;
+    private final ResultText results;
     private final BenchScreens<Holder> screens = new BenchScreens<>();
     private final Map<String, ItemStack> icons = new HashMap<>();
 
-    public CookingBenchView(JavaPlugin plugin, Messages messages, WorkbenchEngine engine, CookingBench bench) {
+    public CookingBenchView(JavaPlugin plugin, Messages messages, WorkbenchEngine engine, CookingBench bench, RecipeList list) {
         this.plugin = plugin;
         this.messages = messages;
         this.engine = engine;
         this.bench = bench;
+        this.list = list;
+        this.results = new ResultText(messages);
     }
 
     private static final class Holder implements InventoryHolder {
@@ -83,6 +92,9 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         private boolean slotsTouched;
         /** 마지막으로 그린 상태 표시의 요약: 같으면 다시 보내지 않는다. */
         private String drawn = "";
+        /** 목록에서 고른 레시피. 올린 재료가 이 레시피의 일부이면 모자란 재료를 이 레시피로 알려 준다. */
+        private Recipe wanted;
+        private String title = "";
 
         private Holder(BenchSlots.Rules rules) {
             this.rules = rules;
@@ -109,8 +121,9 @@ public final class CookingBenchView implements WorkbenchView, Listener {
             return;
         }
         var holder = new Holder(rules);
-        holder.inventory = player.getServer().createInventory(holder, BenchSlots.SIZE,
-                messages.get("workbench.menu.title", "station", session.placed().station().name()));
+        var title = title(session);
+        holder.title = legacy(title);
+        holder.inventory = player.getServer().createInventory(holder, BenchSlots.SIZE, title);
         var slots = rules.slots();
         holder.stock = new SlotStock(holder.inventory, slots.inputSlots(), slots.resultSlots(), new PlayerStock(player));
         if (!engine.attachStock(player, holder.stock)) {
@@ -129,7 +142,116 @@ public final class CookingBenchView implements WorkbenchView, Listener {
 
     @Override
     public void update(Player player, WorkbenchSession session, WorkbenchStatus status) {
-        screens.current(player.getUniqueId()).ifPresent(holder -> redraw(player, session, holder));
+        screens.current(player.getUniqueId()).ifPresent(holder -> {
+            redraw(player, session, holder);
+            retitle(player, session, holder);
+        });
+    }
+
+    /** 방금 끝난 결과가 있으면 그 문구, 아니면 조리대 이름. */
+    private Component title(WorkbenchSession session) {
+        return session.result().map(results::title)
+                .orElseGet(() -> messages.get("workbench.menu.title", "station", session.placed().station().name()));
+    }
+
+    @SuppressWarnings("deprecation") // 열린 창의 제목을 바꾸는 Paper API는 문자열을 받는 이 메서드뿐이다.
+    private void retitle(Player player, WorkbenchSession session, Holder holder) {
+        var title = legacy(title(session));
+        var view = player.getOpenInventory();
+        if (!title.equals(holder.title) && view.getTopInventory().getHolder() == holder) {
+            view.setTitle(title);
+            holder.title = title;
+        }
+    }
+
+    private static String legacy(Component component) {
+        return LegacyComponentSerializer.legacySection().serialize(component);
+    }
+
+    // ---- 전체 레시피 목록 ----
+
+    /**
+     * 전체 레시피 목록을 연다. 올려 둔 재료는 조리대 칸에 그대로 있고 진행도 이어진다. 커서에 물건을 들고 있으면 열지 않는다
+     * (창이 바뀌면 서버가 커서 물건을 가방에 넣거나 떨어뜨린다).
+     */
+    private void openList(Player player, Holder holder) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            var session = engine.session(player.getUniqueId()).orElse(null);
+            if (session == null || !isCurrent(player, holder) || !player.getItemOnCursor().isEmpty()
+                    || player.getOpenInventory().getTopInventory() != holder.inventory) {
+                return;
+            }
+            screens.willClose(holder);
+            if (!list.openList(player, session, new ListPicker(holder))) {
+                screens.closeSkipped(holder);
+                if (player.getOpenInventory().getTopInventory() != holder.inventory) {
+                    listClosed(player, holder);
+                }
+            }
+        });
+    }
+
+    /** 목록에서 조리대 화면으로 돌아온다. */
+    private void reopen(Player player, Holder holder) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            var session = engine.session(player.getUniqueId()).orElse(null);
+            if (session == null || !isCurrent(player, holder) || !list.showingList(player.getUniqueId())) {
+                return;
+            }
+            list.leaveList(player);
+            if (player.openInventory(holder.inventory) == null) {
+                listClosed(player, holder);
+                return;
+            }
+            holder.drawn = "";
+            holder.title = legacy(messages.get("workbench.menu.title", "station", session.placed().station().name()));
+            redraw(player, session, holder);
+            retitle(player, session, holder);
+        });
+    }
+
+    /** 조리대 화면으로 돌아가지 않고 끝났다: 세션을 닫으면 엔진이 올려 둔 것을 모두 돌려준다. */
+    private void listClosed(Player player, Holder holder) {
+        if (screens.closedByPlayer(player.getUniqueId(), holder)) {
+            engine.screenClosed(player.getUniqueId());
+        }
+    }
+
+    private final class ListPicker implements RecipeList.Picker {
+        private final Holder holder;
+
+        private ListPicker(Holder holder) {
+            this.holder = holder;
+        }
+
+        @Override
+        public void picked(Player player, Recipe recipe, boolean all) {
+            var session = engine.session(player.getUniqueId()).orElse(null);
+            if (session == null || !isCurrent(player, holder)) {
+                return;
+            }
+            if (!session.unlocked(recipe)) {
+                engine.refuseLocked(player, recipe);
+                return;
+            }
+            if (!RecipeFill.fill(player, holder.stock, recipe, holder.rules::slotsAccepting, all)) {
+                messages.send(player, "workbench.fill-no-room");
+                return;
+            }
+            holder.wanted = recipe;
+            changed(player, holder);
+            reopen(player, holder);
+        }
+
+        @Override
+        public void back(Player player) {
+            reopen(player, holder);
+        }
+
+        @Override
+        public void closed(Player player) {
+            listClosed(player, holder);
+        }
     }
 
     /** 엔진이 세션을 닫는다: 투입물은 엔진이 이미 돌려줬으므로 화면만 닫고, 이어서 오는 닫힘 이벤트는 무시한다. */
@@ -158,6 +280,11 @@ public final class CookingBenchView implements WorkbenchView, Listener {
             return;
         }
         var clicked = event.getClickedInventory();
+        if (clicked == holder.inventory && event.getSlot() == BenchSlots.LIST) {
+            event.setCancelled(true);
+            openList(player, holder);
+            return;
+        }
         var location = clicked == null ? BenchClicks.Location.OUTSIDE
                 : clicked == holder.inventory ? BenchClicks.Location.TOP : BenchClicks.Location.BOTTOM;
         var verdict = BenchClicks.click(holder.rules, location, event.getSlot(), action(event.getAction()),
@@ -306,6 +433,8 @@ public final class CookingBenchView implements WorkbenchView, Listener {
             }
         }
         holder.inventory.setItem(BenchSlots.HELP, help(slots.kind()));
+        holder.inventory.setItem(BenchSlots.LIST, named(new ItemStack(Material.KNOWLEDGE_BOOK),
+                text("workbench.menu.open-list", EMPHASIS), List.of()));
         for (int slot : slots.inputSlots()) {
             holder.inventory.setItem(slot - 9, label(slots.role(slot)));
         }
@@ -355,7 +484,7 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         var production = session.production();
         boolean running = production.state() == Production.State.RUNNING;
         var status = session.status();
-        var diagnosis = bench.diagnose(session, holder.stock);
+        var diagnosis = wanted(bench.diagnose(session, holder.stock), holder);
         var blocked = !running && diagnosis instanceof BenchDiagnosis.Ready ? engine.blockedReason(player)
                 : Optional.<StopReason>empty();
         int total = BenchSlots.PROGRESS.size();
@@ -369,6 +498,19 @@ public final class CookingBenchView implements WorkbenchView, Listener {
             holder.inventory.setItem(BenchSlots.PROGRESS.get(i), progressCell(i < filled, running, status));
         }
         holder.inventory.setItem(BenchSlots.STATUS, statusItem(session, holder, diagnosis, running, blocked));
+    }
+
+    /** 고른 레시피의 재료가 모자라면, 비슷한 다른 레시피가 아니라 고른 레시피의 모자란 재료를 알려 준다. */
+    private static BenchDiagnosis wanted(BenchDiagnosis diagnosis, Holder holder) {
+        boolean lacking = diagnosis instanceof BenchDiagnosis.Empty || diagnosis instanceof BenchDiagnosis.NeedMore
+                || diagnosis instanceof BenchDiagnosis.Locked;
+        if (holder.wanted == null || !lacking) {
+            return diagnosis;
+        }
+        var owned = holder.stock.owned();
+        var missing = BoardInput.missing(holder.wanted, owned);
+        return missing.isEmpty() || !holder.wanted.inputs().keySet().containsAll(owned.keySet()) ? diagnosis
+                : new BenchDiagnosis.NeedMore(holder.wanted, missing);
     }
 
     private static String key(BenchDiagnosis diagnosis) {

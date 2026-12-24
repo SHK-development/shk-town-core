@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.service.workbench;
 
+import kr.shkworld.shktown.core.workbench.CycleResult;
 import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import org.bukkit.entity.Player;
@@ -14,6 +15,9 @@ public interface WorkbenchView {
 
     /** 상태가 바뀌거나 진행률이 갱신될 때 (tick-interval마다). */
     void update(Player player, WorkbenchSession session, WorkbenchStatus status);
+
+    /** 한 회차의 성공·실패가 정해졌을 때. 이어서 잠시 {@link WorkbenchSession#result()}로도 읽을 수 있다. */
+    default void finished(Player player, WorkbenchSession session, CycleResult result) {}
 
     /** 엔진이 세션을 닫을 때 (화면이 스스로 닫혀 알린 경우는 부르지 않는다). */
     void close(Player player, StopReason reason);

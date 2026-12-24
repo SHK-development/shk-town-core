@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 플레이어가 조리대에 올려놓은 투입물 (요리 COOK-REQ-010~012). 재료는 {@code inputs} 칸에서만 꺼내고, 결과물은 {@code results}
@@ -49,7 +50,6 @@ public final class SlotStock implements WorkbenchStock {
         return inventory;
     }
 
-    /** 칸 내용이 바뀌었다 (화면 조작 뒤 화면 쪽이 부른다). */
     /** 플레이어가 인벤토리와 칸 사이로 아이템을 옮겼다 (화면 조작·도마 투입 뒤 부른다). */
     public void changed() {
         listener.accept(true);
@@ -125,6 +125,28 @@ public final class SlotStock implements WorkbenchStock {
             resultsTo.give(left);
         }
         listener.accept(false);
+    }
+
+    /** {@code ids}에 없는 재료 묶음 (사본). */
+    List<ItemStack> inputsExcept(Set<String> ids) {
+        var found = new ArrayList<ItemStack>();
+        for (int slot : inputs) {
+            var stack = inventory.getItem(slot);
+            if (stack != null && !stack.isEmpty() && !ids.contains(CustomItems.id(stack))) {
+                found.add(stack.clone());
+            }
+        }
+        return found;
+    }
+
+    /** {@link #inputsExcept}가 돌려준 묶음의 칸을 비운다. 호출자가 그 사본을 돌려준 뒤 {@link #changed()}를 부른다. */
+    void clearInputsExcept(Set<String> ids) {
+        for (int slot : inputs) {
+            var stack = inventory.getItem(slot);
+            if (stack != null && !stack.isEmpty() && !ids.contains(CustomItems.id(stack))) {
+                inventory.clear(slot);
+            }
+        }
     }
 
     @Override

@@ -12,7 +12,7 @@ import java.util.Set;
  *
  * <p>[임시] 배치는 바닐라 상자에 맞춘 임시 배치다. UI/UX가 확정 시안으로 바꿀 때는 {@link #plan}만 바꾸면 된다.
  * <pre>
- * 0줄  안내 · 재료/석탄/그릇 이름표 (각 칸 바로 위)
+ * 0줄  안내 · 재료/석탄/그릇 이름표 (각 칸 바로 위) · 전체 레시피(8)
  * 1줄  재료 칸(10~14) · 석탄(화로형) 또는 그릇(조립형) 칸(16)
  * 2줄  진행 막대(19~25)
  * 3줄  상태 표시(28) · 결과 이름표(33) · 결과 칸(34, 조립형은 34·35)
@@ -32,6 +32,8 @@ public final class BenchSlots {
     /** 석탄(화로형) 또는 그릇(조립형) 칸. */
     public static final int FUEL = 16;
     public static final int HELP = 0;
+    /** 전체 레시피 목록을 여는 단추. */
+    public static final int LIST = 8;
     public static final int STATUS = 28;
     public static final int RESULT_LABEL = 33;
     public static final int FIRST_RESULT = 34;

@@ -13,9 +13,11 @@ import java.util.function.Consumer;
  * @param insertPerClick 우클릭 한 번에 올리는 최대 개수 (0이면 손에 든 전부)
  * @param guideDistance 이 거리(블록) 안에 처음 다가오면 사용법을 알려 준다
  * @param displayHeight 조리대 블록 중심에서 안내 글자(TextDisplay)까지의 높이 (블록)
+ * @param itemHeight    조리대 블록 중심에서 올린 재료 실물까지의 높이 (블록)
  */
-public record ClickBoardSettings(int inputSlots, int insertPerClick, double guideDistance, double displayHeight) {
-    public static final ClickBoardSettings DEFAULT = new ClickBoardSettings(9, 0, 3.0, 1.2);
+public record ClickBoardSettings(int inputSlots, int insertPerClick, double guideDistance, double displayHeight,
+                                 double itemHeight) {
+    public static final ClickBoardSettings DEFAULT = new ClickBoardSettings(9, 0, 3.0, 1.2, 0.52);
 
     public ClickBoardSettings {
         if (inputSlots < 9 || inputSlots > 54 || inputSlots % 9 != 0) {
@@ -44,11 +46,16 @@ public record ClickBoardSettings(int inputSlots, int insertPerClick, double guid
             warn.accept("click-board.guide-distance = " + guide + " 는 0 초과 32 이하여야 합니다. 기본값 " + DEFAULT.guideDistance + "을(를) 씁니다.");
             guide = DEFAULT.guideDistance;
         }
-        double height = section.getDouble("display-height", DEFAULT.displayHeight);
+        return new ClickBoardSettings(slots, perClick, guide, height(section, "display-height", DEFAULT.displayHeight, warn),
+                height(section, "item-height", DEFAULT.itemHeight, warn));
+    }
+
+    private static double height(ConfigurationSection section, String key, double fallback, Consumer<String> warn) {
+        double height = section.getDouble(key, fallback);
         if (height < -2 || height > 4) {
-            warn.accept("click-board.display-height = " + height + " 는 -2~4여야 합니다. 기본값 " + DEFAULT.displayHeight + "을(를) 씁니다.");
-            height = DEFAULT.displayHeight;
+            warn.accept("click-board." + key + " = " + height + " 는 -2~4여야 합니다. 기본값 " + fallback + "을(를) 씁니다.");
+            return fallback;
         }
-        return new ClickBoardSettings(slots, perClick, guide, height);
+        return height;
     }
 }

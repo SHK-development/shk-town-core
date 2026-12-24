@@ -9,6 +9,7 @@ import kr.shkworld.shktown.core.vitals.BuffMath;
 import kr.shkworld.shktown.core.vitals.WorkBuffs;
 import kr.shkworld.shktown.core.workbench.ClickCounter;
 import kr.shkworld.shktown.core.workbench.CraftRoll;
+import kr.shkworld.shktown.core.workbench.CycleResult;
 import kr.shkworld.shktown.core.workbench.Production;
 import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
@@ -17,6 +18,7 @@ import org.bukkit.Location;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -38,6 +40,8 @@ public final class WorkbenchSession {
     private long hudClock;
     /** 요리 조리대의 투입물 (재료·결과물 보관처). 없으면 플레이어 인벤토리를 쓴다. */
     private SlotStock stock;
+    /** 방금 끝난 회차의 결과. 엔진이 잠시 뒤 비운다. */
+    private CycleResult result;
 
     WorkbenchSession(UUID playerId, WorkbenchConfig.Placed placed, ProfessionConfig profession, Location anchor,
                      WorkbenchView view, ProfessionalGrade grade) {
@@ -93,6 +97,15 @@ public final class WorkbenchSession {
 
     void stock(SlotStock stock) {
         this.stock = stock;
+    }
+
+    /** 화면에 보일, 방금 끝난 회차의 결과. */
+    public Optional<CycleResult> result() {
+        return Optional.ofNullable(result);
+    }
+
+    void result(CycleResult result) {
+        this.result = result;
     }
 
     public Production production() {

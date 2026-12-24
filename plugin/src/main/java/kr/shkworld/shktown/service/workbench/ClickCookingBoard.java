@@ -4,6 +4,7 @@ import kr.shkworld.shktown.config.workbench.ClickBoardSettings;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.workbench.BoardInput;
+import kr.shkworld.shktown.core.workbench.CycleResult;
 import kr.shkworld.shktown.core.workbench.Production;
 import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.StopReason;
@@ -16,6 +17,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -36,6 +38,7 @@ import java.util.stream.IntStream;
  * 레시피 확정, 취소(웅크리고 우클릭), 안내·표시만 맡는다. 메인 스레드에서만 쓴다.
  *
  * <ul>
+ *   <li>빈손으로 우클릭하면 전체 레시피 목록({@link RecipeList})을 열고, 고른 레시피의 재료를 가방에서 한 번에 올린다.
  *   <li>올린 재료는 {@link SlotStock}(보이지 않는 인벤토리)에 보관한다. 엔진이 칸이 바뀔 때마다 DB에 기록하고, 세션이 끝나면
  *       (취소·퇴장·이동·사망·종료) 플레이어에게 돌려준다. 결과물은 플레이어 인벤토리로 간다.
  *   <li>올릴 때마다 {@link BoardInput}으로 만들 수 있는 레시피를 정해 엔진에 알린다. 클릭 횟수는 회차마다 0부터다.
@@ -58,6 +61,8 @@ public final class ClickCookingBoard {
     private final WorkbenchEngine engine;
     private ClickBoardSettings settings;
     private final Messages messages;
+    private final RecipeList list;
+    private final ResultText results;
     private final BoardDisplay display;
     private final BoardView view = new BoardView();
     private final Map<UUID, OpenRequest> opening = new HashMap<>();
@@ -67,12 +72,15 @@ public final class ClickCookingBoard {
     private BukkitTask sweeper;
     private long sweeps;
 
-    public ClickCookingBoard(JavaPlugin plugin, WorkbenchEngine engine, ClickBoardSettings settings, Messages messages) {
+    public ClickCookingBoard(JavaPlugin plugin, WorkbenchEngine engine, ClickBoardSettings settings, Messages messages,
+                             RecipeList list) {
         this.plugin = plugin;
         this.engine = engine;
         this.settings = settings;
         this.messages = messages;
-        this.display = new BoardDisplay(plugin, settings.displayHeight());
+        this.list = list;
+        this.results = new ResultText(messages);
+        this.display = new BoardDisplay(plugin, settings.displayHeight(), settings.itemHeight());
     }
 
     public void enable() {
@@ -83,7 +91,7 @@ public final class ClickCookingBoard {
     /** workbench.yml을 다시 읽었다 (엔진의 작업대 설정을 바꾼 뒤에 부른다). 이미 올린 재료 칸은 그대로다. */
     public void reload(ClickBoardSettings next) {
         settings = next;
-        display.height(next.displayHeight());
+        display.heights(next.displayHeight(), next.itemHeight());
         locate();
     }
 
@@ -140,7 +148,7 @@ public final class ClickCookingBoard {
 
     // ---------------------------------------------------------------- 우클릭: 올리기·취소
 
-    /** 조리대를 우클릭했다: 웅크리고 있으면 올린 재료를 돌려받고, 아니면 손에 든 재료를 올린다. */
+    /** 조리대를 우클릭했다: 웅크리고 있으면 올린 재료를 돌려받고, 빈손이면 레시피 목록을 열고, 아니면 손에 든 재료를 올린다. */
     public void rightClick(Player player, WorkbenchConfig.Placed placed, Block block) {
         var id = player.getUniqueId();
         if (guided.add(id)) {
@@ -183,13 +191,12 @@ public final class ClickCookingBoard {
         messages.send(player, "workbench.board.cancelled");
     }
 
-    /** 손에 든 재료를 올린다. 손에서 줄이는 것과 칸에 넣는 것은 같은 틱 안에서 끝난다. */
+    /** 손에 든 재료를 올린다. 빈손이면 레시피 목록을 연다. 손에서 줄이는 것과 칸에 넣는 것은 같은 틱 안에서 끝난다. */
     private void insert(Player player, WorkbenchSession session) {
         var hand = player.getInventory().getItemInMainHand();
         var stock = session.stock();
         if (hand.isEmpty()) {
-            player.sendActionBar(messages.get("workbench.board.empty-hand"));
-            report(player, session, sync(player, session, true));
+            list.openList(player, session, picker);
             refreshDisplay(player, session);
             return;
         }
@@ -216,6 +223,46 @@ public final class ClickCookingBoard {
         report(player, session, sync(player, session, true));
         refreshDisplay(player, session);
     }
+
+    /** 목록에서 고른 레시피의 재료를 올리고 목록을 닫는다. 조리는 조리대를 좌클릭해 이어 간다. */
+    private final RecipeList.Picker picker = new RecipeList.Picker() {
+        @Override
+        public void picked(Player player, Recipe recipe, boolean all) {
+            var session = engine.session(player.getUniqueId()).filter(s -> s.clickCooking() && s.stock() != null).orElse(null);
+            if (session == null) {
+                return;
+            }
+            if (!session.unlocked(recipe)) {
+                engine.refuseLocked(player, recipe);
+                return;
+            }
+            var stock = session.stock();
+            var slots = IntStream.range(0, stock.inventory().getSize()).boxed().toList();
+            if (!RecipeFill.fill(player, stock, recipe, id -> slots, all)) {
+                messages.send(player, "workbench.fill-no-room");
+                return;
+            }
+            stock.changed();
+            list.close(player, StopReason.CLOSED);
+            sync(player, session, true);
+            var owned = stock.owned();
+            if (!BoardInput.missing(recipe, owned).isEmpty()) {
+                player.sendActionBar(messages.get("workbench.board.needs-more", "recipe", recipe.name(),
+                        "missing", missingText(recipe, owned)));
+            }
+            refreshDisplay(player, session);
+        }
+
+        @Override
+        public void back(Player player) {
+            list.close(player, StopReason.CLOSED);
+        }
+
+        @Override
+        public void closed(Player player) {
+            // 올린 재료가 있으면 이어서 조리하고, 없으면 다음 점검이 자리를 비운다
+        }
+    };
 
     // ---------------------------------------------------------------- 레시피 확정·좌클릭
 
@@ -319,7 +366,9 @@ public final class ClickCookingBoard {
         }
         owned.forEach((id, count) -> lines.add(messages.get("workbench.board.display.line", "item", itemName(id), "count", count)));
         var production = session.production();
-        if (production.state() == Production.State.RUNNING && production.recipe().isPresent()) {
+        if (session.result().isPresent()) {
+            lines.add(results.full(session.result().get()));
+        } else if (production.state() == Production.State.RUNNING && production.recipe().isPresent()) {
             lines.add(messages.get("workbench.board.display.progress", "recipe", production.recipe().get().name(),
                     "count", session.clicks().count(), "clicks", session.clicks().required()));
         } else if (!owned.isEmpty()) {
@@ -329,7 +378,15 @@ public final class ClickCookingBoard {
     }
 
     private void refreshDisplay(Player player, WorkbenchSession session) {
-        display.show(player, session, displayText(session));
+        display.show(player, session, displayText(session), models(session));
+    }
+
+    /** 올린 재료의 종류마다 1개짜리 묶음. */
+    private static List<ItemStack> models(WorkbenchSession session) {
+        var byId = new TreeMap<String, ItemStack>();
+        session.stock().contents().forEach(stack -> byId.putIfAbsent(CustomItems.id(stack), stack));
+        byId.values().forEach(stack -> stack.setAmount(1));
+        return List.copyOf(byId.values());
     }
 
     /** 점검: 세션이 있는 플레이어는 글자를 맞추고, 없는 플레이어는 지운다. 올린 재료가 없으면
@@ -340,7 +397,8 @@ public final class ClickCookingBoard {
         for (var player : plugin.getServer().getOnlinePlayers()) {
             var id = player.getUniqueId();
             var session = engine.session(id).filter(s -> s.clickCooking() && s.stock() != null);
-            if (session.isPresent() && session.get().stock().contents().isEmpty()) {
+            if (session.isPresent() && session.get().stock().contents().isEmpty() && session.get().result().isEmpty()
+                    && !list.showingList(id)) {
                 engine.close(id, StopReason.CLOSED, true);
             } else if (session.isPresent()) {
                 refreshDisplay(player, session.get());
@@ -391,11 +449,18 @@ public final class ClickCookingBoard {
         public void update(Player player, WorkbenchSession session, WorkbenchStatus status) {
             if (session.stock() != null && engine.session(player.getUniqueId()).filter(s -> s == session).isPresent()) {
                 refreshDisplay(player, session);
+                list.update(player, session, status);
             }
         }
 
         @Override
+        public void finished(Player player, WorkbenchSession session, CycleResult result) {
+            player.sendMessage(results.full(result));
+        }
+
+        @Override
         public void close(Player player, StopReason reason) {
+            list.close(player, reason);
             display.clear(player.getUniqueId());
         }
     }

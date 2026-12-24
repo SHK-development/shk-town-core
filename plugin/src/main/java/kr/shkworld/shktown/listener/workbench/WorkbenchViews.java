@@ -34,6 +34,9 @@ public final class WorkbenchViews implements WorkbenchView {
     @Override
     public void update(Player player, WorkbenchSession session, WorkbenchStatus status) {
         of(session).update(player, session, status);
+        if (of(session) != menu) {
+            menu.update(player, session, status); // 조리대에서 전체 레시피 목록을 보고 있으면 목록도 맞춘다
+        }
     }
 
     /** 닫는 쪽은 세션이 없어 어느 화면인지 모르므로 둘 다 부른다: 열려 있지 않은 화면은 아무것도 하지 않는다. */

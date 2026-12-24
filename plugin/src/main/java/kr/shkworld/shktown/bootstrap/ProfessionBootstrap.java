@@ -316,12 +316,12 @@ public final class ProfessionBootstrap {
 
         var events = plugin.getServer().getPluginManager();
         bench = new CookingBench(engine, benchConfig);
-        var benchView = new kr.shkworld.shktown.listener.workbench.CookingBenchView(plugin, messages, engine, bench);
+        var benchView = new kr.shkworld.shktown.listener.workbench.CookingBenchView(plugin, messages, engine, bench, menu);
         var views = new WorkbenchViews(bench, menu, benchView);
         events.registerEvents(menu, plugin);
         events.registerEvents(benchView, plugin);
         events.registerEvents(new WorkbenchListener(engine, views, item -> certificates.profession(item).isPresent(), personFirst), plugin);
-        board = new ClickCookingBoard(plugin, engine, clickBoard, messages);
+        board = new ClickCookingBoard(plugin, engine, clickBoard, messages, menu);
         board.enable();
         events.registerEvents(new ClickCookingListener(board, item -> certificates.profession(item).isPresent(), personFirst), plugin);
         events.registerEvents(new WorkbenchBlockGuard(engine, messages), plugin);

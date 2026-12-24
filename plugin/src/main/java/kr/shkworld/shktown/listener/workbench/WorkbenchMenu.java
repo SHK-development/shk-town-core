@@ -11,6 +11,8 @@ import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.workbench.BlueprintItems;
+import kr.shkworld.shktown.service.workbench.RecipeList;
+import kr.shkworld.shktown.service.workbench.ResultText;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.service.workbench.WorkbenchSession;
 import kr.shkworld.shktown.service.workbench.WorkbenchView;
@@ -48,7 +50,7 @@ import java.util.UUID;
  * <p>칸 배치·버튼 아이템·배경 글리프는 {@code workbench.yml}의 {@code gui.layouts.<직업>}에서 온다
  * ({@link WorkbenchLayout}). 기본 배치는 UI 시안을 옮긴 임시값이다.
  */
-public final class WorkbenchMenu implements WorkbenchView, Listener {
+public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener {
     // 공통 툴팁 팔레트 (UI tools/ui/palette.json). 바닐라 NamedTextColor 대신 쓴다.
     private static final TextColor BODY = TextColor.color(0xBFB39A);
     private static final TextColor MUTED = TextColor.color(0x8F8272);
@@ -61,11 +63,13 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     private static final org.bukkit.NamespacedKey TIP_RECIPE = org.bukkit.NamespacedKey.fromString("shktown:tip_recipe");
 
     private final Messages messages;
+    private final ResultText results;
     private WorkbenchEngine engine;
     private final Map<UUID, Holder> open = new HashMap<>();
     private final Map<String, ItemStack> icons = new HashMap<>();
 
     public WorkbenchMenu(Messages messages) {
+        this.results = new ResultText(messages);
         this.messages = messages;
     }
 
@@ -89,6 +93,8 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         private boolean closing;
         /** 마지막으로 그린 빠른 접근 칸의 레시피 (칸 순서). 클릭은 보이는 것을 기준으로 처리한다. */
         private List<Recipe> quick = List.of();
+        /** 조리대에서 연 목록이면 고른 레시피를 받을 곳. 이 작업대의 생산 화면이면 null. */
+        private RecipeList.Picker picker;
 
         @Override
         public Inventory getInventory() {
@@ -111,7 +117,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     private Component title(Holder holder, WorkbenchSession session) {
         boolean production = holder.screen == Screen.PRODUCTION;
         String glyph = production ? holder.layout.production().titleGlyph() : holder.layout.list().titleGlyph();
-        var name = production
+        var name = session.result().isPresent() ? results.title(session.result().get()) : production
                 ? messages.get("workbench.menu.title", "station", session.placed().station().name())
                 : messages.get("workbench.menu.list-title", "station", session.placed().station().name());
         if (glyph.isEmpty()) {
@@ -134,19 +140,56 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             drawRecipes(contents, holder, player, session);
         }
         holder.inventory.setContents(contents);
+        retitle(player, holder, session);
+    }
+
+    @Override
+    public boolean openList(Player player, WorkbenchSession session, Picker picker) {
+        var holder = new Holder();
+        holder.picker = picker;
+        holder.screen = Screen.RECIPES;
+        holder.layout = engine.config().layout(session.placed().station().profession());
+        var title = title(holder, session);
+        holder.title = legacy(title);
+        holder.inventory = player.getServer().createInventory(holder, holder.layout.size(), title);
+        open.put(player.getUniqueId(), holder);
+        if (player.openInventory(holder.inventory) == null) {
+            open.remove(player.getUniqueId(), holder);
+            return false;
+        }
+        update(player, session, engine.status(player.getUniqueId()));
+        return true;
+    }
+
+    @Override
+    public boolean showingList(UUID playerId) {
+        var holder = open.get(playerId);
+        return holder != null && holder.picker != null;
+    }
+
+    @Override
+    public void leaveList(Player player) {
+        var holder = open.remove(player.getUniqueId());
+        if (holder != null) {
+            holder.closing = true;
+        }
     }
 
     /** 같은 인벤토리의 내용과 제목만 바꾼다 (닫기·다시 열기가 없어 InventoryCloseEvent가 나지 않는다). */
-    @SuppressWarnings("deprecation") // 열린 화면의 제목을 바꾸는 Paper API는 문자열을 받는 이 메서드뿐이다.
     private void show(Player player, Holder holder, WorkbenchSession session, Screen screen) {
         holder.screen = screen;
+        update(player, session, engine.status(player.getUniqueId()));
+    }
+
+    /** 화면이나 방금 끝난 결과에 맞는 제목으로 바꾼다. */
+    @SuppressWarnings("deprecation") // 열린 화면의 제목을 바꾸는 Paper API는 문자열을 받는 이 메서드뿐이다.
+    private void retitle(Player player, Holder holder, WorkbenchSession session) {
         var title = legacy(title(holder, session));
         var view = player.getOpenInventory();
         if (!title.equals(holder.title) && view.getTopInventory().getHolder() == holder) {
             view.setTitle(title);
             holder.title = title;
         }
-        update(player, session, engine.status(player.getUniqueId()));
     }
 
     private void drawProduction(ItemStack[] contents, Holder holder, Player player, WorkbenchSession session,
@@ -491,6 +534,10 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         var recipes = visible(holder, player, session);
         int index = slots.recipes().indexOf(slot);
         if (slots.back().contains(slot)) {
+            if (holder.picker != null) {
+                holder.picker.back(player);
+                return;
+            }
             show(player, holder, session, Screen.PRODUCTION);
         } else if (slots.filterAll().contains(slot)) {
             filter(player, holder, session, RecipeFilter.ALL);
@@ -513,6 +560,8 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                 engine.moveFavorite(player, recipe.id(), favorites.indexOf(recipe.id()) + step);
             } else if (click == ClickType.RIGHT) {
                 engine.toggleFavorite(player, recipe.id());
+            } else if (holder.picker != null) {
+                holder.picker.picked(player, recipe, shift(click));
             } else {
                 engine.select(player, recipe.id());
                 // 선택됐으면(잠긴 품목 포함) 상세를 보이는 생산 화면으로 돌아간다. 생산 중 잠긴 품목은 목록에 남는다.
@@ -552,7 +601,11 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         var id = event.getPlayer().getUniqueId();
         if (open.get(id) == holder) {
             open.remove(id);
-            engine.screenClosed(id);
+            if (holder.picker == null) {
+                engine.screenClosed(id);
+            } else if (event.getPlayer() instanceof Player player) {
+                holder.picker.closed(player);
+            }
         }
     }
 
@@ -783,8 +836,9 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         return plain(item(id).effectiveName());
     }
 
-    private static int count(Player player, String id) {
-        int total = 0;
+    /** 가방과 조리대에 올려 둔 것을 합친 개수. */
+    private int count(Player player, String id) {
+        int total = engine.stock(player.getUniqueId()).map(stock -> stock.owned().getOrDefault(id, 0)).orElse(0);
         for (var stack : player.getInventory().getStorageContents()) {
             if (id.equals(CustomItems.id(stack))) {
                 total += stack.getAmount();
