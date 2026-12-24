@@ -612,7 +612,7 @@ final class FarmingPhases {
         });
 
         c.scenario("WORLD-guard-tool", "프리알파 재검증 25", () -> {
-            // 도끼로 블록을 우클릭하면 안내가 없고, 같은 자리에 블록을 놓으려 하면 막혔다는 안내가 온다(대조)
+            // 도끼로 바뀌지 않는 블록을 우클릭하면 안내가 없다. 껍질이 벗겨질 원목과 블록 놓기는 막고 안내한다(대조)
             var user = c.join("s8tool_user");
             var at = new Location(world(), 1000, Y + 30, 960);
             c.run(() -> {
@@ -627,8 +627,11 @@ final class FarmingPhases {
             });
             c.ticks(20);
             var said = new java.util.ArrayList<String>();
-            for (var item : List.of(Ctx.item("shktown:logging_axe_basic", 1), new ItemStack(Material.STONE, 1))) {
-                c.run(() -> user.player().getInventory().setItemInMainHand(item));
+            var axe = Ctx.item("shktown:logging_axe_basic", 1);
+            for (var step : List.of(java.util.Map.entry(axe, Material.STONE), java.util.Map.entry(axe, Material.OAK_LOG),
+                    java.util.Map.entry(new ItemStack(Material.STONE, 1), Material.OAK_LOG))) {
+                c.run(() -> at.getBlock().setType(step.getValue(), false));
+                c.run(() -> user.player().getInventory().setItemInMainHand(step.getKey()));
                 c.ticks(5);
                 c.run(user::take);
                 c.run(() -> user.useOn(at.getBlock()));
@@ -636,8 +639,8 @@ final class FarmingPhases {
                 said.add(String.valueOf(Ctx.has(c.main(user::take), "설치하거나 부술")));
             }
             var type = c.main(() -> at.getBlock().getType());
-            c.check("WORLD-guard-tool", "벌목 도끼로 원목을 우클릭하면 안내가 없고 껍질도 벗겨지지 않는다", said.equals(List.of("false", "true"))
-                    && type == Material.OAK_LOG, "도끼, 블록 순서로 안내=" + said + " 블록=" + type);
+            c.check("WORLD-guard-tool", "벌목 도끼로 돌을 우클릭하면 안내가 없고, 원목은 껍질이 벗겨지지 않는다", said.equals(List.of("false", "true", "true"))
+                    && type == Material.OAK_LOG, "도끼로 돌, 도끼로 원목, 블록 놓기 순서로 안내=" + said + " 블록=" + type);
         });
 
         c.scenario("WORLD-guard-sign", "POL-124 표지판 고치기 (농사 구역 밖·안)", () -> {
