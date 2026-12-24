@@ -282,8 +282,8 @@ public final class WorkbenchScene implements WorkbenchView {
             case SHORT -> text("workbench.screen.short");
             case LOCKED -> locked(recipe);
         };
-        return new WorkbenchBoard.Row(recipe.id(), WorkbenchBoard.icon(recipe.iconItem()), engine.itemName(recipe.iconItem()),
-                status, note, session.quick().favorite(recipe.id()));
+        return new WorkbenchBoard.Row(recipe.id(), WorkbenchBoard.icon(recipe.iconItem()),
+                session.profession().title(recipe, engine.itemName(recipe.iconItem())), status, note, session.quick().favorite(recipe.id()));
     }
 
     private String locked(Recipe recipe) {

@@ -704,8 +704,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
         }
         // 선택(초록 이름과 반짝임)과 즐겨찾기(금색 ★)는 서로 독립이다.
         var color = !unlocked ? MUTED : selected ? SELECTED : EMPHASIS;
-        // 제목은 제작법 이름이 아니라 아이템 이름이다
-        var item = displayName(recipe.iconItem());
+        var item = session.profession().title(recipe, displayName(recipe.iconItem()));
         var title = (unlocked ? Component.text(item, color) : name("workbench.menu.recipe-locked", color, "recipe", item))
                 .decoration(TextDecoration.ITALIC, false);
         if (favorite) {

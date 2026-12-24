@@ -100,7 +100,7 @@ recipes:
     hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
     blueprint: 'shktown:blueprint_sickle_e'
   hammer_d_a:
-    name: D급 망치 (구리·E급 목재)
+    name: D급 망치 (E급 목재)
     unlock: grade_3
     inputs: {'shktown:smelting_copper_ingot': 2, 'shktown:woodworking_lumber_e': 3}
     outputs: {'shktown:crafting_hammer_d': 2}
@@ -111,7 +111,7 @@ recipes:
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_e', failure-consume: 30}
   hammer_d_b:
-    name: D급 망치 (구리·D급 목재)
+    name: D급 망치 (D급 목재)
     unlock: grade_3
     inputs: {'shktown:smelting_copper_ingot': 2, 'shktown:woodworking_lumber_d': 1}
     outputs: {'shktown:crafting_hammer_d': 2}
@@ -296,7 +296,7 @@ recipes:
     hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
     blueprint: 'shktown:blueprint_sickle_d'
   hammer_c_a:
-    name: C급 망치 (철·D급 목재)
+    name: C급 망치 (D급 목재)
     unlock: pre_grade_2
     inputs: {'shktown:smelting_iron_ingot': 2, 'shktown:woodworking_lumber_d': 2}
     outputs: {'shktown:crafting_hammer_c': 2}
@@ -307,7 +307,7 @@ recipes:
     fee: 100
     hammer: {item: 'shktown:crafting_hammer_d', failure-consume: 30}
   hammer_c_b:
-    name: C급 망치 (철·C급 목재)
+    name: C급 망치 (C급 목재)
     unlock: pre_grade_2
     inputs: {'shktown:smelting_iron_ingot': 2, 'shktown:woodworking_lumber_c': 1}
     outputs: {'shktown:crafting_hammer_c': 2}

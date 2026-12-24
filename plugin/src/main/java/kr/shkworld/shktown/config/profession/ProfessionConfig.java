@@ -55,6 +55,12 @@ public record ProfessionConfig(LicenseType license, String name, String certific
         return recipes.stream().filter(r -> r.id().equalsIgnoreCase(id)).findFirst();
     }
 
+    /** 목록에 적을 이름. 아이템 이름을 쓰고, 같은 아이템을 만드는 제작법이 또 있으면 구분되게 제작법 이름을 쓴다. */
+    public String title(Recipe recipe, String itemName) {
+        boolean shared = recipes.stream().anyMatch(other -> !other.id().equals(recipe.id()) && other.iconItem().equals(recipe.iconItem()));
+        return shared ? recipe.name() : itemName;
+    }
+
     public static ProfessionConfig load(LicenseType license, ConfigurationSection yaml) {
         String name = yaml.getString("name", license.getId());
         String certificate = require(yaml, "certificate-item");

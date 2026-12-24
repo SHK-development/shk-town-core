@@ -47,6 +47,19 @@ class CraftingConfigTest {
         }
     }
 
+    /** 개발자 2026-12-24: 같은 망치를 만드는 두 제작법이 목록에서 똑같이 보였다. */
+    @Test
+    void recipesOfTheSameItemAreToldApartByTheirMaterial() {
+        var config = crafting();
+        var titles = config.recipes().stream().collect(Collectors.toMap(Recipe::id, recipe -> config.title(recipe, recipe.iconItem())));
+        assertEquals("D급 망치 (E급 목재)", titles.get("hammer_d_a"));
+        assertEquals("D급 망치 (D급 목재)", titles.get("hammer_d_b"));
+        assertEquals("C급 망치 (D급 목재)", titles.get("hammer_c_a"));
+        assertEquals("C급 망치 (C급 목재)", titles.get("hammer_c_b"));
+        assertEquals(config.recipe("axe_e").orElseThrow().iconItem(), titles.get("axe_e"), "나머지는 아이템 이름 그대로");
+        assertEquals(titles.size(), Set.copyOf(titles.values()).size(), "이름이 겹치는 제작법이 없다");
+    }
+
     @Test
     void licensePurchaseAndPromotionsMatchPlan() {
         // 목적: 구매·승급의 돈·경험치·재료가 기획서 가·나와 같다 (CRAFT-REQ-001·003).
