@@ -42,6 +42,12 @@ class WorkbenchBoardTest {
     }
 
     @Test
+    void lackingCountsOnlyWhatIsMissing() {
+        assertEquals(0, new WorkbenchBoard.Input("a", "구리 주괴", 3, 38).lacking());
+        assertEquals(1, new WorkbenchBoard.Input("a", "구리 주괴", 3, 2).lacking());
+    }
+
+    @Test
     void unusedLinesAreEmptyAndUnknownKeysAreLeftToOthers() {
         assertEquals("", board.value("list_3_id"));
         assertEquals("", board.value("input_3_icon"));

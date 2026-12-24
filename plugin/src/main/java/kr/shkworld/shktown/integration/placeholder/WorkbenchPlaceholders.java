@@ -13,7 +13,8 @@ import java.util.Locale;
 /**
  * {@code %shkworkbench_<키>%}: 열린 작업대의 읽기 전용 상태 (UI 연동 규약, workbench.md).
  * state(closed|idle|running|stopped), station, station_name, recipe, recipe_name, progress(0~100 정수),
- * elapsed, duration, remaining(초, 소수 1자리), produced, failed, rate(성공률 %), reason, last(success|failure),
+ * elapsed, remaining(초, 소수 1자리), duration(초, 정수면 소수 없이), produced, failed, rate(성공률 %, 소수점 버림), reason,
+ * last(success|failure),
  * input_<1~10>_(material|name|required|owned), output_material, output_name ({@link WorkbenchMaterials}).
  * Glyphwork 화면으로 연 작업대는 목록, 필터, 재료, 결과 값이 더 있다 ({@link WorkbenchBoard}).
  */
@@ -74,15 +75,24 @@ public final class WorkbenchPlaceholders extends PlaceholderExpansion {
             case "recipe_name" -> s.recipeName();
             case "progress" -> String.valueOf((int) Math.floor(s.progress() * 100));
             case "elapsed" -> one(s.elapsedSeconds());
-            case "duration" -> one(s.cycleSeconds());
+            case "duration" -> seconds(s.cycleSeconds());
             case "remaining" -> one(Math.max(0, s.cycleSeconds() - s.elapsedSeconds()));
             case "produced" -> String.valueOf(s.produced());
             case "failed" -> String.valueOf(s.failed());
-            case "rate" -> one(s.successRate());
+            case "rate" -> percent(s.successRate());
             case "reason" -> s.reason();
             case "last" -> s.last();
             default -> null;
         };
+    }
+
+    static String seconds(double value) {
+        return value == Math.rint(value) ? String.valueOf((long) value) : one(value);
+    }
+
+    /** 보너스를 더하며 생긴 오차로 1이 깎이지 않게 한다. */
+    static String percent(double value) {
+        return String.valueOf((int) Math.floor(value + 1e-9));
     }
 
     private static String one(double value) {

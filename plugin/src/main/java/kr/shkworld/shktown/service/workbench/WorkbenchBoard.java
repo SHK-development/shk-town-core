@@ -27,7 +27,11 @@ public record WorkbenchBoard(String filter, int page, int pages, int count, List
 
     public record Row(String id, String icon, String name, Status status, String note, boolean favorite) {}
 
-    public record Input(String icon, String name, int required, int owned) {}
+    public record Input(String icon, String name, int required, int owned) {
+        public int lacking() {
+            return Math.max(0, required - owned);
+        }
+    }
 
     public WorkbenchBoard {
         rows = List.copyOf(rows);
@@ -74,7 +78,7 @@ public record WorkbenchBoard(String filter, int page, int pages, int count, List
             case "name" -> input.name();
             case "required" -> String.valueOf(input.required());
             case "owned" -> String.valueOf(input.owned());
-            default -> input.owned() >= input.required() ? "yes" : "no";
+            default -> input.lacking() == 0 ? "yes" : "no";
         };
     }
 

@@ -233,12 +233,13 @@ public final class WorkbenchScene implements WorkbenchView {
         var rows = recipes.stream().skip((long) state.page * WorkbenchBoard.ROWS).limit(WorkbenchBoard.ROWS)
                 .map(recipe -> row(session, recipe, owned)).toList();
         var selected = session.production().recipe();
+        var inputs = selected.map(recipe -> inputs(recipe, owned)).orElse(List.of());
         return new WorkbenchBoard(switch (state.filter) {
             case ALL -> "all";
             case FAVORITES -> "favorite";
             case CRAFTABLE -> "craftable";
         }, state.page + 1, pages, recipes.size(), rows,
-                selected.map(recipe -> inputs(recipe, owned)).orElse(List.of()), detail(player, state, selected.orElse(null)));
+                inputs, detail(player, state, selected.orElse(null), inputs));
     }
 
     /** 1회 생산에 드는 것 모두: 재료, 망치, 도면. */
@@ -280,7 +281,7 @@ public final class WorkbenchScene implements WorkbenchView {
         return result;
     }
 
-    private Map<String, String> detail(Player player, State state, Recipe recipe) {
+    private Map<String, String> detail(Player player, State state, Recipe recipe, List<WorkbenchBoard.Input> inputs) {
         var session = state.session;
         var detail = new HashMap<String, String>();
         detail.put("grade_name", text("workbench.menu.info", "profession", session.profession().name(),
@@ -294,7 +295,7 @@ public final class WorkbenchScene implements WorkbenchView {
         detail.put("blueprint_left", blueprint.map(status -> String.valueOf(status.next())).orElse(""));
         detail.put("protect", blueprint.isEmpty() ? "none" : session.protect() ? "on" : "off");
         detail.put("protect_held", blueprint.map(status -> String.valueOf(status.tickets())).orElse(""));
-        detail.put("block", blocked(player, session, recipe));
+        detail.put("block", blocked(player, session, recipe, inputs));
         // 다른 레시피를 고르면 지난 결과를 지운다
         var result = session.production().lastSuccess().isPresent() ? state.result : null;
         detail.put("gained", result == null ? "" : items(result.gained()));
@@ -306,7 +307,7 @@ public final class WorkbenchScene implements WorkbenchView {
     }
 
     /** 지금 시작할 수 없는 이유 한 줄. 시작할 수 있거나 생산 중이면 빈 글. */
-    private String blocked(Player player, WorkbenchSession session, Recipe recipe) {
+    private String blocked(Player player, WorkbenchSession session, Recipe recipe, List<WorkbenchBoard.Input> inputs) {
         if (session.production().state() == Production.State.RUNNING) {
             return "";
         }
@@ -316,7 +317,21 @@ public final class WorkbenchScene implements WorkbenchView {
         if (!session.unlocked(recipe)) {
             return locked(recipe);
         }
-        return engine.blockedReasons(player).stream().findFirst().map(reason -> text(WorkbenchMenu.blockedText(reason))).orElse("");
+        return engine.blockedReasons(player).stream().findFirst().map(reason -> switch (reason) {
+            case NO_MATERIALS, NO_HAMMER, NO_BLUEPRINT -> lacking(inputs).orElseGet(() -> text(WorkbenchMenu.blockedText(reason)));
+            default -> text(WorkbenchMenu.blockedText(reason));
+        }).orElse("");
+    }
+
+    /** 모자란 재료 한 종류와 수, 더 있으면 몇 종류인지. 모두 있으면 빈 값. */
+    private Optional<String> lacking(List<WorkbenchBoard.Input> inputs) {
+        var lacking = inputs.stream().filter(input -> input.lacking() > 0).toList();
+        if (lacking.isEmpty()) {
+            return Optional.empty();
+        }
+        var first = lacking.getFirst();
+        return Optional.of(lacking.size() == 1 ? text("workbench.screen.lack", "item", first.name(), "count", first.lacking())
+                : text("workbench.screen.lack-more", "item", first.name(), "count", first.lacking(), "more", lacking.size() - 1));
     }
 
     private String items(Map<String, Integer> items) {
