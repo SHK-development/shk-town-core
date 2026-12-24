@@ -376,10 +376,16 @@ final class FishingPhases {
             c.ticks(40);
             c.check("FISH-D3-duplicate-result", "3.3 (중복 지급 방지)", xp(c, p) == 2 && rewards(c, p) == got,
                     "재전송 후 XP=" + xp(c, p) + " 보상 수=" + rewards(c, p));
+            int worn = Phases.damage(c, p);
             var again = cast(c, p);
             waitStart(c, p, again.hook());
             result(c, p, again.hook(), false);
+            // 놓쳤을 때 CustomFishing이 스스로 하는 소모
+            c.run(() -> net.momirealms.customfishing.api.BukkitCustomFishingPlugin.getInstance().getItemManager()
+                    .increaseDamage(p.player(), p.player().getInventory().getItemInMainHand(), 1, false));
             c.ticks(40);
+            int missed = Phases.damage(c, p);
+            c.check("WEAR-fishing", "프리알파 결과 78", worn == 1 && missed == 1, "한 번 낚은 뒤=" + worn + " 놓친 뒤=" + missed);
             c.check("FISH-D4-failure", "FISHING-REQ-006", xp(c, p) == 2 && rewards(c, p) == got,
                     "실패 후 XP=" + xp(c, p) + " 보상 수=" + rewards(c, p));
         });

@@ -144,6 +144,30 @@ final class TaxiMapPhases {
             c.run(bot::quit);
         });
 
+        c.scenario("SCREEN-faint", "프리알파 결과 75", () -> {
+            var bot = c.join("map_faint", "shktown.admin", "shktown.vitals.admin");
+            c.setBalance(bot, 100_000);
+            boolean asked = confirmScreen(c, bot, stand, name);
+            var pay = c.main(() -> hit(bot, at(PAY_X, PAY_Y)));
+            c.run(bot::take);
+            HealthPhases.set(c, bot, "health", 0);
+            boolean down = c.await(() -> bot.player().getPose() == org.bukkit.entity.Pose.SWIMMING, 5_000);
+            boolean closed = c.main(() -> Glyphwork.get().openScene(bot.player()) == null);
+            // 닫히기 직전에 누른 것이 늦게 도착한 경우
+            c.run(() -> pay.onClick().accept(click(bot)));
+            c.ticks(60);
+            double balance = c.balance(bot);
+            boolean stayed = c.main(() -> TransitProbe.near(bot, stand));
+            // 화면 단추가 부르는 명령은 명령 이벤트를 거치지 않는다. 그 명령으로 화면이 다시 열려도 다음 틱에 닫힌다
+            c.run(() -> bot.player().performCommand("교통 택시 일반"));
+            c.ticks(40);
+            boolean again = c.main(() -> Glyphwork.get().openScene(bot.player()) != null);
+            c.check("SCREEN-faint", "기절하는 순간 열려 있던 화면이 닫히고, 늦게 온 결제도 되지 않으며, 다시 열리지 않는다",
+                    asked && down && closed && balance == 100_000 && stayed && !again,
+                    "화면=" + asked + " 기절=" + down + " 닫힘=" + closed + " 잔액=" + balance + " 제자리=" + stayed + " 다시 열림=" + again);
+            c.run(bot::quit);
+        });
+
         c.scenario("TAXIMAP-away", REFS, () -> {
             var bot = c.join("map_away");
             c.setBalance(bot, 100_000);

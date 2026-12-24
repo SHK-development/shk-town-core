@@ -22,11 +22,11 @@ class WorkUseListenerTest {
     private final org.bukkit.entity.Player player = ListenerFixtures.player(id);
 
     private void start(Work work) {
-        listener.onWork(new LivingWorkEvent(player, work, LivingWorkEvent.Stage.START));
+        listener.onWork(new LivingWorkEvent(player, work, LivingWorkEvent.Stage.START, ""));
     }
 
     private void done(Work work) {
-        listener.onWork(new LivingWorkEvent(player, work, LivingWorkEvent.Stage.DONE));
+        listener.onWork(new LivingWorkEvent(player, work, LivingWorkEvent.Stage.DONE, ""));
     }
 
     @Test

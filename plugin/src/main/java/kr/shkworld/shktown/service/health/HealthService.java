@@ -159,6 +159,13 @@ public final class HealthService implements Listener {
     public void enable() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, TICK, TICK);
+        // 기절하기 전에 부른 화면이 값을 읽느라 늦게 열릴 수 있어 매 틱 닫는다
+        plugin.getServer().getScheduler().runTaskTimer(plugin, () -> fainted.keySet().forEach(id -> {
+            var player = plugin.getServer().getPlayer(id);
+            if (player != null) {
+                closeScreens(player);
+            }
+        }), 1L, 1L);
     }
 
     /** 기절하는 순간 보고 있던 화면을 닫을 수 있게 연결한다. */
@@ -512,7 +519,6 @@ public final class HealthService implements Listener {
                         // 기절 표시를 최신 값으로 (서버 자동 저장이 크래시 대비 "마지막 저장 값"이 된다, 디스크 저장은 하지 않는다)
                         writeMark(player, faint, now);
                         body.refresh(player);
-                        closeScreens(player);
                         long seconds = (faint.clock.remainingMillis(now) + 999) / 1000;
                         player.sendActionBar(messages.get("health.faint-bar", "time", clock(seconds)));
                     }

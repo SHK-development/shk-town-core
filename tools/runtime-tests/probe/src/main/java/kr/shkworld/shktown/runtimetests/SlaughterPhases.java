@@ -108,9 +108,25 @@ final class SlaughterPhases {
                     && mine.stream().noneMatch(mineB::contains), "전체=" + animals(c).size() + " B=" + mineB.size());
 
             // 처치: 소유자가 모두 잡으면 보상과 함께 퇴장
+            c.run(() -> {
+                a.player().getInventory().setItem(8, Ctx.item(KNIFE, 1));
+                a.player().getInventory().setHeldItemSlot(8);
+                victim.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).setBaseValue(200);
+                victim.setHealth(200);
+            });
+            for (int i = 0; i < 3; i++) {
+                c.run(() -> a.player().attack(victim));
+                c.ticks(15);
+            }
+            int struck = Phases.damage(c, a);
+            double hurt = c.main(victim::getHealth);
             for (var animal : mine) {
                 c.run(() -> animal.damage(1000, a.player()));
             }
+            int slain = Phases.damage(c, a);
+            c.check("WEAR-slaughter", "프리알파 결과 78", hurt < 200 && struck == 0 && slain == 10,
+                    "세 번 때린 뒤=" + struck + "(동물 체력 " + hurt + ") 10마리 잡은 뒤=" + slain);
+            c.run(() -> a.player().getInventory().setItem(8, null));
             boolean left = c.await(() -> exited(a), WAIT);
             c.sleep(500);
             int meat = c.count(a, RAW_CHICKEN);

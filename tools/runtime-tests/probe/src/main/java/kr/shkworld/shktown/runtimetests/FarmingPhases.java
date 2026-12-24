@@ -484,6 +484,8 @@ final class FarmingPhases {
             c.ticks(20);
             c.check("FARM-E6-duplicate", "3.5 (중복 수확 방지)", xp(c, owner) == 5 && c.count(owner, SOY) == soy,
                     "재수확 후 XP=" + xp(c, owner) + " 콩=" + c.count(owner, SOY));
+            int worn = Phases.damage(c, owner);
+            c.check("WEAR-farming", "프리알파 결과 78", worn == 1, "한 번 수확한 낫이 닳은 양=" + worn);
         });
 
         c.scenario("FARM-visual-pace", "프리알파 45번, FARMING-DEC-001", () -> {

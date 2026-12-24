@@ -1451,12 +1451,17 @@ public class SHKTown extends JavaPlugin {
                     if (desk != null) {
                         repair.wearables(desk::openRepair);
                     }
+                    var brokenTools = new kr.shkworld.shktown.listener.repair.BrokenTools(this, messages);
+                    var toolWear = new kr.shkworld.shktown.listener.repair.ToolWear(this, brokenTools, repairSettings.workWear());
+                    toolWear.enable();
                     configs.registerLocated("repair", yaml -> {
                         var next = kr.shkworld.shktown.config.repair.RepairSettingsLoader.load(yaml);
                         var refs = locations.refs();
-                        return LiveConfigs.Change.of(() -> repair.reload(next, refs));
+                        return LiveConfigs.Change.of(() -> {
+                            repair.reload(next, refs);
+                            toolWear.reload(next.workWear());
+                        });
                     });
-                    var brokenTools = new kr.shkworld.shktown.listener.repair.BrokenTools(this, messages);
                     if (equipment != null) {
                         brokenTools.keepDurability(equipment::keepDurability);
                     }

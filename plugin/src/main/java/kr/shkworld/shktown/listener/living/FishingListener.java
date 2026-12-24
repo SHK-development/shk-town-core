@@ -73,13 +73,15 @@ public final class FishingListener implements Listener {
     private static final class Session {
         final int grade;
         final boolean wantsFloat;
+        final String rod;
         UUID hook;
         boolean floatChecked;
         boolean floatUsed;
 
-        Session(int grade, boolean wantsFloat) {
+        Session(int grade, boolean wantsFloat, String rod) {
             this.grade = grade;
             this.wantsFloat = wantsFloat;
+            this.rod = rod;
         }
     }
 
@@ -180,13 +182,13 @@ public final class FishingListener implements Listener {
             refuse(event, messages.get("living.fishing.checking-license"));
             return;
         }
-        if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.FISHING)) {
+        if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.FISHING, CustomItems.id(rod))) {
             // 능력치가 0이면 던지지 않는다 (POL-089). 안내는 능력치 쪽이 띄운다
             event.setCancelled(true);
             event.getBukkitPlayerFishEvent().setCancelled(true);
             return;
         }
-        sessions.put(id, new Session(grade, floatMode.enabled(rod)));
+        sessions.put(id, new Session(grade, floatMode.enabled(rod), CustomItems.id(rod)));
     }
 
     @EventHandler
@@ -270,11 +272,11 @@ public final class FishingListener implements Listener {
             }
             return;
         }
-        reward(player, session.floatUsed);
+        reward(player, session.floatUsed, session.rod);
     }
 
     /** 경험치 저장(비동기)이 성공한 뒤에만 지급한다. 판정은 저장과 같은 시점의 DB 등급을 쓴다. */
-    private void reward(Player player, boolean withFloat) {
+    private void reward(Player player, boolean withFloat, String rod) {
         var id = player.getUniqueId();
         int requested = WorkBuffs.of(buffs, id, LicenseType.FISHING).experience(rules.experience());
         // 실제 적립량(현재 등급 승급 기준을 넘지 않는다)을 함께 읽는다. 라이센스가 없으면 빈 값
@@ -337,7 +339,7 @@ public final class FishingListener implements Listener {
             if (xp > 0) {
                 plugin.getServer().getPluginManager().callEvent(new LifeExperienceGainedEvent(id, LicenseType.FISHING, xp));
             }
-            LivingWorkEvent.done(target, kr.shkworld.shktown.core.vitals.Work.FISHING);
+            LivingWorkEvent.done(target, kr.shkworld.shktown.core.vitals.Work.FISHING, rod);
         }, () -> {
             var target = plugin.getServer().getPlayer(id);
             if (target != null) {

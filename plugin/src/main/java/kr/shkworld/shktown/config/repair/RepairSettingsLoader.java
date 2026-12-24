@@ -5,6 +5,7 @@ import kr.shkworld.shktown.core.repair.AgencyEquipment;
 import kr.shkworld.shktown.core.repair.RepairProfile;
 import kr.shkworld.shktown.core.repair.RepairTier;
 import kr.shkworld.shktown.core.treasury.TreasuryTypes;
+import kr.shkworld.shktown.core.vitals.Work;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
@@ -77,7 +78,21 @@ public final class RepairSettingsLoader {
             throw new IllegalArgumentException("protection.item이 비어 있습니다.");
         }
         return new RepairSettings(yaml.getBoolean("enabled", true), distance, Map.copyOf(facilities), protection, item,
-                yaml.getBoolean("stat-bonus.enabled", false), new AgencyEquipment(agencyIds));
+                yaml.getBoolean("stat-bonus.enabled", false), new AgencyEquipment(agencyIds), workWear(yaml));
+    }
+
+    /** 현장 파일에 줄이 없으면 1이다. */
+    private static Map<Work, Integer> workWear(ConfigurationSection yaml) {
+        var wear = new EnumMap<Work, Integer>(Work.class);
+        for (var work : Work.values()) {
+            var path = "work-wear." + work.key();
+            int amount = yaml.contains(path) ? whole(yaml.get(path), path) : 1;
+            if (amount < 0) {
+                throw new IllegalArgumentException(path + "는 0 이상이어야 합니다: " + amount);
+            }
+            wear.put(work, amount);
+        }
+        return Map.copyOf(wear);
     }
 
     private static Map<RepairTier, Long> fees(ConfigurationSection section, String path) {

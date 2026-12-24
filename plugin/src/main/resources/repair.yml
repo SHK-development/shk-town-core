@@ -18,6 +18,15 @@ success-percent: 50
 destroy-base-percent: 1
 destroy-step: 10
 
+# [임시] 생활 작업에 한 번 성공할 때마다 도구가 닳는 내구도. 실패하거나 중간에 멈추면 닳지 않는다. 0이면 닳지 않는다.
+# 최대 내구도는 아이템 정의(CraftEngine)를 따르고, 0이 되면 사라지지 않고 고장으로 남아 수리해야 다시 쓴다.
+work-wear:
+  woodcutting: 1   # 벌목 도끼: 나무 한 번 채집
+  mining: 1        # 곡괭이: 광석 한 번 채집
+  farming: 1       # 낫: 작물 한 번 수확 (심기는 닳지 않는다)
+  fishing: 1       # 낚싯대: 한 번 낚아 올림
+  slaughter: 1     # 도축용 칼: 한 마리 도축
+
 # NPC에서 이 거리(블록) 안에 있어야 연다. refs가 비어 있으면 거리를 보지 않는다 (명령 실행자가 NPC이므로).
 open-distance: 12
 

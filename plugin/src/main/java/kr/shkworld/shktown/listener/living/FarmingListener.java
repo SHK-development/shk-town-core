@@ -318,7 +318,7 @@ public final class FarmingListener implements Listener {
             refuse(event, player, messages.get("living.farming.plant-low-grade", "grade", crop.get().grade()));
             return;
         }
-        if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.FARMING)) {
+        if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.FARMING, "")) {
             event.setCancelled(true); // 능력치가 0이면 심지 않는다 (POL-089). 안내는 능력치 쪽이 띄운다
         }
     }
@@ -335,7 +335,7 @@ public final class FarmingListener implements Listener {
         crops.put(pos, record);
         visuals.play(player, location(pos).add(0.5, 0, 0.5), "plant");
         events.record(player, "farm_plant", record.crop());
-        LivingWorkEvent.done(player, kr.shkworld.shktown.core.vitals.Work.FARMING);
+        LivingWorkEvent.done(player, kr.shkworld.shktown.core.vitals.Work.FARMING, "");
         var seed = rules.crop(record.crop()).orElseThrow().seed();
         tasks.run(player, connection -> {
             storage.plant(connection, record);
@@ -432,7 +432,8 @@ public final class FarmingListener implements Listener {
             deny(event, player, messages.get("living.farming.no-space"));
             return;
         }
-        if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.FARMING)) {
+        if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.FARMING,
+                CustomItems.id(player.getInventory().getItemInMainHand()))) {
             event.setCancelled(true); // 능력치가 0이면 수확하지 않는다 (POL-089). 자라던 작물 정리는 작업이 아니라 막지 않는다
         }
     }
@@ -512,7 +513,7 @@ public final class FarmingListener implements Listener {
                 plugin.getServer().getPluginManager().callEvent(
                         new LifeExperienceGainedEvent(online.getUniqueId(), LicenseType.FARMING, granted));
             }
-            LivingWorkEvent.done(online, kr.shkworld.shktown.core.vitals.Work.FARMING);
+            LivingWorkEvent.done(online, kr.shkworld.shktown.core.vitals.Work.FARMING, sickle);
         }, () -> {
             var online = plugin.getServer().getPlayer(record.player());
             if (online != null) {

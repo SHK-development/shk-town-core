@@ -2,6 +2,7 @@ package kr.shkworld.shktown.config.repair;
 
 import kr.shkworld.shktown.core.repair.RepairOutcome;
 import kr.shkworld.shktown.core.repair.RepairTier;
+import kr.shkworld.shktown.core.vitals.Work;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +42,19 @@ class RepairSettingsLoaderTest {
         assertEquals(1, station.destroyPercent(0));
         assertEquals(2, merchant.destroyPercent(0));
         assertEquals(RepairOutcome.SUCCESS, station.quote(50, 100, 0, false).resolve(0));
+    }
+
+    @Test
+    void toolsWearByOneWhenTheSiteFileHasNoWearSection() throws Exception {
+        var yaml = bundled();
+        yaml.set("work-wear", null);
+        for (var work : Work.values()) {
+            assertEquals(1, RepairSettingsLoader.load(yaml).workWear().get(work), work.key());
+        }
+        yaml.set("work-wear.mining", 3);
+        assertEquals(3, RepairSettingsLoader.load(yaml).workWear().get(Work.MINING));
+        yaml.set("work-wear.mining", -1);
+        assertThrows(IllegalArgumentException.class, () -> RepairSettingsLoader.load(yaml));
     }
 
     @Test

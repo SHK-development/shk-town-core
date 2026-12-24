@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.listener.living;
 
+import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.service.living.SlaughterModule;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -35,7 +36,8 @@ public final class SlaughterListener implements Listener {
         boolean ownKill = killer != null && module.ownerOf(entity).filter(killer.getUniqueId()::equals).isPresent();
         module.killed(entity, killer);
         if (ownKill) {
-            LivingWorkEvent.done(killer, kr.shkworld.shktown.core.vitals.Work.SLAUGHTER);
+            LivingWorkEvent.done(killer, kr.shkworld.shktown.core.vitals.Work.SLAUGHTER,
+                    event.getDamageSource().isIndirect() ? "" : CustomItems.id(killer.getInventory().getItemInMainHand()));
         }
     }
 
@@ -58,7 +60,8 @@ public final class SlaughterListener implements Listener {
         module.ownerOf(event.getEntity()).ifPresent(owner -> {
             if (!(attacker instanceof Player player) || !player.getUniqueId().equals(owner)) {
                 event.setCancelled(true);
-            } else if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.SLAUGHTER)) {
+            } else if (!LivingWorkEvent.start(player, kr.shkworld.shktown.core.vitals.Work.SLAUGHTER,
+                    CustomItems.id(player.getInventory().getItemInMainHand()))) {
                 event.setCancelled(true); // 능력치가 0이면 도축 동물을 칠 수 없다 (POL-089). 안내는 능력치 쪽이 띄운다
             } else if (event.getEntity() instanceof org.bukkit.entity.LivingEntity living
                     && module.blockLethalHit(player, living, event.getFinalDamage())) {

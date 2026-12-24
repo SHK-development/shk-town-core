@@ -58,7 +58,7 @@ public final class BrokenTools implements Listener {
     }
 
     /** 손에 든 장비가 고장이면 알리고 true. 안내는 같은 플레이어에게 몇 초에 한 번만 보낸다. */
-    private boolean blocked(Player player, ItemStack held) {
+    boolean blocked(Player player, ItemStack held) {
         if (!RepairItems.broken(held)) {
             return false;
         }
@@ -106,8 +106,9 @@ public final class BrokenTools implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onFish(PlayerFishEvent event) {
-        if (event.getState() == PlayerFishEvent.State.FISHING
-                && blocked(event.getPlayer(), event.getPlayer().getInventory().getItemInMainHand())) {
+        var hand = event.getHand();
+        if (event.getState() == PlayerFishEvent.State.FISHING && blocked(event.getPlayer(), hand == null
+                ? event.getPlayer().getInventory().getItemInMainHand() : event.getPlayer().getInventory().getItem(hand))) {
             event.setCancelled(true);
         }
     }

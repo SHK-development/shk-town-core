@@ -1265,6 +1265,47 @@ final class Phases {
                             n, done, n, spawned, elapsed, msptBefore, msptAfter, maxTick));
         });
 
+        c.scenario("WEAR-mining", "프리알파 결과 78", () -> {
+            var site = nodeSite(c, world, 120.5, 40.5);
+            var node = spawnNode(c, site);
+            c.run(() -> node.getPersistentDataContainer().set(REMAINING, org.bukkit.persistence.PersistentDataType.INTEGER, 50));
+            boolean first = harvestOnce(c, p, site);
+            int once = damage(c, p);
+            c.run(p::startUsingMainHand); // 채집 40틱의 절반에서 손을 뗀다
+            c.ticks(20);
+            c.run(p::stopUsing);
+            c.ticks(40);
+            int stopped = damage(c, p);
+            c.check("WEAR-mining", "한 번 캐면 1 닳고, 중간에 멈추면 닳지 않는다", first && once == 1 && stopped == 1,
+                    "채집=" + first + " 한 번 뒤=" + once + " 멈춘 뒤=" + stopped);
+
+            int max = c.main(() -> (int) p.player().getInventory().getItemInMainHand().getType().getMaxDurability());
+            c.console("minecraft:item modify entity " + p.name + " weapon.mainhand {function:\"minecraft:set_damage\",damage:0.4}");
+            c.ticks(2);
+            int set = damage(c, p);
+            c.check("WEAR-set-damage", "가이드의 set_damage 0.4가 남은 내구도를 40%로 만든다", Math.abs(set - max * 0.6) <= 1,
+                    "최대=" + max + " 피해=" + set);
+
+            c.run(() -> p.player().getInventory().getItemInMainHand().editMeta(org.bukkit.inventory.meta.Damageable.class,
+                    meta -> meta.setDamage(max - 1)));
+            c.run(p::take);
+            boolean last = harvestWithHeld(c, p, site, 20_000);
+            int broken = damage(c, p);
+            boolean told = p.saw("고장");
+            boolean refused = !harvestWithHeld(c, p, site, 5_000);
+            boolean kept = c.main(() -> kr.shkworld.shktown.integration.craftengine.CustomItems.id(
+                    p.player().getInventory().getItemInMainHand()).equals(MINING.tool));
+            c.console("minecraft:item modify entity " + p.name + " weapon.mainhand {function:\"minecraft:set_damage\",damage:1.0}");
+            c.ticks(2);
+            boolean again = harvestWithHeld(c, p, site, 20_000);
+            int after = damage(c, p);
+            c.check("WEAR-broken", "내구도 0이면 고장으로 남아 캘 수 없고, 고치면 다시 캔다",
+                    last && broken == max && told && refused && kept && again && after == 1,
+                    "마지막 채집=" + last + " 피해=" + broken + "/" + max + " 안내=" + told + " 막힘=" + refused + " 남아 있음=" + kept
+                            + " 고친 뒤 채집=" + again + " 피해=" + after);
+            c.run(() -> nodesAt(site).forEach(org.bukkit.entity.Entity::remove));
+        });
+
         c.scenario("A12-prepare-restart", "RESOURCE-NODE-AC-004·011", () -> {
             var site2 = nodeSite(c, world, 60.5, 60.5);
             var site3 = nodeSite(c, world, 80.5, 80.5);
@@ -1314,6 +1355,12 @@ final class Phases {
         return "stop";
     }
 
+    /** 손에 든 것의 닳은 양. 없으면 -1 */
+    static int damage(Ctx c, Bot p) {
+        return c.main(() -> p.player().getInventory().getItemInMainHand().getItemMeta()
+                instanceof org.bukkit.inventory.meta.Damageable meta ? meta.getDamage() : -1);
+    }
+
     static Location nodeSite(Ctx c, org.bukkit.World world, double x, double z) {
         int y = c.main(() -> {
             // 플레이어가 멀리 있어도 노드를 세우고 찾을 수 있게 청크를 붙잡는다 (서버가 꺼지면 풀린다)
@@ -1341,19 +1388,24 @@ final class Phases {
         return c.main(() -> nodesAt(site).stream().findFirst().orElse(null));
     }
 
-    /** 노드 2칸 옆에서 바라보고 곡괭이 사용을 유지해 1회 채집한다. 주 보상이 늘면 true. */
+    /** 노드 2칸 옆에서 바라보고 새 곡괭이 사용을 유지해 1회 채집한다. 주 보상이 늘면 true. */
     static boolean harvestOnce(Ctx c, Bot p, Location site) {
+        c.run(() -> p.player().getInventory().setItemInMainHand(Ctx.item(MINING.tool, 1)));
+        return harvestWithHeld(c, p, site, 20_000);
+    }
+
+    /** 손에 든 곡괭이로 1회 채집한다. */
+    static boolean harvestWithHeld(Ctx c, Bot p, Location site, long timeout) {
         int before = c.count(p, MINING.m1);
         c.run(() -> {
             var eye = new Location(site.getWorld(), site.getX() - 2, site.getY(), site.getZ());
             var target = site.clone().add(0, 0.4, 0);
             eye.setDirection(target.toVector().subtract(eye.clone().add(0, 1.62, 0).toVector()));
             p.player().teleport(eye);
-            p.player().getInventory().setItemInMainHand(Ctx.item(MINING.tool, 1));
         });
         c.ticks(5);
         c.run(p::startUsingMainHand);
-        boolean got = c.await(() -> Ctx.count(p.player(), MINING.m1) > before, 20_000);
+        boolean got = c.await(() -> Ctx.count(p.player(), MINING.m1) > before, timeout);
         c.run(p::stopUsing);
         c.ticks(10);
         return got;

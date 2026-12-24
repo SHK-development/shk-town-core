@@ -362,7 +362,7 @@ public final class ResourceNodeListener implements Listener {
             return;
         }
         armed.remove(id);
-        if (!LivingWorkEvent.start(player, work(rules))) {
+        if (!LivingWorkEvent.start(player, work(rules), tool)) {
             return; // 능력치가 0이면 시작하지 않는다 (POL-089, 안내는 능력치 쪽이 띄운다)
         }
         start(player, looked.node(), rules, tool);
@@ -486,8 +486,10 @@ public final class ResourceNodeListener implements Listener {
                 && hit(eye, session.rules, session.site, limit(eye, session.rules)) != null;
     }
 
+    /** 시작할 때 든 도구를 아직 들고 있고 고장 나지 않았다. */
     private boolean tool(Player player, Session session) {
-        return session.tool.equals(activeTool(player));
+        return session.tool.equals(activeTool(player))
+                && !kr.shkworld.shktown.service.repair.RepairItems.broken(player.getInventory().getItemInMainHand());
     }
 
     /** 이 자리의 살아 있는 노드. 재생성으로 엔티티가 바뀌었어도 같은 자리의 새 노드를 찾는다. */
@@ -667,14 +669,14 @@ public final class ResourceNodeListener implements Listener {
                     recipient.playSound(location, rules.finishSound(), 0.65f, 1.0f);
                 }
                 effect(recipient, location, rules, "finish");
-                LivingWorkEvent.done(recipient, work(rules));
+                LivingWorkEvent.done(recipient, work(rules), session.tool);
             }
             if (sessions.get(playerId) != session) {
                 return; // 보상 저장 중 작업이 취소되었다: 보상은 이미 지급했고 다음 주기는 시작하지 않는다
             }
             if (left <= 0) {
                 toWaiting(session);
-            } else if (recipient == null || !LivingWorkEvent.start(recipient, work(rules))) {
+            } else if (recipient == null || !LivingWorkEvent.start(recipient, work(rules), session.tool)) {
                 cancel(player, false); // 이번 채집으로 능력치가 0이 되면 다음 주기를 시작하지 않는다
             } else {
                 session.duration = workTicks(player, session);

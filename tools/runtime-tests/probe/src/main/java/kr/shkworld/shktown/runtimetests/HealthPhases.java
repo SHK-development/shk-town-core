@@ -236,19 +236,31 @@ final class HealthPhases {
             var afterGeneric = ph(c, id, "health_current");
             hit(c, id, 4, DamageSource.builder(DamageType.FALL).build());              // 낙하 4 → 20
             var afterFall = ph(c, id, "health_current");
+            // 몹 피해는 난이도를 따른다: 보통에서 그대로, 평화로움에서 0
+            var world = c.main(() -> online(id).getWorld());
+            var difficulty = c.main(world::getDifficulty);
+            c.run(() -> world.setDifficulty(org.bukkit.Difficulty.NORMAL));
             var zombie = spawnZombie(c, id);
-            hit(c, id, 3, DamageSource.builder(DamageType.MOB_ATTACK).withDirectEntity(zombie).withCausingEntity(zombie).build());
-            c.run(zombie::remove);
+            var bite = DamageSource.builder(DamageType.MOB_ATTACK).withDirectEntity(zombie).withCausingEntity(zombie).build();
+            hit(c, id, 3, bite);
             var afterMob = ph(c, id, "health_current");
+            c.run(() -> world.setDifficulty(org.bukkit.Difficulty.PEACEFUL));
+            hit(c, id, 3, bite);
+            var peaceful = ph(c, id, "health_current");
+            c.run(() -> {
+                world.setDifficulty(difficulty);
+                zombie.remove();
+            });
             c.run(() -> online(id).setAbsorptionAmount(4));                              // 흡수가 있어도 덜 받지 않는다 (QA)
             hit(c, id, 2, null);
             var afterAbsorb = ph(c, id, "health_current");
             var body = vanilla(c, id);
             var expectedBody = full(c, id);
             c.check("VH-damage", "일반·낙하·몹 피해 ×5가 가상 체력에서 깎이고(흡수로 줄지 않음) 바닐라 체력은 가득, HUD 값 일치",
-                    ready && afterGeneric.equals("90") && afterFall.equals("70") && afterMob.equals("55") && afterAbsorb.equals("45")
+                    ready && afterGeneric.equals("90") && afterFall.equals("70") && afterMob.equals("55") && peaceful.equals("55")
+                            && afterAbsorb.equals("45")
                             && body.equals(expectedBody),
-                    "준비=" + ready + " 일반=" + afterGeneric + " 낙하=" + afterFall + " 몹=" + afterMob + " 흡수중=" + afterAbsorb
+                    "준비=" + ready + " 일반=" + afterGeneric + " 낙하=" + afterFall + " 몹=" + afterMob + " 평화로움 몹=" + peaceful + " 흡수중=" + afterAbsorb
                             + " 바닐라=[" + body + "]");
         });
     }
@@ -330,8 +342,13 @@ final class HealthPhases {
             settle(c);
             c.run(() -> p.player().setOp(true));
             c.give(p, "shktown:farming_carrot", 4);
+            c.run(() -> p.player().openInventory(Bukkit.createInventory(null, 27)));
+            boolean open = c.main(() -> p.player().getOpenInventory().getTopInventory().getSize() == 27);
             set(c, p, "health", 0);
             boolean fainted = c.await(() -> ph(c, p.id, "health_fainted").equals("true"), 5_000);
+            boolean shut = c.main(() -> p.player().getOpenInventory().getTopInventory().getSize() != 27);
+            c.check("VH-downed-open-chest", "기절하는 순간 열려 있던 상자 창이 닫힌다", open && fainted && shut,
+                    "열려 있었음=" + open + " 닫힘=" + shut);
             c.ticks(5);
 
             var before = c.main(() -> p.player().getLocation().clone());
