@@ -659,7 +659,7 @@ final class Phases {
             var closed = shopCommands(c, p);
             c.clearInventory(p);
             c.setBalance(p, 100);
-            c.console("shop quickbuy probe stone " + p.player().getName() + " 1");
+            c.console("shop quickbuy probe stone " + p.player().getName());
             c.await(() -> Shop.stones(p.player()) == 1, 3_000);
             int bought = c.main(() -> Shop.stones(p.player()));
             c.check("G1-shop-command", "POL-061, FARMING-RISK-008", open.opened() && open.earned() > 0

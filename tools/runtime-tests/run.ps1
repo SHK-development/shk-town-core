@@ -1054,7 +1054,10 @@ function Invoke-PhaseStep([string]$phase) {
                 $farm = $farm -replace '(?m)^pot-soil: \[\]', 'pot-soil: [FARMLAND, DIRT, COARSE_DIRT, GRASS_BLOCK]'
                 Write-Text $farmingYml $farm
             }
+            $papi = Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar'
             if ($phase -eq 'farming') {
+                # 농지 서류 값(%shktown_farm_*%) 확인
+                Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') $papi -Force
                 # 씨앗 소모 방지 버프를 주는 시험 장비 하나 (장비 품목은 경찰 장비 말고는 기획 대기다).
                 $seedGear = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\equipment.yml'), [System.Text.Encoding]::UTF8)
                 $seedItem = "items:`n  'shktown:facility_hardtack': {slots: [eyes, nose, mouth], category: clothing, buffs: {keep_seed: 100}}"
@@ -1067,9 +1070,11 @@ function Invoke-PhaseStep([string]$phase) {
                 if ($phase -ne 'farming') { Remove-RtPath $farmingYml }
                 Remove-RtPath $shop
                 Remove-RtPath $shopMenu
-                for ($i = 0; $i -lt 30 -and (Test-Path $ccJar); $i++) {
-                    Remove-RtPath $ccJar
-                    if (Test-Path $ccJar) { Start-Sleep -Seconds 2 }
+                foreach ($jar in $ccJar, $papi) {
+                    for ($i = 0; $i -lt 30 -and (Test-Path $jar); $i++) {
+                        Remove-RtPath $jar
+                        if (Test-Path $jar) { Start-Sleep -Seconds 2 }
+                    }
                 }
             }
         }
@@ -1221,8 +1226,7 @@ function Invoke-PhaseStep([string]$phase) {
             $pens = @(
                 '  - {id: chicken-1, animal: chicken, world: world, spawn: [10, -60, 10], spread: 3, entry: [10, -60, 4, 0], exit: [0, -60, 0]}',
                 '  - {id: chicken-2, animal: chicken, world: world, spawn: [-10, -60, 10], spread: 3, entry: [-10, -60, 4, 0], exit: [0, -60, 0]}',
-                '  - {id: pig-1, animal: pig, world: world, spawn: [10, -60, -10], spread: 3, entry: [10, -60, -4, 180], exit: [0, -60, 0]}',
-                '  - {id: cow-1, animal: cow, world: world, spawn: [-10, -60, -10], spread: 3, entry: [-10, -60, -4, 180], exit: [0, -60, 0]}') -join "`n"
+                '  - {id: pig-1, animal: pig, world: world, spawn: [10, -60, -10], spread: 3, entry: [10, -60, -4, 180], exit: [0, -60, 0]}') -join "`n"
             if ($skin -notmatch '(?m)^pens: \[\]') { throw 'skinning.yml에 pens: [] 줄이 없습니다 (샌드박스 우리 치환 실패)' }
             $skin = $skin -replace '(?m)^pens: \[\]', "pens:`n$pens"
             Write-Text $skinningYml $skin

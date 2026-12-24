@@ -161,7 +161,7 @@ final class SlaughterPhases {
         });
 
         // 대표님 서버는 평화로움이다: 몹이 플레이어를 때리지 못하므로 Core가 반격을 대신한다 (SLAUGHTER-RISK-006)
-        for (var kind : List.of("닭", "돼지", "소")) {
+        for (var kind : List.of("닭", "돼지")) {
             c.scenario("SL-peaceful-" + kind, REFS + " 평화로움 반격", () -> peaceful(c, kind));
         }
 
@@ -449,6 +449,8 @@ final class SlaughterPhases {
         });
 
         c.scenario("SL-rooms", "개발자 요청 2026-12-23 방 복제", () -> rooms(c));
+        // 소 우리는 방 복제가 등록한 방을 쓴다
+        c.scenario("SL-peaceful-소", REFS + " 평화로움 반격", () -> peaceful(c, "소"));
 
         return "slaughter";
     }
@@ -518,6 +520,7 @@ final class SlaughterPhases {
     private static void peaceful(Ctx c, String kind) {
         var bot = prepare(c, "sl_calm_" + switch (kind) { case "닭" -> "c"; case "돼지" -> "p"; default -> "w"; }, true);
         c.console("shklicense grade " + bot.name + " skinning 1 " + Ctx.ADMIN_REASON);
+        c.sleep(1_200);
         c.commandAny(bot, "도축장 입장권구매 추가 5", 8_000, "구매했");
         c.await(() -> c.count(bot, TICKET) == 5, WAIT);
         var world = c.main(() -> bot.player().getWorld());
