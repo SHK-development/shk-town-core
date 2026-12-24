@@ -96,7 +96,7 @@ final class VitalsPhases {
             var event = Class.forName("kr.shkworld.shktown.listener.living.LivingWorkEvent", true, loader);
             @SuppressWarnings({"unchecked", "rawtypes"})
             Object kind = Enum.valueOf((Class) Class.forName("kr.shkworld.shktown.core.vitals.Work", true, loader), work);
-            return (Boolean) event.getMethod("start", Player.class, kind.getClass()).invoke(null, online(id), kind);
+            return (Boolean) event.getMethod("start", Player.class, kind.getClass(), String.class).invoke(null, online(id), kind, "");
         });
     }
 

@@ -121,7 +121,10 @@ final class SlaughterPhases {
             int struck = Phases.damage(c, a);
             double hurt = c.main(victim::getHealth);
             for (var animal : mine) {
-                c.run(() -> animal.damage(1000, a.player()));
+                c.run(() -> {
+                    ((org.bukkit.entity.LivingEntity) animal).setHealth(1); // 칼을 들면 피해가 칼의 공격력으로 정해진다
+                    animal.damage(1, a.player());
+                });
             }
             int slain = Phases.damage(c, a);
             c.check("WEAR-slaughter", "프리알파 결과 78", hurt < 200 && struck == 0 && slain == 10,
@@ -159,10 +162,15 @@ final class SlaughterPhases {
             var attacker = animalsOf(c, a).getFirst();
             double hp = c.main(() -> a.player().getHealth());
             c.run(() -> {
+                // 평화로움에서는 서버가 몹의 피해를 없애 이 시험의 연속 타격이 닿지 않는다 (반격은 SL-peaceful이 확인한다)
+                var world = a.player().getWorld();
+                var difficulty = world.getDifficulty();
+                world.setDifficulty(org.bukkit.Difficulty.EASY);
                 for (int i = 0; i < 120 && attacker.isValid(); i++) {
                     a.player().setNoDamageTicks(0);
                     a.player().damage(1, attacker);
                 }
+                world.setDifficulty(difficulty);
             });
             // 「라이센스/도축업」 "사망 시 … 서버 공통 사망 시스템에 따른다" (PM 2026-12-16): 페널티 5% [임시], 병원(설정 없음 → 월드 스폰)
             boolean out = c.await(() -> animalsOf(c, a).isEmpty() && c.main(() -> a.player().getLocation()
