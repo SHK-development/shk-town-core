@@ -85,6 +85,7 @@ final class WorkbenchScenePhases {
 
         if (realMenu()) {
             c.scenario("WS-buttons", REFS, () -> buttons(c, p));
+            c.scenario("WS-every-button", REFS, () -> everyButton(c, p));
             c.scenario("WS-notice", REFS, () -> notices(c, p));
         }
 
@@ -275,6 +276,110 @@ final class WorkbenchScenePhases {
                         + " 누를 곳 수 목록=" + list + " 상세=" + detail + " 가공 중=" + running + " 돌아온 목록=" + again + " " + books.text);
     }
 
+    /**
+     * 제작대 화면의 단추를 하나도 빼지 않고 실제로 누른다. 누를 때마다 상태가 바뀌었는지와 사용법 안내가 나오지 않았는지를 보고,
+     * 어긋나도 끝까지 눌러 한 번에 모은다. 메뉴가 명령을 잘못 보내는 것은 명령을 직접 치는 시험으로는 드러나지 않는다.
+     */
+    private static void everyButton(Ctx c, Bot p) {
+        supply(c, p);
+        c.give(p, PROTECT, 2);
+        open(c, p);
+        c.ticks(25);
+        var presses = new Presses(c, p);
+        presses.press("즐겨찾기만", 1, () -> wb(c, p, "filter").equals("favorite"));
+        presses.press("제작 가능만", 2, () -> wb(c, p, "filter").equals("craftable"));
+        presses.press("전체", 1, () -> wb(c, p, "filter").equals("all"));
+        presses.press("다음 쪽", -1, () -> wb(c, p, "page").equals("2"));
+        presses.press("이전 쪽", wbInt(c, p, "pages") > 2 ? -2 : -1, () -> wb(c, p, "page").equals("1"));
+
+        int list = c.main(() -> p.buttons().size());
+        int axe = 0;
+        for (int row = 1; row <= 6; row++) {
+            var id = wb(c, p, "list_" + row + "_id");
+            if (id.isEmpty()) {
+                continue;
+            }
+            axe = id.equals("axe_e") ? row : axe;
+            presses.press(row + "번째 레시피", 2 + row, () -> wb(c, p, "recipe").equals(id));
+            presses.press(row + "번째에서 목록으로", 0, () -> c.main(() -> p.buttons().size()) == list);
+        }
+        // 재료가 없는 레시피의 회색 시작 단추는 이유를 보여야 한다
+        int other = axe == 1 ? 2 : 1;
+        presses.open("재료 없는 레시피", 2 + other);
+        c.run(p::take);
+        press(c, p, -1);
+        c.ticks(10);
+        presses.note("재료 없이 시작", !wb(c, p, "state").equals("running") && !wb(c, p, "block").isBlank());
+        presses.open("목록", 0);
+
+        presses.open("axe_e", 2 + axe);
+        presses.press("별 켜기", 1, () -> wb(c, p, "favorite").equals("yes"));
+        presses.open("목록", 0);
+        presses.open("즐겨찾기만", 1);
+        presses.note("즐겨찾기 목록에 보임", wb(c, p, "list_count").equals("1") && wb(c, p, "list_1_id").equals("axe_e"));
+        presses.open("전체", 1);
+        presses.open("axe_e", 2 + axe);
+        presses.press("별 끄기", 1, () -> wb(c, p, "favorite").equals("no"));
+        presses.press("보호권 켜기", 2, () -> wb(c, p, "protect").equals("on"));
+        presses.press("보호권 끄기", 2, () -> wb(c, p, "protect").equals("off"));
+        presses.press("시작", -1, () -> wb(c, p, "state").equals("running"));
+        // 만드는 중에는 목록 단추가 없다: 별, 보호권, 중단
+        presses.press("만드는 중 별 켜기", 0, () -> wb(c, p, "favorite").equals("yes"));
+        presses.press("만드는 중 별 끄기", 0, () -> wb(c, p, "favorite").equals("no"));
+        presses.press("만드는 중 보호권 켜기", 1, () -> wb(c, p, "protect").equals("on"));
+        presses.press("만드는 중 보호권 끄기", 1, () -> wb(c, p, "protect").equals("off"));
+        presses.press("중단", -1, () -> !wb(c, p, "state").equals("running"));
+        presses.open("목록", 0);
+        presses.press("닫기", 0, () -> closed(c, p) && !showingNow(p));
+        c.check("WS-every-button", REFS, presses.bad.isEmpty(), "누른 단추 " + presses.count + "번, 어긋난 것 " + presses.bad);
+        c.command(p, "작업대 닫기", null, 300);
+    }
+
+    /** 단추를 누른 기록. */
+    private static final class Presses {
+        private final Ctx c;
+        private final Bot bot;
+        private final List<String> bad = new ArrayList<>();
+        private int count;
+
+        Presses(Ctx c, Bot bot) {
+            this.c = c;
+            this.bot = bot;
+        }
+
+        /** @param after 누른 뒤에만 참이어야 하는 것. 누르기 전부터 참이면 누른 효과를 볼 수 없으므로 어긋난 것으로 적는다 */
+        void press(String name, int index, java.util.function.BooleanSupplier after) {
+            boolean already = after.getAsBoolean();
+            open(name, index);
+            boolean changed = c.await(after, 3_000);
+            if (already || !changed) {
+                bad.add(name + ": " + (already ? "누르기 전부터 그 상태" : "상태가 바뀌지 않음") + ", 안내=" + c.main(() -> List.copyOf(bot.take())));
+            }
+            c.ticks(10);
+        }
+
+        /** 다른 단추를 보러 가려고 누른다. 사용법 안내만 살핀다. */
+        void open(String name, int index) {
+            c.run(bot::take);
+            count++;
+            try {
+                WorkbenchScenePhases.press(c, bot, index);
+            } catch (RuntimeException none) {
+                bad.add(name + ": " + none.getMessage());
+            }
+            c.ticks(10);
+            if (bot.saw("/작업대 [")) {
+                bad.add(name + ": 사용법 안내가 나옴");
+            }
+        }
+
+        void note(String name, boolean right) {
+            if (!right || bot.saw("/작업대 [")) {
+                bad.add(name + ": 안내=" + c.main(() -> List.copyOf(bot.take())));
+            }
+        }
+    }
+
     /** 안내는 화면의 칸에 다 들어가면 화면에만, 넘치거나 칸이 없는 쪽이면 채팅으로 온다 (개발자 2026-12-24). */
     private static void notices(Ctx c, Bot p) {
         open(c, p);
@@ -301,11 +406,11 @@ final class WorkbenchScenePhases {
         return c.main(() -> java.util.List.copyOf(p.chat));
     }
 
-    /** @param index 위에서부터 0. 음수면 맨 아래 단추. @return 그때 누를 수 있던 곳의 수 */
+    /** @param index 위에서부터 0. 음수면 아래에서부터 -1. @return 그때 누를 수 있던 곳의 수 */
     private static int press(Ctx c, Bot p, int index) {
         return c.main(() -> {
             var shown = p.buttons();
-            int at = index < 0 ? shown.size() - 1 : index;
+            int at = index < 0 ? shown.size() + index : index;
             if (at < 0 || at >= shown.size()) {
                 throw new IllegalStateException("누를 단추가 없습니다: " + index + ", 화면의 단추 " + shown.size() + "개");
             }
