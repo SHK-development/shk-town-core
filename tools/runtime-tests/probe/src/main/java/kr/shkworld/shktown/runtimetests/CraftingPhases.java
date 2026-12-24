@@ -462,7 +462,7 @@ final class CraftingPhases {
         for (var line : lines) {
             if (line.contains("도면 보호권으로")) {
                 out.add("P");
-            } else if (line.contains("도면이 파괴됐어요")) {
+            } else if (line.contains("도면이 파괴됐습니다")) {
                 out.add("D");
             } else if (line.contains("남은 기회가")) {
                 var m = java.util.regex.Pattern.compile("남은 기회가 (\\d+)회로").matcher(line);

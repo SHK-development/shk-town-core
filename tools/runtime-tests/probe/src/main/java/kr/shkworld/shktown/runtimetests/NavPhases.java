@@ -37,7 +37,11 @@ final class NavPhases {
             var file = TransitProbe.data().resolve("navigation.yml");
             var text = Files.readString(file, StandardCharsets.UTF_8);
             c.check("NAV-default", "기본 navigation.yml에 섬 경계가 있다", text.contains("island-border-x: -2278") && text.contains("\ncommon:"), "");
-            Files.writeString(file, text.replace("destinations: []", """
+            // 현장 파일에는 새로 생긴 줄이 없다. 목적지 효과는 JAR 기본값으로 나와야 한다.
+            var site = text.replaceAll("(?m)^destination-effect:\\R(?:[ ]+.*\\R)+", "");
+            c.check("NAV-site-file", "시험용 현장 파일에 목적지 효과 설정이 없다",
+                    text.contains("destination-effect:") && !site.contains("destination-effect:"), "");
+            Files.writeString(file, site.replace("destinations: []", """
                     destinations:
                       - {id: mart, name: 마트, category: shop, sub: 식료품, ref: nav_mart}
                       - {id: far, name: 건너편 상점, category: shop, ref: nav_far}
@@ -79,6 +83,26 @@ final class NavPhases {
                     viaStation.contains("기차역") && direct.equals("건너편 상점") && shopsFar.startsWith("1: far|") && busFar.startsWith("0:"),
                     "1섬=" + viaStation + " 2섬=" + direct + " 상점=" + shopsFar + " 버스=" + busFar);
             c.command(p, "내비 취소", null, 300);
+
+            var watcher = c.join("nav_watcher");
+            go(c, watcher, at(c, world, FIRST, 2));
+            go(c, p, at(c, world, FIRST, 60));
+            guide(c, p, "mart");
+            int far = fireworks(c, p);
+            go(c, p, at(c, world, FIRST, 0));
+            int near = fireworks(c, p);
+            p.titles.clear();
+            c.command(p, "내비 취소", null, 300);
+            int cancelled = fireworks(c, p);
+            boolean silent = p.titles.isEmpty();
+            guide(c, p, "mart");
+            go(c, p, at(c, world, FIRST, 18));
+            boolean titled = c.await(() -> p.titles.contains("목적지 도착") && p.titles.contains("마트"), 5_000);
+            int after = fireworks(c, p);
+            c.check("NAV-effect", "목적지 효과는 가까이 간 본인에게만 보이고 취소하거나 도착하면 멈춘다. 도착 제목은 도착했을 때만 나온다",
+                    far == 0 && near > 0 && cancelled == 0 && silent && titled && after == 0 && watcher.fireworks.get() == 0,
+                    "40칸=" + far + " 20칸=" + near + " 취소 뒤=" + cancelled + " 도착 뒤=" + after + " 옆 사람=" + watcher.fireworks.get()
+                            + " 제목=" + p.titles + " 취소 때 제목 없음=" + silent);
             Files.writeString(file, text, StandardCharsets.UTF_8);
             Files.writeString(healthFile, health, StandardCharsets.UTF_8);
             c.console("shktown reload health " + Ctx.ADMIN_REASON);
@@ -99,6 +123,14 @@ final class NavPhases {
     private static void go(Ctx c, Bot p, Location to) {
         c.run(() -> p.player().teleport(to));
         c.ticks(5);
+    }
+
+    /** 지금부터 2초 동안 받은 폭죽 파티클 수. */
+    private static int fireworks(Ctx c, Bot p) {
+        c.ticks(5);
+        p.fireworks.set(0);
+        c.ticks(40);
+        return p.fireworks.get();
     }
 
     /** 안내를 시작하고 고른 목적지 ID를 돌려준다. */

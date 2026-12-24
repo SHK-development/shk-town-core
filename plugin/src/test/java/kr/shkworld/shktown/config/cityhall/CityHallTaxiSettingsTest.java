@@ -101,6 +101,6 @@ class CityHallTaxiSettingsTest {
         var messages = Messages.defaults();
         assertTrue(plain(messages.get("cityhall.taxi-no-destination")).contains("그대로"));
         assertTrue(plain(messages.get("cityhall.taxi-cooldown", "seconds", 3)).contains("3초"));
-        assertTrue(plain(messages.get("cityhall.taxi-no-safe-spot")).contains("돌려드렸어요"));
+        assertTrue(plain(messages.get("cityhall.taxi-no-safe-spot")).contains("돌려드렸습니다"));
     }
 }

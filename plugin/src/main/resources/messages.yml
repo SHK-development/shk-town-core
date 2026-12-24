@@ -1442,6 +1442,9 @@ navigation:
   current: '<name>까지 안내 중입니다. 남은 거리 <distance>m'
   started: '<name>까지 안내를 시작합니다. 거리 <distance>m'
   arrived: '<green><name>에 도착했습니다.</green>'
+  # 도착했을 때 화면 가운데 제목과 그 아래 줄
+  arrived-title: '<green>목적지 도착</green>'
+  arrived-subtitle: '<white><name></white>'
   cancelled: '안내를 멈췄습니다.'
   none: '안내 중인 목적지가 없습니다.'
   unknown: '<id> 목적지를 찾을 수 없습니다.'

@@ -240,6 +240,10 @@ final class Bot {
     final List<String> sounds = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** 이 플레이어에게 보인 피 효과의 조각 수. */
     final List<Integer> blood = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** 받은 화면 가운데 제목과 부제목. */
+    final List<String> titles = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** 받은 폭죽 파티클 수 (내비 목적지 기둥). */
+    final java.util.concurrent.atomic.AtomicInteger fireworks = new java.util.concurrent.atomic.AtomicInteger();
     private int read;
     private final java.util.Set<String> types = new java.util.TreeSet<>();
 
@@ -285,7 +289,12 @@ final class Bot {
                         && block.getState().is(net.minecraft.world.level.block.Blocks.REDSTONE_BLOCK)) {
                     blood.add(particle.count());
                 }
+                if (particle.particle().getType() == net.minecraft.core.particles.ParticleTypes.FIREWORK) {
+                    fireworks.incrementAndGet();
+                }
             }
+            case net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket title -> titles.add(title.text().getString());
+            case net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket title -> titles.add(title.text().getString());
             case ClientboundDisconnectPacket disconnect -> kickReason = disconnect.reason().getString();
             case BundlePacket<?> bundle -> bundle.subPackets().forEach(this::collect);
             default -> {

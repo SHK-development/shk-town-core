@@ -46,18 +46,18 @@ class TransitMessagesTest {
     void arrivalAndRefusalTextsCarryTheValues() {
         var station = new Station("farm", TransitMode.BUS, "농장 앞", "world", 1, 64, 1, 0, 0, java.util.Optional.empty());
 
-        assertEquals("농장 앞에 도착했어요. 요금 1,300원", plain(new TripOutcome.Arrived(station, 1300, UUID.randomUUID())));
-        assertEquals("잔액이 부족해요. 요금은 300원이에요.",
+        assertEquals("농장 앞에 도착했습니다. 요금 1,300원", plain(new TripOutcome.Arrived(station, 1300, UUID.randomUUID())));
+        assertEquals("잔액이 부족합니다. 요금은 300원입니다.",
                 plain(new TripOutcome.Refused(Refusal.INSUFFICIENT_FUNDS, null, 300)));
-        assertEquals("지금은 이용할 수 없어요. 기절한 상태에서는 탈 수 없어요.",
+        assertEquals("지금은 이용할 수 없습니다. 기절한 상태에서는 탈 수 없습니다.",
                 plain(new TripOutcome.Refused(Refusal.BLOCKED_STATE, BlockedState.FAINTED, 300)));
     }
 
     @Test
     void failureTextsTellWhatHappenedToTheMoney() {
-        assertTrue(plain(new TripOutcome.Unavailable()).contains("돈은 빠지지 않았어요"));
-        assertTrue(plain(new TripOutcome.Refunded(SafeTeleportMover.NO_SAFE_SPOT, 300)).contains("요금은 돌려드렸어요"));
-        assertTrue(plain(new TripOutcome.Refunded(SafeTeleportMover.TELEPORT_REFUSED, 300)).contains("요금은 돌려드렸어요"));
+        assertTrue(plain(new TripOutcome.Unavailable()).contains("돈은 빠지지 않았습니다"));
+        assertTrue(plain(new TripOutcome.Refunded(SafeTeleportMover.NO_SAFE_SPOT, 300)).contains("요금은 돌려드렸습니다"));
+        assertTrue(plain(new TripOutcome.Refunded(SafeTeleportMover.TELEPORT_REFUSED, 300)).contains("요금은 돌려드렸습니다"));
         assertTrue(plain(new TripOutcome.Held(UUID.randomUUID())).contains("관리자에게 문의"));
         var pending = plain(new TripOutcome.PendingEarlier(java.util.Optional.empty()));
         assertTrue(pending.contains("관리자에게 문의"), pending);

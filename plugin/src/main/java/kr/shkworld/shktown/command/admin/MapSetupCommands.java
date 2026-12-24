@@ -223,7 +223,7 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
         }
         var id = args[1];
         if (locations.registry().zone(id).isPresent()) {
-            player.sendMessage(id + "은(는) 구역입니다. /shkmap setzone을 쓰거나 다른 ID를 쓰세요.");
+            player.sendMessage(id + " ID는 이미 구역으로 등록돼 있습니다. /shkmap setzone을 쓰거나 다른 ID를 쓰세요.");
             return;
         }
         var request = editRequest(player, args, 2);
@@ -252,7 +252,7 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
         }
         var id = args[1];
         if (locations.registry().point(id).isPresent()) {
-            player.sendMessage(id + "은(는) 지점입니다. /shkmap set을 쓰거나 다른 ID를 쓰세요.");
+            player.sendMessage(id + " ID는 이미 지점으로 등록돼 있습니다. /shkmap set을 쓰거나 다른 ID를 쓰세요.");
             return;
         }
         var request = editRequest(player, args, 3);
@@ -278,7 +278,7 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
         }
         var users = locations.namedBy(id);
         if (!users.isEmpty()) {
-            player.sendMessage(id + "을(를) 쓰는 설정이 있어 지우지 않았습니다: " + String.join(", ", users));
+            player.sendMessage(id + " 자리를 쓰는 설정이 있어 지우지 않았습니다: " + String.join(", ", users));
             return;
         }
         var request = editRequest(player, args, 2);
@@ -308,7 +308,7 @@ public final class MapSetupCommands implements CommandExecutor, TabCompleter, Li
         }
         audit.recordAsync(request.done(null, "locations.yml " + section + "." + id,
                 entry == null ? "위치 삭제" : "위치 저장", before, after));
-        player.sendMessage(entry == null ? id + "을(를) 지웠습니다." : id + " = " + after + " 저장했습니다.");
+        player.sendMessage(entry == null ? id + " 자리를 지웠습니다." : id + " = " + after + " 저장했습니다.");
         if (entry != null) {
             var users = locations.usedBy(id);
             player.sendMessage(users.isEmpty()

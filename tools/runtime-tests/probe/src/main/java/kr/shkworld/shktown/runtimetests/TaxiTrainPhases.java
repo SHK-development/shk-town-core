@@ -281,7 +281,7 @@ final class TaxiTrainPhases {
             stand(c, bot, stand);
             long fare = 4_500 + 10 * 80;
             boolean called = call(c, bot, "building_03");
-            boolean told = c.await(() -> bot.saw("모두 돌려드렸어요"), 15_000);
+            boolean told = c.await(() -> bot.saw("모두 돌려드렸습니다"), 15_000);
             boolean back = c.await(() -> near(bot, stand), 5_000);
             boolean refunded = ended(c, bot, "TAXI FAILED " + fare + " " + fare + " 0", 100_000, 0);
             var again = choose(c, bot, "일반");
@@ -326,12 +326,12 @@ final class TaxiTrainPhases {
             var bot = c.join("tt_ticket");
             c.setBalance(bot, 10_000);
             stand(c, bot, gate.clone().add(40, 0, 0));
-            var away = c.commandAny(bot, "교통 기차표 2", 5_000, "판매원 가까이에서", "샀어요");
+            var away = c.commandAny(bot, "교통 기차표 2", 5_000, "판매원 가까이에서", "샀습니다");
             stand(c, bot, gate);
-            var bought = c.commandAny(bot, "교통 기차표 2", 5_000, "샀어요");
+            var bought = c.commandAny(bot, "교통 기차표 2", 5_000, "샀습니다");
             boolean two = ended(c, bot, "TICKET COMPLETED 2000 0 1000", 10_000, 2_000) && c.count(bot, TICKET) == 2;
-            var poor = c.commandAny(bot, "교통 기차표 9", 5_000, "잔액이 부족해요", "샀어요");
-            c.check("TRAIN-ticket", REFS, Ctx.has(away, "판매원 가까이에서") && Ctx.has(bought, "샀어요") && two && Ctx.has(poor, "잔액이 부족해요")
+            var poor = c.commandAny(bot, "교통 기차표 9", 5_000, "잔액이 부족합니다", "샀습니다");
+            c.check("TRAIN-ticket", REFS, Ctx.has(away, "판매원 가까이에서") && Ctx.has(bought, "샀습니다") && two && Ctx.has(poor, "잔액이 부족합니다")
                     && c.count(bot, TICKET) == 2, "멀리서=" + away + ", 구매=" + bought + ", 부족=" + poor + ", 표 " + c.count(bot, TICKET) + "장, "
                             + detail(c, bot, 10_000));
             c.run(bot::quit);
@@ -342,21 +342,21 @@ final class TaxiTrainPhases {
             stand(c, bot, gate);
             c.run(bot::take);
             useBlock(c, bot, gate);
-            boolean none = c.await(() -> bot.saw("기차표가 없어요"), 5_000);
+            boolean none = c.await(() -> bot.saw("기차표가 없습니다"), 5_000);
             c.give(bot, TICKET, 2);
             boolean waits = enter(c, bot, gate, hall) && c.count(bot, TICKET) == 1;
             stand(c, bot, hall.clone().add(40, 0, 0)); // 대기 구역을 벗어나면 되돌린다
             boolean kept = c.await(() -> near(bot, hall), 5_000);
-            boolean there = c.await(() -> bot.saw("에 도착했어요") && near(bot, platform2), T);
+            boolean there = c.await(() -> bot.saw("에 도착했습니다") && near(bot, platform2), T);
             long second = System.currentTimeMillis() / 1000 % 60;
             boolean closed = ended(c, bot, "TRAIN COMPLETED 0 0 0", c.balance(bot), 0);
             c.run(bot::take);
             stand(c, bot, gate);
             useBlock(c, bot, gate);
-            boolean cooldown = c.await(() -> bot.saw("뒤에 다시 탈 수 있어요"), 5_000);
-            boolean early = bot.saw("이제 기차를 다시 탈 수 있어요");
+            boolean cooldown = c.await(() -> bot.saw("뒤에 다시 탈 수 있습니다"), 5_000);
+            boolean early = bot.saw("이제 기차를 다시 탈 수 있습니다");
             TransitProbe.edit(c, TRAIN_COOLDOWN, "cooldown-seconds: 5 #");
-            boolean ready = c.await(() -> bot.saw("이제 기차를 다시 탈 수 있어요"), 10_000);
+            boolean ready = c.await(() -> bot.saw("이제 기차를 다시 탈 수 있습니다"), 10_000);
             TransitProbe.edit(c, "cooldown-seconds: 5 #", TRAIN_COOLDOWN);
             c.check("TRAIN-ready", REFS, !early && ready, "대기 중 알림 " + early + ", 끝난 뒤 알림 " + ready);
             c.check("TRAIN-ride", REFS, none && waits && kept && there && second <= 1 && closed && cooldown && c.count(bot, TICKET) == 1, "표 없음 " + none + ", 대기 "
@@ -372,10 +372,10 @@ final class TaxiTrainPhases {
             sneak(c, bot);
             c.ticks(20);
             boolean kept = c.main(() -> near(bot, hall));
-            var told = c.commandAny(bot, "교통 기차취소", 5_000, "기차 탑승을 취소했어요");
+            var told = c.commandAny(bot, "교통 기차취소", 5_000, "기차 탑승을 취소했습니다");
             boolean back = c.await(() -> near(bot, platform), 5_000);
             boolean closed = ended(c, bot, "TRAIN CANCELLED 0 0 0", c.balance(bot), 0);
-            c.check("TRAIN-cancel", REFS, waits && kept && Ctx.has(told, "취소했어요") && back && closed && c.count(bot, TICKET) == 0,
+            c.check("TRAIN-cancel", REFS, waits && kept && Ctx.has(told, "취소했습니다") && back && closed && c.count(bot, TICKET) == 0,
                     "대기 " + waits + ", 웅크려도 유지 " + kept + ", 취소=" + told + ", 승강장 " + back + ", 표 "
                             + c.count(bot, TICKET) + "장, 기록 [" + TransitProbe.trip(c, bot) + "]");
             c.run(bot::quit);
@@ -388,7 +388,7 @@ final class TaxiTrainPhases {
             c.run(bot::quit);
             c.ticks(40);
             var back = c.join("tt_trainquit");
-            boolean told = c.await(() -> back.saw("승강장으로 돌아왔어요") && near(back, platform), 10_000);
+            boolean told = c.await(() -> back.saw("승강장으로 돌아왔습니다") && near(back, platform), 10_000);
             c.check("TRAIN-quit", REFS, waits && told && c.count(back, TICKET) == 0 && TransitProbe.trip(c, back).startsWith("TRAIN CANCELLED"),
                     "대기 " + waits + ", 승강장 " + told + ", 표 " + c.count(back, TICKET) + "장, 기록 [" + TransitProbe.trip(c, back) + "]");
             c.run(back::quit);
@@ -399,13 +399,13 @@ final class TaxiTrainPhases {
             c.give(bot, TICKET, 1);
             boolean waits = enter(c, bot, gate, hall);
             fill(c, platform2, Material.STONE);
-            boolean told = c.await(() -> bot.saw("기차표 1장을 돌려드렸어요") && near(bot, platform), T);
+            boolean told = c.await(() -> bot.saw("기차표 1장을 돌려드렸습니다") && near(bot, platform), T);
             fill(c, platform2, Material.AIR);
             boolean returned = c.count(bot, TICKET) == 1 && ended(c, bot, "TRAIN FAILED 0 0 0", c.balance(bot), 0);
             boolean again = enter(c, bot, gate, hall);
             c.check("TRAIN-fail", REFS, waits && told && returned && again, "대기 " + waits + ", 반환·승강장 " + told + ", 표·기록 " + returned
                     + ", 바로 다시 탐 " + again);
-            c.commandAny(bot, "교통 기차취소", 5_000, "취소했어요");
+            c.commandAny(bot, "교통 기차취소", 5_000, "취소했습니다");
             c.run(bot::quit);
         });
     }
@@ -414,7 +414,7 @@ final class TaxiTrainPhases {
         stand(c, bot, gate);
         c.run(bot::take);
         useBlock(c, bot, gate);
-        return c.await(() -> bot.saw("기차표 1장을 사용했어요") && near(bot, hall), 10_000);
+        return c.await(() -> bot.saw("기차표 1장을 사용했습니다") && near(bot, hall), 10_000);
     }
 
     // --- 강제 종료와 복구 ---
@@ -457,7 +457,7 @@ final class TaxiTrainPhases {
             var bus = c.join("tt_crash_bus");
             var riding = c.join("tt_crash_ride");
             var waiting = c.join("tt_crash_wait");
-            boolean ticket = c.await(() -> train.saw("기차표 1장을 돌려드렸어요"), 10_000) && c.count(train, TICKET) == 1;
+            boolean ticket = c.await(() -> train.saw("기차표 1장을 돌려드렸습니다"), 10_000) && c.count(train, TICKET) == 1;
             boolean settled = ended(c, bus, "BUS COMPLETED 500 0 250", 50_000, 500);
             var refund = " " + FARE + " " + FARE + " 0";
             boolean first = ended(c, riding, "TAXI FAILED" + refund, 50_000, 0);

@@ -95,7 +95,7 @@ final class TaxiScenePhases {
                     return seat != null && !seat.equals(lost);
                 }, 1_000) ? 1 : 0;
             }
-            boolean told = c.await(() -> bot.saw("모두 돌려드렸어요"), 5_000);
+            boolean told = c.await(() -> bot.saw("모두 돌려드렸습니다"), 5_000);
             boolean back = c.await(() -> near(bot, stand), 5_000);
             boolean refunded = ended(c, bot, "TAXI FAILED " + fare + " " + fare + " 0", 100_000, 0);
             c.ticks(5);
@@ -121,7 +121,7 @@ final class TaxiScenePhases {
             var bot = caller(c, "ts_faint", stand);
             boolean seated = TaxiTrainPhases.call(c, bot, "building_01") && c.await(() -> bot.player().isInsideVehicle(), 8_000);
             c.console("shkvitals set ts_faint health 0");
-            boolean told = c.await(() -> bot.saw("모두 돌려드렸어요"), 5_000);
+            boolean told = c.await(() -> bot.saw("모두 돌려드렸습니다"), 5_000);
             boolean back = c.await(() -> near(bot, stand), 5_000);
             boolean refunded = ended(c, bot, "TAXI FAILED " + fare + " " + fare + " 0", 100_000, 0);
             boolean held = c.main(() -> !bot.player().teleport(stand.clone().add(20, 0, 0)) && near(bot, stand));

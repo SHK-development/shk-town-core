@@ -14,7 +14,7 @@ import java.util.Optional;
  */
 public final class ServiceGate {
     /** 문구 파일을 읽기 전·읽지 못했을 때의 기본 거절 문구. 운영 문구는 messages.yml common.draining. */
-    public static final String DEFAULT_REFUSAL = "서버 종료를 준비 중이라 새 요청을 받지 않아요. 잠시 후 다시 이용해 주세요.";
+    public static final String DEFAULT_REFUSAL = "서버 종료를 준비 중이라 새 요청을 받지 않습니다. 잠시 후 다시 이용해 주세요.";
 
     public enum State { OPEN, DRAINING, STOPPING }
 

@@ -84,7 +84,7 @@ final class VitalsPhases {
     private static boolean set(Ctx c, Bot bot, String target, double value) {
         return c.await(() -> {
             var lines = c.command(bot, "shkvitals set " + target + " hunger " + value, "hunger", 3_000);
-            return Ctx.has(lines, "정했어요");
+            return Ctx.has(lines, "정했습니다");
         }, T);
     }
 

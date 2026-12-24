@@ -383,7 +383,7 @@ final class EquipmentPhases {
             openStation(c, p);
             click(c, p, 0, ClickType.LEFT);
             c.ticks(3);
-            var poor = clickReply(c, p, 15, "돈은 빠지지 않았어요");
+            var poor = clickReply(c, p, 15, "돈은 빠지지 않았습니다");
             boolean told = c.await(() -> titleNow(p).contains("비용이 부족해"), T);
             c.check("EQ-repair-poor", "돈이 모자라면 수리되지 않고 잔액과 장비가 그대로이며 창 제목에 이유가 보인다", told && c.balance(p) == 100
                     && state(at(c, p, 0)).contains("5 / 10"), poor + " 잔액=" + c.balance(p) + " " + state(at(c, p, 0)));

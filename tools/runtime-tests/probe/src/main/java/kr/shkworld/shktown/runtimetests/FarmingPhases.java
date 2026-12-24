@@ -255,7 +255,7 @@ final class FarmingPhases {
     /** 서류를 사서 밭 i에 등록한다. 반환: 등록 성공. */
     static boolean claim(Ctx c, Bot p, int slot, int plot) {
         c.setBalance(p, slot == 1 ? 10_000 : 500_000);
-        c.command(p, "농지 서류구매 " + slot, "샀어요", T);
+        c.command(p, "농지 서류구매 " + slot, "샀습니다", T);
         hold(c, p, c.main(() -> firstDeed(p.player())));
         useDeed(c, p, crop(plot, 0, 0));
         return c.await(() -> owned(c, "P" + plot) == 1 && c.count(p, slot == 1 ? DEED_1 : DEED_2) == 0, T);
@@ -357,12 +357,12 @@ final class FarmingPhases {
         c.scenario("FARM-C1-deed-purchase", "FARMING-DEC-004", () -> {
             var none = c.join("s8fm_nolic" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x1000, 0x10000)));
             c.setBalance(none, 10_000);
-            var refused = c.commandAny(none, "농지 서류구매 1", T, "라이센스가 필요", "샀어요");
+            var refused = c.commandAny(none, "농지 서류구매 1", T, "라이센스가 필요", "샀습니다");
             var p = farmer(c, "s8fm_deed", 9, 0);
             c.setBalance(p, 20_000);
-            var first = c.command(p, "농지 서류구매 1", "샀어요", T);
-            var dup = c.commandAny(p, "농지 서류구매 1", T, "이미 1번째 농지 구매 서류", "샀어요");
-            var second = c.commandAny(p, "농지 서류구매 2", T, "5급 이상", "샀어요");
+            var first = c.command(p, "농지 서류구매 1", "샀습니다", T);
+            var dup = c.commandAny(p, "농지 서류구매 1", T, "이미 1번째 농지 구매 서류", "샀습니다");
+            var second = c.commandAny(p, "농지 서류구매 2", T, "5급 이상", "샀습니다");
             c.check("FARM-C1-deed-purchase", "FARMING-DEC-004", Ctx.has(refused, "라이센스가 필요") && c.balance(none) == 10_000
                             && c.count(p, DEED_1) == 1 && c.balance(p) == 10_000 && Ctx.has(dup, "이미 1번째")
                             && Ctx.has(second, "5급 이상") && c.count(p, DEED_2) == 0,
@@ -381,7 +381,7 @@ final class FarmingPhases {
         var owner = farmer(c, "s8fm_own", 9, 0);
         c.scenario("FARM-C3-deed-use", "FARMING-REQ-002", () -> {
             c.setBalance(owner, 10_000);
-            c.command(owner, "농지 서류구매 1", "샀어요", T);
+            c.command(owner, "농지 서류구매 1", "샀습니다", T);
             hold(c, owner, c.main(() -> firstDeed(owner.player())));
             boolean outside = useDeed(c, owner, new Location(world(), 1095, Y + 1, 1095));
             c.ticks(20);
@@ -390,7 +390,7 @@ final class FarmingPhases {
             c.await(() -> owned(c, "P0") == 1, T);
             c.ticks(20);
             var info = c.command(owner, "농지", "2번째 농지", T);
-            var again = c.commandAny(owner, "농지 서류구매 1", T, "이미 1번째 농지를 가지고", "샀어요");
+            var again = c.commandAny(owner, "농지 서류구매 1", T, "이미 1번째 농지를 가지고", "샀습니다");
             c.check("FARM-C3-deed-use", "FARMING-REQ-002, DEC-004", outside && keptOutside == 1 && owned(c, "P0") == 1
                             && c.count(owner, DEED_1) == 0 && Ctx.has(info, "1번째 농지: P0") && Ctx.has(again, "이미 1번째"),
                     "밖 사용 취소=" + outside + " 유지=" + keptOutside + " 소유=" + owned(c, "P0") + " /농지=" + info
@@ -403,7 +403,7 @@ final class FarmingPhases {
             var b = farmer(c, "s8fm_rb", 9, 0);
             for (var p : new Bot[]{a, b}) {
                 c.setBalance(p, 10_000);
-                c.command(p, "농지 서류구매 1", "샀어요", T);
+                c.command(p, "농지 서류구매 1", "샀습니다", T);
                 hold(c, p, c.main(() -> firstDeed(p.player())));
             }
             // 같은 틱에 같은 밭(P2)에 사용: 캐시 확인은 둘 다 통과하고 DB(PK)가 하나만 받는다.
@@ -578,7 +578,7 @@ final class FarmingPhases {
                 var outside = signEdits(c, user, staff, new Location(world(), 1000, Y + 30, 970), opened);
                 var inside = signEdits(c, user, staff, crop(15, 0, 0).add(0, 1, 0), opened);
                 var expected = "염료 유저=false 운영진=true 창=[s8sg_user=false, s8sg_staff=true]";
-                boolean told = user.messages.stream().anyMatch(m -> m.contains("표지판은 고칠 수 없어요"))
+                boolean told = user.messages.stream().anyMatch(m -> m.contains("표지판은 고칠 수 없습니다"))
                         && user.messages.stream().anyMatch(m -> m.contains("농사 구역은 보호"));
                 c.check("WORLD-guard-sign", "POL-124", outside.equals(expected) && inside.equals(expected) && told,
                         "구역 밖: " + outside + " / 농사 구역: " + inside + " / 안내=" + told);
@@ -595,12 +595,12 @@ final class FarmingPhases {
             c.ticks(10);
             harvest(c, owner, at);
             boolean keptOn = point(c, at) >= 0;
-            var offText = c.command(owner, "농사보호 끄기", "껐어요", T);
+            var offText = c.command(owner, "농사보호 끄기", "껐습니다", T);
             boolean saved = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_settings WHERE player_uuid = ?"
                     + " AND setting_key = 'farming.protect-unripe' AND setting_value = 'false'", owner.id.toString()) == 1, T);
             harvest(c, owner, at);
             boolean removedOff = point(c, at) < 0;
-            var onText = c.command(owner, "농사보호 켜기", "켰어요", T);
+            var onText = c.command(owner, "농사보호 켜기", "켰습니다", T);
             boolean back = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM player_settings WHERE player_uuid = ?"
                     + " AND setting_key = 'farming.protect-unripe' AND setting_value = 'true'", owner.id.toString()) == 1, T);
             hold(c, owner, Ctx.item(SOY_SEED, 2));
@@ -618,7 +618,7 @@ final class FarmingPhases {
         c.scenario("FARM-F3-seed-kept", "씨앗 소모 방지 버프 (core/buffs.md 15번)", () -> {
             // 시험 장비가 씨앗 소모 방지 100%를 준다. 심을 때 돌려받은 작물은 부숴도 씨앗이 다시 나오지 않아야 한다.
             var at = crop(0, 3, 1);
-            c.command(owner, "농사보호 끄기", "껐어요", T);
+            c.command(owner, "농사보호 끄기", "껐습니다", T);
             c.clearInventory(owner);
             hold(c, owner, Ctx.item("shktown:facility_hardtack", 1));
             c.command(owner, "장비 착용", "착용했습니다", T);
@@ -643,7 +643,7 @@ final class FarmingPhases {
                     "심기=" + planted + " 방지=" + returned + " 제거=" + removed + " 부순 뒤=" + afterKept + " / 보통 심기=" + again
                             + " 심은 뒤=" + planting + " 부순 뒤 2개=" + plain);
             c.clearInventory(owner);
-            c.command(owner, "농사보호 켜기", "켰어요", T);
+            c.command(owner, "농사보호 켜기", "켰습니다", T);
         });
 
         c.scenario("FARM-G1-promotion", "FARMING-REQ-008", () -> {
@@ -737,9 +737,9 @@ final class FarmingPhases {
             hold(c, p, Ctx.item(SOY_SEED, 1));
             boolean replant = plant(c, p, crop(1, 2, 1), "soybean");
             c.setBalance(p, 10_000);
-            var rebuy = c.commandAny(p, "농지 서류구매 1", T, "샀어요", "이미");
+            var rebuy = c.commandAny(p, "농지 서류구매 1", T, "샀습니다", "이미");
             c.check("FARM-I1-revoke", "FARMING-DEC-013", claimed && owned(c, "P1") == 0 && records(c, "P1") == 0 && cropsGone
-                            && !replant && Ctx.has(rebuy, "샀어요"),
+                            && !replant && Ctx.has(rebuy, "샀습니다"),
                     "정보=" + info + " 회수=" + lines + " 소유=" + owned(c, "P1") + " 기록=" + records(c, "P1") + " 작물 제거="
                             + cropsGone + " 회수 후 심기=" + replant + " 재구매=" + rebuy);
         });
@@ -811,7 +811,7 @@ final class FarmingPhases {
             });
             var before = c.main(() -> groundIds(12));
             c.setBalance(p, 10_000);
-            c.command(p, "농지 서류구매 1", "샀어요", T);
+            c.command(p, "농지 서류구매 1", "샀습니다", T);
             hold(c, p, c.main(() -> firstDeed(p.player())));
             useDeed(c, p, crop(12, 3, 3));
             c.ticks(60);
@@ -903,7 +903,7 @@ final class FarmingPhases {
 
             var p = farmer(c, "s8fp_buy", 9, 0);
             c.setBalance(p, 10_000);
-            c.command(p, "농지 서류구매 1", "샀어요", T);
+            c.command(p, "농지 서류구매 1", "샀습니다", T);
             hold(c, p, c.main(() -> firstDeed(p.player())));
             useDeed(c, p, new Location(world(), 1080.5, BUILT_Y + 1, 1020.5));
             c.check("FARM-P4-claim-imported", "FARMING-REQ-002", c.await(() -> owned(c, "F1") == 1, T), "F1 소유=" + owned(c, "F1"));

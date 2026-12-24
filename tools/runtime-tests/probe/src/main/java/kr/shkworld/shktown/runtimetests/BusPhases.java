@@ -123,7 +123,7 @@ final class BusPhases {
             double before = c.balance(rider);
             c.run(rider::take);
             boolean came = clickBoard(c, rider);
-            var told = c.commandAny(rider, BOARD, 5_000, "아직 준비 중이라 탈 수 없어요");
+            var told = c.commandAny(rider, BOARD, 5_000, "아직 준비 중이라 탈 수 없습니다");
             c.check("BUS-no-cabin", REFS, came && Ctx.has(told, "아직 준비 중") && c.balance(rider) == before
                     && trips(c, rider) == 0, "안내 " + came + ", 신청=" + told + ", " + detail(c, rider, before));
         });
@@ -171,7 +171,7 @@ final class BusPhases {
                 rider.player().performCommand(BOARD);
                 rider.player().performCommand(BOARD);
             });
-            boolean inside = c.await(() -> rider.saw("버스를 탔어요") && near(rider, cabin), T);
+            boolean inside = c.await(() -> rider.saw("버스를 탔습니다") && near(rider, cabin), T);
             // 타고 있는 동안 못 쓰는 아이템(휴대폰)을 든 채로 누른다. 우클릭하면 바로 쓰이는 아이템(추가 인벤토리 확장권)으로도
             // 누르는데, 벨을 누르면 금방 내리므로 같은 틱에 이어서 누른다
             boolean phone = WorkbenchPhases.holdFrom(c, rider, "shktown:service_smartphone");
@@ -182,14 +182,14 @@ final class BusPhases {
                 rider.useOn(bell.getBlock());
                 inventory.setItemInMainHand(Ctx.item(TICKET, 1));
                 rider.useOn(bell.getBlock());
-                boolean left = inventory.getItemInMainHand().equals(Ctx.item(TICKET, 1)) && !rider.saw("에서 내렸어요");
+                boolean left = inventory.getItemInMainHand().equals(Ctx.item(TICKET, 1)) && !rider.saw("에서 내렸습니다");
                 inventory.addItem(held);
                 return left;
             });
-            boolean quiet = c.main(() -> !rider.saw("음식과 회복 아이템만") && !rider.saw("스마트폰을 쓸 수 없어요"));
+            boolean quiet = c.main(() -> !rider.saw("음식과 회복 아이템만") && !rider.saw("스마트폰을 쓸 수 없습니다"));
             boolean pressed = c.main(() -> ((org.bukkit.block.data.Powerable) bell.getBlock().getBlockData()).isPowered());
-            boolean rang = c.await(() -> rider.saw("하차벨을 눌렀어요") || rider.saw("에서 내렸어요"), 5_000);
-            boolean alighted = c.await(() -> rider.saw("에서 내렸어요"), T);
+            boolean rang = c.await(() -> rider.saw("하차벨을 눌렀습니다") || rider.saw("에서 내렸습니다"), 5_000);
+            boolean alighted = c.await(() -> rider.saw("에서 내렸습니다"), T);
             c.ticks(10);
             boolean there = c.main(() -> near(rider, workshop) || near(rider, cityhall));
             useBlock(c, rider, bell.clone().add(0, 1, 0));
@@ -208,9 +208,9 @@ final class BusPhases {
             boolean far = reserveFar(c, rider);
             c.run(() -> rider.player().setRotation(170, 40));
             c.ticks(30);
-            boolean kept = c.main(() -> rider.saw("버스 도착까지") && !rider.saw("취소했어요")) && before - c.balance(rider) == 500;
+            boolean kept = c.main(() -> rider.saw("버스 도착까지") && !rider.saw("취소했습니다")) && before - c.balance(rider) == 500;
             sneak(c, rider);
-            boolean sneaked = c.await(() -> rider.saw("버스 대기를 취소했어요"), 5_000) && ended(c, rider, CANCELLED, before, 0);
+            boolean sneaked = c.await(() -> rider.saw("버스 대기를 취소했습니다"), 5_000) && ended(c, rider, CANCELLED, before, 0);
             var first = detail(c, rider, before);
             var quitter = c.join("bus_quitter");
             c.setBalance(quitter, 10_000);
@@ -240,10 +240,10 @@ final class BusPhases {
                 return event.useInteractedBlock() == Event.Result.DENY;
             });
             c.run(() -> rider.player().performCommand("교통 버스취소"));
-            boolean cancelled = c.await(() -> rider.saw("버스 대기를 취소했어요"), 5_000) && ended(c, rider, CANCELLED, before, 0);
+            boolean cancelled = c.await(() -> rider.saw("버스 대기를 취소했습니다"), 5_000) && ended(c, rider, CANCELLED, before, 0);
             boolean none = c.main(() -> value(rider, "wait_state").equals("none"));
-            var again = c.commandAny(rider, "교통 버스취소", 5_000, "예약한 버스가 없어요");
-            c.check("BUS-cancel", REFS, far && shown && noEdit && cancelled && none && Ctx.has(again, "예약한 버스가 없어요"), "예약 " + far
+            var again = c.commandAny(rider, "교통 버스취소", 5_000, "예약한 버스가 없습니다");
+            c.check("BUS-cancel", REFS, far && shown && noEdit && cancelled && none && Ctx.has(again, "예약한 버스가 없습니다"), "예약 " + far
                     + ", 화면 값 " + shown + ", 표지판 편집 막음 " + noEdit + ", 취소 " + cancelled + "/" + none + ", " + detail(c, rider, before));
         });
 
@@ -256,11 +256,11 @@ final class BusPhases {
             stand(c, other, furniture);
             boolean together = board(c, other, cabin);
             boolean warned = c.await(() -> rider.saw("도착 시 자동으로 하차됩니다"), 60_000);
-            boolean first = c.main(() -> !other.saw("에서 내렸어요") && near(other, cabin) && near(rider, cabin));
+            boolean first = c.main(() -> !other.saw("에서 내렸습니다") && near(other, cabin) && near(rider, cabin));
             boolean forced = c.await(() -> rider.saw("도착해 자동으로 하차했습니다"), 40_000);
             c.ticks(10);
             boolean there = c.main(() -> near(rider, cityhall));
-            c.commandAny(other, "교통 하차", T, "에서 내렸어요");
+            c.commandAny(other, "교통 하차", T, "에서 내렸습니다");
             boolean paid = ended(c, rider, PAID, before, 500);
             c.check("BUS-hub", REFS, inside && together && warned && first && forced && there && paid, "객실 " + inside + "/" + together
                     + ", 두 번째 경고 " + warned + "/" + first + ", 세 번째 하차 " + forced + "/" + there + ", " + detail(c, rider, before));
@@ -292,10 +292,10 @@ final class BusPhases {
             var toggled = c.main(rider::take).stream().filter(line -> !line.startsWith("[bar]")).toList();
             c.ticks(140); // 다음 정류장을 지나도 내리지 않는다
             boolean stays = c.main(() -> near(rider, cabin));
-            c.commandAny(rider, "교통 하차 bus_furniture", 5_000, "하차를 예약했습니다", "에서 내렸어요");
+            c.commandAny(rider, "교통 하차 bus_furniture", 5_000, "하차를 예약했습니다", "에서 내렸습니다");
             boolean alighted = c.await(() -> near(rider, furniture), T);
             c.check("BUS-premium", REFS, inside && Ctx.has(refused, "프리미엄 이용자만") && stopped && moving && Ctx.has(toggled, "하차를 예약했습니다")
-                    && Ctx.has(toggled, "하차벨을 눌렀어요") && Ctx.has(toggled, "하차벨을 껐어요") && stays && alighted,
+                    && Ctx.has(toggled, "하차벨을 눌렀습니다") && Ctx.has(toggled, "하차벨을 껐습니다") && stays && alighted,
                     "객실 " + inside + ", 일반=" + refused + ", 예약·벨·벨=" + toggled + ", 계속 탐 " + stays + ", 예약한 곳 하차 " + alighted);
         });
 
@@ -312,13 +312,13 @@ final class BusPhases {
             boolean own = refused(c, rider, "/교통 하차");
             c.ticks(45); // 안내는 2초에 한 번만 보낸다
             c.run(() -> other.player().damage(1, rider.player()));
-            boolean attack = c.await(() -> rider.saw("타고 있는 동안에는 공격할 수 없어요"), 3_000);
+            boolean attack = c.await(() -> rider.saw("타고 있는 동안에는 공격할 수 없습니다"), 3_000);
             var cells = c.main(() -> rider.player().getLocation());
             c.run(() -> rider.sendMove(0.5, 0));
             c.ticks(10);
             boolean walks = c.main(() -> rider.player().getLocation().distanceSquared(cells) > 0.01 && near(rider, cabin));
-            c.commandAny(rider, "교통 하차", T, "에서 내렸어요");
-            c.commandAny(other, "교통 하차", T, "에서 내렸어요");
+            c.commandAny(rider, "교통 하차", T, "에서 내렸습니다");
+            c.commandAny(other, "교통 하차", T, "에서 내렸습니다");
             boolean outside = !denied(c, rider, Material.ENDER_PEARL) && !refused(c, rider, "/spawn");
             c.check("BUS-rules", REFS, inside && pearl && fruit && !bread && spawn && !own && attack && walks && outside,
                     "객실 " + inside + ", 막음: 진주 " + pearl + " 후렴과 " + fruit + " 빵 " + bread + " /spawn " + spawn + " /교통 " + own + " 공격 " + attack
@@ -335,17 +335,17 @@ final class BusPhases {
             c.ticks(80);
             c.run(() -> victim.player().damage(1, rider.player()));
             boolean safe = c.await(() -> rider.saw("정류장과 역 안에서는"), 3_000);
-            var free = c.commandAny(victim, BOARD, 5_000, "버스 도착까지", "버스를 탔어요", "전투가 끝난 지");
+            var free = c.commandAny(victim, BOARD, 5_000, "버스 도착까지", "버스를 탔습니다", "전투가 끝난 지");
             sneak(c, victim);
             c.ticks(20);
             if (c.main(() -> near(victim, cabin))) {
-                c.commandAny(victim, "교통 하차", T, "에서 내렸어요");
+                c.commandAny(victim, "교통 하차", T, "에서 내렸습니다");
             }
             stand(c, victim, cityhall.clone().add(0, 0, 20));
             stand(c, rider, cityhall.clone().add(1, 0, 20));
             c.run(() -> victim.player().damage(1, rider.player()));
             stand(c, victim, cityhall);
-            var blocked = c.commandAny(victim, BOARD, 5_000, "전투가 끝난 지", "버스 도착까지", "버스를 탔어요");
+            var blocked = c.commandAny(victim, BOARD, 5_000, "전투가 끝난 지", "버스 도착까지", "버스를 탔습니다");
             c.check("BUS-combat", REFS, safe && !Ctx.has(free, "전투가 끝난 지") && Ctx.has(blocked, "전투가 끝난 지"),
                     "구역=" + zone + ", 구역 안 공격 막음 " + safe + ", 그 뒤 신청=" + free + ", 밖에서 맞은 뒤 신청=" + blocked);
             c.run(victim::quit);
@@ -400,7 +400,7 @@ final class BusPhases {
             boolean again = board(c, bot, cabin);
             c.run(() -> bot.sendMove(0, 6)); // 봇은 이동 패킷을 잇달아 보내도 자리가 쌓이지 않는다
             double walked = c.main(() -> bot.player().getLocation().distance(cabin));
-            boolean kept = ended(c, bot, PAID, 10_000, 500) && c.main(() -> bot.saw("버스에서 내렸어요"));
+            boolean kept = ended(c, bot, PAID, 10_000, 500) && c.main(() -> bot.saw("버스에서 내렸습니다"));
             c.check("BUS-left", REFS, inside && refunded && again && kept, "객실 " + inside + "/" + again + ", 옮겨지면 환불 " + refunded + " " + moved
                     + ", 걸어서 " + walked + "블록 나가면 정산 " + kept + " " + detail(c, bot, 10_000));
             TransitProbe.edit(c, "cabin-radius: 4", "cabin-radius: 24");
@@ -448,11 +448,11 @@ final class BusPhases {
             c.setBalance(bot, 10_000);
             stand(c, bot, a);
             boolean stands = clickBoard(c, bot);
-            var refused = c.commandAny(bot, "교통 이용 bus_cityhall_east", 5_000, "없어요", "갈 수 없어요", "도착했어요");
-            var arrived = c.commandAny(bot, "교통 이용 island2_b", 5_000, "도착했어요");
+            var refused = c.commandAny(bot, "교통 이용 bus_cityhall_east", 5_000, "없습니다", "갈 수 없습니다", "도착했습니다");
+            var arrived = c.commandAny(bot, "교통 이용 island2_b", 5_000, "도착했습니다");
             boolean there = c.main(() -> near(bot, b));
             c.ticks(20);
-            c.check("BUS-teleport", REFS, !opened.equals(shipped) && stands && !Ctx.has(refused, "도착했어요") && there
+            c.check("BUS-teleport", REFS, !opened.equals(shipped) && stands && !Ctx.has(refused, "도착했습니다") && there
                     && 10_000 - c.balance(bot) == 500, "안내 " + stands + ", 1섬 정류장=" + refused + ", 이동=" + arrived + "/" + there
                             + ", 기록 [" + trip(c, bot) + "], 낸 돈 " + (10_000 - c.balance(bot)));
             c.run(bot::quit);
@@ -470,7 +470,7 @@ final class BusPhases {
             bot.take();
             bot.player().performCommand(BOARD);
         });
-        return c.await(() -> bot.saw("버스를 탔어요") && near(bot, cabin), T);
+        return c.await(() -> bot.saw("버스를 탔습니다") && near(bot, cabin), T);
     }
 
     /** 버스가 오려면 5초 넘게 남았을 때 신청한다. */

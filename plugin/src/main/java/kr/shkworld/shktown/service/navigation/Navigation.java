@@ -7,6 +7,7 @@ import kr.shkworld.shktown.core.navigation.NavGuide;
 import kr.shkworld.shktown.core.navigation.NavIslands;
 import kr.shkworld.shktown.message.Messages;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
@@ -20,6 +21,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,13 +36,14 @@ import java.util.stream.Stream;
 /**
  * 내비 (navigation.md). 목적지는 {@code plugins/SHKTown/navigation.yml}에서 읽는다. 상태는 메인 스레드에서 바꾼다.
  *
- * <p>Core는 목적지 설정, 도착 판정, 상태 값(거리·방향)까지만 한다. 화면 안내 방식(HUD·액션바 등)은 UI가 상태 값으로
- * 정한다 (NAV-OPEN-001).
+ * <p>화면 위 안내(HUD)는 UI가 상태 값(거리·방향)으로 그린다 (NAV-OPEN-001). Core는 목적지 파티클과 도착 제목을 보낸다.
  */
 public final class Navigation implements Listener {
     static final String ADMIN_PERMISSION = "shktown.nav.admin";
     private static final long CHECK_PERIOD_TICKS = 10;
     private static final int LIST_LIMIT = 20;
+    private static final Title.Times ARRIVAL_TIMES =
+            Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(1500), Duration.ofMillis(300));
 
     private final JavaPlugin plugin;
     private final Messages messages;
@@ -48,6 +51,7 @@ public final class Navigation implements Listener {
     private final File file;
     private volatile NavDestinations destinations = NavDestinations.empty();
     private volatile double arrivalRadius = 5;
+    private volatile DestinationEffect effect = DestinationEffect.OFF;
     /** 두 섬을 나누는 기준 (navigation.yml island-border-x). */
     private volatile NavIslands islands = NavIslands.BY_WORLD;
     private final Map<UUID, NavDestination> active = new ConcurrentHashMap<>();
@@ -110,7 +114,7 @@ public final class Navigation implements Listener {
         // 다른 플러그인(Multiverse 등)이 불러오는 월드까지 보이도록 모든 플러그인이 켜진 다음 틱에 읽는다.
         plugin.getServer().getScheduler().runTask(plugin, () -> reload(plugin.getServer().getConsoleSender()));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::checkArrivals, CHECK_PERIOD_TICKS, CHECK_PERIOD_TICKS);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::guideActive, CHECK_PERIOD_TICKS, CHECK_PERIOD_TICKS);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::refreshPopups, POPUP_REFRESH_TICKS, POPUP_REFRESH_TICKS);
         Objects.requireNonNull(plugin.getCommand("내비"), "plugin.yml에 없는 명령: 내비")
                 .setExecutor((sender, command, label, args) -> {
@@ -164,6 +168,7 @@ public final class Navigation implements Listener {
                 world -> plugin.getServer().getWorld(world) != null, locations.registry());
         loaded.warnings().forEach(warning -> plugin.getLogger().warning("navigation.yml " + warning));
         arrivalRadius = radius;
+        effect = DestinationEffect.parse(yaml, warning -> plugin.getLogger().warning("navigation.yml " + warning));
         var border = yaml.get("island-border-x");
         if (!(border instanceof Number) && !"".equals(border)) {
             plugin.getLogger().warning("navigation.yml island-border-x가 숫자가 아니어서 섬을 월드로만 나눕니다: " + border);
@@ -293,22 +298,32 @@ public final class Navigation implements Listener {
 
     // ---------------------------------------------------------------- 도착
 
-    /** 목적지와 같은 월드에서만 도착을 판정한다. 다른 월드의 정류장 근처는 최종 도착이 아니므로 안내를 끝내지 않는다. */
-    private void checkArrivals() {
-        double limit = arrivalRadius * arrivalRadius;
+    /** 안내 중인 사람마다 도착했으면 안내를 끝내고, 아니면 안내 지점의 효과를 보여 준다. */
+    private void guideActive() {
         for (var entry : active.entrySet()) {
             var player = plugin.getServer().getPlayer(entry.getKey());
             var destination = entry.getValue();
-            if (player == null || !player.getWorld().getName().equals(destination.world())) {
+            if (player == null) {
                 continue;
             }
-            var location = player.getLocation();
-            if (destination.distanceSquared(location.getX(), location.getY(), location.getZ()) <= limit
-                    && active.remove(entry.getKey(), destination)) {
+            if (!arrived(player, destination)) {
+                if (effect.enabled()) {
+                    target(player, destination).point().ifPresent(point -> effect.show(player, point));
+                }
+            } else if (active.remove(entry.getKey(), destination)) {
                 hidePopup(entry.getKey());
                 messages.send(player, "navigation.arrived", "name", destination.name());
+                player.showTitle(Title.title(messages.get("navigation.arrived-title"),
+                        messages.get("navigation.arrived-subtitle", "name", destination.name()), ARRIVAL_TIMES));
             }
         }
+    }
+
+    /** 목적지와 같은 월드에서만 도착을 판정한다. 다른 월드의 정류장 근처는 최종 도착이 아니므로 안내를 끝내지 않는다. */
+    private boolean arrived(Player player, NavDestination destination) {
+        var location = player.getLocation();
+        return player.getWorld().getName().equals(destination.world())
+                && destination.distanceSquared(location.getX(), location.getY(), location.getZ()) <= arrivalRadius * arrivalRadius;
     }
 
     @EventHandler

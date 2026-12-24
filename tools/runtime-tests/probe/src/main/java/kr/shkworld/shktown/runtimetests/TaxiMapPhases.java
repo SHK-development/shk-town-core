@@ -150,7 +150,7 @@ final class TaxiMapPhases {
             boolean asked = confirmScreen(c, bot, stand, name);
             TransitProbe.stand(c, bot, other);
             boolean pressed = press(c, bot, at(PAY_X, PAY_Y));
-            boolean told = c.await(() -> bot.saw("부를 수 있는 곳에서 멀어졌어요"), 5_000);
+            boolean told = c.await(() -> bot.saw("부를 수 있는 곳에서 멀어졌습니다"), 5_000);
             c.ticks(40);
             boolean kept = c.balance(bot) == 100_000 && c.main(() -> TransitProbe.near(bot, other) && scene(bot) == null);
             c.check("TAXIMAP-away", REFS, asked && pressed && told && kept, "확인 화면 " + asked + ", 안내 " + told + ", 결제·이동 없이 닫힘 " + kept);
@@ -179,7 +179,7 @@ final class TaxiMapPhases {
             boolean asked = confirmScreen(c, bot, stand, name);
             TransitProbe.fill(c, building, Material.STONE);
             boolean pressed = press(c, bot, at(PAY_X, PAY_Y));
-            boolean told = c.await(() -> bot.saw("모두 돌려드렸어요"), 15_000);
+            boolean told = c.await(() -> bot.saw("모두 돌려드렸습니다"), 15_000);
             c.ticks(40);
             boolean refunded = c.balance(bot) == 100_000 && c.main(() -> TransitProbe.near(bot, stand));
             TransitProbe.fill(c, building, Material.AIR);

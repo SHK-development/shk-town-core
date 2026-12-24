@@ -106,7 +106,7 @@ public final class LicenseCommands implements CommandExecutor {
                         type.getId() + " 라이센스 지급", "없음", LifeLicenseGrant.INITIAL_GRADE + "급")));
                 message = result == LifeLicenseGrant.Result.GRANTED
                         ? name + "에게 " + type.getId() + " 라이센스(9급)를 지급했습니다."
-                        : name + "은(는) 이미 " + type.getId() + " 라이센스가 있습니다. 바꾸지 않았습니다.";
+                        : name + "님은 이미 " + type.getId() + " 라이센스가 있습니다. 바꾸지 않았습니다.";
             } catch (Exception error) {
                 plugin.getLogger().log(Level.WARNING, "라이센스 지급 실패: player=" + id + ", license=" + type.getId(), error);
                 message = "라이센스를 지급하지 못했습니다. 아무것도 바뀌지 않았습니다.";
@@ -166,7 +166,7 @@ public final class LicenseCommands implements CommandExecutor {
                 });
                 changed = change.isPresent();
                 message = changed ? name + "의 " + type.getId() + " " + change.get().text()
-                        : name + "은(는) " + type.getId() + " 라이센스가 없습니다. 바꾸지 않았습니다.";
+                        : name + "님은 " + type.getId() + " 라이센스가 없습니다. 바꾸지 않았습니다.";
             } catch (Exception error) {
                 plugin.getLogger().log(Level.WARNING, "경험치 조정 실패: player=" + id + ", license=" + type.getId(), error);
                 message = "경험치를 바꾸지 못했습니다. 아무것도 바뀌지 않았습니다.";
@@ -195,7 +195,7 @@ public final class LicenseCommands implements CommandExecutor {
                 changed = before.isPresent();
                 message = changed ? name + "의 " + type.getId() + " 라이센스를 회수했습니다. (이전 " + before.get().grade()
                         + "급, 경험치 " + before.get().experience() + ". 되돌리려면 give → grade → xp)"
-                        : name + "은(는) " + type.getId() + " 라이센스가 없습니다. 바꾸지 않았습니다.";
+                        : name + "님은 " + type.getId() + " 라이센스가 없습니다. 바꾸지 않았습니다.";
             } catch (Exception error) {
                 plugin.getLogger().log(Level.WARNING, "라이센스 회수 실패: player=" + id + ", license=" + type.getId(), error);
                 message = "라이센스를 회수하지 못했습니다. 아무것도 바뀌지 않았습니다.";
@@ -235,7 +235,7 @@ public final class LicenseCommands implements CommandExecutor {
                 changed = before.isPresent();
                 message = changed ? name + "의 " + type.getId() + " 라이센스를 " + target + "급으로 정했습니다. (이전 "
                         + before.get().grade() + "급, 경험치 0으로 초기화)"
-                        : name + "은(는) " + type.getId() + " 라이센스가 없습니다. 바꾸지 않았습니다.";
+                        : name + "님은 " + type.getId() + " 라이센스가 없습니다. 바꾸지 않았습니다.";
             } catch (Exception error) {
                 plugin.getLogger().log(Level.WARNING, "라이센스 등급 설정 실패: player=" + id + ", license=" + type.getId(), error);
                 message = "등급을 정하지 못했습니다. 아무것도 바뀌지 않았습니다.";

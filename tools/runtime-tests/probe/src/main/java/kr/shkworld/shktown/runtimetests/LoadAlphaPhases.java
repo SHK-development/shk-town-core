@@ -581,8 +581,8 @@ final class LoadAlphaPhases {
 
     /** 출근 성공 문구(messages.yml civil.clocked-in·already-on-duty)만 성공으로 본다. 한도 초과 거절에도 "출근"이 들어 있다. */
     private static boolean clockIn(Ctx c, Bot bot) {
-        var said = c.commandAny(bot, "공무 출근", 5_000, "출근했어요", "이미 출근해 있어요", "동시 출근 한도");
-        return Ctx.has(said, "출근했어요") || Ctx.has(said, "이미 출근해 있어요");
+        var said = c.commandAny(bot, "공무 출근", 5_000, "출근했습니다", "이미 출근해 있습니다", "동시 출근 한도");
+        return Ctx.has(said, "출근했습니다") || Ctx.has(said, "이미 출근해 있습니다");
     }
 
     /**

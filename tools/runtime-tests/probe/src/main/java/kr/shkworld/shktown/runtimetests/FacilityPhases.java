@@ -175,7 +175,7 @@ final class FacilityPhases {
         // 그만두기: 상태 확인 → 퇴근 → 근무 중 아님, 자리 비워짐
         var quit = c.command(p, "알바 그만두기", "퇴근했", T);
         var idle = c.command(p, "알바", "근무 중이 아", T);
-        boolean quitOk = Ctx.has(quit, "퇴근했어요. 받은 급여") && Ctx.has(idle, "근무 중이 아");
+        boolean quitOk = Ctx.has(quit, "퇴근했습니다. 받은 급여") && Ctx.has(idle, "근무 중이 아");
 
         // 순간이동하면 근무가 끝난다, 접속을 끊으면 자리가 비워진다
         c.run(p::take);

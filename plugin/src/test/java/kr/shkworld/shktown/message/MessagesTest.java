@@ -56,7 +56,7 @@ class MessagesTest {
         // POLICIES-POL-087 (D-021 A): 차단될 때 플레이어에게 이유와 돈이 빠지지 않았음을 안내한다.
         var text = plain("common.purchase-unavailable");
         assertTrue(text.contains("결제 확인 기능을 쓸 수 없어"), text);
-        assertTrue(text.contains("돈은 빠지지 않았어요"), text);
+        assertTrue(text.contains("돈은 빠지지 않았습니다"), text);
         assertFalse(kr.shkworld.shktown.service.economy.ItemPurchases.usable(null));
     }
 
@@ -64,9 +64,9 @@ class MessagesTest {
     void 하드코딩에서_옮긴_문구가_있고_기본_거절_문구와_같다() {
         // ServiceGate는 Core(JDK 전용)라 문구 파일을 못 읽어 기본값을 따로 갖는다. 기본값과 문구 파일이 어긋나지 않게 한다.
         assertEquals(kr.shkworld.shktown.core.common.ServiceGate.DEFAULT_REFUSAL, plain("common.draining"));
-        assertEquals("농사 기능이 준비되지 않았어요.", plain("living.farming.guard-inactive"));
-        assertEquals("낚시 기능이 준비되지 않았어요.", plain("living.fishing.guard-inactive"));
-        assertEquals("상점 거래가 일시 중단됐어요. 운영진이 확인 중이에요.", plain("market.refusal-paused"));
+        assertEquals("농사 기능이 준비되지 않았습니다.", plain("living.farming.guard-inactive"));
+        assertEquals("낚시 기능이 준비되지 않았습니다.", plain("living.fishing.guard-inactive"));
+        assertEquals("상점 거래가 일시 중단됐습니다. 운영진이 확인 중입니다.", plain("market.refusal-paused"));
         assertEquals("가격 면제 권한이 있어 구매할 수 없습니다. ultimateshop.bypassprice 권한을 꺼 주세요.",
                 plain("market.refusal-free-price"));
     }
@@ -132,9 +132,9 @@ class MessagesTest {
         assertEquals("벌목 3급 · 120 XP", plain("living.job.status", "job", "벌목", "grade", 3, "xp", 120));
         // 2차 검수: 튜토리얼 안내는 실제 지급한 라이센스만 보여 주고 농사·도축을 적지 않는다
         var completed = plain("tutorial.completed", "licenses", "벌목·채광·낚시");
-        assertTrue(completed.contains("생활 라이센스(벌목·채광·낚시)를 받았어요"), completed);
+        assertTrue(completed.contains("생활 라이센스(벌목·채광·낚시)를 받았습니다"), completed);
         assertFalse(completed.contains("농사") || completed.contains("도축"), completed);
-        assertFalse(plain("tutorial.completed-none").contains("받았어요."));
+        assertFalse(plain("tutorial.completed-none").contains("받았습니다."));
     }
 
     @Test

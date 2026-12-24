@@ -644,12 +644,12 @@ final class WorkbenchPhases {
             c.ticks(3);
             String empty = label(c, p, 9);
             c.check("WB-filters", "workbench.md GUI", fav.matches("[^|]*D급[^|]*\\|[^|]*C급[^|]*\\|")
-                            && none.contains("없어요") && none.endsWith("BARRIER") && craft.contains("E급") && onlyOpen && kept
+                            && none.contains("없습니다") && none.endsWith("BARRIER") && craft.contains("E급") && onlyOpen && kept
                             && added.matches("[^|]*D급[^|]*\\|[^|]*C급[^|]*\\|[^|]*E급[^|]*")
                             && moved.matches("[^|]*C급[^|]*\\|[^|]*D급[^|]*\\|[^|]*E급[^|]*")
                             && lockedSel && disabled.equals("GRAY_CONCRETE/NETHER_STAR") && notStarted
                             && openSel && enabled.equals("LIME_CONCRETE/NETHER_STAR") && eOff.equals("GRAY_DYE")
-                            && cOn.equals("NETHER_STAR") && empty.contains("없어요"),
+                            && cOn.equals("NETHER_STAR") && empty.contains("없습니다"),
                     "즐겨찾기=" + fav + " 제작가능(재료없음)=" + none + " 제작가능=" + craft + " 잠김없음=" + onlyOpen
                             + " 필터유지=" + kept + " 우클릭등록=" + added + " 순서이동=" + moved + " 잠긴시작/별="
                             + disabled + " 미시작=" + notStarted + " 열린시작/별=" + enabled + " E별해제=" + eOff

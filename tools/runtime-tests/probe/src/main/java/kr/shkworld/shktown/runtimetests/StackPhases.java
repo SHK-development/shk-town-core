@@ -134,7 +134,7 @@ final class StackPhases {
             c.clearInventory(p);
             c.console("shkgift give " + p.name + " " + LOG_E + " 45 0 stack");
             c.sleep(1_500);
-            var said = c.commandAny(p, "선물함 모두받기", T, "받았", "없어요", "부족");
+            var said = c.commandAny(p, "선물함 모두받기", T, "받았", "없습니다", "부족");
             c.await(() -> Ctx.count(p.player(), LOG_E) >= 45, T);
             var stacks = stacks(c, p, LOG_E);
             c.check("ST-gift", "선물함 1~64개 지급", sum(stacks) == 45 && max(stacks) <= 20,

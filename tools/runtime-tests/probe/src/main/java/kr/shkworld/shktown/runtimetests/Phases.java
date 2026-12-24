@@ -30,7 +30,7 @@ final class Phases {
                String exMoney, String exMoneyItem, int exMoneyAmount, int exMoneyReward,
                String exBox, String exBoxItem, int exBoxAmount, String exBoxReward) {
         String unavailable() {
-            return name + " 요청을 처리하지 못했어요.";
+            return name + " 요청을 처리하지 못했습니다.";
         }
     }
 
@@ -243,7 +243,7 @@ final class Phases {
             boolean granted = c.await(() -> c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ?"
                     + " AND grade = 9 AND experience = 0", id) == 3, T);
             // 2차 검수: 안내는 실제 지급한 3종만 적는다 (농사·도축 없음)
-            boolean told = c.await(() -> player.saw("생활 라이센스(벌목·채광·낚시)를 받았어요"), T);
+            boolean told = c.await(() -> player.saw("생활 라이센스(벌목·채광·낚시)를 받았습니다"), T);
             boolean noExtra = !player.saw("농사") && !player.saw("도축");
             c.check("B1-grant", "LICENSE-AC-008", granted && told && noExtra, "생활 라이선스 3종 9급 0XP="
                     + c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ?", id)
@@ -253,9 +253,9 @@ final class Phases {
             setXp(c, player, "mining", 123);
             c.run(player::take);
             c.console("shktown-tutorial-complete " + id);
-            // 2차 검수: 새 지급이 없으면 "받았어요" 대신 지급 없음 안내 (601e09b 해요체)
-            boolean none = c.await(() -> player.saw("새로 받은 라이센스는 없어요"), T);
-            boolean claimed = player.saw("를 받았어요");
+            // 2차 검수: 새 지급이 없으면 "받았습니다" 대신 지급 없음 안내 (601e09b 해요체)
+            boolean none = c.await(() -> player.saw("새로 받은 라이센스는 없습니다"), T);
+            boolean claimed = player.saw("를 받았습니다");
             long rows = c.coreScalar("SELECT COUNT(*) FROM player_licenses WHERE player_uuid = ?", id);
             long xp = xp(c, player, "mining");
             c.check("B2-regrant", "LICENSE-AC-009", rows == 3 && xp == 123 && none && !claimed,

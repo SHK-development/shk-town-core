@@ -34,10 +34,10 @@ class PhoneToastTest {
     /** 공지 본문처럼 사람이 나눈 줄은 지키고, 없는 줄은 빈 값이다. */
     @Test
     void lineKeepsAuthorsLineBreaks() {
-        var body = "점검 안내\n\n밤 11시에 시작해요";
+        var body = "점검 안내\n\n밤 11시에 시작합니다";
         assertEquals("점검 안내", PhoneText.line(body, 6, 1));
         assertEquals("", PhoneText.line(body, 6, 2));
-        assertEquals("밤 11시에 시작해요", PhoneText.line(body, 6, 3));
+        assertEquals("밤 11시에 시작합니다", PhoneText.line(body, 6, 3));
         assertEquals("", PhoneText.line(body, 6, 4));
         assertEquals("점검 안내", PhoneText.line(body, 2, 1));
         assertEquals("…", PhoneText.line(body, 2, 2), "남은 줄이 있으면 마지막 줄에 표시한다");
@@ -82,7 +82,7 @@ class PhoneToastTest {
     void wideAndTallBoxesShowTheWholeMessage() {
         var toast = new PhoneToast(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         var id = UUID.randomUUID();
-        var text = "감정 라이센스 구매 재료가 부족해요: 고장난 시계 0/1, 고장난 카메라 0/1, 고장난 휴대전화 0/1, 렌즈 0/3. 1,000,000원은 빠지지 않았어요.";
+        var text = "감정 라이센스 구매 재료가 부족합니다: 고장난 시계 0/1, 고장난 카메라 0/1, 고장난 휴대전화 0/1, 렌즈 0/3. 1,000,000원은 빠지지 않았습니다.";
         toast.sent(id, text);
         var player = (OfflinePlayer) Proxy.newProxyInstance(OfflinePlayer.class.getClassLoader(), new Class<?>[]{OfflinePlayer.class},
                 (p, m, a) -> m.getName().equals("getUniqueId") ? id : null);

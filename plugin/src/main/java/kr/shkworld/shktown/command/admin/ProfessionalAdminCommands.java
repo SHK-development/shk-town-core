@@ -134,7 +134,7 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                     return granted;
                 });
                 if (!added) {
-                    return name + "은(는) 이미 " + license.getId() + "를 보유하고 있습니다. 바꾸지 않았습니다.";
+                    return name + "님은 이미 " + license.getId() + "를 보유하고 있습니다. 바꾸지 않았습니다.";
                 }
                 giveCertificate(id, profession);
                 statusChanged(id, license);
@@ -173,7 +173,7 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                     return removed;
                 });
                 if (!revoked) {
-                    return name + "은(는) " + license.getId() + "를 보유하고 있지 않습니다. 바꾸지 않았습니다.";
+                    return name + "님은 " + license.getId() + "를 보유하고 있지 않습니다. 바꾸지 않았습니다.";
                 }
                 statusChanged(id, license);
                 return name + "의 " + license.getId() + " 라이센스를 회수했습니다. (성장 기록은 남습니다)";
@@ -188,7 +188,7 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                     return result;
                 });
                 if (change.isEmpty()) {
-                    return name + "은(는) " + license.getId() + " 성장 기록이 없습니다. 바꾸지 않았습니다. (먼저 /shkpro grant)";
+                    return name + "님은 " + license.getId() + " 성장 기록이 없습니다. 바꾸지 않았습니다. (먼저 /shkpro grant)";
                 }
                 statusChanged(id, license);
                 return name + "의 " + license.getId() + " " + change.get().text();
@@ -204,7 +204,7 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                     return previous;
                 });
                 if (before.isEmpty()) {
-                    return name + "은(는) " + license.getId() + " 성장 기록이 없습니다. 바꾸지 않았습니다. (먼저 /shkpro grant)";
+                    return name + "님은 " + license.getId() + " 성장 기록이 없습니다. 바꾸지 않았습니다. (먼저 /shkpro grant)";
                 }
                 plugin.getServer().getScheduler().runTask(plugin, () -> plugin.getServer().getPluginManager().callEvent(
                         new kr.shkworld.shktown.listener.living.LicenseGradeChangedEvent(id, license, false)));
@@ -217,7 +217,7 @@ public final class ProfessionalAdminCommands implements CommandExecutor {
                     return progress.find(c, id, license).map(p -> name + " " + license.getId() + ": "
                             + p.grade().label() + " (" + p.grade().code() + "), XP " + p.experience() + ", 보유 " + p.owned()
                             + ", 장착 " + p.active() + ", 슬롯 " + usage.used() + "/" + usage.capacity())
-                            .orElse(name + "은(는) " + license.getId() + " 기록이 없습니다.");
+                            .orElse(name + "님은 " + license.getId() + " 기록이 없습니다.");
                 }
             };
             default -> null;

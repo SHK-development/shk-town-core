@@ -90,13 +90,13 @@ final class PolicePhases {
     private static void clock(Ctx c, Bot p) {
         c.scenario("POL-clock", REFS, () -> {
             go(c, p, away);
-            var far = c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했어요");
+            var far = c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했습니다");
             go(c, p, headquarters);
-            var near = c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했어요");
+            var near = c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했습니다");
             go(c, p, away);
-            var out = c.commandAny(p, "공무 퇴근", 5_000, "경찰청에서", "퇴근했어요");
+            var out = c.commandAny(p, "공무 퇴근", 5_000, "경찰청에서", "퇴근했습니다");
             c.check("POL-clock", "일반 경찰은 본부 밖에서 출근도 퇴근도 못 하고 본부에서는 된다", Ctx.has(far, "경찰청에서 출근")
-                    && Ctx.has(near, "출근했어요") && Ctx.has(out, "경찰청에서 퇴근"), far + " / " + near + " / " + out);
+                    && Ctx.has(near, "출근했습니다") && Ctx.has(out, "경찰청에서 퇴근"), far + " / " + near + " / " + out);
         });
     }
 
@@ -105,7 +105,7 @@ final class PolicePhases {
         c.scenario("POL-wage-history", REFS, () -> {
             c.console("shktreasury deposit police 150000 runtime-police");
             go(c, p, headquarters);
-            c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했어요");
+            c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했습니다");
             c.command(p, "거래내역", "잔액", T);
             c.sleep(1_500);
             double before = c.balance(p);
@@ -115,14 +115,14 @@ final class PolicePhases {
                         ON DUPLICATE KEY UPDATE worked_seconds = 3600""", p.id.toString(),
                         java.sql.Date.valueOf(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))));
             }
-            c.commandAny(p, "공무 퇴근", 5_000, "경찰청에서", "퇴근했어요");
+            c.commandAny(p, "공무 퇴근", 5_000, "경찰청에서", "퇴근했습니다");
             boolean paid = c.await(() -> c.balance(p) > before, T);
             long pay = Math.round(c.balance(p) - before);
             c.sleep(1_500);
             var history = c.command(p, "거래내역", "잔액", T);
             c.sleep(500);
             history.addAll(c.main(p::take));
-            c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했어요"); // 다음 시험은 근무 중인 상태에서 시작한다
+            c.commandAny(p, "공무 출근", 5_000, "경찰청에서", "출근했습니다"); // 다음 시험은 근무 중인 상태에서 시작한다
             go(c, p, away);
             c.check("POL-wage-history", "거래 내역에 공무직 급여가 그 이름과 금액으로 한 번 남는다", paid && history.stream().filter(line ->
                     line.contains("공무직 급여") && line.contains(String.format("%,d", pay))).count() == 1, "지급 " + pay + " " + history);
@@ -235,20 +235,20 @@ final class PolicePhases {
                 p.player().setItemOnCursor(Ctx.item(UNIFORM.get(1), 1));
             });
             go(c, p, headquarters);
-            var out = c.commandAny(p, "공무 퇴근", 5_000, "경찰청에서", "퇴근했어요");
+            var out = c.commandAny(p, "공무 퇴근", 5_000, "경찰청에서", "퇴근했습니다");
             var after = show(c, p);
             boolean cursor = c.main(() -> p.player().getItemOnCursor().isEmpty());
             boolean normal = c.await(() -> max(c, p).equals("100"), T);
             var tools = PoliceToolPhases.TOOLS.stream().filter(item -> c.count(p, item) > 0).toList();
             c.check("POL-leave-tools", "퇴근하면 가방의 경찰 도구도 모두 사라진다", tools.isEmpty(), "남은 도구=" + tools);
             c.check("POL-leave", "퇴근하면 가방, 커서, 장비창, 우편의 파괴된 장비까지 사라지고 최대 체력이 돌아온다", Ctx.has(before, "우편 1개")
-                    && worn(before) == 5 && Ctx.has(out, "퇴근했어요") && worn(after) == 0 && Ctx.has(after, "우편 0개")
+                    && worn(before) == 5 && Ctx.has(out, "퇴근했습니다") && worn(after) == 0 && Ctx.has(after, "우편 0개")
                     && carried(c, p) == 0 && cursor && normal, before + " → " + after + " 최대체력=" + max(c, p));
 
             var chest = c.main(() -> ((Container) armory.getBlock().getState(false)).getInventory());
             c.check("POL-armory-off", "퇴근한 경찰은 무기고를 열지 못한다", !opens(c, p, chest), "");
 
-            c.commandAny(p, "공무 출근", 5_000, "출근했어요", "경찰청에서");
+            c.commandAny(p, "공무 출근", 5_000, "출근했습니다", "경찰청에서");
             hold(c, p, VEST, 1, "장비 착용", "착용했습니다");
             EquipmentPhases.choose(c, p, 2); // 입던 방탄복은 1번에 보관된다
             c.run(() -> p.player().closeInventory());
@@ -264,7 +264,7 @@ final class PolicePhases {
     private static void offline(Ctx c, Bot p) {
         c.scenario("POL-offline", REFS, () -> {
             go(c, p, headquarters);
-            var in = c.commandAny(p, "공무 출근", 5_000, "출근했어요", "경찰청에서");
+            var in = c.commandAny(p, "공무 출근", 5_000, "출근했습니다", "경찰청에서");
             c.clearInventory(p);
             hold(c, p, VEST, 1, "장비 착용", "착용했습니다");
             int worn = worn(show(c, p));
