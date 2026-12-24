@@ -627,7 +627,7 @@ final class FarmingPhases {
             });
             c.ticks(20);
             var said = new java.util.ArrayList<String>();
-            for (var item : List.of(Ctx.item("shktown:logging_axe", 1), new ItemStack(Material.STONE, 1))) {
+            for (var item : List.of(Ctx.item("shktown:logging_axe_basic", 1), new ItemStack(Material.STONE, 1))) {
                 c.run(() -> user.player().getInventory().setItemInMainHand(item));
                 c.ticks(5);
                 c.run(user::take);
