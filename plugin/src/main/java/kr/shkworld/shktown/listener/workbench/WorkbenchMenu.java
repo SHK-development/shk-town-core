@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.listener.workbench;
 
 import kr.shkworld.shktown.config.workbench.WorkbenchLayout;
+import kr.shkworld.shktown.core.common.TextWidth;
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
 import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.RecipeFilter;
@@ -187,8 +188,6 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                 progressLore.add(say("workbench.menu.reward-bonus", BODY, "bonus", format(session.rewardBonus())));
                 progressLore.add(say("workbench.menu.produced-rolls", BODY, "count", status.produced()));
                 progressLore.add(say("workbench.menu.failed", BODY, "count", status.failed()));
-            } else {
-                progressLore.add(say("workbench.menu.success-rate", BODY, "rate", format(status.successRate())));
             }
             progressLore.add(line(stateText(status), HINT));
             fill(contents, slots.progress(), button(layout, "progress",
@@ -219,7 +218,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         var info = new ArrayList<>(List.of(say("workbench.menu.info", BODY, "profession", session.profession().name(),
                 "grade", session.grade().label())));
         if (selected != null) {
-            info.addAll(costs(status, selected));
+            info.addAll(table(costs(status, selected)));
         }
         if (!status.state().equals("idle")) {
             info.add(line(stateText(status), HINT));
@@ -230,8 +229,12 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         boolean running = status.state().equals("running");
         var startLore = new ArrayList<Component>();
         if (selected != null) {
-            startLore.addAll(costs(status, selected));
-            startLore.addAll(requirements(session, selected));
+            var lines = costs(status, selected);
+            // 소수점은 버린다 (99.9%가 100%로 보이지 않게)
+            lines.add(line("recipe-rate", say("workbench.menu.recipe-rate-value", NamedTextColor.WHITE,
+                    "rate", (int) Math.floor(session.shownRate(selected) + 1e-9))));
+            lines.addAll(grade(session, selected));
+            startLore.addAll(table(lines));
         }
         // 잠겼거나 고르지 않았으면 시작 버튼을 비활성 아이콘으로 바꾼다 (서버는 시작 때 자격을 다시 확인한다).
         boolean startable = selected != null && session.unlocked(selected);
@@ -246,7 +249,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
     }
 
     /**
-     * 결과 칸. 확률 보상 레시피(재활용)는 나올 물건을 한 칸에 하나씩 확률과 함께 보이고 남는 칸은 비운다. 그 밖에는 결과물 하나를
+     * 결과 칸. 확률 보상 레시피(재활용)는 나올 물건을 한 칸에 하나씩 개수와 함께 보이고 남는 칸은 비운다. 그 밖에는 결과물 하나를
      * 이번 작업의 생산 수와 함께 보인다.
      */
     private void drawOutput(ItemStack[] contents, WorkbenchLayout layout, WorkbenchSession session, WorkbenchStatus status,
@@ -255,7 +258,8 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         if (selected.rewardTable() && slots.size() > 1) {
             for (int i = 0; i < Math.min(slots.size(), selected.rewards().size()); i++) {
                 var reward = selected.rewards().get(i);
-                contents[slots.get(i)] = named(item(reward.item()), null, List.of(chance(session, reward)));
+                contents[slots.get(i)] = named(item(reward.item()), null, List.of(say("workbench.menu.output-amount",
+                        NamedTextColor.WHITE, "amount", amount(session, reward))));
             }
             return;
         }
@@ -267,20 +271,20 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             outputLore.add(say("workbench.menu.per-cycle", BODY,
                     "count", selected.outputs().get(selected.iconItem())));
         }
-        outputLore.addAll(chances(session, selected));
         // 잠긴 품목도 결과물 아이콘은 그대로 두고 조건만 덧붙인다.
-        outputLore.addAll(requirements(session, selected));
+        outputLore.addAll(table(grade(session, selected)));
         var output = named(item(selected.iconItem()), null, outputLore);
         output.setAmount(Math.max(1, Math.min(output.getMaxStackSize(), status.produced())));
         fill(contents, slots, output);
     }
 
     /** 고른 레시피의 제작 시간과 이용료 (이용료가 없으면 시간만). */
-    private List<Component> costs(WorkbenchStatus status, Recipe selected) {
-        var lines = new ArrayList<Component>();
-        lines.add(say("workbench.menu.recipe-time", BODY, "seconds", format(status.cycleSeconds())));
+    private List<Line> costs(WorkbenchStatus status, Recipe selected) {
+        var lines = new ArrayList<Line>();
+        lines.add(line("recipe-time", say("workbench.menu.recipe-time-value", NamedTextColor.WHITE,
+                "seconds", format(status.cycleSeconds()))));
         if (selected.fee() > 0) {
-            lines.add(say("workbench.menu.recipe-fee", BODY, "fee", selected.fee()));
+            lines.add(line("recipe-fee", say("workbench.menu.recipe-fee-value", NamedTextColor.WHITE, "fee", selected.fee())));
         }
         return lines;
     }
@@ -496,57 +500,119 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
         }
     }
 
-    /** 잠긴 이유 (생산할 수 있으면 빈 목록). */
-    private List<Component> requirements(WorkbenchSession session, Recipe recipe) {
+    /** 필요 등급 (생산할 수 있으면 빈 목록). */
+    private List<Line> grade(WorkbenchSession session, Recipe recipe) {
         if (session.unlocked(recipe)) {
             return List.of();
         }
-        var lines = new ArrayList<Component>();
         // 작업대와 품목의 조건 가운데 더 높은 등급 (번호가 작을수록 높다).
         int rank = Math.min(session.placed().station().minRank(), recipe.unlockRank());
-        if (rank != Recipe.ANY_RANK) {
-            lines.add(say("workbench.menu.locked-rank", BAD, "grade", ProfessionalGrade.ofNumber(rank).label()));
+        return rank == Recipe.ANY_RANK ? List.of() : List.of(line("recipe-grade",
+                say("workbench.menu.recipe-grade-value", BAD, "grade", ProfessionalGrade.ofNumber(rank).label())));
+    }
+
+    /** 획득 아이템과 개수. */
+    private List<Line> outputs(WorkbenchSession session, Recipe recipe) {
+        var lines = new ArrayList<Line>();
+        if (recipe.rewardTable()) {
+            recipe.rewards().forEach(reward -> lines.add(output(reward.item(), amount(session, reward))));
+        } else {
+            boolean certain = session.successRate(recipe) >= 100;
+            recipe.outputs().forEach((id, count) -> lines.add(output(id, (certain ? "" : "0-") + count)));
         }
         return lines;
     }
 
-    /** 성공률 한 줄, 또는 보상표(재활용)면 보상별 최종 확률(등급·작업대 보너스 포함, 100% 상한)과 판정 횟수. */
-    private List<Component> chances(WorkbenchSession session, Recipe recipe) {
-        if (!recipe.rewardTable()) {
-            return List.of(say("workbench.menu.success-rate", BODY, "rate", format(session.successRate(recipe))));
-        }
-        return recipe.rewards().stream().map(reward -> chance(session, reward)).toList();
+    private Line output(String id, String amount) {
+        return new Line(line(displayName(id), NamedTextColor.WHITE),
+                say("workbench.menu.output-amount", NamedTextColor.WHITE, "amount", amount));
     }
 
-    /** 나올 물건과 확률 한 줄 (작업대 확률 보너스 포함). */
-    private Component chance(WorkbenchSession session, Recipe.Reward reward) {
-        double chance = Math.max(0, Math.min(100, reward.chance() + session.rewardBonus()));
-        return reward.rolls() > 1
-                ? say("workbench.menu.reward-rolls", BODY, "item", displayName(reward.item()), "chance", format(chance),
-                        "rolls", reward.rolls())
-                : say("workbench.menu.reward", BODY, "item", displayName(reward.item()), "chance", format(chance));
+    /** 나올 수 있는 개수: 확률 보상은 "0-판정 횟수", 항상 나오면 그 개수. */
+    private static String amount(WorkbenchSession session, Recipe.Reward reward) {
+        return (reward.chance() + session.rewardBonus() >= 100 ? "" : "0-") + reward.rolls();
+    }
+
+    /** 이름과 값으로 나뉜 설명 한 줄. */
+    private record Line(Component label, Component value) {}
+
+    /** 이름이 문구 {@code workbench.menu.<key>}인 줄. */
+    private Line line(String key, Component value) {
+        return new Line(say("workbench.menu." + key, NamedTextColor.GRAY), value);
+    }
+
+    /** "├ 이름 | 값" 줄들. |와 값이 각각 같은 세로 위치에 온다. */
+    private static List<Component> table(List<Line> lines) {
+        var bar = line("| ", NamedTextColor.GRAY);
+        var branched = tree(lines.stream().map(line -> new Line(line.label(), bar.append(line.value()))).toList());
+        return aligned(branched, TextWidth.column(widths(branched), 4));
+    }
+
+    /** 줄마다 앞에 가지 모양을 붙인다 (마지막 줄은 └). */
+    private static List<Line> tree(List<Line> lines) {
+        var branched = new ArrayList<Line>();
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            branched.add(new Line(line(i == lines.size() - 1 ? "└ " : "├ ", NamedTextColor.GRAY).append(line.label()),
+                    line.value()));
+        }
+        return branched;
+    }
+
+    private static List<Integer> widths(List<Line> lines) {
+        return lines.stream().map(line -> TextWidth.of(plain(line.label()))).toList();
+    }
+
+    /** 값이 모두 {@code column}px에서 시작하도록 이름 뒤를 빈칸으로 채운다 (보통 빈칸 4px, 굵은 빈칸 5px). */
+    private static List<Component> aligned(List<Line> lines, int column) {
+        var result = new ArrayList<Component>();
+        for (var line : lines) {
+            var gap = TextWidth.gap(column - TextWidth.of(plain(line.label())));
+            result.add(Component.empty().decoration(TextDecoration.ITALIC, false).append(line.label())
+                    .append(Component.text(" ".repeat(gap.plain())))
+                    .append(Component.text(" ".repeat(gap.bold())).decorate(TextDecoration.BOLD))
+                    .append(line.value()));
+        }
+        return result;
     }
 
     private ItemStack recipeIcon(WorkbenchLayout layout, Player player, WorkbenchSession session, Recipe recipe,
                                  boolean selected, Row row) {
         boolean unlocked = session.unlocked(recipe);
         boolean favorite = session.quick().favorite(recipe.id());
-        // 이름, 재료(가진 수/필요 수), 확률, 잠겼을 때 등급만 보인다 (개발자 2026-12-24). 시간과 이용료는 정보 칸에 있다.
+        // 재료(가진 수/필요 수), 획득 아이템(개수), 잠겼을 때 등급만 보인다 (specs/ui/workbench-ui.md 툴팁 형식).
         var lore = new ArrayList<Component>();
         var needs = new java.util.LinkedHashMap<>(recipe.inputs());
         recipe.hammer().ifPresent(hammer -> needs.merge(hammer.item(), 1, Integer::sum));
         recipe.blueprint().ifPresent(id -> needs.merge(id, 1, Integer::sum));
+        var inputs = new ArrayList<Line>();
         needs.forEach((id, need) -> {
             int have = count(player, id);
-            lore.add(say("workbench.menu.recipe-input", have >= need ? OK : BAD, "item", displayName(id), "have", have,
-                    "count", need));
+            var color = have >= need ? OK : BAD;
+            inputs.add(new Line(line(displayName(id), NamedTextColor.WHITE),
+                    say("workbench.menu.recipe-input", color, "have", have, "count", need)));
         });
-        lore.addAll(chances(session, recipe));
-        lore.addAll(requirements(session, recipe));
+        // 두 묶음의 수가 같은 세로 위치에서 시작한다
+        var inputLines = tree(inputs);
+        var outputLines = tree(outputs(session, recipe));
+        var widths = new ArrayList<>(widths(inputLines));
+        widths.addAll(widths(outputLines));
+        int column = TextWidth.column(widths, 8);
+        lore.add(say("workbench.menu.recipe-inputs", NamedTextColor.GRAY));
+        lore.addAll(aligned(inputLines, column));
+        lore.add(Component.empty());
+        lore.add(say("workbench.menu.recipe-outputs", NamedTextColor.GRAY));
+        lore.addAll(aligned(outputLines, column));
+        var grade = grade(session, recipe);
+        if (!grade.isEmpty()) {
+            lore.add(Component.empty());
+            lore.addAll(table(grade));
+        }
         // 선택(초록 이름과 반짝임)과 즐겨찾기(금색 ★)는 서로 독립이다.
         var color = !unlocked ? MUTED : selected ? SELECTED : EMPHASIS;
-        var title = (unlocked ? Component.text(recipe.name(), color)
-                : name("workbench.menu.recipe-locked", color, "recipe", recipe.name()))
+        // 제목은 제작법 이름이 아니라 아이템 이름이다
+        var item = displayName(recipe.iconItem());
+        var title = (unlocked ? Component.text(item, color) : name("workbench.menu.recipe-locked", color, "recipe", item))
                 .decoration(TextDecoration.ITALIC, false);
         if (favorite) {
             title = name("workbench.menu.favorite-mark", FAVORITE).decoration(TextDecoration.ITALIC, false).append(title);

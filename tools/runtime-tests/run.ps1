@@ -1205,6 +1205,8 @@ function Invoke-PhaseStep([string]$phase) {
         }
         'taxi-map' {
             # 택시 약도 (TRANSIT-REQ-071): 실제 Glyphwork로 화면을 연다. 설정과 그림은 ItemsBranch, 저장소에 없는 글꼴 파일은 서버 폴더에서 읽는다.
+            # 앞 단계가 등록한 정류장이 시험 약도 범위 밖이면 목록 화면이 열리므로 지점을 비우고 시작한다.
+            Copy-Item (Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\locations.yml') (Join-Path $coreData 'locations.yml') -Force
             $archive = Join-Path $Work 'glyphwork.tar'
             git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/Glyphwork
             & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $archive -C $Server

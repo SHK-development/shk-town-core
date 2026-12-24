@@ -21,6 +21,19 @@ public final class CraftRoll {
         return Math.max(0, Math.min(100, recipe.successRate() + gradeBonus + station.successBonus()));
     }
 
+    /** 보상표(재활용)에서 하나라도 얻을 확률(%): 모든 판정이 실패할 확률의 나머지. bonus는 {@link #rollRewards}와 같다. */
+    public static double anyRewardRate(Recipe recipe, double bonus) {
+        double none = 1;
+        for (var reward : recipe.rewards()) {
+            none *= Math.pow(1 - rewardChance(reward, bonus) / 100, reward.rolls());
+        }
+        return (1 - none) * 100;
+    }
+
+    private static double rewardChance(Recipe.Reward reward, double bonus) {
+        return Math.max(0, Math.min(100, reward.chance() + bonus));
+    }
+
     /**
      * 보상표 판정 (재활용). 보상마다 rolls번, 각각 min(100, chance + bonus)% 독립 판정한다. 보너스는 등급·작업대 %p를
      * 더한 값이고 누적·중복하지 않는다. 결과는 얻은 아이템과 개수(얻은 것만), 비어 있으면 실패다.
@@ -28,7 +41,7 @@ public final class CraftRoll {
     public static Map<String, Integer> rollRewards(Recipe recipe, double bonus, RandomGenerator random) {
         var got = new LinkedHashMap<String, Integer>();
         for (var reward : recipe.rewards()) {
-            double chance = Math.max(0, Math.min(100, reward.chance() + bonus));
+            double chance = rewardChance(reward, bonus);
             for (int i = 0; i < reward.rolls(); i++) {
                 if (random.nextDouble() * 100 < chance) {
                     got.merge(reward.item(), 1, Integer::sum);

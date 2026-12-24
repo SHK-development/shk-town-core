@@ -499,11 +499,16 @@ final class WorkbenchPhases {
             });
             c.check("WB-ui-layout", "workbench.md GUI", layout.equals("true true true true true true"),
                     "0·1(빈)·7·18·19(빈)·25=" + layout);
+            // 레시피 설명은 재료와 획득 아이템 두 묶음이다 (성공률·시간·이용료 없음)
+            String tooltip = lore(c, p, 0);
+            c.check("WB-ui-tooltip", "workbench-ui.md 툴팁 형식", tooltip.matches(
+                    "재료\\|└ [^|]* {2,}64/\\d+\\|\\|획득 아이템\\|└ [^|]* {2,}0-1개"), "설명=" + tooltip);
             // 여러 칸 버튼은 가운데 칸만 그림이 보이고, 시작 버튼과 정보 칸에 제작 시간이 있다
             String side = model(c, p, 47), middle = model(c, p, 49);
             String startLore = lore(c, p, 49), infoLore = lore(c, p, 46);
             c.check("WB-ui-buttons", "workbench.md GUI", side.equals("shktown:gui/empty") && !middle.equals(side)
-                            && label(c, p, 47).equals(label(c, p, 49)) && startLore.contains("제작 시간")
+                            && label(c, p, 47).equals(label(c, p, 49))
+                            && startLore.matches("├ 제작 시간 +\\| [^|]*초\\|(├ 이용료 +\\| [^|]*원\\|)?└ 성공률 +\\| \\d+%")
                             && infoLore.contains("제작 시간") && !infoLore.contains("대기"),
                     "옆 칸=" + side + " 가운데=" + middle + " 시작=" + startLore + " 정보=" + infoLore);
             boolean blocked = click(c, p, 24, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
@@ -618,7 +623,7 @@ final class WorkbenchPhases {
             String outputType = type(c, p, 25);
             String lore = lore(c, p, 25);
             c.check("WB-locked-icon", "workbench.md GUI", detail && listType.equals(outputType)
-                            && !listType.isEmpty() && lore.contains("부터 가능"),
+                            && !listType.isEmpty() && lore.contains("필요 등급"),
                     "목록 아이콘=" + listType + " 결과 아이콘=" + outputType + " 설명=" + lore);
             c.run(() -> p.player().closeInventory());
             c.run(() -> p.player().teleport(home));

@@ -35,6 +35,13 @@ class RewardRollTest {
     }
 
     @Test
+    void anyRewardRateIsTheChanceOfGettingAtLeastOne() {
+        // 80%를 세 번, 5% 두 번, 1% 한 번 모두 놓칠 확률의 나머지
+        assertEquals(100 * (1 - 0.2 * 0.2 * 0.2 * 0.95 * 0.95 * 0.99), CraftRoll.anyRewardRate(BROKEN_CLOCK, 0), 1e-9);
+        assertEquals(100, CraftRoll.anyRewardRate(BROKEN_CLOCK, 20), 1e-9);
+    }
+
+    @Test
     void eachRollIsIndependentAndBonusIsAddedToEveryChance() {
         // 준2급 보너스 +1%p: 고철 81%, 구리 6%, 스프링 6%, 톱니 2% (기획서 아 f 예시)
         // 고철 3회 = 0.805(성공) 0.81(실패: 81 미만이 아님) 0.10(성공), 구리 0.059(성공), 스프링 0.06(실패), 톱니 0.019(성공)

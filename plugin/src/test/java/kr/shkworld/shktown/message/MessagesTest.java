@@ -81,13 +81,11 @@ class MessagesTest {
     @Test
     void 작업대_화면에서_옮긴_조합_문구가_예전_글자와_같다() {
         // T-CORE-023: 하드코딩 조합 문구를 자리표시자로 옮겼다. 보이는 글자는 그대로여야 한다.
-        assertEquals("참나무 원목 5/2",
-                plain("workbench.menu.recipe-input", "item", "참나무 원목", "count", 2, "have", 5));
-        assertEquals("철 주괴 12.5% × 3회",
-                plain("workbench.menu.reward-rolls", "item", "철 주괴", "chance", "12.5", "rolls", 3));
+        assertEquals("5/2", plain("workbench.menu.recipe-input", "count", 2, "have", 5));
+        assertEquals("0-3개", plain("workbench.menu.output-amount", "amount", "0-3"));
         assertEquals("1.5 / 10.0초", plain("workbench.menu.progress", "elapsed", "1.5", "cycle", "10.0"));
         assertEquals("확률 보너스 +2%p", plain("workbench.menu.reward-bonus", "bonus", "2"));
-        assertEquals("이용료 1,000원", plain("workbench.menu.recipe-fee", "fee", 1000L));
+        assertEquals("1,000원", plain("workbench.menu.recipe-fee-value", "fee", 1000L));
         assertEquals("[잠김] 의자", plain("workbench.menu.recipe-locked", "recipe", "의자"));
         assertEquals("★ ", plain("workbench.menu.favorite-mark"));
         assertEquals("2 / 3", plain("workbench.menu.page", "page", 2, "pages", 3));

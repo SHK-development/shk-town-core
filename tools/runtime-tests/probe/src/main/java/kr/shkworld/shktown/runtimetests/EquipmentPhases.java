@@ -51,6 +51,7 @@ final class EquipmentPhases {
         }
         var p = join(c);
         c.run(() -> p.player().setGameMode(GameMode.SURVIVAL));
+        EnchantPhases.calm(c, p); // 깨어나는 자리에 몬스터가 있으면 기절이 되풀이된다
         wear(c, p);
         armor(c, p);
         menu(c, p);
