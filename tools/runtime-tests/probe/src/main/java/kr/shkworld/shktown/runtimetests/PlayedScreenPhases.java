@@ -372,7 +372,7 @@ final class PlayedScreenPhases {
         return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(text);
     }
 
-    /** 스토브의 레시피 목록에서 닭고기 덮밥 정식을 찾아 재료가 보이는지 본다. */
+    /** 스토브의 레시피 목록에서 닭고기 덮밥 정식을 골라 재료가 보이는지 본다. */
     private static void stove(Ctx c) {
         var cook = worker(c, "ps_stove", "cooking");
         c.console("shkpro grade " + cook.name + " cooking grade_2 " + Ctx.ADMIN_REASON);
@@ -393,8 +393,16 @@ final class PlayedScreenPhases {
         var name = wb(c, cook, "list_" + row + "_name");
         var note = wb(c, cook, "list_" + row + "_note");
         var shown = texts(c, cook);
-        c.check("PS-stove", "스토브 레시피 목록에 닭고기 덮밥 정식과 재료가 보인다", listed && row > 0 && has(shown, name) && has(shown, "닭고기 덮밥 ") && has(shown, "찐 호박"),
-                "줄=" + row + " 이름=" + name + " 설명=" + note + " 화면=" + shown);
+        // 목록에서 고르면 조리대로 돌아가 재료 칸 위에 필요한 재료가 놓인다
+        if (row > 0) {
+            pressAt(c, cook, 8, 20 + 24 * row);
+        }
+        c.await(() -> wbInt(c, cook, "list_count") >= 0 && cook.player().getOpenInventory().getTopInventory().getSize() == 36, 3_000);
+        c.ticks(10);
+        var guide = lore(c, cook);
+        c.check("PS-stove", "스토브 레시피 목록에 닭고기 덮밥 정식이 있고, 고르면 재료가 보인다", listed && row > 0 && has(shown, name)
+                && guide.contains("닭고기 덮밥") && guide.contains("찐호박") && has(guide, "그릇"),
+                "줄=" + row + " 이름=" + name + " 설명=" + note + " 화면=" + shown + " 고른 뒤 조리대=" + guide);
         c.command(cook, "작업대 닫기", null, 300);
         c.run(() -> cook.player().closeInventory());
     }
