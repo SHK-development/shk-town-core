@@ -90,7 +90,7 @@ final class NavPhases {
             guide(c, p, "mart");
             int far = fireworks(c, p);
             go(c, p, at(c, world, FIRST, 0));
-            int near = fireworks(c, p);
+            int close = fireworks(c, p);
             p.titles.clear();
             c.command(p, "내비 취소", null, 300);
             int cancelled = fireworks(c, p);
@@ -100,8 +100,8 @@ final class NavPhases {
             boolean titled = c.await(() -> p.titles.contains("목적지 도착") && p.titles.contains("마트"), 5_000);
             int after = fireworks(c, p);
             c.check("NAV-effect", "목적지 효과는 가까이 간 본인에게만 보이고 취소하거나 도착하면 멈춘다. 도착 제목은 도착했을 때만 나온다",
-                    far == 0 && near > 0 && cancelled == 0 && silent && titled && after == 0 && watcher.fireworks.get() == 0,
-                    "40칸=" + far + " 20칸=" + near + " 취소 뒤=" + cancelled + " 도착 뒤=" + after + " 옆 사람=" + watcher.fireworks.get()
+                    far == 0 && close > 0 && cancelled == 0 && silent && titled && after == 0 && watcher.fireworks.get() == 0,
+                    "40칸=" + far + " 20칸=" + close + " 취소 뒤=" + cancelled + " 도착 뒤=" + after + " 옆 사람=" + watcher.fireworks.get()
                             + " 제목=" + p.titles + " 취소 때 제목 없음=" + silent);
             Files.writeString(file, text, StandardCharsets.UTF_8);
             Files.writeString(healthFile, health, StandardCharsets.UTF_8);
