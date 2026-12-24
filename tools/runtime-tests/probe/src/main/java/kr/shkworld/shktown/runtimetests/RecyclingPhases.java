@@ -78,7 +78,7 @@ final class RecyclingPhases {
             c.ticks(10);
             String shown = icon(c, p, 24) + "|" + icon(c, p, 25) + "|" + icon(c, p, 26);
             String amounts = lore(c, p, 24) + "|" + lore(c, p, 25);
-            c.check("RC-ui-outputs", REFS + " GUI", shown.equals(PIECE + "|" + INGOT + "|") && amounts.matches("0-1개 +\\| [5-9]\\d%\\|0-1개 +\\| \\d+%"),
+            c.check("RC-ui-outputs", REFS + " GUI", shown.equals(PIECE + "|" + INGOT + "|") && amounts.matches("└ 획득 +\\| 0-1개 +\\| [5-9]\\d%\\|└ 획득 +\\| 0-1개 +\\| \\d+%"),
                     "칸=" + shown + " 설명=" + amounts);
             c.run(() -> p.player().closeInventory());
         });

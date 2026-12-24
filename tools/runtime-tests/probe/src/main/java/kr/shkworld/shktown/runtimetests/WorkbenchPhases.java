@@ -510,14 +510,19 @@ final class WorkbenchPhases {
             String tooltip = lore(c, p, 0);
             c.check("WB-ui-tooltip", "workbench-ui.md 툴팁 형식", tooltip.matches(
                     "재료\\|└ [^|]* {2,}64/\\d+\\|\\|획득 아이템\\|└ [^|]* {2,}0-1개 +\\| \\d+%"), "설명=" + tooltip);
-            // 여러 칸 버튼은 가운데 칸만 그림이 보이고, 시작 버튼과 정보 칸에 제작 시간이 있다
+            // 여러 칸 버튼은 가운데 칸만 그림이 보인다. 시작 버튼에는 제작 시간, 정보 칸에는 내 등급만 있다
             String side = model(c, p, 47), middle = model(c, p, 49);
             String startLore = lore(c, p, 49), infoLore = lore(c, p, 46);
             c.check("WB-ui-buttons", "workbench.md GUI", side.equals("shktown:gui/empty") && !middle.equals(side)
                             && label(c, p, 47).equals(label(c, p, 49))
                             && startLore.matches("[├└] 제작 시간 +\\| [^|]*초(\\|└ 이용료 +\\| [^|]*원)?")
-                            && infoLore.contains("제작 시간") && !infoLore.contains("대기"),
+                            && infoLore.matches("└ 내 등급 +\\| 목공 [^|]+"),
                     "옆 칸=" + side + " 가운데=" + middle + " 시작=" + startLore + " 정보=" + infoLore);
+            String material = label(c, p, 18), output = lore(c, p, 25);
+            c.check("WB-ui-texts", "workbench-ui.md 나머지 설명 문구", material.matches(".+ 64/8")
+                            && lore(c, p, 18).isEmpty()
+                            && output.matches("└ 획득 +\\| 0-1개 +\\| \\d+%\\|\\|이번 작업\\|├ 생산 +\\| 0개\\|└ 실패 +\\| 0회"),
+                    "재료=" + material + " 결과=" + output);
             boolean blocked = click(c, p, 24, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
                     && click(c, p, 18, ClickType.NUMBER_KEY, InventoryAction.HOTBAR_SWAP, 0)
                     && click(c, p, 72, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
@@ -542,6 +547,20 @@ final class WorkbenchPhases {
                             + " 닫을때 성공/실패=" + atClose[0] + "/" + atClose[1] + " 원목 " + atClose[2] + "→" + logs
                             + " 목재 " + atClose[3] + "→" + lumber + " 상태=" + wb(c, p, "state"));
             c.clearInventory(p);
+        });
+
+        // 재료가 없으면 누르기 전에 시작 버튼이 이유를 보인다
+        c.scenario("WB-ui-blocked", "workbench-ui.md 나머지 설명 문구", () -> {
+            c.clearInventory(p);
+            c.console("shkworkbench open " + p.name + " woodworking_basic");
+            c.await(() -> topSize(p) == 54, T);
+            click(c, p, 0, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
+            c.ticks(5);
+            String title = label(c, p, 49), reason = lore(c, p, 49), material = label(c, p, 18);
+            c.run(() -> p.player().closeInventory());
+            c.check("WB-ui-blocked", "workbench-ui.md 나머지 설명 문구", title.equals("가공할 수 없습니다")
+                    && reason.equals("└ 재료가 부족합니다") && material.endsWith(" 0/8"),
+                    "시작=" + title + "|" + reason + " 재료=" + material);
         });
 
         // 9-1. 생산 중 전체 레시피 화면 전환: 같은 인벤토리, 생산 유지, 잠긴 품목 선택 불가, 뒤로 가기·중단

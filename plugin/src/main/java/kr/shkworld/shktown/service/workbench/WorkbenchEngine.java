@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -889,40 +890,52 @@ public final class WorkbenchEngine {
                 : session.production().recipe().flatMap(recipe -> blocker(player, session, recipe));
     }
 
-    /** 지금 한 주기를 할 수 없는 이유. 이용료는 잔액만 본다 (실제 출금은 주기에서). */
+    /** {@link #blockedReason}과 같은 확인으로 모자란 것을 모두 돌려준다 (시작 버튼 설명). */
+    public List<StopReason> blockedReasons(Player player) {
+        var session = sessions.get(player.getUniqueId());
+        return session == null ? List.of()
+                : session.production().recipe().map(recipe -> blockers(player, session, recipe)).orElse(List.of());
+    }
+
     private Optional<StopReason> blocker(Player player, WorkbenchSession session, Recipe recipe) {
+        return blockers(player, session, recipe).stream().findFirst();
+    }
+
+    /** 지금 한 주기를 할 수 없는 이유, 먼저 알릴 것부터. 이용료는 잔액만 본다 (실제 출금은 주기에서). */
+    private List<StopReason> blockers(Player player, WorkbenchSession session, Recipe recipe) {
+        var reasons = new ArrayList<StopReason>();
         if (recipe.tool().isPresent() && items.findTool(player, recipe.tool().get().item()) == null) {
-            return Optional.of(StopReason.NO_TOOL);
+            reasons.add(StopReason.NO_TOOL);
         }
         if (recipe.hammer().isPresent() && !CustomItems.has(player, Map.of(recipe.hammer().get().item(), 1))) {
-            return Optional.of(StopReason.NO_HAMMER);
+            reasons.add(StopReason.NO_HAMMER);
         }
         if (recipe.blueprint().isPresent()) {
             var rules = session.profession().blueprint().orElseThrow();
             if (blueprints.candidates(player, recipe.blueprint().get(), rules.chances()).isEmpty()) {
-                return Optional.of(StopReason.NO_BLUEPRINT);
+                reasons.add(StopReason.NO_BLUEPRINT);
             }
             // 보호권을 켜 두고 보호권이 없으면, 모르는 사이 도면 기회를 잃지 않도록 멈춘다.
             if (session.protect() && !CustomItems.has(player, Map.of(rules.protectionItem(), 1))) {
-                return Optional.of(StopReason.NO_PROTECTION);
+                reasons.add(StopReason.NO_PROTECTION);
             }
         }
         var stock = stock(player, session);
         if (!stock.has(recipe.inputs())) {
-            return Optional.of(StopReason.NO_MATERIALS);
+            reasons.add(StopReason.NO_MATERIALS);
         }
         // 성공하면 결과물만, 실패하면 기회가 준 도면 1장만 받으므로 따로 확인한다 (QA C-5 참고).
         if (!stock.canReceive(WorkbenchItems.outputs(recipe).toArray(ItemStack[]::new))
                 || items.wornBlueprint(player, session, recipe).filter(worn -> !CustomItems.canReceive(player, worn)).isPresent()) {
-            return Optional.of(StopReason.NO_SPACE);
+            reasons.add(StopReason.NO_SPACE);
         }
         if (recipe.fee() > 0) {
             var economy = economy();
             if (economy == null || !economy.has(player, recipe.fee())) {
-                return Optional.of(StopReason.NO_MONEY);
+                reasons.add(StopReason.NO_MONEY);
             }
         }
-        return Optional.empty();
+        return reasons;
     }
 
     private boolean chargeFee(Player player, Recipe recipe, long cycleId) {

@@ -84,7 +84,8 @@ class MessagesTest {
         assertEquals("5/2", plain("workbench.menu.recipe-input", "count", 2, "have", 5));
         assertEquals("0-3개", plain("workbench.menu.output-amount", "amount", "0-3"));
         assertEquals("1.5 / 10.0초", plain("workbench.menu.progress", "elapsed", "1.5", "cycle", "10.0"));
-        assertEquals("확률 보너스 +2%p", plain("workbench.menu.reward-bonus", "bonus", "2"));
+        assertEquals("+2%p", plain("workbench.menu.reward-bonus-value", "bonus", "2"));
+        assertEquals("구리주괴 5/3", plain("workbench.menu.input", "item", "구리주괴", "have", 5, "count", 3));
         assertEquals("1,000원", plain("workbench.menu.recipe-fee-value", "fee", 1000L));
         assertEquals("[잠김] 의자", plain("workbench.menu.recipe-locked", "recipe", "의자"));
         assertEquals("★ ", plain("workbench.menu.favorite-mark"));
