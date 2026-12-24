@@ -111,7 +111,9 @@ final class HealthPhases {
         noDeath(c, p, deaths);
         downed(c);
         regen(c, p);
-        bandage(c, c.join("vh_bandage")); // 붕대의 회복이 이어져 자연 회복을 재는 봇에게는 쓰지 않는다
+        var patient = c.join("vh_bandage", ADMIN); // 붕대의 회복이 이어져 자연 회복을 재는 봇에게는 쓰지 않는다
+        settle(c);
+        bandage(c, patient);
         quitDeath(c, p);
         return "stop";
     }
