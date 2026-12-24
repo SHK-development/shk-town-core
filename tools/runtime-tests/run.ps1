@@ -1020,7 +1020,9 @@ function Invoke-PhaseStep([string]$phase) {
             $shopText = $shopText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
             Write-Text $shop $shopText
             if ($phase -eq 'fishing-bad') { Write-Text $fishingYml "catch: [s8 broken`n" }
+            if ($phase -eq 'fishing') { Install-Glyphwork } # 낚시 상점과 납품 화면의 단추(PlayedScreenPhases)
             try { Invoke-Phase $phase } finally {
+                if ($phase -eq 'fishing') { Uninstall-Glyphwork }
                 # Core가 다음 기동 때 기본 fishing.yml을 다시 만든다.
                 if ($phase -eq 'fishing-bad') { Remove-RtPath $fishingYml }
                 Remove-RtPath $shop
@@ -1181,8 +1183,10 @@ function Invoke-PhaseStep([string]$phase) {
                 $smeltText = $smeltText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
                 Write-Text $smeltShop $smeltText
             }
+            $kiosk = Join-Path $Server 'plugins\UltimateShop\shops\shk_kiosk.yml'
             if ($phase -eq 'workbench-scene') {
                 Install-Glyphwork
+                Write-FromRepo 'plugins/UltimateShop/shops/shk_kiosk.yml' $kiosk # 생수 구매(PlayedScreenPhases)
                 # 도축장 입장 단추(MenuButtonPhases): 샌드박스 우리 하나. 퇴장 0,-60,0 / 닭 우리 (10,-60,10)
                 $skin = [System.IO.File]::ReadAllText((Join-Path $res 'skinning.yml'), [System.Text.Encoding]::UTF8)
                 if ($skin -notmatch '(?m)^pens: \[\]') { throw 'skinning.yml에 pens: [] 줄이 없습니다 (샌드박스 우리 치환 실패)' }
@@ -1197,7 +1201,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
             try { Invoke-Phase $phase } finally {
-                if ($phase -eq 'workbench-scene') { Uninstall-Glyphwork }
+                if ($phase -eq 'workbench-scene') { Uninstall-Glyphwork; Remove-RtPath $kiosk }
                 Remove-RtPath $uses
                 if ($phase -eq 'stack') { Write-CoreConfig $coreUrl }
                 foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml', 'workbench.yml', 'crafting.yml', 'skinning.yml')) {

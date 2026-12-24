@@ -1328,6 +1328,37 @@ final class Phases {
             c.run(() -> trees.get().forEach(org.bukkit.entity.Entity::remove));
         });
 
+        c.scenario("NODE-no-countdown", "프리알파 재검증 23·50", () -> {
+            // 마지막 채집 뒤에도 버튼을 누른 채 그 자리를 5초 동안 바라본다. 광석과 나무 모두 본다
+            var seen = new ArrayList<String>();
+            boolean gone = true;
+            var site = nodeSite(c, world, 160.5, 40.5);
+            var node = spawnNode(c, site);
+            c.run(() -> node.getPersistentDataContainer().set(REMAINING, org.bukkit.persistence.PersistentDataType.INTEGER, 1));
+            p.sounds.clear();
+            boolean mined = harvestOnce(c, p, site);
+            boolean ding = c.await(() -> p.sounds.contains("minecraft:entity.experience_orb.pickup"), 3_000);
+            gone &= c.await(() -> nodesAt(site).isEmpty(), 5_000);
+            seen.addAll(waiting(c, p));
+
+            var tree = nodeSite(c, world, 180.5, 40.5);
+            c.console("mm mobs spawn node_wood_oak 1 " + world.getName() + "," + tree.getX() + "," + tree.getY() + "," + tree.getZ());
+            java.util.function.Supplier<List<org.bukkit.entity.Entity>> trees = () -> new ArrayList<>(world.getNearbyEntities(tree, 0.6, 1.0, 0.6,
+                    e -> e.getScoreboardTags().contains("shk_oak_node")));
+            c.await(() -> !trees.get().isEmpty(), 10_000);
+            c.run(() -> {
+                trees.get().forEach(e -> e.getPersistentDataContainer().set(REMAINING, org.bukkit.persistence.PersistentDataType.INTEGER, 1));
+                p.player().getInventory().setItemInMainHand(Ctx.item(WOODCUTTING.tool, 1));
+            });
+            boolean cut = harvest(c, p, tree, WOODCUTTING.m1, 40_000);
+            gone &= c.await(() -> trees.get().isEmpty(), 5_000);
+            seen.addAll(waiting(c, p));
+            c.check("NODE-no-countdown", "다 캔 광석과 나무를 바라봐도 재생성까지 남은 시간이 뜨지 않는다", mined && cut && gone
+                            && seen.stream().noneMatch(line -> line.contains("재생성") || line.matches(".*\\d:\\d\\d.*")),
+                    "채광=" + mined + " 벌목=" + cut + " 노드 사라짐=" + gone + " 바라보는 동안 받은 글=" + seen);
+            c.check("NODE-xp-sound", "프리알파 재검증 58", ding, "채광 경험치를 얻을 때 들린 소리=" + new java.util.TreeSet<>(p.sounds));
+        });
+
         c.scenario("A12-prepare-restart", "RESOURCE-NODE-AC-004·011", () -> {
             var site2 = nodeSite(c, world, 60.5, 60.5);
             var site3 = nodeSite(c, world, 80.5, 80.5);
@@ -1414,6 +1445,16 @@ final class Phases {
     static boolean harvestOnce(Ctx c, Bot p, Location site) {
         c.run(() -> p.player().getInventory().setItemInMainHand(Ctx.item(MINING.tool, 1)));
         return harvestWithHeld(c, p, site, 20_000);
+    }
+
+    /** 지금 바라보는 자리를 버튼을 누른 채 3초, 뗀 채 2초 바라보는 동안 받은 글. */
+    private static List<String> waiting(Ctx c, Bot p) {
+        c.run(p::take);
+        c.run(p::startUsingMainHand);
+        c.ticks(60);
+        c.run(p::stopUsing);
+        c.ticks(40);
+        return c.main(p::take);
     }
 
     /** 손에 든 곡괭이로 1회 채집한다. */

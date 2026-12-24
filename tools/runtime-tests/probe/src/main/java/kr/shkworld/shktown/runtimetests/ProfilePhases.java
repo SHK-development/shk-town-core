@@ -61,6 +61,7 @@ final class ProfilePhases {
         transferAmount(c, seer, other);
         trade(c, seer, other);
         gone(c, seer, other);
+        rejoined(c, seer, EquipmentPhases.join(c, OTHER));
         return "stop";
     }
 
@@ -377,6 +378,9 @@ final class ProfilePhases {
             c.run(other::take);
             var sent = press(c, seer, 45, "거래를 신청했습니다");
             var told = c.main(other::take);
+            var asked = told.stream().filter(line -> line.contains("거래를 신청했습니다")).toList();
+            c.check("PROF-trade-oneline", "프리알파 재검증 34: 거래 신청은 한 줄이고 그 줄에 수락과 거절이 있다", asked.size() == 1
+                    && asked.getFirst().contains("[수락]") && asked.getFirst().contains("[거절]") && !asked.getFirst().contains("\n"), "받은 글=" + told);
             var twice = press(c, seer, 46, "지금은 거래할 수 없습니다");
             c.run(() -> seer.player().closeInventory());
             boolean byName = typed(c, seer, "/trade " + OTHER);
@@ -395,6 +399,61 @@ final class ProfilePhases {
                     "일반: " + plain + ", 거래 불가: " + bound);
             c.run(() -> seer.player().closeInventory());
             c.ticks(5);
+            summary(c, seer, other);
+        });
+    }
+
+    /** 원목 34개를 20개와 14개로 나눠 올려 거래를 끝낸다. 요약은 한국어로 한 번에 합쳐 나온다. */
+    private static void summary(Ctx c, Bot seer, Bot other) {
+        var log = "shktown:log_e";
+        c.sleep(1_500);
+        c.clearInventory(seer);
+        c.clearInventory(other);
+        openNear(c, seer, other);
+        press(c, seer, 45, "거래를 신청했습니다");
+        c.run(() -> seer.player().closeInventory());
+        c.run(() -> other.player().performCommand("trade accept " + SEER));
+        c.await(() -> other.player().getOpenInventory().getTopInventory().getSize() == 54, T);
+        var twenty = shiftIntoTrade(c, seer, Ctx.item(log, 20));
+        var fourteen = shiftIntoTrade(c, seer, Ctx.item(log, 14));
+        c.run(seer::take);
+        c.run(other::take);
+        EquipmentPhases.click(c, seer, 0, ClickType.LEFT);
+        c.ticks(10);
+        EquipmentPhases.click(c, other, 0, ClickType.LEFT);
+        boolean done = c.await(() -> Ctx.count(other.player(), log) == 34, 15_000);
+        c.ticks(20);
+        var gave = c.main(seer::take);
+        var got = c.main(other::take);
+        c.check("PROF-trade-summary", "프리알파 재검증 38: 나눠 올린 원목 34개가 한 번에 한국어로 나온다", done && c.count(seer, log) == 0
+                && got.stream().filter(line -> line.contains("34개")).count() == 1 && gave.stream().filter(line -> line.contains("34개")).count() == 1
+                && java.util.stream.Stream.concat(gave.stream(), got.stream()).noneMatch(line -> line.contains("20개") || line.contains("14개")
+                || line.contains("Oak") || line.contains("Log")), "올림=" + twenty + " / " + fourteen + " 끝남=" + done + " 준 사람=" + gave + " 받은 사람=" + got);
+    }
+
+    /** 다시 접속한 뒤 연락처에 있는 사람의 프로필을 열면, 처음 보이는 순간부터 "연락처에 있습니다"다. */
+    private static void rejoined(Ctx c, Bot seer, Bot other) {
+        c.scenario("PROF-contact-rejoin", "프리알파 재검증 21", () -> {
+            c.run(seer::quit);
+            c.sleep(1_500);
+            var back = EquipmentPhases.join(c, SEER);
+            c.run(() -> back.player().setGameMode(GameMode.SURVIVAL));
+            c.sleep(3_200);
+            c.run(() -> back.player().closeInventory());
+            c.run(() -> back.player().getInventory().setHeldItemSlot(0));
+            stand(c, back, 0, 0);
+            stand(c, other, 2, 180);
+            sneak(c, back, true);
+            var seen = new java.util.LinkedHashSet<String>();
+            c.run(() -> Bukkit.getPluginManager().callEvent(new PlayerInteractEntityEvent(back.player(), other.player(), EquipmentSlot.HAND)));
+            for (int i = 0; i < 40; i++) {
+                if (title(c, back).contains(OTHER)) {
+                    seen.add(name(c, back, 52));
+                }
+                c.ticks(1);
+            }
+            c.check("PROF-contact-rejoin", "프리알파 재검증 21", seen.equals(java.util.Set.of("연락처에 있습니다")), "2초 동안 보인 단추=" + seen);
+            c.run(back::quit);
         });
     }
 

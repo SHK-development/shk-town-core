@@ -90,6 +90,22 @@ final class SlaughterPhases {
                 c.check("SL-hud-placeholders", "SLAUGHTER-DEC-013 도축 HUD 값이 PAPI로 나온다", hud.equals("0/10|12"), hud);
             }
 
+            // 동물을 바라봐도 공격 방법 안내가 뜨지 않는다. 칼을 들었을 때와 빈손일 때 모두 본다
+            c.run(a::take);
+            for (var held : new org.bukkit.inventory.ItemStack[] {null, Ctx.item(KNIFE, 1)}) {
+                c.run(() -> {
+                    a.player().getInventory().setItemInMainHand(held);
+                    var eye = a.player().getEyeLocation();
+                    var look = eye.clone().setDirection(mine.getFirst().getLocation().add(0, 0.3, 0).toVector().subtract(eye.toVector()));
+                    a.player().setRotation(look.getYaw(), look.getPitch());
+                });
+                c.ticks(40);
+            }
+            c.run(() -> a.player().getInventory().setItemInMainHand(null));
+            var hints = c.main(a::take);
+            c.check("SL-no-attack-hint", "프리알파 재검증 54", hints.stream().noneMatch(line -> line.contains("공격") || line.contains("좌클릭")),
+                    "받은 글=" + hints);
+
             // 다른 플레이어가 세션 동물을 칠 수 없다 (세션 격리)
             var victim = mine.getFirst();
             double before = c.main(victim::getHealth);
@@ -120,6 +136,7 @@ final class SlaughterPhases {
             }
             int struck = Phases.damage(c, a);
             double hurt = c.main(victim::getHealth);
+            a.sounds.clear();
             for (var animal : mine) {
                 c.run(() -> {
                     ((org.bukkit.entity.LivingEntity) animal).setHealth(1); // 칼을 들면 피해가 칼의 공격력으로 정해진다
@@ -129,6 +146,8 @@ final class SlaughterPhases {
             int slain = Phases.damage(c, a);
             c.check("WEAR-slaughter", "프리알파 결과 78", hurt < 200 && struck == 0 && slain == 10,
                     "세 번 때린 뒤=" + struck + "(동물 체력 " + hurt + ") 10마리 잡은 뒤=" + slain);
+            boolean ding = c.await(() -> a.sounds.contains("minecraft:entity.experience_orb.pickup"), 5_000);
+            c.check("SL-xp-sound", "프리알파 재검증 58", ding, "경험치를 얻을 때 들린 소리=" + new java.util.TreeSet<>(a.sounds));
             c.run(() -> a.player().getInventory().setItem(8, null));
             boolean left = c.await(() -> exited(a), WAIT);
             c.sleep(500);

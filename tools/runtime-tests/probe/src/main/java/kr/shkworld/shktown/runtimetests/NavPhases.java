@@ -111,6 +111,59 @@ final class NavPhases {
         });
     }
 
+    /** taxi-map: 1섬에서 휴대폰 내비 앱의 분류 단추를 모두 눌러, 2섬 목적지가 목록에 없고 1섬 상점은 단추로 안내되는지 본다. */
+    static void phone(Ctx c, Bot admin) {
+        c.scenario("NAV-phone-island1", "프리알파 재검증 13", () -> {
+            var world = c.main(() -> admin.player().getWorld());
+            TransitProbe.register(c, admin, "nav_mart", at(c, world, FIRST, 20));
+            TransitProbe.register(c, admin, "nav_far", at(c, world, SECOND, 20));
+            var file = TransitProbe.data().resolve("navigation.yml");
+            var text = Files.readString(file, StandardCharsets.UTF_8);
+            Files.writeString(file, text.replace("destinations: []", """
+                    destinations:
+                      - {id: mart, name: 마트, category: shop, sub: 식료품, ref: nav_mart}
+                      - {id: far, name: 건너편 상점, category: shop, ref: nav_far}
+                      - {id: far_stop, name: 건너편 정류장, category: bus, ref: nav_far}
+                      - {id: far_station, name: 건너편 기차역, category: train, ref: nav_far}
+                      - {id: far_delivery, name: 건너편 납품, category: delivery, ref: nav_far}
+                      - {id: far_place, name: 건너편 도축장, category: public, ref: nav_far}
+                    """), StandardCharsets.UTF_8);
+            c.console("shknav reload " + Ctx.ADMIN_REASON);
+            c.ticks(20);
+            var p = c.join("nav_phone");
+            c.ticks(40);
+            go(c, p, at(c, world, SECOND, 0));
+            var there = apps(c, p);
+            go(c, p, at(c, world, FIRST, 0));
+            var here = apps(c, p);
+            PlayedScreenPhases.open(c, p, "shk-phone");
+            PlayedScreenPhases.tap(c, p, 44, 123);
+            PlayedScreenPhases.tap(c, p, 56, 108);
+            PlayedScreenPhases.tap(c, p, 12, 72);
+            boolean guided = c.await(() -> ph(c, p, "shktown_nav_target_id").equals("mart"), 5_000);
+            Files.writeString(file, text, StandardCharsets.UTF_8);
+            c.check("NAV-phone-island1", "1섬에서는 2섬 목적지가 앱의 어느 분류에도 없다 (2섬에서는 보인다)", here.contains("마트") && !here.contains("건너편")
+                    && there.contains("건너편 상점") && there.contains("건너편 도축장") && !there.contains("마트") && guided,
+                    "1섬=" + here + " / 2섬=" + there + " / 마트 단추로 안내=" + guided);
+        });
+    }
+
+    /** 내비 앱의 아홉 분류를 차례로 눌러 보이는 글. */
+    private static String apps(Ctx c, Bot p) {
+        var all = new java.util.ArrayList<String>();
+        PlayedScreenPhases.open(c, p, "shk-phone");
+        PlayedScreenPhases.tap(c, p, 44, 123);
+        for (int y : new int[] {84, 108, 132}) {
+            for (int x : new int[] {12, 56, 100}) {
+                PlayedScreenPhases.tap(c, p, x, y);
+                all.addAll(PlayedScreenPhases.texts(c, p));
+                PlayedScreenPhases.tap(c, p, 12, 52);
+            }
+        }
+        PlayedScreenPhases.leave(c, p);
+        return all.toString();
+    }
+
     private static Location at(Ctx c, World world, double x, double z) {
         c.run(() -> world.getChunkAt((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4));
         return TransitProbe.ground(c, world, x, z);

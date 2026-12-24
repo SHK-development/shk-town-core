@@ -96,6 +96,7 @@ final class WorkbenchScenePhases {
             c.scenario("WS-license-tab", "CRAFT-REQ-001", () -> licenseTab(c));
             BenchScreenPhases.run(c);
             MenuButtonPhases.run(c);
+            PlayedScreenPhases.run(c);
         }
 
         leave(c, p, "WS-esc", "ESC(대화창의 닫기 동작을 클라이언트처럼 보냄)", p::escape,
@@ -430,6 +431,7 @@ final class WorkbenchScenePhases {
         c.ticks(60);
         var poor = state.get();
         boolean poorChat = c.main(() -> !p.chat.isEmpty());
+        var poorScreen = PlayedScreenPhases.texts(c, p);
         var poorNotice = c.main(() -> List.copyOf(p.take()));
 
         c.setBalance(p, 1_200_000);

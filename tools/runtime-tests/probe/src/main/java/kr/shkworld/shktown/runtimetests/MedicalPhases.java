@@ -52,7 +52,7 @@ final class MedicalPhases {
     }
 
     /** 의료청장을 임명하고 구급대원을 채용해 출근시킨다 (이미 돼 있으면 그대로). */
-    private static Bot medicOnDuty(Ctx c) {
+    static Bot medicOnDuty(Ctx c) {
         var chief = c.join(CHIEF);
         var medic = c.join(MEDIC);
         c.console("shkcivil 임명 " + CHIEF + " medical chief");
@@ -63,7 +63,7 @@ final class MedicalPhases {
         return medic;
     }
 
-    private static Bot fainted(Ctx c, String name, long money) {
+    static Bot fainted(Ctx c, String name, long money) {
         var bot = c.join(name, ADMIN);
         settle(c);
         c.setBalance(bot, money);
@@ -78,7 +78,7 @@ final class MedicalPhases {
                 + " AND player_uuid = ?", state, payer.toString());
     }
 
-    private static boolean report(Ctx c, Bot reporter, Bot target) {
+    static boolean report(Ctx c, Bot reporter, Bot target) {
         var lines = c.commandAny(reporter, "119 " + target.name, T, "신고", "부족", "결제", "준비");
         return Ctx.has(lines, "신고");
     }

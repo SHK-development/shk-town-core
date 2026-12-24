@@ -379,7 +379,7 @@ final class BenchScreenPhases {
                         + " 남은 토마토=" + tomatoes);
     }
 
-    private static boolean openList(Ctx c, Bot cook) {
+    static boolean openList(Ctx c, Bot cook) {
         c.ticks(3);
         EquipmentPhases.click(c, cook, 8, ClickType.LEFT);
         boolean shown = c.await(() -> listing(cook), T);

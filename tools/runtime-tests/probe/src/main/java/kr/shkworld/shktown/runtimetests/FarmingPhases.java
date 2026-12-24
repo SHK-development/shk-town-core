@@ -38,6 +38,7 @@ import org.bukkit.inventory.ItemStack;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static kr.shkworld.shktown.runtimetests.Phases.T;
@@ -396,9 +397,20 @@ final class FarmingPhases {
             boolean outside = useDeed(c, owner, new Location(world(), 1095, Y + 1, 1095));
             c.ticks(20);
             int keptOutside = c.count(owner, DEED_1);
+            c.run(owner::take);
             useDeed(c, owner, crop(0, 2, 2));
             c.await(() -> owned(c, "P0") == 1, T);
             c.ticks(20);
+            var said = c.main(owner::take);
+            var sign = new java.util.concurrent.atomic.AtomicReference<>("");
+            boolean named = c.await(() -> {
+                sign.set(crop(0, 2, 2).getNearbyEntitiesByType(org.bukkit.entity.TextDisplay.class, 4).stream()
+                        .map(display -> net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(display.text()))
+                        .toList().toString());
+                return sign.get().contains(owner.name + "님의 농지");
+            }, T);
+            c.check("FARM-deed-notice", "프리알파 재검증 44: 구매 안내에 농지 번호가 없고 물 위에 주인 이름이 뜬다",
+                    Ctx.has(said, "농지를 구매했습니다") && !Ctx.has(said, "P0") && named, "안내=" + said + " 농지 글자=" + sign.get());
             var info = c.command(owner, "농지", "2번째 농지", T);
             var again = c.commandAny(owner, "농지 서류구매 1", T, "이미 1번째 농지를 가지고", "샀습니다");
             c.check("FARM-C3-deed-use", "FARMING-REQ-002, DEC-004", outside && keptOutside == 1 && owned(c, "P0") == 1
@@ -597,6 +609,35 @@ final class FarmingPhases {
                             .anyMatch(r -> r.getListener().getClass().getSimpleName().equals("FurnitureBuildGuard")));
             c.check("WORLD-guard-explosion", "POL-124", attempted.get() > 0 && result.equals("true/true") && furniture,
                     "폭발 대상 블록=" + attempted.get() + " 블록/거치대 유지=" + result + " 가구 보호 등록=" + furniture);
+        });
+
+        c.scenario("WORLD-guard-tool", "프리알파 재검증 25", () -> {
+            // 도끼로 블록을 우클릭하면 안내가 없고, 같은 자리에 블록을 놓으려 하면 막혔다는 안내가 온다(대조)
+            var user = c.join("s8tool_user");
+            var at = new Location(world(), 1000, Y + 30, 960);
+            c.run(() -> {
+                user.player().setGameMode(GameMode.SURVIVAL);
+                user.player().teleport(at.clone().add(0.5, 1, -1.5));
+                user.acknowledgeTeleport();
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -2; dz <= 1; dz++) {
+                        at.clone().add(dx, 0, dz).getBlock().setType(Material.OAK_LOG, false);
+                    }
+                }
+            });
+            c.ticks(20);
+            var said = new java.util.ArrayList<String>();
+            for (var item : List.of(Ctx.item("shktown:logging_axe", 1), new ItemStack(Material.STONE, 1))) {
+                c.run(() -> user.player().getInventory().setItemInMainHand(item));
+                c.ticks(5);
+                c.run(user::take);
+                c.run(() -> user.useOn(at.getBlock()));
+                c.ticks(10);
+                said.add(String.valueOf(Ctx.has(c.main(user::take), "설치하거나 부술")));
+            }
+            var type = c.main(() -> at.getBlock().getType());
+            c.check("WORLD-guard-tool", "벌목 도끼로 원목을 우클릭하면 안내가 없고 껍질도 벗겨지지 않는다", said.equals(List.of("false", "true"))
+                    && type == Material.OAK_LOG, "도끼, 블록 순서로 안내=" + said + " 블록=" + type);
         });
 
         c.scenario("WORLD-guard-sign", "POL-124 표지판 고치기 (농사 구역 밖·안)", () -> {

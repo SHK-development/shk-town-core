@@ -446,6 +446,8 @@ final class FishingPhases {
                             + " 재납품=" + again + " " + perch + carp);
         });
 
+        c.scenario("PS-delivery-reset", "프리알파 재검증 30", () -> PlayedScreenPhases.deliveryReset(c, licensed(c, "ps_deliver", 9, 0)));
+
         c.scenario("FISH-H1-shop", "FISHING-DEC-008, REQ-011", () -> {
             // 이전 단계가 남긴 상점 차단(BLOCKED)을 관리자 명령으로 해제한다 (상품 매칭만 보려는 시나리오).
             if (!"ALLOWED".equals(Phases.breakerState(c))) {
@@ -471,6 +473,8 @@ final class FishingPhases {
                     "바닐라 연어 판매=" + vanilla + "(남음 " + vanillaLeft + ", 잔액 " + afterVanilla + ") SHK 연어 판매=" + shk
                             + " 잔액=" + c.balance(p));
         });
+
+        c.scenario("PS-fish-sale", "프리알파 재검증 41", () -> PlayedScreenPhases.fishSale(c));
 
         // 시연 경로(낚시) 연결: 비OP 한 계정이 낚싯대 구매 → 던지기 → 낚기 성공 → 농어 보상·XP → 상점 판매 → 잔액 증가.
         // 던지기·결과는 CustomFishing 이벤트 모사다(가짜 플레이어는 실제로 던질 수 없다). 연못 위치·클릭·NPC는 클라이언트 UNVERIFIED.

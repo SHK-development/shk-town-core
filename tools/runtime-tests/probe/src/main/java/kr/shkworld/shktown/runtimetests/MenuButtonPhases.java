@@ -109,6 +109,8 @@ final class MenuButtonPhases {
         c.run(p::take);
         pressAt(c, p, 48, 144);
         c.ticks(40);
+        var shown = PlayedScreenPhases.texts(c, p);
+        boolean chat = c.main(() -> !p.chat.isEmpty());
         var why = c.main(() -> List.copyOf(p.take()));
         boolean kept = c.balance(p) == 100_000 && c.count(p, LOG) == 30 && c.count(p, COAL) == 29;
 
@@ -123,9 +125,9 @@ final class MenuButtonPhases {
         boolean paid = c.balance(p) == 0 && c.count(p, LOG) == 0 && c.count(p, COAL) == 0;
         c.check("MB-farming-license", "구매 단추, 취소, 재료 부족, 구매 뒤 같은 화면에서 단추가 사라짐",
                 offered && asked && cancelled && kept && !why.isEmpty() && bought && paid && changed,
-                "구매 단추=" + offered + " 확인=" + asked + " 취소=" + cancelled + " 석탄 29개로 누르면 그대로=" + kept + " 안내=" + why
+                "구매 단추=" + offered + " 확인=" + asked + " 취소=" + cancelled + " 석탄 29개로 누르면 그대로=" + kept + " 안내=" + why + " 채팅=" + chat + " 화면 글=" + shown
                         + " 구매=" + bought + " 값을 냄=" + paid + " 화면이 바뀜=" + changed);
-        c.run(() -> de.flyingfinger.glyphwork.api.Glyphwork.get().close(p.player()));
+        PlayedScreenPhases.farmingPromotion(c, p);
     }
 
     /** 상점의 상품 화면에서 수량을 올리고 파는 단추를 누른다. 상점 가격은 run.ps1이 고정가로 바꾼다. */
