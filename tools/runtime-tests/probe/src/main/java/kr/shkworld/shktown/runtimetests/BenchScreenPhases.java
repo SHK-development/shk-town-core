@@ -366,7 +366,8 @@ final class BenchScreenPhases {
         press.press("별 끄기", star(1), () -> wb(c, cook, "list_1_id").isEmpty() && listing(cook));
         c.check("BS-cooking-star", COOK_REFS, !id.isEmpty() && press.bad.isEmpty(), "레시피=" + id + " 누른 단추 " + press.count + "번, 어긋난 것 "
                 + press.bad + " 안내=" + said);
-        c.ticks(20); // 별을 누른 직후의 명령은 너무 빠르다고 무시된다
+        pressAt(c, cook, CLOSE[0], CLOSE[1]); // 목록의 닫기는 조리대로 돌아가기다
+        c.await(() -> onBench(cook), T);
         c.command(cook, "작업대 닫기", null, 300);
         c.await(() -> wb(c, cook, "state").equals("closed"), T);
     }
