@@ -240,6 +240,8 @@ final class Bot {
     final List<String> sounds = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** 이 플레이어에게 보인 피 효과의 조각 수. */
     final List<Integer> blood = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** 서버가 클라이언트에 보낸 위치 교정 (x, y, z). 이것이 없으면 본인 화면에서는 움직인 자리에 그대로 있다. */
+    final List<org.bukkit.util.Vector> corrections = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** 받은 화면 가운데 제목과 부제목. */
     final List<String> titles = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** 받은 폭죽 파티클 수 (내비 목적지 기둥). */
@@ -292,6 +294,10 @@ final class Bot {
                 if (particle.particle().getType() == net.minecraft.core.particles.ParticleTypes.FIREWORK) {
                     fireworks.incrementAndGet();
                 }
+            }
+            case net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket position -> {
+                var at = position.change().position();
+                corrections.add(new org.bukkit.util.Vector(at.x, at.y, at.z));
             }
             case net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket title -> titles.add(title.text().getString());
             case net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket title -> titles.add(title.text().getString());

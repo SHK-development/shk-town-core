@@ -109,6 +109,7 @@ final class HealthPhases {
         damage(c, p);
         blood(c, p);
         noDeath(c, p, deaths);
+        downed(c);
         regen(c, p);
         quitDeath(c, p);
         return "stop";
@@ -316,6 +317,90 @@ final class HealthPhases {
             @SuppressWarnings({"unchecked", "rawtypes"})
             Object kind = Enum.valueOf((Class) Class.forName("kr.shkworld.shktown.core.vitals.Work", true, loader), "MINING");
             return (Boolean) event.getMethod("start", Player.class, kind.getClass()).invoke(null, online(id), kind);
+        });
+    }
+
+    /**
+     * 기절하면 몸을 쓸 수 없다 (프리알파 결과 75). 이동은 서버 위치뿐 아니라 클라이언트가 받는 위치 교정까지 본다: 교정이 오지 않으면
+     * 본인 화면에서는 걸어 다닌다. 개발자가 OP로 시험하므로 OP 봇을 쓴다.
+     */
+    private static void downed(Ctx c) {
+        c.scenario("VH-downed", "프리알파 결과 75", () -> {
+            var p = c.join("vh_downed");
+            settle(c);
+            c.run(() -> p.player().setOp(true));
+            c.give(p, "shktown:farming_carrot", 4);
+            set(c, p, "health", 0);
+            boolean fainted = c.await(() -> ph(c, p.id, "health_fainted").equals("true"), 5_000);
+            c.ticks(5);
+
+            var before = c.main(() -> p.player().getLocation().clone());
+            c.run(p.corrections::clear);
+
+            for (int i = 0; i < 5; i++) {
+                c.run(() -> p.sendMove(0.2, 0));
+                c.ticks(2);
+            }
+            double moved = c.main(() -> p.player().getLocation().distance(before));
+            var corrected = java.util.List.copyOf(p.corrections);
+            boolean told = corrected.size() == 5 && corrected.stream().allMatch(at -> at.distance(before.toVector()) < 0.01);
+            float speed = c.main(() -> p.player().getWalkSpeed());
+            double jump = c.main(() -> p.player().getAttribute(org.bukkit.attribute.Attribute.JUMP_STRENGTH).getValue());
+            c.check("VH-downed-move", "기절하면 제자리에 있고, 움직이려 할 때마다 클라이언트에도 위치 교정이 간다",
+                    fainted && moved < 0.01 && told && speed == 0 && jump == 0,
+                    "이동=" + moved + " 교정=" + corrected.size() + "/5 " + corrected + " 걷기 속도=" + speed + " 점프=" + jump);
+
+            boolean lying = c.main(() -> p.player().getPose()) == org.bukkit.entity.Pose.SWIMMING;
+            boolean clicked = c.main(() -> {
+                var event = new org.bukkit.event.inventory.InventoryClickEvent(p.player().getOpenInventory(),
+                        org.bukkit.event.inventory.InventoryType.SlotType.CONTAINER, 9,
+                        org.bukkit.event.inventory.ClickType.LEFT, org.bukkit.event.inventory.InventoryAction.PICKUP_ALL);
+                return event.callEvent();
+            });
+            boolean opened = c.main(() -> {
+                p.player().openInventory(Bukkit.createInventory(null, 27));
+                return p.player().getOpenInventory().getTopInventory().getSize() == 27;
+            });
+            c.run(p.player()::closeInventory);
+            boolean dropped = c.main(() -> {
+                var item = p.player().getWorld().dropItem(p.player().getLocation(), new org.bukkit.inventory.ItemStack(org.bukkit.Material.STICK));
+                var event = new org.bukkit.event.player.PlayerDropItemEvent(p.player(), item);
+                event.callEvent();
+                item.remove();
+                return !event.isCancelled();
+            });
+            boolean swapped = c.main(() -> new org.bukkit.event.player.PlayerSwapHandItemsEvent(p.player(),
+                    new org.bukkit.inventory.ItemStack(org.bukkit.Material.STICK), new org.bukkit.inventory.ItemStack(org.bukkit.Material.STICK))
+                    .callEvent());
+            c.check("VH-downed-hands", "기절하면 쓰러진 자세로 보이고, 소지품 옮기기·버리기·손 바꾸기·창 열기가 막힌다",
+                    lying && !clicked && !opened && !dropped && !swapped,
+                    "쓰러진 자세=" + lying + " 클릭됨=" + clicked + " 창 열림=" + opened + " 버려짐=" + dropped + " 손 바뀜=" + swapped);
+
+            var blocked = new java.util.ArrayList<String>();
+            for (var line : new String[] {"송금", "스마트폰", "거래", "minecraft:help", "spawn"}) {
+                var said = c.command(p, line, "기절한 상태", 1_500);
+                if (Ctx.has(said, "기절한 상태")) {
+                    blocked.add(line);
+                }
+            }
+            var call = c.command(p, "119", "구급대원", 3_000);
+            boolean reported = !Ctx.has(call, "기절한 상태") && !Ctx.has(call, "사용법");
+            c.check("VH-downed-commands", "기절하면 OP도 명령을 쓸 수 없고, 119 신고만 된다", blocked.size() == 5 && reported,
+                    "막힌 명령=" + blocked + " 119=" + call);
+
+            var up = c.command(p, "shkvitals set vh_downed health 100", null, 1_000);
+            boolean awake = c.await(() -> ph(c, p.id, "health_fainted").equals("false"), 5_000);
+            c.ticks(3);
+            boolean standing = c.main(() -> p.player().getPose()) == org.bukkit.entity.Pose.STANDING
+                    && c.main(() -> p.player().getWalkSpeed()) == 0.2f
+                    && c.main(() -> p.player().getAttribute(org.bukkit.attribute.Attribute.JUMP_STRENGTH).getValue()) > 0;
+            c.run(() -> p.sendMove(0.2, 0));
+            c.ticks(2);
+            double walked = c.main(() -> p.player().getLocation().distance(before));
+            c.check("VH-downed-up", "운영자는 기절 중에도 체력 명령을 쓸 수 있고, 깨어나면 다시 서서 걷는다", awake && standing && walked > 0.1,
+                    "깨어남=" + awake + " 선 자세와 속도=" + standing + " 걸은 거리=" + walked + " " + up);
+            c.run(() -> p.player().setOp(false));
+            c.run(p::quit);
         });
     }
 
