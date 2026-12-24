@@ -110,8 +110,8 @@ final class HealthPhases {
         blood(c, p);
         noDeath(c, p, deaths);
         downed(c);
-        bandage(c, p);
         regen(c, p);
+        bandage(c, c.join("vh_bandage")); // 붕대의 회복이 이어져 자연 회복을 재는 봇에게는 쓰지 않는다
         quitDeath(c, p);
         return "stop";
     }
