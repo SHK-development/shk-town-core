@@ -67,6 +67,8 @@ class MessagesTest {
         assertEquals("농사 기능이 준비되지 않았어요.", plain("living.farming.guard-inactive"));
         assertEquals("낚시 기능이 준비되지 않았어요.", plain("living.fishing.guard-inactive"));
         assertEquals("상점 거래가 일시 중단됐어요. 운영진이 확인 중이에요.", plain("market.refusal-paused"));
+        assertEquals("가격 면제 권한이 있어 구매할 수 없습니다. ultimateshop.bypassprice 권한을 꺼 주세요.",
+                plain("market.refusal-free-price"));
     }
 
     @Test

@@ -188,6 +188,8 @@ market:
   refusal-unprotected: '상점 보호 기능이 정상이 아니어서 상점 거래를 할 수 없어요.'
   refusal-no-economy: '경제 서비스를 사용할 수 없어 상점 거래를 할 수 없어요.'
   refusal-paused: '상점 거래가 일시 중단됐어요. 운영진이 확인 중이에요.'
+  # 가격 면제 권한(ultimateshop.bypassprice)을 가진 사람이 살 때. 전체 권한(*)을 받으면 이 권한도 켜진다
+  refusal-free-price: '가격 면제 권한이 있어 구매할 수 없습니다. ultimateshop.bypassprice 권한을 꺼 주세요.'
 
 store:
   sell-title: '               편의점 판매'

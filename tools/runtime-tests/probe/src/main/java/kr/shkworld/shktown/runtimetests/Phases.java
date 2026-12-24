@@ -652,6 +652,26 @@ final class Phases {
                             && c.main(() -> Shop.stones(p.player())) == 1,
                     "구매=" + buy + " 판매=" + sell + " 잔액=" + c.balance(p));
         });
+        c.scenario("G1-free-price", "MARKET (가격 면제 권한)", () -> {
+            // '*' 권한의 운영진: UltimateShop이 돈을 받지 않는다. 그 구매만 거절하고 상점은 계속 열려 있어야 한다.
+            var staff = c.join("s8_free", "ultimateshop.bypassprice");
+            c.clearInventory(staff);
+            c.setBalance(staff, 100);
+            String refused = c.main(() -> Shop.buy(staff.player()));
+            double after = c.balance(staff);
+            int stones = c.main(() -> Shop.stones(staff.player()));
+            c.run(() -> Shop.giveStones(staff.player(), 1));
+            String sell = c.main(() -> Shop.sell(staff.player()));
+            c.setBalance(p, 100);
+            String other = c.main(() -> Shop.buy(p.player()));
+            String back = c.main(() -> Shop.sell(p.player()));
+            Ctx.sleep(1000);
+            c.check("G1-free-price", "MARKET (가격 면제 권한)", refused.equals("API_CANCEL") && after == 100 && stones == 0
+                            && sell.equals("DONE") && c.balance(staff) == 105 && other.equals("DONE") && back.equals("DONE")
+                            && c.balance(p) == 95 && "ALLOWED".equals(breakerState(c)),
+                    "면제 권한 구매=" + refused + " 잔액=" + after + " 받은 돌=" + stones + " 판매=" + sell
+                            + " 다른 사람 구매=" + other + " 차단기=" + breakerState(c));
+        });
         c.scenario("G2-trip-on-provider-failure", "MARKET-AC-001·002·012, MARKET-RISK-001", () -> {
             c.run(() -> Shop.giveStones(p.player(), 9));
             int stonesBefore = c.main(() -> Shop.stones(p.player()));

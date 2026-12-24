@@ -31,6 +31,8 @@ import java.util.logging.Level;
  * {@link ItemPreTransactionEvent}를 메인 스레드에서 거친다.
  * <ul>
  *   <li>① 사전(HIGHEST): 보호 비정상, Vault 경제 서비스 없음, 차단 중, 안전 종료 준비 중이면 취소. bypass 권한도 예외 없음.</li>
+ *   <li>① 사전(HIGHEST): 가격 면제 권한을 가진 사람의 유료 구매는 그 거래만 취소한다. 그대로 두면 대금 없이 완료되어 ③이
+ *       전체 상점을 멈춘다.</li>
  *   <li>사전(MONITOR): 취소가 되돌려졌으면 다시 취소하고 SEVERE. 아니면 잔액을 기록한다.</li>
  *   <li>③ 완료(MONITOR): 대금 방향이 기대와 다르면 차단기를 연다. <b>자산은 바꾸지 않는다.</b></li>
  *   <li>② 완료(MONITOR): 거래마다 즉시 {@code saveData} (ECONOMY-DEC-008). 성능 최적화는 측정 후 (AC-008).</li>
@@ -39,6 +41,8 @@ import java.util.logging.Level;
  */
 public final class UltimateShopGuard implements Listener {
     private static final long NOTICE_INTERVAL_MILLIS = 3_000;
+    /** UltimateShop이 이 권한을 가진 사람에게는 가격을 받지 않고 구매를 끝낸다 (HookManager.getPrice, 5.4.0 확인). */
+    private static final String FREE_PURCHASE = "ultimateshop.bypassprice";
 
     private final JavaPlugin plugin;
     /** 사전 이벤트에서 연 장부 진행 표시 (완료 이벤트에서 기록). */
@@ -97,6 +101,9 @@ public final class UltimateShopGuard implements Listener {
             if (refusal != null) {
                 event.setCancelled(true);
                 notice(event.getPlayer(), refusal);
+            } else if (free(event)) {
+                event.setCancelled(true);
+                notice(event.getPlayer(), text("market.refusal-free-price"));
             }
         } catch (RuntimeException | LinkageError e) {
             event.setCancelled(true);
@@ -117,6 +124,12 @@ public final class UltimateShopGuard implements Listener {
                 event.setCancelled(true);
                 plugin.getLogger().severe("상점 거래 취소가 다른 플러그인에 의해 해제되어 다시 취소했습니다: " + player.getUniqueId());
                 notice(player, refusal);
+                return;
+            }
+            if (free(event)) {
+                event.setCancelled(true);
+                plugin.getLogger().severe("가격 면제 권한자의 구매 취소가 다른 플러그인에 의해 해제되어 다시 취소했습니다: "
+                        + player.getUniqueId());
                 return;
             }
             monitor.before(player.getUniqueId(), key(event.getItem()), event.isBuyOrSell(), vaultMoney(event),
@@ -264,6 +277,11 @@ public final class UltimateShopGuard implements Listener {
 
     private static String key(ObjectItem item) {
         return item.getShop() + "/" + item.getProduct();
+    }
+
+    /** 돈을 받아야 하는데 UltimateShop이 받지 않을 구매인가. '*' 권한만 받은 운영진도 여기에 든다. */
+    private static boolean free(ItemPreTransactionEvent event) {
+        return event.isBuyOrSell() && event.getPlayer().hasPermission(FREE_PURCHASE) && vaultMoney(event);
     }
 
     /** 구매는 내는 가격(TakeResult), 판매는 받는 가격(GiveResult)에 양수의 Vault 화폐 항목이 있는가. */
