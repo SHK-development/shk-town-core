@@ -3,6 +3,7 @@ package kr.shkworld.shktown.listener.workbench;
 import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import kr.shkworld.shktown.service.workbench.CookingBench;
+import kr.shkworld.shktown.service.workbench.RecipeList;
 import kr.shkworld.shktown.service.workbench.WorkbenchSession;
 import kr.shkworld.shktown.service.workbench.WorkbenchView;
 import org.bukkit.entity.Player;
@@ -15,11 +16,13 @@ public final class WorkbenchViews implements WorkbenchView {
     private final CookingBench bench;
     private final WorkbenchView menu;
     private final WorkbenchView benchView;
+    private final RecipeList list;
 
-    public WorkbenchViews(CookingBench bench, WorkbenchView menu, WorkbenchView benchView) {
+    public WorkbenchViews(CookingBench bench, WorkbenchView menu, WorkbenchView benchView, RecipeList list) {
         this.bench = bench;
         this.menu = menu;
         this.benchView = benchView;
+        this.list = list;
     }
 
     private WorkbenchView of(WorkbenchSession session) {
@@ -35,14 +38,15 @@ public final class WorkbenchViews implements WorkbenchView {
     public void update(Player player, WorkbenchSession session, WorkbenchStatus status) {
         of(session).update(player, session, status);
         if (of(session) != menu) {
-            menu.update(player, session, status); // 조리대에서 전체 레시피 목록을 보고 있으면 목록도 맞춘다
+            list.update(player, session, status); // 조리대에서 전체 레시피 목록을 보고 있으면 목록도 맞춘다
         }
     }
 
-    /** 닫는 쪽은 세션이 없어 어느 화면인지 모르므로 둘 다 부른다: 열려 있지 않은 화면은 아무것도 하지 않는다. */
+    /** 닫는 쪽은 세션이 없어 어느 화면인지 모르므로 모두 부른다: 열려 있지 않은 화면은 아무것도 하지 않는다. */
     @Override
     public void close(Player player, StopReason reason) {
         menu.close(player, reason);
+        list.close(player, reason);
         benchView.close(player, reason);
     }
 }

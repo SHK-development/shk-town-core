@@ -197,8 +197,9 @@ class CraftingConfigTest {
     @Test
     void publicCraftingStationOpensTheSceneByDefault() {
         assertEquals("glyphwork", bundled("workbench.yml").getString("stations.crafting_public.screen"));
-        assertEquals(kr.shkworld.shktown.config.workbench.SceneSettings.DEFAULT,
-                kr.shkworld.shktown.config.workbench.SceneSettings.load(bundled("workbench.yml").getConfigurationSection("glyphwork")));
+        var scene = kr.shkworld.shktown.config.workbench.SceneSettings.load(bundled("workbench.yml"));
+        assertEquals("shk-workbench", scene.menu("crafting"));
+        assertEquals("shk-workbench-cooking", scene.listMenu());
     }
 
     @Test

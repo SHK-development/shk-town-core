@@ -1060,6 +1060,16 @@ public final class WorkbenchEngine {
         return stock(player, session).owned();
     }
 
+    /** 올려 둔 것과 가방의 것을 합친 아이템 ID별 수량 (메인 스레드). */
+    public Map<String, Integer> ownedWithBag(Player player, WorkbenchSession session) {
+        if (session.stock() == null) {
+            return owned(player, session);
+        }
+        var all = new HashMap<>(session.stock().owned());
+        WorkbenchItems.ownedCounts(player).forEach((id, count) -> all.merge(id, count, Integer::sum));
+        return all;
+    }
+
     /** 아이템의 표시 이름 (꾸밈 없는 글자, 메인 스레드). */
     public String itemName(String id) {
         return look(id).name();

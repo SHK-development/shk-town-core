@@ -126,6 +126,7 @@ glyphwork:
     woodworking: shk-workbench-woodworking
     smelting: shk-workbench-smelting
     recycling: shk-workbench-recycling
+  list-menu: shk-workbench-cooking   # 요리 조리대의 레시피 목록. ''로 비우면 상자 화면으로 연다
   redraw-ticks: 2       # 진행 중에 화면을 다시 그리는 가장 짧은 간격 (틱). 막대가 움직였을 때만 그린다
   open-wait-ticks: 40   # 화면이 이 시간 안에 열리지 않으면 작업대를 닫는다 (틱)
 

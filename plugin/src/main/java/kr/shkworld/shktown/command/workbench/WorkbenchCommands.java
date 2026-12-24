@@ -20,7 +20,8 @@ import java.util.Objects;
 /**
  * 작업대 제어 (UI 연동 규약). 외부 화면(Glyphwork 버튼, NPC)은 이 명령으로 엔진을 조작하고 상태는 placeholder로 읽는다.
  * <ul>
- *   <li>플레이어 {@code /작업대 [상태|레시피 <ID>|즐겨찾기 <ID> [위치]|시작|중단|닫기]}: 열린 작업대 조작</li>
+ *   <li>플레이어 {@code /작업대 [상태|레시피 <ID> [모두]|즐겨찾기 <ID> [위치]|시작|중단|닫기]}: 열린 작업대 조작.
+ *       {@code 모두}는 조리대의 레시피 목록에서 만들 수 있는 만큼 올린다</li>
  *   <li>플레이어 {@code /작업대 필터 <all|favorite|craftable>}, {@code /작업대 쪽 <다음|이전>}, {@code /작업대 보호}: Glyphwork 화면의 단추</li>
  *   <li>운영진·콘솔 {@code /shkworkbench open <플레이어> <작업대> [menu|glyphwork|none]}: 작업대 열기 (연 자리 기준). 화면을
  *       적지 않으면 설정대로, menu는 상자 화면, none은 화면 없이</li>
@@ -73,9 +74,10 @@ public final class WorkbenchCommands implements CommandExecutor {
                 }
             }
             case "레시피" -> {
-                if (args.length != 2) {
+                boolean all = args.length == 3 && args[2].equals("모두");
+                if (args.length != 2 && !all) {
                     messages.send(player, "workbench.usage");
-                } else {
+                } else if (!screens.scene().pick(player, args[1], all)) {
                     engine.select(player, args[1]);
                 }
             }
@@ -108,7 +110,11 @@ public final class WorkbenchCommands implements CommandExecutor {
             case "보호" -> engine.toggleProtection(player);
             case "시작" -> engine.start(player);
             case "중단" -> engine.stop(player);
-            case "닫기" -> engine.close(player.getUniqueId(), StopReason.CLOSED, true);
+            case "닫기" -> {
+                if (!screens.scene().back(player)) {
+                    engine.close(player.getUniqueId(), StopReason.CLOSED, true);
+                }
+            }
             default -> messages.send(player, "workbench.usage");
         }
         return true;

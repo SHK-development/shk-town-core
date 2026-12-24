@@ -27,6 +27,7 @@ import kr.shkworld.shktown.listener.workbench.ClickCookingListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchBlockGuard;
 import kr.shkworld.shktown.listener.workbench.WorkbenchListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchMenu;
+import kr.shkworld.shktown.listener.workbench.RecipeLists;
 import kr.shkworld.shktown.listener.workbench.WorkbenchScene;
 import kr.shkworld.shktown.listener.workbench.WorkbenchScreens;
 import kr.shkworld.shktown.listener.workbench.WorkbenchViews;
@@ -325,14 +326,15 @@ public final class ProfessionBootstrap {
 
         var events = plugin.getServer().getPluginManager();
         bench = new CookingBench(engine, benchConfig);
-        var benchView = new kr.shkworld.shktown.listener.workbench.CookingBenchView(plugin, messages, engine, bench, menu);
         scene = new WorkbenchScene(plugin, messages, engine, OpenScreen.of(plugin), sceneSettings);
         scene.enable();
-        var screens = new WorkbenchScreens(engine, new WorkbenchViews(bench, menu, benchView), scene);
+        var recipeList = new RecipeLists(scene, menu);
+        var benchView = new kr.shkworld.shktown.listener.workbench.CookingBenchView(plugin, messages, engine, bench, recipeList);
+        var screens = new WorkbenchScreens(engine, new WorkbenchViews(bench, menu, benchView, recipeList), scene);
         events.registerEvents(menu, plugin);
         events.registerEvents(benchView, plugin);
         events.registerEvents(new WorkbenchListener(engine, screens, item -> certificates.profession(item).isPresent(), personFirst), plugin);
-        board = new ClickCookingBoard(plugin, engine, clickBoard, messages, menu);
+        board = new ClickCookingBoard(plugin, engine, clickBoard, messages, recipeList);
         board.enable();
         events.registerEvents(new ClickCookingListener(board, item -> certificates.profession(item).isPresent(), personFirst), plugin);
         events.registerEvents(new WorkbenchBlockGuard(engine, messages), plugin);

@@ -11,16 +11,20 @@ import java.util.Map;
  *
  * @param menu          메뉴의 기본 이름. 글꼴에 따라 뒤에 {@code -이름}이 더 붙는다
  * @param menus         직업마다 따로 쓰는 메뉴의 기본 이름. 없는 직업은 {@code menu}를 쓴다
+ * @param listMenu      조리대의 레시피 목록이 여는 메뉴의 기본 이름. 비어 있으면 상자 화면으로 연다
  * @param redrawTicks   진행 중에 화면을 다시 그리는 가장 짧은 간격. 막대가 움직이지 않으면 더 오래 그리지 않는다
  * @param openWaitTicks 열라고 한 뒤 이 시간 안에 화면이 나타나지 않으면 작업대를 닫는다
  */
-public record SceneSettings(String menu, Map<String, String> menus, int redrawTicks, int openWaitTicks) {
-    public static final SceneSettings DEFAULT = new SceneSettings("shk-workbench", Map.of(), 2, 40);
+public record SceneSettings(String menu, Map<String, String> menus, String listMenu, int redrawTicks, int openWaitTicks) {
+    public static final SceneSettings DEFAULT = new SceneSettings("shk-workbench", Map.of(), "", 2, 40);
 
     public SceneSettings {
         menus = Map.copyOf(menus);
         requireName("glyphwork.menu", menu);
         menus.forEach((profession, name) -> requireName("glyphwork.menus." + profession, name));
+        if (listMenu.contains(" ")) {
+            throw new IllegalArgumentException("glyphwork.list-menu는 빈칸 없는 메뉴 이름이어야 합니다.");
+        }
         if (redrawTicks < 1 || redrawTicks > 100) {
             throw new IllegalArgumentException("glyphwork.redraw-ticks는 1~100이어야 합니다.");
         }
@@ -50,7 +54,7 @@ public record SceneSettings(String menu, Map<String, String> menus, int redrawTi
         if (byProfession != null) {
             byProfession.getKeys(false).forEach(id -> menus.put(id, byProfession.getString(id, "")));
         }
-        return new SceneSettings(s.getString("menu", DEFAULT.menu()), menus,
+        return new SceneSettings(s.getString("menu", DEFAULT.menu()), menus, s.getString("list-menu", ""),
                 ConfigInts.optional(s, "redraw-ticks", DEFAULT.redrawTicks()),
                 ConfigInts.optional(s, "open-wait-ticks", DEFAULT.openWaitTicks()));
     }
