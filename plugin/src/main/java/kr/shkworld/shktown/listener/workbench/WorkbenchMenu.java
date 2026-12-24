@@ -74,7 +74,7 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
 
     private enum Screen { PRODUCTION, RECIPES }
 
-    /** 레시피 아이콘이 놓이는 곳. 순서 이동 안내와 즐겨찾기 모델은 순서가 의미 있는 곳에서만 쓴다. */
+    /** 레시피 아이콘이 놓이는 곳. 즐겨찾기 모델은 순서가 의미 있는 곳에서만 쓴다. */
     private enum Row { QUICK, LIST, FAVORITES }
 
     private static final class Holder implements InventoryHolder {
@@ -224,10 +224,16 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
             contents[slots.bar().get(i)] = button(layout, i < filled ? "bar-filled" : "bar-empty",
                     Component.text(" "), List.of());
         }
-        fill(contents, slots.info(), button(layout, "info", Component.text(session.placed().station().name()), List.of(
-                say("workbench.menu.info", BODY, "profession", session.profession().name(),
-                        "grade", session.grade().label()),
-                line(stateText(status), HINT))));
+        var info = new ArrayList<>(List.of(say("workbench.menu.info", BODY, "profession", session.profession().name(),
+                "grade", session.grade().label())));
+        if (selected != null) {
+            info.add(say("workbench.menu.recipe-time", BODY, "seconds", format(status.cycleSeconds())));
+            if (selected.fee() > 0) {
+                info.add(say("workbench.menu.recipe-fee", BODY, "fee", selected.fee()));
+            }
+        }
+        info.add(line(stateText(status), HINT));
+        fill(contents, slots.info(), button(layout, "info", Component.text(session.placed().station().name()), info));
 
         // 시작·중단이 같은 칸이면 상태에 맞는 버튼 하나를 보여 준다.
         boolean running = status.state().equals("running");
@@ -497,32 +503,19 @@ public final class WorkbenchMenu implements WorkbenchView, Listener {
                                  boolean selected, Row row) {
         boolean unlocked = session.unlocked(recipe);
         boolean favorite = session.quick().favorite(recipe.id());
+        // 이름, 재료(가진 수/필요 수), 확률, 잠겼을 때 등급만 보인다 (개발자 2026-12-24). 시간과 이용료는 정보 칸에 있다.
         var lore = new ArrayList<Component>();
-        recipe.inputs().forEach((id, n) -> lore.add(say("workbench.menu.recipe-input", BODY,
-                "item", displayName(id), "count", n, "have", count(player, id))));
-        recipe.hammer().ifPresent(hammer -> lore.add(say("workbench.menu.recipe-hammer", BODY,
-                "item", displayName(hammer.item()), "have", count(player, hammer.item()))));
-        recipe.blueprint().ifPresent(id -> lore.add(say("workbench.menu.recipe-blueprint", BODY,
-                "item", displayName(id), "have", count(player, id))));
-        recipe.outputs().forEach((id, n) -> lore.add(say("workbench.menu.recipe-output", BODY,
-                "item", displayName(id), "count", n)));
+        var needs = new java.util.LinkedHashMap<>(recipe.inputs());
+        recipe.hammer().ifPresent(hammer -> needs.merge(hammer.item(), 1, Integer::sum));
+        recipe.blueprint().ifPresent(id -> needs.merge(id, 1, Integer::sum));
+        needs.forEach((id, need) -> {
+            int have = count(player, id);
+            lore.add(say("workbench.menu.recipe-input", have >= need ? OK : BAD, "item", displayName(id), "have", have,
+                    "count", need));
+        });
         lore.addAll(chances(session, recipe));
-        lore.add(say("workbench.menu.recipe-time", BODY, "seconds", format(recipe.seconds())));
-        if (recipe.fee() > 0) {
-            lore.add(say("workbench.menu.recipe-fee", BODY, "fee", recipe.fee()));
-        }
         lore.addAll(requirements(session, recipe));
-        // 선택(초록 이름·반짝임)과 즐겨찾기(금색 ★)는 서로 독립이다.
-        if (selected) {
-            lore.add(say("workbench.menu.recipe-selected", OK));
-        }
-        lore.add(say(favorite ? "workbench.menu.recipe-favorite" : "workbench.menu.recipe-not-favorite",
-                favorite ? FAVORITE : MUTED));
-        lore.add(say(unlocked ? "workbench.menu.click-select" : "workbench.menu.click-detail", HINT));
-        lore.add(say(favorite ? "workbench.menu.click-favorite-remove" : "workbench.menu.click-favorite-add", HINT));
-        if (favorite && row != Row.LIST) {
-            lore.add(say("workbench.menu.click-move", MUTED));
-        }
+        // 선택(초록 이름과 반짝임)과 즐겨찾기(금색 ★)는 서로 독립이다.
         var color = !unlocked ? MUTED : selected ? SELECTED : EMPHASIS;
         var title = (unlocked ? Component.text(recipe.name(), color)
                 : name("workbench.menu.recipe-locked", color, "recipe", recipe.name()))

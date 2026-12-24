@@ -757,21 +757,9 @@ workbench:
     locked-rank: '<grade>부터 가능'
     recipe-locked: '[잠김] <recipe>'
     favorite-mark: '★ '
-    recipe-input: '재료 <item> ×<count> (보유 <have>)'
-    recipe-output: '결과 <item> ×<count>'
+    recipe-input: '<item> <have>/<count>'
     recipe-time: '제작 시간 <seconds>초'
     recipe-fee: '이용료 <fee>원'
-    recipe-selected: '선택됨'
-    recipe-favorite: '★ 즐겨찾기'
-    recipe-not-favorite: '☆ 즐겨찾기 아님'
-    click-select: '좌클릭: 선택'
-    click-detail: '좌클릭: 상세 보기'
-    click-favorite-add: '우클릭: 즐겨찾기 등록'
-    click-favorite-remove: '우클릭: 즐겨찾기 해제'
-    click-move: 'Shift+좌클릭/우클릭: 순서 이동'
-    # 제작 레시피 설명줄 (망치·도면)
-    recipe-hammer: '망치 <item> ×1 (보유 <have>)'
-    recipe-blueprint: '도면 <item> (보유 <have>)'
   # 제작 도면·보호권 ([임시, CRAFT-OPEN-001 개발자 확인 대기]: 슬롯 폐기에 맞춘 인벤토리 자동 탐색 + 보호권 토글)
   blueprint:
     lore: '남은 제작 기회 <chances>회'
