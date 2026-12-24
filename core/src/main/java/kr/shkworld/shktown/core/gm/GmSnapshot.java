@@ -111,7 +111,7 @@ public record GmSnapshot(
             return entry == null ? "" : String.valueOf(entry.experience());
         }
         var entry = life.get(rest);
-        return entry == null ? "" : entry.grade() + "급 (" + entry.experience() + ")";
+        return entry == null ? "" : entry.grade() + "급 (" + Won.format(entry.experience()) + ")";
     }
 
     /** {@code pro_<전문id>} = "준2급 (120) 장착", {@code _grade}, {@code _xp}, {@code _active}. 면허가 없으면 빈 문자열. */
@@ -132,7 +132,7 @@ public record GmSnapshot(
             return entry == null ? "" : String.valueOf(entry.active());
         }
         var entry = professional.get(rest);
-        return entry == null ? "" : entry.gradeLabel() + " (" + entry.experience() + ")" + (entry.active() ? " 장착" : "");
+        return entry == null ? "" : entry.gradeLabel() + " (" + Won.format(entry.experience()) + ")" + (entry.active() ? " 장착" : "");
     }
 
     private String money(OptionalLong amount, String section, boolean formatted) {
@@ -143,7 +143,7 @@ public record GmSnapshot(
     }
 
     private String number(OptionalLong amount, String section) {
-        return failed.contains(section) || amount.isEmpty() ? "" : String.valueOf(amount.getAsLong());
+        return failed.contains(section) || amount.isEmpty() ? "" : Won.format(amount.getAsLong());
     }
 
     private String premium(long nowMillis) {

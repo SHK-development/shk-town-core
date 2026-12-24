@@ -116,7 +116,7 @@ public final class StoragePurchaseMenu implements Listener {
     private ItemStack button(StorageSite site, State state) {
         var item = new ItemStack(Material.CHEST);
         var price = state.rows() == 0
-                ? messages.get("storage.price-money", "price", prices.firstRow().toPlainString())
+                ? messages.get("storage.price-money", "price", prices.firstRow())
                 : messages.get("storage.price-credit", "price", prices.creditsForNext(state.rows()),
                         "balance", state.credits());
         item.editMeta(meta -> {

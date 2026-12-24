@@ -75,10 +75,6 @@ public final class HintDisplay {
     /**
      * 플레이어에게만 보이는 한 줄 문구를 {@code imageAt}(이미지 위치) 바로 아래에 둔다. 문구가 같으면 다시 만들지 않는다.
      */
-    public void caption(Player player, Location imageAt, Component text) {
-        caption(player, imageAt, text, Style.DEFAULT);
-    }
-
     public void caption(Player player, Location imageAt, Component text, Style style) {
         var at = imageAt.clone().add(0, -style.drop(), 0);
         var current = captions.get(player.getUniqueId());

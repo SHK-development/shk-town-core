@@ -111,7 +111,7 @@ public final class ProfessionCommands implements CommandExecutor {
             var p = found.get();
             var rule = profession().promotions().get(p.grade());
             messages.send(player, "profession.info", "job", profession().name(), "grade", p.grade().label(),
-                    "xp", p.experience(), "need", rule == null ? "-" : String.valueOf(rule.xp()),
+                    "xp", p.experience(), "need", rule == null ? "-" : kr.shkworld.shktown.core.common.Won.format(rule.xp()),
                     "state", net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(
                             messages.get(p.active() ? "profession.state-equipped"
                                     : p.owned() ? "profession.state-owned" : "profession.state-relinquished")));

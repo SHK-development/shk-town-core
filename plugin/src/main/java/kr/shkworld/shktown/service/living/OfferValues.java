@@ -12,7 +12,7 @@ import kr.shkworld.shktown.service.living.LivingStatus.Offer;
  * 메뉴가 재료를 아이템 그림과 38/50 같은 수로 보여 주는 데 쓰는 원시 값 (개발자 2026-12-23). 글이 아니라 아이템 ID와 숫자를 따로 준다.
  * <ul>
  *   <li>라이센스 구매: {@code license_price}, {@code license_price_commas}, {@code license_count}, {@code license_<n>_id|need}</li>
- *   <li>다음 승급: {@code next_state}, {@code next_grade}, {@code next_price}, {@code next_price_commas}, {@code next_xp_need|have},
+ *   <li>다음 승급: {@code next_state}, {@code next_grade}, {@code next_price}, {@code next_price_commas}, {@code next_xp_need|have}(글로 보일 때는 뒤에 {@code _commas}),
  *       {@code next_count}, {@code next_<n>_id|need|have}</li>
  * </ul>
  * 단추를 켤지는 {@code license_ready}, {@code delivery_<퀘스트>_ready}, {@code exchange_<항목>_ready}, 승급은 {@code promote_state}가 말한다.
@@ -22,7 +22,7 @@ final class OfferValues {
     private static final String NAMESPACE = "shktown:";
     static final Pattern LICENSE = Pattern.compile("(.+)_(license_(?:price|price_commas|count|[1-9]\\d?_(?:id|need)))");
     static final Pattern NEXT = Pattern.compile(
-            "(.+)_(next_(?:state|grade|price|price_commas|xp_need|xp_have|count|[1-9]\\d?_(?:id|need|have)))");
+            "(.+)_(next_(?:state|grade|price|price_commas|xp_(?:need|have)(?:_commas)?|count|[1-9]\\d?_(?:id|need|have)))");
 
     /** 단추를 켤지: 라이센스 구매, 납품, 교환. */
     static final Pattern READY = Pattern.compile("(.+)_(license|delivery|exchange)(?:_(.+))?_ready");
@@ -110,6 +110,8 @@ final class OfferValues {
             case "price_commas" -> commas(rule.price());
             case "xp_need" -> String.valueOf(rule.xp());
             case "xp_have" -> String.valueOf(evaluation.xp());
+            case "xp_need_commas" -> commas(rule.xp());
+            case "xp_have_commas" -> commas(evaluation.xp());
             case "count" -> String.valueOf(evaluation.materials().size());
             default -> {
                 int index = index(name);

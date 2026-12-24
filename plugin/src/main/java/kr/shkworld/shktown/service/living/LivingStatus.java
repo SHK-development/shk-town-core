@@ -24,7 +24,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 /**
  * 메뉴용 상태 값 (`%shktown_status_<키>%`). 키는 라이센스 ID로 시작한다:
- * {@code <id>_owned}, {@code <id>_grade}, {@code <id>_xp}, {@code <id>_delivery_<퀘스트>},
+ * {@code <id>_owned}, {@code <id>_grade}, {@code <id>_xp}, {@code <id>_xp_now}(지금 경험치만), {@code <id>_delivery_<퀘스트>},
  * {@code skinning_entries}, {@code skinning_entries_left}, {@code skinning_passes}. {@code <id>_promo}(승급 조건 목록)와 {@code <id>_promote*}(라이센스 수첩,
  * LICENSE-REQ-032), 그림 목록에 쓰는 {@code <id>_license_*}·{@code <id>_next_*}({@link OfferValues})는 {@link LivingStatusFeed}가 만든다.
  * {@code <id>_license_history}는 구매에 필요한 이력이 있으면 yes, 없으면 no다. 전문 직업(켜진 7개 모두)도 {@link #registerProfession}으로 같은 키를 채운다.
@@ -198,6 +198,7 @@ public final class LivingStatus {
             values.put(key + "_grade", job.gradeLabel().apply(grade));
             values.put(key + "_grade_raw", String.valueOf(grade));
             values.put(key + "_xp_raw", String.valueOf(xp));
+            values.put(key + "_xp_now", number(xp));
             values.put(key + "_xp_next_raw", next == null ? "" : String.valueOf(next.xp()));
             values.put(key + "_xp", next == null ? plain("living.xp.max")
                     : plain("living.xp.detail", "xp", number(xp), "need", number(next.xp())));

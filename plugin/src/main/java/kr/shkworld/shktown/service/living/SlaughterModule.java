@@ -108,7 +108,8 @@ public final class SlaughterModule {
         final SlaughterSession session;
         final int grade;
         int expected;
-        boolean hinting;
+        /** 평화로움 난이도에서 맞은 동물의 반격. */
+        final PeacefulRetaliation retaliation;
         /** 마지막 동물을 잡고 퇴장 이동을 기다리는 중 (세션은 아직 끝나지 않았다). 중복 완료를 막는다. */
         boolean completing;
         /** 아직 끝나지 않은 경험치 저장 수. 0이 돼야 퇴장 이동을 한다. */
@@ -121,7 +122,8 @@ public final class SlaughterModule {
         /** 세션 시작 시각 (알파 이벤트 skin_end의 걸린 시간). */
         final long startedAt = System.currentTimeMillis();
 
-        Active(SlaughterSession session, int grade, double entryHealth) {
+        Active(SlaughterSession session, int grade, double entryHealth, PeacefulRetaliation retaliation) {
+            this.retaliation = retaliation;
             this.session = session;
             this.grade = grade;
             this.entryHealth = entryHealth;
@@ -228,7 +230,7 @@ public final class SlaughterModule {
             removeOrphans(world.getEntities());
         }
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 20, 20);
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::hintTick, 10, 5);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::retaliate, 10, 5);
     }
 
     // ---------- /도축장 ----------
@@ -481,7 +483,7 @@ public final class SlaughterModule {
         double entryHealth = health().value(player.getUniqueId());
         var session = new SlaughterSession(player.getUniqueId(), animal, pen, (int) Math.ceil(entryHealth),
                 System.currentTimeMillis() + limitSeconds() * 1000L);
-        var active = new Active(session, grade, entryHealth);
+        var active = new Active(session, grade, entryHealth, new PeacefulRetaliation(plugin));
         // 텔레포트 중 청크 로드(EntitiesLoadEvent)가 새 동물을 고아로 지우지 않도록 생성 전에 세션 ID를 등록한다.
         bySession.put(session.id(), active);
         // MythicMobs API가 돌려준 엔티티만 이 세션의 동물이다. 정해진 수를 모두 만들지 못하면 입장을 되돌린다.
@@ -623,8 +625,10 @@ public final class SlaughterModule {
     /** 동물 처치: 드롭은 호출자가 비운다. 주인이 잡았을 때만 보상과 경험치를 준다. */
     /** 세션 주인이 자기 동물을 때렸다: 타격 연출 (피해 처리는 바닐라). */
     public void struck(Player attacker, Entity animal) {
-        if (ownerOf(animal).filter(owner -> owner.equals(attacker.getUniqueId())).isPresent()) {
+        var active = activeOf(animal).filter(found -> found.session.player().equals(attacker.getUniqueId()));
+        if (active.isPresent()) {
             visuals.play(attacker, animal.getLocation().add(0, animal.getHeight() / 2, 0), "hit");
+            active.get().retaliation.provoked(animal);
         }
     }
 
@@ -883,36 +887,19 @@ public final class SlaughterModule {
         }
     }
 
-    private void showHealth(Player player, Active active) {
-        showHealth(player, active, false);
-    }
-
-    private void showHealth(Player player, Active active, boolean looking) {
-        showHealth(player, active, looking, false);
-    }
-
     /**
      * 진행 상태 표시. 도축 팝업이 떠 있으면(HUD 켜짐) 체력은 공통 체력 HUD, 남은 시간·처치 수는 도축 팝업이 보여 주므로
-     * 액션바에는 시선 안내만 쓴다 (SLAUGHTER-DEC-013: 액션바 중복 표시 제거). 팝업이 없으면(HUD 끔·BetterHud 없음)
+     * 액션바는 쓰지 않는다 (SLAUGHTER-DEC-013: 액션바 중복 표시 제거). 팝업이 없으면(HUD 끔·BetterHud 없음)
      * 액션바가 유일한 표시라 체력·시간·처치 수를 그대로 보여 준다.
-     *
-     * @param hintEnded 시선 안내가 방금 끝났다 (팝업이 있으면 안내 문구를 지운다)
      */
-    private void showHealth(Player player, Active active, boolean looking, boolean hintEnded) {
+    private void showHealth(Player player, Active active) {
         publishHud(player.getUniqueId(), active);
-        boolean hint = looking && preferences.enabled(player.getUniqueId(), Preference.HINTS);
         if (hud.shown(player.getUniqueId())) {
-            if (hint) {
-                player.sendActionBar(messages.get("living.slaughter.hint-attack-only"));
-            } else if (hintEnded) {
-                player.sendActionBar(Component.empty());
-            }
             return;
         }
-        var status = messages.get("living.slaughter.status", "health", active.session.health(),
+        player.sendActionBar(messages.get("living.slaughter.status", "health", active.session.health(),
                 "max", health().max(), "time", clock(Math.max(0, active.session.remainingSeconds(System.currentTimeMillis()))),
-                "killed", active.session.killed(), "count", active.expected);
-        player.sendActionBar(hint ? status.append(messages.get("living.slaughter.hint-attack")) : status);
+                "killed", active.session.killed(), "count", active.expected));
     }
 
     private VirtualHealth health() {
@@ -957,22 +944,12 @@ public final class SlaughterModule {
                 Math.max(0, session.remainingSeconds(System.currentTimeMillis())), limitSeconds());
     }
 
-    /** 시선 안내: 내 세션의 공격 가능한 동물을 바라보면 액션바로 행동을 안내하고, 시선이 벗어나면 안내를 지운다. 동물 위 힌트 이미지는 없다. */
-    private void hintTick() {
-        for (var active : byPlayer.values()) {
+    /** 평화로움 난이도의 반격. 다른 난이도에서는 몹이 스스로 때리고 피해 이벤트로 들어온다. */
+    private void retaliate() {
+        for (var active : new ArrayList<>(byPlayer.values())) {
             var player = plugin.getServer().getPlayer(active.session.player());
-            if (player == null || active.completing) {
-                continue;
-            }
-            var target = player.getTargetEntity(6);
-            boolean looking = target != null && isSlaughterAnimal(target) && ownerOf(target)
-                    .filter(owner -> owner.equals(player.getUniqueId())).isPresent();
-            if (looking) {
-                active.hinting = true;
-                showHealth(player, active, true);
-            } else if (active.hinting) {
-                active.hinting = false;
-                showHealth(player, active, false, true);
+            if (player != null && !active.completing) {
+                active.retaliation.tick(player, this::attacked);
             }
         }
     }

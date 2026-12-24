@@ -133,7 +133,7 @@ public final class TransitMenu {
             case "fare" -> fare(option.fare(), "%,d");
             case "fare_raw" -> fare(option.fare(), "%d");
             case "seconds" -> option.seconds().isPresent() ? Integer.toString(option.seconds().getAsInt()) : "";
-            default -> option.distance().isPresent() ? Long.toString(Math.round(option.distance().getAsDouble())) : "";
+            default -> option.distance().isPresent() ? String.format("%,d", Math.round(option.distance().getAsDouble())) : "";
         };
     }
 

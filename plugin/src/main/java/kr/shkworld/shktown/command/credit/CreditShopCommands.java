@@ -269,7 +269,7 @@ public final class CreditShopCommands implements CommandExecutor, Listener {
             case "key" -> product.key();
             case "name" -> product.name();
             case "price" -> number(product.price());
-            case "amount" -> String.valueOf(product.amount());
+            case "amount" -> number(product.amount());
             case "state" -> product.onSale() ? "on_sale" : "coming_soon";
             default -> null;
         };

@@ -711,6 +711,7 @@ public final class LivingBootstrap {
     /** 직업 경험치 HUD가 떠 있는 시간. */
     private void hudTimes(org.bukkit.configuration.ConfigurationSection config) {
         var times = config.getConfigurationSection("ui.job-xp-hud");
+        xpHud.gainSound(config.getString("ui.job-xp-hud.gain-sound", "minecraft:entity.experience_orb.pickup"));
         xpHud.durations(
                 kr.shkworld.shktown.config.ConfigInts.within(times, "gain-millis",
                         kr.shkworld.shktown.service.living.JobXpHud.DEFAULT_GAIN_MILLIS, 500, 29_000, plugin.getLogger()::warning),

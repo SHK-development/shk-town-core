@@ -160,6 +160,11 @@ final class SlaughterPhases {
                             + hp + " → " + after);
         });
 
+        // 대표님 서버는 평화로움이다: 몹이 플레이어를 때리지 못하므로 Core가 반격을 대신한다 (SLAUGHTER-RISK-006)
+        for (var kind : List.of("닭", "돼지", "소")) {
+            c.scenario("SL-peaceful-" + kind, REFS + " 평화로움 반격", () -> peaceful(c, kind));
+        }
+
         c.scenario("SL-quit", REFS + " 접속 종료", () -> {
             var d = prepare(c, "sl_quit", true);
             c.setBalance(d, 5_000_000);
@@ -508,6 +513,49 @@ final class SlaughterPhases {
     static long skinningRows(Ctx c, Bot p) {
         return c.coreScalar("SELECT COUNT(*) FROM life_license_progress WHERE player_uuid = ? AND license_id = 'skinning'",
                 p.id.toString());
+    }
+
+    private static void peaceful(Ctx c, String kind) {
+        var bot = prepare(c, "sl_calm_" + switch (kind) { case "닭" -> "c"; case "돼지" -> "p"; default -> "w"; }, true);
+        c.console("shklicense grade " + bot.name + " skinning 1 " + Ctx.ADMIN_REASON);
+        c.commandAny(bot, "도축장 입장권구매 추가 5", 8_000, "구매했");
+        c.await(() -> c.count(bot, TICKET) == 5, WAIT);
+        var world = c.main(() -> bot.player().getWorld());
+        var before = c.main(world::getDifficulty);
+        c.run(() -> world.setDifficulty(org.bukkit.Difficulty.PEACEFUL));
+        try {
+            c.commandAny(bot, "도축장 입장 " + kind, 8_000, "입장했");
+            boolean entered = c.await(() -> !animalsOf(c, bot).isEmpty(), WAIT);
+            var target = animalsOf(c, bot).getFirst();
+            c.run(() -> bot.player().teleport(target.getLocation().add(1, 0, 0)));
+            double full = health(c, bot);
+            ticks(c, bot, 40);
+            double untouched = health(c, bot);
+            c.run(() -> target.damage(1, bot.player()));
+            for (int i = 0; i < 30 && health(c, bot) >= full; i++) {
+                ticks(c, bot, 4);
+            }
+            double struck = health(c, bot);
+            c.check("SL-peaceful-" + kind, REFS + " 평화로움: 맞기 전에는 가만히 있고, 맞은 동물이 반격해 가상 체력이 준다",
+                    entered && untouched == full && struck < full, "가상 체력 " + full + " → 맞기 전 " + untouched + " → 때린 뒤 " + struck);
+        } finally {
+            c.run(() -> world.setDifficulty(before));
+            c.commandAny(bot, "도축장 나가기", 5_000, "나왔");
+            c.await(() -> animalsOf(c, bot).isEmpty(), WAIT);
+            c.run(bot::quit);
+        }
+    }
+
+    private static void ticks(Ctx c, Bot bot, int count) {
+        for (int i = 0; i < count; i++) {
+            c.run(bot::tick);
+            c.ticks(1);
+        }
+    }
+
+    private static double health(Ctx c, Bot bot) {
+        return Double.parseDouble(c.main(() -> me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(
+                org.bukkit.Bukkit.getOfflinePlayer(bot.id), "%shktown_health_current%")));
     }
 
     static Bot prepare(Ctx c, String name, boolean license) {

@@ -458,7 +458,7 @@ public final class EmergencyDispatch implements Listener {
         var fainted = nearby.get(index);
         return switch (parts[1]) {
             case "name" -> fainted.getName();
-            case "distance" -> String.valueOf((int) fainted.getLocation().distance(at));
+            case "distance" -> won((long) fainted.getLocation().distance(at));
             default -> "";
         };
     }

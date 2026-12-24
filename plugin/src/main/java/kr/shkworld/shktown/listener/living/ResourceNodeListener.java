@@ -236,8 +236,7 @@ public final class ResourceNodeListener implements Listener {
             hints.clear(player);
         } else if (looked.rules().hintModel() != null) {
             var at = imageAt(looked.site());
-            hints.show(player, at, looked.rules().hintModel());
-            hints.clearCaption(player.getUniqueId()); // 남은 횟수는 표시하지 않는다 (기획자 요청 2026-12-09)
+            hints.show(player, at, looked.rules().hintModel()); // 남은 횟수는 표시하지 않는다 (기획자 요청 2026-12-09)
         } else {
             player.sendActionBar(messages.get(key("hint", looked.rules())));
         }
@@ -566,10 +565,6 @@ public final class ResourceNodeListener implements Listener {
         Long due = respawns.dueAt(session.site, session.rules.tag());
         if (due == null) {
             cancel(player, false);
-        } else if (tick % 5 == 0) {
-            long seconds = (due - System.currentTimeMillis() + 999) / 1000;
-            hints.caption(player, imageAt(session.site),
-                    messages.get(key("waiting", session.rules), "time", ClockText.format(seconds)));
         }
     }
 

@@ -53,6 +53,8 @@ class OfferValuesTest {
         assertEquals("8급", OfferValues.next("next_grade", evaluation, "8급"));
         assertEquals("50,000", OfferValues.next("next_price_commas", evaluation, "8급"));
         assertEquals("2500", OfferValues.next("next_xp_need", evaluation, "8급"));
+        assertEquals("2,500", OfferValues.next("next_xp_need_commas", evaluation, "8급"));
+        assertTrue(OfferValues.NEXT.matcher("woodcutting_next_xp_have_commas").matches());
         assertEquals("700", OfferValues.next("next_xp_have", evaluation, "8급"));
         assertEquals("2", OfferValues.next("next_count", evaluation, "8급"));
         assertEquals(List.of("log_e", "50", "38"), List.of(OfferValues.next("next_1_id", evaluation, "8급"),

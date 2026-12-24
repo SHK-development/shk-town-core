@@ -133,9 +133,9 @@ public final class DexPlaceholders implements Listener {
     static String format(LifeRecords.Stats stats, String value, Function<String, String> name) {
         switch (value) {
             case "tries":
-                return String.valueOf(stats.attempts());
+                return kr.shkworld.shktown.core.common.Won.format(stats.attempts());
             case "success":
-                return String.valueOf(stats.successes());
+                return kr.shkworld.shktown.core.common.Won.format(stats.successes());
             case "kinds":
                 return String.valueOf(stats.catches().size());
             default:
@@ -149,7 +149,7 @@ public final class DexPlaceholders implements Listener {
             return "";
         }
         var entry = ranked.get(rank - 1);
-        return parts[1].equals("name") ? name.apply(entry.getKey()) : String.valueOf(entry.getValue());
+        return parts[1].equals("name") ? name.apply(entry.getKey()) : kr.shkworld.shktown.core.common.Won.format(entry.getValue());
     }
 
     /** 아이템 표시 이름. 이름을 읽는 일은 메인 스레드에서만 하고, 정확히 읽은 이름만 기억한다 (아이템이 아직 없으면 ID가 나온다). */

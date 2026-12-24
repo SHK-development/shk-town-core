@@ -31,7 +31,7 @@ class ProfessionalSlotBoardTest {
         assertEquals("3", board.value("used"));
         assertEquals("4", board.value("open"));
         assertEquals("9", board.value("max"));
-        assertEquals("1500", board.value("next_cost"));
+        assertEquals("1,500", board.value("next_cost"));
     }
 
     @Test

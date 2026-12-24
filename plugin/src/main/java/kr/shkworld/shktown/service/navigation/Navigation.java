@@ -491,13 +491,13 @@ public final class Navigation implements Listener {
         return PlainTextComponentSerializer.plainText().serialize(messages.get("navigation.hud-other-world", "name", name));
     }
 
-    /** 안내 지점까지의 거리(블록, 정수). 가리킬 곳이 없으면 빈 값. */
+    /** 안내 지점까지의 거리(블록, 천 단위 쉼표). 가리킬 곳이 없으면 빈 값. */
     private static String distanceText(Player player, NavGuide.Target target) {
         if (target.point().isEmpty()) {
             return "";
         }
         var location = player.getLocation();
-        return String.valueOf(Math.round(Math.sqrt(target.point().get().distanceSquared(location.getX(), location.getY(),
+        return kr.shkworld.shktown.core.common.Won.format(Math.round(Math.sqrt(target.point().get().distanceSquared(location.getX(), location.getY(),
                 location.getZ()))));
     }
 

@@ -72,7 +72,7 @@ public record ProfessionalSlotBoard(List<String> slots, List<Boolean> heads, int
             case "max":
                 return String.valueOf(maximum);
             case "next_cost":
-                return nextCost < 0 ? "" : String.valueOf(nextCost);
+                return nextCost < 0 ? "" : kr.shkworld.shktown.core.common.Won.format(nextCost);
             default:
                 break;
         }

@@ -15,6 +15,7 @@ import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.license.LifeLicenseRepository;
 import kr.shkworld.shktown.task.PlayerTasks;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.SoundCategory;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -37,6 +38,8 @@ public final class JobXpHud implements Listener {
     /** 경험치 획득·승급 팝업 표시 시간 (config.yml ui.job-xp-hud). 안전 상한 POPUP_MILLIS보다 짧아야 한다. */
     private volatile long gainMillis = DEFAULT_GAIN_MILLIS;
     private volatile long promotionMillis = DEFAULT_PROMOTION_MILLIS;
+    /** 경험치를 얻을 때의 소리 (config.yml ui.job-xp-hud.gain-sound). 빈 값이면 소리를 내지 않는다. */
+    private volatile String gainSound = "";
     /** 팝업 yml의 duration(600틱)과 같아야 한다. 표시 시간이 이보다 길어질 때만 다시 띄운다. */
     private static final long POPUP_MILLIS = 30_000;
 
@@ -76,7 +79,11 @@ public final class JobXpHud implements Listener {
         this.promotionMillis = promotionMillis;
     }
 
-    /** 개인 설정(HUD 표시)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
+    public void gainSound(String sound) {
+        this.gainSound = sound == null ? "" : sound;
+    }
+
+    /** 개인 설정(HUD 표시, 효과음)을 읽을 곳. 지정하지 않으면 기본값(켜짐). */
     public void preferences(kr.shkworld.shktown.core.common.Preferences preferences) {
         this.preferences = preferences;
     }
@@ -119,6 +126,11 @@ public final class JobXpHud implements Listener {
 
     @EventHandler
     public void onGained(LifeExperienceGainedEvent event) {
+        var player = plugin.getServer().getPlayer(event.player());
+        if (player != null && !gainSound.isEmpty()
+                && preferences.enabled(event.player(), kr.shkworld.shktown.core.common.Preference.SFX)) {
+            player.playSound(player.getLocation(), gainSound, SoundCategory.PLAYERS, 0.4f, 1.2f);
+        }
         refresh(event.player(), event.license(), event.experience(), false);
     }
 

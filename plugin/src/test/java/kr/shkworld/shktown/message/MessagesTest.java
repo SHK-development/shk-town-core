@@ -72,6 +72,13 @@ class MessagesTest {
     }
 
     @Test
+    void 숫자로_넘긴_값에는_쉼표가_붙고_번호는_그대로다() {
+        assertTrue(plain("credit.balance", "balance", 1500L).contains("1,500 CD"));
+        assertTrue(plain("credit.balance", "balance", new java.math.BigDecimal("12000.00")).contains("12,000 CD"));
+        assertTrue(plain("transit-use.bus.board-command", "id", 1234).endsWith(" 1234"));
+    }
+
+    @Test
     void 작업대_화면에서_옮긴_조합_문구가_예전_글자와_같다() {
         // T-CORE-023: 하드코딩 조합 문구를 자리표시자로 옮겼다. 보이는 글자는 그대로여야 한다.
         assertEquals("재료 참나무 원목 ×2 (보유 5)",
@@ -80,7 +87,7 @@ class MessagesTest {
                 plain("workbench.menu.reward-rolls", "item", "철 주괴", "chance", "12.5", "rolls", 3));
         assertEquals("1.5 / 10.0초", plain("workbench.menu.progress", "elapsed", "1.5", "cycle", "10.0"));
         assertEquals("확률 보너스 +2%p", plain("workbench.menu.reward-bonus", "bonus", "2"));
-        assertEquals("이용료 1000원", plain("workbench.menu.recipe-fee", "fee", 1000L));
+        assertEquals("이용료 1,000원", plain("workbench.menu.recipe-fee", "fee", 1000L));
         assertEquals("[잠김] 의자", plain("workbench.menu.recipe-locked", "recipe", "의자"));
         assertEquals("★ ", plain("workbench.menu.favorite-mark"));
         assertEquals("Shift+좌클릭/우클릭: 순서 이동", plain("workbench.menu.click-move"));

@@ -37,8 +37,8 @@ class FacilityStatusTest {
 
         assertEquals("500", status.value(player, "credit"));
         assertEquals("1", status.value(player, "storage_plaza_rows"));
-        assertEquals("1200 CD", status.value(player, "storage_plaza_next"));
-        assertEquals("30000원", status.value(player, "storage_farm_next"));
+        assertEquals("1,200 CD", status.value(player, "storage_plaza_next"));
+        assertEquals("30,000원", status.value(player, "storage_farm_next"));
         assertEquals("최대", status.value(player, "storage_mine_next"));
         assertEquals("-", status.value(player, "storage_nowhere_rows"));
         assertEquals("-", status.value(player, "job_working"), "알바를 쓰지 않으면 값이 없다");

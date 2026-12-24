@@ -87,7 +87,7 @@ public final class FacilityStatus {
         if (key.equals("credit")) {
             var wallet = wallet(player);
             return wallet == null ? LOADING : wallet.wallet() == null ? UNKNOWN
-                    : Long.toString(wallet.wallet().credit());
+                    : kr.shkworld.shktown.core.common.Won.format(wallet.wallet().credit());
         }
         // storage_<장소>_rows | storage_<장소>_next
         var parts = key.split("_");
@@ -110,9 +110,9 @@ public final class FacilityStatus {
             return Integer.toString(rows);
         }
         if (rows == 0) {
-            return prices.firstRow().toPlainString() + "원";
+            return kr.shkworld.shktown.core.common.Won.format(prices.firstRow().longValue()) + "원";
         }
-        return rows >= StoragePrices.MAX_ROWS ? "최대" : prices.creditsForNext(rows) + " CD";
+        return rows >= StoragePrices.MAX_ROWS ? "최대" : kr.shkworld.shktown.core.common.Won.format(prices.creditsForNext(rows)) + " CD";
     }
 
     public void forget(UUID player) {
@@ -127,10 +127,10 @@ public final class FacilityStatus {
             return jobs.working(player) ? "yes" : "no";
         }
         if (key.equals("earned")) {
-            return Long.toString(jobs.earned(player));
+            return kr.shkworld.shktown.core.common.Won.format(jobs.earned(player));
         }
         if (key.equals("pay")) {
-            return Long.toString(jobs.perPeriod());
+            return kr.shkworld.shktown.core.common.Won.format(jobs.perPeriod());
         }
         if (key.startsWith("seat_")) {
             var seat = key.substring("seat_".length());

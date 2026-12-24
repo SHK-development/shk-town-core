@@ -1,5 +1,6 @@
 package kr.shkworld.shktown.message;
 
+import kr.shkworld.shktown.core.common.Won;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -13,10 +14,14 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -33,6 +38,8 @@ import java.util.logging.Logger;
 public final class Messages {
     public static final String FILE = "messages.yml";
     private static final MiniMessage MINI = MiniMessage.miniMessage();
+    /** 천 단위 쉼표를 붙이지 않는 자리표시자: 좌표, 번호. */
+    private static final Set<String> PLAIN_NUMBERS = Set.of("x", "y", "z", "id", "tx");
 
     /** {@link #reload}가 통째로 바꾼다 (부분 적용 없음). */
     private volatile Map<String, String> templates;
@@ -241,8 +248,21 @@ public final class Messages {
             // Component를 문자열로 바꾸면 TextComponentImpl{...}가 그대로 보인다 (CORE-12). 문구 조각은 그대로 끼운다.
             resolvers[i] = value instanceof net.kyori.adventure.text.ComponentLike component
                     ? Placeholder.component(name, component)
-                    : Placeholder.unparsed(name, String.valueOf(value));
+                    : Placeholder.unparsed(name, text(name, value));
         }
         return MINI.deserialize(template, resolvers);
+    }
+
+    /** 숫자로 넘긴 값에는 천 단위 쉼표를 붙인다. 좌표와 번호는 그대로 둔다. */
+    private static String text(String name, Object value) {
+        if (PLAIN_NUMBERS.contains(name)) {
+            return String.valueOf(value);
+        }
+        return switch (value) {
+            case Integer number -> Won.format(number);
+            case Long number -> Won.format(number);
+            case BigDecimal number -> new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(Locale.ROOT)).format(number);
+            case null, default -> String.valueOf(value);
+        };
     }
 }
