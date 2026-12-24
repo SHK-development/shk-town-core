@@ -166,14 +166,14 @@ public final class JournalRescuePayments implements RescuePayments {
                 }
                 case HELD -> {
                     plugin.getLogger().severe(texts.tag() + " 환불 확인 안 됨, 보류: tx=" + escrow.txId());
-                    send(escrow.payer(), messages.get("medical.refund-held", "fee", won(escrow.fee())));
+                    sendHeld(escrow.payer(), escrow.txId(), messages.get("medical.refund-held", "fee", won(escrow.fee())));
                 }
                 default -> plugin.getLogger().warning(texts.tag() + " 환불하지 않음(" + result + "): tx=" + escrow.txId());
             }
         }, () -> {
             work.close();
             plugin.getLogger().severe(texts.tag() + " 환불 기록 실패, 거래가 INTENT로 남음(다음 기동 때 복구): tx=" + escrow.txId());
-            send(escrow.payer(), messages.get("medical.refund-held", "fee", won(escrow.fee())));
+            sendHeld(escrow.payer(), escrow.txId(), messages.get("medical.refund-held", "fee", won(escrow.fee())));
         });
     }
 
@@ -199,7 +199,7 @@ public final class JournalRescuePayments implements RescuePayments {
                     ledger.committed(medic);
                 } else {
                     plugin.getLogger().severe(texts.tag() + " 구급대원 지급 " + result + ", 보류: tx=" + escrow.txId());
-                    send(medic, messages.get(texts.payoutHeldKey(), "share", won(split.medic())));
+                    sendHeld(medic, escrow.txId(), messages.get(texts.payoutHeldKey(), "share", won(split.medic())));
                 }
             }, () -> {
                 work.close();
@@ -246,6 +246,13 @@ public final class JournalRescuePayments implements RescuePayments {
         var online = plugin.getServer().getPlayer(player);
         if (online != null) {
             messages.tell(online, message);
+        }
+    }
+
+    private void sendHeld(UUID player, UUID txId, Component message) {
+        var online = plugin.getServer().getPlayer(player);
+        if (online != null) {
+            messages.tellPayment(online, txId, message);
         }
     }
 

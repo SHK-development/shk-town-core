@@ -237,10 +237,17 @@ public final class BankTransfers implements Listener {
                             finish.run();
                             plugin.getLogger().severe("송금 결과 기록 실패, 거래가 INTENT로 남음: tx=" + started.txId()
                                     + ", " + settlement + ", debit=" + started.debit());
-                            outcome(request.sender(), Outcome.HELD);
-                            tell(request.sender(), text("bank.transfer.held"));
+                            held(started);
                         });
             }
+        }
+    }
+
+    private void held(BankTransferService.Start.Started started) {
+        outcome(started.request().sender(), Outcome.HELD);
+        var sender = plugin.getServer().getPlayer(started.request().sender());
+        if (sender != null) {
+            messages.tellPayment(sender, started.txId(), text("bank.transfer.held"));
         }
     }
 
@@ -270,8 +277,7 @@ public final class BankTransfers implements Listener {
             case HELD -> {
                 plugin.getLogger().warning("송금 보류: tx=" + started.txId() + ", sender=" + request.sender()
                         + ", receiver=" + request.receiver() + ", debit=" + started.debit());
-                outcome(request.sender(), Outcome.HELD);
-                tell(request.sender(), text("bank.transfer.held"));
+                held(started);
             }
         }
     }
