@@ -20,10 +20,10 @@ import org.bukkit.configuration.ConfigurationSection;
  */
 public record LootBoxConfig(Map<String, Box> boxes, Map<String, Manual> manuals, Set<String> locked) {
     /**
-     * 나오는 것 한 가지: 물품이거나 돈이다.
+     * 나오는 것 한 가지: 물품이거나 돈(현금 아이템)이다.
      *
      * @param item  아이템 ID. 돈이면 null
-     * @param money 소지금으로 들어가는 금액(원). 물품이면 0
+     * @param money 현금 아이템의 금액(원). 물품이면 0
      */
     public record Prize(String item, int amount, long money) {
         public Prize {
@@ -37,8 +37,9 @@ public record LootBoxConfig(Map<String, Box> boxes, Map<String, Manual> manuals,
     public record Box(Weighted<Prize> table) {
         /** 나올 수 있는 가장 큰 묶음을 받는 데 필요한 빈칸 (LIFEBOX-REQ-003). maxStack은 아이템 ID의 한 칸 최대 개수. */
         public int slots(ToIntFunction<String> maxStack) {
-            return table.chances().keySet().stream().filter(prize -> prize.item() != null)
-                    .mapToInt(prize -> Stacks.split(prize.amount(), Math.max(1, maxStack.applyAsInt(prize.item()))).size())
+            return table.chances().keySet().stream()
+                    .mapToInt(prize -> prize.item() == null ? 1
+                            : Stacks.split(prize.amount(), Math.max(1, maxStack.applyAsInt(prize.item()))).size())
                     .max().orElse(0);
         }
     }

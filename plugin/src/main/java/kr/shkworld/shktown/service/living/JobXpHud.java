@@ -64,6 +64,12 @@ public final class JobXpHud implements Listener {
         this.messages = messages;
     }
 
+    /** 이 플레이어에게 경험치 팝업이 뜨는가. 뜨면 같은 내용의 액션바는 겹쳐 보이므로 보내지 않는다. */
+    public static boolean shows(JavaPlugin plugin, kr.shkworld.shktown.core.common.Preferences preferences, UUID id) {
+        return plugin.getServer().getPluginManager().isPluginEnabled("BetterHud")
+                && preferences.enabled(id, kr.shkworld.shktown.core.common.Preference.HUD);
+    }
+
     /** 표시 시간을 바꾼다 (500ms 이상, 안전 상한 미만으로 호출자가 검증한다). */
     public void durations(int gainMillis, int promotionMillis) {
         this.gainMillis = gainMillis;
@@ -179,8 +185,7 @@ public final class JobXpHud implements Listener {
     private void popup(UUID id, long until, long now) {
         var server = plugin.getServer();
         var player = server.getPlayer(id);
-        if (player == null || !server.getPluginManager().isPluginEnabled("BetterHud")
-                || !preferences.enabled(id, kr.shkworld.shktown.core.common.Preference.HUD)) {
+        if (player == null || !shows(plugin, preferences, id)) {
             return;
         }
         var console = server.getConsoleSender();

@@ -52,6 +52,9 @@ public final class Pawnshop implements Listener, CommandExecutor {
     /** 감정 라이센스 구매 명령 (전문 라이센스 공통 절차). */
     private static final String LICENSE_COMMAND = "감정 라이센스구매";
 
+    /** {@code %shktown_pawn_magnifier_count|price%} */
+    private static final String MAGNIFIER_VALUES = "pawn_magnifier_";
+
     private enum Page { MAIN, SELL, CASH, BUY }
 
     /**
@@ -98,7 +101,7 @@ public final class Pawnshop implements Listener, CommandExecutor {
     /** 교환 기록·감정·구매가 쓰는 DB 실행기 (database가 없으면 null). */
     private final javax.sql.DataSource database;
     private kr.shkworld.shktown.task.PlayerTasks tasks;
-    private Appraising appraising;
+    private volatile Appraising appraising;
     private AppraisalSessions sessions;
     private ItemPurchases purchases;
     private kr.shkworld.shktown.service.alpha.PlayEvents events = kr.shkworld.shktown.service.alpha.PlayEvents.NONE;
@@ -146,7 +149,24 @@ public final class Pawnshop implements Listener, CommandExecutor {
      */
     public String placeholder(org.bukkit.OfflinePlayer player, String params) {
         var current = board;
-        return current == null || player == null ? "" : current.value(player.getUniqueId(), params);
+        if (current == null || player == null) {
+            return "";
+        }
+        return params.startsWith(MAGNIFIER_VALUES) ? magnifierValue(params.substring(MAGNIFIER_VALUES.length()))
+                : current.value(player.getUniqueId(), params);
+    }
+
+    /** 돋보기 묶음 구매 값: {@code count}(묶음 개수), {@code price}(쉼표 서식, 원 제외). 살 수 없으면 빈 값. */
+    private String magnifierValue(String field) {
+        var rules = appraising.appraisal();
+        if (rules == null) {
+            return "";
+        }
+        return switch (field) {
+            case "count" -> String.valueOf(rules.shop().amount());
+            case "price" -> Won.format(rules.shop().price());
+            default -> "";
+        };
     }
 
     public void enable() {
@@ -155,7 +175,17 @@ public final class Pawnshop implements Listener, CommandExecutor {
                 task -> plugin.getServer().getScheduler().runTask(plugin, task), System::currentTimeMillis, BOARD_TTL_MILLIS);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         Objects.requireNonNull(plugin.getCommand("shkpawn"), "plugin.yml에 없는 명령: shkpawn").setExecutor(this);
-        new PawnCommand(plugin, messages, service, access, () -> sessions, helpless).register();
+        new PawnCommand(plugin, messages, service, access, () -> sessions, helpless, new PawnCommand.Purchases() {
+            @Override
+            public void magnifier(Player player) {
+                buyMagnifier(player);
+            }
+
+            @Override
+            public void license(Player player) {
+                buyLicense(player);
+            }
+        }).register();
         var rules = desk.rules();
         tasks = service.load(database);
         if (appraising.appraisal() != null) {
@@ -466,6 +496,10 @@ public final class Pawnshop implements Listener, CommandExecutor {
         if (action == null) {
             return;
         }
+        if (helpless.test(player)) {
+            messages.send(player, "pawnshop.cmd-helpless");
+            return;
+        }
         if (service.refuseIfClosed(player)) {
             return;
         }
@@ -474,10 +508,8 @@ public final class Pawnshop implements Listener, CommandExecutor {
             case CASH -> exchange(player, action);
             case BUY -> {
                 if (slot == SLOT_LICENSE) {
-                    // 전문 라이센스 공통 구매 절차 (슬롯·재료·결제 확인). 결과는 명령이 알린다.
                     player.closeInventory();
-                    plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),
-                            "shknpc " + player.getName() + " " + LICENSE_COMMAND);
+                    buyLicense(player);
                 } else {
                     buyMagnifier(player);
                 }
@@ -500,6 +532,12 @@ public final class Pawnshop implements Listener, CommandExecutor {
             return;
         }
         service.exchange(player, action.bundleId());
+    }
+
+    /** 전문 라이센스 공통 구매 절차 (슬롯·재료·결제 확인). 결과는 그 명령이 알린다. */
+    private void buyLicense(Player player) {
+        plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),
+                "shknpc " + player.getName() + " " + LICENSE_COMMAND);
     }
 
     /** 감정용 돋보기 묶음 구매 (전당포 기획서 12-18 3.마). 영수증 결제: 출금 → 지급 → 확정, 지급 실패면 환불. */

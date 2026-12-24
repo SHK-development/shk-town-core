@@ -288,6 +288,12 @@ public final class SlaughterModule {
 
     /** 입장 화면 상태 값 (메인 스레드). */
     public static final String ENTRY_READY = "ready";
+    static final String ENTRY_IN_SESSION = "in_session";
+
+    /** 도축장에 들어가 있는가 (메인 스레드). */
+    boolean inSession(UUID player) {
+        return byPlayer.containsKey(player);
+    }
 
     /**
      * 도축장 입장 화면(입장 전용 NPC)의 동물별 상태 (메인 스레드). 실제 입장({@code /도축장 입장})이 다시 판정하므로 표시 전용이다.
@@ -307,7 +313,7 @@ public final class SlaughterModule {
             return "no_license";
         }
         if (byPlayer.containsKey(player.getUniqueId())) {
-            return "in_session";
+            return ENTRY_IN_SESSION;
         }
         if (pens.free(animal.key()) <= 0) {
             return "full";

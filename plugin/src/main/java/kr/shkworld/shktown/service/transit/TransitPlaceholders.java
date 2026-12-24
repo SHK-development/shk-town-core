@@ -37,6 +37,10 @@ public final class TransitPlaceholders {
         }
         var key = params.substring(PREFIX.length());
         var player = offline.getPlayer();
+        if (key.equals("riding")) {
+            // 버스 객실에 있는가 (방향 HUD를 숨기는 조건)
+            return String.valueOf(player != null && use.buses().riding(player));
+        }
         if (key.startsWith(BusView.PREFIX)) {
             return BusView.value(key, player == null ? Optional.empty() : use.buses().view(player));
         }

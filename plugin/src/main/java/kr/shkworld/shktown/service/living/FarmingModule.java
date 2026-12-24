@@ -141,6 +141,34 @@ public final class FarmingModule {
         return listener.protectsUnripe(player);
     }
 
+    /** 농지 서류 화면의 값. 메인 스레드에서만 부른다. 다음 서류는 아직 농지가 없는 가장 앞 번호다. */
+    String screenValue(UUID player, String key) {
+        var next = rules.deeds().keySet().stream().sorted().filter(slot -> listener.ownedSlot(player, slot).isEmpty()).findFirst()
+                .map(rules.deeds()::get);
+        return switch (key) {
+            case "plot_count" -> String.valueOf(listener.owners.values().stream().filter(owner -> owner.player().equals(player)).count());
+            case "next_slot" -> next.map(deed -> String.valueOf(deed.slot())).orElse("");
+            case "next_price" -> next.map(deed -> kr.shkworld.shktown.core.common.Won.format(deed.price())).orElse("");
+            case "next_grade" -> next.map(deed -> String.valueOf(deed.grade())).orElse("");
+            case "next_state" -> next.map(deed -> deedState(player, deed)).orElse("max");
+            default -> null;
+        };
+    }
+
+    /** {@link #buyDeed}가 살 수 있다고 보는 조건과 같다. */
+    private String deedState(UUID id, FarmingRules.Deed deed) {
+        var player = plugin.getServer().getPlayer(id);
+        if (player == null || !listener.active() || !gate.accepting()
+                || !kr.shkworld.shktown.service.economy.ItemPurchases.usable(purchases)) {
+            return "closed";
+        }
+        if (listener.deeds().holds(player, deed.slot())) {
+            return "held";
+        }
+        var grade = listener.grade(id);
+        return grade == null || grade > deed.grade() ? "grade" : "open";
+    }
+
     /** 소유·기록을 비동기로 불러온 뒤 메인 스레드에서 연결한다. 불러오지 못하면 농사는 꺼진 채로 남는다 (가드 비활성). */
     public void start(FarmingGuard guard, Runnable enableCommands) {
         record Loaded(Map<String, FarmingStorage.Owner> owners, java.util.List<FarmingStorage.CropRecord> crops) {}
@@ -230,7 +258,7 @@ public final class FarmingModule {
         }
     }
 
-    // ---------- /농지 [서류구매 <1|2>] ----------
+    // ---------- /농지 [서류구매 <번호>] ----------
 
     private void plots(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
@@ -248,10 +276,10 @@ public final class FarmingModule {
             return;
         }
         var id = player.getUniqueId();
-        for (int slot = 1; slot <= 2; slot++) {
+        for (int slot : rules.deeds().keySet().stream().sorted().toList()) {
             int current = slot;
             listener.ownedSlot(id, slot).flatMap(rules::plot).ifPresentOrElse(
-                    plot -> messages.send(player, "living.farming.plot-slot", "slot", current, "plot", plot.id(),
+                    plot -> messages.send(player, "living.farming.plot-slot", "slot", current,
                             "world", plot.world(), "x", plot.x(), "y", plot.y(), "z", plot.z()),
                     () -> messages.send(player, "living.farming.plot-slot-empty", "slot", current));
         }
@@ -259,15 +287,14 @@ public final class FarmingModule {
         rules.plotAtColumn(here.getWorld().getName(), here.getBlockX(), here.getBlockZ()).ifPresent(plot -> {
             var owner = listener.owners.get(plot.id());
             messages.send(player, owner == null ? "living.farming.plot-here-free"
-                    : owner.player().equals(id) ? "living.farming.plot-here-mine" : "living.farming.plot-here-other",
-                    "plot", plot.id());
+                    : owner.player().equals(id) ? "living.farming.plot-here-mine" : "living.farming.plot-here-other");
         });
     }
 
     /** 서류 구매 (DEC-004). 사용할 수 없는 서류를 사지 않게 조건을 먼저 확인한다 (중복 구매로 인한 금전 손실 방지). */
     private void buyDeed(Player player, String raw) {
-        int slot = "1".equals(raw) ? 1 : "2".equals(raw) ? 2 : 0;
-        if (slot == 0) {
+        int slot = raw.matches("[1-9]") ? Integer.parseInt(raw) : 0;
+        if (!rules.deeds().containsKey(slot)) {
             messages.send(player, "living.farming.deed-usage");
             return;
         }
@@ -398,6 +425,7 @@ public final class FarmingModule {
             }
             // DB(소유권·재배 기록)를 지운 뒤 같은 콜백에서 캐시와 실제 작물을 정리한다 (세 가지가 어긋나지 않게).
             listener.owners.remove(plotId);
+            listener.updateSigns();
             listener.clearPlot(plot.get());
             // 회수는 저장소가 자기 트랜잭션으로 끝냈다: 반영된 뒤 별도로 기록한다.
             audit.recordAsync(request.done(owner.get().player(), plotId, "농지 회수 (슬롯 " + owner.get().slot() + ")",

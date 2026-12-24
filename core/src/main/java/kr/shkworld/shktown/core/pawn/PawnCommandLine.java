@@ -19,6 +19,12 @@ public final class PawnCommandLine {
 
         record Open(String item) implements Request {}
 
+        /** 감정용 돋보기 묶음을 산다. */
+        enum BuyMagnifier implements Request { INSTANCE }
+
+        /** 감정 라이센스를 산다. */
+        enum BuyLicense implements Request { INSTANCE }
+
         /** 형식이 맞지 않다. */
         enum Usage implements Request { INSTANCE }
     }
@@ -26,6 +32,9 @@ public final class PawnCommandLine {
     public static final String SELL = "판매";
     public static final String EXCHANGE = "교환";
     public static final String OPEN = "개봉";
+    public static final String BUY = "구매";
+    public static final String MAGNIFIER = "돋보기";
+    public static final String LICENSE = "라이센스";
     public static final String ALL = "전부";
     /** 현금다발 ID로 받는 최대 길이 (UUID는 36자). 터무니없이 긴 값은 형식 오류로 본다. */
     private static final int MAX_ID = 64;
@@ -40,6 +49,11 @@ public final class PawnCommandLine {
             case EXCHANGE -> args.length == 2 && !args[1].isBlank() && args[1].length() <= MAX_ID
                     ? new Request.Exchange(args[1]) : Request.Usage.INSTANCE;
             case OPEN -> args.length == 2 ? new Request.Open(args[1]) : Request.Usage.INSTANCE;
+            case BUY -> args.length != 2 ? Request.Usage.INSTANCE : switch (args[1]) {
+                case MAGNIFIER -> Request.BuyMagnifier.INSTANCE;
+                case LICENSE -> Request.BuyLicense.INSTANCE;
+                default -> Request.Usage.INSTANCE;
+            };
             default -> Request.Usage.INSTANCE;
         };
     }

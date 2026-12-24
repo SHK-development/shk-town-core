@@ -326,9 +326,11 @@ public final class FishingListener implements Listener {
                 }, ignored -> { }, () -> plugin.getLogger().warning("낚시 획득 기록 저장 실패: " + id + " " + caught));
             }
             // 성공 연출: CustomFishing 성공 액션은 결과 취소로 실행되지 않으므로 Core가 지급 직후 직접 보여 준다.
-            // 반복 콘텐츠라 화면 가운데 타이틀 대신 액션바 한 줄 (공동 검수 반복 피드백 축소).
-            target.sendActionBar(xp > 0 ? messages.get("living.fishing.caught", "kinds", given, "xp", xp)
-                    : messages.get("living.fishing.caught-no-xp", "kinds", given));
+            // 반복 콘텐츠라 화면 가운데 타이틀 대신 액션바 한 줄 (공동 검수 반복 피드백 축소). 경험치 팝업이 뜨면 겹치므로 생략한다.
+            if (xp <= 0 || !kr.shkworld.shktown.service.living.JobXpHud.shows(plugin, preferences, id)) {
+                target.sendActionBar(xp > 0 ? messages.get("living.fishing.caught", "kinds", given, "xp", xp)
+                        : messages.get("living.fishing.caught-no-xp", "kinds", given));
+            }
             if (!catchSound.isBlank() && preferences.enabled(id, kr.shkworld.shktown.core.common.Preference.SFX)) {
                 target.playSound(target.getLocation(), catchSound, 0.8f, 1.2f);
             }

@@ -23,6 +23,14 @@ class PawnCommandLineTest {
     }
 
     @Test
+    void parsesBuy() {
+        assertEquals(Request.BuyMagnifier.INSTANCE, PawnCommandLine.parse(new String[]{"구매", "돋보기"}));
+        assertEquals(Request.BuyLicense.INSTANCE, PawnCommandLine.parse(new String[]{"구매", "라이센스"}));
+        assertEquals(Request.Usage.INSTANCE, PawnCommandLine.parse(new String[]{"구매"}));
+        assertEquals(Request.Usage.INSTANCE, PawnCommandLine.parse(new String[]{"구매", "돋보기", "5"}), "수량은 고를 수 없다");
+    }
+
+    @Test
     void everythingElseIsUsage() {
         assertEquals(Request.Usage.INSTANCE, PawnCommandLine.parse(new String[]{}));
         assertEquals(Request.Usage.INSTANCE, PawnCommandLine.parse(new String[]{"판매", "x"}));

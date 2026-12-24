@@ -16,7 +16,7 @@ import org.bukkit.inventory.ItemStack;
  * 소지품·소지금·경험치가 맞게 바뀌는지 본다.
  * <ul>
  *   <li>BOX-space: 가장 큰 묶음을 받을 빈칸이 없으면 상자가 그대로다.</li>
- *   <li>BOX-item·BOX-money: 물품은 가방에, 돈은 소지금에 들어가고 창에 하나만 보인다.</li>
+ *   <li>BOX-item·BOX-money: 물품과 현금은 가방에 들어가고 창에 하나만 보인다. 현금은 거래할 수 없고 한 번 우클릭하면 한 장만 소지금이 된다.</li>
  *   <li>BOX-manual: 라이센스가 없으면 수련서가 남고, 있으면 한 장으로 경험치가 오른다.</li>
  *   <li>BOX-locked: 배낭과 차키는 안내만 한다.</li>
  * </ul>
@@ -25,6 +25,7 @@ final class LootBoxPhases {
     private static final String REFS = "life-box.md LIFEBOX-REQ-001~009";
     private static final String BOX = "shktown:mining_rare_box";
     private static final String SULFUR = "shktown:mining_sulfur";
+    private static final String CASH = "shktown:loot_box_money";
     private static final String MANUAL = "shktown:mining_manual";
 
     private LootBoxPhases() {}
@@ -66,8 +67,25 @@ final class LootBoxPhases {
         var money = shown(c, p);
         c.run(() -> p.player().closeInventory());
         c.ticks(3);
-        c.check("BOX-money", REFS, c.balance(p) == 31_000 && c.count(p, BOX) == 0 && money.equals("1가지 x1 30,000원")
-                && empty(c, p), "소지금 " + c.balance(p) + ", 상자 " + c.count(p, BOX) + ", 창 " + money + ", 가방 빔 " + empty(c, p));
+        long before = c.balance(p);
+        boolean bound = c.main(() -> {
+            var cash = java.util.Arrays.stream(p.player().getInventory().getStorageContents())
+                    .filter(item -> item != null && !item.isEmpty()).findFirst().orElse(null);
+            // 같은 현금 두 장을 손에 든다: 한 번에 한 장만 없어져야 한다
+            p.player().getInventory().clear();
+            p.player().getInventory().setItem(0, cash == null ? null : cash.asQuantity(2));
+            return cash != null && kr.shkworld.shktown.service.item.Untradable.is(cash);
+        });
+        c.ticks(20);
+        use(c, p);
+        long first = c.balance(p);
+        int left = c.count(p, CASH);
+        use(c, p);
+        use(c, p); // 손이 빈 뒤에는 아무 일도 없다
+        c.check("BOX-money", REFS, before == 1_000 && bound && first == 31_000 && left == 1 && c.balance(p) == 61_000
+                && c.count(p, BOX) == 0 && money.equals("1가지 x1 30,000원") && empty(c, p),
+                "열 때 소지금 " + before + ", 거래 불가 " + bound + ", 한 장 " + first + " (남은 현금 " + left + "), 두 장 " + c.balance(p)
+                        + ", 상자 " + c.count(p, BOX) + ", 창 " + money + ", 가방 빔 " + empty(c, p));
     }
 
     private static void manual(Ctx c, Bot p) {
@@ -133,8 +151,9 @@ final class LootBoxPhases {
         return c.main(() -> p.player().getInventory().isEmpty());
     }
 
-    /** 열린 창에 보이는 것: 가짓수, 수량, 돈이면 금액. */
+    /** 돌림판이 멈춘 뒤 창에 보이는 것: 가짓수, 수량, 돈이면 금액. */
     private static String shown(Ctx c, Bot p) {
+        c.await(() -> p.player().getOpenInventory().getTopInventory().getItem(10) == null, 6_000);
         return c.main(() -> {
             int kinds = 0;
             ItemStack last = null;

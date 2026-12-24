@@ -159,6 +159,21 @@ class WorldBuildGuardTest {
         assertTrue(WorldBuildGuard.toolWouldApply(true, true), "웅크리면 상호작용 블록에도 도구가 쓰인다");
     }
 
+    /** 벌목 도끼로 돌이나 판자를 눌러도 안내가 나오지 않는다 (프리알파 25번). */
+    @Test
+    void denialIsShownOnlyForBlocksTheToolChanges() {
+        assertTrue(WorldBuildGuard.changes(Material.IRON_AXE, Material.OAK_LOG));
+        assertTrue(WorldBuildGuard.changes(Material.IRON_AXE, Material.WAXED_COPPER_BLOCK));
+        assertFalse(WorldBuildGuard.changes(Material.IRON_AXE, Material.STRIPPED_OAK_LOG));
+        assertFalse(WorldBuildGuard.changes(Material.IRON_AXE, Material.STONE));
+        assertFalse(WorldBuildGuard.changes(Material.IRON_AXE, Material.OAK_PLANKS));
+        assertFalse(WorldBuildGuard.changes(Material.IRON_AXE, Material.GRASS_BLOCK));
+        assertTrue(WorldBuildGuard.changes(Material.WOODEN_HOE, Material.DIRT));
+        assertFalse(WorldBuildGuard.changes(Material.WOODEN_HOE, Material.FARMLAND));
+        assertTrue(WorldBuildGuard.changes(Material.STONE_SHOVEL, Material.GRASS_BLOCK));
+        assertFalse(WorldBuildGuard.changes(Material.STONE_SHOVEL, Material.SAND));
+    }
+
     /** 갑옷 거치대·액자는 때리거나 화살로 맞혀도 부서지지 않는다. 운영진과 다른 월드는 그대로다. */
     @Test
     void decorationsSurviveHitsAndProjectiles() {

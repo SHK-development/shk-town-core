@@ -45,6 +45,33 @@ class StatusCacheTest {
     }
 
     @Test
+    void tellsTheOpenScreenWhenValuesChange() {
+        var redrawn = new AtomicInteger();
+        var value = new java.util.concurrent.atomic.AtomicReference<>("미보유");
+        var status = new StatusCache(id -> Map.of("license", value.get()), queued::add, now::get, error -> errors.incrementAndGet());
+        status.onChange(id -> redrawn.incrementAndGet());
+        status.join(player);
+        runQueued();
+        assertEquals(1, redrawn.get());
+
+        now.addAndGet(StatusCache.TTL_MILLIS);
+        status.text(player, "license");
+        runQueued();
+        assertEquals(1, redrawn.get(), "같은 값이면 다시 그리지 않는다");
+
+        value.set("9급");
+        status.invalidate(player);
+        runQueued();
+        assertEquals(2, redrawn.get());
+        assertEquals("9급", status.text(player, "license"));
+
+        status.begin(player);
+        status.end(player);
+        runQueued();
+        assertEquals(3, redrawn.get(), "거래가 끝나면 값이 같아도 '처리 중'을 지운다");
+    }
+
+    @Test
     void staleValueIsShownWhileReloading() {
         cache.join(player);
         runQueued();

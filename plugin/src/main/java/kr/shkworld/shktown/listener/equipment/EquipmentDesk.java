@@ -288,7 +288,7 @@ public final class EquipmentDesk implements Listener {
         menu.inventory.setItem(GEAR, held.item().clone());
         menu.inventory.setItem(BACK, button(Material.ARROW, messages.get("equipment-desk.back"), List.of()));
         menu.inventory.setItem(CONFIRM, button(Material.EMERALD, messages.get("equipment-desk.do-" + work.mode().key(),
-                "fee", Won.format(menu.quote.fee())), effect(work, gear, menu.quote)));
+                "fee", Won.format(menu.quote.fee())), effect(player, work, gear, menu.quote)));
         if (work.mode().paid()) {
             menu.inventory.setItem(TO_REPAIR, tab(Material.ANVIL, Mode.REPAIR, work.mode(), gear));
             menu.inventory.setItem(TICKET, tray.get(player, Spot.TICKET));
@@ -304,7 +304,7 @@ public final class EquipmentDesk implements Listener {
     }
 
     /** 확정하면 일어나는 일. 표시한 확률로 그대로 판정한다 (EQUIP-REQ-045). */
-    private List<Component> effect(Work work, Gear gear, Quote quote) {
+    private List<Component> effect(Player player, Work work, Gear gear, Quote quote) {
         var state = gear.state();
         var service = equipment.config().services().get(gear.type().category());
         var lines = new ArrayList<Component>();
@@ -316,7 +316,17 @@ public final class EquipmentDesk implements Listener {
         lines.add(messages.get("equipment-desk.odds-wear", "wear", EquipmentTooltip.number(service.wearRate())));
         lines.add(quote.ticket().isEmpty() ? messages.get("equipment-desk.odds-lost", "lost", equipment.loss(gear))
                 : messages.get("equipment-desk.odds-protected"));
+        var items = equipment.options().items();
+        int durability = tickets(player, items.durabilityProtection());
+        lines.add(work.mode() == Mode.REMOVE ? messages.get("equipment-desk.held-durability", "durability", durability)
+                : messages.get("equipment-desk.held-both", "repair", tickets(player, items.repairProtection()), "durability", durability));
         return lines;
+    }
+
+    /** 가진 보호권 수. 올려 둔 것도 센다. */
+    private int tickets(Player player, String item) {
+        var placed = tray.get(player, Spot.TICKET);
+        return CustomItems.count(player, item) + (placed != null && item.equals(CustomItems.id(placed)) ? placed.getAmount() : 0);
     }
 
     private static ItemStack button(Material material, Component name, List<Component> lines) {

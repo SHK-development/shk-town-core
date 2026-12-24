@@ -99,7 +99,7 @@ class LootBoxConfigTest {
         assertEquals(2, boxes.get("shktown:fishing_box").slots(item -> 20)); // 새우 25개
         assertEquals(2, boxes.get("shktown:mining_rare_box").slots(item -> 20));
         assertEquals(1, boxes.get("shktown:mining_rare_box").slots(item -> 64));
-        assertEquals(0, LootBoxConfig.load(box(Map.of("money", 10_000, "percent", 100))).boxes().get("a:b").slots(item -> 1));
+        assertEquals(1, LootBoxConfig.load(box(Map.of("money", 10_000, "percent", 100))).boxes().get("a:b").slots(item -> 1));
     }
 
     /** LIFEBOX-REQ-005, 008: 상자에서 나오는 새 물품은 모두 쓰는 방법이 정해져 있다. */

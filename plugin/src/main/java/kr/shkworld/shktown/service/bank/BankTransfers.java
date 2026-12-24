@@ -52,6 +52,11 @@ public final class BankTransfers implements Listener {
     /** @param balanceAfter 확인 단계를 열 때의 잔액에서 금액·수수료를 뺀 값 (폰 확인 화면 "보낸 뒤 잔액") */
     record Pending(UUID receiver, String receiverName, long amount, long fee, long balanceAfter, long expiresAt) {}
 
+    /** 화면에서 방금 확인한 송금의 결과. HELD는 돈이 빠졌는지 운영진이 확인해야 하는 경우라 실패와 다르게 보여야 한다. */
+    private enum Outcome { PENDING, DONE, FAILED, HELD }
+
+    private record Sent(String name, long amount, Outcome outcome) {}
+
     /** 폰 앱 값 캐시 (DB에서 읽은 것). */
     record View(List<BankStorage.Entry> recent, long sentToday, List<String> recentReceivers) {
         static final View EMPTY = new View(List.of(), 0, List.of());
@@ -68,6 +73,8 @@ public final class BankTransfers implements Listener {
     private final ZoneId zone;
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
     private final Set<UUID> sending = ConcurrentHashMap.newKeySet();
+    /** 마지막으로 확인한 송금. 새 송금을 시작하면 지운다. 메인 스레드에서만 쓴다. */
+    private final Map<UUID, Sent> sent = new HashMap<>();
     private final Map<UUID, View> views = new ConcurrentHashMap<>();
     /** 화면이 마지막으로 기타 입출금을 확인한 시각. 메인 스레드에서만 쓴다. */
     private final Map<UUID, Long> reconciledAt = new HashMap<>();
@@ -101,6 +108,9 @@ public final class BankTransfers implements Listener {
     public void request(Player sender, String targetName, String amountText) {
         // 새 요청은 이전 확인 단계를 지운다. 거절돼도 이전 금액이 확인 화면에 남지 않게 (QA 2026-12-17)
         pending.remove(sender.getUniqueId());
+        if (!sending.contains(sender.getUniqueId())) {
+            sent.remove(sender.getUniqueId());
+        }
         if (!service.available()) {
             messages.show(sender, text("bank.unavailable"));
             return;
@@ -167,6 +177,9 @@ public final class BankTransfers implements Listener {
     public void confirm(Player sender) {
         var id = sender.getUniqueId();
         var request = pending.remove(id);
+        if (request != null && !sending.contains(id)) {
+            sent.put(id, new Sent(request.receiverName(), request.amount(), Outcome.FAILED)); // 아래에서 시작하면 바뀐다
+        }
         if (request == null || request.expiresAt() < System.currentTimeMillis()) {
             messages.show(sender, text("bank.transfer.no-pending"));
             return;
@@ -183,10 +196,12 @@ public final class BankTransfers implements Listener {
                 request.amount(), request.fee(), currency);
         var senderWork = ledger.begin(id);
         var receiverWork = ledger.begin(request.receiver());
+        sent.put(id, new Sent(request.receiverName(), request.amount(), Outcome.PENDING));
         Runnable finish = () -> {
             senderWork.close();
             receiverWork.close();
             sending.remove(id);
+            outcome(id, Outcome.FAILED); // 완료와 보류는 뒤이어 announce가 바꾼다
         };
         try {
             tasks.run(id, connection -> service.start(connection, transfer),
@@ -222,10 +237,16 @@ public final class BankTransfers implements Listener {
                             finish.run();
                             plugin.getLogger().severe("송금 결과 기록 실패, 거래가 INTENT로 남음: tx=" + started.txId()
                                     + ", " + settlement + ", debit=" + started.debit());
+                            outcome(request.sender(), Outcome.HELD);
                             notify(request.sender(), text("bank.transfer.held"));
                         });
             }
         }
+    }
+
+    /** 보낸 사람 화면의 결과를 바꾼다. 안내와 함께 다시 그려진다. */
+    private void outcome(UUID sender, Outcome outcome) {
+        sent.computeIfPresent(sender, (id, last) -> new Sent(last.name(), last.amount(), outcome));
     }
 
     /** 결과 안내 (메인 스레드). 거절 사유 안내는 {@link #startMessage}. */
@@ -233,8 +254,12 @@ public final class BankTransfers implements Listener {
         var request = started.request();
         switch (result) {
             case CONFIRMED -> {
-                notify(request.sender(), text("bank.transfer.sent", "name", request.receiverName(),
-                        "amount", won(request.amount()), "fee", won(request.fee())));
+                outcome(request.sender(), Outcome.DONE);
+                var sender = plugin.getServer().getPlayer(request.sender());
+                if (sender != null) {
+                    messages.show(sender, text("bank.transfer.sent", "name", request.receiverName(), "amount", won(request.amount()),
+                            "fee", won(request.fee()), "balance", won((long) Math.floor(balance(sender)))));
+                }
                 notify(request.receiver(), text("bank.transfer.received", "name", request.senderName(),
                         "amount", won(request.amount())));
                 ledger.committed(request.sender());
@@ -245,6 +270,7 @@ public final class BankTransfers implements Listener {
             case HELD -> {
                 plugin.getLogger().warning("송금 보류: tx=" + started.txId() + ", sender=" + request.sender()
                         + ", receiver=" + request.receiver() + ", debit=" + started.debit());
+                outcome(request.sender(), Outcome.HELD);
                 notify(request.sender(), text("bank.transfer.held"));
             }
         }
@@ -299,6 +325,7 @@ public final class BankTransfers implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         var id = event.getPlayer().getUniqueId();
         pending.remove(id);
+        sent.remove(id);
         views.remove(id);
         targets.remove(id);
         reconciledAt.remove(id);
@@ -370,6 +397,12 @@ public final class BankTransfers implements Listener {
             case "bank_tx_count":
                 reconcileForScreen(player);
                 return views.containsKey(id) ? String.valueOf(view.recent().size()) : "";
+            case "bank_sent_state":
+                return sent.containsKey(id) ? sent.get(id).outcome().name().toLowerCase(java.util.Locale.ROOT) : "none";
+            case "bank_sent_name":
+                return sent.containsKey(id) ? sent.get(id).name() : "";
+            case "bank_sent_amount":
+                return sent.containsKey(id) ? number(sent.get(id).amount()) : "";
             case "bank_target":
                 return targets.getOrDefault(id, "");
             case "bank_balance":

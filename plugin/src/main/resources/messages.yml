@@ -244,7 +244,7 @@ pawnshop:
   refused-gone: '그 물건이 더 이상 그 자리에 없습니다. 화면을 다시 확인해 주세요.'
   refused-already-exchanged: '이미 교환된 현금다발입니다.'
   refused-pay-failed: '대금을 지급하지 못했습니다. 물건은 그대로입니다.'
-  cmd-usage: '사용법: /전당포 판매 상품 1(또는 전부), /전당포 교환 다발ID, /전당포 개봉 아이템. 보통은 전당포 화면의 버튼이 대신 눌러 줍니다.'
+  cmd-usage: '사용법: /전당포 판매 상품 1(또는 전부), /전당포 교환 다발ID, /전당포 개봉 아이템, /전당포 구매 돋보기(또는 라이센스). 보통은 전당포 화면의 버튼이 대신 눌러 줍니다.'
   cmd-players-only: '플레이어만 쓸 수 있는 명령입니다.'
   cmd-no-session: '전당포 화면을 연 뒤에 쓸 수 있습니다. 전당포 직원에게 말을 걸어 화면을 열어 주세요.'
   cmd-too-far: '전당포에서 너무 멀리 떨어져 있습니다. 가까이 가서 화면을 다시 열어 주세요.'
@@ -384,6 +384,11 @@ item:
   drop-blocked: '아이템을 직접 버릴 수 없습니다.'
   dropped-no-room: '가방에 자리가 없어 물건이 바닥에 떨어졌습니다.'
   untradable-blocked: '거래 불가 아이템은 상자·호퍼 등에 넣거나 다른 사람에게 전달할 수 없습니다.'
+  # 거래가 끝난 뒤 요약. 같은 물건은 합쳐서 적는다
+  trade-got: '<green>받은 것</green> <list>'
+  trade-gave: '<red>준 것</red> <list>'
+  trade-item: '<item> <amount>개'
+  trade-money: '<amount>원'
 
 living:
   # 생활 직업 공통 명령 (/벌목, /채광, /낚시, /농사)
@@ -525,12 +530,16 @@ living:
     no-space: '인벤토리가 가득 차 수확(제거)할 수 없습니다. 공간을 비워주세요.'
     deed-no-space: '서류를 받을 인벤토리 공간이 없습니다. 공간을 비우고 다시 시도해주세요. (비용은 차감되지 않았습니다)'
     plot-usage: '사용법: /농지'
-    plot-slot: '<slot>번째 농지: <plot> (<world> <x>, <y>, <z> 부터 5×5)'
+    # 농지 가운데 물 위에 뜨는 글자
+    sign-owner: '<white><owner>님의 농지'
+    sign-owned: '<white>주인이 있는 농지'
+    sign-free: '<green>구매 가능한 농지'
+    plot-slot: '<slot>번째 농지: <world> <x>, <y>, <z>부터 5×5'
     plot-slot-empty: '<slot>번째 농지: 없음'
-    plot-here-free: '지금 선 곳: 농지 <plot> · 주인 없음 (구매 가능)'
-    plot-here-mine: '지금 선 곳: 농지 <plot> · 내 농지'
-    plot-here-other: '지금 선 곳: 농지 <plot> · 다른 플레이어 소유'
-    plot-claimed: '농지를 구매했습니다 (<plot>). 이 농지에서 작물을 재배할 수 있습니다.'
+    plot-here-free: '지금 선 곳: 주인 없는 농지 (구매 가능)'
+    plot-here-mine: '지금 선 곳: 내 농지'
+    plot-here-other: '지금 선 곳: 다른 플레이어의 농지'
+    plot-claimed: '농지를 구매했습니다. 이제 이 농지에서 작물을 재배할 수 있습니다.'
     claim-failed: '농지 구매를 처리하지 못했습니다. 서류는 그대로입니다. 잠시 후 다시 시도해주세요.'
     deed-usage: '살 수 있는 농지 구매 서류가 아닙니다.'
     deed-grade: '농사 <grade>급 이상이어야 <slot>번째 농지 구매 서류를 살 수 있습니다.'
@@ -542,7 +551,7 @@ living:
     deed-not-yours: '본인이 구매한 농지 구매 서류만 쓸 수 있습니다.'
     deed-outside-plot: '농사 구역의 농지 안에서 사용해주세요.'
     deed-plot-taken: '이미 주인이 있는 농지입니다.'
-    deed-plot-blocked: '농지 <plot>의 바닥에 다른 블록이 있어 등록할 수 없습니다. 서류는 그대로입니다. 운영진에게 알려주세요.'
+    deed-plot-blocked: '이 농지의 바닥에 다른 블록이 있어 등록할 수 없습니다. 서류는 그대로입니다. 운영진에게 알려주세요.'
     deed-slot-used: '이미 <slot>번째 농지를 가지고 있습니다.'
     deed-use-grade: '농사 <grade>급 이상이어야 이 서류를 쓸 수 있습니다.'
     # 서류 아이템 설명. 색을 지정하지 않으면 회색으로 표시한다.
@@ -1306,7 +1315,7 @@ bank:
     confirm: '<name>님에게 <amount>을 보내시겠습니까? 수수료 <fee>, 보낸 뒤 잔액 <after>. 30초 안에 /송금 확인 을 입력해 주세요.'
     no-pending: '확인할 송금이 없습니다. 다시 /송금 <플레이어> <금액> 을 입력해 주세요.'
     busy: '처리 중인 송금이 있습니다. 끝난 뒤 다시 보내 주세요.'
-    sent: '<name>님에게 <amount>을 보냈습니다 (수수료 <fee>).'
+    sent: '<name>님에게 <amount>을 보냈습니다. 수수료 <fee>, 내 잔액 <balance>'
     received: '<name>님이 <amount>을 보냈습니다.'
     missed: '접속하지 않은 동안 송금 <count>건, 모두 <amount>을 받았습니다. /거래내역 으로 확인해 보세요.'
     not-debited: '송금하지 못했습니다. 잔액을 확인해 주세요. 돈은 빠지지 않았습니다.'
@@ -1597,8 +1606,8 @@ transit-use:
     moving-action: '<yellow>[운행 중]</yellow> <gray>다음</gray> <white><next></white>'
     bell-action: '<gold>[하차벨]</gold> <gray>다음</gray> <white><next></white><gray>에서 내립니다</gray>'
     reserved-action: '<green>[하차 예약]</green> <white><station></white>  <gray>/</gray>  <white>도착까지 <seconds>초</white>'
-    stop-title: '<aqua>이번 정류장은 <station>입니다.</aqua>'
-    stop-subtitle: '<gray>다음 정류장은 <next>입니다.</gray>'
+    stop-title: '<aqua><station></aqua>' # 길면 화면에서 잘린다
+    stop-subtitle: '<gray>이번 정류장입니다. 다음은 <next>입니다.</gray>'
     # 종점에 정한 횟수만큼 도착해 다음에는 내려야 할 때, 그리고 내린 뒤
     last-loop: '<gold>다음 <station> 도착 시 자동으로 하차됩니다.</gold>'
     last-loop-ended: '<yellow><station>에 도착해 자동으로 하차했습니다.</yellow>'
@@ -1931,6 +1940,8 @@ equipment-desk:
   odds-wear: '<gray>실패하면 <red><wear>%</red> 확률로'
   odds-lost: '<gray>최대 내구도 <lost> 감소'
   odds-protected: '<gray>보호권이 1장 사라집니다.'
+  held-both: '<gray>수리보호권 <white><repair>개</white>, 내구도 보호권 <white><durability>개</white>'
+  held-durability: '<gray>내구도 보호권 <white><durability>개</white>'
   refuse-changed: '<red>이 장비에는 쓸 수 없습니다.'
   refuse-full: '<gray>내구도가 가득합니다.'
   refuse-tool: '<gray>도구 수리에서 수리합니다.'
@@ -2033,8 +2044,12 @@ test-wear:
 loot-box:
   title: '<white><shift:-8><image:shktown:gui/loot_box><shift:-169><#2F4F94><box>에서 나온 물품'
   no-space: '가방에 자리가 없습니다'
-  money: '<white><money>원'
   failed: '지금은 열 수 없습니다. 상자는 그대로 있습니다'
+  # 상자에서 나온 현금 아이템의 이름과 설명, 우클릭했을 때의 안내
+  cash-name: '<white>현금 <money>원'
+  cash-use: '<gray>우클릭하면 받습니다'
+  cash-taken: '<green>현금 <money>원을 받았습니다.</green> <gray>소지금 <balance>원</gray>'
+  cash-failed: '지금은 받을 수 없습니다. 현금은 그대로 있습니다'
 
 # 상자에서 나온 수련서와 아직 기능이 없는 물품
 life-manual:

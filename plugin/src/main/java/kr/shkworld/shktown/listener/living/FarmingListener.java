@@ -99,6 +99,7 @@ public final class FarmingListener implements Listener {
     /** 작물 위치 → 재배 기록. */
     public final Map<Pos, CropRecord> crops = new HashMap<>();
     private final Map<UUID, Integer> grades = new HashMap<>();
+    private boolean active;
     /** 미성숙 작물 보호 개인 설정 캐시. 값이 없으면(불러오는 중 포함) 기본값 켜짐으로 본다. */
     private final Map<UUID, Boolean> protectUnripe = new java.util.concurrent.ConcurrentHashMap<>();
     /** 성장 중에 부수기로 허용된 작물 위치 (보상 없이 기록만 지운다). 메인 스레드 전용. */
@@ -121,13 +122,25 @@ public final class FarmingListener implements Listener {
         this.messages = messages;
         this.visuals = visuals;
         this.settings = settings;
+        this.signs = new PlotSigns(plugin, messages);
     }
 
     public PlotDeeds deeds() {
         return deeds;
     }
 
+    /** 소유와 기록을 읽어 농사를 시작했는가. */
+    public boolean active() {
+        return active;
+    }
+
+    /** 농사 등급, 라이센스가 없거나 아직 읽지 않았으면 null. */
+    public Integer grade(UUID player) {
+        return grades.get(player);
+    }
+
     public void register(Map<String, Owner> loadedOwners, List<CropRecord> loadedCrops) {
+        active = true;
         owners.putAll(loadedOwners);
         loadedCrops.forEach(record -> crops.put(record.pos(), record));
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
@@ -138,7 +151,14 @@ public final class FarmingListener implements Listener {
         // 켤 때는 농지 바닥을 확인해 알리기만 하고 블록은 바꾸지 않는다 (CustomCrops·CraftEngine 블록 준비 뒤).
         plugin.getServer().getScheduler().runTask(plugin, this::inspectPlots);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::hintTick, 10L, 5L);
+        // 청크가 다시 불려 오면 글자도 다시 만든다
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::updateSigns, 40L, 40L);
         startSync();
+    }
+
+    /** 밭 위의 주인 이름을 지금 상태에 맞춘다. */
+    public void updateSigns() {
+        signs.update(rules.plots(), owners);
     }
 
     private void startSync() {
@@ -563,7 +583,7 @@ public final class FarmingListener implements Listener {
         // 서류와 소유 기록을 쓰기 전에 바닥을 확인한다. 흙·화분·가운데 물이 아닌 칸이 있으면 아무것도 바꾸지 않는다.
         var blocked = PlotGround.blocked(block.getWorld(), plot.get(), rules);
         if (!blocked.isEmpty()) {
-            messages.send(player, "living.farming.deed-plot-blocked", "plot", plotId);
+            messages.send(player, "living.farming.deed-plot-blocked");
             if (!blocked.equals(reportedRefusals.put(plotId, blocked))) {
                 plugin.getLogger().warning("농지 " + plotId + " 등록을 거절했습니다. 바닥이 흙·화분이 아닌 칸: "
                         + PlotGround.describe(blocked) + ". 맵을 고치거나 farming.yml pot-soil에 블록을 추가하세요.");
@@ -574,6 +594,7 @@ public final class FarmingListener implements Listener {
                 result -> {
                     if (result == FarmingStorage.Claim.CLAIMED) {
                         owners.put(plotId, new Owner(id, slot));
+                        updateSigns();
                     }
                     var online = plugin.getServer().getPlayer(id);
                     if (online == null) {
@@ -589,7 +610,7 @@ public final class FarmingListener implements Listener {
                                 plugin.getLogger().warning("농지 등록 후 서류를 찾지 못함: player=" + id + ", plot=" + plotId);
                             }
                             online.saveData();
-                            messages.send(online, "living.farming.plot-claimed", "plot", plotId);
+                            messages.send(online, "living.farming.plot-claimed");
                             prepareGround(plotId);
                         }
                         case NO_LICENSE -> messages.send(online, "living.farming.license-required");
@@ -803,6 +824,7 @@ public final class FarmingListener implements Listener {
 
     private final Set<UUID> hinted = new HashSet<>();
     private HintDisplay hintImages;
+    private final PlotSigns signs;
     private kr.shkworld.shktown.core.common.Preferences preferences = kr.shkworld.shktown.core.common.Preferences.DEFAULTS;
     /** 버프 값을 읽는 창구 (COOK-REQ-040~041). 능력치 기능이 꺼졌으면 NONE. 판정하는 순간 읽는다. */
     private kr.shkworld.shktown.core.vitals.BuffLookup buffs = kr.shkworld.shktown.core.vitals.BuffLookup.NONE;

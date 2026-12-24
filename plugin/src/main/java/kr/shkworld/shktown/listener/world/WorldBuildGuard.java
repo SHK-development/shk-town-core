@@ -115,7 +115,7 @@ public final class WorldBuildGuard implements Listener {
     /**
      * 우클릭 상호작용 자체는 두고, 손에 든 도구로 블록을 바꾸는 것만 막는다(setUseItemInHand). 경작지 밟기는 블록을 막는다.
      * 채집 노드(ResourceNodeListener)는 ignoreCancelled 없이 시선으로 판정하므로 영향받지 않는다.
-     * 도구를 든 채 문·작업대 같은 상호작용 블록을 우클릭하면 블록만 쓰이고 도구는 쓰이지 않으므로 거절 문구를 띄우지 않는다.
+     * 도구를 든 채 문·작업대 같은 상호작용 블록이나 그 도구로 바뀌지 않는 블록을 우클릭하면 막을 것이 없으므로 거절 문구를 띄우지 않는다.
      */
     @EventHandler(priority = EventPriority.LOW)
     public void onInteract(PlayerInteractEvent event) {
@@ -136,7 +136,8 @@ public final class WorldBuildGuard implements Listener {
         }
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK && reshapes(event.getItem())
                 && event.useItemInHand() != Event.Result.DENY
-                && denied(event.getPlayer(), block, toolWouldApply(block.getType().isInteractable(), event.getPlayer().isSneaking()))) {
+                && denied(event.getPlayer(), block, changes(event.getItem().getType(), block.getType())
+                        && toolWouldApply(block.getType().isInteractable(), event.getPlayer().isSneaking()))) {
             event.setUseItemInHand(Event.Result.DENY);
         }
     }
@@ -229,6 +230,27 @@ public final class WorldBuildGuard implements Listener {
         var type = item.getType();
         return Tag.ITEMS_AXES.isTagged(type) || Tag.ITEMS_HOES.isTagged(type) || Tag.ITEMS_SHOVELS.isTagged(type)
                 || type == Material.BONE_MEAL;
+    }
+
+    /** {@link #reshapes}인 도구가 이 블록의 모양을 바꾸는가. 돌처럼 바뀌지 않는 블록은 우클릭해도 아무 일이 없다. */
+    static boolean changes(Material tool, Material block) {
+        var name = block.name();
+        if (tool.name().endsWith("_AXE")) {
+            boolean wood = name.endsWith("_LOG") || name.endsWith("_WOOD") || name.endsWith("_HYPHAE")
+                    || block == Material.CRIMSON_STEM || block == Material.WARPED_STEM || block == Material.BAMBOO_BLOCK;
+            boolean copper = name.contains("COPPER") && (name.startsWith("WAXED_") || name.contains("EXPOSED_")
+                    || name.contains("WEATHERED_") || name.contains("OXIDIZED_"));
+            return wood && !name.startsWith("STRIPPED_") || copper;
+        }
+        if (tool.name().endsWith("_HOE") || tool.name().endsWith("_SHOVEL")) {
+            return switch (block) {
+                case GRASS_BLOCK, DIRT, COARSE_DIRT, ROOTED_DIRT -> true;
+                case DIRT_PATH -> tool.name().endsWith("_HOE");
+                case PODZOL, MYCELIUM -> tool.name().endsWith("_SHOVEL");
+                default -> false;
+            };
+        }
+        return true; // 뼛가루: 풀·꽃·묘목 등 대상이 많아 가리지 않는다
     }
 
     /** 바닐라 규칙: 상호작용 블록을 웅크리지 않고 우클릭하면 블록이 쓰이고 손의 도구는 쓰이지 않는다. */

@@ -68,6 +68,7 @@ public final class LivingBootstrap {
     private final kr.shkworld.shktown.command.settings.SettingsMenu settingsMenu;
     private final kr.shkworld.shktown.service.living.JobXpHud xpHud;
     private kr.shkworld.shktown.service.living.JobXpPlaceholders xpPlaceholders;
+    private kr.shkworld.shktown.service.living.LivingStatusFeed statusFeed;
     private final kr.shkworld.shktown.service.living.LivingStatus status;
 
     private FishingModule fishing;
@@ -213,6 +214,7 @@ public final class LivingBootstrap {
             var feed = kr.shkworld.shktown.service.living.LivingStatusFeed.start(plugin, source, status, gate, messages);
             // 도축 모듈은 아이템 로드 뒤 콜백에서 생긴다: 입장 화면 값은 읽을 때 지금 모듈을 가져온다.
             feed.slaughter(() -> slaughter);
+            statusFeed = feed;
             xpPlaceholders = new kr.shkworld.shktown.service.living.JobXpPlaceholders(plugin, xpHud, feed);
             xpPlaceholders.preferences(preferences);
             xpPlaceholders.health(healthService != null ? healthService::placeholder : health::placeholder);
@@ -266,6 +268,13 @@ public final class LivingBootstrap {
                              String... prefixes) {
         if (xpPlaceholders != null) {
             xpPlaceholders.extend(values, prefixes);
+        }
+    }
+
+    /** 라이센스·납품·승급 값이 바뀌면 열린 화면을 다시 그린다. PlaceholderAPI가 없으면 아무것도 하지 않는다. */
+    public void onStatusChange(java.util.function.Consumer<org.bukkit.entity.Player> redraw) {
+        if (statusFeed != null) {
+            statusFeed.onChange(redraw);
         }
     }
 
@@ -422,6 +431,8 @@ public final class LivingBootstrap {
                 module.settings(settingsMenu);
                 if (xpPlaceholders != null) {
                     xpPlaceholders.farmProtection(module::protectsUnripe);
+                    xpPlaceholders.extend(new kr.shkworld.shktown.service.living.FarmPlaceholders(plugin, module)::placeholder,
+                            kr.shkworld.shktown.service.living.FarmPlaceholders.PREFIX);
                 }
                 farmingRules = rules;
                 var commands = new LivingJobCommands(plugin, profile, storage, promotions, purchases, currency, tasks, offers,

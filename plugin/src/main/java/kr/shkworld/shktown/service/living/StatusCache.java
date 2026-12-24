@@ -39,6 +39,9 @@ final class StatusCache {
     /** 읽는 중에 다시 읽으라는 요청이 온 플레이어: 이번 읽기는 바뀌기 전 값일 수 있으므로 끝나자마자 한 번 더 읽는다. */
     private final Set<UUID> again = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Snapshot> snapshots = new ConcurrentHashMap<>();
+    /** 상태가 바뀌었다고 알려 온 플레이어: 다음에 읽은 값은 같더라도 화면을 다시 그린다(처리 중 → 결과). */
+    private final Set<UUID> announced = ConcurrentHashMap.newKeySet();
+    private volatile Consumer<UUID> onChange = player -> { };
     /** 거래 진행 중인 플레이어 → 시작 시각. 이 동안은 새로 읽지 않고 이전 값을 보여 준다(완료 전 성공 표시 금지). */
     private final Map<UUID, Long> busy = new ConcurrentHashMap<>();
     /** 거래가 시작될 때마다 오른다. 그 전에 시작된 읽기 결과(거래 도중 값일 수 있음)는 버린다. */
@@ -51,6 +54,11 @@ final class StatusCache {
         this.onError = onError;
     }
 
+    /** 새로 읽은 값이 보이던 값과 다르면 부른다 (읽은 스레드). 열린 화면은 누를 때만 다시 그려지므로 필요하다. */
+    void onChange(Consumer<UUID> listener) {
+        onChange = listener;
+    }
+
     void join(UUID player) {
         online.add(player);
         refresh(player);
@@ -58,6 +66,7 @@ final class StatusCache {
 
     /** 상태가 바뀐 것을 안다(라이센스 지급·구매 등): 다음 표시 전에 바로 다시 읽는다. 읽는 동안은 이전 값을 보여 준다. */
     void invalidate(UUID player) {
+        announced.add(player);
         if (loading.contains(player)) {
             again.add(player); // 진행 중인 읽기는 바뀌기 전 값일 수 있다
         }
@@ -95,6 +104,7 @@ final class StatusCache {
         busy.remove(player);
         epochs.remove(player);
         again.remove(player);
+        announced.remove(player);
     }
 
     String text(UUID player, String key) {
@@ -123,7 +133,12 @@ final class StatusCache {
             var values = Map.copyOf(loader.load(player));
             // 읽는 사이 거래가 시작됐으면 거래 도중의 값일 수 있으므로 버린다 (거래가 끝나면 다시 읽는다).
             if (epochs.getOrDefault(player, 0L) == epoch && !busy(player)) {
-                snapshots.put(player, new Snapshot(values, clock.getAsLong()));
+                var previous = snapshots.put(player, new Snapshot(values, clock.getAsLong()));
+                // 바뀌기 전에 시작한 읽기면(again) 한 번 더 읽은 뒤에 알린다
+                boolean asked = !again.contains(player) && announced.remove(player);
+                if (asked || previous == null || !previous.values().equals(values)) {
+                    onChange.accept(player);
+                }
             }
         } catch (Exception error) {
             // 이전 값을 남기고 시각만 갱신한다 (장애 중에 매 요청마다 다시 읽지 않는다).

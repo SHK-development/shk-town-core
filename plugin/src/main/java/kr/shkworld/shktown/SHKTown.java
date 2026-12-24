@@ -280,11 +280,15 @@ public class SHKTown extends JavaPlugin {
                 smartphone = null;
             }
         }
+        if (getServer().getPluginManager().isPluginEnabled("Citizens")) {
+            kr.shkworld.shktown.listener.npc.NpcClickPace.register(this);
+        }
         if (getServer().getPluginManager().isPluginEnabled("AxTrade")) {
             kr.shkworld.shktown.listener.item.AxTradeGuard.register(this, messages,
                     (giver, item) -> police != null && police.keptInArmory(item)
                             || stolenGoods != null && stolenGoods.keeps(giver, item));
             kr.shkworld.shktown.listener.item.AxTradeLedger.register(this);
+            kr.shkworld.shktown.listener.item.AxTradeSummary.register(this, messages);
         }
         // 낚시 차단기도 다른 초기화와 무관하게 먼저 켠다: 이후 초기화가 실패하면 CustomFishing 보상이 막힌 채로 남는다.
         if (getServer().getPluginManager().isPluginEnabled("CustomFishing")) {
@@ -1243,6 +1247,7 @@ public class SHKTown extends JavaPlugin {
                 if (creditShop != null) {
                     livingJobs.placeholders(creditShop::placeholder, "creditshop_", "credit_");
                 }
+                livingJobs.onStatusChange(openScreen::redraw);
                 livingJobs.placeholders(phoneToast::placeholder, kr.shkworld.shktown.service.phone.PhoneToast.PREFIX);
                 if (phoneContacts != null || recentApps != null) {
                     // phone_recent_은 최근 앱, 나머지 phone_·badge_sms는 연락처·문자 (접두어 하나로 둘을 나눈다)

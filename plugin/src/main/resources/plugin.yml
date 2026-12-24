@@ -261,8 +261,8 @@ commands:
     permission: shktown.vitals.admin
     permission-message: 권한이 없습니다.
   전당포:
-    description: 전당포 화면의 판매·교환·개봉 (전당포 화면을 연 사람만, 화면 버튼이 부른다)
-    usage: /전당포 판매 <상품> <1|전부> | /전당포 교환 <다발 ID> | /전당포 개봉 <아이템>
+    description: 전당포 화면의 판매·교환·개봉·구매 (전당포 화면을 연 사람만, 화면 버튼이 부른다)
+    usage: /전당포 판매 <상품> <1|전부> | /전당포 교환 <다발 ID> | /전당포 개봉 <아이템> | /전당포 구매 <돋보기|라이센스>
   shkpawn:
     description: 전당포 화면 열기 (전당포 NPC용, 콘솔·운영진)
     usage: /shkpawn open <플레이어>

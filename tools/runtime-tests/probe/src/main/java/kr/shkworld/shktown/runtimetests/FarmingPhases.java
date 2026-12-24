@@ -252,6 +252,12 @@ final class FarmingPhases {
         return p;
     }
 
+    /** 농지 서류 화면 값: 가진 농지 수, 다음 번호, 값, 등급, 상태. */
+    private static String deedValues(Ctx c, Bot p) {
+        return java.util.stream.Stream.of("plot_count", "next_slot", "next_price", "next_grade", "next_state")
+                .map(key -> HealthPhases.ph(c, p.id, "farm_" + key)).collect(java.util.stream.Collectors.joining(","));
+    }
+
     /** 서류를 사서 밭 i에 등록한다. 반환: 등록 성공. */
     static boolean claim(Ctx c, Bot p, int slot, int plot) {
         c.setBalance(p, slot == 1 ? 10_000 : 500_000);
@@ -360,6 +366,7 @@ final class FarmingPhases {
             var refused = c.commandAny(none, "농지 서류구매 1", T, "라이센스가 필요", "샀습니다");
             var p = farmer(c, "s8fm_deed", 9, 0);
             c.setBalance(p, 20_000);
+            var before = deedValues(c, p);
             var first = c.command(p, "농지 서류구매 1", "샀습니다", T);
             var dup = c.commandAny(p, "농지 서류구매 1", T, "이미 1번째 농지 구매 서류", "샀습니다");
             var second = c.commandAny(p, "농지 서류구매 2", T, "5급 이상", "샀습니다");
@@ -367,6 +374,9 @@ final class FarmingPhases {
                             && c.count(p, DEED_1) == 1 && c.balance(p) == 10_000 && Ctx.has(dup, "이미 1번째")
                             && Ctx.has(second, "5급 이상") && c.count(p, DEED_2) == 0,
                     "무라이센스=" + refused + " 중복=" + dup + " 둘째=" + second + " 잔액=" + c.balance(p));
+
+            var values = deedValues(c, none) + " | " + before + " | " + deedValues(c, p);
+            c.check("FARM-C1-screen", "UI 농지 서류 값", values.equals("0,1,10,000,9,grade | 0,1,10,000,9,open | 0,1,10,000,9,held"), values);
 
             // 다른 플레이어에게 넘어간 서류는 쓸 수 없다 (양도 불가).
             var other = farmer(c, "s8fm_take", 9, 0);
@@ -392,7 +402,7 @@ final class FarmingPhases {
             var info = c.command(owner, "농지", "2번째 농지", T);
             var again = c.commandAny(owner, "농지 서류구매 1", T, "이미 1번째 농지를 가지고", "샀습니다");
             c.check("FARM-C3-deed-use", "FARMING-REQ-002, DEC-004", outside && keptOutside == 1 && owned(c, "P0") == 1
-                            && c.count(owner, DEED_1) == 0 && Ctx.has(info, "1번째 농지: P0") && Ctx.has(again, "이미 1번째"),
+                            && c.count(owner, DEED_1) == 0 && Ctx.has(info, "1번째 농지:") && deedValues(c, owner).startsWith("1,2,") && deedValues(c, owner).endsWith(",grade") && Ctx.has(again, "이미 1번째"),
                     "밖 사용 취소=" + outside + " 유지=" + keptOutside + " 소유=" + owned(c, "P0") + " /농지=" + info
                             + " 재구매=" + again + " 남은 서류=" + c.count(owner, DEED_1)
                             + " 화분 배치 실패 로그=" + c.serverLog().contains("농지 화분 배치 실패"));

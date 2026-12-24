@@ -37,6 +37,8 @@ public final class LivingStatusFeed implements Listener {
     private static final String ENTER = "skinning_enter_";
 
     private final JavaPlugin plugin;
+    private static final java.util.regex.Pattern DELIVERY_AMOUNT = java.util.regex.Pattern.compile("(.+)_delivery_(.+)_(need|have)");
+
     private final LivingStatus status;
     private final StatusCache cache;
     private final PromotionChecklist checklist;
@@ -88,6 +90,20 @@ public final class LivingStatusFeed implements Listener {
         return feed;
     }
 
+    /** 값이 바뀌면 열린 화면을 다시 그린다 (메인 스레드에서 부른다). */
+    public void onChange(java.util.function.Consumer<org.bukkit.entity.Player> redraw) {
+        cache.onChange(id -> {
+            if (plugin.isEnabled()) {
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    var player = plugin.getServer().getPlayer(id);
+                    if (player != null) {
+                        redraw.accept(player);
+                    }
+                });
+            }
+        });
+    }
+
     /** 도축장 입장 화면 값 {@code skinning_enter_<동물>_state|cost}를 켠다. */
     public void slaughter(java.util.function.Supplier<SlaughterModule> slaughter) {
         this.slaughter = java.util.Objects.requireNonNull(slaughter);
@@ -117,6 +133,10 @@ public final class LivingStatusFeed implements Listener {
         int promote = key.indexOf(PROMOTE);
         if (promote > 0) {
             return promotions.text(player, key, () -> notebook(player, key.substring(0, promote), key.substring(promote + 1)));
+        }
+        var amounts = DELIVERY_AMOUNT.matcher(key);
+        if (amounts.matches()) {
+            return promotions.text(player, key, () -> deliveryAmount(player, amounts.group(1), amounts.group(2), amounts.group(3)));
         }
         if (key.equals(TICKETS)) {
             // 보유 입장권은 DB가 아니라 가방의 아이템이다 (2026-12-16부터 구매자와 무관하게 모두 센다, POL-069)
@@ -149,6 +169,18 @@ public final class LivingStatusFeed implements Listener {
         });
     }
 
+    /** 납품에 필요한 수({@code need})와 지금 가진 수({@code have}). 품목이 여럿이면 모두 더한다 (메인 스레드에서 실행). */
+    private String deliveryAmount(UUID id, String license, String quest, String field) {
+        var job = status.job(license);
+        var player = plugin.getServer().getPlayer(id);
+        var trade = job == null || job.delivery().isEmpty() ? null : job.delivery().get().quests().get(quest);
+        if (trade == null || player == null) {
+            return StatusCache.UNKNOWN;
+        }
+        return String.valueOf(trade.materials().entrySet().stream()
+                .mapToInt(material -> field.equals("need") ? material.getValue() : CustomItems.count(player, material.getKey())).sum());
+    }
+
     /** 표시용 추가 도전권 수 (메인 스레드에서 실행). 캐시 값이 아직 없거나 알 수 없으면 그대로 돌려준다. */
     private String passes(UUID id) {
         var legacy = cache.text(id, PASSES);
@@ -172,6 +204,9 @@ public final class LivingStatusFeed implements Listener {
             return tickets < 0 ? StatusCache.UNKNOWN : String.valueOf(tickets);
         }
         var player = plugin.getServer().getPlayer(id);
+        if (player != null && module.inSession(id) && module.entryCost(animal) >= 0) {
+            return SlaughterModule.ENTRY_IN_SESSION; // 캐시와 상관없는 값이라 읽는 중에도 바로 보인다 (나가기 단추)
+        }
         var grade = cache.text(id, "skinning_grade_raw");
         var left = cache.text(id, "skinning_entries_left");
         var passes = cache.text(id, PASSES); // 예전 DB 잔액만. 가방의 도전권은 entryState가 직접 센다

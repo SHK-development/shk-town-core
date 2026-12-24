@@ -61,7 +61,7 @@ public final class AxTradeLedger implements Listener {
     }
 
     /** 거래에 넣은 Vault 돈 (원 미만 버림). */
-    private static long vault(TradePlayer side) {
+    static long vault(TradePlayer side) {
         double total = 0;
         for (var entry : side.getCurrencies().entrySet()) {
             if (entry.getKey().getClass().getName().equals(VAULT_HOOK) && entry.getValue() != null) {
