@@ -1,8 +1,10 @@
 package kr.shkworld.shktown.listener.workbench;
 
 import kr.shkworld.shktown.core.license.ProfessionalGrade;
+import kr.shkworld.shktown.core.workbench.BenchArt;
 import kr.shkworld.shktown.core.workbench.BenchClicks;
 import kr.shkworld.shktown.core.workbench.BenchDiagnosis;
+import kr.shkworld.shktown.core.workbench.BenchGuide;
 import kr.shkworld.shktown.core.workbench.BenchScreens;
 import kr.shkworld.shktown.core.workbench.BenchSlots;
 import kr.shkworld.shktown.core.workbench.BoardInput;
@@ -22,11 +24,13 @@ import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.service.workbench.WorkbenchSession;
 import kr.shkworld.shktown.service.workbench.WorkbenchView;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -51,18 +55,18 @@ import java.util.Optional;
  * 엔진의 {@link SlotStock}이 관리하므로 화면이 닫히거나 접속을 끊거나 죽으면 엔진이 투입물을 돌려준다 (COOK-REQ-013, 이 화면은
  * 그 일을 하지 않는다). 레시피는 올려 둔 재료로 정해지고, 진행·판정·경험치는 모두 엔진의 기존 주기 처리다.
  *
- * <p>[임시] 칸 배치와 모양은 바닐라 상자에 맞춘 임시 구성이다 ({@link BenchSlots}). UI/UX가 시안을 확정하면 이 화면의
- * {@code draw*} 메서드와 {@code BenchSlots.plan}만 바꾼다.
+ * <p>배경, 모자란 칸 테두리, 진행 막대는 창 제목 앞의 그림이고({@link BenchArt}) 상태와 이유는 제목 글이다. 레시피가 정해지면 재료 칸
+ * 위 줄에 필요한 재료와 수를 보인다({@link BenchGuide}).
  *
  * <p>클릭 규칙은 {@link BenchClicks}: 결과 칸에는 아무것도 놓을 수 없고, 재료 칸에는 그 칸에 맞는 아이템만 놓을 수 있으며,
  * 숫자 키·더블클릭 수집·장식 칸 조작은 막는다. 칸이 바뀐 뒤의 처리는 한 틱 뒤에 한다 (이벤트 시점에는 아직 칸이 바뀌지 않았다).
  */
 public final class CookingBenchView implements WorkbenchView, Listener {
     private static final TextColor BODY = TextColor.color(0xBFB39A);
-    private static final TextColor OK = TextColor.color(0x74D792);
-    private static final TextColor BAD = TextColor.color(0xE58790);
     private static final TextColor HINT = TextColor.color(0xD8C7A5);
     private static final TextColor EMPHASIS = TextColor.color(0xF3EBDC);
+    /** 그림이 배경에 있는 단추의 모델 (설명과 클릭만 남긴다). */
+    private static final NamespacedKey NO_MODEL = new NamespacedKey("shktown", "gui/empty");
 
     private final JavaPlugin plugin;
     private final Messages messages;
@@ -90,8 +94,10 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         private boolean pending;
         /** 예약한 처리에 조리대 칸 변경이 들어 있다 (내 인벤토리·커서만 바뀌었으면 투입물 기록만 새로 남긴다). */
         private boolean slotsTouched;
-        /** 마지막으로 그린 상태 표시의 요약: 같으면 다시 보내지 않는다. */
-        private String drawn = "";
+        /** 마지막으로 보인 안내 줄: 같으면 다시 놓지 않는다. */
+        private Map<Integer, BenchGuide.Need> guide = Map.of();
+        /** 창을 만들 때의 제목. 창을 다시 열면 이 제목으로 돌아온다. */
+        private String firstTitle = "";
         /** 목록에서 고른 레시피. 올린 재료가 이 레시피의 일부이면 모자란 재료를 이 레시피로 알려 준다. */
         private Recipe wanted;
         private String title = "";
@@ -121,8 +127,9 @@ public final class CookingBenchView implements WorkbenchView, Listener {
             return;
         }
         var holder = new Holder(rules);
-        var title = title(session);
-        holder.title = legacy(title);
+        var title = title(rules, List.of(), 0, List.of(), emptyText(session));
+        holder.firstTitle = legacy(title);
+        holder.title = holder.firstTitle;
         holder.inventory = player.getServer().createInventory(holder, BenchSlots.SIZE, title);
         var slots = rules.slots();
         holder.stock = new SlotStock(holder.inventory, slots.inputSlots(), slots.resultSlots(), new PlayerStock(player));
@@ -142,26 +149,7 @@ public final class CookingBenchView implements WorkbenchView, Listener {
 
     @Override
     public void update(Player player, WorkbenchSession session, WorkbenchStatus status) {
-        screens.current(player.getUniqueId()).ifPresent(holder -> {
-            redraw(player, session, holder);
-            retitle(player, session, holder);
-        });
-    }
-
-    /** 방금 끝난 결과가 있으면 그 문구, 아니면 조리대 이름. */
-    private Component title(WorkbenchSession session) {
-        return session.result().map(result -> results.title(session, result))
-                .orElseGet(() -> messages.get("workbench.menu.title", "station", session.placed().station().name()));
-    }
-
-    @SuppressWarnings("deprecation") // 열린 창의 제목을 바꾸는 Paper API는 문자열을 받는 이 메서드뿐이다.
-    private void retitle(Player player, WorkbenchSession session, Holder holder) {
-        var title = legacy(title(session));
-        var view = player.getOpenInventory();
-        if (!title.equals(holder.title) && view.getTopInventory().getHolder() == holder) {
-            view.setTitle(title);
-            holder.title = title;
-        }
+        screens.current(player.getUniqueId()).ifPresent(holder -> redraw(player, session, holder));
     }
 
     private static String legacy(Component component) {
@@ -203,10 +191,8 @@ public final class CookingBenchView implements WorkbenchView, Listener {
                 listClosed(player, holder);
                 return;
             }
-            holder.drawn = "";
-            holder.title = legacy(messages.get("workbench.menu.title", "station", session.placed().station().name()));
+            holder.title = holder.firstTitle;
             redraw(player, session, holder);
-            retitle(player, session, holder);
         });
     }
 
@@ -423,28 +409,16 @@ public final class CookingBenchView implements WorkbenchView, Listener {
 
     // ---- 그리기 ----
 
-    /** 열 때 한 번 그리는 고정 요소: 장식 칸, 사용 방법, 칸 이름표. 재료·결과 칸에는 아무것도 두지 않는다. */
+    /** 열 때 한 번 두는 단추: 사용 방법, 전체 레시피. 다른 장식 칸은 배경 그림을 가리지 않게 비워 둔다. */
     private void drawStatic(Holder holder) {
-        var slots = holder.rules.slots();
-        var filler = filler();
-        for (int slot = 0; slot < BenchSlots.SIZE; slot++) {
-            if (slots.role(slot) == BenchSlots.Role.NONE) {
-                holder.inventory.setItem(slot, filler);
-            }
-        }
-        holder.inventory.setItem(BenchSlots.HELP, help(slots.kind()));
-        holder.inventory.setItem(BenchSlots.LIST, named(new ItemStack(Material.KNOWLEDGE_BOOK),
-                text("workbench.menu.open-list", EMPHASIS), List.of()));
-        for (int slot : slots.inputSlots()) {
-            holder.inventory.setItem(slot - 9, label(slots.role(slot)));
-        }
-        holder.inventory.setItem(BenchSlots.RESULT_LABEL, label(BenchSlots.Role.RESULT, slots.kind()));
+        holder.inventory.setItem(BenchSlots.HELP, hidden(help(holder.rules.slots().kind())));
+        holder.inventory.setItem(BenchSlots.LIST, hidden(named(new ItemStack(Material.KNOWLEDGE_BOOK),
+                text("workbench.menu.open-list", EMPHASIS), List.of())));
     }
 
-    private ItemStack filler() {
-        var pane = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-        pane.editMeta(meta -> meta.setHideTooltip(true));
-        return pane;
+    private static ItemStack hidden(ItemStack stack) {
+        stack.editMeta(meta -> meta.setItemModel(NO_MODEL));
+        return stack;
     }
 
     private ItemStack help(BenchSlots.Kind kind) {
@@ -460,44 +434,116 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         return named(new ItemStack(Material.BOOK), text("workbench.bench.help-title", EMPHASIS), lines);
     }
 
-    private ItemStack label(BenchSlots.Role role) {
-        return label(role, BenchSlots.Kind.FURNACE);
+    /** 안내 줄과 제목(배경 그림, 진행 막대, 글)을 지금 상태에 맞춘다. 재료·결과 칸은 건드리지 않는다. */
+    private void redraw(Player player, WorkbenchSession session, Holder holder) {
+        boolean running = session.production().state() == Production.State.RUNNING;
+        var status = session.status();
+        var diagnosis = wanted(bench.diagnose(session, holder.stock), holder);
+        var needs = recipe(diagnosis).map(recipe -> BenchGuide.needs(holder.rules, recipe, held(holder))).orElse(Map.of());
+        drawGuide(holder, needs, recipe(diagnosis).orElse(null));
+        var lacking = needs.entrySet().stream().filter(need -> need.getValue().lacking()).map(Map.Entry::getKey).toList();
+        var done = holder.rules.slots().results().stream().filter(slot -> !empty(holder.inventory.getItem(slot))).toList();
+        int bar = running ? (int) Math.round(status.progress() * BenchArt.BAR_STEPS) : 0;
+        retitle(player, holder, title(holder.rules, lacking, bar, done, statusText(player, session, diagnosis, status, running ? bar : -1)));
     }
 
-    /** 칸 이름표: 칸 바로 위(결과는 칸 옆)에 두고, 이름과 설명에 그 칸의 역할을 적는다. */
-    private ItemStack label(BenchSlots.Role role, BenchSlots.Kind kind) {
-        return switch (role) {
-            case COAL -> named(item(bench.config().coalItem()), text("workbench.bench.slot-coal", EMPHASIS),
-                    List.of(text("workbench.bench.slot-coal-tip", BODY)));
-            case BOWL -> named(item(bench.config().bowlItem()), text("workbench.bench.slot-bowl", EMPHASIS),
-                    List.of(text("workbench.bench.slot-bowl-tip", BODY)));
-            case RESULT -> named(new ItemStack(Material.CHEST), text("workbench.bench.slot-result", EMPHASIS),
-                    List.of(text(kind == BenchSlots.Kind.ASSEMBLY ? "workbench.bench.slot-result-assembly-tip"
-                            : "workbench.bench.slot-result-tip", BODY)));
-            default -> named(new ItemStack(Material.WHEAT), text("workbench.bench.slot-ingredient", EMPHASIS),
-                    List.of(text("workbench.bench.slot-ingredient-tip", BODY)));
+    private static boolean empty(ItemStack stack) {
+        return stack == null || stack.isEmpty();
+    }
+
+    /** 재료 칸에 놓인 것. */
+    private static Map<Integer, BenchGuide.Held> held(Holder holder) {
+        var held = new HashMap<Integer, BenchGuide.Held>();
+        for (int slot : holder.rules.slots().inputs()) {
+            var stack = holder.inventory.getItem(slot);
+            if (!empty(stack)) {
+                held.put(slot, new BenchGuide.Held(CustomItems.id(stack), stack.getAmount()));
+            }
+        }
+        return held;
+    }
+
+    /** 재료 칸 바로 위에 필요한 재료와 수를, 결과 칸 왼쪽에 나올 요리를 보인다. 만들 요리가 정해지지 않았으면 비운다. */
+    private void drawGuide(Holder holder, Map<Integer, BenchGuide.Need> needs, Recipe recipe) {
+        if (!needs.equals(holder.guide)) {
+            holder.guide = needs;
+            for (int slot : holder.rules.slots().inputs()) {
+                var need = needs.get(slot);
+                holder.inventory.setItem(slot - 9, need == null ? null : item(need.id()).asQuantity(need.required()));
+            }
+        }
+        var output = recipe == null ? null : recipe.outputs().entrySet().iterator().next();
+        holder.inventory.setItem(BenchSlots.RESULT_LABEL, output == null ? null : item(output.getKey()).asQuantity(output.getValue()));
+    }
+
+    private static Optional<Recipe> recipe(BenchDiagnosis diagnosis) {
+        return switch (diagnosis) {
+            case BenchDiagnosis.Empty e -> Optional.empty();
+            case BenchDiagnosis.NoRecipe n -> Optional.empty();
+            case BenchDiagnosis.Ready r -> Optional.of(r.recipe());
+            case BenchDiagnosis.Locked l -> Optional.of(l.recipe());
+            case BenchDiagnosis.NeedMore n -> Optional.of(n.recipe());
+            case BenchDiagnosis.Surplus s -> Optional.of(s.recipe());
         };
     }
 
-    /** 진행 막대와 상태 표시를 다시 그린다. 바뀐 것이 없으면 보내지 않는다. 재료·결과 칸은 건드리지 않는다. */
-    private void redraw(Player player, WorkbenchSession session, Holder holder) {
-        var production = session.production();
-        boolean running = production.state() == Production.State.RUNNING;
-        var status = session.status();
-        var diagnosis = wanted(bench.diagnose(session, holder.stock), holder);
-        var blocked = !running && diagnosis instanceof BenchDiagnosis.Ready ? engine.blockedReason(player)
-                : Optional.<StopReason>empty();
-        int total = BenchSlots.PROGRESS.size();
-        int filled = running ? Math.min(total, (int) Math.floor(status.progress() * total)) : 0;
-        var summary = key(diagnosis) + "|" + production.state() + "|" + filled + "|" + (int) status.elapsedSeconds() + "|" + blocked;
-        if (summary.equals(holder.drawn)) {
-            return;
+    // ---- 제목 ----
+
+    private static Component title(BenchSlots.Rules rules, List<Integer> lacking, int bar, List<Integer> done, Component text) {
+        return Component.text(BenchArt.title(rules.slots(), lacking, bar, done), NamedTextColor.WHITE)
+                .append(text.colorIfAbsent(NamedTextColor.DARK_GRAY));
+    }
+
+    @SuppressWarnings("deprecation") // 열린 창의 제목을 바꾸는 Paper API는 문자열을 받는 이 메서드뿐이다.
+    private static void retitle(Player player, Holder holder, Component next) {
+        var title = legacy(next);
+        var view = player.getOpenInventory();
+        if (!title.equals(holder.title) && view.getTopInventory().getHolder() == holder) {
+            view.setTitle(title);
+            holder.title = title;
         }
-        holder.drawn = summary;
-        for (int i = 0; i < total; i++) {
-            holder.inventory.setItem(BenchSlots.PROGRESS.get(i), progressCell(i < filled, running, status));
+    }
+
+    private Component emptyText(WorkbenchSession session) {
+        return messages.get("workbench.bench.title-empty", "station", session.placed().station().name());
+    }
+
+    /**
+     * 제목 글: 방금 끝난 결과, 진행 시간, 만들 요리, 안 될 때 이유 가운데 지금 가장 필요한 한 줄.
+     *
+     * @param bar 진행 막대의 단계. 제목을 바꿀 때마다 창 전체를 다시 보내므로 시간도 막대가 움직일 때만 바꾼다. 요리 중이 아니면 -1
+     */
+    private Component statusText(Player player, WorkbenchSession session, BenchDiagnosis diagnosis, WorkbenchStatus status,
+                                 int bar) {
+        if (session.result().isPresent()) {
+            return results.title(session, session.result().get());
         }
-        holder.inventory.setItem(BenchSlots.STATUS, statusItem(session, holder, diagnosis, running, blocked));
+        if (bar >= 0) {
+            return messages.get("workbench.bench.title-running", "action", session.action(messages),
+                    "elapsed", String.format("%.1f", status.cycleSeconds() * bar / BenchArt.BAR_STEPS), "cycle", format(status.cycleSeconds()));
+        }
+        return switch (diagnosis) {
+            case BenchDiagnosis.Empty e -> emptyText(session);
+            case BenchDiagnosis.NoRecipe n -> messages.get("workbench.bench.title-none");
+            case BenchDiagnosis.Locked l -> {
+                int rank = Math.min(session.placed().station().minRank(), l.recipe().unlockRank());
+                yield rank == Recipe.ANY_RANK ? messages.get("workbench.bench.title-locked")
+                        : messages.get("workbench.screen.locked", "grade", ProfessionalGrade.ofNumber(rank).label());
+            }
+            case BenchDiagnosis.NeedMore n -> {
+                var first = n.missing().entrySet().iterator().next();
+                yield messages.get(n.missing().size() == 1 ? "workbench.screen.lack" : "workbench.screen.lack-more",
+                        "item", displayName(first.getKey()), "count", first.getValue(), "more", n.missing().size() - 1);
+            }
+            case BenchDiagnosis.Surplus s -> messages.get("workbench.bench.title-surplus", "item",
+                    displayName(s.extra().iterator().next()));
+            case BenchDiagnosis.Ready r -> engine.blockedReason(player).map(reason -> reason == StopReason.NO_SPACE
+                    ? messages.get("workbench.bench.title-full")
+                    : messages.get("workbench.bench.title-blocked", "action", session.action(messages), "reason", plain(messages.get(
+                            "workbench.reason." + reason.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-')))))
+                    .orElseGet(() -> messages.get("workbench.bench.title-ready", "recipe", r.recipe().name(),
+                            "count", WorkbenchMenu.count(WorkbenchMenu.outputs(session, r.recipe()).getFirst())));
+        };
     }
 
     /** 고른 레시피의 재료가 모자라면, 비슷한 다른 레시피가 아니라 고른 레시피의 모자란 재료를 알려 준다. */
@@ -511,102 +557,6 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         var missing = BoardInput.missing(holder.wanted, owned);
         return missing.isEmpty() || !holder.wanted.inputs().keySet().containsAll(owned.keySet()) ? diagnosis
                 : new BenchDiagnosis.NeedMore(holder.wanted, missing);
-    }
-
-    private static String key(BenchDiagnosis diagnosis) {
-        return switch (diagnosis) {
-            case BenchDiagnosis.Empty e -> "empty";
-            case BenchDiagnosis.NoRecipe n -> "none";
-            case BenchDiagnosis.Ready r -> "ready:" + r.recipe().id();
-            case BenchDiagnosis.Locked l -> "locked:" + l.recipe().id();
-            case BenchDiagnosis.NeedMore n -> "need:" + n.recipe().id() + n.missing();
-            case BenchDiagnosis.Surplus s -> "surplus:" + s.recipe().id() + s.extra();
-        };
-    }
-
-    private ItemStack progressCell(boolean filled, boolean running, WorkbenchStatus status) {
-        var pane = new ItemStack(filled ? Material.LIME_STAINED_GLASS_PANE : Material.GRAY_STAINED_GLASS_PANE);
-        var name = running
-                ? text("workbench.menu.progress", filled ? OK : BODY, "elapsed", String.format("%.1f", status.elapsedSeconds()),
-                        "cycle", String.format("%.1f", status.cycleSeconds()))
-                : text("workbench.state." + status.state(), BODY, "action", messages.get("workbench.action.cooking"));
-        return named(pane, name, List.of());
-    }
-
-    /** 지금 올린 재료로 무엇이 만들어지는지와, 안 될 때 이유를 알려 주는 상태 표시. */
-    private ItemStack statusItem(WorkbenchSession session, Holder holder, BenchDiagnosis diagnosis, boolean running,
-                                 Optional<StopReason> blocked) {
-        var lore = new ArrayList<Component>();
-        switch (diagnosis) {
-            case BenchDiagnosis.Empty e -> {
-                lore.add(text("workbench.bench.status-empty-tip", BODY));
-                return named(new ItemStack(Material.PAPER), text("workbench.bench.status-empty", EMPHASIS), lore);
-            }
-            case BenchDiagnosis.NoRecipe n -> {
-                lore.add(text("workbench.bench.status-none-tip", BODY));
-                return named(new ItemStack(Material.RED_STAINED_GLASS_PANE), text("workbench.bench.status-none", BAD), lore);
-            }
-            case BenchDiagnosis.Locked l -> {
-                int rank = Math.min(session.placed().station().minRank(), l.recipe().unlockRank());
-                if (rank != Recipe.ANY_RANK) {
-                    lore.add(text("workbench.menu.locked-rank", BAD, "grade", ProfessionalGrade.ofNumber(rank).label()));
-                }
-                return named(new ItemStack(Material.RED_STAINED_GLASS_PANE),
-                        text("workbench.bench.status-locked", BAD, "recipe", l.recipe().name()), lore);
-            }
-            case BenchDiagnosis.NeedMore n -> {
-                addResult(lore, n.recipe());
-                n.missing().forEach((id, count) -> lore.add(missing(holder, id, count)));
-                return named(new ItemStack(Material.YELLOW_STAINED_GLASS_PANE),
-                        text("workbench.bench.status-need", HINT, "recipe", n.recipe().name()), lore);
-            }
-            case BenchDiagnosis.Surplus s -> {
-                addResult(lore, s.recipe());
-                s.extra().forEach(id -> lore.add(text("workbench.bench.status-surplus-item", BAD, "item", displayName(id))));
-                return named(new ItemStack(Material.YELLOW_STAINED_GLASS_PANE),
-                        text("workbench.bench.status-surplus", HINT, "recipe", s.recipe().name()), lore);
-            }
-            case BenchDiagnosis.Ready r -> {
-                var recipe = r.recipe();
-                addResult(lore, recipe);
-                if (running) {
-                    lore.add(text(messages.showsChances() ? "workbench.bench.status-running-chance"
-                            : "workbench.bench.status-running-time", BODY, "cycle", format(session.cycleTicks(recipe) / 20.0),
-                            "rate", format(session.successRate(recipe))));
-                    lore.add(text("workbench.bench.status-running-warn", HINT));
-                    return named(new ItemStack(Material.CLOCK),
-                            text("workbench.bench.status-running", OK, "recipe", recipe.name()), lore);
-                }
-                if (blocked.filter(reason -> reason == StopReason.NO_SPACE).isPresent()) {
-                    lore.add(text("workbench.bench.status-full-tip", BODY));
-                    return named(new ItemStack(Material.RED_STAINED_GLASS_PANE), text("workbench.bench.status-full", BAD), lore);
-                }
-                if (blocked.isPresent()) {
-                    lore.add(text("workbench.bench.status-blocked-reason", BAD, "reason", plain(messages.get(
-                            "workbench.reason." + blocked.get().name().toLowerCase(java.util.Locale.ROOT).replace('_', '-')))));
-                    return named(new ItemStack(Material.RED_STAINED_GLASS_PANE),
-                            text("workbench.bench.status-blocked", BAD, "recipe", recipe.name()), lore);
-                }
-                return named(new ItemStack(Material.CLOCK), text("workbench.bench.status-ready", OK, "recipe", recipe.name()), lore);
-            }
-        }
-    }
-
-    /** 이 재료로 무엇이 나오는지 (무엇이 무엇이 되는지 안내). */
-    private void addResult(List<Component> lore, Recipe recipe) {
-        recipe.outputs().forEach((id, count) -> lore.add(text("workbench.bench.status-result", BODY, "item", displayName(id),
-                "count", count)));
-    }
-
-    private Component missing(Holder holder, String id, int count) {
-        var slots = holder.rules.slots();
-        if (id.equals(holder.rules.coalItem())) {
-            return text("workbench.bench.status-need-coal", HINT, "count", count);
-        }
-        if (slots.kind() == BenchSlots.Kind.ASSEMBLY && id.equals(holder.rules.bowlItem())) {
-            return text("workbench.bench.status-need-bowl", HINT, "count", count);
-        }
-        return text("workbench.bench.status-need-item", HINT, "item", displayName(id), "count", count);
     }
 
     // ---- 아이템·문구 ----
