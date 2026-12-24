@@ -248,7 +248,7 @@ final class TaxiMapPhases {
             c.run(bot::quit);
         });
         c.run(admin::quit);
-        NavPhases.phone(c, admin);
+        NavPhases.phone(c);
     }
 
     private static void reload(Ctx c) {

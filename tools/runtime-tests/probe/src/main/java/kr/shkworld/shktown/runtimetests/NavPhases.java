@@ -112,8 +112,9 @@ final class NavPhases {
     }
 
     /** taxi-map: 1섬에서 휴대폰 내비 앱의 분류 단추를 모두 눌러, 2섬 목적지가 목록에 없고 1섬 상점은 단추로 안내되는지 본다. */
-    static void phone(Ctx c, Bot admin) {
+    static void phone(Ctx c) {
         c.scenario("NAV-phone-island1", "프리알파 재검증 13", () -> {
+            var admin = c.join("nav_admin", "shktown.mapsetup", "shktown.admin", "shktown.transit.admin");
             var world = c.main(() -> admin.player().getWorld());
             TransitProbe.register(c, admin, "nav_mart", at(c, world, FIRST, 20));
             TransitProbe.register(c, admin, "nav_far", at(c, world, SECOND, 20));
