@@ -2034,7 +2034,7 @@ scroll:
 
 # 수리, 인첸트 제거, 개조에 실패하면 잃을 수 있는 것
 gear-risk:
-  wear: '<gray>실패하면 최대 내구도가 줄 수 있습니다.'
+  wear: '<gray>실패하면 최대 내구도가 <red><lost></red> 줄 수 있습니다.'
   destroy: '<gray>실패하면 <red>장비가 파괴</red>될 수 있습니다.'
   protected: '<gray>내구도가 줄 때 보호권 1장이 막아 줍니다.'
 

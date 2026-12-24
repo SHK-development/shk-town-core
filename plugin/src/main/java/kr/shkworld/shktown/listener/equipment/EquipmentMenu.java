@@ -210,7 +210,8 @@ public final class EquipmentMenu implements Listener {
 
     /** 수리, 인첸트 제거, 개조에 실패하면 잃을 수 있는 것. 확률의 숫자를 숨기는 설정에서 쓴다. */
     static Component risk(Messages messages, Gear gear, int loss, boolean ticket) {
-        return messages.get(ticket ? "gear-risk.protected" : gear.state().max() > loss ? "gear-risk.wear" : "gear-risk.destroy");
+        return messages.get(ticket ? "gear-risk.protected" : gear.state().max() > loss ? "gear-risk.wear" : "gear-risk.destroy",
+                "lost", loss);
     }
 
     /** 배경에 그려진 단추 위에 올리는 투명 아이템. */
