@@ -279,23 +279,27 @@ final class DepositFailPhases {
                     && license.stream().noneMatch(line -> line.contains("구매했습니다")), "조건이 모자란 라이센스 구매=" + license);
 
             c.setBalance(bot, 10_000);
-            c.give(bot, BAG, 1);
             c.console("shkpawn open " + bot.name);
             c.await(() -> c.main(() -> pawnTitle(bot).contains("전당포")), T);
             click(c, bot, 14);
             c.ticks(3);
             from = bot.messages.size();
-            click(c, bot, 16); // 물건을 고르지 않고 시작
+            click(c, bot, 16); // 감정할 물건 없이 시작
             c.ticks(10);
             var unpicked = List.copyOf(bot.messages.subList(Math.min(from, bot.messages.size()), bot.messages.size()));
             boolean asked = c.balance(bot) == 10_000 && unpicked.stream().anyMatch(line -> line.contains("골라 주세요"));
+            c.give(bot, BAG, 1);
+            click(c, bot, 26);
+            c.ticks(3);
+            click(c, bot, 14);
+            c.ticks(3);
             click(c, bot, 10);
             c.ticks(3);
             click(c, bot, 16);
             boolean paid = c.await(() -> c.balance(bot) == 9_500, T);
             click(c, bot, 26); // 진행 중 뒤로: 취소하고 돌려받는다
             boolean refunded = c.await(() -> c.balance(bot) == 10_000, T) && c.count(bot, BAG) == 1 && c.count(bot, MAGNIFIER) == 5;
-            c.check("DF-pawn-cancel", "POL-096", asked && paid && refunded, "고르지 않음=" + unpicked + " 결제=" + paid
+            c.check("DF-pawn-cancel", "POL-096", asked && paid && refunded, "물건 없이 시작=" + unpicked + " 결제=" + paid
                     + " 진행 중 뒤로 환불=" + refunded + " 잔액=" + c.balance(bot));
 
             c.ticks(10);
@@ -315,7 +319,7 @@ final class DepositFailPhases {
             c.run(() -> bot.player().closeInventory());
             c.clearInventory(bot);
         });
-        bot.quit();
+        c.run(bot::quit);
     }
 
     private static String pawnTitle(Bot bot) {
