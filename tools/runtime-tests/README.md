@@ -117,6 +117,7 @@ powershell -ExecutionPolicy Bypass -File tools\runtime-tests\run.ps1 -Eco mysql 
 | `load-idle`·`load-transit`·`load-service` | 알파 직전 부하 측정(T-CORE-005, POL-076, 기본 목록에 없음, `-Phases load-idle,load-transit,load-service -LoadPlayers 10,30`). `load-idle`: L-0 대기 기준선(N명 접속만 `-LoadIdleMinutes`분, 기본 5, MSPT·최대 틱·힙)과 SHKTown 기동 시간(로그 `기동 소요 N ms`). `load-transit`: 버스·기차·택시 요금을 N명이 같은 틱에 `/교통 이용`(프로브가 `transit.yml`·`locations.yml`을 단계 안에서 바꾸고 되돌림). `load-service`: 수리비·전당포 대리 감정(500원, 국고 300)·일반 치료비(구급대원 N명 별도 접속)·시청 물품 주문(공금·재고 대조)을 같은 틱에 낸다(전당포·시청 상점 설정은 실행기가 이 단계에서만 켬). 잔액·거래 유형별 확정 영수증·국고 대조는 `load`와 같고, 측정 구간은 준비를 뺀 같은 틱 실행~정산이다. 인원 목록마다 대기·반복하므로 `-PhaseTimeoutMinutes`를 늘린다 | 정상 종료 |
 | `bus` | 1섬 순환버스(transit.md 9장, 기본 목록에 없음, `-Phases bus`). 배포 기본 `transit.yml` 그대로 `/shkmap set`으로 남부 순환 세 곳과 객실을 등록해 등록 즉시 운행, 객실 없는·있는 탑승, 요금 500원 1회, 대기 취소·이탈 무료, 하차 벨, 한 바퀴 하차, 객실에서 접속 종료 뒤 복귀, 탑승 중 노선 변경을 확인한다 | 정상 종료 |
 | `taxi-map` | 택시 약도 화면(TRANSIT-REQ-071, 기본 목록에 없음, `-Phases taxi-map`). 이 단계에서만 실제 Glyphwork와 서버 저장소의 그림을 넣는다. 섬 전체 → 구역 → 요금 확인 → 결제, 확인 뒤 요금이 바뀌거나 승강장을 벗어나거나 돈이 부족해졌을 때 내지 않는지, 약도를 쓸 수 없을 때 목록이 열리는지 본다. 보이는 모양과 마우스 클릭은 클라이언트에서 확인한다 | 정상 종료 |
+| `clicks` | 사람과 NPC 우클릭 (기본 목록에 없음, `-Phases clicks`). GSit와 Citizens를 이 단계에서만 넣는다. 사람을 우클릭해도 올라타지 않는지, NPC를 빠르게 여러 번 눌러도 영어 안내가 없는지 본다 | 정상 종료 |
 | `diag` | 가짜 플레이어 패킷 수신 점검 (도구 확인용, 기본 목록에 없음) | 정상 종료 |
 
 결과 상태: `PASS`(통과) / `FAIL`(실패) / `UNVERIFIED`(미검증) / `DEVELOPER`(개발자 배정) / `OUT_OF_SCOPE`(범위 밖).
