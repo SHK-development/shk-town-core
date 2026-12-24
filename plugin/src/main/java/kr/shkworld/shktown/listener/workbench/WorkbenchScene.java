@@ -299,6 +299,9 @@ public final class WorkbenchScene implements WorkbenchView {
         var result = session.production().lastSuccess().isPresent() ? state.result : null;
         detail.put("gained", result == null ? "" : items(result.gained()));
         detail.put("lost", result == null ? "" : items(result.lost()));
+        // 한 줄에 두 종류까지만 들어간다
+        detail.put("lost_1", result == null ? "" : items(result.lost(), 0, 2));
+        detail.put("lost_2", result == null ? "" : items(result.lost(), 2, Integer.MAX_VALUE));
         return detail;
     }
 
@@ -317,8 +320,13 @@ public final class WorkbenchScene implements WorkbenchView {
     }
 
     private String items(Map<String, Integer> items) {
-        return items.entrySet().stream().map(entry -> text("workbench.result.item", "item", engine.itemName(entry.getKey()),
-                "count", entry.getValue())).collect(Collectors.joining(", "));
+        return items(items, 0, Integer.MAX_VALUE);
+    }
+
+    private String items(Map<String, Integer> items, int skip, int limit) {
+        return items.entrySet().stream().skip(skip).limit(limit)
+                .map(entry -> text("workbench.result.item", "item", engine.itemName(entry.getKey()), "count", entry.getValue()))
+                .collect(Collectors.joining(", "));
     }
 
     private String text(String key, Object... args) {
