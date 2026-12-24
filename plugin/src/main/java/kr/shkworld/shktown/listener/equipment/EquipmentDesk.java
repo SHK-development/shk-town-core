@@ -291,7 +291,8 @@ public final class EquipmentDesk implements Listener {
         var menu = new Menu(work, notice);
         menu.quote = quote(player, work, gear);
         menu.inventory = plugin.getServer().createInventory(menu, CONFIRM_SIZE, notice == null
-                ? messages.get("equipment-desk.confirm." + work.mode().key(), "fee", Won.format(menu.quote.fee()),
+                ? messages.get("equipment-desk.confirm." + work.mode().key()
+                        + (work.mode().paid() && messages.showsChances() ? "-chance" : ""), "fee", Won.format(menu.quote.fee()),
                         "success", EquipmentTooltip.number(menu.quote.success()))
                 : messages.get("equipment-desk.title-notice." + (work.mode().paid() ? "paid" : "use"), "text", notice));
         menu.inventory.setItem(GEAR, held.item().clone());
@@ -312,7 +313,7 @@ public final class EquipmentDesk implements Listener {
                 ? "equipment-desk.tab-current" : refusal == null ? "equipment-desk.tab-switch" : refusal)));
     }
 
-    /** 확정하면 일어나는 일. 표시한 확률로 그대로 판정한다 (EQUIP-REQ-045). */
+    /** 확정하면 일어나는 일. 확률을 보이는 설정이면 표시한 그대로 판정한다 (EQUIP-REQ-045). */
     private List<Component> effect(Player player, Work work, Gear gear, Quote quote) {
         var state = gear.state();
         var service = equipment.config().services().get(gear.type().category());
@@ -321,10 +322,14 @@ public final class EquipmentDesk implements Listener {
             lines.add(messages.get("equipment-desk.effect-revive", "max", state.max(), "next", state.revived().max()));
             return lines;
         }
-        lines.add(messages.get("equipment-desk.odds-success", "success", EquipmentTooltip.number(quote.success())));
-        lines.add(messages.get("equipment-desk.odds-wear", "wear", EquipmentTooltip.number(service.wearRate())));
-        lines.add(quote.ticket().isEmpty() ? messages.get("equipment-desk.odds-lost", "lost", equipment.loss(gear))
-                : messages.get("equipment-desk.odds-protected"));
+        if (messages.showsChances()) {
+            lines.add(messages.get("equipment-desk.odds-success", "success", EquipmentTooltip.number(quote.success())));
+            lines.add(messages.get("equipment-desk.odds-wear", "wear", EquipmentTooltip.number(service.wearRate())));
+            lines.add(quote.ticket().isEmpty() ? messages.get("equipment-desk.odds-lost", "lost", equipment.loss(gear))
+                    : messages.get("equipment-desk.odds-protected"));
+        } else {
+            lines.add(EquipmentMenu.risk(messages, gear, equipment.loss(gear), !quote.ticket().isEmpty()));
+        }
         var items = equipment.options().items();
         int durability = tickets(player, items.durabilityProtection());
         lines.add(work.mode() == Mode.REMOVE ? messages.get("equipment-desk.held-durability", "durability", durability)

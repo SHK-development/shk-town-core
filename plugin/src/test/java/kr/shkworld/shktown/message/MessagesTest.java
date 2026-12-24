@@ -99,9 +99,13 @@ class MessagesTest {
             assertTrue(DEFAULTS.keys().contains("workbench.state." + state.name().toLowerCase(java.util.Locale.ROOT)),
                     "작업대 상태 문구 없음: " + state);
         }
-        assertEquals("목공 작업대, 레시피 의자, 가공 중, 가공 3개, 실패 1개",
+        // 작업대를 쓰는 직업마다 동작 이름이 있어야 "제작 시작"처럼 읽힌다
+        for (var job : java.util.List.of("crafting", "woodworking", "smelting", "recycling", "cooking")) {
+            assertTrue(DEFAULTS.keys().contains("workbench.action." + job), "동작 이름 없음: " + job);
+        }
+        assertEquals("목공 작업대, 레시피 의자, 가공 중, 완성 3개, 실패 1개",
                 plain("workbench.status", "station", "목공", "recipe", "의자",
-                        "state", DEFAULTS.get("workbench.state.running"), "produced", 3, "failed", 1));
+                        "state", DEFAULTS.get("workbench.state.running", "action", DEFAULTS.get("workbench.action.woodworking")), "produced", 3, "failed", 1));
     }
 
     @Test

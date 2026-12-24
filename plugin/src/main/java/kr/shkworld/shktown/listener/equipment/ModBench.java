@@ -83,7 +83,7 @@ public final class ModBench extends GearBench {
 
     @Override
     protected Component idleTitle(Player player) {
-        return scroll(player) == null ? messages.get("mod-bench.title")
+        return scroll(player) == null || !messages.showsChances() ? messages.get("mod-bench.title")
                 : messages.get("mod-bench.title-rate", "rate", EquipmentTooltip.number(rate(player)));
     }
 
@@ -116,9 +116,13 @@ public final class ModBench extends GearBench {
         } else if (!session.working()) {
             var lines = new ArrayList<Component>();
             if (gear != null && scroll != null) {
-                lines.add(messages.get("mod-bench.odds-success", "rate", EquipmentTooltip.number(rate(player))));
-                lines.add(messages.get("mod-bench.odds-wear", "wear",
-                        EquipmentTooltip.number(equipment.options().modding().wearRate())));
+                if (messages.showsChances()) {
+                    lines.add(messages.get("mod-bench.odds-success", "rate", EquipmentTooltip.number(rate(player))));
+                    lines.add(messages.get("mod-bench.odds-wear", "wear",
+                            EquipmentTooltip.number(equipment.options().modding().wearRate())));
+                } else {
+                    lines.add(EquipmentMenu.risk(messages, gear, equipment.loss(gear), tray.count(player, Spot.TICKET) > 0));
+                }
             }
             boolean again = session.tried && scroll != null;
             session.put(START, button(again ? "shktown:mod_again" : "shktown:mod_start", Material.SMITHING_TABLE,
@@ -359,6 +363,7 @@ public final class ModBench extends GearBench {
             return messages.get("mod-bench.failed-saved");
         }
         return result == Result.WORN ? messages.get("mod-bench.failed-worn", "lost", before.state().max() - max)
-                : messages.get("mod-bench.failed", "rate", EquipmentTooltip.number(rate(player)));
+                : messages.get(messages.showsChances() ? "mod-bench.failed-chance" : "mod-bench.failed",
+                        "rate", EquipmentTooltip.number(rate(player)));
     }
 }

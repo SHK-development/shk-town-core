@@ -278,7 +278,7 @@ public final class WorkbenchScene implements WorkbenchView {
     private WorkbenchBoard.Row row(WorkbenchSession session, Recipe recipe, Map<String, Integer> owned) {
         var status = status(session, recipe, owned);
         var note = switch (status) {
-            case OK -> text("workbench.screen.ok");
+            case OK -> text("workbench.screen.ok", "action", session.action(messages));
             case SHORT -> text("workbench.screen.short");
             case LOCKED -> locked(recipe);
         };
@@ -301,6 +301,7 @@ public final class WorkbenchScene implements WorkbenchView {
     private Map<String, String> detail(Player player, State state, Recipe recipe, List<WorkbenchBoard.Input> inputs) {
         var session = state.session;
         var detail = new HashMap<String, String>();
+        detail.put("action", PlainTextComponentSerializer.plainText().serialize(session.action(messages)));
         detail.put("grade_name", text("workbench.menu.info", "profession", session.profession().name(),
                 "grade", session.grade().label()));
         var output = recipe == null ? null : WorkbenchMenu.outputs(session, recipe).getFirst();

@@ -429,9 +429,10 @@ final class EquipmentPhases {
             var screens = new java.util.TreeSet<String>();
             openProtected(c, p);
             var details = state(top(c, p, 13)) + " / " + state(top(c, p, 15)) + " / " + state(top(c, p, 22));
-            c.check("EQ-tool-screen", "확인 창: 고장·누적 수리, 요금·결제·확률·보호권 소모, 보호권 사용·보유(개수 2)",
-                    details.contains("고장") && details.contains("1,000회") && details.contains("내 지갑") && details.contains("보호권 소모")
-                            && details.contains("2장") && top(c, p, 22).getAmount() == 2 && title(c, p).contains("성공"),
+            c.check("EQ-tool-screen", "확인 창: 고장·누적 수리, 요금·결제, 실패하면 보호권이 막아 준다는 글, 보호권 사용·보유(개수 2). 확률은 보이지 않는다",
+                    details.contains("고장") && details.contains("1,000회") && details.contains("내 지갑") && details.contains("보호권 1장이 막아 줌")
+                            && details.contains("2장") && top(c, p, 22).getAmount() == 2 && title(c, p).contains("수리 ")
+                            && !(title(c, p) + details).matches("(?s).*(성공|\\d%).*"),
                     title(c, p) + " " + details);
             for (int i = 0; i < 40 && !(success > 0 && saved > 0); i++) {
                 openProtected(c, p);

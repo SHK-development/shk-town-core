@@ -22,29 +22,33 @@ public final class ResultText {
     }
 
     /** 채팅과 조리대 위에 쓰는 문구. 실패했을 때 남은 재료까지 적는다. */
-    public Component full(CycleResult result) {
+    public Component full(WorkbenchSession session, CycleResult result) {
+        var action = session.action(messages);
         if (result.success()) {
-            return messages.get("workbench.result.success", "items", names(result.gained()));
+            return messages.get("workbench.result.success", "action", action, "items", names(result.gained()));
         }
         if (result.lost().isEmpty()) {
-            return messages.get("workbench.result.failure-kept");
+            return messages.get("workbench.result.failure-kept", "action", action);
         }
-        return result.kept().isEmpty() ? messages.get("workbench.result.failure", "items", names(result.lost()))
-                : messages.get("workbench.result.failure-part", "items", names(result.lost()), "kept", names(result.kept()));
+        return result.kept().isEmpty() ? messages.get("workbench.result.failure", "action", action, "items", names(result.lost()))
+                : messages.get("workbench.result.failure-part", "action", action, "items", names(result.lost()), "kept", names(result.kept()));
     }
 
     /** 창 제목에 쓰는 문구. 이름이 다 들어가지 않으면 개수만 적는다. */
-    public Component title(CycleResult result) {
+    public Component title(WorkbenchSession session, CycleResult result) {
+        var action = session.action(messages);
         if (!result.success() && result.lost().isEmpty()) {
-            return messages.get("workbench.result.failure-kept");
+            return messages.get("workbench.result.failure-kept", "action", action);
         }
         var items = result.success() ? result.gained() : result.lost();
-        var named = messages.get(result.success() ? "workbench.result.success" : "workbench.result.failure", "items", names(items));
+        var named = messages.get(result.success() ? "workbench.result.success" : "workbench.result.failure",
+                "action", action, "items", names(items));
         if (TextWidth.of(PlainTextComponentSerializer.plainText().serialize(named)) <= TITLE_WIDTH) {
             return named;
         }
         int count = items.values().stream().mapToInt(Integer::intValue).sum();
-        return messages.get(result.success() ? "workbench.result.success-count" : "workbench.result.failure-count", "count", count);
+        return messages.get(result.success() ? "workbench.result.success-count" : "workbench.result.failure-count",
+                "action", action, "count", count);
     }
 
     private String names(Map<String, Integer> items) {

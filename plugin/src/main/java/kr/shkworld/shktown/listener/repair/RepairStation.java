@@ -283,7 +283,7 @@ public final class RepairStation implements Listener, CommandExecutor {
         int held = canProtect ? CustomItems.count(player, settings.protectionItem()) : 0;
         menu.protect = protect && held > 0;
         var quote = facility.profile().quote(gear.durability(), gear.max(), gear.count(), menu.protect);
-        var title = notice != null ? notice : messages.get("repair.title-confirm", "fee", quote.fee(),
+        var title = notice != null ? notice : messages.get(messages.showsChances() ? "repair.title-confirm-chance" : "repair.title-confirm", "fee", quote.fee(),
                 "success", percent(quote.successBp()));
         menu.inventory = plugin.getServer().createInventory(menu, 27,
                 messages.get(canProtect ? "repair.background.confirm" : "repair.background.confirm-agency", "text", title));
@@ -300,10 +300,14 @@ public final class RepairStation implements Listener, CommandExecutor {
     }
 
     private List<LoreTable.Line> quoteRows(Facility facility, RepairQuote quote, boolean protect) {
-        return List.of(
-                row("fee", messages.get("repair.value.fee", "fee", quote.fee())),
-                row("payer", facility.agency() ? messages.get("repair.value.payer-agency", "agency", agencyName(facility.id()))
-                        : messages.get("repair.value.payer-self")),
+        var fee = row("fee", messages.get("repair.value.fee", "fee", quote.fee()));
+        var payer = row("payer", facility.agency() ? messages.get("repair.value.payer-agency", "agency", agencyName(facility.id()))
+                : messages.get("repair.value.payer-self"));
+        if (!messages.showsChances()) {
+            return List.of(fee, payer, row("failure", messages.get(quote.destroyBp() == 0 ? "repair.value.failure-kept"
+                    : protect ? "repair.value.failure-protected" : "repair.value.failure-destroy")));
+        }
+        return List.of(fee, payer,
                 row("success", messages.get("repair.value.success", "percent", percent(quote.successBp()))),
                 row("preserved", messages.get("repair.value.preserved", "percent", percent(quote.preservedBp()))),
                 row(protect ? "protected" : "destroy", messages.get(protect ? "repair.value.protected" : "repair.value.destroy",

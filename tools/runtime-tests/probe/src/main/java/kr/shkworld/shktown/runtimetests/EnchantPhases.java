@@ -262,8 +262,8 @@ final class EnchantPhases {
             put(c, p, 0, Ctx.item("shktown:mod_pack_2", 2));
             rightClick(c, p);
             rightClick(c, p);
-            c.check("EN-open-pack", "꾸러미 2개를 열면 개조서가 겹치지 않고 2칸에 생기며 이름에 부위가, 설명에 남은 횟수와 성공률이 있다", slots(c, p, SCROLL) == 2 && c.count(p, SCROLL) == 2
-                            && describe(find(c, p, SCROLL)).matches("\\[[^]]+] .+ 개조서 \\|.*남은 횟수 3 / 3 \\| 성공률 30%"),
+            c.check("EN-open-pack", "꾸러미 2개를 열면 개조서가 겹치지 않고 2칸에 생기며 이름에 부위가, 설명에 남은 횟수가 있고 성공률은 없다", slots(c, p, SCROLL) == 2 && c.count(p, SCROLL) == 2
+                            && describe(find(c, p, SCROLL)).matches("\\[[^]]+] .+ 개조서 \\|.*남은 횟수 3 / 3"),
                     describe(find(c, p, SCROLL)));
             c.clearInventory(p);
             var one = scroll("p1_mine_01", "top", 3);

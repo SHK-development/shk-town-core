@@ -6,6 +6,7 @@ import kr.shkworld.shktown.listener.workbench.WorkbenchScreens;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.service.workbench.WorkbenchView;
+import net.kyori.adventure.text.Component;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -66,7 +67,8 @@ public final class WorkbenchCommands implements CommandExecutor {
                     messages.send(player, "workbench.not-open");
                 } else {
                     messages.send(player, "workbench.status", "station", s.stationName(), "recipe",
-                            s.recipeName().isEmpty() ? "-" : s.recipeName(), "state", messages.get("workbench.state." + s.state()),
+                            s.recipeName().isEmpty() ? "-" : s.recipeName(), "state", messages.get("workbench.state." + s.state(), "action",
+                                    engine.session(player.getUniqueId()).map(open -> open.action(messages)).orElse(Component.empty())),
                             "produced", s.produced(), "failed", s.failed());
                 }
             }

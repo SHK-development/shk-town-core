@@ -150,7 +150,7 @@ public final class CookingBenchView implements WorkbenchView, Listener {
 
     /** 방금 끝난 결과가 있으면 그 문구, 아니면 조리대 이름. */
     private Component title(WorkbenchSession session) {
-        return session.result().map(results::title)
+        return session.result().map(result -> results.title(session, result))
                 .orElseGet(() -> messages.get("workbench.menu.title", "station", session.placed().station().name()));
     }
 
@@ -529,7 +529,7 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         var name = running
                 ? text("workbench.menu.progress", filled ? OK : BODY, "elapsed", String.format("%.1f", status.elapsedSeconds()),
                         "cycle", String.format("%.1f", status.cycleSeconds()))
-                : text("workbench.state." + status.state(), BODY);
+                : text("workbench.state." + status.state(), BODY, "action", messages.get("workbench.action.cooking"));
         return named(pane, name, List.of());
     }
 
@@ -570,8 +570,9 @@ public final class CookingBenchView implements WorkbenchView, Listener {
                 var recipe = r.recipe();
                 addResult(lore, recipe);
                 if (running) {
-                    lore.add(text("workbench.bench.status-running-time", BODY, "cycle",
-                            format(session.cycleTicks(recipe) / 20.0), "rate", format(session.successRate(recipe))));
+                    lore.add(text(messages.showsChances() ? "workbench.bench.status-running-chance"
+                            : "workbench.bench.status-running-time", BODY, "cycle", format(session.cycleTicks(recipe) / 20.0),
+                            "rate", format(session.successRate(recipe))));
                     lore.add(text("workbench.bench.status-running-warn", HINT));
                     return named(new ItemStack(Material.CLOCK),
                             text("workbench.bench.status-running", OK, "recipe", recipe.name()), lore);

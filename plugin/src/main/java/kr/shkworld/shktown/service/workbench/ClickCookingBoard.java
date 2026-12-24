@@ -367,7 +367,7 @@ public final class ClickCookingBoard {
         owned.forEach((id, count) -> lines.add(messages.get("workbench.board.display.line", "item", itemName(id), "count", count)));
         var production = session.production();
         if (session.result().isPresent()) {
-            lines.add(results.full(session.result().get()));
+            lines.add(results.full(session, session.result().get()));
         } else if (production.state() == Production.State.RUNNING && production.recipe().isPresent()) {
             lines.add(messages.get("workbench.board.display.progress", "recipe", production.recipe().get().name(),
                     "count", session.clicks().count(), "clicks", session.clicks().required()));
@@ -455,7 +455,7 @@ public final class ClickCookingBoard {
 
         @Override
         public void finished(Player player, WorkbenchSession session, CycleResult result) {
-            player.sendMessage(results.full(result));
+            player.sendMessage(results.full(session, result));
         }
 
         @Override

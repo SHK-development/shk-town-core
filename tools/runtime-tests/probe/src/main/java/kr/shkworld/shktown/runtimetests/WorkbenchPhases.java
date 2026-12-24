@@ -73,6 +73,19 @@ final class WorkbenchPhases {
         return c.main(() -> PlaceholderAPI.setPlaceholders(Bukkit.getOfflinePlayer(bot.id), "%" + key + "%"));
     }
 
+    /** 확률 숫자를 보일지 바꾼다 (config.yml ui.show-chances). 시험 서버의 config.yml에는 ui 구간이 없다. */
+    private static void showChances(Ctx c, boolean show) {
+        var file = c.main(() -> Bukkit.getPluginManager().getPlugin("SHKTown").getDataFolder().toPath().resolve("config.yml"));
+        try {
+            var text = java.nio.file.Files.readString(file).replaceAll("(?m)^ui:\\R  show-chances: true\\R?", "");
+            java.nio.file.Files.writeString(file, show ? text.stripTrailing() + "\nui:\n  show-chances: true\n" : text);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        c.console("shktown reload config " + Ctx.ADMIN_REASON);
+        c.ticks(10);
+    }
+
     static String wb(Ctx c, Bot bot, String key) {
         return ph(c, bot, "shkworkbench_" + key);
     }
@@ -406,15 +419,20 @@ final class WorkbenchPhases {
             c.ticks(20);
             boolean refused = wb(c, p, "state").equals("closed");
             boolean opened = openHeadless(c, p, "woodworking_basic");
+            // 유저에게는 성공률을 숨긴다. 설정을 켜면 판정에 쓰는 값이 그대로 보인다 (확률 값은 설정과 관계없다)
+            String hidden = wb(c, p, "rate");
+            showChances(c, true);
             String rate = wb(c, p, "rate");
+            showChances(c, false);
+            hidden += wb(c, p, "rate");
             var recipeLines = c.commandAny(p, "작업대 레시피 lumber_c", T, "부터 만들 수");
             boolean detail = wb(c, p, "recipe").equals("lumber_c");
             var recipeStart = c.commandAny(p, "작업대 시작", 3_000, "부터 만들 수");
             c.check("WB-locks", REFS + " §5", Ctx.has(stationLines, "부터 이용할 수") && refused && opened
-                            && rate.equals("72") /* D-007: E급 목재 70% + 준2급 +2%p */ && Ctx.has(recipeLines, "부터 만들 수") && detail
+                            && hidden.isEmpty() && rate.equals("72") /* D-007: E급 목재 70% + 준2급 +2%p */ && Ctx.has(recipeLines, "부터 만들 수") && detail
                             && Ctx.has(recipeStart, "부터 만들 수") && !wb(c, p, "state").equals("running"),
                     "개선 가공대(2급~)=" + stationLines + " 열기 거절=" + refused + " C목재(2급~)=" + recipeLines
-                            + " 상세 선택=" + detail + " 준2급 성공률=" + rate);
+                            + " 상세 선택=" + detail + " 준2급 성공률=" + rate + " 숨김=[" + hidden + "]");
         });
 
         // 6. 반복 생산 → 재료 부족으로 멈춤. 차감·지급·XP 정합성
@@ -509,19 +527,19 @@ final class WorkbenchPhases {
             // 레시피 설명은 재료와 획득 아이템 두 묶음이다 (시간과 이용료는 시작 버튼에 있다)
             String tooltip = lore(c, p, 0);
             c.check("WB-ui-tooltip", "workbench-ui.md 툴팁 형식", tooltip.matches(
-                    "재료\\|└ [^|]* {2,}64/\\d+\\|\\|획득 아이템\\|└ [^|]* {2,}0-1개 +\\| \\d+%"), "설명=" + tooltip);
-            // 여러 칸 버튼은 가운데 칸만 그림이 보인다. 시작 버튼에는 제작 시간, 정보 칸에는 내 등급만 있다
+                    "재료\\|└ [^|]* {2,}64/\\d+\\|\\|획득 아이템\\|└ [^|]* {2,}0-1개 *"), "설명=" + tooltip);
+            // 여러 칸 버튼은 가운데 칸만 그림이 보인다. 시작 버튼에는 가공 시간, 정보 칸에는 내 등급만 있다
             String side = model(c, p, 47), middle = model(c, p, 49);
             String startLore = lore(c, p, 49), infoLore = lore(c, p, 46);
             c.check("WB-ui-buttons", "workbench.md GUI", side.equals("shktown:gui/empty") && !middle.equals(side)
                             && label(c, p, 47).equals(label(c, p, 49))
-                            && startLore.matches("[├└] 제작 시간 +\\| [^|]*초(\\|└ 이용료 +\\| [^|]*원)?")
+                            && startLore.matches("[├└] 가공 시간 +\\| [^|]*초(\\|└ 이용료 +\\| [^|]*원)?")
                             && infoLore.matches("└ 내 등급 +\\| 목공 [^|]+"),
                     "옆 칸=" + side + " 가운데=" + middle + " 시작=" + startLore + " 정보=" + infoLore);
             String material = label(c, p, 18), output = lore(c, p, 25);
             c.check("WB-ui-texts", "workbench-ui.md 나머지 설명 문구", material.matches(".+ 64/8")
                             && lore(c, p, 18).isEmpty()
-                            && output.matches("└ 획득 +\\| 0-1개 +\\| \\d+%\\|\\|이번 작업\\|├ 생산 +\\| 0개\\|└ 실패 +\\| 0회"),
+                            && output.matches("└ 획득 +\\| 0-1개 *\\|\\|이번 가공\\|├ 완성 +\\| 0개\\|└ 실패 +\\| 0회"),
                     "재료=" + material + " 결과=" + output);
             boolean blocked = click(c, p, 24, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY, -1)
                     && click(c, p, 18, ClickType.NUMBER_KEY, InventoryAction.HOTBAR_SWAP, 0)
@@ -578,7 +596,7 @@ final class WorkbenchPhases {
             String first = label(c, p, 9), locked = label(c, p, 11), page = label(c, p, 52);
             c.run(p::take);
             click(c, p, 11, ClickType.LEFT, InventoryAction.PICKUP_ALL, -1);
-            c.await(() -> p.saw("가공은 계속"), T);
+            c.await(() -> p.saw("하던 작업은 계속"), T);
             var lockedLines = c.main(p::take);
             int before = wbInt(c, p, "produced") + wbInt(c, p, "failed");
             boolean continued = c.await(() -> wbInt(c, p, "produced") + wbInt(c, p, "failed") > before, 10_000);
@@ -591,7 +609,7 @@ final class WorkbenchPhases {
             boolean stopped = c.await(() -> wb(c, p, "state").equals("stopped"), 3_000);
             c.check("WB-ui-switch", "workbench.md GUI", started && same && title.contains("전체 레시피")
                             && first.contains("E급") && locked.startsWith("[잠김]") && page.equals("1 / 1")
-                            && Ctx.has(lockedLines, "가공은 계속") && continued && back && stopped,
+                            && Ctx.has(lockedLines, "하던 작업은 계속") && continued && back && stopped,
                     "시작=" + started + " 같은 인벤토리=" + same + " 제목=" + title + " 9번=" + first + " 11번=" + locked
                             + " 쪽=" + page + " 잠금=" + lockedLines + " 생산 유지=" + continued + " 뒤로=" + back
                             + " 중단=" + stopped);

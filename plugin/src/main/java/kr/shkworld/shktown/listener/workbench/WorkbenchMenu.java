@@ -119,7 +119,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
     private Component title(Holder holder, WorkbenchSession session) {
         boolean production = holder.screen == Screen.PRODUCTION;
         String glyph = production ? holder.layout.production().titleGlyph() : holder.layout.list().titleGlyph();
-        var name = session.result().isPresent() ? results.title(session.result().get()) : production
+        var name = session.result().isPresent() ? results.title(session, session.result().get()) : production
                 ? messages.get("workbench.menu.title", "station", session.placed().station().name())
                 : messages.get("workbench.menu.list-title", "station", session.placed().station().name());
         if (glyph.isEmpty()) {
@@ -254,7 +254,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
         // 시작·중단이 같은 칸이면 상태에 맞는 버튼 하나를 보여 준다.
         boolean running = status.state().equals("running");
         var start = startButton(layout, player, session, status, selected, running);
-        var stop = button(layout, "stop", name("workbench.menu.stop", BAD), List.of());
+        var stop = button(layout, "stop", name("workbench.menu.stop", BAD, "action", session.action(messages)), List.of());
         fillButton(contents, layout, slots.stop(), stop);
         fillButton(contents, layout, running ? slots.start().stream().filter(slot -> !slots.stop().contains(slot)).toList()
                 : slots.start(), start);
@@ -267,16 +267,16 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
         Component title;
         switch (status.state()) {
             case "running" -> {
-                title = name("workbench.state.running", EMPHASIS);
+                title = name("workbench.state.running", EMPHASIS, "action", session.action(messages));
                 lore.addAll(LoreTable.of(List.of(line("progress-label", say("workbench.menu.progress", NamedTextColor.WHITE,
                         "elapsed", String.format("%.1f", status.elapsedSeconds()),
                         "cycle", String.format("%.1f", status.cycleSeconds()))))));
             }
             case "stopped" -> {
                 if (status.reason().equals("completed")) {
-                    title = name("workbench.menu.completed-title", OK);
+                    title = name("workbench.menu.completed-title", OK, "action", session.action(messages));
                 } else {
-                    title = name("workbench.menu.stopped-title", BAD);
+                    title = name("workbench.menu.stopped-title", BAD, "action", session.action(messages));
                     // 직접 멈춘 작업에는 이유를 적지 않는다
                     if (!status.reason().equals("stopped")) {
                         lore.addAll(LoreTable.of(List.of(line("stopped-reason",
@@ -290,22 +290,22 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
             var work = new ArrayList<>(List.of(
                     line("succeeded", say("workbench.menu.times", NamedTextColor.WHITE, "count", status.produced())),
                     line("failed", say("workbench.menu.times", NamedTextColor.WHITE, "count", status.failed()))));
-            if (session.rewardBonus() != 0) {
+            if (messages.showsChances() && session.rewardBonus() != 0) {
                 work.add(line("reward-bonus", say("workbench.menu.reward-bonus-value", NamedTextColor.WHITE,
                         "bonus", format(session.rewardBonus()))));
             }
-            lore.addAll(thisWork(work, !lore.isEmpty()));
+            lore.addAll(thisWork(session, work, !lore.isEmpty()));
         }
         return button(layout, "progress", title, lore);
     }
 
-    /** "이번 작업" 묶음. 위에 다른 설명이 있으면 한 줄 띄운다. */
-    private List<Component> thisWork(List<Line> lines, boolean below) {
+    /** "이번 제작" 묶음. 위에 다른 설명이 있으면 한 줄 띄운다. */
+    private List<Component> thisWork(WorkbenchSession session, List<Line> lines, boolean below) {
         var lore = new ArrayList<Component>();
         if (below) {
             lore.add(Component.empty());
         }
-        lore.add(say("workbench.menu.this-work", NamedTextColor.GRAY));
+        lore.add(say("workbench.menu.this-work", NamedTextColor.GRAY, "action", session.action(messages)));
         lore.addAll(LoreTable.of(lines));
         return lore;
     }
@@ -320,16 +320,18 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
             return button(layout, "start-disabled", name("workbench.menu.select-first", MUTED), List.of());
         }
         if (!session.unlocked(selected)) {
-            return button(layout, "start-disabled", name("workbench.menu.start-disabled", BAD), LoreTable.of(grade(session, selected)));
+            return button(layout, "start-disabled", name("workbench.menu.start-disabled", BAD, "action", session.action(messages)),
+                    LoreTable.of(grade(session, selected)));
         }
         var blocked = running ? List.<StopReason>of() : engine.blockedReasons(player);
         if (!blocked.isEmpty()) {
             var reasons = blocked.stream().map(WorkbenchMenu::blockedText).distinct()
                     .map(key -> new Line(say(key, NamedTextColor.WHITE), Component.empty())).toList();
-            return button(layout, "start-disabled", name("workbench.menu.start-disabled", BAD),
+            return button(layout, "start-disabled", name("workbench.menu.start-disabled", BAD, "action", session.action(messages)),
                     LoreTable.tree(reasons).stream().map(Line::label).toList());
         }
-        return button(layout, "start", name("workbench.menu.start", OK), LoreTable.of(costs(status, selected)));
+        return button(layout, "start", name("workbench.menu.start", OK, "action", session.action(messages)),
+                LoreTable.of(costs(session, status, selected)));
     }
 
     /** 시작 버튼에 적는 이유. 망치는 재료 칸에 함께 보이므로 재료로 적는다. */
@@ -363,7 +365,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
             outputLore.addAll(obtained(outputs(session, selected).stream()
                     .filter(output -> output.item().equals(selected.iconItem())).toList()));
         }
-        outputLore.addAll(thisWork(List.of(
+        outputLore.addAll(thisWork(session, List.of(
                 selected.rewardTable()
                         ? line("succeeded", say("workbench.menu.times", NamedTextColor.WHITE, "count", status.produced()))
                         : line("produced", say("workbench.menu.output-amount", NamedTextColor.WHITE, "amount", status.produced())),
@@ -381,9 +383,9 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
     }
 
     /** 고른 레시피의 제작 시간과 이용료 (이용료가 없으면 시간만). */
-    private List<Line> costs(WorkbenchStatus status, Recipe selected) {
+    private List<Line> costs(WorkbenchSession session, WorkbenchStatus status, Recipe selected) {
         var lines = new ArrayList<Line>();
-        lines.add(line("recipe-time", say("workbench.menu.recipe-time-value", NamedTextColor.WHITE,
+        lines.add(new Line(say("workbench.menu.recipe-time", NamedTextColor.GRAY, "action", session.action(messages)), say("workbench.menu.recipe-time-value", NamedTextColor.WHITE,
                 "seconds", format(status.cycleSeconds()))));
         if (selected.fee() > 0) {
             lines.add(line("recipe-fee", say("workbench.menu.recipe-fee-value", NamedTextColor.WHITE, "fee", selected.fee())));
@@ -426,18 +428,18 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
         fill(contents, slots.next(), button(layout, "next", name("workbench.menu.next", null), List.of()));
         fill(contents, slots.page(), button(layout, "page", name("workbench.menu.page", null, position), List.of()));
         filterButton(contents, holder, slots.filterAll(), RecipeFilter.ALL, "filter-all",
-                "workbench.menu.filter-all");
+                "workbench.menu.filter-all", session);
         filterButton(contents, holder, slots.filterFavorites(), RecipeFilter.FAVORITES, "filter-favorites",
-                "workbench.menu.filter-favorites");
+                "workbench.menu.filter-favorites", session);
         filterButton(contents, holder, slots.filterCraftable(), RecipeFilter.CRAFTABLE, "filter-craftable",
-                "workbench.menu.filter-craftable");
+                "workbench.menu.filter-craftable", session);
     }
 
     /** @param icon 배치 파일의 버튼 아이콘 키, label 문구 키 */
     private void filterButton(ItemStack[] contents, Holder holder, List<Integer> slots, RecipeFilter filter, String icon,
-                              String label) {
+                              String label, WorkbenchSession session) {
         boolean active = holder.filter == filter;
-        var stack = button(holder.layout, active ? icon + "-active" : icon, name(label, active ? OK : EMPHASIS), List.of());
+        var stack = button(holder.layout, active ? icon + "-active" : icon, name(label, active ? OK : EMPHASIS, "action", session.action(messages)), List.of());
         if (active) {
             stack.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
         }
@@ -645,19 +647,19 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
         return (output.rate() >= 100 ? "" : "0-") + output.count();
     }
 
-    /** 획득 아이템의 개수와 확률: "0-1개 | 70%", 항상 나오면 "1개". |가 같은 세로 위치에 온다. */
+    /** 획득 아이템의 개수: "0-1개", 항상 나오면 "1개". 확률을 보이는 설정이면 "0-1개 | 70%"이고 |가 같은 세로 위치에 온다. */
     private List<Component> amounts(List<Output> outputs) {
         var lines = outputs.stream().map(output -> new Line(
                 say("workbench.menu.output-amount", NamedTextColor.WHITE,
                         "amount", count(output)),
                 // 소수점은 버린다 (99.9%가 100%로 보이지 않게)
-                output.rate() >= 100 ? Component.empty() : line("| ", NamedTextColor.GRAY).append(say(
+                output.rate() >= 100 || !messages.showsChances() ? Component.empty() : line("| ", NamedTextColor.GRAY).append(say(
                         "workbench.menu.output-rate", NamedTextColor.WHITE,
                         "rate", (int) Math.floor(output.rate() + 1e-9))))).toList();
         return LoreTable.aligned(lines, TextWidth.column(LoreTable.widths(lines), 4));
     }
 
-    /** 결과 칸의 "└ 획득 | 0-1개 | 60%". */
+    /** 결과 칸의 "└ 획득 | 0-1개". */
     private List<Component> obtained(List<Output> outputs) {
         return LoreTable.of(amounts(outputs).stream().map(amount -> line("output-label", amount)).toList());
     }

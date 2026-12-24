@@ -319,9 +319,13 @@ public final class AppraisalSessions implements Listener {
             int held = CustomItems.count(player, item);
             var lore = new ArrayList<Component>();
             lore.add(messages.get("appraisal.target-held", "count", held));
-            lore.add(messages.get("appraisal.target-odds", "success", percent(odds.success(bonus(screen)))));
-            lore.add(messages.get("appraisal.target-failure", "target", percent(odds.destroyTarget()),
-                    "magnifier", percent(odds.destroyMagnifier())));
+            if (messages.showsChances()) {
+                lore.add(messages.get("appraisal.target-odds", "success", percent(odds.success(bonus(screen)))));
+                lore.add(messages.get("appraisal.target-failure", "target", percent(odds.destroyTarget()),
+                        "magnifier", percent(odds.destroyMagnifier())));
+            } else {
+                lore.add(messages.get("appraisal.target-risk"));
+            }
             if (screen.mode == Mode.DIRECT) {
                 lore.add(messages.get("appraisal.target-xp", "success", odds.successXp(), "failure", appraisal.failureXp()));
             }
@@ -349,7 +353,7 @@ public final class AppraisalSessions implements Listener {
                 ? List.of(messages.get("appraisal.proxy-guide", "fee", Won.format(screen.terms.appraisal().proxyFee())),
                 messages.get("appraisal.hold-still", "seconds", seconds),
                 messages.get("appraisal.proxy-cancel", "fee", Won.format(screen.terms.appraisal().proxyFee())))
-                : List.of(messages.get("appraisal.direct-guide", "grade", screen.grade == null ? "-" : screen.grade.label(),
+                : List.of(messages.get(messages.showsChances() ? "appraisal.direct-guide-chance" : "appraisal.direct-guide", "grade", screen.grade == null ? "-" : screen.grade.label(),
                         "bonus", percent(bonus(screen))),
                 messages.get("appraisal.hold-still", "seconds", seconds),
                 messages.get("appraisal.direct-cancel"));

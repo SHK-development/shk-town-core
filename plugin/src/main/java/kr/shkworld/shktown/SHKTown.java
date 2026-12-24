@@ -154,6 +154,7 @@ public class SHKTown extends JavaPlugin {
         long enableStartedNanos = System.nanoTime();
         saveDefaultConfig();
         messages = Messages.load(this);
+        messages.showChances(getConfig().getBoolean("ui.show-chances", false));
         var menuNotice = new kr.shkworld.shktown.listener.MenuNotice(this);
         getServer().getPluginManager().registerEvents(menuNotice, this);
         openScreen = kr.shkworld.shktown.integration.glyphwork.OpenScreen.of(this);
@@ -191,6 +192,8 @@ public class SHKTown extends JavaPlugin {
             var reasons = kr.shkworld.shktown.service.audit.AdminAudit.reasons(yaml);
             return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> adminAudit.reasons().replace(reasons));
         }, "admin-audit.reasons");
+        configs.registerKeys(yaml -> LiveConfigs.Change.of(
+                () -> messages.showChances(yaml.getBoolean("ui.show-chances", false))), "ui.show-chances");
         // 안전 종료는 DB·설정 오류와 무관하게 항상 쓸 수 있어야 한다.
         enableSafeShutdown();
         try {

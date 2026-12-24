@@ -5,6 +5,7 @@ import kr.shkworld.shktown.core.equipment.EquipSlot;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.listener.OwnNotice;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.equipment.EquipmentItems.Gear;
 import kr.shkworld.shktown.service.equipment.EquipmentService;
 import kr.shkworld.shktown.service.equipment.EquipmentService.Outcome;
 import kr.shkworld.shktown.service.equipment.EquipmentService.Worn;
@@ -205,6 +206,11 @@ public final class EquipmentMenu implements Listener {
             meta.lore(lore);
         });
         return icon;
+    }
+
+    /** 수리, 인첸트 제거, 개조에 실패하면 잃을 수 있는 것. 확률의 숫자를 숨기는 설정에서 쓴다. */
+    static Component risk(Messages messages, Gear gear, int loss, boolean ticket) {
+        return messages.get(ticket ? "gear-risk.protected" : gear.state().max() > loss ? "gear-risk.wear" : "gear-risk.destroy");
     }
 
     /** 배경에 그려진 단추 위에 올리는 투명 아이템. */

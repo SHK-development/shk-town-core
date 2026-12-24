@@ -46,6 +46,8 @@ public final class Messages {
     /** 플레이어에게 {@link #send}나 {@link #tell}로 보낸 문구를 받는 곳 (폰 안내 창 PhoneToast). 어느 스레드에서나 불릴 수 있다. */
     private volatile BiConsumer<UUID, Component> sent = (player, message) -> { };
     private volatile BiConsumer<Player, Component> refused = (player, message) -> { };
+    /** 유저 화면에 성공, 실패, 파괴 확률의 숫자를 보일까 (config.yml ui.show-chances). 판정과 기록에는 영향이 없다. */
+    private volatile boolean chances;
     /** 안내를 열린 화면이 맡는가 (ScreenNotices). 맡으면 채팅에는 보내지 않는다. */
     private volatile BiPredicate<Player, Component> screen = (player, message) -> false;
 
@@ -213,6 +215,14 @@ public final class Messages {
         to.sendMessage(transaction == null ? message
                 : Component.textOfChildren(message, Component.space(), get("common.transaction", "tx", transaction)));
         sent.accept(to.getUniqueId(), message);
+    }
+
+    public void showChances(boolean show) {
+        chances = show;
+    }
+
+    public boolean showsChances() {
+        return chances;
     }
 
     /** {@link #refused}로 보낸 문구를 받을 곳을 정한다 (하나만). */

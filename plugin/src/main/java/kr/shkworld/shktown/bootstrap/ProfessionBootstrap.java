@@ -353,7 +353,7 @@ public final class ProfessionBootstrap {
                 .enable();
         new WorkbenchCommands(plugin, engine, screens, messages).enable();
         if (events.isPluginEnabled("PlaceholderAPI")) {
-            new WorkbenchPlaceholders(plugin, engine, scene).register();
+            new WorkbenchPlaceholders(plugin, engine, scene, messages).register();
         }
         warnMissingItems(professions);
         registerReloads(configs);

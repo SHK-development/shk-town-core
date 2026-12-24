@@ -13,6 +13,8 @@ import kr.shkworld.shktown.core.workbench.CycleResult;
 import kr.shkworld.shktown.core.workbench.Production;
 import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
+import kr.shkworld.shktown.message.Messages;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 
 import java.util.LinkedHashMap;
@@ -65,6 +67,11 @@ public final class WorkbenchSession {
 
     public ProfessionConfig profession() {
         return profession;
+    }
+
+    /** 이 작업대의 동작 이름 (제작, 가공, 제련, 재활용, 요리). 문구의 {@code <action>}에 넣는다. */
+    public Component action(Messages messages) {
+        return messages.get("workbench.action." + profession.license().getId());
     }
 
     public Location anchor() {
