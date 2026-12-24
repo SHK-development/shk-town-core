@@ -5,8 +5,8 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * 농지 서류 화면의 값 (`%shktown_farm_*%`): plot_count, next_slot, next_price, next_grade, next_state. 소유 농지와 가방은 메인
- * 스레드에서만 읽는다. 농사가 켜지지 않았으면 next_state가 closed이고 나머지는 빈 값이다.
+ * 농지 서류 화면의 값 (`%shktown_farm_*%`): plot_count, next_slot, next_price, next_price_raw(잔액과 비교할 숫자만), next_grade,
+ * next_state. 소유 농지와 가방은 메인 스레드에서만 읽는다. 농사가 켜지지 않았으면 next_state가 closed이고 나머지는 빈 값이다.
  */
 public final class FarmPlaceholders {
     public static final String PREFIX = "farm_";

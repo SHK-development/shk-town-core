@@ -149,6 +149,7 @@ public final class FarmingModule {
             case "plot_count" -> String.valueOf(listener.owners.values().stream().filter(owner -> owner.player().equals(player)).count());
             case "next_slot" -> next.map(deed -> String.valueOf(deed.slot())).orElse("");
             case "next_price" -> next.map(deed -> kr.shkworld.shktown.core.common.Won.format(deed.price())).orElse("");
+            case "next_price_raw" -> next.map(deed -> String.valueOf(deed.price())).orElse("");
             case "next_grade" -> next.map(deed -> String.valueOf(deed.grade())).orElse("");
             case "next_state" -> next.map(deed -> deedState(player, deed)).orElse("max");
             default -> null;
