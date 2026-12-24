@@ -93,6 +93,12 @@ public final class BuffTimers {
         active.removeIf(buff -> buff.endsAtMillis() <= nowMillis);
     }
 
+    /** 좁은 칸에 쓰는 남은 시간: 가장 큰 단위 하나만 적는다 (1시간, 12분, 45초). */
+    public static String brief(long seconds) {
+        long s = Math.max(0, seconds);
+        return s >= 3600 ? s / 3600 + "시간" : s >= 60 ? s / 60 + "분" : s + "초";
+    }
+
     /** 남은 시간 표시: 1시간 미만은 m:ss, 이상은 h:mm:ss. */
     public static String clock(long seconds) {
         long s = Math.max(0, seconds);

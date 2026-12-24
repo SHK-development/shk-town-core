@@ -601,6 +601,7 @@ public final class LivingBootstrap {
             var service = new kr.shkworld.shktown.service.vitals.VitalsService(plugin, source, vitalsStorage, config, messages, health,
                     tutorial, buffs);
             service.enable();
+            new kr.shkworld.shktown.listener.item.BuffList(service, messages).enable(plugin);
             buffs.add(service);
             buffs.caps(config.buffCaps());
             new kr.shkworld.shktown.command.admin.VitalsCommands(plugin, service, healthService, messages, audit).enable();

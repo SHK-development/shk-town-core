@@ -24,10 +24,11 @@ import java.util.Set;
  * @param buffs     버프 종류 ID → 표시 정보
  * @param huds      Core가 플레이어마다 켜고 끄는 BetterHud 상시 HUD (체력·능력치와 버프 칸)
  * @param pause     감소를 멈추는 조건 (VITAL-REQ-010)
+ * @param buffList  본인 인벤토리의 제작 결과 칸에 켜진 버프 목록을 보일지
  * @param buffCaps  효과별 합계 상한. 없는 효과는 상한 없음
  */
 public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs, List<String> huds, Pause pause,
-                           Map<BuffEffect, Double> buffCaps) {
+                           boolean buffList, Map<BuffEffect, Double> buffCaps) {
     /**
      * 감소 정지 조건. 창작·관전 모드와 오프라인(접속 중이 아님)은 늘 멈춘다. 잠수 알바·기절·교도소 수감 중에는 멈추지 않는다.
      *
@@ -77,7 +78,8 @@ public record VitalsConfig(List<VitalRules> vitals, Map<String, BuffKind> buffs,
         }
         var huds = config.isList("huds") ? config.getStringList("huds") : List.of("shk_vitals_hud");
         var pause = new Pause(config.getBoolean("pause.tutorial", true), config.getString("pause.permission", ""), Set.copyOf(config.getStringList("pause.worlds")));
-        return new VitalsConfig(vitals, buffs, huds.stream().filter(hud -> !hud.isBlank()).distinct().toList(), pause, caps(config));
+        return new VitalsConfig(vitals, buffs, huds.stream().filter(hud -> !hud.isBlank()).distinct().toList(), pause,
+                config.getBoolean("buff-list", true), caps(config));
     }
 
     private static BuffEffect effect(String name, String where) {

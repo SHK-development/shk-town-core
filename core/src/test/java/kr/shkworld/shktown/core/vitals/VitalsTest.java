@@ -134,6 +134,10 @@ class VitalsTest {
         assertEquals("4:59", BuffTimers.clock(299));
         assertEquals("1:00:00", BuffTimers.clock(3600));
         assertEquals("1:40:00", BuffTimers.clock(6000));
+        assertEquals("1시간", BuffTimers.brief(6000));
+        assertEquals("59분", BuffTimers.brief(3599));
+        assertEquals("1분", BuffTimers.brief(60));
+        assertEquals("59초", BuffTimers.brief(59));
     }
 
     @Test

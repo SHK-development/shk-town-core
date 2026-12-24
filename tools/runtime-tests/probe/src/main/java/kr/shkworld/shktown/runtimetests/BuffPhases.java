@@ -35,6 +35,7 @@ final class BuffPhases {
         });
         c.clearInventory(p);
         vitals(c, p, values);
+        list(c, p);
         melee(c, p, values);
         workbench(c, p, values);
         return "stop";
@@ -92,6 +93,53 @@ final class BuffPhases {
             boolean capped = c.await(() -> vital(c, p, "health_current").equals("30"), 15_000);
             values.clear();
             c.check("BF-regen", "자연회복 1 + 3 = 4, 28에서는 30까지만", four && capped, "20→24=" + four + " 28→30=" + capped);
+        });
+    }
+
+    /** 본인 인벤토리의 제작 결과 칸에 뜨는 버프 목록. */
+    private static void list(Ctx c, Bot p) {
+        c.scenario("BF-list", REFS, () -> {
+            boolean before = shown(c, p).isEmpty();
+            c.console("shkvitals buff " + p.name + " extra_wood_35 754 " + Ctx.ADMIN_REASON);
+            boolean appeared = c.await(() -> shown(c, p).contains("벌목 추가 획득 +3.5%p") && shown(c, p).contains("12:"), T);
+            var text = shown(c, p);
+            var brief = vital(c, p, "buff_1_short");
+            int taken = c.main(() -> {
+                int kept = 0;
+                for (var type : new org.bukkit.event.inventory.ClickType[] {org.bukkit.event.inventory.ClickType.LEFT,
+                        org.bukkit.event.inventory.ClickType.SHIFT_LEFT, org.bukkit.event.inventory.ClickType.DROP}) {
+                    var click = new org.bukkit.event.inventory.InventoryClickEvent(p.player().getOpenInventory(),
+                            org.bukkit.event.inventory.InventoryType.SlotType.RESULT, 0, type,
+                            org.bukkit.event.inventory.InventoryAction.PICKUP_ALL);
+                    kept += click.callEvent() ? 0 : 1;
+                }
+                return 3 - kept;
+            });
+            c.run(() -> grid(p).setMatrix(new ItemStack[] {new ItemStack(org.bukkit.Material.STICK), null, null, null}));
+            boolean aside = c.await(() -> shown(c, p).isEmpty(), T);
+            c.run(() -> grid(p).setMatrix(new ItemStack[4]));
+            boolean back = c.await(() -> shown(c, p).contains("켜진 버프"), T);
+            c.check("BF-list", "버프가 켜지면 제작 결과 칸에 이름과 남은 시간이 뜨고, 꺼낼 수 없고, 제작 칸에 물건을 올리면 비켜 준다",
+                    before && appeared && brief.equals("12분") && taken == 0 && aside && back,
+                    "처음 빈 칸=" + before + " [" + text + "] 짧은 시간=" + brief + " 꺼냄=" + taken + " 비켜 줌=" + aside + " 다시 뜸=" + back);
+        });
+    }
+
+    private static org.bukkit.inventory.CraftingInventory grid(Bot p) {
+        return (org.bukkit.inventory.CraftingInventory) p.player().getOpenInventory().getTopInventory();
+    }
+
+    /** 제작 결과 칸의 이름과 설명. 비어 있으면 빈 글. */
+    private static String shown(Ctx c, Bot p) {
+        return c.main(() -> {
+            var item = grid(p).getResult();
+            if (item == null || item.isEmpty()) {
+                return "";
+            }
+            var plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+            var text = new StringBuilder(plain.serialize(item.effectiveName()));
+            item.lore().forEach(line -> text.append(" / ").append(plain.serialize(line)));
+            return text.toString();
         });
     }
 

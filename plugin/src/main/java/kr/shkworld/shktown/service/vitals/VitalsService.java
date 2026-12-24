@@ -194,6 +194,17 @@ public final class VitalsService implements Listener, BuffLookup {
         plugin.getLogger().info("능력치: " + String.join(", ", rules.keySet()) + ", 버프 종류 " + config.buffs().size() + "개");
     }
 
+    /** 인벤토리에 버프 목록을 보일지 (vitals.yml buff-list). */
+    public boolean buffListShown() {
+        return config.buffList();
+    }
+
+    /** 화면에 보일 버프 이름과 수치. */
+    public String buffLabel(String buffId) {
+        var kind = config.buffs().get(buffId);
+        return kind == null ? buffId : kind.label();
+    }
+
     /** 플레이어에게 띄울 상시 HUD (vitals.yml huds). */
     public List<String> huds() {
         return config.huds();
@@ -822,7 +833,7 @@ public final class VitalsService implements Listener, BuffLookup {
      * &lt;id&gt; = "80/100", &lt;id&gt;_current = "80", &lt;id&gt;_max = "100", &lt;id&gt;_state = normal·low·empty,
      * &lt;id&gt;_empty = "true"/"false", &lt;id&gt;_warning·_warning2 = 0일 때 경고 두 줄(messages.yml vitals.warning·warning2, 아니면 빈 값). 체력은 health·health_current·health_max를 {@link VirtualHealth}가 그대로 주고,
      * health_state·health_empty만 여기서 더한다(체력 낮음 기준은 미결이라 normal·empty만).
-     * 버프는 buff_count, buff_more(6칸을 넘는 수, 없으면 빈 값), buff_more_active, buff_&lt;n&gt;_id·icon·label·time·seconds·uses·active
+     * 버프는 buff_count, buff_more(6칸을 넘는 수, 없으면 빈 값), buff_more_active, buff_&lt;n&gt;_id·icon·label·time·short·seconds·uses·active
      * (n은 1부터, 처음 받은 순서). _active는 "true"/"false"다: BetterHud 조건이 빈 문자열 {@code ''}을 비교하지 못하므로(빈 이름
      * 플레이스홀더로 읽음) 칸이 찼는지는 이 값으로 본다 (UI/UX 2026-12-18).
      * 이 서비스의 키가 아니면 null (다른 플레이스홀더가 처리한다). 읽기 전이면 최대치로 보인다.
@@ -895,8 +906,9 @@ public final class VitalsService implements Listener, BuffLookup {
         return switch (parts[2]) {
             case "id" -> buff.id();
             case "icon" -> kind == null ? "" : kind.icon();
-            case "label" -> kind == null ? buff.id() : kind.label();
+            case "label" -> buffLabel(buff.id());
             case "time" -> BuffTimers.clock(seconds);
+            case "short" -> BuffTimers.brief(seconds);
             case "seconds" -> String.valueOf(seconds);
             case "uses" -> buff.uses() == null ? "" : String.valueOf(buff.uses());
             default -> "";
