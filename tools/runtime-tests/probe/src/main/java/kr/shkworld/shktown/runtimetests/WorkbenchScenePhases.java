@@ -12,6 +12,8 @@ import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.wbInt;
 
 import de.flyingfinger.glyphwork.api.Glyphwork;
 import de.flyingfinger.glyphwork.api.Hitbox;
+import de.flyingfinger.glyphwork.api.Scene;
+import de.flyingfinger.glyphwork.api.View;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -446,22 +448,51 @@ final class WorkbenchScenePhases {
                         + " 안내=" + c.main(() -> List.copyOf(p.take())));
     }
 
-    /** 화면에서 이 자리에 있는 단추가 {@link Bot#buttons()}의 몇 번째인가. 없으면 -1. 단추는 위에서 아래, 왼쪽에서 오른쪽 순서다. */
+    /**
+     * 화면에서 이 자리에 있는 단추가 {@link Bot#buttons()}의 몇 번째인가. 없으면 -1. 단추는 위에서 아래, 왼쪽에서 오른쪽 순서다.
+     * 메뉴 변수는 밖에서 읽을 수 없어 탭과 확인 창의 조합마다 보일 단추를 세고, 클라이언트가 받은 단추 수와 같은 조합을 지금 화면으로 본다.
+     */
     private static int spot(Bot p, int x, int y) {
         var player = p.player();
         var scene = player == null ? null : Glyphwork.get().openScene(player);
         if (scene == null) {
             return -1;
         }
-        var spots = scene.elements().stream().filter(Hitbox.class::isInstance).map(Hitbox.class::cast)
-                .filter(hitbox -> hitbox.onClick() != null)
-                .sorted(java.util.Comparator.comparingInt(Hitbox::y).thenComparingInt(Hitbox::x)).toList();
-        for (int i = 0; i < spots.size(); i++) {
-            if (spots.get(i).x() == x && spots.get(i).y() == y) {
-                return i;
+        int shown = p.buttons().size();
+        var counts = new ArrayList<String>();
+        for (var tab : List.of("sell", "tools")) {
+            for (var ask : tab.equals("tools") ? List.of("none", "0") : List.of("none")) {
+                var view = view(p, scene, java.util.Map.of("page", "list", "view", "card", "tab", tab, "ask", ask));
+                var spots = scene.elements().stream().filter(Hitbox.class::isInstance).map(Hitbox.class::cast)
+                        .filter(hitbox -> hitbox.onClick() != null && (hitbox.visible() == null || hitbox.visible().test(view)))
+                        .sorted(java.util.Comparator.comparingInt(Hitbox::y).thenComparingInt(Hitbox::x)).toList();
+                counts.add(tab + "/" + ask + "=" + spots.size());
+                if (spots.size() != shown) {
+                    continue;
+                }
+                for (int i = 0; i < spots.size(); i++) {
+                    if (spots.get(i).x() == x && spots.get(i).y() == y) {
+                        return i;
+                    }
+                }
+                return -1;
             }
         }
+        lastSpots = "받은 단추 " + shown + ", 셈 " + counts;
         return -1;
+    }
+
+    private static String lastSpots = "";
+
+    private static View view(Bot p, Scene scene, java.util.Map<String, String> vars) {
+        return (View) java.lang.reflect.Proxy.newProxyInstance(WorkbenchScenePhases.class.getClassLoader(), new Class<?>[] {View.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "player" -> p.player();
+                    case "scene" -> scene;
+                    case "get" -> vars.getOrDefault(((String) args[0]).replaceAll(".*[^a-z]", ""), (String) args[1]);
+                    case "set" -> null;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
     }
 
     private static boolean spotNow(Ctx c, Bot p, int x, int y) {
@@ -471,7 +502,7 @@ final class WorkbenchScenePhases {
     private static void pressAt(Ctx c, Bot p, int x, int y) {
         int at = c.main(() -> spot(p, x, y));
         if (at < 0) {
-            throw new IllegalStateException("단추가 없습니다: " + x + "," + y);
+            throw new IllegalStateException("단추가 없습니다: " + x + "," + y + " " + lastSpots);
         }
         press(c, p, at);
         c.ticks(10);
