@@ -566,6 +566,9 @@ permissions:
   shktown.market.reset:
     description: 상점 차단기 해제·수동 차단 (보호 기능이 비정상이면 해제 불가)
     default: false
+  shktown.market.command:
+    description: UltimateShop 명령(/shop) 사용. 일반 유저는 NPC와 화면에서만 거래한다
+    default: op
   shktown.market.bypass:
     description: 상점 보호 기능 비정상 시 점검용 접속만 허용 (상점 거래 차단은 우회하지 않음)
     default: false

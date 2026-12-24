@@ -652,6 +652,20 @@ final class Phases {
                             && c.main(() -> Shop.stones(p.player())) == 1,
                     "구매=" + buy + " 판매=" + sell + " 잔액=" + c.balance(p));
         });
+        c.scenario("G1-shop-command", "POL-061, FARMING-RISK-008", () -> {
+            // 명령을 쓸 수 있는 사람은 창이 열리고 판매도 된다. 막지 않았을 때 일반 유저에게 일어나는 일이다.
+            var staff = c.join("s8_shopcmd", "shktown.market.command");
+            var open = shopCommands(c, staff);
+            var closed = shopCommands(c, p);
+            c.clearInventory(p);
+            c.setBalance(p, 100);
+            c.console("shop quickbuy probe stone " + p.player().getName() + " 1");
+            c.await(() -> Shop.stones(p.player()) == 1, 3_000);
+            int bought = c.main(() -> Shop.stones(p.player()));
+            c.check("G1-shop-command", "POL-061, FARMING-RISK-008", open.opened() && open.earned() > 0
+                            && !closed.opened() && closed.earned() == 0 && closed.stones() == 3 && bought == 1,
+                    "허용된 사람=" + open + " 일반 유저=" + closed + " 콘솔이 대신 산 돌=" + bought);
+        });
         c.scenario("G1-free-price", "MARKET (가격 면제 권한)", () -> {
             // '*' 권한의 운영진: UltimateShop이 돈을 받지 않는다. 그 구매만 거절하고 상점은 계속 열려 있어야 한다.
             var staff = c.join("s8_free", "ultimateshop.bypassprice");
@@ -721,6 +735,27 @@ final class Phases {
                             && !Ctx.has(tx, "처리 대기 경제 거래") && Ctx.has(adminTx, "처리 대기 경제 거래"),
                     "일반 status=" + market + " reset=" + reset + " shktx=" + tx + " 관리자 shktx=" + adminTx);
         });
+    }
+
+    record ShopCommand(boolean opened, double earned, int stones) {}
+
+    /** 돌 3개를 들고 /shop, /shop sellhand, /shop sellall을 직접 친 결과. */
+    private static ShopCommand shopCommands(Ctx c, Bot bot) {
+        c.clearInventory(bot);
+        c.setBalance(bot, 100);
+        c.run(() -> {
+            Shop.giveStones(bot.player(), 3);
+            bot.player().getInventory().setHeldItemSlot(0);
+            bot.player().performCommand("shop");
+        });
+        boolean opened = c.await(() -> bot.player().getOpenInventory().getType()
+                == org.bukkit.event.inventory.InventoryType.CHEST, 2_000);
+        c.run(() -> bot.player().closeInventory());
+        for (var line : List.of("shop sellhand", "ultimateshop:shop sellall")) {
+            c.run(() -> bot.player().performCommand(line));
+            c.ticks(20);
+        }
+        return new ShopCommand(opened, c.balance(bot) - 100, c.main(() -> Shop.stones(bot.player())));
     }
 
     // ---------- F 장애 ----------

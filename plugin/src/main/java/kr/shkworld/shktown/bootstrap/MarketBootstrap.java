@@ -24,6 +24,8 @@ import java.util.logging.Level;
 /** 상점 보호(UltimateShop 거래 차단·접속 조건)와 상점 차단기. DB·설정 오류와 무관하게 다른 초기화보다 먼저 켠다. */
 public final class MarketBootstrap {
     private static final int MARKET_SYNC_PERIOD_SECONDS = 60;
+    private static final String SHOP_COMMAND = "ultimateshop";
+    private static final String SHOP_COMMAND_PERMISSION = "shktown.market.command";
     private final JavaPlugin plugin;
     private MarketProtection marketProtection;
     private ShopBreaker shopBreaker;
@@ -61,6 +63,7 @@ public final class MarketBootstrap {
             marketProtection = MarketProtection.notRequired();
             logger.info("UltimateShop이 없어 상점 보호를 켜지 않습니다.");
         } else {
+            closeShopCommand(messages);
             var vault = plugin.getServer().getServicesManager().getRegistration(Economy.class) != null;
             var version = shop.getPluginMeta().getVersion();
             var verified = VerifiedVersions.ULTIMATESHOP;
@@ -110,6 +113,20 @@ public final class MarketBootstrap {
                 logger.log(Level.WARNING, "상점 차단기 DB 동기화 실패 (상점 거래 차단 유지, " + seconds + "초 후 재시도)", e);
             }
         }, 20L * seconds, 20L * seconds);
+    }
+
+    /**
+     * 일반 유저의 {@code /shop}을 막는다 (POL-061). UltimateShop은 모두에게 메인 메뉴와 sellall, sellhand를 열어 두고, 인자 없는
+     * {@code /shop}은 권한도 확인하지 않아 기본 예제 상점에서 바닐라 물건을 팔 수 있다. NPC와 화면의 거래는 콘솔이 하므로 그대로 된다.
+     */
+    private void closeShopCommand(kr.shkworld.shktown.message.Messages messages) {
+        var command = plugin.getServer().getPluginCommand(SHOP_COMMAND);
+        if (command == null) {
+            plugin.getLogger().severe("UltimateShop의 /shop 명령을 찾지 못해 막지 못했습니다. 일반 유저가 기본 상점에서 거래할 수 있습니다.");
+            return;
+        }
+        command.setPermission(SHOP_COMMAND_PERMISSION);
+        command.permissionMessage(messages.get("common.no-permission"));
     }
 
     /** 차단기 DB 준비. 실패해도 다른 기능은 계속 초기화하고, 상점 거래는 차단 상태로 남는다. */
