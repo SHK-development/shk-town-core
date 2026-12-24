@@ -82,6 +82,16 @@ public record WorkbenchBoard(String filter, int page, int pages, int count, List
         };
     }
 
+    /** 정수면 소수 없이, 아니면 소수 한 자리. */
+    public static String seconds(double value) {
+        return value == Math.rint(value) ? String.valueOf((long) value) : String.format(java.util.Locale.ROOT, "%.1f", value);
+    }
+
+    /** 소수점을 버린다. 보너스를 더하며 생긴 오차로 1이 깎이지는 않게 한다. */
+    public static String percent(double value) {
+        return String.valueOf((int) Math.floor(value + 1e-9));
+    }
+
     /** 화면 그림 이름: 아이템 ID에서 이름공간을 뗀 것. */
     public static String icon(String itemId) {
         return itemId.substring(itemId.indexOf(':') + 1);

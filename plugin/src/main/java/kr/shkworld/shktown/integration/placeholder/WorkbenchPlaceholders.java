@@ -75,24 +75,15 @@ public final class WorkbenchPlaceholders extends PlaceholderExpansion {
             case "recipe_name" -> s.recipeName();
             case "progress" -> String.valueOf((int) Math.floor(s.progress() * 100));
             case "elapsed" -> one(s.elapsedSeconds());
-            case "duration" -> seconds(s.cycleSeconds());
+            case "duration" -> WorkbenchBoard.seconds(s.cycleSeconds());
             case "remaining" -> one(Math.max(0, s.cycleSeconds() - s.elapsedSeconds()));
             case "produced" -> String.valueOf(s.produced());
             case "failed" -> String.valueOf(s.failed());
-            case "rate" -> percent(s.successRate());
+            case "rate" -> WorkbenchBoard.percent(s.successRate());
             case "reason" -> s.reason();
             case "last" -> s.last();
             default -> null;
         };
-    }
-
-    static String seconds(double value) {
-        return value == Math.rint(value) ? String.valueOf((long) value) : one(value);
-    }
-
-    /** 보너스를 더하며 생긴 오차로 1이 깎이지 않게 한다. */
-    static String percent(double value) {
-        return String.valueOf((int) Math.floor(value + 1e-9));
     }
 
     private static String one(double value) {

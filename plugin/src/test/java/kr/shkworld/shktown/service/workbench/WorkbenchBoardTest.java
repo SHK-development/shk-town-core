@@ -48,6 +48,15 @@ class WorkbenchBoardTest {
     }
 
     @Test
+    void rateDropsDecimalsAndWholeSecondsHaveNone() {
+        assertEquals("60", WorkbenchBoard.percent(60));
+        assertEquals("61", WorkbenchBoard.percent(61.9));
+        assertEquals("58", WorkbenchBoard.percent(0.58 * 100));
+        assertEquals("5", WorkbenchBoard.seconds(5));
+        assertEquals("4.5", WorkbenchBoard.seconds(4.5));
+    }
+
+    @Test
     void unusedLinesAreEmptyAndUnknownKeysAreLeftToOthers() {
         assertEquals("", board.value("list_3_id"));
         assertEquals("", board.value("input_3_icon"));
