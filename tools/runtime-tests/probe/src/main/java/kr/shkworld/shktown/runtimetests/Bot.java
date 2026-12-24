@@ -37,6 +37,7 @@ final class Bot {
     volatile String kickReason;
     /** 받은 대화창(Glyphwork 화면) 수. */
     volatile int dialogs;
+    private net.minecraft.server.dialog.Dialog dialog;
 
     private Bot(String name, UUID id, ServerPlayer handle) {
         this.name = name;
@@ -204,6 +205,16 @@ final class Bot {
         handle.doTick();
     }
 
+    /** 마지막으로 받은 대화창에서 ESC를 누른다. 클라이언트처럼 그 대화창의 취소 동작을 서버에 보낸다. */
+    void escape() {
+        var click = dialog.onCancel().flatMap(action -> action.createAction(java.util.Map.of())).orElseThrow();
+        if (!(click instanceof net.minecraft.network.chat.ClickEvent.Custom custom)) {
+            throw new IllegalStateException("서버로 보내는 취소 동작이 아닙니다: " + click);
+        }
+        handle.connection.handleCustomClickAction(
+                new net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket(custom.id(), custom.payload()));
+    }
+
     /** 매 틱 장비 칸의 변화를 살펴 장비 변경 이벤트를 낸다. 실제 접속은 연결이 플레이어를 틱하면서 하는 일이다. */
     void detectEquipment() {
         handle.detectEquipmentUpdates();
@@ -275,8 +286,9 @@ final class Bot {
         if (recent.size() > 14) {
             recent.removeFirst();
         }
-        if (packet instanceof net.minecraft.network.protocol.common.ClientboundShowDialogPacket) {
+        if (packet instanceof net.minecraft.network.protocol.common.ClientboundShowDialogPacket show) {
             dialogs++;
+            dialog = show.dialog().value();
         }
         if (types.size() < 40) {
             types.add(packet.getClass().getSimpleName());

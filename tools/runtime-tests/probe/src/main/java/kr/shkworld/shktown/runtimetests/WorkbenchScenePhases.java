@@ -1,0 +1,265 @@
+package kr.shkworld.shktown.runtimetests;
+
+import static kr.shkworld.shktown.runtimetests.CraftingPhases.*;
+import static kr.shkworld.shktown.runtimetests.Phases.T;
+import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.active;
+import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.owned;
+import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.resetBots;
+import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.startRecipe;
+import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.topSize;
+import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.wb;
+import static kr.shkworld.shktown.runtimetests.WorkbenchPhases.wbInt;
+
+import de.flyingfinger.glyphwork.api.Glyphwork;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
+
+import java.nio.file.Files;
+import java.util.ArrayList;
+
+/**
+ * 작업대 Glyphwork 화면의 안전성 (workbench.md, workbench.yml glyphwork). 실제 Glyphwork로 화면을 열고, 생산 중에 화면을 떠나는
+ * 여러 경우에 생산이 멈추고 재료·결과·이용료가 회차 수와 맞는지 본다. 설정은 crafting 단계와 같다 (axe_e 성공 100%, 1초).
+ *
+ * <p>axe_e 한 번에 드는 것: 구리 3, 목재 3, 망치 1, 도면 1, 이용료 100원. 얻는 것: 도끼 1.
+ * 서버 저장소에 shk-workbench 메뉴가 없으면 run.ps1이 값만 보이는 시험용 메뉴를 넣는다.
+ * 한계: 다시 그릴 때의 깜빡임과 마우스 위치는 실제 클라이언트에서 본다.
+ */
+final class WorkbenchScenePhases {
+    private static final String REFS = "workbench.md, workbench.yml glyphwork";
+    private static final String MENU = "shk-workbench";
+    private static final int SETS = 8;
+    private static final double MONEY = 10_000;
+
+    private WorkbenchScenePhases() {
+    }
+
+    static String run(Ctx c) throws Exception {
+        resetBots(c, "ws_main");
+        var p = c.join("ws_main");
+        c.console("shkpro grant " + p.name + " crafting " + Ctx.ADMIN_REASON);
+        c.await(() -> owned(c, p, "crafting") == 1, T);
+        c.console("shkpro equip " + p.name + " crafting " + Ctx.ADMIN_REASON);
+        c.await(() -> active(c, p, "crafting") == 1, T);
+
+        c.scenario("WS-open", REFS, () -> {
+            supply(c, p);
+            boolean opened = open(c, p);
+            boolean list = wbInt(c, p, "list_count") > 0 && !wb(c, p, "list_1_name").isBlank() && !wb(c, p, "list_1_icon").isBlank();
+            c.command(p, "작업대 레시피 axe_e", null, 300);
+            c.ticks(5);
+            var detail = wb(c, p, "recipe") + " 재료 " + wb(c, p, "input_count") + "줄, 첫 줄 " + wb(c, p, "input_1_owned") + "/"
+                    + wb(c, p, "input_1_required") + ", 이용료 " + wb(c, p, "fee") + ", 막힌 이유 [" + wb(c, p, "block") + "]";
+            boolean right = wb(c, p, "recipe").equals("axe_e") && wb(c, p, "input_count").equals("4")
+                    && wb(c, p, "input_1_owned").equals("24") && wb(c, p, "input_1_required").equals("3")
+                    && wb(c, p, "fee").equals("100") && wb(c, p, "block").isEmpty();
+            c.command(p, "작업대 필터 craftable", null, 300);
+            c.ticks(5);
+            boolean filtered = wb(c, p, "filter").equals("craftable") && wb(c, p, "list_count").equals("1")
+                    && wb(c, p, "list_1_id").equals("axe_e") && wb(c, p, "list_1_status").equals("ok");
+            c.command(p, "작업대 필터 all", null, 300);
+            c.ticks(5);
+            c.check("WS-open", REFS, opened && list && right && filtered && showing(c, p),
+                    "열림=" + opened + " 목록=" + list + " 고른 레시피=" + detail + " 제작 가능만=" + filtered);
+            c.command(p, "작업대 닫기", null, 300);
+            c.check("WS-close-button", REFS, c.await(() -> closed(c, p) && !showingNow(p), 3_000), "작업대 닫기로 화면과 세션이 함께 닫힘");
+        });
+
+        c.scenario("WS-cycle", REFS, () -> {
+            int before = begin(c, p);
+            boolean twice = c.await(() -> wbInt(c, p, "produced") >= 2, 20_000);
+            boolean stays = showing(c, p);
+            var gained = wb(c, p, "gained");
+            int redraws = p.dialogs - before;
+            c.command(p, "작업대 중단", null, 300);
+            c.ticks(30);
+            var books = books(c, p, wbInt(c, p, "produced"));
+            c.check("WS-cycle", REFS, twice && stays && !gained.isBlank() && redraws >= 4 && books.ok && showing(c, p),
+                    "2회 생산=" + twice + " 화면 유지=" + stays + " 얻은 것=[" + gained + "] 다시 그림=" + redraws + " " + books.text);
+            c.command(p, "작업대 닫기", null, 300);
+        });
+
+        leave(c, p, "WS-esc", "ESC(대화창의 닫기 동작을 클라이언트처럼 보냄)", p::escape, () -> Glyphwork.get().openScene(p.player()) == null);
+        leave(c, p, "WS-switch", "다른 Glyphwork 화면을 엶",
+                () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "shkui open shk-settings " + p.name),
+                () -> Glyphwork.get().openScene(p.player()) != null && !showingNow(p));
+        leave(c, p, "WS-chest", "상자 창을 엶",
+                () -> p.player().openInventory(Bukkit.createInventory(null, 27)), () -> topSize(p) == 27);
+        c.run(() -> p.player().closeInventory());
+        var home = c.main(() -> p.player().getLocation());
+        leave(c, p, "WS-away", "작업대에서 30칸 떨어짐", () -> p.player().teleport(home.clone().add(30, 0, 0)), () -> !showingNow(p));
+        c.run(() -> p.player().teleport(home));
+
+        c.scenario("WS-full", REFS, () -> {
+            supply(c, p);
+            open(c, p);
+            c.run(() -> {
+                var inventory = p.player().getInventory();
+                for (int slot = 0; slot < 36; slot++) {
+                    if (inventory.getItem(slot) == null) {
+                        inventory.setItem(slot, new ItemStack(Material.DIRT, 64));
+                    }
+                }
+                // 망치나 도면이 비우는 칸도 결과가 들어갈 자리다. 한 묶음으로 만들어 자리가 나지 않게 한다.
+                for (int slot = 0; slot < 36; slot++) {
+                    var stack = inventory.getItem(slot);
+                    if (stack != null && stack.getType() != Material.DIRT && stack.getAmount() == 1) {
+                        stack.setAmount(2);
+                    }
+                }
+            });
+            var before = held(c, p);
+            startRecipe(c, p, "axe_e");
+            c.ticks(40);
+            var after = held(c, p);
+            c.check("WS-full", REFS, !wb(c, p, "state").equals("running") && before.equals(after) && c.balance(p) == MONEY
+                            && !wb(c, p, "block").isBlank() && showing(c, p),
+                    "상태=" + wb(c, p, "state") + "(" + wb(c, p, "reason") + ") 안내=[" + wb(c, p, "block") + "] 전=" + before + " 뒤=" + after
+                            + " 잔액=" + c.balance(p));
+            c.command(p, "작업대 닫기", null, 300);
+        });
+
+        c.scenario("WS-spam", REFS, () -> {
+            supply(c, p);
+            open(c, p);
+            c.command(p, "작업대 레시피 axe_e", null, 300);
+            for (int round = 0; round < 12; round++) {
+                c.run(() -> {
+                    for (int press = 0; press < 10; press++) {
+                        p.player().performCommand("작업대 시작");
+                    }
+                    p.player().performCommand("작업대 중단");
+                    p.player().performCommand("작업대 시작");
+                    p.player().performCommand("작업대 레시피 axe_e");
+                });
+                c.ticks(4);
+            }
+            c.run(() -> p.player().performCommand("작업대 시작"));
+            c.await(() -> c.count(p, AXE) >= 1, 10_000);
+            c.command(p, "작업대 중단", null, 300);
+            c.ticks(30);
+            var books = books(c, p, c.count(p, AXE));
+            c.check("WS-spam", REFS, books.ok && c.count(p, AXE) >= 1 && showing(c, p), "한 틱에 열 번씩 눌러도 " + books.text);
+            c.command(p, "작업대 닫기", null, 300);
+        });
+
+        c.scenario("WS-quit", REFS, () -> {
+            begin(c, p);
+            c.await(() -> wbInt(c, p, "produced") >= 1, 20_000);
+            c.ticks(8);
+            c.run(p::quit);
+            c.ticks(40);
+            var back = c.join(p.name);
+            c.ticks(20);
+            var books = books(c, back, c.count(back, AXE));
+            c.check("WS-quit", REFS, books.ok && c.count(back, AXE) >= 1 && closed(c, back), "생산 중 접속 종료 뒤 다시 들어와 " + books.text);
+            boolean again = open(c, back);
+            c.check("WS-reopen", REFS, again, "다시 들어온 뒤 작업대를 다시 열 수 있음=" + again);
+            c.command(back, "작업대 닫기", null, 300);
+            c.ticks(10);
+
+            c.console("shkworkbench open " + back.name + " " + STATION + " menu");
+            boolean chest = c.await(() -> topSize(back) >= 27, T);
+            c.check("WS-menu", REFS, chest && !showing(c, back), "같은 작업대를 menu로 열면 기존 상자 화면=" + chest);
+            c.run(() -> back.player().closeInventory());
+            c.ticks(10);
+            missing(c, back);
+        });
+        return "stop";
+    }
+
+    /** 메뉴 파일이 없으면 잠시 기다린 뒤 작업대를 닫아 자리를 비운다. */
+    private static void missing(Ctx c, Bot bot) throws java.io.IOException {
+        var file = Bukkit.getPluginManager().getPlugin("SHKTown").getDataFolder().toPath().resolve("workbench.yml");
+        var shipped = Files.readString(file);
+        try {
+            Files.writeString(file, shipped.replaceFirst("menu: '?" + MENU + "'?", "menu: shk-no-such-menu"));
+            c.console("shktown reload workbench " + Ctx.ADMIN_REASON);
+            c.ticks(20);
+            c.run(bot::take);
+            c.console("shkworkbench open " + bot.name + " " + STATION + " glyphwork");
+            boolean held = c.await(() -> !closed(c, bot), T);
+            boolean freed = c.await(() -> closed(c, bot), 10_000);
+            c.check("WS-missing-menu", REFS, held && freed, "열림=" + held + " 화면이 없어 닫힘=" + freed + " 안내=" + c.main(bot::take));
+        } finally {
+            Files.writeString(file, shipped);
+            c.console("shktown reload workbench " + Ctx.ADMIN_REASON);
+            c.ticks(20);
+        }
+    }
+
+    /** 생산 중에 화면을 떠난다: 세션이 닫히고, 그 뒤로 아무것도 더 쓰거나 얻지 않으며, 쓴 것과 얻은 것이 맞는다. */
+    private static void leave(Ctx c, Bot p, String id, String how, Runnable leave, java.util.function.BooleanSupplier after) {
+        c.scenario(id, REFS, () -> {
+            begin(c, p);
+            boolean made = c.await(() -> wbInt(c, p, "produced") >= 1, 20_000);
+            c.ticks(8);
+            int axes = c.count(p, AXE);
+            c.run(leave);
+            c.ticks(3);
+            boolean closed = closed(c, p);
+            c.ticks(60);
+            var books = books(c, p, c.count(p, AXE));
+            boolean state = c.main(after::getAsBoolean);
+            c.check(id, REFS, made && closed && state && c.count(p, AXE) == axes && books.ok,
+                    how + ": 3틱 안에 닫힘=" + closed + " 그 뒤 화면=" + state + " 떠날 때 도끼=" + axes + " " + books.text);
+        });
+    }
+
+    /** 재료를 채우고 화면을 열어 생산을 시작한다. @return 시작 전까지 받은 대화창 수 */
+    private static int begin(Ctx c, Bot p) {
+        supply(c, p);
+        open(c, p);
+        int before = p.dialogs;
+        startRecipe(c, p, "axe_e");
+        return before;
+    }
+
+    private static void supply(Ctx c, Bot p) {
+        c.clearInventory(p);
+        c.give(p, COPPER, 3 * SETS);
+        c.give(p, LUMBER, 3 * SETS);
+        c.give(p, HAMMER_E, SETS);
+        c.give(p, BP_AXE, SETS);
+        c.setBalance(p, MONEY);
+    }
+
+    private static boolean open(Ctx c, Bot p) {
+        c.console("shkworkbench open " + p.name + " " + STATION + " glyphwork");
+        return c.await(() -> showingNow(p) && !closed(c, p), T);
+    }
+
+    private static boolean closed(Ctx c, Bot p) {
+        return wb(c, p, "state").equals("closed");
+    }
+
+    private static boolean showing(Ctx c, Bot p) {
+        return c.main(() -> showingNow(p));
+    }
+
+    private static boolean showingNow(Bot p) {
+        var player = p.player();
+        var scene = player == null ? null : Glyphwork.get().openScene(player);
+        return scene != null && scene.id().startsWith("menu:" + MENU);
+    }
+
+    private static java.util.List<Integer> held(Ctx c, Bot p) {
+        var held = new ArrayList<Integer>();
+        for (var id : java.util.List.of(COPPER, LUMBER, HAMMER_E, BP_AXE, AXE)) {
+            held.add(c.count(p, id));
+        }
+        return held;
+    }
+
+    private record Books(boolean ok, String text) {
+    }
+
+    /** 쓴 재료·망치·도면·돈이 만든 수와 맞는가. */
+    private static Books books(Ctx c, Bot p, int made) {
+        var held = held(c, p);
+        double spent = MONEY - c.balance(p);
+        boolean ok = held.equals(java.util.List.of(3 * (SETS - made), 3 * (SETS - made), SETS - made, SETS - made, made)) && spent == 100 * made;
+        return new Books(ok, "만든 수=" + made + " 남은 구리·목재·망치·도면, 도끼=" + held + " 쓴 돈=" + spent);
+    }
+}

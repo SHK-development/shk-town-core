@@ -565,6 +565,25 @@ function Add-Overlay {
     Write-Host "[RT] 오버레이 적용: $root (바꾼 파일 $($replaced.Count)개, 새 파일 $($created.Count)개)"
 }
 
+# 실제 Glyphwork로 화면을 여는 단계(taxi-map, workbench-scene). 설정과 그림은 ItemsBranch, 저장소에 없는 글꼴 파일은 서버 폴더에서 읽는다.
+function Install-Glyphwork {
+    $archive = Join-Path $Work 'glyphwork.tar'
+    git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/Glyphwork
+    & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $archive -C $Server
+    if ($LASTEXITCODE -ne 0) { throw "tar 풀기 실패 (exit $LASTEXITCODE)" }
+    Remove-RtPath $archive
+    $fonts = Join-Path $Server 'plugins\Glyphwork\fonts'
+    New-Item -ItemType Directory -Force $fonts | Out-Null
+    Copy-Item (Join-Path $ServerRepo 'plugins\Glyphwork\fonts\*.ttf') $fonts -Force
+    Copy-Item (Join-Path $Server 'plugins-extra\Glyphwork-1.5.0.jar') (Join-Path $Server 'plugins\Glyphwork-1.5.0.jar') -Force
+}
+function Uninstall-Glyphwork {
+    $jar = Join-Path $Server 'plugins\Glyphwork-1.5.0.jar'
+    for ($i = 0; $i -lt 30 -and (Test-Path $jar); $i++) {
+        Remove-RtPath $jar
+        if (Test-Path $jar) { Start-Sleep -Seconds 2 }
+    }
+}
 function Write-FromRepo([string]$RepoPath, [string]$Target) {
     $text = git -C $ServerRepo show "${ItemsBranch}:$RepoPath" | Out-String
     if ($LASTEXITCODE -ne 0) { throw "서버 저장소 $ItemsBranch 에 없음: $RepoPath" }
@@ -1078,7 +1097,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
         }
-        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash', 'stack', 'load-workbench', 'crafting', 'buff' } {
+        { $_ -in 'workbench', 'workbench-crash', 'after-workbench-crash', 'stack', 'load-workbench', 'crafting', 'workbench-scene', 'buff' } {
             # S16: PlaceholderAPI·SHKShopStock·목재 상점을 이 단계에서만 넣는다. 생산 주기 1초, 목재 가공대 블록 world,3,-60,3.
             # stack(최대 스택 20 검증)은 같은 설정을 쓰되 재고 플러그인 없이 다량 구매한다.
             $extras = @('PlaceholderAPI-2.12.3.jar')
@@ -1100,7 +1119,7 @@ function Invoke-PhaseStep([string]$phase) {
                 Write-Text (Join-Path $coreData $f) $text
             }
             # crafting(제작 CraftingPhases): 생산 1초, 확률을 결정적으로 바꾼다. 제작 브랜치(crafting.yml 있음)에서만 돈다.
-            if ($phase -eq 'crafting') {
+            if ($phase -in 'crafting', 'workbench-scene') {
                 $craftYml = Join-Path $res 'crafting.yml'
                 if (-not (Test-Path $craftYml)) { throw 'crafting.yml이 없습니다: 제작 기능이 있는 브랜치에서 실행하세요.' }
                 $text = [System.IO.File]::ReadAllText($craftYml, [System.Text.Encoding]::UTF8)
@@ -1160,7 +1179,18 @@ function Invoke-PhaseStep([string]$phase) {
                 $smeltText = $smeltText -replace '(?m)^(\s+secret-shop-items:) true', '$1 false'
                 Write-Text $smeltShop $smeltText
             }
+            if ($phase -eq 'workbench-scene') {
+                Install-Glyphwork
+                # 화면은 서버 저장소의 메뉴가 그린다. 아직 없는 브랜치에서는 값만 보이는 메뉴로 열고 닫기를 본다.
+                $menu = Join-Path $Server 'plugins\Glyphwork\menus\shk-workbench.yml'
+                if (-not (Test-Path $menu)) {
+                    Write-Text $menu (@('title: " "', 'width: 248', 'height: 224', 'font: vanilla', 'elements:',
+                            '  - {type: label, x: 8, y: 8, text: "%shkworkbench_recipe_name% %shkworkbench_state% %shkworkbench_progress%"}',
+                            '  - {type: label, x: 8, y: 20, text: "%shkworkbench_block% %shkworkbench_gained%"}') -join "`n")
+                }
+            }
             try { Invoke-Phase $phase } finally {
+                if ($phase -eq 'workbench-scene') { Uninstall-Glyphwork }
                 Remove-RtPath $uses
                 if ($phase -eq 'stack') { Write-CoreConfig $coreUrl }
                 foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml', 'workbench.yml', 'crafting.yml')) {
@@ -1207,22 +1237,8 @@ function Invoke-PhaseStep([string]$phase) {
             # 택시 약도 (TRANSIT-REQ-071): 실제 Glyphwork로 화면을 연다. 설정과 그림은 ItemsBranch, 저장소에 없는 글꼴 파일은 서버 폴더에서 읽는다.
             # 앞 단계가 등록한 정류장이 시험 약도 범위 밖이면 목록 화면이 열리므로 지점을 비우고 시작한다.
             Copy-Item (Join-Path $PSScriptRoot '..\..\plugin\src\main\resources\locations.yml') (Join-Path $coreData 'locations.yml') -Force
-            $archive = Join-Path $Work 'glyphwork.tar'
-            git -C $ServerRepo archive --format=tar -o $archive $ItemsBranch plugins/Glyphwork
-            & (Join-Path $env:SystemRoot 'System32\tar.exe') -xf $archive -C $Server
-            if ($LASTEXITCODE -ne 0) { throw "tar 풀기 실패 (exit $LASTEXITCODE)" }
-            Remove-RtPath $archive
-            $fonts = Join-Path $Server 'plugins\Glyphwork\fonts'
-            New-Item -ItemType Directory -Force $fonts | Out-Null
-            Copy-Item (Join-Path $ServerRepo 'plugins\Glyphwork\fonts\*.ttf') $fonts -Force
-            $jar = Join-Path $Server 'plugins\Glyphwork-1.5.0.jar'
-            Copy-Item (Join-Path $Server 'plugins-extra\Glyphwork-1.5.0.jar') $jar -Force
-            try { Invoke-Phase $phase } finally {
-                for ($i = 0; $i -lt 30 -and (Test-Path $jar); $i++) {
-                    Remove-RtPath $jar
-                    if (Test-Path $jar) { Start-Sleep -Seconds 2 }
-                }
-            }
+            Install-Glyphwork
+            try { Invoke-Phase $phase } finally { Uninstall-Glyphwork }
         }
         { $_ -in 'slaughter', 'load-slaughter' } {
             # 도축장 (slaughter.md 8.2): MythicMobs 동물(서버 저장소 mobs/slaughter)과 샌드박스 전용 우리 4개. 제한시간 12초, 완료 대기 1초.

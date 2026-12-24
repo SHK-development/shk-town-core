@@ -96,6 +96,7 @@ final class Phases {
             case "health-stop", "after-health-stop" -> HealthPhases.stop(c);
             case "medical", "medical-crash", "after-medical-crash" -> MedicalPhases.run(c);
             case "crafting" -> CraftingPhases.run(c);
+            case "workbench-scene" -> WorkbenchScenePhases.run(c);
             case "bus" -> BusPhases.run(c);
             case "taxi-train", "after-taxi-train" -> TaxiTrainPhases.run(c);
             case "taxi-map" -> TaxiMapPhases.run(c);
