@@ -1075,6 +1075,7 @@ function Invoke-PhaseStep([string]$phase) {
             }
             $papi = Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar'
             if ($phase -eq 'farming') {
+                Install-Glyphwork # 농사 상점의 라이센스 구매 단추(MenuButtonPhases)
                 # 농지 서류 값(%shktown_farm_*%) 확인
                 Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') $papi -Force
                 # 씨앗 소모 방지 버프를 주는 시험 장비 하나 (장비 품목은 경찰 장비 말고는 기획 대기다).
@@ -1084,6 +1085,7 @@ function Invoke-PhaseStep([string]$phase) {
                 Write-Text (Join-Path $coreData 'equipment.yml') ($seedGear -replace $EquipItems, "$seedItem`n")
             }
             try { Invoke-Phase $phase } finally {
+                if ($phase -eq 'farming') { Uninstall-Glyphwork }
                 Remove-RtPath (Join-Path $coreData 'equipment.yml')
                 # 다른 단계는 기본 farming.yml(구역 없음)로 돌아간다. after-farming은 farming과 같은 설정을 쓴다.
                 if ($phase -ne 'farming') { Remove-RtPath $farmingYml }

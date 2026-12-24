@@ -163,7 +163,9 @@ final class BenchScreenPhases {
         boolean both = c.await(() -> showing(first, SMELT.menu) && showing(second, SMELT.menu), T);
         c.ticks(25);
         for (var p : List.of(first, second)) {
-            pressAt(c, p, CRAFTABLE[0], CRAFTABLE[1]);
+            if (!wb(c, p, "filter").equals("craftable")) { // 필터는 닫아도 기억되고, 고른 필터는 단추가 아니다
+                pressAt(c, p, CRAFTABLE[0], CRAFTABLE[1]);
+            }
             pressAt(c, p, 8, 44);
         }
         pressAt(c, first, START[0], START[1]);
@@ -212,7 +214,10 @@ final class BenchScreenPhases {
         WorkbenchPhases.purchaseMaterials(c, p);
         c.commandAny(p, "목공 라이센스구매", T, "구매했", "충족하지", "이미");
         boolean bought = c.await(() -> c.count(p, WorkbenchPhases.WOOD_CERT) == 1, T);
-        c.run(p::take);
+        c.run(() -> {
+            p.take();
+            p.player().getInventory().setHeldItemSlot(4); // 자격증을 손에 들고 누르면 그대로 장착된다
+        });
         use(c, p, bench);
         boolean told = c.await(() -> p.saw("우클릭해 장착"), T);
         var said = c.main(p::take);

@@ -21,7 +21,6 @@ final class MenuButtonPhases {
 
     static void run(Ctx c) {
         c.scenario("MB-slaughter-entry", "프리알파 재검증 59", () -> slaughterEntry(c));
-        c.scenario("MB-farming-license", "프리알파 재검증 42, POL-052", () -> farmingLicense(c));
         c.scenario("MB-shop-sell", "프리알파 재검증 17", () -> shopSell(c));
     }
 
@@ -67,7 +66,8 @@ final class MenuButtonPhases {
         return HealthPhases.ph(c, p.id, "status_skinning_enter_chicken_state");
     }
 
-    private static void farmingLicense(Ctx c) {
+    /** 농사가 켜진 {@code farming} 단계에서 돈다. */
+    static void farmingLicense(Ctx c) {
         var p = c.join("mb_farm");
         c.clearInventory(p);
         c.console("shklicense revoke mb_farm farming " + Ctx.ADMIN_REASON);

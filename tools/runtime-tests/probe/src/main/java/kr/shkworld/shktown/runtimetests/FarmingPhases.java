@@ -986,6 +986,8 @@ final class FarmingPhases {
         });
 
         // 재시작 준비: 주인 있는 밭 바닥을 다른 블록으로 바꿔 둔다. 켤 때 되돌리거나 화분을 깔면 안 된다 (FARM-M4).
+        c.scenario("MB-farming-license", "프리알파 재검증 42, POL-052", () -> MenuButtonPhases.farmingLicense(c));
+
         c.scenario("FARM-M0-restart-prep", "FARMING-REQ-002 (맵 덮어쓰기 금지)", () -> {
             var p = farmer(c, "s8fm_keep", 9, 0);
             boolean claimed = claim(c, p, 1, 13);
