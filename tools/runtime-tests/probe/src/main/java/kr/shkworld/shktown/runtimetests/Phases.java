@@ -1307,6 +1307,27 @@ final class Phases {
             c.run(() -> nodesAt(site).forEach(org.bukkit.entity.Entity::remove));
         });
 
+        c.scenario("WEAR-woodcutting", "프리알파 결과 78", () -> {
+            c.console("shklicense give " + p.name + " woodcutting " + Ctx.ADMIN_REASON);
+            c.ticks(20);
+            var site = nodeSite(c, world, 140.5, 40.5);
+            c.console("mm mobs spawn node_wood_oak 1 " + world.getName() + "," + site.getX() + "," + site.getY() + "," + site.getZ());
+            java.util.function.Supplier<List<org.bukkit.entity.Entity>> trees = () -> new ArrayList<>(world.getNearbyEntities(site, 0.6, 1.0, 0.6,
+                    e -> e.getScoreboardTags().contains("shk_oak_node")));
+            boolean stands = c.await(() -> !trees.get().isEmpty(), 10_000);
+            c.run(() -> p.player().getInventory().setItemInMainHand(Ctx.item(WOODCUTTING.tool, 1)));
+            boolean first = harvest(c, p, site, WOODCUTTING.m1, 20_000);
+            int once = damage(c, p);
+            c.run(p::startUsingMainHand);
+            c.ticks(20);
+            c.run(p::stopUsing);
+            c.ticks(40);
+            int stopped = damage(c, p);
+            c.check("WEAR-woodcutting", "도끼로 한 번 베면 1 닳고, 중간에 멈추면 닳지 않는다", stands && first && once == 1 && stopped == 1,
+                    "나무=" + stands + " 벌목=" + first + " 한 번 뒤=" + once + " 멈춘 뒤=" + stopped);
+            c.run(() -> trees.get().forEach(org.bukkit.entity.Entity::remove));
+        });
+
         c.scenario("A12-prepare-restart", "RESOURCE-NODE-AC-004·011", () -> {
             var site2 = nodeSite(c, world, 60.5, 60.5);
             var site3 = nodeSite(c, world, 80.5, 80.5);
@@ -1397,7 +1418,12 @@ final class Phases {
 
     /** 손에 든 곡괭이로 1회 채집한다. */
     static boolean harvestWithHeld(Ctx c, Bot p, Location site, long timeout) {
-        int before = c.count(p, MINING.m1);
+        return harvest(c, p, site, MINING.m1, timeout);
+    }
+
+    /** 손에 든 도구로 1회 채집한다. {@code drop}이 늘면 true. */
+    private static boolean harvest(Ctx c, Bot p, Location site, String drop, long timeout) {
+        int before = c.count(p, drop);
         c.run(() -> {
             var eye = new Location(site.getWorld(), site.getX() - 2, site.getY(), site.getZ());
             var target = site.clone().add(0, 0.4, 0);
@@ -1406,7 +1432,7 @@ final class Phases {
         });
         c.ticks(5);
         c.run(p::startUsingMainHand);
-        boolean got = c.await(() -> Ctx.count(p.player(), MINING.m1) > before, timeout);
+        boolean got = c.await(() -> Ctx.count(p.player(), drop) > before, timeout);
         c.run(p::stopUsing);
         c.ticks(10);
         return got;

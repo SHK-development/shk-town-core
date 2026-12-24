@@ -89,6 +89,8 @@ final class WorkbenchScenePhases {
             c.scenario("WS-every-button", REFS, () -> everyButton(c, p));
             c.scenario("WS-notice", REFS, () -> notices(c, p));
             c.scenario("WS-license-tab", "CRAFT-REQ-001", () -> licenseTab(c));
+            BenchScreenPhases.run(c);
+            MenuButtonPhases.run(c);
         }
 
         leave(c, p, "WS-esc", "ESC(대화창의 닫기 동작을 클라이언트처럼 보냄)", p::escape,
@@ -464,11 +466,11 @@ final class WorkbenchScenePhases {
         return -1;
     }
 
-    private static boolean spotNow(Ctx c, Bot p, int x, int y) {
+    static boolean spotNow(Ctx c, Bot p, int x, int y) {
         return c.main(() -> spot(p, x, y)) >= 0;
     }
 
-    private static void pressAt(Ctx c, Bot p, int x, int y) {
+    static void pressAt(Ctx c, Bot p, int x, int y) {
         int at = c.main(() -> spot(p, x, y));
         if (at < 0) {
             throw new IllegalStateException("단추가 없습니다: " + x + "," + y);

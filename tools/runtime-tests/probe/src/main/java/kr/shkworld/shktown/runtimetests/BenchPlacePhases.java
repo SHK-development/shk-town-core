@@ -221,7 +221,7 @@ final class BenchPlacePhases {
         });
     }
 
-    private static Bot worker(Ctx c, String name, String license) {
+    static Bot worker(Ctx c, String name, String license) {
         var bot = c.join(name);
         c.run(() -> bot.player().setGameMode(GameMode.SURVIVAL));
         c.console("shkpro grant " + name + " " + license + " " + Ctx.ADMIN_REASON);
@@ -232,13 +232,13 @@ final class BenchPlacePhases {
         return bot;
     }
 
-    private static Location place(Ctx c, Bot admin, String id, Location at, Material type) {
+    static Location place(Ctx c, Bot admin, String id, Location at, Material type) {
         c.run(() -> at.getBlock().setType(type));
         TransitProbe.registerBlock(c, admin, id, at.clone().add(0, 1, 0));
         return at;
     }
 
-    private static void use(Ctx c, Bot bot, Location bench) {
+    static void use(Ctx c, Bot bot, Location bench) {
         c.run(() -> bot.player().teleport(bench.clone().add(0, 0, 1.5)));
         TransitProbe.useBlock(c, bot, bench.clone().add(0, 1, 0));
     }

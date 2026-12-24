@@ -58,6 +58,7 @@ final class ProfilePhases {
         behind(c, seer, other);
         contact(c, seer, other);
         transfer(c, seer, other);
+        transferAmount(c, seer, other);
         trade(c, seer, other);
         gone(c, seer, other);
         return "stop";
@@ -336,6 +337,37 @@ final class ProfilePhases {
             c.check("PROF-transfer", REFS, closed && target.equals(OTHER) && opened.equals(List.of("open shk-transfer " + SEER)),
                     "연 화면 " + opened + ", 창 닫힘 " + closed + ", 받는 사람 '" + target + "', 제목 '"
                     + title(c, seer) + "'");
+        });
+    }
+
+    /** 금액을 띄어 적어도 적은 그대로만 나가고, 뜻이 분명하지 않은 금액은 앞의 확인까지 지운다. */
+    private static void transferAmount(Ctx c, Bot seer, Bot other) {
+        c.scenario("PROF-transfer-amount", "송금 금액 띄어쓰기 (PM 2026-12-24)", () -> {
+            var wrong = new java.util.ArrayList<String>();
+            for (var text : List.of("5000 원", "5,000 원", "5 000", "5000원")) {
+                c.setBalance(seer, 100_000);
+                c.setBalance(other, 0);
+                c.commandAny(seer, "송금 " + OTHER + " " + text, T, "5,000원", "적어 주세요");
+                boolean before = c.balance(other) == 0;
+                c.command(seer, "송금 확인", null, 300);
+                c.await(() -> c.balance(other) > 0, T);
+                if (!before || c.balance(other) != 5_000 || c.balance(seer) != 95_000) {
+                    wrong.add(text + " → " + c.balance(seer) + "/" + c.balance(other));
+                }
+                c.sleep(1_000);
+            }
+            for (var text : List.of("5 0", "50,00", "5만", "0", "-5000", "5000 5000")) {
+                c.setBalance(seer, 100_000);
+                c.setBalance(other, 0);
+                c.commandAny(seer, "송금 " + OTHER + " 7000", T, "7,000원");
+                var said = c.commandAny(seer, "송금 " + OTHER + " " + text, T, "숫자로 적어 주세요");
+                c.command(seer, "송금 확인", null, 300);
+                c.sleep(1_500);
+                if (!Ctx.has(said, "숫자로 적어 주세요") || c.balance(other) != 0 || c.balance(seer) != 100_000) {
+                    wrong.add(text + " → " + c.balance(seer) + "/" + c.balance(other) + " " + said);
+                }
+            }
+            c.check("PROF-transfer-amount", "띄어 쓴 5,000원은 5,000원만, 잘못 적은 금액은 확인해도 나가지 않음", wrong.isEmpty(), "어긋난 것=" + wrong);
         });
     }
 

@@ -1181,6 +1181,11 @@ function Invoke-PhaseStep([string]$phase) {
             }
             if ($phase -eq 'workbench-scene') {
                 Install-Glyphwork
+                # 도축장 입장 단추(MenuButtonPhases): 샌드박스 우리 하나. 퇴장 0,-60,0 / 닭 우리 (10,-60,10)
+                $skin = [System.IO.File]::ReadAllText((Join-Path $res 'skinning.yml'), [System.Text.Encoding]::UTF8)
+                if ($skin -notmatch '(?m)^pens: \[\]') { throw 'skinning.yml에 pens: [] 줄이 없습니다 (샌드박스 우리 치환 실패)' }
+                Write-Text (Join-Path $coreData 'skinning.yml') ($skin -replace '(?m)^pens: \[\]',
+                    "pens:`n  - {id: chicken-1, animal: chicken, world: world, spawn: [10, -60, 10], spread: 3, entry: [10, -60, 4, 0], exit: [0, -60, 0]}")
                 # 화면은 서버 저장소의 메뉴가 그린다. 아직 없는 브랜치에서는 값만 보이는 메뉴로 열고 닫기를 본다.
                 $menu = Join-Path $Server 'plugins\Glyphwork\menus\shk-workbench.yml'
                 if (-not (Test-Path $menu)) {
@@ -1193,7 +1198,7 @@ function Invoke-PhaseStep([string]$phase) {
                 if ($phase -eq 'workbench-scene') { Uninstall-Glyphwork }
                 Remove-RtPath $uses
                 if ($phase -eq 'stack') { Write-CoreConfig $coreUrl }
-                foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml', 'workbench.yml', 'crafting.yml')) {
+                foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml', 'workbench.yml', 'crafting.yml', 'skinning.yml')) {
                     Remove-RtPath (Join-Path $coreData $f)
                 }
                 Remove-RtPath @($shop, $shopMenu, $smeltShop, $smeltMenu)

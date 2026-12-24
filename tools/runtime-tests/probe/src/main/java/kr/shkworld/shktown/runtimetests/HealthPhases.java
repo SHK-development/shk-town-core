@@ -110,6 +110,7 @@ final class HealthPhases {
         blood(c, p);
         noDeath(c, p, deaths);
         downed(c);
+        bandage(c, p);
         regen(c, p);
         quitDeath(c, p);
         return "stop";
@@ -492,6 +493,25 @@ final class HealthPhases {
             var event = new EntityRegainHealthEvent(online(id), 1.0, reason);
             Bukkit.getPluginManager().callEvent(event);
             return event.isCancelled();
+        });
+    }
+
+    /** 붕대를 우클릭하면 쓰는 동안 진행 막대와 남은 시간이 보이고, 끝나면 한 장이 준다 (프리알파 재검증 74). */
+    private static void bandage(Ctx c, Bot p) {
+        c.scenario("VH-bandage", "프리알파 재검증 74", () -> {
+            String item = "shktown:crafting_bandage";
+            c.clearInventory(p);
+            set(c, p, "health", 50);
+            c.run(() -> p.player().getInventory().setItemInMainHand(Ctx.item(item, 2)));
+            c.run(p::take);
+            WorkbenchPhases.rightClickAir(c, p);
+            c.ticks(70); // 4초 가운데 3.5초
+            var bars = c.main(p::take).stream().filter(line -> line.startsWith("[bar] ") && line.contains("치료 중")).distinct().toList();
+            int during = c.count(p, item);
+            boolean used = c.await(() -> c.count(p, item) == 1, T);
+            c.check("VH-bandage", "쓰는 동안 움직이는 진행 막대, 끝나면 한 장 소모", bars.size() >= 4 && during == 2 && used,
+                    "막대 " + bars.size() + "가지, 처음 " + (bars.isEmpty() ? "" : bars.getFirst()) + ", 끝 " + (bars.isEmpty() ? "" : bars.getLast())
+                            + ", 쓰는 중 " + during + "장, 다 쓴 뒤 줄어듦=" + used);
         });
     }
 
