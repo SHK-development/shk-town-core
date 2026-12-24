@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -15,7 +16,8 @@ import java.util.function.Predicate;
  * 폰 알바 현황 앱 (프리미엄 전용, 아르바이트 기획서 라, PM 지시 2026-12-17): 시설·지점·업무·빈자리를 빈자리 먼저 보여 준다.
  * 명령 {@code /알바현황}, 값 {@code %shktown_parttime_access%}(프리미엄인가), {@code %shktown_parttime_count%},
  * {@code %shktown_parttime_vacant_count%}, {@code %shktown_parttime_<n>_id|facility|branch|job|vacant%}.
- * 프리미엄이 아니면 목록 값은 빈 값이다.
+ * 프리미엄이 아니면 목록 값은 빈 값이다. 내 근무 {@code %shktown_parttime_working%}(true/false),
+ * {@code %shktown_parttime_working_place|job|earned%}는 누구나 볼 수 있고, 근무 중이 아니면 빈 값이다.
  */
 public final class PartTimeBoard {
     private static final List<String> FIELDS = List.of("id", "facility", "branch", "job", "vacant");
@@ -68,6 +70,9 @@ public final class PartTimeBoard {
     /** params 전체 ({@code parttime_...}). 모르는 키는 null. */
     public String placeholder(OfflinePlayer player, String params) {
         var key = params.substring("parttime_".length());
+        if (key.equals("working") || key.startsWith("working_")) {
+            return working(player.getUniqueId(), key);
+        }
         boolean allowed = premium.test(player.getUniqueId());
         if (key.equals("access")) {
             return String.valueOf(allowed);
@@ -106,6 +111,17 @@ public final class PartTimeBoard {
             case "branch" -> status.seat().branch();
             case "job" -> status.seat().job();
             default -> String.valueOf(status.vacant());
+        };
+    }
+
+    private String working(UUID player, String key) {
+        var seat = shifts.workingSeat(player);
+        return switch (key) {
+            case "working" -> String.valueOf(shifts.working(player));
+            case "working_place" -> seat.map(at -> place(at.facility(), at.branch())).orElse("");
+            case "working_job" -> seat.map(PartTimeShifts.Seat::job).orElse("");
+            case "working_earned" -> shifts.working(player) ? String.format(Locale.US, "%,d", shifts.earned(player)) : "";
+            default -> null;
         };
     }
 }

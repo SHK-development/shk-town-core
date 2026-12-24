@@ -268,6 +268,12 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         return shifts.containsKey(player);
     }
 
+    /** 지금 일하는 자리. 근무 중이 아니거나 설정에서 빠진 자리면 비어 있다. */
+    public java.util.Optional<Seat> workingSeat(UUID player) {
+        var shift = shifts.get(player);
+        return shift == null ? java.util.Optional.empty() : java.util.Optional.ofNullable(seats.get(shift.seat));
+    }
+
     @Override
     public long earned(UUID player) {
         var shift = shifts.get(player);

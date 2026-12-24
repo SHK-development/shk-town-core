@@ -849,7 +849,7 @@ workbench:
     cancelled: '올려 둔 재료를 돌려받았습니다.'
     cancel-empty: '올려 둔 재료가 없습니다.'
     retry: '조리대를 준비하는 중입니다. 잠시 뒤 다시 우클릭해 주세요.'
-    protected: '작업대·조리대는 부수거나 가릴 수 없습니다.'
+    protected: '작업대와 조리대는 부수거나 가릴 수 없습니다.'
     # 조리대 위에 떠 있는 글자 [임시: UI/UX 시안 대기]
     display:
       title: '<yellow><station>'

@@ -1070,7 +1070,7 @@ public class SHKTown extends JavaPlugin {
         // 은행을 먼저 연다: 정착 지원금·물건 구매·승급 서비스가 만들어질 때 장부 훅을 받는다.
         try {
             bank = kr.shkworld.shktown.bootstrap.BankBootstrap.start(this, licenseDatabase, economy, messages, currency,
-                    adminAudit, configs);
+                    adminAudit, configs, openScreen);
         } catch (IOException | SQLException | RuntimeException e) {
             getLogger().log(Level.SEVERE, "은행(장부·송금)을 초기화하지 못했습니다. 송금과 거래 내역을 막습니다.", e);
         }

@@ -68,6 +68,7 @@ class BankTransfersNoticeTest {
                 });
         var service = new BankTransferService(null, payments, null, null, null, null, null, ZoneOffset.UTC,
                 Clock.systemUTC(), UUID::randomUUID);
-        return new BankTransfers(null, null, null, null, service, null, messages, "money", ZoneOffset.UTC);
+        return new BankTransfers(null, null, null, null, service, null, messages, "money", ZoneOffset.UTC,
+                kr.shkworld.shktown.integration.glyphwork.OpenScreen.NONE);
     }
 }

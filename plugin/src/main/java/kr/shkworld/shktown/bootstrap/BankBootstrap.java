@@ -43,7 +43,8 @@ public final class BankBootstrap {
     /** 장부 테이블을 만들지 못하면 예외 (은행 전체를 끈다, 다른 기능은 그대로). */
     public static BankBootstrap start(JavaPlugin plugin, DataSource database, EconomyBootstrap economy,
                                       Messages messages, String currency, kr.shkworld.shktown.service.audit.AdminAudit audit,
-                                      kr.shkworld.shktown.config.reload.LiveConfigs configs)
+                                      kr.shkworld.shktown.config.reload.LiveConfigs configs,
+                                      kr.shkworld.shktown.integration.glyphwork.OpenScreen screen)
             throws IOException, SQLException {
         var storage = new BankStorage();
         storage.initialize(database);
@@ -67,7 +68,8 @@ public final class BankBootstrap {
                 var loaded = parse(yaml.getConfigurationSection("bank.transfer"));
                 return kr.shkworld.shktown.config.reload.LiveConfigs.Change.of(() -> service.rules(loaded));
             }, "bank.transfer");
-            transfers = new BankTransfers(plugin, database, tasks, storage, service, ledger, messages, currency, ZONE);
+            transfers = new BankTransfers(plugin, database, tasks, storage, service, ledger, messages, currency, ZONE,
+                    screen);
             transfers.enable();
             new BankCommands(plugin, database, storage, service, transfers, ledger, messages, audit).enable();
             warnHeld(plugin, database, storage);

@@ -291,9 +291,8 @@ parttime:
 cityhall:
   enabled: false
   ticket-item: 'shktown:cityhall_travel_ticket'
-  # 근무 판정 권한. 공무직 시청 근무(출근 또는 시청장) 중에 붙는 노드 (T-CORE-028, civil-service.yml)
-  # 명시적으로 붙은 노드만 센다: OP라는 이유만으로는 근무자가 아니다. 다만 LuckPerms 와일드카드(*, shktown.*)를 가진
-  # 그룹은 노드가 붙은 것으로 보이므로 근무자로 센다. plugin.yml에 default: op로 선언된 노드로 바꾸면 OP가 다시 근무자가 된다.
+  # 근무 판정 권한. 출근한 시청 직원(또는 시청장)이면서 이 노드를 가진 사람만 근무자로 센다. OP나 LuckPerms 와일드카드(*)만으로는
+  # 근무자가 아니다. 기본 노드는 출근할 때 저절로 붙는다 (T-CORE-028, civil-service.yml).
   staff-permission: 'shktown.civil.cityhall.duty'
   # 직원이 찾아가면 요청을 목록에서 지운다 (기획서에 명시 없음, 기획 확인 대기)
   remove-on-visit: true

@@ -1,6 +1,7 @@
 package kr.shkworld.shktown.service.bank;
 
 import kr.shkworld.shktown.core.bank.LedgerKind;
+import kr.shkworld.shktown.integration.glyphwork.OpenScreen;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.JdbcTransaction;
 import kr.shkworld.shktown.persistence.bank.BankStorage;
@@ -39,11 +40,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BankTransfers implements Listener {
     /** 확인 단계 유효 시간 (BANK-REQ-001). */
     static final long CONFIRM_MILLIS = 30_000;
-    /** 폰 앱 내역 줄 수와 최근 상대 수 (BANK-REQ-014). */
-    static final int VIEW_ROWS = 8;
-    static final int RECENT_RECEIVERS = 5;
-    /** /거래내역 채팅 줄 수. */
+    /** 거래 내역 줄 수. 폰 화면과 /거래내역이 같다 (BANK-REQ-014). */
     static final int HISTORY_ROWS = 10;
+    static final int RECENT_RECEIVERS = 5;
+    /** 내역 화면을 열어 둔 동안 기타 입출금을 다시 확인하는 간격. */
+    private static final long RECONCILE_MILLIS = 10_000;
     private static final long JOIN_DELAY_TICKS = 40L;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm");
 
@@ -68,13 +69,16 @@ public final class BankTransfers implements Listener {
     private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
     private final Set<UUID> sending = ConcurrentHashMap.newKeySet();
     private final Map<UUID, View> views = new ConcurrentHashMap<>();
+    /** 화면이 마지막으로 기타 입출금을 확인한 시각. 메인 스레드에서만 쓴다. */
+    private final Map<UUID, Long> reconciledAt = new HashMap<>();
+    private final OpenScreen screen;
     /** 프로필에서 정한 받는 사람의 닉네임 */
     private final Map<UUID, String> targets = new HashMap<>();
     private String menu = "";
 
     public BankTransfers(JavaPlugin plugin, DataSource database, PlayerTasks tasks, BankStorage storage,
                          BankTransferService service, MoneyLedger ledger, Messages messages, String currency,
-                         ZoneId zone) {
+                         ZoneId zone, OpenScreen screen) {
         this.plugin = plugin;
         this.database = database;
         this.tasks = tasks;
@@ -84,6 +88,7 @@ public final class BankTransfers implements Listener {
         this.messages = messages;
         this.currency = currency;
         this.zone = zone;
+        this.screen = screen;
     }
 
     public void enable() {
@@ -296,6 +301,7 @@ public final class BankTransfers implements Listener {
         pending.remove(id);
         views.remove(id);
         targets.remove(id);
+        reconciledAt.remove(id);
     }
 
     /** 접속 직후: 기타 입출금 감지, 부재 중 받은 송금 알림, 표시 값 읽기. */
@@ -326,11 +332,12 @@ public final class BankTransfers implements Listener {
             return;
         }
         try {
-            tasks.run(id, connection -> new View(storage.recent(connection, id, VIEW_ROWS),
+            tasks.run(id, connection -> new View(storage.recent(connection, id, HISTORY_ROWS),
                     storage.sentOn(connection, id, service.today()),
                     storage.recentReceivers(connection, id, RECENT_RECEIVERS)), view -> {
-                if (plugin.getServer().getPlayer(id) != null) {
-                    views.put(id, view);
+                var player = plugin.getServer().getPlayer(id);
+                if (player != null && !view.equals(views.put(id, view))) {
+                    screen.redraw(player);
                 }
             }, () -> {});
         } catch (RuntimeException e) {
@@ -360,6 +367,9 @@ public final class BankTransfers implements Listener {
         var view = views.getOrDefault(id, View.EMPTY);
         var rules = service.rules();
         switch (key) {
+            case "bank_tx_count":
+                reconcileForScreen(player);
+                return views.containsKey(id) ? String.valueOf(view.recent().size()) : "";
             case "bank_target":
                 return targets.getOrDefault(id, "");
             case "bank_balance":
@@ -436,7 +446,7 @@ public final class BankTransfers implements Listener {
             var rest = key.substring("bank_tx_".length());
             int split = rest.indexOf('_');
             int index = split < 0 ? -1 : index(rest.substring(0, split));
-            if (index < 1 || index > VIEW_ROWS) {
+            if (index < 1 || index > HISTORY_ROWS) {
                 return null;
             }
             var field = rest.substring(split + 1);
@@ -454,6 +464,18 @@ public final class BankTransfers implements Listener {
             };
         }
         return null;
+    }
+
+    /** 내역 화면도 /거래내역처럼 기타 입출금을 먼저 맞춘다. 새 줄이 생기면 장부 알림으로 화면이 다시 그려진다. 메인 스레드. */
+    private void reconcileForScreen(OfflinePlayer player) {
+        var id = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        var last = reconciledAt.get(id);
+        if (!player.isOnline() || last != null && now - last < RECONCILE_MILLIS) {
+            return;
+        }
+        reconciledAt.put(id, now);
+        ledger.reconcile(id, () -> balance(player), ignored -> { });
     }
 
     /** 표시 이름 (BANK-REQ-013). 모르는 종류는 이름 그대로. */
