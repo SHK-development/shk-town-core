@@ -294,7 +294,8 @@ final class WorkbenchScenePhases {
 
         int list = c.main(() -> p.buttons().size());
         int axe = 0;
-        for (int row = 1; row <= 6; row++) {
+        // 열면 첫 줄이 이미 골라져 있으므로 아래 줄부터 누른다
+        for (int row = 6; row >= 1; row--) {
             var id = wb(c, p, "list_" + row + "_id");
             if (id.isEmpty()) {
                 continue;
@@ -322,6 +323,11 @@ final class WorkbenchScenePhases {
         presses.press("별 끄기", 1, () -> wb(c, p, "favorite").equals("no"));
         presses.press("보호권 켜기", 2, () -> wb(c, p, "protect").equals("on"));
         presses.press("보호권 끄기", 2, () -> wb(c, p, "protect").equals("off"));
+        // 1초에 하나씩 만드는 동안 단추를 다 누를 만큼 더 준다
+        c.give(p, COPPER, 90);
+        c.give(p, LUMBER, 90);
+        c.give(p, HAMMER_E, 30);
+        c.give(p, BP_AXE, 30);
         presses.press("시작", -1, () -> wb(c, p, "state").equals("running"));
         // 만드는 중에는 목록 단추가 없다: 별, 보호권, 중단
         presses.press("만드는 중 별 켜기", 0, () -> wb(c, p, "favorite").equals("yes"));
