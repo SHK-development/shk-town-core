@@ -49,6 +49,23 @@ class HealingSessionTest {
     }
 
     @Test
+    void 진행_막대는_쓰는_동안과_지속_회복_동안_차오른다() {
+        assertTrue(session.progress(0).isEmpty());
+        session.start("bandage", 50, MAX, 100);
+        var half = session.progress(140).orElseThrow();
+        assertTrue(half.using());
+        assertEquals(0.5, half.ratio(), 1e-9);
+        assertEquals(2, half.remainingSeconds(), 1e-9);
+
+        session.poll(180, 50, MAX);
+        session.advance(50, 2.5, MAX);
+        var healing = session.progress(180).orElseThrow();
+        assertFalse(healing.using());
+        assertEquals(0.25, healing.ratio(), 1e-9);
+        assertEquals(7.5, healing.remainingSeconds(), 1e-9);
+    }
+
+    @Test
     void 틱마다_나눠_회복해도_상한에_정확히_멈추고_다시_쓸_수_없다() {
         use("bandage", 50, 0);
         double health = 50;

@@ -6,6 +6,7 @@ import kr.shkworld.shktown.config.health.HealingConfig;
 import kr.shkworld.shktown.core.health.HealingSession;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.message.ProgressBar;
 import kr.shkworld.shktown.service.alpha.PlayEvents;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
@@ -51,10 +52,13 @@ import java.util.function.Predicate;
  *
  * <p>{@code medic-only} 아이템(119 주사기)은 출근한 구급대원만 쓴다. 판정은 {@link #activeMedic(Predicate)}로 받은 공무직 검사다.
  *
- * <p>치료 진행·남은 시간 표시(HUD)는 UI/UX와 합의하기 전까지 만들지 않고 {@link #status}만 제공한다.
+ * <p>쓰는 동안과 서서히 회복하는 동안 액션바에 진행 막대를 보인다 ({@link #showProgress}).
  */
 public final class HealingService implements Listener {
     private static final double TICK_SECONDS = 0.05;
+    /** 막대를 다시 그리는 간격(틱). 회복 중에는 다른 액션바 안내를 덜 덮도록 드물게 그린다. */
+    private static final int USE_BAR_TICKS = 4;
+    private static final int HEAL_BAR_TICKS = 20;
 
     private final JavaPlugin plugin;
     private final VirtualHealth health;
@@ -168,7 +172,7 @@ public final class HealingService implements Listener {
                 uses.put(id, new Use(player.getInventory().getHeldItemSlot(), itemId));
                 applySlow(player);
                 player.setSprinting(false);
-                player.sendActionBar(messages.get("healing.started"));
+                showProgress(player, session);
             }
             case NOT_NEEDED -> player.sendActionBar(messages.get("healing.not-needed"));
             case BUSY, UNKNOWN -> { }
@@ -352,6 +356,15 @@ public final class HealingService implements Listener {
                 health.set(id, next);
             }
         }
+        if (tick % (session.using() ? USE_BAR_TICKS : HEAL_BAR_TICKS) == 0) {
+            showProgress(player, session);
+        }
+    }
+
+    private void showProgress(Player player, HealingSession session) {
+        session.progress(tick).ifPresent(now -> player.sendActionBar(messages.get(
+                now.using() ? "healing.using-bar" : "healing.over-time-bar",
+                "bar", ProgressBar.of(now.ratio()), "seconds", (long) Math.ceil(now.remainingSeconds()))));
     }
 
     /** 손에 같은 아이템을 같은 칸에 들고 있고, 인벤토리 외의 창을 열지 않았다. */
@@ -378,7 +391,10 @@ public final class HealingService implements Listener {
         var kind = config.rules().kind(completed.kind());
         events.record(player, "heal_use", completed.kind());
         if (kind.isPresent() && kind.get().overTime()) {
-            player.sendActionBar(messages.get("healing.over-time"));
+            var session = sessions.get(player.getUniqueId());
+            if (session != null) {
+                showProgress(player, session);
+            }
         } else {
             health.set(player.getUniqueId(), completed.health());
             player.sendActionBar(messages.get("healing.instant"));

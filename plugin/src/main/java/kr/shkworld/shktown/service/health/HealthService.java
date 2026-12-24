@@ -519,8 +519,10 @@ public final class HealthService implements Listener {
                         // 기절 표시를 최신 값으로 (서버 자동 저장이 크래시 대비 "마지막 저장 값"이 된다, 디스크 저장은 하지 않는다)
                         writeMark(player, faint, now);
                         body.refresh(player);
-                        long seconds = (faint.clock.remainingMillis(now) + 999) / 1000;
-                        player.sendActionBar(messages.get("health.faint-bar", "time", clock(seconds)));
+                        if (!faint.clock.paused()) { // 구조받는 동안은 응급구조 진행 막대가 그 자리에 보인다
+                            long seconds = (faint.clock.remainingMillis(now) + 999) / 1000;
+                            player.sendActionBar(messages.get("health.faint-bar", "time", clock(seconds)));
+                        }
                     }
                     continue;
                 }

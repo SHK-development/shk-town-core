@@ -52,13 +52,24 @@ public final class HealingSession {
         }
     }
 
+    /**
+     * 지금 보여 줄 진행 정도. 쓰는 중이면 그 아이템, 아니면 가장 오래 남은 지속 회복이다.
+     *
+     * @param using 아이템을 쓰는 중이면 true, 지속 회복이면 false
+     * @param ratio 지난 만큼 (0~1)
+     */
+    public record Progress(boolean using, double ratio, double remainingSeconds) {}
+
     private static final class Lane {
         final HealingKind kind;
         double remaining;
+        /** 막대의 전체 길이. 같은 아이템을 다시 써서 시간이 늘면 늘어난 시간부터 다시 센다. */
+        double total;
 
         Lane(HealingKind kind, double remaining) {
             this.kind = kind;
             this.remaining = remaining;
+            this.total = remaining;
         }
     }
 
@@ -103,6 +114,7 @@ public final class HealingSession {
         if (kind.overTime()) {
             lanes.merge(kind.name(), new Lane(kind, kind.rule().seconds()), (old, added) -> {
                 old.remaining += added.remaining; // 같은 아이템을 다시 쓰면 남은 시간에 지속 시간을 더한다
+                old.total = old.remaining;
                 return old;
             });
             return Optional.of(new Completed(kind.name(), health));
@@ -180,6 +192,16 @@ public final class HealingSession {
 
     public synchronized Optional<String> usingKind() {
         return Optional.ofNullable(using).map(HealingKind::name);
+    }
+
+    /** 진행 막대에 보일 값. 쓰는 중도 지속 회복도 아니면 비어 있다. */
+    public synchronized Optional<Progress> progress(long nowTick) {
+        if (using != null) {
+            double ratio = useTicks <= 0 ? 1 : Math.min(1, (nowTick - useStartTick) / (double) useTicks);
+            return Optional.of(new Progress(true, ratio, using.useSeconds() * (1 - ratio)));
+        }
+        return lanes.values().stream().max(java.util.Comparator.comparingDouble(lane -> lane.remaining))
+                .map(lane -> new Progress(false, 1 - lane.remaining / lane.total, lane.remaining));
     }
 
     public synchronized Status status(long nowTick) {

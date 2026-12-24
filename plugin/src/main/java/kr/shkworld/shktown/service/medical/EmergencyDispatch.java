@@ -9,6 +9,7 @@ import kr.shkworld.shktown.core.medical.EmergencyCalls.End;
 import kr.shkworld.shktown.core.medical.MedicalFees;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.message.ProgressBar;
 import kr.shkworld.shktown.service.civil.CivilService;
 import kr.shkworld.shktown.service.health.HealthService;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -335,8 +336,14 @@ public final class EmergencyDispatch implements Listener {
             } else if (now - entry.getValue().startedAt() >= config.rescueMillis()) {
                 completeRescue(medic, entry.getValue());
             } else {
-                long left = (config.rescueMillis() - (now - entry.getValue().startedAt()) + 999) / 1000;
-                medic.sendActionBar(messages.get("medical.rescue-bar", "seconds", left));
+                long passed = now - entry.getValue().startedAt();
+                var bar = messages.get("medical.rescue-bar", "bar", ProgressBar.of((double) passed / config.rescueMillis()),
+                        "seconds", (config.rescueMillis() - passed + 999) / 1000);
+                medic.sendActionBar(bar);
+                var target = plugin.getServer().getPlayer(entry.getValue().target());
+                if (target != null) {
+                    target.sendActionBar(bar); // 구조받는 동안은 기절 시간이 멈춰 HealthService가 기절 막대를 보내지 않는다
+                }
             }
         }
         if (calls.size() == 0) {

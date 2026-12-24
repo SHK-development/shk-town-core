@@ -8,6 +8,7 @@ import kr.shkworld.shktown.core.medical.Treatments;
 import kr.shkworld.shktown.core.medical.Treatments.Treatment;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.message.ProgressBar;
 import kr.shkworld.shktown.service.health.HealthService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -282,8 +283,9 @@ public final class MedicalTreatments implements Listener {
             } else if (now - treatment.startedAt() >= config.millis()) {
                 complete(medic, target, treatment);
             } else {
-                long left = (config.millis() - (now - treatment.startedAt()) + 999) / 1000;
-                var bar = messages.get("medical.treatment-bar", "seconds", left);
+                long passed = now - treatment.startedAt();
+                var bar = messages.get("medical.treatment-bar", "bar", ProgressBar.of((double) passed / config.millis()),
+                        "seconds", (config.millis() - passed + 999) / 1000);
                 medic.sendActionBar(bar);
                 target.sendActionBar(bar);
             }
