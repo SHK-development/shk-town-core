@@ -59,14 +59,16 @@ class RepairSettingsLoaderTest {
     }
 
     @Test
-    void protectionAndStatBonusAreOffByDefault() throws Exception {
+    void protectionIsOnAtGeneralFacilitiesOnlyAndStatBonusIsOff() throws Exception {
         var settings = RepairSettingsLoader.load(bundled());
 
         assertTrue(settings.enabled());
-        assertFalse(settings.protectionEnabled());
+        assertTrue(settings.protectionEnabled());
         assertFalse(settings.statBonusRequested());
         assertEquals("shktown:repair_protection", settings.protectionItem());
-        assertFalse(settings.facilities().get("station").profile().protectionAllowed());
+        assertTrue(settings.facilities().get("station").profile().protectionAllowed());
+        assertTrue(settings.facilities().get("merchant").profile().protectionAllowed());
+        assertFalse(settings.facilities().get("police").profile().protectionAllowed(), "R-3: 기관은 보호권 미적용");
     }
 
     @Test
@@ -79,14 +81,13 @@ class RepairSettingsLoaderTest {
     }
 
     @Test
-    void protectionOnAllowsItAtGeneralFacilities() throws Exception {
+    void protectionCanBeTurnedOff() throws Exception {
         var yaml = bundled();
-        yaml.set("protection.enabled", true);
+        yaml.set("protection.enabled", false);
 
         var settings = RepairSettingsLoader.load(yaml);
 
-        assertTrue(settings.facilities().get("merchant").profile().protectionAllowed());
-        assertFalse(settings.facilities().get("police").profile().protectionAllowed(), "R-3: 기관은 보호권 미적용");
+        assertFalse(settings.facilities().get("merchant").profile().protectionAllowed());
     }
 
     @Test

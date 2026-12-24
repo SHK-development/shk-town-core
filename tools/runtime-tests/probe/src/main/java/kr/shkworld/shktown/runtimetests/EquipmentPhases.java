@@ -38,6 +38,10 @@ final class EquipmentPhases {
     /** 이 시험 서버에서만 쓰는 부활권 아이템 (run.ps1) */
     private static final String REVIVE = "shktown:log_d";
 
+    private static final String TOOL = "shktown:logging_axe_e";
+    private static final String REPAIR_TICKET = "shktown:repair_protection";
+    private static final org.bukkit.NamespacedKey REPAIR_COUNT = new org.bukkit.NamespacedKey("shktown", "repair_count");
+
     private EquipmentPhases() {}
 
     static String run(Ctx c) {
@@ -52,6 +56,7 @@ final class EquipmentPhases {
         menu(c, p);
         presets(c, p);
         desk(c, p);
+        toolProtection(c, p);
         var next = EnchantPhases.run(c, p);
         death(c, next);
         var last = rejoin(c, next);
@@ -409,6 +414,80 @@ final class EquipmentPhases {
             c.run(() -> p.player().closeInventory());
             c.clearInventory(p);
         });
+    }
+
+    /**
+     * 도구 수리의 수리보호권: 누적 성공 1,000회라 실패하면 반드시 파괴 판정이 나온다. 성공하면 보호권이 그대로이고 횟수만 늘며, 파괴
+     * 판정이면 보호권 1장만 사라진다. 결제하는 사이 보호권이 없어지면 환불하고 장비는 그대로다.
+     */
+    private static void toolProtection(Ctx c, Bot p) {
+        c.scenario("EQ-tool-protect", "REPAIR-REQ-040~043, 045", () -> {
+            int success = 0;
+            int saved = 0;
+            var wrong = new java.util.ArrayList<String>();
+            for (int i = 0; i < 40 && !(success > 0 && saved > 0); i++) {
+                openProtected(c, p);
+                var reply = clickReply(c, p, 15, "수리 성공", "파괴를 막았습니다", "파괴됐습니다", "무사합니다");
+                boolean ok = Ctx.has(reply, "수리 성공");
+                boolean kept = Ctx.has(reply, "파괴를 막았습니다");
+                boolean paid = c.await(() -> c.balance(p) < 10_000, T);
+                var tool = tool(c, p);
+                if (!paid || !(ok && tool.equals("1/1001") && c.count(p, REPAIR_TICKET) == 2
+                        || kept && tool.equals("0/1000") && c.count(p, REPAIR_TICKET) == 1)) {
+                    wrong.add(reply + " 도구=" + tool + " 보호권=" + c.count(p, REPAIR_TICKET) + " 잔액=" + c.balance(p));
+                }
+                success += ok ? 1 : 0;
+                saved += kept ? 1 : 0;
+                c.run(() -> p.player().closeInventory());
+                c.ticks(2);
+            }
+            c.check("EQ-tool-protect", "성공하면 보호권 그대로, 파괴 판정이면 보호권 1장만 줄고 도구·내구도·누적 횟수 유지",
+                    wrong.isEmpty() && success > 0 && saved > 0, "성공 " + success + ", 막음 " + saved + " " + wrong);
+
+            openProtected(c, p);
+            c.run(() -> {
+                Bukkit.getPluginManager().callEvent(new InventoryClickEvent(p.player().getOpenInventory(), InventoryType.SlotType.CONTAINER,
+                        15, ClickType.LEFT, InventoryAction.PICKUP_ALL));
+                Bukkit.getScheduler().runTaskLater(c.plugin, () -> p.player().getInventory().setItem(1, null), 1);
+            });
+            c.ticks(60);
+            c.check("EQ-tool-protect-gone", "결제하는 사이 보호권이 없어지면 돈을 돌려주고 도구는 그대로", c.await(() -> c.balance(p) == 10_000, 10_000)
+                    && tool(c, p).equals("0/1000"), "잔액=" + c.balance(p) + " 도구=" + tool(c, p) + " " + p.messages);
+            c.run(() -> p.player().closeInventory());
+            c.clearInventory(p);
+        });
+    }
+
+    /** 누적 1,000회인 고장 난 도구와 보호권 2장을 들고 확인 화면에서 보호권을 켠다. */
+    private static void openProtected(Ctx c, Bot p) {
+        c.clearInventory(p);
+        c.setBalance(p, 10_000);
+        c.run(() -> {
+            var axe = Ctx.item(TOOL, 1);
+            axe.editMeta(org.bukkit.inventory.meta.Damageable.class, meta -> {
+                meta.setDamage(meta.hasMaxDamage() ? meta.getMaxDamage() : axe.getType().getMaxDurability());
+                meta.getPersistentDataContainer().set(REPAIR_COUNT, org.bukkit.persistence.PersistentDataType.LONG, 1_000L);
+            });
+            p.player().getInventory().setItem(0, axe);
+            p.player().getInventory().setItem(1, Ctx.item(REPAIR_TICKET, 2));
+        });
+        c.console("shkrepair open station " + BOT);
+        c.ticks(3);
+        click(c, p, 0, ClickType.LEFT);
+        c.ticks(3);
+        click(c, p, 22, ClickType.LEFT);
+        c.ticks(3);
+    }
+
+    /** 0번 칸 도구: 내구도가 가득하면 1, 아니면 0 / 누적 성공 횟수. */
+    private static String tool(Ctx c, Bot p) {
+        var item = at(c, p, 0);
+        if (item.isEmpty()) {
+            return "없음";
+        }
+        var meta = (org.bukkit.inventory.meta.Damageable) item.getItemMeta();
+        return (meta.getDamage() == 0 ? 1 : 0) + "/" + meta.getPersistentDataContainer().getOrDefault(REPAIR_COUNT,
+                org.bukkit.persistence.PersistentDataType.LONG, 0L);
     }
 
     private static final class Tries {

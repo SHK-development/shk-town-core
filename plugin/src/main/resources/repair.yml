@@ -33,10 +33,10 @@ facilities:
     destroy-multiplier: 2
     refs: []
 
-# 수리보호권 (REPAIR-REQ-040~045). 도입은 2단계이므로 기본 꺼짐이다. 획득처·가격은 미정이라 만들지 않았다 (획득 경로 없음).
-# item은 임시 아이템 ID이며 디자인이 끝나도 ID는 유지한다.
+# 수리보호권 (REPAIR-REQ-040~045). 두 수리 시설에서 시도마다 쓸지 고르고, 파괴 판정이 나왔을 때만 1장이 사라진다. 얻는 곳은 희귀 상자
+# (loot-boxes.yml)다. 기관 수리에서 쓸지는 provisional.agency.protection이 따로 정한다. item은 임시 아이템 ID이며 디자인이 끝나도 유지한다.
 protection:
-  enabled: false
+  enabled: true
   item: 'shktown:repair_protection'
 
 # vitals.yml의 repair_3 ("수리 성공률 +3%p") 효과를 수리 성공률에 더할지 (REPAIR-REQ-036, 원문 공백 G-6).
