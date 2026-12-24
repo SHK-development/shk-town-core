@@ -252,8 +252,8 @@ final class WorkbenchScenePhases {
         while (row <= 6 && !wb(c, p, "list_" + row + "_id").equals("axe_e")) {
             row++;
         }
-        // 닫기, 필터 셋, 그 아래 레시피 줄
-        int list = press(c, p, 3 + row);
+        // 닫기, 필터 둘(지금 켜진 필터의 단추는 메뉴가 숨김), 그 아래 레시피 줄
+        int list = press(c, p, 2 + row);
         c.ticks(25);
         boolean picked = wb(c, p, "recipe").equals("axe_e");
         int detail = press(c, p, -1);
