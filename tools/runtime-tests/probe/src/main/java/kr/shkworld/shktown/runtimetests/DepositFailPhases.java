@@ -42,6 +42,8 @@ final class DepositFailPhases {
     private static final String REFS = "D-005 F, T-QA-007 M-2";
     private static final String BATTERY = "shktown:recycling_battery";
     private static final long BATTERY_PRICE = 20_000;
+    private static final String MAGNIFIER = "shktown:crafting_magnifier";
+    private static final String BAG = "shktown:theft_vinyl_bag";
 
     private DepositFailPhases() {}
 
@@ -129,6 +131,7 @@ final class DepositFailPhases {
         var logs = new Logs();
         var core = c.main(() -> Bukkit.getPluginManager().getPlugin("SHKTown").getLogger());
         core.addHandler(logs);
+        pawnButtons(c);
         injector.install(c);
         try {
             store(c, injector, logs);
@@ -204,7 +207,7 @@ final class DepositFailPhases {
         c.console("shkpawn open " + bot.name);
         boolean opened = c.await(() -> c.main(() -> bot.player().getOpenInventory().getTopInventory().getSize() == 27), T);
         String main = c.main(() -> describe(bot));
-        click(c, bot, 11);
+        click(c, bot, 10);
         c.ticks(2);
         String sell = c.main(() -> describe(bot));
         int slot = c.main(() -> {
@@ -232,6 +235,91 @@ final class DepositFailPhases {
         var first = top.getSize() > 0 ? top.getItem(0) : null;
         return view.getType() + "/" + top.getSize() + " holder=" + (top.getHolder() == null ? null : top.getHolder().getClass().getSimpleName())
                 + " 0번=" + (first == null ? null : first.getType());
+    }
+
+    /** 전당포 창의 단추: 네 화면과 뒤로, 돋보기 구매, 감정 라이센스 구매, 대리 감정의 물건 고르기와 시작과 뒤로. */
+    private static void pawnButtons(Ctx c) {
+        var bot = c.join("df_pawnbtn");
+        c.scenario("DF-pawn-buttons", "POL-096", () -> {
+            c.clearInventory(bot);
+            c.setBalance(bot, 10_000);
+            c.console("shkpawn open " + bot.name);
+            boolean opened = c.await(() -> c.main(() -> pawnTitle(bot).contains("전당포")), T);
+            var pages = new ArrayList<String>();
+            for (int slot : new int[] {10, 12, 14, 16}) {
+                click(c, bot, slot);
+                c.ticks(3);
+                var page = c.main(() -> pawnTitle(bot).strip());
+                click(c, bot, slot == 12 ? 53 : 26);
+                c.ticks(3);
+                pages.add(page + ">" + c.main(() -> pawnTitle(bot).strip()));
+            }
+            c.check("DF-pawn-pages", "POL-096", opened && pages.equals(List.of("전당포, 판매>전당포", "전당포, 뒷거래>전당포",
+                    "전당포, 대리 감정>전당포", "전당포, 구매>전당포")), pages.toString());
+
+            click(c, bot, 16);
+            c.ticks(3);
+            click(c, bot, 11);
+            boolean bought = c.await(() -> c.count(bot, MAGNIFIER) == 5 && c.balance(bot) == 9_000, T);
+            c.setBalance(bot, 100);
+            c.ticks(20);
+            int from = bot.messages.size();
+            click(c, bot, 11);
+            c.ticks(20);
+            var poor = List.copyOf(bot.messages.subList(Math.min(from, bot.messages.size()), bot.messages.size()));
+            boolean refused = c.count(bot, MAGNIFIER) == 5 && c.balance(bot) == 100
+                    && poor.stream().anyMatch(line -> line.contains("돈이 부족합니다"));
+            c.check("DF-pawn-magnifier", "POL-096", bought && refused, "구매=" + bought + " 돈이 모자랄 때=" + poor);
+
+            from = bot.messages.size();
+            click(c, bot, 15);
+            c.ticks(40);
+            var license = List.copyOf(bot.messages.subList(Math.min(from, bot.messages.size()), bot.messages.size()));
+            c.check("DF-pawn-license", "POL-096", !license.isEmpty() && c.balance(bot) == 100
+                    && license.stream().noneMatch(line -> line.contains("구매했습니다")), "조건이 모자란 라이센스 구매=" + license);
+
+            c.setBalance(bot, 10_000);
+            c.give(bot, BAG, 1);
+            c.console("shkpawn open " + bot.name);
+            c.await(() -> c.main(() -> pawnTitle(bot).contains("전당포")), T);
+            click(c, bot, 14);
+            c.ticks(3);
+            from = bot.messages.size();
+            click(c, bot, 16); // 물건을 고르지 않고 시작
+            c.ticks(10);
+            var unpicked = List.copyOf(bot.messages.subList(Math.min(from, bot.messages.size()), bot.messages.size()));
+            boolean asked = c.balance(bot) == 10_000 && unpicked.stream().anyMatch(line -> line.contains("골라 주세요"));
+            click(c, bot, 10);
+            c.ticks(3);
+            click(c, bot, 16);
+            boolean paid = c.await(() -> c.balance(bot) == 9_500, T);
+            click(c, bot, 26); // 진행 중 뒤로: 취소하고 돌려받는다
+            boolean refunded = c.await(() -> c.balance(bot) == 10_000, T) && c.count(bot, BAG) == 1 && c.count(bot, MAGNIFIER) == 5;
+            c.check("DF-pawn-cancel", "POL-096", asked && paid && refunded, "고르지 않음=" + unpicked + " 결제=" + paid
+                    + " 진행 중 뒤로 환불=" + refunded + " 잔액=" + c.balance(bot));
+
+            c.ticks(10);
+            click(c, bot, 14);
+            c.ticks(3);
+            click(c, bot, 10);
+            c.ticks(3);
+            from = bot.messages.size();
+            click(c, bot, 16);
+            int start = from;
+            boolean judged = c.await(() -> bot.messages.subList(Math.min(start, bot.messages.size()), bot.messages.size()).stream()
+                    .anyMatch(line -> line.contains("성공") || line.contains("실패")), 15_000);
+            c.ticks(10);
+            c.check("DF-pawn-appraise", "POL-096", judged && c.balance(bot) == 9_500, "결과=" + List.copyOf(bot.messages.subList(
+                    Math.min(from, bot.messages.size()), bot.messages.size())) + " 잔액=" + c.balance(bot) + " 물건=" + c.count(bot, BAG)
+                    + " 돋보기=" + c.count(bot, MAGNIFIER));
+            c.run(() -> bot.player().closeInventory());
+            c.clearInventory(bot);
+        });
+        bot.quit();
+    }
+
+    private static String pawnTitle(Bot bot) {
+        return EquipmentPhases.titleNow(bot);
     }
 
     private static void pawn(Ctx c, Injector injector, Logs logs) {
