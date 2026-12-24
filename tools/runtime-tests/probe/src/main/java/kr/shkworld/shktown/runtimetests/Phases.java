@@ -1280,7 +1280,7 @@ final class Phases {
                     "채집=" + first + " 한 번 뒤=" + once + " 멈춘 뒤=" + stopped);
 
             int max = c.main(() -> (int) p.player().getInventory().getItemInMainHand().getType().getMaxDurability());
-            c.console("minecraft:item modify entity " + p.name + " weapon.mainhand {function:\"minecraft:set_damage\",damage:0.4}");
+            c.console("minecraft:item modify entity " + p.name + " weapon.mainhand {type:\"minecraft:set_damage\",damage:0.4}");
             c.ticks(2);
             int set = damage(c, p);
             c.check("WEAR-set-damage", "가이드의 set_damage 0.4가 남은 내구도를 40%로 만든다", Math.abs(set - max * 0.6) <= 1,
@@ -1295,7 +1295,7 @@ final class Phases {
             boolean refused = !harvestWithHeld(c, p, site, 5_000);
             boolean kept = c.main(() -> kr.shkworld.shktown.integration.craftengine.CustomItems.id(
                     p.player().getInventory().getItemInMainHand()).equals(MINING.tool));
-            c.console("minecraft:item modify entity " + p.name + " weapon.mainhand {function:\"minecraft:set_damage\",damage:1.0}");
+            c.console("minecraft:item modify entity " + p.name + " weapon.mainhand {type:\"minecraft:set_damage\",damage:1.0}");
             c.ticks(2);
             boolean again = harvestWithHeld(c, p, site, 20_000);
             int after = damage(c, p);
