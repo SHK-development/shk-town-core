@@ -4,6 +4,7 @@ import static kr.shkworld.shktown.runtimetests.Phases.T;
 
 import me.clip.placeholderapi.PlaceholderAPI;
 import org.bukkit.Bukkit;
+import org.bukkit.event.inventory.InventoryType;
 
 /**
  * 플레이어별 UI 글꼴 설정 검증 (`ui.font`, `/글꼴`, `%shktown_ui_font%`). PlaceholderAPI가 있는 `stack` 단계 끝에서 실행한다.
@@ -22,10 +23,12 @@ final class FontPhases {
         var p = c.join("font_bot");
 
         c.scenario("UI-font-default", REFS, () -> {
-            // 미설정이면 설정 파일의 기본 글꼴(기본 vanilla). 안내는 내부 ID 대신 표시명(기본)을 쓴다 (798285b, 독립 QA R2)
-            var text = c.command(p, "글꼴", "현재 글꼴", T);
-            c.check("UI-font-default", "미설정 기본값", font(c, p).equals("vanilla") && Ctx.has(text, "현재 글꼴: 기본"),
-                    "placeholder=" + font(c, p) + " 안내=" + text);
+            // 미설정이면 설정 파일의 기본 글꼴(기본 vanilla). 글꼴 이름 없이 치면 고를 수 있는 설정 화면이 열린다
+            c.run(() -> p.player().performCommand("글꼴"));
+            boolean opened = c.await(() -> p.player().getOpenInventory().getType() == InventoryType.CHEST, T);
+            c.run(() -> p.player().closeInventory());
+            c.check("UI-font-default", "미설정 기본값", font(c, p).equals("vanilla") && opened,
+                    "placeholder=" + font(c, p) + " 설정 화면=" + opened);
         });
 
         c.scenario("UI-font-set", REFS, () -> {

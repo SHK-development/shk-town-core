@@ -92,9 +92,12 @@ final class LootBoxPhases {
     /** 거래 불가 아이템을 상자에 넣으려 하면 막은 이유가 상자 제목 자리에 잠시 보이고 원래 이름으로 돌아온다. */
     private static void refusedInChest(Ctx c, Bot p) {
         c.clearInventory(p);
+        // 실제 통을 놓고 연다: 빈 창으로 만든 통은 제목이 번역 이름이 아니라 "Barrel"이다
+        var spot = c.main(() -> p.player().getLocation().add(0, 3, 0).getBlock());
         c.run(() -> {
+            spot.setType(org.bukkit.Material.BARREL, false);
             p.player().getInventory().setItem(9, kr.shkworld.shktown.service.item.Untradable.mark(Ctx.item(SULFUR, 1)));
-            p.player().openInventory(Bukkit.createInventory(null, org.bukkit.event.inventory.InventoryType.BARREL));
+            p.player().openInventory(((org.bukkit.block.Barrel) spot.getState(false)).getInventory());
         });
         c.ticks(3);
         c.run(() -> Bukkit.getPluginManager().callEvent(new org.bukkit.event.inventory.InventoryClickEvent(p.player().getOpenInventory(),
@@ -104,7 +107,10 @@ final class LootBoxPhases {
         var told = shownTitle(c, p);
         boolean restored = c.await(() -> p.player().getOpenInventory().getTitle().equals("통"), 6_000);
         var after = shownTitle(c, p);
-        c.run(() -> p.player().closeInventory());
+        c.run(() -> {
+            p.player().closeInventory();
+            spot.setType(org.bukkit.Material.AIR, false);
+        });
         c.check("ITEM-refused-title", "창이 열려 있을 때의 안내는 창 안에", told.contains("넣을 수 없습니다") && restored,
                 "막았을 때 '" + told + "', 끝난 뒤 '" + after + "'");
     }
