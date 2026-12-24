@@ -23,14 +23,14 @@ commands:
     usage: /벌목승급
   벌목교환:
     description: 벌목 부산물 교환 (NPC 창에서만)
-    usage: NPC 창에서 교환해요.
+    usage: NPC 창에서 교환합니다.
   채광:
     usage: /채광
   채광승급:
     usage: /채광승급
   채광교환:
     description: 채광 부산물 교환 (NPC 창에서만)
-    usage: NPC 창에서 교환해요.
+    usage: NPC 창에서 교환합니다.
   낚시:
     usage: /낚시
   낚시승급:
