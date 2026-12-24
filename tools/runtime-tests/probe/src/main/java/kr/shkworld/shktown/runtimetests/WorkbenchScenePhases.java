@@ -448,22 +448,52 @@ final class WorkbenchScenePhases {
                         + " 안내=" + c.main(() -> List.copyOf(p.take())));
     }
 
-    /** 화면에서 이 자리에 있는 단추가 {@link Bot#buttons()}의 몇 번째인가. 없으면 -1. 단추는 위에서 아래, 왼쪽에서 오른쪽 순서다. */
+    /** 화면에서 이 자리에 보이는 단추가 {@link Bot#buttons()}의 몇 번째인가. 없으면 -1. */
     private static int spot(Bot p, int x, int y) {
-        var player = p.player();
-        var scene = player == null ? null : Glyphwork.get().openScene(player);
+        var scene = Glyphwork.get().openScene(p.player());
         if (scene == null) {
             return -1;
         }
-        var spots = scene.elements().stream().filter(Hitbox.class::isInstance).map(Hitbox.class::cast)
-                .filter(hitbox -> hitbox.onClick() != null)
-                .sorted(java.util.Comparator.comparingInt(Hitbox::y).thenComparingInt(Hitbox::x)).toList();
-        for (int i = 0; i < spots.size(); i++) {
-            if (spots.get(i).x() == x && spots.get(i).y() == y) {
+        var here = scene.elements().stream().filter(Hitbox.class::isInstance).map(Hitbox.class::cast)
+                .filter(hitbox -> hitbox.x() == x && hitbox.y() == y && hitbox.onClick() != null).map(Hitbox::onClick).toList();
+        var buttons = p.buttons();
+        for (int i = 0; i < buttons.size(); i++) {
+            var action = action(buttons.get(i));
+            if (here.stream().anyMatch(click -> click == action)) {
                 return i;
             }
         }
         return -1;
+    }
+
+    /**
+     * 이 단추를 누르면 실행될 메뉴 동작. 받은 단추의 순서는 화면의 자리와 다르므로, 서버가 단추마다 기억하는
+     * 콜백을 id로 찾고 그 안에 담긴 동작을 꺼낸다. 메뉴 화면의 단추가 아니거나 이미 지난 단추면 null.
+     */
+    private static Object action(net.minecraft.network.chat.ClickEvent.Custom button) {
+        try {
+            var id = button.payload().flatMap(net.minecraft.nbt.Tag::asCompound)
+                    .flatMap(tag -> tag.read("id", net.minecraft.core.UUIDUtil.CODEC)).orElse(null);
+            var manager = io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.ADVENTURE_CLICK_MANAGER;
+            var callbacks = manager.getClass().getSuperclass().getDeclaredField("callbacks");
+            callbacks.setAccessible(true);
+            var entry = id == null ? null : ((java.util.Map<?, ?>) callbacks.get(manager)).get(id);
+            if (entry == null) {
+                return null;
+            }
+            var stored = entry.getClass().getDeclaredField("callback");
+            stored.setAccessible(true);
+            var callback = stored.get(entry);
+            for (var field : callback.getClass().getDeclaredFields()) {
+                if (java.util.function.Consumer.class.isAssignableFrom(field.getType())) {
+                    field.setAccessible(true);
+                    return field.get(callback);
+                }
+            }
+            return null;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     static boolean spotNow(Ctx c, Bot p, int x, int y) {
