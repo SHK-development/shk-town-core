@@ -497,6 +497,15 @@ final class WorkbenchScenePhases {
         }
     }
 
+    /** 단추를 못 찾았을 때 화면에 무엇이 있었는지. */
+    private static String seen(Bot p) {
+        var scene = Glyphwork.get().openScene(p.player());
+        var actions = p.buttons().stream().map(WorkbenchScenePhases::action).toList();
+        return scene == null ? "열린 화면 없음" : scene.id() + " 받은 단추 " + actions.size() + "개, 보이는 자리 " + scene.elements().stream()
+                .filter(Hitbox.class::isInstance).map(Hitbox.class::cast).filter(hitbox -> actions.contains(hitbox.onClick()))
+                .map(hitbox -> hitbox.x() + "," + hitbox.y()).distinct().toList();
+    }
+
     static boolean spotNow(Ctx c, Bot p, int x, int y) {
         return c.main(() -> spot(p, x, y)) >= 0;
     }
@@ -504,7 +513,7 @@ final class WorkbenchScenePhases {
     static void pressAt(Ctx c, Bot p, int x, int y) {
         int at = c.main(() -> spot(p, x, y));
         if (at < 0) {
-            throw new IllegalStateException("단추가 없습니다: " + x + "," + y);
+            throw new IllegalStateException("단추가 없습니다: " + x + "," + y + " " + p.name + " " + c.main(() -> seen(p)));
         }
         press(c, p, at);
         c.ticks(10);
