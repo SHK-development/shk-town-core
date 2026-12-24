@@ -67,7 +67,7 @@ final class LootBoxPhases {
         var money = shown(c, p);
         c.run(() -> p.player().closeInventory());
         c.ticks(3);
-        long before = c.balance(p);
+        long before = (long) c.balance(p);
         boolean bound = c.main(() -> {
             var cash = java.util.Arrays.stream(p.player().getInventory().getStorageContents())
                     .filter(item -> item != null && !item.isEmpty()).findFirst().orElse(null);
@@ -78,7 +78,7 @@ final class LootBoxPhases {
         });
         c.ticks(20);
         use(c, p);
-        long first = c.balance(p);
+        long first = (long) c.balance(p);
         int left = c.count(p, CASH);
         use(c, p);
         use(c, p); // 손이 빈 뒤에는 아무 일도 없다
