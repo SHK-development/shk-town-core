@@ -50,6 +50,7 @@ final class EnchantPhases {
     private static final int E_GEAR = 10;
     private static final int E_RESULT = 14;
     private static final int E_START = 16;
+    private static final int M_SCROLL = 10;
     private static final int M_START = 16;
     private static final int M_YES = 23;
     private static final int M_NO = 25;
@@ -523,6 +524,22 @@ final class EnchantPhases {
     // ---------------------------------------------------------------- 개조
 
     private static void mod(Ctx c, Bot p) {
+        c.scenario("EN-mod-empty", REFS, () -> {
+            c.clearInventory(p);
+            put(c, p, 0, scroll("p1_mine_01", "top", 3));
+            rightClick(c, p);
+            click(c, p, 30, ClickType.LEFT);
+            c.ticks(3);
+            var none = title(c, p);
+            int placed = c.count(p, SCROLL);
+            press(c, p, M_SCROLL);
+            int back = c.count(p, SCROLL);
+            close(c, p);
+            c.check("EN-mod-empty", "촉진제가 없으면 늘리기가 이유를 알리고, 올린 개조서를 누르면 가방으로 돌아온다",
+                    none.contains("가방에 촉진제가 없습니다") && placed == 0 && back == 1 && c.count(p, SCROLL) == 1,
+                    "제목=" + none + " 올린 뒤 가방 개조서=" + placed + " 뺀 뒤=" + back);
+        });
+
         c.scenario("EN-mod", REFS, () -> {
             config(c, 100, 0);
             c.clearInventory(p);
@@ -535,11 +552,16 @@ final class EnchantPhases {
             int left = c.count(p, BOOSTER);
             press(c, p, M_LESS);
             int less = top(c, p, M_BOOSTER).getAmount();
-            click(c, p, 30, ClickType.LEFT);
-            c.ticks(3);
+            var titles = new java.util.ArrayList<>(List.of(title(c, p)));
+            for (int i = 0; i < 2; i++) { // 두 번째는 이미 한도다
+                click(c, p, 30, ClickType.LEFT);
+                c.ticks(3);
+                titles.add(title(c, p));
+            }
             c.check("EN-boosters", "촉진제를 두 묶음에서 40개까지 모아 올리고, 단추로 하나씩 줄이고 늘린다", gathered == 40 && left == 10 && less == 39
-                    && top(c, p, M_BOOSTER).getAmount() == 40 && c.count(p, BOOSTER) == 10,
-                    "올린 수=" + gathered + " 남은 수=" + left + " 줄인 뒤=" + less);
+                    && top(c, p, M_BOOSTER).getAmount() == 40 && c.count(p, BOOSTER) == 10
+                    && titles.get(0).contains("촉진제 39개") && titles.get(1).contains("촉진제 40개") && titles.get(2).contains("40개까지"),
+                    "올린 수=" + gathered + " 남은 수=" + left + " 줄인 뒤=" + less + " 제목=" + titles);
             pressBag(c, p, 45, 9);
             press(c, p, M_START);
             c.sleep(1_000);

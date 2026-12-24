@@ -180,9 +180,24 @@ public final class ModBench extends GearBench {
     }
 
     private void boosters(Player player, Session session, int count) {
+        int before = tray.count(player, Spot.BOOSTER);
         session.boosters = count;
         fill(player, session);
-        show(player, session, null);
+        show(player, session, boosterNotice(player, before, count));
+    }
+
+    /** 촉진제를 바꾼 결과. 더 넣지 못했으면 그 이유, 뺄 것이 없으면 null. */
+    private Component boosterNotice(Player player, int before, int wanted) {
+        int now = tray.count(player, Spot.BOOSTER);
+        int max = equipment.options().modding().boosterMax();
+        if (now != before) {
+            return messages.get(messages.showsChances() ? "mod-bench.boosters-rate" : "mod-bench.boosters",
+                    "count", now, "rate", EquipmentTooltip.number(rate(player)));
+        }
+        if (now == max) {
+            return messages.get("mod-bench.boosters-max", "max", max);
+        }
+        return wanted > now ? messages.get("mod-bench.boosters-none") : null;
     }
 
     /** 촉진제를 정한 개수에 맞춘다. 가방의 여러 묶음에서 모으고, 모자라면 있는 만큼 올린다. */
