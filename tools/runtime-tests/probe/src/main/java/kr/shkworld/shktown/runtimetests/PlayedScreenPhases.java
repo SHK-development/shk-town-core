@@ -40,7 +40,7 @@ final class PlayedScreenPhases {
         c.scenario("PS-ems-reopen", "다시 열기 (PM 2026-12-25)", () -> emsReopen(c));
         c.scenario("PS-bank", "프리알파 재검증 40", () -> bank(c));
         c.scenario("PS-typed-transfer", "송금 화면의 금액 칸 (QA 2026-12-25)", () -> typedTransfer(c));
-        c.scenario("PS-cook-leave", "목록을 보는 중의 접속 끊김과 사망 (QA 2026-12-25)", () -> cookLeave(c));
+        c.scenario("PS-cook-leave", "목록을 보는 중의 접속 끊김과 기절 (QA 2026-12-25)", () -> cookLeave(c));
         c.scenario("PS-contacts", "프리알파 재검증 10", () -> contacts(c));
         c.scenario("PS-commas", "프리알파 재검증 48·52·60", () -> commas(c));
         c.scenario("PS-stove", "프리알파 재검증 73", () -> stove(c));
@@ -268,15 +268,17 @@ final class PlayedScreenPhases {
         c.clearInventory(back);
         fillThenList(c, back);
         var at = c.main(() -> back.player().getLocation());
-        c.run(() -> back.player().setHealth(0));
+        // 서버는 마인크래프트 사망을 막고 기절로 바꾼다
+        c.console("shkvitals set " + back.name + " health 5");
+        c.ticks(5);
+        HealthPhases.hit(c, back.id, 2, null);
+        boolean fainted = c.await(() -> HealthPhases.ph(c, back.id, "health_fainted").equals("true"), 5_000);
         boolean closed = c.await(() -> wb(c, back, "state").equals("closed"), T);
         c.ticks(20);
         int afterDeath = c.count(back, CARROT) + dropped(c, at, CARROT), coalAfterDeath = c.count(back, COAL) + dropped(c, at, COAL);
-        c.run(() -> back.player().spigot().respawn());
-        c.ticks(20);
-        c.check("PS-cook-leave", "조리대 목록을 보는 중 접속이 끊기거나 죽어도 올린 재료가 그대로다", onBench == 3 && carrots == 4 && coal == 4 && closed
+        c.check("PS-cook-leave", "조리대 목록을 보는 중 접속이 끊기거나 기절해도 올린 재료가 그대로다", onBench == 3 && carrots == 4 && coal == 4 && fainted && closed
                 && afterDeath == 4 && coalAfterDeath == 4, "올린 뒤 가방의 당근=" + onBench + " 다시 접속한 뒤 당근·석탄=" + carrots + "/" + coal
-                + " 죽은 뒤 가방과 바닥의 당근·석탄=" + afterDeath + "/" + coalAfterDeath + " 작업대 닫힘=" + closed);
+                + " 기절=" + fainted + " 기절한 뒤 가방과 바닥의 당근·석탄=" + afterDeath + "/" + coalAfterDeath + " 작업대 닫힘=" + closed);
     }
 
     /** 당근과 석탄을 네 개씩 갖고 구운 당근 한 회분을 팬에 올린 뒤 목록을 다시 연다. */
@@ -397,7 +399,7 @@ final class PlayedScreenPhases {
         if (row > 0) {
             pressAt(c, cook, 8, 20 + 24 * row);
         }
-        c.await(() -> wbInt(c, cook, "list_count") >= 0 && cook.player().getOpenInventory().getTopInventory().getSize() == 36, 3_000);
+        c.await(() -> cook.player().getOpenInventory().getTopInventory().getSize() == 36, 3_000);
         c.ticks(10);
         var guide = lore(c, cook);
         c.check("PS-stove", "스토브 레시피 목록에 닭고기 덮밥 정식이 있고, 고르면 재료가 보인다", listed && row > 0 && has(shown, name)
