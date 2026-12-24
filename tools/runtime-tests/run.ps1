@@ -1086,6 +1086,8 @@ function Invoke-PhaseStep([string]$phase) {
             foreach ($jar in $extras) { Copy-Item (Join-Path $Server "plugins-extra\$jar") (Join-Path $Server "plugins\$jar") -Force }
             $res = Join-Path $PSScriptRoot '..\..\plugin\src\main\resources'
             New-Item -ItemType Directory -Force $coreData | Out-Null
+            # 글꼴 시험(FontPhases, stack)은 글꼴이 둘일 때의 변경과 저장을 본다. 기본 설정은 글꼴 하나라 여기서만 켠다.
+            if ($phase -eq 'stack') { Write-CoreConfig $coreUrl -Extra "ui:`n  fonts: [vanilla, galmuri]" }
             foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml')) {
                 $text = [System.IO.File]::ReadAllText((Join-Path $res $f), [System.Text.Encoding]::UTF8)
                 # 생산 시간을 1초로 줄인다 (재활용 10·15·20초 포함)
@@ -1127,8 +1129,10 @@ function Invoke-PhaseStep([string]$phase) {
                 # 부하 시험은 여러 봇이 블록 없이 같은 작업대를 함께 연다.
                 $bench = $bench -replace '(?s)(\n  woodworking_basic:.*?max-users: )1\b', '${1}0'
             }
-            # 레시피 페이지 검증: 제련 전체 레시피 화면을 2칸으로 줄인다 (기본 설정에는 gui 항목이 없다).
-            $bench += "`ngui:`n  layouts:`n    smelting:`n      list:`n        recipes: [9, 10]`n"
+            # 레시피 페이지 검증: 제련 전체 레시피 화면을 2칸으로 줄인다.
+            $smeltingList = '(list: \{)(back: [^\n]*workbench_smelting_list)'
+            if ($bench -notmatch $smeltingList) { throw 'workbench.yml 제련 목록 화면 치환 실패' }
+            $bench = $bench -replace $smeltingList, '${1}recipes: [9, 10], ${2}'
             Write-Text (Join-Path $coreData 'workbench.yml') $bench
             $shop = Join-Path $Server 'plugins\UltimateShop\shops\shk_woodworking.yml'
             $shopMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-woodworking-menu.yml'
@@ -1158,6 +1162,7 @@ function Invoke-PhaseStep([string]$phase) {
             }
             try { Invoke-Phase $phase } finally {
                 Remove-RtPath $uses
+                if ($phase -eq 'stack') { Write-CoreConfig $coreUrl }
                 foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml', 'workbench.yml', 'crafting.yml')) {
                     Remove-RtPath (Join-Path $coreData $f)
                 }

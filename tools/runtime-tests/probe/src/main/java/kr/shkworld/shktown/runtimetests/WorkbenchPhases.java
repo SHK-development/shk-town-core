@@ -202,6 +202,13 @@ final class WorkbenchPhases {
         });
     }
 
+    private static boolean shopOpen(Ctx c, Bot bot) {
+        return c.main(() -> {
+            var top = bot.player().getOpenInventory().getTopInventory();
+            return top.getSize() >= 9 && top.getType() == InventoryType.CHEST;
+        });
+    }
+
     /** 열린 화면의 칸 설명 줄. */
     static String lore(Ctx c, Bot bot, int slot) {
         return c.main(() -> {
@@ -801,16 +808,16 @@ final class WorkbenchPhases {
             c.clearInventory(p);
         });
 
-        // 14.5 시연 NPC 경로: Citizens `player: true` NPC는 /shop menu <상점>을 플레이어 권한으로 실행한다(농사·도축·조리 NPC).
-        // 권한이 전혀 없는 일반 플레이어가 이 명령으로 상점 화면을 열 수 있어야 한다.
-        c.scenario("WB-npc-player-shop-menu", "시연 NPC 실플레이 경로", () -> {
+        // 14.5 일반 유저가 직접 치는 /shop menu는 막히고(POL-061), NPC처럼 콘솔이 열어 주면 열린다.
+        c.scenario("WB-npc-player-shop-menu", "POL-061", () -> {
             var plain = c.join("s16_plain");
             c.run(() -> plain.player().setOp(false));
             var said = c.command(plain, "shop menu shk_woodworking", null, 1_500);
-            boolean opened = c.await(() -> plain.player().getOpenInventory().getTopInventory().getSize() >= 9
-                    && plain.player().getOpenInventory().getTopInventory().getType() == InventoryType.CHEST, T);
-            c.check("WB-npc-player-shop-menu", "시연 NPC 실플레이 경로", opened,
-                    "권한 없는 플레이어 /shop menu 열림=" + opened + " 받은 문구=" + said);
+            boolean typed = shopOpen(c, plain);
+            c.console("shop menu shk_woodworking " + plain.name);
+            boolean opened = c.await(() -> shopOpen(c, plain), T);
+            c.check("WB-npc-player-shop-menu", "POL-061", !typed && opened,
+                    "직접 친 명령으로 열림=" + typed + " 받은 문구=" + said + " 콘솔이 열어 줌=" + opened);
         });
 
         // 14.6 관리 명령은 권한이 없는 일반 플레이어에게 거부되어야 한다(시연 계정은 비OP). 효과(잔액·보유)도 함께 확인한다.
