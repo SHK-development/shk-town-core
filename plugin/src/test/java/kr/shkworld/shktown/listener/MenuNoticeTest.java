@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.listener;
 
+import kr.shkworld.shktown.core.workbench.BenchArt;
+import kr.shkworld.shktown.core.workbench.BenchSlots;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -24,5 +26,14 @@ class MenuNoticeTest {
             assertTrue(pages.stream().allMatch(page -> MenuNotice.width(page) <= MenuNotice.TITLE_WIDTH), pages::toString);
             assertEquals(text.replace(" ", ""), String.join("", pages).replace(" ", ""), "잘린 글자가 없다");
         }
+    }
+
+    @Test
+    void keepsTheBackgroundPictureOfATitle() {
+        var bench = "§f" + BenchArt.title(BenchSlots.plan(BenchSlots.Kind.ASSEMBLY, 2, false), List.of(), 3, List.of());
+        assertEquals(bench, MenuNotice.picture(bench + "§8재료가 부족해 멈췄습니다."), "막대까지 남는다");
+        var box = "§f<shift:-8><image:shktown:gui/loot_box><shift:-169>";
+        assertEquals(box, MenuNotice.picture(box + "§x§2§F§4§F§9§4상자에서 나온 물품"));
+        assertEquals("", MenuNotice.picture("§8선물함 <1쪽>"), "그림이 없는 제목");
     }
 }

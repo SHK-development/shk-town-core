@@ -11,6 +11,8 @@ import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.LoreTable;
 import kr.shkworld.shktown.message.LoreTable.Line;
+import kr.shkworld.shktown.listener.MenuNotice;
+import kr.shkworld.shktown.listener.NoticeTitle;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.workbench.BlueprintItems;
 import kr.shkworld.shktown.service.workbench.RecipeList;
@@ -84,7 +86,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
     /** 레시피 아이콘이 놓이는 곳. 즐겨찾기 모델은 순서가 의미 있는 곳에서만 쓴다. */
     private enum Row { QUICK, LIST, FAVORITES }
 
-    private static final class Holder implements InventoryHolder {
+    private final class Holder implements InventoryHolder, NoticeTitle {
         private Inventory inventory;
         private WorkbenchLayout layout = WorkbenchLayout.DEFAULT;
         private Screen screen = Screen.PRODUCTION;
@@ -97,10 +99,23 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
         private List<Recipe> quick = List.of();
         /** 조리대에서 연 목록이면 고른 레시피를 받을 곳. 이 작업대의 생산 화면이면 null. */
         private RecipeList.Picker picker;
+        /** 글 자리에 보일 안내. 없으면 null. */
+        private String notice;
 
         @Override
         public Inventory getInventory() {
             return inventory;
+        }
+
+        @Override
+        public boolean notice(Player player, String text) {
+            notice = text;
+            var session = engine.session(player.getUniqueId()).orElse(null);
+            if (session == null || open.get(player.getUniqueId()) != this) {
+                return false;
+            }
+            retitle(player, this, session);
+            return session.result().isEmpty();
         }
     }
 
@@ -119,14 +134,16 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
     private Component title(Holder holder, WorkbenchSession session) {
         boolean production = holder.screen == Screen.PRODUCTION;
         String glyph = production ? holder.layout.production().titleGlyph() : holder.layout.list().titleGlyph();
-        var name = session.result().isPresent() ? results.title(session, session.result().get()) : production
-                ? messages.get("workbench.menu.title", "station", session.placed().station().name())
+        boolean notice = session.result().isEmpty() && holder.notice != null;
+        var name = session.result().isPresent() ? results.title(session, session.result().get())
+                : notice ? Component.text(holder.notice, MenuNotice.TEXT_COLOR)
+                : production ? messages.get("workbench.menu.title", "station", session.placed().station().name())
                 : messages.get("workbench.menu.list-title", "station", session.placed().station().name());
         if (glyph.isEmpty()) {
             return name;
         }
         return Component.text(glyph, NamedTextColor.WHITE)
-                .append(Component.text(plain(name), NamedTextColor.DARK_GRAY));
+                .append(Component.text(plain(name), notice ? MenuNotice.TEXT_COLOR : NamedTextColor.DARK_GRAY));
     }
 
     @Override

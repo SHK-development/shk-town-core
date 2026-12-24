@@ -8,6 +8,7 @@ import kr.shkworld.shktown.listener.profile.ProfileMenu;
 import kr.shkworld.shktown.listener.repair.RepairStation;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -27,24 +28,31 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * 우리 상자 메뉴가 열려 있을 때 온 안내를 창 제목 자리에 보여 준다 (개발자 요청 2026-12-23: 창이 열려 있으면 채팅을 읽을 수 없다).
  * 한 줄보다 긴 안내는 문장·낱말 단위로 나눠 차례로 보여 주고 끝나면 원래 제목으로 돌린다. 아이템은 건드리지 않는다.
  * 결과를 알리고 창을 다시 여는 메뉴가 많아, 보여 주는 동안 새로 열린 창에도 이어서 보인다. 다 넘기기 전에 창을 닫아 못 본 안내는 채팅에
- * 한 번 남긴다. 장비 창들은 자기 제목 안내가 있어 뺀다.
+ * 한 번 남긴다. 장비 창들은 자기 제목 안내가 있어 뺀다. 제목에 든 배경 그림은 그대로 두고 글만 바꾼다.
  * 아이템을 옮기지 못하게 막은 이유({@link #refused})는 상자나 거래 창처럼 우리 메뉴가 아닌 창에도 보인다.
  */
 public final class MenuNotice implements Listener {
     /** 상자 창 제목에 들어가는 폭(픽셀). 창 176에서 양쪽 여백 8씩을 뺀 값보다 조금 좁다. */
     static final int TITLE_WIDTH = 158;
     private static final long PAGE_TICKS = 40;
+    /** 창이 결과를 먼저 보여 주고 있을 때 ({@link NoticeTitle}) 다시 물어보는 간격. */
+    private static final long RETRY_TICKS = 5;
+    /** 제목에 넣은 CraftEngine 그림 글자. 글자를 칠 자리로 돌아가는 마지막 shift까지가 그림이다. */
+    private static final Pattern PICTURE = Pattern.compile("^.*<image:.*<shift:-?\\d+>");
     /** 거의 동시에 온 안내로 보는 간격. 연달아 누른 단추의 결과까지 이어 붙이면 앞의 결과가 남아 보인다. */
     private static final int JOIN_TICKS = 3;
     /** 메뉴를 닫고 처리한 뒤 결과를 알리고 다시 여는 메뉴(선물함)를 기다리는 시간. */
     private static final int REOPEN_TICKS = 40;
     /** 클릭 한 번에 오는 신호들은 이 안에 온다. */
     private static final int CLICK_TICKS = 3;
+    /** 안내 글의 색. */
+    public static final TextColor TEXT_COLOR = TextColor.color(0x2F4F94);
     private static final String COLOR = "§x§2§F§4§F§9§4";
 
     private final JavaPlugin plugin;
@@ -61,6 +69,8 @@ public final class MenuNotice implements Listener {
     private static final class Showing {
         private final List<String> pages = new ArrayList<>();
         private int page;
+        /** 지금 쪽이 창에 보인 적이 있다. 결과가 먼저 보이는 동안에는 false다. */
+        private boolean drawn;
         /** 마지막 안내가 온 틱. */
         private int lastTick;
         private InventoryView view;
@@ -123,7 +133,8 @@ public final class MenuNotice implements Listener {
         }
         // 거의 동시에 온 안내는 한 동작의 결과라 이어 붙인다. 그 뒤에 온 것은 바로 새 안내로 바꾼다.
         int tick = plugin.getServer().getCurrentTick();
-        boolean together = tick - current.lastTick <= JOIN_TICKS;
+        // 결과에 밀려 아직 보이지 않은 안내도 지우지 않고 뒤에 붙인다.
+        boolean together = !current.drawn || tick - current.lastTick <= JOIN_TICKS;
         current.lastTick = tick;
         if (!together) {
             current.pages.clear();
@@ -136,10 +147,15 @@ public final class MenuNotice implements Listener {
             current.pages.addAll(pages);
         }
         draw(player, current);
+        later(id, current);
+    }
+
+    private void later(UUID id, Showing current) {
         if (current.task != null) {
             current.task.cancel();
         }
-        current.task = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> next(id), PAGE_TICKS, PAGE_TICKS);
+        current.task = plugin.getServer().getScheduler().runTaskLater(plugin, () -> next(id),
+                current.drawn ? PAGE_TICKS : RETRY_TICKS);
     }
 
     private void next(UUID id) {
@@ -150,14 +166,27 @@ public final class MenuNotice implements Listener {
             return;
         }
         if (!drawable(player.getOpenInventory(), current)) {
-            return; // 창을 닫았다. 곧 다시 열리지 않으면 onClose가 정리한다
+            later(id, current); // 창을 닫았다. 곧 다시 열리지 않으면 onClose가 정리한다
+            return;
+        }
+        if (!current.drawn || covered(player, current)) {
+            draw(player, current);
+            later(id, current);
+            return;
         }
         if (++current.page < current.pages.size()) {
             draw(player, current);
+            later(id, current);
             return;
         }
         restore(player, current);
         stop(id);
+    }
+
+    /** 보여 주던 쪽이 그사이 나온 결과에 가려졌는가. */
+    private static boolean covered(Player player, Showing current) {
+        return player.getOpenInventory().getTopInventory().getHolder(false) instanceof NoticeTitle title
+                && !title.notice(player, current.pages.get(current.page));
     }
 
     @SuppressWarnings("deprecation") // 열린 창의 제목을 바꾸는 Paper API는 문자열을 받는 이 메서드뿐이다.
@@ -166,15 +195,33 @@ public final class MenuNotice implements Listener {
         if (!drawable(view, current)) {
             return;
         }
+        var page = current.pages.get(current.page);
+        if (view.getTopInventory().getHolder(false) instanceof NoticeTitle title) {
+            current.view = view;
+            current.drawn = title.notice(player, page);
+            if (current.drawn) {
+                current.seen.add(page);
+            } else {
+                current.seen.remove(page);
+            }
+            return;
+        }
         // 창이 바뀌었거나 메뉴가 스스로 제목을 바꿨으면 그 제목을 원래 제목으로 삼는다.
         if (view != current.view || !view.getTitle().equals(current.shown)) {
             current.view = view;
             var title = koreanTitle(view);
             current.original = title == null ? view.getTitle() : title;
         }
-        view.setTitle(COLOR + current.pages.get(current.page));
+        view.setTitle(picture(current.original) + COLOR + page);
         current.shown = view.getTitle();
-        current.seen.add(current.pages.get(current.page));
+        current.drawn = true;
+        current.seen.add(page);
+    }
+
+    /** 제목에서 글 앞의 배경 그림 부분. 그림이 없으면 빈 문자열이다. */
+    static String picture(String title) {
+        var matcher = PICTURE.matcher(title);
+        return matcher.find() ? matcher.group() : "";
     }
 
     private static boolean drawable(InventoryView view, Showing current) {
@@ -191,7 +238,9 @@ public final class MenuNotice implements Listener {
     @SuppressWarnings("deprecation")
     private static void restore(Player player, Showing current) {
         var view = player.getOpenInventory();
-        if (view == current.view && view.getTitle().equals(current.shown)) {
+        if (view.getTopInventory().getHolder(false) instanceof NoticeTitle title) {
+            title.notice(player, null);
+        } else if (view == current.view && view.getTitle().equals(current.shown)) {
             view.setTitle(current.original);
         }
     }

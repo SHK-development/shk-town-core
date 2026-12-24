@@ -13,6 +13,8 @@ import kr.shkworld.shktown.core.workbench.Recipe;
 import kr.shkworld.shktown.core.workbench.StopReason;
 import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.listener.MenuNotice;
+import kr.shkworld.shktown.listener.NoticeTitle;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.workbench.CookingBench;
 import kr.shkworld.shktown.service.workbench.PlayerStock;
@@ -86,7 +88,7 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         this.results = new ResultText(messages);
     }
 
-    private static final class Holder implements InventoryHolder {
+    private final class Holder implements InventoryHolder, NoticeTitle {
         private final BenchSlots.Rules rules;
         private Inventory inventory;
         private SlotStock stock;
@@ -101,6 +103,8 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         /** 목록에서 고른 레시피. 올린 재료가 이 레시피의 일부이면 모자란 재료를 이 레시피로 알려 준다. */
         private Recipe wanted;
         private String title = "";
+        /** 글 자리에 보일 안내. 없으면 null. */
+        private String notice;
 
         private Holder(BenchSlots.Rules rules) {
             this.rules = rules;
@@ -109,6 +113,17 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         @Override
         public Inventory getInventory() {
             return inventory;
+        }
+
+        @Override
+        public boolean notice(Player player, String text) {
+            notice = text;
+            var session = engine.session(player.getUniqueId()).orElse(null);
+            if (session == null || !isCurrent(player, this)) {
+                return false;
+            }
+            redraw(player, session, this);
+            return session.result().isEmpty();
         }
     }
 
@@ -192,6 +207,7 @@ public final class CookingBenchView implements WorkbenchView, Listener {
                 return;
             }
             holder.title = holder.firstTitle;
+            holder.notice = null;
             redraw(player, session, holder);
         });
     }
@@ -444,7 +460,7 @@ public final class CookingBenchView implements WorkbenchView, Listener {
         var lacking = needs.entrySet().stream().filter(need -> need.getValue().lacking()).map(Map.Entry::getKey).toList();
         var done = holder.rules.slots().results().stream().filter(slot -> !empty(holder.inventory.getItem(slot))).toList();
         int bar = running ? (int) Math.round(status.progress() * BenchArt.BAR_STEPS) : 0;
-        retitle(player, holder, title(holder.rules, lacking, bar, done, statusText(player, session, diagnosis, status, running ? bar : -1)));
+        retitle(player, holder, title(holder.rules, lacking, bar, done, statusText(player, session, holder, diagnosis, status, running ? bar : -1)));
     }
 
     private static boolean empty(ItemStack stack) {
@@ -509,14 +525,17 @@ public final class CookingBenchView implements WorkbenchView, Listener {
     }
 
     /**
-     * 제목 글: 방금 끝난 결과, 진행 시간, 만들 요리, 안 될 때 이유 가운데 지금 가장 필요한 한 줄.
+     * 제목 글: 방금 끝난 결과, 안내, 진행 시간, 만들 요리, 안 될 때 이유 가운데 지금 가장 필요한 한 줄.
      *
      * @param bar 진행 막대의 단계. 제목을 바꿀 때마다 창 전체를 다시 보내므로 시간도 막대가 움직일 때만 바꾼다. 요리 중이 아니면 -1
      */
-    private Component statusText(Player player, WorkbenchSession session, BenchDiagnosis diagnosis, WorkbenchStatus status,
-                                 int bar) {
+    private Component statusText(Player player, WorkbenchSession session, Holder holder, BenchDiagnosis diagnosis,
+                                 WorkbenchStatus status, int bar) {
         if (session.result().isPresent()) {
             return results.title(session, session.result().get());
+        }
+        if (holder.notice != null) {
+            return Component.text(holder.notice, MenuNotice.TEXT_COLOR);
         }
         if (bar >= 0) {
             return messages.get("workbench.bench.title-running", "action", session.action(messages),
