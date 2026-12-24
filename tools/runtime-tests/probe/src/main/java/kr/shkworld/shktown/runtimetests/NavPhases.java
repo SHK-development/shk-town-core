@@ -140,12 +140,17 @@ final class NavPhases {
             PlayedScreenPhases.open(c, p, "shk-phone");
             PlayedScreenPhases.tap(c, p, 44, 123);
             PlayedScreenPhases.tap(c, p, 56, 108);
-            PlayedScreenPhases.tap(c, p, 12, 72);
+            boolean listed = c.await(() -> WorkbenchScenePhases.spotNow(c, p, 12, 72), 5_000);
+            var shops = PlayedScreenPhases.texts(c, p) + " 수=" + ph(c, p, "shktown_nav_shop_count") + " 자리="
+                    + c.main(() -> p.player().getLocation().toVector().toString());
+            if (listed) {
+                PlayedScreenPhases.tap(c, p, 12, 72);
+            }
             boolean guided = c.await(() -> ph(c, p, "shktown_nav_target_id").equals("mart"), 5_000);
             Files.writeString(file, text, StandardCharsets.UTF_8);
             c.check("NAV-phone-island1", "1섬에서는 2섬 목적지가 앱의 어느 분류에도 없다 (2섬에서는 보인다)", here.contains("마트") && !here.contains("건너편")
                     && there.contains("건너편 상점") && there.contains("건너편 도축장") && !there.contains("마트") && guided,
-                    "1섬=" + here + " / 2섬=" + there + " / 마트 단추로 안내=" + guided);
+                    "1섬=" + here + " / 2섬=" + there + " / 상점 목록=" + shops + " / 마트 단추로 안내=" + guided);
         });
     }
 
