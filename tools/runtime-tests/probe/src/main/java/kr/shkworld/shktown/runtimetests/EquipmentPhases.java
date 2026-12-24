@@ -426,6 +426,13 @@ final class EquipmentPhases {
             int success = 0;
             int saved = 0;
             var wrong = new java.util.ArrayList<String>();
+            var screens = new java.util.TreeSet<String>();
+            openProtected(c, p);
+            var details = state(top(c, p, 13)) + " / " + state(top(c, p, 15)) + " / " + state(top(c, p, 22));
+            c.check("EQ-tool-screen", "확인 창: 고장·누적 수리, 요금·결제·확률·보호권 소모, 보호권 사용·보유(개수 2)",
+                    details.contains("고장") && details.contains("1,000회") && details.contains("내 지갑") && details.contains("보호권 소모")
+                            && details.contains("2장") && top(c, p, 22).getAmount() == 2 && title(c, p).contains("성공"),
+                    title(c, p) + " " + details);
             for (int i = 0; i < 40 && !(success > 0 && saved > 0); i++) {
                 openProtected(c, p);
                 var reply = clickReply(c, p, 15, "수리 성공", "파괴를 막았습니다", "파괴됐습니다", "무사합니다");
@@ -439,11 +446,17 @@ final class EquipmentPhases {
                 }
                 success += ok ? 1 : 0;
                 saved += kept ? 1 : 0;
+                // 결과는 창 제목에 보인다: 성공하면 선택 창, 막았으면 확인 창에 남는다
+                c.await(() -> title(c, p).contains(ok ? "수리 성공" : "보호권 1장을 썼습니다"), T);
+                screens.add((ok ? "성공" : "막음") + c.main(() -> p.player().getOpenInventory().getTopInventory().getSize())
+                        + (title(c, p).contains(ok ? "수리 성공" : "보호권 1장을 썼습니다") ? "" : " 제목=" + title(c, p)));
                 c.run(() -> p.player().closeInventory());
                 c.ticks(2);
             }
             c.check("EQ-tool-protect", "성공하면 보호권 그대로, 파괴 판정이면 보호권 1장만 줄고 도구·내구도·누적 횟수 유지",
                     wrong.isEmpty() && success > 0 && saved > 0, "성공 " + success + ", 막음 " + saved + " " + wrong);
+            c.check("EQ-tool-result", "결과가 창 제목에 보이고, 성공하면 선택 창(54칸)·막았으면 확인 창(27칸)",
+                    screens.equals(java.util.Set.of("성공54", "막음27")), screens.toString());
 
             openProtected(c, p);
             c.run(() -> {
@@ -478,6 +491,13 @@ final class EquipmentPhases {
         c.ticks(3);
         click(c, p, 22, ClickType.LEFT);
         c.ticks(3);
+    }
+
+    private static ItemStack top(Ctx c, Bot p, int slot) {
+        return c.main(() -> {
+            var item = p.player().getOpenInventory().getTopInventory().getItem(slot);
+            return item == null ? ItemStack.empty() : item.clone();
+        });
     }
 
     /** 0번 칸 도구: 내구도가 가득하면 1, 아니면 0 / 누적 성공 횟수. */

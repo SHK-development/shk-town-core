@@ -286,20 +286,20 @@ public final class EquipmentDesk implements Listener {
                         "success", EquipmentTooltip.number(menu.quote.success()))
                 : messages.get("equipment-desk.title-notice." + (work.mode().paid() ? "paid" : "use"), "text", notice));
         menu.inventory.setItem(GEAR, held.item().clone());
-        menu.inventory.setItem(BACK, button(Material.ARROW, messages.get("equipment-desk.back"), List.of()));
-        menu.inventory.setItem(CONFIRM, button(Material.EMERALD, messages.get("equipment-desk.do-" + work.mode().key(),
+        menu.inventory.setItem(BACK, EquipmentMenu.icon("shktown:equip_back", Material.ARROW, messages.get("equipment-desk.back"), List.of()));
+        menu.inventory.setItem(CONFIRM, EquipmentMenu.icon("shktown:equip_ok", Material.EMERALD, messages.get("equipment-desk.do-" + work.mode().key(),
                 "fee", Won.format(menu.quote.fee())), effect(player, work, gear, menu.quote)));
         if (work.mode().paid()) {
-            menu.inventory.setItem(TO_REPAIR, tab(Material.ANVIL, Mode.REPAIR, work.mode(), gear));
+            menu.inventory.setItem(TO_REPAIR, tab("shktown:equip_tab_repair", Material.ANVIL, Mode.REPAIR, work.mode(), gear));
             menu.inventory.setItem(TICKET, tray.get(player, Spot.TICKET));
-            menu.inventory.setItem(TO_REMOVE, tab(Material.GRINDSTONE, Mode.REMOVE, work.mode(), gear));
+            menu.inventory.setItem(TO_REMOVE, tab("shktown:equip_tab_remove", Material.GRINDSTONE, Mode.REMOVE, work.mode(), gear));
         }
         show(player, menu);
     }
 
-    private ItemStack tab(Material material, Mode mode, Mode current, Gear gear) {
+    private ItemStack tab(String id, Material fallback, Mode mode, Mode current, Gear gear) {
         var refusal = refusal(new Work(mode, null), gear);
-        return button(material, messages.get("equipment-desk.tab-" + mode.key()), List.of(messages.get(mode == current
+        return EquipmentMenu.icon(id, fallback, messages.get("equipment-desk.tab-" + mode.key()), List.of(messages.get(mode == current
                 ? "equipment-desk.tab-current" : refusal == null ? "equipment-desk.tab-switch" : refusal)));
     }
 

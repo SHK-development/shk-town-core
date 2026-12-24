@@ -5,6 +5,7 @@ import kr.shkworld.shktown.listener.equipment.EquipmentMenu;
 import kr.shkworld.shktown.listener.equipment.GearBench;
 import kr.shkworld.shktown.listener.equipment.LookMenu;
 import kr.shkworld.shktown.listener.profile.ProfileMenu;
+import kr.shkworld.shktown.listener.repair.RepairStation;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -228,7 +229,8 @@ public final class MenuNotice implements Listener {
     private static boolean noticeable(InventoryView view) {
         var holder = view.getTopInventory().getHolder(false);
         return MenuClickSound.ownMenu(holder) && !EquipmentMenu.owns(holder) && !EquipmentDesk.owns(holder)
-                && !LookMenu.owns(holder) && !GearBench.owns(holder) && !ProfileMenu.owns(holder);
+                && !LookMenu.owns(holder) && !GearBench.owns(holder) && !ProfileMenu.owns(holder)
+                && !RepairStation.owns(holder);
     }
 
     /**

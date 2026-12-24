@@ -9,7 +9,9 @@ import kr.shkworld.shktown.core.repair.RepairQuote;
 import kr.shkworld.shktown.core.repair.RepairResolution;
 import kr.shkworld.shktown.core.repair.RepairTier;
 import kr.shkworld.shktown.integration.craftengine.CustomItems;
+import kr.shkworld.shktown.listener.equipment.EquipmentMenu;
 import kr.shkworld.shktown.listener.treasury.DeficitAlerts;
+import kr.shkworld.shktown.message.LoreTable;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.repair.RepairBudget;
 import kr.shkworld.shktown.service.repair.RepairItems;
@@ -71,8 +73,8 @@ public final class RepairStation implements Listener, CommandExecutor {
     private static final int CONFIRM_OK = 15;
     private static final int CONFIRM_PROTECT = 22;
     private static final int SELECT_SIZE = 54;
-    /** 의류·악세사리 수리로 가는 단추 (수리 스테이션만) */
-    private static final int SELECT_WEARABLES = 49;
+    /** 의류·악세사리 수리로 가는 단추 세 칸 (수리 스테이션만). 그림은 배경에 있다 */
+    private static final List<Integer> SELECT_WEARABLES = List.of(48, 49, 50);
     private static final String WEARABLES_FACILITY = "station";
 
     private enum Page { SELECT, CONFIRM }
@@ -83,6 +85,11 @@ public final class RepairStation implements Listener, CommandExecutor {
             return gear.customId().equals(customId) && gear.durability() == durability && gear.max() == max
                     && gear.count() == count;
         }
+    }
+
+    /** 이 창은 안내를 자기 제목으로 보여 준다 ({@code MenuNotice}가 건너뛴다). */
+    public static boolean owns(InventoryHolder holder) {
+        return holder instanceof Menu;
     }
 
     private static final class Menu implements InventoryHolder {
@@ -189,7 +196,7 @@ public final class RepairStation implements Listener, CommandExecutor {
         } else if (!near(player, facility)) {
             messages.send(player, "repair.too-far");
         } else {
-            openSelect(player, facility);
+            openSelect(player, facility, null);
         }
         return true;
     }
@@ -212,34 +219,39 @@ public final class RepairStation implements Listener, CommandExecutor {
 
     // ---------------------------------------------------------------- 화면
 
-    private void openSelect(Player player, Facility facility) {
+    /** @param notice 제목에 보일 결과나 실패 이유. 창이 열려 있으면 채팅을 읽을 수 없어 제목으로 알린다. 없으면 null */
+    private void openSelect(Player player, Facility facility, Component notice) {
         var menu = new Menu(Page.SELECT, facility);
-        menu.inventory = plugin.getServer().createInventory(menu, SELECT_SIZE, messages.get("repair.title-select"));
         var inventory = player.getInventory();
-        int shown = 0;
+        var icons = new ArrayList<ItemStack>();
         // 0~35 소지품, 36~39 방어구, 40 보조 손
-        for (int slot = 0; slot <= 40 && shown < SELECT_SIZE - 9; slot++) {
+        for (int slot = 0; slot <= 40 && icons.size() < SELECT_SIZE - 9; slot++) {
             var stack = inventory.getItem(slot);
             var gear = RepairItems.read(stack, settings.equipment()).orElse(null);
             if (gear == null || gear.durability() >= gear.max()) {
                 continue;
             }
             var refusal = refusal(facility, gear, stack);
-            var lore = new ArrayList<Component>(gearLines(facility, gear));
+            var rows = gearRows(facility, gear);
             if (refusal == null) {
-                lore.add(messages.get("repair.gear-fee", "fee", fee(facility, gear)));
-                lore.add(messages.get("repair.select-guide"));
-                menu.choices.put(shown, slot);
-            } else {
-                lore.add(refusal);
+                rows.add(row("fee", messages.get("repair.value.fee", "fee", fee(facility, gear))));
+                menu.choices.put(icons.size(), slot);
             }
-            menu.inventory.setItem(shown++, icon(stack, lore));
+            var lore = new ArrayList<>(LoreTable.of(rows));
+            lore.add(refusal == null ? messages.get("repair.select-guide") : refusal);
+            icons.add(icon(stack, lore));
         }
-        if (shown == 0) {
-            menu.inventory.setItem(22, button(Material.BARRIER, "repair.select-empty"));
+        var title = notice != null ? notice
+                : messages.get(icons.isEmpty() ? "repair.title-empty" : "repair.title-select");
+        boolean wearablesHere = wearablesHere(facility);
+        menu.inventory = plugin.getServer().createInventory(menu, SELECT_SIZE,
+                messages.get(wearablesHere ? "repair.background.select-wear" : "repair.background.select", "text", title));
+        for (int i = 0; i < icons.size(); i++) {
+            menu.inventory.setItem(i, icons.get(i));
         }
-        if (wearablesHere(facility)) {
-            menu.inventory.setItem(SELECT_WEARABLES, button(Material.LEATHER_CHESTPLATE, "repair.select-wearables"));
+        if (wearablesHere) {
+            var button = EquipmentMenu.blank(messages.get("repair.select-wearables"), List.of());
+            SELECT_WEARABLES.forEach(slot -> menu.inventory.setItem(slot, button));
         }
         player.openInventory(menu.inventory);
     }
@@ -248,39 +260,62 @@ public final class RepairStation implements Listener, CommandExecutor {
         return wearables != null && facility.id().equals(WEARABLES_FACILITY);
     }
 
-    private void openConfirm(Player player, Facility facility, int slot, boolean protect) {
+    private void openConfirm(Player player, Facility facility, int slot, boolean protect, Component notice) {
         var stack = player.getInventory().getItem(slot);
         var gear = RepairItems.read(stack, settings.equipment()).orElse(null);
-        if (gear == null || gear.durability() >= gear.max() || refusal(facility, gear, stack) != null) {
+        if (!repairable(facility, gear, stack)) {
             messages.send(player, "repair.gear-changed");
-            openSelect(player, facility);
+            openSelect(player, facility, notice != null ? notice : notice("changed"));
             return;
         }
         var menu = new Menu(Page.CONFIRM, facility);
         menu.target = new Target(slot, gear.customId(), gear.durability(), gear.max(), gear.count());
         boolean canProtect = protectionAvailable(facility);
-        menu.protect = canProtect && protect;
+        int held = canProtect ? CustomItems.count(player, settings.protectionItem()) : 0;
+        menu.protect = protect && held > 0;
         var quote = facility.profile().quote(gear.durability(), gear.max(), gear.count(), menu.protect);
-        menu.inventory = plugin.getServer().createInventory(menu, 27, messages.get("repair.title-confirm"));
+        var title = notice != null ? notice : messages.get("repair.title-confirm", "fee", quote.fee(),
+                "success", percent(quote.successBp()));
+        menu.inventory = plugin.getServer().createInventory(menu, 27,
+                messages.get(canProtect ? "repair.background.confirm" : "repair.background.confirm-agency", "text", title));
 
-        var lore = new ArrayList<Component>(gearLines(facility, gear));
-        lore.add(messages.get("repair.odds-success", "success", percent(quote.successBp())));
-        lore.add(messages.get("repair.odds-preserved", "preserved", percent(quote.preservedBp())));
-        lore.add(messages.get(menu.protect ? "repair.odds-protected" : "repair.odds-destroy", "destroy",
-                percent(quote.destroyBp())));
-        lore.add(facility.agency() ? messages.get("repair.payer-agency", "agency", agencyName(facility.id()))
-                : messages.get("repair.payer-self"));
-        menu.inventory.setItem(CONFIRM_GEAR, icon(stack, lore));
-        menu.inventory.setItem(CONFIRM_OK, button(Material.EMERALD, "repair.button-confirm", "fee", quote.fee()));
-        menu.inventory.setItem(CONFIRM_BACK, button(Material.ARROW, "repair.button-back"));
+        menu.inventory.setItem(CONFIRM_GEAR, icon(stack, LoreTable.of(gearRows(facility, gear))));
+        menu.inventory.setItem(CONFIRM_BACK, EquipmentMenu.icon("shktown:equip_back", Material.ARROW,
+                messages.get("repair.button-back"), List.of()));
+        menu.inventory.setItem(CONFIRM_OK, EquipmentMenu.icon("shktown:equip_ok", Material.EMERALD,
+                messages.get("repair.button-confirm"), LoreTable.of(quoteRows(facility, quote, menu.protect))));
         if (canProtect) {
-            int held = CustomItems.count(player, settings.protectionItem());
-            var toggle = button(menu.protect ? Material.ENCHANTED_BOOK : Material.BOOK,
-                    menu.protect ? "repair.protect-on" : "repair.protect-off", "held", held);
-            toggle.editMeta(meta -> meta.lore(List.of(messages.get("repair.protect-guide").decoration(TextDecoration.ITALIC, false))));
-            menu.inventory.setItem(CONFIRM_PROTECT, toggle);
+            menu.inventory.setItem(CONFIRM_PROTECT, protectButton(menu.protect, held));
         }
         player.openInventory(menu.inventory);
+    }
+
+    private List<LoreTable.Line> quoteRows(Facility facility, RepairQuote quote, boolean protect) {
+        return List.of(
+                row("fee", messages.get("repair.value.fee", "fee", quote.fee())),
+                row("payer", facility.agency() ? messages.get("repair.value.payer-agency", "agency", agencyName(facility.id()))
+                        : messages.get("repair.value.payer-self")),
+                row("success", messages.get("repair.value.success", "percent", percent(quote.successBp()))),
+                row("preserved", messages.get("repair.value.preserved", "percent", percent(quote.preservedBp()))),
+                row(protect ? "protected" : "destroy", messages.get(protect ? "repair.value.protected" : "repair.value.destroy",
+                        "percent", percent(quote.destroyBp()))));
+    }
+
+    /** 켜져 있으면 보호권 그림(개수는 가진 수), 꺼져 있으면 배경의 빈 칸이 보인다. */
+    private ItemStack protectButton(boolean on, int held) {
+        var lore = new ArrayList<>(LoreTable.of(List.of(
+                row("use", messages.get(on ? "repair.value.use-on" : "repair.value.use-off")),
+                row("held", messages.get("repair.value.held", "held", held)))));
+        lore.add(messages.get(on ? "repair.protect-remove" : "repair.protect-use"));
+        var item = EquipmentMenu.icon(on ? settings.protectionItem() : "shktown:equip_blank", Material.PAPER,
+                messages.get("repair.protect"), lore);
+        item.setAmount(on ? Math.clamp(held, 1, item.getMaxStackSize()) : 1);
+        return item;
+    }
+
+    /** 이 시설에서 지금 고칠 수 있는 장비인가. */
+    private boolean repairable(Facility facility, Gear gear, ItemStack stack) {
+        return gear != null && gear.durability() < gear.max() && refusal(facility, gear, stack) == null;
     }
 
     private boolean protectionAvailable(Facility facility) {
@@ -307,13 +342,23 @@ public final class RepairStation implements Listener, CommandExecutor {
         return facility.profile().quote(gear.durability(), gear.max(), gear.count(), false).fee();
     }
 
-    private List<Component> gearLines(Facility facility, Gear gear) {
+    /** 내구도(구간 색, 0이면 고장)와 누적 수리. */
+    private List<LoreTable.Line> gearRows(Facility facility, Gear gear) {
         var profile = facility.profile();
         var tier = RepairTier.of(gear.durability(), gear.max(), profile.greenMin(), profile.yellowMin());
-        return List.of(
-                messages.get("repair.gear-durability", "current", gear.durability(), "max", gear.max(), "tier",
-                        messages.get("repair.tier." + tier.key())),
-                messages.get("repair.gear-count", "count", gear.count()));
+        var rows = new ArrayList<LoreTable.Line>();
+        rows.add(row("durability", messages.get("repair.durability." + tier.key(), "current", gear.durability(), "max", gear.max())));
+        rows.add(row("count", messages.get("repair.value.count", "count", gear.count())));
+        return rows;
+    }
+
+    private LoreTable.Line row(String label, Component value) {
+        return new LoreTable.Line(messages.get("repair.row." + label), value);
+    }
+
+    /** 제목에 보일 짧은 결과. 장비 수리 화면과 같은 문구를 쓴다. */
+    private Component notice(String key, Object... values) {
+        return messages.get("repair.title-notice", "text", messages.get("equipment-desk.notice." + key, values));
     }
 
     private ItemStack icon(ItemStack stack, List<Component> lore) {
@@ -321,12 +366,6 @@ public final class RepairStation implements Listener, CommandExecutor {
         icon.setAmount(1);
         icon.editMeta(meta -> meta.lore(lore.stream().map(line -> line.decoration(TextDecoration.ITALIC, false)).toList()));
         return icon;
-    }
-
-    private ItemStack button(Material material, String key, Object... values) {
-        var item = new ItemStack(material);
-        item.editMeta(meta -> meta.displayName(messages.get(key, values).decoration(TextDecoration.ITALIC, false)));
-        return item;
     }
 
     /** 만분율(0.01%) → "50" 또는 "24.5" 같은 퍼센트 문자열. */
@@ -351,27 +390,37 @@ public final class RepairStation implements Listener, CommandExecutor {
         }
         // 화면이 열려 있는 동안 소지품도 옮길 수 없다: 확인한 장비와 확정할 장비가 같게 유지된다.
         event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player) || event.getClickedInventory() != menu.inventory
+        if (!(event.getWhoClicked() instanceof Player player) || event.getClickedInventory() == null
                 || processing.containsKey(player.getUniqueId())) {
+            return;
+        }
+        if (event.getClickedInventory() != menu.inventory) {
+            // 가방의 보호권을 눌러도 켜진다 (의류 수리와 같다)
+            if (menu.page == Page.CONFIRM && !menu.protect && protectionAvailable(menu.facility)
+                    && settings.protectionItem().equals(CustomItems.id(event.getCurrentItem()))) {
+                openConfirm(player, menu.facility, menu.target.slot(), true, null);
+            }
             return;
         }
         int slot = event.getRawSlot();
         if (menu.page == Page.SELECT) {
-            if (slot == SELECT_WEARABLES && wearablesHere(menu.facility)) {
+            if (SELECT_WEARABLES.contains(slot) && wearablesHere(menu.facility)) {
                 wearables.accept(player);
                 return;
             }
             var inventorySlot = menu.choices.get(slot);
             if (inventorySlot != null) {
-                openConfirm(player, menu.facility, inventorySlot, false);
+                openConfirm(player, menu.facility, inventorySlot, false, null);
             }
             return;
         }
         switch (slot) {
-            case CONFIRM_BACK -> openSelect(player, menu.facility);
+            case CONFIRM_BACK -> openSelect(player, menu.facility, null);
             case CONFIRM_PROTECT -> {
                 if (protectionAvailable(menu.facility)) {
-                    openConfirm(player, menu.facility, menu.target.slot(), !menu.protect);
+                    boolean lacking = !menu.protect && CustomItems.count(player, settings.protectionItem()) < 1;
+                    openConfirm(player, menu.facility, menu.target.slot(), !menu.protect,
+                            lacking ? messages.get("repair.title-no-ticket") : null);
                 }
             }
             case CONFIRM_OK -> confirm(player, menu);
@@ -380,7 +429,7 @@ public final class RepairStation implements Listener, CommandExecutor {
     }
 
     /**
-     * 결제가 진행 중인데 화면을 닫으면 다음 틱에 같은 화면을 다시 연다 (결제가 끝나면 {@link #afterFinish}가 처리한다).
+     * 결제가 진행 중인데 화면을 닫으면 다음 틱에 같은 화면을 다시 연다 (결제가 끝나면 {@link #finish}가 처리한다).
      * 닫힌 채 장비를 옮기면 반영 직전 검증에서 어긋나 환불·취소되므로 돈이 새지는 않지만, 그 번거로움을 줄인다.
      */
     @EventHandler
@@ -417,10 +466,12 @@ public final class RepairStation implements Listener, CommandExecutor {
         var id = player.getUniqueId();
         if (!settings.enabled()) {
             messages.send(player, "repair.disabled");
+            again(player, menu, notice("closed"));
             return;
         }
         if (!gate.accepting()) {
             messages.show(player, gate.refusal());
+            again(player, menu, notice("closed"));
             return;
         }
         if (processing.putIfAbsent(id, menu) != null) {
@@ -430,16 +481,18 @@ public final class RepairStation implements Listener, CommandExecutor {
         if (tasks.busy(id)) {
             processing.remove(id);
             messages.send(player, "repair.busy");
+            again(player, menu, notice("busy"));
             return;
         }
         var facility = menu.facility;
         try {
-            var check = verify(player, menu);
-            if (check == null) {
+            var problem = problem(player, menu);
+            if (problem != null) {
                 processing.remove(id);
-                openSelect(player, facility);
+                again(player, menu, problem);
                 return;
             }
+            var check = quote(menu);
             if (facility.agency()) {
                 chargeAgency(player, menu, check);
             } else {
@@ -451,25 +504,37 @@ public final class RepairStation implements Listener, CommandExecutor {
         }
     }
 
-    /** 확정 직전 검증: 장비가 확인한 그대로이고, 보호권이 있는지. 어긋나면 사유를 알리고 null. */
-    private RepairQuote verify(Player player, Menu menu) {
+    /** 확인 화면을 지금 값으로 다시 열고 이유를 제목에 보여 준다. 더 고칠 수 없는 장비면 선택 화면으로 돌아간다. */
+    private void again(Player player, Menu menu, Component notice) {
         var stack = player.getInventory().getItem(menu.target.slot());
         var gear = RepairItems.read(stack, settings.equipment()).orElse(null);
-        if (gear == null || !menu.target.matches(gear) || refusal(menu.facility, gear, stack) != null) {
-            messages.send(player, "repair.gear-changed");
-            return null;
+        if (repairable(menu.facility, gear, stack) && gear.customId().equals(menu.target.customId())) {
+            openConfirm(player, menu.facility, menu.target.slot(), menu.protect, notice);
+        } else {
+            openSelect(player, menu.facility, notice);
         }
-        var quote = menu.facility.profile().quote(gear.durability(), gear.max(), gear.count(),
-                menu.protect && protectionAvailable(menu.facility));
-        if (quote == null) {
+    }
+
+    /** 화면에 보여 준 그대로의 요금과 확률. */
+    private RepairQuote quote(Menu menu) {
+        var target = menu.target;
+        return menu.facility.profile().quote(target.durability(), target.max(), target.count(), menu.protect);
+    }
+
+    /** 확정 직전 검증: 장비가 확인한 그대로이고, 보호권이 있는지. 어긋나면 채팅으로 알리고 제목에 보일 이유를, 괜찮으면 null. */
+    private Component problem(Player player, Menu menu) {
+        var stack = player.getInventory().getItem(menu.target.slot());
+        var gear = RepairItems.read(stack, settings.equipment()).orElse(null);
+        if (!repairable(menu.facility, gear, stack) || !menu.target.matches(gear)
+                || menu.protect && !protectionAvailable(menu.facility)) {
             messages.send(player, "repair.gear-changed");
-            return null;
+            return notice("changed");
         }
-        if (quote.ticketsRequired() > 0 && CustomItems.count(player, settings.protectionItem()) < quote.ticketsRequired()) {
+        if (CustomItems.count(player, settings.protectionItem()) < quote(menu).ticketsRequired()) {
             messages.send(player, "repair.no-ticket");
-            return null;
+            return messages.get("repair.title-no-ticket");
         }
-        return quote;
+        return null;
     }
 
     /**
@@ -505,12 +570,13 @@ public final class RepairStation implements Listener, CommandExecutor {
                 + (gear.customId().isEmpty() ? stack.getType() : gear.customId()) + ", durability=" + gear.durability() + "/"
                 + gear.max() + ", count=" + gear.count() + ", fee=" + quote.fee() + ", protect=" + quote.protectionUsed()
                 + ", outcome=" + outcome);
-        return new Applied(outcome, name);
+        return new Applied(outcome, name, gear.max());
     }
 
-    private record Applied(RepairOutcome outcome, Component item) {}
+    private record Applied(RepairOutcome outcome, Component item, long max) {}
 
-    private void report(Player player, Applied applied, long fee) {
+    /** 결과를 채팅으로 남기고, 제목에 보일 짧은 결과를 돌려준다. */
+    private Component report(Player player, Applied applied, long fee) {
         var key = switch (applied.outcome()) {
             case SUCCESS -> "repair.result-success";
             case PRESERVED -> "repair.result-preserved";
@@ -518,12 +584,19 @@ public final class RepairStation implements Listener, CommandExecutor {
             case PROTECTED -> "repair.result-protected";
         };
         messages.send(player, key, "item", applied.item(), "fee", fee);
+        return switch (applied.outcome()) {
+            case SUCCESS -> notice("done-repair", "now", applied.max(), "max", applied.max());
+            case PRESERVED -> notice("failed");
+            case DESTROYED -> notice("failed-broken");
+            case PROTECTED -> notice("failed-saved");
+        };
     }
 
-    private void afterFinish(Player player, Menu menu) {
+    /** 처리를 마치고 결과를 제목에 보여 준다. 그대로 남은 장비면 확인 화면에서 바로 다시 할 수 있다. */
+    private void finish(Player player, Menu menu, Component notice) {
         processing.remove(player.getUniqueId());
         if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == menu) {
-            openSelect(player, menu.facility);
+            again(player, menu, notice);
         }
     }
 
@@ -533,7 +606,7 @@ public final class RepairStation implements Listener, CommandExecutor {
         var id = player.getUniqueId();
         if (payments == null || !payments.paymentsAvailable() || currency.isEmpty()) {
             messages.send(player, "repair.unavailable");
-            processing.remove(id);
+            finish(player, menu, notice("unavailable"));
             return;
         }
         var request = new RepairPaymentService.Request(id, menu.facility.id(), menu.target.customId(),
@@ -543,11 +616,11 @@ public final class RepairStation implements Listener, CommandExecutor {
                 settle(player, menu, quote, started);
             } else {
                 messages.send(player, "repair.busy");
-                processing.remove(id);
+                finish(player, menu, notice("busy"));
             }
         }, () -> {
-            processing.remove(id);
             messages.send(player, "repair.unavailable");
+            finish(player, menu, notice("unavailable"));
         });
     }
 
@@ -567,31 +640,36 @@ public final class RepairStation implements Listener, CommandExecutor {
                 return result.outcome().name();
             }
         });
-        switch (settlement) {
+        var notice = switch (settlement) {
             case Settlement.Applied ignored -> report(player, applied.get(), quote.fee());
-            case Settlement.Cancel ignored -> messages.send(player, "repair.cancelled", "fee", quote.fee());
+            case Settlement.Cancel ignored -> {
+                messages.send(player, "repair.cancelled", "fee", quote.fee());
+                yield notice("cancelled");
+            }
             case Settlement.Refund refund -> {
                 // 안내는 환불 결과를 본 뒤에 한다 (QA D-R3: 환불 미확인이면 보류).
                 plugin.getLogger().warning("[수리] 장비를 바꾸지 못해 수리비를 환불합니다: player=" + id + ", tx=" + started.txId()
                         + ", reason=" + refund.reason());
+                yield notice("held");
             }
             case Settlement.Hold hold -> {
                 messages.send(player, "repair.held");
                 plugin.getLogger().severe("[수리] 결제 보류(운영진 확인 필요): player=" + id + ", tx=" + started.txId() + ", reason="
                         + hold.reason() + ", fee=" + quote.fee() + ", note=" + hold.note());
+                yield notice("held");
             }
-        }
+        };
         tasks.run(id, connection -> payments.record(connection, started, settlement), result -> {
+            boolean refunded = settlement instanceof Settlement.Refund && result == RepairPaymentService.Result.REFUNDED;
             if (settlement instanceof Settlement.Refund) {
-                messages.show(player, result == RepairPaymentService.Result.REFUNDED
-                        ? messages.get("repair.refunded", "fee", quote.fee()) : messages.get("repair.held"));
+                messages.show(player, refunded ? messages.get("repair.refunded", "fee", quote.fee()) : messages.get("repair.held"));
             }
-            afterFinish(player, menu);
+            finish(player, menu, refunded ? notice("refunded") : notice);
         }, () -> {
             plugin.getLogger().severe("[수리] 결과 기록 실패(거래 점검 필요): player=" + id + ", tx=" + started.txId()
                     + ", settlement=" + settlement);
             messages.send(player, "repair.record-failed");
-            afterFinish(player, menu);
+            finish(player, menu, notice("record-failed"));
         });
     }
 
@@ -608,31 +686,34 @@ public final class RepairStation implements Listener, CommandExecutor {
                     if (!charged.charged()) {
                         messages.send(player, charged.result() == RepairBudget.Charge.NO_ACCOUNT
                                 ? "repair.agency-no-account" : "repair.agency-failed");
-                        afterFinish(player, menu);
+                        finish(player, menu, notice("unavailable"));
                         return;
                     }
                     alerts.changed(account, charged.balanceAfter(), -fee);
+                    Component notice;
                     try {
                         if (!player.isOnline()) {
                             throw new ItemUntouchedException("플레이어가 나갔습니다");
                         }
-                        report(player, applyNow(player, menu, quote), fee);
+                        notice = report(player, applyNow(player, menu, quote), fee);
                     } catch (ItemUntouchedException e) {
                         // 장비를 바꾸기 전이라 예산을 되돌려도 안전하다.
                         plugin.getLogger().warning("[수리] 기관 수리 반영 안 됨, 예산을 되돌립니다: " + refKey + " " + e.getMessage());
                         messages.send(player, "repair.agency-failed");
                         undo(id, account, fee, refKey, note);
+                        notice = notice("changed");
                     } catch (RuntimeException e) {
                         // 장비를 바꾼 뒤의 실패: 되돌리면 공짜 수리가 되므로 예산은 두고 운영진이 확인한다.
                         plugin.getLogger().log(java.util.logging.Level.SEVERE, "[수리] 기관 수리 반영 중 실패(장비 상태 확인 필요, 예산 미반환): "
                                 + refKey + " player=" + id + " fee=" + fee, e);
                         messages.send(player, "repair.record-failed");
+                        notice = notice("record-failed");
                     }
-                    afterFinish(player, menu);
+                    finish(player, menu, notice);
                 }, () -> {
                     plugin.getLogger().severe("[수리] 기관 예산 차감 결과를 확인하지 못했습니다(장부 확인 필요): " + refKey);
                     messages.send(player, "repair.agency-failed");
-                    processing.remove(id);
+                    finish(player, menu, notice("record-failed"));
                 });
     }
 

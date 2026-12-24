@@ -444,13 +444,25 @@ final class Ctx {
         } catch (Throwable error) {
             var trace = new java.io.StringWriter();
             error.printStackTrace(new java.io.PrintWriter(trace));
-            record(id, refs, Status.FAIL, "예외: " + error + " | " + firstLines(trace.toString(), 6));
+            record(id, refs, Status.FAIL, "예외: " + error + " | " + firstLines(trace.toString(), 6)
+                    + " | 원인: " + firstLines(cause(error), 8));
         }
     }
 
     @FunctionalInterface
     interface Scenario {
         void run() throws Exception;
+    }
+
+    /** 가장 안쪽 원인과 그 호출 위치. 명령 실행 예외는 겉만 보면 이유를 알 수 없다. */
+    private static String cause(Throwable error) {
+        var root = error;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        var trace = new java.io.StringWriter();
+        root.printStackTrace(new java.io.PrintWriter(trace));
+        return trace.toString();
     }
 
     private static String firstLines(String text, int lines) {
