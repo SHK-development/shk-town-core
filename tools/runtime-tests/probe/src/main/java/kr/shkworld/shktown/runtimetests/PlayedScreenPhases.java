@@ -26,6 +26,8 @@ import java.util.Map;
 final class PlayedScreenPhases {
     private static final String PERCH = "shktown:fishing_perch";
     private static final String WATER = "shktown:facility_water";
+    private static final String CARROT = "shktown:farming_carrot";
+    private static final String COAL = "shktown:mining_coal";
     private static final String BATTERY = "shktown:recycling_battery";
     /** 폰 안내 글이 사라지는 시간(6초)보다 길게. 안내가 떠 있는 동안에는 그 자리의 단추가 없다. */
     private static final int NOTICE_TICKS = 170;
@@ -37,6 +39,8 @@ final class PlayedScreenPhases {
         c.scenario("PS-pawn-reopen", "다시 열기 (PM 2026-12-25)", () -> pawnReopen(c));
         c.scenario("PS-ems-reopen", "다시 열기 (PM 2026-12-25)", () -> emsReopen(c));
         c.scenario("PS-bank", "프리알파 재검증 40", () -> bank(c));
+        c.scenario("PS-typed-transfer", "송금 화면의 금액 칸 (QA 2026-12-25)", () -> typedTransfer(c));
+        c.scenario("PS-cook-leave", "목록을 보는 중의 접속 끊김과 사망 (QA 2026-12-25)", () -> cookLeave(c));
         c.scenario("PS-contacts", "프리알파 재검증 10", () -> contacts(c));
         c.scenario("PS-commas", "프리알파 재검증 48·52·60", () -> commas(c));
         c.scenario("PS-stove", "프리알파 재검증 73", () -> stove(c));
@@ -115,23 +119,23 @@ final class PlayedScreenPhases {
         c.setBalance(p, 0);
         var wrong = new ArrayList<String>();
         for (int[] tab : new int[][] {{67, 28}, {125, 28}, {183, 28}}) {
-            open(c, p, "shk-pawnshop");
+            openPawn(c, p);
             tap(c, p, tab[0], tab[1]);
             boolean moved = spotNow(c, p, 9, 28) && !spotNow(c, p, tab[0], tab[1]);
             leave(c, p);
-            open(c, p, "shk-pawnshop");
+            openPawn(c, p);
             if (!moved || spotNow(c, p, 9, 28) || !spotNow(c, p, tab[0], tab[1])) {
                 wrong.add("탭 " + tab[0]);
             }
             leave(c, p);
         }
-        open(c, p, "shk-pawnshop");
+        openPawn(c, p);
         var state = ph(c, p.id, "pawn_state");
         tap(c, p, 216, 48);
         tap(c, p, 94, 76);
         boolean asks = spotNow(c, p, 38, 82);
         leave(c, p);
-        open(c, p, "shk-pawnshop");
+        openPawn(c, p);
         boolean first = spotNow(c, p, 216, 48) && !spotNow(c, p, 192, 48) && !spotNow(c, p, 38, 82) && spotNow(c, p, 94, 76);
         boolean kept = c.count(p, BATTERY) == 3 && c.balance(p) == 0;
         pressAt(c, p, 94, 76);
@@ -143,6 +147,13 @@ final class PlayedScreenPhases {
                 "영업=" + state + " 탭 어긋남=" + wrong + " 모두 팔기 확인이 뜸=" + asks + " 다시 열면 처음=" + first + " 닫을 때 안 팔림=" + kept
                         + " 한 개 팔림=" + sold + "(" + money + "원)");
         leave(c, p);
+    }
+
+    /** NPC처럼 연다. 화면만 열면 판매 명령이 거절된다. */
+    private static void openPawn(Ctx c, Bot p) {
+        c.console("shkpawn open " + p.name);
+        c.await(() -> Glyphwork.get().openScene(p.player()) != null, T);
+        c.ticks(10);
     }
 
     /** 거절 확인에서 ESC로 닫아도, 다시 열면 수락과 거절이 처음처럼 보이고 거절하면 환불된다. */
@@ -200,6 +211,94 @@ final class PlayedScreenPhases {
         leave(c, p);
     }
 
+    /** 휴대폰 송금 화면의 금액 칸에 쉼표가 든 금액을 적어 보낸다. 잘못 적은 금액은 확인 단추가 나오지 않는다. */
+    private static void typedTransfer(Ctx c) {
+        var p = c.join("ps_typed");
+        var other = c.join("ps_typed2");
+        c.setBalance(p, 100_000);
+        c.setBalance(other, 0);
+        c.commandAny(p, "연락처 추가 " + other.name, T, "추가");
+        c.ticks(NOTICE_TICKS);
+        open(c, p, "shk-phone");
+        tap(c, p, 44, 49);
+        tap(c, p, 12, 176);
+        tap(c, p, 56, 68);
+        tap(c, p, 12, 90);
+        boolean asked = typeAmount(c, p, "12,50");
+        c.ticks(NOTICE_TICKS);
+        var refused = ph(c, p.id, "bank_pending_to");
+        tap(c, p, 12, 160);
+        tap(c, p, 12, 90);
+        asked &= typeAmount(c, p, "12,500");
+        boolean waiting = c.await(() -> ph(c, p.id, "bank_pending_to").equals(other.name), T);
+        c.ticks(NOTICE_TICKS);
+        var confirm = texts(c, p);
+        tap(c, p, 76, 160);
+        boolean sent = c.await(() -> c.balance(other) == 12_500, T);
+        c.ticks(20);
+        c.check("PS-typed-transfer", "금액 칸에 적은 12,500원을 보내고, 12,50은 받지 않는다", asked && refused.isEmpty() && waiting && sent
+                && c.balance(p) <= 87_500, "입력 창=" + asked + " 12,50을 적은 뒤 받는 사람=[" + refused + "] 확인 화면=" + confirm + " 받은 돈="
+                + c.balance(other) + " 남은 돈=" + c.balance(p));
+        leave(c, p);
+    }
+
+    private static boolean typeAmount(Ctx c, Bot p, String amount) {
+        int before = p.dialogs;
+        tap(c, p, 12, 148);
+        boolean shown = c.await(() -> p.dialogs > before && p.dialogOpen(), T);
+        c.ticks(5);
+        c.run(() -> p.answer(amount));
+        c.ticks(20);
+        return shown;
+    }
+
+    /** 재료를 올린 채 레시피 목록을 보다가 접속이 끊기거나 죽어도 재료가 늘거나 줄지 않는다. */
+    private static void cookLeave(Ctx c) {
+        var cook = worker(c, "ps_leave", "cooking");
+        c.ticks(20);
+        c.clearInventory(cook);
+        fillThenList(c, cook);
+        int onBench = c.count(cook, CARROT);
+        c.run(cook::quit);
+        c.sleep(1_500);
+        var back = c.join(cook.name);
+        c.ticks(40);
+        int carrots = c.count(back, CARROT), coal = c.count(back, COAL);
+
+        c.clearInventory(back);
+        fillThenList(c, back);
+        var at = c.main(() -> back.player().getLocation());
+        c.run(() -> back.player().setHealth(0));
+        boolean closed = c.await(() -> wb(c, back, "state").equals("closed"), T);
+        c.ticks(20);
+        int afterDeath = c.count(back, CARROT) + dropped(c, at, CARROT), coalAfterDeath = c.count(back, COAL) + dropped(c, at, COAL);
+        c.run(() -> back.player().spigot().respawn());
+        c.ticks(20);
+        c.check("PS-cook-leave", "조리대 목록을 보는 중 접속이 끊기거나 죽어도 올린 재료가 그대로다", onBench == 3 && carrots == 4 && coal == 4 && closed
+                && afterDeath == 4 && coalAfterDeath == 4, "올린 뒤 가방의 당근=" + onBench + " 다시 접속한 뒤 당근·석탄=" + carrots + "/" + coal
+                + " 죽은 뒤 가방과 바닥의 당근·석탄=" + afterDeath + "/" + coalAfterDeath + " 작업대 닫힘=" + closed);
+    }
+
+    /** 당근과 석탄을 네 개씩 갖고 구운 당근 한 회분을 팬에 올린 뒤 목록을 다시 연다. */
+    private static void fillThenList(Ctx c, Bot cook) {
+        c.give(cook, CARROT, 4);
+        c.give(cook, COAL, 4);
+        c.console("shkworkbench open " + cook.name + " cooking_pan");
+        c.await(() -> wb(c, cook, "station").equals("cooking_pan") && cook.player().getOpenInventory().getTopInventory().getSize() == 36, T);
+        BenchScreenPhases.openList(c, cook);
+        tap(c, cook, 168, 26);
+        c.ticks(10);
+        tap(c, cook, 8, 44); // 가능 목록의 첫 줄은 구운 당근뿐이다
+        c.await(() -> c.count(cook, CARROT) == 3, T);
+        BenchScreenPhases.openList(c, cook);
+    }
+
+    private static int dropped(Ctx c, org.bukkit.Location at, String id) {
+        return c.main(() -> at.getNearbyEntitiesByType(org.bukkit.entity.Item.class, 10).stream().map(org.bukkit.entity.Item::getItemStack)
+                .filter(item -> id.equals(String.valueOf(net.momirealms.craftengine.bukkit.api.CraftEngineItems.getCustomItemId(item))))
+                .mapToInt(ItemStack::getAmount).sum());
+    }
+
     private static void contacts(Ctx c) {
         var p = c.join("ps_friend");
         var other = c.join("ps_friend2");
@@ -241,7 +340,7 @@ final class PlayedScreenPhases {
 
         c.console("shkstorage grant " + p.name + " plaza 1 " + Ctx.ADMIN_REASON);
         c.ticks(40);
-        c.console("shkstorage open " + p.name + " plaza");
+        c.console("shkstorage expand " + p.name + " plaza");
         c.await(() -> p.player().getOpenInventory().getTopInventory().getHolder() instanceof InventoryHolder holder
                 && holder.getClass().getName().contains("shktown"), T);
         c.ticks(20);
@@ -289,6 +388,7 @@ final class PlayedScreenPhases {
     /** 스토브의 레시피 목록에서 닭고기 덮밥 정식을 찾아 재료가 보이는지 본다. */
     private static void stove(Ctx c) {
         var cook = worker(c, "ps_stove", "cooking");
+        c.console("shklicense grade " + cook.name + " cooking 2 " + Ctx.ADMIN_REASON);
         c.ticks(20);
         c.console("shkworkbench open " + cook.name + " cooking_stove");
         c.await(() -> wb(c, cook, "station").equals("cooking_stove"), T);
@@ -296,7 +396,7 @@ final class PlayedScreenPhases {
         int row = 0;
         for (int page = 1; page <= Math.max(1, wbInt(c, cook, "pages")); page++) {
             for (int i = 1; i <= 6 && row == 0; i++) {
-                row = wb(c, cook, "list_" + i + "_id").equals("chicken_rice_bowl") ? i : 0;
+                row = wb(c, cook, "list_" + i + "_id").equals("chicken_rice_bowl_set") ? i : 0;
             }
             if (row > 0 || !spotNow(c, cook, 160, 190)) {
                 break;
@@ -306,7 +406,7 @@ final class PlayedScreenPhases {
         var name = wb(c, cook, "list_" + row + "_name");
         var note = wb(c, cook, "list_" + row + "_note");
         var shown = texts(c, cook);
-        c.check("PS-stove", "스토브 레시피 목록에 닭고기 덮밥 정식과 재료가 보인다", listed && row > 0 && has(shown, name) && has(shown, "닭고기") && has(shown, "밥"),
+        c.check("PS-stove", "스토브 레시피 목록에 닭고기 덮밥 정식과 재료가 보인다", listed && row > 0 && has(shown, name) && has(shown, "닭고기 덮밥 ") && has(shown, "찐 호박"),
                 "줄=" + row + " 이름=" + name + " 설명=" + note + " 화면=" + shown);
         c.command(cook, "작업대 닫기", null, 300);
         c.run(() -> cook.player().closeInventory());

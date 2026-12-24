@@ -42,15 +42,16 @@ final class BenchScreenPhases {
     }
 
     /** @param inputs 한 회분에 드는 것 @param exact 실패해도 재료를 모두 쓰는 작업대인가 (재활용) */
-    private record Bench(String license, String menu, String recipe, Map<String, Integer> inputs, String output, int fee, boolean exact) {
+    private record Bench(String license, String menu, String recipe, Map<String, Integer> inputs, List<String> outputs, int fee, boolean exact) {
     }
 
     private static final Bench WOOD = new Bench("woodworking", "shk-workbench-woodworking", "lumber_e",
-            Map.of("shktown:log_e", 8), "shktown:woodworking_lumber_e", 0, false);
+            Map.of("shktown:log_e", 8), List.of("shktown:woodworking_lumber_e"), 0, false);
     private static final Bench SMELT = new Bench("smelting", "shk-workbench-smelting", "copper_ingot",
-            Map.of(COAL, 2, "shktown:mining_copper_ore", 1), "shktown:smelting_copper_ingot", 0, false);
+            Map.of(COAL, 2, "shktown:mining_copper_ore", 1), List.of("shktown:smelting_copper_ingot"), 0, false);
     private static final Bench RECYCLE = new Bench("recycling", "shk-workbench-recycling", "empty_can",
-            Map.of("shktown:recycling_empty_can", 1, "shktown:crafting_hammer_d", 1), null, 100, true);
+            Map.of("shktown:recycling_empty_can", 1, "shktown:crafting_hammer_d", 1),
+            List.of("shktown:recycling_aluminum_piece", "shktown:smelting_aluminum"), 100, true);
 
     static void run(Ctx c) {
         resetBots(c, "bs_wood", "bs_smelt", "bs_smelt2", "bs_recycle", "bs_recycle2", "bs_unused");
@@ -71,6 +72,7 @@ final class BenchScreenPhases {
         c.scenario("BS-one-user", REFS, () -> oneUser(c, recycles, worker(c, "bs_recycle2", "recycling"), recycler));
         c.scenario("BS-certificate-unused", "프리알파 재검증 65", () -> certificateUnused(c, wood));
         c.scenario("BS-cooking-list", COOK_REFS, () -> cookingList(c));
+        c.scenario("BS-cooking-star", COOK_REFS, () -> cookingStar(c));
         c.scenario("BS-cooking-stations", COOK_REFS, () -> cookingStations(c));
     }
 
@@ -214,7 +216,7 @@ final class BenchScreenPhases {
         var secondBooks = books(c, second, SMELT, sets);
         // 먼저 닫은 사람은 회차 수를 더 읽을 수 없으므로, 얻은 주괴가 쓴 재료를 넘지 않는지만 본다
         int used = sets - c.count(first, "shktown:mining_copper_ore");
-        int made = c.count(first, SMELT.output);
+        int made = c.count(first, SMELT.outputs.getFirst());
         c.check("BS-furnace-shared", REFS, both && alone && together && closed && goesOn && secondBooks.isEmpty() && made <= used && made + used > 0,
                 "함께 열림=" + both + " 한 사람만 시작=" + alone + " 함께 가공=" + together + " 첫 사람 닫음=" + closed + " 둘째는 이어짐=" + goesOn
                         + " 둘째 재료 어긋남=" + secondBooks + " 첫 사람 광석 " + used + "개로 주괴 " + made + "개");
@@ -338,6 +340,38 @@ final class BenchScreenPhases {
                         + " 잠긴 줄 안내=" + why + " 닫은 뒤 당근·석탄=" + carrots + "/" + coal + " 목록에서 떠남=" + left + " 재료 보존=" + kept);
     }
 
+    /** 요리 목록의 별을 눌러 켜면 즐겨찾기 탭에 나오고, 그 탭에서 다시 누르면 빠진다. 별을 눌러도 레시피는 골라지지 않는다. */
+    private static void cookingStar(Ctx c) {
+        var cook = worker(c, "bs_star", "cooking");
+        c.ticks(20);
+        c.console("shkworkbench open " + cook.name + " cooking_pan");
+        c.await(() -> topSize(cook) == 36, T);
+        openList(c, cook);
+        var press = new Presses(c, cook);
+        press.press("즐겨찾기", FAVORITE, () -> wb(c, cook, "filter").equals("favorite"));
+        press.note("처음에는 빈 즐겨찾기", wb(c, cook, "list_1_id").isEmpty());
+        press.press("전체", ALL, () -> wb(c, cook, "filter").equals("all"));
+        var id = wb(c, cook, "list_2_id");
+        press.press("둘째 줄 별 켜기", star(2), () -> wb(c, cook, "list_2_favorite").equals("yes") && listing(cook));
+        var said = c.main(cook::take);
+        press.press("즐겨찾기 2", FAVORITE, () -> wb(c, cook, "list_1_id").equals(id) && wbInt(c, cook, "list_count") == 1);
+        c.run(() -> cook.player().closeInventory());
+        c.command(cook, "작업대 닫기", null, 300);
+        c.await(() -> wb(c, cook, "state").equals("closed"), T);
+        c.console("shkworkbench open " + cook.name + " cooking_pan");
+        c.await(() -> topSize(cook) == 36, T);
+        openList(c, cook);
+        press.press("다시 열고 즐겨찾기", FAVORITE, () -> wb(c, cook, "list_1_id").equals(id));
+        press.press("별 끄기", star(1), () -> wb(c, cook, "list_1_id").isEmpty() && listing(cook));
+        c.check("BS-cooking-star", COOK_REFS, !id.isEmpty() && press.bad.isEmpty(), "레시피=" + id + " 누른 단추 " + press.count + "번, 어긋난 것 "
+                + press.bad + " 안내=" + said);
+        c.command(cook, "작업대 닫기", null, 300);
+    }
+
+    private static int[] star(int row) {
+        return new int[] {152, 24 + 24 * row};
+    }
+
     /** 나머지 조리대도 같은 목록 화면으로 열리고 창으로 돌아온다. 믹서기는 한 번 만들어 결과까지 본다. */
     private static void cookingStations(Ctx c) {
         var cook = worker(c, "bs_cook2", "cooking");
@@ -456,8 +490,10 @@ final class BenchScreenPhases {
                 wrong.add(id + " " + used + "개 씀");
             }
         });
-        if (bench.output != null && c.count(p, bench.output) != produced) {
-            wrong.add("결과물 " + c.count(p, bench.output) + "개, 성공 " + produced);
+        // 재활용은 회차마다 두 물건을 따로 추첨한다. 성공한 회차에는 적어도 하나, 많아야 하나씩 나온다
+        var made = bench.outputs.stream().mapToInt(id -> c.count(p, id)).toArray();
+        if (java.util.Arrays.stream(made).sum() < produced || java.util.Arrays.stream(made).anyMatch(count -> count > produced)) {
+            wrong.add("결과물 " + java.util.Arrays.toString(made) + "개, 성공 " + produced);
         }
         double paid = MONEY - c.balance(p);
         if (paid != done * bench.fee) {

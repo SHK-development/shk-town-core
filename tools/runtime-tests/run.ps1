@@ -1184,9 +1184,21 @@ function Invoke-PhaseStep([string]$phase) {
                 Write-Text $smeltShop $smeltText
             }
             $kiosk = Join-Path $Server 'plugins\UltimateShop\shops\shk_kiosk.yml'
+            $kioskMenu = Join-Path $Server 'plugins\UltimateShop\menus\shop_menu_templates\shk-kiosk-menu.yml'
             if ($phase -eq 'workbench-scene') {
                 Install-Glyphwork
-                Write-FromRepo 'plugins/UltimateShop/shops/shk_kiosk.yml' $kiosk # 생수 구매(PlayedScreenPhases)
+                # PlayedScreenPhases: 생수를 파는 매점, 전당포 화면, 전문 슬롯과 창고 확장 비용, 메뉴의 잔액 표시
+                Write-FromRepo 'plugins/UltimateShop/shops/shk_kiosk.yml' $kiosk
+                Write-FromRepo 'plugins/UltimateShop/menus/shop_menu_templates/shk-kiosk-menu.yml' $kioskMenu
+                Write-Text $kiosk ([System.IO.File]::ReadAllText($kiosk, [System.Text.Encoding]::UTF8) -replace '(?m)^(\s+secret-shop-items:) true', '$1 false')
+                Write-CoreConfig $coreUrl -Extra ("pawnshop:`n  enabled: true`n  screen: glyphwork`n  glyphwork-menu: shk-pawnshop`n" +
+                    "storage:`n  first-row-price: 30000`n  expansion-credits: [1200, 1700, 2200, 2700, 3200]")
+                $coreConfig = Join-Path $coreData 'config.yml'
+                Write-Text $coreConfig ([System.IO.File]::ReadAllText($coreConfig, [System.Text.Encoding]::UTF8) -replace '(?m)^(      maximum: 9)',
+                    "`$1`n      expansion-credits: [1500, 2100, 2100, 2100, 2100, 2100]")
+                $expansions = Join-Path $Server 'plugins\PlaceholderAPI\expansions'
+                New-Item -ItemType Directory -Force $expansions | Out-Null
+                Copy-Item (Join-Path $ServerRepo 'plugins\PlaceholderAPI\expansions\Expansion-vault.jar') $expansions -Force
                 # 도축장 입장 단추(MenuButtonPhases): 샌드박스 우리 하나. 퇴장 0,-60,0 / 닭 우리 (10,-60,10)
                 $skin = [System.IO.File]::ReadAllText((Join-Path $res 'skinning.yml'), [System.Text.Encoding]::UTF8)
                 if ($skin -notmatch '(?m)^pens: \[\]') { throw 'skinning.yml에 pens: [] 줄이 없습니다 (샌드박스 우리 치환 실패)' }
@@ -1201,7 +1213,7 @@ function Invoke-PhaseStep([string]$phase) {
                 }
             }
             try { Invoke-Phase $phase } finally {
-                if ($phase -eq 'workbench-scene') { Uninstall-Glyphwork; Remove-RtPath $kiosk }
+                if ($phase -eq 'workbench-scene') { Uninstall-Glyphwork; Remove-RtPath @($kiosk, $kioskMenu); Write-CoreConfig $coreUrl }
                 Remove-RtPath $uses
                 if ($phase -eq 'stack') { Write-CoreConfig $coreUrl }
                 foreach ($f in @('woodworking.yml', 'smelting.yml', 'recycling.yml', 'workbench.yml', 'crafting.yml', 'skinning.yml')) {
@@ -1412,6 +1424,16 @@ function Invoke-PhaseStep([string]$phase) {
                 Remove-RtPath (Join-Path $coreData 'theft-sites.yml'); Remove-RtPath $benchYml
                 Write-CoreConfig $coreUrl
                 Remove-RtPath (Join-Path $Server $axTrade); Remove-RtPath (Join-Path $Server 'plugins\AxTrade')
+            }
+        }
+        'clicks' {
+            # 사람과 NPC 우클릭: GSit와 Citizens를 이 단계에서만 넣는다. GSit 설정은 서버 저장소가 추적하지 않아 작업 트리 값을 쓴다
+            $extra = @('GSit-3.8.0.jar', 'Citizens-2.0.44-b4269.jar')
+            foreach ($jar in $extra) { Copy-Item (Join-Path $ServerRepo "plugins\$jar") (Join-Path $Server "plugins\$jar") -Force }
+            New-Item -ItemType Directory -Force (Join-Path $Server 'plugins\GSit') | Out-Null
+            Copy-Item (Join-Path $ServerRepo 'plugins\GSit\config.yml') (Join-Path $Server 'plugins\GSit\config.yml') -Force
+            try { Invoke-Phase $phase } finally {
+                foreach ($name in $extra + 'GSit', 'Citizens') { Remove-RtPath (Join-Path $Server "plugins\$name") }
             }
         }
         'deposit-fail' {

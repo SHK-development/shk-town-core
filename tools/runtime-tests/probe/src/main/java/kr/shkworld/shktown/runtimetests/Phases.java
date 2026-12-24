@@ -92,6 +92,7 @@ final class Phases {
             case "look", "after-look" -> LookPhases.run(c);
             case "police" -> PolicePhases.run(c);
             case "profile" -> ProfilePhases.run(c);
+            case "clicks" -> ClickPhases.run(c);
             case "health" -> HealthPhases.run(c);
             case "health-stop", "after-health-stop" -> HealthPhases.stop(c);
             case "medical", "medical-crash", "after-medical-crash" -> MedicalPhases.run(c);

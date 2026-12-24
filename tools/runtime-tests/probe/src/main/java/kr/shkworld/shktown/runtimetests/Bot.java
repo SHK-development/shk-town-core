@@ -262,6 +262,17 @@ final class Bot {
         return List.copyOf(found);
     }
 
+    /** 보고 있는 대화창의 입력 칸에 적고 첫 단추(확인)를 누른다. */
+    void answer(String text) {
+        var shown = dialog;
+        var values = new java.util.HashMap<String, net.minecraft.server.dialog.action.Action.ValueGetter>();
+        shown.common().inputs().forEach(input -> values.put(input.key(), net.minecraft.server.dialog.action.Action.ValueGetter.of(text)));
+        var first = shown instanceof net.minecraft.server.dialog.SimpleDialog simple ? simple.mainActions().getFirst()
+                : ((net.minecraft.server.dialog.MultiActionDialog) shown).actions().getFirst();
+        dialog = null;
+        send((net.minecraft.network.chat.ClickEvent.Custom) first.action().flatMap(action -> action.createAction(values)).orElseThrow());
+    }
+
     void send(net.minecraft.network.chat.ClickEvent.Custom click) {
         handle.connection.handleCustomClickAction(
                 new net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket(click.id(), click.payload()));
