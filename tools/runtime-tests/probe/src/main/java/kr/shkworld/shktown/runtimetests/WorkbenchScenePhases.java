@@ -449,7 +449,7 @@ final class WorkbenchScenePhases {
     }
 
     /**
-     * 화면에서 이 자리에 있는 단추가 {@link Bot#buttons()}의 몇 번째인가. 없으면 -1. 단추는 위에서 아래, 왼쪽에서 오른쪽 순서다.
+     * 화면에서 이 자리에 있는 단추가 {@link Bot#buttons()}의 몇 번째인가. 없으면 -1. 단추는 메뉴 파일에 적힌 순서로 온다.
      * 메뉴 변수는 밖에서 읽을 수 없어 탭과 확인 창의 조합마다 보일 단추를 세고, 클라이언트가 받은 단추 수와 같은 조합을 지금 화면으로 본다.
      */
     private static int spot(Bot p, int x, int y) {
@@ -464,8 +464,7 @@ final class WorkbenchScenePhases {
             for (var ask : tab.equals("tools") ? List.of("none", "0") : List.of("none")) {
                 var view = view(p, scene, java.util.Map.of("page", "list", "view", "card", "tab", tab, "ask", ask));
                 var spots = scene.elements().stream().filter(Hitbox.class::isInstance).map(Hitbox.class::cast)
-                        .filter(hitbox -> hitbox.onClick() != null && (hitbox.visible() == null || hitbox.visible().test(view)))
-                        .sorted(java.util.Comparator.comparingInt(Hitbox::y).thenComparingInt(Hitbox::x)).toList();
+                        .filter(hitbox -> hitbox.onClick() != null && (hitbox.visible() == null || hitbox.visible().test(view))).toList();
                 counts.add(tab + "/" + ask + "=" + spots.size());
                 if (spots.size() != shown) {
                     continue;
