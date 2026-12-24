@@ -123,12 +123,16 @@ public final class BenchSlots {
     }
 
     /** 재료가 들어가는 칸 전부 (엔진이 재료를 꺼내는 칸): 재료 칸, 석탄·그릇 칸 순서. */
-    public int[] inputSlots() {
+    public List<Integer> inputs() {
         var all = new ArrayList<>(ingredients);
         if (fuel) {
             all.add(FUEL);
         }
-        return all.stream().mapToInt(Integer::intValue).toArray();
+        return List.copyOf(all);
+    }
+
+    public int[] inputSlots() {
+        return inputs().stream().mapToInt(Integer::intValue).toArray();
     }
 
     public int[] resultSlots() {

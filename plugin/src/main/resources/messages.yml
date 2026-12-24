@@ -846,7 +846,7 @@ workbench:
     short: '재료 부족'
     locked: '필요 등급 <grade>'
     lack: '<item> <count>개 부족'
-    lack-more: '<item> <count>개 부족 외 <more>종'
+    lack-more: '<item> 외 <more>종 부족'
   # 한 회차가 끝날 때의 결과. 창 제목(좁으면 count 문구)과 도마, 믹싱볼 위에 보인다
   result:
     item: '<item> <count>개'
