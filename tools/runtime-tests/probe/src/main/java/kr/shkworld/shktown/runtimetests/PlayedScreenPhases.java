@@ -417,20 +417,22 @@ final class PlayedScreenPhases {
         var user = c.join("ps_kiosk");
         var staff = c.join("ps_kiosk_op", "shktown.admin", "shktown.market.command", "ultimateshop.menu.*");
         var free = c.join("ps_kiosk_free", "ultimateshop.bypassprice");
-        var user1 = water(c, user);
-        var staff1 = water(c, staff);
-        var free1 = water(c, free);
+        var user1 = water(c, user, 100_000);
+        var staff1 = water(c, staff, 100_000);
+        var free1 = water(c, free, 100_000);
+        var poor = water(c, user, 499);
         c.check("PS-kiosk", "편의점 화면에서 생수 구매", user1.bought() && user1.paid() > 0 && staff1.bought() && staff1.paid() == user1.paid()
-                        && !free1.bought() && free1.paid() == 0 && has(free1.texts(), "가격 면제"),
-                "일반 유저=" + user1 + " 운영진=" + staff1 + " 가격 면제가 켜진 사람=" + free1);
+                        && !free1.bought() && free1.paid() == 0 && has(free1.texts(), "가격 면제")
+                        && !poor.bought() && poor.paid() == 0 && has(poor.texts(), "잔액 부족") && !poor.chat(),
+                "일반 유저=" + user1 + " 운영진=" + staff1 + " 가격 면제가 켜진 사람=" + free1 + " 1원 모자란 사람=" + poor);
     }
 
     private record Bought(boolean bought, double paid, List<String> texts, boolean chat) {
     }
 
-    private static Bought water(Ctx c, Bot p) {
+    private static Bought water(Ctx c, Bot p, int balance) {
         c.clearInventory(p);
-        c.setBalance(p, 100_000);
+        c.setBalance(p, balance);
         c.console("glyphwork menu shk-kiosk-shop " + p.name);
         c.await(() -> Glyphwork.get().openScene(p.player()) != null, T);
         c.ticks(10);
@@ -448,7 +450,7 @@ final class PlayedScreenPhases {
         c.ticks(30);
         var texts = texts(c, p);
         boolean chat = c.main(() -> p.chat.stream().anyMatch(line -> line.contains("구매")));
-        var result = new Bought(c.count(p, WATER) == before + 1, 100_000 - c.balance(p), texts, chat);
+        var result = new Bought(c.count(p, WATER) == before + 1, balance - c.balance(p), texts, chat);
         leave(c, p);
         return result;
     }

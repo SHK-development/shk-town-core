@@ -432,6 +432,7 @@ final class WorkbenchScenePhases {
         var poor = state.get();
         boolean poorChat = c.main(() -> !p.chat.isEmpty());
         var poorScreen = PlayedScreenPhases.texts(c, p);
+        boolean poorShown = String.join("", poorScreen).replace(" ", "").contains("구매하지못했습니다");
         var poorNotice = c.main(() -> List.copyOf(p.take()));
 
         c.setBalance(p, 1_200_000);
@@ -449,10 +450,10 @@ final class WorkbenchScenePhases {
         var paid = state.get();
         boolean gone = c.await(() -> !spotNow(c, p, 16, 160), T);
         c.check("WS-license-tab", "CRAFT-REQ-001", tab && offered && asked && cancelled && afterCancel.equals(untouched)
-                        && poor.equals(untouched) && !poorNotice.isEmpty() && !poorChat && bought && gone
+                        && poor.equals(untouched) && !poorNotice.isEmpty() && !poorChat && poorShown && bought && gone
                         && paid.equals("잔액 700000.0, 목재 10/5, 구리 5, 자격증 1, 보유 1"),
                 "탭=" + tab + " 구매 단추=" + offered + " 확인 창=" + asked + " 취소=" + cancelled + " 취소 뒤 [" + afterCancel
-                        + "] 1원 모자랄 때 [" + poor + "] 안내=" + poorNotice + " 채팅에도 감=" + poorChat + " 두 번 눌러 산 뒤 [" + paid + "] 구매 단추 사라짐=" + gone
+                        + "] 1원 모자랄 때 [" + poor + "] 안내=" + poorNotice + " 창 안에 보임=" + poorShown + " 채팅에도 감=" + poorChat + " 두 번 눌러 산 뒤 [" + paid + "] 구매 단추 사라짐=" + gone
                         + " 안내=" + c.main(() -> List.copyOf(p.take())));
     }
 
