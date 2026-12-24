@@ -642,6 +642,12 @@ final class FarmingPhases {
             c.ticks(10);
             harvest(c, owner, at);
             boolean keptAgain = point(c, at) >= 0;
+            c.run(() -> owner.player().setSneaking(true));
+            harvest(c, owner, at);
+            c.run(() -> owner.player().setSneaking(false));
+            boolean sneakRemoved = point(c, at) < 0;
+            c.check("FARM-F2-sneak", "보호가 켜져 있어도 Shift+좌클릭으로는 덜 자란 작물을 부순다", keptAgain && sneakRemoved,
+                    "그냥 부수기 유지=" + keptAgain + " Shift 제거=" + sneakRemoved);
             c.check("FARM-F2-protect-toggle", "보호 켜짐 유지 → 끄기 저장·제거 → 켜기 저장·유지",
                     planted && keptOn && saved && removedOff && back && replanted && keptAgain,
                     "심기=" + planted + " 켜짐 유지=" + keptOn + " 끄기 저장=" + saved + " 끈 뒤 제거=" + removedOff
