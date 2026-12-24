@@ -84,7 +84,7 @@ final class LootBoxPhases {
         use(c, p);
         use(c, p); // 손이 빈 뒤에는 아무 일도 없다
         c.check("BOX-money", REFS, before == 1_000 && bound && first == 31_000 && left == 1 && c.balance(p) == 61_000
-                && c.count(p, BOX) == 0 && money.equals("1가지 x1 30,000원") && empty(c, p),
+                && c.count(p, BOX) == 0 && money.equals("1가지 x1 현금 30,000원") && empty(c, p),
                 "열 때 소지금 " + before + ", 거래 불가 " + bound + ", 한 장 " + first + " (남은 현금 " + left + "), 두 장 " + c.balance(p)
                         + ", 상자 " + c.count(p, BOX) + ", 창 " + money + ", 가방 빔 " + empty(c, p));
     }
@@ -94,18 +94,24 @@ final class LootBoxPhases {
         c.clearInventory(p);
         c.run(() -> {
             p.player().getInventory().setItem(9, kr.shkworld.shktown.service.item.Untradable.mark(Ctx.item(SULFUR, 1)));
-            p.player().openInventory(Bukkit.createInventory(null, 27));
+            p.player().openInventory(Bukkit.createInventory(null, org.bukkit.event.inventory.InventoryType.BARREL));
         });
         c.ticks(3);
         c.run(() -> Bukkit.getPluginManager().callEvent(new org.bukkit.event.inventory.InventoryClickEvent(p.player().getOpenInventory(),
                 org.bukkit.event.inventory.InventoryType.SlotType.CONTAINER, 27, org.bukkit.event.inventory.ClickType.SHIFT_LEFT,
                 org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY)));
         c.ticks(3);
-        var told = c.main(() -> EquipmentPhases.titleNow(p));
-        boolean restored = c.await(() -> EquipmentPhases.titleNow(p).equals("상자"), 6_000);
+        var told = shownTitle(c, p);
+        boolean restored = c.await(() -> p.player().getOpenInventory().getTitle().equals("통"), 6_000);
+        var after = shownTitle(c, p);
         c.run(() -> p.player().closeInventory());
         c.check("ITEM-refused-title", "창이 열려 있을 때의 안내는 창 안에", told.contains("넣을 수 없습니다") && restored,
-                "막았을 때 '" + told + "', 되돌아옴 " + restored);
+                "막았을 때 '" + told + "', 끝난 뒤 '" + after + "'");
+    }
+
+    /** 열린 뒤에 바꾼 제목까지 본다 ({@code title()}은 열 때의 제목만 준다). */
+    private static String shownTitle(Ctx c, Bot p) {
+        return c.main(() -> org.bukkit.ChatColor.stripColor(p.player().getOpenInventory().getTitle()));
     }
 
     private static void manual(Ctx c, Bot p) {
