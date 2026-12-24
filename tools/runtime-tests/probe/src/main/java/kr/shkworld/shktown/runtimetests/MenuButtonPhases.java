@@ -22,6 +22,26 @@ final class MenuButtonPhases {
     static void run(Ctx c) {
         c.scenario("MB-slaughter-entry", "프리알파 재검증 59", () -> slaughterEntry(c));
         c.scenario("MB-shop-sell", "프리알파 재검증 17", () -> shopSell(c));
+        c.scenario("MB-item-text", "프리알파 재검증 33·57", () -> itemText(c));
+    }
+
+    /** 수련서의 거래 불가 줄은 붉은색이고, 도축용 칼은 공격 수치를 설명에서 숨긴다. */
+    private static void itemText(Ctx c) {
+        var red = net.kyori.adventure.text.format.TextColor.color(0xFF5A5A);
+        var manual = c.main(() -> Ctx.item("shktown:logging_manual", 1));
+        boolean marked = manual.lore() != null && manual.lore().stream().anyMatch(line -> colored(line, "거래 불가", null, red));
+        var knife = c.main(() -> Ctx.item("shktown:slaughter_knife", 1));
+        var display = knife.getData(io.papermc.paper.datacomponent.DataComponentTypes.TOOLTIP_DISPLAY);
+        boolean hidden = display != null && display.hiddenComponents().contains(
+                io.papermc.paper.datacomponent.DataComponentTypes.ATTRIBUTE_MODIFIERS);
+        c.check("MB-item-text", "프리알파 재검증 33·57", marked && hidden, "수련서 거래 불가 붉은색=" + marked + " 칼 공격 수치 숨김=" + hidden);
+    }
+
+    private static boolean colored(net.kyori.adventure.text.Component part, String text, net.kyori.adventure.text.format.TextColor above,
+                                   net.kyori.adventure.text.format.TextColor color) {
+        var own = part.color() == null ? above : part.color();
+        return part instanceof net.kyori.adventure.text.TextComponent leaf && leaf.content().contains(text) && color.equals(own)
+                || part.children().stream().anyMatch(child -> colored(child, text, own, color));
     }
 
     private static void slaughterEntry(Ctx c) {
@@ -149,9 +169,10 @@ final class MenuButtonPhases {
         boolean emptied = c.await(() -> c.count(p, LUMBER) == 0, T);
         c.ticks(20);
         double total = c.balance(p);
+        boolean clean = p.chat.stream().noneMatch(line -> line.contains("UltimateShop")); // 재검증 36
         c.check("MB-shop-sell", "파는 단추는 고른 수만, 모두 팔기는 남은 것을 팔고 그만큼 돈이 들어온다",
-                graphed && detail && none && minus && over && sell && sold && money > 0 && emptied && total == money * 3,
-                "시세 그래프=" + graphed + " 수량 빼기=" + minus + " 가진 것보다 많음=" + over + " 상품 화면=" + detail + " 수량 0이면 단추 없음=" + none + " 단추=" + sell + " 1개 팔림=" + sold + "(" + money + "원) 모두 팔기=" + emptied
+                graphed && detail && none && minus && over && sell && sold && money > 0 && emptied && total == money * 3 && clean,
+                "채팅에 UltimateShop 없음=" + clean + " 시세 그래프=" + graphed + " 수량 빼기=" + minus + " 가진 것보다 많음=" + over + " 상품 화면=" + detail + " 수량 0이면 단추 없음=" + none + " 단추=" + sell + " 1개 팔림=" + sold + "(" + money + "원) 모두 팔기=" + emptied
                         + "(합계 " + total + "원) 안내=" + c.main(() -> List.copyOf(p.take())));
         c.run(() -> de.flyingfinger.glyphwork.api.Glyphwork.get().close(p.player()));
     }
