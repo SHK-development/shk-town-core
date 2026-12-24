@@ -121,9 +121,9 @@ final class TaxiMapPhases {
             boolean again = press(c, bot, at(8, 188)) && c.await(() -> hit(bot, tooltip(name)) != null && hit(bot, at(PAY_X, PAY_Y)) == null, 5_000);
             boolean whole = press(c, bot, at(176, 5))
                     && c.await(() -> hit(bot, tooltip("북부구역")) != null && hit(bot, tooltip(name)) == null, 5_000);
-            boolean stands = press(c, bot, at(88, 27)) && press(c, bot, tooltip("북부구역"));
-            boolean mark = stands && c.await(() -> hit(bot, tooltip(name)) == null && hit(bot, tooltip("m")) != null, 5_000);
-            boolean standAsked = mark && press(c, bot, tooltip("m")) && c.await(() -> hit(bot, at(PAY_X, PAY_Y)) != null, 5_000);
+            boolean stands = press(c, bot, at(88, 27)) && press(c, bot, tooltip("기차역")); // 다른 승차장(500, 900)이 있는 구역
+            boolean mark = stands && c.await(() -> hit(bot, tooltip(name)) == null && hit(bot, tooltip("거리")) != null, 5_000);
+            boolean standAsked = mark && press(c, bot, tooltip("거리")) && c.await(() -> hit(bot, at(PAY_X, PAY_Y)) != null, 5_000);
             c.check("TAXIMAP-back", REFS, asked && again && whole && standAsked && c.balance(bot) == 100_000,
                     "확인 화면 " + asked + ", 다시 고르기 " + again + ", 전체 지도 " + whole + ", 승차장 표식 " + mark + ", 승차장 확인 화면 " + standAsked
                             + ", 잔액 " + c.balance(bot));
