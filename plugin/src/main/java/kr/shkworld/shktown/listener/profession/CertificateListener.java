@@ -2,7 +2,6 @@ package kr.shkworld.shktown.listener.profession;
 
 import kr.shkworld.shktown.config.profession.ProfessionConfig;
 import kr.shkworld.shktown.core.common.ServiceGate;
-import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.service.license.ProfessionalLicenseService;
 import kr.shkworld.shktown.service.profession.Certificates;
@@ -95,8 +94,7 @@ public final class CertificateListener implements Listener {
         var contents = player.getInventory().getStorageContents();
         for (int slot = 0; slot < contents.length; slot++) {
             var stack = contents[slot];
-            if (stack != null && profession.certificateItem().equals(CustomItems.id(stack))
-                    && Certificates.ownedBy(stack, player.getUniqueId())) {
+            if (Certificates.usable(stack, profession, player.getUniqueId())) {
                 stack.setAmount(stack.getAmount() - 1);
                 player.getInventory().setItem(slot, stack.getAmount() <= 0 ? null : stack);
                 player.saveData();

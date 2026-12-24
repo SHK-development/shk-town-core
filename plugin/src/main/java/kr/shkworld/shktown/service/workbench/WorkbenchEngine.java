@@ -26,6 +26,7 @@ import kr.shkworld.shktown.persistence.license.ProfessionalProgressRepository;
 import kr.shkworld.shktown.persistence.living.DexContent;
 import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
 import kr.shkworld.shktown.service.living.DexRecorder;
+import kr.shkworld.shktown.service.profession.Certificates;
 import net.milkbowl.vault.economy.Economy;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
@@ -37,6 +38,7 @@ import org.bukkit.scheduler.BukkitTask;
 
 import javax.sql.DataSource;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -308,7 +310,11 @@ public final class WorkbenchEngine {
             return true;
         }
         if (grade == null) {
-            messages.send(player, "workbench.license-required", "license", profession.name());
+            // 산 자격증을 아직 쓰지 않은 사람에게는 장착하는 방법을 알린다
+            boolean bought = Arrays.stream(player.getInventory().getStorageContents())
+                    .anyMatch(item -> Certificates.usable(item, profession, player.getUniqueId()));
+            messages.send(player, bought ? "workbench.certificate-unused" : "workbench.license-required",
+                    "license", profession.name());
         }
         if (station.minRank() != Recipe.ANY_RANK) {
             messages.send(player, "workbench.station-locked", "station", station.name(),

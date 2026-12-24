@@ -382,6 +382,13 @@ final class WorkbenchPhases {
             purchaseMaterials(c, p);
             var re = c.commandAny(p, "목공 라이센스구매", T, "구매했", "충족하지", "이미");
             c.await(() -> c.count(p, WOOD_CERT) == 1, 5_000);
+            // 산 자격증을 아직 쓰지 않았으면 작업대가 장착하는 방법을 알린다
+            c.run(p::take);
+            c.console("shkworkbench open " + p.name + " woodworking_basic none");
+            c.await(() -> p.saw("우클릭해 장착"), T);
+            var hint = c.main(p::take);
+            c.check("WB-certificate-unused", "workbench.md GUI", Ctx.has(hint, "우클릭해 장착")
+                    && wb(c, p, "state").equals("closed"), "안내=" + hint);
             var eq = useCertificate(c, p, WOOD_CERT, "장착했", "부족");
             c.check("WB-reacquire", "LICENSE-REQ-017", Ctx.has(re, "구매했") && Ctx.has(eq, "장착했")
                             && "pre_grade_2".equals(grade(c, p, "woodworking")) && xp(c, p, "woodworking") == 123,

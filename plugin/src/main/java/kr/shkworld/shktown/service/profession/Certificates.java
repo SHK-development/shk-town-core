@@ -43,6 +43,11 @@ public final class Certificates {
         return Optional.ofNullable(byItem.get(CustomItems.id(item)));
     }
 
+    /** 이 플레이어가 장착할 수 있는 {@code profession} 자격증인가. */
+    public static boolean usable(ItemStack item, ProfessionConfig profession, UUID player) {
+        return item != null && profession.certificateItem().equals(CustomItems.id(item)) && ownedBy(item, player);
+    }
+
     /** 소유자가 다르면 false. 소유자 표식이 없는 자격증(운영진이 CraftEngine으로 직접 준 것 등)은 누구나 쓸 수 있다. */
     public static boolean ownedBy(ItemStack item, UUID player) {
         if (!item.hasItemMeta()) {

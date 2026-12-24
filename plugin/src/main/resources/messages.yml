@@ -724,6 +724,7 @@ workbench:
   reward-failed: '재활용에 실패해 얻은 재료가 없습니다. 대상은 파괴됐습니다.'
   station-locked: '이 작업대는 <grade>부터 이용할 수 있습니다. (<station>)'
   license-required: '<license> 라이센스를 장착해야 이용할 수 있습니다.'
+  certificate-unused: '<license> 자격증을 손에 들고 우클릭해 장착해 주세요.'
   unavailable: '작업대를 지금 열 수 없습니다. 잠시 후 다시 시도해 주세요.'
   not-open: '열려 있는 작업대가 없습니다.'
   no-recipe: '먼저 만들 품목을 선택하세요.'
