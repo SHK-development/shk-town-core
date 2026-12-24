@@ -37,7 +37,11 @@ final class Bot {
     volatile String kickReason;
     /** 받은 대화창(Glyphwork 화면) 수. */
     volatile int dialogs;
-    private net.minecraft.server.dialog.Dialog dialog;
+    /** 화면에 떠 있는 대화창. 닫혔으면 null. */
+    private volatile net.minecraft.server.dialog.Dialog dialog;
+    private int dialogTick;
+    /** 이번 틱에 새 대화창을 받기 전에 보던 것. 클라이언트는 같은 틱에 온 화면에는 아직 답할 수 없다. */
+    private net.minecraft.server.dialog.Dialog seenDialog;
 
     private Bot(String name, UUID id, ServerPlayer handle) {
         this.name = name;
@@ -205,9 +209,22 @@ final class Bot {
         handle.doTick();
     }
 
-    /** 마지막으로 받은 대화창에서 ESC를 누른다. 클라이언트처럼 그 대화창의 취소 동작을 서버에 보낸다. */
+    /** 화면에 대화창이 떠 있는가. */
+    boolean dialogOpen() {
+        return dialog != null;
+    }
+
+    /**
+     * 보고 있던 대화창에서 ESC를 누른다. 클라이언트처럼 그 대화창의 취소 동작을 서버에 보낸다. 이번 틱에 새 대화창이 왔으면
+     * 서버의 다시 그리기와 엇갈린 것이라, 옛 대화창의 취소가 가고 새 대화창은 화면에 남는다.
+     */
     void escape() {
-        var click = dialog.onCancel().flatMap(action -> action.createAction(java.util.Map.of())).orElseThrow();
+        boolean crossed = dialogTick == Bukkit.getCurrentTick() && seenDialog != null;
+        var closing = crossed ? seenDialog : dialog;
+        if (!crossed) {
+            dialog = null;
+        }
+        var click = closing.onCancel().flatMap(action -> action.createAction(java.util.Map.of())).orElseThrow();
         if (!(click instanceof net.minecraft.network.chat.ClickEvent.Custom custom)) {
             throw new IllegalStateException("서버로 보내는 취소 동작이 아닙니다: " + click);
         }
@@ -288,7 +305,13 @@ final class Bot {
         }
         if (packet instanceof net.minecraft.network.protocol.common.ClientboundShowDialogPacket show) {
             dialogs++;
+            if (dialogTick != Bukkit.getCurrentTick()) {
+                seenDialog = dialog;
+                dialogTick = Bukkit.getCurrentTick();
+            }
             dialog = show.dialog().value();
+        } else if (packet instanceof net.minecraft.network.protocol.common.ClientboundClearDialogPacket) {
+            dialog = null;
         }
         if (types.size() < 40) {
             types.add(packet.getClass().getSimpleName());

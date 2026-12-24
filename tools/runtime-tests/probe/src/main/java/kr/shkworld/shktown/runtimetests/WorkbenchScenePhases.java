@@ -56,8 +56,9 @@ final class WorkbenchScenePhases {
                     && wb(c, p, "fee").equals("100") && wb(c, p, "block").isEmpty();
             c.command(p, "작업대 필터 craftable", null, 300);
             c.ticks(5);
-            boolean filtered = wb(c, p, "filter").equals("craftable") && wb(c, p, "list_count").equals("1")
-                    && wb(c, p, "list_1_id").equals("axe_e") && wb(c, p, "list_1_status").equals("ok");
+            boolean filtered = wb(c, p, "filter").equals("craftable") && wb(c, p, "list_count").equals("3")
+                    && java.util.Set.of(wb(c, p, "list_1_id"), wb(c, p, "list_2_id"), wb(c, p, "list_3_id"))
+                            .equals(java.util.Set.of("axe_e", "hammer_d_a", "casing_small")) && wb(c, p, "list_4_id").isEmpty();
             c.command(p, "작업대 필터 all", null, 300);
             c.ticks(5);
             c.check("WS-open", REFS, opened && list && right && filtered && showing(c, p),
@@ -80,7 +81,32 @@ final class WorkbenchScenePhases {
             c.command(p, "작업대 닫기", null, 300);
         });
 
-        leave(c, p, "WS-esc", "ESC(대화창의 닫기 동작을 클라이언트처럼 보냄)", p::escape, () -> Glyphwork.get().openScene(p.player()) == null);
+        leave(c, p, "WS-esc", "ESC(대화창의 닫기 동작을 클라이언트처럼 보냄)", p::escape,
+                () -> Glyphwork.get().openScene(p.player()) == null && !p.dialogOpen());
+        // 다시 그리기(10틱마다)와 엇갈리는 때를 모두 지나도록 누르는 시점을 한 틱씩 옮긴다.
+        c.scenario("WS-esc-timing", REFS, () -> {
+            var bad = new ArrayList<String>();
+            int crossed = 0;
+            for (int offset = 0; offset < 12; offset++) {
+                begin(c, p);
+                c.await(() -> wb(c, p, "state").equals("running"), 5_000);
+                c.ticks(3 + offset);
+                int made = c.count(p, AXE);
+                boolean leftOver = c.main(() -> {
+                    p.escape();
+                    return p.dialogOpen();
+                });
+                crossed += leftOver ? 1 : 0;
+                c.ticks(3);
+                boolean closed = closed(c, p);
+                c.ticks(30);
+                var books = books(c, p, c.count(p, AXE));
+                if (!closed || !books.ok || c.count(p, AXE) - made > 1 || c.main(p::dialogOpen)) {
+                    bad.add(offset + "틱: 닫힘=" + closed + " 화면 남음=" + c.main(p::dialogOpen) + " " + books.text);
+                }
+            }
+            c.check("WS-esc-timing", REFS, bad.isEmpty(), "12시점, 다시 그리기와 엇갈린 횟수=" + crossed + " 문제=" + bad);
+        });
         leave(c, p, "WS-switch", "다른 Glyphwork 화면을 엶",
                 () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "shkui open shk-settings " + p.name),
                 () -> Glyphwork.get().openScene(p.player()) != null && !showingNow(p));
