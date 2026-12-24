@@ -22,7 +22,7 @@ import org.bukkit.inventory.EquipmentSlot;
 /** 작업대 블록 우클릭으로 열기, 클릭 조리 작업대 좌클릭 세기, 퇴장·사망·월드 이동 시 닫기, 피격 시 멈춤(설정한 직업만), 승급 시 등급 갱신. */
 public final class WorkbenchListener implements Listener {
     private final WorkbenchEngine engine;
-    private final WorkbenchView view;
+    private final WorkbenchScreens screens;
     private final java.util.function.Predicate<org.bukkit.inventory.ItemStack> handledElsewhere;
 
     private final java.util.function.Predicate<Player> personFirst;
@@ -31,12 +31,12 @@ public final class WorkbenchListener implements Listener {
      * @param handledElsewhere 손에 든 아이템을 다른 기능이 우클릭으로 쓰면 true (자격증 장착)
      * @param personFirst 작업대 앞에 선 사람을 누른 우클릭이면 true (프로필)
      */
-    public WorkbenchListener(WorkbenchEngine engine, WorkbenchView view,
+    public WorkbenchListener(WorkbenchEngine engine, WorkbenchScreens screens,
                              java.util.function.Predicate<org.bukkit.inventory.ItemStack> handledElsewhere,
                              java.util.function.Predicate<Player> personFirst) {
         this.personFirst = personFirst;
         this.engine = engine;
-        this.view = view;
+        this.screens = screens;
         this.handledElsewhere = handledElsewhere;
     }
 
@@ -75,7 +75,8 @@ public final class WorkbenchListener implements Listener {
                 return;
             }
             event.setCancelled(true);
-            engine.open(event.getPlayer(), placed.station().id(), block.getLocation().toCenterLocation(), view);
+            var station = placed.station().id();
+            engine.open(event.getPlayer(), station, block.getLocation().toCenterLocation(), screens.of(station));
         });
     }
 

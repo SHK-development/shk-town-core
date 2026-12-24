@@ -28,8 +28,16 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
         this(tickInterval, maxDistance, feeAccount, stations, Map.of(), List.of());
     }
 
-    /** 작업대 정의와 설치된 블록 위치들. 블록 키는 "world,x,y,z". 설정에서는 이 문자열이나 {@code {ref: <지점 id>}}로 적는다. */
-    public record Placed(Station station, List<String> blocks) {
+    /**
+     * 작업대 정의와 설치된 블록 위치들. 블록 키는 "world,x,y,z". 설정에서는 이 문자열이나 {@code {ref: <지점 id>}}로 적는다.
+     *
+     * @param scene Glyphwork 화면으로 연다 ({@code screen: glyphwork}). 아니면 상자 화면
+     */
+    public record Placed(Station station, List<String> blocks, boolean scene) {
+        public Placed(Station station, List<String> blocks) {
+            this(station, blocks, false);
+        }
+
         /** 그 자리에 놓인 작업대의 블록 키. 이 종류의 작업대 블록이 아니면 빈 문자열. */
         public String benchAt(String world, int x, int y, int z) {
             var key = blockKey(world, x, y, z);
@@ -70,7 +78,7 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
             }
             result.put(id, new Placed(new Station(id, station.name(), station.profession(), station.maxUsers(),
                     station.minRank(), station.successBonus(), station.speed(), recipes, station.activeClicks(),
-                    station.clickGapTicks()), placed.blocks()));
+                    station.clickGapTicks()), placed.blocks(), placed.scene()));
         });
         return new WorkbenchConfig(tickInterval, maxDistance, feeAccount, Map.copyOf(result), layouts, List.copyOf(notes));
     }
@@ -123,7 +131,7 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
                             }
                         }
                     }
-                    stations.put(id, new Placed(station, List.copyOf(blocks)));
+                    stations.put(id, new Placed(station, List.copyOf(blocks), scene(s.getString("screen", "menu"))));
                 } catch (IllegalArgumentException e) {
                     throw new IllegalArgumentException("stations." + id + ": " + e.getMessage(), e);
                 }
@@ -143,6 +151,14 @@ public record WorkbenchConfig(int tickInterval, double maxDistance, String feeAc
         }
         return new WorkbenchConfig(interval, yaml.getDouble("max-distance", 8), yaml.getString("fee-account", "treasury"),
                 Map.copyOf(stations), Map.copyOf(layouts), List.copyOf(warnings));
+    }
+
+    private static boolean scene(String screen) {
+        return switch (screen) {
+            case "menu" -> false;
+            case "glyphwork" -> true;
+            default -> throw new IllegalArgumentException("screen은 menu나 glyphwork여야 합니다: " + screen);
+        };
     }
 
     private static String normalize(String raw) {

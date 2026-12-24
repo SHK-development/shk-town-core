@@ -17,6 +17,11 @@ public interface OpenScreen {
         }
 
         @Override
+        public boolean showing(Player player, String menu) {
+            return false;
+        }
+
+        @Override
         public void redraw(Player player) {
         }
 
@@ -26,6 +31,9 @@ public interface OpenScreen {
     };
 
     boolean open(Player player);
+
+    /** 지금 열린 화면이 이 메뉴다. 글꼴에 따라 이름 뒤에 {@code -이름}이 붙은 메뉴도 같은 메뉴로 본다. */
+    boolean showing(Player player, String menu);
 
     /** 열린 화면이 있으면 지금 값으로 다시 그린다. */
     void redraw(Player player);
@@ -39,6 +47,11 @@ public interface OpenScreen {
             @Override
             public boolean open(Player player) {
                 return plugin.getServer().getPluginManager().isPluginEnabled("Glyphwork") && Screens.open(player);
+            }
+
+            @Override
+            public boolean showing(Player player, String menu) {
+                return plugin.getServer().getPluginManager().isPluginEnabled("Glyphwork") && Screens.showing(player, menu);
             }
 
             @Override
@@ -64,6 +77,12 @@ public interface OpenScreen {
 
         private static boolean open(Player player) {
             return Glyphwork.get().openScene(player) != null;
+        }
+
+        private static boolean showing(Player player, String menu) {
+            var scene = Glyphwork.get().openScene(player);
+            var id = "menu:" + menu;
+            return scene != null && (scene.id().equals(id) || scene.id().startsWith(id + "-"));
         }
 
         private static void redraw(Player player) {

@@ -406,10 +406,10 @@ commands:
     permission-message: 권한이 없습니다.
   작업대:
     description: 열린 작업대 조작 (레시피 선택·즐겨찾기·시작·중단·닫기)
-    usage: /작업대 [상태|레시피 <ID>|즐겨찾기 <ID> [위치]|시작|중단|닫기]
+    usage: /작업대 [상태|레시피 <ID>|즐겨찾기 <ID> [위치]|보호|시작|중단|닫기]
   shkworkbench:
     description: 작업대 열기·닫기·위치 조각 출력 (NPC·운영진)
-    usage: /shkworkbench <open <플레이어> <작업대> [menu|none]|close <플레이어>|here <작업대>|list>
+    usage: /shkworkbench <open <플레이어> <작업대> [menu|glyphwork|none]|close <플레이어>|here <작업대>|list>
     permission: shktown.workbench.admin
     permission-message: 권한이 없습니다.
   shkshopqty:

@@ -13,6 +13,7 @@ import kr.shkworld.shktown.config.reload.LiveConfigs;
 import kr.shkworld.shktown.config.vitals.VitalsConfig;
 import kr.shkworld.shktown.config.workbench.BenchConfig;
 import kr.shkworld.shktown.config.workbench.ClickBoardSettings;
+import kr.shkworld.shktown.config.workbench.SceneSettings;
 import kr.shkworld.shktown.config.workbench.WorkbenchConfig;
 import kr.shkworld.shktown.core.common.ServiceGate;
 import kr.shkworld.shktown.core.license.LicenseType;
@@ -21,10 +22,13 @@ import kr.shkworld.shktown.integration.craftengine.CustomItems;
 import kr.shkworld.shktown.integration.placeholder.WorkbenchPlaceholders;
 import kr.shkworld.shktown.listener.cooking.CookingEatListener;
 import kr.shkworld.shktown.listener.profession.CertificateListener;
+import kr.shkworld.shktown.integration.glyphwork.OpenScreen;
 import kr.shkworld.shktown.listener.workbench.ClickCookingListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchBlockGuard;
 import kr.shkworld.shktown.listener.workbench.WorkbenchListener;
 import kr.shkworld.shktown.listener.workbench.WorkbenchMenu;
+import kr.shkworld.shktown.listener.workbench.WorkbenchScene;
+import kr.shkworld.shktown.listener.workbench.WorkbenchScreens;
 import kr.shkworld.shktown.listener.workbench.WorkbenchViews;
 import kr.shkworld.shktown.message.Messages;
 import kr.shkworld.shktown.persistence.QuickAccessStorage;
@@ -73,6 +77,7 @@ public final class ProfessionBootstrap {
     /** workbench.yml만 읽은 값. 요리 레시피는 cooking.yml에서 와서, 어느 쪽을 다시 읽어도 {@link #workbenches}로 합친다. */
     private WorkbenchConfig stations;
     private CookingBench bench;
+    private WorkbenchScene scene;
     /** 요리 섭취 효과. 요리나 능력치가 꺼져 있으면 null. */
     private CookingEatListener eating;
     private kr.shkworld.shktown.service.vitals.VitalsService vitals;
@@ -191,6 +196,7 @@ public final class ProfessionBootstrap {
         configs.registerLocated("workbench", yaml -> {
             var next = WorkbenchConfig.load(yaml, refs.get());
             var screens = BenchConfig.load(yaml);
+            var nextScene = SceneSettings.load(yaml);
             var clicks = ClickBoardSettings.load(yaml.getConfigurationSection("click-board"), warning -> {
                 throw new IllegalArgumentException(warning);
             });
@@ -200,6 +206,7 @@ public final class ProfessionBootstrap {
                 engine.config(workbenches(next, cooking));
                 engine.buffProtection(protection);
                 bench.config(screens);
+                scene.settings(nextScene);
                 board.reload(clicks);
             });
         });
@@ -288,6 +295,7 @@ public final class ProfessionBootstrap {
         }
         var benchConfig = BenchConfig.NONE;
         var clickBoard = ClickBoardSettings.DEFAULT;
+        var sceneSettings = SceneSettings.DEFAULT;
         try {
             var workbenchYaml = load("workbench.yml");
             stations = WorkbenchConfig.load(workbenchYaml, refs.get());
@@ -298,6 +306,7 @@ public final class ProfessionBootstrap {
             } catch (IllegalArgumentException e) { // 조리대 화면 설정 오류는 그 화면만 끄고 작업대는 기존 화면으로 연다
                 plugin.getLogger().severe("workbench.yml 조리대 화면 설정 오류로 기존 작업대 화면을 씁니다: " + e.getMessage());
             }
+            sceneSettings = SceneSettings.load(workbenchYaml);
             clickBoard = ClickBoardSettings.load(workbenchYaml.getConfigurationSection("click-board"),
                     warning -> plugin.getLogger().warning("workbench.yml " + warning));
         } catch (InvalidConfigurationException | IllegalArgumentException e) {
@@ -317,10 +326,12 @@ public final class ProfessionBootstrap {
         var events = plugin.getServer().getPluginManager();
         bench = new CookingBench(engine, benchConfig);
         var benchView = new kr.shkworld.shktown.listener.workbench.CookingBenchView(plugin, messages, engine, bench, menu);
-        var views = new WorkbenchViews(bench, menu, benchView);
+        scene = new WorkbenchScene(plugin, messages, engine, OpenScreen.of(plugin), sceneSettings);
+        scene.enable();
+        var screens = new WorkbenchScreens(engine, new WorkbenchViews(bench, menu, benchView), scene);
         events.registerEvents(menu, plugin);
         events.registerEvents(benchView, plugin);
-        events.registerEvents(new WorkbenchListener(engine, views, item -> certificates.profession(item).isPresent(), personFirst), plugin);
+        events.registerEvents(new WorkbenchListener(engine, screens, item -> certificates.profession(item).isPresent(), personFirst), plugin);
         board = new ClickCookingBoard(plugin, engine, clickBoard, messages, menu);
         board.enable();
         events.registerEvents(new ClickCookingListener(board, item -> certificates.profession(item).isPresent(), personFirst), plugin);
@@ -340,9 +351,9 @@ public final class ProfessionBootstrap {
         slotsFeed.enable();
         new ProfessionalAdminCommands(plugin, database, licenses, progress, professions, certificates, engine, audit)
                 .enable();
-        new WorkbenchCommands(plugin, engine, views, messages).enable();
+        new WorkbenchCommands(plugin, engine, screens, messages).enable();
         if (events.isPluginEnabled("PlaceholderAPI")) {
-            new WorkbenchPlaceholders(plugin, engine).register();
+            new WorkbenchPlaceholders(plugin, engine, scene).register();
         }
         warnMissingItems(professions);
         registerReloads(configs);

@@ -1,0 +1,327 @@
+package kr.shkworld.shktown.listener.workbench;
+
+import kr.shkworld.shktown.config.workbench.SceneSettings;
+import kr.shkworld.shktown.core.workbench.CycleResult;
+import kr.shkworld.shktown.core.workbench.Production;
+import kr.shkworld.shktown.core.workbench.Recipe;
+import kr.shkworld.shktown.core.workbench.RecipeFilter;
+import kr.shkworld.shktown.core.workbench.StopReason;
+import kr.shkworld.shktown.integration.glyphwork.OpenScreen;
+import kr.shkworld.shktown.message.Messages;
+import kr.shkworld.shktown.service.workbench.WorkbenchBoard;
+import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
+import kr.shkworld.shktown.service.workbench.WorkbenchSession;
+import kr.shkworld.shktown.core.workbench.WorkbenchStatus;
+import kr.shkworld.shktown.service.workbench.WorkbenchView;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+
+/**
+ * 작업대의 Glyphwork 화면. 그림은 서버의 메뉴 파일이 그리고, 여기서는 보일 값({@link WorkbenchBoard})을 만들고 다시 그릴 때를 정한다.
+ *
+ * <p>Glyphwork는 화면이 닫힌 것을 알려 주지 않으므로 매 틱 지금 열린 화면을 본다. 작업대 화면이 아니면(ESC, 다른 화면, 상자 창)
+ * 바로 세션을 닫아 생산을 멈추고 자리를 비운다. 한 회차의 차감과 지급은 엔진이 한 번에 끝내므로 언제 닫혀도 잃는 것이 없다.
+ * 메인 스레드 전용 ({@link #value}만 아무 스레드).
+ */
+public final class WorkbenchScene implements WorkbenchView {
+    /** 닫는 신호와 다시 그리는 신호가 엇갈려 화면이 남는 일을 막으려고, 닫힌 뒤 이만큼 지나 한 번 더 닫는다. */
+    private static final long GHOST_TICKS = 5;
+
+    private final JavaPlugin plugin;
+    private final Messages messages;
+    private final WorkbenchEngine engine;
+    private final OpenScreen screens;
+    private final Map<UUID, State> states = new HashMap<>();
+    private final Map<UUID, WorkbenchBoard> boards = new ConcurrentHashMap<>();
+    private SceneSettings settings;
+
+    private static final class State {
+        private final WorkbenchSession session;
+        private final long deadline;
+        private RecipeFilter filter = RecipeFilter.ALL;
+        private int page;
+        private boolean shown;
+        private boolean due;
+        private long checkedAt;
+        private Object seen;
+        private CycleResult result;
+
+        private State(WorkbenchSession session, long deadline) {
+            this.session = session;
+            this.deadline = deadline;
+        }
+    }
+
+    public WorkbenchScene(JavaPlugin plugin, Messages messages, WorkbenchEngine engine, OpenScreen screens,
+                          SceneSettings settings) {
+        this.plugin = plugin;
+        this.messages = messages;
+        this.engine = engine;
+        this.screens = screens;
+        this.settings = settings;
+    }
+
+    public void enable() {
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1, 1);
+    }
+
+    /** 설정을 다시 읽었다. 메뉴 이름이 바뀌면 열려 있던 화면은 다음 틱에 닫힌다. */
+    public void settings(SceneSettings next) {
+        settings = next;
+    }
+
+    /** Glyphwork와 {@code /shkui}를 지금 쓸 수 있는가. */
+    public boolean available() {
+        var command = plugin.getServer().getPluginCommand("shkui");
+        // 연결 전에는 Bukkit이 플러그인을 실행기로 돌려준다
+        return plugin.getServer().getPluginManager().isPluginEnabled("Glyphwork") && command != null
+                && command.getExecutor() != plugin;
+    }
+
+    @Override
+    public void open(Player player, WorkbenchSession session) {
+        long now = plugin.getServer().getCurrentTick();
+        var state = new State(session, now + settings.openWaitTicks());
+        states.put(player.getUniqueId(), state);
+        look(player, state);
+        plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),
+                "shkui open " + settings.menu() + " " + player.getName());
+    }
+
+    @Override
+    public void update(Player player, WorkbenchSession session, WorkbenchStatus status) {
+        var state = states.get(player.getUniqueId());
+        if (state != null && state.session == session && !seen(session, status).equals(state.seen)) {
+            look(player, state); // 누른 단추에 이어 화면이 바로 다시 그려질 수 있어 값은 지금 맞춘다
+            state.due = true;
+        }
+    }
+
+    @Override
+    public void finished(Player player, WorkbenchSession session, CycleResult result) {
+        var state = states.get(player.getUniqueId());
+        if (state != null) {
+            state.result = result;
+        }
+    }
+
+    @Override
+    public void close(Player player, StopReason reason) {
+        forget(player.getUniqueId());
+        if (screens.showing(player, settings.menu())) {
+            screens.close(player);
+        }
+    }
+
+    /** 목록 필터를 바꾸고 첫 쪽으로 간다. @return 이 화면을 쓰고 있지 않으면 false */
+    public boolean filter(Player player, RecipeFilter filter) {
+        return change(player, state -> {
+            state.filter = filter;
+            state.page = 0;
+        });
+    }
+
+    /** 목록을 {@code by}쪽 넘긴다. @return 이 화면을 쓰고 있지 않으면 false */
+    public boolean turn(Player player, int by) {
+        return change(player, state -> state.page += by);
+    }
+
+    private boolean change(Player player, java.util.function.Consumer<State> change) {
+        var state = states.get(player.getUniqueId());
+        if (state == null) {
+            return false;
+        }
+        change.accept(state);
+        look(player, state);
+        state.due = true;
+        return true;
+    }
+
+    /** placeholder 값. 이 화면이 다루지 않는 키거나 화면을 쓰고 있지 않으면 비어 있다. 아무 스레드에서나 부를 수 있다. */
+    public Optional<String> value(UUID playerId, String key) {
+        return Optional.ofNullable(boards.get(playerId)).map(board -> board.value(key));
+    }
+
+    private void tick() {
+        long now = plugin.getServer().getCurrentTick();
+        for (var entry : List.copyOf(states.entrySet())) {
+            var id = entry.getKey();
+            var state = entry.getValue();
+            var player = plugin.getServer().getPlayer(id);
+            if (player == null || engine.session(id).orElse(null) != state.session) {
+                forget(id);
+                continue;
+            }
+            if (!visible(player)) {
+                if (state.shown || now >= state.deadline) {
+                    left(player, state);
+                }
+                continue;
+            }
+            state.shown = true;
+            if (now - state.checkedAt >= settings.redrawTicks()) {
+                var before = boards.get(id);
+                look(player, state);
+                state.due |= state.session.production().state() == Production.State.RUNNING || !boards.get(id).equals(before);
+            }
+            if (state.due) {
+                state.due = false;
+                screens.redraw(player);
+            }
+        }
+    }
+
+    private boolean visible(Player player) {
+        var top = player.getOpenInventory().getType();
+        return (top == InventoryType.CRAFTING || top == InventoryType.CREATIVE) && screens.showing(player, settings.menu());
+    }
+
+    /** 플레이어가 화면을 떠났거나 화면이 끝내 열리지 않았다. */
+    private void left(Player player, State state) {
+        var id = player.getUniqueId();
+        forget(id);
+        if (!state.shown) {
+            plugin.getLogger().warning("[작업대] " + settings.menu() + " 화면이 열리지 않아 작업대를 닫습니다: player=" + id);
+            messages.send(player, "workbench.unavailable");
+        }
+        engine.screenClosed(id);
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline() && !screens.open(player) && player.getOpenInventory().getType() == InventoryType.CRAFTING) {
+                player.closeDialog();
+            }
+        }, GHOST_TICKS);
+    }
+
+    private void forget(UUID playerId) {
+        states.remove(playerId);
+        boards.remove(playerId);
+    }
+
+    /** 바뀌면 바로 다시 그려야 하는 것. 진행 시간은 뺀다. */
+    private static Object seen(WorkbenchSession session, WorkbenchStatus status) {
+        return List.of(status.state(), status.reason(), status.recipe(), status.produced(), status.failed(), session.quick(),
+                session.protect(), session.grade());
+    }
+
+    // ---------------------------------------------------------------- 화면 값
+
+    private void look(Player player, State state) {
+        state.checkedAt = plugin.getServer().getCurrentTick();
+        state.seen = seen(state.session, state.session.status());
+        boards.put(player.getUniqueId(), board(player, state));
+    }
+
+    private WorkbenchBoard board(Player player, State state) {
+        var session = state.session;
+        var owned = engine.owned(player, session);
+        var recipes = state.filter.apply(session.recipes(), session.quick().favorites(),
+                recipe -> status(session, recipe, owned) == WorkbenchBoard.Status.OK, id -> owned.getOrDefault(id, 0));
+        int pages = Math.max(1, (recipes.size() + WorkbenchBoard.ROWS - 1) / WorkbenchBoard.ROWS);
+        state.page = Math.clamp(state.page, 0, pages - 1);
+        var rows = recipes.stream().skip((long) state.page * WorkbenchBoard.ROWS).limit(WorkbenchBoard.ROWS)
+                .map(recipe -> row(session, recipe, owned)).toList();
+        var selected = session.production().recipe();
+        return new WorkbenchBoard(switch (state.filter) {
+            case ALL -> "all";
+            case FAVORITES -> "favorite";
+            case CRAFTABLE -> "craftable";
+        }, state.page + 1, pages, recipes.size(), rows,
+                selected.map(recipe -> inputs(recipe, owned)).orElse(List.of()), detail(player, state, selected.orElse(null)));
+    }
+
+    /** 1회 생산에 드는 것 모두: 재료, 망치, 도면. */
+    private static Map<String, Integer> needs(Recipe recipe) {
+        var needs = new LinkedHashMap<>(recipe.inputs());
+        recipe.hammer().ifPresent(hammer -> needs.merge(hammer.item(), 1, Integer::sum));
+        recipe.blueprint().ifPresent(id -> needs.merge(id, 1, Integer::sum));
+        return needs;
+    }
+
+    private static WorkbenchBoard.Status status(WorkbenchSession session, Recipe recipe, Map<String, Integer> owned) {
+        if (!session.unlocked(recipe)) {
+            return WorkbenchBoard.Status.LOCKED;
+        }
+        return needs(recipe).entrySet().stream().allMatch(need -> owned.getOrDefault(need.getKey(), 0) >= need.getValue())
+                ? WorkbenchBoard.Status.OK : WorkbenchBoard.Status.SHORT;
+    }
+
+    private WorkbenchBoard.Row row(WorkbenchSession session, Recipe recipe, Map<String, Integer> owned) {
+        var status = status(session, recipe, owned);
+        var note = switch (status) {
+            case OK -> text("workbench.screen.ok");
+            case SHORT -> text("workbench.screen.short");
+            case LOCKED -> locked(recipe);
+        };
+        return new WorkbenchBoard.Row(recipe.id(), WorkbenchBoard.icon(recipe.iconItem()), engine.itemName(recipe.iconItem()),
+                status, note, session.quick().favorite(recipe.id()));
+    }
+
+    private String locked(Recipe recipe) {
+        return text("workbench.screen.locked", "grade",
+                kr.shkworld.shktown.core.license.ProfessionalGrade.ofNumber(recipe.unlockRank()).label());
+    }
+
+    private List<WorkbenchBoard.Input> inputs(Recipe recipe, Map<String, Integer> owned) {
+        var result = new ArrayList<WorkbenchBoard.Input>();
+        needs(recipe).forEach((id, count) -> result.add(new WorkbenchBoard.Input(WorkbenchBoard.icon(id), engine.itemName(id),
+                count, owned.getOrDefault(id, 0))));
+        return result;
+    }
+
+    private Map<String, String> detail(Player player, State state, Recipe recipe) {
+        var session = state.session;
+        var detail = new HashMap<String, String>();
+        detail.put("grade_name", text("workbench.menu.info", "profession", session.profession().name(),
+                "grade", session.grade().label()));
+        var output = recipe == null ? null : WorkbenchMenu.outputs(session, recipe).getFirst();
+        detail.put("favorite", recipe != null && session.quick().favorite(recipe.id()) ? "yes" : "no");
+        detail.put("output_icon", output == null ? "" : WorkbenchBoard.icon(output.item()));
+        detail.put("output_count", output == null ? "" : WorkbenchMenu.count(output));
+        detail.put("fee", recipe == null ? "" : String.format("%,d", recipe.fee()));
+        var blueprint = engine.blueprintStatus(player, session);
+        detail.put("blueprint_left", blueprint.map(status -> String.valueOf(status.next())).orElse(""));
+        detail.put("protect", blueprint.isEmpty() ? "none" : session.protect() ? "on" : "off");
+        detail.put("protect_held", blueprint.map(status -> String.valueOf(status.tickets())).orElse(""));
+        detail.put("block", blocked(player, session, recipe));
+        // 다른 레시피를 고르면 지난 결과를 지운다
+        var result = session.production().lastSuccess().isPresent() ? state.result : null;
+        detail.put("gained", result == null ? "" : items(result.gained()));
+        detail.put("lost", result == null ? "" : items(result.lost()));
+        return detail;
+    }
+
+    /** 지금 시작할 수 없는 이유 한 줄. 시작할 수 있거나 생산 중이면 빈 글. */
+    private String blocked(Player player, WorkbenchSession session, Recipe recipe) {
+        if (session.production().state() == Production.State.RUNNING) {
+            return "";
+        }
+        if (recipe == null) {
+            return text("workbench.menu.select-first");
+        }
+        if (!session.unlocked(recipe)) {
+            return locked(recipe);
+        }
+        return engine.blockedReasons(player).stream().findFirst().map(reason -> text(WorkbenchMenu.blockedText(reason))).orElse("");
+    }
+
+    private String items(Map<String, Integer> items) {
+        return items.entrySet().stream().map(entry -> text("workbench.result.item", "item", engine.itemName(entry.getKey()),
+                "count", entry.getValue())).collect(Collectors.joining(", "));
+    }
+
+    private String text(String key, Object... args) {
+        return PlainTextComponentSerializer.plainText().serialize(messages.get(key, args));
+    }
+}

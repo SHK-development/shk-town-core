@@ -333,7 +333,7 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
     }
 
     /** 시작 버튼에 적는 이유. 망치는 재료 칸에 함께 보이므로 재료로 적는다. */
-    private static String blockedText(StopReason reason) {
+    static String blockedText(StopReason reason) {
         return switch (reason) {
             case NO_MATERIALS, NO_HAMMER -> "workbench.menu.blocked-materials";
             case NO_MONEY -> "workbench.menu.blocked-money";
@@ -628,9 +628,9 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
      * @param count 한 번에 나올 수 있는 최대 개수
      * @param rate  나올 확률(%, 등급·작업대·버프 포함). 재활용은 판정 한 번의 확률이다. 100이면 항상 나온다
      */
-    private record Output(String item, int count, double rate) {}
+    record Output(String item, int count, double rate) {}
 
-    private static List<Output> outputs(WorkbenchSession session, Recipe recipe) {
+    static List<Output> outputs(WorkbenchSession session, Recipe recipe) {
         if (recipe.rewardTable()) {
             return recipe.rewards().stream().map(reward -> new Output(reward.item(), reward.rolls(),
                     CraftRoll.rewardChance(reward, session.rewardBonus()))).toList();
@@ -640,11 +640,16 @@ public final class WorkbenchMenu implements WorkbenchView, RecipeList, Listener 
                 .map(output -> new Output(output.getKey(), output.getValue(), rate)).toList();
     }
 
+    /** 나올 개수: "0-1", 항상 나오면 "1". */
+    static String count(Output output) {
+        return (output.rate() >= 100 ? "" : "0-") + output.count();
+    }
+
     /** 획득 아이템의 개수와 확률: "0-1개 | 70%", 항상 나오면 "1개". |가 같은 세로 위치에 온다. */
     private List<Component> amounts(List<Output> outputs) {
         var lines = outputs.stream().map(output -> new Line(
                 say("workbench.menu.output-amount", NamedTextColor.WHITE,
-                        "amount", (output.rate() >= 100 ? "" : "0-") + output.count()),
+                        "amount", count(output)),
                 // 소수점은 버린다 (99.9%가 100%로 보이지 않게)
                 output.rate() >= 100 ? Component.empty() : line("| ", NamedTextColor.GRAY).append(say(
                         "workbench.menu.output-rate", NamedTextColor.WHITE,

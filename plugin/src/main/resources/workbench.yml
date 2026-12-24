@@ -20,6 +20,7 @@ stations:
   # blocks에 {ref: wb_recycling_bench}라고 적으면 wb_recycling_bench_2, _3 …으로 저장한 지점도 같은 작업대가 된다.
   # min-grade: 이용 최소 등급 (any = 제한 없음), success-bonus: 성공률 보너스(%p), speed: 속도 배율
   # recipes: 이 작업대에서 쓸 레시피 ID (비우면 그 직업의 전부)
+  # screen: menu = 상자 화면(기본), glyphwork = 아래 glyphwork의 메뉴 (시제품, 제작대에서만 확인)
   woodworking_basic:
     name: 목재 가공대
     profession: woodworking
@@ -44,6 +45,7 @@ stations:
     name: 공용 제작대
     profession: crafting
     max-users: 1
+    screen: menu
     blocks: []
   # 재활용센터 작업대: 1대당 1명 (재활용 기획서 라). 설치 위치는 맵 확정 뒤 blocks에 넣는다.
   recycling_bench:
@@ -116,6 +118,12 @@ click-board:
   guide-distance: 3.0   # 이 거리(블록) 안에 처음 다가오면 사용법을 알려 준다
   display-height: 1.2   # 블록 중심에서 조리대 위 글자까지의 높이 (블록) [임시: UI/UX 시안 대기]
   item-height: 0.52     # 블록 중심에서 올린 재료 실물까지의 높이 (블록) [임시: 조리대 모델에 맞춰 조정]
+
+# Glyphwork 작업대 화면 (screen: glyphwork).
+glyphwork:
+  menu: shk-workbench   # 메뉴의 기본 이름 (글꼴에 따라 뒤에 이름이 더 붙는다)
+  redraw-ticks: 10      # 진행 중에 화면을 다시 그리는 간격 (틱)
+  open-wait-ticks: 40   # 화면이 이 시간 안에 열리지 않으면 작업대를 닫는다 (틱)
 
 # Core 작업대 화면의 칸 배치. 직업(profession)별로 지정하고, 지정하지 않은 항목은 코드 기본값을 쓴다.
 # 표시 설정일 뿐 생산 로직에는 영향이 없다. 아래 값은 승인된 화면 시안이다 (배경과 그림은 서버의 CraftEngine 리소스에 있다).

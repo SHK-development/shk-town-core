@@ -8,9 +8,13 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WorkbenchConfigTest {
@@ -38,6 +42,28 @@ class WorkbenchConfigTest {
         }
         // 재활용은 나올 물건을 한 칸에 하나씩 보인다
         assertEquals(6, config.layout("recycling").production().output().size());
+    }
+
+    @Test
+    void screenIsTheChestMenuUnlessGlyphworkIsChosen() throws InvalidConfigurationException {
+        var config = load("""
+                stations:
+                  plain: {profession: crafting}
+                  chosen: {profession: crafting, screen: glyphwork}
+                """);
+
+        assertFalse(config.station("plain").orElseThrow().scene());
+        assertTrue(config.station("chosen").orElseThrow().scene());
+        assertTrue(config.withRecipes("crafting", Map.of("chosen", Set.of("axe_e"))).station("chosen").orElseThrow().scene());
+        assertThrows(IllegalArgumentException.class, () -> load("stations: {bad: {profession: crafting, screen: chest}}"));
+    }
+
+    @Test
+    void sceneSettingsFallBackWhenTheSectionIsMissing() throws InvalidConfigurationException {
+        var yaml = new YamlConfiguration();
+        assertEquals(SceneSettings.DEFAULT, SceneSettings.load(yaml));
+        yaml.loadFromString("glyphwork: {redraw-ticks: 20}");
+        assertEquals(new SceneSettings("shk-workbench", 20, 40), SceneSettings.load(yaml));
     }
 
     @Test

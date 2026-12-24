@@ -1,5 +1,7 @@
 package kr.shkworld.shktown.integration.placeholder;
 
+import kr.shkworld.shktown.listener.workbench.WorkbenchScene;
+import kr.shkworld.shktown.service.workbench.WorkbenchBoard;
 import kr.shkworld.shktown.service.workbench.WorkbenchEngine;
 import kr.shkworld.shktown.service.workbench.WorkbenchMaterials;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
@@ -13,14 +15,17 @@ import java.util.Locale;
  * state(closed|idle|running|stopped), station, station_name, recipe, recipe_name, progress(0~100 정수),
  * elapsed, duration, remaining(초, 소수 1자리), produced, failed, rate(성공률 %), reason, last(success|failure),
  * input_<1~10>_(material|name|required|owned), output_material, output_name ({@link WorkbenchMaterials}).
+ * Glyphwork 화면으로 연 작업대는 목록, 필터, 재료, 결과 값이 더 있다 ({@link WorkbenchBoard}).
  */
 public final class WorkbenchPlaceholders extends PlaceholderExpansion {
     private final JavaPlugin plugin;
     private final WorkbenchEngine engine;
+    private final WorkbenchScene scene;
 
-    public WorkbenchPlaceholders(JavaPlugin plugin, WorkbenchEngine engine) {
+    public WorkbenchPlaceholders(JavaPlugin plugin, WorkbenchEngine engine, WorkbenchScene scene) {
         this.plugin = plugin;
         this.engine = engine;
+        this.scene = scene;
     }
 
     @Override
@@ -52,6 +57,10 @@ public final class WorkbenchPlaceholders extends PlaceholderExpansion {
         }
         if (player == null) {
             return "";
+        }
+        var onScreen = scene.value(player.getUniqueId(), key);
+        if (onScreen.isPresent()) {
+            return onScreen.get();
         }
         if (key.startsWith("input_") || key.startsWith("output_")) {
             return engine.materials(player.getUniqueId()).value(key);

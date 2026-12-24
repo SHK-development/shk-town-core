@@ -711,7 +711,7 @@ professional:
 
 # 공통 작업대
 workbench:
-  usage: '/작업대 [상태|레시피 \<ID>|즐겨찾기 \<ID> [위치]|시작|중단|닫기]'
+  usage: '/작업대 [상태|레시피 \<ID>|즐겨찾기 \<ID> [위치]|보호|시작|중단|닫기]'
   # /작업대 상태 (UI/UX 2026-12-16, 문구 규칙상 가운뎃점 대신 쉼표, 플레이어 용어는 '가공'으로 GUI와 통일). <state>는 아래 state.* 문구
   status: '<station> 작업대, 레시피 <recipe>, <state>, 가공 <produced>개, 실패 <failed>개'
   state:
@@ -821,6 +821,11 @@ workbench:
     armed: '<recipe> 조리를 시작했습니다. 조리대를 좌클릭 <clicks>번 하면 만들어집니다. 재료는 마지막 클릭에서 쓰입니다.'
     progress: '<recipe>  재료 <materials>  클릭 <count> / <clicks>'
     blocked: '재료나 공간이 부족해 클릭이 세어지지 않습니다. (<reason>)'
+  # Glyphwork 작업대 화면의 레시피 줄에 적는 상태
+  screen:
+    ok: '제작 가능'
+    short: '재료 부족'
+    locked: '필요 등급 <grade>'
   # 한 회차가 끝날 때의 결과. 창 제목(좁으면 count 문구)과 도마, 믹싱볼 위에 보인다
   result:
     item: '<item> <count>개'

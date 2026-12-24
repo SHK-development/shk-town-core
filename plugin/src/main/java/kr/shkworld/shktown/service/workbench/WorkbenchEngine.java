@@ -1056,6 +1056,16 @@ public final class WorkbenchEngine {
         materials.put(session.playerId(), WorkbenchMaterials.of(recipe.get(), stock(player, session).owned(), this::look));
     }
 
+    /** 이 세션이 쓰는 보관처의 아이템 ID별 보유 수량 (메인 스레드). */
+    public Map<String, Integer> owned(Player player, WorkbenchSession session) {
+        return stock(player, session).owned();
+    }
+
+    /** 아이템의 표시 이름 (꾸밈 없는 글자, 메인 스레드). */
+    public String itemName(String id) {
+        return look(id).name();
+    }
+
     private WorkbenchMaterials.Look look(String id) {
         var cached = looks.get(id);
         if (cached != null) {
