@@ -87,6 +87,11 @@ final class WorkbenchScenePhases {
         if (realMenu()) {
             c.scenario("WS-buttons", REFS, () -> buttons(c, p));
             c.scenario("WS-every-button", REFS, () -> everyButton(c, p));
+            c.scenario("BS-reopen-crafting", REFS, () -> {
+                c.command(p, "작업대 닫기", null, 300);
+                supply(c, p);
+                BenchScreenPhases.reopen(c, p, "crafting", () -> c.console("shkworkbench open " + p.name + " " + STATION + " glyphwork"), () -> showingNow(p));
+            });
             c.scenario("WS-notice", REFS, () -> notices(c, p));
             c.scenario("WS-license-tab", "CRAFT-REQ-001", () -> licenseTab(c));
             BenchScreenPhases.run(c);

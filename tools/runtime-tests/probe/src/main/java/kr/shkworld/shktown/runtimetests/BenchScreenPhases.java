@@ -151,6 +151,40 @@ final class BenchScreenPhases {
                 "블록 우클릭으로 열림=" + opened + " 레시피 " + rows + "줄(" + pages + "쪽) 누른 단추 " + press.count + "번, 어긋난 것 " + press.bad
                         + " 2회 이상 가공=" + twice + " 재료·돈 어긋남=" + books + " 가공 중 ESC로 닫힘=" + left + " 닫힌 뒤 그대로=" + still);
         c.command(p, "작업대 닫기", null, 300);
+        reopen(c, p, bench.license, () -> use(c, p, at), () -> showing(p, bench.menu));
+    }
+
+    /** 상세 화면에서 ESC로 닫거나 만드는 중에 ESC로 닫았다가 다시 열면 늘 목록부터 보여야 한다. */
+    static void reopen(Ctx c, Bot p, String license, Runnable open, BooleanSupplier shown) {
+        var wrong = new ArrayList<String>();
+        for (var how : List.of("처음", "상세에서 ESC", "만드는 중 ESC")) {
+            open.run();
+            boolean opened = c.await(shown, T);
+            c.ticks(25);
+            if (!opened || !spotNow(c, p, CLOSE[0], CLOSE[1]) || spotNow(c, p, BACK[0], BACK[1])) {
+                wrong.add(how + " 뒤 목록이 아님");
+                c.run(p::escape);
+                c.ticks(40);
+                continue;
+            }
+            pressAt(c, p, CRAFTABLE[0], CRAFTABLE[1]);
+            pressAt(c, p, 8, 44);
+            if (!spotNow(c, p, BACK[0], BACK[1])) {
+                wrong.add(how + " 뒤 상세가 열리지 않음");
+            }
+            if (how.equals("상세에서 ESC")) {
+                pressAt(c, p, START[0], START[1]);
+                if (!wb(c, p, "state").equals("running")) {
+                    wrong.add("만들기가 시작되지 않음");
+                }
+            }
+            c.run(p::escape);
+            if (!c.await(() -> wb(c, p, "state").equals("closed") && !anyScreen(p), 3_000)) {
+                wrong.add(how + " 뒤 다시 닫히지 않음");
+            }
+            c.ticks(40);
+        }
+        c.check("BS-reopen-" + license, REFS, wrong.isEmpty(), "처음, 상세에서 ESC, 만드는 중 ESC 뒤에 다시 연 화면: 어긋난 것 " + wrong);
     }
 
     /** 용광로 한 대를 두 사람이 함께 쓴다: 각자의 진행·재료·결과만 바뀌고, 한 사람이 멈추거나 닫아도 다른 사람은 이어진다. */
@@ -163,9 +197,7 @@ final class BenchScreenPhases {
         boolean both = c.await(() -> showing(first, SMELT.menu) && showing(second, SMELT.menu), T);
         c.ticks(25);
         for (var p : List.of(first, second)) {
-            if (!wb(c, p, "filter").equals("craftable")) { // 필터는 닫아도 기억되고, 고른 필터는 단추가 아니다
-                pressAt(c, p, CRAFTABLE[0], CRAFTABLE[1]);
-            }
+            pressAt(c, p, CRAFTABLE[0], CRAFTABLE[1]);
             pressAt(c, p, 8, 44);
         }
         pressAt(c, first, START[0], START[1]);
