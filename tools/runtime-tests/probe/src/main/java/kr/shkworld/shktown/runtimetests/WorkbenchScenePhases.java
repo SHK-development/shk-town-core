@@ -81,6 +81,10 @@ final class WorkbenchScenePhases {
             c.command(p, "작업대 닫기", null, 300);
         });
 
+        if (realMenu()) {
+            c.scenario("WS-buttons", REFS, () -> buttons(c, p));
+        }
+
         leave(c, p, "WS-esc", "ESC(대화창의 닫기 동작을 클라이언트처럼 보냄)", p::escape,
                 () -> Glyphwork.get().openScene(p.player()) == null && !p.dialogOpen());
         // 다시 그리기(10틱마다)와 엇갈리는 때를 모두 지나도록 누르는 시점을 한 틱씩 옮긴다.
@@ -234,6 +238,53 @@ final class WorkbenchScenePhases {
     }
 
     /** 재료를 채우고 화면을 열어 생산을 시작한다. @return 시작 전까지 받은 대화창 수 */
+    /** run.ps1이 넣는 시험용 메뉴가 아니라 서버 저장소의 메뉴인가. */
+    private static boolean realMenu() throws java.io.IOException {
+        return Files.readString(java.nio.file.Path.of("plugins/Glyphwork/menus/" + MENU + ".yml")).contains("작업대 시작");
+    }
+
+    /** 명령 없이 메뉴의 단추만 눌러 목록, 레시피, 가공 시작, 중단, 목록, 닫기까지 간다. 사이마다 두 번 넘게 다시 그려도 보던 쪽이 남아야 한다. */
+    private static void buttons(Ctx c, Bot p) {
+        supply(c, p);
+        open(c, p);
+        c.ticks(25);
+        int row = 1;
+        while (row <= 6 && !wb(c, p, "list_" + row + "_id").equals("axe_e")) {
+            row++;
+        }
+        // 닫기, 필터 셋, 그 아래 레시피 줄
+        int list = press(c, p, 3 + row);
+        c.ticks(25);
+        boolean picked = wb(c, p, "recipe").equals("axe_e");
+        int detail = press(c, p, -1);
+        boolean started = c.await(() -> wb(c, p, "state").equals("running"), 3_000);
+        boolean twice = c.await(() -> wbInt(c, p, "produced") >= 2, 20_000);
+        int running = press(c, p, -1);
+        boolean stopped = c.await(() -> !wb(c, p, "state").equals("running"), 3_000);
+        c.ticks(25);
+        var books = books(c, p, wbInt(c, p, "produced"));
+        press(c, p, 0);
+        c.ticks(25);
+        int again = press(c, p, 0);
+        boolean left = c.await(() -> closed(c, p) && !showingNow(p), 3_000);
+        c.check("WS-buttons", REFS, picked && started && twice && stopped && books.ok && again == list && left,
+                "레시피 고름=" + picked + " 가공 시작=" + started + " 2회 생산=" + twice + " 중단=" + stopped + " 닫힘=" + left
+                        + " 누를 곳 수 목록=" + list + " 상세=" + detail + " 가공 중=" + running + " 돌아온 목록=" + again + " " + books.text);
+    }
+
+    /** @param index 위에서부터 0. 음수면 맨 아래 단추. @return 그때 누를 수 있던 곳의 수 */
+    private static int press(Ctx c, Bot p, int index) {
+        return c.main(() -> {
+            var shown = p.buttons();
+            int at = index < 0 ? shown.size() - 1 : index;
+            if (at < 0 || at >= shown.size()) {
+                throw new IllegalStateException("누를 단추가 없습니다: " + index + ", 화면의 단추 " + shown.size() + "개");
+            }
+            p.send(shown.get(at));
+            return shown.size();
+        });
+    }
+
     private static int begin(Ctx c, Bot p) {
         supply(c, p);
         open(c, p);

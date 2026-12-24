@@ -228,8 +228,39 @@ final class Bot {
         if (!(click instanceof net.minecraft.network.chat.ClickEvent.Custom custom)) {
             throw new IllegalStateException("서버로 보내는 취소 동작이 아닙니다: " + click);
         }
+        send(custom);
+    }
+
+    /** 보고 있는 대화창에서 누를 수 있는 곳, 위에서 아래로. 여러 줄에 걸친 단추는 하나로 센다. 닫기 동작(ESC)은 빼고 센다. */
+    List<net.minecraft.network.chat.ClickEvent.Custom> buttons() {
+        var shown = dialogTick == Bukkit.getCurrentTick() && seenDialog != null ? seenDialog : dialog;
+        var found = new java.util.LinkedHashSet<net.minecraft.network.chat.ClickEvent.Custom>();
+        if (shown == null) {
+            return List.of();
+        }
+        for (var body : shown.common().body()) {
+            if (body instanceof net.minecraft.server.dialog.body.PlainMessage message) {
+                message.contents().visit((style, text) -> {
+                    if (style.getClickEvent() instanceof net.minecraft.network.chat.ClickEvent.Custom custom) {
+                        found.add(custom);
+                    }
+                    return java.util.Optional.empty();
+                }, net.minecraft.network.chat.Style.EMPTY);
+            }
+        }
+        if (shown instanceof net.minecraft.server.dialog.MultiActionDialog list) {
+            list.actions().forEach(button -> button.action().flatMap(action -> action.createAction(java.util.Map.of())).ifPresent(click -> {
+                if (click instanceof net.minecraft.network.chat.ClickEvent.Custom custom) {
+                    found.add(custom);
+                }
+            }));
+        }
+        return List.copyOf(found);
+    }
+
+    void send(net.minecraft.network.chat.ClickEvent.Custom click) {
         handle.connection.handleCustomClickAction(
-                new net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket(custom.id(), custom.payload()));
+                new net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket(click.id(), click.payload()));
     }
 
     /** 매 틱 장비 칸의 변화를 살펴 장비 변경 이벤트를 낸다. 실제 접속은 연결이 플레이어를 틱하면서 하는 일이다. */
