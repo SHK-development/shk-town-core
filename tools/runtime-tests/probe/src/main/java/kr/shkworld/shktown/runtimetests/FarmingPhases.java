@@ -476,6 +476,30 @@ final class FarmingPhases {
                     "재수확 후 XP=" + xp(c, owner) + " 콩=" + c.count(owner, SOY));
         });
 
+        c.scenario("FARM-visual-pace", "프리알파 45번, FARMING-DEC-001", () -> {
+            // 콩 모습은 성장 시간(샌드박스 1분)을 앞서지 않는다: 1단계 20초, 2단계 40초, 다 자람 60초
+            var at = crop(0, 3, 0);
+            c.give(owner, SOY_SEED, 2);
+            hold(c, owner, Ctx.item(SOY_SEED, 1));
+            long planted = System.currentTimeMillis();
+            boolean ok = plant(c, owner, at, "soybean");
+            var seen = new java.util.ArrayList<String>();
+            boolean ahead = false;
+            int last = -2;
+            while (System.currentTimeMillis() - planted < 75_000 && last != 3) {
+                int point = point(c, at);
+                long elapsed = System.currentTimeMillis() - planted;
+                if (point != last) {
+                    var look = c.main(() -> String.valueOf(BukkitCustomCropsPlugin.getInstance().getItemManager().blockID(at)));
+                    seen.add(elapsed / 1000 + "초=" + point + "(" + look + ")");
+                    last = point;
+                }
+                ahead |= point > elapsed * 3 / 60_000;
+                c.sleep(500);
+            }
+            c.check("FARM-visual-pace", "프리알파 45번", ok && !ahead && last == 3, "심기=" + ok + " 단계=" + seen);
+        });
+
         c.scenario("FARM-E7-amount", "FARMING-DEC-007 (낫 +1 → 2배)", () -> {
             // 샌드박스: D급 낫 추가 100%, 5급 2배 100% → 4개, 경험치는 1회분(5)
             var p = farmer(c, "s8fm_five", 5, 0);

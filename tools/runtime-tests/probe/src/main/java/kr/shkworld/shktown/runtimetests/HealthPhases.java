@@ -388,6 +388,7 @@ final class HealthPhases {
 
     private static void regen(Ctx c, Bot p) {
         var id = p.id;
+        EnchantPhases.calm(c, p); // 회복을 재는 1분 동안 몬스터에 맞으면 값이 달라진다
         c.scenario("VH-regen", REFS, () -> {
             // health.yml natural-regen: 배고픔·목마름 80 이상일 때 10초마다 1씩 30까지
             set(c, p, "hunger", 79);

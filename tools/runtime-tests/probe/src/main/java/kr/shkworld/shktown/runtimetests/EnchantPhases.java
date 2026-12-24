@@ -882,7 +882,7 @@ final class EnchantPhases {
     }
 
     /** 봇의 틱을 돌리면 몬스터에 닿을 때도 다친다. 저절로 생기는 몬스터를 없애고, 남은 피해는 원인을 적는다. */
-    private static void calm(Ctx c, Bot p) {
+    static void calm(Ctx c, Bot p) {
         c.run(() -> {
             var world = p.player().getWorld();
             world.setGameRule(org.bukkit.GameRules.SPAWN_MOBS, false);

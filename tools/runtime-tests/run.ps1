@@ -984,8 +984,12 @@ function Invoke-PhaseStep([string]$phase) {
             $fishingYml = Join-Path $coreData 'fishing.yml'
             Copy-Item (Join-Path $Server 'plugins-extra\CustomFishing-2.3.28.jar') $cfJar -Force
             Copy-Item (Join-Path $Server 'plugins-extra\PlaceholderAPI-2.12.3.jar') (Join-Path $Server 'plugins\PlaceholderAPI-2.12.3.jar') -Force
-            foreach ($f in @('config.yml', 'loot-conditions.yml', 'game-conditions.yml', 'contents/item/shk.yml')) {
-                Write-FromRepo "plugins/CustomFishing/$f" (Join-Path $Server ("plugins\CustomFishing\$f" -replace '/', '\'))
+            foreach ($f in @('config.yml', 'loot-conditions.yml', 'game-conditions.yml', 'contents/item/shk.yml', 'contents/minigame/shk.yml')) {
+                $cfFile = Join-Path $Server ("plugins\CustomFishing\$f" -replace '/', '\')
+                Write-FromRepo "plugins/CustomFishing/$f" $cfFile
+                # 낚시할 수 있는 월드는 맵 이름이다. 샌드박스 월드로 바꿔 실제로 던져 볼 수 있게 한다.
+                $cfText = [System.IO.File]::ReadAllText($cfFile, [System.Text.Encoding]::UTF8)
+                Write-Text $cfFile ($cfText -replace '(?m)^(\s+- )"?other"?\s*$', '${1}world')
             }
             Write-FromRepo 'plugins/UltimateShop/shops/shk_fishing.yml' $shop
             # 상품 매칭(products)은 실제 파일 그대로 두고, 서버 거래 횟수 자리표시자를 쓰는 가격식·구매 한도만 고정값으로

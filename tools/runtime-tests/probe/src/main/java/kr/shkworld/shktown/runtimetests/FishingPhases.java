@@ -279,6 +279,53 @@ final class FishingPhases {
                     "구역이 없을 때 콘솔 안내=" + told + ", 첫 구역·둘째 구역·바깥에서 던지기=" + seen + ", 구역을 지운 뒤=" + !free.cancelled());
         });
 
+        c.scenario("FISH-real-bite", "프리알파 37번", () -> {
+            // 이벤트를 흉내 내지 않고 낚싯대를 실제로 던져 물에서 입질을 기다린다. 일반 유저와 OP가 같아야 한다
+            var pond = pond(c);
+            var user = licensed(c, "s8f_user", 9, 0);
+            var op = licensed(c, "s8f_op", 9, 0);
+            c.run(() -> op.player().setOp(true));
+            try {
+                var seen = java.util.Map.of(user.id, new java.util.concurrent.CopyOnWriteArrayList<String>(),
+                        op.id, new java.util.concurrent.CopyOnWriteArrayList<String>());
+                c.run(() -> Bukkit.getPluginManager().registerEvents(new BiteLog(seen), c.plugin));
+                c.run(() -> {
+                    user.player().teleport(pond.clone().add(-3, 0, 0));
+                    op.player().teleport(pond.clone().add(3, 0, 0));
+                });
+                var bites = new java.util.ArrayList<Integer>();
+                for (var bot : List.of(user, op)) {
+                    int bitten = 0;
+                    for (int round = 0; round < 2; round++) {
+                        int before = seen.get(bot.id).size();
+                        hold(c, bot, Ctx.item(ROD, 1));
+                        c.run(() -> bot.sendLook(0, 20));
+                        c.run(bot::useMainHand);
+                        java.util.function.Predicate<String> has = word -> seen.get(bot.id).stream().skip(before)
+                                .anyMatch(line -> line.startsWith(word));
+                        if (c.await(() -> has.test("BITE"), 25_000)) {
+                            bitten++; // 미니게임은 열지 않는다: 화면을 다른 스레드에서 보내 시험용 접속이 끊긴다
+                        }
+                        c.run(() -> {
+                            if (bot.player().getFishHook() != null) {
+                                bot.player().getFishHook().remove();
+                            }
+                        });
+                        c.ticks(20);
+                    }
+                    bites.add(bitten);
+                }
+                c.check("FISH-real-bite", "프리알파 37번", bites.equals(List.of(2, 2)),
+                        "입질(일반, OP)=" + bites + " 일반=" + seen.get(user.id) + " OP=" + seen.get(op.id));
+                var games = c.main(() -> net.momirealms.customfishing.api.BukkitCustomFishingPlugin.getInstance().getGameManager());
+                var missing = List.of("accurate_click_bar_1_easy", "shk_hold", "shk_tension").stream()
+                        .filter(id -> games.getGame(id).isEmpty()).toList();
+                c.check("FISH-minigames", "FISHING 미니게임 여러 종", missing.isEmpty(), "없는 미니게임=" + missing);
+            } finally {
+                c.run(() -> op.player().setOp(false));
+            }
+        });
+
         // 개발자 제보 2026-12-24: 다른 곳에서 받은 안내가 새로 연 창에 보였다
         c.scenario("MENU-stale-notice", "PM 2026-12-24", () -> {
             var p = licensed(c, "s8f_stale", 9, 0);
@@ -467,6 +514,49 @@ final class FishingPhases {
             throw new IllegalStateException("샌드박스 상점 shk_fishing이 없음");
         }
         return SellProductMethod.startSell(shop.getProduct(product), player, true, false, 1).getStatus().name();
+    }
+
+    /** 하늘이 트인 곳에 물을 가두고 그 북쪽 가장자리의 설 자리를 돌려준다. 남쪽(yaw 0)이 물이다. */
+    private static org.bukkit.Location pond(Ctx c) {
+        return c.main(() -> {
+            var world = Bukkit.getWorlds().getFirst();
+            int y = 120;
+            for (int x = 292; x <= 308; x++) {
+                for (int z = 298; z <= 324; z++) {
+                    boolean water = z >= 301 && z < 324 && x > 292 && x < 308;
+                    for (int dy = -3; dy <= -1; dy++) {
+                        world.getBlockAt(x, y + dy, z).setType(water && dy > -3 ? Material.WATER : Material.STONE, false);
+                    }
+                }
+            }
+            for (int cx = 292 >> 4; cx <= 308 >> 4; cx++) {
+                for (int cz = 298 >> 4; cz <= 324 >> 4; cz++) {
+                    world.setChunkForceLoaded(cx, cz, true);
+                }
+            }
+            return new org.bukkit.Location(world, 300.5, y, 300.5, 0, 20);
+        });
+    }
+
+    /** 플레이어별 낚시 상태와 결과를 시각과 함께 적는다. */
+    private record BiteLog(java.util.Map<java.util.UUID, java.util.concurrent.CopyOnWriteArrayList<String>> seen)
+            implements org.bukkit.event.Listener {
+        private void add(Player player, String line) {
+            var lines = seen.get(player.getUniqueId());
+            if (lines != null) {
+                lines.add(line + "@" + Bukkit.getCurrentTick());
+            }
+        }
+
+        @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+        public void onFish(PlayerFishEvent event) {
+            add(event.getPlayer(), event.getState() + (event.isCancelled() ? " 취소됨" : ""));
+        }
+
+        @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+        public void onResult(FishingResultEvent event) {
+            add(event.getPlayer(), "결과 " + event.getResult());
+        }
     }
 
     // ---------- fishing-bad ----------

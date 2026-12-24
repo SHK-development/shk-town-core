@@ -39,7 +39,7 @@ import java.util.function.BooleanSupplier;
  *
  * <p>{@code blocked}는 거래 취소 리스너와 같은 판정({@code UltimateShopGuard#accepting})이다. {@code canbuy}는
  * 선택 수량·재고·잔액·한도·가방 공간({@code buyblock}이 그 이유, 목록 화면용 {@code buyblock1}은 수량 1 기준·2초 캐시),
- * {@code cansell}은 보유량만 보고 둘 다 시장 차단은 보지 않으므로
+ * {@code cansell}은 1개라도 가졌는지만 보고(고른 수량보다 적게 가졌는지는 화면이 {@code owned}와 비교한다) 둘 다 시장 차단은 보지 않으므로
  * 화면은 {@code blocked}가 {@code no}일 때만 거래 버튼을 활성으로 보여야 한다.
  * 상점 보호가 비정상이면 이 확장 자체가 등록되지 않아 원문이 그대로 남는다.
  */
@@ -139,7 +139,7 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
             case "buyblock" -> buyBlock(player, item);
             // 목록·카드 표지용: 선택 수량과 무관하게 1개 기준, 2초 캐시 (UI 요청 2026-12-16, 카드 여러 장 × 매 틱 갱신)
             case "buyblock1" -> buyBlockForOne(player, shop, product, item);
-            case "cansell" -> owned(player, item) >= selected(player) ? "yes" : "no";
+            case "cansell" -> owned(player, item) > 0 ? "yes" : "no";
             case "blocked" -> tradable.getAsBoolean() ? "no" : "yes";
             case "sellallamount" -> String.valueOf(sellAllAmount(player, shop, product));
             case "sellalltotal" -> sellTotal(player, item, sellAllAmount(player, shop, product));
@@ -154,10 +154,6 @@ public final class ShopPlaceholders extends PlaceholderExpansion {
             case "money" -> format(result.money()) + "원";
             default -> null;
         };
-    }
-
-    private int selected(Player player) {
-        return Math.max(1, quantities.get(player.getUniqueId()));
     }
 
     /** 재고 관리 상품만 값이 있다. 재고 = initial - 누적 구매 + 누적 판매. */
