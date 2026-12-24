@@ -396,7 +396,7 @@ parttime:
   not-working: '근무 중이 아닙니다.'
 
 tutorial:
-  # <licenses>: 이번에 새로 받은 생활 라이센스만 (예: 벌목·채광·낚시). 농사·도축은 담당 NPC 상점 탭에서 구매한다 (POL-093 ①).
+  # <licenses>: 이번에 새로 받은 생활 라이센스만 (예: 벌목·채광·낚시). 농사·도축은 직업 상점 NPC에서 구매한다 (POL-093).
   completed: '안내를 마쳤습니다. 생활 라이센스(<licenses>)를 받았습니다. 직업 NPC 상점에서 도구를 사서 시작해 보세요.'
   # 다시 완료했을 때처럼 새로 받은 라이센스가 없을 때
   completed-none: '안내를 마쳤습니다. 생활 라이센스는 이미 받아서 새로 받은 라이센스는 없습니다.'
@@ -665,7 +665,7 @@ license-notebook:
 profession:
   usage: '/<command> [정보|승급]'
   info: '<job> <grade> · 경험치 <xp>/<need> · <state>'
-  info-none: '<job> 라이센스가 없습니다. <job> NPC 상점에서 구매할 수 있습니다.'
+  info-none: '<job> 라이센스가 없습니다. <job> 상점에서 구매할 수 있습니다.'
   state-equipped: '장착 중'
   state-owned: '자격증 보유(미장착)'
   state-relinquished: '해제됨(등급·경험치 보존)'
