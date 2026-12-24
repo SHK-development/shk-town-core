@@ -15,6 +15,7 @@ import kr.shkworld.shktown.service.living.LivingStatus.Offer;
  *   <li>다음 승급: {@code next_state}, {@code next_grade}, {@code next_price}, {@code next_price_commas}, {@code next_xp_need|have},
  *       {@code next_count}, {@code next_<n>_id|need|have}</li>
  * </ul>
+ * 단추를 켤지는 {@code license_ready}, {@code delivery_<퀘스트>_ready}, {@code exchange_<항목>_ready}, 승급은 {@code promote_state}가 말한다.
  * n은 1부터, 많이 필요한 재료가 먼저다. 해당하는 값이 없으면 {@code count}는 0, 나머지는 빈 값이다.
  */
 final class OfferValues {
@@ -23,7 +24,35 @@ final class OfferValues {
     static final Pattern NEXT = Pattern.compile(
             "(.+)_(next_(?:state|grade|price|price_commas|xp_need|xp_have|count|[1-9]\\d?_(?:id|need|have)))");
 
+    /** 단추를 켤지: 라이센스 구매, 납품, 교환. */
+    static final Pattern READY = Pattern.compile("(.+)_(license|delivery|exchange)(?:_(.+))?_ready");
+    /** {@link #READY} 값: 팔지 않거나 없는 항목. */
+    static final String NONE = "none";
+
     private OfferValues() {}
+
+    /**
+     * 라이센스를 살 수 있는가: {@code ready}, 돈이나 재료가 모자라면 {@code short}, 이미 있으면 {@code owned}, 선행 라이센스가 없으면
+     * {@code locked}, 팔지 않으면 {@code none}.
+     *
+     * @param offer   살 수 없는 직업이면 null
+     * @param balance 알 수 없으면 null (그러면 살 수 있다고 하지 않는다)
+     */
+    static String licenseReady(Offer offer, boolean owned, boolean history, Double balance,
+                               java.util.function.ToIntFunction<String> held) {
+        if (owned) {
+            return LivingStatus.OWNED;
+        }
+        if (offer == null) {
+            return NONE;
+        }
+        if (!history) {
+            return PromotionChecklist.LOCKED;
+        }
+        return balance != null && balance >= offer.price() && offer.materials().entrySet().stream()
+                .allMatch(material -> held.applyAsInt(material.getKey()) >= material.getValue())
+                ? PromotionChecklist.READY : PromotionChecklist.SHORT;
+    }
 
     /** 많이 필요한 재료부터 (설정 Map은 순서를 보장하지 않는다). */
     static List<Map.Entry<String, Integer>> ordered(Map<String, Integer> materials) {

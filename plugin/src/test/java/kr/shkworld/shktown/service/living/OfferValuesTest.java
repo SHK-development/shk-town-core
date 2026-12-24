@@ -30,6 +30,22 @@ class OfferValuesTest {
     }
 
     @Test
+    void licenseButtonIsOnlyReadyWhenEveryConditionIsMet() {
+        var offer = new Offer(1_000_000, MATERIALS);
+        assertEquals("ready", OfferValues.licenseReady(offer, false, true, 1_000_000.0, id -> 50));
+        assertEquals("short", OfferValues.licenseReady(offer, false, true, 999_999.0, id -> 50), "돈이 모자람");
+        assertEquals("short", OfferValues.licenseReady(offer, false, true, 1_000_000.0, id -> 49), "재료 하나가 모자람");
+        assertEquals("short", OfferValues.licenseReady(offer, false, true, null, id -> 50), "잔액을 모름");
+        assertEquals("locked", OfferValues.licenseReady(offer, false, false, 1_000_000.0, id -> 50));
+        assertEquals("owned", OfferValues.licenseReady(offer, true, true, 0.0, id -> 0));
+        assertEquals("none", OfferValues.licenseReady(null, false, true, 0.0, id -> 0));
+        var quest = OfferValues.READY.matcher("fishing_delivery_농어_ready");
+        assertTrue(quest.matches());
+        assertEquals(List.of("fishing", "delivery", "농어"), List.of(quest.group(1), quest.group(2), quest.group(3)));
+        assertTrue(OfferValues.READY.matcher("woodworking_license_ready").matches());
+    }
+
+    @Test
     void nextPromotion() {
         var evaluation = PromotionChecklist.evaluate(700, new Rule(2500, 50_000, MATERIALS), 50_000.0,
                 id -> id.equals("shktown:log_e") ? 38 : 0, id -> id);

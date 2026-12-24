@@ -38,6 +38,7 @@ public final class LivingStatusFeed implements Listener {
 
     private final JavaPlugin plugin;
     private static final java.util.regex.Pattern DELIVERY_AMOUNT = java.util.regex.Pattern.compile("(.+)_delivery_(.+)_(need|have)");
+    private static final java.util.regex.Pattern EXCHANGE_AMOUNT = java.util.regex.Pattern.compile("(.+)_exchange_(.+)_(need|have)");
 
     private final LivingStatus status;
     private final StatusCache cache;
@@ -138,6 +139,17 @@ public final class LivingStatusFeed implements Listener {
         if (amounts.matches()) {
             return promotions.text(player, key, () -> deliveryAmount(player, amounts.group(1), amounts.group(2), amounts.group(3)));
         }
+        var ready = OfferValues.READY.matcher(key);
+        if (ready.matches()) {
+            return promotions.text(player, key, () -> ready(player, ready.group(1), ready.group(2), ready.group(3)));
+        }
+        var exchange = EXCHANGE_AMOUNT.matcher(key);
+        if (exchange.matches()) {
+            return promotions.text(player, key, () -> {
+                var job = status.job(exchange.group(1));
+                return amount(player, job == null ? null : job.exchanges().get(exchange.group(2)), exchange.group(3));
+            });
+        }
         if (key.equals(TICKETS)) {
             // 보유 입장권은 DB가 아니라 가방의 아이템이다 (2026-12-16부터 구매자와 무관하게 모두 센다, POL-069)
             return promotions.text(player, key, () -> {
@@ -172,13 +184,49 @@ public final class LivingStatusFeed implements Listener {
     /** 납품에 필요한 수({@code need})와 지금 가진 수({@code have}). 품목이 여럿이면 모두 더한다 (메인 스레드에서 실행). */
     private String deliveryAmount(UUID id, String license, String quest, String field) {
         var job = status.job(license);
+        return amount(id, job == null || job.delivery().isEmpty() ? null : job.delivery().get().quests().get(quest), field);
+    }
+
+    /** 거래에 필요한 수({@code need})나 지금 가진 수({@code have}). */
+    private String amount(UUID id, kr.shkworld.shktown.config.living.LivingJobOffers.Trade trade, String field) {
         var player = plugin.getServer().getPlayer(id);
-        var trade = job == null || job.delivery().isEmpty() ? null : job.delivery().get().quests().get(quest);
         if (trade == null || player == null) {
             return StatusCache.UNKNOWN;
         }
         return String.valueOf(trade.materials().entrySet().stream()
                 .mapToInt(material -> field.equals("need") ? material.getValue() : CustomItems.count(player, material.getKey())).sum());
+    }
+
+    /**
+     * 납품·교환·라이센스 구매 단추를 켤지 ({@link OfferValues#READY}). 명령과 같은 조건을 본다. 명령은 누를 때 다시 확인한다.
+     * 메인 스레드에서 실행.
+     */
+    private String ready(UUID id, String license, String kind, String name) {
+        var job = status.job(license);
+        var player = plugin.getServer().getPlayer(id);
+        if (job == null || player == null) {
+            return OfferValues.NONE;
+        }
+        if (cache.busy(id)) {
+            return LivingStatus.PENDING;
+        }
+        if (kind.equals("license")) {
+            var state = cache.text(id, license + "_license" + LivingStatus.STATE);
+            return state.equals(StatusCache.LOADING) ? state : OfferValues.licenseReady(job.offer(), state.equals(LivingStatus.OWNED),
+                    cache.text(id, license + "_license_history").equals("yes"), balance(player), item -> CustomItems.count(player, item));
+        }
+        var trade = !kind.equals("delivery") ? job.exchanges().get(name)
+                : job.delivery().map(delivery -> delivery.quests().get(name)).orElse(null);
+        if (trade == null) {
+            return OfferValues.NONE;
+        }
+        if (kind.equals("delivery")) {
+            var state = cache.text(id, license + "_delivery_" + name + LivingStatus.STATE);
+            if (!state.equals(LivingStatus.OPEN)) {
+                return state;
+            }
+        }
+        return CustomItems.has(player, trade.materials()) ? PromotionChecklist.READY : PromotionChecklist.SHORT;
     }
 
     /** 표시용 추가 도전권 수 (메인 스레드에서 실행). 캐시 값이 아직 없거나 알 수 없으면 그대로 돌려준다. */
@@ -280,10 +328,14 @@ public final class LivingStatusFeed implements Listener {
     private PromotionChecklist.Evaluation evaluate(org.bukkit.entity.Player player, LivingStatus.Job job, int grade,
                                                    String license) {
         int xp = Integer.parseInt(cache.text(player.getUniqueId(), license + "_xp_raw"));
-        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
-        Double balance = registration == null ? null : registration.getProvider().getBalance(player);
-        return PromotionChecklist.evaluate(xp, job.rules().get(grade), balance,
+        return PromotionChecklist.evaluate(xp, job.rules().get(grade), balance(player),
                 material -> CustomItems.count(player, material), LivingStatusFeed::itemName);
+    }
+
+    /** @return 알 수 없으면 null */
+    private Double balance(org.bukkit.entity.Player player) {
+        var registration = plugin.getServer().getServicesManager().getRegistration(Economy.class);
+        return registration == null ? null : registration.getProvider().getBalance(player);
     }
 
     private static String itemName(String id) {

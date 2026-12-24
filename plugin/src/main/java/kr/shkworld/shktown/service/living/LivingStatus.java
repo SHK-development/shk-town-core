@@ -71,9 +71,10 @@ public final class LivingStatus {
     /**
      * @param rules   지금 등급 번호 → 승급 규칙 (최고 등급은 없음)
      * @param offer   라이센스 구매 조건. 팔지 않으면 null
-     * @param history 라이센스를 살 이력이 있는가
+     * @param history 라이센스를 살 이력이나 선행 라이센스가 있는가
      */
-    record Job(Map<Integer, Rule> rules, Offer offer, HistoryReader history, Optional<LivingJobOffers.Delivery> delivery, ProgressReader progress,
+    record Job(Map<Integer, Rule> rules, Offer offer, HistoryReader history, Optional<LivingJobOffers.Delivery> delivery,
+               Map<String, LivingJobOffers.Trade> exchanges, ProgressReader progress,
                IntFunction<String> gradeLabel) {}
 
     /** 다른 라이센스를 땄던 이력이 있어야 사는 라이센스(재활용)의 조건 읽기. */
@@ -105,7 +106,8 @@ public final class LivingStatus {
         var rules = new HashMap<Integer, Rule>();
         offers.promotions().forEach((grade, rule) -> rules.put(grade, new Rule(rule.xp(), rule.price(), rule.materials())));
         var offer = offers.purchase().map(purchase -> new Offer(purchase.price(), purchase.materials())).orElse(null);
-        jobs.put(license, new Job(Map.copyOf(rules), offer, HistoryReader.NOT_NEEDED, offers.delivery(),
+        jobs.put(license, new Job(Map.copyOf(rules), offer, (connection, player) -> requirementsMet(connection, player, offers),
+                offers.delivery(), offers.exchanges(),
                 (connection, player) -> deliveries.licenses().findProgress(connection, player, license)
                         .map(progress -> new Progress(progress.grade(), progress.experience())),
                 grade -> plain("living.status.grade", "grade", grade)));
@@ -114,8 +116,22 @@ public final class LivingStatus {
     /** 전문 직업 (라이센스 수첩, LICENSE-REQ-032). 등급 이름은 3급·준2급처럼 {@link ProfessionalGrade}를 따른다. 납품은 없다. */
     public void registerProfession(LicenseType license, Map<Integer, Rule> rules, Offer offer, HistoryReader history,
                                    ProgressReader progress) {
-        jobs.put(license, new Job(Map.copyOf(rules), offer, history, Optional.empty(), progress,
+        jobs.put(license, new Job(Map.copyOf(rules), offer, history, Optional.empty(), Map.of(), progress,
                 grade -> ProfessionalGrade.ofNumber(grade).label()));
+    }
+
+    /** 라이센스를 사는 데 필요한 선행 라이센스를 모두 가졌는가. */
+    private boolean requirementsMet(Connection connection, UUID player, LivingJobOffers offers) throws SQLException {
+        if (offers.purchase().isEmpty()) {
+            return true;
+        }
+        for (var required : offers.purchase().get().requires().entrySet()) {
+            var progress = deliveries.licenses().findProgress(connection, player, required.getKey());
+            if (progress.isEmpty() || progress.get().grade() > required.getValue()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 켜진 직업. 꺼졌거나 모르는 라이센스 ID면 null. */
