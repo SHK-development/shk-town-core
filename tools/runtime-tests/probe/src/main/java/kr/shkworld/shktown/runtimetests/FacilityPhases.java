@@ -136,7 +136,7 @@ final class FacilityPhases {
 
         c.run(p::take);
         c.console("shkjob start " + p.name + " store");
-        boolean started = c.await(() -> p.saw("근무 시작 ·"), T);
+        boolean started = c.await(() -> p.saw("근무를 시작했습니다"), T);
 
         // 같은 자리는 동시에 1명, 근무 중에는 블록을 부술 수 없다
         c.run(other::take);
@@ -180,12 +180,12 @@ final class FacilityPhases {
         // 순간이동하면 근무가 끝난다, 접속을 끊으면 자리가 비워진다
         c.run(p::take);
         c.console("shkjob start " + p.name + " store");
-        boolean again = c.await(() -> p.saw("근무 시작 ·"), T);
+        boolean again = c.await(() -> p.saw("근무를 시작했습니다"), T);
         c.run(() -> p.player().teleport(p.player().getLocation().add(2, 0, 0)));
         boolean moved = c.await(() -> p.saw("근무 자리를 벗어나"), T);
         c.run(other::take);
         c.console("shkjob start " + other.name + " store");
-        boolean otherStarted = c.await(() -> other.saw("근무 시작 ·"), T);
+        boolean otherStarted = c.await(() -> other.saw("근무를 시작했습니다"), T);
         c.run(other::quit);
         var third = c.join("fc_job3");
         c.run(() -> third.player().teleport(new Location(Bukkit.getWorlds().getFirst(), 28.5,
@@ -193,7 +193,7 @@ final class FacilityPhases {
         c.ticks(10);
         c.run(third::take);
         c.console("shkjob start " + third.name + " store");
-        boolean freed = c.await(() -> third.saw("근무 시작 ·"), T);
+        boolean freed = c.await(() -> third.saw("근무를 시작했습니다"), T);
         c.console("shkjob stop " + third.name);
 
         c.check("ROUTE-parttime-flow", REFS, funded && started && occupied && breakBlocked && noEarly && paid && exactlyOnce
@@ -233,7 +233,7 @@ final class FacilityPhases {
         boolean funded = c.await(() -> c.coreScalar(TREASURY_SQL) >= 100000, T);
         c.run(p::take);
         c.console("shkjob start " + p.name + " store");
-        boolean started = c.await(() -> p.saw("근무 시작 ·"), T);
+        boolean started = c.await(() -> p.saw("근무를 시작했습니다"), T);
         var map = (Map<?, ?>) shifts(c);
 
         var before = c.main(() -> p.player().getLocation().clone());
@@ -320,7 +320,7 @@ final class FacilityPhases {
         boolean funded = c.await(() -> c.coreScalar(TREASURY_SQL) >= 100000, T);
         c.run(p::take);
         c.console("shkjob start " + p.name + " store");
-        boolean started = c.await(() -> p.saw("근무 시작 ·"), T);
+        boolean started = c.await(() -> p.saw("근무를 시작했습니다"), T);
         var map = (Map<?, ?>) shifts(c);
         var anchor = c.main(() -> p.player().getLocation().clone());
 

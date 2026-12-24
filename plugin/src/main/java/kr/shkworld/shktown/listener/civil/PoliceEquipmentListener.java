@@ -246,7 +246,7 @@ public final class PoliceEquipmentListener implements Listener {
                 }
             });
         } else {
-            player.sendActionBar(messages.get("civil.equipment.blocked"));
+            messages.refused(player, "civil.equipment.blocked");
         }
     }
 

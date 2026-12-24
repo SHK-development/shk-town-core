@@ -79,7 +79,7 @@ public final class PremiumEnder extends PersonalVault {
 
     @Override
     protected void blockedNotice(Player player) {
-        player.sendActionBar(messages.get("premium.ender.blocked-item"));
+        messages.refused(player, "premium.ender.blocked-item");
     }
 
     @Override

@@ -290,7 +290,7 @@ public final class Smartphone implements Listener, CommandExecutor {
                 && isPhone(event.getCurrentItem())
                 || event.getSlotType() == InventoryType.SlotType.OUTSIDE && isPhone(event.getCursor())) {
             event.setCancelled(true);
-            player.sendActionBar(messages.get("phone.blocked"));
+            messages.refused(player, "phone.blocked");
             return;
         }
         var top = event.getView().getTopInventory();
@@ -309,7 +309,7 @@ public final class Smartphone implements Listener, CommandExecutor {
         }
         if (moves) {
             event.setCancelled(true);
-            player.sendActionBar(messages.get("phone.blocked"));
+            messages.refused(player, "phone.blocked");
         }
     }
 

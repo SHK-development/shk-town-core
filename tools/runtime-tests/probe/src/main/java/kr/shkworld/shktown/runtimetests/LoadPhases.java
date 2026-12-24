@@ -688,7 +688,7 @@ final class LoadPhases {
             c.run(bot::take);
             c.console("shkjob start " + bot.name + " ld" + i);
         }
-        boolean started = c.await(() -> bots.stream().allMatch(bot -> bot.saw("근무 시작 ·")), T);
+        boolean started = c.await(() -> bots.stream().allMatch(bot -> bot.saw("근무를 시작했습니다")), T);
         var shifts = (Map<?, ?>) FacilityPhases.shifts(c);
         c.scenario(id, REFS, () -> {
             var ledger = new Ledger();

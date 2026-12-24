@@ -38,6 +38,7 @@ public final class Messages {
     private volatile Map<String, String> templates;
     /** 플레이어에게 {@link #send}로 보낸 문구를 받는 곳 (폰 안내 창 PhoneToast). 어느 스레드에서나 불릴 수 있다. */
     private volatile BiConsumer<UUID, Component> sent = (player, message) -> { };
+    private volatile BiConsumer<Player, Component> refused = (player, message) -> { };
     /** 안내를 화면 안에 보여 주는 창이 열려 있는가. */
     private volatile Predicate<Player> onScreen = player -> false;
 
@@ -176,6 +177,18 @@ public final class Messages {
         if (to instanceof Player player) {
             sent.accept(player.getUniqueId(), message);
         }
+    }
+
+    /** {@link #refused}로 보낸 문구를 받을 곳을 정한다 (하나만). */
+    public void onRefused(BiConsumer<Player, Component> listener) {
+        refused = Objects.requireNonNull(listener);
+    }
+
+    /** 창 안에서 아이템을 옮기지 못하게 막은 이유. 액션바는 창에 가려지므로 열린 창 안에도 보여 준다. 메인 스레드. */
+    public void refused(Player to, String key) {
+        var message = get(key);
+        to.sendActionBar(message);
+        refused.accept(to, message);
     }
 
     /** {@link #result}가 채팅을 남길지 정할 때 본다. */

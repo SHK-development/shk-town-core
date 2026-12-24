@@ -158,7 +158,7 @@ public final class ItemSafetyListener implements Listener {
         }
         if (blockDrop && !player.hasPermission(BYPASS) && dropsItem(event.getAction(), event.getCursor(), event.getCurrentItem())) {
             event.setCancelled(true);
-            player.sendActionBar(messages.get("item.drop-blocked"));
+            messages.refused(player, "item.drop-blocked");
         }
     }
 
@@ -196,7 +196,7 @@ public final class ItemSafetyListener implements Listener {
     }
 
     private void deny(Player player) {
-        player.sendActionBar(messages.get("item.untradable-blocked"));
+        messages.refused(player, "item.untradable-blocked");
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

@@ -12,7 +12,6 @@ import kr.shkworld.shktown.persistence.treasury.TreasuryStorage;
 import kr.shkworld.shktown.service.alpha.PlayEvents;
 import kr.shkworld.shktown.service.facility.FacilityStatus;
 import kr.shkworld.shktown.task.PlayerTasks;
-import net.kyori.adventure.text.event.ClickEvent;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Location;
 import org.bukkit.command.Command;
@@ -62,7 +61,6 @@ import java.util.function.Predicate;
  */
 public final class PartTimeShifts implements Listener, CommandExecutor, FacilityStatus.Jobs {
     public static final String ADMIN = "shktown.parttime.admin";
-    private static final String QUIT_COMMAND = "/알바 그만두기";
 
     /**
      * @param name     안내 문구에 쓰는 자리 이름
@@ -334,7 +332,6 @@ public final class PartTimeShifts implements Listener, CommandExecutor, Facility
         shifts.put(player.getUniqueId(), new Shift(seatId, millis.getAsLong(), wages, player.getLocation(), premium));
         messages.send(player, "parttime.started", "seat", seat.name(), "pay", perPeriod(),
                 "minutes", pay.maxMinutes(premium), "period", pay.periodMinutes());
-        player.sendMessage(messages.get("parttime.quit-button").clickEvent(ClickEvent.runCommand(QUIT_COMMAND)));
         events.record(player, "parttime_start", seatId);
     }
 

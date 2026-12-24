@@ -92,7 +92,7 @@ public final class AxTradeGuard implements Listener {
     }
 
     private void deny(Player player) {
-        player.sendActionBar(messages.get("item.untradable-blocked"));
+        messages.refused(player, "item.untradable-blocked");
     }
 
     private boolean refused(Player giver, ItemStack item) {

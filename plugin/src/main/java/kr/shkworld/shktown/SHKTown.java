@@ -162,6 +162,7 @@ public class SHKTown extends JavaPlugin {
             menuNotice.sent(player, message);
             showOnScreen(player);
         });
+        messages.onRefused(menuNotice::refused);
         messages.onScreen(player -> openScreen.open(player) || kr.shkworld.shktown.listener.MenuNotice.showsTo(player));
         getServer().getPluginManager().registerEvents(new kr.shkworld.shktown.listener.StaleNotice(player -> {
             phoneToast.clicked(player);

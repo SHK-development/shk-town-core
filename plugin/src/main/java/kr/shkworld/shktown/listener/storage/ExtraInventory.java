@@ -192,7 +192,7 @@ public final class ExtraInventory extends PersonalVault {
 
     @Override
     protected void blockedNotice(Player player) {
-        player.sendActionBar(messages.get("extra-inventory.blocked-item"));
+        messages.refused(player, "extra-inventory.blocked-item");
     }
 
     @Override

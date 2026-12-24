@@ -6,6 +6,7 @@ import kr.shkworld.shktown.listener.equipment.GearBench;
 import kr.shkworld.shktown.listener.equipment.LookMenu;
 import kr.shkworld.shktown.listener.profile.ProfileMenu;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -28,6 +29,7 @@ import java.util.UUID;
  * 우리 상자 메뉴가 열려 있을 때 온 안내를 창 제목 자리에 보여 준다 (개발자 요청 2026-12-23: 창이 열려 있으면 채팅을 읽을 수 없다).
  * 한 줄보다 긴 안내는 문장·낱말 단위로 나눠 차례로 보여 주고 끝나면 원래 제목으로 돌린다. 아이템은 건드리지 않는다.
  * 결과를 알리고 창을 다시 여는 메뉴가 많아, 보여 주는 동안 새로 열린 창에도 이어서 보인다. 장비 창들은 자기 제목 안내가 있어 뺀다.
+ * 아이템을 옮기지 못하게 막은 이유({@link #refused})는 상자나 거래 창처럼 우리 메뉴가 아닌 창에도 보인다.
  */
 public final class MenuNotice implements Listener {
     /** 상자 창 제목에 들어가는 폭(픽셀). 창 176에서 양쪽 여백 8씩을 뺀 값보다 조금 좁다. */
@@ -60,6 +62,8 @@ public final class MenuNotice implements Listener {
         private String original;
         private String shown;
         private BukkitTask task;
+        /** 우리 메뉴가 아닌 창에도 보인다. */
+        private boolean anywhere;
     }
 
     public MenuNotice(JavaPlugin plugin) {
@@ -71,6 +75,15 @@ public final class MenuNotice implements Listener {
         if (plugin.isEnabled()) {
             plugin.getServer().getScheduler().runTask(plugin, () -> start(player, message));
         }
+    }
+
+    /** {@code Messages.onRefused}에 연결한다. 클릭 이벤트 안에서 불리므로 창은 다음 틱에 만진다. */
+    public void refused(Player player, Component message) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (player.isOnline() && (noticeable(player.getOpenInventory()) || plain(player.getOpenInventory()))) {
+                begin(player, pages(PlainTextComponentSerializer.plainText().serialize(message)), true);
+            }
+        });
     }
 
     private void start(UUID id, Component message) {
@@ -87,7 +100,16 @@ public final class MenuNotice implements Listener {
             }
             return;
         }
+        begin(player, pages, false);
+    }
+
+    private void begin(Player player, List<String> pages, boolean anywhere) {
+        var id = player.getUniqueId();
         var current = showing.computeIfAbsent(id, key -> new Showing());
+        current.anywhere = anywhere;
+        if (current.view != player.getOpenInventory()) {
+            current.view = null;
+        }
         // 거의 동시에 온 안내는 한 동작의 결과라 이어 붙인다. 그 뒤에 온 것은 바로 새 안내로 바꾼다.
         int tick = plugin.getServer().getCurrentTick();
         boolean together = tick - current.lastTick <= JOIN_TICKS;
@@ -124,13 +146,14 @@ public final class MenuNotice implements Listener {
     @SuppressWarnings("deprecation") // 열린 창의 제목을 바꾸는 Paper API는 문자열을 받는 이 메서드뿐이다.
     private static void draw(Player player, Showing current) {
         var view = player.getOpenInventory();
-        if (!noticeable(view)) {
+        if (!noticeable(view) && !(current.anywhere && (view == current.view || current.view == null && plain(view)))) {
             return;
         }
         // 창이 바뀌었거나 메뉴가 스스로 제목을 바꿨으면 그 제목을 원래 제목으로 삼는다.
         if (view != current.view || !view.getTitle().equals(current.shown)) {
             current.view = view;
-            current.original = view.getTitle();
+            var title = koreanTitle(view);
+            current.original = title == null ? view.getTitle() : title;
         }
         view.setTitle(COLOR + current.pages.get(current.page));
         current.shown = view.getTitle();
@@ -206,6 +229,43 @@ public final class MenuNotice implements Listener {
         var holder = view.getTopInventory().getHolder(false);
         return MenuClickSound.ownMenu(holder) && !EquipmentMenu.owns(holder) && !EquipmentDesk.owns(holder)
                 && !LookMenu.owns(holder) && !GearBench.owns(holder) && !ProfileMenu.owns(holder);
+    }
+
+    /**
+     * 우리 메뉴가 아니지만 제목을 잠시 바꿨다가 그대로 돌려놓을 수 있는 창인가. 그림 글꼴을 쓴 제목은 문자열로 되돌릴 수 없고,
+     * 플레이어 가방 화면은 제목을 바꿀 수 없다.
+     */
+    private static boolean plain(InventoryView view) {
+        return switch (view.getType()) {
+            case CRAFTING, CREATIVE, PLAYER -> false;
+            default -> view.getTopInventory().getType().isCreatable() && !usesFont(view.title()) && koreanTitle(view) != null;
+        };
+    }
+
+    private static boolean usesFont(Component title) {
+        return title.font() != null || title.children().stream().anyMatch(MenuNotice::usesFont);
+    }
+
+    /** 되돌릴 제목. 이름을 따로 붙이지 않은 상자의 제목은 번역 키라서, 문자열로 되돌리면 영어가 되므로 한국어 이름을 쓴다. 모르면 null. */
+    @SuppressWarnings("deprecation")
+    private static String koreanTitle(InventoryView view) {
+        return view.title() instanceof TranslatableComponent title ? containerName(title.key()) : view.getTitle();
+    }
+
+    /** 바닐라 한국어 언어 파일의 이름. */
+    static String containerName(String key) {
+        return switch (key) {
+            case "container.chest" -> "상자";
+            case "container.chestDouble" -> "큰 상자";
+            case "container.barrel" -> "통";
+            case "container.enderchest" -> "엔더 상자";
+            case "container.shulkerBox" -> "셜커 상자";
+            case "container.hopper" -> "호퍼";
+            case "container.dispenser" -> "발사기";
+            case "container.dropper" -> "공급기";
+            case "container.furnace" -> "화로";
+            default -> null;
+        };
     }
 
     /** 문장이 끝나는 곳에서 먼저 나누고, 한 문장이 한 줄을 넘으면 낱말 단위로 나눈다. 짧은 문장은 한 줄에 함께 둔다. */
